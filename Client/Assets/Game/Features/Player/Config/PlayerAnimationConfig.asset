@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22fa8c4684664ad19b234c4ddc28b092, type: 3}
+  m_Name: PlayerAnimationConfig
+  m_EditorClassIdentifier:
+  _horizontalParameter: Horizontal
+  _verticalParameter: Vertical
+  _speedParameter: Speed
+  _runParameter: OnDash
+  _jumpParameter: OnJump
+  _groundedParameter: OnGround
+  _basicAttackParameter: OnBaseAttack
+  _basicAttackState: Base Layer.ComboAttack_Sword.PlayerCombo1@Player
+  _attackExitNormalizedTime: 0.95
+  _attackEnterTimeout: 0.5
