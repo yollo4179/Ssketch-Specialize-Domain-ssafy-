@@ -97,7 +97,7 @@ void Session::Dispatch(
 bool Session::RegisterRecv()
 {
 	if (IsConnected() == false)
-		return false; 
+		return false;
 
 	_recvEvent.Init();
 
@@ -139,15 +139,18 @@ bool Session::RegisterRecv()
 void Session::ProcessRecv(
 	uint32 numOfBytes)
 {
-	
+
 	if (numOfBytes == 0)
 	{
 		Disconnect();
 		return;
 	}
 
-	OnRecv(_recvBuffer.data(),numOfBytes);
+	OnRecv(_recvBuffer.data(), numOfBytes);
 
 	if (IsConnected())
-		RegisterRecv();
+	{
+		if (RegisterRecv() == false)
+			Disconnect();
+	}
 }
