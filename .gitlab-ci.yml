@@ -12,7 +12,7 @@ stages:
 
 .windows_job:
   tags:
-    - custom
+    - ssketch-runner
   before_script:
     - $ErrorActionPreference = "Stop"
 
