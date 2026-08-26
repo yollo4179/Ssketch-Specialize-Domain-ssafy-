@@ -6,7 +6,7 @@
 #include "IocpCore.h"
 #include "Listener.h"
 
-#include "GameSession.h"
+#include "ClientSession.h"
 
 int main()
 {
@@ -19,7 +19,7 @@ int main()
         iocpCore,
         []()->SessionRef
         {
-            return std::make_shared<GameSession>();
+            return std::make_shared<ClientSession>();
         }
     );
 

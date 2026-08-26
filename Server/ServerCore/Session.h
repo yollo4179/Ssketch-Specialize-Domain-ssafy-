@@ -13,7 +13,7 @@
 
 class IocpCore;
 
-class Session : 
+class Session :
 	public IocpObject,
 	public std::enable_shared_from_this<Session>
 {
@@ -21,9 +21,12 @@ class Session :
 public:
 	Session();
 	virtual ~Session();
-	
+
 	Session(const Session&) = delete;
-	Session&& operator=(const Session&) = delete;
+	Session& operator=(const Session&) = delete;
+
+	Session(Session&&) = delete;
+	Session& operator=(Session&&) = delete;
 
 public:
 	bool Start(
@@ -34,7 +37,7 @@ public:
 	void Disconnect();
 
 public:
-	
+
 	virtual HANDLE GetHandle() override;
 
 	virtual void Dispatch(
