@@ -6,5 +6,5 @@ variables:
   SERVER_BUILD_PLATFORM: "x64"
   SERVER_PUBLISH_DIR: "Binary/Release"
   SERVER_ARCHIVE: "artifacts/server.zip"
+  SERVER_EXECUTABLE: "Server.exe"
   WINDOWS_SERVICE_NAME: "ssketch-service"
-

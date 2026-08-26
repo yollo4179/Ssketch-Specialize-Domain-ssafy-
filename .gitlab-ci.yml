@@ -5,10 +5,12 @@ stages:
   - build
   - deploy
 
-# rules:changes does not expand variables, so the server path is written directly.
+# rules:changes does not expand variables, so paths are written directly.
 .server_changes: &server_changes
   changes:
     - "Server/**/*"
+    - ".gitlab/ci/**/*"
+    - ".gitlab-ci.yml"
 
 .windows_job:
   tags:
