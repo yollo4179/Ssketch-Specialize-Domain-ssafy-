@@ -1,0 +1,49 @@
+include:
+  - local: ".gitlab/ci/variables.yml"
+
+stages:
+  - build
+  - deploy
+
+# rules:changes does not expand variables, so the server path is written directly.
+.server_changes: &server_changes
+  changes:
+    - "Server/**/*"
+
+.windows_job:
+  tags:
+    - custom
+  before_script:
+    - $ErrorActionPreference = "Stop"
+
+server:build:
+  extends: .windows_job
+  stage: build
+  script:
+    - .\.gitlab\ci\build-server.ps1
+  artifacts:
+    name: "server-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - artifacts/server.zip
+    expire_in: 7 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      <<: *server_changes
+    - if: '$CI_COMMIT_BRANCH'
+      <<: *server_changes
+
+server:deploy:
+  extends: .windows_job
+  stage: deploy
+  needs:
+    - job: server:build
+      artifacts: true
+  resource_group: server-production
+  environment:
+    name: production
+  script:
+    - .\.gitlab\ci\deploy-server.ps1
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      <<: *server_changes
+

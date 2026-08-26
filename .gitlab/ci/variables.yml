@@ -1,0 +1,10 @@
+# Non-secret settings. Store credentials in GitLab CI/CD Variables.
+variables:
+  SERVER_DIR: "Server"
+  SERVER_SOLUTION: "Server.slnx"
+  SERVER_BUILD_CONFIG: "Release"
+  SERVER_BUILD_PLATFORM: "x64"
+  SERVER_PUBLISH_DIR: "Binary/Release"
+  SERVER_ARCHIVE: "artifacts/server.zip"
+  WINDOWS_SERVICE_NAME: "ssketch-service"
+

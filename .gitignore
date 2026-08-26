@@ -1,0 +1,5 @@
+# Local and production environment files
+.env
+.env.*
+!.env.server.example
+
