@@ -10,5 +10,9 @@ public enum ePlayerInputAction
     None = 0,
     Run = 1 << 0,
     Jump = 1 << 1,
-    BasicAttack = 1 << 2
+    BasicAttack = 1 << 2,
+    Interact = 1 << 3,
+    Carry = 1 << 4,
+    Push = 1 << 5,
+    Throw = 1 << 6
 }

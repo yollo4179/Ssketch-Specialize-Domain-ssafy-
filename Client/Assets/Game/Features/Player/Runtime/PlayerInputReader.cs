@@ -15,6 +15,10 @@ public sealed class PlayerInputReader : MonoBehaviour
     private InputAction _run;
     private InputAction _jump;
     private InputAction _attack;
+    private InputAction _interact;
+    private InputAction _carry;
+    private InputAction _push;
+    private InputAction _throw;
 
     /// <summary>
     /// InputActionAsset을 플레이어 인스턴스 전용으로 복제하고 필요한 Action을 연결합니다.
@@ -44,6 +48,10 @@ public sealed class PlayerInputReader : MonoBehaviour
         _run = FindAction(_actionMap, config.RunAction);
         _jump = FindAction(_actionMap, config.JumpAction);
         _attack = FindAction(_actionMap, config.AttackAction);
+        _interact = FindAction(_actionMap, config.InteractAction);
+        _carry = FindAction(_actionMap, config.CarryAction);
+        _push = FindAction(_actionMap, config.PushAction);
+        _throw = FindAction(_actionMap, config.ThrowAction);
         _actionMap.Enable();
     }
 
@@ -91,6 +99,30 @@ public sealed class PlayerInputReader : MonoBehaviour
             ref down,
             ref pressing,
             ref up);
+        AddState(
+            ePlayerInputAction.Interact,
+            _inputManager.GetActionState(_interact),
+            ref down,
+            ref pressing,
+            ref up);
+        AddState(
+            ePlayerInputAction.Carry,
+            _inputManager.GetActionState(_carry),
+            ref down,
+            ref pressing,
+            ref up);
+        AddState(
+            ePlayerInputAction.Push,
+            _inputManager.GetActionState(_push),
+            ref down,
+            ref pressing,
+            ref up);
+        AddState(
+            ePlayerInputAction.Throw,
+            _inputManager.GetActionState(_throw),
+            ref down,
+            ref pressing,
+            ref up);
 
         return new PlayerInputFrame(
             _move.ReadValue<Vector2>(),
@@ -123,6 +155,10 @@ public sealed class PlayerInputReader : MonoBehaviour
         _run = null;
         _jump = null;
         _attack = null;
+        _interact = null;
+        _carry = null;
+        _push = null;
+        _throw = null;
     }
 
     private static InputActionMap FindActionMap(

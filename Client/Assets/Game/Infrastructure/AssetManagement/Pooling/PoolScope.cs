@@ -32,6 +32,11 @@ public sealed class PoolScope : IDisposable
 
     public eSceneId eSceneId { get; }
     public int PoolCount => _pools.Count;
+    /// <summary>앱 종료/Play 모드 종료 시 GameInstance(DontDestroyOnLoad)와 씬 EntryPoint의
+    /// OnDestroy 순서가 보장되지 않아, PoolManager.Dispose가 먼저 이 Scope를 정리했을 수
+    /// 있습니다. 이 경우 호출자는 Return을 건너뛰어야 합니다 — 이미 이 Scope의 Dispose가
+    /// 인스턴스를 정리하는 중입니다.</summary>
+    public bool IsDisposed => _disposed;
     /**********************************풀 등록 + 동적 배열 할당******/
     public void Register(
         ePrefabId prefabId,
