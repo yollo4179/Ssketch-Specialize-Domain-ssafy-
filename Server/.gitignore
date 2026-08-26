@@ -1,0 +1,60 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# IntelliSense
+*.VC.db
+*.VC.VC.opendb
+*.opendb
+ipch/
+
+# Build directories
+Debug/
+Release/
+x64/
+x86/
+Win32/
+
+**/Debug/
+**/Release/
+**/x64/
+**/x86/
+**/Win32/
+
+# Build output
+*.obj
+*.o
+*.pch
+*.idb
+*.pdb
+*.ipdb
+*.iobj
+*.ilk
+*.exp
+*.exe
+*.dll
+*.lib
+*.tlog
+*.lastbuildstate
+
+# ServerCore output library folder
+Libraries/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temp
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
