@@ -23,11 +23,14 @@ public static class LoadingSceneBuilder
     {
         Scene scene = EditorSceneManager.NewScene(
             NewSceneSetup.EmptyScene,
-            NewSceneMode.Additive);
+            Application.isBatchMode
+                ? NewSceneMode.Single
+                : NewSceneMode.Additive);
 
         GameObject entryObject = new GameObject(
             "LoadingSceneEntryPoint",
             typeof(LoadingSceneEntryPoint));
+        AppSceneBuilder.AddBootstrap(entryObject);
 
         GameObject viewObject = new GameObject(
             "UI_Loading",
@@ -57,7 +60,10 @@ public static class LoadingSceneBuilder
         progressLabel.text = "0%";
 
         EditorSceneManager.SaveScene(scene, LoadingScenePath);
-        EditorSceneManager.CloseScene(scene, true);
+        if (!Application.isBatchMode)
+        {
+            EditorSceneManager.CloseScene(scene, true);
+        }
         RegisterInBuildSettings();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();

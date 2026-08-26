@@ -9,6 +9,15 @@ EditorBuildSettings:
     path: Assets/Game/App/Scenes/StartScene.unity
     guid: 893e234fffe6a59478bca13590d27cc3
   - enabled: 1
+    path: Assets/Game/App/Scenes/LoadingScene.unity
+    guid: a0bf2aecc5c2af44f8c4413c365cf137
+  - enabled: 1
+    path: Assets/Game/App/Scenes/LobbyScene.unity
+    guid: 5ab7922302f88cd4e98322689f9c1aa9
+  - enabled: 1
+    path: Assets/Game/App/Scenes/WaitingRoomScene.unity
+    guid: 1e463a493c04bb841aacc0d823fdf564
+  - enabled: 1
     path: Assets/Game/App/Scenes/InGameScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:

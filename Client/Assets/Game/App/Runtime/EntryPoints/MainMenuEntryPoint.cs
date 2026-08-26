@@ -53,7 +53,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private void OnStartRequested()
     {
-        _sceneFlow.Load(eSceneId.InGame);
+        _sceneFlow.Load(eSceneId.Lobby);
     }
 
     private static void OnSettingsRequested()
