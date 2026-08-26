@@ -8,6 +8,8 @@ public static class SceneCatalog
         {
             eSceneId.Start => "StartScene",
             eSceneId.Loading => "LoadingScene",
+            eSceneId.Lobby => "LobbyScene",
+            eSceneId.WaitingRoom => "WaitingRoomScene",
             eSceneId.InGame => "InGameScene",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sceneId), sceneId, "등록되지 않은 씬 ID입니다.")
