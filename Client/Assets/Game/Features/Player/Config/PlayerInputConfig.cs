@@ -16,6 +16,10 @@ public sealed class PlayerInputConfig : ScriptableObject
     [SerializeField] private string _runAction;
     [SerializeField] private string _jumpAction;
     [SerializeField] private string _attackAction;
+    [SerializeField] private string _interactAction;
+    [SerializeField] private string _carryAction;
+    [SerializeField] private string _pushAction;
+    [SerializeField] private string _throwAction;
 
     public InputActionAsset Actions => _actions;
     public string ActionMap => _actionMap;
@@ -23,4 +27,8 @@ public sealed class PlayerInputConfig : ScriptableObject
     public string RunAction => _runAction;
     public string JumpAction => _jumpAction;
     public string AttackAction => _attackAction;
+    public string InteractAction => _interactAction;
+    public string CarryAction => _carryAction;
+    public string PushAction => _pushAction;
+    public string ThrowAction => _throwAction;
 }

@@ -18,3 +18,7 @@ MonoBehaviour:
   _runAction: Run
   _jumpAction: Jump
   _attackAction: Attack
+  _interactAction: Interact
+  _carryAction: Carry
+  _pushAction: Push
+  _throwAction: Throw

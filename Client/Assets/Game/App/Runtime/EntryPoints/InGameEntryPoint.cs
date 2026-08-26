@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 // InGameScene 진입 시 로컬 플레이어와 카메라를 런타임에서 조립하는 역할
 public sealed class InGameEntryPoint : MonoBehaviour
@@ -103,6 +104,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 playerCamera,
                 cameraTarget,
                 visibility);
+
+            PlayerInteractor interactor = _player.GetComponent<PlayerInteractor>();
+            if (interactor == null)
+            {
+                interactor = _player.AddComponent<PlayerInteractor>();
+            }
+
+            UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
+            interactor.Configure(inputReader, playerController, promptUI);
+
+            DrawingSliceBootstrap.EnsureBuilt(services.Prefabs);
+            CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs);
+            MapDressingBootstrap.EnsureBuilt(services.Prefabs);
         }
         catch
         {
@@ -118,14 +132,40 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void ReleasePlayer()
     {
-        if (_player != null && _poolScope != null)
+        // GameInstance(DontDestroyOnLoad)와 이 씬 오브젝트의 OnDestroy 순서는 보장되지
+        // 않는다. PoolManager.Dispose가 먼저 이 Scope를 정리했다면 Return을 건너뛴다 —
+        // 이미 그 정리 과정에서 대여 중이던 인스턴스도 함께 처리된다.
+        if (_player != null && _poolScope != null && !_poolScope.IsDisposed)
         {
             _poolScope.Return(_player);
             _player = null;
         }
 
-        _poolScope?.Dispose();
+        if (_poolScope != null && !_poolScope.IsDisposed)
+        {
+            _poolScope.Dispose();
+        }
+
+        _player = null;
         _poolScope = null;
+    }
+
+    /// <summary>상호작용 안내 HUD를 UI 시스템에 등록/오픈합니다. UI_DEVELOPMENT_RULES.md
+    /// 절차: Prefab 생성(ePrefabId) → RegisterAll → Open&lt;T&gt;. Fixed 레이어는 등록 후
+    /// 계속 열려있는 채로 유지되고, PlayerInteractor가 텍스트 표시만 매 프레임 토글합니다.</summary>
+    private static UI_InteractionPrompt CreateInteractionPromptUI(AppServices services)
+    {
+        GameObject promptObject = services.Prefabs.Create(ePrefabId.INTERACTION_PROMPT);
+        UI_InteractionPrompt promptUI = promptObject.GetComponent<UI_InteractionPrompt>();
+        if (promptUI == null)
+        {
+            throw new InvalidOperationException(
+                "INTERACTION_PROMPT 프리팹에 UI_InteractionPrompt 컴포넌트가 없습니다.");
+        }
+
+        services.UI.RegisterAll(new List<UIBase> { promptUI });
+        services.UI.Open<UI_InteractionPrompt>();
+        return promptUI;
     }
 
     private static void CreateGroundIfMissing()
@@ -143,6 +183,23 @@ public sealed class InGameEntryPoint : MonoBehaviour
         GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
         ground.name = "DevelopmentGround";
         ground.transform.position = new Vector3(0f, -0.5f, 0f);
-        ground.transform.localScale = new Vector3(30f, 1f, 30f);
+        // Drawing 마을(오두막 반경 42m)까지 덮도록 30x30에서 확장 — 원래 30x30은 좁아서
+        // 마을이 바닥 밖 허공에 뜨는 문제가 있었다.
+        ground.transform.localScale = new Vector3(110f, 1f, 110f);
+
+        Renderer groundRenderer = ground.GetComponent<Renderer>();
+        groundRenderer.sharedMaterial = BuildGroundMaterial();
+    }
+
+    /// <summary>맵이 기본 회색 프리미티브 재질 그대로라 밋밋하다는 피드백 — 잔디 톤으로
+    /// 바꾼다. 이 Ground는 프리팹으로 저장되지 않고 씬에 직접 생성/유지되는 인스턴스라
+    /// (DrawingSliceBootstrap.RuntimeMaterial과 같은 이유로) 런타임 new Material로 충분함 —
+    /// 문제가 되는 건 프리팹 저장 시 유실되는 경우뿐.</summary>
+    private static Material BuildGroundMaterial()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        Material material = new Material(shader) { name = "Env_Ground_Runtime" };
+        material.SetColor("_BaseColor", new Color(0.35f, 0.52f, 0.27f));
+        return material;
     }
 }

@@ -58,3 +58,7 @@ Desktop.ini
 *~
 *.swp
 *.swo
+
+# Unity MCP tooling output (검증용 스크린샷 캡처 폴더)
+/Assets/Screenshots/
+/Assets/Screenshots.meta

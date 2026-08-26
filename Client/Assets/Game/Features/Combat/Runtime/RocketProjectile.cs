@@ -1,0 +1,238 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// RPG(4등 아이템)가 발사하는 로켓입니다. 포물선 비행 후 충돌 시 폭발 반경 내 모든
+/// Rigidbody에 형태 있는 넉백 임펄스 + 토크를 가하고 <see cref="ExplosionEffect"/>를
+/// 생성합니다.
+/// </summary>
+[RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
+public sealed class RocketProjectile : MonoBehaviour
+{
+    [SerializeField] private float _maxLifetime = 6f;
+    [SerializeField] private float _explosionRadius = 4.5f;
+    [SerializeField] private float _explosionForce = 35f;
+    [SerializeField] private float _upwardsModifier = 0.8f;
+    [SerializeField] private float _falloffPower = 1.35f;
+    [SerializeField] private float _explosionTorque = 9f;
+    [SerializeField] private float _ownerCollisionGrace = 0.2f;
+
+    [Header("Flight")]
+    [SerializeField] private float _gravityScale = 0.35f;
+    [SerializeField] private bool _alignToVelocity = true;
+    [SerializeField] private TrailRenderer _smokeTrail;
+
+    private Rigidbody _rb;
+    private PoolableObject _poolable;
+    private GameObject _owner;
+    private PoolScope _poolScope;
+
+    private float _launchedAt;
+    private float _timeRemaining;
+    private bool _exploded;
+
+    private void Awake()
+    {
+        _rb = GetComponent<Rigidbody>();
+        _rb.useGravity = false;
+        _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        _rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+        if (_smokeTrail == null)
+        {
+            _smokeTrail = BuildSmokeTrail();
+        }
+
+        _poolable = GetComponent<PoolableObject>();
+    }
+
+    /// <summary>궤적이 안 보인다는 문제 — 원본은 프리팹에 미리 만들어둔
+    /// TrailRenderer를 참조만 했지만, 여기서는 프리팹이 없으므로 없으면 직접 만든다.</summary>
+    private TrailRenderer BuildSmokeTrail()
+    {
+        TrailRenderer trail = gameObject.AddComponent<TrailRenderer>();
+        trail.time = 0.5f;
+        trail.startWidth = 0.14f;
+        trail.endWidth = 0.02f;
+        trail.minVertexDistance = 0.05f;
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+            ?? Shader.Find("Universal Render Pipeline/Lit");
+        Material material = new Material(shader);
+        trail.material = material;
+
+        Gradient gradient = new Gradient();
+        gradient.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color(0.95f, 0.9f, 0.8f), 0f),
+                new GradientColorKey(new Color(0.6f, 0.6f, 0.62f), 1f),
+            },
+            new[]
+            {
+                new GradientAlphaKey(0.85f, 0f),
+                new GradientAlphaKey(0f, 1f),
+            });
+        trail.colorGradient = gradient;
+
+        return trail;
+    }
+
+    /// <summary>Pool에서 대여한 직후(또는 raw Instantiate 직후) 호출합니다. 재사용되는
+    /// 인스턴스이므로 이전 발사에서 남은 상태(수명 타이머, 폭발 플래그, 트레일 궤적)를
+    /// 전부 초기화합니다. poolScope를 넘기면 폭발 시 Destroy 대신 Return합니다.</summary>
+    public void Launch(Vector3 direction, float speed, GameObject ownerObject, PoolScope poolScope = null)
+    {
+        if (_rb == null)
+        {
+            _rb = GetComponent<Rigidbody>();
+        }
+
+        _owner = ownerObject;
+        _poolScope = poolScope;
+        _launchedAt = Time.time;
+        _timeRemaining = _maxLifetime;
+        _exploded = false;
+        _smokeTrail?.Clear();
+
+        Vector3 launchDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.forward;
+
+        _rb.linearVelocity = launchDirection * speed;
+        transform.forward = launchDirection;
+    }
+
+    private void Update()
+    {
+        _timeRemaining -= Time.deltaTime;
+        if (_timeRemaining <= 0f)
+        {
+            Explode();
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        if (_exploded || _rb == null)
+        {
+            return;
+        }
+
+        if (_gravityScale != 0f)
+        {
+            _rb.AddForce(Physics.gravity * _gravityScale, ForceMode.Acceleration);
+        }
+
+        if (!_alignToVelocity)
+        {
+            return;
+        }
+
+        Vector3 velocity = _rb.linearVelocity;
+        if (velocity.sqrMagnitude > 0.01f)
+        {
+            _rb.MoveRotation(Quaternion.LookRotation(velocity, Vector3.up));
+        }
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        bool hitOwner = _owner != null && collision.transform.root.gameObject == _owner;
+        if (hitOwner && Time.time - _launchedAt < _ownerCollisionGrace)
+        {
+            return;
+        }
+
+        Explode();
+    }
+
+    private void Explode()
+    {
+        if (_exploded)
+        {
+            return;
+        }
+
+        _exploded = true;
+
+        Vector3 center = transform.position;
+        Collider[] hits = Physics.OverlapSphere(center, _explosionRadius, ~0, QueryTriggerInteraction.Ignore);
+
+        HashSet<Rigidbody> affectedBodies = new HashSet<Rigidbody>();
+
+        foreach (Collider hit in hits)
+        {
+            Rigidbody body = hit.attachedRigidbody;
+            if (body == null || body == _rb)
+            {
+                continue;
+            }
+
+            if (!affectedBodies.Add(body))
+            {
+                continue;
+            }
+
+            ApplyBlast(body, center);
+        }
+
+        ExplosionEffect.Spawn(center, _explosionRadius, _poolScope);
+        _smokeTrail?.Clear();
+        ReleaseSelf();
+    }
+
+    /// <summary>Pool에서 대여된 인스턴스면 Return, 아니면(테스트 등으로 raw Instantiate된
+    /// 경우) Destroy — Pool.md 5절: 대여한 오브젝트는 직접 파괴하지 않는다.</summary>
+    private void ReleaseSelf()
+    {
+        if (_poolScope != null && _poolable != null)
+        {
+            _poolScope.Return(_poolable);
+            return;
+        }
+
+        Destroy(gameObject);
+    }
+
+    private void ApplyBlast(Rigidbody body, Vector3 center)
+    {
+        if (body.isKinematic)
+        {
+            return;
+        }
+
+        StunnableActor actor = body.GetComponent<StunnableActor>();
+        if (actor != null)
+        {
+            actor.RegisterBlastImpact();
+        }
+
+        float distance = Vector3.Distance(body.worldCenterOfMass, center);
+        float falloff = Mathf.Pow(
+            1f - Mathf.Clamp01(distance / _explosionRadius),
+            Mathf.Max(0.1f, _falloffPower));
+
+        if (falloff <= 0f)
+        {
+            return;
+        }
+
+        Vector3 origin = center - Vector3.up * _upwardsModifier;
+        Vector3 fromOrigin = body.worldCenterOfMass - origin;
+        Vector3 direction = fromOrigin.sqrMagnitude > 0.000001f ? fromOrigin.normalized : Vector3.up;
+
+        body.AddForce(direction * (_explosionForce * falloff), ForceMode.Impulse);
+
+        if (body.freezeRotation || _explosionTorque <= 0f)
+        {
+            return;
+        }
+
+        Vector3 torqueAxis = Vector3.Cross(direction, Random.onUnitSphere);
+        if (torqueAxis.sqrMagnitude < 0.0001f)
+        {
+            torqueAxis = Vector3.up;
+        }
+
+        body.AddTorque(torqueAxis.normalized * (_explosionTorque * falloff * body.mass), ForceMode.Impulse);
+    }
+}
