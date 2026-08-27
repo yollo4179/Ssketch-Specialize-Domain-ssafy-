@@ -17,6 +17,10 @@ public sealed class PlayerMovementConfig : ScriptableObject
     [SerializeField] private float _groundedVelocity = -2f;
     [SerializeField, Min(0f)] private float _movementThreshold = 0.001f;
 
+    [Tooltip("그림 등 무거운 물체를 든 동안 걷기/달리기 속도에 곱해지는 배율. "
+        + "기획서 7.3의 임시값(10% 감소)이며 맵 크기 확정 후 조정합니다.")]
+    [SerializeField, Range(0.1f, 1f)] private float _carrySpeedMultiplier = 0.9f;
+
     public float WalkSpeed => _walkSpeed;
     public float RunSpeed => _runSpeed;
     public float RotationSpeed => _rotationSpeed;
@@ -24,4 +28,5 @@ public sealed class PlayerMovementConfig : ScriptableObject
     public float Gravity => _gravity;
     public float GroundedVelocity => _groundedVelocity;
     public float MovementThreshold => _movementThreshold;
+    public float CarrySpeedMultiplier => _carrySpeedMultiplier;
 }

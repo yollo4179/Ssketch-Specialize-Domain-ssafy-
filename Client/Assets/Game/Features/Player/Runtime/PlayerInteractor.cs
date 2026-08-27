@@ -32,12 +32,13 @@ public sealed class PlayerInteractor : MonoBehaviour
     [SerializeField] private float _theftDetectionSeconds = 2f;
 
     /// <summary>현재 들고 있는 게 Painting인 동안 true — 이동속도 페널티/아이템 잠금 등
-    /// 다른 시스템이 참조할 자리(아직 미배선).</summary>
+    /// Combat의 아이템 잠금과 CharacterMotor의 이동속도 감속이 이 값을 사용합니다.</summary>
     public static bool IsCarryingPainting { get; private set; }
 
     private PlayerInputReader _inputReader;
     private OfflinePlayerController _movementController;
     private StunnableActor _selfStunnable;
+    private CharacterMotor _motor;
     private Transform _holdPoint;
     private UI_InteractionPrompt _promptUI;
 
@@ -65,6 +66,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         _promptUI = promptUI;
 
         _selfStunnable = GetComponent<StunnableActor>();
+        _motor = GetComponent<CharacterMotor>();
 
         if (_holdPoint == null)
         {
@@ -294,6 +296,13 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void CheckCarryDisruption()
     {
         IsCarryingPainting = _heldCarryable != null && _heldCarryable.GetComponent<Painting>() != null;
+
+        // 그림을 든 동안의 이동속도 감속(기획서 2.2.1). 아래 조기 반환보다 먼저 밀어넣어야
+        // 그림을 놓은 프레임에도 배율이 1로 복구됩니다.
+        if (_motor != null)
+        {
+            _motor.SetCarrying(IsCarryingPainting);
+        }
 
         if (!IsCarryingPainting)
         {

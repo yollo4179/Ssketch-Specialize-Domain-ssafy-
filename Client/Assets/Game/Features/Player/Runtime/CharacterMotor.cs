@@ -8,6 +8,7 @@ public sealed class CharacterMotor : MonoBehaviour
     private Transform _cameraTransform;
     private PlayerMovementConfig _config;
     private float _verticalVelocity;
+    private bool _isCarrying;
 
     public bool IsGrounded => _controller != null && _controller.isGrounded;
 
@@ -34,6 +35,17 @@ public sealed class CharacterMotor : MonoBehaviour
             ? config
             : throw new ArgumentNullException(nameof(config));
         _verticalVelocity = 0f;
+        _isCarrying = false;
+    }
+
+    /// <summary>
+    /// 무거운 물체를 든 상태인지 알려 이동속도 배율 적용 여부를 결정합니다.
+    /// CharacterMotor는 그것이 그림인지 상자인지 모르며 들었는지 여부만 사용합니다.
+    /// 그림 소지 판정은 PlayerInteractor가 매 프레임 전달합니다.
+    /// </summary>
+    public void SetCarrying(bool isCarrying)
+    {
+        _isCarrying = isCarrying;
     }
 
     public void MoveHorizontal(
@@ -51,6 +63,14 @@ public sealed class CharacterMotor : MonoBehaviour
             Vector3.up).normalized;
         Vector3 direction = cameraForward * input.y + cameraRight * input.x;
         float speed = isRunning ? _config.RunSpeed : _config.WalkSpeed;
+
+        // 그림을 든 동안 감속합니다(기획서 2.2.1). 지상/공중 모두 MoveHorizontal을
+        // 거치므로 여기 한 곳에서 곱하면 점프 중에도 동일하게 적용됩니다.
+        if (_isCarrying)
+        {
+            speed *= _config.CarrySpeedMultiplier;
+        }
+
         _controller.Move(direction * speed * deltaTime);
 
         if (direction.sqrMagnitude <= _config.MovementThreshold)
