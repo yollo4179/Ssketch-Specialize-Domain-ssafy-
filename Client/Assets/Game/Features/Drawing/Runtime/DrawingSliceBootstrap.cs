@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -31,10 +32,11 @@ public static class DrawingSliceBootstrap
 
     private static readonly Vector3 DayNightConsolePosition = new Vector3(-5.66f, 0f, -5.66f); // radius 8, 225도
 
-    public static void EnsureBuilt(PrefabFactory prefabs)
+    public static void EnsureBuilt(PrefabFactory prefabs, PhaseConfig phaseConfig = null)
     {
-        // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성.
-        _ = PhaseController.Instance;
+        // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
+        // 값(페이즈 길이/라운드 수)을 주입한다. phaseConfig가 null이면 기본값으로 돈다.
+        PhaseController.Instance.Configure(phaseConfig);
 
         if (Object.FindFirstObjectByType<House>() == null)
         {
@@ -51,12 +53,21 @@ public static class DrawingSliceBootstrap
             prefabs.Create(ePrefabId.DAY_NIGHT_CONSOLE, DayNightConsolePosition,
                 Quaternion.LookRotation(-DayNightConsolePosition.normalized, Vector3.up));
         }
+
+        // 1라운드 밤에 훔칠 대상이 있어야 하므로 시작 시점에도 한 번 채운다.
+        EnsureRivalPaintings();
     }
 
     /// <summary>인덱스 0 = 동쪽(+X) = 플레이어 소유 — 그림 스테이션 0(+X)과 같은
-    /// 방향으로 맞춰, "내 스테이션과 같은 방향의 집이 내 집" 규칙을 그대로 따른다.</summary>
+    /// 방향으로 맞춰, "내 스테이션과 같은 방향의 집이 내 집" 규칙을 그대로 따른다.
+    /// 나머지 3채는 MatchDirector 참가자 명단의 라이벌 3명에게 배정된다 — 점수 귀속이
+    /// "밤이 끝난 시점 그림이 있던 집의 주인"이라, 집에 주인이 없으면 그 집에 있던 그림은
+    /// 아무에게도 정산되지 않기 때문이다.</summary>
     private static void BuildVillage(PrefabFactory prefabs)
     {
+        IReadOnlyList<MatchParticipant> participants =
+            PhaseController.Instance.Match.Participants;
+
         for (int i = 0; i < HouseCount; i++)
         {
             float angle = i * (360f / HouseCount) * Mathf.Deg2Rad;
@@ -72,17 +83,52 @@ public static class DrawingSliceBootstrap
             GameObject cottage = prefabs.Create(ePrefabId.COTTAGE, position, rotation);
             cottage.name = "Cottage_" + DirectionNames[i];
 
-            bool isPlayerHouse = i == 0;
             House house = cottage.GetComponent<House>();
-            house.SetOwner(isPlayerHouse ? "Player" : "");
+            house.SetOwner(i < participants.Count ? participants[i].Label : string.Empty);
+        }
+    }
 
-            if (!isPlayerHouse)
+    /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
+    /// 실제로 그림을 그리지 않으므로, 매 라운드 낮이 끝날 때 PhaseController가 이걸 호출해
+    /// "라이벌들도 그렸다" 상태를 만들어 줍니다 — 이게 없으면 그림이 아침마다 폐기되는
+    /// 규칙 때문에 2라운드부터 훔칠 대상이 하나도 없어집니다. 실제 멀티플레이가 붙으면
+    /// 통째로 사라질 테스트 픽스처입니다.</summary>
+    public static void EnsureRivalPaintings()
+    {
+        IReadOnlyList<MatchParticipant> participants =
+            PhaseController.Instance.Match.Participants;
+        Painting[] existing = Object.FindObjectsByType<Painting>(FindObjectsSortMode.None);
+
+        for (int i = 0; i < participants.Count; i++)
+        {
+            MatchParticipant participant = participants[i];
+            if (participant.IsLocalPlayer)
             {
-                Painting painting = BuildTestPainting(
-                    "Cottage_" + DirectionNames[i], TestAccentColor(i));
-                house.ReceivePainting(painting);
+                continue;
+            }
+
+            House house = House.FindByOwner(participant.Label);
+            if (house == null || HasPaintingIn(existing, house))
+            {
+                continue;
+            }
+
+            Painting painting = BuildTestPainting(participant.Label, TestAccentColor(i - 1));
+            house.ReceivePainting(painting);
+        }
+    }
+
+    private static bool HasPaintingIn(Painting[] paintings, House house)
+    {
+        foreach (Painting painting in paintings)
+        {
+            if (painting != null && painting.CurrentHouse == house)
+            {
+                return true;
             }
         }
+
+        return false;
     }
 
     private static void BuildPaintingRing(PrefabFactory prefabs)
@@ -144,14 +190,27 @@ public static class DrawingSliceBootstrap
         return accentColors[index % accentColors.Length];
     }
 
-    private static void AddStamp(Transform canvasTransform, Vector3 localPos, Color color)
+    /// <summary>캔버스 앞면보다 살짝 앞에 물감 자국을 찍습니다 — <see cref="CanvasPainter"/>가
+    /// 실제 플레이어 붓질에 쓰는 것과 같은 방식(월드 좌표로 배치 후 worldPositionStays=true로
+    /// 부모화)입니다.
+    ///
+    /// 로컬 좌표로 붙이면 안 됩니다: 캔버스는 (0.82 x 1.06 x 0.02)로 비균등 스케일돼 있어
+    /// localPosition z=0이면 자국이 두께 0.02 판 안쪽 정중앙에 완전히 파묻혀 게임에서도,
+    /// 아침 평가 미리보기에서도 보이지 않습니다(실제로 그런 상태였습니다).</summary>
+    private static void AddStamp(Transform canvasTransform, Vector3 canvasOffset, Color color)
     {
         GameObject stamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         stamp.name = "PaintStamp";
         Object.Destroy(stamp.GetComponent<Collider>());
         stamp.GetComponent<Renderer>().sharedMaterial = RuntimeMaterial(color);
-        stamp.transform.SetParent(canvasTransform, false);
-        stamp.transform.localPosition = localPos;
+
+        float surfaceOffset = canvasTransform.lossyScale.z * 0.5f + 0.01f;
+        stamp.transform.position = canvasTransform.position
+            + canvasTransform.forward * surfaceOffset
+            + canvasTransform.right * canvasOffset.x
+            + canvasTransform.up * canvasOffset.y;
+        stamp.transform.rotation = canvasTransform.rotation;
+        stamp.transform.SetParent(canvasTransform, true);
         stamp.transform.localScale = Vector3.one * 0.09f;
     }
 

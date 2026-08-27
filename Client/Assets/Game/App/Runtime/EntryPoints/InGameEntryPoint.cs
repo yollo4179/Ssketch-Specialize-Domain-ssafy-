@@ -9,6 +9,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     [SerializeField] private PlayerInputConfig _playerInputConfig;
     [SerializeField] private PlayerMovementConfig _playerMovementConfig;
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
+    [SerializeField] private PhaseConfig _phaseConfig;
 
     private PoolScope _poolScope;
     private GameObject _player;
@@ -114,9 +115,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
             interactor.Configure(inputReader, playerController, promptUI);
 
-            DrawingSliceBootstrap.EnsureBuilt(services.Prefabs);
+            DrawingSliceBootstrap.EnsureBuilt(services.Prefabs, _phaseConfig);
             CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs);
             MapDressingBootstrap.EnsureBuilt(services.Prefabs);
+            WhaleBootstrap.EnsureBuilt(services.Prefabs);
+            CatBootstrap.EnsureBuilt(services.Prefabs);
         }
         catch
         {

@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 988f635f83889904ab8e7eea2284f5b1
+timeCreated: 1522643055
+licenseType: Store
+NativeFormatImporter:
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 115646
+  packageName: Cute Whale
+  packageVersion: 3.1
+  assetPath: Assets/Suriyun/Whale/Materials/Face/Face14.mat
+  uploadId: 834722

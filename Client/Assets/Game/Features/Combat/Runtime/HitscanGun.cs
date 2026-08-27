@@ -34,8 +34,6 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
     private bool _held;
     private float _nextFireTime;
     private Material _tracerMaterial;
-    private Material _muzzleFlashMaterial;
-    private Material _impactMaterial;
     private PoolScope _poolScope;
 
     public float InteractionRange => _pickupDistance;
@@ -65,8 +63,6 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
 
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         _tracerMaterial = new Material(shader);
-        _muzzleFlashMaterial = new Material(shader);
-        _impactMaterial = new Material(shader);
     }
 
     public bool CanInteract(Vector3 interactorPosition) => !_held;
@@ -260,41 +256,24 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
         part.Begin();
     }
 
+    /// <summary>Hovl Studio 총구 화염 이펙트 — 총이 바라보는 방향으로 회전시켜 붙인다.</summary>
     private void SpawnMuzzleFlash(Vector3 origin, Vector3 direction)
     {
-        FxPart part = RentFxPart(ePrefabId.FX_SPARK, PrimitiveType.Sphere, "MuzzleFlash", _muzzleFlashMaterial);
-        part.transform.position = origin + direction * 0.18f;
-
-        part.duration = 0.06f;
-        part.startScale = Vector3.one * 0.42f;
-        part.endScale = Vector3.one * 0.08f;
-        part.scaleEase = 1f;
-        part.startColor = new Color(1f, 0.93f, 0.6f, 1f);
-        part.endColor = new Color(1f, 0.7f, 0.25f, 0f);
-        part.velocity = Vector3.zero;
-        part.gravity = 0f;
-        part.spin = Vector3.zero;
-        part.Begin();
+        Quaternion rotation = direction.sqrMagnitude > 0.0001f
+            ? Quaternion.LookRotation(direction, Vector3.up)
+            : Quaternion.identity;
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_HOVL_MUZZLE, origin + direction * 0.18f, rotation, 0.5f);
     }
 
+    /// <summary>Hovl Studio 히트 이펙트 — 맞은 면의 노멀 방향으로 회전시켜 붙인다.</summary>
     private void SpawnImpact(Vector3 point, Vector3 normal)
     {
-        for (int i = 0; i < 4; i++)
-        {
-            FxPart part = RentFxPart(ePrefabId.FX_SPARK, PrimitiveType.Sphere, "ImpactSpark", _impactMaterial);
-            part.transform.position = point + normal * 0.05f;
-
-            part.duration = Random.Range(0.18f, 0.34f);
-            part.startScale = Vector3.one * Random.Range(0.10f, 0.18f);
-            part.endScale = Vector3.one * 0.02f;
-            part.scaleEase = 1f;
-            part.startColor = new Color(1f, Random.Range(0.7f, 0.95f), 0.35f, 1f);
-            part.endColor = new Color(1f, 0.5f, 0.1f, 0f);
-            part.velocity = (normal + Random.insideUnitSphere * 0.8f).normalized * Random.Range(3f, 7f);
-            part.gravity = 12f;
-            part.spin = Vector3.zero;
-            part.Begin();
-        }
+        Quaternion rotation = normal.sqrMagnitude > 0.0001f
+            ? Quaternion.LookRotation(normal, Vector3.up)
+            : Quaternion.identity;
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_HOVL_HIT, point + normal * 0.05f, rotation, 1.0f);
     }
 
     /// <summary>PoolScope가 있으면 대여, 없으면 절차적으로 만듭니다. 두 경로 모두 새
