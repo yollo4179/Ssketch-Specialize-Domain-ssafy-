@@ -179,7 +179,6 @@
     <ClCompile Include="RoomManager.cpp" />
     <ClCompile Include="Packets\Room\RoomPacket.cpp" />
     <ClCompile Include="Server.cpp" />
-    <ClCompile Include="Test\RoomStressConsole.cpp" />
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -193,11 +192,7 @@
     <ClInclude Include="Packets\Common\PacketIdentifier.h" />
     <ClInclude Include="Packets\Common\PacketResultCode.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
-    <ClInclude Include="Test\RoomStressConsole.h" />
     <ClInclude Include="Utils\UUIDUtils.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="Test\RoomValidationTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerCore\ServerCore.vcxproj">

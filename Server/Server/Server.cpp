@@ -8,10 +8,6 @@
 
 #include "ClientSession.h"
 
-#ifdef _DEBUG
-#include "Test/RoomStressConsole.h"
-#endif
-
 int main()
 {
 
@@ -45,10 +41,6 @@ int main()
     std::cout
         << "Server Start"
         << std::endl;
-
-#ifdef _DEBUG
-    RoomStressConsole::Start();
-#endif
 
     while (true)
     {

@@ -13,9 +13,6 @@
     <Filter Include="Network\Packet">
       <UniqueIdentifier>{b1e6a359-e339-47de-84a9-b3c624221fc4}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Test">
-      <UniqueIdentifier>{3d1b7872-3497-4b19-9556-320278053c32}</UniqueIdentifier>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="DummyClient.cpp">
@@ -35,10 +32,5 @@
     <ClInclude Include="PacketParser.h">
       <Filter>Network\Packet</Filter>
     </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="Test\PacketParserTest.cpp">
-      <Filter>Test</Filter>
-    </None>
   </ItemGroup>
 </Project>

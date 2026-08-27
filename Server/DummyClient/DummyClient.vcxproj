@@ -168,9 +168,6 @@
     <ClInclude Include="pch.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Test\PacketParserTest.cpp" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\ServerCore\ServerCore.vcxproj">
       <Project>{b64852f3-e8e9-4486-ac48-8c31b0761f84}</Project>
     </ProjectReference>

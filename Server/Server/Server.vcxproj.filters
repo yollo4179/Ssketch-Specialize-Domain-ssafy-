@@ -25,9 +25,6 @@
     <Filter Include="GameObjects\Utils">
       <UniqueIdentifier>{3a6bf1a3-cd2b-4ea5-a8f8-c09d9c7d7e7a}</UniqueIdentifier>
     </Filter>
-    <Filter Include="GameObjects\Test">
-      <UniqueIdentifier>{aa707678-ddaf-4bc5-a4bf-afd5e4134e5c}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Packets">
       <UniqueIdentifier>{cbe6683f-49d7-438d-9dde-5ca342fb17df}</UniqueIdentifier>
     </Filter>
@@ -60,9 +57,6 @@
     <ClCompile Include="Utils\UUIDUtils.cpp">
       <Filter>GameObjects\Utils</Filter>
     </ClCompile>
-    <ClCompile Include="Test\RoomStressConsole.cpp">
-      <Filter>GameObjects\Test</Filter>
-    </ClCompile>
     <ClCompile Include="Packets\Room\RoomPacket.cpp">
       <Filter>Packets\Room</Filter>
     </ClCompile>
@@ -89,9 +83,6 @@
     <ClInclude Include="Utils\UUIDUtils.h">
       <Filter>GameObjects\Utils</Filter>
     </ClInclude>
-    <ClInclude Include="Test\RoomStressConsole.h">
-      <Filter>GameObjects\Test</Filter>
-    </ClInclude>
     <ClInclude Include="Packets\Room\RoomPacket.h">
       <Filter>Packets\Room</Filter>
     </ClInclude>
@@ -104,10 +95,5 @@
     <ClInclude Include="Packets\Common\PacketResultCode.h">
       <Filter>Packets\Common</Filter>
     </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="Test\RoomValidationTest.cpp">
-      <Filter>GameObjects\Test</Filter>
-    </None>
   </ItemGroup>
 </Project>
