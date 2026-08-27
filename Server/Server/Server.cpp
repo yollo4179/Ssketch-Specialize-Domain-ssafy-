@@ -7,15 +7,12 @@
 #include "Listener.h"
 
 #include "ClientSession.h"
+#include "SendBuffer.h"
 
 int main()
 {
-
-	/* For Debug Memory Leak Check*/
-    _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
-	int* 다들화이팅 = new int[10];
-
-    if (SocketUtils::Init() == false)
+        
+if (SocketUtils::Init() == false)
         return 0;
 
     IocpCore iocpCore;

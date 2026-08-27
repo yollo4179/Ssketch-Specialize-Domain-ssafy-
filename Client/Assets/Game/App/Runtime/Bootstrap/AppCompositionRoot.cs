@@ -12,12 +12,26 @@ public static class AppCompositionRoot
         PrefabFactory prefabFactory = new PrefabFactory(assetManager);
         PoolManager poolManager = new PoolManager(prefabFactory);
 
+        MessageRegistry registry = MessageRegistry.CreateDefault();
+        IMessageSerializer serializer = new BinaryMessageSerializer(registry);
+        MessageDispatcher dispatcher = new MessageDispatcher();
+        MainThreadMessageQueue queue = new MainThreadMessageQueue();
+        INetworkClient network = new TcpNetworkClient(
+            new TcpTransport(),
+            new PacketEncoder(NetworkLimits.Default),
+            new PacketDecoder(NetworkLimits.Default),
+            serializer,
+            registry,
+            dispatcher,
+            queue,
+            new NetworkRequestManager());
         return new AppServices(
             uiManager,
             sceneFlowManager,
             inputManager,
             assetManager,
             prefabFactory,
-            poolManager);
+            poolManager,
+            network);
     }
 }

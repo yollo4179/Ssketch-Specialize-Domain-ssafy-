@@ -159,12 +159,13 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="ConnectTest.cpp" />
     <ClCompile Include="DummyClient.cpp" />
-    <ClCompile Include="PacketParser.cpp" />
     <ClCompile Include="pch.cpp" />
+    <ClCompile Include="SendRecvTest.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="PacketParser.h" />
+    <ClInclude Include="NetworkTest.h" />
     <ClInclude Include="pch.h" />
   </ItemGroup>
   <ItemGroup>

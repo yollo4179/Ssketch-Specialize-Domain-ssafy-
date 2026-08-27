@@ -5,11 +5,15 @@
 #include<array>
 #include<atomic>
 #include<memory>
+#include<mutex>
+#include<queue>
 
 #include "Types.h"
 
 #include "IocpObject.h"
 #include "IocpEvent.h"
+#include "SendBuffer.h"
+#include "SendEvent.h"
 
 class IocpCore;
 
@@ -19,7 +23,7 @@ class Session :
 {
 
 public:
-	Session();
+
 	virtual ~Session();
 
 	Session(const Session&) = delete;
@@ -35,6 +39,8 @@ public:
 	);
 
 	void Disconnect();
+
+	void Send(SendBufferRef sendBuffer);
 
 public:
 
@@ -57,6 +63,8 @@ public:
 	}
 
 protected:
+	Session();
+
 	virtual void OnConnected()
 	{
 
@@ -76,6 +84,10 @@ private:
 
 	void ProcessRecv(uint32 numOfBytes);
 
+	bool RegisterSend();
+
+	void ProcessSend(uint32 numOfBytes);
+
 private:
 	static constexpr uint32 RECV_BUFFER_SIZE = 4096;
 
@@ -88,5 +100,16 @@ private:
 	IocpEvent _recvEvent;
 
 	std::array<char, RECV_BUFFER_SIZE> _recvBuffer{};
+
+private:
+	std::mutex _sendMutex;
+	
+	std::queue<SendBufferRef> _sendQueue;
+
+	bool _sendRegistered = false;
+	
+	uint32 _sendOffset = 0;
+
+	SendEvent _sendEvent;
 };
 
