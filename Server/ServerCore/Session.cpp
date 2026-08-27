@@ -60,6 +60,112 @@ void Session::Disconnect()
 	OnDisconnected();
 }
 
+void Session::Send(SendBufferRef sendBuffer)
+{
+	if (sendBuffer == nullptr)
+		return;
+
+	if(sendBuffer->Size()==0)
+		return;
+
+	if (IsConnected() == false)
+		return;
+
+	bool registerSend = false;
+	
+	{
+		std::lock_guard<std::mutex> lock(_sendMutex);
+
+		_sendQueue.push(std::move(sendBuffer));
+
+		if (_sendRegistered == false)
+		{
+			_sendRegistered = true;
+			_sendOffset = 0;
+
+			registerSend = true;
+		}
+
+	}
+
+	if (registerSend)
+	{
+		if (RegisterSend() == false)
+			Disconnect();
+	}
+}
+
+//실제 WSASend()등록
+bool Session::RegisterSend()
+{
+	if (IsConnected() == false)
+		return false;
+
+	SendBufferRef sendBuffer;
+	uint32 sendOffset = 0;
+
+	{
+		std::lock_guard<std::mutex> lock(_sendMutex);
+
+		if (_sendQueue.empty())
+		{
+			_sendRegistered = false;
+			_sendOffset = 0;
+			return true;
+		}
+
+		sendBuffer = _sendQueue.front();
+		sendOffset = _sendOffset;
+	}
+
+	if (sendBuffer == nullptr)
+		return false;
+
+	if (sendOffset >= sendBuffer->Size())
+		return false;
+
+	_sendEvent.Init();
+
+	//WSASend Pending동안 Session 수명 보장
+	_sendEvent.SetOwner(shared_from_this());
+
+	//WSASend Pending동안 sendBuffer 수명 보장
+	_sendEvent.sendBuffers.push_back(sendBuffer);
+
+	WSABUF buffer{};
+
+	buffer.buf = sendBuffer->Data() + sendOffset;
+
+	buffer.len = static_cast<ULONG>(sendBuffer->Size() - sendOffset);
+
+	DWORD numOfBytes = 0;
+
+	const int32 result = ::WSASend(
+		_socket,
+		&buffer,
+		1,
+		&numOfBytes,
+		0,
+		&_sendEvent,
+		nullptr
+	);
+
+	if (result == SOCKET_ERROR)
+	{
+		const int32 errorCode = ::WSAGetLastError();
+
+		if (errorCode != WSA_IO_PENDING)
+		{
+			_sendEvent.ReleaseOwner();
+			_sendEvent.sendBuffers.clear();
+
+			return false;
+		}
+	}
+
+	return true;
+}
+
 HANDLE Session::GetHandle()
 {
 	return reinterpret_cast<HANDLE>(_socket);
@@ -86,7 +192,7 @@ void Session::Dispatch(
 		break;
 
 	case EventType::Send:
-		//TODO
+		ProcessSend(numOfBytes);
 		break;
 
 	default:
@@ -137,7 +243,8 @@ bool Session::RegisterRecv()
 }
 
 void Session::ProcessRecv(
-	uint32 numOfBytes)
+	uint32 numOfBytes
+)
 {
 
 	if (numOfBytes == 0)
@@ -154,3 +261,73 @@ void Session::ProcessRecv(
 			Disconnect();
 	}
 }
+
+void Session::ProcessSend(
+	uint32 numOfBytes
+)
+{
+	if (numOfBytes == 0)
+	{
+		Disconnect();
+		return;
+	}
+
+	bool registerSend = false;
+	bool invalidState = false;
+
+	_sendEvent.sendBuffers.clear();
+	{
+		std::lock_guard<std::mutex> lock(_sendMutex);
+
+		if (_sendQueue.empty())
+		{
+			_sendRegistered = false;
+			_sendOffset = 0;
+			invalidState = true;
+		}
+		else
+		{
+			SendBufferRef sendBuffer = _sendQueue.front();
+
+			const uint32 remainingSize = sendBuffer->Size() - _sendOffset;
+
+			if (numOfBytes > remainingSize)
+			{
+				invalidState = true;
+			}
+			else if (numOfBytes < remainingSize)
+			{
+				_sendOffset += numOfBytes;
+
+				registerSend = true;
+			}
+			else
+			{
+				_sendQueue.pop();
+				_sendOffset = 0;
+
+				if (_sendQueue.empty())
+				{
+					_sendRegistered = false;
+				}
+				else
+				{
+					registerSend = true;
+				}
+			}
+		}
+	}
+
+	if (invalidState)
+	{
+		Disconnect();
+		return;
+	}
+
+	if (registerSend)
+	{
+		if (RegisterSend() == false)
+			Disconnect();
+	}
+}
+
