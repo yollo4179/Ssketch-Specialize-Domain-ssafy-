@@ -9,6 +9,11 @@
 [Mm]emoryCaptures/
 [Rr]ecordings/
 
+# FBX 임포트 시 Unity가 자동으로 뽑아내는 텍스처 캐시 폴더(<모델이름>.fbm).
+# 원본 .fbx만 있으면 각자 재생성되므로 커밋 대상이 아니다.
+*.fbm/
+*.fbm.meta
+
 # Unity generated files
 sysinfo.txt
 *.pidb.meta
