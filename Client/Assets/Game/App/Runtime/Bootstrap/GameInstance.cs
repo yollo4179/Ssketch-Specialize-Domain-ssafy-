@@ -141,6 +141,12 @@ public class GameInstance : MonoBehaviour
         Services = AppCompositionRoot.Build(_uiRoot, _prefabCatalog);
     }
 
+    private void Update()
+    {
+        Services?.Network.Pump();
+        Services?.Input.Update();
+    }
+
     private void OnDestroy()
     {
         if (this ==_instance) 
