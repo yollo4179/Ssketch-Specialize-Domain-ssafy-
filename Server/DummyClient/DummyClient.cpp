@@ -3,6 +3,9 @@
 #include <iostream>
 
 #include "SocketUtils.h"
+#include "PacketParser.h"
+
+#include <array>
 
 int main()
 {
@@ -81,6 +84,44 @@ int main()
             << sendResult
             << " bytes"
             << std::endl;
+    }
+
+    PacketParser packetParser;
+    std::array<char, PacketParser::MaxPacketSize> recvBuffer{};
+
+    while (true)
+    {
+        const int32 recvResult = ::recv(
+            socket,
+            recvBuffer.data(),
+            static_cast<int32>(recvBuffer.size()),
+            0
+        );
+
+        if (recvResult == 0)
+        {
+            std::cout
+                << "Disconnected From Server"
+                << std::endl;
+            break;
+        }
+
+        if (recvResult == SOCKET_ERROR)
+        {
+            std::cout
+                << "Recv Failed : "
+                << ::WSAGetLastError()
+                << std::endl;
+            break;
+        }
+
+        if (packetParser.Push(recvBuffer.data(), static_cast<uint32>(recvResult)) == false)
+        {
+            std::cout
+                << "Packet Parse Failed"
+                << std::endl;
+            break;
+        }
     }
 
     ::closesocket(socket);
