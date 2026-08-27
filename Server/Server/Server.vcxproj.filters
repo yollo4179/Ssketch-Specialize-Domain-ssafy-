@@ -10,6 +10,30 @@
     <Filter Include="Network">
       <UniqueIdentifier>{7731e593-152f-42c7-8bd4-504092e4bc5d}</UniqueIdentifier>
     </Filter>
+    <Filter Include="GameObjects">
+      <UniqueIdentifier>{b1f19611-6af0-4d7d-9d28-9c7e48913d9b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Player">
+      <UniqueIdentifier>{eaf3d00b-5b9e-4baf-9e30-8746ff8dd45e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Room">
+      <UniqueIdentifier>{c0646788-37e5-4ed9-9722-0cf667cccf96}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Room\Manager">
+      <UniqueIdentifier>{cbfd0aa2-44b2-4c85-967c-bae1285537ea}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Utils">
+      <UniqueIdentifier>{3a6bf1a3-cd2b-4ea5-a8f8-c09d9c7d7e7a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Packets">
+      <UniqueIdentifier>{cbe6683f-49d7-438d-9dde-5ca342fb17df}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Packets\Room">
+      <UniqueIdentifier>{88994037-4748-4ee4-8763-9e0a333d52c5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Packets\Common">
+      <UniqueIdentifier>{856d214f-c201-48c0-ae43-83a7888fd0b3}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Server.cpp">
@@ -21,6 +45,21 @@
     <ClCompile Include="ClientSession.cpp">
       <Filter>Network</Filter>
     </ClCompile>
+    <ClCompile Include="Player.cpp">
+      <Filter>GameObjects\Player</Filter>
+    </ClCompile>
+    <ClCompile Include="Room.cpp">
+      <Filter>GameObjects\Room</Filter>
+    </ClCompile>
+    <ClCompile Include="RoomManager.cpp">
+      <Filter>GameObjects\Room\Manager</Filter>
+    </ClCompile>
+    <ClCompile Include="Utils\UUIDUtils.cpp">
+      <Filter>GameObjects\Utils</Filter>
+    </ClCompile>
+    <ClCompile Include="Packets\Room\RoomPacket.cpp">
+      <Filter>Packets\Room</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -28,6 +67,33 @@
     </ClInclude>
     <ClInclude Include="ClientSession.h">
       <Filter>Network</Filter>
+    </ClInclude>
+    <ClInclude Include="Player.h">
+      <Filter>GameObjects\Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Room.h">
+      <Filter>GameObjects\Room</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomManager.h">
+      <Filter>GameObjects\Room\Manager</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomTypes.h">
+      <Filter>GameObjects\Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Utils\UUIDUtils.h">
+      <Filter>GameObjects\Utils</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Room\RoomPacket.h">
+      <Filter>Packets\Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Common\PacketHeader.h">
+      <Filter>Packets\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Common\PacketIdentifier.h">
+      <Filter>Packets\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Common\PacketResultCode.h">
+      <Filter>Packets\Common</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

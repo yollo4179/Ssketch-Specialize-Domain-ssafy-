@@ -235,14 +235,137 @@ IReadOnlyList<PoolInfo> poolInfoList =
 - 다른 Scope가 생성한 인스턴스를 반환하지 않는다.
 - Scene EntryPoint에서 `PoolScope.Dispose()`를 누락하지 않는다.
 
-## 10. 현재 InGame 적용
+## 10. InGameScene Root 구성 원칙
 
-`InGameEntryPoint`가 `SceneId.InGame` Scope를 하나 생성한다. 등록 목록은 `InGameScene`의 Inspector 데이터로 관리하며, UnityChan 생성 코드는 개수 설정을 알지 못하고 `PrefabId`로 대여만 요청한다.
+InGame에서는 Pool에 반환된 비활성 인스턴스를 보관하는 Root와 현재 대여 중인 활성 인스턴스를 배치하는 Root를 분리한다. 두 구조 중 하나를 선택하는 것이 아니라 서로 다른 수명과 책임을 가진 구조를 동시에 사용한다.
 
-```csharp
-PoolableObject visual = _poolScope.Rent(
-    PrefabId.UNITY_CHAN_MODEL,
-    player.transform);
+### 10.1 전체 구조
+
+```text
+DontDestroyOnLoad Scene
+└─ @AppRoot
+   └─ @GlobalPoolRoot
+      └─ PoolScope_InGame
+         ├─ Pool_ENEMY
+         ├─ Pool_PROJECTILE
+         ├─ Pool_HIT_EFFECT
+         └─ Pool_DAMAGE_TEXT
+
+InGameScene
+├─ @Scene
+│  ├─ InGameEntryPoint
+│  └─ InGameSceneReferences
+├─ Environment
+├─ Navigation
+├─ Lighting
+├─ SpawnPoints
+│  ├─ PlayerSpawnPoint
+│  └─ EnemySpawnPoints
+└─ @Runtime
+   ├─ Players
+   ├─ Enemies
+   ├─ Projectiles
+   ├─ Effects
+   ├─ Interactables
+   └─ WorldUI
 ```
 
-씬 종료 또는 초기화 실패 시 `ReleasePlayer()`가 Scope를 Dispose하여 InGame Pool 전체를 정리한다.
+`@GlobalPoolRoot` 아래의 `PoolScope_InGame`과 `Pool_<PrefabId>`는 `PoolManager`, `PoolScope`, `ObjectPool`이 런타임에 자동 생성한다. InGameScene Hierarchy에 같은 Pool Root를 수동으로 만들지 않는다.
+
+InGameScene의 `@Runtime` 아래 Root들은 활성 오브젝트를 역할별로 정리하기 위한 Scene 오브젝트다. Scene 또는 Scene Prefab에서 한 번 만들고 `InGameSceneReferences`가 직렬화된 참조로 제공한다.
+
+### 10.2 Root별 책임과 수명
+
+| 구분 | `@GlobalPoolRoot` 하위 | `InGameScene/@Runtime` 하위 |
+|---|---|---|
+| 주된 대상 | 반환된 비활성 인스턴스 | 대여 중인 활성 인스턴스 |
+| Root 생성 | Pool 시스템이 자동 생성 | Scene에서 명시적으로 구성 |
+| 분류 기준 | Scene Scope와 PrefabId | 게임 내 역할 |
+| 대표 이름 | `PoolScope_InGame/Pool_ENEMY` | `Enemies`, `Projectiles`, `Effects` |
+| 수명 | Root는 앱 수명, Scope는 InGame 수명 | InGameScene 수명 |
+
+`@GlobalPoolRoot`는 앱 전체 수명이지만 `PoolScope_InGame`은 InGame 월드 수명이다. InGame 종료 시 `PoolScope.Dispose()`를 호출하여 대여 중인 인스턴스, 반환된 인스턴스, Prefab별 Pool Root와 Scope Root를 모두 제거한다.
+
+### 10.3 Rent와 Return 시 이동
+
+같은 인스턴스가 대여 상태에 따라 두 Root 사이를 이동한다.
+
+```text
+Rent
+@GlobalPoolRoot/PoolScope_InGame/Pool_ENEMY
+→ InGameScene/@Runtime/Enemies
+
+Return
+InGameScene/@Runtime/Enemies
+→ @GlobalPoolRoot/PoolScope_InGame/Pool_ENEMY
+```
+
+대여 시 활성 상태에서 사용할 부모를 반드시 전달한다.
+
+```csharp
+PoolableObject enemy = _poolScope.Rent(
+    ePrefabId.ENEMY_SLIME,
+    _sceneReferences.EnemiesRoot);
+
+PoolableObject projectile = _poolScope.Rent(
+    ePrefabId.PROJECTILE,
+    _sceneReferences.ProjectilesRoot);
+
+PoolableObject effect = _poolScope.Rent(
+    ePrefabId.HIT_EFFECT,
+    _sceneReferences.EffectsRoot);
+```
+
+사용이 끝나면 생성한 Scope로 반환한다. 반환된 인스턴스는 `ObjectPool`이 자신의 `Pool_<PrefabId>` Root 아래로 옮기고 비활성화한다.
+
+```csharp
+_poolScope.Return(enemy);
+```
+
+부모가 정말 필요 없는 특수한 경우가 아니라면 `Rent(id)`처럼 `parent`를 생략하지 않는다. 활성 오브젝트가 Scene Hierarchy 최상위에 흩어지고 Scene 수명 경계가 불명확해질 수 있다.
+
+### 10.4 InGameSceneReferences
+
+활성 Root는 Gameplay 코드가 이름으로 검색하지 않고 명시적인 Scene 참조로 전달받는다.
+
+```csharp
+public sealed class InGameSceneReferences : MonoBehaviour
+{
+    [SerializeField] private Transform _playersRoot;
+    [SerializeField] private Transform _enemiesRoot;
+    [SerializeField] private Transform _projectilesRoot;
+    [SerializeField] private Transform _effectsRoot;
+    [SerializeField] private Transform _interactablesRoot;
+    [SerializeField] private Transform _worldUIRoot;
+
+    public Transform PlayersRoot => _playersRoot;
+    public Transform EnemiesRoot => _enemiesRoot;
+    public Transform ProjectilesRoot => _projectilesRoot;
+    public Transform EffectsRoot => _effectsRoot;
+    public Transform InteractablesRoot => _interactablesRoot;
+    public Transform WorldUIRoot => _worldUIRoot;
+}
+```
+
+### 10.5 Pool 대상 판단
+
+반복해서 생성·반환되는 적, 투사체, 이펙트, 데미지 텍스트는 Pool 대상으로 삼는다. `LOCAL_PLAYER`처럼 월드당 하나이며 월드 전체 동안 유지되는 객체는 `PrefabFactory.Create(..., PlayersRoot)`로 생성하고 월드 종료 시 제거하는 편이 수명이 명확하다.
+
+## 11. 현재 구현 상태
+
+현재 Pool 내부 Root 구성은 구현되어 있다.
+
+```text
+@GlobalPoolRoot
+└─ PoolScope_InGame
+   └─ Pool_LOCAL_PLAYER
+```
+
+다만 목표 구조와 비교하면 다음 항목은 아직 InGameScene에 적용되지 않았다.
+
+- `@Scene`, `@Runtime`, `Players`, `Enemies`, `Projectiles`, `Effects` 등의 Scene Root가 없다.
+- `InGameSceneReferences` 타입은 존재하지만 Scene에 연결되어 있지 않고 `InGameEntryPoint`도 사용하지 않는다.
+- 현재 `LOCAL_PLAYER`는 활성 부모를 전달하지 않고 `Rent(ePrefabId.LOCAL_PLAYER)`로 대여한다.
+- `@GlobalPoolRoot`는 직렬화된 `@AppRoot` 자식 참조가 아니라 `PoolManager`가 별도의 `DontDestroyOnLoad` Root로 생성한다.
+
+따라서 현재 상태는 Pool Scope와 PrefabId별 비활성 보관 Root까지만 적용되어 있으며, InGameScene의 활성 오브젝트 Root 분류와 명시적 부모 전달은 후속 적용이 필요하다.

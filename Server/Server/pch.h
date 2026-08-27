@@ -9,3 +9,9 @@
 #endif*/
 
 #include "CorePch.h"
+
+
+//전방선언
+class Room;
+class Player;
+class ClientSession;
