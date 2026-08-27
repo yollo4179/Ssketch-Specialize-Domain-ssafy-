@@ -4,14 +4,12 @@ using UnityEngine;
 /// <summary>
 /// 패닉 버튼(<see cref="NukeButton"/>)의 결과물입니다. 폭탄을 아주 높은 곳에서 떨어뜨린 뒤
 /// (원본 specialized_project의 NukeStrike 이식), 착지하면 <see cref="ApplyBlast"/>로 넓은
-/// 반경에 물리 넉백을 걸고 <see cref="ExplosionEffect"/>(코어 폭발 — 플래시/불덩이/파편/
-/// 충격파/그을음)를 그대로 재사용한 뒤, 버섯구름(기둥+캡)만 이 클래스가 추가로 그립니다.
+/// 반경에 물리 넉백을 걸고 VFX Impact 에셋(코믹풍 BOOM 섬광 + 스파이크 링)을 재생한 뒤,
+/// 버섯구름(기둥+캡)만 이 클래스가 절차적으로 추가로 그립니다.
 ///
-/// 원본은 폭발 레이어마다 별도 Material 필드를 인스펙터로 받았지만, 이 프로젝트의
-/// ExplosionEffect가 이미 같은 일을 PoolScope 기반으로 훨씬 잘 하고 있어 그걸 위임하고,
-/// 버섯구름만 ExplosionEffect의 "풀 없을 때" 대체 경로와 같은 패턴(공유 런타임 머티리얼 +
-/// 절차적 프리미티브)으로 직접 그립니다 — 20초 쿨다운의 아주 드문 이벤트라 FX 풀
-/// 예산(FX_SPARK 등)을 버섯구름 하나 때문에 키우지 않기 위한 선택입니다.
+/// 원본은 폭발 레이어마다 별도 Material 필드를 인스펙터로 받았지만, 여기서는 절차적
+/// 화염구/파편 레이어 전체를 걷어내고 에셋 파티클로 대체했다 — 버섯구름만 여전히
+/// 절차적(공유 런타임 머티리얼 + 프리미티브)인 이유는 팩에 그 규모의 전용 에셋이 없어서다.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class NukeStrike : MonoBehaviour
@@ -41,9 +39,8 @@ public sealed class NukeStrike : MonoBehaviour
     private float _flashRemaining;
     private const float FlashDuration = 0.9f;
 
-    /// <summary>CombatSliceBootstrap이 전달 — 코어 폭발(ExplosionEffect)만 이 값을 받아
-    /// FX_SPARK 등을 풀에서 대여합니다. null이면 ExplosionEffect가 알아서 절차적 생성으로
-    /// 대체합니다.</summary>
+    /// <summary>CombatSliceBootstrap이 전달 — VFX Impact 폭발 이펙트가 이 값으로 FX 풀을
+    /// 대여합니다. null이면 PooledParticleEffect.Spawn이 조용히 아무것도 하지 않습니다.</summary>
     public void Configure(PoolScope poolScope)
     {
         _poolScope = poolScope;
@@ -61,7 +58,15 @@ public sealed class NukeStrike : MonoBehaviour
         Vector3 origin = new Vector3(centre.x, groundY, centre.z);
 
         ApplyBlast(origin);
-        ExplosionEffect.Spawn(origin, _blastRadius, _poolScope);
+        // 절차적 ExplosionEffect(회색 화염구)는 더 이상 쓰지 않는다 — 카메라 흔들림/폭발음은
+        // 아래에서 이미 별도로 재생하므로 그대로 유지된다.
+        // VFX Impact — 버섯구름이 피어오르기 전, 지상에서 터지는 순간의 섬광.
+        float coreScale = _blastRadius / 1.6f;
+        float ringScale = _blastRadius / 1.1f;
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_VFXIMPACT_EXPLOSION_CORE, origin, Quaternion.identity, 1f, coreScale);
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_VFXIMPACT_EXPLOSION_RING, origin, Quaternion.identity, 1f, ringScale);
         BuildMushroomCloud(origin);
 
         _flashRemaining = FlashDuration;

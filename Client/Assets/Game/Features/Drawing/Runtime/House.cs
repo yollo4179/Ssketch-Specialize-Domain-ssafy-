@@ -12,6 +12,7 @@ public sealed class House : MonoBehaviour
     [SerializeField] private float _deliveryRadius = 4f;
 
     private static readonly Color OwnedFlagColor = new Color(0.32f, 0.75f, 0.36f);
+    private static readonly Color RivalFlagColor = new Color(0.35f, 0.48f, 0.82f);
     private static readonly Color UnownedFlagColor = new Color(0.55f, 0.55f, 0.58f);
 
     private Renderer _flagRenderer;
@@ -96,8 +97,16 @@ public sealed class House : MonoBehaviour
         Rigidbody rb = painting.GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
+            // 이미 다른 집에 전시(=kinematic) 중이던 그림을 옮겨 받는 경우가 있다(도둑질,
+            // 낮 종료 시 자동 회수). kinematic 상태에서 속도를 대입하면 Unity가 경고를
+            // 찍으므로 아직 물리로 움직이는 중일 때만 정지시킨다 — PickupStunWeapon 등이
+            // 쓰는 것과 같은 가드다.
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+
             rb.isKinematic = true;
         }
 
@@ -142,9 +151,13 @@ public sealed class House : MonoBehaviour
             return;
         }
 
-        _flagRenderer.sharedMaterial.SetColor(
-            "_BaseColor",
-            string.IsNullOrEmpty(_ownerLabel) ? UnownedFlagColor : OwnedFlagColor);
+        // 4채 모두 주인이 생겼으므로(매치 참가자 4명) "내 집"을 색으로 계속 구분해 준다 —
+        // 초록 = 내 집, 파랑 = 라이벌 집, 회색 = 주인 없음(정상적으로는 안 나오는 상태).
+        Color flagColor = string.IsNullOrEmpty(_ownerLabel) ? UnownedFlagColor
+            : _ownerLabel == MatchDirector.LocalPlayerLabel ? OwnedFlagColor
+            : RivalFlagColor;
+
+        _flagRenderer.sharedMaterial.SetColor("_BaseColor", flagColor);
     }
 
     private void BuildFlag()

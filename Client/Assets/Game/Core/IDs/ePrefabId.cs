@@ -7,14 +7,63 @@ public enum ePrefabId
     MAIN_MENU_VIEW = 200,
     LOADING_VIEW = 201,
     INTERACTION_PROMPT = 202,
+    MORNING_REVIEW = 203,
 
     DAMAGE_TEXT = 300,
-    FX_SPARK = 301,
+    // 301(FX_SPARK)/303(FX_CUBE)/304(FX_RING) — 절차적 ExplosionEffect 전용이었으나 그
+    // 클래스와 함께 삭제됐다. 번호는 재사용하지 않고 비워둔다.
     FX_TRACER = 302,
-    FX_CUBE = 303,
-    FX_RING = 304,
+    // Hovl Studio Toon Projectiles(Assets/ThirdParty/Hovl Studio) 실제 에셋 이펙트.
+    FX_HOVL_MUZZLE = 305,
+    FX_HOVL_HIT = 306,
+    FX_HOVL_PROJECTILE_TRAIL = 307,
+    // VFX Impact 무료판(Assets/ThirdParty/VFXPACK_IMPACT_WALLCOEUR_FreeVersion) 실제
+    // 에셋 이펙트 — 로켓/핵 폭발의 핵심 시각(코믹풍 BOOM 섬광 + 스파이크 링).
+    FX_VFXIMPACT_EXPLOSION_CORE = 308,
+    FX_VFXIMPACT_EXPLOSION_RING = 309,
 
     DUMMY_TARGET = 400,
+
+    // Suriyun Whale 팩(Assets/ThirdParty/Suriyun/Whale) 색상 변형 25종 — 전부 맵에 풀어놓는
+    // 자유 배회형 NPC. 몬스터는 아니지만 "배회하는 생물" 대역이라 400번대에 이어 붙인다.
+    WHALE_01 = 401,
+    WHALE_02 = 402,
+    WHALE_03 = 403,
+    WHALE_04 = 404,
+    WHALE_05 = 405,
+    WHALE_06 = 406,
+    WHALE_07 = 407,
+    WHALE_08 = 408,
+    WHALE_09 = 409,
+    WHALE_10 = 410,
+    WHALE_11 = 411,
+    WHALE_12 = 412,
+    WHALE_13 = 413,
+    WHALE_14 = 414,
+    WHALE_15 = 415,
+    WHALE_16 = 416,
+    WHALE_17 = 417,
+    WHALE_18 = 418,
+    WHALE_19 = 419,
+    WHALE_20 = 420,
+    WHALE_21 = 421,
+    WHALE_22 = 422,
+    WHALE_23 = 423,
+    WHALE_24 = 424,
+    WHALE_25 = 425,
+
+    // Suriyun Pspsps Cat 팩(Assets/ThirdParty/Suriyun/Pspsps) 색상 변형 10종 — 고래와
+    // 같은 이유로 배회형 NPC 대역에 이어 붙인다.
+    CAT_00 = 426,
+    CAT_01 = 427,
+    CAT_02 = 428,
+    CAT_03 = 429,
+    CAT_04 = 430,
+    CAT_05 = 431,
+    CAT_06 = 432,
+    CAT_07 = 433,
+    CAT_08 = 434,
+    CAT_09 = 435,
 
     ROCKET = 500,
 
@@ -31,4 +80,26 @@ public enum ePrefabId
     DECOR_ROCK = 608,
     DECOR_BUSH = 609,
     NUKE_BUTTON = 610,
+
+    // Low Poly Ultimate Pack(Assets/polyperfect) 실제 에셋으로 만든 맵 장식 — 절차적
+    // 프리미티브(DECOR_TREE/ROCK/BUSH)를 대체한다.
+    DECOR_TREE_OAK = 611,
+    DECOR_TREE_ROUND = 612,
+    DECOR_TREE_CONIFER = 613,
+    DECOR_TREE_BIRCH = 614,
+    DECOR_BUSH_BIG = 615,
+    DECOR_SHRUB_ROUND = 616,
+    DECOR_STONE_BIG = 617,
+    DECOR_ROCKS_SMALL = 618,
+    DECOR_SHRUB_FLOWERS = 619,
+    DECOR_MUSHROOM = 620,
+
+    // 맵 가장자리를 실제로 막는 경계 — 장식(DECOR_*)과 달리 콜라이더가 플레이어를
+    // 막는 것이 목적이라 그대로 유지한다(콜라이더 제거하지 않음). 처음엔 펜스 벽으로
+    // 만들었다가 "자연스러운 산과 나무로" 요청에 따라 산으로 교체 — BOUNDARY_WALL_*는
+    // 더 이상 스폰되지 않지만 카탈로그 ID 자체는 남겨둔다(재사용 가능).
+    BOUNDARY_WALL_SEGMENT = 621,
+    BOUNDARY_WALL_PILLAR = 622,
+    BOUNDARY_MOUNTAIN_A = 623,
+    BOUNDARY_MOUNTAIN_B = 624,
 }

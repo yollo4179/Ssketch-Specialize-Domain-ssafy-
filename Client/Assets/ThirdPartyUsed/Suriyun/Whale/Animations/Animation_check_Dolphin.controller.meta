@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 5041fefeaa367f841955d44ab8d5acea
+timeCreated: 1522644694
+licenseType: Store
+NativeFormatImporter:
+  mainObjectFileID: -1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 115646
+  packageName: Cute Whale
+  packageVersion: 3.1
+  assetPath: Assets/Suriyun/Whale/Animations/Animation_check_Dolphin.controller
+  uploadId: 834722

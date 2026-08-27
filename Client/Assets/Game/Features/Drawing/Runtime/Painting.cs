@@ -18,6 +18,12 @@ public sealed class Painting : MonoBehaviour
     /// <summary>비어 있지 않은 동안 이 그림이 배달되어 있는 House입니다.</summary>
     public House CurrentHouse { get; private set; }
 
+    /// <summary>이 그림이 마지막으로 놓여 있던 House입니다. 들어 올리면
+    /// <see cref="CurrentHouse"/>는 비워지지만 이 값은 남습니다 — 완전판 §7.1(2)이
+    /// "밤 페이즈 종료 시 바닥에 떨어진 그림은 마지막으로 있던 집의 주인에게" 귀속된다고
+    /// 정했기 때문에, 들고 도망치다 떨군 그림의 소유자를 판정하려면 이 기록이 필요합니다.</summary>
+    public House LastHouse { get; private set; }
+
     /// <summary>소유자가 아닌 누군가에게 들려 있던 누적 시간(초)입니다. House에 안전하게
     /// 배달되면 0으로 초기화됩니다.</summary>
     public float StolenHoldSeconds { get; private set; }
@@ -31,7 +37,10 @@ public sealed class Painting : MonoBehaviour
 
     private void Update()
     {
-        bool heldByNonOwner = _carryable != null && _carryable.IsHeld && _ownerLabel != "Player";
+        // 싱글 프로토타입이라 "들고 있는 사람 = 로컬 플레이어"로 단정한다. 멀티가 붙으면
+        // 실제로 들고 있는 주체와 _ownerLabel을 비교하도록 바꿔야 한다.
+        bool heldByNonOwner = _carryable != null && _carryable.IsHeld
+            && _ownerLabel != MatchDirector.LocalPlayerLabel;
         if (heldByNonOwner)
         {
             StolenHoldSeconds += Time.deltaTime;
@@ -52,7 +61,14 @@ public sealed class Painting : MonoBehaviour
     {
         CurrentHouse = house;
 
-        if (house != null && house.OwnerLabel == _ownerLabel)
+        if (house == null)
+        {
+            return;
+        }
+
+        LastHouse = house;
+
+        if (house.OwnerLabel == _ownerLabel)
         {
             StolenHoldSeconds = 0f;
         }

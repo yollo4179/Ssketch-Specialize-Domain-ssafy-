@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: e845f1b23f0e05e438798c12208edb04
+timeCreated: 1522659440
+licenseType: Store
+NativeFormatImporter:
+  mainObjectFileID: -1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 115646
+  packageName: Cute Whale
+  packageVersion: 3.1
+  assetPath: Assets/Suriyun/Whale/Materials/Whale16.mat
+  uploadId: 834722

@@ -26,8 +26,11 @@ public static class CombatSliceBootstrap
 
         if (Object.FindFirstObjectByType<PickupStunWeapon>() == null)
         {
-            SpawnPickup(prefabs, ePrefabId.PICKUP_TASER, new Vector3(-1.6f, 0.3f, -2.5f));
-            SpawnPickup(prefabs, ePrefabId.PICKUP_CLUB, new Vector3(-0.8f, 0.3f, -2.5f));
+            GameObject taser = SpawnPickup(prefabs, ePrefabId.PICKUP_TASER, new Vector3(-1.6f, 0.3f, -2.5f));
+            taser.GetComponent<PickupStunWeapon>().Configure(poolScope);
+
+            GameObject club = SpawnPickup(prefabs, ePrefabId.PICKUP_CLUB, new Vector3(-0.8f, 0.3f, -2.5f));
+            club.GetComponent<PickupStunWeapon>().Configure(poolScope);
         }
 
         if (Object.FindFirstObjectByType<HitscanGun>() == null)
@@ -97,26 +100,38 @@ public static class CombatSliceBootstrap
             poolScope.Register(ePrefabId.ROCKET, initialCount: 2, expandCount: 2, maxRetainedCount: 6);
         }
 
-        // FX_SPARK는 연사 머즐플래시/임팩트뿐 아니라 폭발(플래시/불덩이10/잔불16/연기8/
-        // 파편 일부)까지 같이 쓰므로 넉넉하게 잡는다.
-        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_SPARK, out _))
-        {
-            poolScope.Register(ePrefabId.FX_SPARK, initialCount: 24, expandCount: 16, maxRetainedCount: 80);
-        }
-
         if (!poolScope.TryGetPoolInfo(ePrefabId.FX_TRACER, out _))
         {
             poolScope.Register(ePrefabId.FX_TRACER, initialCount: 6, expandCount: 4, maxRetainedCount: 20);
         }
 
-        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_CUBE, out _))
+        // Hovl Studio 이펙트 — 총구 화염/피격은 발사마다 나가는 고빈도 이펙트라 넉넉하게,
+        // 로켓 궤적은 로켓 자체 최대치(6개)와 맞춘다.
+        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_HOVL_MUZZLE, out _))
         {
-            poolScope.Register(ePrefabId.FX_CUBE, initialCount: 8, expandCount: 6, maxRetainedCount: 24);
+            poolScope.Register(ePrefabId.FX_HOVL_MUZZLE, initialCount: 6, expandCount: 4, maxRetainedCount: 16);
         }
 
-        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_RING, out _))
+        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_HOVL_HIT, out _))
         {
-            poolScope.Register(ePrefabId.FX_RING, initialCount: 2, expandCount: 2, maxRetainedCount: 6);
+            poolScope.Register(ePrefabId.FX_HOVL_HIT, initialCount: 8, expandCount: 6, maxRetainedCount: 20);
+        }
+
+        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_HOVL_PROJECTILE_TRAIL, out _))
+        {
+            poolScope.Register(ePrefabId.FX_HOVL_PROJECTILE_TRAIL, initialCount: 2, expandCount: 2, maxRetainedCount: 6);
+        }
+
+        // VFX Impact — 로켓/핵 폭발의 실제 "터지는" 비주얼. 둘 다 로켓(최대 6개) 규모에
+        // 맞춘다 — 핵은 20초 쿨다운이라 동시 발생이 사실상 없다.
+        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_VFXIMPACT_EXPLOSION_CORE, out _))
+        {
+            poolScope.Register(ePrefabId.FX_VFXIMPACT_EXPLOSION_CORE, initialCount: 2, expandCount: 2, maxRetainedCount: 6);
+        }
+
+        if (!poolScope.TryGetPoolInfo(ePrefabId.FX_VFXIMPACT_EXPLOSION_RING, out _))
+        {
+            poolScope.Register(ePrefabId.FX_VFXIMPACT_EXPLOSION_RING, initialCount: 2, expandCount: 2, maxRetainedCount: 6);
         }
     }
 

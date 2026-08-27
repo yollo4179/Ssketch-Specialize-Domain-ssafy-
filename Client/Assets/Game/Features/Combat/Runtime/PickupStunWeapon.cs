@@ -42,6 +42,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
     private Rigidbody _pickupBody;
     private bool _swingInProgress;
     private Quaternion _restingLocalRotation;
+    private PoolScope _poolScope;
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : " + (_weaponKind == StunWeaponKind.Taser ? "테이저" : "클럽") + " 줍기";
@@ -51,6 +52,14 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
     public void Configure(StunWeaponKind weaponKind)
     {
         _weaponKind = weaponKind;
+    }
+
+    /// <summary>CombatSliceBootstrap이 InGame PoolScope를 전달 — 타격 이펙트(Hovl Hit)를
+    /// 풀에서 대여하는 데 씁니다. HitscanGun/BazookaWeapon과 같은 이유(Pool.md: 이펙트는
+    /// 반복 생성-제거 대상).</summary>
+    public void Configure(PoolScope poolScope)
+    {
+        _poolScope = poolScope;
     }
 
     private void Start()
@@ -342,27 +351,11 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         _swingInProgress = false;
     }
 
+    /// <summary>Hovl Studio 히트 이펙트를 Pool에서 대여해 재생합니다(Pool 없으면
+    /// 조용히 생략 — 순수 연출용이라 없어도 게임플레이엔 지장 없음).</summary>
     private void CreateHitFlash(Vector3 position, bool electric)
     {
-        GameObject flash = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        flash.name = electric ? "ElectricHitFX" : "ClubHitFX";
-        flash.transform.position = position;
-        flash.transform.localScale = Vector3.one * (electric ? 0.35f : 0.22f);
-
-        Collider flashCollider = flash.GetComponent<Collider>();
-        if (flashCollider != null) Destroy(flashCollider);
-
-        Renderer renderer = flash.GetComponent<Renderer>();
-        if (renderer != null)
-        {
-            renderer.material.color = electric ? new Color(0.1f, 0.9f, 1f) : new Color(1f, 0.55f, 0.1f);
-        }
-
-        Light lightSource = flash.AddComponent<Light>();
-        lightSource.color = renderer != null ? renderer.material.color : Color.white;
-        lightSource.range = 3f;
-        lightSource.intensity = 4f;
-
-        Destroy(flash, electric ? 0.28f : 0.16f);
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_HOVL_HIT, position, Quaternion.identity, electric ? 1.4f : 1.0f);
     }
 }

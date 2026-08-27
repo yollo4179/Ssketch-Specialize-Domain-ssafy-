@@ -8,6 +8,9 @@ public sealed class PlayerCameraController : MonoBehaviour
     [SerializeField] private Transform _target;
     [SerializeField] private LocalFirstPersonVisibility _visibility;
     [SerializeField] private eCameraViewMode _initialMode = eCameraViewMode.ThirdPerson;
+
+    /// <summary>1인칭/3인칭 전환 키입니다. 코드 수정 없이 바꿀 수 있도록 노출합니다.</summary>
+    [SerializeField] private Key _viewToggleKey = Key.V;
     [SerializeField] private float _lookSensitivity = 0.12f;
     [SerializeField] private float _minimumPitch = -55f;
     [SerializeField] private float _maximumPitch = 75f;
@@ -26,6 +29,11 @@ public sealed class PlayerCameraController : MonoBehaviour
     private bool _isInitialized;
 
     public eCameraViewMode CurrentMode => _currentStrategy?.Mode ?? _initialMode;
+
+    /// <summary>전체 화면 UI(아침 평가 등)가 마우스를 써야 하는 동안 켭니다. 평소에는 좌클릭이
+    /// 커서를 다시 잠그기 때문에, 이 게이트가 없으면 UI 버튼을 누르는 순간 커서가 사라집니다.
+    /// OfflinePlayerController.SuppressBasicAttack과 같은 성격의 정적 게이트입니다.</summary>
+    public static bool SuppressCursorLock { get; set; }
 
     private void Awake()
     {
@@ -90,20 +98,30 @@ public sealed class PlayerCameraController : MonoBehaviour
 
         if (keyboard != null)
         {
-            if (keyboard.f1Key.wasPressedThisFrame)
+            // 1인칭/3인칭은 키 하나로 번갈아 전환한다(기존 F1=1인칭 / F2=3인칭 분리 방식에서
+            // 변경). 원본 프로토타입도 V 계열 단일 토글이었다.
+            if (keyboard[_viewToggleKey].wasPressedThisFrame)
             {
-                SwitchMode(eCameraViewMode.FirstPerson);
-            }
-
-            if (keyboard.f2Key.wasPressedThisFrame)
-            {
-                SwitchMode(eCameraViewMode.ThirdPerson);
+                SwitchMode(CurrentMode == eCameraViewMode.FirstPerson
+                    ? eCameraViewMode.ThirdPerson
+                    : eCameraViewMode.FirstPerson);
             }
 
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
                 UnlockCursor();
             }
+        }
+
+        if (SuppressCursorLock)
+        {
+            // UI가 마우스를 쓰는 동안에는 커서를 풀어두고 시점 회전도 멈춘다.
+            if (Cursor.lockState != CursorLockMode.None)
+            {
+                UnlockCursor();
+            }
+
+            return;
         }
 
         if (mouse != null

@@ -38,8 +38,8 @@ public sealed class NukeButton : MonoBehaviour, IInteractable
 
     private bool Ready => Time.time >= _nextPressTime;
 
-    /// <summary>CombatSliceBootstrap이 전달 — 폭발의 코어 이펙트(ExplosionEffect)만 FX
-    /// 풀을 쓰도록 NukeStrike에 그대로 넘깁니다.</summary>
+    /// <summary>CombatSliceBootstrap이 전달 — 폭발 이펙트(VFX Impact 에셋)가 FX 풀을
+    /// 쓰도록 NukeStrike에 그대로 넘깁니다.</summary>
     public void Configure(PoolScope poolScope)
     {
         _strike = _strike != null ? _strike : GetComponent<NukeStrike>();

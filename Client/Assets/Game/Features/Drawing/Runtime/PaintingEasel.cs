@@ -75,6 +75,15 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
         }
     }
 
+    /// <summary>그리는 중이 아니어도 지금 캔버스를 그대로 떼어내 Painting으로 만듭니다.
+    /// 완전판 §6("'제출' 개념 자체가 없음. 해당 라운드에 그린 그림 전부가 평가 대상이며,
+    /// 백지 캔버스도 평가 리스트에 포함")를 위해 PhaseController가 낮 종료 시 호출합니다 —
+    /// 한 번도 이젤을 건드리지 않은 플레이어도 백지로 평가받아야 하기 때문입니다.</summary>
+    public Painting ProducePainting()
+    {
+        return _canvasPainter != null ? _canvasPainter.FinishPainting(_ownerLabel) : null;
+    }
+
     public void Interact()
     {
         if (IsPainting)

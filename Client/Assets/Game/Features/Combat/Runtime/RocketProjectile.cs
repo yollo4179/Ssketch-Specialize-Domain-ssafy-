@@ -175,7 +175,18 @@ public sealed class RocketProjectile : MonoBehaviour
             ApplyBlast(body, center);
         }
 
-        ExplosionEffect.Spawn(center, _explosionRadius, _poolScope);
+        // 절차적 ExplosionEffect(프리미티브 화염구/파편/충격파 — 회색 구체로 보임)는 더 이상
+        // 쓰지 않는다. 폭발 비주얼은 VFX Impact 에셋(코믹풍 BOOM 섬광 + 스파이크 링)만
+        // 사용하고, 카메라 흔들림/폭발음은 ExplosionEffect가 내부에서 해주던 것을 여기서
+        // 직접 재현한다.
+        float coreScale = _explosionRadius / 1.6f;
+        float ringScale = _explosionRadius / 1.1f;
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_VFXIMPACT_EXPLOSION_CORE, center, Quaternion.identity, 0.6f, coreScale);
+        PooledParticleEffect.Spawn(
+            _poolScope, ePrefabId.FX_VFXIMPACT_EXPLOSION_RING, center, Quaternion.identity, 0.6f, ringScale);
+        CameraShake.ShakeAt(center, 0.85f);
+        ExplosionAudio.Play(center, 0.85f);
         _smokeTrail?.Clear();
         ReleaseSelf();
     }
