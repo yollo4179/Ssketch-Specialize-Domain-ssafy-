@@ -170,6 +170,8 @@
     <ClInclude Include="IocpObject.h" />
     <ClInclude Include="Listener.h" />
     <ClInclude Include="pch.h" />
+    <ClInclude Include="SendBuffer.h" />
+    <ClInclude Include="SendEvent.h" />
     <ClInclude Include="Session.h" />
     <ClInclude Include="SessionTypes.h" />
     <ClInclude Include="SocketUtils.h" />
