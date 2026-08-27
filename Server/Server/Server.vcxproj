@@ -168,17 +168,36 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ClientSession.cpp" />
+    <ClCompile Include="Player.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Room.cpp" />
+    <ClCompile Include="RoomManager.cpp" />
+    <ClCompile Include="Packets\Room\RoomPacket.cpp" />
     <ClCompile Include="Server.cpp" />
+    <ClCompile Include="Test\RoomStressConsole.cpp" />
+    <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ClientSession.h" />
+    <ClInclude Include="Player.h" />
     <ClInclude Include="pch.h" />
+    <ClInclude Include="Room.h" />
+    <ClInclude Include="RoomManager.h" />
+    <ClInclude Include="RoomTypes.h" />
+    <ClInclude Include="Packets\Common\PacketHeader.h" />
+    <ClInclude Include="Packets\Common\PacketIdentifier.h" />
+    <ClInclude Include="Packets\Common\PacketResultCode.h" />
+    <ClInclude Include="Packets\Room\RoomPacket.h" />
+    <ClInclude Include="Test\RoomStressConsole.h" />
+    <ClInclude Include="Utils\UUIDUtils.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Test\RoomValidationTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerCore\ServerCore.vcxproj">

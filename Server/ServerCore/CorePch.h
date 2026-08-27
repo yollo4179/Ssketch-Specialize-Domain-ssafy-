@@ -28,6 +28,7 @@
 		Core
 -----------------*/
 #include "Types.h"
+#include "Macros.h"
 
 /*-----------------
  Memory Leak Check

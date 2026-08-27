@@ -1,0 +1,75 @@
+#pragma once
+
+#include "pch.h"
+#include "RoomTypes.h"
+
+class Room
+{
+public:
+	using JoinResult = ::JoinRoomResult;
+	using JoinRoomResult = ::JoinRoomResult;
+	using LeaveResult = ::LeaveRoomResult;
+	using LeaveRoomResult = ::LeaveRoomResult;
+	using SettingResult = ::SettingRoomResult;
+	using SettingRoomResult = ::SettingRoomResult;
+
+	static constexpr uint32 MaxRoomTitleLength = 20;
+	static constexpr uint32 MaxPasswordLength = 20;
+
+	static SettingRoomResult ValidateRoomTitle(const std::wstring& roomTitle);
+	static SettingRoomResult ValidatePassword(const std::wstring& password);
+
+	static std::shared_ptr<Room> CreateRoom(
+		RoomId roomId,
+		const std::wstring& roomTitle,
+		uint32 maxPlayerCount,
+		bool isPrivate,
+		const std::wstring& password,
+		PlayerId hostPlayerId);
+
+	~Room();
+
+	RoomId GetRoomId() const;
+	std::wstring GetRoomTitle() const;
+	uint32 GetMaxPlayerCount() const;
+	uint32 GetPlayerCount() const;
+	PlayerId GetHostPlayerId() const;
+	std::vector<PlayerId> GetPlayerIds() const;
+
+	bool IsPrivate() const;
+	bool IsEmpty() const;
+	bool Contains(PlayerId playerId) const;
+
+	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
+	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
+	LeaveRoomResult Leave(PlayerId playerId);
+	SettingRoomResult ChangeRoomTitle(const std::wstring& roomTitle);
+	SettingRoomResult ChangePassword(const std::wstring& password);
+
+private:
+	friend class RoomManager;
+
+	Room(
+		RoomId roomId,
+		const std::wstring& roomTitle,
+		uint32 maxPlayerCount,
+		bool isPrivate,
+		const std::wstring& password,
+		PlayerId hostPlayerId);
+
+	Room(const Room&) = delete;
+	Room& operator=(const Room&) = delete;
+
+	JoinRoomResult CanEnterLocked(PlayerId playerId, const std::wstring& password) const;
+	bool TryCloseIfEmpty();
+
+	RoomId m_roomId = InvalidRoomId;
+	std::wstring m_roomTitle;
+	uint32 m_maxPlayerCount = 0;
+	bool m_isPrivate = false;
+	std::wstring m_password;
+	PlayerId m_hostPlayerId = InvalidPlayerId;
+	std::vector<PlayerId> m_playerIds;
+	bool m_isClosing = false;
+	mutable Mutex m_lock;
+};
