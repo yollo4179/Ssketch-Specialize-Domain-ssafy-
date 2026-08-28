@@ -16,6 +16,7 @@ public:
 	std::shared_ptr<Room> CreateRoom(
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
+		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId);

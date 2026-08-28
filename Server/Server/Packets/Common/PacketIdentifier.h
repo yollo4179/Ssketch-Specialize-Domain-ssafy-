@@ -4,6 +4,9 @@
 
 enum class PacketIdentifier : uint16
 {
+	LoginRequest = 900,                // C2S
+	LoginResponse = 901,               // S2C
+
 	RoomCreateRequest = 1000,          // C2S
 	RoomCreateResponse = 1001,         // S2C
 	RoomListRequest = 1002,            // C2S
@@ -25,5 +28,7 @@ enum class PacketIdentifier : uint16
 	GameStartNotification = 1018,      // Broad
 	PlayerSkinChangeRequest = 1019,    // C2S
 	RoomLeaveResponse = 1020,          // S2C
-	HostChangedNotification = 1021     // Broad
+	HostChangedNotification = 1021,    // Broad
+	PlayerSkinChangeResponse = 1022,   // S2C
+	PlayerSkinChangeNotification = 1023 // Broad
 };

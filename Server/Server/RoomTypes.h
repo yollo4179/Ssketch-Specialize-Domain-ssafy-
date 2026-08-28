@@ -10,6 +10,14 @@ inline constexpr PlayerId InvalidPlayerId = 0;
 inline constexpr uint32 MinRoomPlayerCount = 1;
 inline constexpr uint32 MaxRoomPlayerCount = 6;
 
+enum class RoomState : uint8
+{
+	Waiting = 0,
+	Loading = 1,
+	Playing = 2,
+	Finished = 3
+};
+
 enum class JoinRoomResult : uint8
 {
 	Success,

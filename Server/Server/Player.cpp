@@ -2,6 +2,8 @@
 
 #include "Player.h"
 
+#include <cwctype>
+
 std::shared_ptr<Player> Player::Create(PlayerId playerId)
 {
 	if (playerId == InvalidPlayerId)
@@ -22,6 +24,18 @@ PlayerId Player::GetPlayerId() const
 	return m_playerId;
 }
 
+std::wstring Player::GetNickname() const
+{
+	LockGuard lock(m_lock);
+	return m_nickname;
+}
+
+uint32 Player::GetSkinIdentifier() const
+{
+	LockGuard lock(m_lock);
+	return m_skinIdentifier;
+}
+
 RoomId Player::GetNowRoomId() const
 {
 	LockGuard lock(m_lock);
@@ -32,6 +46,28 @@ bool Player::IsInRoom() const
 {
 	LockGuard lock(m_lock);
 	return m_nowRoomId != InvalidRoomId;
+}
+
+bool Player::SetNickname(const std::wstring& nickname)
+{
+	if (nickname.empty() || nickname.size() > MaxNicknameLength)
+		return false;
+
+	for (const wchar_t character : nickname)
+	{
+		if (std::iswcntrl(character) != 0)
+			return false;
+	}
+
+	LockGuard lock(m_lock);
+	m_nickname = nickname;
+	return true;
+}
+
+void Player::ChangeSkin(uint32 skinIdentifier)
+{
+	LockGuard lock(m_lock);
+	m_skinIdentifier = skinIdentifier;
 }
 
 PlayerRoomResult Player::EnterRoom(RoomId roomId)

@@ -23,6 +23,7 @@ public:
 		RoomId roomId,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
+		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId);
@@ -33,12 +34,15 @@ public:
 	std::wstring GetRoomTitle() const;
 	uint32 GetMaxPlayerCount() const;
 	uint32 GetPlayerCount() const;
+	RoomState GetState() const;
+	uint8 GetGameModeIdentifier() const;
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
 
 	bool IsPrivate() const;
 	bool IsEmpty() const;
 	bool Contains(PlayerId playerId) const;
+	void SetState(RoomState state);
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
 	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
@@ -53,6 +57,7 @@ private:
 		RoomId roomId,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
+		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId);
@@ -66,6 +71,8 @@ private:
 	RoomId m_roomId = InvalidRoomId;
 	std::wstring m_roomTitle;
 	uint32 m_maxPlayerCount = 0;
+	RoomState m_state = RoomState::Waiting;
+	uint8 m_gameModeIdentifier = 0;
 	bool m_isPrivate = false;
 	std::wstring m_password;
 	PlayerId m_hostPlayerId = InvalidPlayerId;
