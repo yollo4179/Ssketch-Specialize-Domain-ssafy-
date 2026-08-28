@@ -17,10 +17,11 @@
 | Header | size 2 + type 2 + sequence 4 | C# 기준 `size 2 + packetId 2 + sequence 4` | O |
 | RoomId | `uint32` | 현재 `RoomId`에 맞춘 `uint64` | O |
 | PlayerId | `uint32` | 현재 `PlayerId`에 맞춘 `uint64` | O |
-| 방 제목 | Prefix 뒤 UTF-8 | 영문만 허용하므로 최대 20 UTF-8 bytes | O |
+| 방 제목 | Prefix 뒤 UTF-8 | 한글·영문·숫자·공백 20자, 최대 60 UTF-8 bytes | O |
 | 비밀번호 | 원문 Room 패킷에 없음 | 생성·입장 Prefix 뒤 최대 20 bytes 추가 | O |
 | Ready/GameStart | 요청·알림 중심 | 요청·응답·알림 3종으로 정의 | O |
 | 강퇴/스킨 변경 | Room 원문에 정의 없음 | 사용자 요구 패킷으로 확장 | O |
+| 방 목록 공개 메타데이터 | RoomSummary 원문에 없음 | `GameModeIdentifier`, `IsPrivateRoom` 추가 | O |
 | ClientSession Handler | 문서상 필요 | 역할 A 영역이므로 미연결 | X |
 
 C#에서는 Room/Player 식별자에 대응하는 모든 필드를 `ulong`으로 선언해야 한다. 문서 원문의 `uint`를 그대로 사용하면 Wire 크기가 달라진다.
@@ -53,6 +54,8 @@ Room 패킷 ID `1000~1021`는 문서의 `0x0306(774)`과 `0x0401(1025)` 사이�
 | PlayerSkinChangeRequest | `1019` | `C2SPlayerSkinChangeRequestPacket` |
 | RoomLeaveResponse | `1020` | `S2CRoomLeaveResponsePacket` |
 | HostChangedNotification | `1021` | `BroadHostChangedNotificationPacket` |
+| PlayerSkinChangeResponse | `1022` | `S2CPlayerSkinChangeResponsePacket` |
+| PlayerSkinChangeNotification | `1023` | `BroadPlayerSkinChangeNotificationPacket` |
 
 ## 4. 가변 Payload 규칙
 
@@ -96,7 +99,7 @@ Debug에서는 `RoomPacket.cpp` 컴파일이 완료된 후, 사용자가 열어 
 
 - `PacketHeader.size`는 Header와 Prefix, 뒤따르는 모든 UTF-8 bytes를 포함해야 한다.
 - 수신 시 선언 길이 합계와 실제 수신 길이가 다르면 `InvalidPacket`으로 거절한다.
-- `RoomTitleByteLength`와 `PasswordByteLength`가 각각 20을 넘으면 도메인 호출 전에 거절한다.
+- `RoomTitleByteLength`가 60, `PasswordByteLength`가 20을 넘으면 도메인 호출 전에 거절한다.
 
 ## 7. 캡처할 화면
 

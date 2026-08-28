@@ -34,6 +34,9 @@
     <Filter Include="Packets\Common">
       <UniqueIdentifier>{856d214f-c201-48c0-ae43-83a7888fd0b3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Packets\Login">
+      <UniqueIdentifier>{2d27a7c4-1d8d-4f6a-9d35-c9c5bf6486c1}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Server.cpp">
@@ -59,6 +62,9 @@
     </ClCompile>
     <ClCompile Include="Packets\Room\RoomPacket.cpp">
       <Filter>Packets\Room</Filter>
+    </ClCompile>
+    <ClCompile Include="Packets\Login\LoginPacket.cpp">
+      <Filter>Packets\Login</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -94,6 +100,9 @@
     </ClInclude>
     <ClInclude Include="Packets\Common\PacketResultCode.h">
       <Filter>Packets\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Login\LoginPacket.h">
+      <Filter>Packets\Login</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

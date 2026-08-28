@@ -8,6 +8,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 	RoomId roomId,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
+	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId)
@@ -35,6 +36,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 		roomId,
 		roomTitle,
 		maxPlayerCount,
+		gameModeIdentifier,
 		isPrivate,
 		password,
 		hostPlayerId));
@@ -44,12 +46,14 @@ Room::Room(
 	RoomId roomId,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
+	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId)
 	: m_roomId(roomId),
 	  m_roomTitle(roomTitle),
 	  m_maxPlayerCount(maxPlayerCount),
+	  m_gameModeIdentifier(gameModeIdentifier),
 	  m_isPrivate(isPrivate),
 	  m_password(password),
 	  m_hostPlayerId(hostPlayerId),
@@ -81,6 +85,17 @@ uint32 Room::GetPlayerCount() const
 	return static_cast<uint32>(m_playerIds.size());
 }
 
+RoomState Room::GetState() const
+{
+	LockGuard lock(m_lock);
+	return m_state;
+}
+
+uint8 Room::GetGameModeIdentifier() const
+{
+	return m_gameModeIdentifier;
+}
+
 PlayerId Room::GetHostPlayerId() const
 {
 	LockGuard lock(m_lock);
@@ -110,6 +125,12 @@ bool Room::Contains(PlayerId playerId) const
 	return std::find(m_playerIds.begin(), m_playerIds.end(), playerId) != m_playerIds.end();
 }
 
+void Room::SetState(RoomState state)
+{
+	LockGuard lock(m_lock);
+	m_state = state;
+}
+
 Room::SettingResult Room::ValidateRoomTitle(const std::wstring& roomTitle)
 {
 	if (roomTitle.empty())
@@ -122,10 +143,18 @@ Room::SettingResult Room::ValidateRoomTitle(const std::wstring& roomTitle)
 	{
 		const bool isUppercaseEnglish = character >= L'A' && character <= L'Z';
 		const bool isLowercaseEnglish = character >= L'a' && character <= L'z';
+		const bool isNumber = character >= L'0' && character <= L'9';
+		const bool isHangulSyllable = character >= L'\uAC00' && character <= L'\uD7A3';
+		const bool isHangulJamo =
+			(character >= L'\u1100' && character <= L'\u11FF') ||
+			(character >= L'\u3130' && character <= L'\u318F');
 		const bool isSpace = character == L' ';
 
 		if (isUppercaseEnglish == false &&
 			isLowercaseEnglish == false &&
+			isNumber == false &&
+			isHangulSyllable == false &&
+			isHangulJamo == false &&
 			isSpace == false)
 		{
 			return SettingResult::InvalidRoomTitleCharacter;
@@ -145,9 +174,13 @@ Room::SettingResult Room::ValidatePassword(const std::wstring& password)
 
 	for (const wchar_t character : password)
 	{
-		const bool isPrintableAscii = character >= L'!' && character <= L'~';
+		const bool isUppercaseEnglish = character >= L'A' && character <= L'Z';
+		const bool isLowercaseEnglish = character >= L'a' && character <= L'z';
+		const bool isNumber = character >= L'0' && character <= L'9';
 
-		if (isPrintableAscii == false)
+		if (isUppercaseEnglish == false &&
+			isLowercaseEnglish == false &&
+			isNumber == false)
 			return SettingResult::InvalidPasswordCharacter;
 	}
 

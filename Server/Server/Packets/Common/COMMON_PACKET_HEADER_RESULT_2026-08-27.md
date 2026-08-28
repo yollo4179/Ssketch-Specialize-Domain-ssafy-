@@ -14,6 +14,8 @@
 
 C# 대응 구조체는 `ushort size`, `ushort packetId`, `uint sequence` 순서를 유지하고 `Pack = 1`을 적용한다.
 
+요청은 0이 아닌 `sequence`를 사용하고 응답은 같은 값을 돌려준다. Broad 알림은 `sequence = 0`을 사용한다. 별도 `RequestId` 필드는 두지 않는다.
+
 ## 트러블슈팅 및 캡처
 
 - 다른 Packet 폴더에서 별도 Header를 다시 정의하면 타입 중복과 Wire 불일치가 발생할 수 있으므로 이 파일만 include한다.

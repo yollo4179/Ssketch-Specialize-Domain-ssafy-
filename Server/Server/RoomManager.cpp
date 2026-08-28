@@ -30,6 +30,7 @@ HRESULT RoomManager::OnDestroy()
 std::shared_ptr<Room> RoomManager::CreateRoom(
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
+	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId)
@@ -61,6 +62,7 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 		roomId,
 		roomTitle,
 		maxPlayerCount,
+		gameModeIdentifier,
 		isPrivate,
 		password,
 		hostPlayerId);
