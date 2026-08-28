@@ -77,9 +77,10 @@ protected:
 
 	}
 
-	virtual void OnRecv(
+	virtual void OnRecvPacket(
 		const char* buffer,
-		uint32 len) = 0;
+		uint32 len
+	) = 0;
 
 private:
 	bool RegisterRecv();

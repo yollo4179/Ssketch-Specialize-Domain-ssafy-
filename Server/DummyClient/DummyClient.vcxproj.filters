@@ -24,12 +24,24 @@
     <ClCompile Include="SendRecvTest.cpp">
       <Filter>Test</Filter>
     </ClCompile>
+    <ClCompile Include="NetworkTestUtils.cpp">
+      <Filter>Test</Filter>
+    </ClCompile>
+    <ClCompile Include="PacketBoundaryTest.cpp">
+      <Filter>Test</Filter>
+    </ClCompile>
+    <ClCompile Include="SessionManagerTest.cpp">
+      <Filter>Test</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
       <Filter>Utils</Filter>
     </ClInclude>
     <ClInclude Include="NetworkTest.h">
+      <Filter>Test</Filter>
+    </ClInclude>
+    <ClInclude Include="NetworkTestUtils.h">
       <Filter>Test</Filter>
     </ClInclude>
   </ItemGroup>

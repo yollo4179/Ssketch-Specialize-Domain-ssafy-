@@ -295,7 +295,7 @@ void Session::ProcessRecv(
 		if (dataSize < header->size)
 			break;
 
-		OnRecv(_recvBuffer.ReadPos(), header->size);
+		OnRecvPacket(_recvBuffer.ReadPos(), header->size);
 
 		if (_recvBuffer.OnRead(header->size) == false)
 		{

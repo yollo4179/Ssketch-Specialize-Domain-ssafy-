@@ -66,6 +66,9 @@
     <ClCompile Include="Packets\Login\LoginPacket.cpp">
       <Filter>Packets\Login</Filter>
     </ClCompile>
+    <ClCompile Include="SessionManager.cpp">
+      <Filter>Network</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -100,6 +103,9 @@
     </ClInclude>
     <ClInclude Include="Packets\Login\LoginPacket.h">
       <Filter>Packets\Login</Filter>
+    </ClInclude>
+    <ClInclude Include="SessionManager.h">
+      <Filter>Network</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

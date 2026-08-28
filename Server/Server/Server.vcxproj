@@ -180,6 +180,7 @@
     <ClCompile Include="Packets\Room\RoomPacket.cpp" />
     <ClCompile Include="Packets\Login\LoginPacket.cpp" />
     <ClCompile Include="Server.cpp" />
+    <ClCompile Include="SessionManager.cpp" />
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -193,6 +194,7 @@
     <ClInclude Include="Packets\Common\PacketResultCode.h" />
     <ClInclude Include="Packets\Login\LoginPacket.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
+    <ClInclude Include="SessionManager.h" />
     <ClInclude Include="Utils\UUIDUtils.h" />
   </ItemGroup>
   <ItemGroup>
