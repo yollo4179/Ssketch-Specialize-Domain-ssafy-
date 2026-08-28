@@ -84,3 +84,10 @@ Desktop.ini
 /Assets/ThirdParty/Hovl Studio.meta
 /Assets/ThirdParty/VFXPACK_IMPACT_WALLCOEUR_FreeVersion/
 /Assets/ThirdParty/VFXPACK_IMPACT_WALLCOEUR_FreeVersion.meta
+/Assets/ThirdParty/ARTnGAME/
+/Assets/ThirdParty/ARTnGAME.meta
+
+# Sky Master ULTIMATE이 자기 폴더 밖에 심는 대기 산란 룩업 테이블입니다.
+# 팩 자체가 gitignore 대상이라 이 파일들도 커밋하지 않습니다.
+/Assets/StreamingAssets/Textures/
+/Assets/StreamingAssets/Textures.meta

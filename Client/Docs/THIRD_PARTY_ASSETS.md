@@ -76,6 +76,42 @@ CatBootstrap 참고)을 우선한다.
 - `Assets/ThirdParty/Synty/` (POLYGON Meadow Forest 등) — 현재 카탈로그에 등록된 게
   하나도 없음. 실제로 쓰기 시작하면 위 재추출 절차를 그대로 적용할 것.
 - `Assets/ThirdParty/Cute Humanoid Animals/` — 마찬가지로 아직 미사용.
+- `Assets/ThirdParty/ARTnGAME/` (Sky Master ULTIMATE + Common Tools + GI PROXY, 3.0GB)
+  — 하늘/날씨/구름 팩. 임포트만 해둔 상태로 씬·프리팹·스크립트 어디에서도 참조 0건
+  (GUID 2,970개 전수 대조 확인, 2026-08-28). 원래 `Assets/ARTnGAME/`에 바로 풀려
+  있던 것을 규칙대로 `Assets/ThirdParty/` 밑으로 옮기고 `.gitignore`에 등록했습니다.
+
+  **⚠ 현재 받아둔 건 Built-in(Standard) 파이프라인 버전이라 이 프로젝트(URP 17.3.0 /
+  Unity 6000.3.22f1)에서는 그대로 못 씁니다.** 팩 안 셰이더 145개 중 URP를 선언한
+  (`UniversalPipeline`) 셰이더는 0개, Built-in `CGPROGRAM` 방식이 140개 — 데모 씬을
+  열면 하늘·구름·물이 전부 마젠타로 나옵니다. 팩 루트의
+  `READ ME FIRST - SETUP GUIDES.txt` 첫 줄에도 Standard Pipeline 버전이라고 명시되어
+  있고, URP/HDRP 버전은 아직 베타라 스토어에 포함되지 않습니다 — 퍼블리셔
+  (ARTnGAME, artengames@gmail.com 또는 Discord)에게 **구매 인보이스 PDF를 첨부해
+  PM으로 요청하면 Google Drive 링크로** 따로 받는 구조입니다.
+
+  따라서 실제로 쓰기로 하면 순서는 (1) URP 빌드를 퍼블리셔에게서 받고, (2) 지금의
+  Built-in 버전은 통째로 지운 뒤 URP 버전을 같은 경로에 임포트하고, (3) 그 다음에야
+  위의 재추출 절차(`GetDependencies` → `MoveAsset`)로 `ThirdPartyUsed/`에 옮기는
+  것입니다. 지금 버전을 상대로 재추출을 돌리면 안 됩니다.
+
+  팩 구조 읽는 법(버전 폴더가 여러 개지만 별개 팩이 아니라 한 에셋의 버전 누적임):
+  진입점은 `SkyMaster/PREFABS/`의 완성 프리팹 12개 중 최신 하나뿐이고
+  (`SKY MASTER v6.0 Prefab - Fly Through Clouds - Smooth Sun - Water - Manual Setup -
+  Weather Map`, 기존 카메라를 유지해야 하면 `v4.9 ... Automatic Setup`),
+  `Assets/Version *`·`Scripts/V*`는 버전별 리소스 누적이라 직접 열 일이 없습니다.
+  `DEMOS/`(씬 262개)와 `EXTRA SM DEMOS AND ASSETS/`는 README NOTE 9에 따라 통째로
+  삭제 가능합니다 — 용량을 줄이려면 URP 버전 임포트 후 이 두 폴더부터 지우면 됩니다.
+
+  팩 안에 `Simple360Render.Runtime.asmdef`가 하나 들어 있으니, 나중에 실제로 쓸 때
+  어셈블리 참조가 필요한지 같이 확인할 것.
+
+  **팩이 자기 폴더 밖에 남기는 것 2가지** (2026-08-28 이동 후 확인):
+  - `Assets/StreamingAssets/Textures/*.raw` — 대기 산란 룩업 테이블 3개.
+    `.gitignore`에 함께 등록했습니다.
+  - `ProjectSettings.asset`의 `scriptingDefineSymbols`에 `CROSS_PLATFORM_INPUT`,
+    `MOBILE_INPUT`이 추가됩니다(팩에 딸린 구형 Standard Assets CrossPlatformInput 때문).
+    팩이 로컬 전용이므로 **이 변경은 커밋하지 않습니다.** 팩을 지우면 되돌리면 됩니다.
 - `Assets/ThirdParty/VFXPACK_IMPACT_WALLCOEUR_FreeVersion/`는 Classic_03/04 2종만 골라
   쓰고 있습니다(아래 "사용 중" 절 참고) — 나머지 15개 프리팹(Arcade/Blood/Poison/
   Critical/Impact_1.1.0 계열)은 아직 미사용. 82개 머티리얼 전체는 이미
