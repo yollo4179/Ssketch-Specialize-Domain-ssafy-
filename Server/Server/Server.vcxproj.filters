@@ -92,9 +92,6 @@
     <ClInclude Include="Packets\Room\RoomPacket.h">
       <Filter>Packets\Room</Filter>
     </ClInclude>
-    <ClInclude Include="Packets\Common\PacketHeader.h">
-      <Filter>Packets\Common</Filter>
-    </ClInclude>
     <ClInclude Include="Packets\Common\PacketIdentifier.h">
       <Filter>Packets\Common</Filter>
     </ClInclude>

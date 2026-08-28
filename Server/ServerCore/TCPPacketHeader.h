@@ -3,12 +3,11 @@
 #include "Types.h"
 
 #pragma pack(push, 1)
-struct PacketHeader
+struct TCPPacketHeader
 {
 	uint16 size;
 	uint16 packetId;
-	uint32 sequence;
 };
 #pragma pack(pop)
 
-static_assert(sizeof(PacketHeader) == 8);
+static_assert(sizeof(TCPPacketHeader) == 4);
