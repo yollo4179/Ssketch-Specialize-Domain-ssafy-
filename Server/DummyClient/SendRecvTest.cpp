@@ -3,7 +3,7 @@
 #include "SocketUtils.h"
 
 
-void SendRecvTest(SOCKET socket)
+bool SendRecvTest(SOCKET socket)
 {
     //================================
     //Send
@@ -23,7 +23,7 @@ void SendRecvTest(SOCKET socket)
             << "Send Failed : "
             << ::WSAGetLastError()
             << std::endl;
-        return;
+        return false;
     }
     else
     {
@@ -74,5 +74,5 @@ void SendRecvTest(SOCKET socket)
             << std::string(recvBuffer, recvResult)
             << std::endl;
     }
-
+    return true;
 }

@@ -20,6 +20,7 @@ bool ConnectTest(SOCKET& socket)
     }
 
     sockaddr_in serverAddr{};
+
     serverAddr.sin_family = AF_INET;
     serverAddr.sin_port = ::htons(10'000);
 

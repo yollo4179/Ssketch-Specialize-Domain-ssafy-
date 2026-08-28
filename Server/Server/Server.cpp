@@ -2,10 +2,12 @@
 #include <iostream>
 #include "CorePch.h"
 
+
 #include "SocketUtils.h"
 #include "IocpCore.h"
 #include "Listener.h"
 
+#include "SessionManager.h"
 #include "ClientSession.h"
 #include "SendBuffer.h"
 
@@ -17,11 +19,13 @@ if (SocketUtils::Init() == false)
 
     IocpCore iocpCore;
 
+    SessionManager sessionManager;
+
     Listener listener(
         iocpCore,
-        []()->SessionRef
+        [&sessionManager]()->SessionRef
         {
-            return std::make_shared<ClientSession>();
+            return std::make_shared<ClientSession>(sessionManager);
         }
     );
 
