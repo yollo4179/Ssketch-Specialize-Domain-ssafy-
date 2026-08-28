@@ -13,6 +13,18 @@
     <Filter Include="Network\Packet">
       <UniqueIdentifier>{b0fb3566-868c-4c26-90c3-04e8e4866123}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Network\Iocp">
+      <UniqueIdentifier>{599401f5-b279-4e72-b9fd-31c65174618d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network\Listener">
+      <UniqueIdentifier>{86f86f32-f6e1-4e1e-a3a3-889f032612f0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network\Socket">
+      <UniqueIdentifier>{5c8417b9-cb6b-4aa7-bbc1-137d74277462}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network\Session">
+      <UniqueIdentifier>{04974f1c-bc30-4888-b9d0-64dc04d80724}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -21,38 +33,11 @@
     <ClInclude Include="Types.h">
       <Filter>Utils</Filter>
     </ClInclude>
-    <ClInclude Include="SocketUtils.h">
-      <Filter>Network</Filter>
-    </ClInclude>
-    <ClInclude Include="IocpEvent.h">
-      <Filter>Network</Filter>
-    </ClInclude>
-    <ClInclude Include="IocpObject.h">
-      <Filter>Network</Filter>
-    </ClInclude>
-    <ClInclude Include="IocpCore.h">
-      <Filter>Network</Filter>
-    </ClInclude>
     <ClInclude Include="CorePch.h">
       <Filter>Utils</Filter>
     </ClInclude>
-    <ClInclude Include="Listener.h">
-      <Filter>Network</Filter>
-    </ClInclude>
-    <ClInclude Include="AcceptEvent.h">
-      <Filter>Network</Filter>
-    </ClInclude>
-    <ClInclude Include="Session.h">
-      <Filter>Network</Filter>
-    </ClInclude>
-    <ClInclude Include="SessionTypes.h">
-      <Filter>Network</Filter>
-    </ClInclude>
     <ClInclude Include="SendBuffer.h">
       <Filter>Network\Buffer</Filter>
-    </ClInclude>
-    <ClInclude Include="SendEvent.h">
-      <Filter>Network</Filter>
     </ClInclude>
     <ClInclude Include="UDPPacketHeader.h">
       <Filter>Network\Packet</Filter>
@@ -63,6 +48,33 @@
     <ClInclude Include="TCPPacketHeader.h">
       <Filter>Network\Packet</Filter>
     </ClInclude>
+    <ClInclude Include="IocpCore.h">
+      <Filter>Network\Iocp</Filter>
+    </ClInclude>
+    <ClInclude Include="IocpEvent.h">
+      <Filter>Network\Iocp</Filter>
+    </ClInclude>
+    <ClInclude Include="IocpObject.h">
+      <Filter>Network\Iocp</Filter>
+    </ClInclude>
+    <ClInclude Include="AcceptEvent.h">
+      <Filter>Network\Iocp</Filter>
+    </ClInclude>
+    <ClInclude Include="SendEvent.h">
+      <Filter>Network\Iocp</Filter>
+    </ClInclude>
+    <ClInclude Include="Listener.h">
+      <Filter>Network\Listener</Filter>
+    </ClInclude>
+    <ClInclude Include="SocketUtils.h">
+      <Filter>Network\Socket</Filter>
+    </ClInclude>
+    <ClInclude Include="Session.h">
+      <Filter>Network\Session</Filter>
+    </ClInclude>
+    <ClInclude Include="SessionTypes.h">
+      <Filter>Network\Session</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -71,17 +83,17 @@
     <ClCompile Include="CorePch.cpp">
       <Filter>Utils</Filter>
     </ClCompile>
-    <ClCompile Include="SocketUtils.cpp">
-      <Filter>Network</Filter>
-    </ClCompile>
     <ClCompile Include="IocpCore.cpp">
-      <Filter>Network</Filter>
+      <Filter>Network\Iocp</Filter>
     </ClCompile>
     <ClCompile Include="Listener.cpp">
-      <Filter>Network</Filter>
+      <Filter>Network\Listener</Filter>
+    </ClCompile>
+    <ClCompile Include="SocketUtils.cpp">
+      <Filter>Network\Socket</Filter>
     </ClCompile>
     <ClCompile Include="Session.cpp">
-      <Filter>Network</Filter>
+      <Filter>Network\Session</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>
