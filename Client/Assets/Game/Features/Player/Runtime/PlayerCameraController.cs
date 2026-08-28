@@ -9,7 +9,10 @@ public sealed class PlayerCameraController : MonoBehaviour
     [SerializeField] private LocalFirstPersonVisibility _visibility;
     [SerializeField] private eCameraViewMode _initialMode = eCameraViewMode.ThirdPerson;
 
-    /// <summary>1인칭/3인칭 전환 키입니다. 코드 수정 없이 바꿀 수 있도록 노출합니다.</summary>
+    /// <summary>1인칭/3인칭 전환 키입니다. 코드 수정 없이 바꿀 수 있도록 노출합니다.
+    /// F1/F2는 시점을 직접 지정하고, ViewToggle 키는 둘을 번갈아 전환합니다.</summary>
+    [SerializeField] private Key _firstPersonKey = Key.F1;
+    [SerializeField] private Key _thirdPersonKey = Key.F2;
     [SerializeField] private Key _viewToggleKey = Key.V;
     [SerializeField] private float _lookSensitivity = 0.12f;
     [SerializeField] private float _minimumPitch = -55f;
@@ -98,9 +101,17 @@ public sealed class PlayerCameraController : MonoBehaviour
 
         if (keyboard != null)
         {
-            // 1인칭/3인칭은 키 하나로 번갈아 전환한다(기존 F1=1인칭 / F2=3인칭 분리 방식에서
-            // 변경). 원본 프로토타입도 V 계열 단일 토글이었다.
-            if (keyboard[_viewToggleKey].wasPressedThisFrame)
+            // PLAYER_CAMERA_RULES.md 기준대로 F1=1인칭 / F2=3인칭 직접 지정을 유지하고,
+            // 나중에 추가된 단일 토글(기본 V)도 함께 남겨 둡니다.
+            if (keyboard[_firstPersonKey].wasPressedThisFrame)
+            {
+                SwitchMode(eCameraViewMode.FirstPerson);
+            }
+            else if (keyboard[_thirdPersonKey].wasPressedThisFrame)
+            {
+                SwitchMode(eCameraViewMode.ThirdPerson);
+            }
+            else if (keyboard[_viewToggleKey].wasPressedThisFrame)
             {
                 SwitchMode(CurrentMode == eCameraViewMode.FirstPerson
                     ? eCameraViewMode.ThirdPerson

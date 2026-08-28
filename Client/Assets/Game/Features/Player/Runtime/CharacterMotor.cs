@@ -73,13 +73,18 @@ public sealed class CharacterMotor : MonoBehaviour
 
         _controller.Move(direction * speed * deltaTime);
 
-        if (direction.sqrMagnitude <= _config.MovementThreshold)
+        // 캐릭터가 바라볼 방향입니다. 카메라 정렬 모드에서는 이동 여부와 무관하게 항상
+        // 카메라 방향을 봅니다 — 무기는 화면 중앙으로 발사되므로(WeaponAiming) 몸도
+        // 같은 곳을 봐야 3인칭에서 조준과 자세가 어긋나지 않습니다.
+        Vector3 facing = _config.FaceCameraDirection ? cameraForward : direction;
+
+        if (facing.sqrMagnitude <= _config.MovementThreshold)
         {
             return;
         }
 
         Quaternion targetRotation = Quaternion.LookRotation(
-            direction,
+            facing,
             Vector3.up);
         _visualRoot.rotation = Quaternion.Slerp(
             _visualRoot.rotation,

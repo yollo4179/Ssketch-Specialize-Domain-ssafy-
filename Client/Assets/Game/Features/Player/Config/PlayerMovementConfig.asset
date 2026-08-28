@@ -19,4 +19,5 @@ MonoBehaviour:
   _gravity: -20
   _groundedVelocity: -2
   _movementThreshold: 0.001
-  _carrySpeedMultiplier: 0.9
+  _carrySpeedMultiplier: 0.7
+  _faceCameraDirection: 1

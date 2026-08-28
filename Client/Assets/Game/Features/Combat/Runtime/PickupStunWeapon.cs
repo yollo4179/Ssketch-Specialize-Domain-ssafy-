@@ -177,6 +177,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         _held = true;
         _swingInProgress = false;
         OfflinePlayerController.SuppressBasicAttack = true;
+        HeldItemUtility.NotifyPickedUp(this, gameObject);
 
         if (_pickupBody != null)
         {
@@ -210,6 +211,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         _held = false;
         _swingInProgress = false;
         OfflinePlayerController.SuppressBasicAttack = false;
+        HeldItemUtility.NotifyDropped(this);
         StopAllCoroutines();
         transform.SetParent(null, true);
 
