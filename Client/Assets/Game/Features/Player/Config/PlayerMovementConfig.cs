@@ -18,8 +18,12 @@ public sealed class PlayerMovementConfig : ScriptableObject
     [SerializeField, Min(0f)] private float _movementThreshold = 0.001f;
 
     [Tooltip("그림 등 무거운 물체를 든 동안 걷기/달리기 속도에 곱해지는 배율. "
-        + "기획서 7.3의 임시값(10% 감소)이며 맵 크기 확정 후 조정합니다.")]
-    [SerializeField, Range(0.1f, 1f)] private float _carrySpeedMultiplier = 0.9f;
+        + "기획서 7.3 임시값 10%에서 테스트 후 30% 감속으로 조정. 맵 크기 확정 후 재조정 필요.")]
+    [SerializeField, Range(0.1f, 1f)] private float _carrySpeedMultiplier = 0.7f;
+
+    [Tooltip("켜면 캐릭터가 이동 방향이 아니라 카메라가 보는 방향을 향합니다. "
+        + "무기가 화면 중앙으로 발사되므로 3인칭에서 몸과 조준 방향을 맞추기 위한 설정입니다.")]
+    [SerializeField] private bool _faceCameraDirection = true;
 
     public float WalkSpeed => _walkSpeed;
     public float RunSpeed => _runSpeed;
@@ -29,4 +33,5 @@ public sealed class PlayerMovementConfig : ScriptableObject
     public float GroundedVelocity => _groundedVelocity;
     public float MovementThreshold => _movementThreshold;
     public float CarrySpeedMultiplier => _carrySpeedMultiplier;
+    public bool FaceCameraDirection => _faceCameraDirection;
 }

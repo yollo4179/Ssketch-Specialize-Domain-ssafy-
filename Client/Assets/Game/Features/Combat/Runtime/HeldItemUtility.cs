@@ -9,13 +9,108 @@ public static class HeldItemUtility
     public const string WeaponSocketName = "WeaponSocket";
     public const string MeleeWeaponSocketName = "MeleeWeaponSocket";
 
+    // ---- 현재 들고 있는 아이템 레지스트리 ----
+    //
+    // 계층 탐색(FindByName)만으로 "지금 뭘 들고 있는지"를 알아내면 1인칭에서 실패합니다 —
+    // 1인칭 소켓은 Camera.main 아래에 붙어서 플레이어 자식 탐색에 걸리지 않기 때문입니다.
+    // 그래서 획득/해제 시점에 아이템이 스스로 등록하는 방식으로 바꿉니다.
+    //
+    // 싱글 프로토타입이라 static입니다. 멀티플레이가 붙으면 플레이어별 인스턴스로
+    // 바꿔야 합니다(OfflinePlayerController.SuppressBasicAttack과 같은 성격).
+    private static IHeldItem _currentItem;
+    private static GameObject _currentObject;
+    private static bool _isHolstered;
+
+    /// <summary>지금 획득해 둔 아이템이 있으면 true입니다(맨손으로 넣어둔 상태 포함).</summary>
+    public static bool HasItem => _currentItem != null && _currentObject != null;
+
+    /// <summary>아이템을 갖고는 있지만 맨손 상태로 넣어 두었으면 true입니다.</summary>
+    public static bool IsHolstered => _isHolstered;
+
+    /// <summary>실제로 손에 들려 있으면 true입니다.</summary>
+    public static bool IsEquipped => HasItem && !_isHolstered;
+
+    /// <summary>아이템이 PickUp을 끝낸 직후 스스로 등록합니다.</summary>
+    public static void NotifyPickedUp(IHeldItem item, GameObject itemObject)
+    {
+        _currentItem = item;
+        _currentObject = itemObject;
+        _isHolstered = false;
+        OfflinePlayerController.SuppressBasicAttack = true;
+    }
+
+    /// <summary>아이템이 Drop을 끝낸 직후 스스로 등록을 해제합니다.</summary>
+    public static void NotifyDropped(IHeldItem item)
+    {
+        if (!ReferenceEquals(_currentItem, item))
+        {
+            return;
+        }
+
+        _currentItem = null;
+        _currentObject = null;
+        _isHolstered = false;
+        OfflinePlayerController.SuppressBasicAttack = false;
+    }
+
+    /// <summary>들고 있는 아이템을 그 자리에 내려놓습니다. 맨손으로 넣어 둔 상태였다면
+    /// 먼저 다시 꺼낸 뒤 내려놓습니다.</summary>
+    public static bool DropCurrent()
+    {
+        if (_currentItem == null)
+        {
+            return false;
+        }
+
+        if (_currentObject != null && !_currentObject.activeSelf)
+        {
+            _currentObject.SetActive(true);
+        }
+
+        // Drop() 내부에서 NotifyDropped가 호출되어 레지스트리가 비워집니다.
+        _currentItem.Drop();
+        return true;
+    }
+
+    /// <summary>아이템을 버리지 않고 맨손 상태로 전환합니다(1번 키).</summary>
+    public static bool Holster()
+    {
+        if (!HasItem || _isHolstered)
+        {
+            return false;
+        }
+
+        _currentObject.SetActive(false);
+        _isHolstered = true;
+        OfflinePlayerController.SuppressBasicAttack = false;
+        return true;
+    }
+
+    /// <summary>넣어 둔 아이템을 다시 손에 듭니다(2번 키).</summary>
+    public static bool Unholster()
+    {
+        if (!HasItem || !_isHolstered)
+        {
+            return false;
+        }
+
+        _currentObject.SetActive(true);
+        _isHolstered = false;
+        OfflinePlayerController.SuppressBasicAttack = true;
+        return true;
+    }
+
     public static void DropCurrentlyHeld(Transform player)
     {
+        // 레지스트리 우선 — 1인칭에서도 확실히 동작합니다.
+        DropCurrent();
+
         if (player == null)
         {
             return;
         }
 
+        // 레지스트리에 등록되지 않은 채 소켓에 남아 있는 것이 있으면 함께 정리합니다.
         DropFromSocket(FindByName(player, WeaponSocketName));
         DropFromSocket(FindByName(player, MeleeWeaponSocketName));
     }
@@ -48,7 +143,7 @@ public static class HeldItemUtility
     /// 부모로 옮깁니다.</summary>
     public static Transform GetOrCreateWeaponSocket(Transform player)
     {
-        Transform existing = FindByName(player, WeaponSocketName);
+        Transform existing = FindSocket(player, WeaponSocketName);
         if (existing != null)
         {
             return existing;
@@ -61,7 +156,7 @@ public static class HeldItemUtility
     /// <summary>근접무기(테이저/클럽)용 소켓을 찾거나 만듭니다.</summary>
     public static Transform GetOrCreateMeleeSocket(Transform player)
     {
-        Transform existing = FindByName(player, MeleeWeaponSocketName);
+        Transform existing = FindSocket(player, MeleeWeaponSocketName);
         if (existing != null)
         {
             return existing;
@@ -125,6 +220,21 @@ public static class HeldItemUtility
         socket.SetParent(desiredParent, false);
         socket.localPosition = desiredOffset;
         socket.localRotation = Quaternion.identity;
+    }
+
+    /// <summary>소켓은 시점에 따라 부모가 바뀝니다 — 3인칭에서는 플레이어(VisualRoot) 아래,
+    /// 1인칭에서는 Camera.main 아래입니다. 플레이어 자식만 뒤지면 1인칭에서 기존 소켓을
+    /// 못 찾아 매번 새 소켓이 만들어지므로 카메라 쪽도 함께 확인합니다.</summary>
+    private static Transform FindSocket(Transform player, string name)
+    {
+        Transform found = player != null ? FindByName(player, name) : null;
+        if (found != null)
+        {
+            return found;
+        }
+
+        Camera camera = Camera.main;
+        return camera != null ? FindByName(camera.transform, name) : null;
     }
 
     private static void DropFromSocket(Transform socket)

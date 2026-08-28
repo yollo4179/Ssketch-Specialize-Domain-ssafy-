@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 로컬 플레이어의 상호작용 진입점입니다. E는 IInteractable(그림 이젤 등) 시작/종료를,
@@ -88,6 +89,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         PlayerInputFrame frame = _inputReader.ReadFrame();
 
         UpdateInteract(frame);
+        UpdateHeldItemHotkeys();
         UpdateCarry(frame);
         CheckCarryDisruption();
         UpdateInteractionPrompt();
@@ -122,6 +124,18 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (_heldCarryable != null)
         {
             _promptUI.ShowPrompt("F : 놓기");
+            return;
+        }
+
+        if (HeldItemUtility.IsEquipped)
+        {
+            _promptUI.ShowPrompt("E : 아이템 내려놓기 · 1 : 맨손 · 2 : 아이템");
+            return;
+        }
+
+        if (HeldItemUtility.IsHolstered)
+        {
+            _promptUI.ShowPrompt("2 : 아이템 다시 들기");
             return;
         }
 
@@ -184,6 +198,14 @@ public sealed class PlayerInteractor : MonoBehaviour
         IInteractable interactable = FindNearestInteractable(origin);
         if (interactable == null)
         {
+            // 상호작용할 대상이 없고 아이템을 손에 들고 있으면 그 자리에 내려놓습니다.
+            // 맨손 상태(1번으로 넣어 둔 상태)에서는 내려놓지 않습니다 — 2번으로 다시
+            // 꺼낸 뒤 놓아야 "손에 든 것을 놓는다"는 조작이 일관됩니다.
+            if (HeldItemUtility.IsEquipped)
+            {
+                HeldItemUtility.DropCurrent();
+            }
+
             return;
         }
 
@@ -329,6 +351,29 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         _wasDisruptedLastFrame = disrupted;
+    }
+
+    /// <summary>획득한 아이템을 버리지 않고 맨손(1번)과 아이템(2번) 사이에서 전환합니다.
+    /// 키 자체는 Input System의 Keyboard를 직접 읽습니다 — PlayerInputConfig의 Action으로
+    /// 빼려면 InputActionAsset에 바인딩을 추가해야 하므로, 그 전까지의 임시 배선입니다.</summary>
+    private void UpdateHeldItemHotkeys()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null || !HeldItemUtility.HasItem)
+        {
+            return;
+        }
+
+        if (keyboard.digit1Key.wasPressedThisFrame)
+        {
+            HeldItemUtility.Holster();
+            return;
+        }
+
+        if (keyboard.digit2Key.wasPressedThisFrame)
+        {
+            HeldItemUtility.Unholster();
+        }
     }
 
     private CarryableObject FindNearestCarryable()

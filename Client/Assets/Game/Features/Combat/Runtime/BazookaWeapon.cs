@@ -85,6 +85,7 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable
 
         _held = true;
         OfflinePlayerController.SuppressBasicAttack = true;
+        HeldItemUtility.NotifyPickedUp(this, gameObject);
 
         Rigidbody pickupBody = GetComponent<Rigidbody>();
         if (pickupBody != null)
@@ -115,6 +116,7 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable
     {
         _held = false;
         OfflinePlayerController.SuppressBasicAttack = false;
+        HeldItemUtility.NotifyDropped(this);
         transform.SetParent(null, true);
         transform.position = _player.position + _player.forward * 1.2f + Vector3.up * 0.4f;
 
