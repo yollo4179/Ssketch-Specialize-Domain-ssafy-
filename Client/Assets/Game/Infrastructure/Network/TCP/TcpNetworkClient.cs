@@ -91,23 +91,26 @@ public sealed class TcpNetworkClient : INetworkClient
 
     public ValueTask SendAsync<TMessage>(TMessage message,
         CancellationToken cancellationToken = default) where TMessage : class, INetworkMessage
-        => SendPacketAsync(message, PacketFlags.None, 0, cancellationToken);
+        => SendPacketAsync(message, NextSequence(), cancellationToken);
 
     public async Task<TResponse> RequestAsync<TRequest, TResponse>(TRequest request,
         TimeSpan timeout, CancellationToken cancellationToken = default)
         where TRequest : class, INetworkMessage where TResponse : class, INetworkMessage
     {
         EnsureConnected();
-        NetworkRequestManager.PendingRegistration pending =
-            _requests.Register(typeof(TResponse), timeout, cancellationToken);
+
+        // 서버는 응답 헤더에 요청의 sequence를 그대로 돌려주므로 이 값이 곧 요청 식별자다.
+        uint sequence = NextSequence();
+        Task<INetworkMessage> pending =
+            _requests.Register(sequence, typeof(TResponse), timeout, cancellationToken);
         try
         {
-            await SendPacketAsync(request, PacketFlags.None, pending.Id, cancellationToken);
-            return (TResponse)await pending.Task;
+            await SendPacketAsync(request, sequence, cancellationToken);
+            return (TResponse)await pending;
         }
         catch (Exception exception)
         {
-            _requests.Fail(pending.Id, exception);
+            _requests.Fail(sequence, exception);
             throw;
         }
     }
@@ -121,13 +124,28 @@ public sealed class TcpNetworkClient : INetworkClient
             if (!(item is MessageReceivedEvent received)) continue;
             try
             {
-                INetworkMessage message = _serializer.Deserialize(received.Packet.MessageId, received.Packet.Payload);
-                if ((received.Packet.Flags & PacketFlags.Response) != 0)
+                PacketEnvelope packet = received.Packet;
+                NetworkWireLog.DumpHeader("recv", packet);
+
+                // 서버가 새 패킷을 추가해도 세션을 끊지 않는다. 프레임은 이미 size만큼
+                // 소비했으므로 건너뛰어도 스트림 동기는 유지된다.
+                if (!_registry.IsRegistered(packet.PacketId))
                 {
-                    if (received.Packet.RequestId == 0)
-                        throw new ProtocolViolationException("Response packet has request id 0.");
-                    if (!_requests.TryComplete(received.Packet.RequestId, message, out Exception error))
-                        continue; // late or already-cancelled response
+                    UnityEngine.Debug.LogWarning(
+                        $"[Network] Unhandled packet id {(ushort)packet.PacketId} " +
+                        $"({packet.Payload.Length} byte payload). Skipped.");
+                    continue;
+                }
+
+                INetworkMessage message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+
+                // sequence가 0이면 Broad 알림, 아니면 요청에 대한 응답이다.
+                // 대기 중인 요청이 없는 응답(타임아웃 이후 도착했거나 SendAsync로 보낸
+                // 요청의 응답)은 버리지 않고 구독자에게 전달한다 — 버리면
+                // SendAsync + Messages.Subscribe<T> 조합이 아무 신호 없이 죽는다.
+                if (packet.Sequence != 0 &&
+                    _requests.TryComplete(packet.Sequence, message, out Exception error))
+                {
                     if (error != null) throw error;
                 }
                 else _publisher.Publish(message);
@@ -151,20 +169,35 @@ public sealed class TcpNetworkClient : INetworkClient
         await _transport.DisposeAsync();
     }
 
-    private async ValueTask SendPacketAsync<TMessage>(TMessage message, PacketFlags flags,
-        uint requestId, CancellationToken cancellationToken) where TMessage : class, INetworkMessage
+    private async ValueTask SendPacketAsync<TMessage>(TMessage message, uint sequence,
+        CancellationToken cancellationToken) where TMessage : class, INetworkMessage
     {
         EnsureConnected();
         byte[] payload = _serializer.Serialize(message);
-        uint sequence = unchecked((uint)Interlocked.Increment(ref _sequence));
-        PacketEnvelope packet = new(flags, _registry.GetId(message.GetType()), payload, requestId, sequence);
-        await _transport.SendAsync(_encoder.Encode(packet), cancellationToken);
+        PacketEnvelope packet = new(_registry.GetId(message.GetType()), payload, sequence);
+        byte[] frame = _encoder.Encode(packet);
+        NetworkWireLog.DumpHeader("send", packet);
+        NetworkWireLog.Dump("send", frame);
+        await _transport.SendAsync(frame, cancellationToken);
+    }
+
+    /// <summary>
+    /// 요청용 <c>sequence</c>를 발급합니다. 서버가 Broad 알림에 0을 쓰므로 0은 건너뜁니다
+    /// (<c>CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md</c> 1절).
+    /// </summary>
+    private uint NextSequence()
+    {
+        uint sequence;
+        do { sequence = unchecked((uint)Interlocked.Increment(ref _sequence)); }
+        while (sequence == 0);
+        return sequence;
     }
 
     private void OnBytesReceived(byte[] bytes)
     {
         try
         {
+            NetworkWireLog.Dump("recv", bytes);
             lock (_decoderGate)
             {
                 _decoder.Append(bytes);

@@ -88,4 +88,7 @@ public sealed class ProtocolViolationException : NetworkException
 {
     public ProtocolViolationException(string message)
         : base(new NetworkError(NetworkErrorKind.ProtocolViolation, message)) { }
+
+    public ProtocolViolationException(string message, Exception innerException)
+        : base(new NetworkError(NetworkErrorKind.ProtocolViolation, message, innerException)) { }
 }

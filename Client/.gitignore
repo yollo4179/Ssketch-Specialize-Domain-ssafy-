@@ -32,6 +32,9 @@ crashlytics-build.properties
 .idea_modules/
 ExportedObj/
 *.csproj
+
+# Unity가 생성하는 csproj는 위에서 무시하지만, 손으로 관리하는 도구 프로젝트는 커밋합니다.
+!/Tools/**/*.csproj
 *.unityproj
 *.sln
 *.slnx

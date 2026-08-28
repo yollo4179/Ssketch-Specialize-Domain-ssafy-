@@ -10,21 +10,30 @@ internal sealed class NetworkRequestManager
 {
     private readonly object _gate = new();
     private readonly Dictionary<uint, PendingRequest> _pending = new();
-    private uint _nextId;
 
-    public PendingRegistration Register(Type responseType, TimeSpan timeout, CancellationToken cancellationToken)
+    /// <summary>
+    /// 요청의 <c>sequence</c>를 키로 응답 대기를 등록합니다.
+    /// 서버는 응답 헤더에 같은 <c>sequence</c>를 돌려주고 Broad 알림에는 0을 넣으므로
+    /// (<c>CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md</c> 1절) 이 값이 요청·응답 대응의 유일한 근거입니다.
+    /// </summary>
+    public Task<INetworkMessage> Register(uint sequence, Type responseType,
+        TimeSpan timeout, CancellationToken cancellationToken)
     {
+        if (sequence == 0) throw new ArgumentOutOfRangeException(nameof(sequence),
+            "Request sequence must not be 0; the server reserves 0 for broadcast notifications.");
         if (responseType == null) throw new ArgumentNullException(nameof(responseType));
         if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
+
         PendingRequest pending = new PendingRequest(responseType);
-        uint id;
         lock (_gate)
         {
-            do { id = unchecked(++_nextId); } while (id == 0 || _pending.ContainsKey(id));
-            _pending.Add(id, pending);
+            if (_pending.ContainsKey(sequence))
+                throw new InvalidOperationException($"Request sequence {sequence} is already pending.");
+            _pending.Add(sequence, pending);
         }
-        pending.Start(timeout, cancellationToken, () => Cancel(id, cancellationToken.IsCancellationRequested));
-        return new PendingRegistration(id, pending.Task);
+        pending.Start(timeout, cancellationToken,
+            () => Cancel(sequence, cancellationToken.IsCancellationRequested));
+        return pending.Task;
     }
 
     public bool TryComplete(uint requestId, INetworkMessage response, out Exception protocolError)
@@ -73,13 +82,6 @@ internal sealed class NetworkRequestManager
         }
         if (cancelled) pending.Cancel();
         else pending.Fail(new NetworkException(new NetworkError(NetworkErrorKind.RequestTimeout, $"Request {id} timed out.")));
-    }
-
-    internal readonly struct PendingRegistration
-    {
-        public PendingRegistration(uint id, Task<INetworkMessage> task) { Id = id; Task = task; }
-        public uint Id { get; }
-        public Task<INetworkMessage> Task { get; }
     }
 
     private sealed class PendingRequest
