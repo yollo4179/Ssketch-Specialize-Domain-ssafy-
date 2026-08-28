@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Common/PacketHeader.h"
+#include "TCPPacketHeader.h"
 #include "../Common/PacketIdentifier.h"
 #include "../Common/PacketResultCode.h"
 #include "../../RoomTypes.h"
@@ -18,12 +18,12 @@ public:
 #pragma pack(push, 1)
 	struct C2SRoomListRequestPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 	};
 
 	struct S2CRoomListResponsePrefix
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint16 RoomCount;
 	};
@@ -52,7 +52,7 @@ public:
 	// Payload order: RoomTitleUtf8, then PasswordUtf8.
 	struct C2SRoomCreateRequestPrefix
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint8 MaximumPlayers;
 		uint8 GameModeIdentifier;
 		uint8 IsPrivateRoom;
@@ -62,7 +62,7 @@ public:
 
 	struct S2CRoomCreateResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint64 RoomIdentifier;
 	};
@@ -70,7 +70,7 @@ public:
 	// PasswordByteLength bytes of PasswordUtf8 follow this prefix.
 	struct C2SRoomJoinRequestPrefix
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 RoomIdentifier;
 		uint8 PasswordByteLength;
 	};
@@ -80,7 +80,7 @@ public:
 	// 2. PlayerCount entries, each PlayerSummaryPrefix followed by NicknameUtf8.
 	struct S2CRoomJoinResponsePrefix
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint64 RoomIdentifier;
 		uint64 HostPlayerIdentifier;
@@ -104,7 +104,7 @@ public:
 	// NicknameByteLength bytes of NicknameUtf8 follow this prefix.
 	struct BroadRoomJoinNotificationPrefix
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 PlayerIdentifier;
 		uint8 IsReady;
 		uint32 SkinIdentifier;
@@ -113,59 +113,59 @@ public:
 
 	struct C2SRoomLeaveRequestPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 	};
 
 	struct BroadRoomLeaveNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 PlayerIdentifier;
 		LeaveReasonCode ReasonCode;
 	};
 
 	struct BroadRoomDeletedNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 RoomIdentifier;
 		LeaveReasonCode ReasonCode;
 	};
 
 	struct C2SGameReadyRequestPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint8 IsReady;
 	};
 
 	struct S2CGameReadyResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint8 IsReady;
 	};
 
 	struct BroadGameReadyNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 PlayerIdentifier;
 		uint8 IsReady;
 	};
 
 	struct C2SPlayerKickRequestPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 TargetPlayerIdentifier;
 	};
 
 	struct S2CPlayerKickResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint64 TargetPlayerIdentifier;
 	};
 
 	struct BroadPlayerKickNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 TargetPlayerIdentifier;
 		uint64 HostPlayerIdentifier;
 		LeaveReasonCode ReasonCode;
@@ -173,18 +173,18 @@ public:
 
 	struct C2SGameStartRequestPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 	};
 
 	struct S2CGameStartResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 	};
 
 	struct BroadGameStartNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint32 StartServerTick;
 		uint32 RandomSeed;
 		uint16 SceneIdentifier;
@@ -192,33 +192,33 @@ public:
 
 	struct C2SPlayerSkinChangeRequestPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint32 SkinIdentifier;
 	};
 
 	struct S2CPlayerSkinChangeResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint32 SkinIdentifier;
 	};
 
 	struct BroadPlayerSkinChangeNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 PlayerIdentifier;
 		uint32 SkinIdentifier;
 	};
 
 	struct S2CRoomLeaveResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 	};
 
 	struct BroadHostChangedNotificationPacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint64 NewHostPlayerIdentifier;
 	};
 #pragma pack(pop)
@@ -227,29 +227,29 @@ private:
 	RoomPacket() = delete;
 };
 
-static_assert(sizeof(RoomPacket::C2SRoomListRequestPacket) == 8);
-static_assert(sizeof(RoomPacket::S2CRoomListResponsePrefix) == 12);
+static_assert(sizeof(RoomPacket::C2SRoomListRequestPacket) == 4);
+static_assert(sizeof(RoomPacket::S2CRoomListResponsePrefix) == 8);
 static_assert(sizeof(RoomPacket::RoomSummaryPrefix) == 14);
-static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 13);
-static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 18);
-static_assert(sizeof(RoomPacket::C2SRoomJoinRequestPrefix) == 17);
-static_assert(sizeof(RoomPacket::S2CRoomJoinResponsePrefix) == 32);
+static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 9);
+static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 14);
+static_assert(sizeof(RoomPacket::C2SRoomJoinRequestPrefix) == 13);
+static_assert(sizeof(RoomPacket::S2CRoomJoinResponsePrefix) == 28);
 static_assert(sizeof(RoomPacket::PlayerSummaryPrefix) == 14);
-static_assert(sizeof(RoomPacket::BroadRoomJoinNotificationPrefix) == 22);
-static_assert(sizeof(RoomPacket::C2SRoomLeaveRequestPacket) == 8);
-static_assert(sizeof(RoomPacket::BroadRoomLeaveNotificationPacket) == 18);
-static_assert(sizeof(RoomPacket::BroadRoomDeletedNotificationPacket) == 18);
-static_assert(sizeof(RoomPacket::C2SGameReadyRequestPacket) == 9);
-static_assert(sizeof(RoomPacket::S2CGameReadyResponsePacket) == 11);
-static_assert(sizeof(RoomPacket::BroadGameReadyNotificationPacket) == 17);
-static_assert(sizeof(RoomPacket::C2SPlayerKickRequestPacket) == 16);
-static_assert(sizeof(RoomPacket::S2CPlayerKickResponsePacket) == 18);
-static_assert(sizeof(RoomPacket::BroadPlayerKickNotificationPacket) == 26);
-static_assert(sizeof(RoomPacket::C2SGameStartRequestPacket) == 8);
-static_assert(sizeof(RoomPacket::S2CGameStartResponsePacket) == 10);
-static_assert(sizeof(RoomPacket::BroadGameStartNotificationPacket) == 18);
-static_assert(sizeof(RoomPacket::C2SPlayerSkinChangeRequestPacket) == 12);
-static_assert(sizeof(RoomPacket::S2CPlayerSkinChangeResponsePacket) == 14);
-static_assert(sizeof(RoomPacket::BroadPlayerSkinChangeNotificationPacket) == 20);
-static_assert(sizeof(RoomPacket::S2CRoomLeaveResponsePacket) == 10);
-static_assert(sizeof(RoomPacket::BroadHostChangedNotificationPacket) == 16);
+static_assert(sizeof(RoomPacket::BroadRoomJoinNotificationPrefix) == 18);
+static_assert(sizeof(RoomPacket::C2SRoomLeaveRequestPacket) == 4);
+static_assert(sizeof(RoomPacket::BroadRoomLeaveNotificationPacket) == 14);
+static_assert(sizeof(RoomPacket::BroadRoomDeletedNotificationPacket) == 14);
+static_assert(sizeof(RoomPacket::C2SGameReadyRequestPacket) == 5);
+static_assert(sizeof(RoomPacket::S2CGameReadyResponsePacket) == 7);
+static_assert(sizeof(RoomPacket::BroadGameReadyNotificationPacket) == 13);
+static_assert(sizeof(RoomPacket::C2SPlayerKickRequestPacket) == 12);
+static_assert(sizeof(RoomPacket::S2CPlayerKickResponsePacket) == 14);
+static_assert(sizeof(RoomPacket::BroadPlayerKickNotificationPacket) == 22);
+static_assert(sizeof(RoomPacket::C2SGameStartRequestPacket) == 4);
+static_assert(sizeof(RoomPacket::S2CGameStartResponsePacket) == 6);
+static_assert(sizeof(RoomPacket::BroadGameStartNotificationPacket) == 14);
+static_assert(sizeof(RoomPacket::C2SPlayerSkinChangeRequestPacket) == 8);
+static_assert(sizeof(RoomPacket::S2CPlayerSkinChangeResponsePacket) == 10);
+static_assert(sizeof(RoomPacket::BroadPlayerSkinChangeNotificationPacket) == 16);
+static_assert(sizeof(RoomPacket::S2CRoomLeaveResponsePacket) == 6);
+static_assert(sizeof(RoomPacket::BroadHostChangedNotificationPacket) == 12);

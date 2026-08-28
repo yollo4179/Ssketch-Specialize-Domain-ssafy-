@@ -13,7 +13,9 @@
 #include "IocpObject.h"
 #include "IocpEvent.h"
 #include "SendBuffer.h"
+#include "RecvBuffer.h"
 #include "SendEvent.h"
+
 
 class IocpCore;
 
@@ -89,7 +91,6 @@ private:
 	void ProcessSend(uint32 numOfBytes);
 
 private:
-	static constexpr uint32 RECV_BUFFER_SIZE = 4096;
 
 	SOCKET _socket = INVALID_SOCKET;
 
@@ -99,7 +100,7 @@ private:
 
 	IocpEvent _recvEvent;
 
-	std::array<char, RECV_BUFFER_SIZE> _recvBuffer{};
+	RecvBuffer _recvBuffer;
 
 private:
 	std::mutex _sendMutex;

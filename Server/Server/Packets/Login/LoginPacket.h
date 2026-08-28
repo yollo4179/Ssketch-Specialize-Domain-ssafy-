@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Common/PacketHeader.h"
+#include "TCPPacketHeader.h"
 #include "../Common/PacketResultCode.h"
 #include "Types.h"
 
@@ -13,13 +13,13 @@ public:
 	// NicknameByteLength bytes of NicknameUtf8 follow this prefix.
 	struct C2SLoginRequestPrefix
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		uint8 NicknameByteLength;
 	};
 
 	struct S2CLoginResponsePacket
 	{
-		PacketHeader Header;
+		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint64 PlayerIdentifier;
 	};
@@ -29,5 +29,5 @@ private:
 	LoginPacket() = delete;
 };
 
-static_assert(sizeof(LoginPacket::C2SLoginRequestPrefix) == 9);
-static_assert(sizeof(LoginPacket::S2CLoginResponsePacket) == 18);
+static_assert(sizeof(LoginPacket::C2SLoginRequestPrefix) == 5);
+static_assert(sizeof(LoginPacket::S2CLoginResponsePacket) == 14);

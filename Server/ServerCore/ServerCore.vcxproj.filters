@@ -10,6 +10,9 @@
     <Filter Include="Network\Buffer">
       <UniqueIdentifier>{938f389f-b7b2-48e9-8d97-3e90bde93ea0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Network\Packet">
+      <UniqueIdentifier>{b0fb3566-868c-4c26-90c3-04e8e4866123}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -50,6 +53,15 @@
     </ClInclude>
     <ClInclude Include="SendEvent.h">
       <Filter>Network</Filter>
+    </ClInclude>
+    <ClInclude Include="UDPPacketHeader.h">
+      <Filter>Network\Packet</Filter>
+    </ClInclude>
+    <ClInclude Include="RecvBuffer.h">
+      <Filter>Network\Buffer</Filter>
+    </ClInclude>
+    <ClInclude Include="TCPPacketHeader.h">
+      <Filter>Network\Packet</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

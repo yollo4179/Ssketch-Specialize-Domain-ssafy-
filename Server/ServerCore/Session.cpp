@@ -4,6 +4,7 @@
 
 #include "IocpCore.h"
 #include "SocketUtils.h"
+#include "TCPPacketHeader.h"
 
 Session::Session() :_recvEvent(EventType::Recv)
 {
@@ -14,6 +15,8 @@ Session::~Session()
 {
 	SocketUtils::Close(_socket);
 }
+
+
 
 bool Session::Start(
 	IocpCore& iocpCore,
@@ -205,6 +208,11 @@ bool Session::RegisterRecv()
 	if (IsConnected() == false)
 		return false;
 
+	_recvBuffer.Clean();
+
+	if (_recvBuffer.WriteSize() == 0)
+		return false;
+
 	_recvEvent.Init();
 
 
@@ -212,9 +220,9 @@ bool Session::RegisterRecv()
 
 	WSABUF buffer{};
 
-	buffer.buf = _recvBuffer.data();
+	buffer.buf = _recvBuffer.WritePos();
 
-	buffer.len = static_cast<ULONG>(_recvBuffer.size());
+	buffer.len = static_cast<ULONG>(_recvBuffer.WriteSize());
 
 	DWORD numOfBytes = 0;
 	DWORD flags = 0;
@@ -253,7 +261,48 @@ void Session::ProcessRecv(
 		return;
 	}
 
-	OnRecv(_recvBuffer.data(), numOfBytes);
+	if (_recvBuffer.OnWrite(numOfBytes) == false)
+	{
+		Disconnect();
+		return;
+	}
+
+
+	while (true)
+	{
+		const uint32 dataSize = _recvBuffer.DataSize();
+
+		if (dataSize < sizeof(TCPPacketHeader))
+			break;
+
+		const TCPPacketHeader* header = reinterpret_cast<const TCPPacketHeader*>(_recvBuffer.ReadPos());
+		
+
+		/// 잘못된 패킷 방어
+		if (header->size < sizeof(TCPPacketHeader))
+		{
+			Disconnect();
+			return;
+		}
+
+		if (header->size > RecvBuffer::BUFFER_SIZE)
+		{
+			Disconnect();
+			return;
+		}
+
+		//패킷 전체가 아직 도착하지 않았다.
+		if (dataSize < header->size)
+			break;
+
+		OnRecv(_recvBuffer.ReadPos(), header->size);
+
+		if (_recvBuffer.OnRead(header->size) == false)
+		{
+			Disconnect();
+			return;
+		}
+	}
 
 	if (IsConnected())
 	{

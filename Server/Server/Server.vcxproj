@@ -189,7 +189,6 @@
     <ClInclude Include="Room.h" />
     <ClInclude Include="RoomManager.h" />
     <ClInclude Include="RoomTypes.h" />
-    <ClInclude Include="Packets\Common\PacketHeader.h" />
     <ClInclude Include="Packets\Common\PacketIdentifier.h" />
     <ClInclude Include="Packets\Common\PacketResultCode.h" />
     <ClInclude Include="Packets\Login\LoginPacket.h" />
