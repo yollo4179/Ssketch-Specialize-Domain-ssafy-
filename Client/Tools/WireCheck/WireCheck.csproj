@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    서버 Packets/*.h의 구조체 크기·필드 순서와 클라이언트 코덱이 실제로 만들어내는
+    바이트가 일치하는지 검사한다. Unity 밖에서 도는 순수 콘솔 프로그램이며
+    Assets/ 바깥(Client/Tools/)에 있으므로 Unity 컴파일 대상이 아니다.
+
+    실행 방법은 같은 폴더의 README.md 참고.
+    성공하면 종료 코드 0, 하나라도 어긋나면 1을 돌려주므로 CI에 그대로 걸 수 있다.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- 설치된 런타임이 net8이 아니어도(예: net10만 있는 환경) 실행되게 한다. -->
+    <RollForward>LatestMajor</RollForward>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>WireCheck</AssemblyName>
+    <RootNamespace></RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Unity 프로젝트 안에 빌드 산출물을 남기지 않는다. -->
+    <BaseOutputPath>$(MSBuildThisFileDirectory)bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <!--
+    클라이언트 소스를 복사하지 않고 링크한다. 코덱을 고치면 이 검사도 자동으로
+    같은 코드를 검사하게 되므로 사본이 낡을 일이 없다.
+    UnityEngine에 의존하는 파일(NetworkWireLog, TcpNetworkClient 등)은 제외한다.
+  -->
+  <PropertyGroup>
+    <GameRoot>$(MSBuildThisFileDirectory)..\..\Assets\Game</GameRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="$(GameRoot)\Core\Contracts\Network\NetworkModels.cs" />
+    <Compile Include="$(GameRoot)\Core\Contracts\Network\INetworkMessage.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\IPayloadCodec.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\ExamplePayload.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\ExamplePayloadCodec.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\LobbyRoomMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\LobbyRoomCodecs.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketModels.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketBuffers.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketCodec.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\MessageSerialization.cs" />
+  </ItemGroup>
+
+</Project>
