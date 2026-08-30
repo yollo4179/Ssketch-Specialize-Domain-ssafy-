@@ -1,10 +1,13 @@
+using System;
 using System.Collections.Concurrent;
 
 internal abstract class InboundEvent { }
 internal sealed class MessageReceivedEvent : InboundEvent
 {
-    public MessageReceivedEvent(PacketEnvelope packet) => Packet = packet;
+    public MessageReceivedEvent(PacketEnvelope packet, DateTimeOffset receivedAt)
+    { Packet = packet; ReceivedAt = receivedAt; }
     public PacketEnvelope Packet { get; }
+    public DateTimeOffset ReceivedAt { get; }
 }
 internal sealed class TransportClosedEvent : InboundEvent
 {
