@@ -11,7 +11,8 @@ public sealed class AppServices : IDisposable
         AssetManager assets,
         PrefabFactory prefabs,
         PoolManager pools,
-        INetworkClient network)
+        INetworkClient network,
+        INetworkDebugStream networkDebug)
     {
         UI = ui ?? throw new ArgumentNullException(
             nameof(ui), "UIManager가 전달되지 않았습니다.");
@@ -26,6 +27,7 @@ public sealed class AppServices : IDisposable
         Pools = pools ?? throw new ArgumentNullException(
             nameof(pools), "PoolManager가 전달되지 않았습니다.");
         Network = network ?? throw new ArgumentNullException(nameof(network));
+        NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
     }
 
     public UIManager UI { get; }
@@ -35,6 +37,7 @@ public sealed class AppServices : IDisposable
     public PrefabFactory Prefabs { get; }
     public PoolManager Pools { get; }
     public INetworkClient Network { get; }
+    public INetworkDebugStream NetworkDebug { get; }
 
     public void Dispose()
     {

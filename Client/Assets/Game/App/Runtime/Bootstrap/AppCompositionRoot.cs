@@ -16,6 +16,7 @@ public static class AppCompositionRoot
         IMessageSerializer serializer = new BinaryMessageSerializer(registry);
         MessageDispatcher dispatcher = new MessageDispatcher();
         MainThreadMessageQueue queue = new MainThreadMessageQueue();
+        NetworkDebugStream networkDebug = new NetworkDebugStream();
         INetworkClient network = new TcpNetworkClient(
             new TcpTransport(),
             new PacketEncoder(NetworkLimits.Default),
@@ -24,7 +25,8 @@ public static class AppCompositionRoot
             registry,
             dispatcher,
             queue,
-            new NetworkRequestManager());
+            new NetworkRequestManager(),
+            networkDebug);
         return new AppServices(
             uiManager,
             sceneFlowManager,
@@ -32,6 +34,7 @@ public static class AppCompositionRoot
             assetManager,
             prefabFactory,
             poolManager,
-            network);
+            network,
+            networkDebug);
     }
 }

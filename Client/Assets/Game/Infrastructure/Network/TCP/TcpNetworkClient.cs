@@ -17,6 +17,7 @@ public sealed class TcpNetworkClient : INetworkClient
     private readonly IMessagePublisher _publisher;
     private readonly MainThreadMessageQueue _queue;
     private readonly NetworkRequestManager _requests;
+    private readonly NetworkDebugStream _debug;
     private readonly ConnectionStateMachine _states = new();
     private readonly object _decoderGate = new();
     private int _sequence;
@@ -25,7 +26,7 @@ public sealed class TcpNetworkClient : INetworkClient
     internal TcpNetworkClient(INetworkTransport transport, IPacketEncoder encoder,
         IPacketDecoder decoder, IMessageSerializer serializer, IMessageRegistry registry,
         MessageDispatcher dispatcher, MainThreadMessageQueue queue,
-        NetworkRequestManager requests)
+        NetworkRequestManager requests, NetworkDebugStream debug)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _encoder = encoder ?? throw new ArgumentNullException(nameof(encoder));
@@ -36,6 +37,7 @@ public sealed class TcpNetworkClient : INetworkClient
         _publisher = dispatcher;
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         _requests = requests ?? throw new ArgumentNullException(nameof(requests));
+        _debug = debug ?? throw new ArgumentNullException(nameof(debug));
         _transport.BytesReceived += OnBytesReceived;
         _transport.Closed += OnTransportClosed;
         _states.Changed += state => StateChanged?.Invoke(state);
@@ -131,13 +133,31 @@ public sealed class TcpNetworkClient : INetworkClient
                 // 소비했으므로 건너뛰어도 스트림 동기는 유지된다.
                 if (!_registry.IsRegistered(packet.PacketId))
                 {
+                    _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                        packet.Payload, null, NetworkDebugRecordStatus.Received,
+                        "등록되지 않은 PacketId라 DTO 역직렬화를 건너뛰었습니다.", received.ReceivedAt);
                     UnityEngine.Debug.LogWarning(
                         $"[Network] Unhandled packet id {(ushort)packet.PacketId} " +
                         $"({packet.Payload.Length} byte payload). Skipped.");
                     continue;
                 }
 
-                INetworkMessage message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+                INetworkMessage message;
+                try
+                {
+                    message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+                }
+                catch (Exception exception)
+                {
+                    _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                        packet.Payload, null, NetworkDebugRecordStatus.DeserializationFailed,
+                        exception.Message, received.ReceivedAt);
+                    throw;
+                }
+
+                _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                    packet.Payload, message, NetworkDebugRecordStatus.Received,
+                    timestamp: received.ReceivedAt);
 
                 // sequence가 0이면 Broad 알림, 아니면 요청에 대한 응답이다.
                 // 대기 중인 요청이 없는 응답(타임아웃 이후 도착했거나 SendAsync로 보낸
@@ -173,12 +193,40 @@ public sealed class TcpNetworkClient : INetworkClient
         CancellationToken cancellationToken) where TMessage : class, INetworkMessage
     {
         EnsureConnected();
-        byte[] payload = _serializer.Serialize(message);
-        PacketEnvelope packet = new(_registry.GetId(message.GetType()), payload, sequence);
-        byte[] frame = _encoder.Encode(packet);
+        PacketId packetId;
+        byte[] payload = null;
+        byte[] frame;
+        try
+        {
+            packetId = _registry.GetId(message.GetType());
+            payload = _serializer.Serialize(message);
+            frame = _encoder.Encode(new PacketEnvelope(packetId, payload, sequence));
+        }
+        catch (Exception exception)
+        {
+            PacketId failedId;
+            try { failedId = _registry.GetId(message.GetType()); }
+            catch { failedId = default; }
+            _debug.Add(NetworkDebugDirection.Send, failedId, sequence, payload, message,
+                NetworkDebugRecordStatus.SerializationFailed, exception.Message);
+            throw;
+        }
+        PacketEnvelope packet = new(packetId, payload, sequence);
+        NetworkDebugRecord record = _debug.Add(NetworkDebugDirection.Send, packet.PacketId,
+            sequence, payload, message, NetworkDebugRecordStatus.SendPending);
         NetworkWireLog.DumpHeader("send", packet);
         NetworkWireLog.Dump("send", frame);
-        await _transport.SendAsync(frame, cancellationToken);
+        try
+        {
+            await _transport.SendAsync(frame, cancellationToken);
+            if (record != null) _debug.UpdateStatus(record.RecordId, NetworkDebugRecordStatus.Sent);
+        }
+        catch (Exception exception)
+        {
+            if (record != null) _debug.UpdateStatus(record.RecordId,
+                NetworkDebugRecordStatus.SendFailed, exception.Message);
+            throw;
+        }
     }
 
     /// <summary>
@@ -203,7 +251,7 @@ public sealed class TcpNetworkClient : INetworkClient
                 _decoder.Append(bytes);
                 while (_decoder.TryRead(out PacketEnvelope packet))
                 {
-                    if (!_queue.TryEnqueue(new MessageReceivedEvent(packet)))
+                    if (!_queue.TryEnqueue(new MessageReceivedEvent(packet, DateTimeOffset.Now)))
                         throw new ProtocolViolationException("Main-thread network queue overflow.");
                 }
             }
