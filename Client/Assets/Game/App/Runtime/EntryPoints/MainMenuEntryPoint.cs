@@ -9,12 +9,14 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     [SerializeField] private UI_StartBG _startView;
     [SerializeField] private string _serverHost = "127.0.0.1";
     [SerializeField] private int _serverPort = 7777;
+    [SerializeField] private int _udpServerPort = 7777;
     [SerializeField] private float _requestTimeoutSeconds = 5f;
 
     private UIManager _uiManager;
     private SceneFlowManager _sceneFlow;
     private bool _isRegistered;
     private INetworkClient _network;
+    private IUdpNetworkClient _udpNetwork;
     private LoginService _loginService;
     private CancellationTokenSource _loginCancellation;
 
@@ -30,6 +32,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _uiManager = services.UI;
         _sceneFlow = services.SceneFlow;
         _network = services.Network;
+        _udpNetwork = services.UdpNetwork;
         _loginService = services.Login;
         _uiManager.RegisterAll(new List<UIBase> { _startView });
         _isRegistered = true;
@@ -80,8 +83,14 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         try
         {
-            await _loginService.ConnectAsync(
-                new NetworkEndpoint(_serverHost, _serverPort, TimeSpan.FromSeconds(5)), token);
+            NetworkEndpoint tcpEndpoint = new(
+                _serverHost, _serverPort, TimeSpan.FromSeconds(5));
+            NetworkEndpoint udpEndpoint = new(
+                _serverHost, _udpServerPort, TimeSpan.FromSeconds(5));
+
+            await Task.WhenAll(
+                _loginService.ConnectAsync(tcpEndpoint, token),
+                _udpNetwork.ConnectAsync(udpEndpoint, token));
 
             _startView.SetConnecting(true, "닉네임을 확인 중...");
             LoginResult result = await _loginService.LoginAsync(
@@ -96,7 +105,10 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
             _sceneFlow.Load(eSceneId.Lobby);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            await DisconnectNetworksAsync(DisconnectReason.UserRequested);
+        }
         catch (Exception exception)
         {
             Debug.LogException(exception);
@@ -113,8 +125,18 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private async Task DisconnectAfterLoginFailureAsync()
     {
-        if (_network.State != NetworkConnectionState.Disconnected)
-            await _network.DisconnectAsync(DisconnectReason.AuthenticationFailed);
+        await DisconnectNetworksAsync(DisconnectReason.AuthenticationFailed);
+    }
+
+    private async Task DisconnectNetworksAsync(DisconnectReason reason)
+    {
+        Task tcpDisconnect = _network.State != NetworkConnectionState.Disconnected
+            ? _network.DisconnectAsync(reason)
+            : Task.CompletedTask;
+        Task udpDisconnect = _udpNetwork.State != NetworkConnectionState.Disconnected
+            ? _udpNetwork.DisconnectAsync(reason)
+            : Task.CompletedTask;
+        await Task.WhenAll(tcpDisconnect, udpDisconnect);
     }
 
     private static void OnSettingsRequested()

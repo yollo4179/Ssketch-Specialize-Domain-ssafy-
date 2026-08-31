@@ -1,6 +1,15 @@
 using System;
 using System.Collections.Generic;
 
+[Flags]
+public enum NetworkMessageTransport
+{
+    None = 0,
+    Tcp = 1 << 0,
+    Udp = 1 << 1,
+    All = Tcp | Udp
+}
+
 public interface IMessageRegistry
 {
     PacketId GetId<TMessage>() where TMessage : INetworkMessage;
@@ -13,6 +22,8 @@ public interface IMessageRegistry
     /// 서버가 새 패킷을 추가했을 때 클라이언트 세션이 끊기지 않게 하기 위한 것입니다.
     /// </summary>
     bool IsRegistered(PacketId id);
+    bool IsAllowed(Type type, NetworkMessageTransport transport);
+    bool IsAllowed(PacketId id, NetworkMessageTransport transport);
 }
 
 public sealed class MessageRegistry : IMessageRegistry
@@ -20,17 +31,26 @@ public sealed class MessageRegistry : IMessageRegistry
     private readonly Dictionary<Type, PacketId> _idsByType = new();
     private readonly Dictionary<Type, Func<INetworkMessage, byte[]>> _encodersByType = new();
     private readonly Dictionary<PacketId, Func<ReadOnlyMemory<byte>, INetworkMessage>> _decodersById = new();
+    private readonly Dictionary<Type, NetworkMessageTransport> _transportsByType = new();
+    private readonly Dictionary<PacketId, NetworkMessageTransport> _transportsById = new();
 
-    public MessageRegistry Register<TMessage>(PacketId id, IPayloadCodec<TMessage> codec)
+    public MessageRegistry Register<TMessage>(PacketId id, IPayloadCodec<TMessage> codec,
+        NetworkMessageTransport allowedTransports)
         where TMessage : class, INetworkMessage
     {
         if (codec == null) throw new ArgumentNullException(nameof(codec));
+        if (allowedTransports == NetworkMessageTransport.None ||
+            (allowedTransports & ~NetworkMessageTransport.All) != 0)
+            throw new ArgumentOutOfRangeException(nameof(allowedTransports),
+                "At least one known transport must be allowed.");
         Type type = typeof(TMessage);
         if (_idsByType.ContainsKey(type)) throw new InvalidOperationException($"Message type already registered: {type.Name}");
         if (_decodersById.ContainsKey(id)) throw new InvalidOperationException($"Packet id already registered: {id}");
         _idsByType.Add(type, id);
         _encodersByType.Add(type, message => codec.Encode((TMessage)message));
         _decodersById.Add(id, payload => codec.Decode(payload));
+        _transportsByType.Add(type, allowedTransports);
+        _transportsById.Add(id, allowedTransports);
         return this;
     }
 
@@ -39,6 +59,14 @@ public sealed class MessageRegistry : IMessageRegistry
         ? id : throw new InvalidOperationException($"Unregistered message type: {type.Name}");
 
     public bool IsRegistered(PacketId id) => _decodersById.ContainsKey(id);
+
+    public bool IsAllowed(Type type, NetworkMessageTransport transport) =>
+        type != null && _transportsByType.TryGetValue(type, out NetworkMessageTransport allowed) &&
+        (allowed & transport) == transport;
+
+    public bool IsAllowed(PacketId id, NetworkMessageTransport transport) =>
+        _transportsById.TryGetValue(id, out NetworkMessageTransport allowed) &&
+        (allowed & transport) == transport;
 
     public byte[] Serialize(INetworkMessage message)
     {
@@ -64,40 +92,40 @@ public sealed class MessageRegistry : IMessageRegistry
     public static MessageRegistry CreateDefault() => new MessageRegistry()
 
         // 연결 관리
-        .Register(PacketId.Ping, new PingCodec())
-        .Register(PacketId.Pong, new PongCodec())
+        .Register(PacketId.Ping, new PingCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.Pong, new PongCodec(), NetworkMessageTransport.Tcp)
 
         // C2S
-        .Register(PacketId.LoginRequest, new LoginRequestCodec())
-        .Register(PacketId.RoomListRequest, new RoomListRequestCodec())
-        .Register(PacketId.RoomCreateRequest, new RoomCreateRequestCodec())
-        .Register(PacketId.RoomJoinRequest, new RoomJoinRequestCodec())
-        .Register(PacketId.RoomLeaveRequest, new RoomLeaveRequestCodec())
-        .Register(PacketId.GameReadyRequest, new GameReadyRequestCodec())
-        .Register(PacketId.PlayerKickRequest, new PlayerKickRequestCodec())
-        .Register(PacketId.GameStartRequest, new GameStartRequestCodec())
-        .Register(PacketId.PlayerSkinChangeRequest, new PlayerSkinChangeRequestCodec())
+        .Register(PacketId.LoginRequest, new LoginRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomListRequest, new RoomListRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomCreateRequest, new RoomCreateRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomJoinRequest, new RoomJoinRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomLeaveRequest, new RoomLeaveRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameReadyRequest, new GameReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.PlayerKickRequest, new PlayerKickRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameStartRequest, new GameStartRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.PlayerSkinChangeRequest, new PlayerSkinChangeRequestCodec(), NetworkMessageTransport.Tcp)
 
         // S2C
-        .Register(PacketId.LoginResponse, new LoginResponseCodec())
-        .Register(PacketId.RoomListResponse, new RoomListResponseCodec())
-        .Register(PacketId.RoomCreateResponse, new RoomCreateResponseCodec())
-        .Register(PacketId.RoomJoinResponse, new RoomJoinResponseCodec())
-        .Register(PacketId.RoomLeaveResponse, new RoomLeaveResponseCodec())
-        .Register(PacketId.GameReadyResponse, new GameReadyResponseCodec())
-        .Register(PacketId.PlayerKickResponse, new PlayerKickResponseCodec())
-        .Register(PacketId.GameStartResponse, new GameStartResponseCodec())
-        .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec())
+        .Register(PacketId.LoginResponse, new LoginResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomListResponse, new RoomListResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomCreateResponse, new RoomCreateResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomJoinResponse, new RoomJoinResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomLeaveResponse, new RoomLeaveResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameReadyResponse, new GameReadyResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.PlayerKickResponse, new PlayerKickResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameStartResponse, new GameStartResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec(), NetworkMessageTransport.Tcp)
 
         // Broad
-        .Register(PacketId.RoomJoinNotification, new RoomJoinNotificationCodec())
-        .Register(PacketId.RoomLeaveNotification, new RoomLeaveNotificationCodec())
-        .Register(PacketId.RoomDeletedNotification, new RoomDeletedNotificationCodec())
-        .Register(PacketId.GameReadyNotification, new GameReadyNotificationCodec())
-        .Register(PacketId.PlayerKickNotification, new PlayerKickNotificationCodec())
-        .Register(PacketId.GameStartNotification, new GameStartNotificationCodec())
-        .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec())
-        .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec());
+        .Register(PacketId.RoomJoinNotification, new RoomJoinNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomLeaveNotification, new RoomLeaveNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomDeletedNotification, new RoomDeletedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameReadyNotification, new GameReadyNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.PlayerKickNotification, new PlayerKickNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameStartNotification, new GameStartNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

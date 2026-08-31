@@ -2025,6 +2025,7 @@ MonoBehaviour:
   _startView: {fileID: 2000000004}
   _serverHost: 127.0.0.1
   _serverPort: 7777
+  _udpServerPort: 7777
   _requestTimeoutSeconds: 5
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
