@@ -20,6 +20,16 @@ public sealed class PlayerAnimationConfig : ScriptableObject
     [SerializeField, Range(0f, 1f)] private float _attackExitNormalizedTime;
     [SerializeField, Min(0f)] private float _attackEnterTimeout;
 
+    [Tooltip("기본 공격이 재생되는 Animator 레이어 번호입니다. 상체 마스크 레이어를 "
+        + "추가하면 그 번호로 바꾸세요. 레이어가 하나뿐이면 0입니다.")]
+    [SerializeField, Min(0)] private int _basicAttackLayerIndex;
+
+    [Tooltip("공격 중 상체 레이어에 줄 가중치입니다. 레이어 번호가 0이면 무시됩니다.")]
+    [SerializeField, Range(0f, 1f)] private float _basicAttackLayerWeight = 1f;
+
+    [Tooltip("상체 레이어 가중치가 0에서 1까지 오르내리는 데 걸리는 시간(초)입니다.")]
+    [SerializeField, Min(0f)] private float _basicAttackLayerFadeSeconds = 0.1f;
+
     public string HorizontalParameter => _horizontalParameter;
     public string VerticalParameter => _verticalParameter;
     public string SpeedParameter => _speedParameter;
@@ -30,4 +40,7 @@ public sealed class PlayerAnimationConfig : ScriptableObject
     public string BasicAttackState => _basicAttackState;
     public float AttackExitNormalizedTime => _attackExitNormalizedTime;
     public float AttackEnterTimeout => _attackEnterTimeout;
+    public int BasicAttackLayerIndex => _basicAttackLayerIndex;
+    public float BasicAttackLayerWeight => _basicAttackLayerWeight;
+    public float BasicAttackLayerFadeSeconds => _basicAttackLayerFadeSeconds;
 }
