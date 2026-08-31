@@ -5,7 +5,7 @@
 - 작업일: 2026-08-27
 - 담당: 역할 B
 - 기준 문서: 루트 `IOCP_Server_Design_and_Jira_Plan.docx`
-- 상위 계획: `Server/ROLE_B_TODAY_PLAN_2026-08-27.md`의 Phase 0
+- 상위 계획: `Server/docs/ROLE_B_TODAY_PLAN_2026-08-27.md`의 Phase 0
 - 관련 Jira: Story 2(Room Lifecycle), Story 3(RoomManager), Story 4의 통합 계약 부분
 - 이번 작업의 성격: 구현 전 설계·합의 작업
 - 코드 작성 여부: 작성하지 않음

@@ -2,8 +2,8 @@
 
 #include <vector>
 
-#include "IocpEvent.h"
-#include "SendBuffer.h"
+#include "Network/Iocp/IocpEvent.h"
+#include "Network/Buffer/SendBuffer.h"
 
 class SendEvent : public IocpEvent
 {

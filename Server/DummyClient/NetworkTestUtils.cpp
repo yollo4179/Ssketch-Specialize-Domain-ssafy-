@@ -5,7 +5,7 @@
 #include <cstring>
 #include <iostream>
 
-#include "TCPPacketHeader.h"
+#include "Network/Packet/TCPPacketHeader.h"
 
 bool SendAll(
 	SOCKET socket,

@@ -2,7 +2,7 @@
 
 #include <iostream>
 
-#include "SocketUtils.h"
+#include "Network/Socket/SocketUtils.h"
 #include "NetworkTest.h"
 
 int main()

@@ -10,11 +10,11 @@
 
 #include "Types.h"
 
-#include "IocpObject.h"
-#include "IocpEvent.h"
-#include "SendBuffer.h"
-#include "RecvBuffer.h"
-#include "SendEvent.h"
+#include "Network/Iocp/IocpObject.h"
+#include "Network/Iocp/IocpEvent.h"
+#include "Network/Iocp/SendEvent.h"
+#include "Network/buffer/SendBuffer.h"
+#include "Network/buffer/RecvBuffer.h"
 
 
 class IocpCore;

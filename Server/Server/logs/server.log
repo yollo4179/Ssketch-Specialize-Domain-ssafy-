@@ -1,0 +1,10 @@
+[2026-08-31 02:13:17.239] [7040] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:16:21.366] [22436] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:16:48.536] [30420] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:19:24.791] [34072] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:19:33.859] [26808] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:20:40.199] [32812] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:20:49.938] [12720] [info] [server] [event:server_started] port=10000
+[2026-08-31 02:22:14.912] [36304] [error] [server] [event:listener_start_failed] port=10000
+[2026-08-31 10:08:45.465] [33252] [info] [server] [event:server_started] port=10000
+[2026-08-31 14:07:54.018] [37012] [info] [server] [event:server_started] port=10000
