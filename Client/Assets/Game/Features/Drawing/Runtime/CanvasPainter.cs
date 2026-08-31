@@ -11,7 +11,6 @@ using UnityEngine.InputSystem;
 /// Screen 중앙을 직접 씁니다). 팔레트 UI는 이번 슬라이스에서는 만들지 않았습니다 —
 /// UIManager 계열 위젯이 생기면 그때 붙입니다.
 /// </summary>
-[RequireComponent(typeof(PaintingEasel))]
 public sealed class CanvasPainter : MonoBehaviour
 {
     [SerializeField] private Transform _canvas;
@@ -33,6 +32,10 @@ public sealed class CanvasPainter : MonoBehaviour
 
     private static readonly Dictionary<Color, Material> StampMaterialCache = new Dictionary<Color, Material>();
 
+    /// <summary>이젤이 아닌 곳(밤 보강 중인 Painting)에서 붓질을 켤 때 사용합니다.
+    /// 이젤 위에서는 PaintingEasel.IsPainting이 그대로 쓰입니다.</summary>
+    public bool ExternalPaintingActive { get; set; }
+
     private PaintingEasel _easel;
     private int _selectedColorIndex;
     private bool _hasStrokeAnchor;
@@ -52,14 +55,22 @@ public sealed class CanvasPainter : MonoBehaviour
         }
     }
 
+    /// <summary>Painting 오브젝트처럼 이젤 계층이 아닌 곳에 붙일 때 캔버스를 직접
+    /// 지정합니다. AddComponent 직후의 Awake는 CanvasPivot을 못 찾으므로 필요합니다.</summary>
+    public void SetCanvas(Transform canvas)
+    {
+        _canvas = canvas;
+    }
+
     private void Update()
     {
-        if (_easel == null || _canvas == null)
+        if (_canvas == null)
         {
             return;
         }
 
-        if (!_easel.IsPainting)
+        bool isActive = (_easel != null && _easel.IsPainting) || ExternalPaintingActive;
+        if (!isActive)
         {
             _hasStrokeAnchor = false;
             return;
