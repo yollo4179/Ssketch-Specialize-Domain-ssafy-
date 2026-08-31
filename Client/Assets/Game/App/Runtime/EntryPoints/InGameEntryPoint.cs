@@ -11,6 +11,23 @@ public sealed class InGameEntryPoint : MonoBehaviour
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
     [SerializeField] private PhaseConfig _phaseConfig;
 
+    [Tooltip("맵 배치 수치입니다. 비워 두면 코드의 기본값으로 도는 임시 인스턴스를 만듭니다 — "
+        + "조정하려면 Project 창에서 Create > Game > Map > Map Layout Config로 에셋을 만들어 연결하세요.")]
+    [SerializeField] private MapLayoutConfig _mapLayoutConfig;
+
+    [Tooltip("드로잉 도구 수치입니다(팔레트·굵기·브러쉬). 비워 두면 코드의 기본값으로 돕니다 — "
+        + "Create > Game > Drawing > Drawing Config로 에셋을 만들어 연결하세요.")]
+    [SerializeField] private DrawingConfig _drawingConfig;
+
+    [Tooltip("날씨별 보정 수치입니다. 비워 두면 코드의 기본값으로 돕니다 — "
+        + "Create > Game > Environment > Weather Config로 에셋을 만들어 연결하세요.")]
+    [SerializeField] private WeatherConfig _weatherConfig;
+
+    // 에셋이 연결되지 않았을 때만 만드는 기본값 인스턴스. 기본값을 이 파일에 다시
+    // 적어두면 두 곳이 어긋나므로, MapLayoutConfig의 필드 초기값을 그대로 쓴다.
+    private MapLayoutConfig _fallbackMapLayout;
+    private DrawingConfig _fallbackDrawingConfig;
+
     private PoolScope _poolScope;
     private GameObject _player;
 
@@ -34,7 +51,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         try
         {
             _poolScope.Register(_poolRegistrations);
-            CreateGroundIfMissing();
+            CreateGroundIfMissing(ResolveMapLayout().GroundSize);
 
             PoolableObject pooledPlayer = _poolScope.Rent(
                 ePrefabId.LOCAL_PLAYER);
@@ -115,11 +132,15 @@ public sealed class InGameEntryPoint : MonoBehaviour
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
             interactor.Configure(inputReader, playerController, promptUI);
 
-            DrawingSliceBootstrap.EnsureBuilt(services.Prefabs, _phaseConfig);
-            CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs);
-            MapDressingBootstrap.EnsureBuilt(services.Prefabs);
-            WhaleBootstrap.EnsureBuilt(services.Prefabs);
-            CatBootstrap.EnsureBuilt(services.Prefabs);
+            MapLayoutConfig mapLayout = ResolveMapLayout();
+
+            DrawingSliceBootstrap.EnsureBuilt(
+                services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig());
+            CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout);
+            MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
+            WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
+            CatBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
+            WeatherBootstrap.EnsureBuilt(mapLayout, _weatherConfig);
         }
         catch
         {
@@ -131,6 +152,55 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private void OnDestroy()
     {
         ReleasePlayer();
+
+        if (_fallbackMapLayout != null)
+        {
+            Destroy(_fallbackMapLayout);
+            _fallbackMapLayout = null;
+        }
+
+        if (_fallbackDrawingConfig != null)
+        {
+            Destroy(_fallbackDrawingConfig);
+            _fallbackDrawingConfig = null;
+        }
+    }
+
+    /// <summary>연결된 맵 배치 에셋을 돌려줍니다. 없으면 기본값 인스턴스를 한 번 만들어
+    /// 재사용합니다 — 에셋이 없다고 씬이 안 뜨면 개발 중에 불편하기 때문입니다.</summary>
+    private MapLayoutConfig ResolveMapLayout()
+    {
+        if (_mapLayoutConfig != null)
+        {
+            return _mapLayoutConfig;
+        }
+
+        if (_fallbackMapLayout == null)
+        {
+            _fallbackMapLayout = ScriptableObject.CreateInstance<MapLayoutConfig>();
+            _fallbackMapLayout.name = "MapLayoutConfig (기본값)";
+        }
+
+        return _fallbackMapLayout;
+    }
+
+    /// <summary>연결된 드로잉 설정 에셋을 돌려줍니다. 없으면 기본값 인스턴스를 한 번
+    /// 만들어 재사용합니다 — 맵 배치 설정과 같은 이유(에셋이 없다고 씬이 안 뜨면 개발 중에
+    /// 불편하다)입니다.</summary>
+    private DrawingConfig ResolveDrawingConfig()
+    {
+        if (_drawingConfig != null)
+        {
+            return _drawingConfig;
+        }
+
+        if (_fallbackDrawingConfig == null)
+        {
+            _fallbackDrawingConfig = ScriptableObject.CreateInstance<DrawingConfig>();
+            _fallbackDrawingConfig.name = "DrawingConfig (기본값)";
+        }
+
+        return _fallbackDrawingConfig;
     }
 
     private void ReleasePlayer()
@@ -171,7 +241,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         return promptUI;
     }
 
-    private static void CreateGroundIfMissing()
+    private static void CreateGroundIfMissing(float groundSize)
     {
         if (Physics.Raycast(
                 new Vector3(0f, 2f, 0f),
@@ -188,7 +258,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         ground.transform.position = new Vector3(0f, -0.5f, 0f);
         // Drawing 마을(오두막 반경 42m)까지 덮도록 30x30에서 확장 — 원래 30x30은 좁아서
         // 마을이 바닥 밖 허공에 뜨는 문제가 있었다.
-        ground.transform.localScale = new Vector3(110f, 1f, 110f);
+        ground.transform.localScale = new Vector3(groundSize, 1f, groundSize);
 
         Renderer groundRenderer = ground.GetComponent<Renderer>();
         groundRenderer.sharedMaterial = BuildGroundMaterial();

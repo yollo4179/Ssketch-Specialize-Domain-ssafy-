@@ -43,6 +43,13 @@ Win32/
 # ServerCore output library folder
 Libraries/
 
+# CMAKE Generated build directories
+/build/
+/out/
+
+# vcpkg local packages
+/vcpkg_installed/
+
 # IDE
 .idea/
 .vscode/

@@ -1,45 +1,56 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 실제 마우스 드로잉 동작입니다. PaintingEasel이 IsPainting을 true로 만든 동안, 숫자키
-/// 1~5로 팔레트 색을 고르고 마우스 왼쪽 버튼을 누른 채로 캔버스를 가로지르면 이동 경로를
-/// 따라 일정 간격(strokeSpacing)으로 작은 구체를 찍어 하나의 선처럼 보이게 합니다.
+/// 마우스 입력을 <see cref="PaintingSurface"/>의 벡터 스트로크로 옮기는 도구 층입니다.
+/// 완전판 §2.1의 드로잉 도구 사양을 구현합니다 — 브러쉬 3종, 스크롤 굵기 조절(스트로크
+/// 단위 고정), 고정 팔레트, 지우개, 소유권 분리 Undo.
 ///
-/// 화면 중앙을 조준점으로 사용합니다(이 프로젝트에는 아직 무기 조준 시스템이 없어
-/// Screen 중앙을 직접 씁니다). 팔레트 UI는 이번 슬라이스에서는 만들지 않았습니다 —
-/// UIManager 계열 위젯이 생기면 그때 붙입니다.
+/// 예전 구현은 붓질 경로마다 구체 GameObject를 찍었고, 그래서 그림이 "오브젝트 더미"로만
+/// 존재해 동기화·Undo·재접속 복구가 전부 불가능했습니다. 지금은 이 클래스가 데이터만
+/// 만들고, 실제로 보이는 그림은 PaintingSurface가 그 데이터를 다시 그린 결과입니다.
+///
+/// 조준은 <b>자유 커서</b>입니다(완전판 §2.1 "이젤 상호작용 → 전용 모드 전환"). 커서 잠금
+/// 해제는 <see cref="PaintingEasel"/>이 모드 진입/이탈에서 처리합니다.
 /// </summary>
-[RequireComponent(typeof(PaintingEasel))]
 public sealed class CanvasPainter : MonoBehaviour
 {
     [SerializeField] private Transform _canvas;
-    [SerializeField] private float _canvasHalfExtent = 0.48f;
 
-    [SerializeField]
-    private Color[] _paletteColors =
-    {
-        new Color(0.82f, 0.18f, 0.16f),
-        new Color(0.95f, 0.82f, 0.28f),
-        new Color(0.3f, 0.5f, 0.85f),
-        new Color(0.36f, 0.6f, 0.32f),
-        new Color(0.95f, 0.95f, 0.92f),
-    };
+    /// <summary>이젤이 아닌 곳(밤 보강 중인 Painting)에서 붓질을 켤 때 사용합니다.
+    /// 이젤 위에서는 <see cref="PaintingEasel.IsPainting"/>이 그대로 쓰입니다.</summary>
+    public bool ExternalPaintingActive { get; set; }
 
-    [SerializeField] private float _stampSize = 0.06f;
-    [SerializeField] private float _stampSurfaceOffset = 0.01f;
-    [SerializeField] private float _strokeSpacing = 0.025f;
-
-    private static readonly Dictionary<Color, Material> StampMaterialCache = new Dictionary<Color, Material>();
-
+    private DrawingConfig _config;
     private PaintingEasel _easel;
+    private PaintingSurface _surface;
+
     private int _selectedColorIndex;
-    private bool _hasStrokeAnchor;
-    private Vector3 _lastStrokeLocalPos;
+    private eBrushType _brush = eBrushType.Normal;
+    private bool _isEraserActive;
+    private float _pendingWidth;
+
+    private bool _isStrokeActive;
+    private Vector2 _steadyPenUv;
+
+    /// <summary>지금 이 캔버스에 붓질하는 사람입니다. 스트로크 소유권(= Undo 권한)과
+    /// 사보타주 판정이 이 값으로 갈립니다.</summary>
+    private static string ArtistLabel => MatchDirector.LocalPlayerLabel;
 
     private void Awake()
     {
+        // PF_PaintingStation에는 같은 오브젝트에 CanvasPainter가 두 개 붙어 있다(기존 프리팹
+        // 실수). 붓질이 스탬프였을 때는 같은 자리에 두 번 찍혀 티가 나지 않았지만, 스트로크가
+        // 된 지금은 클릭 한 번이 두 개의 스트로크로 쪼개져 Undo와 소유권이 어긋난다.
+        // GetComponent가 돌려주는 첫 번째 것만 남기고 나머지는 스스로 꺼진다 — 바깥에서
+        // Configure를 받는 것도 GetComponent가 고른 그 첫 번째다.
+        // (프리팹 자체의 중복 컴포넌트 제거는 에디터에서 따로 정리해야 한다.)
+        if (GetComponent<CanvasPainter>() != this)
+        {
+            enabled = false;
+            return;
+        }
+
         _easel = GetComponent<PaintingEasel>();
 
         if (_canvas == null)
@@ -52,165 +63,264 @@ public sealed class CanvasPainter : MonoBehaviour
         }
     }
 
+    /// <summary>DrawingSliceBootstrap이 스테이션을 세운 직후 호출합니다. 설정이 들어와야
+    /// 그리기 면을 만들 수 있으므로 여기서 캔버스를 준비합니다.</summary>
+    public void Configure(DrawingConfig config)
+    {
+        _config = config;
+        _pendingWidth = config != null ? config.DefaultStrokeWidth : 0.03f;
+        EnsureSurface();
+    }
+
+    /// <summary>Painting 오브젝트처럼 이젤 계층이 아닌 곳에 붙일 때 캔버스를 직접
+    /// 지정합니다. AddComponent 직후의 Awake는 CanvasPivot을 못 찾으므로 필요합니다.</summary>
+    public void SetCanvas(Transform canvas)
+    {
+        _canvas = canvas;
+        _surface = null;
+        EnsureSurface();
+    }
+
+    /// <summary>
+    /// 그리기 면을 확보합니다. 두 가지 경로가 있습니다.
+    /// - 이젤: 빈 캔버스라 설정을 받아 면을 새로 만듭니다.
+    /// - 밤 보강: 이미 그려진 그림이라 캔버스에 면이 붙어 있습니다. 그 면을 그대로 쓰고
+    ///   설정도 거기서 받아옵니다(이 경로에는 Configure를 불러 줄 부트스트랩이 없습니다).
+    /// </summary>
+    private void EnsureSurface()
+    {
+        if (_surface != null || _canvas == null)
+        {
+            return;
+        }
+
+        _surface = _canvas.GetComponentInChildren<PaintingSurface>(true);
+
+        if (_surface != null)
+        {
+            _config = _config ?? _surface.Config;
+            if (_pendingWidth <= 0f && _config != null) _pendingWidth = _config.DefaultStrokeWidth;
+            return;
+        }
+
+        if (_config != null) _surface = PaintingSurface.Ensure(_canvas, _config);
+    }
+
     private void Update()
     {
-        if (_easel == null || _canvas == null)
+        if (_canvas == null)
         {
             return;
         }
 
-        if (!_easel.IsPainting)
-        {
-            _hasStrokeAnchor = false;
-            return;
-        }
+        EnsureSurface();
 
-        HandleColorSelection();
-
-        if (Mouse.current == null)
+        if (_surface == null || _config == null)
         {
             return;
         }
 
-        if (Mouse.current.leftButton.wasReleasedThisFrame)
+        // 낮에는 이젤이, 밤에는 PaintingTouchUp이 붓질을 켠다.
+        bool isActive = (_easel != null && _easel.IsPainting) || ExternalPaintingActive;
+        if (!isActive)
         {
-            _hasStrokeAnchor = false;
+            EndStrokeIfActive();
+            return;
         }
 
-        if (Mouse.current.leftButton.isPressed)
+        HandleToolInput();
+        HandlePaintInput();
+    }
+
+    // -- 도구 조작 --------------------------------------------------------
+
+    private void HandleToolInput()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
         {
-            if (TryGetCanvasHit(out Vector3 localHit))
+            HandleColorSelection(keyboard);
+
+            // 브러쉬 순환: 일반 붓 → 스프레이 → 스테디 펜.
+            if (keyboard.bKey.wasPressedThisFrame)
             {
-                if (!_hasStrokeAnchor)
-                {
-                    SpawnStampAtLocal(localHit);
-                }
-                else
-                {
-                    StampAlongPath(_lastStrokeLocalPos, localHit);
-                }
-
-                _lastStrokeLocalPos = localHit;
-                _hasStrokeAnchor = true;
+                _brush = (eBrushType)(((int)_brush + 1) % 3);
             }
-            else
+
+            if (keyboard.xKey.wasPressedThisFrame)
             {
-                _hasStrokeAnchor = false;
+                _isEraserActive = !_isEraserActive;
+            }
+
+            bool ctrlHeld = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
+            if (ctrlHeld && keyboard.zKey.wasPressedThisFrame)
+            {
+                // 완전판 §2.1: 내가 그린 스트로크만, 사보타주는 제외.
+                _surface.UndoLastStrokeBy(ArtistLabel);
+            }
+        }
+
+        Mouse mouse = Mouse.current;
+        if (mouse == null)
+        {
+            return;
+        }
+
+        // 완전판 §2.1: 드래그 중 스크롤로 증감하되, 이미 그린 선에는 반영되지 않는다 —
+        // 진행 중인 스트로크는 시작 시점의 굵기를 그대로 유지하고, 여기서 바뀐 값은
+        // 다음 스트로크부터 적용된다.
+        float scroll = mouse.scroll.ReadValue().y;
+        if (!Mathf.Approximately(scroll, 0f))
+        {
+            float steps = Mathf.Sign(scroll) * Mathf.Max(1f, Mathf.Abs(scroll) / 120f);
+            _pendingWidth = _config.ClampWidth(_pendingWidth + steps * _config.WidthScrollStep);
+        }
+    }
+
+    private void HandleColorSelection(Keyboard keyboard)
+    {
+        Key[] digitKeys =
+        {
+            Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4,
+            Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8,
+        };
+
+        int available = Mathf.Min(digitKeys.Length, _config.PaletteCount);
+        for (int i = 0; i < available; i++)
+        {
+            if (keyboard[digitKeys[i]].wasPressedThisFrame)
+            {
+                _selectedColorIndex = i;
+
+                // 색을 고르면 지우개는 해제한다 — 지우개인 줄 모르고 계속 지우는 사고 방지.
+                _isEraserActive = false;
+                break;
             }
         }
     }
 
-    private void HandleColorSelection()
+    // -- 붓질 -------------------------------------------------------------
+
+    private void HandlePaintInput()
     {
-        if (Keyboard.current == null)
+        Mouse mouse = Mouse.current;
+        if (mouse == null)
         {
             return;
         }
 
-        if (Keyboard.current.digit1Key.wasPressedThisFrame) _selectedColorIndex = 0;
-        else if (Keyboard.current.digit2Key.wasPressedThisFrame) _selectedColorIndex = 1;
-        else if (Keyboard.current.digit3Key.wasPressedThisFrame) _selectedColorIndex = 2;
-        else if (Keyboard.current.digit4Key.wasPressedThisFrame) _selectedColorIndex = 3;
-        else if (Keyboard.current.digit5Key.wasPressedThisFrame) _selectedColorIndex = 4;
+        bool hasCursorUv = TryGetCursorUv(out Vector2 cursorUv);
 
-        _selectedColorIndex = Mathf.Clamp(_selectedColorIndex, 0, _paletteColors.Length - 1);
+        if (mouse.leftButton.wasPressedThisFrame && hasCursorUv)
+        {
+            BeginStroke(cursorUv);
+        }
+
+        if (!mouse.leftButton.isPressed)
+        {
+            EndStrokeIfActive();
+            return;
+        }
+
+        if (!_isStrokeActive || !hasCursorUv)
+        {
+            return;
+        }
+
+        _surface.AppendPoint(ResolveToolUv(cursorUv));
     }
 
-    private bool TryGetCanvasHit(out Vector3 localHit)
+    private void BeginStroke(Vector2 cursorUv)
     {
-        localHit = Vector3.zero;
+        // 남의 캔버스에 그리면 사보타주 붓질 — Undo 대상에서 빠진다(완전판 §2.1).
+        bool isSabotage = ResolveCanvasOwner() != ArtistLabel;
+
+        if (!_surface.BeginStroke(
+                ArtistLabel, _brush, _selectedColorIndex, _pendingWidth, _isEraserActive, isSabotage))
+        {
+            return;
+        }
+
+        _isStrokeActive = true;
+
+        // 스테디 펜은 시작점에서 출발해 커서를 천천히 따라온다.
+        _steadyPenUv = cursorUv;
+        _surface.AppendPoint(cursorUv);
+    }
+
+    /// <summary>이 캔버스의 주인입니다. 이젤 위면 이젤의 주인, 밤 보강처럼 이젤이 없으면
+    /// 그림 자체의 주인입니다. 주인이 아닌 사람의 붓질은 사보타주로 기록됩니다.</summary>
+    private string ResolveCanvasOwner()
+    {
+        if (_easel != null) return _easel.OwnerLabel;
+
+        Painting painting = GetComponent<Painting>();
+        return painting != null ? painting.OwnerLabel : ArtistLabel;
+    }
+
+    private void EndStrokeIfActive()
+    {
+        if (!_isStrokeActive)
+        {
+            return;
+        }
+
+        _surface.EndStroke();
+        _isStrokeActive = false;
+    }
+
+    /// <summary>브러쉬에 따라 실제로 물감이 찍힐 지점을 정합니다. 스테디 펜만 커서와
+    /// 다른 지점을 씁니다 — 도구가 커서를 지연해 따라오면서 선이 매끄러워지고,
+    /// 조작 실력과 그림 실력이 분리됩니다(완전판 §2.1).</summary>
+    private Vector2 ResolveToolUv(Vector2 cursorUv)
+    {
+        if (_brush != eBrushType.SteadyPen)
+        {
+            return cursorUv;
+        }
+
+        _steadyPenUv = Vector2.Lerp(
+            _steadyPenUv,
+            cursorUv,
+            Mathf.Clamp01(_config.SteadyPenFollowSpeed * Time.deltaTime));
+
+        return _steadyPenUv;
+    }
+
+    private bool TryGetCursorUv(out Vector2 uv)
+    {
+        uv = Vector2.zero;
 
         Camera activeCamera = Camera.main;
-        if (activeCamera == null)
+        if (activeCamera == null || Mouse.current == null)
         {
             return false;
         }
 
-        Vector2 screenCenter = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
-        Ray ray = activeCamera.ScreenPointToRay(screenCenter);
+        Ray ray = activeCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
 
-        Plane canvasPlane = new Plane(_canvas.forward, _canvas.position);
+        Transform surfaceTransform = _surface.transform;
+        Plane canvasPlane = new Plane(surfaceTransform.forward, surfaceTransform.position);
         if (!canvasPlane.Raycast(ray, out float distance) || distance < 0f)
         {
             return false;
         }
 
-        Vector3 worldHit = ray.GetPoint(distance);
-        Vector3 local = _canvas.InverseTransformPoint(worldHit);
-
-        if (Mathf.Abs(local.x) > _canvasHalfExtent || Mathf.Abs(local.y) > _canvasHalfExtent)
-        {
-            return false;
-        }
-
-        localHit = local;
-        return true;
+        return _surface.TryGetUv(ray.GetPoint(distance), out uv);
     }
 
-    private void StampAlongPath(Vector3 fromLocal, Vector3 toLocal)
-    {
-        float distance = Vector3.Distance(fromLocal, toLocal);
-        int steps = Mathf.Max(1, Mathf.CeilToInt(distance / _strokeSpacing));
+    // -- 그림 떼어내기 ----------------------------------------------------
 
-        for (int i = 1; i <= steps; i++)
-        {
-            Vector3 localPoint = Vector3.Lerp(fromLocal, toLocal, (float)i / steps);
-            SpawnStampAtLocal(localPoint);
-        }
-    }
-
-    private void SpawnStampAtLocal(Vector3 localPoint)
-    {
-        Vector3 worldPoint = _canvas.TransformPoint(new Vector3(localPoint.x, localPoint.y, 0f));
-        SpawnStamp(worldPoint + _canvas.forward * _stampSurfaceOffset);
-    }
-
-    private void SpawnStamp(Vector3 worldPosition)
-    {
-        GameObject stamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        stamp.name = "PaintStamp";
-
-        Collider stampCollider = stamp.GetComponent<Collider>();
-        if (stampCollider != null)
-        {
-            Destroy(stampCollider);
-        }
-
-        Renderer stampRenderer = stamp.GetComponent<Renderer>();
-        stampRenderer.sharedMaterial = GetStampMaterial(_selectedColorIndex);
-        stampRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        stampRenderer.receiveShadows = false;
-
-        stamp.transform.SetParent(_canvas, true);
-        stamp.transform.position = worldPosition;
-        stamp.transform.rotation = _canvas.rotation;
-        stamp.transform.localScale = Vector3.one * _stampSize;
-    }
-
-    private Material GetStampMaterial(int colorIndex)
-    {
-        Color color = _paletteColors[Mathf.Clamp(colorIndex, 0, _paletteColors.Length - 1)];
-
-        if (StampMaterialCache.TryGetValue(color, out Material cached) && cached != null)
-        {
-            return cached;
-        }
-
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-        Material material = new Material(shader) { name = "PaintStamp_" + colorIndex };
-        material.SetColor("_BaseColor", color);
-        StampMaterialCache[color] = material;
-        return material;
-    }
-
-    /// <summary>PaintingEasel.Interact()가 그리기를 끝낼 때 호출합니다. 현재
-    /// CanvasFrame/Canvas를 Painting으로 떼어내고, 이 이젤에는 새 빈 캔버스를 세웁니다.</summary>
+    /// <summary>PaintingEasel이 그리기를 끝낼 때 호출합니다. 현재 CanvasFrame/Canvas를
+    /// Painting으로 떼어내고, 이 이젤에는 새 빈 캔버스를 세웁니다.</summary>
     public Painting FinishPainting(string ownerLabel)
     {
         if (_canvas == null)
         {
             return null;
         }
+
+        EndStrokeIfActive();
 
         Transform canvasPivot = _canvas.parent;
         Transform canvasFrame = canvasPivot != null ? canvasPivot.Find("CanvasFrame") : null;
@@ -220,12 +330,18 @@ public sealed class CanvasPainter : MonoBehaviour
         }
 
         Painting painting = Painting.CreateFromCanvas(canvasFrame, _canvas, ownerLabel);
+
         // CreateFromCanvas가 CanvasFrame도 함께 Painting 쪽으로 떼어가므로, 캔버스뿐 아니라
         // 프레임도 다시 세워주지 않으면 이 이젤은 한 번 쓰고 나면 액자 없이 텅 비어버리고
         // (CanvasPivot에 "CanvasFrame"이 없어져) 이후 FinishPainting 호출은 그 즉시
         // canvasFrame == null로 조용히 아무것도 만들지 않게 된다.
         RebuildBlankFrame(canvasPivot);
         _canvas = RebuildBlankCanvas(canvasPivot);
+
+        // 새 캔버스는 아직 그리기 면이 없다 — 다음 붓질 전에 다시 만들어 준다.
+        _surface = null;
+        EnsureSurface();
+
         return painting;
     }
 
@@ -265,11 +381,53 @@ public sealed class CanvasPainter : MonoBehaviour
         Renderer canvasRenderer = canvasObject.GetComponent<Renderer>();
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         Material material = new Material(shader) { name = "Env_Canvas_Runtime" };
-        material.SetColor("_BaseColor", new Color(0.96f, 0.93f, 0.85f));
+        material.SetColor("_BaseColor", _config != null
+            ? _config.CanvasBaseColor
+            : new Color(0.96f, 0.93f, 0.85f));
         canvasRenderer.sharedMaterial = material;
         canvasRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         canvasRenderer.receiveShadows = false;
 
         return canvasObject.transform;
+    }
+
+    // -- 프로토타입 HUD ---------------------------------------------------
+    // 완전판 §1.3이 요구하는 "실제 물감 팔레트 형태"의 UI는 UI_DEVELOPMENT_RULES.md
+    // 절차대로 따로 만들 슬라이스다. 그전까지는 지금 도구 상태가 보이지 않으면 조작
+    // 자체를 확인할 수 없으므로, AGENTS.md가 허용하는 범위(프로토타입/디버그 UI)에서
+    // OnGUI로 최소한만 띄운다.
+
+    private void OnGUI()
+    {
+        if (_easel == null || !_easel.IsPainting || _config == null)
+        {
+            return;
+        }
+
+        GUIStyle style = new GUIStyle(GUI.skin.box)
+        {
+            fontSize = 14,
+            alignment = TextAnchor.UpperLeft,
+            padding = new RectOffset(12, 12, 10, 10),
+        };
+        style.normal.textColor = Color.white;
+
+        string tool = _isEraserActive ? "지우개" : BrushLabel();
+        string text =
+            "도구: " + tool + "   굵기: " + _pendingWidth.ToString("0.000") + "\n" +
+            "색: " + (_selectedColorIndex + 1) + " / " + _config.PaletteCount + "\n" +
+            "1~8 색   B 브러쉬   X 지우개   휠 굵기   Ctrl+Z 되돌리기   F 종료";
+
+        GUI.Box(new Rect(16f, Screen.height - 96f, 420f, 80f), text, style);
+    }
+
+    private string BrushLabel()
+    {
+        switch (_brush)
+        {
+            case eBrushType.Spray: return "스프레이";
+            case eBrushType.SteadyPen: return "스테디 펜";
+            default: return "일반 붓";
+        }
     }
 }

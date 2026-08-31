@@ -12,8 +12,10 @@ using UnityEngine.UI;
 /// 읽지 않는 것으로 그 규칙을 지킵니다. 자기가 그린 그림도 똑같이 평가 대상에 들어갑니다
 /// (완전판이 "지금 소유한 그림"으로 정리한 부분).
 ///
-/// 그림은 실제 3D 오브젝트라 전용 카메라로 <see cref="RenderTexture"/>에 찍어 보여줍니다.
-/// 카메라의 far 클립을 캔버스 바로 뒤로 잘라 뒤쪽 배경(집/지형)이 안 들어오게 합니다.
+/// 그림은 <see cref="PaintingSurface"/>가 스트로크를 다시 그려 만든 캔버스 텍스처를 그대로
+/// 띄웁니다. 예전에는 3D 그림을 전용 카메라로 RenderTexture에 찍었는데, 조명·후처리·컬링에
+/// 휘둘려 붓질이 미리보기에 안 잡히는 문제가 남아 있었습니다. 그림 원본이 벡터가 되면서
+/// 캔버스 텍스처를 직접 보여줄 수 있게 되어 카메라 경로 자체가 필요 없어졌습니다.
 /// </summary>
 public sealed class UI_MorningReview : UIWindow
 {
@@ -46,8 +48,6 @@ public sealed class UI_MorningReview : UIWindow
         CommentInput
     }
 
-    private const int PreviewTextureSize = 512;
-
     private TextMeshProUGUI _titleLabel;
     private TextMeshProUGUI _progressLabel;
     private TextMeshProUGUI _scoreLabel;
@@ -61,8 +61,6 @@ public sealed class UI_MorningReview : UIWindow
     private readonly List<PaintingReview> _queue = new List<PaintingReview>();
     private int _index;
 
-    private Camera _previewCamera;
-    private RenderTexture _previewTexture;
 
     /// <summary>모든 그림 평가가 끝났을 때 발생합니다. 상위 흐름(PhaseController)이
     /// 라운드 점수 확정과 화면 닫기를 처리합니다.</summary>
@@ -170,7 +168,6 @@ public sealed class UI_MorningReview : UIWindow
             return;
         }
 
-        EnsurePreviewCamera();
         ShowCurrent();
     }
 
@@ -189,7 +186,7 @@ public sealed class UI_MorningReview : UIWindow
 
         PlayerCameraController.SuppressCursorLock = false;
         OfflinePlayerController.SuppressBasicAttack = false;
-        ReleasePreviewCamera();
+        ClearPreview();
     }
 
     private void ShowCurrent()
@@ -202,7 +199,7 @@ public sealed class UI_MorningReview : UIWindow
         _commentInput.SetTextWithoutNotify(string.Empty);
         _submitLabel.text = _index == _queue.Count - 1 ? "평가 완료" : "다음 그림";
 
-        FocusPreviewOn(review.Painting);
+        ShowPainting(review.Painting);
     }
 
     private void OnScoreChanged(float value)
@@ -232,110 +229,39 @@ public sealed class UI_MorningReview : UIWindow
 
     // -- 그림 미리보기 ---------------------------------------------------
 
-    private void EnsurePreviewCamera()
+    /// <summary>그림의 캔버스 텍스처를 그대로 띄웁니다. 텍스처의 uv (0,0)이 정면 기준
+    /// 좌하단이라(<see cref="PaintingSurface"/>) 그린 그대로 나옵니다.</summary>
+    private void ShowPainting(Painting painting)
     {
-        if (_previewTexture == null)
+        PaintingSurface surface = painting != null
+            ? painting.GetComponentInChildren<PaintingSurface>(true)
+            : null;
+
+        if (surface == null || surface.Texture == null)
         {
-            _previewTexture = new RenderTexture(
-                PreviewTextureSize, PreviewTextureSize, 16, RenderTextureFormat.Default)
-            {
-                name = "MorningReview_PaintingPreview"
-            };
-        }
-
-        if (_previewCamera == null)
-        {
-            GameObject cameraObject = new GameObject("MorningReviewPreviewCamera");
-            _previewCamera = cameraObject.AddComponent<Camera>();
-            _previewCamera.orthographic = true;
-            _previewCamera.orthographicSize = 0.66f;
-            _previewCamera.nearClipPlane = 0.05f;
-            _previewCamera.clearFlags = CameraClearFlags.SolidColor;
-            _previewCamera.backgroundColor = new Color(0.13f, 0.12f, 0.16f);
-            _previewCamera.targetTexture = _previewTexture;
-
-            // 씬의 노출/블룸 같은 후처리가 미리보기까지 날려버리지 않게 끈다.
-            UnityEngine.Rendering.Universal.UniversalAdditionalCameraData cameraData =
-                cameraObject.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
-            if (cameraData != null)
-            {
-                cameraData.renderPostProcessing = false;
-            }
-
-            // 아침은 밤 조명에서 막 넘어온 직후라 그림이 어둡게 찍힌다. 평가 화면은 시간대와
-            // 무관하게 그림이 보여야 하므로 전용 조명을 단다. 카메라 뒤쪽에 멀찍이 두고
-            // 사거리를 넉넉히 잡아야 캔버스 전체가 고르게 밝다 — 캔버스에 바짝 붙이면
-            // 역제곱 감쇠 때문에 가운데만 하얗게 타버린다.
-            GameObject lightObject = new GameObject("PreviewLight");
-            lightObject.transform.SetParent(cameraObject.transform, false);
-            lightObject.transform.localPosition = new Vector3(0f, 0f, -2f);
-            Light previewLight = lightObject.AddComponent<Light>();
-            previewLight.type = LightType.Point;
-            previewLight.range = 12f;
-            previewLight.intensity = 2.2f;
-            previewLight.color = new Color(1f, 0.98f, 0.94f);
-            previewLight.shadows = LightShadows.None;
-        }
-
-        _paintingImage.texture = _previewTexture;
-    }
-
-    /// <summary>그림 정면에 카메라를 세웁니다. 위치와 크기는 실제 렌더러 경계로 계산합니다 —
-    /// 그림 루트의 피벗이 캔버스 중심과 일치하지 않아(Painting.CreateFromCanvas가 프레임의
-    /// 월드 위치에 루트를 놓고 자식을 재부모화하므로) 고정 오프셋을 쓰면 빗나갑니다.
-    /// far 클립은 캔버스 바로 뒤에서 잘라 뒤쪽 배경(집 벽, 지형)이 안 들어오게 합니다.</summary>
-    private void FocusPreviewOn(Painting painting)
-    {
-        if (_previewCamera == null || painting == null)
-        {
+            ClearPreview();
             return;
         }
 
-        Renderer[] renderers = painting.GetComponentsInChildren<Renderer>();
-        if (renderers.Length == 0)
+        _paintingImage.texture = surface.Texture;
+        _paintingImage.color = Color.white;
+
+        // 캔버스는 세로가 긴 비율이라 정사각 영역에 그대로 넣으면 그림이 늘어난다.
+        AspectRatioFitter fitter = _paintingImage.GetComponent<AspectRatioFitter>();
+        if (fitter == null)
         {
-            return;
+            fitter = _paintingImage.gameObject.AddComponent<AspectRatioFitter>();
         }
 
-        Bounds bounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-        {
-            bounds.Encapsulate(renderers[i].bounds);
-        }
-
-        Transform root = painting.transform;
-        float viewDistance = bounds.extents.magnitude + 0.9f;
-
-        _previewCamera.transform.SetPositionAndRotation(
-            bounds.center + root.forward * viewDistance,
-            Quaternion.LookRotation(-root.forward, Vector3.up));
-
-        // 세로를 기준으로 프레임에 맞추고 약간 여백을 준다.
-        _previewCamera.orthographicSize = Mathf.Max(bounds.extents.y, 0.3f) * 1.15f;
-
-        // 그림 자체의 두께만 남기고 그 뒤는 잘라낸다.
-        _previewCamera.farClipPlane = viewDistance + bounds.extents.magnitude + 0.05f;
+        fitter.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+        fitter.aspectRatio = surface.Texture.width / (float)surface.Texture.height;
     }
 
-    private void ReleasePreviewCamera()
+    private void ClearPreview()
     {
-        if (_previewCamera != null)
-        {
-            _previewCamera.targetTexture = null;
-            Destroy(_previewCamera.gameObject);
-            _previewCamera = null;
-        }
-
         if (_paintingImage != null)
         {
             _paintingImage.texture = null;
-        }
-
-        if (_previewTexture != null)
-        {
-            _previewTexture.Release();
-            Destroy(_previewTexture);
-            _previewTexture = null;
         }
     }
 
@@ -352,6 +278,6 @@ public sealed class UI_MorningReview : UIWindow
         }
 
         ReviewCompleted = null;
-        ReleasePreviewCamera();
+        ClearPreview();
     }
 }

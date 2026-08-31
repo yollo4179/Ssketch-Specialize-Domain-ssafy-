@@ -9,7 +9,7 @@ using UnityEngine;
 /// </summary>
 [RequireComponent(typeof(CanvasPainter))]
 [DisallowMultipleComponent]
-public sealed class PaintingEasel : MonoBehaviour, IInteractable
+public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 {
     [SerializeField] private float _interactionRange = 2.5f;
     [SerializeField] private string _ownerLabel = "Player";
@@ -19,6 +19,10 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
     [SerializeField] private bool _isOwnedByPlayer;
 
     public bool IsOwnedByPlayer => _isOwnedByPlayer;
+
+    /// <summary>이 캔버스의 주인입니다. 붓질하는 사람과 다르면 그 붓질은 사보타주로
+    /// 기록되어 Undo 대상에서 빠집니다(완전판 §2.1).</summary>
+    public string OwnerLabel => _ownerLabel;
 
     /// <summary>DrawingSliceBootstrap이 스테이션을 절차적으로 배치한 직후 호출합니다.</summary>
     public void Configure(string ownerLabel, bool isOwnedByPlayer)
@@ -32,12 +36,19 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
     /// 나중에 붙일 자리를 표시합니다.</summary>
     public static bool AnyPaintingActive { get; private set; }
 
+    /// <summary>밤 보강(PaintingTouchUp)처럼 이젤이 아닌 경로로 붓질이 시작될 때도
+    /// 무기 발사 차단이 동작하도록 열어 둔 설정 지점입니다.</summary>
+    public static void SetAnyPaintingActive(bool value)
+    {
+        AnyPaintingActive = value;
+    }
+
     public bool IsPainting { get; private set; }
 
     public float InteractionRange => _interactionRange;
 
     public string InteractPromptText =>
-        IsPainting ? "E : 그리기 종료" : "E : 그리기 시작";
+        IsPainting ? "F : 그리기 종료" : "F : 그리기 시작";
 
     public bool HoldsInteractorInPlace => IsPainting;
 
@@ -96,21 +107,32 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
         }
     }
 
+    /// <summary>완전판 §2.1 "이젤 상호작용 → 전용 모드 전환. 커서 락 상태머신 필수".
+    /// 그리기 모드에서는 커서를 풀어 캔버스 위를 자유롭게 찍을 수 있어야 하고, 그동안
+    /// 좌클릭은 붓이므로 기본 공격도 막아야 합니다. 두 억제 플래그는 아침 평가 화면이
+    /// 쓰는 것과 같은 것을 재사용합니다.</summary>
     private void StartPainting()
     {
         IsPainting = true;
         AnyPaintingActive = true;
+
+        PlayerCameraController.SuppressCursorLock = true;
+        OfflinePlayerController.SuppressBasicAttack = true;
     }
 
+    /// <summary>그리기를 멈추기만 합니다. 예전에는 여기서 캔버스를 떼어내 Painting으로
+    /// 만들었지만, 그러면 잠깐 손을 뗀 것만으로 그림이 바닥에 떨어지고 다시 손댈 수 없게
+    /// 됩니다. 캔버스는 이젤에 그대로 남아 있어야 이어서 그릴 수 있습니다.
+    ///
+    /// 실제로 캔버스를 그림으로 떼어내는 시점은 낮이 끝날 때 하나뿐이며,
+    /// PhaseController가 <see cref="ProducePainting"/>으로 처리합니다.</summary>
     private void StopPainting()
     {
         IsPainting = false;
         AnyPaintingActive = false;
 
-        if (_canvasPainter != null)
-        {
-            _canvasPainter.FinishPainting(_ownerLabel);
-        }
+        PlayerCameraController.SuppressCursorLock = false;
+        OfflinePlayerController.SuppressBasicAttack = false;
     }
 
     private void OnDisable()

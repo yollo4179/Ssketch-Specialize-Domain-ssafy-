@@ -62,8 +62,10 @@ public sealed class MessageRegistry : IMessageRegistry
     /// 바이트 고정 벡터로 왕복 검증할 수 있습니다.
     /// </summary>
     public static MessageRegistry CreateDefault() => new MessageRegistry()
-        // 서버 계약에 없는 임시 에코 테스트 패킷입니다. Login/Room 흐름이 붙으면 제거합니다.
-        .Register(PacketId.LegacyExamplePayload, new ExamplePayloadCodec())
+
+        // 연결 관리
+        .Register(PacketId.Ping, new PingCodec())
+        .Register(PacketId.Pong, new PongCodec())
 
         // C2S
         .Register(PacketId.LoginRequest, new LoginRequestCodec())

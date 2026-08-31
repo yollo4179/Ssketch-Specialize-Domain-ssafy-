@@ -28,6 +28,11 @@ internal sealed class TcpTransport : INetworkTransport
             if (_client != null) throw new InvalidOperationException("Transport is already active.");
             _closedRaised = 0;
             _client = new TcpClient { NoDelay = true };
+
+            // 이전 연결의 CTS를 여기서 정리한다. 여기 도달했다는 것은 DisconnectAsync가
+            // 이미 receive task를 await하고 끝냈다는 뜻이라(그렇지 않으면 위에서 예외)
+            // 지금 버려도 안전하다. 정리하지 않으면 재연결할 때마다 CTS가 쌓인다.
+            _lifetime?.Dispose();
             _lifetime = new CancellationTokenSource();
         }
         try
@@ -44,7 +49,12 @@ internal sealed class TcpTransport : INetworkTransport
             }
             await connect;
             _stream = _client.GetStream();
-            _receiveTask = ReceiveLoopAsync(_lifetime.Token);
+
+            // 스트림을 인자로 넘긴다. 루프가 필드를 읽으면 CleanupSocket이 _stream을 null로
+            // 만드는 순간과 겹쳐 NullReferenceException이 나는데, 아래 catch 절은 그걸 잡지
+            // 않으므로 Closed가 발생하지 않은 채 태스크만 죽는다 — 소켓은 끊겼는데
+            // 클라이언트는 Connected로 남는 상태가 된다.
+            _receiveTask = ReceiveLoopAsync(_stream, _lifetime.Token);
         }
         catch
         {
@@ -89,14 +99,14 @@ internal sealed class TcpTransport : INetworkTransport
         _lifetime?.Dispose();
     }
 
-    private async Task ReceiveLoopAsync(CancellationToken token)
+    private async Task ReceiveLoopAsync(NetworkStream stream, CancellationToken token)
     {
         byte[] buffer = new byte[16 * 1024];
         try
         {
             while (!token.IsCancellationRequested)
             {
-                int count = await _stream.ReadAsync(buffer, 0, buffer.Length, token);
+                int count = await stream.ReadAsync(buffer, 0, buffer.Length, token);
                 if (count == 0)
                 {
                     RaiseClosed(new NetworkError(NetworkErrorKind.RemoteClosed, "Remote endpoint closed the connection."));

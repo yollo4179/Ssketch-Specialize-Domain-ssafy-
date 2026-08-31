@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -14,7 +15,7 @@ using UnityEngine;
 /// </summary>
 public static class CombatSliceBootstrap
 {
-    public static void EnsureBuilt(PoolScope poolScope, PrefabFactory prefabs)
+    public static void EnsureBuilt(PoolScope poolScope, PrefabFactory prefabs, MapLayoutConfig layout)
     {
         Camera mainCamera = Camera.main;
         if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
@@ -47,16 +48,17 @@ public static class CombatSliceBootstrap
 
         if (Object.FindFirstObjectByType<WanderDummyAI>() == null)
         {
-            SpawnDummyTargets(prefabs);
+            SpawnDummyTargets(prefabs, layout);
         }
 
         if (Object.FindFirstObjectByType<NukeButton>() == null)
         {
-            // 그림 스테이션 링(3.2m)/낮밤 콘솔(8m,225도)/더미 스폰(9m,45·135·315도)과
-            // 안 겹치는 반경 6m, 300도 자리 — 폭탄 목표점(NukeStrike._targetPoint)은
-            // 원점(마을 중앙)이라 버튼 자신은 그 폭발 반경(40m) 안이지만 마을 중앙보다는
+            // 다른 설치물과 안 겹치는 자리. 반경·각도는 MapLayoutConfig가 들고 있고,
+            // 겹침 여부는 그쪽 검증기가 본다 — 폭탄 목표점(NukeStrike._targetPoint)은
+            // 원점(마을 중앙)이라 버튼 자신은 그 폭발 반경 안이지만 마을 중앙보다는
             // 떨어진 곳에 둔다.
-            Vector3 buttonPosition = new Vector3(3f, 0f, -5.2f);
+            Vector3 buttonPosition = MapLayoutConfig.PositionOnRing(
+                layout.NukeButtonRadius, layout.NukeButtonAngleDeg);
             GameObject button = prefabs.Create(ePrefabId.NUKE_BUTTON, buttonPosition, Quaternion.identity);
             button.GetComponent<NukeButton>().Configure(poolScope);
         }
@@ -66,21 +68,16 @@ public static class CombatSliceBootstrap
     /// 배회형 표적입니다. ASSET_분류기준문서: 죽거나 다시 생성되지 않고 씬 내내 살아있는
     /// 대상이라 몬스터 대역(400~499) ID를 쓰지만 Pool이 아니라 PrefabFactory.Create()로
     /// 만듭니다 — COTTAGE/PAINTING_STATION과 같은 분류(한 번 생성).</summary>
-    private static void SpawnDummyTargets(PrefabFactory prefabs)
+    private static void SpawnDummyTargets(PrefabFactory prefabs, MapLayoutConfig layout)
     {
-        // 반경 9m — 그림 스테이션 링(3.2m)과 낮/밤 콘솔(225도, 반경 8m) 바깥이라
-        // 스폰 시 겹치지 않는다. y=0 — 더미는 플레이어(UnityChanPlayer)와 같은 발밑
+        // 반경·각도는 MapLayoutConfig. y=0 — 더미는 플레이어(UnityChanPlayer)와 같은 발밑
         // 원점 기준(CharacterController center=0.83 방식)이라 0.9가 아니라 0이 지면이다.
-        Vector3[] positions =
-        {
-            new Vector3(6.36f, 0f, 6.36f), // 45도
-            new Vector3(-6.36f, 0f, 6.36f), // 135도
-            new Vector3(6.36f, 0f, -6.36f), // 315도
-        };
+        IReadOnlyList<float> angles = layout.DummyAnglesDeg;
 
-        for (int i = 0; i < positions.Length; i++)
+        for (int i = 0; i < angles.Count; i++)
         {
-            GameObject dummy = prefabs.Create(ePrefabId.DUMMY_TARGET, positions[i], Quaternion.identity);
+            Vector3 position = MapLayoutConfig.PositionOnRing(layout.DummyRadius, angles[i]);
+            GameObject dummy = prefabs.Create(ePrefabId.DUMMY_TARGET, position, Quaternion.identity);
             dummy.name = "DummyTarget_" + (i + 1);
         }
     }
