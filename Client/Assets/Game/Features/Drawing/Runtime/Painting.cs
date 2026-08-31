@@ -28,11 +28,166 @@ public sealed class Painting : MonoBehaviour
     /// 배달되면 0으로 초기화됩니다.</summary>
     public float StolenHoldSeconds { get; private set; }
 
+    // 떨어질 때의 물리 감각을 한곳에서 조절하기 위한 값들입니다. CreateFromCanvas가
+    // static이라 SerializeField를 쓸 수 없어 const로 둡니다.
+    private const float DropMass = 3f;
+    private const float DropLinearDamping = 0.05f;
+
+    // 얇은 액자는 관성 텐서가 축마다 크게 달라서, 폭발처럼 큰 토크를 받으면 축이 계속
+    // 바뀌며 요동칩니다(중간축 불안정). 텐서를 균일하게 덮어써 공처럼 예측 가능하게
+    // 돌게 하고, 최대 각속도와 감쇠로 과회전을 눌러 줍니다.
+    private const float DropAngularDamping = 1.2f;
+    private const float DropInertia = 1f;
+    private const float MaxAngularVelocity = 6f;
+
+    /// <summary>이젤에서 튀어나올 때의 회전입니다. 손으로 놓을 때는 걸지 않습니다 -
+    /// 플레이어가 수직으로 들고 있으므로 그대로 수직으로 떨어져야 자연스럽습니다.</summary>
+    private const float EjectTumbleSpin = 1.2f;
+
+    /// <summary>그림 면(로컬 +Z)이 위나 아래를 얼마나 향해야 "누웠다"고 볼지 기준입니다.</summary>
+    private const float LyingFlatThreshold = 0.7f;
+    private const float SettleDelaySeconds = 0.25f;
+    /// <summary>넘어뜨릴 때 무게중심보다 얼마나 위를 미는지(m)와 그 세기(m/s)입니다.
+    /// 무게중심에 각속도를 대입하는 방식은 바닥 접촉이 상쇄해 버려서 듣지 않습니다.</summary>
+    private const float TopplePushHeight = 0.45f;
+    private const float TopplePush = 0.5f;
+
+    /// <summary>이미 이 정도로 돌고 있으면 넘어뜨리는 보정을 걸지 않습니다(sqrMagnitude).</summary>
+    private const float AlreadySpinningThreshold = 1f;
+
+    /// <summary>외력에 튕겨 나간 뒤 집이 다시 붙잡지 않는 시간(초)입니다. 배달 존이
+    /// 반경 4m로 넓어서, 이 유예가 없으면 날아가려는 순간 제자리로 빨려 들어갑니다.</summary>
+    private const float HouseCaptureBlockSeconds = 1.5f;
+
+    private float _houseCaptureBlockedUntil;
+
+    /// <summary>방금 외력을 받아 아직 집이 다시 붙잡으면 안 되는 상태인지입니다.</summary>
+    public bool IsHouseCaptureBlocked => Time.time < _houseCaptureBlockedUntil;
+
     private CarryableObject _carryable;
+    private Rigidbody _body;
+    private float _uprightSeconds;
 
     private void Awake()
     {
         _carryable = GetComponent<CarryableObject>();
+        _body = GetComponent<Rigidbody>();
+    }
+
+    /// <summary>바닥에 닿는 순간 세워져 있으면 그대로 넘어뜨립니다.
+    ///
+    /// 그림의 접지면은 0.92m x 0.05m로 선이 아니라 '면'이라서, 수직으로 떨어지면 세워둔
+    /// 책처럼 안정적으로 섭니다 — 물리적으로 스스로 넘어질 이유가 없고, 이게 "바닥에
+    /// 꽂힌 것처럼" 보이는 정체입니다. 그래서 능동적으로 밀어 넘어뜨려야 하며, 접촉
+    /// 시점에 바로 처리해야 서 있는 순간이 눈에 보이지 않습니다.
+    ///
+    /// 이미 충분히 돌고 있으면(폭발에 날아가는 중 등) 건드리지 않고 물리에 맡깁니다.</summary>
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (!IsFreeFalling() || IsLyingFlat())
+        {
+            return;
+        }
+
+        if (_body.angularVelocity.sqrMagnitude > AlreadySpinningThreshold)
+        {
+            return;
+        }
+
+        ToppleOver();
+    }
+
+    /// <summary>접촉이 유지되는 동안 계속 확인합니다. 한 번의 밀기로 안 넘어가도 다음
+    /// 프레임에 다시 밀어, 세워진 채 멈춰 있는 시간을 없앱니다. 기울기 시작해 회전이
+    /// 붙으면 위 조건에 걸려 스스로 멈추므로 계속 밀리지는 않습니다.</summary>
+    private void OnCollisionStay(Collision collision)
+    {
+        if (!IsFreeFalling() || IsLyingFlat())
+        {
+            return;
+        }
+
+        if (_body.angularVelocity.sqrMagnitude > AlreadySpinningThreshold)
+        {
+            return;
+        }
+
+        ToppleOver();
+    }
+
+    /// <summary>접촉 판정이 놓친 경우를 위한 안전망입니다. 세워진 채 거의 멈춰 있으면
+    /// 잠시 뒤 넘어뜨립니다 — 모서리로 서거나 다른 물체에 기댄 경우가 여기 걸립니다.</summary>
+    private void FixedUpdate()
+    {
+        if (!IsFreeFalling() || IsLyingFlat())
+        {
+            _uprightSeconds = 0f;
+            return;
+        }
+
+        bool isNearlyStill = _body.linearVelocity.sqrMagnitude < 0.09f
+            && _body.angularVelocity.sqrMagnitude < 0.09f;
+        if (!isNearlyStill)
+        {
+            _uprightSeconds = 0f;
+            return;
+        }
+
+        _uprightSeconds += Time.fixedDeltaTime;
+        if (_uprightSeconds < SettleDelaySeconds)
+        {
+            return;
+        }
+
+        _uprightSeconds = 0f;
+        ToppleOver();
+    }
+
+    private bool IsFreeFalling()
+    {
+        return _body != null
+            && !_body.isKinematic
+            && (_carryable == null || !_carryable.IsHeld);
+    }
+
+    /// <summary>그림 면(로컬 +Z)이 위나 아래를 향하고 있으면 누운 것으로 봅니다.</summary>
+    private bool IsLyingFlat()
+    {
+        return Mathf.Abs(Vector3.Dot(transform.forward, Vector3.up)) > LyingFlatThreshold;
+    }
+
+    /// <summary>세워진 그림을 넘어뜨립니다.
+    ///
+    /// 무게중심 기준으로 각속도를 대입하면, 회전이 반대쪽 바닥 모서리를 땅으로 밀어넣어
+    /// 접촉 해석이 그 회전을 거의 상쇄해 버립니다(필요 에너지의 9배를 줘도 안 넘어갔던
+    /// 이유). 책을 밀어 넘어뜨리듯 무게중심보다 위를 수평으로 밀어야 바닥 모서리가 축이
+    /// 되어 자연스럽게 넘어갑니다.</summary>
+    private void ToppleOver()
+    {
+        Vector3 pushPoint = _body.worldCenterOfMass + Vector3.up * TopplePushHeight;
+        _body.AddForceAtPosition(
+            ToppleDirection() * TopplePush, pushPoint, ForceMode.VelocityChange);
+    }
+
+    /// <summary>그림 면이 하늘을 향한 채 눕도록 미는 수평 방향입니다. 윗부분을 그림
+    /// 뒤쪽으로 밀면 면이 위로 젖혀집니다 — 바닥에 떨어진 그림도 누구 것인지 알아볼 수
+    /// 있어야 하기 때문입니다.</summary>
+    private Vector3 ToppleDirection()
+    {
+        Vector3 direction = Vector3.ProjectOnPlane(-transform.forward, Vector3.up);
+        return direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.right;
+    }
+
+    /// <summary>그림 면이 하늘을 향하도록 눕히는 회전축입니다. 바닥에 떨어진 그림도
+    /// 누구 것인지 알아볼 수 있어야 하기 때문입니다.
+    ///
+    /// forward와 up의 외적이라 항상 수평축이고, 어느 방향으로 기울어 있든(밑변으로 섰든
+    /// 옆모서리로 섰든) 올바른 축이 나옵니다. 고정된 right 축을 쓰면 옆모서리로 선
+    /// 경우에 수직축이 잡혀 넘어지는 대신 제자리에서 도는 문제가 있었습니다.</summary>
+    private static Vector3 ToppleAxis(Transform target)
+    {
+        Vector3 axis = Vector3.Cross(target.forward, Vector3.up);
+        return axis.sqrMagnitude > 0.0001f ? axis.normalized : target.right;
     }
 
     private void Update()
@@ -49,6 +204,46 @@ public sealed class Painting : MonoBehaviour
         if (_carryable != null && _carryable.IsHeld && CurrentHouse != null)
         {
             CurrentHouse = null;
+        }
+    }
+
+    /// <summary>폭발이나 총격 같은 외력이 닿았을 때 호출합니다.
+    ///
+    /// 집에 전시된 그림은 House.ReceivePainting이 isKinematic으로 고정해 두는데, 폭발
+    /// 처리(RocketProjectile/NukeStrike/HitscanGun)는 kinematic 물체를 그냥 건너뛰기
+    /// 때문에 벽에 걸린 그림은 폭발을 완전히 무시했습니다. 여기서 물리로 되돌려 실제로
+    /// 날아갈 수 있게 합니다.
+    ///
+    /// Rigidbody가 그림이 아니거나 들고 있는 중이면 아무 일도 하지 않으므로,
+    /// 호출부는 타입 검사 없이 그냥 부르면 됩니다.</summary>
+    public static void KnockLoose(Rigidbody body)
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        Painting painting = body.GetComponent<Painting>();
+        if (painting != null)
+        {
+            painting.KnockLooseInternal();
+        }
+    }
+
+    private void KnockLooseInternal()
+    {
+        // 들고 있는 그림은 PlayerInteractor의 기절/낙하 처리가 담당합니다.
+        if (_body == null || (_carryable != null && _carryable.IsHeld))
+        {
+            return;
+        }
+
+        CurrentHouse = null;
+        _houseCaptureBlockedUntil = Time.time + HouseCaptureBlockSeconds;
+
+        if (_body.isKinematic)
+        {
+            _body.isKinematic = false;
         }
     }
 
@@ -90,12 +285,32 @@ public sealed class Painting : MonoBehaviour
         canvas.SetParent(root.transform, true);
 
         Rigidbody rb = root.AddComponent<Rigidbody>();
-        rb.constraints = RigidbodyConstraints.FreezeRotationX
-            | RigidbodyConstraints.FreezeRotationZ;
+
+        // 예전에는 X/Z 회전을 잠가 두었다(집에 세워 두려는 의도로 보인다). 그러면 그림이
+        // 물리적으로 절대 넘어질 수 없어서, 어떻게 떨어지든 밑변으로 착지해 바닥에 꽂힌
+        // 것처럼 보였다. 집에 전시할 때는 House.ReceivePainting이 isKinematic으로 만들고
+        // 위치/회전을 직접 지정하므로, 이 제약이 없어도 항상 똑바로 세워진다.
+        rb.mass = DropMass;
+        rb.linearDamping = DropLinearDamping;
+        rb.angularDamping = DropAngularDamping;
+        rb.maxAngularVelocity = MaxAngularVelocity;
 
         BoxCollider collider = root.AddComponent<BoxCollider>();
-        collider.center = new Vector3(0f, 0.62f, 0f);
+
+        // 이젤에서는 CanvasFrame이 CanvasPivot 기준 (0, 0.62, 0)에 있지만, 여기서는 루트를
+        // 프레임의 "중심"에 만든 뒤(SetPositionAndRotation(canvasFrame.position, ...))
+        // worldPositionStays로 떼어 오므로 프레임의 로컬 위치가 (0,0,0)이 됩니다.
+        // 그런데 콜라이더 중심은 이젤 시절 값인 0.62를 그대로 쓰고 있어서, 콜라이더가
+        // 그림보다 0.62m(= 높이의 절반) 위에 떠 있었습니다. 그 결과 콜라이더가 바닥에
+        // 닿았을 때 그림은 이미 중심까지 땅에 박힌 것처럼 보였습니다.
+        collider.center = Vector3.zero;
         collider.size = new Vector3(0.92f, 1.16f, 0.05f);
+
+        // 콜라이더가 붙은 뒤에 텐서를 균일하게 덮어씁니다. 자동 계산에 맡기면 얇은 판
+        // 특유의 축별 편차 때문에 폭발에 맞았을 때 축이 계속 바뀌며 요동칩니다.
+        // 명시적으로 넣으면 Unity가 자동 계산을 멈추고 이 값을 씁니다.
+        rb.inertiaTensor = Vector3.one * DropInertia;
+        rb.inertiaTensorRotation = Quaternion.identity;
 
         root.AddComponent<CarryableObject>();
         Painting painting = root.AddComponent<Painting>();
@@ -113,6 +328,12 @@ public sealed class Painting : MonoBehaviour
         // 수직으로만 떨어져 이젤 바로 밑 바닥에 처박히는 것처럼 보였다. linearVelocity를
         // 직접 대입하면 같은 프레임에도 즉시 반영된다.
         rb.linearVelocity = canvasFrame.forward * 1.2f + Vector3.up * 1.5f;
+
+        // 이젤에서 튀어나오는 순간에만 약한 회전을 겁니다. 손으로 놓을 때는 걸지
+        // 않습니다 - 수직으로 들고 있던 그림은 수직으로 떨어져야 자연스럽고, 착지
+        // 순간에 OnCollisionEnter가 넘어뜨려 줍니다.
+        rb.angularVelocity = ToppleAxis(canvasFrame) * EjectTumbleSpin
+            + Vector3.up * Random.Range(-0.5f, 0.5f);
 
         return painting;
     }

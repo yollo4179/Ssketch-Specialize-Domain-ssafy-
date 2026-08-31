@@ -89,6 +89,13 @@ public sealed class House : MonoBehaviour
             return;
         }
 
+        // 폭발로 방금 튕겨 나간 그림은 잠시 붙잡지 않습니다. 배달 존이 반경 4m로 넓어서
+        // 바로 재포획하면 날아가려는 순간 전시 위치로 빨려 들어갑니다.
+        if (painting.IsHouseCaptureBlocked)
+        {
+            return;
+        }
+
         ReceivePainting(painting);
     }
 
