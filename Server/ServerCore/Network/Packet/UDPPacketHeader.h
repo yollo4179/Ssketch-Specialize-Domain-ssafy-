@@ -2,8 +2,6 @@
 
 #include "Types.h"
 
-#pragma pack(push,1)
-
 struct UDPPacketHeader
 {
 	uint16 packetId;

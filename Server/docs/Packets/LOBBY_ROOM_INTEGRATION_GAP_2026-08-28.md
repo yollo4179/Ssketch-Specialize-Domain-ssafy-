@@ -22,9 +22,9 @@
 - 작성일: 2026-08-28
 - 대상: 역할 A(네트워크 수명주기·직렬화), 역할 B(Room 도메인·패킷 정의), 클라이언트 UI
 - 선행 문서
-  - `Server/Server/Packets/Room/ROOM_PACKET_RESULT_2026-08-27.md`
-  - `Server/Server/Packets/Common/COMMON_PACKET_HEADER_RESULT_2026-08-27.md`
-  - `Server/Server/ROLE_B_FIRST_TASK_API_CONTRACT_PLAN_2026-08-27.md`
+  - `Server/docs/Packets/Room/ROOM_PACKET_RESULT_2026-08-27.md`
+  - `Server/docs/Packets/Common/COMMON_PACKET_HEADER_RESULT_2026-08-27.md`
+  - `Server/docs/ROLE_B_FIRST_TASK_API_CONTRACT_PLAN_2026-08-27.md`
   - `Client/Docs/UI_DEVELOPMENT_RULES.md`
 - 질문: 현재 확정된 Room 패킷 정의만으로 `LobbyScene`과 `WaitingRoomScene`을 구성할 수 있는가.
 - 코드 작성 여부: 작성하지 않음. 합의가 필요한 항목만 정리한다.

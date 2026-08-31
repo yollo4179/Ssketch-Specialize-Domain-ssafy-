@@ -59,7 +59,7 @@
 
 ### Phase 0. 역할 A와 공유할 API 계약 확정 — X
 
-세부 실행 문서: `Server/ROLE_B_FIRST_TASK_API_CONTRACT_PLAN_2026-08-27.md`
+세부 실행 문서: `Server/docs/ROLE_B_FIRST_TASK_API_CONTRACT_PLAN_2026-08-27.md`
 
 구현 전에 아래 항목의 이름과 의미만 합의한다. 역할 A 소유 파일은 수정하지 않는다.
 

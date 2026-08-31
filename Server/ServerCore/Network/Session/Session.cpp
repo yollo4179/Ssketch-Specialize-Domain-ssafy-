@@ -1,10 +1,10 @@
 #include "pch.h"
 
-#include "Session.h"
+#include "Network/Session/Session.h"
 
-#include "IocpCore.h"
-#include "SocketUtils.h"
-#include "TCPPacketHeader.h"
+#include "Network/Iocp/IocpCore.h"
+#include "Network/Socket/SocketUtils.h"
+#include "Network/Packet/TCPPacketHeader.h"
 
 Session::Session() :_recvEvent(EventType::Recv)
 {

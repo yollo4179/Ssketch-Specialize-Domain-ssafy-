@@ -1,15 +1,17 @@
 #include "pch.h"
-#include "SocketUtils.h"
+#include "Network/Socket/SocketUtils.h"
 
 //소켓 관련 초기화 와 공통기능을 한곳에 모아두는 클래스
 
 //WinSock을 사용하려고 초기화 하는 함수
 bool SocketUtils::Init()
 {
+	/* WSADATA : WinSock 초기화 정보(사용가능한 소켓 버전 관련 정보)를 저장.*/
 	WSADATA wsaData;
 	
+	/*해당 프로세스는 윈도우에게 WinSock 사용을 초기화,버전 2.2 사용 요청 */
 	const int32 result = ::WSAStartup(
-		MAKEWORD(2, 2),
+		MAKEWORD(2, 2), //버전 2.2
 		&wsaData
 	);
 
@@ -30,7 +32,7 @@ void SocketUtils::Clear()
 	::WSACleanup();
 }
 
-//TCP 통신을 할 수있으면서 OverLapped I/O지원하는 소켓 생성
+//TCP 통신을 할 수있으면서 OverLapped I/O(비동기 I/O) 지원하는 소켓 생성
 SOCKET SocketUtils::CreateSocket()
 {
 	SOCKET socket = ::WSASocket(
@@ -50,7 +52,12 @@ void SocketUtils::Close(SOCKET& socket)
 	if (socket == INVALID_SOCKET)
 		return;
 
-	::closesocket(socket);
+	const int result =  ::closesocket(socket);
+	if (result == SOCKET_ERROR) {
+		std::cout << "closesocket Failed:"
+			<< WSAGetLastError()
+			<< std::endl;
+	}
 
 	socket = INVALID_SOCKET;
 }

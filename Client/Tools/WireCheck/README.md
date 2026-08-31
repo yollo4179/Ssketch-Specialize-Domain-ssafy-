@@ -41,6 +41,6 @@ dotnet run --project Client/Tools/WireCheck/WireCheck.csproj
 
 ## 관련 문서
 
-- `Server/Server/Packets/CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md` — Wire 계약 원본
-- `Server/Server/Packets/LOBBY_ROOM_INTEGRATION_GAP_2026-08-28.md` — 통합 갭 분석과 반영 이력
+- `Server/docs/Packets/CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md` — Wire 계약 원본
+- `Server/docs/Packets/LOBBY_ROOM_INTEGRATION_GAP_2026-08-28.md` — 통합 갭 분석과 반영 이력
 - `Client/Docs/LOBBY_ROOM_UI_LAYER_REVIEW_2026-08-28.md` — UI 계층 검토

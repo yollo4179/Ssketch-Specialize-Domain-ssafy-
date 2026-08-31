@@ -2,7 +2,7 @@
 
 #include <iostream>
 
-#include "SocketUtils.h"
+#include "Network/Socket/SocketUtils.h"
 
 bool ConnectTest(SOCKET& socket)
 { 
