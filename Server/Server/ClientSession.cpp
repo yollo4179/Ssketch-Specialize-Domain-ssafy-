@@ -7,8 +7,8 @@
 #include <cstring>
 #include <iostream>
 
-#include "TCPPacketHeader.h"
-#include "SendBuffer.h"
+#include "Network/Packet/TCPPacketHeader.h"
+#include "Network/Buffer/SendBuffer.h"
 
 ClientSession::ClientSession(
 	SessionManager& sessionManager)
