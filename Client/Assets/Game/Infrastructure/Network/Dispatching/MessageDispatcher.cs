@@ -41,7 +41,17 @@ public sealed class MessageDispatcher : IMessageDispatcher, IMessagePublisher
         }
         foreach (Entry entry in snapshot)
         {
-            if (!entry.IsOwnerAlive) { Remove(message.GetType(), entry); continue; }
+            if (!entry.IsOwnerAlive)
+            {
+                // 문서(§8.1)는 "가짜 null에 기대지 말고 명시적으로 해제하라"고 정한다.
+                // 안전망은 남기되 조용히 넘어가지는 않는다 — 해제를 잊은 자리가 드러나야
+                // 나중에 "왜 핸들러가 안 불리지"로 시간을 쓰지 않는다.
+                Debug.LogWarning(
+                    $"[Network] {message.GetType().Name} 구독자가 파괴된 채 남아 있어 자동 해제했습니다. " +
+                    "소유자(OnDisable/OnDestroy)에서 구독 토큰을 직접 Dispose하세요.");
+                Remove(message.GetType(), entry);
+                continue;
+            }
             try { entry.Handler(message); }
             catch (Exception exception) { Debug.LogException(exception); }
         }

@@ -20,6 +20,10 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     public bool IsOwnedByPlayer => _isOwnedByPlayer;
 
+    /// <summary>이 캔버스의 주인입니다. 붓질하는 사람과 다르면 그 붓질은 사보타주로
+    /// 기록되어 Undo 대상에서 빠집니다(완전판 §2.1).</summary>
+    public string OwnerLabel => _ownerLabel;
+
     /// <summary>DrawingSliceBootstrap이 스테이션을 절차적으로 배치한 직후 호출합니다.</summary>
     public void Configure(string ownerLabel, bool isOwnedByPlayer)
     {
@@ -103,10 +107,17 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
         }
     }
 
+    /// <summary>완전판 §2.1 "이젤 상호작용 → 전용 모드 전환. 커서 락 상태머신 필수".
+    /// 그리기 모드에서는 커서를 풀어 캔버스 위를 자유롭게 찍을 수 있어야 하고, 그동안
+    /// 좌클릭은 붓이므로 기본 공격도 막아야 합니다. 두 억제 플래그는 아침 평가 화면이
+    /// 쓰는 것과 같은 것을 재사용합니다.</summary>
     private void StartPainting()
     {
         IsPainting = true;
         AnyPaintingActive = true;
+
+        PlayerCameraController.SuppressCursorLock = true;
+        OfflinePlayerController.SuppressBasicAttack = true;
     }
 
     /// <summary>그리기를 멈추기만 합니다. 예전에는 여기서 캔버스를 떼어내 Painting으로
@@ -119,6 +130,9 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     {
         IsPainting = false;
         AnyPaintingActive = false;
+
+        PlayerCameraController.SuppressCursorLock = false;
+        OfflinePlayerController.SuppressBasicAttack = false;
     }
 
     private void OnDisable()

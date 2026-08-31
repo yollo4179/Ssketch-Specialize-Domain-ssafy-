@@ -118,6 +118,11 @@ NetworkStream.ReadAsync (백그라운드)
 
 ## 5. 패킷 프레임 규격
 
+> **⚠ 이 장(5장)은 폐기되었습니다 (2026-08-31).** 아래의 24바이트 `LIRI` 매직 헤더와
+> Big Endian 규격은 실제 구현과 다릅니다. 현재 유효한 Wire 계약은 저장소 루트의
+> **`PACKET_SPEC.md`** 입니다 — 8바이트 헤더(`size`/`packetId`/`sequence`), Little Endian.
+> 이 장은 초기 설계 이력으로만 남겨둡니다. 4장, 6~18장은 여전히 유효합니다.
+
 ### 5.1 고정 헤더
 
 초기 규격은 24바이트 고정 헤더를 사용한다. 모든 정수는 **Network Byte Order(Big Endian)** 로 인코딩한다. C#의 구조체 메모리를 그대로 전송하거나 C++ 구조체를 `reinterpret_cast`하여 전송하지 않는다. 패딩과 엔디언 차이를 피하기 위해 필드별로 명시적으로 읽고 쓴다.
@@ -323,6 +328,12 @@ public interface IMessageSerializer
 }
 ```
 
+> **`ExamplePayload`는 제거되었다 (2026-08-31).** 서버 계약에 없는 임시 에코 패킷이었고,
+> 전체 계약이 Little Endian인데 이것만 Big Endian이라 규칙의 예외로 남아 있었다. 로그인
+> 흐름이 생기면서 예정대로 삭제했고, `NetworkTest` 씬은 실제 계약 패킷인 `LoginRequest`(900)를
+> 보낸다. 아래 표는 codec 작성 방식의 예시로만 읽을 것 — **실제 계약은
+> 저장소 루트 `PACKET_SPEC.md`가 원본이다.**
+
 예제 `ExamplePayload`의 binary 계약은 다음과 같다.
 
 | Offset | Size | Type | Field |
@@ -341,6 +352,11 @@ MessageRegistry registry = new MessageRegistry()
 
 - 동일 major protocol version 내 선택적 확장 메시지: 경고 후 폐기 가능
 - 필수 시스템 메시지 또는 반복되는 미등록 ID: 프로토콜 불일치로 연결 종료
+
+**구현(2026-08-31):** 연결마다 미등록 패킷 수를 세어 `MaximumUnknownPacketsPerConnection`
+(현재 64)을 넘으면 `ProtocolViolationException`으로 연결을 끊는다. 그 아래에서는 경고 후
+건너뛴다 — 상대가 새 패킷을 먼저 추가한 경우를 죽이지 않기 위해서다. 카운터는 연결마다
+0으로 초기화된다.
 
 `PacketCodec`은 상태 없는 header writer와 누적 상태를 가진 frame reader로 분리한다.
 
@@ -405,7 +421,10 @@ internal interface IMessagePublisher
 - dispatch 중 구독/해제가 발생해도 안전하도록 handler snapshot을 사용한다.
 - 한 handler의 예외가 다른 handler 실행을 막지 않게 개별적으로 잡고 로깅한다.
 - 같은 delegate의 중복 구독을 자동으로 추론하지 않는다. 반환된 토큰을 각각 해제한다.
-- `UnityEngine.Object`의 가짜 null에 기대지 않는다. 명시적인 구독 해제를 기본으로 한다.
+- 명시적인 구독 해제를 기본으로 한다. **다만 안전망은 둔다(2026-08-31 정정):**
+  소유자가 `UnityEngine.Object`이고 이미 파괴되었다면 그 구독을 자동으로 제거한다. 대신
+  **조용히 넘어가지 않고 경고를 남겨** 해제를 잊은 자리가 드러나게 한다. 안전망에 기대어
+  해제를 생략하는 것은 여전히 금지다.
 - 모든 handler는 메인 스레드에서 호출한다.
 
 ### 8.2 UI 구독 수명
@@ -459,11 +478,13 @@ Server Response { RequestId = 42, Response flag 있음 }
 - 응답 수신 시 `TaskCompletionSource` 완료
 - timeout/cancellation 시 pending 제거
 - 연결 종료 시 모든 pending 요청을 `NetworkDisconnectedException`으로 실패
-- 모르는/이미 완료된 `RequestId` 응답은 경고 후 폐기
+- 모르는/이미 완료된 `RequestId` 응답은 **경고 후 Dispatcher로 발행**(2026-08-31 정정).
+  원래는 "경고 후 폐기"였으나, 폐기하면 `SendAsync` + `Messages.Subscribe<T>` 조합이 아무
+  신호 없이 죽는다. 짝을 잃은 응답이라는 사실은 경고 로그로 남긴다
 - 응답 타입 불일치는 프로토콜 오류로 보고
 - `TaskCompletionSource`에 `RunContinuationsAsynchronously` 적용
 
-응답 패킷은 먼저 `RequestManager`가 소비한다. 같은 응답을 Dispatcher에도 발행할지는 메시지별로 정하지 않고 기본적으로 발행하지 않는다. 요청 호출자와 전역 구독자가 동시에 같은 결과를 처리하는 중복을 피하기 위함이다.
+응답 패킷은 먼저 `RequestManager`가 소비한다. **대기 중인 요청이 있으면 그쪽만 완결되고 Dispatcher로는 발행하지 않는다** — 요청 호출자와 전역 구독자가 같은 결과를 중복 처리하는 것을 막기 위함이다. **대기 중인 요청이 없을 때만** 경고와 함께 Dispatcher로 발행한다(2026-08-31 정정).
 
 ### 9.2 서버 Push
 
@@ -563,6 +584,12 @@ AppServices
 `NetworkClient`는 씬이 아니라 `GameInstance`와 같은 앱 수명을 갖는다. 씬 전용 서비스와 UI 구독은 씬 종료 때 해제한다.
 
 ### 11.1 Heartbeat
+
+> **구현됨 (2026-08-31).** `Ping`(1) / `Pong`(2) 패킷과 `HeartbeatOptions`(기본 5초 간격,
+> 15초 timeout). `TcpNetworkClient.TickHeartbeat`가 `Pump`에서 돌고, 실패는 메인 스레드에서
+> `NetworkErrorKind.HeartbeatTimeout`으로 연결을 끊는다. 계약은 `PACKET_SPEC.md` §1.6.
+> **서버가 1/2를 처리하기 전까지는 꺼져 있다**(에코 서버는 Ping을 그대로 되돌려 보내
+> 응답 타입 불일치가 된다) — `ProjectConfig`에서 간격을 5초로 올리면 켜진다.
 
 연결 성공 후 애플리케이션 heartbeat를 사용한다.
 

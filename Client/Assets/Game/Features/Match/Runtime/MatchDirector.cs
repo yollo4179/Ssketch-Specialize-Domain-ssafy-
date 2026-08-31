@@ -22,8 +22,6 @@ public sealed class MatchDirector
     /// <summary>완전판 §1: 기본 3라운드(5라운드 선택 가능 — 아직 선택 UI 없음).</summary>
     public const int DefaultTotalRounds = 3;
 
-    /// <summary>임시 자동 채점에서 만점(10점)에 도달하는 데 필요한 물감 자국 수입니다.</summary>
-    private const float StampsForFullScore = 40f;
 
     private readonly List<MatchParticipant> _participants;
     private readonly List<PaintingReview> _currentRound = new List<PaintingReview>();
@@ -157,9 +155,13 @@ public sealed class MatchDirector
         return b.TheftCount.CompareTo(a.TheftCount);
     }
 
-    /// <summary>아직 사람이 아닌 참가자 3명을 대신하는 임시 채점 — 캔버스에 찍힌 물감
-    /// 자국(PaintStamp) 수를 0~10점으로 환산합니다. 빈 캔버스가 0점이 되는 것은 의도된
-    /// 동작입니다(완전판의 "백지 전략"은 허용되지만 점수를 보장하지는 않음).</summary>
+    /// <summary>아직 사람이 아닌 참가자 3명을 대신하는 임시 채점 — 캔버스에서 붓이 닿은
+    /// 픽셀 비율을 0~10점으로 환산합니다. 빈 캔버스가 0점이 되는 것은 의도된 동작입니다
+    /// (완전판의 "백지 전략"은 허용되지만 점수를 보장하지는 않음).
+    ///
+    /// 예전에는 캔버스에 붙은 물감 자국 오브젝트(PaintStamp) 수를 셌지만, 붓질이 벡터
+    /// 스트로크로 바뀌면서 그런 오브젝트 자체가 없어졌습니다. 칠한 넓이 기준이 오히려
+    /// 원래 의도("많이 그릴수록 점수가 오른다")에 더 가깝습니다.</summary>
     private static int ScorePainting(Painting painting)
     {
         if (painting == null)
@@ -167,16 +169,13 @@ public sealed class MatchDirector
             return 0;
         }
 
-        int stampCount = 0;
-        foreach (Transform child in painting.GetComponentsInChildren<Transform>(true))
+        PaintingSurface surface = painting.GetComponentInChildren<PaintingSurface>(true);
+        if (surface == null)
         {
-            if (child.name == "PaintStamp")
-            {
-                stampCount++;
-            }
+            return 0;
         }
 
-        float normalized = stampCount / StampsForFullScore;
+        float normalized = surface.CoverageRatio / Mathf.Max(0.0001f, surface.CoverageForFullScore);
         return Mathf.Clamp(Mathf.RoundToInt(normalized * 10f), 0, 10);
     }
 }

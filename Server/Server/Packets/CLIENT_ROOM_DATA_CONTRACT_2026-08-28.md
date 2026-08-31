@@ -2,6 +2,11 @@
 
 이 문서는 클라이언트가 LobbyScene과 WaitingRoomScene의 데이터 모델과 코덱을 구현할 때 사용하는 기준이다.
 
+> **갱신 2026-08-31.** 공통 Wire 규칙(1절)과 패킷별 payload 명세는 저장소 루트의
+> **`PACKET_SPEC.md`** 로 통합되었습니다. 이 문서와 다르면 `PACKET_SPEC.md`가 정답입니다.
+> 특히 서버 `ServerCore/TCPPacketHeader.h`가 4바이트로 바뀌어 이 문서의 8바이트 서술과
+> 어긋나 있으므로, 헤더 관련 내용은 `PACKET_SPEC.md` §2를 보십시오.
+
 ## 1. 공통 Wire 규칙
 
 - 모든 정수는 Little Endian이다.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 
 internal abstract class InboundEvent { }
 internal sealed class MessageReceivedEvent : InboundEvent
@@ -12,6 +13,20 @@ internal sealed class MessageReceivedEvent : InboundEvent
 internal sealed class TransportClosedEvent : InboundEvent
 {
     public TransportClosedEvent(NetworkError error) => Error = error;
+    public NetworkError Error { get; }
+}
+
+/// <summary>연결 상태 전이를 메인 스레드에서 알리기 위한 제어 이벤트입니다.</summary>
+internal sealed class StateChangedEvent : InboundEvent
+{
+    public StateChangedEvent(NetworkConnectionState state) => State = state;
+    public NetworkConnectionState State { get; }
+}
+
+/// <summary>연결 오류를 메인 스레드에서 알리기 위한 제어 이벤트입니다.</summary>
+internal sealed class FaultedEvent : InboundEvent
+{
+    public FaultedEvent(NetworkError error) => Error = error;
     public NetworkError Error { get; }
 }
 
@@ -35,11 +50,40 @@ internal sealed class MainThreadMessageQueue
         _queue.Enqueue(item);
         return true;
     }
+    /// <summary>
+    /// 제어 이벤트(상태 전이·오류·연결 종료)를 <b>상한과 무관하게</b> 넣습니다.
+    ///
+    /// 상한에 걸려 버려지면 클라이언트가 "끊긴 줄 모르는" 상태가 됩니다. 실제로 큐가 가득
+    /// 차는 상황이 곧 연결을 끊어야 하는 상황이라, 그때 종료 통지까지 같이 버리면 복구할
+    /// 방법이 없습니다. 제어 이벤트는 연결당 몇 개뿐이라 상한을 넘겨도 안전합니다.
+    /// </summary>
+    public void EnqueueControl(InboundEvent item)
+    {
+        System.Threading.Interlocked.Increment(ref _count);
+        _queue.Enqueue(item);
+    }
+
     public bool TryDequeue(out InboundEvent item)
     {
         if (!_queue.TryDequeue(out item)) return false;
         System.Threading.Interlocked.Decrement(ref _count);
         return true;
     }
-    public void Clear() { while (TryDequeue(out _)) { } }
+
+    /// <summary>
+    /// 이전 연결에서 남은 <b>수신 메시지만</b> 버립니다. 아직 전달되지 않은 상태 전이·오류
+    /// 통지까지 버리면 UI가 "연결 종료"를 영영 못 받습니다.
+    /// </summary>
+    public void Clear()
+    {
+        List<InboundEvent> kept = null;
+        while (TryDequeue(out InboundEvent item))
+        {
+            if (item is MessageReceivedEvent) continue;
+            (kept ?? (kept = new List<InboundEvent>())).Add(item);
+        }
+
+        if (kept == null) return;
+        foreach (InboundEvent item in kept) EnqueueControl(item);
+    }
 }

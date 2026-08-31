@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f5e4542a3130f640b3046cc8240a1d7, type: 3}
+  m_Name: MapLayoutConfig
+  m_EditorClassIdentifier: Assembly-CSharp::MapLayoutConfig
+  _groundSize: 110
+  _villageCoreRadius: 10
+  _stationRingRadius: 3.2
+  _dayNightConsoleRadius: 8
+  _dayNightConsoleAngleDeg: 225
+  _nukeButtonRadius: 6
+  _nukeButtonAngleDeg: 300
+  _weatherConsoleRadius: 8
+  _weatherConsoleAngleDeg: 180
+  _dummyRadius: 9
+  _dummyAnglesDeg:
+  - 45
+  - 135
+  - 315
+  _houseRingRadius: 42
+  _houseCount: 4
+  _houseClearanceDeg: 20
+  _smallDecorRing:
+    RadiusMin: 10
+    RadiusMax: 20
+    Count: 26
+    ScaleMin: 0.8
+    ScaleMax: 1.4
+    AvoidHouseAngles: 0
+  _innerTreeRing:
+    RadiusMin: 20
+    RadiusMax: 34
+    Count: 30
+    ScaleMin: 0.85
+    ScaleMax: 1.25
+    AvoidHouseAngles: 0
+  _outerTreeRing:
+    RadiusMin: 36
+    RadiusMax: 48
+    Count: 34
+    ScaleMin: 0.9
+    ScaleMax: 1.3
+    AvoidHouseAngles: 1
+  _windbreakRing:
+    RadiusMin: 44
+    RadiusMax: 48
+    Count: 22
+    ScaleMin: 0.95
+    ScaleMax: 1.35
+    AvoidHouseAngles: 0
+  _catSpawnRadiusMin: 12
+  _catSpawnRadiusMax: 30
+  _catRoamRadiusMin: 5
+  _catRoamRadiusMax: 9
+  _whaleSpawnRadiusMin: 16
+  _whaleSpawnRadiusMax: 40
+  _whaleRoamRadiusMin: 8
+  _whaleRoamRadiusMax: 14
+  _mountainInnerEdgeRadius: 48
+  _mountainHalfWidth: 30
+  _mountainCount: 14

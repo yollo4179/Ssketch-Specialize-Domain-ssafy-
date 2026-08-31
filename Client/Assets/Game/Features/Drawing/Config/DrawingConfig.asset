@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4cf76d54574223e45b605b4156c57f1b, type: 3}
+  m_Name: DrawingConfig
+  m_EditorClassIdentifier: Assembly-CSharp::DrawingConfig
+  _textureHeight: 512
+  _canvasBaseColor: {r: 0.96, g: 0.93, b: 0.85, a: 1}
+  _paletteColors:
+  - {r: 0.12, g: 0.11, b: 0.13, a: 1}
+  - {r: 0.82, g: 0.18, b: 0.16, a: 1}
+  - {r: 0.95, g: 0.55, b: 0.18, a: 1}
+  - {r: 0.95, g: 0.82, b: 0.28, a: 1}
+  - {r: 0.36, g: 0.6, b: 0.32, a: 1}
+  - {r: 0.3, g: 0.5, b: 0.85, a: 1}
+  - {r: 0.55, g: 0.35, b: 0.7, a: 1}
+  - {r: 0.98, g: 0.98, b: 0.96, a: 1}
+  _minStrokeWidth: 0.008
+  _maxStrokeWidth: 0.12
+  _defaultStrokeWidth: 0.03
+  _widthScrollStep: 0.004
+  _eraserWidthMultiplier: 2
+  _sprayDotsPerSegment: 10
+  _sprayScatterMultiplier: 1.6
+  _sprayDotWidthRatio: 0.22
+  _steadyPenFollowSpeed: 6
+  _minPointSpacing: 0.004
+  _coverageForFullScore: 0.22
