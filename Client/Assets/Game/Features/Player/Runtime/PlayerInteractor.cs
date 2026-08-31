@@ -69,14 +69,22 @@ public sealed class PlayerInteractor : MonoBehaviour
         _selfStunnable = GetComponent<StunnableActor>();
         _motor = GetComponent<CharacterMotor>();
 
+        // 들고 있는 그림은 플레이어가 보는 방향 앞에 떠 있어야 합니다. 그런데 플레이어
+        // 루트 Transform은 회전하지 않고 CharacterMotor가 VisualRoot만 돌리기 때문에,
+        // 홀드 지점을 루트에 매달면 시점을 돌려도 그림이 따라오지 않습니다.
+        // VisualRoot(카메라 방향을 향하는 몸통)에 매달아야 실시간으로 따라옵니다.
+        CharacterRig rig = GetComponent<CharacterRig>();
+        Transform holdParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : transform;
+
         if (_holdPoint == null)
         {
             GameObject anchor = new GameObject("CarryHoldPoint");
             _holdPoint = anchor.transform;
-            _holdPoint.SetParent(transform, false);
-            _holdPoint.localPosition = new Vector3(0f, _holdHeight, _holdDistance);
-            _holdPoint.localRotation = Quaternion.identity;
         }
+
+        _holdPoint.SetParent(holdParent, false);
+        _holdPoint.localPosition = new Vector3(0f, _holdHeight, _holdDistance);
+        _holdPoint.localRotation = Quaternion.identity;
     }
 
     private void Update()
@@ -88,6 +96,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         PlayerInputFrame frame = _inputReader.ReadFrame();
 
+        UpdateDrawing(frame);
         UpdateInteract(frame);
         UpdateHeldItemHotkeys();
         UpdateCarry(frame);
@@ -100,6 +109,12 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// <summary>매 프레임 "지금 뭘 누르면 뭐가 되는지" 안내 문구를 갱신합니다. 우선순위:
     /// 그리는 중이면 종료 안내 > 범위 내 IInteractable > 범위 내 CarryableObject(F) >
     /// 들고 있는 중이면 놓기 안내 > 없으면 숨김.</summary>
+    /// <summary>지금 어떤 키로 무엇이 되는지 안내합니다.
+    ///
+    /// E(집기/상호작용)와 F(그리기/보강)는 동시에 가능할 수 있으므로 각각의 문구를 모아
+    /// 한 줄로 합칩니다 — 밤에 자기 그림 앞이면 "E 들기"와 "F 보강"이 둘 다 됩니다.
+    /// 아이템 안내는 주변에 아무 대상도 없을 때만 띄우는 최후순위입니다. 밤에는 거의 항상
+    /// 아이템을 들고 있어서, 이걸 위로 두면 그림 안내를 완전히 가려버립니다.</summary>
     private void UpdateInteractionPrompt()
     {
         if (_promptUI == null)
@@ -113,17 +128,30 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        Vector3 origin = transform.position + _searchOriginOffset;
-        IInteractable interactable = FindNearestInteractable(origin);
-        if (interactable != null)
+        // 그림을 들고 있는 동안에는 그 안내가 최우선입니다.
+        if (_heldCarryable != null)
         {
-            _promptUI.ShowPrompt(interactable.InteractPromptText);
+            _promptUI.ShowPrompt("E : 그림 놓기 · R : 던지기");
             return;
         }
 
-        if (_heldCarryable != null)
+        Vector3 origin = transform.position + _searchOriginOffset;
+
+        string drawHint = null;
+        IInteractable surface = FindNearestInteractable(origin, drawSurfacesOnly: true);
+        if (surface != null)
         {
-            _promptUI.ShowPrompt("F : 놓기");
+            drawHint = surface.InteractPromptText;
+        }
+
+        string interactHint = ResolveInteractHint(origin);
+
+        if (interactHint != null || drawHint != null)
+        {
+            _promptUI.ShowPrompt(
+                interactHint != null && drawHint != null
+                    ? interactHint + " · " + drawHint
+                    : interactHint ?? drawHint);
             return;
         }
 
@@ -139,18 +167,36 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        CarryableObject carryable = FindNearestCarryable();
-        if (carryable != null)
+        _promptUI.HidePrompt();
+    }
+
+    /// <summary>E 키로 지금 무엇이 되는지 한 줄로 돌려줍니다. 없으면 null입니다.
+    /// 일반 상호작용 대상이 그림 집기보다 우선인데, 이는 UpdateInteract의 실제 처리
+    /// 순서와 같아야 안내와 동작이 어긋나지 않습니다.</summary>
+    private string ResolveInteractHint(Vector3 origin)
+    {
+        IInteractable interactable = FindNearestInteractable(origin, drawSurfacesOnly: false);
+        if (interactable != null)
         {
-            Painting nearestPainting = carryable.GetComponent<Painting>();
-            bool isTheft = nearestPainting != null && nearestPainting.OwnerLabel != "Player";
-            _promptUI.ShowPrompt(isTheft
-                ? "F : 누르고 있기 — " + nearestPainting.OwnerLabel + "의 그림 훔치기"
-                : "F : 집기");
-            return;
+            return interactable.InteractPromptText;
         }
 
-        _promptUI.HidePrompt();
+        CarryableObject carryable = FindNearestCarryable();
+        if (carryable == null)
+        {
+            return null;
+        }
+
+        Painting painting = carryable.GetComponent<Painting>();
+        if (painting == null)
+        {
+            return "E : 집기";
+        }
+
+        bool isTheft = painting.OwnerLabel != MatchDirector.LocalPlayerLabel;
+        return isTheft
+            ? "E : 길게 누르기 - " + painting.OwnerLabel + "의 그림 훔치기"
+            : "E : 내 그림 들기";
     }
 
     private void FixedUpdate()
@@ -169,13 +215,22 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     // ---- Interact (E) ----
 
+    /// <summary>E 키 - 아이템 줍기/내려놓기, 그림 들기/놓기, 일반 상호작용을 담당합니다.
+    /// 예전에는 그림 들기가 F로 따로 있었지만 아이템 줍기(E)와 어긋나서 E로 통일했습니다.
+    /// 그리기와 보강은 F(UpdateDrawing)로 분리되어 있습니다.
+    /// 우선순위: 일반 상호작용 대상 > 그림 집기 > 손에 든 아이템 내려놓기.</summary>
     private void UpdateInteract(PlayerInputFrame frame)
     {
-        bool interactDown = frame.GetState(ePlayerInputAction.Interact) == eKeyState.Down;
-
+        // 그리기/보강(F)으로 잠긴 동안에는 E를 받지 않습니다. 그 외 대상이 이동을
+        // 잠갔다면 시작한 키인 E로 풀어 줍니다.
         if (_lockedInteractable != null)
         {
-            if (interactDown)
+            if (_lockedInteractable is IDrawInteractable)
+            {
+                return;
+            }
+
+            if (frame.GetState(ePlayerInputAction.Interact) == eKeyState.Down)
             {
                 _lockedInteractable.Interact();
             }
@@ -189,35 +244,109 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        if (!interactDown)
-        {
-            return;
-        }
+        eKeyState interactState = frame.GetState(ePlayerInputAction.Interact);
+        bool interactDown = interactState == eKeyState.Down;
+        bool interactHeld = interactDown || interactState == eKeyState.Pressing;
 
-        Vector3 origin = transform.position + _searchOriginOffset;
-        IInteractable interactable = FindNearestInteractable(origin);
-        if (interactable == null)
+        // 그림을 들고 있으면 E로 내려놓습니다.
+        if (_heldCarryable != null)
         {
-            // 상호작용할 대상이 없고 아이템을 손에 들고 있으면 그 자리에 내려놓습니다.
-            // 맨손 상태(1번으로 넣어 둔 상태)에서는 내려놓지 않습니다 — 2번으로 다시
-            // 꺼낸 뒤 놓아야 "손에 든 것을 놓는다"는 조작이 일관됩니다.
-            if (HeldItemUtility.IsEquipped)
+            if (interactDown)
             {
-                HeldItemUtility.DropCurrent();
+                Drop();
             }
 
             return;
         }
 
-        interactable.Interact();
-        if (interactable.HoldsInteractorInPlace)
+        Vector3 origin = transform.position + _searchOriginOffset;
+        IInteractable interactable = FindNearestInteractable(origin, drawSurfacesOnly: false);
+        if (interactable != null)
         {
-            _lockedInteractable = interactable;
+            if (interactDown)
+            {
+                interactable.Interact();
+                if (interactable.HoldsInteractorInPlace)
+                {
+                    _lockedInteractable = interactable;
+                    _movementController.enabled = false;
+                }
+            }
+
+            return;
+        }
+
+        // 남의 그림은 홀드 판정이 있으므로 눌린 상태도 함께 넘깁니다.
+        CarryableObject nearestCarryable = FindNearestCarryable();
+        if (nearestCarryable != null)
+        {
+            HandleNotHolding(nearestCarryable, interactHeld, interactDown);
+            return;
+        }
+
+        _stealHoldTimer = 0f;
+
+        // 마지막으로, 손에 아이템이 있으면 그 자리에 내려놓습니다. 맨손 상태(1번으로
+        // 넣어 둔 상태)에서는 내려놓지 않습니다 - 2번으로 꺼낸 뒤 놓아야 일관됩니다.
+        if (interactDown && HeldItemUtility.IsEquipped)
+        {
+            HeldItemUtility.DropCurrent();
+        }
+    }
+
+    /// <summary>F 키 - 낮의 이젤 그리기와 밤의 그림 보강을 담당합니다.
+    /// 그림 들기가 E로 옮겨가면서 비게 된 Carry(F) 바인딩을 재사용합니다 -
+    /// InputActionAsset은 그대로 두고 의미만 바꿨습니다.</summary>
+    private void UpdateDrawing(PlayerInputFrame frame)
+    {
+        bool drawDown = frame.GetState(ePlayerInputAction.Carry) == eKeyState.Down;
+
+        if (_lockedInteractable != null)
+        {
+            // 그리는 면이 아닌 대상이 잠갔다면 E(UpdateInteract)가 처리합니다.
+            if (!(_lockedInteractable is IDrawInteractable))
+            {
+                return;
+            }
+
+            if (drawDown)
+            {
+                _lockedInteractable.Interact();
+            }
+
+            if (!_lockedInteractable.HoldsInteractorInPlace)
+            {
+                _lockedInteractable = null;
+                _movementController.enabled = true;
+            }
+
+            return;
+        }
+
+        // 그림을 든 채로는 그릴 수 없습니다.
+        if (!drawDown || _heldCarryable != null)
+        {
+            return;
+        }
+
+        Vector3 origin = transform.position + _searchOriginOffset;
+        IInteractable surface = FindNearestInteractable(origin, drawSurfacesOnly: true);
+        if (surface == null)
+        {
+            return;
+        }
+
+        surface.Interact();
+        if (surface.HoldsInteractorInPlace)
+        {
+            _lockedInteractable = surface;
             _movementController.enabled = false;
         }
     }
 
-    private IInteractable FindNearestInteractable(Vector3 origin)
+    /// <param name="drawSurfacesOnly">true면 그리는 면(IDrawInteractable)만, false면
+    /// 그 외 대상만 찾습니다 - E와 F가 서로의 대상을 잡지 않게 하기 위함입니다.</param>
+    private IInteractable FindNearestInteractable(Vector3 origin, bool drawSurfacesOnly)
     {
         Collider[] hits = Physics.OverlapSphere(origin, _interactSearchRadius);
 
@@ -227,7 +356,17 @@ public sealed class PlayerInteractor : MonoBehaviour
         foreach (Collider hit in hits)
         {
             IInteractable candidate = hit.GetComponentInParent<IInteractable>();
-            if (candidate == null || !candidate.CanInteract(transform.position))
+            if (candidate == null)
+            {
+                continue;
+            }
+
+            if (candidate is IDrawInteractable != drawSurfacesOnly)
+            {
+                continue;
+            }
+
+            if (!candidate.CanInteract(transform.position))
             {
                 continue;
             }
@@ -247,21 +386,10 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     // ---- Carry / Steal / Push / Throw (F/Q/R) ----
 
+    /// <summary>집기와 놓기는 E(UpdateInteract)로 옮겼습니다. 여기에는 밀기(Q)와
+    /// 던지기(R)만 남습니다.</summary>
     private void UpdateCarry(PlayerInputFrame frame)
     {
-        bool carryDown = frame.GetState(ePlayerInputAction.Carry) == eKeyState.Down;
-        bool carryHeld = frame.GetState(ePlayerInputAction.Carry) == eKeyState.Down
-            || frame.GetState(ePlayerInputAction.Carry) == eKeyState.Pressing;
-
-        if (_heldCarryable == null)
-        {
-            HandleNotHolding(carryHeld, carryDown);
-        }
-        else if (carryDown)
-        {
-            Drop();
-        }
-
         if (frame.GetState(ePlayerInputAction.Push) == eKeyState.Down && _heldCarryable == null)
         {
             PushNearest();
@@ -273,17 +401,14 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
     }
 
-    private void HandleNotHolding(bool carryHeld, bool carryPressedThisFrame)
+    private void HandleNotHolding(
+        CarryableObject nearest, bool carryHeld, bool carryPressedThisFrame)
     {
-        CarryableObject nearest = FindNearestCarryable();
-        if (nearest == null)
-        {
-            _stealHoldTimer = 0f;
-            return;
-        }
-
         Painting nearestPainting = nearest.GetComponent<Painting>();
-        bool isTheft = nearestPainting != null && nearestPainting.OwnerLabel != "Player";
+        // 안내(ResolveInteractHint)와 같은 기준을 써야 "훔치기"라고 떠 놓고 그냥 집히는
+        // 식의 어긋남이 생기지 않습니다.
+        bool isTheft = nearestPainting != null
+            && nearestPainting.OwnerLabel != MatchDirector.LocalPlayerLabel;
 
         if (isTheft)
         {
@@ -339,7 +464,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             Painting painting = _heldCarryable.GetComponent<Painting>();
             bool caught = painting != null
-                && painting.OwnerLabel != "Player"
+                && painting.OwnerLabel != MatchDirector.LocalPlayerLabel
                 && painting.StolenHoldSeconds >= _theftDetectionSeconds;
 
             if (caught)
@@ -360,6 +485,13 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || !HeldItemUtility.HasItem)
+        {
+            return;
+        }
+
+        // 그림을 든 동안에는 두 손이 차 있으므로 아이템 전환을 막습니다.
+        // 붓질 중에도 막습니다 - 숫자키가 CanvasPainter의 팔레트 색 선택과 겹칩니다.
+        if (_heldCarryable != null || PaintingEasel.AnyPaintingActive)
         {
             return;
         }
@@ -412,6 +544,10 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             return;
         }
+
+        // 그림은 두 손으로 들어야 하므로 아이템은 자동으로 넣어 둡니다. 바닥에 버리지
+        // 않고 보관만 하며, 그림을 놓은 뒤 2번 키로 다시 꺼낼 수 있습니다.
+        HeldItemUtility.Holster();
 
         _heldCarryable = candidate;
         _heldCarryable.IsHeld = true;
