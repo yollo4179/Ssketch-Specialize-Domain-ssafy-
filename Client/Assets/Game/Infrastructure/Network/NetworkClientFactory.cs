@@ -24,7 +24,7 @@ public static class NetworkClientFactory
         NetworkLimits effectiveLimits = limits ?? NetworkLimits.Default;
         MessageRegistry registry = MessageRegistry.CreateDefault();
 
-        return new TcpNetworkClient(
+        NetworkMessagePipeline pipeline = new NetworkMessagePipeline(
             new TcpTransport(),
             new PacketEncoder(effectiveLimits),
             new PacketDecoder(effectiveLimits),
@@ -38,5 +38,32 @@ public static class NetworkClientFactory
             // 지금의 에코 서버는 Ping을 그대로 되돌려 보내 응답 타입 불일치(Pong 아님)로
             // 연결이 끊긴다. 서버가 구현하면 ProjectConfig에서 간격을 5초로 올리면 된다.
             heartbeat ?? HeartbeatOptions.Disabled);
+        return new TcpNetworkClient(pipeline);
+    }
+
+    /// <summary>
+    /// TCP와 동일한 wire header, DTO/codec, main-thread dispatch 규칙을 사용하는 UDP 클라이언트를 만듭니다.
+    /// UDP Connect는 원격 피어 고정이며 연결 handshake가 아닙니다.
+    /// </summary>
+    public static IUdpNetworkClient CreateUdp(
+        NetworkLimits limits = null,
+        NetworkDebugStream debug = null)
+    {
+        NetworkLimits effectiveLimits = limits ?? NetworkLimits.Default;
+        MessageRegistry registry = MessageRegistry.CreateDefault();
+        NetworkMessagePipeline pipeline = new NetworkMessagePipeline(
+            new UdpTransport(),
+            new PacketEncoder(effectiveLimits),
+            new UdpPacketDecoder(effectiveLimits),
+            new BinaryMessageSerializer(registry),
+            registry,
+            new MessageDispatcher(),
+            new MainThreadMessageQueue(),
+            new NetworkRequestManager(),
+            debug ?? new NetworkDebugStream(),
+            HeartbeatOptions.Disabled,
+            NetworkDebugTransport.Udp,
+            NetworkMessageTransport.Udp);
+        return new UdpNetworkClient(pipeline);
     }
 }

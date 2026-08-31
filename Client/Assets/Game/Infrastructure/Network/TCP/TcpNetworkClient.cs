@@ -5,9 +5,11 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
-/// 네트워크 통신 기능을 제공합니다.
+/// 전송 방식과 무관한 메시지 파이프라인입니다.
+/// framing, 직렬화, registry 검사, main-thread dispatch와 debug 기록을 한곳에서 처리합니다.
+/// TCP/UDP 공개 클라이언트는 이 객체를 합성해 각자의 API와 수명주기 정책을 노출합니다.
 /// </summary>
-public sealed class TcpNetworkClient : INetworkClient
+internal sealed class NetworkMessagePipeline : INetworkClient
 {
     private readonly INetworkTransport _transport;
     private readonly IPacketEncoder _encoder;
@@ -19,6 +21,8 @@ public sealed class TcpNetworkClient : INetworkClient
     private readonly MainThreadMessageQueue _queue;
     private readonly NetworkRequestManager _requests;
     private readonly NetworkDebugStream _debug;
+    private readonly NetworkDebugTransport _debugTransport;
+    private readonly NetworkMessageTransport _messageTransport;
     private readonly HeartbeatOptions _heartbeat;
 
     /// <summary>heartbeat 판정에 쓰는 실제 시간입니다. <c>Time.timeScale</c>과 무관해야 합니다.</summary>
@@ -39,16 +43,27 @@ public sealed class TcpNetworkClient : INetworkClient
 
     private readonly ConnectionStateMachine _states = new();
     private readonly object _decoderGate = new();
+    private Action<byte[]> _bytesReceivedHandler;
+    private Action<NetworkError> _closedHandler;
+    private long _generation;
     private int _sequence;
     private bool _disposed;
 
-    internal TcpNetworkClient(INetworkTransport transport, IPacketEncoder encoder,
+    internal NetworkMessagePipeline(INetworkTransport transport, IPacketEncoder encoder,
         IPacketDecoder decoder, IMessageSerializer serializer, IMessageRegistry registry,
         MessageDispatcher dispatcher, MainThreadMessageQueue queue,
         NetworkRequestManager requests, NetworkDebugStream debug,
-        HeartbeatOptions heartbeat = null)
+        HeartbeatOptions heartbeat = null,
+        NetworkDebugTransport debugTransport = NetworkDebugTransport.Tcp,
+        NetworkMessageTransport messageTransport = NetworkMessageTransport.Tcp)
     {
         _heartbeat = heartbeat ?? HeartbeatOptions.Disabled;
+        _debugTransport = debugTransport;
+        if (messageTransport != NetworkMessageTransport.Tcp &&
+            messageTransport != NetworkMessageTransport.Udp)
+            throw new ArgumentOutOfRangeException(nameof(messageTransport),
+                "A client must use exactly one transport.");
+        _messageTransport = messageTransport;
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _encoder = encoder ?? throw new ArgumentNullException(nameof(encoder));
         _decoder = decoder ?? throw new ArgumentNullException(nameof(decoder));
@@ -59,13 +74,12 @@ public sealed class TcpNetworkClient : INetworkClient
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         _requests = requests ?? throw new ArgumentNullException(nameof(requests));
         _debug = debug ?? throw new ArgumentNullException(nameof(debug));
-        _transport.BytesReceived += OnBytesReceived;
-        _transport.Closed += OnTransportClosed;
         // 상태 전이 통지는 큐를 거쳐 Pump(메인 스레드)에서 발행한다. 전이한 스레드에서 바로
         // 부르면 ConnectAsync를 백그라운드에서 호출한 경우 핸들러가 백그라운드에서 실행되어,
         // 거기서 Unity API를 만지는 순간 터진다(TCPNetworkStructure.md §10.2).
         // State 속성 자체는 즉시 갱신되므로 ConnectAsync 직후 State를 읽는 코드는 무영향이다.
-        _states.Changed += state => _queue.EnqueueControl(new StateChangedEvent(state));
+        _states.Changed += state =>
+            _queue.EnqueueControl(new StateChangedEvent(Volatile.Read(ref _generation), state));
     }
 
     public NetworkConnectionState State => _states.State;
@@ -79,6 +93,8 @@ public sealed class TcpNetworkClient : INetworkClient
         if (endpoint == null) throw new ArgumentNullException(nameof(endpoint));
         if (State != NetworkConnectionState.Disconnected)
             throw new InvalidOperationException($"Cannot connect while state is {State}.");
+        long generation = Interlocked.Increment(ref _generation);
+        AttachTransportCallbacks(generation);
         _states.TransitionTo(NetworkConnectionState.Connecting);
         _decoder.Reset();
         _queue.Clear();
@@ -92,6 +108,7 @@ public sealed class TcpNetworkClient : INetworkClient
         }
         catch (OperationCanceledException)
         {
+            DetachTransportCallbacks();
             _states.TransitionTo(NetworkConnectionState.Disconnected);
             throw;
         }
@@ -99,8 +116,9 @@ public sealed class TcpNetworkClient : INetworkClient
         {
             NetworkError error = NormalizeConnectError(exception);
             _states.TransitionTo(NetworkConnectionState.Faulted);
-            _queue.EnqueueControl(new FaultedEvent(error));
+            _queue.EnqueueControl(new FaultedEvent(generation, error));
             _states.TransitionTo(NetworkConnectionState.Disconnected);
+            DetachTransportCallbacks();
             throw exception is NetworkException ? exception : new NetworkException(error);
         }
     }
@@ -112,6 +130,7 @@ public sealed class TcpNetworkClient : INetworkClient
             _states.TransitionTo(NetworkConnectionState.Disconnecting);
         _requests.FailAll(new NetworkDisconnectedException($"Connection closed: {reason}."));
         await _transport.DisconnectAsync(reason);
+        DetachTransportCallbacks();
         _decoder.Reset();
         _queue.Clear();
         if (State == NetworkConnectionState.Disconnecting)
@@ -152,6 +171,7 @@ public sealed class TcpNetworkClient : INetworkClient
 
         for (int i = 0; i < maxMessagesPerFrame && _queue.TryDequeue(out InboundEvent item); i++)
         {
+            if (item.Generation != Volatile.Read(ref _generation)) continue;
             if (item is TransportClosedEvent closed) { HandleClosed(closed.Error); continue; }
             if (item is StateChangedEvent stateChanged) { RaiseStateChanged(stateChanged.State); continue; }
             if (item is FaultedEvent faulted) { RaiseFaulted(faulted.Error); continue; }
@@ -171,7 +191,7 @@ public sealed class TcpNetworkClient : INetworkClient
                             $"Received {_unknownPacketCount} unregistered packets on this connection " +
                             $"(last id {(ushort)packet.PacketId}). Treating it as a protocol mismatch.");
 
-                    _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                    _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
                         packet.Payload, null, NetworkDebugRecordStatus.Received,
                         "등록되지 않은 PacketId라 DTO 역직렬화를 건너뛰었습니다.", received.ReceivedAt);
                     UnityEngine.Debug.LogWarning(
@@ -180,6 +200,10 @@ public sealed class TcpNetworkClient : INetworkClient
                     continue;
                 }
 
+                if (!_registry.IsAllowed(packet.PacketId, _messageTransport))
+                    throw new ProtocolViolationException(
+                        $"Packet {packet.PacketId} is not allowed over {_messageTransport}.");
+
                 INetworkMessage message;
                 try
                 {
@@ -187,13 +211,13 @@ public sealed class TcpNetworkClient : INetworkClient
                 }
                 catch (Exception exception)
                 {
-                    _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                    _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
                         packet.Payload, null, NetworkDebugRecordStatus.DeserializationFailed,
                         exception.Message, received.ReceivedAt);
                     throw;
                 }
 
-                _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
                     packet.Payload, message, NetworkDebugRecordStatus.Received,
                     timestamp: received.ReceivedAt);
 
@@ -233,8 +257,7 @@ public sealed class TcpNetworkClient : INetworkClient
     {
         if (_disposed) return;
         _disposed = true;
-        _transport.BytesReceived -= OnBytesReceived;
-        _transport.Closed -= OnTransportClosed;
+        DetachTransportCallbacks();
         await DisconnectAsync(DisconnectReason.ApplicationQuit);
         await _transport.DisposeAsync();
     }
@@ -249,6 +272,9 @@ public sealed class TcpNetworkClient : INetworkClient
         try
         {
             packetId = _registry.GetId(message.GetType());
+            if (!_registry.IsAllowed(message.GetType(), _messageTransport))
+                throw new ProtocolViolationException(
+                    $"Message {message.GetType().Name} is not allowed over {_messageTransport}.");
             payload = _serializer.Serialize(message);
             frame = _encoder.Encode(new PacketEnvelope(packetId, payload, sequence));
         }
@@ -257,12 +283,12 @@ public sealed class TcpNetworkClient : INetworkClient
             PacketId failedId;
             try { failedId = _registry.GetId(message.GetType()); }
             catch { failedId = default; }
-            _debug.Add(NetworkDebugDirection.Send, failedId, sequence, payload, message,
+            _debug.Add(NetworkDebugDirection.Send, _debugTransport, failedId, sequence, payload, message,
                 NetworkDebugRecordStatus.SerializationFailed, exception.Message);
             throw;
         }
         PacketEnvelope packet = new(packetId, payload, sequence);
-        NetworkDebugRecord record = _debug.Add(NetworkDebugDirection.Send, packet.PacketId,
+        NetworkDebugRecord record = _debug.Add(NetworkDebugDirection.Send, _debugTransport, packet.PacketId,
             sequence, payload, message, NetworkDebugRecordStatus.SendPending);
         NetworkWireLog.DumpHeader("send", packet);
         NetworkWireLog.Dump("send", frame);
@@ -291,32 +317,62 @@ public sealed class TcpNetworkClient : INetworkClient
         return sequence;
     }
 
-    private void OnBytesReceived(byte[] bytes)
+    private void OnBytesReceived(long generation, byte[] bytes)
     {
+        if (generation != Volatile.Read(ref _generation)) return;
         try
         {
             NetworkWireLog.Dump("recv", bytes);
             lock (_decoderGate)
             {
+                // generation 확인 뒤 lock을 기다리는 동안 재연결될 수 있다. 오래된 바이트를
+                // 새 연결의 decoder에 섞지 않도록 append 직전에 다시 확인한다.
+                if (generation != Volatile.Read(ref _generation)) return;
                 _decoder.Append(bytes);
                 while (_decoder.TryRead(out PacketEnvelope packet))
                 {
-                    if (!_queue.TryEnqueue(new MessageReceivedEvent(packet, DateTimeOffset.Now)))
+                    if (!_queue.TryEnqueue(new MessageReceivedEvent(generation, packet, DateTimeOffset.Now)))
                         throw new ProtocolViolationException("Main-thread network queue overflow.");
                 }
             }
         }
         catch (Exception exception)
         {
+            // 오래된 callback의 실패가 새 transport 연결을 끊어서는 안 된다.
+            if (generation != Volatile.Read(ref _generation)) return;
             NetworkError error = exception is NetworkException networkException
                 ? networkException.Error
                 : new NetworkError(NetworkErrorKind.ProtocolViolation, exception.Message, exception);
-            _queue.TryEnqueue(new TransportClosedEvent(error));
+            // 데이터 큐가 가득 찬 바로 그 상황에도 종료 통지는 반드시 살아남아야 한다.
+            _queue.EnqueueControl(new TransportClosedEvent(generation, error));
             _ = _transport.DisconnectAsync(DisconnectReason.ProtocolViolation);
         }
     }
 
-    private void OnTransportClosed(NetworkError error) => _queue.TryEnqueue(new TransportClosedEvent(error));
+    private void OnTransportClosed(long generation, NetworkError error)
+    {
+        if (generation == Volatile.Read(ref _generation))
+            _queue.EnqueueControl(new TransportClosedEvent(generation, error));
+    }
+
+    private void AttachTransportCallbacks(long generation)
+    {
+        DetachTransportCallbacks();
+        _bytesReceivedHandler = bytes => OnBytesReceived(generation, bytes);
+        _closedHandler = error => OnTransportClosed(generation, error);
+        _transport.BytesReceived += _bytesReceivedHandler;
+        _transport.Closed += _closedHandler;
+    }
+
+    private void DetachTransportCallbacks()
+    {
+        Action<byte[]> bytesHandler = _bytesReceivedHandler;
+        Action<NetworkError> closedHandler = _closedHandler;
+        if (bytesHandler != null) _transport.BytesReceived -= bytesHandler;
+        if (closedHandler != null) _transport.Closed -= closedHandler;
+        _bytesReceivedHandler = null;
+        _closedHandler = null;
+    }
 
     private void HandleClosed(NetworkError error)
     {
@@ -325,7 +381,7 @@ public sealed class TcpNetworkClient : INetworkClient
         _states.TransitionTo(NetworkConnectionState.Faulted);
 
         // 이미 Pump 안이지만 순서를 지키려고 같은 큐를 통과시킨다.
-        _queue.EnqueueControl(new FaultedEvent(error));
+        _queue.EnqueueControl(new FaultedEvent(Volatile.Read(ref _generation), error));
         _states.TransitionTo(NetworkConnectionState.Disconnected);
     }
 
@@ -410,7 +466,7 @@ public sealed class TcpNetworkClient : INetworkClient
         if (State != NetworkConnectionState.Connected || !_transport.IsConnected)
             throw new NetworkDisconnectedException("Network client is not connected.");
     }
-    private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(TcpNetworkClient)); }
+    private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(NetworkMessagePipeline)); }
     private static NetworkError NormalizeConnectError(Exception exception)
     {
         if (exception is NetworkException networkException) return networkException.Error;
@@ -420,4 +476,50 @@ public sealed class TcpNetworkClient : INetworkClient
             return new NetworkError(NetworkErrorKind.DnsFailure, "Unable to resolve or connect to host.", exception);
         return new NetworkError(NetworkErrorKind.ReceiveFailure, "Connection failed.", exception);
     }
+}
+
+/// <summary>
+/// TCP 연결의 수명주기, 요청/응답 및 heartbeat API를 소유하는 클라이언트입니다.
+/// wire 처리 자체는 <see cref="NetworkMessagePipeline"/>에 위임합니다.
+/// </summary>
+public sealed class TcpNetworkClient : INetworkClient
+{
+    private readonly INetworkClient _pipeline;
+
+    internal TcpNetworkClient(NetworkMessagePipeline pipeline) =>
+        _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+
+    public NetworkConnectionState State => _pipeline.State;
+    public IMessageDispatcher Messages => _pipeline.Messages;
+    public event Action<NetworkConnectionState> StateChanged
+    {
+        add => _pipeline.StateChanged += value;
+        remove => _pipeline.StateChanged -= value;
+    }
+    public event Action<NetworkError> Faulted
+    {
+        add => _pipeline.Faulted += value;
+        remove => _pipeline.Faulted -= value;
+    }
+
+    public Task ConnectAsync(NetworkEndpoint endpoint,
+        CancellationToken cancellationToken = default) =>
+        _pipeline.ConnectAsync(endpoint, cancellationToken);
+
+    public Task DisconnectAsync(DisconnectReason reason = DisconnectReason.UserRequested) =>
+        _pipeline.DisconnectAsync(reason);
+
+    public ValueTask SendAsync<TMessage>(TMessage message,
+        CancellationToken cancellationToken = default)
+        where TMessage : class, INetworkMessage =>
+        _pipeline.SendAsync(message, cancellationToken);
+
+    public Task<TResponse> RequestAsync<TRequest, TResponse>(TRequest request,
+        TimeSpan timeout, CancellationToken cancellationToken = default)
+        where TRequest : class, INetworkMessage
+        where TResponse : class, INetworkMessage =>
+        _pipeline.RequestAsync<TRequest, TResponse>(request, timeout, cancellationToken);
+
+    public void Pump(int maxMessagesPerFrame = 200) => _pipeline.Pump(maxMessagesPerFrame);
+    public ValueTask DisposeAsync() => _pipeline.DisposeAsync();
 }

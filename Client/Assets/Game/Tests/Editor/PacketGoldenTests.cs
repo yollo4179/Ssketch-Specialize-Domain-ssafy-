@@ -276,6 +276,22 @@ public sealed class PacketGoldenTests
         Assert.IsFalse(_registry.IsRegistered((PacketId)9999));
     }
 
+    [Test]
+    public void 기본_registry의_TCP_계약은_UDP에서_허용되지_않는다()
+    {
+        Assert.IsTrue(_registry.IsAllowed(typeof(LoginRequest), NetworkMessageTransport.Tcp));
+        Assert.IsTrue(_registry.IsAllowed(PacketId.RoomJoinNotification, NetworkMessageTransport.Tcp));
+        Assert.IsFalse(_registry.IsAllowed(typeof(LoginRequest), NetworkMessageTransport.Udp));
+        Assert.IsFalse(_registry.IsAllowed(PacketId.RoomJoinNotification, NetworkMessageTransport.Udp));
+    }
+
+    [Test]
+    public void 등록되지_않은_타입과_ID는_어느_transport에도_허용되지_않는다()
+    {
+        Assert.IsFalse(_registry.IsAllowed(typeof(PacketGoldenTests), NetworkMessageTransport.Tcp));
+        Assert.IsFalse(_registry.IsAllowed((PacketId)9999, NetworkMessageTransport.Udp));
+    }
+
     // ------------------------------------------------------------ 왕복 전수
 
     [Test]

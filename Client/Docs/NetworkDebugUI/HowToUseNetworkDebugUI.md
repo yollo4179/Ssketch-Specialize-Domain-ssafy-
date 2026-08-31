@@ -2,7 +2,9 @@
 
 ## 1. 용도
 
-Network Debug UI는 Unity 클라이언트가 TCP 서버와 주고받은 패킷을 실행 중에 확인하는 개발용 도구다.
+Network Debug UI는 Unity 클라이언트가 TCP 또는 UDP 서버와 주고받은 패킷을 실행 중에 확인하는 개발용 도구다.
+
+상단의 `TCP`/`UDP` 버튼으로 조회할 transport를 전환한다. 기본값은 TCP이며, 전환은 기록을 삭제하거나 캡처 대상을 바꾸지 않고 현재 목록에 적용되는 필터만 변경한다. TCP와 UDP 기록은 하나의 앱 수명 debug stream에 함께 보관된다.
 송신과 수신 기록을 분리해서 보고, 패킷 도메인이나 검색어로 기록을 좁히고, 각 패킷의 상세 payload와
 처리 상태를 확인할 수 있다.
 
@@ -53,7 +55,7 @@ Network Debug UI는 Unity 클라이언트가 TCP 서버와 주고받은 패킷�
 각 행에는 다음 정보가 표시된다.
 
 ```text
-[시각] [도메인] PacketId (ID: 숫자 ID, Seq: sequence, payload 크기) [상태]
+[시각] [TCP|UDP] [도메인] PacketId (ID: 숫자 ID, Seq: sequence, payload 크기) [상태]
 Payload: payload 요약
 ```
 
