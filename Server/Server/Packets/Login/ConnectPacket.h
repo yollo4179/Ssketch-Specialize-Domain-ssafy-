@@ -4,7 +4,7 @@
 #include "../Common/PacketResultCode.h"
 #include "Types.h"
 
-class LoginPacket final
+class ConnectPacket final
 {
 public:
 	inline static constexpr uint8 MaximumNicknameBytes = 60;
@@ -26,8 +26,8 @@ public:
 #pragma pack(pop)
 
 private:
-	LoginPacket() = delete;
+	ConnectPacket() = delete;
 };
 
-static_assert(sizeof(LoginPacket::C2SLoginRequestPrefix) == 5);
-static_assert(sizeof(LoginPacket::S2CLoginResponsePacket) == 14);
+static_assert(sizeof(ConnectPacket::C2SLoginRequestPrefix) == 5);
+static_assert(sizeof(ConnectPacket::S2CLoginResponsePacket) == 14);

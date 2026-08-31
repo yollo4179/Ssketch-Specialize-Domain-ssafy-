@@ -7,8 +7,8 @@
 #include "Network/Iocp/IocpCore.h"
 #include "Network/Listener/Listener.h"
 
-#include "SessionManager.h"
-#include "ClientSession.h"
+#include "Session/SessionManager.h"
+#include "Session/ClientSession.h"
 #include "Network/Buffer/SendBuffer.h"
 
 int main()

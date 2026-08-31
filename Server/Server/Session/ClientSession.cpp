@@ -1,7 +1,7 @@
 #include "pch.h"
 
-#include "SessionManager.h"
-#include "ClientSession.h"
+#include "Session/SessionManager.h"
+#include "Session/ClientSession.h"
 
 
 #include <cstring>
