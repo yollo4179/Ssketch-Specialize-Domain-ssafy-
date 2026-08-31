@@ -16,7 +16,8 @@ public static class HeldItemUtility
     // 그래서 획득/해제 시점에 아이템이 스스로 등록하는 방식으로 바꿉니다.
     //
     // 싱글 프로토타입이라 static입니다. 멀티플레이가 붙으면 플레이어별 인스턴스로
-    // 바꿔야 합니다(OfflinePlayerController.SuppressBasicAttack과 같은 성격).
+    // 바꿔야 합니다. 맨손 공격 차단은 PlayerActionGate가 IsEquipped를 직접 보고
+    // 판단하므로, 여기서 별도 bool을 켜고 끄지 않습니다.
     private static IHeldItem _currentItem;
     private static GameObject _currentObject;
     private static bool _isHolstered;
@@ -36,7 +37,6 @@ public static class HeldItemUtility
         _currentItem = item;
         _currentObject = itemObject;
         _isHolstered = false;
-        OfflinePlayerController.SuppressBasicAttack = true;
     }
 
     /// <summary>아이템이 Drop을 끝낸 직후 스스로 등록을 해제합니다.</summary>
@@ -50,7 +50,6 @@ public static class HeldItemUtility
         _currentItem = null;
         _currentObject = null;
         _isHolstered = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
     }
 
     /// <summary>들고 있는 아이템을 그 자리에 내려놓습니다. 맨손으로 넣어 둔 상태였다면
@@ -82,7 +81,6 @@ public static class HeldItemUtility
 
         _currentObject.SetActive(false);
         _isHolstered = true;
-        OfflinePlayerController.SuppressBasicAttack = false;
         return true;
     }
 
@@ -96,7 +94,6 @@ public static class HeldItemUtility
 
         _currentObject.SetActive(true);
         _isHolstered = false;
-        OfflinePlayerController.SuppressBasicAttack = true;
         return true;
     }
 
