@@ -18,6 +18,7 @@ public sealed class TcpNetworkClient : INetworkClient
     private readonly IMessagePublisher _publisher;
     private readonly MainThreadMessageQueue _queue;
     private readonly NetworkRequestManager _requests;
+    private readonly NetworkDebugStream _debug;
     private readonly HeartbeatOptions _heartbeat;
 
     /// <summary>heartbeat 판정에 쓰는 실제 시간입니다. <c>Time.timeScale</c>과 무관해야 합니다.</summary>
@@ -30,27 +31,24 @@ public sealed class TcpNetworkClient : INetworkClient
     private volatile bool _heartbeatFailed;
     private NetworkError _heartbeatError;
 
+    /// <summary>이번 연결에서 등록되지 않은 패킷 번호를 몇 번 받았는지입니다(§7).</summary>
+    private int _unknownPacketCount;
+
+    /// <summary>이 횟수를 넘기면 프로토콜 불일치로 연결을 끊습니다. 연결마다 초기화됩니다.</summary>
+    private const int MaximumUnknownPacketsPerConnection = 64;
+
     private readonly ConnectionStateMachine _states = new();
     private readonly object _decoderGate = new();
     private int _sequence;
     private bool _disposed;
 
-    /// <summary>
-    /// 이번 연결에서 등록되지 않은 패킷 번호를 몇 번 받았는지입니다. 한두 개는 상대가 새 패킷을
-    /// 먼저 추가한 것일 수 있어 넘어가지만, 계속 쌓이면 프로토콜이 어긋난 것으로 본다
-    /// (<c>TCPNetworkStructure.md</c> §7: "반복되는 미등록 ID는 프로토콜 불일치로 연결 종료").
-    /// </summary>
-    private int _unknownPacketCount;
-
-    /// <summary>이 횟수를 넘기면 연결을 끊습니다. 연결마다 0으로 초기화됩니다.</summary>
-    private const int MaximumUnknownPacketsPerConnection = 64;
-
     internal TcpNetworkClient(INetworkTransport transport, IPacketEncoder encoder,
         IPacketDecoder decoder, IMessageSerializer serializer, IMessageRegistry registry,
         MessageDispatcher dispatcher, MainThreadMessageQueue queue,
-        NetworkRequestManager requests, HeartbeatOptions heartbeat = null)
+        NetworkRequestManager requests, NetworkDebugStream debug,
+        HeartbeatOptions heartbeat = null)
     {
-        _heartbeat = heartbeat ?? HeartbeatOptions.Default;
+        _heartbeat = heartbeat ?? HeartbeatOptions.Disabled;
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _encoder = encoder ?? throw new ArgumentNullException(nameof(encoder));
         _decoder = decoder ?? throw new ArgumentNullException(nameof(decoder));
@@ -60,13 +58,13 @@ public sealed class TcpNetworkClient : INetworkClient
         _publisher = dispatcher;
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         _requests = requests ?? throw new ArgumentNullException(nameof(requests));
+        _debug = debug ?? throw new ArgumentNullException(nameof(debug));
         _transport.BytesReceived += OnBytesReceived;
         _transport.Closed += OnTransportClosed;
         // 상태 전이 통지는 큐를 거쳐 Pump(메인 스레드)에서 발행한다. 전이한 스레드에서 바로
         // 부르면 ConnectAsync를 백그라운드에서 호출한 경우 핸들러가 백그라운드에서 실행되어,
-        // 거기서 Unity API를 만지는 순간 터진다(TCPNetworkStructure.md §10.2는 상태 이벤트
-        // 발행을 메인 스레드 영역으로 규정한다). State 속성 자체는 즉시 갱신되므로
-        // ConnectAsync 직후 State를 읽는 코드는 영향을 받지 않는다.
+        // 거기서 Unity API를 만지는 순간 터진다(TCPNetworkStructure.md §10.2).
+        // State 속성 자체는 즉시 갱신되므로 ConnectAsync 직후 State를 읽는 코드는 무영향이다.
         _states.Changed += state => _queue.EnqueueControl(new StateChangedEvent(state));
     }
 
@@ -173,14 +171,31 @@ public sealed class TcpNetworkClient : INetworkClient
                             $"Received {_unknownPacketCount} unregistered packets on this connection " +
                             $"(last id {(ushort)packet.PacketId}). Treating it as a protocol mismatch.");
 
+                    _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                        packet.Payload, null, NetworkDebugRecordStatus.Received,
+                        "등록되지 않은 PacketId라 DTO 역직렬화를 건너뛰었습니다.", received.ReceivedAt);
                     UnityEngine.Debug.LogWarning(
                         $"[Network] Unhandled packet id {(ushort)packet.PacketId} " +
-                        $"({packet.Payload.Length} byte payload). Skipped " +
-                        $"({_unknownPacketCount}/{MaximumUnknownPacketsPerConnection}).");
+                        $"({packet.Payload.Length} byte payload). Skipped.");
                     continue;
                 }
 
-                INetworkMessage message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+                INetworkMessage message;
+                try
+                {
+                    message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+                }
+                catch (Exception exception)
+                {
+                    _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                        packet.Payload, null, NetworkDebugRecordStatus.DeserializationFailed,
+                        exception.Message, received.ReceivedAt);
+                    throw;
+                }
+
+                _debug.Add(NetworkDebugDirection.Receive, packet.PacketId, packet.Sequence,
+                    packet.Payload, message, NetworkDebugRecordStatus.Received,
+                    timestamp: received.ReceivedAt);
 
                 // sequence가 0이면 Broad 알림, 아니면 요청에 대한 응답이다.
                 // 대기 중인 요청이 없는 응답(타임아웃 이후 도착했거나 SendAsync로 보낸
@@ -228,12 +243,40 @@ public sealed class TcpNetworkClient : INetworkClient
         CancellationToken cancellationToken) where TMessage : class, INetworkMessage
     {
         EnsureConnected();
-        byte[] payload = _serializer.Serialize(message);
-        PacketEnvelope packet = new(_registry.GetId(message.GetType()), payload, sequence);
-        byte[] frame = _encoder.Encode(packet);
+        PacketId packetId;
+        byte[] payload = null;
+        byte[] frame;
+        try
+        {
+            packetId = _registry.GetId(message.GetType());
+            payload = _serializer.Serialize(message);
+            frame = _encoder.Encode(new PacketEnvelope(packetId, payload, sequence));
+        }
+        catch (Exception exception)
+        {
+            PacketId failedId;
+            try { failedId = _registry.GetId(message.GetType()); }
+            catch { failedId = default; }
+            _debug.Add(NetworkDebugDirection.Send, failedId, sequence, payload, message,
+                NetworkDebugRecordStatus.SerializationFailed, exception.Message);
+            throw;
+        }
+        PacketEnvelope packet = new(packetId, payload, sequence);
+        NetworkDebugRecord record = _debug.Add(NetworkDebugDirection.Send, packet.PacketId,
+            sequence, payload, message, NetworkDebugRecordStatus.SendPending);
         NetworkWireLog.DumpHeader("send", packet);
         NetworkWireLog.Dump("send", frame);
-        await _transport.SendAsync(frame, cancellationToken);
+        try
+        {
+            await _transport.SendAsync(frame, cancellationToken);
+            if (record != null) _debug.UpdateStatus(record.RecordId, NetworkDebugRecordStatus.Sent);
+        }
+        catch (Exception exception)
+        {
+            if (record != null) _debug.UpdateStatus(record.RecordId,
+                NetworkDebugRecordStatus.SendFailed, exception.Message);
+            throw;
+        }
     }
 
     /// <summary>
@@ -258,7 +301,7 @@ public sealed class TcpNetworkClient : INetworkClient
                 _decoder.Append(bytes);
                 while (_decoder.TryRead(out PacketEnvelope packet))
                 {
-                    if (!_queue.TryEnqueue(new MessageReceivedEvent(packet)))
+                    if (!_queue.TryEnqueue(new MessageReceivedEvent(packet, DateTimeOffset.Now)))
                         throw new ProtocolViolationException("Main-thread network queue overflow.");
                 }
             }
@@ -281,16 +324,13 @@ public sealed class TcpNetworkClient : INetworkClient
         _requests.FailAll(new NetworkDisconnectedException(error.Message));
         _states.TransitionTo(NetworkConnectionState.Faulted);
 
-        // 이미 Pump 안이지만 순서를 지키려고 같은 큐를 통과시킨다 — 상태 전이 통지와
-        // 오류 통지가 서로 앞뒤로 뒤집히지 않는다.
+        // 이미 Pump 안이지만 순서를 지키려고 같은 큐를 통과시킨다.
         _queue.EnqueueControl(new FaultedEvent(error));
         _states.TransitionTo(NetworkConnectionState.Disconnected);
     }
 
-    /// <summary>
-    /// 구독자 예외가 Pump 전체를 무너뜨리지 않게 격리합니다. 이 예외를 그대로 두면 Pump의
-    /// catch가 "프로토콜 위반"으로 오인해 멀쩡한 연결을 끊습니다.
-    /// </summary>
+    /// <summary>구독자 예외가 Pump 전체를 무너뜨리지 않게 격리합니다. 이 예외를 그대로 두면
+    /// Pump의 catch가 "프로토콜 위반"으로 오인해 멀쩡한 연결을 끊습니다.</summary>
     private void RaiseStateChanged(NetworkConnectionState state)
     {
         try { StateChanged?.Invoke(state); }
@@ -313,10 +353,8 @@ public sealed class TcpNetworkClient : INetworkClient
         _heartbeatError = null;
     }
 
-    /// <summary>
-    /// 프레임마다 한 번 호출됩니다. 보낼 때가 되면 Ping을 띄우고, 백그라운드에서 실패로
-    /// 표시된 경우 <b>여기서(메인 스레드에서)</b> 연결을 끊습니다.
-    /// </summary>
+    /// <summary>프레임마다 한 번 호출됩니다. 보낼 때가 되면 Ping을 띄우고, 백그라운드에서
+    /// 실패로 표시된 경우 <b>여기서(메인 스레드에서)</b> 연결을 끊습니다.</summary>
     private void TickHeartbeat()
     {
         if (!_heartbeat.IsEnabled) return;
@@ -337,9 +375,7 @@ public sealed class TcpNetworkClient : INetworkClient
         _isPingInFlight = true;
 
         // Task.Run으로 시작한다. Pump는 메인 스레드에서 불리므로 여기서 그냥 await하면
-        // 연속이 Unity SynchronizationContext에 실린다. 그러면 메인 스레드가 다음 프레임으로
-        // 넘어갈 때까지 Ping 왕복이 진행되지 않고, 프레임이 멈춘 상황(로딩·블로킹 작업)에서는
-        // heartbeat 자체가 멎어 "서버가 죽었는지 확인하는 장치"가 같이 멎는다.
+        // 연속이 Unity SynchronizationContext에 실려, 프레임이 멈춘 동안 heartbeat도 멎는다.
         _ = Task.Run(SendHeartbeatAsync);
     }
 
@@ -352,7 +388,7 @@ public sealed class TcpNetworkClient : INetworkClient
         }
         catch (Exception exception)
         {
-            // 이미 끊긴 뒤에 실패한 것이라면 알릴 것이 없다(사용자가 끊은 경우 등).
+            // 이미 끊긴 뒤의 실패라면 알릴 것이 없다(사용자가 끊은 경우 등).
             if (State != NetworkConnectionState.Connected) return;
 
             _heartbeatError = new NetworkError(NetworkErrorKind.HeartbeatTimeout,

@@ -13,10 +13,13 @@ using UnityEngine.InputSystem;
 /// 조준은 <b>자유 커서</b>입니다(완전판 §2.1 "이젤 상호작용 → 전용 모드 전환"). 커서 잠금
 /// 해제는 <see cref="PaintingEasel"/>이 모드 진입/이탈에서 처리합니다.
 /// </summary>
-[RequireComponent(typeof(PaintingEasel))]
 public sealed class CanvasPainter : MonoBehaviour
 {
     [SerializeField] private Transform _canvas;
+
+    /// <summary>이젤이 아닌 곳(밤 보강 중인 Painting)에서 붓질을 켤 때 사용합니다.
+    /// 이젤 위에서는 <see cref="PaintingEasel.IsPainting"/>이 그대로 쓰입니다.</summary>
+    public bool ExternalPaintingActive { get; set; }
 
     private DrawingConfig _config;
     private PaintingEasel _easel;
@@ -69,31 +72,57 @@ public sealed class CanvasPainter : MonoBehaviour
         EnsureSurface();
     }
 
+    /// <summary>Painting 오브젝트처럼 이젤 계층이 아닌 곳에 붙일 때 캔버스를 직접
+    /// 지정합니다. AddComponent 직후의 Awake는 CanvasPivot을 못 찾으므로 필요합니다.</summary>
+    public void SetCanvas(Transform canvas)
+    {
+        _canvas = canvas;
+        _surface = null;
+        EnsureSurface();
+    }
+
+    /// <summary>
+    /// 그리기 면을 확보합니다. 두 가지 경로가 있습니다.
+    /// - 이젤: 빈 캔버스라 설정을 받아 면을 새로 만듭니다.
+    /// - 밤 보강: 이미 그려진 그림이라 캔버스에 면이 붙어 있습니다. 그 면을 그대로 쓰고
+    ///   설정도 거기서 받아옵니다(이 경로에는 Configure를 불러 줄 부트스트랩이 없습니다).
+    /// </summary>
     private void EnsureSurface()
     {
-        if (_surface != null || _config == null || _canvas == null)
+        if (_surface != null || _canvas == null)
         {
             return;
         }
 
-        _surface = PaintingSurface.Ensure(_canvas, _config);
+        _surface = _canvas.GetComponentInChildren<PaintingSurface>(true);
+
+        if (_surface != null)
+        {
+            _config = _config ?? _surface.Config;
+            if (_pendingWidth <= 0f && _config != null) _pendingWidth = _config.DefaultStrokeWidth;
+            return;
+        }
+
+        if (_config != null) _surface = PaintingSurface.Ensure(_canvas, _config);
     }
 
     private void Update()
     {
-        if (_easel == null || _config == null)
+        if (_canvas == null)
         {
             return;
         }
 
         EnsureSurface();
 
-        if (_surface == null)
+        if (_surface == null || _config == null)
         {
             return;
         }
 
-        if (!_easel.IsPainting)
+        // 낮에는 이젤이, 밤에는 PaintingTouchUp이 붓질을 켠다.
+        bool isActive = (_easel != null && _easel.IsPainting) || ExternalPaintingActive;
+        if (!isActive)
         {
             EndStrokeIfActive();
             return;
@@ -204,7 +233,7 @@ public sealed class CanvasPainter : MonoBehaviour
     private void BeginStroke(Vector2 cursorUv)
     {
         // 남의 캔버스에 그리면 사보타주 붓질 — Undo 대상에서 빠진다(완전판 §2.1).
-        bool isSabotage = _easel.OwnerLabel != ArtistLabel;
+        bool isSabotage = ResolveCanvasOwner() != ArtistLabel;
 
         if (!_surface.BeginStroke(
                 ArtistLabel, _brush, _selectedColorIndex, _pendingWidth, _isEraserActive, isSabotage))
@@ -217,6 +246,16 @@ public sealed class CanvasPainter : MonoBehaviour
         // 스테디 펜은 시작점에서 출발해 커서를 천천히 따라온다.
         _steadyPenUv = cursorUv;
         _surface.AppendPoint(cursorUv);
+    }
+
+    /// <summary>이 캔버스의 주인입니다. 이젤 위면 이젤의 주인, 밤 보강처럼 이젤이 없으면
+    /// 그림 자체의 주인입니다. 주인이 아닌 사람의 붓질은 사보타주로 기록됩니다.</summary>
+    private string ResolveCanvasOwner()
+    {
+        if (_easel != null) return _easel.OwnerLabel;
+
+        Painting painting = GetComponent<Painting>();
+        return painting != null ? painting.OwnerLabel : ArtistLabel;
     }
 
     private void EndStrokeIfActive()
@@ -377,7 +416,7 @@ public sealed class CanvasPainter : MonoBehaviour
         string text =
             "도구: " + tool + "   굵기: " + _pendingWidth.ToString("0.000") + "\n" +
             "색: " + (_selectedColorIndex + 1) + " / " + _config.PaletteCount + "\n" +
-            "1~8 색   B 브러쉬   X 지우개   휠 굵기   Ctrl+Z 되돌리기   E 종료";
+            "1~8 색   B 브러쉬   X 지우개   휠 굵기   Ctrl+Z 되돌리기   F 종료";
 
         GUI.Box(new Rect(16f, Screen.height - 96f, 420f, 80f), text, style);
     }

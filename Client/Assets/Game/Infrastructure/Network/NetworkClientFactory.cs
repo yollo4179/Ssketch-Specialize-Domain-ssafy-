@@ -12,8 +12,14 @@ public static class NetworkClientFactory
     /// <c>PACKET_SPEC.md</c> 규격(8바이트 헤더 / Little Endian)으로 동작하는 클라이언트를
     /// 만듭니다. 등록되는 패킷은 <see cref="MessageRegistry.CreateDefault"/>가 정합니다.
     /// </summary>
+    /// <param name="debug">
+    /// 패킷 디버그 UI가 보는 기록 스트림입니다. 비우면 이 인스턴스가 하나 만들어 씁니다 —
+    /// 테스트처럼 UI가 없는 경우입니다.
+    /// </param>
     public static INetworkClient Create(
-        NetworkLimits limits = null, HeartbeatOptions heartbeat = null)
+        NetworkLimits limits = null,
+        HeartbeatOptions heartbeat = null,
+        NetworkDebugStream debug = null)
     {
         NetworkLimits effectiveLimits = limits ?? NetworkLimits.Default;
         MessageRegistry registry = MessageRegistry.CreateDefault();
@@ -27,6 +33,7 @@ public static class NetworkClientFactory
             new MessageDispatcher(),
             new MainThreadMessageQueue(),
             new NetworkRequestManager(),
+            debug ?? new NetworkDebugStream(),
             // 기본은 꺼짐이다. 서버가 아직 Ping(1)/Pong(2)을 처리하지 못하는데 켜 두면,
             // 지금의 에코 서버는 Ping을 그대로 되돌려 보내 응답 타입 불일치(Pong 아님)로
             // 연결이 끊긴다. 서버가 구현하면 ProjectConfig에서 간격을 5초로 올리면 된다.

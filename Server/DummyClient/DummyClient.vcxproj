@@ -161,11 +161,15 @@
   <ItemGroup>
     <ClCompile Include="ConnectTest.cpp" />
     <ClCompile Include="DummyClient.cpp" />
+    <ClCompile Include="NetworkTestUtils.cpp" />
+    <ClCompile Include="PacketBoundaryTest.cpp" />
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="SendRecvTest.cpp" />
+    <ClCompile Include="SessionManagerTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="NetworkTest.h" />
+    <ClInclude Include="NetworkTestUtils.h" />
     <ClInclude Include="pch.h" />
   </ItemGroup>
   <ItemGroup>

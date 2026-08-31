@@ -10,24 +10,24 @@ int main()
     if (SocketUtils::Init() == false)
         return 1;
 
-    SOCKET socket = INVALID_SOCKET;
+  /*  SOCKET socket = INVALID_SOCKET;
 
     if (ConnectTest(socket) == false)
     {
         SocketUtils::Clear();
         return 1;
-    }
+    }*/
    
     /*-----------------------------
             Test Code Space
     -----------------------------*/
     
-    SendRecvTest(socket);
-
+    //PacketBoundaryTest(socket);
+    SessionManagerTest();
     /*---------------------------
             Test Code Space
     -----------------------------*/
-    ::closesocket(socket);
+    //::closesocket(socket);
 
     SocketUtils::Clear();
 

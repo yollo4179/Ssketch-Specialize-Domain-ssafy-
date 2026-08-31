@@ -3,4 +3,9 @@
 #include<WinSock2.h>
 
 bool ConnectTest(SOCKET& socket);
-void SendRecvTest(SOCKET Socket);
+
+bool SendRecvTest(SOCKET Socket);
+
+bool PacketBoundaryTest(SOCKET socket);
+
+bool SessionManagerTest();

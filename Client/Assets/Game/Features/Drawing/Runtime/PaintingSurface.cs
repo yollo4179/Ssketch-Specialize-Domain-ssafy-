@@ -37,6 +37,10 @@ public sealed class PaintingSurface : MonoBehaviour
     /// <summary>다시 그린 결과 텍스처입니다. 아침 평가 화면이 이걸 그대로 띄웁니다.</summary>
     public Texture2D Texture => _texture;
 
+    /// <summary>이 면이 쓰는 드로잉 설정입니다. 밤 보강처럼 부트스트랩을 거치지 않고
+    /// 붙는 <see cref="CanvasPainter"/>가 여기서 설정을 받아갑니다.</summary>
+    public DrawingConfig Config => _config;
+
     /// <summary>그림 원본. 네트워크 전송·저장·재접속 복구는 전부 이 리스트를 씁니다.</summary>
     public IReadOnlyList<PaintStroke> Strokes => _strokes;
 
