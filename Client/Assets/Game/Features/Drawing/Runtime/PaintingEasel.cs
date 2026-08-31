@@ -20,6 +20,10 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
 
     public bool IsOwnedByPlayer => _isOwnedByPlayer;
 
+    /// <summary>이 캔버스의 주인입니다. 붓질하는 사람과 다르면 그 붓질은 사보타주로
+    /// 기록되어 Undo 대상에서 빠집니다(완전판 §2.1).</summary>
+    public string OwnerLabel => _ownerLabel;
+
     /// <summary>DrawingSliceBootstrap이 스테이션을 절차적으로 배치한 직후 호출합니다.</summary>
     public void Configure(string ownerLabel, bool isOwnedByPlayer)
     {
@@ -71,7 +75,7 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
     {
         if (IsPainting)
         {
-            StopPainting();
+            StopPainting(producePainting: true);
         }
     }
 
@@ -88,7 +92,7 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
     {
         if (IsPainting)
         {
-            StopPainting();
+            StopPainting(producePainting: true);
         }
         else
         {
@@ -96,18 +100,34 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
         }
     }
 
+    /// <summary>완전판 §2.1 "이젤 상호작용 → 전용 모드 전환. 커서 락 상태머신 필수".
+    /// 그리기 모드에서는 커서를 풀어 캔버스 위를 자유롭게 찍을 수 있어야 하고, 그동안
+    /// 좌클릭은 붓이므로 기본 공격도 막아야 합니다. 두 억제 플래그는 아침 평가 화면이
+    /// 쓰는 것과 같은 것을 재사용합니다.</summary>
     private void StartPainting()
     {
         IsPainting = true;
         AnyPaintingActive = true;
+
+        PlayerCameraController.SuppressCursorLock = true;
+        OfflinePlayerController.SuppressBasicAttack = true;
     }
 
-    private void StopPainting()
+    /// <summary><paramref name="producePainting"/>이 false면 그리기 상태만 정리하고 그림은
+    /// 만들지 않습니다. 씬이 닫히거나 오브젝트가 비활성화되는 순간에도 그림을 떼어내면
+    /// <b>teardown 중에 새 GameObject가 생겨</b> Unity가 "Some objects were not cleaned up
+    /// when closing the scene"으로 거절합니다(실제로 재현됨 — 그리는 도중 플레이 모드를
+    /// 끄면 Painting 오브젝트가 씬에 남았습니다). 플레이어가 E로 끝냈을 때와 페이즈가
+    /// 끝났을 때만 그림이 나와야 합니다.</summary>
+    private void StopPainting(bool producePainting)
     {
         IsPainting = false;
         AnyPaintingActive = false;
 
-        if (_canvasPainter != null)
+        PlayerCameraController.SuppressCursorLock = false;
+        OfflinePlayerController.SuppressBasicAttack = false;
+
+        if (producePainting && _canvasPainter != null)
         {
             _canvasPainter.FinishPainting(_ownerLabel);
         }
@@ -117,7 +137,7 @@ public sealed class PaintingEasel : MonoBehaviour, IInteractable
     {
         if (IsPainting)
         {
-            StopPainting();
+            StopPainting(producePainting: false);
         }
     }
 }

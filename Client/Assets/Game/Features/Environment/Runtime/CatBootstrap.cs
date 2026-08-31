@@ -14,15 +14,10 @@ public static class CatBootstrap
         ePrefabId.CAT_05, ePrefabId.CAT_06, ePrefabId.CAT_07, ePrefabId.CAT_08, ePrefabId.CAT_09,
     };
 
-    // 고래는 하늘, 고양이는 땅 — 마을 코어(반경 10m)와 그림 스테이션/더미/콘솔/핵버튼을
-    // 피해 안쪽 잔디밭(반경 12~30m)에 흩뿌린다. 나무/덤불 장식과 겹쳐도 콜라이더로 알아서
-    // 방향을 바꾸니 문제없다.
-    private const float SpawnRadiusMin = 12f;
-    private const float SpawnRadiusMax = 30f;
-    private const float RoamRadiusMin = 5f;
-    private const float RoamRadiusMax = 9f;
-
-    public static void EnsureBuilt(PrefabFactory prefabs)
+    // 고래는 하늘, 고양이는 땅 — 마을 코어(설치물 구역) 밖 잔디밭에 흩뿌린다.
+    // 나무/덤불 장식과 겹쳐도 콜라이더로 알아서 방향을 바꾸니 문제없다.
+    // 반경은 MapLayoutConfig가 들고 있고, 코어를 침범하면 그쪽 검증기가 경고한다.
+    public static void EnsureBuilt(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         if (Object.FindFirstObjectByType<WanderingCat>() != null)
         {
@@ -34,15 +29,15 @@ public static class CatBootstrap
         for (int i = 0; i < CatVariants.Length; i++)
         {
             float angleDeg = i * (360f / CatVariants.Length);
-            float angleRad = angleDeg * Mathf.Deg2Rad;
-            float radius = Random.Range(SpawnRadiusMin, SpawnRadiusMax);
-            Vector3 position = new Vector3(Mathf.Cos(angleRad) * radius, 0.5f, Mathf.Sin(angleRad) * radius);
+            float radius = Random.Range(layout.CatSpawnRadiusMin, layout.CatSpawnRadiusMax);
+            Vector3 position = MapLayoutConfig.PositionOnRing(radius, angleDeg);
+            position.y = 0.5f;
 
             GameObject cat = prefabs.Create(CatVariants[i], position, Quaternion.identity);
             cat.transform.SetParent(root.transform, true);
 
             WanderingCat wander = cat.AddComponent<WanderingCat>();
-            wander.Configure(Random.Range(RoamRadiusMin, RoamRadiusMax));
+            wander.Configure(Random.Range(layout.CatRoamRadiusMin, layout.CatRoamRadiusMax));
         }
     }
 }

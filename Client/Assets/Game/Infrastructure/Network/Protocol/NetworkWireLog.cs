@@ -16,11 +16,23 @@ public static class NetworkWireLog
 
     public static bool Enabled;
 
+    /// <summary>
+    /// payload까지 hex로 남길지 여부입니다. <b>기본은 헤더까지만</b>입니다 —
+    /// <c>RoomCreateRequest</c>/<c>RoomJoinRequest</c>의 payload에는 방 비밀번호가 평문 UTF-8로
+    /// 들어 있어서, 전체를 찍으면 로그에 비밀번호가 그대로 남습니다
+    /// (<c>TCPNetworkStructure.md</c> §12: 비밀번호는 로그에 남기지 않는다,
+    /// payload 전체 출력은 opt-in).
+    ///
+    /// 서버와 바이트를 맞춰볼 때만 잠깐 켜고, 비밀번호가 없는 패킷으로 시험하세요.
+    /// </summary>
+    public static bool IncludePayload;
+
     public static void Dump(string direction, ReadOnlySpan<byte> bytes)
     {
         if (!Enabled) return;
 
-        int printable = Math.Min(bytes.Length, MaximumBytesPerLine);
+        int limit = IncludePayload ? MaximumBytesPerLine : PacketHeader.Size;
+        int printable = Math.Min(bytes.Length, limit);
         StringBuilder builder = new StringBuilder(printable * 3 + 48);
         builder.Append("[Wire] ").Append(direction).Append(' ')
             .Append(bytes.Length).Append(" bytes:");
@@ -31,7 +43,13 @@ public static class NetworkWireLog
             builder.Append(bytes[i].ToString("X2"));
         }
 
-        if (bytes.Length > printable) builder.Append(" ...");
+        if (bytes.Length > printable)
+        {
+            builder.Append(IncludePayload
+                ? " ..."
+                : $" ... (payload {bytes.Length - printable}B 생략, NetworkWireLog.IncludePayload로 해제)");
+        }
+
         Debug.Log(builder.ToString());
     }
 

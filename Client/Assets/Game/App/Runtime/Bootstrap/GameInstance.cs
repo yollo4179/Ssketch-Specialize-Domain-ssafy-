@@ -13,6 +13,10 @@ public class GameInstance : MonoBehaviour
     [SerializeField] private UIRoot _uiRoot;
     [SerializeField] private PrefabCatalog _prefabCatalog;
 
+    [Tooltip("서버 접속·heartbeat 수치입니다. 비워 두면 코드 기본값으로 돕니다 — "
+        + "Create > Game > App > Project Config로 에셋을 만들어 연결하세요.")]
+    [SerializeField] private ProjectConfig _projectConfig;
+
     //서비스 초기화가 중복 실행되는 것을 방지합니다.
     private bool _isInitialized = false;
 
@@ -84,6 +88,13 @@ public class GameInstance : MonoBehaviour
         //씬 바뀌어도 안터집니다.
         DontDestroyOnLoad(gameObject);
 
+        // 에디터 포커스가 없으면 Unity가 프레임을 멈춥니다. 그러면 Play Mode 중에
+        // 인스펙터에서 Config 수치를 만지는 순간 Game 뷰가 정지해 "바꾸면서 체감하기"가
+        // 성립하지 않고, Destroy()나 타이머처럼 시간에 의존하는 코드도 같이 멈춰
+        // 디버깅 결과를 오해하게 됩니다. Player Settings 대신 여기서 켜는 이유는
+        // 빌드에서도 동일하게 적용되고, 프로젝트 설정 파일을 건드리지 않기 때문입니다.
+        Application.runInBackground = true;
+
         EnsureEventSystem();
         InitializeServices();
     }
@@ -138,7 +149,7 @@ public class GameInstance : MonoBehaviour
                 "GameInstance에 PrefabCatalog가 연결되지 않았습니다.");
         }
 
-        Services = AppCompositionRoot.Build(_uiRoot, _prefabCatalog);
+        Services = AppCompositionRoot.Build(_uiRoot, _prefabCatalog, _projectConfig);
     }
 
     private void Update()
