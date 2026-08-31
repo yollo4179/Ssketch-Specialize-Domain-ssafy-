@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TCPPacketHeader.h"
+#include "Network/Packet/TCPPacketHeader.h"
 #include "../Common/PacketResultCode.h"
 #include "Types.h"
 

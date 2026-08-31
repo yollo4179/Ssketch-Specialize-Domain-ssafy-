@@ -28,7 +28,7 @@
 		Core
 -----------------*/
 #include "Types.h"
-#include "Macros.h"
+#include "Utils/Macros.h"
 
 /*-----------------
  Memory Leak Check
@@ -43,5 +43,3 @@
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "mswsock.lib")
 
-
-void HelloWorld();
