@@ -34,13 +34,26 @@ public sealed class PlayerBasicAttackState : ICharacterState<PlayerStateContext>
     {
         _elapsedTime = 0f;
         _enteredAnimation = false;
-        context.Animator.SetMovement(Vector2.zero, false);
+
+        // 예전에는 여기서 이동 파라미터를 0으로 고정했습니다. 그러면 공격하는 동안 하체가
+        // 정지 자세로 묶여, 이동을 허용해도 미끄러지는 것처럼 보입니다. Tick이 매 프레임
+        // 실제 입력으로 갱신하므로 여기서는 건드리지 않습니다.
         context.Animator.TriggerBasicAttack();
     }
 
     public void Tick(PlayerStateContext context, float deltaTime)
     {
         _elapsedTime += deltaTime;
+
+        // 공격 중에도 이동할 수 있어야 합니다(요구사항). 상체 마스크 레이어가 공격을
+        // 재생하는 동안 하체는 계속 로코모션을 재생하도록 입력을 그대로 흘려보냅니다.
+        PlayerInputFrame input = context.Input;
+        eKeyState runState = input.GetState(ePlayerInputAction.Run);
+        bool isRunning = runState == eKeyState.Down || runState == eKeyState.Pressing;
+
+        context.Motor.MoveHorizontal(input.Move, isRunning, deltaTime);
+        context.Animator.SetMovement(input.Move, isRunning);
+
         context.Motor.MoveVertical(deltaTime);
 
         if (!context.Motor.IsGrounded)

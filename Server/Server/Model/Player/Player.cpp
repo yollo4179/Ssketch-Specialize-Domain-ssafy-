@@ -1,16 +1,16 @@
 #include "pch.h"
 
-#include "Player.h"
+#include "Model/Player/Player.h"
 
 #include <cwctype>
 
-std::shared_ptr<Player> Player::Create(PlayerId playerId)
+/*std::shared_ptr<Player> Player::Create(PlayerId playerId)
 {
 	if (playerId == InvalidPlayerId)
 		return nullptr;
 
 	return std::shared_ptr<Player>(new Player(playerId));
-}
+}*/
 
 Player::Player(PlayerId playerId)
 	: m_playerId(playerId)

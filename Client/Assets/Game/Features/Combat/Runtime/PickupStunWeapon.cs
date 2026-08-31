@@ -108,8 +108,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         if (Mouse.current != null &&
             Mouse.current.leftButton.wasPressedThisFrame &&
             Time.time >= _nextAttackTime &&
-            !PaintingEasel.AnyPaintingActive &&
-            !PlayerInteractor.IsCarryingPainting)
+            PlayerActionGate.CanUseHeldItem)
         {
             Attack();
         }
@@ -176,7 +175,6 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         _socket = meleeSocket;
         _held = true;
         _swingInProgress = false;
-        OfflinePlayerController.SuppressBasicAttack = true;
         HeldItemUtility.NotifyPickedUp(this, gameObject);
 
         if (_pickupBody != null)
@@ -210,23 +208,14 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
     {
         _held = false;
         _swingInProgress = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
         HeldItemUtility.NotifyDropped(this);
         StopAllCoroutines();
         transform.SetParent(null, true);
 
-        Vector3 dropOrigin = _player.position + _player.forward * 1.1f + Vector3.up * 2f;
-        float floorOffset = _weaponKind == StunWeaponKind.Taser ? 0.22f : 0.28f;
-
-        if (Physics.Raycast(dropOrigin, Vector3.down, out RaycastHit hit, 5f, ~0, QueryTriggerInteraction.Ignore))
-        {
-            transform.position = hit.point + Vector3.up * floorOffset;
-        }
-        else
-        {
-            transform.position = _player.position + _player.forward * 1.1f + Vector3.up * floorOffset;
-        }
-
+        // 예전에는 레이캐스트로 바닥을 찾아 그 위에 얹어 놓고 isKinematic을 켜 두었습니다.
+        // 그래서 바주카/권총과 달리 클럽과 테이저만 떨어지지도 굴러가지도 않았습니다.
+        // 두 무기와 같은 방식으로 통일합니다 - 플레이어 앞에 놓고 물리에 맡깁니다.
+        transform.position = _player.position + _player.forward * 1.1f + Vector3.up * 0.4f;
         transform.rotation = Quaternion.Euler(0f, _player.eulerAngles.y, 0f);
         transform.localScale = Vector3.one;
 
@@ -236,14 +225,13 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         if (_pickupCollider != null) _pickupCollider.enabled = true;
         if (_pickupBody != null)
         {
-            if (!_pickupBody.isKinematic)
-            {
-                _pickupBody.linearVelocity = Vector3.zero;
-                _pickupBody.angularVelocity = Vector3.zero;
-            }
-
-            _pickupBody.isKinematic = true;
+            _pickupBody.isKinematic = false;
             _pickupBody.detectCollisions = true;
+
+            // 달리면서 놓으면 손에서 놓은 것처럼 플레이어 속도를 이어받습니다.
+            Rigidbody playerBody = _player.GetComponent<Rigidbody>();
+            _pickupBody.linearVelocity = playerBody != null ? playerBody.linearVelocity : Vector3.zero;
+            _pickupBody.angularVelocity = Vector3.zero;
         }
 
         _socket = null;

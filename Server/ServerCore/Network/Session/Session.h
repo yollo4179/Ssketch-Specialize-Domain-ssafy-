@@ -13,8 +13,8 @@
 #include "Network/Iocp/IocpObject.h"
 #include "Network/Iocp/IocpEvent.h"
 #include "Network/Iocp/SendEvent.h"
-#include "Network/buffer/SendBuffer.h"
-#include "Network/buffer/RecvBuffer.h"
+#include "Network/Buffer/SendBuffer.h"
+#include "Network/Buffer/RecvBuffer.h"
 
 
 class IocpCore;

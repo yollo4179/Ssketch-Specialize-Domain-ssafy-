@@ -82,7 +82,15 @@ public sealed class NukeStrike : MonoBehaviour
         foreach (Collider hit in hits)
         {
             Rigidbody body = hit.attachedRigidbody;
-            if (body == null || body.isKinematic || !affected.Add(body))
+            if (body == null || !affected.Add(body))
+            {
+                continue;
+            }
+
+            // 집에 전시된 그림은 kinematic이라 그냥 걸러졌습니다 - 먼저 풀어 줍니다.
+            Painting.KnockLoose(body);
+
+            if (body.isKinematic)
             {
                 continue;
             }

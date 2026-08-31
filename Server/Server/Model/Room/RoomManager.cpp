@@ -1,7 +1,7 @@
 #include "pch.h"
 
-#include "Room.h"
-#include "RoomManager.h"
+#include "Model/Room/Room.h"
+#include "Model/Room/RoomManager.h"
 #include "Utils/UUIDUtils.h"
 
 RoomManager::RoomManager() = default;

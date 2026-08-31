@@ -177,7 +177,10 @@ public sealed class UI_MorningReview : UIWindow
 
         // 전체 화면 UI라 마우스가 필요하다. 평소에는 좌클릭이 커서를 다시 잠근다.
         PlayerCameraController.SuppressCursorLock = true;
-        OfflinePlayerController.SuppressBasicAttack = true;
+
+        // 평가 중에는 기본 공격도 아이템 사용도 상호작용도 막습니다. 버튼을 누르는
+        // 좌클릭이 그대로 무기 발사로 새던 문제를 여기서 한 번에 차단합니다.
+        PlayerActionGate.IsUIBlocking = true;
     }
 
     protected override void OnClosed()
@@ -185,7 +188,7 @@ public sealed class UI_MorningReview : UIWindow
         base.OnClosed();
 
         PlayerCameraController.SuppressCursorLock = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
+        PlayerActionGate.IsUIBlocking = false;
         ClearPreview();
     }
 
@@ -267,6 +270,11 @@ public sealed class UI_MorningReview : UIWindow
 
     private void OnDestroy()
     {
+        // 열린 채로 파괴되면 OnClosed가 안 불릴 수 있습니다. 차단이 남으면 이후 씬에서
+        // 좌클릭과 E가 통째로 먹히지 않으므로 여기서도 풀어 줍니다.
+        PlayerActionGate.Reset();
+        PlayerCameraController.SuppressCursorLock = false;
+
         if (_submitButton != null)
         {
             _submitButton.onClick.RemoveListener(OnSubmitClicked);

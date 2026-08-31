@@ -22,3 +22,6 @@ MonoBehaviour:
   _basicAttackState: Base Layer.ComboAttack_Sword.PlayerCombo1@Player
   _attackExitNormalizedTime: 0.95
   _attackEnterTimeout: 0.5
+  _basicAttackLayerIndex: 0
+  _basicAttackLayerWeight: 1
+  _basicAttackLayerFadeSeconds: 0.1
