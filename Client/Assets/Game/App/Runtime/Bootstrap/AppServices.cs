@@ -12,7 +12,9 @@ public sealed class AppServices : IDisposable
         PrefabFactory prefabs,
         PoolManager pools,
         INetworkClient network,
-        INetworkDebugStream networkDebug)
+        INetworkDebugStream networkDebug,
+        UserSessionManager userSession,
+        LoginService login)
     {
         UI = ui ?? throw new ArgumentNullException(
             nameof(ui), "UIManager가 전달되지 않았습니다.");
@@ -28,6 +30,8 @@ public sealed class AppServices : IDisposable
             nameof(pools), "PoolManager가 전달되지 않았습니다.");
         Network = network ?? throw new ArgumentNullException(nameof(network));
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
+        UserSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
+        Login = login ?? throw new ArgumentNullException(nameof(login));
     }
 
     public UIManager UI { get; }
@@ -38,6 +42,8 @@ public sealed class AppServices : IDisposable
     public PoolManager Pools { get; }
     public INetworkClient Network { get; }
     public INetworkDebugStream NetworkDebug { get; }
+    public UserSessionManager UserSession { get; }
+    public LoginService Login { get; }
 
     public void Dispose()
     {
@@ -50,7 +56,9 @@ public sealed class AppServices : IDisposable
 
         // DisposeAsync는 호출 즉시 cancellation/socket close를 수행한다. Unity 종료를
         // 비동기로 막지 않기 위해 완료를 기다리지는 않는다.
+        Login.Dispose();
         _ = Network.DisposeAsync();
+        UserSession.Clear();
 
         // Instance를 먼저 제거한 뒤 원본 Asset 참조를 해제한다.
         Pools.Dispose();

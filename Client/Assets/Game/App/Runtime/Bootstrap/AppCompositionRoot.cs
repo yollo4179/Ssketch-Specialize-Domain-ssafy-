@@ -27,6 +27,9 @@ public static class AppCompositionRoot
             projectConfig != null ? projectConfig.CreateHeartbeatOptions() : HeartbeatOptions.Disabled,
             networkDebug);
 
+        UserSessionManager userSession = new UserSessionManager();
+        LoginService login = new LoginService(network, userSession);
+
         return new AppServices(
             uiManager,
             sceneFlowManager,
@@ -35,6 +38,8 @@ public static class AppCompositionRoot
             prefabFactory,
             poolManager,
             network,
-            networkDebug);
+            networkDebug,
+            userSession,
+            login);
     }
 }
