@@ -108,8 +108,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         if (Mouse.current != null &&
             Mouse.current.leftButton.wasPressedThisFrame &&
             Time.time >= _nextAttackTime &&
-            !PaintingEasel.AnyPaintingActive &&
-            !PlayerInteractor.IsCarryingPainting)
+            PlayerActionGate.CanUseHeldItem)
         {
             Attack();
         }
@@ -176,7 +175,6 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
         _socket = meleeSocket;
         _held = true;
         _swingInProgress = false;
-        OfflinePlayerController.SuppressBasicAttack = true;
         HeldItemUtility.NotifyPickedUp(this, gameObject);
 
         if (_pickupBody != null)
@@ -210,7 +208,6 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
     {
         _held = false;
         _swingInProgress = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
         HeldItemUtility.NotifyDropped(this);
         StopAllCoroutines();
         transform.SetParent(null, true);

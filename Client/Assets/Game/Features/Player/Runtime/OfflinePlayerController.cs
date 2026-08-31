@@ -8,12 +8,6 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public sealed class OfflinePlayerController : MonoBehaviour
 {
-    /// <summary>맨손 기본 공격(BasicAttack) 상태 전환을 막습니다. 총/바주카를 든 채로
-    /// 발사하려고 좌클릭하면, 같은 좌클릭이 BasicAttack 액션에도 동시에 들어가 캐릭터가
-    /// 맨손 공격 애니메이션으로 전환되면서 이동이 멈추는 문제가 있었다 — 무기를 든
-    /// 동안은 상위 Feature(Combat)가 이 값을 true로 켜서 그 전환을 막는다.</summary>
-    public static bool SuppressBasicAttack { get; set; }
-
     private PlayerInputReader _inputReader;
     private PlayerStateContext _stateContext;
     private CharacterStateMachine<PlayerStateContext> _stateMachine;

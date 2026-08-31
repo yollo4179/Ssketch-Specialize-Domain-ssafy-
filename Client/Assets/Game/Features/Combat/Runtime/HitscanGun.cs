@@ -102,7 +102,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
         // 홀드 연사에서 클릭당 1발(세미오토)로 바꿉니다.
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame &&
             CanFireNow() &&
-            !PaintingEasel.AnyPaintingActive && !PlayerInteractor.IsCarryingPainting)
+            PlayerActionGate.CanUseHeldItem)
         {
             Fire();
         }
@@ -116,7 +116,6 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
         HeldItemUtility.DropCurrentlyHeld(_player);
 
         _held = true;
-        OfflinePlayerController.SuppressBasicAttack = true;
         HeldItemUtility.NotifyPickedUp(this, gameObject);
 
         // 처음 줍는 총은 탄창이 비어 있는 상태(-1)이므로 채워 줍니다.
@@ -153,7 +152,6 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
     public void Drop()
     {
         _held = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
         HeldItemUtility.NotifyDropped(this);
         transform.SetParent(null, true);
         transform.position = _player.position + _player.forward * 1.2f + Vector3.up * 0.4f;
