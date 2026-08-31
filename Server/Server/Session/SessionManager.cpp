@@ -1,8 +1,8 @@
 #include "pch.h"
 
-#include "SessionManager.h"
+#include "Session/SessionManager.h"
 
-#include "ClientSession.h"
+#include "Session/ClientSession.h"
 
 uint64 SessionManager::Add(
 	const ClientSessionRef& session

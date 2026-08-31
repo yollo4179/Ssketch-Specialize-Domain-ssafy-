@@ -1,7 +1,7 @@
 #pragma once
 
 #include "pch.h"
-#include "RoomTypes.h"
+#include "Model/Room/RoomTypes.h"
 
 class Room
 {
