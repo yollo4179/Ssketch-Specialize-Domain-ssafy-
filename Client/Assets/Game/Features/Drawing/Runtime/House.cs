@@ -56,6 +56,13 @@ public sealed class House : MonoBehaviour
             _displaySlot = slotObject.transform;
             _displaySlot.SetParent(transform, false);
             _displaySlot.localPosition = new Vector3(0f, 1.4f, -3.1f);
+
+            // 오두막 정면(문)은 로컬 -Z입니다(DrawingSliceBootstrap.BuildVillage가 문이
+            // 마을 중심을 보도록 배치). 슬롯도 문 앞(-Z 3.1m)에 두는데, 그림의 그려진
+            // 면은 그림 로컬 +Z라서 슬롯을 그대로 쓰면 그림이 집 안쪽을 보게 됩니다 —
+            // 문 앞에서 다가온 사람에게는 뒷면만 보입니다. 180도 돌려 정면을 바깥으로
+            // 향하게 합니다.
+            _displaySlot.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
 
         BuildFlag();

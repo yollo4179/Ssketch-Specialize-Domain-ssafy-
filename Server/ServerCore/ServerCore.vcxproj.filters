@@ -25,6 +25,9 @@
     <Filter Include="Network\Session">
       <UniqueIdentifier>{04974f1c-bc30-4888-b9d0-64dc04d80724}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Logging">
+      <UniqueIdentifier>{fe125b4f-4765-42ed-9ab8-cee160ef1f7d}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Network\Buffer\SendBuffer.h">
@@ -69,6 +72,9 @@
     <ClInclude Include="Network\Listener\Listener.h">
       <Filter>Network\Listener</Filter>
     </ClInclude>
+    <ClInclude Include="Logging\LogManager.h">
+      <Filter>Logging</Filter>
+    </ClInclude>
     <ClInclude Include="CorePch.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Types.h" />
@@ -79,6 +85,9 @@
     </ClCompile>
     <ClCompile Include="Network\Session\Session.cpp">
       <Filter>Network\Session</Filter>
+    </ClCompile>
+    <ClCompile Include="Logging\LogManager.cpp">
+      <Filter>Logging</Filter>
     </ClCompile>
     <ClCompile Include="Network\Socket\SocketUtils.cpp">
       <Filter>Network\Socket</Filter>

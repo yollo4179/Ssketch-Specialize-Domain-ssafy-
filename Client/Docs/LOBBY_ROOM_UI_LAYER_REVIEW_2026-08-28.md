@@ -4,7 +4,7 @@
 (`UIRoot`, `UIManager`, `UIBase`)에 비춰 검토한 결과다.
 
 - 기준 문서: `Client/Docs/UI_DEVELOPMENT_RULES.md`
-- 패킷 계약 갭은 별도 문서로 분리: `Server/Server/Packets/LOBBY_ROOM_INTEGRATION_GAP_2026-08-28.md`
+- 패킷 계약 갭은 별도 문서로 분리: `Server/docs/Packets/LOBBY_ROOM_INTEGRATION_GAP_2026-08-28.md`
 
 ## 1. 현재 두 씬은 UI 프레임워크를 사용하지 않는다
 
@@ -87,7 +87,7 @@ Z-order는 이미 `UIManager` 내부에서 동작하므로 `WindowOrderManager`�
 
 ## 6. 패킷 정의가 UI 구현을 막는 지점
 
-`Server/Server/Packets/LOBBY_ROOM_INTEGRATION_GAP_2026-08-28.md`의 갭을 UI 관점으로 옮긴 것이다.
+`Server/docs/Packets/LOBBY_ROOM_INTEGRATION_GAP_2026-08-28.md`의 갭을 UI 관점으로 옮긴 것이다.
 
 | 패킷 쪽 결손 | UI에서 나타나는 증상 |
 |---|---|

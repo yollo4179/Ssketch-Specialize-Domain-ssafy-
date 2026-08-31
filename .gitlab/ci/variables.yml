@@ -7,4 +7,5 @@ variables:
   SERVER_PUBLISH_DIR: "Binary/Release"
   SERVER_ARCHIVE: "artifacts/server.zip"
   SERVER_EXECUTABLE: "Server.exe"
+  VCPKG_TARGET_TRIPLET: "x64-windows"
   WINDOWS_SERVICE_NAME: "ssketch-service"

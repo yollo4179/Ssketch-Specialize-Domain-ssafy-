@@ -6,9 +6,10 @@ using System;
 /// </summary>
 public enum PacketId : ushort
 {
-    /// <summary>서버 계약에 없는 임시 에코 테스트 패킷입니다.
-    /// Login/Room 흐름이 붙으면 <see cref="ExamplePayload"/>와 함께 제거합니다.</summary>
-    LegacyExamplePayload = 1,
+    /// <summary>연결 관리 대역(1~99). 연결 유지 확인용이며 서버 계약에 추가가 필요합니다
+    /// (<c>PACKET_SPEC.md</c> §4).</summary>
+    Ping = 1,                            // C2S
+    Pong = 2,                            // S2C
 
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C

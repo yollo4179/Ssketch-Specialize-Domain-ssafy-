@@ -28,25 +28,14 @@ public static class MapDressingBootstrap
         ePrefabId.DECOR_TREE_CONIFER, ePrefabId.DECOR_TREE_BIRCH,
     };
 
-    // 오두막 4채가 서 있는 각도(BuildVillage와 동일) — 이 방향은 오두막 인접대에서 비워
-    // 접근로와 정면 시야를 막지 않는다.
-    private static readonly float[] HouseAngles = { 0f, 90f, 180f, 270f };
-    private const float HouseClearanceDeg = 20f;
-
     private static readonly ePrefabId[] MountainVariants =
     {
         ePrefabId.BOUNDARY_MOUNTAIN_A, ePrefabId.BOUNDARY_MOUNTAIN_B,
     };
 
-    // 산 프리팹(Terrain_Mountain_Range/Terrain_Mountains) 메쉬 로컬 바운즈가 피벗 중심
-    // 기준 X/Z 각각 -30~30(60m 폭, 정사각형에 가까운 발자국) — 중심을 안쪽 경계보다
-    // MountainHalfWidth만큼 바깥으로 밀면 산의 안쪽 면이 정확히 그 경계에 걸린다.
-    private const float MountainHalfWidth = 30f;
-    private const float MountainInnerEdgeRadius = 48f; // 나무 스캐터(10~53m)와 자연스럽게 이어지는 지점
-    private const float MountainRingRadius = MountainInnerEdgeRadius + MountainHalfWidth;
-    private const int MountainCount = 14; // 60m 폭 산이 둘레(2πR)를 넉넉히 겹치며 두르는 개수
-
-    public static void EnsureBuilt(PrefabFactory prefabs)
+    /// <remarks>배치 수치는 <see cref="MapLayoutConfig"/>가 들고 있습니다. 예전에는 이
+    /// 파일의 const로 흩어져 있었고 다른 Bootstrap과의 관계는 주석으로만 관리됐습니다.</remarks>
+    public static void EnsureBuilt(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         if (GameObject.Find("MapDressing") != null)
         {
@@ -55,12 +44,12 @@ public static class MapDressingBootstrap
 
         GameObject root = new GameObject("MapDressing");
 
-        ScatterRing(prefabs, root.transform, 10f, 20f, 26, SmallVariants, 0.8f, 1.4f, false);
-        ScatterRing(prefabs, root.transform, 20f, 34f, 30, TreeVariants, 0.85f, 1.25f, false);
-        ScatterRing(prefabs, root.transform, 36f, 48f, 34, TreeVariants, 0.9f, 1.3f, true);
-        ScatterRing(prefabs, root.transform, 44f, 50f, 22, TreeVariants, 0.95f, 1.35f, false); // 산 바로 앞 방풍림(빈틈 보강)
+        ScatterRing(prefabs, root.transform, layout.SmallDecorRing, SmallVariants, layout);
+        ScatterRing(prefabs, root.transform, layout.InnerTreeRing, TreeVariants, layout);
+        ScatterRing(prefabs, root.transform, layout.OuterTreeRing, TreeVariants, layout);
+        ScatterRing(prefabs, root.transform, layout.WindbreakRing, TreeVariants, layout);
 
-        BuildMountainBoundary(prefabs, root.transform);
+        BuildMountainBoundary(prefabs, root.transform, layout);
     }
 
     /// <summary>맵 가장자리를 "자연스러운 산과 나무로" 막는다 — 펜스 대신 실제 산 지형
@@ -69,16 +58,15 @@ public static class MapDressingBootstrap
     /// 장식(DECOR_*)과 달리 산의 MeshCollider는 그대로 살아있어 실제로 플레이어/더미의
     /// 이동을 막는다. 60m 폭 산 14개를 반경 78m 원(둘레 약 490m)에 균등 배치하면 산
     /// 사이 중심 간격이 약 35m — 폭(60m)보다 좁아 이웃끼리 겹쳐서 빈틈이 없다.</summary>
-    private static void BuildMountainBoundary(PrefabFactory prefabs, Transform parent)
+    private static void BuildMountainBoundary(PrefabFactory prefabs, Transform parent, MapLayoutConfig layout)
     {
-        float angleStepDeg = 360f / MountainCount;
+        int mountainCount = layout.MountainCount;
+        float angleStepDeg = 360f / mountainCount;
 
-        for (int i = 0; i < MountainCount; i++)
+        for (int i = 0; i < mountainCount; i++)
         {
             float angleDeg = i * angleStepDeg;
-            float angleRad = angleDeg * Mathf.Deg2Rad;
-            Vector3 position = new Vector3(
-                Mathf.Cos(angleRad) * MountainRingRadius, 0f, Mathf.Sin(angleRad) * MountainRingRadius);
+            Vector3 position = MapLayoutConfig.PositionOnRing(layout.MountainRingRadius, angleDeg);
 
             ePrefabId id = MountainVariants[i % MountainVariants.Length];
             float yaw = Random.Range(0f, 360f); // 산은 발자국이 거의 정사각형이라 방향을 섞어도 이가 안 뜬다.
@@ -89,35 +77,41 @@ public static class MapDressingBootstrap
     }
 
     private static void ScatterRing(
-        PrefabFactory prefabs, Transform parent, float radiusMin, float radiusMax,
-        int count, ePrefabId[] pool, float scaleMin, float scaleMax, bool avoidHouseAngles)
+        PrefabFactory prefabs, Transform parent,
+        MapLayoutConfig.ScatterRingSettings ring, ePrefabId[] pool, MapLayoutConfig layout)
     {
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < ring.Count; i++)
         {
-            float angleDeg = avoidHouseAngles ? PickAngleAwayFromHouses() : Random.Range(0f, 360f);
-            float radius = Random.Range(radiusMin, radiusMax);
-            float angleRad = angleDeg * Mathf.Deg2Rad;
-            Vector3 position = new Vector3(Mathf.Cos(angleRad) * radius, 0f, Mathf.Sin(angleRad) * radius);
+            float angleDeg = ring.AvoidHouseAngles
+                ? PickAngleAwayFromHouses(layout)
+                : Random.Range(0f, 360f);
+            float radius = Random.Range(ring.RadiusMin, ring.RadiusMax);
+            Vector3 position = MapLayoutConfig.PositionOnRing(radius, angleDeg);
 
             ePrefabId id = pool[Random.Range(0, pool.Length)];
             float yaw = Random.Range(0f, 360f);
 
             GameObject instance = prefabs.Create(id, position, Quaternion.Euler(0f, yaw, 0f));
-            float scale = Random.Range(scaleMin, scaleMax);
+            float scale = Random.Range(ring.ScaleMin, ring.ScaleMax);
             instance.transform.localScale = Vector3.one * scale;
             instance.transform.SetParent(parent, true);
         }
     }
 
-    private static float PickAngleAwayFromHouses()
+    /// <summary>집이 서 있는 방향을 비워 접근로와 정면 시야를 막지 않는다.
+    /// 집 각도는 <see cref="MapLayoutConfig.HouseAnglesDeg"/>가 개수에서 계산하므로
+    /// 집을 4채에서 늘려도 여기가 따로 어긋나지 않는다.</summary>
+    private static float PickAngleAwayFromHouses(MapLayoutConfig layout)
     {
+        float[] houseAngles = layout.HouseAnglesDeg;
+
         for (int attempt = 0; attempt < 20; attempt++)
         {
             float angleDeg = Random.Range(0f, 360f);
             bool tooClose = false;
-            foreach (float houseAngle in HouseAngles)
+            foreach (float houseAngle in houseAngles)
             {
-                if (Mathf.Abs(Mathf.DeltaAngle(angleDeg, houseAngle)) < HouseClearanceDeg)
+                if (Mathf.Abs(Mathf.DeltaAngle(angleDeg, houseAngle)) < layout.HouseClearanceDeg)
                 {
                     tooClose = true;
                     break;

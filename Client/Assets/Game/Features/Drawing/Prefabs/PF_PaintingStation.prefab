@@ -12,7 +12,6 @@ GameObject:
   - component: {fileID: 227579163976837376}
   - component: {fileID: 5750705326385027824}
   - component: {fileID: 6665203483184425831}
-  - component: {fileID: 2986708511710040981}
   m_Layer: 0
   m_Name: PF_PaintingStation
   m_TagString: Untagged
@@ -80,16 +79,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CanvasPainter
   _canvas: {fileID: 0}
-  _canvasHalfExtent: 0.48
-  _paletteColors:
-  - {r: 0.82, g: 0.18, b: 0.16, a: 1}
-  - {r: 0.95, g: 0.82, b: 0.28, a: 1}
-  - {r: 0.3, g: 0.5, b: 0.85, a: 1}
-  - {r: 0.36, g: 0.6, b: 0.32, a: 1}
-  - {r: 0.95, g: 0.95, b: 0.92, a: 1}
-  _stampSize: 0.06
-  _stampSurfaceOffset: 0.01
-  _strokeSpacing: 0.025
 --- !u!114 &6665203483184425831
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -105,29 +94,6 @@ MonoBehaviour:
   _interactionRange: 2.5
   _ownerLabel: Player
   _isOwnedByPlayer: 0
---- !u!114 &2986708511710040981
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 548084058446649679}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9a679bd5d9ee3ae439b5213c34308fb6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CanvasPainter
-  _canvas: {fileID: 0}
-  _canvasHalfExtent: 0.48
-  _paletteColors:
-  - {r: 0.82, g: 0.18, b: 0.16, a: 1}
-  - {r: 0.95, g: 0.82, b: 0.28, a: 1}
-  - {r: 0.3, g: 0.5, b: 0.85, a: 1}
-  - {r: 0.36, g: 0.6, b: 0.32, a: 1}
-  - {r: 0.95, g: 0.95, b: 0.92, a: 1}
-  _stampSize: 0.06
-  _stampSurfaceOffset: 0.01
-  _strokeSpacing: 0.025
 --- !u!1 &621448439991586482
 GameObject:
   m_ObjectHideFlags: 0

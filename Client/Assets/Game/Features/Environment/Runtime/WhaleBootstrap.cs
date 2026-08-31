@@ -22,15 +22,9 @@ public static class WhaleBootstrap
         ePrefabId.WHALE_25,
     };
 
-    // 마을 코어(그림 스테이션/더미/콘솔/핵버튼, 반경 10m 이내)와 산 경계(반경 48m 안쪽
-    // 면)를 피해 그 사이 하늘에 흩뿌린다 — 어차피 4~6m 상공을 떠다녀 지상 오브젝트와
-    // 겹치지 않는다.
-    private const float SpawnRadiusMin = 16f;
-    private const float SpawnRadiusMax = 40f;
-    private const float RoamRadiusMin = 8f;
-    private const float RoamRadiusMax = 14f;
-
-    public static void EnsureBuilt(PrefabFactory prefabs)
+    // 마을 코어(설치물 구역)와 산 경계 사이 하늘에 흩뿌린다 — 어차피 4~6m 상공을
+    // 떠다녀 지상 오브젝트와 겹치지 않는다. 반경은 MapLayoutConfig가 들고 있다.
+    public static void EnsureBuilt(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         if (Object.FindFirstObjectByType<WanderingWhale>() != null)
         {
@@ -42,15 +36,14 @@ public static class WhaleBootstrap
         for (int i = 0; i < WhaleVariants.Length; i++)
         {
             float angleDeg = i * (360f / WhaleVariants.Length);
-            float angleRad = angleDeg * Mathf.Deg2Rad;
-            float radius = Random.Range(SpawnRadiusMin, SpawnRadiusMax);
-            Vector3 position = new Vector3(Mathf.Cos(angleRad) * radius, 0f, Mathf.Sin(angleRad) * radius);
+            float radius = Random.Range(layout.WhaleSpawnRadiusMin, layout.WhaleSpawnRadiusMax);
+            Vector3 position = MapLayoutConfig.PositionOnRing(radius, angleDeg);
 
             GameObject whale = prefabs.Create(WhaleVariants[i], position, Quaternion.identity);
             whale.transform.SetParent(root.transform, true);
 
             WanderingWhale wander = whale.AddComponent<WanderingWhale>();
-            wander.Configure(Random.Range(RoamRadiusMin, RoamRadiusMax));
+            wander.Configure(Random.Range(layout.WhaleRoamRadiusMin, layout.WhaleRoamRadiusMax));
         }
     }
 }

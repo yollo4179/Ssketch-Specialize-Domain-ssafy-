@@ -21,37 +21,47 @@ using UnityEngine;
 /// </summary>
 public static class DrawingSliceBootstrap
 {
-    private const float CottageRadius = 42f;
-    private const float StationRadius = 3.2f;
-    private const int HouseCount = 4;
-
     private static readonly string[] DirectionNames = { "East", "North", "West", "South" };
 
     // 플레이어 스폰(원점, +Z 바라봄) 바로 앞 — 캔버스 정면이 플레이어를 보도록 배치.
+    // 맵 배치가 아니라 스폰 지점 기준 미세 배치라 MapLayoutConfig로 빼지 않는다.
     private static readonly Vector3 OwnedStationPosition = new Vector3(0f, 0f, 1.6f);
 
-    private static readonly Vector3 DayNightConsolePosition = new Vector3(-5.66f, 0f, -5.66f); // radius 8, 225도
+    /// <summary>드로잉 도구 수치입니다. EnsureRivalPaintings가 라운드마다 따로 불리므로
+    /// (PhaseController가 낮 종료 시 호출) EnsureBuilt에서 받은 값을 들고 있어야 합니다.</summary>
+    private static DrawingConfig _drawingConfig;
 
-    public static void EnsureBuilt(PrefabFactory prefabs, PhaseConfig phaseConfig = null)
+    /// <remarks>집 링·스테이션 링·콘솔 위치는 <see cref="MapLayoutConfig"/>가 들고 있습니다.
+    /// 예전에는 이 파일의 const와 직교좌표로 굳어 있어, 콘솔을 반경 8에서 10으로 옮기려면
+    /// 사인/코사인을 손으로 계산해야 했습니다.</remarks>
+    public static void EnsureBuilt(
+        PrefabFactory prefabs,
+        MapLayoutConfig layout,
+        PhaseConfig phaseConfig = null,
+        DrawingConfig drawingConfig = null)
     {
+        _drawingConfig = drawingConfig;
+
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
         // 값(페이즈 길이/라운드 수)을 주입한다. phaseConfig가 null이면 기본값으로 돈다.
         PhaseController.Instance.Configure(phaseConfig);
 
         if (Object.FindFirstObjectByType<House>() == null)
         {
-            BuildVillage(prefabs);
+            BuildVillage(prefabs, layout);
         }
 
         if (Object.FindFirstObjectByType<PaintingEasel>() == null)
         {
-            BuildPaintingRing(prefabs);
+            BuildPaintingRing(prefabs, layout);
         }
 
         if (Object.FindFirstObjectByType<DayNightController>() == null)
         {
-            prefabs.Create(ePrefabId.DAY_NIGHT_CONSOLE, DayNightConsolePosition,
-                Quaternion.LookRotation(-DayNightConsolePosition.normalized, Vector3.up));
+            Vector3 consolePosition = MapLayoutConfig.PositionOnRing(
+                layout.DayNightConsoleRadius, layout.DayNightConsoleAngleDeg);
+            prefabs.Create(ePrefabId.DAY_NIGHT_CONSOLE, consolePosition,
+                Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
         }
 
         // 1라운드 밤에 훔칠 대상이 있어야 하므로 시작 시점에도 한 번 채운다.
@@ -63,16 +73,17 @@ public static class DrawingSliceBootstrap
     /// 나머지 3채는 MatchDirector 참가자 명단의 라이벌 3명에게 배정된다 — 점수 귀속이
     /// "밤이 끝난 시점 그림이 있던 집의 주인"이라, 집에 주인이 없으면 그 집에 있던 그림은
     /// 아무에게도 정산되지 않기 때문이다.</summary>
-    private static void BuildVillage(PrefabFactory prefabs)
+    private static void BuildVillage(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         IReadOnlyList<MatchParticipant> participants =
             PhaseController.Instance.Match.Participants;
 
-        for (int i = 0; i < HouseCount; i++)
+        float[] houseAngles = layout.HouseAnglesDeg;
+
+        for (int i = 0; i < houseAngles.Length; i++)
         {
-            float angle = i * (360f / HouseCount) * Mathf.Deg2Rad;
-            Vector3 position = new Vector3(
-                Mathf.Cos(angle) * CottageRadius, 0f, Mathf.Sin(angle) * CottageRadius);
+            Vector3 position = MapLayoutConfig.PositionOnRing(
+                layout.HouseRingRadius, houseAngles[i]);
 
             // 오두막 정면(Door, 로컬 -Z)이 중심을 보도록 회전 — LookRotation은 로컬 +Z를
             // 인자 방향으로 돌리므로, -Z(Door)가 중심(원점)을 보게 하려면 +Z는 중심의
@@ -113,7 +124,7 @@ public static class DrawingSliceBootstrap
                 continue;
             }
 
-            Painting painting = BuildTestPainting(participant.Label, TestAccentColor(i - 1));
+            Painting painting = BuildTestPainting(participant.Label, TestColorIndex(i - 1));
             house.ReceivePainting(painting);
         }
     }
@@ -131,14 +142,18 @@ public static class DrawingSliceBootstrap
         return false;
     }
 
-    private static void BuildPaintingRing(PrefabFactory prefabs)
+    private static void BuildPaintingRing(PrefabFactory prefabs, MapLayoutConfig layout)
     {
-        for (int i = 0; i < HouseCount; i++)
+        // 스테이션은 집과 같은 개수·같은 각도에 선다 — 위 BuildVillage 주석의
+        // "내 스테이션과 같은 방향의 집이 내 집" 규칙이 성립하려면 어긋나면 안 된다.
+        float[] angles = layout.HouseAnglesDeg;
+
+        for (int i = 0; i < angles.Length; i++)
         {
             bool isOwned = i == 0;
             Vector3 position = isOwned
                 ? OwnedStationPosition // 플레이어 소유 캔버스는 링이 아니라 스폰 바로 앞.
-                : RingPosition(i);
+                : MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
             // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
             // 서 있는 스폰 지점)을 보도록 — 플레이어는 항상 중심 쪽에서 접근하므로, 링
@@ -149,17 +164,16 @@ public static class DrawingSliceBootstrap
             station.name = "PaintingStation_" + (i + 1);
 
             PaintingEasel easel = station.GetComponent<PaintingEasel>();
-            easel.Configure("Player", isOwnedByPlayer: isOwned);
+            easel.Configure(
+                isOwned ? MatchDirector.LocalPlayerLabel : "Painter" + (i + 1),
+                isOwnedByPlayer: isOwned);
+
+            // 드로잉 도구 수치를 넘겨야 캔버스에 그리기 면(PaintingSurface)이 만들어진다.
+            station.GetComponent<CanvasPainter>().Configure(_drawingConfig);
         }
     }
 
-    private static Vector3 RingPosition(int index)
-    {
-        float angle = index * (360f / HouseCount) * Mathf.Deg2Rad;
-        return new Vector3(Mathf.Cos(angle) * StationRadius, 0f, Mathf.Sin(angle) * StationRadius);
-    }
-
-    private static Painting BuildTestPainting(string ownerLabel, Color accentColor)
+    private static Painting BuildTestPainting(string ownerLabel, int colorIndex)
     {
         GameObject rig = new GameObject("TempCanvasRig");
 
@@ -167,51 +181,55 @@ public static class DrawingSliceBootstrap
             RuntimeMaterial(new Color(0.62f, 0.47f, 0.30f)),
             new Vector3(0f, 0.62f, 0f), new Vector3(0.92f, 1.16f, 0.05f));
         GameObject canvas = AddBox(rig, "Canvas",
-            RuntimeMaterial(new Color(0.96f, 0.93f, 0.85f)),
+            RuntimeMaterial(CanvasBaseColor()),
             new Vector3(0f, 0.62f, 0.03f), new Vector3(0.82f, 1.06f, 0.02f));
 
-        AddStamp(canvas.transform, new Vector3(-0.15f, 0.15f, 0f), accentColor);
-        AddStamp(canvas.transform, new Vector3(0.12f, -0.1f, 0f), Color.Lerp(accentColor, Color.white, 0.4f));
-        AddStamp(canvas.transform, new Vector3(0f, -0.02f, 0f), Color.Lerp(accentColor, Color.black, 0.3f));
+        PaintingSurface surface = PaintingSurface.Ensure(canvas.transform, _drawingConfig);
+        if (surface != null)
+        {
+            PaintTestStrokes(surface, ownerLabel, colorIndex);
+        }
 
         Painting painting = Painting.CreateFromCanvas(frame.transform, canvas.transform, ownerLabel);
         Object.Destroy(rig);
         return painting;
     }
 
-    private static Color TestAccentColor(int index)
+    /// <summary>라이벌 그림에 눈에 보이는 붓질을 몇 개 넣습니다. 실제 플레이어와 똑같이
+    /// <see cref="PaintingSurface"/>의 스트로크 API를 거치므로, 이 그림도 벡터 원본을
+    /// 가진 진짜 그림입니다 — 훔쳐서 아침 평가에 올려도 그대로 보입니다.</summary>
+    private static void PaintTestStrokes(PaintingSurface surface, string ownerLabel, int colorIndex)
     {
-        Color[] accentColors =
+        for (int stroke = 0; stroke < 3; stroke++)
         {
-            new Color(0.82f, 0.18f, 0.16f),
-            new Color(0.3f, 0.5f, 0.85f),
-            new Color(0.36f, 0.6f, 0.32f),
-        };
-        return accentColors[index % accentColors.Length];
+            surface.BeginStroke(
+                ownerLabel, eBrushType.Normal, colorIndex, 0.05f,
+                isEraser: false, isSabotage: false);
+
+            float baseHeight = 0.28f + stroke * 0.22f;
+            for (int i = 0; i <= 12; i++)
+            {
+                float t = i / 12f;
+                float wobble = Mathf.Sin(t * 6f + stroke) * 0.08f;
+                surface.AppendPoint(new Vector2(0.15f + t * 0.7f, Mathf.Clamp01(baseHeight + wobble)));
+            }
+
+            surface.EndStroke();
+        }
     }
 
-    /// <summary>캔버스 앞면보다 살짝 앞에 물감 자국을 찍습니다 — <see cref="CanvasPainter"/>가
-    /// 실제 플레이어 붓질에 쓰는 것과 같은 방식(월드 좌표로 배치 후 worldPositionStays=true로
-    /// 부모화)입니다.
-    ///
-    /// 로컬 좌표로 붙이면 안 됩니다: 캔버스는 (0.82 x 1.06 x 0.02)로 비균등 스케일돼 있어
-    /// localPosition z=0이면 자국이 두께 0.02 판 안쪽 정중앙에 완전히 파묻혀 게임에서도,
-    /// 아침 평가 미리보기에서도 보이지 않습니다(실제로 그런 상태였습니다).</summary>
-    private static void AddStamp(Transform canvasTransform, Vector3 canvasOffset, Color color)
+    private static int TestColorIndex(int index)
     {
-        GameObject stamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        stamp.name = "PaintStamp";
-        Object.Destroy(stamp.GetComponent<Collider>());
-        stamp.GetComponent<Renderer>().sharedMaterial = RuntimeMaterial(color);
+        // 팔레트 기준 빨강 / 파랑 / 초록 자리.
+        int[] colorIndices = { 1, 5, 4 };
+        return colorIndices[index % colorIndices.Length];
+    }
 
-        float surfaceOffset = canvasTransform.lossyScale.z * 0.5f + 0.01f;
-        stamp.transform.position = canvasTransform.position
-            + canvasTransform.forward * surfaceOffset
-            + canvasTransform.right * canvasOffset.x
-            + canvasTransform.up * canvasOffset.y;
-        stamp.transform.rotation = canvasTransform.rotation;
-        stamp.transform.SetParent(canvasTransform, true);
-        stamp.transform.localScale = Vector3.one * 0.09f;
+    private static Color CanvasBaseColor()
+    {
+        return _drawingConfig != null
+            ? _drawingConfig.CanvasBaseColor
+            : new Color(0.96f, 0.93f, 0.85f);
     }
 
     private static GameObject AddBox(GameObject parent, string name, Material material,
