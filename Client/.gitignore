@@ -119,3 +119,7 @@ Desktop.ini
 
 # Blender 자동 백업 — 산출물이라 저장소에 둘 이유가 없다
 *.blend1
+
+# Python 바이트코드 캐시 — Blender 도구를 돌리면 생기는 산출물
+__pycache__/
+*.pyc
