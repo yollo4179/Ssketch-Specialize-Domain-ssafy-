@@ -2,6 +2,8 @@ using System;
 
 public enum NetworkDebugDirection { Receive, Send }
 
+public enum NetworkDebugTransport { Tcp, Udp }
+
 public enum NetworkDebugDomain
 {
     All, Authentication, Lobby, Room, PlayerMovement, Combat, Drawing,
@@ -16,7 +18,8 @@ public enum NetworkDebugRecordStatus
 public sealed class NetworkDebugRecord
 {
     public NetworkDebugRecord(long recordId, DateTimeOffset timestamp,
-        NetworkDebugDirection direction, NetworkDebugDomain domain, PacketId packetId,
+        NetworkDebugDirection direction, NetworkDebugTransport transport,
+        NetworkDebugDomain domain, PacketId packetId,
         uint sequence, int payloadSize, string payloadTypeName, string payloadSummary,
         string payloadDetail, string rawHex, NetworkDebugRecordStatus status,
         string errorMessage)
@@ -24,6 +27,7 @@ public sealed class NetworkDebugRecord
         RecordId = recordId;
         Timestamp = timestamp;
         Direction = direction;
+        Transport = transport;
         Domain = domain;
         PacketId = packetId;
         Sequence = sequence;
@@ -39,6 +43,7 @@ public sealed class NetworkDebugRecord
     public long RecordId { get; }
     public DateTimeOffset Timestamp { get; }
     public NetworkDebugDirection Direction { get; }
+    public NetworkDebugTransport Transport { get; }
     public NetworkDebugDomain Domain { get; }
     public PacketId PacketId { get; }
     public uint Sequence { get; }
@@ -51,7 +56,7 @@ public sealed class NetworkDebugRecord
     public string ErrorMessage { get; }
 
     public NetworkDebugRecord WithStatus(NetworkDebugRecordStatus status, string errorMessage = null) =>
-        new NetworkDebugRecord(RecordId, Timestamp, Direction, Domain, PacketId, Sequence,
+        new NetworkDebugRecord(RecordId, Timestamp, Direction, Transport, Domain, PacketId, Sequence,
             PayloadSize, PayloadTypeName, PayloadSummary, PayloadDetail, RawHex, status,
             errorMessage ?? ErrorMessage);
 }

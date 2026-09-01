@@ -2,31 +2,36 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 
-internal abstract class InboundEvent { }
+internal abstract class InboundEvent
+{
+    protected InboundEvent(long generation) => Generation = generation;
+    public long Generation { get; }
+}
 internal sealed class MessageReceivedEvent : InboundEvent
 {
-    public MessageReceivedEvent(PacketEnvelope packet, DateTimeOffset receivedAt)
+    public MessageReceivedEvent(long generation, PacketEnvelope packet, DateTimeOffset receivedAt)
+        : base(generation)
     { Packet = packet; ReceivedAt = receivedAt; }
     public PacketEnvelope Packet { get; }
     public DateTimeOffset ReceivedAt { get; }
 }
 internal sealed class TransportClosedEvent : InboundEvent
 {
-    public TransportClosedEvent(NetworkError error) => Error = error;
+    public TransportClosedEvent(long generation, NetworkError error) : base(generation) => Error = error;
     public NetworkError Error { get; }
 }
 
 /// <summary>연결 상태 전이를 메인 스레드에서 알리기 위한 제어 이벤트입니다.</summary>
 internal sealed class StateChangedEvent : InboundEvent
 {
-    public StateChangedEvent(NetworkConnectionState state) => State = state;
+    public StateChangedEvent(long generation, NetworkConnectionState state) : base(generation) => State = state;
     public NetworkConnectionState State { get; }
 }
 
 /// <summary>연결 오류를 메인 스레드에서 알리기 위한 제어 이벤트입니다.</summary>
 internal sealed class FaultedEvent : InboundEvent
 {
-    public FaultedEvent(NetworkError error) => Error = error;
+    public FaultedEvent(long generation, NetworkError error) : base(generation) => Error = error;
     public NetworkError Error { get; }
 }
 
