@@ -133,14 +133,34 @@ public sealed class PacketGoldenTests
     {
         List<RoomSummary> rooms = new List<RoomSummary>
         {
-            new RoomSummary(1UL, RoomState.Waiting, 2, 4, 0, false, "AB"),
-            new RoomSummary(2UL, RoomState.Playing, 4, 4, 0, true, "가"),
+            new RoomSummary(1UL, RoomState.Waiting, 2, 4, 0, false, "AB", "호스트"),
+            new RoomSummary(2UL, RoomState.Playing, 4, 4, 0, true, "가", "H"),
         };
 
         AssertBytes(
-            "29 00 EB 03 00 00 02 00 01 00 00 00 00 00 00 00 00 02 04 00 " +
-            "00 02 41 42 02 00 00 00 00 00 00 00 02 04 04 00 01 03 EA B0 80",
+            "35 00 EB 03 00 00 02 00 01 00 00 00 00 00 00 00 00 02 04 00 " +
+            "00 02 41 42 09 ED 98 B8 EC 8A A4 ED 8A B8 " +
+            "02 00 00 00 00 00 00 00 02 04 04 00 01 03 EA B0 80 01 48",
             new RoomListResponse(PacketResultCode.Success, rooms), 1u);
+    }
+
+    [Test]
+    public void RoomListResponse_방장닉네임을_왕복한다()
+    {
+        RoomListResponse original = new RoomListResponse(
+            PacketResultCode.Success,
+            new List<RoomSummary>
+            {
+                new RoomSummary(7UL, RoomState.Waiting, 1, 6, 0, true,
+                    "비밀방", "방장닉네임")
+            });
+
+        byte[] payload = _registry.Serialize(original);
+        RoomListResponse restored =
+            (RoomListResponse)_registry.Deserialize(PacketId.RoomListResponse, payload);
+
+        Assert.AreEqual(1, restored.Rooms.Count);
+        Assert.AreEqual("방장닉네임", restored.Rooms[0].HostNickname);
     }
 
     [Test]
@@ -304,7 +324,7 @@ public sealed class PacketGoldenTests
             new LoginResponse(PacketResultCode.Success, 1UL),
             new RoomListRequest(),
             new RoomListResponse(PacketResultCode.Success,
-                new List<RoomSummary> { new RoomSummary(1UL, RoomState.Waiting, 1, 4, 0, false, "방") }),
+                new List<RoomSummary> { new RoomSummary(1UL, RoomState.Waiting, 1, 4, 0, false, "방", "나") }),
             new RoomCreateRequest(4, 0, false, "방", string.Empty),
             new RoomCreateResponse(PacketResultCode.Success, 1UL),
             new RoomJoinRequest(1UL, "pw1"),

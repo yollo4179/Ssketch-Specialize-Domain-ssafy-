@@ -3,6 +3,7 @@
 #include "Handler/Room/RoomHandler.h"
 
 #include "Model/Player/Player.h"
+#include "Model/Player/PlayerManager.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/RoomManager.h"
 #include "Session/ClientSession.h"
@@ -608,15 +609,24 @@ bool RoomHandler::HandleRoomListRequest(
     uint16 roomCount = 0;
     for (const auto& room : rooms)
     {
-        //유효하지 않거나 제목을 UTF-8로 변환할 수 없는 방은 목록에서 제외합니다.
+        //유효하지 않거나 제목·방장 닉네임을 UTF-8로 변환할 수 없는 방은 목록에서 제외합니다.
         std::string title;
+        std::string hostNickname;
+        const auto host = room == nullptr
+            ? nullptr
+            : session.GetPlayerManager().FindPlayer(room->GetHostPlayerId());
         if (room == nullptr ||
+            host == nullptr ||
             StringUtils::EncodeUtf8(room->GetRoomTitle(), title) == false ||
-            title.size() > RoomPacket::MaximumRoomTitleBytes)
+            title.size() > RoomPacket::MaximumRoomTitleBytes ||
+            StringUtils::EncodeUtf8(host->GetNickname(), hostNickname) == false ||
+            hostNickname.empty() ||
+            hostNickname.size() > RoomPacket::MaximumNicknameBytes)
             continue;
 
         //패킷 크기나 방 개수가 헤더에 저장할 수 있는 범위를 넘지 않게 합니다.
-        const size_t entrySize = sizeof(RoomPacket::RoomSummaryPrefix) + title.size();
+        const size_t entrySize = sizeof(RoomPacket::RoomSummaryPrefix) +
+            title.size() + sizeof(uint8) + hostNickname.size();
         if (bytes.size() + entrySize > std::numeric_limits<uint16>::max() ||
             roomCount == std::numeric_limits<uint16>::max())
             break;
@@ -632,6 +642,8 @@ bool RoomHandler::HandleRoomListRequest(
         summary.RoomTitleByteLength = static_cast<uint8>(title.size());
         PacketUtils::Append(bytes, summary);
         PacketUtils::Append(bytes, title);
+        PacketUtils::Append(bytes, static_cast<uint8>(hostNickname.size()));
+        PacketUtils::Append(bytes, hostNickname);
         ++roomCount;
     }
 
