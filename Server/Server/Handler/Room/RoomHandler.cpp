@@ -7,8 +7,8 @@
 #include "Model/Room/RoomManager.h"
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
-#include "Utils/PacketUtils.h"
-#include "Utils/StringUtils.h"
+#include "Handler/Utils/PacketUtils.h"
+#include "Handler/Utils/StringUtils.h"
 #include "Utils/UUIDUtils.h"
 
 #include <algorithm>

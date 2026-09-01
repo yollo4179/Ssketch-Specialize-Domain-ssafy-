@@ -5,8 +5,8 @@
 #include "Model/Player/PlayerManager.h"
 #include "Packets/PacketIdentifier.h"
 #include "Session/ClientSession.h"
-#include "Utils/PacketUtils.h"
-#include "Utils/StringUtils.h"
+#include "Handler/Utils/PacketUtils.h"
+#include "Handler/Utils/StringUtils.h"
 
 bool ConnectHandler::HandleConnect(
 	ClientSession& session,
