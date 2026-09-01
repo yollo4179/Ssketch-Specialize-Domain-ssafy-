@@ -3,7 +3,7 @@
 #include "NetworkTest.h"
 #include "NetworkTestUtils.h"
 
-#include "Packets/Login/ConnectPacket.h"
+#include "Packets/Connect/ConnectPacket.h"
 #include "Packets/PacketIdentifier.h"
 #include "Packets/PacketResultCode.h"
 #include "Model/Room/RoomTypes.h"
