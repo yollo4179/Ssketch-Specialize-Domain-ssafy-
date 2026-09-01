@@ -19,16 +19,16 @@ public sealed class StartCreateRoomRequest
 
 public sealed class UI_StartBG : UIWindow
 {
-    private enum eButtons { CreateRoomButton, JoinRoomButton, NicknameButton, ExitButton, ConnectButton, CancelButton }
-    private enum eTexts { CreateRoomLabel, JoinRoomLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel }
+    private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, NicknameButton, ExitButton, ConnectButton, CancelButton }
+    private enum eTexts { CreateRoomLabel, JoinRoomLabel, RandomJoinLabel, SettingsLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel }
     private enum eInputFields { NicknameInput }
     private enum eObjects { MenuPanel, WelcomeBox, NicknamePanel }
     private enum eRectTransforms { WelcomeBox }
 
     [SerializeField] private UI_StartRoomFlow _roomFlow;
-    private Button _createButton, _joinButton, _nicknameButton, _exitButton, _connectButton, _cancelButton;
+    private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _nicknameButton, _exitButton, _connectButton, _cancelButton;
     private TMP_InputField _nickname;
-    private TextMeshProUGUI _nicknameLabel, _connectLabel, _nicknameGuide, _status, _welcomeLabel;
+    private TextMeshProUGUI _nicknameLabel, _randomJoinLabel, _connectLabel, _nicknameGuide, _status, _welcomeLabel;
     private GameObject _welcomeBox;
     private RectTransform _welcomeBoxRect;
     private GameObject _menuPanel, _nicknamePanel;
@@ -38,6 +38,8 @@ public sealed class UI_StartBG : UIWindow
 
     public event Action<StartCreateRoomRequest> CreateRoomRequested;
     public event Action JoinLobbyRequested;
+    public event Action RandomJoinRequested;
+    public event Action SettingsRequested;
     public event Action<string> NicknameSubmitted;
     public event Action<ulong, string> JoinRoomRequested;
     public event Action RefreshRoomsRequested;
@@ -52,11 +54,14 @@ public sealed class UI_StartBG : UIWindow
         Bind<RectTransform>(typeof(eRectTransforms));
         _createButton = GetButton((int)eButtons.CreateRoomButton);
         _joinButton = GetButton((int)eButtons.JoinRoomButton);
+        _randomJoinButton = GetButton((int)eButtons.RandomJoinButton);
+        _settingsButton = GetButton((int)eButtons.SettingsButton);
         _nicknameButton = GetButton((int)eButtons.NicknameButton);
         _exitButton = GetButton((int)eButtons.ExitButton);
         _connectButton = GetButton((int)eButtons.ConnectButton);
         _cancelButton = GetButton((int)eButtons.CancelButton);
         _nicknameLabel = Get<TextMeshProUGUI>((int)eTexts.NicknameLabel);
+        _randomJoinLabel = Get<TextMeshProUGUI>((int)eTexts.RandomJoinLabel);
         _connectLabel = Get<TextMeshProUGUI>((int)eTexts.ConnectLabel);
         _nicknameGuide = Get<TextMeshProUGUI>((int)eTexts.NicknameGuideLabel);
         _status = Get<TextMeshProUGUI>((int)eTexts.StatusLabel);
@@ -66,11 +71,13 @@ public sealed class UI_StartBG : UIWindow
         _welcomeBox = GetObject((int)eObjects.WelcomeBox);
         _nicknamePanel = GetObject((int)eObjects.NicknamePanel);
         _welcomeBoxRect = Get<RectTransform>((int)eRectTransforms.WelcomeBox);
-        if (_roomFlow == null) throw new MissingReferenceException("StartScene의 UI_StartBG에 UI_StartRoomFlow 프리팹을 연결해 주세요.");
+        if (_roomFlow == null) throw new InvalidOperationException("StartScene의 UI_StartBG에 UI_StartRoomFlow 프리팹을 연결해 주세요.");
         ValidateFixedBindings();
 
         Get<TextMeshProUGUI>((int)eTexts.CreateRoomLabel).text = "방 생성";
         Get<TextMeshProUGUI>((int)eTexts.JoinRoomLabel).text = "방 참가";
+        _randomJoinLabel.text = "랜덤 참가";
+        Get<TextMeshProUGUI>((int)eTexts.SettingsLabel).text = "설정";
         _nicknameLabel.text = "닉네임 생성";
         Get<TextMeshProUGUI>((int)eTexts.ExitLabel).text = "나가기";
         Get<TextMeshProUGUI>((int)eTexts.CancelLabel).text = "뒤로";
@@ -85,6 +92,8 @@ public sealed class UI_StartBG : UIWindow
         _roomFlow.MaximumPlayers.text = "6"; _roomFlow.GameMode.text = "0";
 
         _createButton.onClick.AddListener(ShowCreate); _joinButton.onClick.AddListener(SubmitJoinLobby);
+        _randomJoinButton.onClick.AddListener(SubmitRandomJoin);
+        _settingsButton.onClick.AddListener(OnSettings);
         _nicknameButton.onClick.AddListener(ShowNicknameEditor); _exitButton.onClick.AddListener(OnExit);
         _connectButton.onClick.AddListener(SubmitNickname); _cancelButton.onClick.AddListener(CancelNicknameEditor);
         _roomFlow.CreateSubmit.onClick.AddListener(SubmitCreate); _roomFlow.CreateBack.onClick.AddListener(CancelRoomFlow);
@@ -99,14 +108,16 @@ public sealed class UI_StartBG : UIWindow
 
     private void ValidateFixedBindings()
     {
-        if (_createButton == null || _joinButton == null || _nicknameButton == null ||
+        if (_createButton == null || _joinButton == null || _randomJoinButton == null ||
+            _settingsButton == null || _nicknameButton == null ||
             _exitButton == null || _connectButton == null || _cancelButton == null ||
-            _nickname == null || _nicknameLabel == null || _connectLabel == null ||
+            _nickname == null || _nicknameLabel == null || _randomJoinLabel == null ||
+            _connectLabel == null ||
             _nicknameGuide == null || _status == null || _welcomeLabel == null ||
             _menuPanel == null || _welcomeBox == null || _nicknamePanel == null ||
             _welcomeBoxRect == null)
         {
-            throw new MissingReferenceException(
+            throw new InvalidOperationException(
                 "StartScene의 고정 UI 자식 이름과 UI_StartBG 바인딩 enum을 확인해 주세요.");
         }
     }
@@ -128,6 +139,8 @@ public sealed class UI_StartBG : UIWindow
         }
         _createButton.interactable = HasProfile;
         _joinButton.interactable = HasProfile;
+        _randomJoinButton.interactable = HasProfile;
+        _settingsButton.interactable = HasProfile;
         ShowMain();
     }
 
@@ -143,6 +156,7 @@ public sealed class UI_StartBG : UIWindow
     public void ShowRoomList(IReadOnlyList<RoomSummary> rooms)
     {
         _menuPanel.SetActive(false); _nicknamePanel.SetActive(false); _roomFlow.CreatePanel.SetActive(false); _roomFlow.RoomPanel.SetActive(true);
+        SetInteractable(true);
         ClearRows(); _selectedRoom = null; _roomFlow.Selection.text = "참가할 방을 선택해 주세요.";
         _roomFlow.JoinPassword.gameObject.SetActive(false); _roomFlow.JoinPassword.text = string.Empty; _roomFlow.JoinSubmit.interactable = false;
         if (rooms == null || rooms.Count == 0) { _roomFlow.RoomStatus.text = "현재 생성된 방이 없습니다."; return; }
@@ -153,6 +167,20 @@ public sealed class UI_StartBG : UIWindow
             row.gameObject.SetActive(true); ConfigureHover(row.GetComponentInChildren<Button>(true));
             row.SetRoom(room); row.Selected += SelectRoom; _rows.Add(row);
         }
+    }
+
+    public void ShowRandomJoinProgress()
+    {
+        ShowMain();
+        _randomJoinLabel.text = "랜덤 참가 중...";
+        SetInteractable(false);
+    }
+
+    public void ShowMainMenu()
+    {
+        _randomJoinLabel.text = "랜덤 참가";
+        SetInteractable(true);
+        ShowMain();
     }
 
     private void ShowCreate()
@@ -186,6 +214,12 @@ public sealed class UI_StartBG : UIWindow
         JoinLobbyRequested?.Invoke();
     }
 
+    private void SubmitRandomJoin()
+    {
+        if (!HasProfile) { ShowNicknameEditor(); return; }
+        RandomJoinRequested?.Invoke();
+    }
+
     private void SubmitCreate()
     {
         if (!HasProfile) { _roomFlow.CreateStatus.text = "닉네임을 먼저 생성해 주세요."; return; }
@@ -217,6 +251,12 @@ public sealed class UI_StartBG : UIWindow
 
     private void SetInteractable(bool value)
     {
+        _nicknameButton.interactable = value;
+        _randomJoinButton.interactable = value && HasProfile;
+        _settingsButton.interactable = value && HasProfile;
+        _createButton.interactable = value && HasProfile;
+        _joinButton.interactable = value && HasProfile;
+        _exitButton.interactable = value;
         _connectButton.interactable = value; _cancelButton.interactable = value; _roomFlow.CreateSubmit.interactable = value;
         _roomFlow.CreateBack.interactable = value; _roomFlow.Refresh.interactable = value; _roomFlow.JoinBack.interactable = value;
         _roomFlow.JoinSubmit.interactable = value && _selectedRoom != null;
@@ -235,7 +275,28 @@ public sealed class UI_StartBG : UIWindow
     }
     private void OnPrivateChanged(bool value) { _roomFlow.CreatePassword.gameObject.SetActive(value); if (!value) _roomFlow.CreatePassword.text = string.Empty; }
     private void OnRefresh() => RefreshRoomsRequested?.Invoke();
+    private void OnSettings() => SettingsRequested?.Invoke();
     private void OnExit() => ExitRequested?.Invoke();
+
+    private void OnDestroy()
+    {
+        if (_createButton != null) _createButton.onClick.RemoveListener(ShowCreate);
+        if (_joinButton != null) _joinButton.onClick.RemoveListener(SubmitJoinLobby);
+        if (_randomJoinButton != null) _randomJoinButton.onClick.RemoveListener(SubmitRandomJoin);
+        if (_settingsButton != null) _settingsButton.onClick.RemoveListener(OnSettings);
+        if (_nicknameButton != null) _nicknameButton.onClick.RemoveListener(ShowNicknameEditor);
+        if (_exitButton != null) _exitButton.onClick.RemoveListener(OnExit);
+        if (_connectButton != null) _connectButton.onClick.RemoveListener(SubmitNickname);
+        if (_cancelButton != null) _cancelButton.onClick.RemoveListener(CancelNicknameEditor);
+        if (_roomFlow == null) return;
+        if (_roomFlow.CreateSubmit != null) _roomFlow.CreateSubmit.onClick.RemoveListener(SubmitCreate);
+        if (_roomFlow.CreateBack != null) _roomFlow.CreateBack.onClick.RemoveListener(CancelRoomFlow);
+        if (_roomFlow.Refresh != null) _roomFlow.Refresh.onClick.RemoveListener(OnRefresh);
+        if (_roomFlow.JoinSubmit != null) _roomFlow.JoinSubmit.onClick.RemoveListener(SubmitSelected);
+        if (_roomFlow.JoinBack != null) _roomFlow.JoinBack.onClick.RemoveListener(CancelRoomFlow);
+        if (_roomFlow.PrivateRoom != null) _roomFlow.PrivateRoom.onValueChanged.RemoveListener(OnPrivateChanged);
+    }
+
     private static void Configure(TMP_InputField input, int limit, TMP_InputField.ContentType type) { input.characterLimit = limit; input.lineType = TMP_InputField.LineType.SingleLine; input.contentType = type; input.ForceLabelUpdate(); }
     private void ClearRows() { foreach (UI_StartRoomRow row in _rows) if (row != null) { row.Selected -= SelectRoom; Destroy(row.gameObject); } _rows.Clear(); }
 }
