@@ -62,8 +62,7 @@
     </ClCompile>
     <ClCompile Include="Session\ClientSession.cpp" />
     <ClCompile Include="Session\SessionManager.cpp" />
-    <ClCompile Include="HandlerEx\PacketHandlerEx.cpp" />
-    <ClCompile Include="HandlerEx\Room\RoomHandler.cpp">
+    <ClCompile Include="Handler\Room\RoomHandler.cpp">
       <Filter>Protocol\Room</Filter>
     </ClCompile>
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
@@ -94,8 +93,7 @@
     <ClInclude Include="Packets\PacketResultCode.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
     <ClInclude Include="Session\SessionManager.h" />
-    <ClInclude Include="HandlerEx\PacketHandlerEx.h" />
-    <ClInclude Include="HandlerEx\Room\RoomHandler.h">
+    <ClInclude Include="Handler\Room\RoomHandler.h">
       <Filter>Protocol\Room</Filter>
     </ClInclude>
     <ClInclude Include="Model\Player\PlayerManager.h" />

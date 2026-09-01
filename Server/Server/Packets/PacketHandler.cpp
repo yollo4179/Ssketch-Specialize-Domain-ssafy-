@@ -5,48 +5,43 @@
 #include "Session/ClientSession.h"
 
 #include "Handler/ConnectHandler.h"
+#include "Handler/Room/RoomHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Packets/PacketIdentifier.h"
+#include "Packets/Room/RoomPacket.h"
 
-const std::array<
-	PacketHandler::HandlerFunc,
-	PacketHandler::HandlerTableSize>
-	& PacketHandler::GetHandlerTable()
+const PacketHandler::HandlerTable& PacketHandler::GetHandlerTable()
 {
-	static const std::array<
-		HandlerFunc,
-		HandlerTableSize
-	>handlerTable = []()
+	//핸들러는 공용임(static)
+	static const HandlerTable handlerTable = []()
 	{
-			std::array<
-				HandlerFunc,
-				HandlerTableSize
-			>handlers{};
+		HandlerTable handlers{};
+		RegisterConnect(handlers);
+		RegisterRoom(handlers);
+		return handlers;
+	}();
 
-			handlers[
-				static_cast<uint16>(PacketIdentifier::C2SConnectRequestPacket)
-			] = &ConnectHandler::HandleLogin;
-			return handlers;
-		}();
 	return handlerTable;
 }
 
-void PacketHandler::Handle(
+bool PacketHandler::Handle(
 	ClientSession& session,
 	const char* buffer,
-	uint32 len
-)
+	uint32 len)
 {
 	if (buffer == nullptr)
-		return;
+		return false;
 
 	if (len < sizeof(TCPPacketHeader))
-		return;
+		return false;
 
-	const TCPPacketHeader* header = reinterpret_cast<const TCPPacketHeader*>(buffer);
+	TCPPacketHeader header{};
+	std::memcpy(&header, buffer, sizeof(header));
+	if (header.size != len)
+		return false;
 
-	const uint16 packetId = header->packetId;
+	const uint16 packetId = header.packetId;
 
 	if (packetId >= HandlerTableSize)
 	{
@@ -54,20 +49,80 @@ void PacketHandler::Handle(
 			<< "Invalid PacketId: "
 			<< packetId
 			<< std::endl;
-		return;
+		return false;
 	}
 
 	const auto& handlerTable = GetHandlerTable();
+	const Handler& handler = handlerTable[packetId];
 
-	const HandlerFunc handler = handlerTable[packetId];
-
-	if (handler == nullptr)
+	if (!handler)
 	{
 		std::cout
 			<< "Unregistered PacketId: "
 			<< packetId
-			<<std::endl;
-		return;
+			<< std::endl;
+		return false;
 	}
-	handler(session, buffer, len);
+
+	const auto* bytes = reinterpret_cast<const BYTE*>(buffer);
+	return handler(session, PacketBytes{ bytes, len });
+}
+
+void PacketHandler::RegisterConnect(HandlerTable& handlers)
+{
+	const std::size_t index = static_cast<uint16>(PacketIdentifier::C2SConnectRequestPacket);
+	if (index >= handlers.size())
+		return;
+
+	handlers[index] = [](ClientSession& session, PacketBytes packetBytes)
+	{
+		ConnectHandler::HandleLogin(
+			session,
+			reinterpret_cast<const char*>(packetBytes.data()),
+			static_cast<uint32>(packetBytes.size()));
+		return true;
+	};
+}
+
+void PacketHandler::RegisterRoom(HandlerTable& handlers)
+{
+	RegisterVariable<RoomPacket::C2SRoomCreateRequestPrefix>(
+		handlers,
+		PacketIdentifier::C2SRoomCreateRequest,
+		RoomHandler::HandleRoomCreateRequest);
+
+	RegisterFixed<RoomPacket::C2SRoomListRequestPacket>(
+		handlers,
+		PacketIdentifier::C2SRoomListRequest,
+		RoomHandler::HandleRoomListRequest);
+
+	RegisterVariable<RoomPacket::C2SRoomJoinRequestPrefix>(
+		handlers,
+		PacketIdentifier::C2SRoomJoinRequest,
+		RoomHandler::HandleRoomJoinRequest);
+
+	RegisterFixed<RoomPacket::C2SRoomLeaveRequestPacket>(
+		handlers,
+		PacketIdentifier::C2SRoomLeaveRequest,
+		RoomHandler::HandleRoomLeaveRequest);
+
+	RegisterFixed<RoomPacket::C2SGameReadyRequestPacket>(
+		handlers,
+		PacketIdentifier::C2SGameReadyRequest,
+		RoomHandler::HandleGameReadyRequest);
+
+	RegisterFixed<RoomPacket::C2SPlayerKickRequestPacket>(
+		handlers,
+		PacketIdentifier::C2SPlayerKickRequest,
+		RoomHandler::HandlePlayerKickRequest);
+
+	RegisterFixed<RoomPacket::C2SGameStartRequestPacket>(
+		handlers,
+		PacketIdentifier::C2SGameStartRequest,
+		RoomHandler::HandleGameStartRequest);
+
+	RegisterFixed<RoomPacket::C2SPlayerSkinChangeRequestPacket>(
+		handlers,
+		PacketIdentifier::C2SPlayerSkinChangeRequest,
+		RoomHandler::HandlePlayerSkinChangeRequest);
 }

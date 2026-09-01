@@ -1,6 +1,6 @@
 #include "pch.h"
 
-#include "HandlerEx/Room/RoomHandler.h"
+#include "Handler/Room/RoomHandler.h"
 
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
@@ -16,6 +16,41 @@
 namespace
 {
     using PacketBytes = RoomHandler::PacketBytes;
+
+    std::string MakeRoomLogMessage(PlayerId playerId, RoomId roomId)
+    {
+        return "player_id=" + std::to_string(playerId) +
+            " room_id=" + std::to_string(roomId);
+    }
+
+    void LogRoomSuccess(
+        std::string_view event,
+        PlayerId playerId,
+        RoomId roomId,
+        const std::string& details = {})
+    {
+        std::string message;
+        if (details.empty() == false)
+            message = details + " ";
+        message += MakeRoomLogMessage(playerId, roomId);
+
+        LogManager::ChannelInfo("room", event, message);
+    }
+
+    void LogRoomFailure(
+        std::string_view event,
+        PlayerId playerId,
+        RoomId roomId,
+        PacketResultCode result,
+        const std::string& details = {})
+    {
+        std::string message = MakeRoomLogMessage(playerId, roomId) +
+            " result_code=" + std::to_string(static_cast<uint16>(result));
+        if (details.empty() == false)
+            message += " " + details;
+
+        LogManager::ChannelWarn("room", event, message);
+    }
 
     //패킷 헤더에 전체 크기와 패킷 번호를 설정합니다.
     void SetHeader(TCPPacketHeader& header, PacketIdentifier identifier, size_t packetSize)
@@ -116,6 +151,21 @@ namespace
             nullptr,
             nullptr) == byteCount;
     }
+
+    std::string MakePlayerActionMessage(
+        const std::shared_ptr<Player>& player,
+        std::string_view action)
+    {
+        std::string nickname = "unknown";
+        if (player != nullptr)
+        {
+            std::string encodedNickname;
+            if (EncodeUtf8(player->GetNickname(), encodedNickname))
+                nickname = std::move(encodedNickname);
+        }
+
+        return "\"" + nickname + "\" 님이 " + std::string(action);
+    }
     //방 설정 결과를 패킷 결과 코드로 변환합니다.
     PacketResultCode ToPacketResult(SettingRoomResult result)
     {
@@ -214,7 +264,7 @@ namespace
         Append(bytes, nickname);
         return true;
     }
-    //방 생성 요청에 대한 결과를 보냅니다. 
+    //방 생성 요청에 대한 결과를 보냅니다.
     void SendCreateResponse(
         ClientSession& session,
         PacketResultCode result, //방 생성 처리 결과입니다.
@@ -229,7 +279,7 @@ namespace
         SendFixed(session, PacketIdentifier::S2CRoomCreateResponse, response);
     }
 
-    //방 참가 요청에 대한 결과를 보냅니다. 
+    //방 참가 요청에 대한 결과를 보냅니다.
     // (내가 방에 참가한 다른 플레이어들의 정보를 받습니다./브로드캐스트는 이후에 처리)
     void SendJoinResponse(
         ClientSession& session,
@@ -346,6 +396,7 @@ namespace
         bool sendResponse)
     {
         //플레이어가 저장하고 있는 방 번호로 현재 방을 찾습니다.
+        const PlayerId playerId = player->GetPlayerId();
         const RoomId roomId = player->GetNowRoomId();
         const auto room = RoomManager::GetInstance()->FindRoom(roomId);
 
@@ -360,13 +411,27 @@ namespace
                 response.Result = PacketResultCode::NotInRoom;
                 SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
             }
+            LogRoomFailure(
+                "room_leave_failed",
+                playerId,
+                roomId,
+                PacketResultCode::NotInRoom,
+                "reason_code=" + std::to_string(static_cast<uint16>(reason)));
             return false;
         }
 
         //퇴장 전 방장 번호를 저장한 후 방의 참가자 목록에서 제거합니다.
         const PlayerId oldHostPlayerId = room->GetHostPlayerId();
         if (room->Leave(player->GetPlayerId()) != LeaveRoomResult::Success)
+        {
+            LogRoomFailure(
+                "room_leave_failed",
+                playerId,
+                roomId,
+                PacketResultCode::InternalError,
+                "reason_code=" + std::to_string(static_cast<uint16>(reason)));
             return false;
+        }
 
         //플레이어가 저장하고 있는 현재 방 정보도 초기화합니다.
         player->LeaveRoom(roomId);
@@ -384,6 +449,13 @@ namespace
         leaveNotification.PlayerIdentifier = player->GetPlayerId();
         leaveNotification.ReasonCode = reason;
         const std::vector<PlayerId> remainingPlayers = room->GetPlayerIds();
+        LogRoomSuccess(
+            "room_left",
+            playerId,
+            roomId,
+            MakePlayerActionMessage(player, "퇴장하셨습니다.") +
+            " reason_code=" + std::to_string(static_cast<uint16>(reason)) +
+            " remaining_players=" + std::to_string(remainingPlayers.size()));
         BroadcastFixed(
             session,
             remainingPlayers,
@@ -394,7 +466,23 @@ namespace
         //남은 참가자가 없으면 빈 방을 제거하고 방 삭제를 알립니다.
         if (remainingPlayers.empty())
         {
-            RoomManager::GetInstance()->RemoveRoomIfEmpty(roomId);
+            if (RoomManager::GetInstance()->RemoveRoomIfEmpty(roomId))
+            {
+                LogRoomSuccess(
+                    "room_deleted",
+                    playerId,
+                    roomId,
+                    "reason_code=" + std::to_string(static_cast<uint16>(reason)));
+            }
+            else
+            {
+                LogRoomFailure(
+                    "room_delete_failed",
+                    playerId,
+                    roomId,
+                    PacketResultCode::InternalError,
+                    "reason_code=" + std::to_string(static_cast<uint16>(reason)));
+            }
             RoomPacket::BroadRoomDeletedNotificationPacket deletedNotification{};
             deletedNotification.RoomIdentifier = roomId;
             deletedNotification.ReasonCode = reason;
@@ -434,9 +522,15 @@ bool RoomHandler::HandleRoomCreateRequest(
 {
     //요청을 보낸 세션에 플레이어가 연결되어 있는지 확인합니다.
     const auto player = GetPlayer(session);
+    const PlayerId playerId = player == nullptr ? InvalidPlayerId : player->GetPlayerId();
     if (player == nullptr)
     {
         SendCreateResponse(session, PacketResultCode::InvalidState);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidState);
         return true;
     }
 
@@ -449,6 +543,11 @@ bool RoomHandler::HandleRoomCreateRequest(
         packet.IsPrivateRoom > 1)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -459,6 +558,11 @@ bool RoomHandler::HandleRoomCreateRequest(
         DecodeUtf8(payload.subspan(titleLength), password) == false)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -466,6 +570,11 @@ bool RoomHandler::HandleRoomCreateRequest(
     if (player->IsInRoom())
     {
         SendCreateResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            player->GetNowRoomId(),
+            PacketResultCode::AlreadyInRoom);
         return true;
     }
 
@@ -473,7 +582,13 @@ bool RoomHandler::HandleRoomCreateRequest(
     const SettingRoomResult titleResult = Room::ValidateRoomTitle(roomTitle);
     if (titleResult != SettingRoomResult::Success)
     {
-        SendCreateResponse(session, ToPacketResult(titleResult));
+        const PacketResultCode result = ToPacketResult(titleResult);
+        SendCreateResponse(session, result);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            result);
         return true;
     }
 
@@ -484,13 +599,24 @@ bool RoomHandler::HandleRoomCreateRequest(
         const SettingRoomResult passwordResult = Room::ValidatePassword(password);
         if (passwordResult != SettingRoomResult::Success)
         {
-            SendCreateResponse(session, ToPacketResult(passwordResult));
+            const PacketResultCode result = ToPacketResult(passwordResult);
+            SendCreateResponse(session, result);
+            LogRoomFailure(
+                "room_create_failed",
+                playerId,
+                InvalidRoomId,
+                result);
             return true;
         }
     }
     else if (password.empty() == false)
     {
         SendCreateResponse(session, PacketResultCode::PublicRoomPasswordNotAllowed);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::PublicRoomPasswordNotAllowed);
         return true;
     }
 
@@ -506,6 +632,11 @@ bool RoomHandler::HandleRoomCreateRequest(
     if (room == nullptr)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -514,10 +645,23 @@ bool RoomHandler::HandleRoomCreateRequest(
     {
         RoomManager::GetInstance()->RemoveRoom(room->GetRoomId());
         SendCreateResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            room->GetRoomId(),
+            PacketResultCode::AlreadyInRoom);
         return true;
     }
 
     //생성된 방 번호와 함께 성공 결과를 보냅니다.
+    LogRoomSuccess(
+        "room_created",
+        playerId,
+        room->GetRoomId(),
+        MakePlayerActionMessage(player, "방을 생성했습니다.") +
+        " maximum_players=" + std::to_string(packet.MaximumPlayers) +
+        " game_mode=" + std::to_string(packet.GameModeIdentifier) +
+        " is_private=" + std::to_string(packet.IsPrivateRoom));
     SendCreateResponse(session, PacketResultCode::Success, room->GetRoomId());
     return true;
 }
@@ -590,9 +734,15 @@ bool RoomHandler::HandleRoomJoinRequest(
 {
     //요청을 보낸 세션에 플레이어가 연결되어 있는지 확인합니다.
     const auto player = GetPlayer(session);
+    const PlayerId playerId = player == nullptr ? InvalidPlayerId : player->GetPlayerId();
     if (player == nullptr)
     {
         SendJoinResponse(session, PacketResultCode::InvalidState);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::InvalidState);
         return true;
     }
 
@@ -601,6 +751,11 @@ bool RoomHandler::HandleRoomJoinRequest(
         payload.size() != packet.PasswordByteLength)
     {
         SendJoinResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -609,6 +764,11 @@ bool RoomHandler::HandleRoomJoinRequest(
     if (DecodeUtf8(payload, password) == false)
     {
         SendJoinResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -616,6 +776,12 @@ bool RoomHandler::HandleRoomJoinRequest(
     if (player->IsInRoom())
     {
         SendJoinResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            player->GetNowRoomId(),
+            PacketResultCode::AlreadyInRoom,
+            "requested_room_id=" + std::to_string(packet.RoomIdentifier));
         return true;
     }
 
@@ -624,6 +790,11 @@ bool RoomHandler::HandleRoomJoinRequest(
     if (room == nullptr)
     {
         SendJoinResponse(session, PacketResultCode::RoomNotFound);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::RoomNotFound);
         return true;
     }
 
@@ -631,7 +802,13 @@ bool RoomHandler::HandleRoomJoinRequest(
     const JoinRoomResult joinResult = room->Enter(player->GetPlayerId(), password);
     if (joinResult != JoinRoomResult::Success)
     {
-        SendJoinResponse(session, ToPacketResult(joinResult));
+        const PacketResultCode result = ToPacketResult(joinResult);
+        SendJoinResponse(session, result);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            room->GetRoomId(),
+            result);
         return true;
     }
 
@@ -640,10 +817,21 @@ bool RoomHandler::HandleRoomJoinRequest(
     {
         room->Leave(player->GetPlayerId());
         SendJoinResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            room->GetRoomId(),
+            PacketResultCode::AlreadyInRoom);
         return true;
     }
 
     //참가한 플레이어에게 방 정보를 보내고 기존 참가자들에게 참가 사실을 알립니다.
+    LogRoomSuccess(
+        "room_joined",
+        playerId,
+        room->GetRoomId(),
+        MakePlayerActionMessage(player, "입장하셨습니다.") +
+        " player_count=" + std::to_string(room->GetPlayerCount()));
     SendJoinResponse(session, PacketResultCode::Success, room);
     BroadcastJoin(session, room, player);
     return true;
@@ -664,6 +852,13 @@ bool RoomHandler::HandleRoomLeaveRequest(
         RoomPacket::S2CRoomLeaveResponsePacket response{};
         response.Result = PacketResultCode::NotInRoom;
         SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
+        LogRoomFailure(
+            "room_leave_failed",
+            player == nullptr ? InvalidPlayerId : player->GetPlayerId(),
+            player == nullptr ? InvalidRoomId : player->GetNowRoomId(),
+            PacketResultCode::NotInRoom,
+            "reason_code=" + std::to_string(static_cast<uint16>(
+                RoomPacket::LeaveReasonCode::SelfLeave)));
         return true;
     }
 
@@ -755,6 +950,16 @@ bool RoomHandler::HandlePlayerKickRequest(
     //강퇴에 성공하면 남은 참가자와 강퇴된 플레이어에게 결과를 알립니다.
     if (response.Result == PacketResultCode::Success)
     {
+        LogRoomSuccess(
+            "room_left",
+            packet.TargetPlayerIdentifier,
+            room->GetRoomId(),
+            MakePlayerActionMessage(targetPlayer, "퇴장하셨습니다.") +
+            " reason_code=" + std::to_string(static_cast<uint16>(
+                RoomPacket::LeaveReasonCode::Kicked)) +
+            " kicked_by=" + std::to_string(hostPlayer->GetPlayerId()) +
+            " remaining_players=" + std::to_string(room->GetPlayerCount()));
+
         RoomPacket::BroadPlayerKickNotificationPacket notification{};
         notification.TargetPlayerIdentifier = packet.TargetPlayerIdentifier;
         notification.HostPlayerIdentifier = hostPlayer->GetPlayerId();
