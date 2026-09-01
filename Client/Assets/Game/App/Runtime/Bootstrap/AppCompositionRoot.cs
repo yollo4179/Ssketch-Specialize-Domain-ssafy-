@@ -26,6 +26,9 @@ public static class AppCompositionRoot
             NetworkLimits.Default,
             projectConfig != null ? projectConfig.CreateHeartbeatOptions() : HeartbeatOptions.Disabled,
             networkDebug);
+        IUdpNetworkClient udpNetwork = NetworkClientFactory.CreateUdp(
+            new NetworkLimits(1200 - PacketHeader.Size, 1200),
+            networkDebug);
 
         UserSessionManager userSession = new UserSessionManager();
         LoginService login = new LoginService(network, userSession);
@@ -38,6 +41,7 @@ public static class AppCompositionRoot
             prefabFactory,
             poolManager,
             network,
+            udpNetwork,
             networkDebug,
             userSession,
             login);

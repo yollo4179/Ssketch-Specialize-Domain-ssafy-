@@ -3,7 +3,6 @@
 #include "Session/SessionManager.h"
 
 #include "Session/ClientSession.h"
-#include "Model/Player/Player.h"
 
 uint64 SessionManager::Add(
 	const ClientSessionRef& session
@@ -48,8 +47,7 @@ ClientSessionRef SessionManager::FindByPlayerId(uint64 playerId)
 	{
 		static_cast<void>(sessionId);
 		if (session != nullptr &&
-			session->GetPlayer() != nullptr &&
-			session->GetPlayer()->GetPlayerId() == playerId)
+			session->GetPlayerId() == playerId)
 		{
 			return session;
 		}

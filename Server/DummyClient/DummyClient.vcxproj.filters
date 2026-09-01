@@ -33,6 +33,9 @@
     <ClCompile Include="SessionManagerTest.cpp">
       <Filter>Test</Filter>
     </ClCompile>
+    <ClCompile Include="LoginTest.cpp">
+      <Filter>Test</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">

@@ -1,22 +1,54 @@
 #pragma once
 
 #include "Network/Session/Session.h"
+#include "Model/Room/RoomTypes.h"
 
 class SessionManager;
 class Player;
+class PlayerManager;
 
 class ClientSession :public Session
 {
 
 public:
-	explicit ClientSession(SessionManager& sessionManager);
-	uint64 GetSessiondId() const
+	explicit ClientSession(
+		SessionManager& sessionManager,
+		PlayerManager& playerManager
+	);
+
+	uint64 GetSessionId() const
 	{
 		return _sessionId;
 	}
 	std::shared_ptr<Player> GetPlayer() const;
 	SessionManager& GetSessionManager() const;
 
+	PlayerId GetPlayerId() const
+	{
+		return _playerId;
+	}
+
+	bool IsLoggedIn() const
+	{
+		return _playerId != InvalidPlayerId;
+	}
+
+	PlayerManager& GetPlayerManager()
+	{
+		return _playerManager;
+	}
+
+	bool BindPlayer(PlayerId playerId)
+	{
+		if (playerId == InvalidPlayerId)
+			return false;
+
+		if (_playerId != InvalidPlayerId)
+			return false;
+
+		_playerId = playerId;
+		return true;
+	}
 protected:
 	virtual void OnConnected() override;
 	
@@ -29,8 +61,10 @@ protected:
 
 private:
 	SessionManager& _sessionManager;
+	PlayerManager& _playerManager;
+
+	PlayerId _playerId = InvalidPlayerId;
 
 	uint64 _sessionId = 0;
-	std::shared_ptr<Player> _player;
 };
 

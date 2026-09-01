@@ -10,6 +10,7 @@
 #include "Session/SessionManager.h"
 #include "Session/ClientSession.h"
 #include "Network/Buffer/SendBuffer.h"
+#include "Model/Player/PlayerManager.h"
 
 int main()
 {
@@ -43,12 +44,17 @@ int main()
     IocpCore iocpCore;
 
     SessionManager sessionManager;
+    PlayerManager playerManager;
 
     Listener listener(
         iocpCore,
-        [&sessionManager]()->SessionRef
+        [&sessionManager,
+        &playerManager
+        ]()->SessionRef
         {
-            return std::make_shared<ClientSession>(sessionManager);
+            return std::make_shared<ClientSession>(
+                sessionManager,
+                playerManager);
         }
     );
 

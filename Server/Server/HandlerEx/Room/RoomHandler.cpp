@@ -226,7 +226,7 @@ namespace
         response.RoomIdentifier = roomId;
 
         //완성된 고정 크기 응답 패킷을 보냅니다.
-        SendFixed(session, PacketIdentifier::RoomCreateResponse, response);
+        SendFixed(session, PacketIdentifier::S2CRoomCreateResponse, response);
     }
 
     //방 참가 요청에 대한 결과를 보냅니다. 
@@ -297,7 +297,7 @@ namespace
 
         //패킷 헤더를 설정한 후 완성된 응답 패킷을 보냅니다.
         auto* prefix = reinterpret_cast<RoomPacket::S2CRoomJoinResponsePrefix*>(bytes.data());
-        SetHeader(prefix->Header, PacketIdentifier::RoomJoinResponse, bytes.size());
+        SetHeader(prefix->Header, PacketIdentifier::S2CRoomJoinResponse, bytes.size());
         SendBytes(session, bytes);
     }
 
@@ -325,7 +325,7 @@ namespace
         Append(bytes, notification);
         Append(bytes, nickname);
         auto* prefix = reinterpret_cast<RoomPacket::BroadRoomJoinNotificationPrefix*>(bytes.data());
-        SetHeader(prefix->Header, PacketIdentifier::RoomJoinNotification, bytes.size());
+        SetHeader(prefix->Header, PacketIdentifier::S2CRoomJoinNotification, bytes.size());
 
         //새로 참가한 플레이어를 제외한 기존 참가자들에게 알림을 보냅니다.
         for (const PlayerId playerId : room->GetPlayerIds())
@@ -358,7 +358,7 @@ namespace
             {
                 RoomPacket::S2CRoomLeaveResponsePacket response{};
                 response.Result = PacketResultCode::NotInRoom;
-                SendFixed(session, PacketIdentifier::RoomLeaveResponse, response);
+                SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
             }
             return false;
         }
@@ -376,7 +376,7 @@ namespace
         {
             RoomPacket::S2CRoomLeaveResponsePacket response{};
             response.Result = PacketResultCode::Success;
-            SendFixed(session, PacketIdentifier::RoomLeaveResponse, response);
+            SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
         }
 
         //남아 있는 참가자들에게 플레이어의 퇴장 사유를 알립니다.
@@ -388,7 +388,7 @@ namespace
             session,
             remainingPlayers,
             InvalidPlayerId,
-            PacketIdentifier::RoomLeaveNotification,
+            PacketIdentifier::S2CRoomLeaveNotification,
             leaveNotification);
 
         //남은 참가자가 없으면 빈 방을 제거하고 방 삭제를 알립니다.
@@ -398,7 +398,7 @@ namespace
             RoomPacket::BroadRoomDeletedNotificationPacket deletedNotification{};
             deletedNotification.RoomIdentifier = roomId;
             deletedNotification.ReasonCode = reason;
-            SendFixed(session, PacketIdentifier::RoomDeletedNotification, deletedNotification);
+            SendFixed(session, PacketIdentifier::S2CRoomDeletedNotification, deletedNotification);
         }
         //방장이 변경된 경우에는 남은 참가자들에게 새로운 방장을 알립니다.
         else if (oldHostPlayerId != room->GetHostPlayerId())
@@ -409,7 +409,7 @@ namespace
                 session,
                 remainingPlayers,
                 InvalidPlayerId,
-                PacketIdentifier::HostChangedNotification,
+                PacketIdentifier::S2CHostChangedNotification,
                 hostNotification);
         }
 
@@ -577,7 +577,7 @@ bool RoomHandler::HandleRoomListRequest(
     //추가된 방 개수와 전체 패킷 크기를 설정한 후 목록 응답을 보냅니다.
     auto* prefix = reinterpret_cast<RoomPacket::S2CRoomListResponsePrefix*>(bytes.data());
     prefix->RoomCount = roomCount;
-    SetHeader(prefix->Header, PacketIdentifier::RoomListResponse, bytes.size());
+    SetHeader(prefix->Header, PacketIdentifier::S2CRoomListResponse, bytes.size());
     SendBytes(session, bytes);
     return true;
 }
@@ -663,7 +663,7 @@ bool RoomHandler::HandleRoomLeaveRequest(
     {
         RoomPacket::S2CRoomLeaveResponsePacket response{};
         response.Result = PacketResultCode::NotInRoom;
-        SendFixed(session, PacketIdentifier::RoomLeaveResponse, response);
+        SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
         return true;
     }
 
@@ -696,7 +696,7 @@ bool RoomHandler::HandleGameReadyRequest(
         response.Result = PacketResultCode::Success;
 
     //요청한 플레이어에게 준비 상태 변경 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::GameReadyResponse, response);
+    SendFixed(session, PacketIdentifier::S2CGameReadyResponse, response);
 
     //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 준비 상태를 알립니다.
     if (response.Result == PacketResultCode::Success)
@@ -708,7 +708,7 @@ bool RoomHandler::HandleGameReadyRequest(
             session,
             room->GetPlayerIds(),
             player->GetPlayerId(),
-            PacketIdentifier::GameReadyNotification,
+            PacketIdentifier::S2CGameReadyNotification,
             notification);
     }
     return true;
@@ -750,7 +750,7 @@ bool RoomHandler::HandlePlayerKickRequest(
     }
 
     //요청한 방장에게 강퇴 처리 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::PlayerKickResponse, response);
+    SendFixed(session, PacketIdentifier::S2CPlayerKickResponse, response);
 
     //강퇴에 성공하면 남은 참가자와 강퇴된 플레이어에게 결과를 알립니다.
     if (response.Result == PacketResultCode::Success)
@@ -763,10 +763,10 @@ bool RoomHandler::HandlePlayerKickRequest(
             session,
             room->GetPlayerIds(),
             InvalidPlayerId,
-            PacketIdentifier::PlayerKickNotification,
+            PacketIdentifier::S2CPlayerKickNotification,
             notification);
         if (targetSession != nullptr)
-            SendFixed(*targetSession, PacketIdentifier::PlayerKickNotification, notification);
+            SendFixed(*targetSession, PacketIdentifier::S2CPlayerKickNotification, notification);
     }
     return true;
 }
@@ -799,7 +799,7 @@ bool RoomHandler::HandleGameStartRequest(
     }
 
     //요청한 방장에게 게임 시작 처리 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::GameStartResponse, response);
+    SendFixed(session, PacketIdentifier::S2CGameStartResponse, response);
 
     //시작에 성공하면 시작 서버 틱과 랜덤 시드를 모든 참가자에게 알립니다.
     if (response.Result == PacketResultCode::Success)
@@ -812,7 +812,7 @@ bool RoomHandler::HandleGameStartRequest(
             session,
             room->GetPlayerIds(),
             InvalidPlayerId,
-            PacketIdentifier::GameStartNotification,
+            PacketIdentifier::S2CGameStartNotification,
             notification);
     }
     return true;
@@ -839,7 +839,7 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
     }
 
     //요청한 플레이어에게 스킨 변경 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::PlayerSkinChangeResponse, response);
+    SendFixed(session, PacketIdentifier::S2CPlayerSkinChangeResponse, response);
 
     //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 스킨을 알립니다.
     if (response.Result == PacketResultCode::Success)
@@ -851,7 +851,7 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
             session,
             room->GetPlayerIds(),
             player->GetPlayerId(),
-            PacketIdentifier::PlayerSkinChangeNotification,
+            PacketIdentifier::S2CPlayerSkinChangeNotification,
             notification);
     }
     return true;

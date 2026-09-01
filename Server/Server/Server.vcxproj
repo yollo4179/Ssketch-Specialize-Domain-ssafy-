@@ -173,6 +173,9 @@
   <ItemGroup>
     <ClCompile Include="HandlerEx\PacketHandlerEx.cpp" />
     <ClCompile Include="HandlerEx\Room\RoomHandler.cpp" />
+    <ClCompile Include="Handler\ConnectHandler.cpp" />
+    <ClCompile Include="Model\Player\PlayerManager.cpp" />
+    <ClCompile Include="Packets\PacketHandler.cpp" />
     <ClCompile Include="Session\ClientSession.cpp" />
     <ClCompile Include="Model\Player\Player.cpp" />
     <ClCompile Include="pch.cpp">
@@ -190,6 +193,10 @@
   <ItemGroup>
     <ClInclude Include="HandlerEx\PacketHandlerEx.h" />
     <ClInclude Include="HandlerEx\Room\RoomHandler.h" />
+    <ClInclude Include="Handler\ConnectHandler.h" />
+    <ClInclude Include="Model\Player\PlayerManager.h" />
+    <ClInclude Include="Packets\Login\ConnectPacket.h" />
+    <ClInclude Include="Packets\PacketHandler.h" />
     <ClInclude Include="Session\ClientSession.h" />
     <ClInclude Include="Model\Player\Player.h" />
     <ClInclude Include="pch.h" />
@@ -198,7 +205,6 @@
     <ClInclude Include="Model\Room\RoomTypes.h" />
     <ClInclude Include="Packets\PacketIdentifier.h" />
     <ClInclude Include="Packets\PacketResultCode.h" />
-    <ClInclude Include="Packets\LoginPacket.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
     <ClInclude Include="Session\SessionManager.h" />
     <ClInclude Include="Utils\UUIDUtils.h" />

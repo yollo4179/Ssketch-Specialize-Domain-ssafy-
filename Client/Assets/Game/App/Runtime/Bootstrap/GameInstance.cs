@@ -155,6 +155,7 @@ public class GameInstance : MonoBehaviour
     private void Update()
     {
         Services?.Network.Pump();
+        Services?.UdpNetwork.Pump();
         Services?.NetworkDebug.PumpNotifications();
         Services?.Input.Update();
     }

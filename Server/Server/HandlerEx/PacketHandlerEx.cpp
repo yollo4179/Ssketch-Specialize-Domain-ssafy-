@@ -50,34 +50,34 @@ bool PacketHandlerEx::Dispatch(
 void PacketHandlerEx::RegisterRoom()
 {
     RegisterVariable<RoomPacket::C2SRoomCreateRequestPrefix>(
-        PacketIdentifier::RoomCreateRequest,
+        PacketIdentifier::C2SRoomCreateRequest,
         RoomHandler::HandleRoomCreateRequest);
 
     RegisterFixed<RoomPacket::C2SRoomListRequestPacket>(
-        PacketIdentifier::RoomListRequest,
+        PacketIdentifier::C2SRoomListRequest,
         RoomHandler::HandleRoomListRequest);
 
     RegisterVariable<RoomPacket::C2SRoomJoinRequestPrefix>(
-        PacketIdentifier::RoomJoinRequest,
+        PacketIdentifier::C2SRoomJoinRequest,
         RoomHandler::HandleRoomJoinRequest);
 
     RegisterFixed<RoomPacket::C2SRoomLeaveRequestPacket>(
-        PacketIdentifier::RoomLeaveRequest,
+        PacketIdentifier::C2SRoomLeaveRequest,
         RoomHandler::HandleRoomLeaveRequest);
 
     RegisterFixed<RoomPacket::C2SGameReadyRequestPacket>(
-        PacketIdentifier::GameReadyRequest,
+        PacketIdentifier::C2SGameReadyRequest,
         RoomHandler::HandleGameReadyRequest);
 
     RegisterFixed<RoomPacket::C2SPlayerKickRequestPacket>(
-        PacketIdentifier::PlayerKickRequest,
+        PacketIdentifier::C2SPlayerKickRequest,
         RoomHandler::HandlePlayerKickRequest);
 
     RegisterFixed<RoomPacket::C2SGameStartRequestPacket>(
-        PacketIdentifier::GameStartRequest,
+        PacketIdentifier::C2SGameStartRequest,
         RoomHandler::HandleGameStartRequest);
 
     RegisterFixed<RoomPacket::C2SPlayerSkinChangeRequestPacket>(
-        PacketIdentifier::PlayerSkinChangeRequest,
+        PacketIdentifier::C2SPlayerSkinChangeRequest,
         RoomHandler::HandlePlayerSkinChangeRequest);
 }

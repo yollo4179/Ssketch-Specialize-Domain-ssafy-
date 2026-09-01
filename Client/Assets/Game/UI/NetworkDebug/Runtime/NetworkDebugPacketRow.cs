@@ -29,7 +29,7 @@ public sealed class NetworkDebugPacketRow : MonoBehaviour
     public void Refresh(NetworkDebugRecord record)
     {
         _record = record;
-        headerLabel.text = $"[{record.Timestamp:HH:mm:ss.fff}] [{record.Domain}] " +
+        headerLabel.text = $"[{record.Timestamp:HH:mm:ss.fff}] [{record.Transport.ToString().ToUpperInvariant()}] [{record.Domain}] " +
             $"{record.PacketId} (ID: {(ushort)record.PacketId}, Seq: {record.Sequence}, " +
             $"{record.PayloadSize} B) [{record.Status}]";
         payloadLabel.text = string.IsNullOrEmpty(record.PayloadSummary)
