@@ -174,8 +174,8 @@
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
     <ClCompile Include="Handler\PacketHandler.cpp" />
     <ClCompile Include="Handler\Room\RoomHandler.cpp" />
-    <ClCompile Include="Utils\PacketUtils.cpp" />
-    <ClCompile Include="Utils\StringUtils.cpp" />
+    <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
+    <ClCompile Include="Handler\Utils\StringUtils.cpp" />
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
     <ClCompile Include="Session\ClientSession.cpp" />
     <ClCompile Include="Model\Player\Player.cpp" />
@@ -195,8 +195,8 @@
     <ClInclude Include="Handler\Connect\ConnectHandler.h" />
     <ClInclude Include="Handler\PacketHandler.h" />
     <ClInclude Include="Handler\Room\RoomHandler.h" />
-    <ClInclude Include="Utils\PacketUtils.h" />
-    <ClInclude Include="Utils\StringUtils.h" />
+    <ClInclude Include="Handler\Utils\PacketUtils.h" />
+    <ClInclude Include="Handler\Utils\StringUtils.h" />
     <ClInclude Include="Model\Player\PlayerManager.h" />
     <ClInclude Include="Packets\Connect\ConnectPacket.h" />
     <ClInclude Include="Session\ClientSession.h" />
