@@ -8,7 +8,7 @@ class Player
 public:
 	static constexpr uint32 MaxNicknameLength = 20;
 
-	//static std::shared_ptr<Player> Create(PlayerId playerId);
+	static std::shared_ptr<Player> Create(PlayerId playerId);
 
 	~Player();
 
