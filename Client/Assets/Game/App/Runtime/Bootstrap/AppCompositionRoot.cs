@@ -6,14 +6,8 @@ public static class AppCompositionRoot
     public static AppServices Build(
         UIRoot uiRoot,
         PrefabCatalog prefabCatalog,
-        ProjectConfig projectConfig)
+        ProjectConfig projectConfig = null)
     {
-        if (projectConfig == null)
-        {
-            throw new System.ArgumentNullException(
-                nameof(projectConfig),
-                "GameInstance에 ProjectConfig Asset이 연결되지 않았습니다.");
-        }
         UIManager uiManager = new UIManager(uiRoot);
         SceneFlowManager sceneFlowManager = new SceneFlowManager(
             new UnitySceneLoader());
@@ -30,7 +24,7 @@ public static class AppCompositionRoot
         // 쓰기 위해서다.
         INetworkClient network = NetworkClientFactory.Create(
             NetworkLimits.Default,
-            projectConfig.CreateHeartbeatOptions(),
+            projectConfig != null ? projectConfig.CreateHeartbeatOptions() : HeartbeatOptions.Disabled,
             networkDebug);
         IUdpNetworkClient udpNetwork = NetworkClientFactory.CreateUdp(
             new NetworkLimits(1200 - PacketHeader.Size, 1200),
@@ -46,7 +40,6 @@ public static class AppCompositionRoot
             assetManager,
             prefabFactory,
             poolManager,
-            projectConfig,
             network,
             udpNetwork,
             networkDebug,

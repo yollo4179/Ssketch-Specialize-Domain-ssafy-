@@ -7,7 +7,11 @@ using UnityEngine;
 public sealed class MainMenuEntryPoint : MonoBehaviour
 {
     [SerializeField] private UI_StartBG _startView;
-    private ProjectConfig _projectConfig;
+    [SerializeField] private string _serverHost = "127.0.0.1";
+    [SerializeField] private int _serverPort = 7777;
+    [SerializeField] private int _udpServerPort = 7777;
+    [SerializeField] private float _requestTimeoutSeconds = 5f;
+
     private UIManager _uiManager;
     private SceneFlowManager _sceneFlow;
     private bool _isRegistered;
@@ -30,14 +34,13 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _network = services.Network;
         _udpNetwork = services.UdpNetwork;
         _loginService = services.Login;
-        _projectConfig = services.ProjectConfig;
         _uiManager.RegisterAll(new List<UIBase> { _startView });
         _isRegistered = true;
 
-        _startView.CreateRoomRequested += OnCreateRoomRequested;
-        _startView.JoinRoomRequested += OnJoinRoomRequested;
+        _startView.StartRequested += OnStartRequested;
         _startView.SettingsRequested += OnSettingsRequested;
         _startView.ExitRequested += OnExitRequested;
+        _startView.ConnectRequested += OnConnectRequested;
 
         _uiManager.Open<UI_StartBG>();
     }
@@ -49,10 +52,10 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             return;
         }
 
-        _startView.CreateRoomRequested -= OnCreateRoomRequested;
-        _startView.JoinRoomRequested -= OnJoinRoomRequested;
+        _startView.StartRequested -= OnStartRequested;
         _startView.SettingsRequested -= OnSettingsRequested;
         _startView.ExitRequested -= OnExitRequested;
+        _startView.ConnectRequested -= OnConnectRequested;
         _loginCancellation?.Cancel();
         _loginCancellation?.Dispose();
 
@@ -65,11 +68,12 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         Destroy(_startView.gameObject);
     }
 
-    private void OnCreateRoomRequested(string nickname) => Connect(nickname);
+    private void OnStartRequested()
+    {
+        // View가 닉네임 패널을 표시한다. 서버 로그인 성공 전에는 씬을 전환하지 않는다.
+    }
 
-    private void OnJoinRoomRequested(string nickname) => Connect(nickname);
-
-    private async void Connect(string nickname)
+    private async void OnConnectRequested(string nickname)
     {
         if (_loginCancellation != null) return;
 
@@ -79,8 +83,10 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         try
         {
-            NetworkEndpoint tcpEndpoint = _projectConfig.CreateTcpEndpoint();
-            NetworkEndpoint udpEndpoint = _projectConfig.CreateUdpEndpoint();
+            NetworkEndpoint tcpEndpoint = new(
+                _serverHost, _serverPort, TimeSpan.FromSeconds(5));
+            NetworkEndpoint udpEndpoint = new(
+                _serverHost, _udpServerPort, TimeSpan.FromSeconds(5));
 
             await Task.WhenAll(
                 _loginService.ConnectAsync(tcpEndpoint, token),
@@ -88,7 +94,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
             _startView.SetConnecting(true, "닉네임을 확인 중...");
             LoginResult result = await _loginService.LoginAsync(
-                nickname, _projectConfig.RequestTimeout, token);
+                nickname, TimeSpan.FromSeconds(_requestTimeoutSeconds), token);
 
             if (!result.IsSuccess)
             {
