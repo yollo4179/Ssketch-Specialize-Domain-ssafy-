@@ -28,7 +28,8 @@ public:
 		uint16 RoomCount;
 	};
 
-	// Each entry is RoomSummaryPrefix followed by RoomTitleByteLength bytes of RoomTitleUtf8.
+	// Each entry is RoomSummaryPrefix, RoomTitleUtf8, HostNicknameByteLength,
+	// and HostNicknameUtf8 in that order.
 	struct RoomSummaryPrefix
 	{
 		uint64 RoomIdentifier;

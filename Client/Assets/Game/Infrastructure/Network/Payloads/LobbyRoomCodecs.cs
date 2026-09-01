@@ -226,6 +226,8 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
             writer.WriteBoolean(room.IsPrivateRoom);
             writer.WriteUtf8WithLength(room.RoomTitle,
                 LobbyProtocolLimits.MaximumRoomTitleBytes, nameof(room.RoomTitle));
+            writer.WriteUtf8WithLength(room.HostNickname,
+                LobbyProtocolLimits.MaximumNicknameBytes, nameof(room.HostNickname));
         }
         return writer.ToArray();
     }
@@ -245,8 +247,9 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
             byte gameMode = reader.ReadUInt8();
             bool isPrivate = reader.ReadBoolean();
             string title = reader.ReadUtf8WithLength();
+            string hostNickname = reader.ReadUtf8WithLength();
             rooms.Add(new RoomSummary(roomIdentifier, state, playerCount,
-                maximumPlayers, gameMode, isPrivate, title));
+                maximumPlayers, gameMode, isPrivate, title, hostNickname));
         }
         reader.EnsureFullyConsumed(nameof(RoomListResponse));
         return new RoomListResponse(result, rooms);

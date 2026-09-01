@@ -6,6 +6,8 @@
 > **`PACKET_SPEC.md`** 로 통합되었습니다. 이 문서와 다르면 `PACKET_SPEC.md`가 정답입니다.
 > 특히 서버 `ServerCore/TCPPacketHeader.h`가 4바이트로 바뀌어 이 문서의 8바이트 서술과
 > 어긋나 있으므로, 헤더 관련 내용은 `PACKET_SPEC.md` §2를 보십시오.
+>
+> **갱신 2026-09-02.** RoomList의 각 항목 뒤에 방장 닉네임 길이와 UTF-8 본문을 추가했다.
 
 ## 1. 공통 Wire 규칙
 
@@ -41,6 +43,8 @@
 
 1. `RoomSummaryPrefix` 14 bytes
 2. `RoomTitleByteLength` bytes의 `RoomTitleUtf8`
+3. `HostNicknameByteLength` 1 byte
+4. `HostNicknameByteLength` bytes의 `HostNicknameUtf8`
 
 `RoomSummaryPrefix`는 다음 공개 정보를 모두 포함한다.
 
@@ -52,7 +56,7 @@
 - `IsPrivateRoom`
 - `RoomTitleByteLength`
 
-비밀번호 원문과 참가자 상세 목록은 RoomList에 포함하지 않는다. 최대 길이 제목만 존재하는 경우 단일 패킷에 담을 수 있는 방 요약은 최대 885개다.
+방장 닉네임은 `RoomSummaryPrefix`의 고정 필드가 아니라 방 제목 뒤의 길이 접두 UTF-8 문자열로 전달한다. 비밀번호 원문과 방장 이외 참가자의 상세 목록은 RoomList에 포함하지 않는다. 방 제목과 방장 닉네임이 모두 최대 길이인 경우 단일 패킷에 담을 수 있는 방 요약은 최대 485개다.
 
 ## 5. RoomJoinResponse와 참가자 초기 상태
 

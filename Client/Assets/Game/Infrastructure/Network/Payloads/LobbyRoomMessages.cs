@@ -20,7 +20,8 @@ public static class LobbyProtocolLimits
 public sealed class RoomSummary
 {
     public RoomSummary(ulong roomIdentifier, RoomState state, byte playerCount,
-        byte maximumPlayers, byte gameModeIdentifier, bool isPrivateRoom, string roomTitle)
+        byte maximumPlayers, byte gameModeIdentifier, bool isPrivateRoom,
+        string roomTitle, string hostNickname = "")
     {
         RoomIdentifier = roomIdentifier;
         State = state;
@@ -29,6 +30,7 @@ public sealed class RoomSummary
         GameModeIdentifier = gameModeIdentifier;
         IsPrivateRoom = isPrivateRoom;
         RoomTitle = roomTitle;
+        HostNickname = hostNickname;
     }
 
     public ulong RoomIdentifier { get; }
@@ -38,6 +40,7 @@ public sealed class RoomSummary
     public byte GameModeIdentifier { get; }
     public bool IsPrivateRoom { get; }
     public string RoomTitle { get; }
+    public string HostNickname { get; }
 }
 
 /// <summary>대기실 참가자 1명입니다.</summary>

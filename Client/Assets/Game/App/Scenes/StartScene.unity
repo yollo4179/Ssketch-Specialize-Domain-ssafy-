@@ -3239,7 +3239,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5456208081966040264, guid: 8f68fef73bb14ac46aee27630b2e31e2, type: 3}
       propertyPath: m_SizeDelta.y
-      value: 20
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6138420163881895940, guid: 8f68fef73bb14ac46aee27630b2e31e2, type: 3}
       propertyPath: m_Pivot.x
