@@ -38,7 +38,8 @@ public sealed class NetworkDebugStream : INetworkDebugStream
     public event Action<NetworkDebugRecord> RecordUpdated;
     public event Action RecordsCleared;
 
-    public NetworkDebugRecord Add(NetworkDebugDirection direction, PacketId packetId,
+    public NetworkDebugRecord Add(NetworkDebugDirection direction,
+        NetworkDebugTransport transport, PacketId packetId,
         uint sequence, byte[] payload, object message, NetworkDebugRecordStatus status,
         string errorMessage = null, DateTimeOffset? timestamp = null)
     {
@@ -47,7 +48,7 @@ public sealed class NetworkDebugStream : INetworkDebugStream
         string summary = detail.Length <= 240 ? detail : detail.Substring(0, 239) + "…";
         NetworkDebugRecord record = new NetworkDebugRecord(
             System.Threading.Interlocked.Increment(ref _nextRecordId),
-            timestamp ?? DateTimeOffset.Now, direction,
+            timestamp ?? DateTimeOffset.Now, direction, transport,
             _categorizer.GetDomain(packetId), packetId, sequence,
             payload?.Length ?? 0, message?.GetType().Name ?? string.Empty,
             summary, detail, string.Empty, status, SanitizeError(errorMessage));

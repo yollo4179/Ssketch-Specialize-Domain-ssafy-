@@ -19,6 +19,7 @@
 #include<queue>
 #include<unordered_map>
 #include<functional>
+#include<span>
 
 #include<atomic>
 #include<mutex>
@@ -28,12 +29,26 @@
 		Core
 -----------------*/
 #include "Types.h"
-#include "Macros.h"
+#include "Utils/Macros.h"
 
 /*-----------------
  Memory Leak Check
 -----------------*/
 #include <crtdbg.h> 
+#include <cassert>
+
+
+/*-----------------
+ For Unicode
+-----------------*/
+#pragma execution_character_set("utf-8")
+
+/*-----------------
+ For Log
+-----------------*/
+#include "Logging/LogManager.h"
+
+
 
 #ifndef DBG_NEW 
 #define DBG_NEW new ( _NORMAL_BLOCK , __FILE__ , __LINE__ ) 
@@ -42,6 +57,3 @@
 
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "mswsock.lib")
-
-
-void HelloWorld();

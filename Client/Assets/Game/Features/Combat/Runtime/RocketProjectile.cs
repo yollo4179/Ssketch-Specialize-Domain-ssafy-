@@ -27,6 +27,10 @@ public sealed class RocketProjectile : MonoBehaviour
     private GameObject _owner;
     private PoolScope _poolScope;
 
+    /// <summary>발사 직후 Discrete로 두는 물리 스텝 수입니다. Launch 주석 참고.</summary>
+    private const int ContinuousDetectionDelaySteps = 2;
+
+    private int _pendingContinuousSteps;
     private float _launchedAt;
     private float _timeRemaining;
     private bool _exploded;
@@ -96,9 +100,27 @@ public sealed class RocketProjectile : MonoBehaviour
         _smokeTrail?.Clear();
 
         Vector3 launchDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.forward;
-
-        _rb.linearVelocity = launchDirection * speed;
         transform.forward = launchDirection;
+
+        // 풀에서 대여한 인스턴스는 ObjectPool.Rent가 위치 인자를 받지 않아 월드 원점에서
+        // 활성화된 뒤 총구로 순간이동합니다. 이 텔레포트가 ContinuousDynamic CCD의 스윕
+        // 시작점으로 잡히면 원점~총구 경로에 있는 콜라이더(바닥, 그림 스테이션 링, 낮밤
+        // 콘솔 등)를 때려 발사 즉시 폭발합니다 - 간헐적으로 "투사체가 안 나가고 맵 중앙에서
+        // 터지는" 현상의 정체입니다.
+        //
+        // ① 물리 포즈를 현재 Transform으로 강제 동기화해 원점 잔재를 지우고,
+        // ② 첫 물리 스텝 동안만 Discrete로 두어 그 스윕 자체를 없앱니다.
+        //    22m/s 로켓이 한 스텝(0.02초)에 0.44m 이동하므로 관통 위험은 없습니다.
+        _rb.position = transform.position;
+        _rb.rotation = transform.rotation;
+        Physics.SyncTransforms();
+
+        _rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+        _pendingContinuousSteps = ContinuousDetectionDelaySteps;
+
+        // 재사용 인스턴스에 남아 있던 회전을 지웁니다.
+        _rb.angularVelocity = Vector3.zero;
+        _rb.linearVelocity = launchDirection * speed;
     }
 
     private void Update()
@@ -115,6 +137,16 @@ public sealed class RocketProjectile : MonoBehaviour
         if (_exploded || _rb == null)
         {
             return;
+        }
+
+        // 발사 직후 한 스텝만 Discrete로 두었다가 되돌립니다(Launch 주석 참고).
+        if (_pendingContinuousSteps > 0)
+        {
+            _pendingContinuousSteps--;
+            if (_pendingContinuousSteps == 0)
+            {
+                _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            }
         }
 
         if (_gravityScale != 0f)
@@ -206,6 +238,10 @@ public sealed class RocketProjectile : MonoBehaviour
 
     private void ApplyBlast(Rigidbody body, Vector3 center)
     {
+        // 집에 전시된 그림은 kinematic으로 고정되어 있어 아래 검사에서 그냥 걸러졌습니다.
+        // 먼저 물리로 되돌려 폭발에 실제로 날아가게 합니다.
+        Painting.KnockLoose(body);
+
         if (body.isKinematic)
         {
             return;

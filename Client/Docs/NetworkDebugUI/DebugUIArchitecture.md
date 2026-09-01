@@ -2,7 +2,7 @@
 
 ## 1. 문서 목적
 
-이 문서는 클라이언트가 TCP 서버와 주고받는 패킷을 실행 중 확인하는 읽기 전용 Debug UI의
+이 문서는 클라이언트가 TCP 또는 UDP 서버와 주고받는 패킷을 실행 중 확인하는 읽기 전용 Debug UI의
 구조와 책임을 정의한다.
 
 이 설계는 다음 문서를 기준으로 한다.
@@ -55,6 +55,8 @@ UI_NetworkDebug
 
 UI가 `TcpNetworkClient`, `TcpTransport`, `PacketEncoder`, `PacketDecoder`를 직접 참조하지
 않는다. UI는 `INetworkDebugStream`의 읽기 전용 기록만 사용한다.
+
+각 기록은 `NetworkDebugTransport.Tcp` 또는 `NetworkDebugTransport.Udp`로 생성 시점에 태깅한다. UI의 TCP/UDP 버튼은 이 값을 필터링할 뿐 클라이언트 연결 상태나 실제 송신 transport를 변경하지 않는다.
 
 ## 4. 권장 디렉터리 구조
 

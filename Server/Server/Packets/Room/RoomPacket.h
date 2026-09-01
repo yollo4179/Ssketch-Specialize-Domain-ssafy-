@@ -1,9 +1,9 @@
 #pragma once
 
-#include "TCPPacketHeader.h"
-#include "../Common/PacketIdentifier.h"
-#include "../Common/PacketResultCode.h"
-#include "../../RoomTypes.h"
+#include "Network/Packet/TCPPacketHeader.h"
+#include "Packets/PacketIdentifier.h"
+#include "Packets/PacketResultCode.h"
+#include "Model/Room/RoomTypes.h"
 #include "Types.h"
 
 class RoomPacket final

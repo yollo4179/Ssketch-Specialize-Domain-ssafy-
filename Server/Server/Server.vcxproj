@@ -99,6 +99,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)ServerCore;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -119,6 +120,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)ServerCore;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -137,6 +139,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)ServerCore;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -157,6 +160,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)ServerCore;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -167,34 +171,44 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="ClientSession.cpp" />
-    <ClCompile Include="Player.cpp" />
+    <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
+    <ClCompile Include="Handler\PacketHandler.cpp" />
+    <ClCompile Include="Handler\Room\RoomHandler.cpp" />
+    <ClCompile Include="Utils\PacketUtils.cpp" />
+    <ClCompile Include="Utils\StringUtils.cpp" />
+    <ClCompile Include="Model\Player\PlayerManager.cpp" />
+    <ClCompile Include="Session\ClientSession.cpp" />
+    <ClCompile Include="Model\Player\Player.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="Room.cpp" />
-    <ClCompile Include="RoomManager.cpp" />
-    <ClCompile Include="Packets\Room\RoomPacket.cpp" />
-    <ClCompile Include="Packets\Login\LoginPacket.cpp" />
-    <ClCompile Include="Server.cpp" />
-    <ClCompile Include="SessionManager.cpp" />
+    <ClCompile Include="Model\Room\Room.cpp" />
+    <ClCompile Include="Model\Room\RoomManager.cpp" />
+    <ClCompile Include="Main\Server.cpp" />
+    <ClCompile Include="Session\SessionManager.cpp" />
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="ClientSession.h" />
-    <ClInclude Include="Player.h" />
+    <ClInclude Include="Handler\Connect\ConnectHandler.h" />
+    <ClInclude Include="Handler\PacketHandler.h" />
+    <ClInclude Include="Handler\Room\RoomHandler.h" />
+    <ClInclude Include="Utils\PacketUtils.h" />
+    <ClInclude Include="Utils\StringUtils.h" />
+    <ClInclude Include="Model\Player\PlayerManager.h" />
+    <ClInclude Include="Packets\Connect\ConnectPacket.h" />
+    <ClInclude Include="Session\ClientSession.h" />
+    <ClInclude Include="Model\Player\Player.h" />
     <ClInclude Include="pch.h" />
-    <ClInclude Include="Room.h" />
-    <ClInclude Include="RoomManager.h" />
-    <ClInclude Include="RoomTypes.h" />
-    <ClInclude Include="Packets\Common\PacketIdentifier.h" />
-    <ClInclude Include="Packets\Common\PacketResultCode.h" />
-    <ClInclude Include="Packets\Login\LoginPacket.h" />
+    <ClInclude Include="Model\Room\Room.h" />
+    <ClInclude Include="Model\Room\RoomManager.h" />
+    <ClInclude Include="Model\Room\RoomTypes.h" />
+    <ClInclude Include="Packets\PacketIdentifier.h" />
+    <ClInclude Include="Packets\PacketResultCode.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
-    <ClInclude Include="SessionManager.h" />
+    <ClInclude Include="Session\SessionManager.h" />
     <ClInclude Include="Utils\UUIDUtils.h" />
   </ItemGroup>
   <ItemGroup>

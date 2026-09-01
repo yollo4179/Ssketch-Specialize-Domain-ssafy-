@@ -89,6 +89,20 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
+        // 전체 화면 UI(아침 평가)가 떠 있는 동안에는 상호작용을 받지 않습니다.
+        // 버튼을 누르다 E가 눌려 아이템을 줍는 일이 없어야 합니다.
+        if (!PlayerActionGate.CanInteract)
+        {
+            _stealHoldTimer = 0f;
+
+            if (_promptUI != null)
+            {
+                _promptUI.HidePrompt();
+            }
+
+            return;
+        }
+
         PlayerInputFrame frame = _inputReader.ReadFrame();
 
         UpdateDrawing(frame);
