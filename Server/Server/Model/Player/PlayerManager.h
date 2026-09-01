@@ -29,6 +29,10 @@ public:
 		PlayerId playerId
 	)const;
 
+	std::shared_ptr<Player> FindPlayer(
+		PlayerId playerId
+	) const;
+
 	uint32 GetPlayerCount() const;
 
 private:
@@ -37,7 +41,7 @@ private:
 private:
 	mutable Mutex m_lock;
 
-	std::unordered_map<PlayerId, Player*>m_players;
+	std::unordered_map<PlayerId, std::shared_ptr<Player>> m_players;
 
 	PlayerId m_nextPlayerId = 1;
 

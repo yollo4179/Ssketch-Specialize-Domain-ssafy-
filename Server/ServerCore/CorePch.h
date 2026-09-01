@@ -19,6 +19,7 @@
 #include<queue>
 #include<unordered_map>
 #include<functional>
+#include<span>
 
 #include<atomic>
 #include<mutex>

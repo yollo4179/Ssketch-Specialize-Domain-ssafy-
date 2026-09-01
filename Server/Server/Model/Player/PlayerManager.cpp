@@ -7,12 +7,6 @@
 PlayerManager::~PlayerManager()
 {
 	LockGuard lock(m_lock);
-
-	for (auto& [playerId, player] : m_players)
-	{
-		delete player;
-	}
-
 	m_players.clear();
 }
 
@@ -23,13 +17,12 @@ PlayerId PlayerManager::CreatePlayer(const std::wstring& nickname)
 	if (playerId == InvalidPlayerId)
 		return InvalidPlayerId;
 
-	Player* player = new Player(playerId);
+	auto player = Player::Create(playerId);
+	if (player == nullptr)
+		return InvalidPlayerId;
 
 	if (player->SetNickname(nickname) == false)
-	{
-		delete player;
 		return InvalidPlayerId;
-	}
 
 	{
 		LockGuard lock(m_lock);
@@ -37,10 +30,7 @@ PlayerId PlayerManager::CreatePlayer(const std::wstring& nickname)
 		const auto [iterator, inserted] = m_players.emplace(playerId, player);
 	
 		if (inserted == false)
-		{
-			delete player;
 			return InvalidPlayerId;
-		}
 	}
 
 
@@ -59,8 +49,6 @@ bool PlayerManager::RemovePlayer(PlayerId playerId)
 	if (iterator == m_players.end())
 		return false;
 
-	delete iterator->second;
-
 	m_players.erase(iterator);
 
 	return true;
@@ -74,6 +62,19 @@ bool PlayerManager::Contains(PlayerId playerId) const
 	LockGuard lock(m_lock);
 
 	return m_players.find(playerId) != m_players.end();
+}
+
+std::shared_ptr<Player> PlayerManager::FindPlayer(PlayerId playerId) const
+{
+	if (playerId == InvalidPlayerId)
+		return nullptr;
+
+	LockGuard lock(m_lock);
+	const auto player = m_players.find(playerId);
+	if (player == m_players.end())
+		return nullptr;
+
+	return player->second;
 }
 
 uint32 PlayerManager::GetPlayerCount() const
