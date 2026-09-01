@@ -3,6 +3,7 @@
 #include "Network/Session/Session.h"
 
 class SessionManager;
+class Player;
 
 class ClientSession :public Session
 {
@@ -13,6 +14,8 @@ public:
 	{
 		return _sessionId;
 	}
+	std::shared_ptr<Player> GetPlayer() const;
+	SessionManager& GetSessionManager() const;
 
 protected:
 	virtual void OnConnected() override;
@@ -28,5 +31,6 @@ private:
 	SessionManager& _sessionManager;
 
 	uint64 _sessionId = 0;
+	std::shared_ptr<Player> _player;
 };
 

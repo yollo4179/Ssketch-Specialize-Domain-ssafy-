@@ -3,6 +3,7 @@
 #include "Session/SessionManager.h"
 
 #include "Session/ClientSession.h"
+#include "Model/Player/Player.h"
 
 uint64 SessionManager::Add(
 	const ClientSessionRef& session
@@ -38,6 +39,23 @@ ClientSessionRef SessionManager::Find(uint64 sessionId)
 		return nullptr;
 
 	return it->second;
+}
+
+ClientSessionRef SessionManager::FindByPlayerId(uint64 playerId)
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	for (const auto& [sessionId, session] : _sessions)
+	{
+		static_cast<void>(sessionId);
+		if (session != nullptr &&
+			session->GetPlayer() != nullptr &&
+			session->GetPlayer()->GetPlayerId() == playerId)
+		{
+			return session;
+		}
+	}
+
+	return nullptr;
 }
 
 uint32 SessionManager::GetSessionCount() const
