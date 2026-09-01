@@ -257,23 +257,44 @@ void Session::ProcessRecv(
 
 	if (numOfBytes == 0)
 	{
+		LogManager::Debug(
+			"tcp_peer_closed",
+			"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+			" buffered_bytes=" + std::to_string(_recvBuffer.DataSize()));
 		Disconnect();
 		return;
 	}
 
 	if (_recvBuffer.OnWrite(numOfBytes) == false)
 	{
+		LogManager::Error(
+			"tcp_receive_buffer_write_failed",
+			"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+			" received_bytes=" + std::to_string(numOfBytes) +
+			" writable_bytes=" + std::to_string(_recvBuffer.WriteSize()));
 		Disconnect();
 		return;
 	}
 
+	LogManager::Debug(
+		"tcp_bytes_received",
+		"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+		" received_bytes=" + std::to_string(numOfBytes) +
+		" buffered_bytes=" + std::to_string(_recvBuffer.DataSize()));
 
 	while (true)
 	{
 		const uint32 dataSize = _recvBuffer.DataSize();
 
 		if (dataSize < sizeof(TCPPacketHeader))
+		{
+			LogManager::Debug(
+				"tcp_packet_waiting_for_header",
+				"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+				" buffered_bytes=" + std::to_string(dataSize) +
+				" required_bytes=" + std::to_string(sizeof(TCPPacketHeader)));
 			break;
+		}
 
 		const TCPPacketHeader* header = reinterpret_cast<const TCPPacketHeader*>(_recvBuffer.ReadPos());
 		
@@ -281,24 +302,59 @@ void Session::ProcessRecv(
 		/// 잘못된 패킷 방어
 		if (header->size < sizeof(TCPPacketHeader))
 		{
+			LogManager::Warn(
+				"tcp_packet_invalid_size",
+				"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+				" packet_id=" + std::to_string(header->packetId) +
+				" declared_bytes=" + std::to_string(header->size) +
+				" minimum_bytes=" + std::to_string(sizeof(TCPPacketHeader)));
 			Disconnect();
 			return;
 		}
 
 		if (header->size > RecvBuffer::BUFFER_SIZE)
 		{
+			LogManager::Warn(
+				"tcp_packet_exceeds_buffer",
+				"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+				" packet_id=" + std::to_string(header->packetId) +
+				" declared_bytes=" + std::to_string(header->size) +
+				" maximum_bytes=" + std::to_string(RecvBuffer::BUFFER_SIZE));
 			Disconnect();
 			return;
 		}
 
-		//패킷 전체가 아직 도착하지 않았다.
+		//헤더에 적힌 전체 크기만큼 도착할 때까지 기다립니다.
 		if (dataSize < header->size)
+		{
+			LogManager::Debug(
+				"tcp_packet_waiting_for_body",
+				"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+				" packet_id=" + std::to_string(header->packetId) +
+				" buffered_bytes=" + std::to_string(dataSize) +
+				" expected_bytes=" + std::to_string(header->size) +
+				" missing_bytes=" + std::to_string(header->size - dataSize));
 			break;
+		}
 
+		LogManager::Debug(
+			"tcp_packet_complete",
+			"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+			" packet_id=" + std::to_string(header->packetId) +
+			" packet_bytes=" + std::to_string(header->size) +
+			" buffered_bytes=" + std::to_string(dataSize));
+
+		//읽은만큼 전달하고 패킷을 처리합니다.
 		OnRecvPacket(_recvBuffer.ReadPos(), header->size);
 
 		if (_recvBuffer.OnRead(header->size) == false)
 		{
+			LogManager::Error(
+				"tcp_receive_buffer_read_failed",
+				"socket=" + std::to_string(static_cast<unsigned long long>(_socket)) +
+				" packet_id=" + std::to_string(header->packetId) +
+				" packet_bytes=" + std::to_string(header->size) +
+				" buffered_bytes=" + std::to_string(dataSize));
 			Disconnect();
 			return;
 		}

@@ -15,7 +15,9 @@
 int main()
 {
     //서버가 사용하는 중앙 로그를 가장 먼저 초기화
-    if (!LogManager::Init())
+    LogConfig logConfig{};
+    logConfig.level = LogLevel::Debug;
+    if (!LogManager::Init(logConfig))
         return 1;
 
     //방 이벤트는 별도 파일과 중앙 server.log에 같이 기록
@@ -73,9 +75,9 @@ int main()
         "server_started",
         "port=10000");
 
-    while (true)
+    while (iocpCore.Dispatch(INFINITE))
     {
-        iocpCore.Dispatch(INFINITE);
+
     }
 
 

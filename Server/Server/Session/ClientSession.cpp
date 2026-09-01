@@ -2,9 +2,8 @@
 
 #include "Session/SessionManager.h"
 #include "Session/ClientSession.h"
-#include "HandlerEx/PacketHandlerEx.h"
-#include "HandlerEx/Room/RoomHandler.h"
-#include "Packets/PacketHandler.h"
+#include "Handler/PacketHandler.h"
+#include "Handler/Room/RoomHandler.h"
 
 #include <cstring>
 #include <iostream>
@@ -86,11 +85,18 @@ void ClientSession::OnRecvPacket(
 	if (len < sizeof(TCPPacketHeader))
 		return;
 
-	if (PacketHandlerEx::GetInstance()->Dispatch(*this, buffer, len))
-		return;
+	TCPPacketHeader header{};
+	std::memcpy(&header, buffer, sizeof(header));
 
-	PacketHandler::Handle(
+	if (PacketHandler::GetInstance()->Dispatch(
 		*this,
 		buffer,
-		len);
+		len) == false)
+	{
+		LogManager::Warn(
+			"tcp_packet_handling_failed",
+			"packet_id=" + std::to_string(header.packetId) +
+			" packet_bytes=" + std::to_string(len) +
+			" declared_bytes=" + std::to_string(header.size));
+	}
 }

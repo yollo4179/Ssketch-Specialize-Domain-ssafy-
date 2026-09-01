@@ -1,13 +1,14 @@
 #include "pch.h"
 
-#include "HandlerEx/Room/RoomHandler.h"
+#include "Handler/Room/RoomHandler.h"
 
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/RoomManager.h"
-#include "Network/Buffer/SendBuffer.h"
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
+#include "Utils/PacketUtils.h"
+#include "Utils/StringUtils.h"
 #include "Utils/UUIDUtils.h"
 
 #include <algorithm>
@@ -17,104 +18,54 @@ namespace
 {
     using PacketBytes = RoomHandler::PacketBytes;
 
-    //패킷 헤더에 전체 크기와 패킷 번호를 설정합니다.
-    void SetHeader(TCPPacketHeader& header, PacketIdentifier identifier, size_t packetSize)
+    std::string MakeRoomLogMessage(PlayerId playerId, RoomId roomId)
     {
-        header.size = static_cast<uint16>(packetSize);
-        header.packetId = static_cast<uint16>(identifier);
+        return "player_id=" + std::to_string(playerId) +
+            " room_id=" + std::to_string(roomId);
     }
-    //완성된 바이트 배열을 송신 버퍼에 복사해서 보냅니다.
-    void SendBytes(ClientSession& session, const std::vector<BYTE>& bytes)
-    {
-        if (bytes.empty())
-            return;
 
-        auto sendBuffer = std::make_shared<SendBuffer>(static_cast<uint32>(bytes.size()));
-        std::memcpy(sendBuffer->Data(), bytes.data(), bytes.size());
-        session.Send(sendBuffer);
+    void LogRoomSuccess(
+        std::string_view event,
+        PlayerId playerId,
+        RoomId roomId,
+        const std::string& details = {})
+    {
+        std::string message;
+        if (details.empty() == false)
+            message = details + " ";
+        message += MakeRoomLogMessage(playerId, roomId);
+
+        LogManager::ChannelInfo("room", event, message);
     }
-    //고정 크기 패킷에 헤더를 설정한 후 보냅니다.
-    template <typename Packet>
-    void SendFixed(ClientSession& session, PacketIdentifier identifier, Packet packet)
+
+    void LogRoomFailure(
+        std::string_view event,
+        PlayerId playerId,
+        RoomId roomId,
+        PacketResultCode result,
+        const std::string& details = {})
     {
-        SetHeader(packet.Header, identifier, sizeof(Packet));
-        auto sendBuffer = std::make_shared<SendBuffer>(
-            static_cast<uint32>(sizeof(Packet)));
-        std::memcpy(sendBuffer->Data(), &packet, sizeof(Packet));
-        session.Send(sendBuffer);
+        std::string message = MakeRoomLogMessage(playerId, roomId) +
+            " result_code=" + std::to_string(static_cast<uint16>(result));
+        if (details.empty() == false)
+            message += " " + details;
+
+        LogManager::ChannelWarn("room", event, message);
     }
-    //전송할 바이트 배열 끝에 구조체 데이터를 추가합니다.
-    template <typename Value>
-    void Append(std::vector<BYTE>& bytes, const Value& value)
+
+    std::string MakePlayerActionMessage(
+        const std::shared_ptr<Player>& player,
+        std::string_view action)
     {
-        const size_t offset = bytes.size();
-        bytes.resize(offset + sizeof(Value));
-        std::memcpy(bytes.data() + offset, &value, sizeof(Value));
-    }
-    //전송할 바이트 배열 끝에 문자열 데이터를 추가합니다.
-    void Append(std::vector<BYTE>& bytes, const std::string& value)
-    {
-        bytes.insert(bytes.end(), value.begin(), value.end());
-    }
-    //UTF-8 바이트 데이터를 UTF-16 문자열로 변환합니다.
-    bool DecodeUtf8(PacketBytes bytes, std::wstring& output)
-    {
-        output.clear();
-        if (bytes.empty())
-            return true;
+        std::string nickname = "unknown";
+        if (player != nullptr)
+        {
+            std::string encodedNickname;
+            if (StringUtils::EncodeUtf8(player->GetNickname(), encodedNickname))
+                nickname = std::move(encodedNickname);
+        }
 
-        if (bytes.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
-            return false;
-
-        const int byteCount = static_cast<int>(bytes.size());
-        const char* text = reinterpret_cast<const char*>(bytes.data());
-        const int characterCount = MultiByteToWideChar(
-            CP_UTF8, MB_ERR_INVALID_CHARS, text, byteCount, nullptr, 0);
-        if (characterCount <= 0)
-            return false;
-
-        output.resize(characterCount);
-        return MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
-            text,
-            byteCount,
-            output.data(),
-            characterCount) == characterCount;
-    }
-    //UTF-16 문자열을 UTF-8 바이트 문자열로 변환합니다.
-    bool EncodeUtf8(const std::wstring& value, std::string& output)
-    {
-        output.clear();
-        if (value.empty())
-            return true;
-
-        if (value.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
-            return false;
-
-        const int characterCount = static_cast<int>(value.size());
-        const int byteCount = WideCharToMultiByte(
-            CP_UTF8,
-            WC_ERR_INVALID_CHARS,
-            value.data(),
-            characterCount,
-            nullptr,
-            0,
-            nullptr,
-            nullptr);
-        if (byteCount <= 0)
-            return false;
-
-        output.resize(byteCount);
-        return WideCharToMultiByte(
-            CP_UTF8,
-            WC_ERR_INVALID_CHARS,
-            value.data(),
-            characterCount,
-            output.data(),
-            byteCount,
-            nullptr,
-            nullptr) == byteCount;
+        return "\"" + nickname + "\" 님이 " + std::string(action);
     }
     //방 설정 결과를 패킷 결과 코드로 변환합니다.
     PacketResultCode ToPacketResult(SettingRoomResult result)
@@ -181,7 +132,7 @@ namespace
             const auto targetSession = sessionManager.FindByPlayerId(playerId);
             //대상 플레이어의 세션이 남아 있는 경우에만 패킷을 보냅니다.
             if (targetSession != nullptr)
-                SendFixed(*targetSession, identifier, packet);
+                PacketUtils::SendFixed(*targetSession, identifier, packet);
         }
     }
 
@@ -200,7 +151,7 @@ namespace
 
         //닉네임을 UTF-8로 변환하고 최대 바이트 길이를 확인합니다.
         std::string nickname;
-        if (EncodeUtf8(player->GetNickname(), nickname) == false ||
+        if (StringUtils::EncodeUtf8(player->GetNickname(), nickname) == false ||
             nickname.size() > RoomPacket::MaximumNicknameBytes)
             return false;
         //플레이어 번호, 준비 상태, 스킨 번호와 닉네임 길이를 설정합니다.
@@ -210,11 +161,11 @@ namespace
         summary.SkinIdentifier = player->GetSkinIdentifier();
         summary.NicknameByteLength = static_cast<uint8>(nickname.size());
         //요약 정보 뒤에 가변 길이 닉네임을 추가합니다.
-        Append(bytes, summary);
-        Append(bytes, nickname);
+        PacketUtils::Append(bytes, summary);
+        PacketUtils::Append(bytes, nickname);
         return true;
     }
-    //방 생성 요청에 대한 결과를 보냅니다. 
+    //방 생성 요청에 대한 결과를 보냅니다.
     void SendCreateResponse(
         ClientSession& session,
         PacketResultCode result, //방 생성 처리 결과입니다.
@@ -226,10 +177,13 @@ namespace
         response.RoomIdentifier = roomId;
 
         //완성된 고정 크기 응답 패킷을 보냅니다.
-        SendFixed(session, PacketIdentifier::S2CRoomCreateResponse, response);
+        PacketUtils::SendFixed(
+            session,
+            PacketIdentifier::S2CRoomCreateResponse,
+            response);
     }
 
-    //방 참가 요청에 대한 결과를 보냅니다. 
+    //방 참가 요청에 대한 결과를 보냅니다.
     // (내가 방에 참가한 다른 플레이어들의 정보를 받습니다./브로드캐스트는 이후에 처리)
     void SendJoinResponse(
         ClientSession& session,
@@ -248,7 +202,7 @@ namespace
             std::string roomTitle;
 
             //변환에 실패했거나 최대 바이트 길이를 넘은 경우 오류 결과를 보냅니다.
-            if (EncodeUtf8(room->GetRoomTitle(), roomTitle) == false ||
+            if (StringUtils::EncodeUtf8(room->GetRoomTitle(), roomTitle) == false ||
                 roomTitle.size() > RoomPacket::MaximumRoomTitleBytes)
             {
                 SendJoinResponse(session, PacketResultCode::InternalError);
@@ -269,8 +223,8 @@ namespace
             response.RoomTitleByteLength = static_cast<uint8>(roomTitle.size());
 
             //고정 영역 뒤에 가변 길이 방 제목을 추가합니다.
-            Append(bytes, response);
-            Append(bytes, roomTitle);
+            PacketUtils::Append(bytes, response);
+            PacketUtils::Append(bytes, roomTitle);
 
             //방에 참가한 각 플레이어의 요약 정보를 추가합니다.
             for (const PlayerId playerId : playerIds)
@@ -285,7 +239,7 @@ namespace
         else
         {
             //참가에 실패했거나 방 정보가 없는 경우에는 처리 결과가 담긴 고정 영역만 추가합니다.
-            Append(bytes, response);
+            PacketUtils::Append(bytes, response);
         }
 
         //패킷 크기가 헤더에 저장할 수 있는 범위를 넘으면 오류 결과를 보냅니다.
@@ -297,8 +251,11 @@ namespace
 
         //패킷 헤더를 설정한 후 완성된 응답 패킷을 보냅니다.
         auto* prefix = reinterpret_cast<RoomPacket::S2CRoomJoinResponsePrefix*>(bytes.data());
-        SetHeader(prefix->Header, PacketIdentifier::S2CRoomJoinResponse, bytes.size());
-        SendBytes(session, bytes);
+        PacketUtils::SetHeader(
+            prefix->Header,
+            PacketIdentifier::S2CRoomJoinResponse,
+            bytes.size());
+        PacketUtils::SendBytes(session, bytes);
     }
 
     //새 플레이어의 방 참가 정보를 기존 참가자들에게 알립니다.
@@ -309,7 +266,7 @@ namespace
     {
         //새로 참가한 플레이어의 닉네임을 UTF-8로 변환합니다.
         std::string nickname;
-        if (EncodeUtf8(player->GetNickname(), nickname) == false ||
+        if (StringUtils::EncodeUtf8(player->GetNickname(), nickname) == false ||
             nickname.size() > RoomPacket::MaximumNicknameBytes)
             return;
 
@@ -322,10 +279,13 @@ namespace
 
         //고정 영역 뒤에 가변 길이 닉네임을 추가하고 헤더를 설정합니다.
         std::vector<BYTE> bytes;
-        Append(bytes, notification);
-        Append(bytes, nickname);
+        PacketUtils::Append(bytes, notification);
+        PacketUtils::Append(bytes, nickname);
         auto* prefix = reinterpret_cast<RoomPacket::BroadRoomJoinNotificationPrefix*>(bytes.data());
-        SetHeader(prefix->Header, PacketIdentifier::S2CRoomJoinNotification, bytes.size());
+        PacketUtils::SetHeader(
+            prefix->Header,
+            PacketIdentifier::S2CRoomJoinNotification,
+            bytes.size());
 
         //새로 참가한 플레이어를 제외한 기존 참가자들에게 알림을 보냅니다.
         for (const PlayerId playerId : room->GetPlayerIds())
@@ -334,7 +294,7 @@ namespace
                 continue;
             const auto targetSession = sourceSession.GetSessionManager().FindByPlayerId(playerId);
             if (targetSession != nullptr)
-                SendBytes(*targetSession, bytes);
+                PacketUtils::SendBytes(*targetSession, bytes);
         }
     }
 
@@ -346,6 +306,7 @@ namespace
         bool sendResponse)
     {
         //플레이어가 저장하고 있는 방 번호로 현재 방을 찾습니다.
+        const PlayerId playerId = player->GetPlayerId();
         const RoomId roomId = player->GetNowRoomId();
         const auto room = RoomManager::GetInstance()->FindRoom(roomId);
 
@@ -358,15 +319,32 @@ namespace
             {
                 RoomPacket::S2CRoomLeaveResponsePacket response{};
                 response.Result = PacketResultCode::NotInRoom;
-                SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
+                PacketUtils::SendFixed(
+                    session,
+                    PacketIdentifier::S2CRoomLeaveResponse,
+                    response);
             }
+            LogRoomFailure(
+                "room_leave_failed",
+                playerId,
+                roomId,
+                PacketResultCode::NotInRoom,
+                "reason_code=" + std::to_string(static_cast<uint16>(reason)));
             return false;
         }
 
         //퇴장 전 방장 번호를 저장한 후 방의 참가자 목록에서 제거합니다.
         const PlayerId oldHostPlayerId = room->GetHostPlayerId();
         if (room->Leave(player->GetPlayerId()) != LeaveRoomResult::Success)
+        {
+            LogRoomFailure(
+                "room_leave_failed",
+                playerId,
+                roomId,
+                PacketResultCode::InternalError,
+                "reason_code=" + std::to_string(static_cast<uint16>(reason)));
             return false;
+        }
 
         //플레이어가 저장하고 있는 현재 방 정보도 초기화합니다.
         player->LeaveRoom(roomId);
@@ -376,7 +354,10 @@ namespace
         {
             RoomPacket::S2CRoomLeaveResponsePacket response{};
             response.Result = PacketResultCode::Success;
-            SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
+            PacketUtils::SendFixed(
+                session,
+                PacketIdentifier::S2CRoomLeaveResponse,
+                response);
         }
 
         //남아 있는 참가자들에게 플레이어의 퇴장 사유를 알립니다.
@@ -384,6 +365,13 @@ namespace
         leaveNotification.PlayerIdentifier = player->GetPlayerId();
         leaveNotification.ReasonCode = reason;
         const std::vector<PlayerId> remainingPlayers = room->GetPlayerIds();
+        LogRoomSuccess(
+            "room_left",
+            playerId,
+            roomId,
+            MakePlayerActionMessage(player, "퇴장하셨습니다.") +
+            " reason_code=" + std::to_string(static_cast<uint16>(reason)) +
+            " remaining_players=" + std::to_string(remainingPlayers.size()));
         BroadcastFixed(
             session,
             remainingPlayers,
@@ -394,11 +382,30 @@ namespace
         //남은 참가자가 없으면 빈 방을 제거하고 방 삭제를 알립니다.
         if (remainingPlayers.empty())
         {
-            RoomManager::GetInstance()->RemoveRoomIfEmpty(roomId);
+            if (RoomManager::GetInstance()->RemoveRoomIfEmpty(roomId))
+            {
+                LogRoomSuccess(
+                    "room_deleted",
+                    playerId,
+                    roomId,
+                    "reason_code=" + std::to_string(static_cast<uint16>(reason)));
+            }
+            else
+            {
+                LogRoomFailure(
+                    "room_delete_failed",
+                    playerId,
+                    roomId,
+                    PacketResultCode::InternalError,
+                    "reason_code=" + std::to_string(static_cast<uint16>(reason)));
+            }
             RoomPacket::BroadRoomDeletedNotificationPacket deletedNotification{};
             deletedNotification.RoomIdentifier = roomId;
             deletedNotification.ReasonCode = reason;
-            SendFixed(session, PacketIdentifier::S2CRoomDeletedNotification, deletedNotification);
+            PacketUtils::SendFixed(
+                session,
+                PacketIdentifier::S2CRoomDeletedNotification,
+                deletedNotification);
         }
         //방장이 변경된 경우에는 남은 참가자들에게 새로운 방장을 알립니다.
         else if (oldHostPlayerId != room->GetHostPlayerId())
@@ -434,9 +441,15 @@ bool RoomHandler::HandleRoomCreateRequest(
 {
     //요청을 보낸 세션에 플레이어가 연결되어 있는지 확인합니다.
     const auto player = GetPlayer(session);
+    const PlayerId playerId = player == nullptr ? InvalidPlayerId : player->GetPlayerId();
     if (player == nullptr)
     {
         SendCreateResponse(session, PacketResultCode::InvalidState);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidState);
         return true;
     }
 
@@ -449,16 +462,26 @@ bool RoomHandler::HandleRoomCreateRequest(
         packet.IsPrivateRoom > 1)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
     //가변 데이터에서 방 제목과 비밀번호를 나누어 UTF-16으로 변환합니다.
     std::wstring roomTitle;
     std::wstring password;
-    if (DecodeUtf8(payload.first(titleLength), roomTitle) == false ||
-        DecodeUtf8(payload.subspan(titleLength), password) == false)
+    if (StringUtils::DecodeUtf8(payload.first(titleLength), roomTitle) == false ||
+        StringUtils::DecodeUtf8(payload.subspan(titleLength), password) == false)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -466,6 +489,11 @@ bool RoomHandler::HandleRoomCreateRequest(
     if (player->IsInRoom())
     {
         SendCreateResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            player->GetNowRoomId(),
+            PacketResultCode::AlreadyInRoom);
         return true;
     }
 
@@ -473,7 +501,13 @@ bool RoomHandler::HandleRoomCreateRequest(
     const SettingRoomResult titleResult = Room::ValidateRoomTitle(roomTitle);
     if (titleResult != SettingRoomResult::Success)
     {
-        SendCreateResponse(session, ToPacketResult(titleResult));
+        const PacketResultCode result = ToPacketResult(titleResult);
+        SendCreateResponse(session, result);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            result);
         return true;
     }
 
@@ -484,13 +518,24 @@ bool RoomHandler::HandleRoomCreateRequest(
         const SettingRoomResult passwordResult = Room::ValidatePassword(password);
         if (passwordResult != SettingRoomResult::Success)
         {
-            SendCreateResponse(session, ToPacketResult(passwordResult));
+            const PacketResultCode result = ToPacketResult(passwordResult);
+            SendCreateResponse(session, result);
+            LogRoomFailure(
+                "room_create_failed",
+                playerId,
+                InvalidRoomId,
+                result);
             return true;
         }
     }
     else if (password.empty() == false)
     {
         SendCreateResponse(session, PacketResultCode::PublicRoomPasswordNotAllowed);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::PublicRoomPasswordNotAllowed);
         return true;
     }
 
@@ -506,6 +551,11 @@ bool RoomHandler::HandleRoomCreateRequest(
     if (room == nullptr)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            InvalidRoomId,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -514,10 +564,23 @@ bool RoomHandler::HandleRoomCreateRequest(
     {
         RoomManager::GetInstance()->RemoveRoom(room->GetRoomId());
         SendCreateResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            room->GetRoomId(),
+            PacketResultCode::AlreadyInRoom);
         return true;
     }
 
     //생성된 방 번호와 함께 성공 결과를 보냅니다.
+    LogRoomSuccess(
+        "room_created",
+        playerId,
+        room->GetRoomId(),
+        MakePlayerActionMessage(player, "방을 생성했습니다.") +
+        " maximum_players=" + std::to_string(packet.MaximumPlayers) +
+        " game_mode=" + std::to_string(packet.GameModeIdentifier) +
+        " is_private=" + std::to_string(packet.IsPrivateRoom));
     SendCreateResponse(session, PacketResultCode::Success, room->GetRoomId());
     return true;
 }
@@ -534,7 +597,7 @@ bool RoomHandler::HandleRoomListRequest(
     RoomPacket::S2CRoomListResponsePrefix response{};
     response.Result = PacketResultCode::Success;
     std::vector<BYTE> bytes;
-    Append(bytes, response);
+    PacketUtils::Append(bytes, response);
 
     //현재 생성되어 있는 방을 가져와 방 번호 순서로 정렬합니다.
     auto rooms = RoomManager::GetInstance()->GetRooms();
@@ -550,7 +613,7 @@ bool RoomHandler::HandleRoomListRequest(
         //유효하지 않거나 제목을 UTF-8로 변환할 수 없는 방은 목록에서 제외합니다.
         std::string title;
         if (room == nullptr ||
-            EncodeUtf8(room->GetRoomTitle(), title) == false ||
+            StringUtils::EncodeUtf8(room->GetRoomTitle(), title) == false ||
             title.size() > RoomPacket::MaximumRoomTitleBytes)
             continue;
 
@@ -569,16 +632,19 @@ bool RoomHandler::HandleRoomListRequest(
         summary.GameModeIdentifier = room->GetGameModeIdentifier();
         summary.IsPrivateRoom = room->IsPrivate() ? 1 : 0;
         summary.RoomTitleByteLength = static_cast<uint8>(title.size());
-        Append(bytes, summary);
-        Append(bytes, title);
+        PacketUtils::Append(bytes, summary);
+        PacketUtils::Append(bytes, title);
         ++roomCount;
     }
 
     //추가된 방 개수와 전체 패킷 크기를 설정한 후 목록 응답을 보냅니다.
     auto* prefix = reinterpret_cast<RoomPacket::S2CRoomListResponsePrefix*>(bytes.data());
     prefix->RoomCount = roomCount;
-    SetHeader(prefix->Header, PacketIdentifier::S2CRoomListResponse, bytes.size());
-    SendBytes(session, bytes);
+    PacketUtils::SetHeader(
+        prefix->Header,
+        PacketIdentifier::S2CRoomListResponse,
+        bytes.size());
+    PacketUtils::SendBytes(session, bytes);
     return true;
 }
 
@@ -590,9 +656,15 @@ bool RoomHandler::HandleRoomJoinRequest(
 {
     //요청을 보낸 세션에 플레이어가 연결되어 있는지 확인합니다.
     const auto player = GetPlayer(session);
+    const PlayerId playerId = player == nullptr ? InvalidPlayerId : player->GetPlayerId();
     if (player == nullptr)
     {
         SendJoinResponse(session, PacketResultCode::InvalidState);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::InvalidState);
         return true;
     }
 
@@ -601,14 +673,24 @@ bool RoomHandler::HandleRoomJoinRequest(
         payload.size() != packet.PasswordByteLength)
     {
         SendJoinResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
     //요청에 들어 있는 UTF-8 비밀번호를 UTF-16으로 변환합니다.
     std::wstring password;
-    if (DecodeUtf8(payload, password) == false)
+    if (StringUtils::DecodeUtf8(payload, password) == false)
     {
         SendJoinResponse(session, PacketResultCode::InvalidPacket);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::InvalidPacket);
         return true;
     }
 
@@ -616,6 +698,12 @@ bool RoomHandler::HandleRoomJoinRequest(
     if (player->IsInRoom())
     {
         SendJoinResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            player->GetNowRoomId(),
+            PacketResultCode::AlreadyInRoom,
+            "requested_room_id=" + std::to_string(packet.RoomIdentifier));
         return true;
     }
 
@@ -624,6 +712,11 @@ bool RoomHandler::HandleRoomJoinRequest(
     if (room == nullptr)
     {
         SendJoinResponse(session, PacketResultCode::RoomNotFound);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            packet.RoomIdentifier,
+            PacketResultCode::RoomNotFound);
         return true;
     }
 
@@ -631,7 +724,13 @@ bool RoomHandler::HandleRoomJoinRequest(
     const JoinRoomResult joinResult = room->Enter(player->GetPlayerId(), password);
     if (joinResult != JoinRoomResult::Success)
     {
-        SendJoinResponse(session, ToPacketResult(joinResult));
+        const PacketResultCode result = ToPacketResult(joinResult);
+        SendJoinResponse(session, result);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            room->GetRoomId(),
+            result);
         return true;
     }
 
@@ -640,10 +739,21 @@ bool RoomHandler::HandleRoomJoinRequest(
     {
         room->Leave(player->GetPlayerId());
         SendJoinResponse(session, PacketResultCode::AlreadyInRoom);
+        LogRoomFailure(
+            "room_join_failed",
+            playerId,
+            room->GetRoomId(),
+            PacketResultCode::AlreadyInRoom);
         return true;
     }
 
     //참가한 플레이어에게 방 정보를 보내고 기존 참가자들에게 참가 사실을 알립니다.
+    LogRoomSuccess(
+        "room_joined",
+        playerId,
+        room->GetRoomId(),
+        MakePlayerActionMessage(player, "입장하셨습니다.") +
+        " player_count=" + std::to_string(room->GetPlayerCount()));
     SendJoinResponse(session, PacketResultCode::Success, room);
     BroadcastJoin(session, room, player);
     return true;
@@ -663,7 +773,17 @@ bool RoomHandler::HandleRoomLeaveRequest(
     {
         RoomPacket::S2CRoomLeaveResponsePacket response{};
         response.Result = PacketResultCode::NotInRoom;
-        SendFixed(session, PacketIdentifier::S2CRoomLeaveResponse, response);
+        PacketUtils::SendFixed(
+            session,
+            PacketIdentifier::S2CRoomLeaveResponse,
+            response);
+        LogRoomFailure(
+            "room_leave_failed",
+            player == nullptr ? InvalidPlayerId : player->GetPlayerId(),
+            player == nullptr ? InvalidRoomId : player->GetNowRoomId(),
+            PacketResultCode::NotInRoom,
+            "reason_code=" + std::to_string(static_cast<uint16>(
+                RoomPacket::LeaveReasonCode::SelfLeave)));
         return true;
     }
 
@@ -696,7 +816,10 @@ bool RoomHandler::HandleGameReadyRequest(
         response.Result = PacketResultCode::Success;
 
     //요청한 플레이어에게 준비 상태 변경 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::S2CGameReadyResponse, response);
+    PacketUtils::SendFixed(
+        session,
+        PacketIdentifier::S2CGameReadyResponse,
+        response);
 
     //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 준비 상태를 알립니다.
     if (response.Result == PacketResultCode::Success)
@@ -750,11 +873,24 @@ bool RoomHandler::HandlePlayerKickRequest(
     }
 
     //요청한 방장에게 강퇴 처리 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::S2CPlayerKickResponse, response);
+    PacketUtils::SendFixed(
+        session,
+        PacketIdentifier::S2CPlayerKickResponse,
+        response);
 
     //강퇴에 성공하면 남은 참가자와 강퇴된 플레이어에게 결과를 알립니다.
     if (response.Result == PacketResultCode::Success)
     {
+        LogRoomSuccess(
+            "room_left",
+            packet.TargetPlayerIdentifier,
+            room->GetRoomId(),
+            MakePlayerActionMessage(targetPlayer, "퇴장하셨습니다.") +
+            " reason_code=" + std::to_string(static_cast<uint16>(
+                RoomPacket::LeaveReasonCode::Kicked)) +
+            " kicked_by=" + std::to_string(hostPlayer->GetPlayerId()) +
+            " remaining_players=" + std::to_string(room->GetPlayerCount()));
+
         RoomPacket::BroadPlayerKickNotificationPacket notification{};
         notification.TargetPlayerIdentifier = packet.TargetPlayerIdentifier;
         notification.HostPlayerIdentifier = hostPlayer->GetPlayerId();
@@ -766,7 +902,10 @@ bool RoomHandler::HandlePlayerKickRequest(
             PacketIdentifier::S2CPlayerKickNotification,
             notification);
         if (targetSession != nullptr)
-            SendFixed(*targetSession, PacketIdentifier::S2CPlayerKickNotification, notification);
+            PacketUtils::SendFixed(
+                *targetSession,
+                PacketIdentifier::S2CPlayerKickNotification,
+                notification);
     }
     return true;
 }
@@ -799,7 +938,10 @@ bool RoomHandler::HandleGameStartRequest(
     }
 
     //요청한 방장에게 게임 시작 처리 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::S2CGameStartResponse, response);
+    PacketUtils::SendFixed(
+        session,
+        PacketIdentifier::S2CGameStartResponse,
+        response);
 
     //시작에 성공하면 시작 서버 틱과 랜덤 시드를 모든 참가자에게 알립니다.
     if (response.Result == PacketResultCode::Success)
@@ -839,7 +981,10 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
     }
 
     //요청한 플레이어에게 스킨 변경 결과를 보냅니다.
-    SendFixed(session, PacketIdentifier::S2CPlayerSkinChangeResponse, response);
+    PacketUtils::SendFixed(
+        session,
+        PacketIdentifier::S2CPlayerSkinChangeResponse,
+        response);
 
     //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 스킨을 알립니다.
     if (response.Result == PacketResultCode::Success)
