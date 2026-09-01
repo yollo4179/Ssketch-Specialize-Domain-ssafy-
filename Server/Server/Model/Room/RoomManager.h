@@ -22,6 +22,7 @@ public:
 		PlayerId hostPlayerId);
 
 	std::shared_ptr<Room> FindRoom(RoomId roomId) const;
+	std::vector<std::shared_ptr<Room>> GetRooms() const;
 	bool RemoveRoom(RoomId roomId);
 	bool RemoveRoomIfEmpty(RoomId roomId);
 	uint32 GetRoomCount() const;

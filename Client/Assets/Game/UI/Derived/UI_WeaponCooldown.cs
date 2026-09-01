@@ -1,0 +1,118 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// 들고 있는 무기의 이름과 <b>다음 발까지 남은 시간</b>을 화면 오른쪽 아래에 띄우는 상시
+/// HUD입니다.
+///
+/// "재장전"이 아니라 쿨타임인 이유: 이 게임엔 탄창이 없습니다(완전판 §4.1 — 사용 횟수
+/// 제한 없이 등급에 따라 쿨타임만 다름). 그래서 게이지는 남은 탄이 아니라 <b>다시 쏠 수
+/// 있게 되기까지</b>를 나타내고, 다 차면 발사 가능입니다.
+///
+/// UI_DEVELOPMENT_RULES.md 기준 Fixed 레이어라 등록 후 계속 상주합니다. 무기를 안 들고
+/// 있을 때는 UIManager의 Close가 아니라 내부 표시만 끕니다 —
+/// <see cref="UI_InteractionPrompt"/>와 같은 방식입니다.
+/// </summary>
+public sealed class UI_WeaponCooldown : UIFixed
+{
+    private enum eTexts
+    {
+        WeaponNameText,
+        CooldownText
+    }
+
+    private enum eImages
+    {
+        CooldownBarFill
+    }
+
+    private enum eObjects
+    {
+        Body
+    }
+
+    /// <summary>준비된 상태의 게이지 색입니다.</summary>
+    private static readonly Color ReadyColor = new Color(0.45f, 0.86f, 0.45f, 1f);
+
+    /// <summary>차오르는 중인 게이지 색입니다. 색이 같으면 "다 찼는지"를 길이로만
+    /// 판단해야 해서, 흘깃 봐서는 구분이 안 됩니다.</summary>
+    private static readonly Color ChargingColor = new Color(0.95f, 0.66f, 0.25f, 1f);
+
+    private TextMeshProUGUI _weaponNameText;
+    private TextMeshProUGUI _cooldownText;
+    private Image _cooldownBarFill;
+    private GameObject _body;
+
+    protected override void OnInitialize()
+    {
+        base.OnInitialize();
+
+        Bind<TextMeshProUGUI>(typeof(eTexts));
+        Bind<Image>(typeof(eImages));
+        Bind<GameObject>(typeof(eObjects));
+
+        _weaponNameText = Get<TextMeshProUGUI>((int)eTexts.WeaponNameText);
+        _cooldownText = Get<TextMeshProUGUI>((int)eTexts.CooldownText);
+        _cooldownBarFill = Get<Image>((int)eImages.CooldownBarFill);
+        _body = Get<GameObject>((int)eObjects.Body);
+
+        if (_weaponNameText == null || _cooldownText == null
+            || _cooldownBarFill == null || _body == null)
+        {
+            throw new InvalidOperationException(
+                "무기 쿨타임 HUD 바인딩에 실패했습니다.");
+        }
+
+        UIFonts.TryApplyDefault(_weaponNameText);
+        UIFonts.TryApplyDefault(_cooldownText);
+
+        _body.SetActive(false);
+    }
+
+    /// <summary>
+    /// 매 프레임 현재 무기를 다시 물어봅니다.
+    ///
+    /// 이벤트로 밀어 넣지 않는 이유: 쿨타임은 <b>연속으로 변하는 값</b>이라 어차피 프레임마다
+    /// 갱신해야 합니다. 무기 쪽에서 이벤트를 쏘게 하면 무기 4종이 각자 구독/해제를 관리해야
+    /// 하고, 줍기·놓기·홀스터 도중에 하나만 빠뜨려도 HUD가 유령 무기를 계속 띄웁니다.
+    /// </summary>
+    private void Update()
+    {
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        IWeaponCooldown weapon = HeldItemUtility.EquippedCooldown;
+
+        if (weapon == null)
+        {
+            if (_body.activeSelf) _body.SetActive(false);
+            return;
+        }
+
+        if (!_body.activeSelf) _body.SetActive(true);
+
+        _weaponNameText.text = weapon.WeaponDisplayName;
+
+        float remaining = Mathf.Max(0f, weapon.CooldownRemaining);
+        float duration = weapon.CooldownDuration;
+
+        // 쿨타임이 0인 무기(연사)는 게이지를 항상 가득 찬 것으로 둡니다 — 나누면 0으로
+        // 나누기가 되고, "항상 준비됨"이 실제 상태와도 맞습니다.
+        float filled = duration > 0.0001f
+            ? Mathf.Clamp01(1f - remaining / duration)
+            : 1f;
+
+        _cooldownBarFill.fillAmount = filled;
+
+        bool ready = remaining <= 0.0001f;
+        _cooldownBarFill.color = ready ? ReadyColor : ChargingColor;
+
+        // 남은 시간은 0.1초 단위로만 보여줍니다. 소수점을 더 늘리면 숫자가 계속 요동쳐서
+        // 오히려 읽히지 않습니다.
+        _cooldownText.text = ready ? "준비" : remaining.ToString("0.0") + "초";
+    }
+}

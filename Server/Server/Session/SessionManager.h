@@ -19,6 +19,7 @@ public:
 	void Remove(uint64 sessionId);
 
 	ClientSessionRef Find(uint64 sessionId);
+	ClientSessionRef FindByPlayerId(uint64 playerId);
 
 	uint32 GetSessionCount() const;
 

@@ -2,6 +2,7 @@ include:
   - local: ".gitlab/ci/variables.yml"
 
 stages:
+  - validate
   - build
   - deploy
 
@@ -17,6 +18,19 @@ stages:
     - custom
   before_script:
     - $ErrorActionPreference = "Stop"
+
+# Only develop may open a merge request targeting master.
+# To enforce the failed pipeline at merge time, the project must require
+# successful pipelines before merge.
+master:merge-source-policy:
+  extends: .windows_job
+  stage: validate
+  script:
+    - Write-Host "Only the develop branch can be merged into master."
+    - exit 1
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "master" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME != "develop"'
+    - when: never
 
 server:build:
   extends: .windows_job

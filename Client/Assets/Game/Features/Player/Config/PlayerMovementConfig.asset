@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 897b261b71483074ebde1d0ac0825d49, type: 3}
   m_Name: PlayerMovementConfig
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   _walkSpeed: 4
   _runSpeed: 7
   _rotationSpeed: 14
@@ -20,6 +20,4 @@ MonoBehaviour:
   _groundedVelocity: -2
   _movementThreshold: 0.001
   _carrySpeedMultiplier: 0.7
-  _faceCameraDirection: 1
-  _knockbackDamping: 4
-  _knockbackMomentumRetention: 1
+  _faceCameraDirection: 0

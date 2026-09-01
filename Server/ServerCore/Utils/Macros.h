@@ -5,9 +5,9 @@
 #include <memory>
 #include <mutex>
 /*Mutex 직렬화 싱글톤이 동시 접속을 허용하면 레이스컨딧션이 발생할 수 있다.*/
-#define DECLARE_SHARED_SINGLETON(Type)                          \
+#define DECLARE_SHARED_SINGLETON(Type)                         \
 public:                                                        \
-    static std::shared_ptr<Type> GetInstance()                  \
+    static std::shared_ptr<Type> GetInstance()                 \
     {                                                          \
         std::scoped_lock lock(GetInstanceMutex());             \
                                                                \
@@ -39,13 +39,13 @@ public:                                                        \
     }                                                          \
                                                                \
 private:                                                       \
-    static std::shared_ptr<Type>& GetInstanceStorage()          \
+    static std::shared_ptr<Type>& GetInstanceStorage()         \
     {                                                          \
         static std::shared_ptr<Type> instance;                 \
         return instance;                                       \
     }                                                          \
                                                                \
-    static std::mutex& GetInstanceMutex()                       \
+    static std::mutex& GetInstanceMutex()                      \
     {                                                          \
         static std::mutex mutex;                               \
         return mutex;                                          \

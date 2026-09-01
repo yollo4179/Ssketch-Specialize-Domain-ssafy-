@@ -48,9 +48,6 @@
     <ClCompile Include="pch.cpp">
       <Filter>Utils</Filter>
     </ClCompile>
-    <ClCompile Include="Session\ClientSession.cpp">
-      <Filter>Network</Filter>
-    </ClCompile>
     <ClCompile Include="Model\Player\Player.cpp">
       <Filter>GameObjects\Player</Filter>
     </ClCompile>
@@ -63,16 +60,20 @@
     <ClCompile Include="Utils\UUIDUtils.cpp">
       <Filter>GameObjects\Utils</Filter>
     </ClCompile>
-    <ClCompile Include="Session\SessionManager.cpp">
-      <Filter>Network</Filter>
+    <ClCompile Include="Session\ClientSession.cpp" />
+    <ClCompile Include="Session\SessionManager.cpp" />
+    <ClCompile Include="Handler\Room\RoomHandler.cpp">
+      <Filter>Protocol\Room</Filter>
     </ClCompile>
+    <ClCompile Include="Model\Player\PlayerManager.cpp" />
+    <ClCompile Include="Handler\PacketHandler.cpp" />
+    <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
+    <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
+    <ClCompile Include="Handler\Utils\StringUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
       <Filter>Utils</Filter>
-    </ClInclude>
-    <ClInclude Include="Session\ClientSession.h">
-      <Filter>Network</Filter>
     </ClInclude>
     <ClInclude Include="Model\Player\Player.h">
       <Filter>GameObjects\Player</Filter>
@@ -89,20 +90,19 @@
     <ClInclude Include="Utils\UUIDUtils.h">
       <Filter>GameObjects\Utils</Filter>
     </ClInclude>
-    <ClInclude Include="Packets\RoomPacket.h">
-      <Filter>Packets\Room</Filter>
+    <ClInclude Include="Session\ClientSession.h" />
+    <ClInclude Include="Packets\PacketIdentifier.h" />
+    <ClInclude Include="Packets\PacketResultCode.h" />
+    <ClInclude Include="Packets\Room\RoomPacket.h" />
+    <ClInclude Include="Session\SessionManager.h" />
+    <ClInclude Include="Handler\Room\RoomHandler.h">
+      <Filter>Protocol\Room</Filter>
     </ClInclude>
-    <ClInclude Include="Packets\PacketIdentifier.h">
-      <Filter>Packets\Common</Filter>
-    </ClInclude>
-    <ClInclude Include="Packets\PacketResultCode.h">
-      <Filter>Packets\Common</Filter>
-    </ClInclude>
-    <ClInclude Include="Packets\LoginPacket.h">
-      <Filter>Packets\Login</Filter>
-    </ClInclude>
-    <ClInclude Include="Session\SessionManager.h">
-      <Filter>Network</Filter>
-    </ClInclude>
+    <ClInclude Include="Model\Player\PlayerManager.h" />
+    <ClInclude Include="Handler\PacketHandler.h" />
+    <ClInclude Include="Handler\Connect\ConnectHandler.h" />
+    <ClInclude Include="Handler\Utils\PacketUtils.h" />
+    <ClInclude Include="Handler\Utils\StringUtils.h" />
+    <ClInclude Include="Packets\Connect\ConnectPacket.h" />
   </ItemGroup>
 </Project>

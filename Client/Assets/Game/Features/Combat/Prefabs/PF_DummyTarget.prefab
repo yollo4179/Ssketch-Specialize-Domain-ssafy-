@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 4362215044983791356}
   - component: {fileID: 603136208356230399}
   - component: {fileID: 7736259142949944666}
+  - component: {fileID: 8968814199086589031}
   m_Layer: 0
   m_Name: PF_DummyTarget
   m_TagString: Untagged
@@ -125,6 +126,21 @@ MonoBehaviour:
   _obstacleCheckDistance: 1.2
   _recoveryAfterPhysics: 1.1
   _animationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
+--- !u!114 &8968814199086589031
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1535515349619896018}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ae096948c780364a9ef1d8617ca5c1a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StunReaction
+  _stunEffect: {fileID: 109542, guid: 2ed06ab528b7c474eb9246421cd7c791, type: 3}
+  _height: 1.85
+  _electricScale: 1.4
 --- !u!1001 &679855859305528491
 PrefabInstance:
   m_ObjectHideFlags: 0

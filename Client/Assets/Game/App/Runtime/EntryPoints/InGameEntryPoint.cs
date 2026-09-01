@@ -6,6 +6,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
 {
     [SerializeField] private PoolRegistrationInfo[] _poolRegistrations =
         Array.Empty<PoolRegistrationInfo>();
+    [Tooltip("조종할 캐릭터입니다. 부품 구성이 같은 프리팹이면 무엇이든 됩니다 — "
+        + "지금은 LOCAL_PLAYER(유니티짱)와 LOCAL_PLAYER_BLACKCAT(직접 만든 검은 고양이).")]
+    [SerializeField] private ePrefabId _playerCharacter = ePrefabId.LOCAL_PLAYER;
+
     [SerializeField] private PlayerInputConfig _playerInputConfig;
     [SerializeField] private PlayerMovementConfig _playerMovementConfig;
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
@@ -22,6 +26,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
     [Tooltip("날씨별 보정 수치입니다. 비워 두면 코드의 기본값으로 돕니다 — "
         + "Create > Game > Environment > Weather Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private WeatherConfig _weatherConfig;
+
+    [Tooltip("무기 20종의 정의입니다. 비워 두면 무기가 배치되지 않습니다 — 맵 배치/드로잉과 "
+        + "달리 기본값 인스턴스를 만들지 않습니다. 수치와 이펙트 참조가 들어 있어 "
+        + "코드가 만든 기본값은 이펙트가 전부 비어 있고, 그러면 '무기는 있는데 아무것도 "
+        + "안 보이는' 상태가 되어 원인을 찾기 어렵습니다.")]
+    [SerializeField] private WeaponCatalog _weaponCatalog;
 
     // 에셋이 연결되지 않았을 때만 만드는 기본값 인스턴스. 기본값을 이 파일에 다시
     // 적어두면 두 곳이 어긋나므로, MapLayoutConfig의 필드 초기값을 그대로 쓴다.
@@ -53,9 +63,18 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _poolScope.Register(_poolRegistrations);
             CreateGroundIfMissing(ResolveMapLayout().GroundSize);
 
-            PoolableObject pooledPlayer = _poolScope.Rent(
-                ePrefabId.LOCAL_PLAYER);
+            // 고를 수 있게 하려면 등록도 선택에 따라가야 합니다. 인스펙터의 풀 등록
+            // 목록에는 기본 캐릭터만 들어 있어서, 다른 캐릭터를 고르면 여기서 등록합니다.
+            if (!_poolScope.TryGetPoolInfo(_playerCharacter, out _))
+            {
+                _poolScope.Register(_playerCharacter,
+                    initialCount: 1, expandCount: 1, maxRetainedCount: 1);
+            }
+
+            PoolableObject pooledPlayer = _poolScope.Rent(_playerCharacter);
             _player = pooledPlayer.gameObject;
+            // 이름은 캐릭터를 바꿔도 유지해야 합니다 — 무기(CatalogWeapon 등)가
+            // GameObject.Find("LocalPlayer_UnityChan")으로 플레이어를 찾습니다.
             _player.name = "LocalPlayer_UnityChan";
             _player.transform.SetPositionAndRotation(
                 Vector3.zero,
@@ -70,7 +89,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             if (animator.runtimeAnimatorController == null)
             {
                 throw new InvalidOperationException(
-                    "UnityChanVisual 프리팹에 Animator Controller가 연결되지 않았습니다.");
+                    $"{_playerCharacter} 프리팹의 비주얼에 Animator Controller가 없습니다.");
             }
 
             animator.applyRootMotion = false;
@@ -78,6 +97,17 @@ public sealed class InGameEntryPoint : MonoBehaviour
             PlayerAnimatorDriver animatorDriver =
                 _player.GetComponent<PlayerAnimatorDriver>();
             animatorDriver.Configure(animator, _playerAnimationConfig);
+
+            // 상체 동작(운반·그리기·아이템)을 애니메이터에 알리는 역할입니다.
+            // 컨트롤러에 해당 파라미터가 없는 캐릭터(유니티짱)에서는 SetBool이 조용히
+            // 무시되므로, 캐릭터를 가려 붙일 필요가 없습니다.
+            PlayerUpperBodyAnimator upperBody =
+                _player.GetComponent<PlayerUpperBodyAnimator>();
+            if (upperBody == null)
+            {
+                upperBody = _player.AddComponent<PlayerUpperBodyAnimator>();
+            }
+            upperBody.Configure(animator);
 
             PlayerInputReader inputReader =
                 _player.GetComponent<PlayerInputReader>();
@@ -95,7 +125,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             if (cameraTarget == null)
             {
                 throw new InvalidOperationException(
-                    "UnityChanPlayer 프리팹에 CameraTarget이 없습니다.");
+                    $"{_playerCharacter} 프리팹에 CameraTarget이 없습니다.");
             }
 
             LocalFirstPersonVisibility visibility =
@@ -136,6 +166,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             }
 
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
+            CreateWeaponCooldownUI(services);
             interactor.Configure(inputReader, playerController, promptUI);
 
             CreateCrosshairUI(services);
@@ -144,7 +175,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig());
-            CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout);
+            CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout, _weaponCatalog);
             MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             CatBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
@@ -296,6 +327,23 @@ public sealed class InGameEntryPoint : MonoBehaviour
         services.UI.RegisterAll(new List<UIBase> { promptUI });
         services.UI.Open<UI_InteractionPrompt>();
         return promptUI;
+    }
+
+    /// <summary>무기 쿨타임 HUD를 등록/오픈합니다. 상호작용 프롬프트와 같은 Fixed 레이어라
+    /// 절차도 같습니다 — 등록 후 계속 열려 있고, 무기를 안 들었을 때는 HUD 자신이 내부
+    /// 표시만 끕니다.</summary>
+    private static void CreateWeaponCooldownUI(AppServices services)
+    {
+        GameObject cooldownObject = services.Prefabs.Create(ePrefabId.WEAPON_COOLDOWN);
+        UI_WeaponCooldown cooldownUI = cooldownObject.GetComponent<UI_WeaponCooldown>();
+        if (cooldownUI == null)
+        {
+            throw new InvalidOperationException(
+                "WEAPON_COOLDOWN 프리팹에 UI_WeaponCooldown 컴포넌트가 없습니다.");
+        }
+
+        services.UI.RegisterAll(new List<UIBase> { cooldownUI });
+        services.UI.Open<UI_WeaponCooldown>();
     }
 
     private static void CreateGroundIfMissing(float groundSize)

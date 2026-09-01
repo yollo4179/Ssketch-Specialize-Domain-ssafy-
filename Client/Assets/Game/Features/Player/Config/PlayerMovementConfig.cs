@@ -21,9 +21,11 @@ public sealed class PlayerMovementConfig : ScriptableObject
         + "기획서 7.3 임시값 10%에서 테스트 후 30% 감속으로 조정. 맵 크기 확정 후 재조정 필요.")]
     [SerializeField, Range(0.1f, 1f)] private float _carrySpeedMultiplier = 0.7f;
 
-    [Tooltip("켜면 캐릭터가 이동 방향이 아니라 카메라가 보는 방향을 향합니다. "
-        + "무기가 화면 중앙으로 발사되므로 3인칭에서 몸과 조준 방향을 맞추기 위한 설정입니다.")]
-    [SerializeField] private bool _faceCameraDirection = true;
+    [Tooltip("3인칭에서 캐릭터가 이동 방향이 아니라 늘 카메라 쪽을 보게 할지입니다. "
+        + "끄면(기본) D를 누를 때 화면은 그대로고 캐릭터만 오른쪽으로 돌아 걸어갑니다. "
+        + "켜면 슈터처럼 정면을 본 채 옆걸음합니다. 1인칭은 이 값과 무관하게 항상 "
+        + "카메라를 봅니다.")]
+    [SerializeField] private bool _faceCameraDirection;
 
     [Tooltip("폭발 등 외력으로 받은 수평 속도가 초당 얼마나 줄어드는지(m/s per second). "
         + "클수록 넉백이 짧게 끝납니다.")]
