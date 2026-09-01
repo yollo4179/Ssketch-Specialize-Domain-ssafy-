@@ -2,17 +2,20 @@
 
 #include "Session/SessionManager.h"
 #include "Session/ClientSession.h"
-
+#include "Packets/PacketHandler.h"
 
 #include <cstring>
 #include <iostream>
 
+#include "Model/Player/PlayerManager.h"
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Network/Buffer/SendBuffer.h"
 
 ClientSession::ClientSession(
-	SessionManager& sessionManager)
-	:_sessionManager(sessionManager)
+	SessionManager& sessionManager,
+	PlayerManager& playerManager)
+	:_sessionManager(sessionManager),
+	_playerManager(playerManager)
 {
 }
 
@@ -35,6 +38,12 @@ void ClientSession::OnConnected()
 
 void ClientSession::OnDisconnected()
 {
+	if (_playerId != InvalidPlayerId)
+	{
+		_playerManager.RemovePlayer(_playerId);
+		_playerId = InvalidPlayerId;
+	}
+
 	const uint64 sessionId = _sessionId;
 
 	if (_sessionId != 0)
@@ -62,8 +71,11 @@ void ClientSession::OnRecvPacket(
 
 	if (len < sizeof(TCPPacketHeader))
 		return;
-
-	const TCPPacketHeader* header = reinterpret_cast<const TCPPacketHeader*>(buffer);
+	PacketHandler::Handle(
+		*this,
+		buffer,
+		len);
+	/*const TCPPacketHeader* header = reinterpret_cast<const TCPPacketHeader*>(buffer);
 
 
 	std::cout
@@ -80,5 +92,5 @@ void ClientSession::OnRecvPacket(
 		buffer,
 		len
 	);
-	Send(sendBuffer);
+	Send(sendBuffer);*/
 }
