@@ -17,7 +17,6 @@ public sealed class ProjectConfig : ScriptableObject
     [Header("서버 접속 (PACKET_SPEC.md)")]
     [SerializeField] private string _serverHost = "127.0.0.1";
     [SerializeField] private int _serverPort = DefaultServerPort;
-    [SerializeField] private int _udpServerPort = DefaultServerPort;
     [SerializeField, Min(0.1f)] private float _connectTimeoutSeconds = 5f;
 
     [Header("연결 유지 확인 (TCPNetworkStructure.md §11.1)")]
@@ -34,21 +33,12 @@ public sealed class ProjectConfig : ScriptableObject
     [SerializeField, Min(0.5f)] private float _requestTimeoutSeconds = 5f;
 
     public string ServerHost => _serverHost;
-    public int TcpServerPort => _serverPort;
-    public int UdpServerPort => _udpServerPort;
-    [Obsolete("Use TcpServerPort instead.")]
     public int ServerPort => _serverPort;
     public TimeSpan ConnectTimeout => TimeSpan.FromSeconds(_connectTimeoutSeconds);
     public TimeSpan RequestTimeout => TimeSpan.FromSeconds(_requestTimeoutSeconds);
 
     public NetworkEndpoint CreateEndpoint() =>
         new NetworkEndpoint(_serverHost, _serverPort, ConnectTimeout);
-
-    public NetworkEndpoint CreateTcpEndpoint() =>
-        new NetworkEndpoint(_serverHost, _serverPort, ConnectTimeout);
-
-    public NetworkEndpoint CreateUdpEndpoint() =>
-        new NetworkEndpoint(_serverHost, _udpServerPort, ConnectTimeout);
 
     public HeartbeatOptions CreateHeartbeatOptions() =>
         _heartbeatIntervalSeconds <= 0f
@@ -65,7 +55,6 @@ public sealed class ProjectConfig : ScriptableObject
         }
 
         _serverPort = Mathf.Clamp(_serverPort, 1, 65535);
-        _udpServerPort = Mathf.Clamp(_udpServerPort, 1, 65535);
 
         // timeout이 간격보다 짧으면 다음 Ping을 보내기도 전에 이전 Ping이 만료돼
         // 정상 연결도 끊긴다. 인스펙터에서 바로 잡아 준다.
