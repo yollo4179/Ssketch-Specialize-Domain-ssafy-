@@ -1,18 +1,20 @@
 #pragma once
+#include "pch.h"
+
 #include "Packets/PacketIdentifier.h"
 #include "Session/ClientSession.h"
 
-class PacketHandlerEx
+class PacketHandler
 {
-	DECLARE_SHARED_SINGLETON(PacketHandlerEx)
+	DECLARE_SHARED_SINGLETON(PacketHandler)
 
 private:
 	using PacketBytes = std::span<const BYTE>;
 	using Handler = std::function<bool(ClientSession&, PacketBytes)>;
 
-	PacketHandlerEx();
+	PacketHandler();
 public:
-	~PacketHandlerEx() = default;
+	~PacketHandler() = default;
 
 
 	bool Dispatch(
@@ -77,6 +79,7 @@ public:
 
 private:
 	void Register();
+	void RegisterConnect();
 	void RegisterRoom();
 
 	//size_t로 형변환

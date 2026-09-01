@@ -1,6 +1,6 @@
 #include "pch.h"
 
-#include "HandlerEx/Room/RoomHandler.h"
+#include "Handler/Room/RoomHandler.h"
 
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"

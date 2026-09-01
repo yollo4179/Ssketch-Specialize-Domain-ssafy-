@@ -1,20 +1,21 @@
 #include "pch.h"
-#include "HandlerEx/PacketHandlerEx.h"
+#include "Handler/PacketHandler.h"
 #include "Network/Packet/TCPPacketHeader.h"
-#include "HandlerEx/Room/RoomHandler.h"
+#include "Handler/Room/RoomHandler.h"
 #include "Packets/Room/RoomPacket.h"
-
-PacketHandlerEx::PacketHandlerEx()
+#include "Packets/Connect/ConnectPacket.h"
+#include "Handler/Connect/ConnectHandler.h"
+PacketHandler::PacketHandler()
 {
     Register();
 }
 
-void PacketHandlerEx::Register()
+void PacketHandler::Register()
 {
     RegisterRoom();
 }
 
-bool PacketHandlerEx::Dispatch(
+bool PacketHandler::Dispatch(
     ClientSession& session,
     const char* buffer,
     uint32 size) const
@@ -46,8 +47,14 @@ bool PacketHandlerEx::Dispatch(
         session,
         PacketBytes{ bytes, size });
 }
-
-void PacketHandlerEx::RegisterRoom()
+void PacketHandler::RegisterConnect()
+{
+    RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
+        PacketIdentifier::C2SConnectRequestPacket,
+        ConnectHandler::HandleConnect
+    );
+}
+void PacketHandler::RegisterRoom()
 {
     RegisterVariable<RoomPacket::C2SRoomCreateRequestPrefix>(
         PacketIdentifier::C2SRoomCreateRequest,

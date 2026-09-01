@@ -12,10 +12,11 @@ class ConnectHandler
 {
 
 public:
-	static void HandleLogin(
+	using PacketBytes = std::span<const BYTE>;
+
+	static void HandleConnect(
 		ClientSession& session,
-		const char* buffer,
-		uint32 len
+		PacketBytes packet
 	);
 private:
 	static void SendConnectResponse(

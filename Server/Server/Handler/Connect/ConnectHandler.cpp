@@ -1,17 +1,18 @@
 #include "pch.h"
 
-#include "Handler/ConnectHandler.h"
+#include "Handler/Connect/ConnectHandler.h"
 
 #include "Session/ClientSession.h"
 #include "Model/Player/PlayerManager.h"
 
-#include "Packets/Login/ConnectPacket.h"
+#include "Packets/Connect/ConnectPacket.h"
 #include "Packets/PacketIdentifier.h"
 
 #include "Network/Buffer/SendBuffer.h"
 
 #include <cstring>
 #include <string>
+
 
 namespace
 {
@@ -55,14 +56,18 @@ namespace
 
 		return convertedLength == wideLength;
 	}
+
 }
 
-void ConnectHandler::HandleLogin(
+void ConnectHandler::HandleConnect(
 	ClientSession& session,
-	const char* buffer,
-	uint32 len
+	PacketBytes packet
 )
 {
+
+	const char* buffet = reinterpret_cast<const char*>(packet.data);
+
+	const uint32 len = packet.size;
 	using ConnectRequest = ConnectPacket::C2SConnectRequestPrefix;
 
 
