@@ -34,44 +34,46 @@ PlayerIdentifier = 로그인 성공 후 클라이언트가 사용할 PlayerId
 
 ```mermaid
 sequenceDiagram
-    participant UI as Unity Login UI
+    participant Store as userProfils.json
+    participant Profile as UserProfileManager
+    participant UI as MainMenuEntryPoint
+    participant Login as LoginService
     participant NC as TcpNetworkClient
-    participant Serializer as BinaryMessageSerializer
-    participant Codec as LoginRequestCodec
-    participant Transport as NetworkTransport
     participant Session as ClientSession
-    participant SM as SessionManager
+    participant Handler as ConnectHandler
+    participant Players as PlayerManager
 
-    Transport->>Session: TCP 연결
-    Session->>SM: ClientSession 등록
-    SM-->>Session: SessionId 발급
-
-    Note over UI,NC: 로그인 UI 호출은 아직 연결되지 않음
-    UI-->>NC: LoginRequest(nickname)
-    NC->>Serializer: LoginRequest 직렬화 요청
-    Serializer->>Codec: nickname 인코딩
-    Codec-->>Serializer: [NicknameByteLength][NicknameUtf8]
-    Serializer-->>NC: LoginRequest payload
-    NC->>Transport: payload 전송
-    Transport->>Session: LoginRequest payload 수신
-
-    Note over Session: 현재 OnRecvPacket은 로그인 처리 없이 받은 데이터를 그대로 전송
-    Session-->>Transport: 현재 Echo
+    Store-->>Profile: 앱 초기화 때 닉네임 복원
+    UI->>Profile: IReadOnlyUserProfile.Nickname 조회
+    UI->>Login: LoginAsync(nickname)
+    Login->>NC: LoginRequest(900)
+    NC->>Session: TCP 프레임 전송
+    Session->>Handler: C2SConnectRequestPacket 분기
+    Handler->>Players: 닉네임으로 Player 생성
+    Players-->>Handler: PlayerId
+    Handler-->>Session: S2CConnectResponsePacket(901)
+    Session-->>NC: 결과와 PlayerId
+    NC-->>Login: LoginResponse
+    Login-->>UI: UserSessionManager 갱신 후 LoginResult
 ```
 
-## 로그인 처리 연결 후 구조
+클라이언트는 이름을 `LoginRequest`와 `LoginResponse`로, 서버는 같은 패킷 ID 900과 901을 `C2SConnectRequestPacket`과 `S2CConnectResponsePacket`으로 부른다.
+
+## 현재 연결 구조
 
 ```mermaid
 flowchart LR
     subgraph Unity[Unity Client]
-        UI[Login UI]
+        Profile[UserProfileManager]
+        UI[MainMenuEntryPoint]
         Request[LoginRequest]
         RequestCodec[LoginRequestCodec]
-        Client[NetworkClient]
+        Client[TcpNetworkClient]
         ResponseCodec[LoginResponseCodec]
-        LoginState[현재 PlayerId 저장]
+        LoginState[UserSessionManager]
 
-        UI -->|nickname| Request
+        Profile -->|읽기 전용 nickname| UI
+        UI --> Request
         Request --> RequestCodec
         RequestCodec -->|NicknameByteLength + NicknameUtf8| Client
         Client --> ResponseCodec
@@ -81,14 +83,14 @@ flowchart LR
     subgraph Server[Game Server]
         ClientSession[ClientSession]
         PacketHandler[PacketHandler]
-        LoginHandler[LoginHandler]
+        ConnectHandler[ConnectHandler]
         Player[Player]
 
         ClientSession --> PacketHandler
-        PacketHandler --> LoginHandler
-        LoginHandler -->|닉네임 검증 및 설정| Player
-        Player -->|PlayerId| LoginHandler
-        LoginHandler -->|Result + PlayerIdentifier| ClientSession
+        PacketHandler --> ConnectHandler
+        ConnectHandler -->|닉네임 검증 및 설정| Player
+        Player -->|PlayerId| ConnectHandler
+        ConnectHandler -->|Result + PlayerIdentifier| ClientSession
     end
 
     Client -->|LoginRequest payload| ClientSession
@@ -99,29 +101,30 @@ flowchart LR
 
 | 구간 | 클래스 | 책임 |
 |---|---|---|
-| Unity 요청 생성 | `LoginRequest` | 닉네임 보유 |
+| Unity 로컬 프로필 | `UserProfileManager` | 앱 루트 JSON에서 닉네임 복원, 변경 검증과 저장 |
+| Unity 시작 흐름 | `MainMenuEntryPoint` | 읽기 전용 프로필 닉네임으로 로그인 호출 |
+| Unity 요청 생성 | `LoginRequest` | 로그인 시점의 닉네임 보유 |
 | Unity 요청 직렬화 | `LoginRequestCodec` | 닉네임을 길이와 UTF-8 바이트로 변환 |
 | Unity 송수신 | `TcpNetworkClient`, `NetworkTransport` | 직렬화된 페이로드 송수신 |
 | 서버 연결 관리 | `ClientSession`, `SessionManager` | 연결 수명과 서버 내부 SessionId 관리 |
-| 서버 로그인 분기 | `PacketHandler` | 로그인 요청을 로그인 처리기로 전달할 예정 |
-| 서버 로그인 처리 | `LoginHandler` | 닉네임 검증, Player 생성 및 응답 생성 예정 |
+| 서버 로그인 분기 | `PacketHandler` | ID 900 요청을 `ConnectHandler`로 전달 |
+| 서버 로그인 처리 | `ConnectHandler` | 닉네임 검증, Player 생성, ID 901 응답 전송 |
 | Unity 응답 역직렬화 | `LoginResponseCodec` | 결과 코드와 PlayerId 복원 |
-| Unity 로그인 상태 | 로그인 상태 관리 클래스 | 로그인 성공 후 PlayerId 보관 예정 |
+| Unity 로그인 상태 | `UserSessionManager` | 로그인 성공 후 PlayerId와 현재 세션 닉네임 보관 |
 
 ## 현재 구현 상태
 
 ```text
 구현됨
-  - TCP 연결
-  - 연결 시 서버 내부 SessionId 발급
-  - Unity LoginRequest/LoginResponse DTO
-  - Unity 로그인 페이로드 코덱
-  - 서버 로그인 패킷 페이로드 구조 정의
+  - 앱 루트 json/userProfils.json에서 로컬 닉네임 복원
+  - 시작 화면의 방 생성/방 참가에서 프로필 닉네임 사용
+  - Unity LoginRequest/LoginResponse DTO와 코덱
+  - LoginService의 요청/응답 및 오류 처리
+  - 서버 PacketHandler와 ConnectHandler 연결
+  - 닉네임 검증 후 Player 생성과 응답 전송
+  - Unity UserSessionManager의 PlayerId 보관
 
-미연결
-  - Unity 로그인 UI에서 LoginRequest 전송
-  - 서버 PacketHandler 및 LoginHandler
-  - 닉네임 검증 후 Player 생성
-  - LoginResponse 생성 및 전송
-  - Unity의 PlayerId 저장 및 화면 전환
+별도 수명
+  - 로컬 닉네임은 앱 재실행 후에도 JSON에서 복원
+  - PlayerId는 서버 연결마다 새로 발급하며 JSON에 저장하지 않음
 ```

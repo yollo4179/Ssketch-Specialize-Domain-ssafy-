@@ -12,6 +12,7 @@ public sealed class AppServices : IDisposable
         PrefabFactory prefabs,
         PoolManager pools,
         ProjectConfig projectConfig,
+        UserProfileManager userProfileManager,
         INetworkClient network,
         IUdpNetworkClient udpNetwork,
         INetworkDebugStream networkDebug,
@@ -33,6 +34,8 @@ public sealed class AppServices : IDisposable
         Pools = pools ?? throw new ArgumentNullException(
             nameof(pools), "PoolManager가 전달되지 않았습니다.");
         ProjectConfig = projectConfig ?? throw new ArgumentNullException(nameof(projectConfig));
+        UserProfileManager = userProfileManager ?? throw new ArgumentNullException(nameof(userProfileManager));
+        UserProfile = userProfileManager;
         Network = network ?? throw new ArgumentNullException(nameof(network));
         UdpNetwork = udpNetwork ?? throw new ArgumentNullException(nameof(udpNetwork));
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
@@ -49,6 +52,8 @@ public sealed class AppServices : IDisposable
     public PrefabFactory Prefabs { get; }
     public PoolManager Pools { get; }
     public ProjectConfig ProjectConfig { get; }
+    public IReadOnlyUserProfile UserProfile { get; }
+    public UserProfileManager UserProfileManager { get; }
     public INetworkClient Network { get; }
     public IUdpNetworkClient UdpNetwork { get; }
     public INetworkDebugStream NetworkDebug { get; }

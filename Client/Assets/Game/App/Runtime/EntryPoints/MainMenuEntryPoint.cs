@@ -14,6 +14,8 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     private LoginService _loginService;
     private LobbyService _lobbyService;
     private RoomService _roomService;
+    private IReadOnlyUserProfile _userProfile;
+    private UserProfileManager _userProfileManager;
     private CancellationTokenSource _loginCancellation;
 
     private void Start()
@@ -30,19 +32,23 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _loginService = services.Login;
         _lobbyService = services.Lobby;
         _roomService = services.Room;
+        _userProfile = services.UserProfile;
+        _userProfileManager = services.UserProfileManager;
         _projectConfig = services.ProjectConfig;
         _uiManager.RegisterAll(new List<UIBase> { _startView });
         _isRegistered = true;
 
         _startView.CreateRoomRequested += OnCreateRoomRequested;
         _startView.JoinLobbyRequested += OnJoinLobbyRequested;
+        _startView.NicknameSubmitted += OnNicknameSubmitted;
         _startView.JoinRoomRequested += OnJoinRoomRequested;
         _startView.RefreshRoomsRequested += OnRefreshRoomsRequested;
         _startView.RoomFlowCancelled += OnRoomFlowCancelled;
-        _startView.SettingsRequested += OnSettingsRequested;
         _startView.ExitRequested += OnExitRequested;
+        _userProfile.Changed += OnUserProfileChanged;
 
         _uiManager.Open<UI_StartBG>();
+        OnUserProfileChanged();
     }
 
     private void OnDestroy()
@@ -54,11 +60,13 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         _startView.CreateRoomRequested -= OnCreateRoomRequested;
         _startView.JoinLobbyRequested -= OnJoinLobbyRequested;
+        _startView.NicknameSubmitted -= OnNicknameSubmitted;
         _startView.JoinRoomRequested -= OnJoinRoomRequested;
         _startView.RefreshRoomsRequested -= OnRefreshRoomsRequested;
         _startView.RoomFlowCancelled -= OnRoomFlowCancelled;
-        _startView.SettingsRequested -= OnSettingsRequested;
         _startView.ExitRequested -= OnExitRequested;
+        if (_userProfile != null)
+            _userProfile.Changed -= OnUserProfileChanged;
         _loginCancellation?.Cancel();
         _loginCancellation?.Dispose();
 
@@ -71,9 +79,34 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         Destroy(_startView.gameObject);
     }
 
-    private void OnCreateRoomRequested(StartCreateRoomRequest request) => ConnectAndCreateRoom(request);
+    private void OnUserProfileChanged() =>
+        _startView.ApplyProfileNickname(_userProfile.Nickname);
 
-    private void OnJoinLobbyRequested(string nickname) => ConnectAndLoadRooms(nickname);
+    private void OnNicknameSubmitted(string nickname)
+    {
+        try
+        {
+            if (!_userProfileManager.ChangeNickname(nickname))
+                OnUserProfileChanged();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            _startView.ShowProfileSaveError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요.");
+        }
+    }
+
+    private void OnCreateRoomRequested(StartCreateRoomRequest request)
+    {
+        if (_userProfile.HasNickname)
+            ConnectAndCreateRoom(request, _userProfile.Nickname);
+    }
+
+    private void OnJoinLobbyRequested()
+    {
+        if (_userProfile.HasNickname)
+            ConnectAndLoadRooms(_userProfile.Nickname);
+    }
 
     private void OnJoinRoomRequested(ulong roomId, string password) => JoinRoom(roomId, password);
 
@@ -81,7 +114,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private void OnRoomFlowCancelled() => DisconnectRoomFlow();
 
-    private async void ConnectAndCreateRoom(StartCreateRoomRequest request)
+    private async void ConnectAndCreateRoom(StartCreateRoomRequest request, string nickname)
     {
         if (_loginCancellation != null) return;
 
@@ -95,7 +128,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
             _startView.SetConnecting(true, "닉네임을 확인 중...");
             LoginResult result = await _loginService.LoginAsync(
-                request.Nickname, _projectConfig.RequestTimeout, token);
+                nickname, _projectConfig.RequestTimeout, token);
 
             if (!result.IsSuccess)
             {
@@ -259,11 +292,6 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         {
             _startView.ShowConnectionError(message);
         }
-    }
-
-    private static void OnSettingsRequested()
-    {
-        Debug.Log("Settings UI is not implemented yet.");
     }
 
     private static void OnExitRequested()

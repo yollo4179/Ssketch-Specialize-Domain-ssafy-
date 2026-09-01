@@ -37,6 +37,8 @@ public static class AppCompositionRoot
             networkDebug);
 
         UserSessionManager userSession = new UserSessionManager();
+        UserProfileManager userProfileManager = new UserProfileManager();
+        userProfileManager.Initialize();
         LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
         LobbyService lobby = new LobbyService(network, userSession);
         RoomService room = new RoomService(network, userSession, lobby);
@@ -49,6 +51,7 @@ public static class AppCompositionRoot
             prefabFactory,
             poolManager,
             projectConfig,
+            userProfileManager,
             network,
             udpNetwork,
             networkDebug,
