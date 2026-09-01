@@ -59,6 +59,10 @@ Libraries/
 Thumbs.db
 desktop.ini
 
+#logs
+logs/
+*.log
+
 # Temp
 *.tmp
 *.temp
@@ -69,3 +73,5 @@ desktop.ini
 # Local tests
 /Server/Test/
 /DummyClient/Test/
+
+

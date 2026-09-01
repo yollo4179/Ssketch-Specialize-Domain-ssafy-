@@ -17,6 +17,13 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     private int _basicAttackHash;
     private int _basicAttackStateHash;
 
+    private PlayerAnimationConfig _config;
+
+    /// <summary>기본 공격이 재생되는 레이어입니다. 0이면 레이어 분리를 쓰지 않는 상태라
+    /// 가중치 조절을 건너뜁니다.</summary>
+    private int _attackLayer;
+    private float _attackLayerWeight;
+
     /// <summary>
     /// 사용할 Animator와 파라미터 이름이 담긴 설정 에셋을 연결합니다.
     /// 다른 캐릭터는 별도의 설정 에셋을 연결하여 같은 드라이버를 재사용할 수 있습니다.
@@ -44,6 +51,9 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
         _groundedHash = CreateHash(config.GroundedParameter);
         _basicAttackHash = CreateHash(config.BasicAttackParameter);
         _basicAttackStateHash = CreateHash(config.BasicAttackState);
+        _config = config;
+        _attackLayer = Mathf.Clamp(
+            config.BasicAttackLayerIndex, 0, Mathf.Max(0, _animator.layerCount - 1));
     }
 
     public void SetMovement(Vector2 input, bool isRunning)
@@ -81,16 +91,16 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     {
         ThrowIfNotConfigured();
 
-        AnimatorStateInfo current = _animator.GetCurrentAnimatorStateInfo(0);
+        AnimatorStateInfo current = _animator.GetCurrentAnimatorStateInfo(_attackLayer);
         if (current.fullPathHash == _basicAttackStateHash)
         {
             normalizedTime = current.normalizedTime;
             return true;
         }
 
-        if (_animator.IsInTransition(0))
+        if (_animator.IsInTransition(_attackLayer))
         {
-            AnimatorStateInfo next = _animator.GetNextAnimatorStateInfo(0);
+            AnimatorStateInfo next = _animator.GetNextAnimatorStateInfo(_attackLayer);
             if (next.fullPathHash == _basicAttackStateHash)
             {
                 normalizedTime = next.normalizedTime;
@@ -100,6 +110,32 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
 
         normalizedTime = 0f;
         return false;
+    }
+
+    /// <summary>상체 공격 레이어의 가중치를 스스로 관리합니다.
+    ///
+    /// 공격이 재생되는 동안만 가중치를 올려 상체가 공격을, 하체가 로코모션을 재생하게
+    /// 합니다. 가중치를 항상 1로 두면 공격하지 않을 때도 상체가 그 레이어의 기본 상태에
+    /// 묶여 버리므로, 재생 중일 때만 올리고 끝나면 다시 내립니다.
+    ///
+    /// 레이어를 아직 추가하지 않았다면(인덱스 0) 아무 일도 하지 않으므로, 애니메이터
+    /// 작업 전후 모두 안전합니다.</summary>
+    private void Update()
+    {
+        if (_animator == null || _config == null || _attackLayer <= 0)
+        {
+            return;
+        }
+
+        bool isAttacking = TryGetBasicAttackProgress(out _);
+        float target = isAttacking ? _config.BasicAttackLayerWeight : 0f;
+        float fadeSeconds = _config.BasicAttackLayerFadeSeconds;
+
+        _attackLayerWeight = fadeSeconds > 0f
+            ? Mathf.MoveTowards(_attackLayerWeight, target, Time.deltaTime / fadeSeconds)
+            : target;
+
+        _animator.SetLayerWeight(_attackLayer, _attackLayerWeight);
     }
 
     private void ThrowIfNotConfigured()

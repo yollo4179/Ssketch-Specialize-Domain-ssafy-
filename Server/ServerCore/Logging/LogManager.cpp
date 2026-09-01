@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "LogManager.h"
+#include "Logging/LogManager.h"
 
 #include <iostream>
 #include <mutex>

@@ -1,42 +1,71 @@
 using System;
+using System.Text;
 
-/// <summary>
-/// 로그인한 나 자신의 정보를 들고 있습니다.
-///
-/// <c>PACKET_SPEC.md</c> §3의 <c>LoginResponse.playerIdentifier</c>가 <b>수신자 자신의 ID</b>이고,
-/// 대기실에서 "어느 슬롯이 나인가", "내가 방장인가"를 판정하는 유일한 근거입니다. 그래서 방
-/// 관련 코드가 각자 응답을 뒤지지 않도록 여기 한 곳에 보관합니다.
-///
-/// 연결이 끊기면 세션은 무효가 되므로 <see cref="Clear"/>로 비웁니다 — 재접속 정책이 정해지기
-/// 전까지는 "끊기면 다시 로그인"이 기본 동작입니다.
-/// </summary>
+public static class NicknameValidator
+{
+    public static bool TryValidate(string nickname, out string error)
+    {
+        if (string.IsNullOrWhiteSpace(nickname))
+        {
+            error = "닉네임을 입력해 주세요.";
+            return false;
+        }
+
+        string trimmed = nickname.Trim();
+        if (trimmed.Length > LobbyProtocolLimits.MaximumTextLength ||
+            Encoding.UTF8.GetByteCount(trimmed) > LobbyProtocolLimits.MaximumNicknameBytes)
+        {
+            error = "닉네임은 한글/영문 모두 최대 20자입니다.";
+            return false;
+        }
+
+        foreach (char character in trimmed)
+        {
+            if (char.IsControl(character))
+            {
+                error = "닉네임에는 제어 문자를 사용할 수 없습니다.";
+                return false;
+            }
+        }
+
+        error = string.Empty;
+        return true;
+    }
+}
+
+/// <summary>현재 로그인한 사용자의 서버 세션 정보를 앱 수명 동안 보관합니다.</summary>
 public sealed class UserSessionManager
 {
     public bool IsLoggedIn { get; private set; }
-
-    /// <summary>서버가 부여한 내 PlayerId입니다. 로그인 전에는 0입니다.</summary>
     public ulong PlayerId { get; private set; }
-
-    /// <summary>로그인에 사용한 닉네임입니다.</summary>
     public string Nickname { get; private set; } = string.Empty;
 
-    /// <summary>로그인 상태가 바뀔 때 발생합니다(로그인 성공 / 세션 무효화).</summary>
+    // 기존 시작 화면/대기실 코드가 순차적으로 이관될 수 있도록 이름 호환성을 유지한다.
+    public bool IsAuthenticated => IsLoggedIn;
+    public ulong PlayerIdentifier => PlayerId;
+
     public event Action Changed;
 
     public void SetLoggedIn(ulong playerId, string nickname)
     {
+        if (playerId == 0UL)
+            throw new ArgumentOutOfRangeException(nameof(playerId));
+        if (!NicknameValidator.TryValidate(nickname, out string error))
+            throw new ArgumentException(error, nameof(nickname));
+
         IsLoggedIn = true;
         PlayerId = playerId;
-        Nickname = nickname ?? string.Empty;
+        Nickname = nickname.Trim();
         Changed?.Invoke();
     }
+
+    public void Begin(ulong playerIdentifier, string nickname) =>
+        SetLoggedIn(playerIdentifier, nickname);
 
     public void Clear()
     {
         if (!IsLoggedIn && PlayerId == 0UL && Nickname.Length == 0)
-        {
             return;
-        }
 
         IsLoggedIn = false;
         PlayerId = 0UL;
@@ -44,6 +73,5 @@ public sealed class UserSessionManager
         Changed?.Invoke();
     }
 
-    /// <summary>그 PlayerId가 나인지 판정합니다. 참가자 목록 렌더링이 이걸 씁니다.</summary>
     public bool IsMe(ulong playerId) => IsLoggedIn && playerId == PlayerId;
 }

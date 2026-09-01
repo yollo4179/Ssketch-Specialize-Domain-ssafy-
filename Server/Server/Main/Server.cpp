@@ -1,0 +1,82 @@
+﻿#include "pch.h"
+#include <iostream>
+#include "CorePch.h"
+
+
+#include "Network/Socket/SocketUtils.h"
+#include "Network/Iocp/IocpCore.h"
+#include "Network/Listener/Listener.h"
+
+#include "Session/SessionManager.h"
+#include "Session/ClientSession.h"
+#include "Network/Buffer/SendBuffer.h"
+#include "Model/Player/PlayerManager.h"
+
+int main()
+{
+    //서버가 사용하는 중앙 로그를 가장 먼저 초기화
+    if (!LogManager::Init())
+        return 1;
+
+    //방 이벤트는 별도 파일과 중앙 server.log에 같이 기록
+    if (!LogManager::RegisterChannel({
+        .name = "room",
+        .fileName = "room-events.log",
+        .mirrorToSystem = true,
+        .consoleEnabled = true }))
+    {
+        LogManager::Error(
+            "log_channel_registration_failed",
+            "channel=room");
+        LogManager::Shutdown();
+        return 1;
+    }
+
+    if (SocketUtils::Init() == false)
+    {
+        LogManager::Error(
+            "socket_initialization_failed",
+            "WSAStartup failed");
+        LogManager::Shutdown();
+        return 1;
+    }
+
+    IocpCore iocpCore;
+
+    SessionManager sessionManager;
+    PlayerManager playerManager;
+
+    Listener listener(
+        iocpCore,
+        [&sessionManager,
+        &playerManager
+        ]()->SessionRef
+        {
+            return std::make_shared<ClientSession>(
+                sessionManager,
+                playerManager);
+        }
+    );
+
+    if (listener.Start(10'000) == false)
+    {
+        LogManager::Error(
+            "listener_start_failed",
+            "port=10000");
+
+        SocketUtils::Clear();
+        LogManager::Shutdown();
+        return 1;
+    }
+
+    LogManager::Info(
+        "server_started",
+        "port=10000");
+
+    while (true)
+    {
+        iocpCore.Dispatch(INFINITE);
+    }
+
+
+}

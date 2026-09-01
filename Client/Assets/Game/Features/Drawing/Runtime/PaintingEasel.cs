@@ -116,8 +116,9 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
         IsPainting = true;
         AnyPaintingActive = true;
 
+        // 붓질 중 차단은 PlayerActionGate가 AnyPaintingActive를 직접 보고 판단합니다.
+        // 예전처럼 여기서 별도 bool을 켜면 종료할 때 무기의 상태까지 덮어씁니다.
         PlayerCameraController.SuppressCursorLock = true;
-        OfflinePlayerController.SuppressBasicAttack = true;
     }
 
     /// <summary>그리기를 멈추기만 합니다. 예전에는 여기서 캔버스를 떼어내 Painting으로
@@ -132,7 +133,6 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
         AnyPaintingActive = false;
 
         PlayerCameraController.SuppressCursorLock = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
     }
 
     private void OnDisable()

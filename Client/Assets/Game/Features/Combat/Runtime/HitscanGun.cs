@@ -14,8 +14,15 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
 
     [Header("Ballistics")]
     [SerializeField] private float _range = 120f;
-    [SerializeField] private float _fireCooldown = 0.14f;
+    [Tooltip("한 발과 다음 발 사이의 최소 간격(초). 세미오토라 연타 상한 역할을 합니다.")]
+    [SerializeField] private float _fireCooldown = 0.2f;
     [SerializeField] private float _spreadDegrees = 0.8f;
+
+    [Header("Magazine")]
+    [Tooltip("재장전 없이 쏠 수 있는 발수.")]
+    [SerializeField, Min(1)] private int _magazineSize = 8;
+    [Tooltip("탄창을 비운 뒤 다시 쏠 수 있게 되기까지 걸리는 시간(초).")]
+    [SerializeField, Min(0f)] private float _reloadSeconds = 1.5f;
 
     [Header("Impact")]
     [SerializeField] private float _knockbackSpeed = 1.8f;
@@ -33,6 +40,14 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
     private Transform _player;
     private bool _held;
     private float _nextFireTime;
+
+    /// <summary>탄창에 남은 발수입니다. 음수면 아직 초기화되지 않은 상태로 보고 줍는
+    /// 시점에 가득 채웁니다.</summary>
+    private int _roundsRemaining = -1;
+
+    /// <summary>재장전이 끝나는 시각입니다. 이 시각 전에는 발사할 수 없습니다.</summary>
+    private float _reloadEndTime;
+
     private Material _tracerMaterial;
     private PoolScope _poolScope;
 
@@ -84,8 +99,10 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
             return;
         }
 
-        if (Mouse.current != null && Mouse.current.leftButton.isPressed && Time.time >= _nextFireTime &&
-            !PaintingEasel.AnyPaintingActive && !PlayerInteractor.IsCarryingPainting)
+        // 홀드 연사에서 클릭당 1발(세미오토)로 바꿉니다.
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame &&
+            CanFireNow() &&
+            PlayerActionGate.CanUseHeldItem)
         {
             Fire();
         }
@@ -99,8 +116,13 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
         HeldItemUtility.DropCurrentlyHeld(_player);
 
         _held = true;
-        OfflinePlayerController.SuppressBasicAttack = true;
         HeldItemUtility.NotifyPickedUp(this, gameObject);
+
+        // 처음 줍는 총은 탄창이 비어 있는 상태(-1)이므로 채워 줍니다.
+        if (_roundsRemaining < 0)
+        {
+            RefillMagazine();
+        }
 
         Rigidbody body = GetComponent<Rigidbody>();
         if (body != null)
@@ -130,7 +152,6 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
     public void Drop()
     {
         _held = false;
-        OfflinePlayerController.SuppressBasicAttack = false;
         HeldItemUtility.NotifyDropped(this);
         transform.SetParent(null, true);
         transform.position = _player.position + _player.forward * 1.2f + Vector3.up * 0.4f;
@@ -151,9 +172,39 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
         }
     }
 
+    /// <summary>지금 발사 가능한지입니다 - 재장전 중이 아니고, 연사 간격이 지났고,
+    /// 탄이 남아 있어야 합니다.</summary>
+    private bool CanFireNow()
+    {
+        return Time.time >= _reloadEndTime
+            && Time.time >= _nextFireTime
+            && _roundsRemaining > 0;
+    }
+
+    private void BeginReload()
+    {
+        _reloadEndTime = Time.time + _reloadSeconds;
+        _roundsRemaining = _magazineSize;
+    }
+
+    /// <summary>탄창을 즉시 가득 채우고 재장전 대기를 없앱니다. 총을 새로 주울 때 씁니다.</summary>
+    private void RefillMagazine()
+    {
+        _roundsRemaining = _magazineSize;
+        _reloadEndTime = 0f;
+    }
+
     private void Fire()
     {
         _nextFireTime = Time.time + _fireCooldown;
+
+        _roundsRemaining--;
+        if (_roundsRemaining <= 0)
+        {
+            // 탄창을 비우면 자동으로 재장전에 들어갑니다. 수동 재장전 키는 두지 않습니다 -
+            // R키는 이미 그림 던지기(ePlayerInputAction.Throw)에 물려 있습니다.
+            BeginReload();
+        }
 
         Vector3 origin = _muzzle != null ? _muzzle.position : transform.position;
         Vector3 direction = ResolveDirection(origin);
@@ -216,6 +267,10 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
     private void ApplyHit(RaycastHit hit, Vector3 direction)
     {
         Rigidbody body = hit.rigidbody;
+
+        // 집에 걸린 그림도 총격에 반응해야 합니다(kinematic 해제).
+        Painting.KnockLoose(body);
+
         if (body != null && !body.isKinematic)
         {
             StunnableActor actor = body.GetComponent<StunnableActor>();

@@ -34,7 +34,7 @@ public sealed class PlayerGroundedState : ICharacterState<PlayerStateContext>
     {
         PlayerInputFrame input = context.Input;
 
-        if (!OfflinePlayerController.SuppressBasicAttack
+        if (PlayerActionGate.CanBasicAttack
             && input.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down)
         {
             _stateMachine.ChangeState(_attackState);
