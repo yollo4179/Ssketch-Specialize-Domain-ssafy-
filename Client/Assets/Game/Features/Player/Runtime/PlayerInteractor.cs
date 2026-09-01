@@ -18,10 +18,6 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     [Header("Carry (F/Q/R)")]
     [SerializeField] private float _carryRange = 3f;
-    [SerializeField] private float _holdDistance = 1.35f;
-    [SerializeField] private float _holdHeight = 1.05f;
-    [SerializeField] private float _holdMoveSpeed = 10f;
-    [SerializeField] private float _holdRotateSpeed = 8f;
     [SerializeField] private float _pushStrength = 4.5f;
     [SerializeField] private float _throwStrength = 7f;
     [SerializeField] private float _throwUpwardStrength = 1.5f;
@@ -47,6 +43,9 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private CarryableObject _heldCarryable;
     private Rigidbody _heldBody;
+
+    /// <summary>소켓에 매달면 부모 스케일이 곱해지므로 원래 크기를 기억해 둡니다.</summary>
+    private Vector3 _heldOriginalScale = Vector3.one;
     private Collider _heldCollider;
     private float _stealHoldTimer;
     private bool _wasDisruptedLastFrame;
@@ -69,22 +68,18 @@ public sealed class PlayerInteractor : MonoBehaviour
         _selfStunnable = GetComponent<StunnableActor>();
         _motor = GetComponent<CharacterMotor>();
 
-        // 들고 있는 그림은 플레이어가 보는 방향 앞에 떠 있어야 합니다. 그런데 플레이어
-        // 루트 Transform은 회전하지 않고 CharacterMotor가 VisualRoot만 돌리기 때문에,
-        // 홀드 지점을 루트에 매달면 시점을 돌려도 그림이 따라오지 않습니다.
-        // VisualRoot(카메라 방향을 향하는 몸통)에 매달아야 실시간으로 따라옵니다.
-        CharacterRig rig = GetComponent<CharacterRig>();
-        Transform holdParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : transform;
-
+        // 들고 있는 것은 무기와 같은 소켓 방식으로 붙입니다 — 부모로 매달아 두면
+        // Transform 계층이 알아서 따라오므로 추종 코드가 아예 필요 없습니다.
+        // 예전에는 FixedUpdate(50Hz)에서 Lerp로 쫓아갔는데, 앵커는 Update에서 움직이고
+        // 렌더는 그보다 훨씬 빨라서 매 프레임 뒤처진 위치가 보였습니다(떨림). 게다가
+        // 감속 계수 때문에 한 스텝에 간격의 18%만 좁혀 이동 중엔 계속 끌려다녔습니다.
         if (_holdPoint == null)
         {
             GameObject anchor = new GameObject("CarryHoldPoint");
             _holdPoint = anchor.transform;
         }
 
-        _holdPoint.SetParent(holdParent, false);
-        _holdPoint.localPosition = new Vector3(0f, _holdHeight, _holdDistance);
-        _holdPoint.localRotation = Quaternion.identity;
+        HeldItemUtility.SyncCarrySocketToCameraMode(transform, _holdPoint);
     }
 
     private void Update()
@@ -128,10 +123,12 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        // 그림을 들고 있는 동안에는 그 안내가 최우선입니다.
+        // 무언가를 들고 있는 동안에는 그 안내가 최우선입니다. 그림만 들 수 있던 때는
+        // 문구가 "그림"으로 고정이었지만, 이제 고양이·고래도 들 수 있어 대상 이름을 씁니다.
         if (_heldCarryable != null)
         {
-            _promptUI.ShowPrompt("E : 그림 놓기 · R : 던지기");
+            _promptUI.ShowPrompt(
+                "E : " + HeldCarryableName() + " 놓기 · R : 던지기");
             return;
         }
 
@@ -170,6 +167,16 @@ public sealed class PlayerInteractor : MonoBehaviour
         _promptUI.HidePrompt();
     }
 
+    /// <summary>들고 있는 것의 이름입니다. 그림은 Painting이 있으면 바로 알 수 있고,
+    /// 나머지는 CarryableObject가 들고 있는 이름을 씁니다.</summary>
+    private string HeldCarryableName()
+    {
+        if (_heldCarryable == null) return "물건";
+        return _heldCarryable.GetComponent<Painting>() != null
+            ? "그림"
+            : _heldCarryable.DisplayName;
+    }
+
     /// <summary>E 키로 지금 무엇이 되는지 한 줄로 돌려줍니다. 없으면 null입니다.
     /// 일반 상호작용 대상이 그림 집기보다 우선인데, 이는 UpdateInteract의 실제 처리
     /// 순서와 같아야 안내와 동작이 어긋나지 않습니다.</summary>
@@ -190,7 +197,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         Painting painting = carryable.GetComponent<Painting>();
         if (painting == null)
         {
-            return "E : 집기";
+            return "E : " + carryable.DisplayName + " 집기";
         }
 
         bool isTheft = painting.OwnerLabel != MatchDirector.LocalPlayerLabel;
@@ -199,18 +206,31 @@ public sealed class PlayerInteractor : MonoBehaviour
             : "E : 내 그림 들기";
     }
 
-    private void FixedUpdate()
+    /// <summary>
+    /// 들고 있는 것의 위치는 부모 계층이 처리하므로 여기서는 <b>소켓만</b> 현재 시점에
+    /// 맞춥니다(3인칭이면 몸통 아래, 1인칭이면 카메라 아래).
+    ///
+    /// LateUpdate인 이유: 캐릭터 이동·회전이 모두 끝난 뒤에 맞춰야 한 프레임 늦게 따라오는
+    /// 현상이 없습니다. 무기 소켓도 같은 시점에 갱신합니다.
+    /// </summary>
+    private void LateUpdate()
     {
-        if (_heldBody == null)
+        HeldItemUtility.SyncCarrySocketToCameraMode(transform, _holdPoint);
+
+        if (_heldCarryable == null || _holdPoint == null)
         {
             return;
         }
 
-        float moveBlend = 1f - Mathf.Exp(-_holdMoveSpeed * Time.fixedDeltaTime);
-        float rotateBlend = 1f - Mathf.Exp(-_holdRotateSpeed * Time.fixedDeltaTime);
+        // 물리나 다른 스크립트가 건드렸을 경우를 대비해 매 프레임 제자리에 고정합니다.
+        Transform held = _heldCarryable.transform;
+        if (held.parent != _holdPoint)
+        {
+            held.SetParent(_holdPoint, false);
+        }
 
-        _heldBody.MovePosition(Vector3.Lerp(_heldBody.position, _holdPoint.position, moveBlend));
-        _heldBody.MoveRotation(Quaternion.Slerp(_heldBody.rotation, _holdPoint.rotation, rotateBlend));
+        held.localPosition = Vector3.zero;
+        held.localRotation = Quaternion.identity;
     }
 
     // ---- Interact (E) ----
@@ -554,7 +574,11 @@ public sealed class PlayerInteractor : MonoBehaviour
         _heldBody = candidate.GetComponent<Rigidbody>();
         _heldCollider = candidate.GetComponent<Collider>();
 
-        candidate.transform.SetParent(null, true);
+        _heldOriginalScale = candidate.transform.localScale;
+        candidate.transform.SetParent(_holdPoint, false);
+        candidate.transform.localPosition = Vector3.zero;
+        candidate.transform.localRotation = Quaternion.identity;
+        candidate.transform.localScale = _heldOriginalScale;
 
         if (!_heldBody.isKinematic)
         {
@@ -599,6 +623,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         _heldCarryable.transform.SetParent(null, true);
+        _heldCarryable.transform.localScale = _heldOriginalScale;
 
         if (_heldCollider != null)
         {

@@ -31,6 +31,9 @@ public sealed class WanderingCat : MonoBehaviour
     private const int AnimWalk = 48;
 
     private Rigidbody _body;
+    private StunnableActor _stunnable;
+    private CarryableObject _carryable;
+    private bool _wasCarried;
     private Animator _animator;
     private Vector3 _homePosition;
     private Vector3 _moveDirection;
@@ -42,10 +45,14 @@ public sealed class WanderingCat : MonoBehaviour
         _body = GetComponent<Rigidbody>();
         _body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
 
+        // 캡슐을 <b>모델 실제 크기</b>에서 뽑습니다. 예전에는 1.0m 고양이에 맞춘 상수가
+        // 박혀 있어서, 캐릭터 키를 바꾸면 몸이 캡슐 밖으로 나왔습니다.
         CapsuleCollider capsule = GetComponent<CapsuleCollider>();
-        capsule.center = new Vector3(0f, 0.5f, 0f);
-        capsule.radius = 0.35f;
-        capsule.height = 1.0f;
+        Renderer renderer = GetComponentInChildren<Renderer>();
+        float modelHeight = renderer != null ? renderer.bounds.size.y : 1.0f;
+        capsule.height = modelHeight;
+        capsule.center = new Vector3(0f, modelHeight * 0.5f, 0f);
+        capsule.radius = Mathf.Min(0.35f * modelHeight, modelHeight * 0.5f);
 
         // 원본 Chibi_Cat_XX 프리팹엔 애니메이터 컨트롤러가 연결되어 있지 않다 — 런타임에
         // AssetDatabase로 채우면 빌드에서 빠지므로, 대신 프리팹 자산 자체에 한 번
@@ -70,8 +77,54 @@ public sealed class WanderingCat : MonoBehaviour
         _roamRadius = roamRadius;
     }
 
+    /// <summary>피격 반응은 이 컴포넌트가 붙은 <b>뒤에</b> 추가되므로(CatBootstrap 주석
+    /// 참고) Awake가 아니라 Start에서 찾는다.</summary>
+    private void Start()
+    {
+        _stunnable = GetComponent<StunnableActor>();
+        _carryable = GetComponent<CarryableObject>();
+    }
+
     private void FixedUpdate()
     {
+        // 들려 있는 동안은 PlayerInteractor가 MovePosition/MoveRotation으로 몸을
+        // 직접 옮깁니다. 여기서 속도와 회전을 계속 덮어쓰면 손에서 버둥거리며 어긋납니다.
+        if (_carryable != null && _carryable.IsHeld)
+        {
+            _wasCarried = true;
+            UpdateAnimation(false);
+            return;
+        }
+
+        if (_wasCarried)
+        {
+            // 놓인 자리를 새 근거지로 삼습니다. 안 그러면 멀리 데려다 놓아도 원래
+            // 스폰 지점으로 곧장 돌아가서, 옮긴 것이 의미가 없어집니다.
+            _wasCarried = false;
+            _homePosition = new Vector3(transform.position.x, _homePosition.y, transform.position.z);
+            PickNewDirection();
+        }
+
+        // 맞았을 때의 처리는 WanderDummyAI와 같은 순서를 따른다 — 넘어짐이 기절보다 먼저다.
+        // 반대로 두면 넉백으로 얻은 속도를 같은 스텝에 0으로 당겨서 안 밀려나 보인다.
+        if (_stunnable != null && _stunnable.IsPhysicsTumbling)
+        {
+            // 넉백이 몸을 소유하는 구간 — 배회 로직이 속도/회전을 덮어쓰면 안 된다.
+            UpdateAnimation(false);
+            return;
+        }
+
+        if (_stunnable != null && _stunnable.IsStunned)
+        {
+            Vector3 stunned = _body.linearVelocity;
+            Vector3 stunnedHorizontal = Vector3.MoveTowards(
+                new Vector3(stunned.x, 0f, stunned.z), Vector3.zero,
+                _acceleration * Time.fixedDeltaTime);
+            _body.linearVelocity = new Vector3(stunnedHorizontal.x, stunned.y, stunnedHorizontal.z);
+            UpdateAnimation(false);
+            return;
+        }
+
         Vector3 fromHome = transform.position - _homePosition;
         fromHome.y = 0f;
 

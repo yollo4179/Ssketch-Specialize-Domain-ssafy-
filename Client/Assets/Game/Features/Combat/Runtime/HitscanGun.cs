@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// 1인칭은 화면 중앙, 3인칭도 화면 중앙 크로스헤어를 씁니다.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
+public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -35,6 +35,12 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable
     private float _nextFireTime;
     private Material _tracerMaterial;
     private PoolScope _poolScope;
+
+    public string WeaponDisplayName => "권총";
+
+    public float CooldownDuration => _fireCooldown;
+
+    public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : 총 줍기";

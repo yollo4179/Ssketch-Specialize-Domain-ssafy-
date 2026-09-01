@@ -30,6 +30,16 @@ public static class HeldItemUtility
     /// <summary>실제로 손에 들려 있으면 true입니다.</summary>
     public static bool IsEquipped => HasItem && !_isHolstered;
 
+    /// <summary>
+    /// 지금 손에 들려 있는 무기의 쿨타임 정보입니다. 없거나(맨손) 넣어 둔 상태면 null입니다.
+    ///
+    /// HUD가 계층을 뒤지지 않고 여기서 바로 가져가라고 둡니다 — 소켓은 시점에 따라
+    /// 플레이어 아래에 있기도 하고 카메라 아래에 있기도 해서, 계층 탐색으로는 1인칭에서
+    /// 놓칩니다(이 클래스가 레지스트리를 두게 된 것과 같은 이유).
+    /// </summary>
+    public static IWeaponCooldown EquippedCooldown =>
+        IsEquipped ? _currentItem as IWeaponCooldown : null;
+
     /// <summary>아이템이 PickUp을 끝낸 직후 스스로 등록합니다.</summary>
     public static void NotifyPickedUp(IHeldItem item, GameObject itemObject)
     {
@@ -138,6 +148,14 @@ public static class HeldItemUtility
     private static readonly Vector3 MeleeThirdPersonOffset = new Vector3(0.22f, 0.95f, 0.22f);
     private static readonly Vector3 FirstPersonSocketOffset = new Vector3(0.28f, -0.22f, 0.55f);
 
+    /// <summary>두 손으로 드는 것(그림·고양이·고래)의 자리입니다. 무기와 달리 한쪽 손이
+    /// 아니라 몸 정중앙 가슴 높이에 옵니다. 예전에는 가슴에서 1.35m 앞에 떠 있어서
+    /// "손 위에 없다"로 나타났습니다.</summary>
+    private static readonly Vector3 CarryThirdPersonOffset = new Vector3(0f, 0.95f, 0.45f);
+
+    /// <summary>1인칭에서는 카메라에 매달리므로 화면을 가리지 않을 만큼만 앞에 둡니다.</summary>
+    private static readonly Vector3 CarryFirstPersonOffset = new Vector3(0f, -0.25f, 0.75f);
+
     /// <summary>양손 무기(권총/바주카)용 소켓을 찾거나 만듭니다. 처음 만들 때는 부모를
     /// 정하지 않고, 매 프레임 <see cref="SyncWeaponSocketToCameraMode"/>가 현재 시점에 맞는
     /// 부모로 옮깁니다.</summary>
@@ -176,6 +194,14 @@ public static class HeldItemUtility
         SyncSocketToCameraMode(player, socket, MeleeThirdPersonOffset);
     }
 
+    /// <summary>두 손으로 드는 것(그림·동물)의 소켓을 현재 시점에 맞춥니다. 무기와 같은
+    /// 경로를 쓰는 이유: 시점이 바뀔 때 부모를 갈아 끼우는 처리는 이미 여기서 검증됐고,
+    /// 캐리 쪽에 따로 만들면 1인칭에서 화면 뒤로 사라지는 같은 버그를 다시 만듭니다.</summary>
+    public static void SyncCarrySocketToCameraMode(Transform player, Transform socket)
+    {
+        SyncSocketToCameraMode(player, socket, CarryThirdPersonOffset, CarryFirstPersonOffset);
+    }
+
     /// <summary>
     /// 카메라 회전은 캐릭터 본 회전과 무관하게 마우스 룩으로 독립 계산됩니다
     /// (PlayerCameraController). 그래서 무기 소켓을 어떤 본에 매달아도 카메라가 도는
@@ -184,7 +210,8 @@ public static class HeldItemUtility
     /// 표시되는 FPS 뷰모델 방식), 3인칭에서는 캐릭터 VisualRoot에 매달아 몸에 붙어
     /// 보이게 시점이 바뀔 때마다 부모를 전환합니다.
     /// </summary>
-    private static void SyncSocketToCameraMode(Transform player, Transform socket, Vector3 thirdPersonOffset)
+    private static void SyncSocketToCameraMode(Transform player, Transform socket,
+        Vector3 thirdPersonOffset, Vector3? firstPersonOffsetOverride = null)
     {
         if (socket == null)
         {
@@ -203,7 +230,7 @@ public static class HeldItemUtility
         if (isFirstPerson && camera != null)
         {
             desiredParent = camera.transform;
-            desiredOffset = FirstPersonSocketOffset;
+            desiredOffset = firstPersonOffsetOverride ?? FirstPersonSocketOffset;
         }
         else
         {

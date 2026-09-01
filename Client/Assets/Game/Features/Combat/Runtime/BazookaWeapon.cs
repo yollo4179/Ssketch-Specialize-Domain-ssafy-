@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// <see cref="RocketProjectile"/>을 발사합니다 (프리팹 참조 없이 절차적으로).
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable
+public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown
 {
     [SerializeField] private Transform _muzzle;
     [SerializeField] private float _pickupDistance = 2.2f;
@@ -17,6 +17,12 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable
     private bool _held;
     private float _nextFireTime;
     private PoolScope _poolScope;
+
+    public string WeaponDisplayName => "로켓런처";
+
+    public float CooldownDuration => _fireCooldown;
+
+    public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : 바주카 줍기";
