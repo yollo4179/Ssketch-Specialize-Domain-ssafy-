@@ -3,6 +3,7 @@
 #include "pch.h"
 
 #include "Packets/PacketIdentifier.h"
+#include "Packets/PacketTypes.h"
 
 class ClientSession;
 
@@ -11,7 +12,6 @@ class PacketHandler final
 	DECLARE_SHARED_SINGLETON(PacketHandler)
 
 private:
-	using PacketBytes = std::span<const BYTE>;
 	using Handler = std::function<bool(ClientSession&, PacketBytes)>;
 
 public:

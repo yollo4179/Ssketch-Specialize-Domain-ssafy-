@@ -90,6 +90,10 @@ bool LogManager::Init(const LogConfig& config)
 
 	try
 	{
+		//UTF-8 로그의 한글이 Windows 콘솔에서 CP949로 해석되지 않게 합니다.
+		if (config.consoleEnabled)
+			::SetConsoleOutputCP(CP_UTF8);
+
 		//logs 폴더가 없어도 서버 실행시 자동 생성
 		std::filesystem::create_directories(config.directory);
 
@@ -224,7 +228,12 @@ void LogManager::Shutdown()
 
 void LogManager::Debug(std::string_view event, std::string_view message)
 {
+#ifdef _DEBUG
 	LogSystem(spdlog::level::debug, event, message);
+#else
+	static_cast<void>(event);
+	static_cast<void>(message);
+#endif
 }
 
 void LogManager::Info(std::string_view event, std::string_view message)
@@ -247,7 +256,13 @@ void LogManager::ChannelDebug(
 	std::string_view event,
 	std::string_view message)
 {
+#ifdef _DEBUG
 	LogChannel(spdlog::level::debug, channel, event, message);
+#else
+	static_cast<void>(channel);
+	static_cast<void>(event);
+	static_cast<void>(message);
+#endif
 }
 
 void LogManager::ChannelInfo(

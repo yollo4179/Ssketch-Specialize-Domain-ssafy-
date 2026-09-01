@@ -16,8 +16,6 @@
 
 namespace
 {
-    using PacketBytes = RoomHandler::PacketBytes;
-
     std::string MakeRoomLogMessage(PlayerId playerId, RoomId roomId)
     {
         return "player_id=" + std::to_string(playerId) +

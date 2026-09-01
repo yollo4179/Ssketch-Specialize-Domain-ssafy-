@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Packets/PacketTypes.h"
 #include "Packets/Room/RoomPacket.h"
 
 class ClientSession;
@@ -7,8 +8,6 @@ class ClientSession;
 class RoomHandler final
 {
 public:
-    using PacketBytes = std::span<const BYTE>;
-
     static void HandleDisconnect(ClientSession& session);
 
     static bool HandleRoomCreateRequest(

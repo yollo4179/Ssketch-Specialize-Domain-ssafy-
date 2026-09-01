@@ -3,17 +3,13 @@
 #include "Model/Room/RoomTypes.h"
 #include "Packets/Connect/ConnectPacket.h"
 #include "Packets/PacketResultCode.h"
-#include "Types.h"
-
-#include <span>
+#include "Packets/PacketTypes.h"
 
 class ClientSession;
 
 class ConnectHandler final
 {
 public:
-	using PacketBytes = std::span<const BYTE>;
-
 	static bool HandleConnect(
 		ClientSession& session,
 		const ConnectPacket::C2SConnectRequestPrefix& prefix,

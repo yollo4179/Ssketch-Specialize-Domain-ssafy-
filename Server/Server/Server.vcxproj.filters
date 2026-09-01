@@ -93,6 +93,9 @@
     <ClInclude Include="Session\ClientSession.h" />
     <ClInclude Include="Packets\PacketIdentifier.h" />
     <ClInclude Include="Packets\PacketResultCode.h" />
+    <ClInclude Include="Packets\PacketTypes.h">
+      <Filter>Protocol\Common</Filter>
+    </ClInclude>
     <ClInclude Include="Packets\Room\RoomPacket.h" />
     <ClInclude Include="Session\SessionManager.h" />
     <ClInclude Include="Handler\Room\RoomHandler.h">

@@ -207,6 +207,7 @@
     <ClInclude Include="Model\Room\RoomTypes.h" />
     <ClInclude Include="Packets\PacketIdentifier.h" />
     <ClInclude Include="Packets\PacketResultCode.h" />
+    <ClInclude Include="Packets\PacketTypes.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
     <ClInclude Include="Session\SessionManager.h" />
     <ClInclude Include="Utils\UUIDUtils.h" />
