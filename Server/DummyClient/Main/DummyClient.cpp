@@ -7,6 +7,8 @@
 
 int main()
 {
+    ::SetConsoleOutputCP(CP_UTF8);
+    ::SetConsoleCP(CP_UTF8);
     if (SocketUtils::Init() == false)
         return 1;
 
@@ -27,6 +29,16 @@ int main()
         std::cout
             << "Login Test Failed"
             << std::endl;
+        return 1;
+    }
+
+    if (RoomCreateTest(socket) == false)
+    {
+        std::cout
+            << "Room Create Test Failed"
+            << std::endl;
+
+        return 1;
     }
 
     /*-----------------------------
