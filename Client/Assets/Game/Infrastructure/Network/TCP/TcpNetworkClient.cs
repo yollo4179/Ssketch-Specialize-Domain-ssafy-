@@ -147,10 +147,10 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     {
         EnsureConnected();
 
-        // 서버는 응답 헤더에 요청의 sequence를 그대로 돌려주므로 이 값이 곧 요청 식별자다.
+        // sequence는 로컬 진단용이다. 실제 4-byte TCP wire에는 기록되지 않는다.
         uint sequence = NextSequence();
         Task<INetworkMessage> pending =
-            _requests.Register(sequence, typeof(TResponse), timeout, cancellationToken);
+            _requests.Register(typeof(TResponse), timeout, cancellationToken);
         try
         {
             await SendPacketAsync(request, sequence, cancellationToken);
@@ -158,7 +158,7 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         }
         catch (Exception exception)
         {
-            _requests.Fail(sequence, exception);
+            _requests.Fail(typeof(TResponse), exception);
             throw;
         }
     }
@@ -221,26 +221,11 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                     packet.Payload, message, NetworkDebugRecordStatus.Received,
                     timestamp: received.ReceivedAt);
 
-                // sequence가 0이면 Broad 알림, 아니면 요청에 대한 응답이다.
-                // 대기 중인 요청이 없는 응답(타임아웃 이후 도착했거나 SendAsync로 보낸
-                // 요청의 응답)은 버리지 않고 구독자에게 전달한다 — 버리면
-                // SendAsync + Messages.Subscribe<T> 조합이 아무 신호 없이 죽는다.
-                if (packet.Sequence != 0 &&
-                    _requests.TryComplete(packet.Sequence, message, out Exception error))
-                {
-                    if (error != null) throw error;
-                }
+                // 4-byte TCP 헤더에는 sequence가 없으므로 DTO 타입으로 대기 요청을 찾는다.
+                // 대기 요청이 없으면 서버 push 또는 SendAsync 응답으로 보고 구독자에게 전달한다.
+                if (_requests.TryComplete(message)) { }
                 else
                 {
-                    // 문서(§9.1)는 "모르는/이미 완료된 요청 ID 응답은 경고 후 폐기"라고 적었지만,
-                    // 폐기하면 SendAsync + Messages.Subscribe<T> 조합이 아무 신호 없이 죽는다.
-                    // 그래서 폐기 대신 발행하되, 짝을 잃은 응답이라는 사실은 경고로 남긴다.
-                    if (packet.Sequence != 0)
-                        UnityEngine.Debug.LogWarning(
-                            $"[Network] {message.GetType().Name} arrived with sequence " +
-                            $"{packet.Sequence} but no request was waiting for it. " +
-                            "Publishing to subscribers instead of dropping it.");
-
                     _publisher.Publish(message);
                 }
             }

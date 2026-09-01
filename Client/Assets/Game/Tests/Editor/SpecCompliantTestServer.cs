@@ -14,7 +14,7 @@ using System.Threading;
 /// 써도 통과해버리기 때문입니다. 즉 이 파일은 C++ 서버가 해야 할 일을 C#으로 먼저 적어둔 것이고,
 /// 백엔드는 이 동작을 그대로 구현하면 됩니다.
 ///
-/// 헤더 (Little Endian, 8 bytes): <c>size(u16)</c> | <c>packetId(u16)</c> | <c>sequence(u32)</c>
+/// 헤더 (Little Endian, 4 bytes): <c>size(u16)</c> | <c>packetId(u16)</c>
 /// </summary>
 internal sealed class SpecCompliantTestServer : IDisposable
 {
@@ -37,7 +37,7 @@ internal sealed class SpecCompliantTestServer : IDisposable
         public byte[] RawFrame { get; }
     }
 
-    public const int HeaderSize = 8;
+    public const int HeaderSize = 4;
 
     private readonly TcpListener _listener;
     private readonly Thread _thread;
@@ -106,7 +106,6 @@ internal sealed class SpecCompliantTestServer : IDisposable
         byte[] frame = new byte[HeaderSize + payload.Length];
         WriteUInt16(frame, 0, (ushort)frame.Length); // size는 헤더를 포함한 전체 크기
         WriteUInt16(frame, 2, packetId);
-        WriteUInt32(frame, 4, sequence);
         Buffer.BlockCopy(payload, 0, frame, HeaderSize, payload.Length);
         return frame;
     }
@@ -171,7 +170,7 @@ internal sealed class SpecCompliantTestServer : IDisposable
                     accumulated.RemoveRange(0, size);
 
                     ushort packetId = (ushort)(frame[2] | (frame[3] << 8));
-                    uint sequence = (uint)(frame[4] | (frame[5] << 8) | (frame[6] << 16) | (frame[7] << 24));
+                    uint sequence = 0;
                     byte[] payload = new byte[size - HeaderSize];
                     Buffer.BlockCopy(frame, HeaderSize, payload, 0, payload.Length);
 

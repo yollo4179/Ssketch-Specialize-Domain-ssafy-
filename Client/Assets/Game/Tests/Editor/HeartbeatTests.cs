@@ -60,9 +60,9 @@ public sealed class HeartbeatTests
             .FirstOrDefault(frame => frame.PacketId == PingPacketId);
 
         Assert.IsNotNull(ping, "Ping이 나가지 않았다.");
-        Assert.Greater(ping.Sequence, 0u, "Ping의 sequence가 0이면 응답을 짝지을 수 없다.");
+        Assert.AreEqual(0u, ping.Sequence, "4-byte TCP 헤더에는 sequence가 없어야 한다.");
         Assert.AreEqual(0, ping.Payload.Length, "Ping payload는 비어 있어야 한다.");
-        Assert.AreEqual(8, ping.RawFrame.Length, "Ping은 헤더 8바이트가 전부여야 한다.");
+        Assert.AreEqual(4, ping.RawFrame.Length, "Ping은 헤더 4바이트가 전부여야 한다.");
     }
 
     [Test]

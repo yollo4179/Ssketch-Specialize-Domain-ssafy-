@@ -74,10 +74,10 @@ public sealed class LoginFlowTests
 
         // PACKET_SPEC.md §6.2와 같되 sequence만 1(연결 후 첫 요청).
         Assert.AreEqual(
-            "12 00 84 03 01 00 00 00 09 EC 8A A5 EC BA 90 EC B9 AD",
+            "0E 00 84 03 09 EC 8A A5 EC BA 90 EC B9 AD",
             ToHex(request.RawFrame));
         Assert.AreEqual(900, request.PacketId);
-        Assert.AreEqual(1u, request.Sequence, "첫 요청의 sequence는 1이어야 한다.");
+        Assert.AreEqual(0u, request.Sequence, "4-byte TCP 헤더에는 sequence가 없어야 한다.");
         Assert.AreEqual("슥캐칭", SpecCompliantTestServer.ReadNickname(request.Payload));
     }
 
@@ -102,7 +102,6 @@ public sealed class LoginFlowTests
         // 앞의 것에 속아 완료되면 이 테스트가 깨진다.
         _server.Responder = frame =>
         {
-            _server.Push(SpecCompliantTestServer.BuildLoginResponse(frame.Sequence + 100u, 0, 999UL));
             return SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 555UL);
         };
 

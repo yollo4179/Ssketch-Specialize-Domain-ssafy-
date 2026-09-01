@@ -13,53 +13,53 @@ internal static class Program
     private static int Main()
     {
         // ---- 고정 크기 패킷 (서버 static_assert 값과 그대로 비교)
-        Frame("LoginRequest(empty)", new LoginRequest(string.Empty), 9);
-        Frame("LoginResponse", new LoginResponse(PacketResultCode.Success, 7UL), 18);
-        Frame("RoomListRequest", new RoomListRequest(), 8);
-        Frame("RoomListResponse(0 rooms)", new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>()), 12);
-        Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 0, false, string.Empty, string.Empty), 13);
-        Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL), 18);
-        Frame("RoomJoinRequest(empty pw)", new RoomJoinRequest(3UL, string.Empty), 17);
+        Frame("LoginRequest(empty)", new LoginRequest(string.Empty), 5);
+        Frame("LoginResponse", new LoginResponse(PacketResultCode.Success, 7UL), 14);
+        Frame("RoomListRequest", new RoomListRequest(), 4);
+        Frame("RoomListResponse(0 rooms)", new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>()), 8);
+        Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 0, false, string.Empty, string.Empty), 9);
+        Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL), 14);
+        Frame("RoomJoinRequest(empty pw)", new RoomJoinRequest(3UL, string.Empty), 13);
         Frame("RoomJoinResponse(0 players)", new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 0,
-            RoomState.Waiting, 0, false, string.Empty, new List<PlayerSummary>()), 32);
-        Frame("RoomJoinNotification(empty nick)", new RoomJoinNotification(7UL, false, 0u, string.Empty), 22);
-        Frame("RoomLeaveRequest", new RoomLeaveRequest(), 8);
-        Frame("RoomLeaveResponse", new RoomLeaveResponse(PacketResultCode.Success), 10);
-        Frame("RoomLeaveNotification", new RoomLeaveNotification(7UL, LeaveReasonCode.SelfLeave), 18);
-        Frame("RoomDeletedNotification", new RoomDeletedNotification(3UL, LeaveReasonCode.RoomClosed), 18);
-        Frame("GameReadyRequest", new GameReadyRequest(true), 9);
-        Frame("GameReadyResponse", new GameReadyResponse(PacketResultCode.Success, true), 11);
-        Frame("GameReadyNotification", new GameReadyNotification(7UL, true), 17);
-        Frame("PlayerKickRequest", new PlayerKickRequest(9UL), 16);
-        Frame("PlayerKickResponse", new PlayerKickResponse(PacketResultCode.Success, 9UL), 18);
-        Frame("PlayerKickNotification", new PlayerKickNotification(9UL, 7UL, LeaveReasonCode.Kicked), 26);
-        Frame("GameStartRequest", new GameStartRequest(), 8);
-        Frame("GameStartResponse", new GameStartResponse(PacketResultCode.Success), 10);
-        Frame("GameStartNotification", new GameStartNotification(1000u, 42u, 2), 18);
-        Frame("PlayerSkinChangeRequest", new PlayerSkinChangeRequest(5u), 12);
-        Frame("PlayerSkinChangeResponse", new PlayerSkinChangeResponse(PacketResultCode.Success, 5u), 14);
-        Frame("PlayerSkinChangeNotification", new PlayerSkinChangeNotification(7UL, 5u), 20);
-        Frame("HostChangedNotification", new HostChangedNotification(7UL), 16);
+            RoomState.Waiting, 0, false, string.Empty, new List<PlayerSummary>()), 28);
+        Frame("RoomJoinNotification(empty nick)", new RoomJoinNotification(7UL, false, 0u, string.Empty), 18);
+        Frame("RoomLeaveRequest", new RoomLeaveRequest(), 4);
+        Frame("RoomLeaveResponse", new RoomLeaveResponse(PacketResultCode.Success), 6);
+        Frame("RoomLeaveNotification", new RoomLeaveNotification(7UL, LeaveReasonCode.SelfLeave), 14);
+        Frame("RoomDeletedNotification", new RoomDeletedNotification(3UL, LeaveReasonCode.RoomClosed), 14);
+        Frame("GameReadyRequest", new GameReadyRequest(true), 5);
+        Frame("GameReadyResponse", new GameReadyResponse(PacketResultCode.Success, true), 7);
+        Frame("GameReadyNotification", new GameReadyNotification(7UL, true), 13);
+        Frame("PlayerKickRequest", new PlayerKickRequest(9UL), 12);
+        Frame("PlayerKickResponse", new PlayerKickResponse(PacketResultCode.Success, 9UL), 14);
+        Frame("PlayerKickNotification", new PlayerKickNotification(9UL, 7UL, LeaveReasonCode.Kicked), 22);
+        Frame("GameStartRequest", new GameStartRequest(), 4);
+        Frame("GameStartResponse", new GameStartResponse(PacketResultCode.Success), 6);
+        Frame("GameStartNotification", new GameStartNotification(1000u, 42u, 2), 14);
+        Frame("PlayerSkinChangeRequest", new PlayerSkinChangeRequest(5u), 8);
+        Frame("PlayerSkinChangeResponse", new PlayerSkinChangeResponse(PacketResultCode.Success, 5u), 10);
+        Frame("PlayerSkinChangeNotification", new PlayerSkinChangeNotification(7UL, 5u), 16);
+        Frame("HostChangedNotification", new HostChangedNotification(7UL), 12);
 
         // ---- 인라인 엔트리 크기 (RoomSummaryPrefix 14, PlayerSummaryPrefix 14)
         Frame("RoomListResponse(1 room, empty title)",
             new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>
-                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 0, false, string.Empty) }), 12 + 14);
+                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 0, false, string.Empty) }), 8 + 14);
         Frame("RoomJoinResponse(1 player, empty nick)",
             new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 1, RoomState.Waiting, 0, false,
-                string.Empty, new List<PlayerSummary> { new PlayerSummary(7UL, false, 0u, string.Empty) }), 32 + 14);
+                string.Empty, new List<PlayerSummary> { new PlayerSummary(7UL, false, 0u, string.Empty) }), 28 + 14);
 
         // ---- 헤더가 Little Endian인지 바이트로 직접 확인
-        //      RoomListRequest(1002 = 0x03EA), sequence 1 -> 08 00 EA 03 01 00 00 00
+        //      RoomListRequest(1002 = 0x03EA) -> 04 00 EA 03
         byte[] header = Encoder.Encode(new PacketEnvelope(PacketId.RoomListRequest, Array.Empty<byte>(), 1u));
-        Expect("header little-endian", Hex(header), "08-00-EA-03-01-00-00-00");
+        Expect("header little-endian", Hex(header), "04-00-EA-03");
 
         // ---- 한글 왕복 (방 제목 20자 = UTF-8 60바이트 상한)
         string koreanTitle = new string('가', 20);
         RoomCreateRequest korean = new RoomCreateRequest(6, 0, true, koreanTitle, "pw12");
         byte[] koreanFrame = Encoder.Encode(new PacketEnvelope(
             PacketId.RoomCreateRequest, Registry.Serialize(korean), 1u));
-        Expect("korean room title frame size", koreanFrame.Length.ToString(), (13 + 60 + 4).ToString());
+        Expect("korean room title frame size", koreanFrame.Length.ToString(), (9 + 60 + 4).ToString());
 
         RoomCreateRequest koreanBack = (RoomCreateRequest)RoundTrip(PacketId.RoomCreateRequest, korean);
         Expect("korean title round-trip", koreanBack.RoomTitle, koreanTitle);
@@ -95,8 +95,8 @@ internal static class Program
         decoder.Append(stream.AsSpan(3, stream.Length - 3));
         decoder.TryRead(out PacketEnvelope first);
         decoder.TryRead(out PacketEnvelope second);
-        Expect("split stream packet 1", first.PacketId + "/" + first.Sequence, "GameStartRequest/5");
-        Expect("split stream packet 2", second.PacketId + "/" + second.Sequence, "RoomLeaveRequest/6");
+        Expect("split stream packet 1", first.PacketId + "/" + first.Sequence, "GameStartRequest/0");
+        Expect("split stream packet 2", second.PacketId + "/" + second.Sequence, "RoomLeaveRequest/0");
         Expect("stream drained", decoder.TryRead(out _).ToString(), "False");
 
         // ---- 상한 초과는 잘라내지 않고 거부해야 한다 (한글 경계가 깨지면 서버가 InvalidPacket)

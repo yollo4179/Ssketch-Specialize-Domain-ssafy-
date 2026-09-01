@@ -30,12 +30,12 @@ public sealed class PacketGoldenTests
     [Test]
     public void 헤더는_8바이트이고_size는_헤더를_포함한다()
     {
-        Assert.AreEqual(8, PacketHeader.Size);
+        Assert.AreEqual(4, PacketHeader.Size);
 
         byte[] frame = Frame(new RoomListRequest(), 1u);
 
-        Assert.AreEqual(8, frame.Length);
-        Assert.AreEqual(8, ReadUInt16(frame, 0), "size는 헤더를 포함한 전체 크기여야 한다.");
+        Assert.AreEqual(4, frame.Length);
+        Assert.AreEqual(4, ReadUInt16(frame, 0), "size는 헤더를 포함한 전체 크기여야 한다.");
     }
 
     [Test]
@@ -46,14 +46,13 @@ public sealed class PacketGoldenTests
 
         Assert.AreEqual(0xEA, frame[2]);
         Assert.AreEqual(0x03, frame[3]);
-        Assert.AreEqual(1u, ReadUInt32(frame, 4));
     }
 
     [Test]
     public void 브로드캐스트_sequence는_0이다()
     {
         byte[] frame = Frame(new GameStartNotification(1000u, 0x12345678u, 3), 0u);
-        Assert.AreEqual(0u, ReadUInt32(frame, 4));
+        Assert.AreEqual(PacketHeader.Size + 9, frame.Length);
     }
 
     // ------------------------------------------------- Golden vectors (§6)
@@ -61,26 +60,26 @@ public sealed class PacketGoldenTests
     [Test]
     public void Golden_RoomListRequest()
     {
-        AssertBytes("08 00 EA 03 01 00 00 00", new RoomListRequest(), 1u);
+        AssertBytes("04 00 EA 03", new RoomListRequest(), 1u);
     }
 
     [Test]
     public void Golden_Ping()
     {
-        AssertBytes("08 00 01 00 01 00 00 00", new Ping(), 1u);
+        AssertBytes("04 00 01 00", new Ping(), 1u);
     }
 
     [Test]
     public void Golden_Pong()
     {
-        AssertBytes("08 00 02 00 01 00 00 00", new Pong(), 1u);
+        AssertBytes("04 00 02 00", new Pong(), 1u);
     }
 
     [Test]
     public void Golden_LoginRequest_한글닉네임()
     {
         AssertBytes(
-            "12 00 84 03 02 00 00 00 09 EC 8A A5 EC BA 90 EC B9 AD",
+            "0E 00 84 03 09 EC 8A A5 EC BA 90 EC B9 AD",
             new LoginRequest("슥캐칭"), 2u);
     }
 
@@ -88,7 +87,7 @@ public sealed class PacketGoldenTests
     public void Golden_LoginResponse()
     {
         AssertBytes(
-            "12 00 85 03 02 00 00 00 00 00 2A 00 00 00 00 00 00 00",
+            "0E 00 85 03 00 00 2A 00 00 00 00 00 00 00",
             new LoginResponse(PacketResultCode.Success, 42UL), 2u);
     }
 
@@ -96,7 +95,7 @@ public sealed class PacketGoldenTests
     public void Golden_RoomCreateRequest()
     {
         AssertBytes(
-            "20 00 E8 03 03 00 00 00 04 00 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 " +
+            "1C 00 E8 03 04 00 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 " +
             "EB B0 A9 61 62 63 31 32 33",
             new RoomCreateRequest(4, 0, true, "테스트 방", "abc123"), 3u);
     }
@@ -105,27 +104,27 @@ public sealed class PacketGoldenTests
     public void Golden_RoomJoinRequest()
     {
         AssertBytes(
-            "17 00 EC 03 04 00 00 00 15 81 E9 7D F4 10 22 11 06 61 62 63 31 32 33",
+            "13 00 EC 03 15 81 E9 7D F4 10 22 11 06 61 62 63 31 32 33",
             new RoomJoinRequest(1234567890123456789UL, "abc123"), 4u);
     }
 
     [Test]
     public void Golden_GameReadyRequest()
     {
-        AssertBytes("09 00 F2 03 05 00 00 00 01", new GameReadyRequest(true), 5u);
+        AssertBytes("05 00 F2 03 01", new GameReadyRequest(true), 5u);
     }
 
     [Test]
     public void Golden_PlayerSkinChangeRequest()
     {
-        AssertBytes("0C 00 FB 03 06 00 00 00 07 00 00 00",
+        AssertBytes("08 00 FB 03 07 00 00 00",
             new PlayerSkinChangeRequest(7u), 6u);
     }
 
     [Test]
     public void Golden_GameStartNotification()
     {
-        AssertBytes("12 00 FA 03 00 00 00 00 E8 03 00 00 78 56 34 12 03 00",
+        AssertBytes("0E 00 FA 03 E8 03 00 00 78 56 34 12 03 00",
             new GameStartNotification(1000u, 0x12345678u, 3), 0u);
     }
 
@@ -139,7 +138,7 @@ public sealed class PacketGoldenTests
         };
 
         AssertBytes(
-            "2D 00 EB 03 01 00 00 00 00 00 02 00 01 00 00 00 00 00 00 00 00 02 04 00 " +
+            "29 00 EB 03 00 00 02 00 01 00 00 00 00 00 00 00 00 02 04 00 " +
             "00 02 41 42 02 00 00 00 00 00 00 00 02 04 04 00 01 03 EA B0 80",
             new RoomListResponse(PacketResultCode.Success, rooms), 1u);
     }
@@ -154,7 +153,7 @@ public sealed class PacketGoldenTests
         };
 
         AssertBytes(
-            "42 00 ED 03 04 00 00 00 00 00 01 00 00 00 00 00 00 00 2A 00 00 00 00 00 " +
+            "3E 00 ED 03 00 00 01 00 00 00 00 00 00 00 2A 00 00 00 00 00 " +
             "00 00 04 02 00 00 00 02 41 42 2A 00 00 00 00 00 00 00 01 07 00 00 00 03 " +
             "EA B0 80 2B 00 00 00 00 00 00 00 00 00 00 00 00 01 42",
             new RoomJoinResponse(PacketResultCode.Success, 1UL, 42UL, 4, 2,
@@ -166,7 +165,7 @@ public sealed class PacketGoldenTests
     {
         // PACKET_SPEC.md §1.6 — 실패 응답은 가변 payload를 붙이지 않고 길이 필드를 0으로 둔다.
         AssertBytes(
-            "20 00 ED 03 05 00 00 00 0B 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 " +
+            "1C 00 ED 03 0B 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 " +
             "00 00 04 00 00 00 00 00",
             new RoomJoinResponse(PacketResultCode.RoomFull, 1UL, 0UL, 4, 0,
                 RoomState.Waiting, 0, false, string.Empty, Array.Empty<PlayerSummary>()), 5u);
@@ -176,7 +175,7 @@ public sealed class PacketGoldenTests
     public void Golden_RoomJoinNotification()
     {
         AssertBytes(
-            "17 00 EE 03 00 00 00 00 2B 00 00 00 00 00 00 00 00 00 00 00 00 01 42",
+            "13 00 EE 03 2B 00 00 00 00 00 00 00 00 00 00 00 00 01 42",
             new RoomJoinNotification(43UL, false, 0u, "B"), 0u);
     }
 
@@ -227,7 +226,7 @@ public sealed class PacketGoldenTests
         decoder.Append(new ReadOnlySpan<byte>(frame, frame.Length - 1, 1));
         Assert.IsTrue(decoder.TryRead(out PacketEnvelope packet));
         Assert.AreEqual(PacketId.LoginRequest, packet.PacketId);
-        Assert.AreEqual(7u, packet.Sequence);
+        Assert.AreEqual(0u, packet.Sequence);
 
         LoginRequest decoded = (LoginRequest)_registry.Deserialize(packet.PacketId, packet.Payload);
         Assert.AreEqual("슥캐칭", decoded.Nickname);
@@ -256,7 +255,7 @@ public sealed class PacketGoldenTests
         Assert.AreEqual(PacketId.RoomListRequest, a.PacketId);
         Assert.AreEqual(PacketId.GameReadyRequest, b.PacketId);
         Assert.AreEqual(PacketId.LoginRequest, c.PacketId);
-        Assert.AreEqual(3u, c.Sequence);
+        Assert.AreEqual(0u, c.Sequence);
     }
 
     [Test]
