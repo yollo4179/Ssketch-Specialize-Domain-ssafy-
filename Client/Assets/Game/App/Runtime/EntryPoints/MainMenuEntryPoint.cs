@@ -11,8 +11,6 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     private UIManager _uiManager;
     private SceneFlowManager _sceneFlow;
     private bool _isRegistered;
-    private INetworkClient _network;
-    private IUdpNetworkClient _udpNetwork;
     private LoginService _loginService;
     private CancellationTokenSource _loginCancellation;
 
@@ -27,8 +25,6 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         AppServices services = GameInstance.Instance.Services;
         _uiManager = services.UI;
         _sceneFlow = services.SceneFlow;
-        _network = services.Network;
-        _udpNetwork = services.UdpNetwork;
         _loginService = services.Login;
         _projectConfig = services.ProjectConfig;
         _uiManager.RegisterAll(new List<UIBase> { _startView });
@@ -79,12 +75,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         try
         {
-            NetworkEndpoint tcpEndpoint = _projectConfig.CreateTcpEndpoint();
-            NetworkEndpoint udpEndpoint = _projectConfig.CreateUdpEndpoint();
-
-            await Task.WhenAll(
-                _loginService.ConnectAsync(tcpEndpoint, token),
-                _udpNetwork.ConnectAsync(udpEndpoint, token));
+            await _loginService.ConnectAsync(token);
 
             _startView.SetConnecting(true, "닉네임을 확인 중...");
             LoginResult result = await _loginService.LoginAsync(
@@ -101,7 +92,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (OperationCanceledException)
         {
-            await DisconnectNetworksAsync(DisconnectReason.UserRequested);
+            await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
         }
         catch (Exception exception)
         {
@@ -119,18 +110,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private async Task DisconnectAfterLoginFailureAsync()
     {
-        await DisconnectNetworksAsync(DisconnectReason.AuthenticationFailed);
-    }
-
-    private async Task DisconnectNetworksAsync(DisconnectReason reason)
-    {
-        Task tcpDisconnect = _network.State != NetworkConnectionState.Disconnected
-            ? _network.DisconnectAsync(reason)
-            : Task.CompletedTask;
-        Task udpDisconnect = _udpNetwork.State != NetworkConnectionState.Disconnected
-            ? _udpNetwork.DisconnectAsync(reason)
-            : Task.CompletedTask;
-        await Task.WhenAll(tcpDisconnect, udpDisconnect);
+        await _loginService.DisconnectAsync(DisconnectReason.AuthenticationFailed);
     }
 
     private static void OnSettingsRequested()

@@ -16,7 +16,9 @@ public sealed class AppServices : IDisposable
         IUdpNetworkClient udpNetwork,
         INetworkDebugStream networkDebug,
         UserSessionManager userSession,
-        LoginService login)
+        LoginService login,
+        LobbyService lobby,
+        RoomService room)
     {
         UI = ui ?? throw new ArgumentNullException(
             nameof(ui), "UIManager가 전달되지 않았습니다.");
@@ -36,6 +38,8 @@ public sealed class AppServices : IDisposable
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
         UserSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
         Login = login ?? throw new ArgumentNullException(nameof(login));
+        Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
+        Room = room ?? throw new ArgumentNullException(nameof(room));
     }
 
     public UIManager UI { get; }
@@ -50,6 +54,8 @@ public sealed class AppServices : IDisposable
     public INetworkDebugStream NetworkDebug { get; }
     public UserSessionManager UserSession { get; }
     public LoginService Login { get; }
+    public LobbyService Lobby { get; }
+    public RoomService Room { get; }
 
     public void Dispose()
     {
@@ -62,6 +68,7 @@ public sealed class AppServices : IDisposable
 
         // DisposeAsync는 호출 즉시 cancellation/socket close를 수행한다. Unity 종료를
         // 비동기로 막지 않기 위해 완료를 기다리지는 않는다.
+        Room.Dispose();
         Login.Dispose();
         _ = Network.DisposeAsync();
         _ = UdpNetwork.DisposeAsync();

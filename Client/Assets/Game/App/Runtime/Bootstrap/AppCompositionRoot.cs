@@ -37,7 +37,9 @@ public static class AppCompositionRoot
             networkDebug);
 
         UserSessionManager userSession = new UserSessionManager();
-        LoginService login = new LoginService(network, userSession);
+        LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
+        LobbyService lobby = new LobbyService(network);
+        RoomService room = new RoomService(network, userSession);
 
         return new AppServices(
             uiManager,
@@ -51,6 +53,8 @@ public static class AppCompositionRoot
             udpNetwork,
             networkDebug,
             userSession,
-            login);
+            login,
+            lobby,
+            room);
     }
 }
