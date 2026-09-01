@@ -35,8 +35,8 @@ public sealed class LoginResult
 /// (<c>HowToUseNetworkClasses.md</c> §16.1) 로그인에 필요한 것을 여기서 전부 처리합니다 —
 /// 인자 검증, 요청 전송, 서버 결과 코드 해석, 내 세션 갱신.
 ///
-/// 담당 범위 밖: 연결 자체의 수명(<see cref="INetworkClient"/>), 재접속 정책(미정),
-/// 화면 전환(EntryPoint).
+/// 앱의 최초 TCP/UDP 연결과 인증 실패 시 연결 정리도 이 경계에서 담당합니다.
+/// 화면 전환과 사용자에게 보여 줄 진행 상태는 EntryPoint의 책임입니다.
 /// </summary>
 public sealed class LoginService
 {
@@ -45,11 +45,21 @@ public sealed class LoginService
     public const int MaximumNicknameLength = 20;
 
     private readonly INetworkClient _network;
+    private readonly IUdpNetworkClient _udpNetwork;
+    private readonly ProjectConfig _projectConfig;
     private readonly UserSessionManager _session;
 
     public LoginService(INetworkClient network, UserSessionManager session)
+        : this(network, null, null, session)
+    {
+    }
+
+    public LoginService(INetworkClient network, IUdpNetworkClient udpNetwork,
+        ProjectConfig projectConfig, UserSessionManager session)
     {
         _network = network ?? throw new ArgumentNullException(nameof(network));
+        _udpNetwork = udpNetwork;
+        _projectConfig = projectConfig;
         _session = session ?? throw new ArgumentNullException(nameof(session));
 
         // 연결이 끊기면 PlayerId는 더 이상 유효하지 않다. 남겨두면 다음 화면이
@@ -81,6 +91,42 @@ public sealed class LoginService
         }
 
         await _network.ConnectAsync(endpoint, cancellationToken);
+    }
+
+    /// <summary>
+    /// 앱 설정에 지정된 게임 서버에 TCP와 UDP를 함께 연결합니다. UI/EntryPoint가
+    /// transport별 클라이언트나 endpoint를 직접 다루지 않게 하는 앱 접속 경계입니다.
+    /// 한쪽 연결만 실패한 경우 이미 열린 연결도 정리합니다.
+    /// </summary>
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureAppConnectionConfigured();
+
+        try
+        {
+            await Task.WhenAll(
+                ConnectAsync(_projectConfig.CreateTcpEndpoint(), cancellationToken),
+                ConnectUdpAsync(_projectConfig.CreateUdpEndpoint(), cancellationToken));
+        }
+        catch
+        {
+            await DisconnectAsync(DisconnectReason.UserRequested);
+            throw;
+        }
+    }
+
+    /// <summary>인증 흐름이 끝나거나 취소됐을 때 두 transport를 함께 정리합니다.</summary>
+    public async Task DisconnectAsync(DisconnectReason reason)
+    {
+        Task tcpDisconnect = _network.State != NetworkConnectionState.Disconnected
+            ? _network.DisconnectAsync(reason)
+            : Task.CompletedTask;
+        Task udpDisconnect = _udpNetwork != null
+            && _udpNetwork.State != NetworkConnectionState.Disconnected
+                ? _udpNetwork.DisconnectAsync(reason)
+                : Task.CompletedTask;
+
+        await Task.WhenAll(tcpDisconnect, udpDisconnect);
     }
 
     /// <summary>
@@ -146,6 +192,26 @@ public sealed class LoginService
             case PacketResultCode.InternalError: return "서버 오류로 로그인하지 못했습니다.";
             default: return $"로그인에 실패했습니다. (코드 {(ushort)result})";
         }
+    }
+
+    private async Task ConnectUdpAsync(NetworkEndpoint endpoint,
+        CancellationToken cancellationToken)
+    {
+        if (_udpNetwork.State == NetworkConnectionState.Connected)
+            return;
+        if (_udpNetwork.State != NetworkConnectionState.Disconnected
+            && _udpNetwork.State != NetworkConnectionState.Faulted)
+            throw new InvalidOperationException(
+                $"UDP 연결 작업이 이미 진행 중입니다({_udpNetwork.State}).");
+
+        await _udpNetwork.ConnectAsync(endpoint, cancellationToken);
+    }
+
+    private void EnsureAppConnectionConfigured()
+    {
+        if (_udpNetwork == null || _projectConfig == null)
+            throw new InvalidOperationException(
+                "앱 서버 접속에 필요한 UDP 클라이언트와 ProjectConfig가 구성되지 않았습니다.");
     }
 
     private void OnNetworkStateChanged(NetworkConnectionState state)
