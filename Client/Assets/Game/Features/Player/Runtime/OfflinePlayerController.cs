@@ -61,7 +61,14 @@ public sealed class OfflinePlayerController : MonoBehaviour
             return;
         }
 
-        _stateContext.SetInput(_inputReader.ReadFrame());
+        // 기절했거나 폭발로 날아가는 중에는 조작을 통째로 무시합니다. 여기 한 곳에서
+        // 빈 입력으로 바꿔 넣으면 이동/점프/달리기/공격이 전부 함께 막힙니다.
+        // 넉백 속도는 CharacterMotor의 외력 경로라 그대로 유지되어 계속 날아갑니다.
+        PlayerInputFrame frame = PlayerActionGate.IsIncapacitated
+            ? PlayerInputFrame.Empty
+            : _inputReader.ReadFrame();
+
+        _stateContext.SetInput(frame);
         _stateMachine.Tick(Time.deltaTime);
     }
 }

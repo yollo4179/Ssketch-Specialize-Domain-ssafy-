@@ -153,6 +153,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 cameraTarget,
                 visibility);
 
+            // 플레이어는 CharacterController로 움직여서 Rigidbody가 없었고, 그래서
+            // 폭발/테이저 같은 피격이 통째로 통과했습니다(Physics.OverlapSphere가 모으는
+            // attachedRigidbody가 null이라 조용히 걸러짐). 여기서 판정기를 붙여 줍니다.
+            StunnableActor stunnable = EnsurePlayerStunnable(_player);
+            PlayerActionGate.BindLocalPlayer(stunnable);
+
             PlayerInteractor interactor = _player.GetComponent<PlayerInteractor>();
             if (interactor == null)
             {
@@ -162,6 +168,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
             CreateWeaponCooldownUI(services);
             interactor.Configure(inputReader, playerController, promptUI);
+
+            CreateCrosshairUI(services);
 
             MapLayoutConfig mapLayout = ResolveMapLayout();
 
@@ -257,6 +265,55 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// <summary>상호작용 안내 HUD를 UI 시스템에 등록/오픈합니다. UI_DEVELOPMENT_RULES.md
     /// 절차: Prefab 생성(ePrefabId) → RegisterAll → Open&lt;T&gt;. Fixed 레이어는 등록 후
     /// 계속 열려있는 채로 유지되고, PlayerInteractor가 텍스트 표시만 매 프레임 토글합니다.</summary>
+    /// <summary>플레이어에 피격 판정기를 붙입니다.
+    ///
+    /// StunnableActor는 Rigidbody를 요구하므로 함께 생기는데, 플레이어는 이동을
+    /// CharacterController가 맡으므로 이 Rigidbody는 <b>반드시 kinematic</b>이어야 합니다.
+    /// 아니면 물리와 CharacterController가 서로 위치를 밀어 캐릭터가 떨립니다.
+    /// 넉백은 StunnableActor가 CharacterMotor로 전달합니다.</summary>
+    private static StunnableActor EnsurePlayerStunnable(GameObject player)
+    {
+        StunnableActor stunnable = player.GetComponent<StunnableActor>();
+        if (stunnable == null)
+        {
+            stunnable = player.AddComponent<StunnableActor>();
+        }
+
+        Rigidbody body = player.GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            body.isKinematic = true;
+            body.useGravity = false;
+
+            // 폭발 위력을 속도로 바꿀 때 나누는 값입니다(임펄스 / 질량).
+            // 1이면 근거리 폭발에 초속 35m로 날아가 버립니다.
+            body.mass = 3f;
+        }
+
+        return stunnable;
+    }
+
+    /// <summary>아이템을 든 동안 화면 중앙에 십자 조준선을 띄웁니다. 프리팹이 아직 없어
+    /// 런타임에 만들고 UIManager에 등록합니다 - 프롬프트와 같은 Fixed 레이어 상주 UI입니다.</summary>
+    private static void CreateCrosshairUI(AppServices services)
+    {
+        // UIBase.Initialize()가 RectTransform을 transform에서 캐스팅해 가져가므로,
+        // 반드시 RectTransform을 가진 채로 만들어야 합니다. 일반 Transform으로 만들면
+        // 등록은 되지만 Canvas 아래에서 레이아웃이 잡히지 않아 화면에 아무것도 안 나옵니다.
+        GameObject crosshairObject = new GameObject(nameof(UI_Crosshair), typeof(RectTransform));
+
+        RectTransform crosshairRect = crosshairObject.GetComponent<RectTransform>();
+        crosshairRect.anchorMin = Vector2.zero;
+        crosshairRect.anchorMax = Vector2.one;
+        crosshairRect.offsetMin = Vector2.zero;
+        crosshairRect.offsetMax = Vector2.zero;
+
+        UI_Crosshair crosshair = crosshairObject.AddComponent<UI_Crosshair>();
+
+        services.UI.RegisterAll(new List<UIBase> { crosshair });
+        services.UI.Open<UI_Crosshair>();
+    }
+
     private static UI_InteractionPrompt CreateInteractionPromptUI(AppServices services)
     {
         GameObject promptObject = services.Prefabs.Create(ePrefabId.INTERACTION_PROMPT);

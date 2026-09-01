@@ -27,6 +27,15 @@ public sealed class PlayerMovementConfig : ScriptableObject
         + "카메라를 봅니다.")]
     [SerializeField] private bool _faceCameraDirection;
 
+    [Tooltip("폭발 등 외력으로 받은 수평 속도가 초당 얼마나 줄어드는지(m/s per second). "
+        + "클수록 넉백이 짧게 끝납니다.")]
+    [SerializeField, Min(0f)] private float _knockbackDamping = 4f;
+
+    [Tooltip("넉백을 받는 순간, 그 직전까지 달리던 속도를 얼마나 이어받을지입니다. "
+        + "이 프로젝트의 이동은 입력 기반이라 관성이 없어서, 0이면 달리던 방향이 무시되고 "
+        + "폭발 방향으로만 날아갑니다. 1이면 달리던 속도가 그대로 더해집니다.")]
+    [SerializeField, Range(0f, 1f)] private float _knockbackMomentumRetention = 1f;
+
     public float WalkSpeed => _walkSpeed;
     public float RunSpeed => _runSpeed;
     public float RotationSpeed => _rotationSpeed;
@@ -36,4 +45,6 @@ public sealed class PlayerMovementConfig : ScriptableObject
     public float MovementThreshold => _movementThreshold;
     public float CarrySpeedMultiplier => _carrySpeedMultiplier;
     public bool FaceCameraDirection => _faceCameraDirection;
+    public float KnockbackDamping => _knockbackDamping;
+    public float KnockbackMomentumRetention => _knockbackMomentumRetention;
 }

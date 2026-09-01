@@ -21,6 +21,9 @@ public sealed class NukeStrike : MonoBehaviour
 
     [Header("Blast")]
     [SerializeField] private float _blastRadius = 40f;
+
+    [Tooltip("핵에 휘말린 캐릭터가 기절하는 시간(초). 거리에 따라 falloff가 곱해집니다.")]
+    [SerializeField, Min(0f)] private float _blastStunSeconds = 3f;
     [SerializeField] private float _blastSpeed = 27f;
     [SerializeField] private float _falloffPower = 0.55f;
     [SerializeField] private float _upwardsBias = 0.85f;
@@ -74,15 +77,56 @@ public sealed class NukeStrike : MonoBehaviour
         ExplosionAudio.Play(origin, 1f, 0.45f);
     }
 
+    /// <summary>CharacterController 구동 액터(플레이어)용 핵 폭발입니다.
+    /// 위 Rigidbody 경로와 같은 의도로, 질량을 나누지 않고 속도를 그대로 줍니다 -
+    /// 무겁다는 이유로 핵을 버티면 안 됩니다.</summary>
+    private void ApplyMotorNuke(StunnableActor actor, Vector3 actorCenter, Vector3 origin)
+    {
+        float distance = Vector3.Distance(actorCenter, origin);
+        float falloff = Mathf.Pow(
+            1f - Mathf.Clamp01(distance / _blastRadius), Mathf.Max(0.05f, _falloffPower));
+
+        if (falloff <= 0f)
+        {
+            return;
+        }
+
+        Vector3 away = actorCenter - origin;
+        away.y = 0f;
+        Vector3 direction = away.sqrMagnitude > 0.001f
+            ? (away.normalized + Vector3.up * _upwardsBias).normalized
+            : Vector3.up;
+
+        actor.ApplyMotorBlast(
+            direction * (_blastSpeed * falloff), _blastStunSeconds * falloff);
+    }
+
     private void ApplyBlast(Vector3 origin)
     {
         Collider[] hits = Physics.OverlapSphere(origin, _blastRadius, ~0, QueryTriggerInteraction.Ignore);
         HashSet<Rigidbody> affected = new HashSet<Rigidbody>();
+        HashSet<StunnableActor> motorActors = new HashSet<StunnableActor>();
 
         foreach (Collider hit in hits)
         {
             Rigidbody body = hit.attachedRigidbody;
-            if (body == null || !affected.Add(body))
+
+            // CharacterController는 PhysX에서 별도 액터라 attachedRigidbody가 null입니다.
+            // 로켓과 같은 이유로, 콜라이더에서 직접 판정기를 찾아야 플레이어가 휘말립니다.
+            if (body == null)
+            {
+                StunnableActor motorActor = hit.GetComponentInParent<StunnableActor>();
+                if (motorActor != null
+                    && motorActor.UsesMotorKnockback
+                    && motorActors.Add(motorActor))
+                {
+                    ApplyMotorNuke(motorActor, hit.bounds.center, origin);
+                }
+
+                continue;
+            }
+
+            if (!affected.Add(body))
             {
                 continue;
             }

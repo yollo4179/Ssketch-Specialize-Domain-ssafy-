@@ -18,6 +18,14 @@ public readonly struct PlayerInputFrame
         Up = up;
     }
 
+    /// <summary>아무 입력도 들어오지 않은 프레임입니다. 기절처럼 조작을 통째로
+    /// 막아야 할 때, 상태 머신에 이 값을 넣어 주면 됩니다.</summary>
+    public static PlayerInputFrame Empty => new PlayerInputFrame(
+        Vector2.zero,
+        ePlayerInputAction.None,
+        ePlayerInputAction.None,
+        ePlayerInputAction.None);
+
     public Vector2 Move { get; }
     public ePlayerInputAction Down { get; }
     public ePlayerInputAction Pressing { get; }
