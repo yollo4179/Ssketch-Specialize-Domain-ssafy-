@@ -10,24 +10,35 @@ int main()
     if (SocketUtils::Init() == false)
         return 1;
 
-  /*  SOCKET socket = INVALID_SOCKET;
+    SOCKET socket = INVALID_SOCKET;
 
     if (ConnectTest(socket) == false)
     {
         SocketUtils::Clear();
         return 1;
-    }*/
-   
+    }
+
     /*-----------------------------
             Test Code Space
     -----------------------------*/
-    
-    //PacketBoundaryTest(socket);
-    SessionManagerTest();
-    /*---------------------------
+
+    if (LoginTest(socket) == false)
+    {
+        std::cout
+            << "Login Test Failed"
+            << std::endl;
+    }
+
+    /*-----------------------------
             Test Code Space
     -----------------------------*/
-    //::closesocket(socket);
+
+    std::cin.get();
+    if (socket != INVALID_SOCKET)
+    {
+        ::closesocket(socket);
+        socket = INVALID_SOCKET;
+    }
 
     SocketUtils::Clear();
 

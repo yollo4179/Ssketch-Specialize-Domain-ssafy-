@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Network/Packet/TCPPacketHeader.h"
-#include "../Common/PacketResultCode.h"
+#include "Packets/PacketResultCode.h"
 #include "Types.h"
 
 class ConnectPacket final
@@ -11,13 +11,13 @@ public:
 
 #pragma pack(push, 1)
 	// NicknameByteLength bytes of NicknameUtf8 follow this prefix.
-	struct C2SLoginRequestPrefix
+	struct C2SConnectRequestPrefix
 	{
 		TCPPacketHeader Header;
 		uint8 NicknameByteLength;
 	};
 
-	struct S2CLoginResponsePacket
+	struct S2CConnectResponsePacket
 	{
 		TCPPacketHeader Header;
 		PacketResultCode Result;
@@ -29,5 +29,5 @@ private:
 	ConnectPacket() = delete;
 };
 
-static_assert(sizeof(ConnectPacket::C2SLoginRequestPrefix) == 5);
-static_assert(sizeof(ConnectPacket::S2CLoginResponsePacket) == 14);
+static_assert(sizeof(ConnectPacket::C2SConnectRequestPrefix) == 5);
+static_assert(sizeof(ConnectPacket::S2CConnectResponsePacket) == 14);
