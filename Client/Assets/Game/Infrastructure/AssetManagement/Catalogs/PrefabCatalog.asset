@@ -232,9 +232,6 @@ MonoBehaviour:
   - _id: 204
     _prefab: {fileID: 5265163141119507478, guid: f78b1fd4d782cb640b61ddc4917ab34c, type: 3}
     _resourcesPath: 
-  - _id: 310
-    _prefab: {fileID: 109542, guid: 2ed06ab528b7c474eb9246421cd7c791, type: 3}
-    _resourcesPath: 
   - _id: 436
     _prefab: {fileID: 2073605239874123898, guid: d8cfe65ce336560419e8d3c0521adbd0, type: 3}
     _resourcesPath: 
