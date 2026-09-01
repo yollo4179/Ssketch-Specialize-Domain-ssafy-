@@ -56,6 +56,17 @@ public sealed class WanderDummyAI : MonoBehaviour
 
     private void FixedUpdate()
     {
+        // 넘어짐 판정이 기절 판정보다 먼저다. 둘 다 참일 때 기절 쪽이 이기면, 넉백으로
+        // 얻은 속도를 같은 스텝에 0으로 당겨 버려서 <b>맞아도 안 밀려나</b> 보인다.
+        // 실제로 근접·사격 무기의 넉백이 화면에 전혀 나타나지 않던 원인이 이 순서였다.
+        if (_stunnable != null && _stunnable.IsPhysicsTumbling)
+        {
+            // 블라스트가 몸 전체를 소유하는 구간 — 여기서 배회 로직이 속도/회전을
+            // 계속 덮어쓰면 넉백 임펄스/토크와 매 스텝 충돌한다.
+            UpdateAnimation(0f);
+            return;
+        }
+
         if (_stunnable != null && _stunnable.IsStunned)
         {
             Vector3 stunnedVelocity = _body.linearVelocity;
@@ -66,13 +77,6 @@ public sealed class WanderDummyAI : MonoBehaviour
             _body.linearVelocity = new Vector3(
                 stunnedHorizontal.x, stunnedVelocity.y, stunnedHorizontal.z);
             UpdateAnimation(0f);
-            return;
-        }
-
-        if (_stunnable != null && _stunnable.IsPhysicsTumbling)
-        {
-            // 블라스트가 몸 전체를 소유하는 구간 — 여기서 배회 로직이 속도/회전을
-            // 계속 덮어쓰면 넉백 임펄스/토크와 매 스텝 충돌한다.
             return;
         }
 

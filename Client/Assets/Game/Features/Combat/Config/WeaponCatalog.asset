@@ -1,0 +1,315 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af7b28bba10ddd74692d04ea7d90400b, type: 3}
+  m_Name: WeaponCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponCatalog
+  _weapons:
+  - DisplayName: "\uC804\uAE30 \uCDA9\uACA9\uAE30"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 0
+    LegacyPickupId: 603
+    CooldownSeconds: 3
+    StunSeconds: 2
+    KnockbackSpeed: 1.5
+    Range: 2.2
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Lightning
+    MuzzleEffect: {fileID: 170656, guid: 0d5c766eef271384bab79cf527f98264, type: 3}
+    ProjectileEffect: {fileID: 163948, guid: 153ff601b9ac43240921bf65f009e220, type: 3}
+    ImpactEffect: {fileID: 121496, guid: 5e8a137808d7d374487f34e236c723db, type: 3}
+  - DisplayName: "\uC2A4\uD134\uAC74"
+    IsSpecItem: 1
+    Grade: 2
+    Behavior: 1
+    LegacyPickupId: 0
+    CooldownSeconds: 6
+    StunSeconds: 3
+    KnockbackSpeed: 1.8
+    Range: 30
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Lightning
+    MuzzleEffect: {fileID: 170656, guid: 0d5c766eef271384bab79cf527f98264, type: 3}
+    ProjectileEffect: {fileID: 163948, guid: 153ff601b9ac43240921bf65f009e220, type: 3}
+    ImpactEffect: {fileID: 121496, guid: 5e8a137808d7d374487f34e236c723db, type: 3}
+  - DisplayName: "\uC57C\uAD6C\uBC29\uB9DD\uC774"
+    IsSpecItem: 1
+    Grade: 0
+    Behavior: 0
+    LegacyPickupId: 604
+    CooldownSeconds: 1
+    StunSeconds: 0.6
+    KnockbackSpeed: 4
+    Range: 3
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Sharp
+    MuzzleEffect: {fileID: 1668480529526046, guid: 547c0eca96ede3142b594e4be6255053, type: 3}
+    ProjectileEffect: {fileID: 1550477657380252, guid: b754cb6e007692245bcdfa629b37e171, type: 3}
+    ImpactEffect: {fileID: 1462625049709940, guid: ceb9843b0bd156647a2d829e876f7058, type: 3}
+  - DisplayName: "\uAD8C\uCD1D"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 1
+    LegacyPickupId: 605
+    CooldownSeconds: 0.6
+    StunSeconds: 0.45
+    KnockbackSpeed: 1.8
+    Range: 60
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Bullet
+    MuzzleEffect: {fileID: 145172, guid: dbc886d3433d6aa4786fa9807aed6a71, type: 3}
+    ProjectileEffect: {fileID: 185492, guid: ab277be0b43f1824090ab10e4ce64cef, type: 3}
+    ImpactEffect: {fileID: 107096, guid: 79b0a8abb1f641b4a8faa10b904758ea, type: 3}
+  - DisplayName: "\uB85C\uCF13\uB7F0\uCC98"
+    IsSpecItem: 1
+    Grade: 2
+    Behavior: 2
+    LegacyPickupId: 606
+    CooldownSeconds: 6
+    StunSeconds: 1.5
+    KnockbackSpeed: 9
+    Range: 80
+    ProjectileSpeed: 22
+    BlastRadius: 6
+    FxFamily: Nuke
+    MuzzleEffect: {fileID: 178120, guid: 134acf54a988c0641bd67617d5ab5a9e, type: 3}
+    ProjectileEffect: {fileID: 165292, guid: 0be5aadc5891ed24688334e31db5abcd, type: 3}
+    ImpactEffect: {fileID: 122924, guid: 02602c03e3a632f44a268976f34add18, type: 3}
+  - DisplayName: "\uD568\uC815"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 5
+    StunSeconds: 1.5
+    KnockbackSpeed: 0
+    Range: 6
+    ProjectileSpeed: 10
+    BlastRadius: 2.5
+    FxFamily: Magic
+    MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
+    ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
+    ImpactEffect: {fileID: 193442, guid: 12673f4cc7f725d4082ece9c7c724b9c, type: 3}
+  - DisplayName: "\uC790\uBB3C\uC1E0"
+    IsSpecItem: 1
+    Grade: 0
+    Behavior: 0
+    LegacyPickupId: 0
+    CooldownSeconds: 2
+    StunSeconds: 0
+    KnockbackSpeed: 0
+    Range: 2.5
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Sparkle
+    MuzzleEffect: {fileID: 116730, guid: b0eedb9afbb6d0b42a3b179a67021486, type: 3}
+    ProjectileEffect: {fileID: 1555009878807456, guid: 455924ec43e9d1645a6e89678be3112e, type: 3}
+    ImpactEffect: {fileID: 1668877456950060, guid: 6c484679447289e46afc215e1ad87857, type: 3}
+  - DisplayName: "\uB3C4\uC5B4\uB77D"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 0
+    LegacyPickupId: 0
+    CooldownSeconds: 2
+    StunSeconds: 0
+    KnockbackSpeed: 0
+    Range: 2.5
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Sparkle
+    MuzzleEffect: {fileID: 116730, guid: b0eedb9afbb6d0b42a3b179a67021486, type: 3}
+    ProjectileEffect: {fileID: 1555009878807456, guid: 455924ec43e9d1645a6e89678be3112e, type: 3}
+    ImpactEffect: {fileID: 1668877456950060, guid: 6c484679447289e46afc215e1ad87857, type: 3}
+  - DisplayName: "\uC57D"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 0
+    LegacyPickupId: 0
+    CooldownSeconds: 1
+    StunSeconds: 0
+    KnockbackSpeed: 0
+    Range: 1.5
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Sparkle
+    MuzzleEffect: {fileID: 116730, guid: b0eedb9afbb6d0b42a3b179a67021486, type: 3}
+    ProjectileEffect: {fileID: 1555009878807456, guid: 455924ec43e9d1645a6e89678be3112e, type: 3}
+    ImpactEffect: {fileID: 1668877456950060, guid: 6c484679447289e46afc215e1ad87857, type: 3}
+  - DisplayName: "\uC774\uB3D9\uC218\uB2E8"
+    IsSpecItem: 1
+    Grade: 2
+    Behavior: 0
+    LegacyPickupId: 0
+    CooldownSeconds: 1
+    StunSeconds: 1
+    KnockbackSpeed: 8
+    Range: 2
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Storm
+    MuzzleEffect: {fileID: 118170, guid: 7884076b8d0963745801613efb9b2fde, type: 3}
+    ProjectileEffect: {fileID: 114646, guid: 425d927f9eb0a72428aed6bb4c72fba1, type: 3}
+    ImpactEffect: {fileID: 128324, guid: 4e110ae3c6c4a44438488f03e233bfe1, type: 3}
+  - DisplayName: "\uBB3C\uD48D\uC120 \uBC1C\uC0AC\uAE30"
+    IsSpecItem: 0
+    Grade: 0
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 0.8
+    StunSeconds: 0
+    KnockbackSpeed: 3
+    Range: 40
+    ProjectileSpeed: 18
+    BlastRadius: 1.5
+    FxFamily: Bubble
+    MuzzleEffect: {fileID: 1892333751805388, guid: 452f8c6f5b6d23b4e966a40a9e4720c1, type: 3}
+    ProjectileEffect: {fileID: 1905436362935654, guid: 4d37afda50e570a4c86976105bea57a7, type: 3}
+    ImpactEffect: {fileID: 1817797803601600, guid: 46e56f62e4ff899488d1b27766d1eb6d, type: 3}
+  - DisplayName: "\uB208\uB369\uC774 \uBC1C\uC0AC\uAE30"
+    IsSpecItem: 0
+    Grade: 0
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 0.8
+    StunSeconds: 0.3
+    KnockbackSpeed: 2
+    Range: 40
+    ProjectileSpeed: 20
+    BlastRadius: 1.5
+    FxFamily: Snow
+    MuzzleEffect: {fileID: 1118406348270084, guid: 25b36656d9f3af643ba8ed966c054dd4, type: 3}
+    ProjectileEffect: {fileID: 1298760279671756, guid: 6990d204950bbe342a79c51322ee6373, type: 3}
+    ImpactEffect: {fileID: 1664354186237286, guid: d24d32ae7abae424080a26044bf04ea0, type: 3}
+  - DisplayName: "\uC5BC\uC74C\uCD1D"
+    IsSpecItem: 0
+    Grade: 1
+    Behavior: 1
+    LegacyPickupId: 0
+    CooldownSeconds: 1.5
+    StunSeconds: 1.2
+    KnockbackSpeed: 1
+    Range: 45
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Frost
+    MuzzleEffect: {fileID: 157556, guid: f217d1d708cdaf14e8cfa730ff75126e, type: 3}
+    ProjectileEffect: {fileID: 160792, guid: 7e9a3591984cda1499dc675622a57b0b, type: 3}
+    ImpactEffect: {fileID: 153912, guid: 932046b7eaf3b554f8d74c81e2f00558, type: 3}
+  - DisplayName: "\uB808\uC774\uC800 \uC18C\uCD1D"
+    IsSpecItem: 0
+    Grade: 1
+    Behavior: 1
+    LegacyPickupId: 0
+    CooldownSeconds: 0.5
+    StunSeconds: 0.3
+    KnockbackSpeed: 1.2
+    Range: 80
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Laser
+    MuzzleEffect: {fileID: 134162, guid: c49de3291c8b48841a7dbd15e3f74c2b, type: 3}
+    ProjectileEffect: {fileID: 169190, guid: 7cf0c810c7ede2c42a2e71ac3c0e257d, type: 3}
+    ImpactEffect: {fileID: 134664, guid: 5b2df17ecc30d7b44909bcc7d4a4febd, type: 3}
+  - DisplayName: "\uB9C8\uBC95 \uC9C0\uD321\uC774"
+    IsSpecItem: 0
+    Grade: 1
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 2
+    StunSeconds: 1
+    KnockbackSpeed: 3
+    Range: 50
+    ProjectileSpeed: 24
+    BlastRadius: 2.5
+    FxFamily: Magic
+    MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
+    ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
+    ImpactEffect: {fileID: 193442, guid: 12673f4cc7f725d4082ece9c7c724b9c, type: 3}
+  - DisplayName: "\uC18C\uC6B8\uAC74"
+    IsSpecItem: 0
+    Grade: 1
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 2
+    StunSeconds: 1.2
+    KnockbackSpeed: 2
+    Range: 50
+    ProjectileSpeed: 20
+    BlastRadius: 2
+    FxFamily: Soul
+    MuzzleEffect: {fileID: 102230, guid: d7f63b37654882b4a9496590d25c54ff, type: 3}
+    ProjectileEffect: {fileID: 115316, guid: 9cf1127ebf4098946b3c2dbba00c0917, type: 3}
+    ImpactEffect: {fileID: 163640, guid: be4058b04abc8fe4ca81c721c18ecb4f, type: 3}
+  - DisplayName: "\uC218\uB958\uD0C4"
+    IsSpecItem: 0
+    Grade: 1
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 3
+    StunSeconds: 1
+    KnockbackSpeed: 6
+    Range: 30
+    ProjectileSpeed: 14
+    BlastRadius: 4.5
+    FxFamily: Grenade
+    MuzzleEffect: {fileID: 1509306094841910, guid: 484ddb256e39a1a44b51103415ae43b3, type: 3}
+    ProjectileEffect: {fileID: 1834601429528082, guid: 9752767584894a94cb062eae99eb91ce, type: 3}
+    ImpactEffect: {fileID: 161422, guid: 02b55b1514278964187c93c0b09a3dc4, type: 3}
+  - DisplayName: "\uD654\uC5FC\uBC29\uC0AC\uAE30"
+    IsSpecItem: 0
+    Grade: 2
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 5
+    StunSeconds: 1.5
+    KnockbackSpeed: 4
+    Range: 35
+    ProjectileSpeed: 16
+    BlastRadius: 5
+    FxFamily: FireballSoft
+    MuzzleEffect: {fileID: 1458448907343064, guid: 182277e42775dd64385dbbc0139dbd26, type: 3}
+    ProjectileEffect: {fileID: 1438618567075492, guid: 6e82bfe3eb90bbc468d6b3be50ddcb56, type: 3}
+    ImpactEffect: {fileID: 1564713908722058, guid: e7092004a31024943a4064c2bd683c37, type: 3}
+  - DisplayName: "\uBC88\uAC1C \uC18C\uCD1D"
+    IsSpecItem: 0
+    Grade: 2
+    Behavior: 1
+    LegacyPickupId: 0
+    CooldownSeconds: 5
+    StunSeconds: 2.5
+    KnockbackSpeed: 2
+    Range: 60
+    ProjectileSpeed: 0
+    BlastRadius: 0
+    FxFamily: Storm
+    MuzzleEffect: {fileID: 118170, guid: 7884076b8d0963745801613efb9b2fde, type: 3}
+    ProjectileEffect: {fileID: 114646, guid: 425d927f9eb0a72428aed6bb4c72fba1, type: 3}
+    ImpactEffect: {fileID: 128324, guid: 4e110ae3c6c4a44438488f03e233bfe1, type: 3}
+  - DisplayName: "\uADF8\uB9BC\uC790 \uD3ED\uD0C4"
+    IsSpecItem: 0
+    Grade: 2
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 6
+    StunSeconds: 2
+    KnockbackSpeed: 8
+    Range: 45
+    ProjectileSpeed: 18
+    BlastRadius: 7
+    FxFamily: Shadow
+    MuzzleEffect: {fileID: 150312, guid: da454a5cc69c9464aa8eae6b8492536e, type: 3}
+    ProjectileEffect: {fileID: 150356, guid: a9286d9ebf8c6b947917ec3f20e96819, type: 3}
+    ImpactEffect: {fileID: 133642, guid: 721ed883392764d42a3957861e7752c0, type: 3}

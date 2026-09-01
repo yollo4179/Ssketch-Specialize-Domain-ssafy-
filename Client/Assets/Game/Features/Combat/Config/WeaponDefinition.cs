@@ -1,0 +1,111 @@
+using System;
+using UnityEngine;
+
+/// <summary>
+/// 무기가 실제로 하는 일입니다. 20종을 만들려고 클래스를 20개 쓰면 유지가 안 되므로,
+/// 동작은 이 셋으로 고정하고 나머지 차이는 전부 <see cref="WeaponDefinition"/>의 수치와
+/// 이펙트로 표현합니다.
+/// </summary>
+public enum eWeaponBehavior
+{
+    /// <summary>손이 닿는 거리에서 때립니다. 야구방망이, 전기 충격기.</summary>
+    Melee = 0,
+
+    /// <summary>즉시 명중하는 사격. 탄이 날아가지 않으므로 탄속·낙차가 없습니다. 권총, 레이저.</summary>
+    Hitscan = 1,
+
+    /// <summary>날아가서 터집니다. 착탄 지점 주변에 효과가 미칩니다. 로켓런처, 수류탄.</summary>
+    Projectile = 2,
+}
+
+/// <summary>
+/// 완전판 기획서 §4.1의 아이템 등급입니다. 등급 기준은 <b>원거리 &gt; 근거리, 광범위 &gt; 좁은 범위</b>이고,
+/// 저녁 아이템 추첨에서 순위가 낮은 사람일수록 높은 등급이 뜰 확률이 올라갑니다(러버밴딩).
+/// </summary>
+public enum eWeaponGrade
+{
+    C = 0,
+    B = 1,
+    A = 2,
+}
+
+/// <summary>
+/// 무기 한 종의 정의입니다. 별도 에셋 20개로 쪼개지 않고 <see cref="WeaponCatalog"/> 하나가
+/// 목록으로 들고 있습니다 — 20종을 나란히 놓고 비교하며 조정해야 밸런스를 잡을 수 있고,
+/// 에셋이 20개면 그게 안 됩니다.
+///
+/// 이펙트는 Epic Toon FX의 <c>Muzzleflash / Missiles / Explosions</c>가 같은 원소 이름으로
+/// 짝지어져 있어서, <see cref="FxFamily"/>에 원소 이름만 적어두면 에디터 도구가 세 프리팹을
+/// 한 번에 찾아 채웁니다(<c>WeaponCatalogAutoFill</c>).
+/// </summary>
+[Serializable]
+public sealed class WeaponDefinition
+{
+    [Header("정체")]
+    [Tooltip("픽업 프롬프트와 HUD에 그대로 나오는 이름입니다.")]
+    public string DisplayName = "새 무기";
+
+    [Tooltip("완전판 §4.2의 아이템이면 그 이름을 적습니다. 데모용 변형이면 비워 둡니다 — "
+        + "저녁 아이템 추첨에 넣을지 판단하는 기준이 됩니다.")]
+    public bool IsSpecItem;
+
+    public eWeaponGrade Grade = eWeaponGrade.C;
+    public eWeaponBehavior Behavior = eWeaponBehavior.Hitscan;
+
+    [Tooltip("이 무기에 전용 프리팹과 전용 스크립트가 이미 있으면 그 ID입니다. "
+        + "NONE이면 공용 픽업 프리팹에 CatalogWeapon을 붙여 이 정의대로 굴립니다. "
+        + "테이저/클럽/권총/바주카는 트레이서·로켓 Pool 같은 전용 연출이 붙어 있어서 "
+        + "범용 코드로 갈아끼우지 않고 기존 것을 그대로 씁니다.")]
+    public ePrefabId LegacyPickupId = ePrefabId.NONE;
+
+    [Header("공통 수치")]
+    [Tooltip("한 번 쓰고 다시 쓸 수 있게 되기까지의 시간(초)입니다. "
+        + "완전판 §4.1: 사용 횟수 제한은 없고 등급·성능에 따라 쿨타임이 다릅니다.")]
+    [Min(0f)] public float CooldownSeconds = 0.5f;
+
+    [Tooltip("맞은 대상이 기절하는 시간(초). 0이면 기절시키지 않습니다. "
+        + "완전판 §7.3: 최대 기절 시간은 3초입니다.")]
+    [Range(0f, 3f)] public float StunSeconds;
+
+    [Tooltip("맞은 대상을 밀어내는 속도(m/s)입니다.")]
+    [Min(0f)] public float KnockbackSpeed = 2f;
+
+    [Header("사거리")]
+    [Tooltip("근접은 팔이 닿는 거리, 사격은 유효 사거리입니다.")]
+    [Min(0f)] public float Range = 20f;
+
+    [Tooltip("투사체 속도(m/s). Projectile에서만 씁니다.")]
+    [Min(0f)] public float ProjectileSpeed = 25f;
+
+    [Tooltip("착탄 지점에서 효과가 미치는 반경(m). 0이면 맞은 대상에게만 적용합니다.")]
+    [Min(0f)] public float BlastRadius;
+
+    [Header("이펙트 (Epic Toon FX)")]
+    [Tooltip("Muzzleflash/Missiles/Explosions에서 공통으로 쓰는 원소 이름입니다. "
+        + "예: Fireball, Frost, Lightning. 이 이름으로 에디터 도구가 아래 셋을 채웁니다.")]
+    public string FxFamily = string.Empty;
+
+    [Tooltip("발사 순간 총구에서 터지는 이펙트입니다.")]
+    public GameObject MuzzleEffect;
+
+    [Tooltip("날아가는 투사체 이펙트입니다. Projectile에서만 씁니다.")]
+    public GameObject ProjectileEffect;
+
+    [Tooltip("명중·착탄 지점에서 터지는 이펙트입니다.")]
+    public GameObject ImpactEffect;
+
+    /// <summary>등급이 높을수록 쿨타임이 길어야 균형이 맞습니다. 값을 직접 만지지 않고
+    /// 등급만 바꿨을 때 참고하라고 계산해 둡니다(강제하지는 않습니다).</summary>
+    public float SuggestedCooldown
+    {
+        get
+        {
+            switch (Grade)
+            {
+                case eWeaponGrade.A: return 6f;
+                case eWeaponGrade.B: return 3f;
+                default: return 1.2f;
+            }
+        }
+    }
+}

@@ -89,6 +89,13 @@ Desktop.ini
 /Assets/ThirdParty/VFXPACK_IMPACT_WALLCOEUR_FreeVersion.meta
 /Assets/ThirdParty/ARTnGAME/
 /Assets/ThirdParty/ARTnGAME.meta
+/Assets/ThirdParty/Epic Toon FX/
+/Assets/ThirdParty/Epic Toon FX.meta
+
+# Epic Toon FX가 Assets 최상위로 임포트된 경우도 막습니다(임포트 기본 경로).
+# ThirdParty/ 아래로 옮기면 위 규칙이 대신 잡습니다.
+/Assets/Epic Toon FX/
+/Assets/Epic Toon FX.meta
 
 # Sky Master ULTIMATE이 자기 폴더 밖에 심는 대기 산란 룩업 테이블입니다.
 # 팩 자체가 gitignore 대상이라 이 파일들도 커밋하지 않습니다.
@@ -109,3 +116,10 @@ Desktop.ini
 # Unity가 비정상 종료 후 남기는 씬 복구본("0 (2).unity" 같은 것들).
 /Assets/_Recovery/
 /Assets/_Recovery.meta
+
+# Blender 자동 백업 — 산출물이라 저장소에 둘 이유가 없다
+*.blend1
+
+# Python 바이트코드 캐시 — Blender 도구를 돌리면 생기는 산출물
+__pycache__/
+*.pyc
