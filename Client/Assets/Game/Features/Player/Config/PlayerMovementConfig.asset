@@ -21,3 +21,5 @@ MonoBehaviour:
   _movementThreshold: 0.001
   _carrySpeedMultiplier: 0.7
   _faceCameraDirection: 1
+  _knockbackDamping: 4
+  _knockbackMomentumRetention: 1
