@@ -2,8 +2,8 @@
 
 #include "Session/SessionManager.h"
 #include "Session/ClientSession.h"
+#include "Handler/PacketHandler.h"
 #include "Handler/Room/RoomHandler.h"
-#include "Packets/PacketHandler.h"
 
 #include <cstring>
 #include <iostream>
@@ -88,7 +88,7 @@ void ClientSession::OnRecvPacket(
 	TCPPacketHeader header{};
 	std::memcpy(&header, buffer, sizeof(header));
 
-	if (PacketHandler::Handle(
+	if (PacketHandler::GetInstance()->Dispatch(
 		*this,
 		buffer,
 		len) == false)
