@@ -38,8 +38,8 @@ public static class AppCompositionRoot
 
         UserSessionManager userSession = new UserSessionManager();
         LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
-        LobbyService lobby = new LobbyService(network);
-        RoomService room = new RoomService(network, userSession);
+        LobbyService lobby = new LobbyService(network, userSession);
+        RoomService room = new RoomService(network, userSession, lobby);
 
         return new AppServices(
             uiManager,

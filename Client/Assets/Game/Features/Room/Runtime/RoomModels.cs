@@ -33,6 +33,7 @@ public sealed class RoomSnapshot
 
 public abstract class RoomChange { }
 public sealed class RoomJoined : RoomChange { }
+public sealed class RoomCreated : RoomChange { }
 public sealed class PlayerJoined : RoomChange { public PlayerJoined(ulong id) => PlayerId = id; public ulong PlayerId { get; } }
 public sealed class PlayerLeft : RoomChange { public PlayerLeft(ulong id, LeaveReasonCode reason) { PlayerId = id; Reason = reason; } public ulong PlayerId { get; } public LeaveReasonCode Reason { get; } }
 public sealed class ReadyChanged : RoomChange { public ReadyChanged(ulong id, bool ready) { PlayerId = id; IsReady = ready; } public ulong PlayerId { get; } public bool IsReady { get; } }
@@ -59,4 +60,31 @@ public sealed class RoomExitedInfo
 {
     public RoomExitedInfo(LeaveReasonCode reason) => Reason = reason;
     public LeaveReasonCode Reason { get; }
+}
+
+/// <summary>
+/// 서버의 방 생성 성공은 생성자를 즉시 방장으로 입장시킵니다. 생성 응답에 전체 방
+/// snapshot이 없으므로 생성 명령과 로그인 세션으로 복원할 수 있는 초기 상태입니다.
+/// </summary>
+public sealed class CreatedRoomInfo
+{
+    public CreatedRoomInfo(ulong roomId, ulong hostPlayerId, string hostNickname,
+        byte maximumPlayers, byte gameModeId, bool isPrivate, string title)
+    {
+        RoomId = roomId;
+        HostPlayerId = hostPlayerId;
+        HostNickname = hostNickname;
+        MaximumPlayers = maximumPlayers;
+        GameModeId = gameModeId;
+        IsPrivate = isPrivate;
+        Title = title;
+    }
+
+    public ulong RoomId { get; }
+    public ulong HostPlayerId { get; }
+    public string HostNickname { get; }
+    public byte MaximumPlayers { get; }
+    public byte GameModeId { get; }
+    public bool IsPrivate { get; }
+    public string Title { get; }
 }

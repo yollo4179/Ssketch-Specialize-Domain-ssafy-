@@ -1,154 +1,147 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+public sealed class StartCreateRoomRequest
+{
+    public StartCreateRoomRequest(string nickname, string title, byte maximumPlayers,
+        byte gameModeId, bool isPrivate, string password)
+    { Nickname = nickname; Title = title; MaximumPlayers = maximumPlayers; GameModeId = gameModeId; IsPrivate = isPrivate; Password = password; }
+    public string Nickname { get; }
+    public string Title { get; }
+    public byte MaximumPlayers { get; }
+    public byte GameModeId { get; }
+    public bool IsPrivate { get; }
+    public string Password { get; }
+}
+
 public sealed class UI_StartBG : UIWindow
 {
-    private enum RoomAction { None, Create, Join }
     private enum eButtons { CreateRoomButton, JoinRoomButton, SettingsButton, ExitButton, ConnectButton, CancelButton }
     private enum eTexts { CreateRoomLabel, JoinRoomLabel, SettingsLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel }
     private enum eInputFields { NicknameInput }
     private enum eObjects { MenuPanel, MainMenuButtons, NicknamePanel }
 
-    private Button _createRoomButton, _joinRoomButton, _settingsButton, _exitButton, _connectButton, _cancelButton;
-    private TextMeshProUGUI _createRoomLabel, _joinRoomLabel, _settingsLabel, _exitLabel;
-    private TextMeshProUGUI _connectLabel, _cancelLabel, _nicknameGuideLabel, _statusLabel;
-    private TMP_InputField _nicknameInput;
-    private GameObject _mainMenuButtons, _nicknamePanel;
-    private RoomAction _roomAction;
+    [SerializeField] private UI_StartRoomFlow _roomFlow;
+    private Button _createButton, _joinButton, _settingsButton, _exitButton, _connectButton, _cancelButton;
+    private TMP_InputField _nickname;
+    private TextMeshProUGUI _connectLabel, _nicknameGuide, _status;
+    private GameObject _mainButtons, _nicknamePanel;
+    private readonly List<UI_StartRoomRow> _rows = new List<UI_StartRoomRow>();
+    private RoomSummary _selectedRoom;
 
-    public event Action<string> CreateRoomRequested;
-    public event Action<string> JoinRoomRequested;
+    public event Action<StartCreateRoomRequest> CreateRoomRequested;
+    public event Action<string> JoinLobbyRequested;
+    public event Action<ulong, string> JoinRoomRequested;
+    public event Action RefreshRoomsRequested;
+    public event Action RoomFlowCancelled;
     public event Action SettingsRequested;
     public event Action ExitRequested;
 
     protected override void OnInitialize()
     {
         base.OnInitialize();
-        Bind<Button>(typeof(eButtons));
-        Bind<TextMeshProUGUI>(typeof(eTexts));
-        Bind<TMP_InputField>(typeof(eInputFields));
-        Bind<GameObject>(typeof(eObjects));
+        Bind<Button>(typeof(eButtons)); Bind<TextMeshProUGUI>(typeof(eTexts));
+        Bind<TMP_InputField>(typeof(eInputFields)); Bind<GameObject>(typeof(eObjects));
+        _createButton = GetButton(0); _joinButton = GetButton(1); _settingsButton = GetButton(2); _exitButton = GetButton(3);
+        _connectButton = GetButton(4); _cancelButton = GetButton(5); _connectLabel = Get<TextMeshProUGUI>(4);
+        _nicknameGuide = Get<TextMeshProUGUI>(6); _status = Get<TextMeshProUGUI>(7); _nickname = Get<TMP_InputField>(0);
+        _mainButtons = GetObject(1); _nicknamePanel = GetObject(2);
+        if (_roomFlow == null) throw new MissingReferenceException("StartScene의 UI_StartBG에 UI_StartRoomFlow 프리팹을 연결해 주세요.");
 
-        _createRoomButton = GetButton((int)eButtons.CreateRoomButton);
-        _joinRoomButton = GetButton((int)eButtons.JoinRoomButton);
-        _settingsButton = GetButton((int)eButtons.SettingsButton);
-        _exitButton = GetButton((int)eButtons.ExitButton);
-        _connectButton = GetButton((int)eButtons.ConnectButton);
-        _cancelButton = GetButton((int)eButtons.CancelButton);
-        _createRoomLabel = Get<TextMeshProUGUI>((int)eTexts.CreateRoomLabel);
-        _joinRoomLabel = Get<TextMeshProUGUI>((int)eTexts.JoinRoomLabel);
-        _settingsLabel = Get<TextMeshProUGUI>((int)eTexts.SettingsLabel);
-        _exitLabel = Get<TextMeshProUGUI>((int)eTexts.ExitLabel);
-        _connectLabel = Get<TextMeshProUGUI>((int)eTexts.ConnectLabel);
-        _cancelLabel = Get<TextMeshProUGUI>((int)eTexts.CancelLabel);
-        _nicknameGuideLabel = Get<TextMeshProUGUI>((int)eTexts.NicknameGuideLabel);
-        _statusLabel = Get<TextMeshProUGUI>((int)eTexts.StatusLabel);
-        _nicknameInput = Get<TMP_InputField>((int)eInputFields.NicknameInput);
-        _mainMenuButtons = GetObject((int)eObjects.MainMenuButtons);
-        _nicknamePanel = GetObject((int)eObjects.NicknamePanel);
+        Get<TextMeshProUGUI>(0).text = "방 생성"; Get<TextMeshProUGUI>(1).text = "방 참가";
+        Get<TextMeshProUGUI>(2).text = "설정"; Get<TextMeshProUGUI>(3).text = "나가기"; Get<TextMeshProUGUI>(5).text = "뒤로";
+        _nicknameGuide.text = "닉네임을 입력하면 서버의 방 목록을 불러옵니다.";
+        Configure(_nickname, LobbyProtocolLimits.MaximumTextLength, TMP_InputField.ContentType.Standard);
+        Configure(_roomFlow.CreateNickname, LobbyProtocolLimits.MaximumTextLength, TMP_InputField.ContentType.Standard);
+        Configure(_roomFlow.RoomTitle, LobbyProtocolLimits.MaximumTextLength, TMP_InputField.ContentType.Standard);
+        Configure(_roomFlow.MaximumPlayers, 1, TMP_InputField.ContentType.IntegerNumber);
+        Configure(_roomFlow.GameMode, 3, TMP_InputField.ContentType.IntegerNumber);
+        Configure(_roomFlow.CreatePassword, LobbyProtocolLimits.MaximumPasswordBytes, TMP_InputField.ContentType.Password);
+        Configure(_roomFlow.JoinPassword, LobbyProtocolLimits.MaximumPasswordBytes, TMP_InputField.ContentType.Password);
+        _roomFlow.MaximumPlayers.text = "6"; _roomFlow.GameMode.text = "0";
 
-        ValidateConfiguration();
-        ApplyFonts();
-        _createRoomLabel.text = "방 생성";
-        _joinRoomLabel.text = "방 참가";
-        _settingsLabel.text = "설정";
-        _exitLabel.text = "나가기";
-        _cancelLabel.text = "뒤로";
-        _nicknameGuideLabel.text = "닉네임을 입력해 주세요. (최대 20자)";
-        _nicknameInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
-        _nicknameInput.lineType = TMP_InputField.LineType.SingleLine;
-
-        _createRoomButton.onClick.AddListener(OnCreateRoomClicked);
-        _joinRoomButton.onClick.AddListener(OnJoinRoomClicked);
-        _settingsButton.onClick.AddListener(OnSettingsClicked);
-        _exitButton.onClick.AddListener(OnExitClicked);
-        _connectButton.onClick.AddListener(OnConnectClicked);
-        _cancelButton.onClick.AddListener(OnCancelClicked);
-        _nicknameInput.onSubmit.AddListener(OnNicknameSubmitted);
-        ShowMainMenu();
+        _createButton.onClick.AddListener(ShowCreate); _joinButton.onClick.AddListener(ShowJoinLogin);
+        _settingsButton.onClick.AddListener(OnSettings); _exitButton.onClick.AddListener(OnExit);
+        _connectButton.onClick.AddListener(SubmitJoinLogin); _cancelButton.onClick.AddListener(Cancel);
+        _roomFlow.CreateSubmit.onClick.AddListener(SubmitCreate); _roomFlow.CreateBack.onClick.AddListener(Cancel);
+        _roomFlow.Refresh.onClick.AddListener(OnRefresh); _roomFlow.JoinSubmit.onClick.AddListener(SubmitSelected);
+        _roomFlow.JoinBack.onClick.AddListener(Cancel); _roomFlow.PrivateRoom.onValueChanged.AddListener(OnPrivateChanged);
+        _roomFlow.CreatePassword.gameObject.SetActive(false); ShowMain();
     }
 
-    private void ApplyFonts()
+    public void SetConnecting(bool busy, string message) { SetInteractable(!busy); SetStatus(message); }
+    public void ShowConnectionError(string message) { SetInteractable(true); SetStatus(message); }
+
+    public void ShowRoomList(IReadOnlyList<RoomSummary> rooms)
     {
-        UIFonts.TryApplyDefault(_createRoomLabel); UIFonts.TryApplyDefault(_joinRoomLabel);
-        UIFonts.TryApplyDefault(_settingsLabel); UIFonts.TryApplyDefault(_exitLabel);
-        UIFonts.TryApplyDefault(_connectLabel); UIFonts.TryApplyDefault(_cancelLabel);
-        UIFonts.TryApplyDefault(_nicknameGuideLabel); UIFonts.TryApplyDefault(_statusLabel);
-    }
-
-    private void ValidateConfiguration()
-    {
-        if (_createRoomButton == null || _joinRoomButton == null || _settingsButton == null ||
-            _exitButton == null || _connectButton == null || _cancelButton == null ||
-            _nicknameInput == null || _mainMenuButtons == null || _nicknamePanel == null || _statusLabel == null)
-            throw new InvalidOperationException("시작 화면 UI 바인딩에 실패했습니다.");
-    }
-
-    private void OnCreateRoomClicked() => ShowNicknameInput(RoomAction.Create);
-    private void OnJoinRoomClicked() => ShowNicknameInput(RoomAction.Join);
-    private void OnSettingsClicked() => SettingsRequested?.Invoke();
-    private void OnExitClicked() => ExitRequested?.Invoke();
-
-    public void SetConnecting(bool isConnecting, string status)
-    {
-        _nicknameInput.interactable = !isConnecting;
-        _connectButton.interactable = !isConnecting;
-        _cancelButton.interactable = !isConnecting;
-        _statusLabel.text = status ?? string.Empty;
-    }
-
-    public void ShowConnectionError(string message)
-    {
-        SetConnecting(false, message);
-        _nicknameInput.ActivateInputField();
-    }
-
-    private void ShowMainMenu()
-    {
-        _roomAction = RoomAction.None;
-        _mainMenuButtons.SetActive(true);
-        _nicknamePanel.SetActive(false);
-    }
-
-    private void ShowNicknameInput(RoomAction action)
-    {
-        _roomAction = action;
-        _mainMenuButtons.SetActive(false);
-        _nicknamePanel.SetActive(true);
-        _connectLabel.text = action == RoomAction.Create ? "방 생성" : "방 참가";
-        SetConnecting(false, string.Empty);
-        _nicknameInput.Select();
-        _nicknameInput.ActivateInputField();
-    }
-
-    private void OnConnectClicked() => SubmitNickname();
-    private void OnNicknameSubmitted(string _) => SubmitNickname();
-
-    private void SubmitNickname()
-    {
-        string nickname = _nicknameInput.text.Trim();
-        if (!NicknameValidator.TryValidate(nickname, out string error))
+        _mainButtons.SetActive(false); _nicknamePanel.SetActive(false); _roomFlow.CreatePanel.SetActive(false); _roomFlow.RoomPanel.SetActive(true);
+        ClearRows(); _selectedRoom = null; _roomFlow.Selection.text = "참가할 방을 선택해 주세요.";
+        _roomFlow.JoinPassword.gameObject.SetActive(false); _roomFlow.JoinPassword.text = string.Empty; _roomFlow.JoinSubmit.interactable = false;
+        if (rooms == null || rooms.Count == 0) { _roomFlow.RoomStatus.text = "현재 생성된 방이 없습니다."; return; }
+        _roomFlow.RoomStatus.text = $"방 {rooms.Count}개";
+        foreach (RoomSummary room in rooms)
         {
-            ShowConnectionError(error);
-            return;
+            UI_StartRoomRow row = Instantiate(_roomFlow.RoomRowPrefab, _roomFlow.RoomContent, false);
+            row.gameObject.SetActive(true); row.SetRoom(room); row.Selected += SelectRoom; _rows.Add(row);
         }
-
-        if (_roomAction == RoomAction.Create) CreateRoomRequested?.Invoke(nickname);
-        else if (_roomAction == RoomAction.Join) JoinRoomRequested?.Invoke(nickname);
     }
 
-    private void OnCancelClicked() => ShowMainMenu();
+    private void ShowCreate() { _mainButtons.SetActive(false); _nicknamePanel.SetActive(false); _roomFlow.RoomPanel.SetActive(false); _roomFlow.CreatePanel.SetActive(true); _roomFlow.CreateStatus.text = string.Empty; _roomFlow.CreateNickname.ActivateInputField(); }
+    private void ShowJoinLogin() { _mainButtons.SetActive(false); _roomFlow.CreatePanel.SetActive(false); _roomFlow.RoomPanel.SetActive(false); _nicknamePanel.SetActive(true); _connectLabel.text = "방 목록 조회"; SetConnecting(false, string.Empty); _nickname.ActivateInputField(); }
+    private void ShowMain() { _mainButtons.SetActive(true); _nicknamePanel.SetActive(false); _roomFlow.CreatePanel.SetActive(false); _roomFlow.RoomPanel.SetActive(false); }
+    private void Cancel() { ShowMain(); RoomFlowCancelled?.Invoke(); }
 
-    private void OnDestroy()
+    private void SubmitJoinLogin()
     {
-        if (_createRoomButton != null) _createRoomButton.onClick.RemoveListener(OnCreateRoomClicked);
-        if (_joinRoomButton != null) _joinRoomButton.onClick.RemoveListener(OnJoinRoomClicked);
-        if (_settingsButton != null) _settingsButton.onClick.RemoveListener(OnSettingsClicked);
-        if (_exitButton != null) _exitButton.onClick.RemoveListener(OnExitClicked);
-        if (_connectButton != null) _connectButton.onClick.RemoveListener(OnConnectClicked);
-        if (_cancelButton != null) _cancelButton.onClick.RemoveListener(OnCancelClicked);
-        if (_nicknameInput != null) _nicknameInput.onSubmit.RemoveListener(OnNicknameSubmitted);
+        string value = _nickname.text.Trim();
+        if (!NicknameValidator.TryValidate(value, out string error)) { ShowConnectionError(error); return; }
+        JoinLobbyRequested?.Invoke(value);
     }
+
+    private void SubmitCreate()
+    {
+        string nickname = _roomFlow.CreateNickname.text.Trim(), title = _roomFlow.RoomTitle.text.Trim(), password = _roomFlow.CreatePassword.text;
+        if (!NicknameValidator.TryValidate(nickname, out string error)) { _roomFlow.CreateStatus.text = error; return; }
+        if (string.IsNullOrWhiteSpace(title)) { _roomFlow.CreateStatus.text = "방 제목을 입력해 주세요."; return; }
+        if (Encoding.UTF8.GetByteCount(title) > LobbyProtocolLimits.MaximumRoomTitleBytes) { _roomFlow.CreateStatus.text = "방 제목은 UTF-8 60바이트 이하여야 합니다."; return; }
+        if (!byte.TryParse(_roomFlow.MaximumPlayers.text, out byte max) || max < 1 || max > 6) { _roomFlow.CreateStatus.text = "최대 인원은 1~6명이어야 합니다."; return; }
+        if (!byte.TryParse(_roomFlow.GameMode.text, out byte mode)) { _roomFlow.CreateStatus.text = "게임 모드 ID는 0~255 숫자여야 합니다."; return; }
+        if (_roomFlow.PrivateRoom.isOn && string.IsNullOrEmpty(password)) { _roomFlow.CreateStatus.text = "비공개 방은 비밀번호가 필요합니다."; return; }
+        if (Encoding.UTF8.GetByteCount(password) > LobbyProtocolLimits.MaximumPasswordBytes) { _roomFlow.CreateStatus.text = "비밀번호는 UTF-8 20바이트 이하여야 합니다."; return; }
+        CreateRoomRequested?.Invoke(new StartCreateRoomRequest(nickname, title, max, mode, _roomFlow.PrivateRoom.isOn, _roomFlow.PrivateRoom.isOn ? password : string.Empty));
+    }
+
+    private void SelectRoom(RoomSummary room)
+    {
+        _selectedRoom = room; _roomFlow.Selection.text = $"선택: {room.RoomTitle} ({room.PlayerCount}/{room.MaximumPlayers})";
+        _roomFlow.JoinPassword.text = string.Empty; _roomFlow.JoinPassword.gameObject.SetActive(room.IsPrivateRoom); _roomFlow.JoinSubmit.interactable = true;
+        if (room.IsPrivateRoom) _roomFlow.JoinPassword.ActivateInputField();
+    }
+
+    private void SubmitSelected()
+    {
+        if (_selectedRoom == null) return;
+        string password = _selectedRoom.IsPrivateRoom ? _roomFlow.JoinPassword.text : string.Empty;
+        if (_selectedRoom.IsPrivateRoom && string.IsNullOrEmpty(password)) { _roomFlow.RoomStatus.text = "비밀번호를 입력해 주세요."; return; }
+        if (Encoding.UTF8.GetByteCount(password) > LobbyProtocolLimits.MaximumPasswordBytes) { _roomFlow.RoomStatus.text = "비밀번호는 UTF-8 20바이트 이하여야 합니다."; return; }
+        JoinRoomRequested?.Invoke(_selectedRoom.RoomIdentifier, password);
+    }
+
+    private void SetInteractable(bool value)
+    {
+        _connectButton.interactable = value; _cancelButton.interactable = value; _roomFlow.CreateSubmit.interactable = value;
+        _roomFlow.CreateBack.interactable = value; _roomFlow.Refresh.interactable = value; _roomFlow.JoinBack.interactable = value;
+        _roomFlow.JoinSubmit.interactable = value && _selectedRoom != null;
+    }
+    private void SetStatus(string value) { value ??= string.Empty; if (_roomFlow.CreatePanel.activeSelf) _roomFlow.CreateStatus.text = value; else if (_roomFlow.RoomPanel.activeSelf) _roomFlow.RoomStatus.text = value; else _status.text = value; }
+    private void OnPrivateChanged(bool value) { _roomFlow.CreatePassword.gameObject.SetActive(value); if (!value) _roomFlow.CreatePassword.text = string.Empty; }
+    private void OnRefresh() => RefreshRoomsRequested?.Invoke();
+    private void OnSettings() => SettingsRequested?.Invoke();
+    private void OnExit() => ExitRequested?.Invoke();
+    private static void Configure(TMP_InputField input, int limit, TMP_InputField.ContentType type) { input.characterLimit = limit; input.lineType = TMP_InputField.LineType.SingleLine; input.contentType = type; input.ForceLabelUpdate(); }
+    private void ClearRows() { foreach (UI_StartRoomRow row in _rows) if (row != null) { row.Selected -= SelectRoom; Destroy(row.gameObject); } _rows.Clear(); }
 }

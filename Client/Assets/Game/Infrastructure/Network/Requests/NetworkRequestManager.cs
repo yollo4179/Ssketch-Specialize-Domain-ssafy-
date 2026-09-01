@@ -9,58 +9,53 @@ using System.Threading.Tasks;
 internal sealed class NetworkRequestManager
 {
     private readonly object _gate = new();
-    private readonly Dictionary<uint, PendingRequest> _pending = new();
+    private readonly Dictionary<Type, PendingRequest> _pending = new();
 
     /// <summary>
-    /// 요청의 <c>sequence</c>를 키로 응답 대기를 등록합니다.
-    /// 서버는 응답 헤더에 같은 <c>sequence</c>를 돌려주고 Broad 알림에는 0을 넣으므로
-    /// (<c>CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md</c> 1절) 이 값이 요청·응답 대응의 유일한 근거입니다.
+    /// 서버의 4-byte TCP 헤더에는 요청 식별자가 없으므로 예상 응답 DTO 타입을 키로 등록합니다.
+    /// 같은 응답 타입을 기다리는 요청은 한 번에 하나만 허용합니다.
     /// </summary>
-    public Task<INetworkMessage> Register(uint sequence, Type responseType,
+    public Task<INetworkMessage> Register(Type responseType,
         TimeSpan timeout, CancellationToken cancellationToken)
     {
-        if (sequence == 0) throw new ArgumentOutOfRangeException(nameof(sequence),
-            "Request sequence must not be 0; the server reserves 0 for broadcast notifications.");
         if (responseType == null) throw new ArgumentNullException(nameof(responseType));
         if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
 
         PendingRequest pending = new PendingRequest(responseType);
         lock (_gate)
         {
-            if (_pending.ContainsKey(sequence))
-                throw new InvalidOperationException($"Request sequence {sequence} is already pending.");
-            _pending.Add(sequence, pending);
+            if (_pending.ContainsKey(responseType))
+                throw new InvalidOperationException(
+                    $"A request waiting for {responseType.Name} is already pending. " +
+                    "The 4-byte TCP header cannot correlate concurrent responses of the same type.");
+            _pending.Add(responseType, pending);
         }
         pending.Start(timeout, cancellationToken,
-            () => Cancel(sequence, cancellationToken.IsCancellationRequested));
+            () => Cancel(responseType, cancellationToken.IsCancellationRequested));
         return pending.Task;
     }
 
-    public bool TryComplete(uint requestId, INetworkMessage response, out Exception protocolError)
+    public bool TryComplete(INetworkMessage response)
     {
-        protocolError = null;
+        if (response == null) throw new ArgumentNullException(nameof(response));
+        Type responseType = response.GetType();
         PendingRequest pending;
         lock (_gate)
         {
-            if (!_pending.TryGetValue(requestId, out pending)) return false;
-            _pending.Remove(requestId);
+            if (!_pending.TryGetValue(responseType, out pending)) return false;
+            _pending.Remove(responseType);
         }
-        if (!pending.ResponseType.IsInstanceOfType(response))
-        {
-            protocolError = new ProtocolViolationException($"Unexpected response type for request {requestId}.");
-            pending.Fail(protocolError);
-        }
-        else pending.Complete(response);
+        pending.Complete(response);
         return true;
     }
 
-    public void Fail(uint requestId, Exception exception)
+    public void Fail(Type responseType, Exception exception)
     {
         PendingRequest pending;
         lock (_gate)
         {
-            if (!_pending.TryGetValue(requestId, out pending)) return;
-            _pending.Remove(requestId);
+            if (!_pending.TryGetValue(responseType, out pending)) return;
+            _pending.Remove(responseType);
         }
         pending.Fail(exception);
     }
@@ -72,16 +67,17 @@ internal sealed class NetworkRequestManager
         foreach (PendingRequest pending in values) pending.Fail(exception);
     }
 
-    private void Cancel(uint id, bool cancelled)
+    private void Cancel(Type responseType, bool cancelled)
     {
         PendingRequest pending;
         lock (_gate)
         {
-            if (!_pending.TryGetValue(id, out pending)) return;
-            _pending.Remove(id);
+            if (!_pending.TryGetValue(responseType, out pending)) return;
+            _pending.Remove(responseType);
         }
         if (cancelled) pending.Cancel();
-        else pending.Fail(new NetworkException(new NetworkError(NetworkErrorKind.RequestTimeout, $"Request {id} timed out.")));
+        else pending.Fail(new NetworkException(new NetworkError(NetworkErrorKind.RequestTimeout,
+            $"Request waiting for {responseType.Name} timed out.")));
     }
 
     private sealed class PendingRequest

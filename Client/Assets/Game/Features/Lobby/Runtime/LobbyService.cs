@@ -40,6 +40,7 @@ public sealed class CreateRoomCommand
 
 public interface ILobbyService
 {
+    event Action<CreatedRoomInfo> RoomCreated;
     Task<LobbyResult<IReadOnlyList<RoomSummary>>> GetRoomsAsync(
         TimeSpan timeout, CancellationToken cancellationToken = default);
     Task<LobbyResult<ulong>> CreateRoomAsync(CreateRoomCommand command,
@@ -50,9 +51,15 @@ public interface ILobbyService
 public sealed class LobbyService : ILobbyService
 {
     private readonly INetworkClient _network;
+    private readonly UserSessionManager _session;
 
-    public LobbyService(INetworkClient network) =>
+    public LobbyService(INetworkClient network, UserSessionManager session)
+    {
         _network = network ?? throw new ArgumentNullException(nameof(network));
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+    }
+
+    public event Action<CreatedRoomInfo> RoomCreated;
 
     public async Task<LobbyResult<IReadOnlyList<RoomSummary>>> GetRoomsAsync(
         TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -73,9 +80,15 @@ public sealed class LobbyService : ILobbyService
             new RoomCreateRequest(command.MaximumPlayers, command.GameModeId,
                 command.IsPrivate, command.Title.Trim(), command.IsPrivate ? command.Password : string.Empty),
             timeout, cancellationToken);
-        return response.Result == PacketResultCode.Success
-            ? LobbyResult<ulong>.Success(response.RoomIdentifier)
-            : LobbyResult<ulong>.Failure(response.Result);
+        if (response.Result != PacketResultCode.Success)
+            return LobbyResult<ulong>.Failure(response.Result);
+
+        // 서버 RoomHandler는 방 생성과 동시에 요청자를 방장으로 입장시킨다.
+        // 응답에는 RoomId만 있으므로 요청에 포함된 서버 확정 입력으로 초기 snapshot을 만든다.
+        RaiseRoomCreated(new CreatedRoomInfo(response.RoomIdentifier,
+            _session.PlayerId, _session.Nickname, command.MaximumPlayers,
+            command.GameModeId, command.IsPrivate, command.Title.Trim()));
+        return LobbyResult<ulong>.Success(response.RoomIdentifier);
     }
 
     private static void Validate(CreateRoomCommand command)
@@ -88,6 +101,17 @@ public sealed class LobbyService : ILobbyService
         string password = command.Password ?? string.Empty;
         if (command.IsPrivate && Encoding.UTF8.GetByteCount(password) > LobbyProtocolLimits.MaximumPasswordBytes)
             throw new ArgumentException("비밀번호가 서버 제한을 넘습니다.", nameof(command));
+    }
+
+    private void RaiseRoomCreated(CreatedRoomInfo info)
+    {
+        Action<CreatedRoomInfo> handlers = RoomCreated;
+        if (handlers == null) return;
+        foreach (Action<CreatedRoomInfo> handler in handlers.GetInvocationList())
+        {
+            try { handler(info); }
+            catch (Exception exception) { System.Diagnostics.Debug.WriteLine(exception); }
+        }
     }
 
     private static IReadOnlyList<RoomSummary> Copy(IReadOnlyList<RoomSummary> source)

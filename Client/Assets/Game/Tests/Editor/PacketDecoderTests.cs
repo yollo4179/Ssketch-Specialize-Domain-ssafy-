@@ -16,10 +16,6 @@ public sealed class PacketDecoderTests
         frame[1] = (byte)((frame.Length >> 8) & 0xFF);
         frame[2] = (byte)(packetId & 0xFF);
         frame[3] = (byte)((packetId >> 8) & 0xFF);
-        frame[4] = (byte)(sequence & 0xFF);
-        frame[5] = (byte)((sequence >> 8) & 0xFF);
-        frame[6] = (byte)((sequence >> 16) & 0xFF);
-        frame[7] = (byte)((sequence >> 24) & 0xFF);
         Buffer.BlockCopy(payload, 0, frame, PacketHeader.Size, payload.Length);
         return frame;
     }
@@ -53,7 +49,7 @@ public sealed class PacketDecoderTests
         decoder.Append(new ReadOnlySpan<byte>(frame, PacketHeader.Size + 2, 3));
         Assert.IsTrue(decoder.TryRead(out PacketEnvelope packet));
         CollectionAssert.AreEqual(new byte[] { 10, 20, 30, 40, 50 }, packet.Payload);
-        Assert.AreEqual(7u, packet.Sequence);
+        Assert.AreEqual(0u, packet.Sequence);
     }
 
     [Test]
@@ -106,7 +102,7 @@ public sealed class PacketDecoderTests
 
         Assert.IsTrue(decoder.TryRead(out PacketEnvelope packet));
         Assert.AreEqual(0, packet.Payload.Length);
-        Assert.AreEqual(5u, packet.Sequence);
+        Assert.AreEqual(0u, packet.Sequence);
     }
 
     [Test]
