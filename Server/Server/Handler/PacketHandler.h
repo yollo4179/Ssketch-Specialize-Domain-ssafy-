@@ -66,6 +66,7 @@ private:
 	void RegisterConnect();
 	void RegisterChat();
 	void RegisterRoom();
+	void RegisterHeartbeat();
 
 	struct PacketIdentifierHash
 	{
