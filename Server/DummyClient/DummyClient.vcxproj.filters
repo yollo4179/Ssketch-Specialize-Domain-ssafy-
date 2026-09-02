@@ -12,27 +12,20 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="DummyClient.cpp">
+    <ClCompile Include="Main\DummyClient.cpp">
       <Filter>Main</Filter>
     </ClCompile>
     <ClCompile Include="pch.cpp">
       <Filter>Utils</Filter>
     </ClCompile>
-    <ClCompile Include="ConnectTest.cpp">
-      <Filter>Test</Filter>
-    </ClCompile>
-    <ClCompile Include="SendRecvTest.cpp">
-      <Filter>Test</Filter>
-    </ClCompile>
-    <ClCompile Include="NetworkTestUtils.cpp">
-      <Filter>Test</Filter>
-    </ClCompile>
-    <ClCompile Include="PacketBoundaryTest.cpp">
-      <Filter>Test</Filter>
-    </ClCompile>
-    <ClCompile Include="SessionManagerTest.cpp">
-      <Filter>Test</Filter>
-    </ClCompile>
+    <ClCompile Include="Test\Room\RoomCreateTest.cpp" />
+    <ClCompile Include="Test\Packet\PacketParser.cpp" />
+    <ClCompile Include="Test\Connect\ConnectTest.cpp" />
+    <ClCompile Include="Test\Connect\LoginTest.cpp" />
+    <ClCompile Include="Test\Connect\NetworkTestUtils.cpp" />
+    <ClCompile Include="Test\Connect\PacketBoundaryTest.cpp" />
+    <ClCompile Include="Test\Connect\SendRecvTest.cpp" />
+    <ClCompile Include="Test\Connect\SessionManagerTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -41,8 +34,7 @@
     <ClInclude Include="NetworkTest.h">
       <Filter>Test</Filter>
     </ClInclude>
-    <ClInclude Include="NetworkTestUtils.h">
-      <Filter>Test</Filter>
-    </ClInclude>
+    <ClInclude Include="Test\Packet\PacketParser.h" />
+    <ClInclude Include="Test\Connect\NetworkTestUtils.h" />
   </ItemGroup>
 </Project>

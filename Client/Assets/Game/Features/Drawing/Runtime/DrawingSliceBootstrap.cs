@@ -23,10 +23,6 @@ public static class DrawingSliceBootstrap
 {
     private static readonly string[] DirectionNames = { "East", "North", "West", "South" };
 
-    // 플레이어 스폰(원점, +Z 바라봄) 바로 앞 — 캔버스 정면이 플레이어를 보도록 배치.
-    // 맵 배치가 아니라 스폰 지점 기준 미세 배치라 MapLayoutConfig로 빼지 않는다.
-    private static readonly Vector3 OwnedStationPosition = new Vector3(0f, 0f, 1.6f);
-
     /// <summary>드로잉 도구 수치입니다. EnsureRivalPaintings가 라운드마다 따로 불리므로
     /// (PhaseController가 낮 종료 시 호출) EnsureBuilt에서 받은 값을 들고 있어야 합니다.</summary>
     private static DrawingConfig _drawingConfig;
@@ -150,10 +146,11 @@ public static class DrawingSliceBootstrap
 
         for (int i = 0; i < angles.Length; i++)
         {
+            // 예전에는 내 캔버스만 스폰 바로 앞(0,0,1.6)에 두어 링에서 빼냈지만, 그러면
+            // 시작하자마자 캔버스에 파묻히고 중앙이 꽉 찬다. 이제 넷 다 같은 링에 서고
+            // 중앙(스폰 지점)은 비워 둔다 — 내 것은 깃발 색이 같은 방향의 집으로 찾는다.
             bool isOwned = i == 0;
-            Vector3 position = isOwned
-                ? OwnedStationPosition // 플레이어 소유 캔버스는 링이 아니라 스폰 바로 앞.
-                : MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
+            Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
             // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
             // 서 있는 스폰 지점)을 보도록 — 플레이어는 항상 중심 쪽에서 접근하므로, 링

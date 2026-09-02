@@ -40,6 +40,22 @@ ClientSessionRef SessionManager::Find(uint64 sessionId)
 	return it->second;
 }
 
+ClientSessionRef SessionManager::FindByPlayerId(uint64 playerId)
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	for (const auto& [sessionId, session] : _sessions)
+	{
+		static_cast<void>(sessionId);
+		if (session != nullptr &&
+			session->GetPlayerId() == playerId)
+		{
+			return session;
+		}
+	}
+
+	return nullptr;
+}
+
 uint32 SessionManager::GetSessionCount() const
 {
 	std::lock_guard<std::mutex> lock(_mutex);

@@ -43,7 +43,46 @@ public static class WhaleBootstrap
             whale.transform.SetParent(root.transform, true);
 
             WanderingWhale wander = whale.AddComponent<WanderingWhale>();
-            wander.Configure(Random.Range(layout.WhaleRoamRadiusMin, layout.WhaleRoamRadiusMax));
+            wander.Configure(
+                Random.Range(layout.WhaleRoamRadiusMin, layout.WhaleRoamRadiusMax),
+                layout.WhaleHoverHeight);
+
+            // CatBootstrap과 같은 이유로 배회 컴포넌트 뒤에 붙인다.
+            MakeHittable(prefabs, whale, starHeight: 1.95f, displayName: "하늘고래");
         }
     }
+    /// <summary>
+    /// 맞으면 기절하고 밀려나게, 그리고 <b>집어 들 수 있게</b> 만듭니다 —
+    /// 더미(PF_DummyTarget)·그림과 같은 구성입니다.
+    ///
+    /// 더미는 프리팹에 <see cref="StunReaction"/>이 박혀 있지만, 여기 대상들은 서드파티
+    /// 원본 프리팹을 건드리지 않는다는 방침이라 런타임에 붙이고 이펙트를 넘겨줍니다.
+    /// </summary>
+    private static void MakeHittable(
+        PrefabFactory prefabs, GameObject target, float starHeight, string displayName)
+    {
+        if (target.GetComponent<StunnableActor>() == null)
+        {
+            target.AddComponent<StunnableActor>();
+        }
+
+        // 그림을 옮기는 것과 같은 경로(E 집기 / R 던지기)를 그대로 씁니다 — 잡는 동작을
+        // 따로 만들면 조작이 두 가지가 되고, 이미 되는 것을 두 번 만드는 셈입니다.
+        if (target.GetComponent<CarryableObject>() == null)
+        {
+            target.AddComponent<CarryableObject>().Configure(displayName);
+        }
+
+        if (target.GetComponent<StunReaction>() != null)
+        {
+            return;
+        }
+
+        StunReaction reaction = target.AddComponent<StunReaction>();
+
+        // 이펙트를 못 찾아도 기절 판정 자체는 돌아갑니다(팩이 없는 저장소 대비).
+        prefabs.TryGetPrefab(ePrefabId.FX_STUN_STARS, out GameObject stars);
+        reaction.Configure(stars, starHeight);
+    }
+
 }

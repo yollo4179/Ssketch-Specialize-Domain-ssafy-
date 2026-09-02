@@ -88,6 +88,19 @@ std::shared_ptr<Room> RoomManager::FindRoom(RoomId roomId) const
 	return room->second;
 }
 
+std::vector<std::shared_ptr<Room>> RoomManager::GetRooms() const
+{
+	LockGuard lock(m_lock);
+	std::vector<std::shared_ptr<Room>> rooms;
+	rooms.reserve(m_rooms.size());
+	for (const auto& [roomId, room] : m_rooms)
+	{
+		static_cast<void>(roomId);
+		rooms.push_back(room);
+	}
+	return rooms;
+}
+
 bool RoomManager::RemoveRoom(RoomId roomId)
 {
 	LockGuard lock(m_lock);

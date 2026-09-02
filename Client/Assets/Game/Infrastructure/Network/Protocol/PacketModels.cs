@@ -85,8 +85,8 @@ public enum LeaveReasonCode : ushort
 }
 
 /// <summary>
-/// Wire 헤더 규격입니다. 서버 <c>PacketHeader.h</c>와 동일한
-/// <c>uint16 size</c>, <c>uint16 packetId</c>, <c>uint32 sequence</c> 8바이트이며
+/// TCP Wire 헤더 규격입니다. 서버 <c>TCPPacketHeader.h</c>와 동일한
+/// <c>uint16 size</c>, <c>uint16 packetId</c> 4바이트이며
 /// 모든 정수는 Little Endian입니다.
 /// </summary>
 /// <remarks>
@@ -95,7 +95,7 @@ public enum LeaveReasonCode : ushort
 /// </remarks>
 public static class PacketHeader
 {
-    public const int Size = 8;
+    public const int Size = 4;
 
     /// <summary><c>size</c>가 <c>uint16</c>이므로 단일 패킷의 절대 상한입니다.</summary>
     public const int MaxPacketSize = ushort.MaxValue;
@@ -119,8 +119,8 @@ public sealed class PacketEnvelope
     public byte[] Payload { get; }
 
     /// <summary>
-    /// 요청은 0이 아닌 값을 쓰고 응답은 같은 값을 돌려줍니다.
-    /// 서버 Broad 알림은 항상 0입니다. 요청·응답 대응의 유일한 근거입니다.
+    /// 현재 서버 TCP 헤더에는 sequence 필드가 없으므로 TCP 수신 패킷에서는 0입니다.
+    /// UDP 등 sequence를 지원하는 전송 계층과의 모델 호환을 위해 유지합니다.
     /// </summary>
     public uint Sequence { get; }
 }

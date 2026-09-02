@@ -11,11 +11,15 @@ public sealed class AppServices : IDisposable
         AssetManager assets,
         PrefabFactory prefabs,
         PoolManager pools,
+        ProjectConfig projectConfig,
+        UserProfileManager userProfileManager,
         INetworkClient network,
         IUdpNetworkClient udpNetwork,
         INetworkDebugStream networkDebug,
         UserSessionManager userSession,
-        LoginService login)
+        LoginService login,
+        LobbyService lobby,
+        RoomService room)
     {
         UI = ui ?? throw new ArgumentNullException(
             nameof(ui), "UIManager가 전달되지 않았습니다.");
@@ -29,11 +33,16 @@ public sealed class AppServices : IDisposable
             nameof(prefabs), "PrefabFactory가 전달되지 않았습니다.");
         Pools = pools ?? throw new ArgumentNullException(
             nameof(pools), "PoolManager가 전달되지 않았습니다.");
+        ProjectConfig = projectConfig ?? throw new ArgumentNullException(nameof(projectConfig));
+        UserProfileManager = userProfileManager ?? throw new ArgumentNullException(nameof(userProfileManager));
+        UserProfile = userProfileManager;
         Network = network ?? throw new ArgumentNullException(nameof(network));
         UdpNetwork = udpNetwork ?? throw new ArgumentNullException(nameof(udpNetwork));
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
         UserSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
         Login = login ?? throw new ArgumentNullException(nameof(login));
+        Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
+        Room = room ?? throw new ArgumentNullException(nameof(room));
     }
 
     public UIManager UI { get; }
@@ -42,11 +51,16 @@ public sealed class AppServices : IDisposable
     public AssetManager Assets { get; }
     public PrefabFactory Prefabs { get; }
     public PoolManager Pools { get; }
+    public ProjectConfig ProjectConfig { get; }
+    public IReadOnlyUserProfile UserProfile { get; }
+    public UserProfileManager UserProfileManager { get; }
     public INetworkClient Network { get; }
     public IUdpNetworkClient UdpNetwork { get; }
     public INetworkDebugStream NetworkDebug { get; }
     public UserSessionManager UserSession { get; }
     public LoginService Login { get; }
+    public LobbyService Lobby { get; }
+    public RoomService Room { get; }
 
     public void Dispose()
     {
@@ -59,6 +73,7 @@ public sealed class AppServices : IDisposable
 
         // DisposeAsync는 호출 즉시 cancellation/socket close를 수행한다. Unity 종료를
         // 비동기로 막지 않기 위해 완료를 기다리지는 않는다.
+        Room.Dispose();
         Login.Dispose();
         _ = Network.DisposeAsync();
         _ = UdpNetwork.DisposeAsync();

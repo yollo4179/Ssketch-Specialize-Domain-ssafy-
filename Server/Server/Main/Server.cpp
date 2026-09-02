@@ -10,11 +10,14 @@
 #include "Session/SessionManager.h"
 #include "Session/ClientSession.h"
 #include "Network/Buffer/SendBuffer.h"
+#include "Model/Player/PlayerManager.h"
 
 int main()
 {
     //서버가 사용하는 중앙 로그를 가장 먼저 초기화
-    if (!LogManager::Init())
+    LogConfig logConfig{};
+    logConfig.level = LogLevel::Debug;
+    if (!LogManager::Init(logConfig))
         return 1;
 
     //방 이벤트는 별도 파일과 중앙 server.log에 같이 기록
@@ -43,12 +46,17 @@ int main()
     IocpCore iocpCore;
 
     SessionManager sessionManager;
+    PlayerManager playerManager;
 
     Listener listener(
         iocpCore,
-        [&sessionManager]()->SessionRef
+        [&sessionManager,
+        &playerManager
+        ]()->SessionRef
         {
-            return std::make_shared<ClientSession>(sessionManager);
+            return std::make_shared<ClientSession>(
+                sessionManager,
+                playerManager);
         }
     );
 
@@ -67,9 +75,9 @@ int main()
         "server_started",
         "port=10000");
 
-    while (true)
+    while (iocpCore.Dispatch(INFINITE))
     {
-        iocpCore.Dispatch(INFINITE);
+
     }
 
 

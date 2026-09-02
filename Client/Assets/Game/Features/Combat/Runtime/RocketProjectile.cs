@@ -17,6 +17,15 @@ public sealed class RocketProjectile : MonoBehaviour
     [SerializeField] private float _explosionTorque = 9f;
     [SerializeField] private float _ownerCollisionGrace = 0.2f;
 
+    [Tooltip("폭발에 휘말린 캐릭터가 기절하는 시간(초). 거리에 따라 falloff가 곱해집니다. "
+        + "발사한 본인도 예외 없이 적용됩니다(완전판 4.2 로켓런처).")]
+    [SerializeField, Min(0f)] private float _blastStunSeconds = 1.5f;
+
+    [Tooltip("CharacterController로 움직이는 대상(플레이어)의 수직 넉백 배율입니다. "
+        + "이 프로젝트의 중력이 -20으로 무거워서 폭발의 수직 성분이 거의 즉시 상쇄됩니다. "
+        + "1이면 계산된 값 그대로, 클수록 높이 뜹니다.")]
+    [SerializeField, Min(0f)] private float _motorBlastUpwardBoost = 2f;
+
     [Header("Flight")]
     [SerializeField] private float _gravityScale = 0.35f;
     [SerializeField] private bool _alignToVelocity = true;
@@ -190,11 +199,30 @@ public sealed class RocketProjectile : MonoBehaviour
         Collider[] hits = Physics.OverlapSphere(center, _explosionRadius, ~0, QueryTriggerInteraction.Ignore);
 
         HashSet<Rigidbody> affectedBodies = new HashSet<Rigidbody>();
+        HashSet<StunnableActor> affectedActors = new HashSet<StunnableActor>();
 
         foreach (Collider hit in hits)
         {
             Rigidbody body = hit.attachedRigidbody;
-            if (body == null || body == _rb)
+
+            // CharacterController는 PhysX에서 별도 액터라, 같은 오브젝트에 Rigidbody를
+            // 붙여도 attachedRigidbody가 null입니다. 그래서 플레이어는 지금까지 이 줄에서
+            // 조용히 걸러졌습니다 - 콜라이더에서 직접 판정기를 찾아야 폭발에 휘말립니다
+            // (발사한 본인 포함, 완전판 4.2 로켓런처).
+            if (body == null)
+            {
+                StunnableActor motorActor = hit.GetComponentInParent<StunnableActor>();
+                if (motorActor != null
+                    && motorActor.UsesMotorKnockback
+                    && affectedActors.Add(motorActor))
+                {
+                    ApplyMotorBlast(motorActor, hit.bounds.center, center);
+                }
+
+                continue;
+            }
+
+            if (body == _rb)
             {
                 continue;
             }
@@ -236,18 +264,62 @@ public sealed class RocketProjectile : MonoBehaviour
         Destroy(gameObject);
     }
 
+    /// <summary>CharacterController 구동 액터용 폭발 적용입니다. 위력 계산은 Rigidbody
+    /// 경로와 같고, 임펄스를 질량으로 나눠 속도 변화로 바꿔 모터에 넘깁니다.</summary>
+    private void ApplyMotorBlast(StunnableActor actor, Vector3 actorCenter, Vector3 center)
+    {
+        float distance = Vector3.Distance(actorCenter, center);
+        float falloff = Mathf.Pow(
+            1f - Mathf.Clamp01(distance / _explosionRadius),
+            Mathf.Max(0.1f, _falloffPower));
+
+        if (falloff <= 0f)
+        {
+            return;
+        }
+
+        Vector3 origin = center - Vector3.up * _upwardsModifier;
+        Vector3 fromOrigin = actorCenter - origin;
+        Vector3 direction = fromOrigin.sqrMagnitude > 0.000001f
+            ? fromOrigin.normalized
+            : Vector3.up;
+
+        float mass = Mathf.Max(0.01f, actor.BlastMass);
+        Vector3 velocityChange = direction * (_explosionForce * falloff / mass);
+
+        // 수직 성분만 따로 키웁니다. 수평은 감쇠(KnockbackDamping)만 받아 오래 미끄러지는데,
+        // 수직은 중력 -20에 즉시 눌려 0.7m 정도밖에 안 떠서 "수평으로만 밀린다"고 느껴집니다.
+        velocityChange.y *= _motorBlastUpwardBoost;
+
+        actor.ApplyMotorBlast(velocityChange, _blastStunSeconds * falloff);
+    }
+
     private void ApplyBlast(Rigidbody body, Vector3 center)
     {
         // 집에 전시된 그림은 kinematic으로 고정되어 있어 아래 검사에서 그냥 걸러졌습니다.
         // 먼저 물리로 되돌려 폭발에 실제로 날아가게 합니다.
         Painting.KnockLoose(body);
 
+        StunnableActor actor = body.GetComponent<StunnableActor>();
+
+        // CharacterController로 움직이는 액터(플레이어)는 Rigidbody 힘을 받지 못해
+        // 지금까지 폭발이 그대로 통과했습니다. 발사한 본인도 휘말려야 하므로
+        // 전용 경로로 넉백과 기절을 전달합니다.
+        //
+        // 이 분기는 반드시 아래 isKinematic 검사보다 위에 있어야 합니다 - 플레이어의
+        // Rigidbody는 CharacterController와 싸우지 않도록 kinematic으로 두기 때문에,
+        // 순서가 뒤바뀌면 여기까지 도달하지 못합니다.
+        if (actor != null && actor.UsesMotorKnockback)
+        {
+            ApplyMotorBlast(actor, body.worldCenterOfMass, center);
+            return;
+        }
+
         if (body.isKinematic)
         {
             return;
         }
 
-        StunnableActor actor = body.GetComponent<StunnableActor>();
         if (actor != null)
         {
             actor.RegisterBlastImpact();

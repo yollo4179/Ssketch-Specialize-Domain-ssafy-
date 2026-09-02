@@ -57,7 +57,8 @@ Room::Room(
 	  m_isPrivate(isPrivate),
 	  m_password(password),
 	  m_hostPlayerId(hostPlayerId),
-	  m_playerIds{ hostPlayerId }
+	  m_playerIds{ hostPlayerId },
+	  m_readyStates{ { hostPlayerId, false } }
 {
 }
 
@@ -123,6 +124,40 @@ bool Room::Contains(PlayerId playerId) const
 {
 	LockGuard lock(m_lock);
 	return std::find(m_playerIds.begin(), m_playerIds.end(), playerId) != m_playerIds.end();
+}
+
+bool Room::IsReady(PlayerId playerId) const
+{
+	LockGuard lock(m_lock);
+	const auto readyState = m_readyStates.find(playerId);
+	return readyState != m_readyStates.end() && readyState->second;
+}
+
+bool Room::SetReady(PlayerId playerId, bool isReady)
+{
+	LockGuard lock(m_lock);
+	const auto readyState = m_readyStates.find(playerId);
+	if (readyState == m_readyStates.end() || m_state != RoomState::Waiting)
+		return false;
+
+	readyState->second = isReady;
+	return true;
+}
+
+bool Room::AreAllGuestsReady() const
+{
+	LockGuard lock(m_lock);
+	for (const PlayerId playerId : m_playerIds)
+	{
+		if (playerId == m_hostPlayerId)
+			continue;
+
+		const auto readyState = m_readyStates.find(playerId);
+		if (readyState == m_readyStates.end() || readyState->second == false)
+			return false;
+	}
+
+	return true;
 }
 
 void Room::SetState(RoomState state)
@@ -229,6 +264,7 @@ Room::JoinResult Room::Enter(PlayerId playerId, const std::wstring& password)
 		return validationResult;
 
 	m_playerIds.push_back(playerId);
+	m_readyStates.emplace(playerId, false);
 	return JoinResult::Success;
 }
 
@@ -243,6 +279,7 @@ Room::LeaveResult Room::Leave(PlayerId playerId)
 		return LeaveResult::NotInRoom;
 
 	m_playerIds.erase(player);
+	m_readyStates.erase(playerId);
 
 	if (m_hostPlayerId == playerId)
 		m_hostPlayerId = m_playerIds.empty() ? InvalidPlayerId : m_playerIds.front();

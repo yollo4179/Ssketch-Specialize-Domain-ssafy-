@@ -53,9 +53,25 @@ public sealed class MapLayoutConfig : ScriptableObject
     // ---------------------------------------------------------------- 설치물
 
     [Header("설치물 — 마을 코어 안")]
-    [Tooltip("그림 스테이션이 놓이는 링의 반경. 개수와 각도는 집과 같습니다 — "
-        + "\"내 스테이션과 같은 방향의 집이 내 집\" 규칙 때문에 독립값이 아닙니다.")]
-    [SerializeField, Min(0f)] private float _stationRingRadius = 3.2f;
+    [Tooltip("그림 스테이션이 놓이는 링의 반경. 개수와 각도는 집과 같습니다 - "
+        + "\"내 스테이션과 같은 방향의 집이 내 집\" 규칙 때문에 독립값이 아닙니다. "
+        + "스폰 지점(원점)에서 떨어뜨려, 시작하자마자 캔버스에 파묻히지 않게 합니다.")]
+    [SerializeField, Min(0f)] private float _stationRingRadius = 6f;
+
+    [Header("아이템 픽업 — 버튼·콘솔과 떨어진 자리")]
+    [Tooltip("무기 픽업이 놓이는 링의 반경입니다. 스테이션 링보다 안쪽에 두어 "
+        + "중앙이 비면서도 걸어서 금방 닿는 거리로 잡습니다.")]
+    [SerializeField, Min(0f)] private float _itemPickupRadius = 4.5f;
+
+    [Tooltip("픽업이 놓이는 각도입니다. 그림 스테이션(집과 같은 각도)과 핵 버튼에서 "
+        + "30도 이상 떨어뜨려 잡습니다 — 설치물 앞에 아이템이 굴러다니면 상호작용 "
+        + "프롬프트가 서로를 가립니다. 무기 20종을 이 각도들로 두 바퀴 돌려 놓습니다.")]
+    [SerializeField] private float[] _itemPickupAnglesDeg =
+        { 30f, 45f, 60f, 120f, 135f, 150f, 210f, 225f, 240f, 330f };
+
+    [Tooltip("각도를 한 바퀴 다 쓰면 반경을 이만큼 키워 다음 바퀴를 놓습니다. "
+        + "스테이션 링(6m) 안쪽에 머물도록 작게 잡습니다.")]
+    [SerializeField, Min(0.1f)] private float _itemPickupLapStep = 0.9f;
 
     [SerializeField, Min(0f)] private float _dayNightConsoleRadius = 8f;
     [SerializeField, Range(0f, 360f)] private float _dayNightConsoleAngleDeg = 225f;
@@ -109,6 +125,10 @@ public sealed class MapLayoutConfig : ScriptableObject
     [SerializeField, Min(0f)] private float _whaleRoamRadiusMin = 8f;
     [SerializeField, Min(0f)] private float _whaleRoamRadiusMax = 14f;
 
+    [Tooltip("하늘고래가 떠 있는 높이(m)입니다. 너무 높으면 화면 밖으로 나가 보이지 "
+        + "않습니다 — 위아래 흔들림(±1m)까지 더해도 올려다보이는 정도로 잡습니다.")]
+    [SerializeField, Min(0f)] private float _whaleHoverHeight = 2.5f;
+
     // ---------------------------------------------------------------- 산 경계
 
     [Header("산 경계")]
@@ -129,6 +149,27 @@ public sealed class MapLayoutConfig : ScriptableObject
     public float VillageCoreRadius => _villageCoreRadius;
 
     public float StationRingRadius => _stationRingRadius;
+    public float ItemPickupRadius => _itemPickupRadius;
+    public float[] ItemPickupAnglesDeg => (float[])_itemPickupAnglesDeg.Clone();
+
+    /// <summary>검증기가 확인하는 픽업 슬롯 수입니다. 무기 카탈로그가 20종이라 그만큼
+    /// 놓입니다 — 카탈로그를 여기서 참조하면 설정끼리 얽히므로 개수만 상수로 둡니다.</summary>
+    public const int PickupSlotCount = 20;
+
+    /// <summary>인덱스에 해당하는 픽업 자리를 돌려줍니다. 각도 개수를 넘어가면 링을 한 바퀴 더
+    /// 돌면서 반경을 조금씩 키워, 픽업이 늘어나도 서로 겹치지 않습니다.</summary>
+    public Vector3 ItemPickupPosition(int index)
+    {
+        float[] angles = _itemPickupAnglesDeg;
+        if (angles == null || angles.Length == 0)
+        {
+            return PositionOnRing(_itemPickupRadius, index * 30f);
+        }
+
+        int lap = index / angles.Length;
+        float angle = angles[index % angles.Length];
+        return PositionOnRing(_itemPickupRadius + lap * _itemPickupLapStep, angle);
+    }
     public float DayNightConsoleRadius => _dayNightConsoleRadius;
     public float DayNightConsoleAngleDeg => _dayNightConsoleAngleDeg;
     public float NukeButtonRadius => _nukeButtonRadius;
@@ -156,6 +197,7 @@ public sealed class MapLayoutConfig : ScriptableObject
     public float WhaleSpawnRadiusMax => _whaleSpawnRadiusMax;
     public float WhaleRoamRadiusMin => _whaleRoamRadiusMin;
     public float WhaleRoamRadiusMax => _whaleRoamRadiusMax;
+    public float WhaleHoverHeight => _whaleHoverHeight;
 
     public float MountainInnerEdgeRadius => _mountainInnerEdgeRadius;
     public float MountainHalfWidth => _mountainHalfWidth;
@@ -242,6 +284,44 @@ public sealed class MapLayoutConfig : ScriptableObject
             issues.Add($"장식이 산을 뚫고 들어갑니다 — 가장 바깥 장식 " +
                        $"{OutermostScatterRadius:0.##}m > 산 안쪽 면 {_mountainInnerEdgeRadius:0.##}m. " +
                        $"나무 밑동이 산비탈에 파묻힙니다.");
+
+
+        // 픽업이 설치물 바로 앞에 놓이면 상호작용 프롬프트가 서로를 가린다. 예전에는
+        // 첫 바퀴만 검사했는데, 바퀴가 늘면 반경이 커져 스테이션 링에 다가가므로
+        // 실제로 놓을 슬롯을 전부 확인한다.
+        float[] pickupAngles = _itemPickupAnglesDeg ?? new float[0];
+        if (pickupAngles.Length > 0)
+        {
+            List<(float radius, float angle, string name)> obstacles =
+                new List<(float, float, string)>
+                {
+                    (_dayNightConsoleRadius, _dayNightConsoleAngleDeg, "낮/밤 콘솔"),
+                    (_nukeButtonRadius, _nukeButtonAngleDeg, "핵 버튼"),
+                    (_weatherConsoleRadius, _weatherConsoleAngleDeg, "날씨 콘솔"),
+                };
+
+            // 그림 스테이션은 집과 같은 각도에 선다(DrawingSliceBootstrap).
+            foreach (float houseAngle in HouseAnglesDeg)
+            {
+                obstacles.Add((_stationRingRadius, houseAngle, "그림 스테이션"));
+            }
+
+            for (int i = 0; i < PickupSlotCount; i++)
+            {
+                Vector3 pickup = ItemPickupPosition(i);
+                foreach ((float radius, float angle, string name) obstacle in obstacles)
+                {
+                    float distance = Vector3.Distance(
+                        pickup, PositionOnRing(obstacle.radius, obstacle.angle));
+                    if (distance < 2.5f)
+                    {
+                        issues.Add($"아이템 픽업 {i}번({pickupAngles[i % pickupAngles.Length]:0}도, " +
+                                   $"{pickup.magnitude:0.##}m)이 {obstacle.name}에서 " +
+                                   $"{distance:0.##}m밖에 안 떨어져 있습니다. 2.5m 이상 띄우세요.");
+                    }
+                }
+            }
+        }
 
         if (_houseRingRadius >= _mountainInnerEdgeRadius)
             issues.Add($"집이 산에 겹칩니다 — 집 링 {_houseRingRadius:0.##}m ≥ " +

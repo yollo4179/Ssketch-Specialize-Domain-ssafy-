@@ -39,8 +39,7 @@
     <Compile Include="$(GameRoot)\Core\Contracts\Network\NetworkModels.cs" />
     <Compile Include="$(GameRoot)\Core\Contracts\Network\INetworkMessage.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\IPayloadCodec.cs" />
-    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\ExamplePayload.cs" />
-    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\ExamplePayloadCodec.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\HeartbeatMessages.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\LobbyRoomMessages.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\LobbyRoomCodecs.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketModels.cs" />

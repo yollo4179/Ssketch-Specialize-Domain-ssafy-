@@ -2,18 +2,32 @@
 
 #include "Session/SessionManager.h"
 #include "Session/ClientSession.h"
-
+#include "Handler/PacketHandler.h"
+#include "Handler/Room/RoomHandler.h"
 
 #include <cstring>
 #include <iostream>
 
+#include "Model/Player/PlayerManager.h"
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Network/Buffer/SendBuffer.h"
 
 ClientSession::ClientSession(
-	SessionManager& sessionManager)
-	:_sessionManager(sessionManager)
+	SessionManager& sessionManager,
+	PlayerManager& playerManager)
+	:_sessionManager(sessionManager),
+	_playerManager(playerManager)
 {
+}
+
+std::shared_ptr<Player> ClientSession::GetPlayer() const
+{
+	return _playerManager.FindPlayer(_playerId);
+}
+
+SessionManager& ClientSession::GetSessionManager() const
+{
+	return _sessionManager;
 }
 
 void ClientSession::OnConnected()
@@ -35,6 +49,14 @@ void ClientSession::OnConnected()
 
 void ClientSession::OnDisconnected()
 {
+	RoomHandler::HandleDisconnect(*this);
+
+	if (_playerId != InvalidPlayerId)
+	{
+		_playerManager.RemovePlayer(_playerId);
+		_playerId = InvalidPlayerId;
+	}
+
 	const uint64 sessionId = _sessionId;
 
 	if (_sessionId != 0)
@@ -63,22 +85,18 @@ void ClientSession::OnRecvPacket(
 	if (len < sizeof(TCPPacketHeader))
 		return;
 
-	const TCPPacketHeader* header = reinterpret_cast<const TCPPacketHeader*>(buffer);
+	TCPPacketHeader header{};
+	std::memcpy(&header, buffer, sizeof(header));
 
-
-	std::cout
-		<< "Packet Recv "
-		<< "/ Id:"<<header->packetId
-		<< " / Size: "<<header->size
-		<< std::endl;
-
-	auto sendBuffer =
-		std::make_shared<SendBuffer>(len);
-
-	std::memcpy(
-		sendBuffer->Data(),
+	if (PacketHandler::GetInstance()->Dispatch(
+		*this,
 		buffer,
-		len
-	);
-	Send(sendBuffer);
+		len) == false)
+	{
+		LogManager::Warn(
+			"tcp_packet_handling_failed",
+			"packet_id=" + std::to_string(header.packetId) +
+			" packet_bytes=" + std::to_string(len) +
+			" declared_bytes=" + std::to_string(header.size));
+	}
 }

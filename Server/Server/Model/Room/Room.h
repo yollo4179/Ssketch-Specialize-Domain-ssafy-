@@ -42,6 +42,9 @@ public:
 	bool IsPrivate() const;
 	bool IsEmpty() const;
 	bool Contains(PlayerId playerId) const;
+	bool IsReady(PlayerId playerId) const;
+	bool SetReady(PlayerId playerId, bool isReady);
+	bool AreAllGuestsReady() const;
 	void SetState(RoomState state);
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
@@ -77,6 +80,7 @@ private:
 	std::wstring m_password;
 	PlayerId m_hostPlayerId = InvalidPlayerId;
 	std::vector<PlayerId> m_playerIds;
+	std::unordered_map<PlayerId, bool> m_readyStates;
 	bool m_isClosing = false;
 	mutable Mutex m_lock;
 };

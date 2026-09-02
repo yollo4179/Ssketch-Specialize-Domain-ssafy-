@@ -72,6 +72,5 @@ logs/
 
 # Local tests
 /Server/Test/
-/DummyClient/Test/
 
 

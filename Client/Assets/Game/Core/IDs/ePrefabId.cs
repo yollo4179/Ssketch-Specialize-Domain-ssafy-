@@ -4,10 +4,19 @@ public enum ePrefabId
 
     LOCAL_PLAYER = 100,
 
+    // 직접 만든 BlackCat을 조종 가능한 캐릭터로 쓴 것입니다. UnityChanPlayer와 같은
+    // 부품 구성이고 비주얼만 다릅니다 — InGameEntryPoint의 "조종할 캐릭터"에서 고릅니다.
+    LOCAL_PLAYER_BLACKCAT = 101,
+
+    // 두 번째 치비 캐릭터. 원본 모델(Downloads/Bunny+final.blend)을 정리·리깅한 것입니다
+    // — Tools/Blender/bunny_prepare.py → bunny_build.py.
+    LOCAL_PLAYER_BUNNY = 102,
+
     MAIN_MENU_VIEW = 200,
     LOADING_VIEW = 201,
     INTERACTION_PROMPT = 202,
     MORNING_REVIEW = 203,
+    WEAPON_COOLDOWN = 204,
 
     DAMAGE_TEXT = 300,
     // 301(FX_SPARK)/303(FX_CUBE)/304(FX_RING) — 절차적 ExplosionEffect 전용이었으나 그
@@ -21,6 +30,11 @@ public enum ePrefabId
     // 에셋 이펙트 — 로켓/핵 폭발의 핵심 시각(코믹풍 BOOM 섬광 + 스파이크 링).
     FX_VFXIMPACT_EXPLOSION_CORE = 308,
     FX_VFXIMPACT_EXPLOSION_RING = 309,
+
+    // 기절한 동안 머리 위에 도는 별(Epic Toon FX). 더미는 프리팹에 StunReaction이 박혀
+    // 있지만, 고양이/고래는 서드파티 원본을 건드리지 않고 런타임에 컴포넌트를 붙이므로
+    // 이펙트 원본을 카탈로그에서 꺼내 넘겨줘야 한다.
+    FX_STUN_STARS = 310,
 
     DUMMY_TARGET = 400,
 
@@ -65,6 +79,10 @@ public enum ePrefabId
     CAT_08 = 434,
     CAT_09 = 435,
 
+    // 직접 만든 고양이(ProjectDocs/Design/BLACKCAT_MODELING.md). CAT_00~09(서드파티
+    // Pspsps 팩)를 대체합니다 — 예전 ID는 되돌릴 수 있게 남겨 둡니다.
+    CAT_BLACK = 436,
+
     ROCKET = 500,
 
     // 600~699: 환경/상호작용 오브젝트 — Pool.md/ASSET 분류기준문서에 정의되지 않은
@@ -102,4 +120,9 @@ public enum ePrefabId
     BOUNDARY_WALL_PILLAR = 622,
     BOUNDARY_MOUNTAIN_A = 623,
     BOUNDARY_MOUNTAIN_B = 624,
+
+    // 무기 20종이 공유하는 픽업 프리팹입니다. 종류별 차이(사거리·쿨타임·이펙트)는 전부
+    // WeaponCatalog의 데이터라, 프리팹을 20개로 늘릴 이유가 없습니다 — 늘리면 밸런스를
+    // 고칠 때마다 프리팹 20개를 열어야 합니다.
+    PICKUP_CATALOG_WEAPON = 625,
 }

@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+
+public interface IRoomService : IDisposable
+{
+    RoomSnapshot Current { get; }
+    event Action<RoomSnapshot, RoomChange> Changed;
+    event Action<GameStartInfo> GameStarted;
+    event Action<RoomExitedInfo> Exited;
+    Task<RoomCommandResult> JoinAsync(ulong roomId, string password, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<RoomCommandResult> LeaveAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<RoomCommandResult> SetReadyAsync(bool ready, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<RoomCommandResult> ChangeSkinAsync(uint skinId, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<RoomCommandResult> KickAsync(ulong playerId, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<RoomCommandResult> StartAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
+}
+
+/// <summary>방 명령과 서버 권위 Push를 하나의 도메인 계약으로 제공하는 앱 수명 서비스입니다.</summary>
+public sealed class RoomService : IRoomService
+{
+    private readonly INetworkClient _network;
+    private readonly UserSessionManager _session;
+    private readonly ILobbyService _lobby;
+    private readonly CompositeSubscription _subscriptions = new CompositeSubscription();
+    private readonly SemaphoreSlim _commands = new SemaphoreSlim(1, 1);
+    private bool _disposed;
+
+    public RoomService(INetworkClient network, UserSessionManager session,
+        ILobbyService lobby = null)
+    {
+        _network = network ?? throw new ArgumentNullException(nameof(network));
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _subscriptions.Add(network.Messages.Subscribe<RoomJoinNotification>(OnPlayerJoined));
+        _subscriptions.Add(network.Messages.Subscribe<RoomLeaveNotification>(OnPlayerLeft));
+        _subscriptions.Add(network.Messages.Subscribe<RoomDeletedNotification>(OnRoomDeleted));
+        _subscriptions.Add(network.Messages.Subscribe<GameReadyNotification>(OnReadyChanged));
+        _subscriptions.Add(network.Messages.Subscribe<PlayerKickNotification>(OnPlayerKicked));
+        _subscriptions.Add(network.Messages.Subscribe<GameStartNotification>(OnGameStarted));
+        _subscriptions.Add(network.Messages.Subscribe<HostChangedNotification>(OnHostChanged));
+        _subscriptions.Add(network.Messages.Subscribe<PlayerSkinChangeNotification>(OnSkinChanged));
+        network.StateChanged += OnNetworkStateChanged;
+        if (lobby != null)
+            lobby.RoomCreated += OnRoomCreated;
+        _lobby = lobby;
+    }
+
+    public RoomSnapshot Current { get; private set; }
+    public event Action<RoomSnapshot, RoomChange> Changed;
+    public event Action<GameStartInfo> GameStarted;
+    public event Action<RoomExitedInfo> Exited;
+
+    public async Task<RoomCommandResult> JoinAsync(ulong roomId, string password, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        if (roomId == 0) throw new ArgumentOutOfRangeException(nameof(roomId));
+        return await Serialized(async () =>
+        {
+            RoomJoinResponse response = await _network.RequestAsync<RoomJoinRequest, RoomJoinResponse>(
+                new RoomJoinRequest(roomId, password ?? string.Empty), timeout, cancellationToken);
+            if (response.Result == PacketResultCode.Success)
+            {
+                Current = Map(response);
+                Raise(Changed, Current, new RoomJoined());
+            }
+            return new RoomCommandResult(response.Result);
+        }, cancellationToken);
+    }
+
+    public Task<RoomCommandResult> LeaveAsync(TimeSpan timeout, CancellationToken token = default) =>
+        Request<RoomLeaveRequest, RoomLeaveResponse>(new RoomLeaveRequest(), timeout, token, r => r.Result,
+            r => Exit(LeaveReasonCode.SelfLeave));
+    public Task<RoomCommandResult> SetReadyAsync(bool ready, TimeSpan timeout, CancellationToken token = default) =>
+        Request<GameReadyRequest, GameReadyResponse>(new GameReadyRequest(ready), timeout, token, r => r.Result,
+            r => UpdatePlayer(_session.PlayerId,
+                p => new RoomPlayer(p.Id, p.Nickname, r.IsReady, p.SkinId),
+                new ReadyChanged(_session.PlayerId, r.IsReady)));
+    public Task<RoomCommandResult> ChangeSkinAsync(uint skinId, TimeSpan timeout, CancellationToken token = default) =>
+        Request<PlayerSkinChangeRequest, PlayerSkinChangeResponse>(new PlayerSkinChangeRequest(skinId), timeout, token, r => r.Result,
+            r => UpdatePlayer(_session.PlayerId,
+                p => new RoomPlayer(p.Id, p.Nickname, p.IsReady, r.SkinIdentifier),
+                new SkinChanged(_session.PlayerId, r.SkinIdentifier)));
+    public Task<RoomCommandResult> KickAsync(ulong playerId, TimeSpan timeout, CancellationToken token = default) =>
+        Request<PlayerKickRequest, PlayerKickResponse>(new PlayerKickRequest(playerId), timeout, token, r => r.Result);
+    public Task<RoomCommandResult> StartAsync(TimeSpan timeout, CancellationToken token = default) =>
+        Request<GameStartRequest, GameStartResponse>(new GameStartRequest(), timeout, token, r => r.Result);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _network.StateChanged -= OnNetworkStateChanged;
+        if (_lobby != null)
+            _lobby.RoomCreated -= OnRoomCreated;
+        _subscriptions.Dispose();
+        _commands.Dispose();
+        Current = null;
+    }
+
+    private async Task<RoomCommandResult> Request<TRequest, TResponse>(TRequest request, TimeSpan timeout,
+        CancellationToken token, Func<TResponse, PacketResultCode> result,
+        Action<TResponse> onSuccess = null)
+        where TRequest : class, INetworkMessage where TResponse : class, INetworkMessage =>
+        await Serialized(async () =>
+        {
+            TResponse response = await _network.RequestAsync<TRequest, TResponse>(request, timeout, token);
+            PacketResultCode code = result(response);
+            if (code == PacketResultCode.Success)
+                onSuccess?.Invoke(response);
+            return new RoomCommandResult(code);
+        }, token);
+
+    private async Task<RoomCommandResult> Serialized(Func<Task<RoomCommandResult>> action, CancellationToken token)
+    {
+        ThrowIfDisposed();
+        await _commands.WaitAsync(token);
+        try { ThrowIfDisposed(); return await action(); }
+        finally { _commands.Release(); }
+    }
+
+    private void OnPlayerJoined(RoomJoinNotification m)
+    {
+        if (Current == null || m.PlayerIdentifier == 0 || Find(m.PlayerIdentifier) != null) return;
+        List<RoomPlayer> players = CopyPlayers();
+        players.Add(new RoomPlayer(m.PlayerIdentifier, m.Nickname, m.IsReady, m.SkinIdentifier));
+        Replace(players: players); Raise(Changed, Current, new PlayerJoined(m.PlayerIdentifier));
+    }
+    private void OnRoomCreated(CreatedRoomInfo info)
+    {
+        if (info == null || info.RoomId == 0 || info.HostPlayerId == 0) return;
+        List<RoomPlayer> players = new List<RoomPlayer>
+        {
+            new RoomPlayer(info.HostPlayerId, info.HostNickname, false, 0)
+        };
+        Current = new RoomSnapshot(info.RoomId, info.HostPlayerId,
+            info.MaximumPlayers, RoomState.Waiting, info.GameModeId,
+            info.IsPrivate, info.Title, players.AsReadOnly());
+        Raise(Changed, Current, new RoomCreated());
+    }
+    private void OnPlayerLeft(RoomLeaveNotification m) { if (Current == null) return; if (_session.IsMe(m.PlayerIdentifier)) { Exit(m.ReasonCode); return; } Remove(m.PlayerIdentifier, m.ReasonCode); }
+    private void OnRoomDeleted(RoomDeletedNotification m) { if (Current != null && Current.RoomId == m.RoomIdentifier) Exit(m.ReasonCode); }
+    private void OnReadyChanged(GameReadyNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.Nickname, m.IsReady, p.SkinId), new ReadyChanged(m.PlayerIdentifier, m.IsReady)); }
+    private void OnSkinChanged(PlayerSkinChangeNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.Nickname, p.IsReady, m.SkinIdentifier), new SkinChanged(m.PlayerIdentifier, m.SkinIdentifier)); }
+    private void OnHostChanged(HostChangedNotification m) { if (Current == null || Find(m.NewHostPlayerIdentifier) == null) return; Replace(hostId: m.NewHostPlayerIdentifier); Raise(Changed, Current, new HostChanged(m.NewHostPlayerIdentifier)); }
+    private void OnPlayerKicked(PlayerKickNotification m) { if (Current == null) return; if (_session.IsMe(m.TargetPlayerIdentifier)) Exit(m.ReasonCode); else { Remove(m.TargetPlayerIdentifier, m.ReasonCode); if (Current != null && Find(m.HostPlayerIdentifier) != null) { Replace(hostId: m.HostPlayerIdentifier); Raise(Changed, Current, new HostChanged(m.HostPlayerIdentifier)); } } }
+    private void OnGameStarted(GameStartNotification m) { if (Current != null) Raise(GameStarted, new GameStartInfo(m.StartServerTick, m.RandomSeed, m.SceneIdentifier)); }
+    private void OnNetworkStateChanged(NetworkConnectionState state) { if (Current != null && (state == NetworkConnectionState.Disconnected || state == NetworkConnectionState.Faulted)) Exit(LeaveReasonCode.Disconnected); }
+
+    private void Remove(ulong id, LeaveReasonCode reason) { if (Find(id) == null) return; List<RoomPlayer> players = CopyPlayers(); players.RemoveAll(p => p.Id == id); Replace(players: players); Raise(Changed, Current, new PlayerLeft(id, reason)); }
+    private void UpdatePlayer(ulong id, Func<RoomPlayer, RoomPlayer> update, RoomChange change) { RoomPlayer old = Find(id); if (old == null) return; List<RoomPlayer> players = CopyPlayers(); int index = players.FindIndex(p => p.Id == id); players[index] = update(old); Replace(players: players); Raise(Changed, Current, change); }
+    private RoomPlayer Find(ulong id) { if (Current == null) return null; for (int i = 0; i < Current.Players.Count; i++) if (Current.Players[i].Id == id) return Current.Players[i]; return null; }
+    private List<RoomPlayer> CopyPlayers() => new List<RoomPlayer>(Current.Players);
+    private void Replace(List<RoomPlayer> players = null, ulong? hostId = null) { RoomSnapshot c = Current; Current = new RoomSnapshot(c.RoomId, hostId ?? c.HostPlayerId, c.MaximumPlayers, c.State, c.GameModeId, c.IsPrivate, c.Title, (players ?? CopyPlayers()).AsReadOnly()); }
+    private void Exit(LeaveReasonCode reason) { Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
+    private static RoomSnapshot Map(RoomJoinResponse r) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.GameModeIdentifier, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly()); }
+    private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(RoomService)); }
+    private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { Debug.LogException(e); } }
+    private static void Raise<T1, T2>(Action<T1, T2> handlers, T1 a, T2 b) { if (handlers == null) return; foreach (Action<T1, T2> handler in handlers.GetInvocationList()) try { handler(a, b); } catch (Exception e) { Debug.LogException(e); } }
+}

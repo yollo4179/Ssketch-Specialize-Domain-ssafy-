@@ -5,242 +5,217 @@ using UnityEngine.UI;
 
 public sealed class UI_StartBG : UIWindow
 {
-
-    /*For Access Enum for children*/
-    private enum eButtons
-    {
-        StartButton,
-        SettingsButton,
-        ExitButton,
-        ConnectButton,
-        CancelButton
-    }
-
-    private enum eTexts
-    {
-        StartLabel,
-        SettingsLabel,
-        ExitLabel,
-        ConnectLabel,
-        CancelLabel,
-        NicknameGuideLabel,
-        StatusLabel
-    }
-
+    private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, NicknameButton, ExitButton, ConnectButton, CancelButton }
+    private enum eTexts { CreateRoomLabel, JoinRoomLabel, RandomJoinLabel, SettingsLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel }
     private enum eInputFields { NicknameInput }
-    private enum eObjects { MenuPanel, MainMenuButtons, NicknamePanel }
-    /*For Access Enum for children*/
+    private enum eObjects { MenuPanel, WelcomeBox, NicknamePanel }
+    private enum eRectTransforms { WelcomeBox }
 
+    [SerializeField] private UI_StartRoomFlow _roomFlow;
+    private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _nicknameButton, _exitButton, _connectButton, _cancelButton;
+    private TMP_InputField _nickname;
+    private TextMeshProUGUI _nicknameLabel, _randomJoinLabel, _connectLabel, _nicknameGuide, _status, _welcomeLabel;
+    private GameObject _welcomeBox;
+    private RectTransform _welcomeBoxRect;
+    private GameObject _menuPanel, _nicknamePanel;
+    private string _profileNickname = string.Empty;
 
-
-    /*For eButtons*/
-    private Button _startButton;
-    private Button _settingsButton;
-    private Button _exitButton;
-    private Button _connectButton;
-    private Button _cancelButton;
-    /*For eButtons*/
-
-
-    /*For Labels*/
-    private TextMeshProUGUI _startLabel;
-    private TextMeshProUGUI _settingsLabel;
-    private TextMeshProUGUI _exitLabel;
-    private TextMeshProUGUI _connectLabel;
-    private TextMeshProUGUI _cancelLabel;
-    private TextMeshProUGUI _nicknameGuideLabel;
-    private TextMeshProUGUI _statusLabel;
-    private TMP_InputField _nicknameInput;
-    private GameObject _mainMenuButtons;
-    private GameObject _nicknamePanel;
-    /*For Labels*/
-
-    /*For Events*/
-    public event Action StartRequested;
+    public event Action CreateRoomScreenRequested;
+    public event Action JoinLobbyRequested;
+    public event Action RandomJoinRequested;
     public event Action SettingsRequested;
+    public event Action<string> NicknameSubmitted;
     public event Action ExitRequested;
-    public event Action<string> ConnectRequested;
-    /*For Events*/
-    
+
+    public UI_CreateRoom CreateRoomView =>
+        _roomFlow != null ? _roomFlow.CreateRoomView : null;
+    public UI_RoomJoin RoomJoinView => _roomFlow != null ? _roomFlow.RoomJoinView : null;
+    public UI_RoomPasswordModal RoomPasswordModal =>
+        _roomFlow != null ? _roomFlow.RoomPasswordModal : null;
+
     protected override void OnInitialize()
     {
         base.OnInitialize();
-
-        Bind<Button>(typeof(eButtons));
-        Bind<TextMeshProUGUI>(typeof(eTexts));
-        Bind<TMP_InputField>(typeof(eInputFields));
-        Bind<GameObject>(typeof(eObjects));
-
-        _startButton = GetButton((int)eButtons.StartButton);
+        Bind<Button>(typeof(eButtons)); Bind<TextMeshProUGUI>(typeof(eTexts));
+        Bind<TMP_InputField>(typeof(eInputFields)); Bind<GameObject>(typeof(eObjects));
+        Bind<RectTransform>(typeof(eRectTransforms));
+        _createButton = GetButton((int)eButtons.CreateRoomButton);
+        _joinButton = GetButton((int)eButtons.JoinRoomButton);
+        _randomJoinButton = GetButton((int)eButtons.RandomJoinButton);
         _settingsButton = GetButton((int)eButtons.SettingsButton);
+        _nicknameButton = GetButton((int)eButtons.NicknameButton);
         _exitButton = GetButton((int)eButtons.ExitButton);
         _connectButton = GetButton((int)eButtons.ConnectButton);
         _cancelButton = GetButton((int)eButtons.CancelButton);
-        _startLabel = Get<TextMeshProUGUI>((int)eTexts.StartLabel);
-        _settingsLabel = Get<TextMeshProUGUI>((int)eTexts.SettingsLabel);
-        _exitLabel = Get<TextMeshProUGUI>((int)eTexts.ExitLabel);
+        _nicknameLabel = Get<TextMeshProUGUI>((int)eTexts.NicknameLabel);
+        _randomJoinLabel = Get<TextMeshProUGUI>((int)eTexts.RandomJoinLabel);
         _connectLabel = Get<TextMeshProUGUI>((int)eTexts.ConnectLabel);
-        _cancelLabel = Get<TextMeshProUGUI>((int)eTexts.CancelLabel);
-        _nicknameGuideLabel = Get<TextMeshProUGUI>((int)eTexts.NicknameGuideLabel);
-        _statusLabel = Get<TextMeshProUGUI>((int)eTexts.StatusLabel);
-        _nicknameInput = Get<TMP_InputField>((int)eInputFields.NicknameInput);
-        _mainMenuButtons = GetObject((int)eObjects.MainMenuButtons);
+        _nicknameGuide = Get<TextMeshProUGUI>((int)eTexts.NicknameGuideLabel);
+        _status = Get<TextMeshProUGUI>((int)eTexts.StatusLabel);
+        _welcomeLabel = Get<TextMeshProUGUI>((int)eTexts.WelcomeLabel);
+        _nickname = Get<TMP_InputField>((int)eInputFields.NicknameInput);
+        _menuPanel = GetObject((int)eObjects.MenuPanel);
+        _welcomeBox = GetObject((int)eObjects.WelcomeBox);
         _nicknamePanel = GetObject((int)eObjects.NicknamePanel);
+        _welcomeBoxRect = Get<RectTransform>((int)eRectTransforms.WelcomeBox);
+        if (_roomFlow == null) throw new InvalidOperationException("StartScene의 UI_StartBG에 UI_StartRoomFlow 프리팹을 연결해 주세요.");
+        ValidateFixedBindings();
 
-        ValidateConfiguration();
+        Get<TextMeshProUGUI>((int)eTexts.CreateRoomLabel).text = "방 생성";
+        Get<TextMeshProUGUI>((int)eTexts.JoinRoomLabel).text = "방 참가";
+        _randomJoinLabel.text = "랜덤 참가";
+        Get<TextMeshProUGUI>((int)eTexts.SettingsLabel).text = "설정";
+        _nicknameLabel.text = "닉네임 생성";
+        Get<TextMeshProUGUI>((int)eTexts.ExitLabel).text = "나가기";
+        Get<TextMeshProUGUI>((int)eTexts.CancelLabel).text = "뒤로";
+        _status.richText = false;
+        Configure(_nickname, LobbyProtocolLimits.MaximumTextLength, TMP_InputField.ContentType.Standard);
 
-        UIFonts.TryApplyDefault(_startLabel);
-        UIFonts.TryApplyDefault(_settingsLabel);
-        UIFonts.TryApplyDefault(_exitLabel);
-        UIFonts.TryApplyDefault(_connectLabel);
-        UIFonts.TryApplyDefault(_cancelLabel);
-        UIFonts.TryApplyDefault(_nicknameGuideLabel);
-        UIFonts.TryApplyDefault(_statusLabel);
-
-        _startLabel.text = "시작하기";
-        _settingsLabel.text = "설정";
-        _exitLabel.text = "나가기";
-        _connectLabel.text = "접속하기";
-        _cancelLabel.text = "뒤로";
-        _nicknameGuideLabel.text = "닉네임을 입력해 주세요 (최대 20자)";
-        _nicknameInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
-        _nicknameInput.lineType = TMP_InputField.LineType.SingleLine;
-
-        _startButton.onClick.AddListener(OnStartClicked);
-        _settingsButton.onClick.AddListener(OnSettingsClicked);
-        _exitButton.onClick.AddListener(OnExitClicked);
-        _connectButton.onClick.AddListener(OnConnectClicked);
-        _cancelButton.onClick.AddListener(OnCancelClicked);
-        _nicknameInput.onSubmit.AddListener(OnNicknameSubmitted);
-
-        ShowMainMenu();
-
+        _createButton.onClick.AddListener(OnCreateRoomScreen); _joinButton.onClick.AddListener(SubmitJoinLobby);
+        _randomJoinButton.onClick.AddListener(SubmitRandomJoin);
+        _settingsButton.onClick.AddListener(OnSettings);
+        _nicknameButton.onClick.AddListener(ShowNicknameEditor); _exitButton.onClick.AddListener(OnExit);
+        _connectButton.onClick.AddListener(SubmitNickname); _cancelButton.onClick.AddListener(CancelNicknameEditor);
+        foreach (Button button in GetComponentsInChildren<Button>(true)) ConfigureHover(button);
+        ApplyProfileNickname(string.Empty);
     }
 
-    private void OnDestroy()
+    private bool HasProfile => NicknameValidator.TryValidate(_profileNickname, out _);
+
+    private void ValidateFixedBindings()
     {
-        if (_startButton != null)
+        if (_createButton == null || _joinButton == null || _randomJoinButton == null ||
+            _settingsButton == null || _nicknameButton == null ||
+            _exitButton == null || _connectButton == null || _cancelButton == null ||
+            _nickname == null || _nicknameLabel == null || _randomJoinLabel == null ||
+            _connectLabel == null ||
+            _nicknameGuide == null || _status == null || _welcomeLabel == null ||
+            _menuPanel == null || _welcomeBox == null || _nicknamePanel == null ||
+            _welcomeBoxRect == null)
         {
-            _startButton.onClick.RemoveListener(OnStartClicked);
+            throw new InvalidOperationException(
+                "StartScene의 고정 UI 자식 이름과 UI_StartBG 바인딩 enum을 확인해 주세요.");
         }
-
-        if (_settingsButton != null)
-        {
-            _settingsButton.onClick.RemoveListener(OnSettingsClicked);
-        }
-
-        if (_exitButton != null)
-        {
-            _exitButton.onClick.RemoveListener(OnExitClicked);
-        }
-
-        if (_connectButton != null) _connectButton.onClick.RemoveListener(OnConnectClicked);
-        if (_cancelButton != null) _cancelButton.onClick.RemoveListener(OnCancelClicked);
-        if (_nicknameInput != null) _nicknameInput.onSubmit.RemoveListener(OnNicknameSubmitted);
-
     }
 
-    private void ValidateConfiguration()
+    public void ApplyProfileNickname(string nickname)
     {
-        if (_startButton == null)
+        _profileNickname = NicknameValidator.TryValidate(nickname ?? string.Empty, out _)
+            ? nickname.Trim()
+            : string.Empty;
+        _nicknameLabel.text = HasProfile ? "닉네임 변경" : "닉네임 생성";
+        string welcomeMessage = HasProfile ? $"{_profileNickname}님, 어서 오세요!" : string.Empty;
+        _welcomeLabel.text = welcomeMessage;
+        _welcomeBox.SetActive(HasProfile);
+        if (HasProfile)
         {
-            throw new InvalidOperationException("시작 버튼 바인딩에 실패했습니다.");
+            Vector2 preferred = _welcomeLabel.GetPreferredValues(welcomeMessage);
+            _welcomeLabel.rectTransform.sizeDelta = preferred;
+            _welcomeBoxRect.sizeDelta = new Vector2(preferred.x + 24f, preferred.y + 16f);
         }
-
-        if (_settingsButton == null)
-        {
-            throw new InvalidOperationException("설정 버튼 바인딩에 실패했습니다.");
-        }
-
-        if (_exitButton == null)
-        {
-            throw new InvalidOperationException("나가기 버튼 바인딩에 실패했습니다.");
-        }
-
-        if (_startLabel == null)
-        {
-            throw new InvalidOperationException("시작 버튼 텍스트 바인딩에 실패했습니다.");
-        }
-
-        if (_settingsLabel == null)
-        {
-            throw new InvalidOperationException("설정 버튼 텍스트 바인딩에 실패했습니다.");
-        }
-
-        if (_exitLabel == null)
-        {
-            throw new InvalidOperationException("나가기 버튼 텍스트 바인딩에 실패했습니다.");
-        }
-
-        if (_connectButton == null || _cancelButton == null || _nicknameInput == null ||
-            _mainMenuButtons == null || _nicknamePanel == null || _statusLabel == null)
-        {
-            throw new InvalidOperationException("닉네임 접속 UI 바인딩에 실패했습니다.");
-        }
-
+        _createButton.interactable = HasProfile;
+        _joinButton.interactable = HasProfile;
+        _randomJoinButton.interactable = HasProfile;
+        _settingsButton.interactable = HasProfile;
+        ShowMain();
     }
 
-    private void OnStartClicked()
+    public void ShowProfileSaveError(string message)
     {
-        StartRequested?.Invoke();
-        ShowNicknameInput();
-    }
-
-    private void OnSettingsClicked()
-    {
-        SettingsRequested?.Invoke();
-    }
-
-    private void OnExitClicked()
-    {
-        ExitRequested?.Invoke();
-    }
-
-
-    public void SetConnecting(bool isConnecting, string status)
-    {
-        _nicknameInput.interactable = !isConnecting;
-        _connectButton.interactable = !isConnecting;
-        _cancelButton.interactable = !isConnecting;
-        _statusLabel.text = status ?? string.Empty;
-    }
-
-    public void ShowConnectionError(string message)
-    {
-        SetConnecting(false, message);
-        _nicknameInput.ActivateInputField();
-    }
-
-    private void ShowMainMenu()
-    {
-        _mainMenuButtons.SetActive(true);
-        _nicknamePanel.SetActive(false);
-    }
-
-    private void ShowNicknameInput()
-    {
-        _mainMenuButtons.SetActive(false);
         _nicknamePanel.SetActive(true);
-        SetConnecting(false, string.Empty);
-        _nicknameInput.Select();
-        _nicknameInput.ActivateInputField();
+        _status.text = message ?? string.Empty;
     }
 
-    private void OnConnectClicked() => SubmitNickname();
-    private void OnNicknameSubmitted(string _) => SubmitNickname();
+    public void SetConnecting(bool busy, string message) { SetInteractable(!busy); SetStatus(message); }
+    public void ShowConnectionError(string message) { SetInteractable(true); SetStatus(message); }
+
+    public void ShowRandomJoinProgress()
+    {
+        ShowMain();
+        _randomJoinLabel.text = "랜덤 참가 중...";
+        SetInteractable(false);
+    }
+
+    public void ShowMainMenu()
+    {
+        _randomJoinLabel.text = "랜덤 참가";
+        SetInteractable(true);
+        ShowMain();
+    }
+
+    private void ShowNicknameEditor()
+    {
+        _menuPanel.SetActive(false); _nicknamePanel.SetActive(true);
+        _nickname.text = _profileNickname; _connectLabel.text = HasProfile ? "닉네임 변경" : "닉네임 생성";
+        _nicknameGuide.text = HasProfile ? "변경할 닉네임을 입력해 주세요." : "사용할 닉네임을 입력해 주세요.";
+        SetConnecting(false, string.Empty); _nickname.ActivateInputField();
+    }
+
+    private void ShowMain() { _menuPanel.SetActive(true); _nicknamePanel.SetActive(false); }
+    private void CancelNicknameEditor() => ShowMain();
 
     private void SubmitNickname()
     {
-        string nickname = _nicknameInput.text.Trim();
-        if (!NicknameValidator.TryValidate(nickname, out string error))
-        {
-            ShowConnectionError(error);
-            return;
-        }
-
-        ConnectRequested?.Invoke(nickname);
+        string value = _nickname.text.Trim();
+        if (!NicknameValidator.TryValidate(value, out string error)) { ShowConnectionError(error); return; }
+        NicknameSubmitted?.Invoke(value);
     }
 
-    private void OnCancelClicked() => ShowMainMenu();
+    private void SubmitJoinLobby()
+    {
+        if (!HasProfile) { ShowNicknameEditor(); return; }
+        JoinLobbyRequested?.Invoke();
+    }
 
+    private void OnCreateRoomScreen()
+    {
+        if (!HasProfile) { ShowNicknameEditor(); return; }
+        CreateRoomScreenRequested?.Invoke();
+    }
+
+    private void SubmitRandomJoin()
+    {
+        if (!HasProfile) { ShowNicknameEditor(); return; }
+        RandomJoinRequested?.Invoke();
+    }
+
+    private void SetInteractable(bool value)
+    {
+        _nicknameButton.interactable = value;
+        _randomJoinButton.interactable = value && HasProfile;
+        _settingsButton.interactable = value && HasProfile;
+        _createButton.interactable = value && HasProfile;
+        _joinButton.interactable = value && HasProfile;
+        _exitButton.interactable = value;
+        _connectButton.interactable = value;
+        _cancelButton.interactable = value;
+    }
+    private void SetStatus(string value) => _status.text = value ?? string.Empty;
+    private static void ConfigureHover(Button button)
+    {
+        if (button == null) return;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
+        colors.selectedColor = new Color(1.1f, 1.1f, 1.1f, 1f);
+        colors.pressedColor = new Color(0.75f, 0.85f, 1f, 1f);
+        colors.fadeDuration = 0.08f;
+        button.colors = colors;
+    }
+    private void OnSettings() => SettingsRequested?.Invoke();
+    private void OnExit() => ExitRequested?.Invoke();
+
+    private void OnDestroy()
+    {
+        if (_createButton != null) _createButton.onClick.RemoveListener(OnCreateRoomScreen);
+        if (_joinButton != null) _joinButton.onClick.RemoveListener(SubmitJoinLobby);
+        if (_randomJoinButton != null) _randomJoinButton.onClick.RemoveListener(SubmitRandomJoin);
+        if (_settingsButton != null) _settingsButton.onClick.RemoveListener(OnSettings);
+        if (_nicknameButton != null) _nicknameButton.onClick.RemoveListener(ShowNicknameEditor);
+        if (_exitButton != null) _exitButton.onClick.RemoveListener(OnExit);
+        if (_connectButton != null) _connectButton.onClick.RemoveListener(SubmitNickname);
+        if (_cancelButton != null) _cancelButton.onClick.RemoveListener(CancelNicknameEditor);
+    }
+
+    private static void Configure(TMP_InputField input, int limit, TMP_InputField.ContentType type) { input.characterLimit = limit; input.lineType = TMP_InputField.LineType.SingleLine; input.contentType = type; input.ForceLabelUpdate(); }
 }
