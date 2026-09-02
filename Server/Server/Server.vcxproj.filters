@@ -31,6 +31,9 @@
     <Filter Include="Protocol\Chat">
       <UniqueIdentifier>{d89f7fc3-cbb6-48eb-b7e0-c850d10080e1}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Logging">
+      <UniqueIdentifier>{ddc40668-e8f8-4f75-a1b6-0151c2e93249}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Protocol\Common">
       <UniqueIdentifier>{856d214f-c201-48c0-ae43-83a7888fd0b3}</UniqueIdentifier>
     </Filter>
@@ -70,6 +73,9 @@
     </ClCompile>
     <ClCompile Include="Handler\Chat\ChatHandler.cpp">
       <Filter>Protocol\Chat</Filter>
+    </ClCompile>
+    <ClCompile Include="Logging\RoomChatLogger.cpp">
+      <Filter>Logging</Filter>
     </ClCompile>
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
     <ClCompile Include="Handler\PacketHandler.cpp" />
@@ -115,6 +121,9 @@
     </ClInclude>
     <ClInclude Include="Handler\Chat\ChatHandler.h">
       <Filter>Protocol\Chat</Filter>
+    </ClInclude>
+    <ClInclude Include="Logging\RoomChatLogger.h">
+      <Filter>Logging</Filter>
     </ClInclude>
     <ClInclude Include="Model\Player\PlayerManager.h" />
     <ClInclude Include="Handler\PacketHandler.h" />
