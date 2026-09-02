@@ -78,6 +78,7 @@
     <ClInclude Include="CorePch.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Types.h" />
+    <ClInclude Include="Threading\Scheduler\Scheduler.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Network\Iocp\IocpCore.cpp">
@@ -96,5 +97,6 @@
       <Filter>Network\Listener</Filter>
     </ClCompile>
     <ClCompile Include="pch.cpp" />
+    <ClCompile Include="Threading\Scheduler\Scheduler.cpp" />
   </ItemGroup>
 </Project>

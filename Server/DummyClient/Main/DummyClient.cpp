@@ -41,6 +41,8 @@ int main()
         return 1;
     }
 
+    HeartbeatLoop(socket);
+
     /*-----------------------------
             Test Code Space
     -----------------------------*/

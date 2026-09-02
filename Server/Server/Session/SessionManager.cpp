@@ -62,3 +62,26 @@ uint32 SessionManager::GetSessionCount() const
 
 	return static_cast<uint32>(_sessions.size());
 }
+
+std::vector<ClientSessionRef> SessionManager::GetSessionSnapshot() const
+{
+	std::vector<ClientSessionRef> sessions;
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+
+		sessions.reserve(_sessions.size());
+
+		for (const auto& [sessionId, session] : _sessions)
+		{
+			static_cast<void>(sessionId);
+
+			if (session != nullptr)
+			{
+				sessions.push_back(session);
+			}
+		}
+	}
+
+	return sessions;
+}
+

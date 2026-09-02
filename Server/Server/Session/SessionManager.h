@@ -3,6 +3,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <chrono>
 
 #include "Types.h"
 
@@ -23,6 +24,7 @@ public:
 
 	uint32 GetSessionCount() const;
 
+	std::vector<ClientSessionRef>GetSessionSnapshot() const;
 private:
 	mutable std::mutex _mutex;
 
