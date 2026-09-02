@@ -109,6 +109,12 @@ std::vector<PlayerId> Room::GetPlayerIds() const
 	return m_playerIds;
 }
 
+std::vector<RoomChatLog> Room::GetChatLogs() const
+{
+	LockGuard lock(m_lock);
+	return { m_chatLogs.begin(), m_chatLogs.end() };
+}
+
 bool Room::IsPrivate() const
 {
 	return m_isPrivate;
@@ -156,6 +162,29 @@ bool Room::AreAllGuestsReady() const
 		if (readyState == m_readyStates.end() || readyState->second == false)
 			return false;
 	}
+
+	return true;
+}
+
+bool Room::AppendChatLog(
+	PlayerId senderPlayerId,
+	const std::wstring& content)
+{
+	if (senderPlayerId == InvalidPlayerId || content.empty())
+		return false;
+
+	LockGuard lock(m_lock);
+	if (std::find(
+		m_playerIds.begin(),
+		m_playerIds.end(),
+		senderPlayerId) == m_playerIds.end())
+	{
+		return false;
+	}
+
+	m_chatLogs.push_back({ senderPlayerId, content });
+	if (m_chatLogs.size() > MaxChatLogEntries)
+		m_chatLogs.pop_front();
 
 	return true;
 }

@@ -64,6 +64,7 @@ private:
 
 	void Register();
 	void RegisterConnect();
+	void RegisterChat();
 	void RegisterRoom();
 
 	struct PacketIdentifierHash
