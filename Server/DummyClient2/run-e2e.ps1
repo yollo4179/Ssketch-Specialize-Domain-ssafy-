@@ -39,7 +39,7 @@ try {
         throw 'Server did not listen on port 10000.'
     }
 
-    & $clientExecutable
+    & $clientExecutable --once
     if ($LASTEXITCODE -ne 0) {
         throw "DummyClient2 failed with exit code $LASTEXITCODE."
     }
