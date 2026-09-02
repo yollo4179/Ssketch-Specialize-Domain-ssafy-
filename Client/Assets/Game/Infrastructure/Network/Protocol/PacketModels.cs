@@ -14,6 +14,9 @@ public enum PacketId : ushort
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C
 
+    ChatRequest = 0x0801,                // C2S
+    ChatNotification = 0x0802,           // S2C Broad
+
     RoomCreateRequest = 1000,            // C2S
     RoomCreateResponse = 1001,           // S2C
     RoomListRequest = 1002,              // C2S
@@ -38,6 +41,13 @@ public enum PacketId : ushort
     HostChangedNotification = 1021,      // Broad
     PlayerSkinChangeResponse = 1022,     // S2C
     PlayerSkinChangeNotification = 1023  // Broad
+}
+
+public enum ChatChannel : byte
+{
+    Room = 0,
+    Team = 1,
+    System = 2
 }
 
 /// <summary>서버 <c>Packets/Common/PacketResultCode.h</c>와 1:1 대응합니다.</summary>
