@@ -14,6 +14,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _commandLabel;
     [SerializeField] private Button _leaveButton;
     [SerializeField] private UI_WaitingRoomPlayerRow _playerRowPrefab;
+    [SerializeField] private GameObject _contentRoot;
+    [SerializeField] private Button _toggleButton;
     private readonly List<UI_WaitingRoomPlayerRow> _rows = new List<UI_WaitingRoomPlayerRow>();
 
     public event Action CommandRequested;
@@ -24,10 +26,12 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void Awake()
     {
         if (_title == null || _details == null || _status == null || _playersRoot == null ||
-            _commandButton == null || _commandLabel == null || _leaveButton == null || _playerRowPrefab == null)
+            _commandButton == null || _commandLabel == null || _leaveButton == null || _playerRowPrefab == null ||
+            _contentRoot == null || _toggleButton == null)
             throw new InvalidOperationException("UI_WaitingRoom Prefab의 UI 참조를 확인해 주세요.");
         _commandButton.onClick.AddListener(OnCommand);
         _leaveButton.onClick.AddListener(OnLeave);
+        _toggleButton.onClick.AddListener(ToggleContent);
     }
 
     public void Render(RoomSnapshot room, ulong localPlayerId, bool busy)
@@ -78,11 +82,13 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void OnLeave() => LeaveRequested?.Invoke();
     private void OnKickRequested(ulong id) => KickRequested?.Invoke(id);
     private void OnSkinRequested(uint id) => SkinChangeRequested?.Invoke(id);
+    private void ToggleContent() => _contentRoot.SetActive(!_contentRoot.activeSelf);
     private void OnDestroy()
     {
         ClearRows();
         if (_commandButton != null) _commandButton.onClick.RemoveListener(OnCommand);
         if (_leaveButton != null) _leaveButton.onClick.RemoveListener(OnLeave);
+        if (_toggleButton != null) _toggleButton.onClick.RemoveListener(ToggleContent);
     }
     private static RoomPlayer Find(RoomSnapshot room, ulong id)
     { for (int i = 0; i < room.Players.Count; i++) if (room.Players[i].Id == id) return room.Players[i]; return null; }

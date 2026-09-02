@@ -42,6 +42,7 @@ public static class AppCompositionRoot
         LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
         LobbyService lobby = new LobbyService(network, userSession);
         RoomService room = new RoomService(network, userSession, lobby);
+        ChatService chat = new ChatService(network);
 
         return new AppServices(
             uiManager,
@@ -58,6 +59,7 @@ public static class AppCompositionRoot
             userSession,
             login,
             lobby,
-            room);
+            room,
+            chat);
     }
 }

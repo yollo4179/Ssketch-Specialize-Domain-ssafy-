@@ -8,11 +8,14 @@ using UnityEngine;
 public sealed class WaitingRoomEntryPoint : MonoBehaviour
 {
     [SerializeField] private UI_WaitingRoom _viewPrefab;
+    [SerializeField] private UI_RoomChat _chatPrefab;
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
     private UserSessionManager _session;
     private ProjectConfig _config;
     private UI_WaitingRoom _view;
+    private UI_RoomChat _chatView;
+    private ChatService _chat;
     private CancellationTokenSource _commandCancellation;
 
     private void Start()
@@ -20,9 +23,15 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         AppServices services = GameInstance.Instance.Services;
         _sceneFlow = services.SceneFlow; _room = services.Room;
         _session = services.UserSession; _config = services.ProjectConfig;
+        _chat = services.Chat;
         if (_viewPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint에 UI_WaitingRoom Prefab을 연결해 주세요.");
         _view = Instantiate(_viewPrefab, services.UI.Root.FixedRoot, false);
+        if (_chatPrefab == null)
+            throw new InvalidOperationException("WaitingRoomEntryPoint requires a UI_RoomChat prefab.");
+        _chatView = Instantiate(_chatPrefab, services.UI.Root.FixedRoot, false);
+        _chatView.SendRequested += OnChatSendRequested;
+        _chat.MessageReceived += OnChatMessageReceived;
         _view.CommandRequested += OnCommandRequested;
         _view.LeaveRequested += OnLeaveRequested;
         _view.KickRequested += OnKickRequested;
@@ -40,6 +49,12 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         {
             _room.Changed -= OnRoomChanged; _room.GameStarted -= OnGameStarted;
             _room.Exited -= OnRoomExited;
+        }
+        if (_chat != null) _chat.MessageReceived -= OnChatMessageReceived;
+        if (_chatView != null)
+        {
+            _chatView.SendRequested -= OnChatSendRequested;
+            Destroy(_chatView.gameObject);
         }
         if (_view == null) return;
         _view.CommandRequested -= OnCommandRequested;
@@ -96,9 +111,35 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     }
 
     private void OnRoomChanged(RoomSnapshot room, RoomChange change) => Render();
+    private async void OnChatSendRequested(string content)
+    {
+        if (_room.Current == null || _chatView == null) return;
+        try { await _chat.SendRoomMessageAsync(content, destroyCancellationToken); }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            _view?.ShowStatus("채팅 메시지를 전송하지 못했습니다.", true);
+        }
+    }
+    private void OnChatMessageReceived(RoomChatMessage message)
+    {
+        RoomSnapshot room = _room.Current;
+        if (room == null || _chatView == null) return;
+        RoomPlayer sender = null;
+        for (int i = 0; i < room.Players.Count; i++)
+            if (room.Players[i].Id == message.SenderPlayerId) { sender = room.Players[i]; break; }
+        string name = sender != null && !string.IsNullOrWhiteSpace(sender.Nickname)
+            ? sender.Nickname : $"Player {message.SenderPlayerId}";
+        _chatView.AddMessage(name, message.Content, _session.IsMe(message.SenderPlayerId));
+    }
     private void OnGameStarted(GameStartInfo info) => _sceneFlow.Load(eSceneId.InGame);
     private void OnRoomExited(RoomExitedInfo info) => _sceneFlow.Load(eSceneId.Start);
-    private void Render() { if (_view != null) _view.Render(_room.Current, _session.PlayerId, _commandCancellation != null); }
+    private void Render()
+    {
+        if (_view != null) _view.Render(_room.Current, _session.PlayerId, _commandCancellation != null);
+        if (_chatView != null) _chatView.SetInteractable(_room.Current != null);
+    }
     private RoomPlayer FindLocalPlayer(RoomSnapshot room)
     {
         if (room == null) return null;

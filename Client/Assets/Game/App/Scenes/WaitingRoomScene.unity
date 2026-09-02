@@ -163,6 +163,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WaitingRoomEntryPoint
   _viewPrefab: {fileID: 5129551184720301292, guid: 474c81ef29a89c948a04996d6ee81f2d, type: 3}
+  _chatPrefab: {fileID: 2611353821590984160, guid: 2613f0a82f4caa046ab2a2e7edc2a1af, type: 3}
 --- !u!4 &882210224
 Transform:
   m_ObjectHideFlags: 0
