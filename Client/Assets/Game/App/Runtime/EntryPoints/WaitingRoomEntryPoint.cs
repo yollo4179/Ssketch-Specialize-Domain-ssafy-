@@ -16,6 +16,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private UI_WaitingRoom _view;
     private UI_RoomChat _chatView;
     private ChatService _chat;
+    private UI_RoomVoice _voiceView;
     private CancellationTokenSource _commandCancellation;
 
     private void Start()
@@ -24,6 +25,9 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         _sceneFlow = services.SceneFlow; _room = services.Room;
         _session = services.UserSession; _config = services.ProjectConfig;
         _chat = services.Chat;
+        // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
+        _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
+        _voiceView.Configure(services.VoiceChat, services.Room);
         if (_viewPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint에 UI_WaitingRoom Prefab을 연결해 주세요.");
         _view = Instantiate(_viewPrefab, services.UI.Root.FixedRoot, false);
@@ -56,6 +60,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _chatView.SendRequested -= OnChatSendRequested;
             Destroy(_chatView.gameObject);
         }
+        if (_voiceView != null) Destroy(_voiceView.gameObject);
         if (_view == null) return;
         _view.CommandRequested -= OnCommandRequested;
         _view.LeaveRequested -= OnLeaveRequested;
