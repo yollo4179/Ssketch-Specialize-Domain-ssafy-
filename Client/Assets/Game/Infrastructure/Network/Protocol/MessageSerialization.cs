@@ -95,6 +95,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.Ping, new PingCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.Pong, new PongCodec(), NetworkMessageTransport.Tcp)
 
+        .Register(PacketId.ChatRequest, new ChatRequestCodec(), NetworkMessageTransport.Tcp)
+
         // C2S
         .Register(PacketId.LoginRequest, new LoginRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.RoomListRequest, new RoomListRequestCodec(), NetworkMessageTransport.Tcp)
@@ -125,7 +127,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerKickNotification, new PlayerKickNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.GameStartNotification, new GameStartNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp);
+        .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

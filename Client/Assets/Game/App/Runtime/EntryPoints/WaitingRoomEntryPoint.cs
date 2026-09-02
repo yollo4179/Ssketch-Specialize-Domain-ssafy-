@@ -1,37 +1,150 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.UI;
 
-/// <summary>
-/// WaitingRoomScene의 방 참가자와 준비 상태 기능을 연결하는 진입점입니다.
-/// </summary>
+/// <summary>WaitingRoom 화면과 RoomService 명령/알림을 연결합니다.</summary>
 [DisallowMultipleComponent]
 public sealed class WaitingRoomEntryPoint : MonoBehaviour
 {
-    private Button _nextButton;
+    [SerializeField] private UI_WaitingRoom _viewPrefab;
+    [SerializeField] private UI_RoomChat _chatPrefab;
     private SceneFlowManager _sceneFlow;
+    private RoomService _room;
+    private UserSessionManager _session;
+    private ProjectConfig _config;
+    private UI_WaitingRoom _view;
+    private UI_RoomChat _chatView;
+    private ChatService _chat;
+    private CancellationTokenSource _commandCancellation;
 
     private void Start()
     {
         AppServices services = GameInstance.Instance.Services;
-        _sceneFlow = services.SceneFlow;
-        _nextButton = SceneNavigationButtonFactory.Create(
-            services.UI.Root.FixedRoot);
-        _nextButton.onClick.AddListener(OnNextRequested);
+        _sceneFlow = services.SceneFlow; _room = services.Room;
+        _session = services.UserSession; _config = services.ProjectConfig;
+        _chat = services.Chat;
+        if (_viewPrefab == null)
+            throw new InvalidOperationException("WaitingRoomEntryPoint에 UI_WaitingRoom Prefab을 연결해 주세요.");
+        _view = Instantiate(_viewPrefab, services.UI.Root.FixedRoot, false);
+        if (_chatPrefab == null)
+            throw new InvalidOperationException("WaitingRoomEntryPoint requires a UI_RoomChat prefab.");
+        _chatView = Instantiate(_chatPrefab, services.UI.Root.FixedRoot, false);
+        _chatView.SendRequested += OnChatSendRequested;
+        _chat.MessageReceived += OnChatMessageReceived;
+        _view.CommandRequested += OnCommandRequested;
+        _view.LeaveRequested += OnLeaveRequested;
+        _view.KickRequested += OnKickRequested;
+        _view.SkinChangeRequested += OnSkinChangeRequested;
+        _room.Changed += OnRoomChanged;
+        _room.GameStarted += OnGameStarted;
+        _room.Exited += OnRoomExited;
+        Render();
     }
 
     private void OnDestroy()
     {
-        if (_nextButton == null)
+        _commandCancellation?.Cancel(); _commandCancellation?.Dispose();
+        if (_room != null)
         {
-            return;
+            _room.Changed -= OnRoomChanged; _room.GameStarted -= OnGameStarted;
+            _room.Exited -= OnRoomExited;
         }
-
-        _nextButton.onClick.RemoveListener(OnNextRequested);
-        Destroy(_nextButton.gameObject);
+        if (_chat != null) _chat.MessageReceived -= OnChatMessageReceived;
+        if (_chatView != null)
+        {
+            _chatView.SendRequested -= OnChatSendRequested;
+            Destroy(_chatView.gameObject);
+        }
+        if (_view == null) return;
+        _view.CommandRequested -= OnCommandRequested;
+        _view.LeaveRequested -= OnLeaveRequested;
+        _view.KickRequested -= OnKickRequested;
+        _view.SkinChangeRequested -= OnSkinChangeRequested;
+        Destroy(_view.gameObject);
     }
 
-    private void OnNextRequested()
+    private void OnCommandRequested()
     {
-        _sceneFlow.Load(eSceneId.InGame);
+        RoomSnapshot room = _room.Current;
+        if (room == null || room.State != RoomState.Waiting) return;
+        RoomPlayer me = FindLocalPlayer(room);
+        RunCommand(room.HostPlayerId == _session.PlayerId
+            ? () => _room.StartAsync(_config.RequestTimeout, CommandToken)
+            : () => _room.SetReadyAsync(me == null || !me.IsReady,
+                _config.RequestTimeout, CommandToken), "대기실 상태를 변경했습니다.");
+    }
+
+    private void OnLeaveRequested() => RunCommand(
+        () => _room.LeaveAsync(_config.RequestTimeout, CommandToken), "방을 나갑니다.");
+    private void OnKickRequested(ulong playerId) => RunCommand(
+        () => _room.KickAsync(playerId, _config.RequestTimeout, CommandToken),
+        $"플레이어 {playerId} 강퇴를 요청했습니다.");
+    private void OnSkinChangeRequested(uint skinId) => RunCommand(
+        () => _room.ChangeSkinAsync(skinId, _config.RequestTimeout, CommandToken),
+        $"스킨을 {skinId}(으)로 변경했습니다.");
+    private CancellationToken CommandToken => _commandCancellation.Token;
+
+    private async void RunCommand(Func<Task<RoomCommandResult>> command, string successMessage)
+    {
+        if (_commandCancellation != null || _room.Current == null) return;
+        _commandCancellation = new CancellationTokenSource(); Render();
+        _view.ShowStatus("서버 응답을 기다리는 중입니다...");
+        try
+        {
+            RoomCommandResult result = await command();
+            if (_view != null)
+                _view.ShowStatus(result.IsSuccess ? successMessage :
+                    $"요청에 실패했습니다: {result.Result}", !result.IsSuccess);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            if (_view != null) _view.ShowStatus("요청 처리 중 오류가 발생했습니다.", true);
+        }
+        finally
+        {
+            _commandCancellation?.Dispose(); _commandCancellation = null;
+            if (_view != null) Render();
+        }
+    }
+
+    private void OnRoomChanged(RoomSnapshot room, RoomChange change) => Render();
+    private async void OnChatSendRequested(string content)
+    {
+        if (_room.Current == null || _chatView == null) return;
+        try { await _chat.SendRoomMessageAsync(content, destroyCancellationToken); }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            _view?.ShowStatus("채팅 메시지를 전송하지 못했습니다.", true);
+        }
+    }
+    private void OnChatMessageReceived(RoomChatMessage message)
+    {
+        RoomSnapshot room = _room.Current;
+        if (room == null || _chatView == null) return;
+        RoomPlayer sender = null;
+        for (int i = 0; i < room.Players.Count; i++)
+            if (room.Players[i].Id == message.SenderPlayerId) { sender = room.Players[i]; break; }
+        string name = sender != null && !string.IsNullOrWhiteSpace(sender.Nickname)
+            ? sender.Nickname : $"Player {message.SenderPlayerId}";
+        _chatView.AddMessage(name, message.Content, _session.IsMe(message.SenderPlayerId));
+    }
+    private void OnGameStarted(GameStartInfo info) => _sceneFlow.Load(eSceneId.InGame);
+    private void OnRoomExited(RoomExitedInfo info) => _sceneFlow.Load(eSceneId.Start);
+    private void Render()
+    {
+        if (_view != null) _view.Render(_room.Current, _session.PlayerId, _commandCancellation != null);
+        if (_chatView != null) _chatView.SetInteractable(_room.Current != null);
+    }
+    private RoomPlayer FindLocalPlayer(RoomSnapshot room)
+    {
+        if (room == null) return null;
+        for (int i = 0; i < room.Players.Count; i++)
+            if (_session.IsMe(room.Players[i].Id)) return room.Players[i];
+        return null;
     }
 }
