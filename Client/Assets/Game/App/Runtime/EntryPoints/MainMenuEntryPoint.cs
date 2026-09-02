@@ -7,42 +7,72 @@ using UnityEngine;
 public sealed class MainMenuEntryPoint : MonoBehaviour
 {
     [SerializeField] private UI_StartBG _startView;
-    [SerializeField] private string _serverHost = "127.0.0.1";
-    [SerializeField] private int _serverPort = 7777;
-    [SerializeField] private int _udpServerPort = 7777;
-    [SerializeField] private float _requestTimeoutSeconds = 5f;
-
+    [SerializeField] private UI_RandomJoinFailureToast _randomJoinFailureToast;
+    private UI_CreateRoom _createRoomView;
+    private UI_RoomJoin _roomJoinView;
+    private UI_RoomPasswordModal _roomPasswordModal;
+    private ProjectConfig _projectConfig;
     private UIManager _uiManager;
     private SceneFlowManager _sceneFlow;
     private bool _isRegistered;
-    private INetworkClient _network;
-    private IUdpNetworkClient _udpNetwork;
     private LoginService _loginService;
+    private LobbyService _lobbyService;
+    private RoomService _roomService;
+    private IReadOnlyUserProfile _userProfile;
+    private UserProfileManager _userProfileManager;
     private CancellationTokenSource _loginCancellation;
+    private readonly RandomJoinRoomSelector _randomJoinRoomSelector =
+        new RandomJoinRoomSelector();
 
     private void Start()
     {
-        if (_startView == null)
+        _createRoomView = _startView != null ? _startView.CreateRoomView : null;
+        _roomJoinView = _startView != null ? _startView.RoomJoinView : null;
+        _roomPasswordModal = _startView != null ? _startView.RoomPasswordModal : null;
+        if (_startView == null || _createRoomView == null || _roomJoinView == null ||
+            _roomPasswordModal == null || _randomJoinFailureToast == null)
         {
             throw new InvalidOperationException(
-                "MainMenuEntryPoint에 시작 화면이 연결되지 않았습니다.");
+                "MainMenuEntryPoint에 시작 화면, 방 생성·참가 창, 비밀번호 모달과 랜덤 참가 실패 알림을 연결해 주세요.");
         }
 
         AppServices services = GameInstance.Instance.Services;
         _uiManager = services.UI;
         _sceneFlow = services.SceneFlow;
-        _network = services.Network;
-        _udpNetwork = services.UdpNetwork;
         _loginService = services.Login;
-        _uiManager.RegisterAll(new List<UIBase> { _startView });
+        _lobbyService = services.Lobby;
+        _roomService = services.Room;
+        _userProfile = services.UserProfile;
+        _userProfileManager = services.UserProfileManager;
+        _projectConfig = services.ProjectConfig;
+        _uiManager.RegisterAll(new List<UIBase>
+        {
+            _startView,
+            _createRoomView,
+            _roomJoinView,
+            _roomPasswordModal,
+            _randomJoinFailureToast
+        });
         _isRegistered = true;
 
-        _startView.StartRequested += OnStartRequested;
+        _startView.CreateRoomScreenRequested += OnCreateRoomScreenRequested;
+        _startView.JoinLobbyRequested += OnJoinLobbyRequested;
+        _startView.RandomJoinRequested += OnRandomJoinRequested;
         _startView.SettingsRequested += OnSettingsRequested;
+        _startView.NicknameSubmitted += OnNicknameSubmitted;
         _startView.ExitRequested += OnExitRequested;
-        _startView.ConnectRequested += OnConnectRequested;
+        _createRoomView.CreateRequested += OnCreateRoomRequested;
+        _createRoomView.BackRequested += OnCreateRoomBackRequested;
+        _roomJoinView.JoinRequested += OnRoomJoinRequested;
+        _roomJoinView.RefreshRequested += OnRefreshRoomsRequested;
+        _roomJoinView.BackRequested += OnRoomJoinBackRequested;
+        _roomPasswordModal.JoinRequested += OnPasswordJoinRequested;
+        _roomPasswordModal.CancelRequested += OnPasswordCancelRequested;
+        _randomJoinFailureToast.DismissRequested += OnRandomJoinFailureToastDismissRequested;
+        _userProfile.Changed += OnUserProfileChanged;
 
         _uiManager.Open<UI_StartBG>();
+        OnUserProfileChanged();
     }
 
     private void OnDestroy()
@@ -52,69 +82,181 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             return;
         }
 
-        _startView.StartRequested -= OnStartRequested;
+        _startView.CreateRoomScreenRequested -= OnCreateRoomScreenRequested;
+        _startView.JoinLobbyRequested -= OnJoinLobbyRequested;
+        _startView.RandomJoinRequested -= OnRandomJoinRequested;
         _startView.SettingsRequested -= OnSettingsRequested;
+        _startView.NicknameSubmitted -= OnNicknameSubmitted;
         _startView.ExitRequested -= OnExitRequested;
-        _startView.ConnectRequested -= OnConnectRequested;
+        if (_createRoomView != null)
+        {
+            _createRoomView.CreateRequested -= OnCreateRoomRequested;
+            _createRoomView.BackRequested -= OnCreateRoomBackRequested;
+        }
+        if (_roomJoinView != null)
+        {
+            _roomJoinView.JoinRequested -= OnRoomJoinRequested;
+            _roomJoinView.RefreshRequested -= OnRefreshRoomsRequested;
+            _roomJoinView.BackRequested -= OnRoomJoinBackRequested;
+        }
+        if (_roomPasswordModal != null)
+        {
+            _roomPasswordModal.JoinRequested -= OnPasswordJoinRequested;
+            _roomPasswordModal.CancelRequested -= OnPasswordCancelRequested;
+        }
+        if (_randomJoinFailureToast != null)
+            _randomJoinFailureToast.DismissRequested -= OnRandomJoinFailureToastDismissRequested;
+        if (_userProfile != null)
+            _userProfile.Changed -= OnUserProfileChanged;
         _loginCancellation?.Cancel();
         _loginCancellation?.Dispose();
 
         if (_isRegistered && _uiManager != null)
         {
             _uiManager.Unregister(_startView);
+            _uiManager.Unregister(_createRoomView);
+            _uiManager.Unregister(_roomJoinView);
+            _uiManager.Unregister(_roomPasswordModal);
+            _uiManager.Unregister(_randomJoinFailureToast);
             _isRegistered = false;
         }
 
-        Destroy(_startView.gameObject);
+        if (_startView != null)
+            Destroy(_startView.gameObject);
+        if (_createRoomView != null)
+            Destroy(_createRoomView.gameObject);
+        if (_roomJoinView != null)
+            Destroy(_roomJoinView.gameObject);
+        if (_roomPasswordModal != null)
+            Destroy(_roomPasswordModal.gameObject);
+        if (_randomJoinFailureToast != null)
+            Destroy(_randomJoinFailureToast.gameObject);
     }
 
-    private void OnStartRequested()
+    private void OnUserProfileChanged() =>
+        _startView.ApplyProfileNickname(_userProfile.Nickname);
+
+    private void OnNicknameSubmitted(string nickname)
     {
-        // View가 닉네임 패널을 표시한다. 서버 로그인 성공 전에는 씬을 전환하지 않는다.
+        try
+        {
+            if (!_userProfileManager.ChangeNickname(nickname))
+                OnUserProfileChanged();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            _startView.ShowProfileSaveError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요.");
+        }
     }
 
-    private async void OnConnectRequested(string nickname)
+    private void OnCreateRoomRequested(StartCreateRoomRequest request)
+    {
+        if (_userProfile.HasNickname)
+            ConnectAndCreateRoom(request, _userProfile.Nickname);
+    }
+
+    private void OnCreateRoomScreenRequested()
+    {
+        if (!_userProfile.HasNickname)
+            return;
+
+        _createRoomView.Prepare();
+        _uiManager.Close<UI_StartBG>();
+        _uiManager.Open<UI_CreateRoom>();
+    }
+
+    private void OnCreateRoomBackRequested()
+    {
+        _uiManager.Close<UI_CreateRoom>();
+        _startView.ShowMainMenu();
+        _uiManager.Open<UI_StartBG>();
+    }
+
+    private void OnJoinLobbyRequested()
+    {
+        if (_userProfile.HasNickname)
+            ConnectAndLoadRooms(_userProfile.Nickname);
+    }
+
+    private void OnRandomJoinRequested()
+    {
+        if (_userProfile.HasNickname)
+            ConnectAndJoinRandomRoom(_userProfile.Nickname);
+    }
+
+    private void OnRefreshRoomsRequested() => RefreshRooms();
+
+    private void OnRoomJoinRequested(RoomSummary room)
+    {
+        if (room == null)
+            return;
+
+        if (room.IsPrivateRoom)
+        {
+            _roomPasswordModal.Prepare(room);
+            _uiManager.Open<UI_RoomPasswordModal>();
+            return;
+        }
+
+        JoinRoom(room, string.Empty, false);
+    }
+
+    private void OnPasswordJoinRequested(RoomSummary room, string password) =>
+        JoinRoom(room, password, true);
+
+    private void OnPasswordCancelRequested() =>
+        _uiManager.Close<UI_RoomPasswordModal>();
+
+    private void OnRoomJoinBackRequested()
+    {
+        _uiManager.Close<UI_RoomPasswordModal>();
+        _uiManager.Close<UI_RoomJoin>();
+        _startView.ShowMainMenu();
+        _uiManager.Open<UI_StartBG>();
+        DisconnectRoomFlow();
+    }
+
+    private async void ConnectAndCreateRoom(StartCreateRoomRequest request, string nickname)
     {
         if (_loginCancellation != null) return;
 
         _loginCancellation = new CancellationTokenSource();
         CancellationToken token = _loginCancellation.Token;
-        _startView.SetConnecting(true, "서버에 연결 중...");
+        _createRoomView.SetBusy("서버에 연결 중...");
 
         try
         {
-            NetworkEndpoint tcpEndpoint = new(
-                _serverHost, _serverPort, TimeSpan.FromSeconds(5));
-            NetworkEndpoint udpEndpoint = new(
-                _serverHost, _udpServerPort, TimeSpan.FromSeconds(5));
+            await _loginService.ConnectAsync(token);
 
-            await Task.WhenAll(
-                _loginService.ConnectAsync(tcpEndpoint, token),
-                _udpNetwork.ConnectAsync(udpEndpoint, token));
-
-            _startView.SetConnecting(true, "닉네임을 확인 중...");
+            _createRoomView.SetBusy("닉네임을 확인 중...");
             LoginResult result = await _loginService.LoginAsync(
-                nickname, TimeSpan.FromSeconds(_requestTimeoutSeconds), token);
+                nickname, _projectConfig.RequestTimeout, token);
 
             if (!result.IsSuccess)
             {
                 await DisconnectAfterLoginFailureAsync();
-                _startView.ShowConnectionError(result.Message);
+                _createRoomView.ShowError(result.Message);
                 return;
             }
 
-            _sceneFlow.Load(eSceneId.Lobby);
+            if (!await CreateRoomAsync(request, token))
+            {
+                return;
+            }
+
+            _sceneFlow.Load(eSceneId.WaitingRoom);
         }
         catch (OperationCanceledException)
         {
-            await DisconnectNetworksAsync(DisconnectReason.UserRequested);
+            await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
         }
         catch (Exception exception)
         {
             Debug.LogException(exception);
             await DisconnectAfterLoginFailureAsync();
-            if (_startView != null)
-                _startView.ShowConnectionError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+            if (_createRoomView != null)
+                _createRoomView.ShowError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
         }
         finally
         {
@@ -125,23 +267,301 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private async Task DisconnectAfterLoginFailureAsync()
     {
-        await DisconnectNetworksAsync(DisconnectReason.AuthenticationFailed);
+        await _loginService.DisconnectAsync(DisconnectReason.AuthenticationFailed);
     }
 
-    private async Task DisconnectNetworksAsync(DisconnectReason reason)
+    private async void ConnectAndLoadRooms(string nickname)
     {
-        Task tcpDisconnect = _network.State != NetworkConnectionState.Disconnected
-            ? _network.DisconnectAsync(reason)
-            : Task.CompletedTask;
-        Task udpDisconnect = _udpNetwork.State != NetworkConnectionState.Disconnected
-            ? _udpNetwork.DisconnectAsync(reason)
-            : Task.CompletedTask;
-        await Task.WhenAll(tcpDisconnect, udpDisconnect);
+        if (_loginCancellation != null) return;
+        _loginCancellation = new CancellationTokenSource();
+        CancellationToken token = _loginCancellation.Token;
+        _startView.SetConnecting(true, "서버에 연결 중...");
+        try
+        {
+            await _loginService.ConnectAsync(token);
+            _startView.SetConnecting(true, "닉네임을 확인 중...");
+            LoginResult login = await _loginService.LoginAsync(
+                nickname, _projectConfig.RequestTimeout, token);
+            if (!login.IsSuccess)
+            {
+                await DisconnectAfterLoginFailureAsync();
+                _startView.ShowConnectionError(login.Message);
+                return;
+            }
+            await LoadRoomsAsync(token);
+        }
+        catch (OperationCanceledException) { await _loginService.DisconnectAsync(DisconnectReason.UserRequested); }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            await DisconnectAfterLoginFailureAsync();
+            if (_startView != null) _startView.ShowConnectionError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+        }
+        finally { ReleaseOperation(); }
     }
+
+    private async void ConnectAndJoinRandomRoom(string nickname)
+    {
+        if (_loginCancellation != null) return;
+
+        _loginCancellation = new CancellationTokenSource();
+        CancellationToken token = _loginCancellation.Token;
+        _startView.ShowRandomJoinProgress();
+
+        try
+        {
+            await _loginService.ConnectAsync(token);
+            _startView.SetConnecting(true, "닉네임을 확인 중...");
+            LoginResult login = await _loginService.LoginAsync(
+                nickname, _projectConfig.RequestTimeout, token);
+            if (!login.IsSuccess)
+            {
+                await DisconnectAfterLoginFailureAsync();
+                ShowRandomJoinFailureNotice(login.Message);
+                return;
+            }
+
+            await JoinRandomRoomAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            await ShowRandomJoinFailureAndDisconnectAsync(
+                "랜덤 참가 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+        }
+        finally
+        {
+            ReleaseOperation();
+        }
+    }
+
+    private async Task JoinRandomRoomAsync(CancellationToken token)
+    {
+        const int maximumListAttempts = 2;
+
+        for (int listAttempt = 0; listAttempt < maximumListAttempts; listAttempt++)
+        {
+            _startView.SetConnecting(true, "참가 가능한 공개 대기방을 찾는 중...");
+            LobbyResult<IReadOnlyList<RoomSummary>> listResult =
+                await _lobbyService.GetRoomsAsync(_projectConfig.RequestTimeout, token);
+            if (!listResult.IsSuccess)
+            {
+                await ShowRandomJoinFailureAndDisconnectAsync(
+                    $"방 목록을 불러오지 못했습니다. ({listResult.Error})");
+                return;
+            }
+
+            IReadOnlyList<RoomSummary> rooms =
+                listResult.Value ?? Array.Empty<RoomSummary>();
+            IReadOnlyList<RoomSummary> candidates =
+                _randomJoinRoomSelector.CreateCandidates(rooms);
+            if (candidates.Count == 0)
+            {
+                await ShowRandomJoinFailureAndDisconnectAsync(
+                    "랜덤 참가 가능한 공개 대기방이 없습니다.");
+                return;
+            }
+
+            foreach (RoomSummary room in candidates)
+            {
+                _startView.SetConnecting(true, $"'{room.RoomTitle}' 방에 참가 중...");
+                RoomCommandResult joinResult = await _roomService.JoinAsync(
+                    room.RoomIdentifier, string.Empty,
+                    _projectConfig.RequestTimeout, token);
+
+                if (joinResult.IsSuccess)
+                {
+                    _sceneFlow.Load(eSceneId.WaitingRoom);
+                    return;
+                }
+
+                if (!IsRetryableRandomJoinFailure(joinResult.Result))
+                {
+                    await ShowRandomJoinFailureAndDisconnectAsync(
+                        RoomJoinErrorMessage(joinResult.Result));
+                    return;
+                }
+            }
+        }
+
+        await ShowRandomJoinFailureAndDisconnectAsync(
+            "선택된 방이 이미 닫혔거나 가득 찼습니다. 잠시 후 다시 시도해 주세요.");
+    }
+
+    private async Task ShowRandomJoinFailureAndDisconnectAsync(string message)
+    {
+        try
+        {
+            await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+
+        ShowRandomJoinFailureNotice(message);
+    }
+
+    private void ShowRandomJoinFailureNotice(string message)
+    {
+        if (_startView == null || _randomJoinFailureToast == null || _uiManager == null)
+            return;
+
+        _startView.ShowMainMenu();
+        _randomJoinFailureToast.SetMessage(message);
+        _uiManager.Open<UI_RandomJoinFailureToast>();
+    }
+
+    private void OnRandomJoinFailureToastDismissRequested()
+    {
+        if (_uiManager != null)
+            _uiManager.Close<UI_RandomJoinFailureToast>();
+    }
+
+    private async Task<bool> CreateRoomAsync(StartCreateRoomRequest request, CancellationToken token)
+    {
+        _createRoomView.SetBusy("방을 생성 중...");
+        CreateRoomCommand command = new CreateRoomCommand(
+            request.MaximumPlayers,
+            request.GameModeId,
+            request.Title,
+            request.IsPrivate,
+            request.Password);
+        LobbyResult<ulong> result = await _lobbyService.CreateRoomAsync(
+            command, _projectConfig.RequestTimeout, token);
+
+        if (result.IsSuccess)
+        {
+            return true;
+        }
+
+        await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
+        _createRoomView.ShowError($"방을 생성하지 못했습니다. ({result.Error})");
+        return false;
+    }
+
+    private async Task LoadRoomsAsync(CancellationToken token)
+    {
+        bool isInitialLoad = !_roomJoinView.IsOpen;
+        if (isInitialLoad)
+            _startView.SetConnecting(true, "방 목록을 불러오는 중...");
+        else
+            _roomJoinView.ShowLoading("방 목록을 불러오는 중...");
+
+        LobbyResult<IReadOnlyList<RoomSummary>> listResult =
+            await _lobbyService.GetRoomsAsync(_projectConfig.RequestTimeout, token);
+        if (!listResult.IsSuccess)
+        {
+            string message = $"방 목록을 불러오지 못했습니다. ({listResult.Error})";
+            if (isInitialLoad)
+                await ShowRoomFailureAndDisconnectAsync(message);
+            else
+                _roomJoinView.ShowError(message);
+            return;
+        }
+
+        _roomJoinView.ShowRooms(listResult.Value);
+        if (isInitialLoad)
+        {
+            _uiManager.Close<UI_StartBG>();
+            _uiManager.Open<UI_RoomJoin>();
+        }
+    }
+
+    private async void RefreshRooms()
+    {
+        if (_loginCancellation != null) return;
+        _loginCancellation = new CancellationTokenSource();
+        try { await LoadRoomsAsync(_loginCancellation.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception exception) { Debug.LogException(exception); _roomJoinView.ShowError("방 목록을 갱신하지 못했습니다."); }
+        finally { ReleaseOperation(); }
+    }
+
+    private async void JoinRoom(RoomSummary room, string password, bool fromPasswordModal)
+    {
+        if (_loginCancellation != null || room == null) return;
+        _loginCancellation = new CancellationTokenSource();
+        try
+        {
+            if (fromPasswordModal)
+                _roomPasswordModal.SetBusy("비밀번호를 확인하고 있습니다...");
+            else
+                _roomJoinView.ShowLoading($"'{room.RoomTitle}' 방에 참가 중...");
+
+            RoomCommandResult result = await _roomService.JoinAsync(
+                room.RoomIdentifier, password, _projectConfig.RequestTimeout, _loginCancellation.Token);
+            if (result.IsSuccess) { _sceneFlow.Load(eSceneId.WaitingRoom); return; }
+
+            string message = RoomJoinErrorMessage(result.Result);
+            if (fromPasswordModal && result.Result == PacketResultCode.PasswordMismatch)
+            {
+                _roomPasswordModal.ShowError(message);
+                return;
+            }
+
+            if (_roomPasswordModal.IsOpen)
+                _uiManager.Close<UI_RoomPasswordModal>();
+            _roomJoinView.ShowError(message);
+            if (result.Result == PacketResultCode.RoomNotFound || result.Result == PacketResultCode.RoomFull || result.Result == PacketResultCode.InvalidState)
+                await LoadRoomsAsync(_loginCancellation.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            if (fromPasswordModal)
+                _roomPasswordModal.ShowError("방 참가 요청에 실패했습니다.");
+            else
+                _roomJoinView.ShowError("방 참가 요청에 실패했습니다.");
+        }
+        finally { ReleaseOperation(); }
+    }
+
+    private async void DisconnectRoomFlow()
+    {
+        if (_loginCancellation != null) return;
+        try { await _loginService.DisconnectAsync(DisconnectReason.UserRequested); }
+        catch (Exception exception) { Debug.LogException(exception); }
+    }
+
+    private void ReleaseOperation()
+    {
+        _loginCancellation?.Dispose();
+        _loginCancellation = null;
+    }
+
+    private static string RoomJoinErrorMessage(PacketResultCode result) => result switch
+    {
+        PacketResultCode.PasswordMismatch => "방 비밀번호가 올바르지 않습니다.",
+        PacketResultCode.RoomFull => "방의 정원이 가득 찼습니다.",
+        PacketResultCode.RoomNotFound => "선택한 방이 더 이상 존재하지 않습니다.",
+        PacketResultCode.InvalidState => "현재 참가할 수 없는 상태의 방입니다.",
+        PacketResultCode.AlreadyInRoom => "이미 다른 방에 참가한 상태입니다.",
+        _ => $"방에 참가하지 못했습니다. ({result})"
+    };
+
+    private static bool IsRetryableRandomJoinFailure(PacketResultCode result) =>
+        result == PacketResultCode.RoomNotFound ||
+        result == PacketResultCode.RoomFull ||
+        result == PacketResultCode.InvalidState;
 
     private static void OnSettingsRequested()
     {
         Debug.Log("Settings UI is not implemented yet.");
+    }
+
+    private async Task ShowRoomFailureAndDisconnectAsync(string message)
+    {
+        await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
+        if (_startView != null)
+        {
+            _startView.ShowConnectionError(message);
+        }
     }
 
     private static void OnExitRequested()

@@ -4,6 +4,7 @@
 #include "Model/Room/RoomTypes.h"
 
 class SessionManager;
+class Player;
 class PlayerManager;
 
 class ClientSession :public Session
@@ -19,6 +20,8 @@ public:
 	{
 		return _sessionId;
 	}
+	std::shared_ptr<Player> GetPlayer() const;
+	SessionManager& GetSessionManager() const;
 
 	PlayerId GetPlayerId() const
 	{

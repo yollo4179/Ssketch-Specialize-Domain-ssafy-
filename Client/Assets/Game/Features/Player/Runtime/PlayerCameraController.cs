@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 public sealed class PlayerCameraController : MonoBehaviour
 {
@@ -14,7 +15,18 @@ public sealed class PlayerCameraController : MonoBehaviour
     [SerializeField] private Key _firstPersonKey = Key.F1;
     [SerializeField] private Key _thirdPersonKey = Key.F2;
     [SerializeField] private Key _viewToggleKey = Key.V;
-    [SerializeField] private float _lookSensitivity = 0.12f;
+    [Tooltip("누르고 있는 동안 캐릭터는 그대로 두고 화면만 돌립니다(프리룩). 떼면 시점이 "
+        + "원래 자리로 돌아옵니다.")]
+    [SerializeField] private eFreeLookButton _freeLookButton = eFreeLookButton.Middle;
+
+    [Tooltip("프리룩을 뗀 뒤 시점이 캐릭터 뒤로 돌아오는 데 걸리는 시간(초)입니다. "
+        + "0이면 즉시 돌아와 화면이 튑니다.")]
+    [SerializeField, Min(0f)] private float _freeLookReturnSeconds = 0.18f;
+
+    [Tooltip("마우스 이동량에 곱해지는 시점 회전 감도입니다. 낮출수록 화면이 천천히 돕니다. "
+        + "이 컴포넌트는 InGameEntryPoint가 런타임에 붙이므로, 씬에서 값을 바꿔도 "
+        + "다음 실행에 반영되지 않습니다 — <b>여기 기본값</b>이 실제로 쓰이는 값입니다.")]
+    [SerializeField] private float _lookSensitivity = 0.06f;
     [SerializeField] private float _minimumPitch = -55f;
     [SerializeField] private float _maximumPitch = 75f;
     [SerializeField] private Vector3 _firstPersonOffset = new Vector3(0f, 0.05f, 0.08f);
@@ -30,6 +42,17 @@ public sealed class PlayerCameraController : MonoBehaviour
     private float _yaw;
     private float _pitch = 12f;
     private bool _isInitialized;
+
+    // 프리룩: 버튼을 누른 순간의 시점을 기억해 두었다가 뗄 때 그리로 돌아갑니다.
+    // 평소 시점 yaw와 캐릭터가 보는 방향은 같으므로(CharacterMotor가 카메라를 따라감),
+    // 이 값을 되돌리면 <b>캐릭터를 참조하지 않고도</b> 원래 자리로 정확히 복귀합니다.
+    private bool _isFreeLookHeld;
+    private float _freeLookReturnYaw;
+    private float _freeLookReturnRemaining;
+
+    /// <summary>프리룩 중이거나 복귀 중이면 true입니다. 이 동안 <see cref="CharacterMotor"/>는
+    /// 캐릭터를 돌리지 않고, 이동도 캐릭터가 보는 방향 기준으로 합니다.</summary>
+    public bool IsFreeLookActive => _isFreeLookHeld || _freeLookReturnRemaining > 0f;
 
     public eCameraViewMode CurrentMode => _currentStrategy?.Mode ?? _initialMode;
 
@@ -147,12 +170,67 @@ public sealed class PlayerCameraController : MonoBehaviour
             return;
         }
 
+        UpdateFreeLook(mouse);
+
         Vector2 lookDelta = mouse.delta.ReadValue() * _lookSensitivity;
         _yaw += lookDelta.x;
         _pitch = Mathf.Clamp(
             _pitch - lookDelta.y,
             _minimumPitch,
             _maximumPitch);
+
+        ReturnFromFreeLook();
+    }
+
+    private ButtonControl FreeLookControl(Mouse mouse)
+    {
+        switch (_freeLookButton)
+        {
+            case eFreeLookButton.Left: return mouse.leftButton;
+            case eFreeLookButton.Right: return mouse.rightButton;
+            default: return mouse.middleButton;
+        }
+    }
+
+    private void UpdateFreeLook(Mouse mouse)
+    {
+        ButtonControl button = FreeLookControl(mouse);
+
+        if (button.wasPressedThisFrame)
+        {
+            // 복귀 중에 다시 누르면, 돌아가려던 목적지를 그대로 유지합니다 —
+            // 여기서 현재 yaw로 덮으면 반쯤 돌아간 자리가 새 기준이 되어 시점이 흘러갑니다.
+            if (_freeLookReturnRemaining <= 0f)
+            {
+                _freeLookReturnYaw = _yaw;
+            }
+            _freeLookReturnRemaining = 0f;
+            _isFreeLookHeld = true;
+        }
+        else if (button.wasReleasedThisFrame && _isFreeLookHeld)
+        {
+            _isFreeLookHeld = false;
+            _freeLookReturnRemaining = _freeLookReturnSeconds;
+        }
+    }
+
+    private void ReturnFromFreeLook()
+    {
+        if (_isFreeLookHeld || _freeLookReturnRemaining <= 0f)
+        {
+            return;
+        }
+
+        _freeLookReturnRemaining = Mathf.Max(0f, _freeLookReturnRemaining - Time.deltaTime);
+        if (_freeLookReturnSeconds <= 0f || _freeLookReturnRemaining <= 0f)
+        {
+            _yaw = _freeLookReturnYaw;
+            return;
+        }
+
+        // 남은 시간에 비례해 좁혀 갑니다. 각도는 최단 경로로 — 그냥 빼면 359도를 돌아갑니다.
+        float blend = Time.deltaTime / _freeLookReturnRemaining;
+        _yaw = Mathf.LerpAngle(_yaw, _freeLookReturnYaw, Mathf.Clamp01(blend));
     }
 
     private void LateUpdate()

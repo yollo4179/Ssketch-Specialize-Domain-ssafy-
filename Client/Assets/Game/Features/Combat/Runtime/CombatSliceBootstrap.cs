@@ -15,7 +15,8 @@ using UnityEngine;
 /// </summary>
 public static class CombatSliceBootstrap
 {
-    public static void EnsureBuilt(PoolScope poolScope, PrefabFactory prefabs, MapLayoutConfig layout)
+    public static void EnsureBuilt(PoolScope poolScope, PrefabFactory prefabs,
+        MapLayoutConfig layout, WeaponCatalog weapons)
     {
         Camera mainCamera = Camera.main;
         if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
@@ -25,26 +26,11 @@ public static class CombatSliceBootstrap
 
         RegisterPools(poolScope);
 
-        if (Object.FindFirstObjectByType<PickupStunWeapon>() == null)
-        {
-            GameObject taser = SpawnPickup(prefabs, ePrefabId.PICKUP_TASER, new Vector3(-1.6f, 0.3f, -2.5f));
-            taser.GetComponent<PickupStunWeapon>().Configure(poolScope);
-
-            GameObject club = SpawnPickup(prefabs, ePrefabId.PICKUP_CLUB, new Vector3(-0.8f, 0.3f, -2.5f));
-            club.GetComponent<PickupStunWeapon>().Configure(poolScope);
-        }
-
-        if (Object.FindFirstObjectByType<HitscanGun>() == null)
-        {
-            GameObject pistol = SpawnPickup(prefabs, ePrefabId.PICKUP_PISTOL, new Vector3(0.8f, 0.3f, -2.5f));
-            pistol.GetComponent<HitscanGun>().Configure(poolScope);
-        }
-
-        if (Object.FindFirstObjectByType<BazookaWeapon>() == null)
-        {
-            GameObject bazooka = SpawnPickup(prefabs, ePrefabId.PICKUP_BAZOOKA, new Vector3(1.6f, 0.3f, -2.5f));
-            bazooka.GetComponent<BazookaWeapon>().Configure(poolScope);
-        }
+        // 픽업 자리는 MapLayoutConfig가 정한다. 예전에는 스폰 바로 뒤(z = -2.5)에 네 개를
+        // 일렬로 하드코딩해 두어 중앙이 꽉 찼고, 버튼·콘솔과의 간격도 검증되지 않았다.
+        // 이제 버튼(180·225·300도)과 더미(45·135·315도)를 피한 링 위에 놓이고,
+        // 간격이 좁아지면 설정 검증기가 인스펙터에서 경고한다.
+        SpawnWeaponPickups(poolScope, prefabs, layout, weapons);
 
         if (Object.FindFirstObjectByType<WanderDummyAI>() == null)
         {
@@ -62,6 +48,69 @@ public static class CombatSliceBootstrap
             GameObject button = prefabs.Create(ePrefabId.NUKE_BUTTON, buttonPosition, Quaternion.identity);
             button.GetComponent<NukeButton>().Configure(poolScope);
         }
+    }
+
+    /// <summary>
+    /// 카탈로그의 무기를 전부 링 위에 놓습니다.
+    ///
+    /// 전용 프리팹이 지정된 넷(테이저/클럽/권총/바주카)은 그 프리팹을 그대로 쓰고, 나머지는
+    /// 공용 픽업 프리팹에 <see cref="CatalogWeapon"/>을 붙여 정의대로 굴립니다 — 그래야
+    /// 무기를 하나 더 넣을 때 프리팹을 새로 만들지 않고 카탈로그에 한 줄만 추가하면 됩니다.
+    ///
+    /// 이미 무기가 배치돼 있으면(씬 재진입 등) 통째로 건너뜁니다. 하나씩 확인하면 플레이어가
+    /// 주워서 다른 데 놓아둔 무기를 "없다"고 판단해 중복 생성하게 됩니다.
+    /// </summary>
+    private static void SpawnWeaponPickups(PoolScope poolScope, PrefabFactory prefabs,
+        MapLayoutConfig layout, WeaponCatalog weapons)
+    {
+        if (Object.FindFirstObjectByType<PickupStunWeapon>() != null
+            || Object.FindFirstObjectByType<CatalogWeapon>() != null)
+        {
+            return;
+        }
+
+        if (weapons == null || weapons.Count == 0)
+        {
+            Debug.LogWarning("[전투] WeaponCatalog가 없어 무기를 배치하지 못했습니다. "
+                             + "InGameEntryPoint의 Weapon Catalog 칸을 확인하세요.");
+            return;
+        }
+
+        for (int i = 0; i < weapons.Count; i++)
+        {
+            WeaponDefinition weapon = weapons.Get(i);
+            if (weapon == null) continue;
+
+            Vector3 position = layout.ItemPickupPosition(i);
+
+            if (weapon.LegacyPickupId != ePrefabId.NONE)
+            {
+                SpawnLegacyPickup(poolScope, prefabs, weapon.LegacyPickupId, position);
+                continue;
+            }
+
+            GameObject pickup = SpawnPickup(prefabs, ePrefabId.PICKUP_CATALOG_WEAPON, position);
+            CatalogWeapon catalogWeapon = pickup.GetComponent<CatalogWeapon>();
+            catalogWeapon.Configure(weapon);
+            catalogWeapon.Configure(poolScope);  // 탄도(FX_TRACER) 대여용
+        }
+    }
+
+    /// <summary>전용 스크립트가 붙은 기존 픽업입니다. Configure의 인자가 서로 달라
+    /// 한 줄로 못 묶고 종류별로 나눕니다.</summary>
+    private static void SpawnLegacyPickup(PoolScope poolScope, PrefabFactory prefabs,
+        ePrefabId id, Vector3 position)
+    {
+        GameObject pickup = SpawnPickup(prefabs, id, position);
+
+        PickupStunWeapon melee = pickup.GetComponent<PickupStunWeapon>();
+        if (melee != null) melee.Configure(poolScope);
+
+        HitscanGun gun = pickup.GetComponent<HitscanGun>();
+        if (gun != null) gun.Configure(poolScope);
+
+        BazookaWeapon bazooka = pickup.GetComponent<BazookaWeapon>();
+        if (bazooka != null) bazooka.Configure(poolScope);
     }
 
     /// <summary>맞으면 StunnableActor를 통해 기절/블라스트 넉백을 실제로 볼 수 있는
@@ -132,8 +181,13 @@ public static class CombatSliceBootstrap
         }
     }
 
+    /// <summary>픽업이 바닥에 파묻히지 않게 조금 띄워 놓습니다. 링 좌표(MapLayoutConfig)는
+    /// 평면이라 높이가 0이므로 여기서 더합니다.</summary>
+    private const float PickupGroundOffset = 0.3f;
+
     private static GameObject SpawnPickup(PrefabFactory prefabs, ePrefabId id, Vector3 position)
     {
+        position.y += PickupGroundOffset;
         return prefabs.Create(id, position, Quaternion.identity);
     }
 }

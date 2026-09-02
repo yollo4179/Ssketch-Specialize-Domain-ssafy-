@@ -14,7 +14,7 @@ public enum StunWeaponKind
 /// 배선을 타지 않고 원본처럼 직접 장치를 읽습니다 — CanvasPainter와 같은 패턴.
 /// </summary>
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
-public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
+public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown
 {
     [SerializeField] private StunWeaponKind _weaponKind;
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -43,6 +43,13 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable
     private bool _swingInProgress;
     private Quaternion _restingLocalRotation;
     private PoolScope _poolScope;
+
+    public string WeaponDisplayName => _weaponKind == StunWeaponKind.Taser ? "전기 충격기" : "야구방망이";
+
+    public float CooldownDuration =>
+        _weaponKind == StunWeaponKind.Taser ? _taserCooldown : _clubCooldown;
+
+    public float CooldownRemaining => Mathf.Max(0f, _nextAttackTime - Time.time);
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : " + (_weaponKind == StunWeaponKind.Taser ? "테이저" : "클럽") + " 줍기";

@@ -14,7 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MapLayoutConfig
   _groundSize: 110
   _villageCoreRadius: 10
-  _stationRingRadius: 3.2
+  _stationRingRadius: 6
+  _itemPickupRadius: 4.5
+  _itemPickupAnglesDeg:
+  - 30
+  - 45
+  - 60
+  - 120
+  - 135
+  - 150
+  - 210
+  - 225
+  - 240
+  - 330
+  _itemPickupLapStep: 0.9
   _dayNightConsoleRadius: 8
   _dayNightConsoleAngleDeg: 225
   _nukeButtonRadius: 6

@@ -3,7 +3,7 @@
 #include "NetworkTest.h"
 #include "NetworkTestUtils.h"
 
-#include "Packets/Login/ConnectPacket.h"
+#include "Packets/Connect/ConnectPacket.h"
 #include "Packets/PacketIdentifier.h"
 #include "Packets/PacketResultCode.h"
 #include "Model/Room/RoomTypes.h"
@@ -20,7 +20,7 @@ bool LoginTest(SOCKET socket)
 		return false;
 
 	const std::string nickname =
-		"456";
+		"아아아";
 
 	const uint32 packetSize =
 		static_cast<uint32>(

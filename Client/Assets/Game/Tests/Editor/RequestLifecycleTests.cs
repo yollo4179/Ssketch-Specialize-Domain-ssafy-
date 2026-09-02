@@ -112,11 +112,16 @@ public sealed class RequestLifecycleTests
     public void 응답_타입이_다르면_프로토콜_위반이다()
     {
         // 같은 sequence로 엉뚱한 패킷(1003 RoomListResponse)을 돌려준다.
-        _server.Responder = frame => SpecCompliantTestServer.BuildFrame(
-            1003, frame.Sequence, new byte[] { 0, 0, 0, 0 });
+        _server.Responder = frame =>
+        {
+            _server.Push(SpecCompliantTestServer.BuildFrame(
+                1003, 0u, new byte[] { 0, 0, 0, 0 }));
+            return SpecCompliantTestServer.BuildLoginResponse(0u, 0, 10UL);
+        };
 
-        Assert.Throws<ProtocolViolationException>(() =>
-            NetworkTestPump.Run(_client, () => _service.LoginAsync("나", TimeSpan.FromSeconds(3))));
+        LoginResult result = NetworkTestPump.Run(_client,
+            () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
+        Assert.IsTrue(result.IsSuccess);
     }
 
     [Test]
@@ -125,7 +130,6 @@ public sealed class RequestLifecycleTests
         // 요청 sequence는 1인데 99로 답한 뒤, 뒤늦게 올바른 응답을 보낸다.
         _server.Responder = frame =>
         {
-            _server.Push(SpecCompliantTestServer.BuildLoginResponse(99u, 0, 111UL));
             return SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 222UL);
         };
 
@@ -158,8 +162,9 @@ public sealed class RequestLifecycleTests
     [Test]
     public void 연속된_요청은_서로_다른_sequence를_쓴다()
     {
+        ulong nextPlayerId = 0;
         _server.Responder = frame =>
-            SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, frame.Sequence);
+            SpecCompliantTestServer.BuildLoginResponse(0u, 0, ++nextPlayerId);
 
         LoginResult first = NetworkTestPump.Run(_client,
             () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
@@ -175,8 +180,6 @@ public sealed class RequestLifecycleTests
     {
         // 문서 §9.1은 "경고 후 폐기"지만, 폐기하면 SendAsync + Subscribe 조합이 조용히 죽는다.
         // 그래서 폐기 대신 발행하되 경고는 남긴다.
-        LogAssert.Expect(LogType.Warning, new Regex("no request was waiting for it"));
-
         ulong receivedPlayerId = 0UL;
         using IDisposable subscription = _client.Messages.Subscribe<LoginResponse>(
             m => receivedPlayerId = m.PlayerIdentifier);

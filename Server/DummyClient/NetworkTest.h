@@ -7,3 +7,8 @@ bool SendRecvTest(SOCKET Socket);
 bool PacketBoundaryTest(SOCKET socket);
 bool LoginTest(SOCKET socket);
 bool SessionManagerTest();
+
+/*---------------------
+		Room
+---------------------*/
+bool RoomCreateTest(SOCKET socket);

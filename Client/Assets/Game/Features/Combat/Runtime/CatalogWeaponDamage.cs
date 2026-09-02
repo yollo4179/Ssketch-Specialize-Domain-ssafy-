@@ -1,0 +1,114 @@
+using UnityEngine;
+
+/// <summary>
+/// 무기 정의의 기절·넉백을 실제 대상에게 적용합니다.
+///
+/// 근접·사격·투사체 셋이 <b>맞은 뒤에 하는 일</b>은 같습니다. 세 곳에 같은 코드를 두면
+/// 기획서 §7.3(최대 기절 3초) 같은 규칙을 고칠 때 한 곳을 빠뜨리게 되므로 여기로 모읍니다.
+/// </summary>
+public static class CatalogWeaponDamage
+{
+    /// <summary>넉백을 "밀려나는 게 보이는" 것으로 칠 최소 속도(m/s)입니다. 이보다 약하면
+    /// 몸을 물리에 넘기지 않고 기절만 겁니다 — 살짝 흔들리자고 조작을 뺏으면 손해입니다.</summary>
+    private const float TumbleThreshold = 1.5f;
+
+    /// <summary>
+    /// 대상 하나에게 적용합니다. 근접·히트스캔이 씁니다.
+    ///
+    /// 순서가 중요합니다. <see cref="StunnableActor.ApplyStun"/>은 수평 속도를 35%로 깎고,
+    /// AI는 기절 중에 속도를 0으로 당깁니다. 그래서 <b>기절을 먼저 걸고 넉백을 나중에</b>
+    /// 줘야 밀려나는 게 남습니다 — 반대로 하면 넉백이 같은 프레임에 지워져서, 맞아도
+    /// 아무 반응이 없는 것처럼 보였습니다.
+    ///
+    /// 넉백이 셀 때는 <see cref="StunnableActor.RegisterBlastImpact"/>로 몸을 물리에
+    /// 넘깁니다. 그래야 AI가 매 스텝 속도를 덮어쓰지 않고, 회전 제약도 풀려 실제로 굴러갑니다.
+    /// </summary>
+    public static void ApplyDirect(WeaponDefinition weapon, StunnableActor target, Vector3 pushDirection)
+    {
+        if (weapon == null || target == null)
+        {
+            return;
+        }
+
+        if (weapon.StunSeconds > 0f)
+        {
+            target.ApplyStun(weapon.StunSeconds, StunKindFor(weapon));
+        }
+
+        if (weapon.KnockbackSpeed <= 0f)
+        {
+            return;
+        }
+
+        Rigidbody body = target.GetComponent<Rigidbody>();
+        if (body == null || body.isKinematic)
+        {
+            return;
+        }
+
+        // 중력을 받는 대상만 물리에 넘깁니다. 블라스트 추적은 <b>착지</b>로 끝나는데,
+        // 하늘을 나는 고래는 영영 착지하지 않아 10초 타임아웃까지 AI가 멈춰 버립니다.
+        // 나는 것은 기절과 넉백 속도만 받고 스스로 자세를 회복합니다.
+        if (weapon.KnockbackSpeed >= TumbleThreshold && body.useGravity)
+        {
+            target.RegisterBlastImpact();
+        }
+
+        // 살짝 위로 섞어야 바닥 마찰에 먹히지 않고 밀려나는 게 보입니다.
+        Vector3 push = pushDirection.normalized * weapon.KnockbackSpeed + Vector3.up * 0.25f;
+        body.AddForce(push, ForceMode.VelocityChange);
+    }
+
+    /// <summary>착탄 지점 주변 전체에 적용합니다. 투사체가 씁니다.
+    /// BlastRadius가 0이면 아무 일도 하지 않습니다 — 반경 없는 폭발은 정의상 없습니다.</summary>
+    public static void ApplyBlast(WeaponDefinition weapon, Vector3 center, Transform owner)
+    {
+        if (weapon == null || weapon.BlastRadius <= 0f)
+        {
+            return;
+        }
+
+        Collider[] hits = Physics.OverlapSphere(
+            center, weapon.BlastRadius, ~0, QueryTriggerInteraction.Ignore);
+
+        // 한 대상에 콜라이더가 여러 개 달려 있으면 같은 대상을 여러 번 밀게 됩니다.
+        // StunnableActor 기준으로 한 번만 처리하려고 이미 처리한 것을 기억합니다.
+        StunnableActor lastApplied = null;
+
+        foreach (Collider hit in hits)
+        {
+            StunnableActor actor = hit.GetComponentInParent<StunnableActor>();
+            if (actor == null || actor == lastApplied) continue;
+            if (owner != null && actor.transform.IsChildOf(owner)) continue;
+
+            Vector3 away = actor.transform.position - center;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
+
+            // 중심에서 멀수록 약해집니다 — 반경 끝에서도 똑같이 날아가면 폭발로 안 보입니다.
+            float falloff = 1f - Mathf.Clamp01(away.magnitude / weapon.BlastRadius);
+            ApplyDirect(ScaledByFalloff(weapon, falloff), actor, away);
+            lastApplied = actor;
+        }
+    }
+
+    private static StunnableActor.StunKind StunKindFor(WeaponDefinition weapon)
+    {
+        // 전기 계열 이펙트를 쓰는 무기는 감전 연출(별이 도는 대신 스파크)을 씁니다.
+        bool electric = weapon.FxFamily == "Lightning" || weapon.FxFamily == "Storm";
+        return electric ? StunnableActor.StunKind.Electric : StunnableActor.StunKind.Generic;
+    }
+
+    /// <summary>폭발 감쇠를 적용한 임시 정의입니다. 원본을 건드리면 에셋의 밸런스 수치가
+    /// 실행 중에 바뀌어 버립니다 — ScriptableObject 변경은 에디터에서 영구히 남습니다.</summary>
+    private static WeaponDefinition ScaledByFalloff(WeaponDefinition weapon, float falloff)
+    {
+        return new WeaponDefinition
+        {
+            DisplayName = weapon.DisplayName,
+            FxFamily = weapon.FxFamily,
+            StunSeconds = weapon.StunSeconds * falloff,
+            KnockbackSpeed = weapon.KnockbackSpeed * falloff,
+        };
+    }
+}

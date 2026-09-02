@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+
+public sealed class RoomPlayer
+{
+    public RoomPlayer(ulong id, string nickname, bool isReady, uint skinId)
+    { Id = id; Nickname = nickname; IsReady = isReady; SkinId = skinId; }
+    public ulong Id { get; }
+    public string Nickname { get; }
+    public bool IsReady { get; }
+    public uint SkinId { get; }
+}
+
+public sealed class RoomSnapshot
+{
+    public RoomSnapshot(ulong roomId, ulong hostPlayerId, byte maximumPlayers,
+        RoomState state, byte gameModeId, bool isPrivate, string title,
+        IReadOnlyList<RoomPlayer> players)
+    {
+        RoomId = roomId; HostPlayerId = hostPlayerId; MaximumPlayers = maximumPlayers;
+        State = state; GameModeId = gameModeId; IsPrivate = isPrivate; Title = title;
+        Players = players ?? throw new ArgumentNullException(nameof(players));
+    }
+    public ulong RoomId { get; }
+    public ulong HostPlayerId { get; }
+    public byte MaximumPlayers { get; }
+    public RoomState State { get; }
+    public byte GameModeId { get; }
+    public bool IsPrivate { get; }
+    public string Title { get; }
+    public IReadOnlyList<RoomPlayer> Players { get; }
+}
+
+public abstract class RoomChange { }
+public sealed class RoomJoined : RoomChange { }
+public sealed class RoomCreated : RoomChange { }
+public sealed class PlayerJoined : RoomChange { public PlayerJoined(ulong id) => PlayerId = id; public ulong PlayerId { get; } }
+public sealed class PlayerLeft : RoomChange { public PlayerLeft(ulong id, LeaveReasonCode reason) { PlayerId = id; Reason = reason; } public ulong PlayerId { get; } public LeaveReasonCode Reason { get; } }
+public sealed class ReadyChanged : RoomChange { public ReadyChanged(ulong id, bool ready) { PlayerId = id; IsReady = ready; } public ulong PlayerId { get; } public bool IsReady { get; } }
+public sealed class SkinChanged : RoomChange { public SkinChanged(ulong id, uint skinId) { PlayerId = id; SkinId = skinId; } public ulong PlayerId { get; } public uint SkinId { get; } }
+public sealed class HostChanged : RoomChange { public HostChanged(ulong id) => HostPlayerId = id; public ulong HostPlayerId { get; } }
+
+public sealed class GameStartInfo
+{
+    public GameStartInfo(uint serverTick, uint randomSeed, ushort sceneId)
+    { ServerTick = serverTick; RandomSeed = randomSeed; SceneId = sceneId; }
+    public uint ServerTick { get; }
+    public uint RandomSeed { get; }
+    public ushort SceneId { get; }
+}
+
+public sealed class RoomCommandResult
+{
+    public RoomCommandResult(PacketResultCode result) => Result = result;
+    public PacketResultCode Result { get; }
+    public bool IsSuccess => Result == PacketResultCode.Success;
+}
+
+public sealed class RoomExitedInfo
+{
+    public RoomExitedInfo(LeaveReasonCode reason) => Reason = reason;
+    public LeaveReasonCode Reason { get; }
+}
+
+/// <summary>
+/// 서버의 방 생성 성공은 생성자를 즉시 방장으로 입장시킵니다. 생성 응답에 전체 방
+/// snapshot이 없으므로 생성 명령과 로그인 세션으로 복원할 수 있는 초기 상태입니다.
+/// </summary>
+public sealed class CreatedRoomInfo
+{
+    public CreatedRoomInfo(ulong roomId, ulong hostPlayerId, string hostNickname,
+        byte maximumPlayers, byte gameModeId, bool isPrivate, string title)
+    {
+        RoomId = roomId;
+        HostPlayerId = hostPlayerId;
+        HostNickname = hostNickname;
+        MaximumPlayers = maximumPlayers;
+        GameModeId = gameModeId;
+        IsPrivate = isPrivate;
+        Title = title;
+    }
+
+    public ulong RoomId { get; }
+    public ulong HostPlayerId { get; }
+    public string HostNickname { get; }
+    public byte MaximumPlayers { get; }
+    public byte GameModeId { get; }
+    public bool IsPrivate { get; }
+    public string Title { get; }
+}

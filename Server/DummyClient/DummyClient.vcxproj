@@ -97,7 +97,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -116,7 +116,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -133,7 +133,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -152,7 +152,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -163,19 +163,22 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="ConnectTest.cpp" />
-    <ClCompile Include="DummyClient.cpp" />
-    <ClCompile Include="LoginTest.cpp" />
-    <ClCompile Include="NetworkTestUtils.cpp" />
-    <ClCompile Include="PacketBoundaryTest.cpp" />
+    <ClCompile Include="Main\DummyClient.cpp" />
     <ClCompile Include="pch.cpp" />
-    <ClCompile Include="SendRecvTest.cpp" />
-    <ClCompile Include="SessionManagerTest.cpp" />
+    <ClCompile Include="Test\Connect\ConnectTest.cpp" />
+    <ClCompile Include="Test\Connect\LoginTest.cpp" />
+    <ClCompile Include="Test\Connect\NetworkTestUtils.cpp" />
+    <ClCompile Include="Test\Connect\PacketBoundaryTest.cpp" />
+    <ClCompile Include="Test\Connect\SendRecvTest.cpp" />
+    <ClCompile Include="Test\Connect\SessionManagerTest.cpp" />
+    <ClCompile Include="Test\Packet\PacketParser.cpp" />
+    <ClCompile Include="Test\Room\RoomCreateTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="NetworkTest.h" />
-    <ClInclude Include="NetworkTestUtils.h" />
     <ClInclude Include="pch.h" />
+    <ClInclude Include="Test\Connect\NetworkTestUtils.h" />
+    <ClInclude Include="Test\Packet\PacketParser.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerCore\ServerCore.vcxproj">

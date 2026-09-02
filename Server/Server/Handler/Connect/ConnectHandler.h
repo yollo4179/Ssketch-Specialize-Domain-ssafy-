@@ -1,29 +1,25 @@
 #pragma once
 
-#include "Types.h"
-
 #include "Model/Room/RoomTypes.h"
-
+#include "Packets/Connect/ConnectPacket.h"
 #include "Packets/PacketResultCode.h"
+#include "Packets/PacketTypes.h"
 
 class ClientSession;
 
-class ConnectHandler
+class ConnectHandler final
 {
-
 public:
-	static void HandleLogin(
+	static bool HandleConnect(
 		ClientSession& session,
-		const char* buffer,
-		uint32 len
-	);
+		const ConnectPacket::C2SConnectRequestPrefix& prefix,
+		PacketBytes payload);
+
 private:
 	static void SendConnectResponse(
 		ClientSession& session,
 		PacketResultCode result,
-		PlayerId playerId
-	);
-
+		PlayerId playerId);
 
 private:
 	ConnectHandler() = delete;

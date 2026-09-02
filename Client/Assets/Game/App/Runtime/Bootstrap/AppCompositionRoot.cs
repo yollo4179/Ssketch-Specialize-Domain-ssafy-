@@ -6,8 +6,14 @@ public static class AppCompositionRoot
     public static AppServices Build(
         UIRoot uiRoot,
         PrefabCatalog prefabCatalog,
-        ProjectConfig projectConfig = null)
+        ProjectConfig projectConfig)
     {
+        if (projectConfig == null)
+        {
+            throw new System.ArgumentNullException(
+                nameof(projectConfig),
+                "GameInstance에 ProjectConfig Asset이 연결되지 않았습니다.");
+        }
         UIManager uiManager = new UIManager(uiRoot);
         SceneFlowManager sceneFlowManager = new SceneFlowManager(
             new UnitySceneLoader());
@@ -24,14 +30,18 @@ public static class AppCompositionRoot
         // 쓰기 위해서다.
         INetworkClient network = NetworkClientFactory.Create(
             NetworkLimits.Default,
-            projectConfig != null ? projectConfig.CreateHeartbeatOptions() : HeartbeatOptions.Disabled,
+            projectConfig.CreateHeartbeatOptions(),
             networkDebug);
         IUdpNetworkClient udpNetwork = NetworkClientFactory.CreateUdp(
             new NetworkLimits(1200 - PacketHeader.Size, 1200),
             networkDebug);
 
         UserSessionManager userSession = new UserSessionManager();
-        LoginService login = new LoginService(network, userSession);
+        UserProfileManager userProfileManager = new UserProfileManager();
+        userProfileManager.Initialize();
+        LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
+        LobbyService lobby = new LobbyService(network, userSession);
+        RoomService room = new RoomService(network, userSession, lobby);
 
         return new AppServices(
             uiManager,
@@ -40,10 +50,14 @@ public static class AppCompositionRoot
             assetManager,
             prefabFactory,
             poolManager,
+            projectConfig,
+            userProfileManager,
             network,
             udpNetwork,
             networkDebug,
             userSession,
-            login);
+            login,
+            lobby,
+            room);
     }
 }

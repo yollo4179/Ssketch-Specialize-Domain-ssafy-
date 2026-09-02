@@ -22,6 +22,24 @@ public static class PlayerActionGate
     /// 한 쌍뿐이라 어긋날 여지가 없습니다.</summary>
     public static bool IsUIBlocking { get; set; }
 
+    private static StunnableActor _localStunnable;
+
+    /// <summary>로컬 플레이어의 기절 판정기를 연결합니다. InGameEntryPoint가 조립 중에
+    /// 한 번 호출합니다. 연결되지 않았으면 기절 조건은 항상 false로 봅니다.</summary>
+    public static void BindLocalPlayer(StunnableActor stunnable)
+    {
+        _localStunnable = stunnable;
+    }
+
+    /// <summary>로컬 플레이어가 기절 중입니다(폭발/테이저 등).</summary>
+    public static bool IsStunned =>
+        _localStunnable != null && _localStunnable.IsStunned;
+
+    /// <summary>기절했거나 폭발로 날아가는 중이라 조작을 받을 수 없는 상태입니다.
+    /// 기절 타이머는 착지 후에야 시작되므로, 날아가는 동안도 함께 막아야 합니다.</summary>
+    public static bool IsIncapacitated =>
+        _localStunnable != null && _localStunnable.IsIncapacitated;
+
     /// <summary>이젤에서 그리는 중이거나 밤에 그림을 보강하는 중입니다.</summary>
     public static bool IsPainting => PaintingEasel.AnyPaintingActive;
 
@@ -30,7 +48,7 @@ public static class PlayerActionGate
 
     /// <summary>손에 든 아이템(총/바주카/클럽/테이저)을 쓸 수 있는지입니다.</summary>
     public static bool CanUseHeldItem =>
-        !IsUIBlocking && !IsPainting && !IsCarryingPainting;
+        !IsUIBlocking && !IsPainting && !IsCarryingPainting && !IsIncapacitated;
 
     /// <summary>맨손 기본 공격이 가능한지입니다. 손에 아이템이 들려 있으면 그 아이템의
     /// 공격이 나가야 하므로 맨손 공격은 막습니다 - 이 조건을 별도 bool로 들고 있다가
@@ -40,7 +58,7 @@ public static class PlayerActionGate
 
     /// <summary>줍기/놓기/그리기 같은 상호작용을 받을 수 있는지입니다.
     /// 평가 화면에서는 버튼을 누르다 E가 눌려도 반응하지 않아야 합니다.</summary>
-    public static bool CanInteract => !IsUIBlocking;
+    public static bool CanInteract => !IsUIBlocking && !IsIncapacitated;
 
     /// <summary>씬을 벗어날 때 UI 차단이 남지 않게 초기화합니다.</summary>
     public static void Reset()
