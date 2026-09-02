@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// 1인칭은 화면 중앙, 3인칭도 화면 중앙 크로스헤어를 씁니다.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown
+public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IWeaponAmmo
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -56,6 +56,32 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     public float CooldownDuration => _fireCooldown;
 
     public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
+
+    // ---- IWeaponAmmo ----
+
+    public int MagazineSize => _magazineSize;
+
+    /// <summary>줍기 전에는 -1(미초기화)이므로 0으로 깎아 내보냅니다.</summary>
+    public int RoundsRemaining => Mathf.Max(0, _roundsRemaining);
+
+    public bool IsReloading => Time.time < _reloadEndTime;
+
+    public float ReloadDuration => _reloadSeconds;
+
+    public float ReloadRemaining => Mathf.Max(0f, _reloadEndTime - Time.time);
+
+    /// <summary>수동 재장전(R)입니다. 탄창이 가득 찼거나 이미 재장전 중이면 무시합니다 -
+    /// 그냥 다시 걸어 주면 R 연타로 재장전을 무한히 늘릴 수 있습니다.</summary>
+    public bool TryBeginReload()
+    {
+        if (IsReloading || _roundsRemaining >= _magazineSize)
+        {
+            return false;
+        }
+
+        BeginReload();
+        return true;
+    }
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : 총 줍기";

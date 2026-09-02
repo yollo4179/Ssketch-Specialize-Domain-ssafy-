@@ -41,6 +41,11 @@ public static class HeldItemUtility
     public static IWeaponCooldown EquippedCooldown =>
         IsEquipped ? _currentItem as IWeaponCooldown : null;
 
+    /// <summary>손에 든 무기의 탄창 정보입니다. 탄창이 없는 무기면 null이고,
+    /// 그 경우 HUD는 기존 쿨타임 표시를 그대로 씁니다.</summary>
+    public static IWeaponAmmo EquippedAmmo =>
+        IsEquipped ? _currentItem as IWeaponAmmo : null;
+
     /// <summary>아이템이 PickUp을 끝낸 직후 스스로 등록합니다.</summary>
     public static void NotifyPickedUp(IHeldItem item, GameObject itemObject)
     {

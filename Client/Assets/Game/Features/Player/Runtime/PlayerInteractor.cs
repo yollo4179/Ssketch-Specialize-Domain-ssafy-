@@ -429,9 +429,25 @@ public sealed class PlayerInteractor : MonoBehaviour
             PushNearest();
         }
 
-        if (frame.GetState(ePlayerInputAction.Throw) == eKeyState.Down && _heldCarryable != null)
+        // R은 상황에 따라 나눠 씁니다. 그림을 든 상태와 아이템을 든 상태는 동시에
+        // 성립할 수 없으므로(그림을 집으면 HeldItemUtility.Holster로 아이템이 내려감)
+        // 새 키를 만들지 않고 하나로 처리합니다.
+        //   그림 소지 중   → 던지기
+        //   아이템 소지 중 → 재장전
+        if (frame.GetState(ePlayerInputAction.Throw) == eKeyState.Down)
         {
-            Throw();
+            if (_heldCarryable != null)
+            {
+                Throw();
+            }
+            else if (PlayerActionGate.CanUseHeldItem)
+            {
+                IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
+                if (ammo != null)
+                {
+                    ammo.TryBeginReload();
+                }
+            }
         }
     }
 
