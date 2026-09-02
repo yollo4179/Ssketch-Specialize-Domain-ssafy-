@@ -171,8 +171,10 @@
     <ClCompile Include="Test\Connect\PacketBoundaryTest.cpp" />
     <ClCompile Include="Test\Connect\SendRecvTest.cpp" />
     <ClCompile Include="Test\Connect\SessionManagerTest.cpp" />
+    <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
     <ClCompile Include="Test\Packet\PacketParser.cpp" />
     <ClCompile Include="Test\Room\RoomCreateTest.cpp" />
+    <ClCompile Include="Test\Room\RoomListTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="NetworkTest.h" />

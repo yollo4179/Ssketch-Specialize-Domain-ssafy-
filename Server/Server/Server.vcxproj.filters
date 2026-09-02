@@ -82,6 +82,7 @@
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
     <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
     <ClCompile Include="Handler\Utils\StringUtils.cpp" />
+    <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -131,5 +132,7 @@
     <ClInclude Include="Handler\Utils\PacketUtils.h" />
     <ClInclude Include="Handler\Utils\StringUtils.h" />
     <ClInclude Include="Packets\Connect\ConnectPacket.h" />
+    <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
+    <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
   </ItemGroup>
 </Project>
