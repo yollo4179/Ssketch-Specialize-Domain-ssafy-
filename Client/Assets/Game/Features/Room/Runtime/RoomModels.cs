@@ -29,6 +29,22 @@ public sealed class RoomSnapshot
     public bool IsPrivate { get; }
     public string Title { get; }
     public IReadOnlyList<RoomPlayer> Players { get; }
+    public int PlayerCount => Players.Count;
+    public bool IsFull => PlayerCount >= MaximumPlayers;
+
+    public bool AreAllGuestsReady
+    {
+        get
+        {
+            for (int i = 0; i < Players.Count; i++)
+            {
+                RoomPlayer player = Players[i];
+                if (player.Id != HostPlayerId && !player.IsReady)
+                    return false;
+            }
+            return true;
+        }
+    }
 }
 
 public abstract class RoomChange { }
@@ -39,6 +55,13 @@ public sealed class PlayerLeft : RoomChange { public PlayerLeft(ulong id, LeaveR
 public sealed class ReadyChanged : RoomChange { public ReadyChanged(ulong id, bool ready) { PlayerId = id; IsReady = ready; } public ulong PlayerId { get; } public bool IsReady { get; } }
 public sealed class SkinChanged : RoomChange { public SkinChanged(ulong id, uint skinId) { PlayerId = id; SkinId = skinId; } public ulong PlayerId { get; } public uint SkinId { get; } }
 public sealed class HostChanged : RoomChange { public HostChanged(ulong id) => HostPlayerId = id; public ulong HostPlayerId { get; } }
+public sealed class RoomStateChanged : RoomChange
+{
+    public RoomStateChanged(RoomState previousState, RoomState state)
+    { PreviousState = previousState; State = state; }
+    public RoomState PreviousState { get; }
+    public RoomState State { get; }
+}
 
 public sealed class GameStartInfo
 {
