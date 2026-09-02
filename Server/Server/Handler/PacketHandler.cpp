@@ -5,6 +5,7 @@
 #include "Handler/Chat/ChatHandler.h"
 #include "Handler/Connect/ConnectHandler.h"
 #include "Handler/Room/RoomHandler.h"
+#include "Handler/Voice/VoiceHandler.h"
 #include "Handler/Heartbeat/HeartbeatHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
@@ -12,6 +13,7 @@
 #include "Packets/Connect/ConnectPacket.h"
 #include "Packets/Chat/ChatPacket.h"
 #include "Packets/Room/RoomPacket.h"
+#include "Packets/Voice/VoicePacket.h"
 #include "Packets/Heartbeat/HeartbeatPacket.h"
 
 PacketHandler::PacketHandler()
@@ -47,7 +49,19 @@ void PacketHandler::Register()
 	RegisterConnect();
 	RegisterChat();
 	RegisterRoom();
+	RegisterVoice();
 	RegisterHeartbeat();
+}
+
+void PacketHandler::RegisterVoice()
+{
+	RegisterVariable<VoicePacket::C2SVoiceTokenReqPrefix>(
+		PacketIdentifier::C2SVoiceTokenRequest,
+		VoiceHandler::HandleTokenRequest);
+
+	RegisterFixed<VoicePacket::C2SVoiceMemberListReqPacket>(
+		PacketIdentifier::C2SVoiceMemberListRequest,
+		VoiceHandler::HandleMemberListRequest);
 }
 /*------------------
 		Connect
