@@ -37,20 +37,29 @@ public sealed class ServerVivoxTokenProvider : IVivoxTokenProvider
         int lifetimeSeconds = expiration.HasValue
             ? Math.Max(1, (int)Math.Ceiling(expiration.Value.TotalSeconds))
             : DefaultLifetimeSeconds;
-        ulong roomId = _room.Current?.RoomId ?? 0UL;
+        VoiceTokenAction tokenAction = ParseAction(action);
+        if (tokenAction == VoiceTokenAction.Join && _room.Current == null)
+            throw new InvalidOperationException("Vivox JOIN 토큰 요청에는 현재 게임 방이 필요합니다.");
 
         var request = new VivoxAccessTokenRequest(
-            _session.PlayerId,
-            roomId,
             issuer,
             lifetimeSeconds,
             targetUserUri,
-            action,
+            tokenAction,
             channelUri,
             fromUserUri,
             realm);
 
         // SDK 콜백에는 CancellationToken이 없으므로 네트워크 종료는 토큰 클라이언트의 수명으로 취소합니다.
         return _tokenClient.RequestTokenAsync(request, CancellationToken.None);
+    }
+
+    private static VoiceTokenAction ParseAction(string action)
+    {
+        if (string.Equals(action, "login", StringComparison.OrdinalIgnoreCase))
+            return VoiceTokenAction.Login;
+        if (string.Equals(action, "join", StringComparison.OrdinalIgnoreCase))
+            return VoiceTokenAction.Join;
+        throw new InvalidOperationException($"지원하지 않는 Vivox 토큰 동작입니다: {action ?? "(null)"}");
     }
 }

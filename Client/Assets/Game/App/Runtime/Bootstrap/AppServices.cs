@@ -21,7 +21,9 @@ public sealed class AppServices : IDisposable
         LobbyService lobby,
         RoomService room,
         ChatService chat,
-        IVivoxSdkGateway vivox)
+        IVivoxSdkGateway vivox,
+        VoiceChatService voiceChat,
+        IVivoxAccessTokenClient vivoxTokens)
     {
         UI = ui ?? throw new ArgumentNullException(
             nameof(ui), "UIManager가 전달되지 않았습니다.");
@@ -47,6 +49,8 @@ public sealed class AppServices : IDisposable
         Room = room ?? throw new ArgumentNullException(nameof(room));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
         Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
+        VoiceChat = voiceChat ?? throw new ArgumentNullException(nameof(voiceChat));
+        VivoxTokens = vivoxTokens ?? throw new ArgumentNullException(nameof(vivoxTokens));
     }
 
     public UIManager UI { get; }
@@ -67,6 +71,8 @@ public sealed class AppServices : IDisposable
     public RoomService Room { get; }
     public ChatService Chat { get; }
     public IVivoxSdkGateway Vivox { get; }
+    public VoiceChatService VoiceChat { get; }
+    public IVivoxAccessTokenClient VivoxTokens { get; }
 
     public void Dispose()
     {
@@ -79,6 +85,9 @@ public sealed class AppServices : IDisposable
 
         // DisposeAsync는 호출 즉시 cancellation/socket close를 수행한다. Unity 종료를
         // 비동기로 막지 않기 위해 완료를 기다리지는 않는다.
+        VoiceChat.Dispose();
+        VivoxTokens.Dispose();
+        Vivox.Dispose();
         Chat.Dispose();
         Room.Dispose();
         Login.Dispose();
