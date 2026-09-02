@@ -28,6 +28,9 @@
     <Filter Include="Protocol\Room">
       <UniqueIdentifier>{88994037-4748-4ee4-8763-9e0a333d52c5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Protocol\Chat">
+      <UniqueIdentifier>{d89f7fc3-cbb6-48eb-b7e0-c850d10080e1}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Protocol\Common">
       <UniqueIdentifier>{856d214f-c201-48c0-ae43-83a7888fd0b3}</UniqueIdentifier>
     </Filter>
@@ -65,6 +68,9 @@
     <ClCompile Include="Handler\Room\RoomHandler.cpp">
       <Filter>Protocol\Room</Filter>
     </ClCompile>
+    <ClCompile Include="Handler\Chat\ChatHandler.cpp">
+      <Filter>Protocol\Chat</Filter>
+    </ClCompile>
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
     <ClCompile Include="Handler\PacketHandler.cpp" />
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
@@ -79,6 +85,9 @@
       <Filter>GameObjects\Player</Filter>
     </ClInclude>
     <ClInclude Include="Model\Room\Room.h">
+      <Filter>GameObjects\Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Room\ChatTypes.h">
       <Filter>GameObjects\Room</Filter>
     </ClInclude>
     <ClInclude Include="Model\Room\RoomManager.h">
@@ -97,9 +106,15 @@
       <Filter>Protocol\Common</Filter>
     </ClInclude>
     <ClInclude Include="Packets\Room\RoomPacket.h" />
+    <ClInclude Include="Packets\Chat\ChatPacket.h">
+      <Filter>Protocol\Chat</Filter>
+    </ClInclude>
     <ClInclude Include="Session\SessionManager.h" />
     <ClInclude Include="Handler\Room\RoomHandler.h">
       <Filter>Protocol\Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Handler\Chat\ChatHandler.h">
+      <Filter>Protocol\Chat</Filter>
     </ClInclude>
     <ClInclude Include="Model\Player\PlayerManager.h" />
     <ClInclude Include="Handler\PacketHandler.h" />

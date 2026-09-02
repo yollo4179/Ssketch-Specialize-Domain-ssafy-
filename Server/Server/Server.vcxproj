@@ -172,6 +172,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
+    <ClCompile Include="Handler\Chat\ChatHandler.cpp" />
     <ClCompile Include="Handler\PacketHandler.cpp" />
     <ClCompile Include="Handler\Room\RoomHandler.cpp" />
     <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
@@ -193,6 +194,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Handler\Connect\ConnectHandler.h" />
+    <ClInclude Include="Handler\Chat\ChatHandler.h" />
     <ClInclude Include="Handler\PacketHandler.h" />
     <ClInclude Include="Handler\Room\RoomHandler.h" />
     <ClInclude Include="Handler\Utils\PacketUtils.h" />
@@ -203,9 +205,11 @@
     <ClInclude Include="Model\Player\Player.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Model\Room\Room.h" />
+    <ClInclude Include="Model\Room\ChatTypes.h" />
     <ClInclude Include="Model\Room\RoomManager.h" />
     <ClInclude Include="Model\Room\RoomTypes.h" />
     <ClInclude Include="Packets\PacketIdentifier.h" />
+    <ClInclude Include="Packets\Chat\ChatPacket.h" />
     <ClInclude Include="Packets\PacketResultCode.h" />
     <ClInclude Include="Packets\PacketTypes.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />

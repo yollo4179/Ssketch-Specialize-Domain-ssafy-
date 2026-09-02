@@ -2,10 +2,12 @@
 
 #include "Handler/PacketHandler.h"
 
+#include "Handler/Chat/ChatHandler.h"
 #include "Handler/Connect/ConnectHandler.h"
 #include "Handler/Room/RoomHandler.h"
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Packets/Connect/ConnectPacket.h"
+#include "Packets/Chat/ChatPacket.h"
 #include "Packets/Room/RoomPacket.h"
 
 PacketHandler::PacketHandler()
@@ -39,6 +41,7 @@ bool PacketHandler::Dispatch(
 void PacketHandler::Register()
 {
 	RegisterConnect();
+	RegisterChat();
 	RegisterRoom();
 }
 
@@ -47,6 +50,13 @@ void PacketHandler::RegisterConnect()
 	RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
 		PacketIdentifier::C2SConnectRequestPacket,
 		ConnectHandler::HandleConnect);
+}
+
+void PacketHandler::RegisterChat()
+{
+	RegisterVariable<ChatPacket::C2SChatReqPrefix>(
+		PacketIdentifier::C2SChatRequest,
+		ChatHandler::HandleChatRequest);
 }
 
 void PacketHandler::RegisterRoom()
