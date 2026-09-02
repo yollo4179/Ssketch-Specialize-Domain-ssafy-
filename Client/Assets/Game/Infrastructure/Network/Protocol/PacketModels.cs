@@ -6,13 +6,11 @@ using System;
 /// </summary>
 public enum PacketId : ushort
 {
-    /// <summary>연결 관리 대역(1~99). 연결 유지 확인용이며 서버 계약에 추가가 필요합니다
-    /// (<c>PACKET_SPEC.md</c> §4).</summary>
-    Ping = 1,                            // C2S
-    Pong = 2,                            // S2C
-
+    /// <summary>로그인과 연결 제어 패킷입니다.</summary>
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C
+    HeartbeatRequest = 902,              // S2C
+    HeartbeatResponse = 903,             // C2S
 
     ChatRequest = 0x0801,                // C2S
     ChatNotification = 0x0802,           // S2C Broad

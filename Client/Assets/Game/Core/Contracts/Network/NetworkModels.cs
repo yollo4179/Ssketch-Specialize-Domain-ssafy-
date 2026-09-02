@@ -32,8 +32,6 @@ public enum NetworkErrorKind
     SerializationFailure,
     RequestTimeout,
 
-    /// <summary>heartbeat(Ping)에 응답이 없어 연결이 끊긴 것으로 판단한 경우입니다.</summary>
-    HeartbeatTimeout,
     Cancelled,
 }
 

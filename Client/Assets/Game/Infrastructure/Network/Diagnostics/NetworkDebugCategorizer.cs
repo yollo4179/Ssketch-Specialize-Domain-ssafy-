@@ -4,6 +4,9 @@ public sealed class NetworkDebugCategorizer
     {
         switch (packetId)
         {
+            case PacketId.HeartbeatRequest:
+            case PacketId.HeartbeatResponse:
+                return NetworkDebugDomain.System;
             case PacketId.LoginRequest:
             case PacketId.LoginResponse:
                 return NetworkDebugDomain.Authentication;

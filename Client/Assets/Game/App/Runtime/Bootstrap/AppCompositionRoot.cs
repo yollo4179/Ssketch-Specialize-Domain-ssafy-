@@ -30,7 +30,6 @@ public static class AppCompositionRoot
         // 쓰기 위해서다.
         INetworkClient network = NetworkClientFactory.Create(
             NetworkLimits.Default,
-            projectConfig.CreateHeartbeatOptions(),
             networkDebug);
         IUdpNetworkClient udpNetwork = NetworkClientFactory.CreateUdp(
             new NetworkLimits(1200 - PacketHeader.Size, 1200),

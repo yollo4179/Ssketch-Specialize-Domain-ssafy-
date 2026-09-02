@@ -585,13 +585,9 @@ AppServices
 
 ### 11.1 Heartbeat
 
-> **구현됨 (2026-08-31).** `Ping`(1) / `Pong`(2) 패킷과 `HeartbeatOptions`(기본 5초 간격,
-> 15초 timeout). `TcpNetworkClient.TickHeartbeat`가 `Pump`에서 돌고, 실패는 메인 스레드에서
-> `NetworkErrorKind.HeartbeatTimeout`으로 연결을 끊는다. 계약은 `PACKET_SPEC.md` §1.6.
-> **서버가 1/2를 처리하기 전까지는 꺼져 있다**(에코 서버는 Ping을 그대로 되돌려 보내
-> 응답 타입 불일치가 된다) — `ProjectConfig`에서 간격을 5초로 올리면 켜진다.
-
-연결 성공 후 애플리케이션 heartbeat를 사용한다.
+> **서버 주도 방식으로 구현됨.** 서버의 `HeartbeatRequest`(902)를 수신하면
+> receive loop에서 payload를 검증한 후 `HeartbeatResponse`(903)를 즉시 보낸다.
+> 이 경로는 `Pump`, main-thread queue, request manager, gameplay publisher를 거치지 않는다.
 
 - 클라이언트가 일정 간격으로 heartbeat request 전송
 - 서버가 마지막 정상 패킷/heartbeat 시각 갱신
