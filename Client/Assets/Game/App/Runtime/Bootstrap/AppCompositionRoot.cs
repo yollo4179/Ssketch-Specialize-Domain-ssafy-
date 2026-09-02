@@ -43,6 +43,20 @@ public static class AppCompositionRoot
         LobbyService lobby = new LobbyService(network, userSession);
         RoomService room = new RoomService(network, userSession, lobby);
         ChatService chat = new ChatService(network);
+        IVivoxSdkGateway vivox = new VivoxSdkGateway();
+        IVivoxAccessTokenClient vivoxTokens = new NetworkVivoxAccessTokenClient(
+            network,
+            projectConfig.RequestTimeout);
+        var vivoxTokenProvider = new ServerVivoxTokenProvider(
+            vivoxTokens,
+            userSession,
+            room);
+        VoiceChatService voiceChat = new VoiceChatService(
+            vivox,
+            userSession,
+            room,
+            fallbackAuthentication: null,
+            tokenProvider: vivoxTokenProvider);
 
         return new AppServices(
             uiManager,
@@ -60,6 +74,9 @@ public static class AppCompositionRoot
             login,
             lobby,
             room,
-            chat);
+            chat,
+            vivox,
+            voiceChat,
+            vivoxTokens);
     }
 }

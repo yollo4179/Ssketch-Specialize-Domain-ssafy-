@@ -11,9 +11,16 @@
 #include "Session/ClientSession.h"
 #include "Network/Buffer/SendBuffer.h"
 #include "Model/Player/PlayerManager.h"
+#include "Threading/Scheduler/Scheduler.h"
+
+#include "Handler/Heartbeat/HeartbeatHandler.h"
 
 int main()
 {
+
+    /*------------------- 
+            Log init
+    --------------------*/
     //서버가 사용하는 중앙 로그를 가장 먼저 초기화
     LogConfig logConfig{};
     logConfig.level = LogLevel::Debug;
@@ -34,6 +41,10 @@ int main()
         return 1;
     }
 
+
+    /*-------------------------
+            Socket Init
+    -------------------------*/
     if (SocketUtils::Init() == false)
     {
         LogManager::Error(
@@ -43,10 +54,27 @@ int main()
         return 1;
     }
 
+    /*-------------------------
+            Iocp Core
+    -------------------------*/
     IocpCore iocpCore;
 
     SessionManager sessionManager;
     PlayerManager playerManager;
+
+    Scheduler scheduler;
+
+    scheduler.Start();
+
+    scheduler.ScheduleEvery(
+        std::chrono::seconds(5),
+        [&sessionManager]()
+        {
+            HeartbeatHandler::Tick(
+                sessionManager
+            );
+        }
+    );
 
     Listener listener(
         iocpCore,

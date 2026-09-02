@@ -29,6 +29,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             _commandButton == null || _commandLabel == null || _leaveButton == null || _playerRowPrefab == null ||
             _contentRoot == null || _toggleButton == null)
             throw new InvalidOperationException("UI_WaitingRoom Prefab의 UI 참조를 확인해 주세요.");
+        ApplyCompactLayout();
         _commandButton.onClick.AddListener(OnCommand);
         _leaveButton.onClick.AddListener(OnLeave);
         _toggleButton.onClick.AddListener(ToggleContent);
@@ -83,6 +84,28 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void OnKickRequested(ulong id) => KickRequested?.Invoke(id);
     private void OnSkinRequested(uint id) => SkinChangeRequested?.Invoke(id);
     private void ToggleContent() => _contentRoot.SetActive(!_contentRoot.activeSelf);
+
+    private void ApplyCompactLayout()
+    {
+        // 방 정보는 화면 중앙의 작은 패널로 제한합니다.
+        if (_contentRoot.transform is RectTransform contentRect)
+        {
+            contentRect.anchorMin = contentRect.anchorMax = contentRect.pivot =
+                new Vector2(.5f, .5f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(720f, 680f);
+        }
+
+        // 시작/준비와 방 나가기는 정보 패널을 접어도 사용할 수 있도록 화면에 분리합니다.
+        if (_commandButton.transform.parent is RectTransform actionsRect)
+        {
+            actionsRect.SetParent(transform, false);
+            actionsRect.anchorMin = actionsRect.anchorMax = new Vector2(.5f, 0f);
+            actionsRect.pivot = new Vector2(.5f, 0f);
+            actionsRect.anchoredPosition = new Vector2(0f, 28f);
+            actionsRect.sizeDelta = new Vector2(360f, 56f);
+        }
+    }
     private void OnDestroy()
     {
         ClearRows();

@@ -96,6 +96,7 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.Pong, new PongCodec(), NetworkMessageTransport.Tcp)
 
         .Register(PacketId.ChatRequest, new ChatRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceTokenRequest, new VoiceTokenRequestCodec(), NetworkMessageTransport.Tcp)
 
         // C2S
         .Register(PacketId.LoginRequest, new LoginRequestCodec(), NetworkMessageTransport.Tcp)
@@ -118,6 +119,7 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerKickResponse, new PlayerKickResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.GameStartResponse, new GameStartResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceTokenResponse, new VoiceTokenResponseCodec(), NetworkMessageTransport.Tcp)
 
         // Broad
         .Register(PacketId.RoomJoinNotification, new RoomJoinNotificationCodec(), NetworkMessageTransport.Tcp)

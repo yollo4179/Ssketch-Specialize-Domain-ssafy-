@@ -126,3 +126,5 @@ __pycache__/
 
 # Local user profile (per-machine runtime data)
 /json/userProfils.json
+# Vivox 에디터 자격 증명은 팀 보안 채널로 별도 공유합니다.
+/ProjectSettings/Packages/com.unity.services.vivox/Settings.json

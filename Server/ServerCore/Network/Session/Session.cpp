@@ -6,6 +6,37 @@
 #include "Network/Socket/SocketUtils.h"
 #include "Network/Packet/TCPPacketHeader.h"
 
+namespace
+{
+	int64 GetSteadyTimeMs()
+	{
+		using Clock=std::chrono::steady_clock;
+
+		return std::chrono::duration_cast<std::chrono::milliseconds>(
+			Clock::now().time_since_epoch()).count();
+	}
+}
+void Session::UpdateLastRecvTime()
+{
+	_lastRecvTimeMs.store(
+		GetSteadyTimeMs(),
+		std::memory_order_relaxed
+	);
+}
+
+bool Session::IsRecvTimedOut(std::chrono::milliseconds timeout) const
+{
+	const int64 lastRecvTimeMs = _lastRecvTimeMs.load(std::memory_order_relaxed);
+
+	if (lastRecvTimeMs == 0)
+		return false;
+
+	const int64 currentTimeMs = GetSteadyTimeMs();
+	const int64 elapsedTimeMs = currentTimeMs - lastRecvTimeMs;
+
+	return elapsedTimeMs > timeout.count();
+}
+
 Session::Session() :_recvEvent(EventType::Recv)
 {
 
@@ -41,6 +72,8 @@ bool Session::Start(
 	}
 
 	_connected.store(true);
+
+	UpdateLastRecvTime();
 
 	OnConnected();
 
@@ -336,6 +369,8 @@ void Session::ProcessRecv(
 				" missing_bytes=" + std::to_string(header->size - dataSize));
 			break;
 		}
+
+		UpdateLastRecvTime();
 
 		LogManager::Debug(
 			"tcp_packet_complete",

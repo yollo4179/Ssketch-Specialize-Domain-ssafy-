@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Main">
@@ -40,6 +40,12 @@
     <Filter Include="Protocol\Login">
       <UniqueIdentifier>{2d27a7c4-1d8d-4f6a-9d35-c9c5bf6486c1}</UniqueIdentifier>
     </Filter>
+	<Filter Include="Protocol\Voice">
+	  <UniqueIdentifier>{db954108-252e-4d43-861d-b380f86b61ca}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="GameObjects\Voice">
+	  <UniqueIdentifier>{d27365c8-1591-4213-82c2-401cd3923d8a}</UniqueIdentifier>
+	</Filter>
     <Filter Include="Types">
       <UniqueIdentifier>{6391c5ca-65cb-47b6-9dce-26da4a867827}</UniqueIdentifier>
     </Filter>
@@ -82,6 +88,13 @@
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
     <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
     <ClCompile Include="Handler\Utils\StringUtils.cpp" />
+    <ClCompile Include="Handler\Voice\VoiceHandler.cpp">
+      <Filter>Protocol\Voice</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Voice\VivoxTokenManager.cpp">
+      <Filter>GameObjects\Voice</Filter>
+    </ClCompile>
+    <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -131,5 +144,22 @@
     <ClInclude Include="Handler\Utils\PacketUtils.h" />
     <ClInclude Include="Handler\Utils\StringUtils.h" />
     <ClInclude Include="Packets\Connect\ConnectPacket.h" />
+    <ClInclude Include="Handler\Voice\VoiceHandler.h">
+      <Filter>Protocol\Voice</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Voice\VoicePacket.h">
+      <Filter>Protocol\Voice</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Voice\VivoxTokenManager.h">
+      <Filter>GameObjects\Voice</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Voice\VoiceSessionState.h">
+      <Filter>GameObjects\Voice</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Voice\VoiceTypes.h">
+      <Filter>GameObjects\Voice</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
+    <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
   </ItemGroup>
 </Project>
