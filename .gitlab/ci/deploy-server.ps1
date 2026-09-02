@@ -60,7 +60,10 @@ function Get-ServiceEnvironmentSnapshot {
 }
 
 function Merge-ServiceEnvironment {
-    param([Parameter(Mandatory)][string[]]$Existing, [Parameter(Mandatory)]$Resolved)
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Existing,
+        [Parameter(Mandatory)]$Resolved
+    )
     $merged = [Collections.Generic.List[string]]::new()
     $written = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $Existing) {
@@ -78,7 +81,10 @@ function Merge-ServiceEnvironment {
 }
 
 function Set-ServiceEnvironment {
-    param([Parameter(Mandatory)][string]$RegistryPath, [Parameter(Mandatory)][string[]]$Value)
+    param(
+        [Parameter(Mandatory)][string]$RegistryPath,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Value
+    )
     if (-not (Test-Path -LiteralPath $RegistryPath)) {
         throw "Windows service registry key was not found: $RegistryPath"
     }
