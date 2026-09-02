@@ -20,7 +20,8 @@ public sealed class AppServices : IDisposable
         LoginService login,
         LobbyService lobby,
         RoomService room,
-        ChatService chat)
+        ChatService chat,
+        IVivoxSdkGateway vivox)
     {
         UI = ui ?? throw new ArgumentNullException(
             nameof(ui), "UIManager가 전달되지 않았습니다.");
@@ -45,6 +46,7 @@ public sealed class AppServices : IDisposable
         Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         Room = room ?? throw new ArgumentNullException(nameof(room));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
+        Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
     }
 
     public UIManager UI { get; }
@@ -64,6 +66,7 @@ public sealed class AppServices : IDisposable
     public LobbyService Lobby { get; }
     public RoomService Room { get; }
     public ChatService Chat { get; }
+    public IVivoxSdkGateway Vivox { get; }
 
     public void Dispose()
     {
