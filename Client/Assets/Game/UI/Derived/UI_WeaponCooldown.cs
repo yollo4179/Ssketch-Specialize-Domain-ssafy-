@@ -97,6 +97,18 @@ public sealed class UI_WeaponCooldown : UIFixed
 
         _weaponNameText.text = weapon.WeaponDisplayName;
 
+        // 탄창이 있는 무기(총)는 표시가 완전히 다릅니다.
+        //   평소     "6 / 8"        게이지 가득
+        //   재장전 중 "재장전"       게이지 = 재장전 진행률
+        // 발사 간격(연사 쿨타임)은 게이지에 쓰지 않습니다 - 한 발마다 0.2초씩 깜빡여
+        // 재장전과 구분이 안 되기 때문입니다.
+        IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
+        if (ammo != null)
+        {
+            UpdateAmmoView(ammo);
+            return;
+        }
+
         float remaining = Mathf.Max(0f, weapon.CooldownRemaining);
         float duration = weapon.CooldownDuration;
 
@@ -114,5 +126,27 @@ public sealed class UI_WeaponCooldown : UIFixed
         // 남은 시간은 0.1초 단위로만 보여줍니다. 소수점을 더 늘리면 숫자가 계속 요동쳐서
         // 오히려 읽히지 않습니다.
         _cooldownText.text = ready ? "준비" : remaining.ToString("0.0") + "초";
+    }
+
+    /// <summary>탄창이 있는 무기의 표시입니다. 게이지는 재장전 전용으로 쓰고,
+    /// 평소에는 가득 채운 채 잔탄만 숫자로 보여줍니다.</summary>
+    private void UpdateAmmoView(IWeaponAmmo ammo)
+    {
+        if (ammo.IsReloading)
+        {
+            float duration = ammo.ReloadDuration;
+            float remaining = Mathf.Max(0f, ammo.ReloadRemaining);
+
+            _cooldownBarFill.fillAmount = duration > 0.0001f
+                ? Mathf.Clamp01(1f - remaining / duration)
+                : 1f;
+            _cooldownBarFill.color = ChargingColor;
+            _cooldownText.text = "재장전";
+            return;
+        }
+
+        _cooldownBarFill.fillAmount = 1f;
+        _cooldownBarFill.color = ReadyColor;
+        _cooldownText.text = ammo.RoundsRemaining + " / " + ammo.MagazineSize;
     }
 }
