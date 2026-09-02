@@ -2,4 +2,6 @@
 .env
 .env.*
 !.env.server.example
+!.gitlab/ci/.env.deploy
+!.gitlab/ci/.env.deploy.example
 
