@@ -23,5 +23,11 @@ enum class PacketResultCode : uint16
 	PasswordTooLong = 23,
 	InvalidPasswordCharacter = 24,
 	PublicRoomPasswordNotAllowed = 25,
+	VoiceNotAvailable = 90,
+	VoiceInvalidAction = 91,
+	VoiceIdentityMismatch = 92,
+	VoiceChannelDenied = 93,
+	VoiceTokenGenerationFailed = 94,
+	VoiceTokenExpired = 95,
 	InternalError = 500
 };
