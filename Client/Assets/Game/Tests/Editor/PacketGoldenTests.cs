@@ -64,15 +64,15 @@ public sealed class PacketGoldenTests
     }
 
     [Test]
-    public void Golden_Ping()
+    public void Golden_HeartbeatRequest()
     {
-        AssertBytes("04 00 01 00", new Ping(), 1u);
+        AssertBytes("04 00 86 03", new HeartbeatRequest(), 0u);
     }
 
     [Test]
-    public void Golden_Pong()
+    public void Golden_HeartbeatResponse()
     {
-        AssertBytes("04 00 02 00", new Pong(), 1u);
+        AssertBytes("04 00 87 03", new HeartbeatResponse(), 0u);
     }
 
     [Test]
@@ -318,8 +318,8 @@ public sealed class PacketGoldenTests
     {
         INetworkMessage[] messages =
         {
-            new Ping(),
-            new Pong(),
+            new HeartbeatRequest(),
+            new HeartbeatResponse(),
             new LoginRequest("가나다"),
             new LoginResponse(PacketResultCode.Success, 1UL),
             new RoomListRequest(),

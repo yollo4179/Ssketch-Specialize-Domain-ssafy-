@@ -92,8 +92,8 @@ public sealed class MessageRegistry : IMessageRegistry
     public static MessageRegistry CreateDefault() => new MessageRegistry()
 
         // 연결 관리
-        .Register(PacketId.Ping, new PingCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.Pong, new PongCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HeartbeatRequest, new HeartbeatRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HeartbeatResponse, new HeartbeatResponseCodec(), NetworkMessageTransport.Tcp)
 
         .Register(PacketId.ChatRequest, new ChatRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceTokenRequest, new VoiceTokenRequestCodec(), NetworkMessageTransport.Tcp)

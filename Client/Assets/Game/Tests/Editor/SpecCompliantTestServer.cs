@@ -44,7 +44,7 @@ internal sealed class SpecCompliantTestServer : IDisposable
     private readonly List<ReceivedFrame> _received = new List<ReceivedFrame>();
     private readonly object _gate = new object();
     private volatile bool _running = true;
-    private TcpClient _client;
+    private volatile TcpClient _client;
 
     public SpecCompliantTestServer()
     {
@@ -72,7 +72,13 @@ internal sealed class SpecCompliantTestServer : IDisposable
     /// <summary>연결된 클라이언트에게 서버가 먼저 보냅니다(브로드캐스트 시험용).</summary>
     public void Push(byte[] frame)
     {
-        TcpClient client = _client;
+        TcpClient client = null;
+        for (int waited = 0; waited < 1000; waited += 5)
+        {
+            client = _client;
+            if (client != null && client.Connected) break;
+            Thread.Sleep(5);
+        }
         if (client == null || !client.Connected) return;
         NetworkStream stream = client.GetStream();
         stream.Write(frame, 0, frame.Length);
@@ -119,8 +125,8 @@ internal sealed class SpecCompliantTestServer : IDisposable
         return BuildFrame(901, sequence, payload);
     }
 
-    /// <summary>2 Pong: payload 없음. 요청 Ping의 sequence를 그대로 돌려준다.</summary>
-    public static byte[] BuildPong(uint sequence) => BuildFrame(2, sequence, null);
+    /// <summary>902 HeartbeatRequest: payload 없음.</summary>
+    public static byte[] BuildHeartbeatRequest() => BuildFrame(902, 0u, null);
 
     /// <summary>1021 HostChangedNotification: <c>newHostPlayerIdentifier(u64)</c>, sequence 0</summary>
     public static byte[] BuildHostChangedNotification(ulong newHostPlayerId)

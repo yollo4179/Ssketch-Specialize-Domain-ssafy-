@@ -81,24 +81,22 @@
 
 ### 1.6 연결 유지 확인 (heartbeat)
 
-클라이언트가 일정 간격으로 `Ping`(1)을 보내고 서버는 **같은 sequence로** `Pong`(2)을 돌려준다.
-정해진 시간 안에 `Pong`이 오지 않으면 클라이언트는 연결 장애로 판단하고 연결을 끊는다.
+서버가 5초마다 `HeartbeatRequest`(902)를 보내고, 클라이언트는 수신 즉시
+`HeartbeatResponse`(903)를 보낸다. 둘 다 payload가 없으며 TCP 4-byte header 자체가 전체 frame이다.
+서버는 마지막 유효 C2S 패킷 수신 후 15초가 지나면 연결을 종료한다.
 
 | 항목 | 값 | 비고 |
 |---|---|---|
-| Ping 간격 | 5초 | 클라이언트 설정(`ProjectConfig`)으로 조정 |
-| Pong 대기 | 15초 | 간격보다 커야 한다 |
-| Ping sequence | 1 이상 | 일반 요청과 동일. Pong이 같은 값을 돌려줘야 짝지을 수 있다 |
-| payload | 둘 다 없음 | `size = 8` |
+| Request 간격 | 5초 | 서버 scheduler가 관리 |
+| idle timeout | 15초 | 서버가 모든 유효 C2S 수신으로 갱신 |
+| sequence | wire에 없음 | `PacketEnvelope.Sequence` 사용 안 함 |
+| payload | 둘 다 없음 | `size = 4` |
 
 이게 없으면 요청을 주고받지 않는 동안 서버가 죽어도 클라이언트가 모른다. 대기실에서
 가만히 있는 상태가 정확히 그 상황이다. OS TCP keepalive는 보조 수단일 뿐 빠른 장애 탐지의
 수단으로 쓰지 않는다.
 
-> **서버 구현 전까지 클라이언트는 heartbeat를 꺼 둔다.** 지금의 에코 서버는 `Ping`을 그대로
-> 되돌려 보내므로 응답이 `Pong`이 아니라 `Ping`이 되고, 클라이언트는 이를 응답 타입 불일치
-> (프로토콜 위반)로 처리해 연결을 끊는다. 서버가 1/2를 처리하기 시작하면 클라이언트
-> `ProjectConfig`에서 간격을 5초로 올리면 된다.
+클라이언트는 heartbeat를 `Pump()` 및 gameplay publisher에서 분리한 TCP 제어 패킷으로 처리한다.
 
 ### 1.7 실패 응답 규칙
 
@@ -157,10 +155,10 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 
 | ID | 이름 | 방향 | 응답 | sequence |
 |---:|---|---|---|---|
-| 1 | `Ping` | C2S | 2 | 1 이상 |
-| 2 | `Pong` | S2C | (요청과 동일) | 요청과 동일 |
 | 900 | `LoginRequest` | C2S | 901 | 1 이상 |
 | 901 | `LoginResponse` | S2C | — | 요청과 동일 |
+| 902 | `HeartbeatRequest` | S2C | 903 | wire에 없음 |
+| 903 | `HeartbeatResponse` | C2S | — | wire에 없음 |
 | 1000 | `RoomCreateRequest` | C2S | 1001 | 1 이상 |
 | 1001 | `RoomCreateResponse` | S2C | — | 요청과 동일 |
 | 1002 | `RoomListRequest` | C2S | 1003 | 1 이상 |
@@ -216,9 +214,9 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 
 아래 offset은 **payload 기준**(헤더 8바이트 제외)이다.
 
-### 1 `Ping` (C2S) / 2 `Pong` (S2C)
+### 902 `HeartbeatRequest` (S2C) / 903 `HeartbeatResponse` (C2S)
 
-payload 없음 (`size = 8`). `Pong`은 `Ping`의 sequence를 그대로 돌려준다. 규칙은 §1.6.
+payload 없음 (`size = 4`). 규칙은 §1.6.
 
 ### 900 `LoginRequest` (C2S)
 
@@ -469,20 +467,19 @@ EA 03        packetId = 1002
 01 00 00 00  sequence = 1
 ```
 
-### 6.1.1 `Ping` (id 1, seq 1, payload 없음)
+### 6.1.1 `HeartbeatRequest` (id 902, payload 없음)
 
 ```
-08 00 01 00 01 00 00 00
+04 00 86 03
 
-08 00        size = 8
-01 00        packetId = 1 (Ping)
-01 00 00 00  sequence = 1
+04 00        size = 4
+86 03        packetId = 902 (HeartbeatRequest)
 ```
 
-### 6.1.2 `Pong` (id 2, seq 1 = 요청과 동일, payload 없음)
+### 6.1.2 `HeartbeatResponse` (id 903, payload 없음)
 
 ```
-08 00 02 00 01 00 00 00
+04 00 87 03
 ```
 
 ### 6.2 `LoginRequest` — id 900, seq 2, nickname "슥캐칭"
@@ -610,7 +607,7 @@ sequence 오매칭 방지, 실패 코드, 연결 끊김 시 세션 무효화, �
 |---:|---|---|
 | 1 | 헤더 4 → 8 bytes | **이 문서의 전제.** 서버 담당자 확인 필요 |
 | 2 | 인게임 패킷(3000번대) 범위 | 미착수. 로비·대기실 관통 후 착수 |
-| 3 | heartbeat 주기·timeout | **결정됨: 5초 / 15초 (§1.6).** 서버가 `Ping`(1)/`Pong`(2)을 구현해야 한다 |
+| 3 | heartbeat 주기·timeout | **구현됨: 서버 주도 5초 / 15초 (§1.6).** `HeartbeatRequest`(902)/`HeartbeatResponse`(903) |
 | 4 | 재접속·방 재입장 정책 | 미정 |
 | 5 | TLS 적용 시점 | 미정 |
 | 6 | 닉네임 중복 허용 여부 | 미정 (현재 `InvalidNickname`만 정의됨) |
