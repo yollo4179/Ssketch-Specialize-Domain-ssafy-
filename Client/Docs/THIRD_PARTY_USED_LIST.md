@@ -30,12 +30,12 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| Low Poly Ultimate Pack (polyperfect) | 18 | 14 |
+| Low Poly Ultimate Pack (polyperfect) | 19 | 14 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **58** | **54** |
+| **합계** | **59** | **54** |
 
 ---
 
@@ -67,6 +67,7 @@
 | Stand_Easel_Canvas_Vertical_Blank | 소품·가구 | — | `Furniture_M/` |
 | Stand_Easel_Canvas_Vertical_Nature | 소품·가구 | — | `Furniture_M/` |
 | Stand_Easel_Standing | 소품·가구 | (`PAINTING_STATION`에 내장) | `Furniture_M/` |
+| House_Medieval_Small | 구조물 | (`COTTAGE`에 내장) | `Medieval_M/` |
 
 ### 이젤 4종 (2026-09-02 반출)
 
@@ -95,6 +96,25 @@
 벤더 캔버스판을 붙여두면 그리는 면과 겹치고, 그림을 떼어간 뒤에도 빈 판이 남는다.
 장식용(완성작 전시, 마을 소품)으로는 그대로 쓸 수 있고, 그때는 `ePrefabId` 추가 →
 카탈로그 등록 → 위 표의 ID 칸 채우기를 하면 된다.
+
+### 마을 오두막 (2026-09-02 반출·교체)
+
+`House_Medieval_Small`(5.45 × 5.11 × 7.07m)을 `PF_Cottage`의 몸체로 씁니다 —
+프리미티브 9개(Walls/RoofL/RoofR/Door/WindowL/WindowR/Chimney/GableFront/GableBack)를
+지우고 `HouseMesh`라는 중첩 프리팹 인스턴스로 바꿨습니다. 마을 4채가 모두 이걸 씁니다.
+
+**두 가지를 맞춰야 합니다.**
+
+- **문은 로컬 -Z를 봐야 합니다.** `DrawingSliceBootstrap.BuildVillage`가 문이 마을 중심을
+  보도록 배치합니다. 이 에셋은 문이 +Z라서 `HouseMesh`를 Y축 180° 돌려 넣었습니다.
+- **앞벽이 z = -2.2보다 뒤에 있어야 합니다.** `House.EnsureInitialized`가 그림 전시 슬롯과
+  배달 트리거를 z = -3.1에 고정 생성하므로, 집이 그보다 앞으로 나오면 그림이 벽 속에
+  박힙니다. 이 에셋은 깊이가 7.07m라 그대로 두면 앞벽이 -3.25가 되어서, `HouseMesh`를
+  +Z로 1.05m 밀어 앞벽을 정확히 -2.2에 맞췄습니다(기존 오두막과 같은 위치).
+
+루트 `BoxCollider`도 새 몸집에 맞춰 center (0.02, 2.55, 1.34) / size (5.45, 5.11, 7.07)로
+키웠습니다. 깃발(`House.BuildFlag`가 로컬 (0.18, 6.05, 2.2)에 런타임 생성)은 지붕 최고점
+5.10m보다 위라 그대로 보입니다 — 기둥 아래쪽 0.6m만 지붕에 묻혀 지붕에 꽂힌 모양이 됩니다.
 
 ---
 
