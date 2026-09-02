@@ -95,6 +95,9 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.Ping, new PingCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.Pong, new PongCodec(), NetworkMessageTransport.Tcp)
 
+        .Register(PacketId.ChatRequest, new ChatRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceTokenRequest, new VoiceTokenRequestCodec(), NetworkMessageTransport.Tcp)
+
         // C2S
         .Register(PacketId.LoginRequest, new LoginRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.RoomListRequest, new RoomListRequestCodec(), NetworkMessageTransport.Tcp)
@@ -116,6 +119,7 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerKickResponse, new PlayerKickResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.GameStartResponse, new GameStartResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceTokenResponse, new VoiceTokenResponseCodec(), NetworkMessageTransport.Tcp)
 
         // Broad
         .Register(PacketId.RoomJoinNotification, new RoomJoinNotificationCodec(), NetworkMessageTransport.Tcp)
@@ -125,7 +129,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerKickNotification, new PlayerKickNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.GameStartNotification, new GameStartNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp);
+        .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

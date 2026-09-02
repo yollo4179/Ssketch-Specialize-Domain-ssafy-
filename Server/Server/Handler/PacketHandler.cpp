@@ -2,11 +2,19 @@
 
 #include "Handler/PacketHandler.h"
 
+#include "Handler/Chat/ChatHandler.h"
 #include "Handler/Connect/ConnectHandler.h"
 #include "Handler/Room/RoomHandler.h"
+#include "Handler/Voice/VoiceHandler.h"
+#include "Handler/Heartbeat/HeartbeatHandler.h"
+
 #include "Network/Packet/TCPPacketHeader.h"
+
 #include "Packets/Connect/ConnectPacket.h"
+#include "Packets/Chat/ChatPacket.h"
 #include "Packets/Room/RoomPacket.h"
+#include "Packets/Voice/VoicePacket.h"
+#include "Packets/Heartbeat/HeartbeatPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -39,15 +47,44 @@ bool PacketHandler::Dispatch(
 void PacketHandler::Register()
 {
 	RegisterConnect();
+	RegisterChat();
 	RegisterRoom();
+	RegisterVoice();
+	RegisterHeartbeat();
 }
 
+void PacketHandler::RegisterVoice()
+{
+	RegisterVariable<VoicePacket::C2SVoiceTokenReqPrefix>(
+		PacketIdentifier::C2SVoiceTokenRequest,
+		VoiceHandler::HandleTokenRequest);
+
+	RegisterFixed<VoicePacket::C2SVoiceMemberListReqPacket>(
+		PacketIdentifier::C2SVoiceMemberListRequest,
+		VoiceHandler::HandleMemberListRequest);
+}
+/*------------------
+		Connect
+-------------------*/
 void PacketHandler::RegisterConnect()
 {
 	RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
 		PacketIdentifier::C2SConnectRequestPacket,
 		ConnectHandler::HandleConnect);
 }
+
+/*------------------
+		Room
+-------------------*/
+
+
+void PacketHandler::RegisterChat()
+{
+	RegisterVariable<ChatPacket::C2SChatReqPrefix>(
+		PacketIdentifier::C2SChatRequest,
+		ChatHandler::HandleChatRequest);
+}
+
 
 void PacketHandler::RegisterRoom()
 {
@@ -82,4 +119,14 @@ void PacketHandler::RegisterRoom()
 	RegisterFixed<RoomPacket::C2SPlayerSkinChangeRequestPacket>(
 		PacketIdentifier::C2SPlayerSkinChangeRequest,
 		RoomHandler::HandlePlayerSkinChangeRequest);
+}
+/*------------------
+		Heartbeat
+-------------------*/
+void PacketHandler::RegisterHeartbeat()
+{
+	RegisterFixed<HeartbeatPacket::C2SHeartbeatResponsePacket>(
+		PacketIdentifier::C2SHeartbeatResponsePacket,
+		HeartbeatHandler::HandleHeartbeatResponse
+	);
 }

@@ -2,6 +2,7 @@
 
 #include "Network/Session/Session.h"
 #include "Model/Room/RoomTypes.h"
+#include "Model/Voice/VoiceSessionState.h"
 
 class SessionManager;
 class Player;
@@ -49,6 +50,11 @@ public:
 		_playerId = playerId;
 		return true;
 	}
+
+	VoiceSessionState GetVoiceState() const;
+	void BindVoiceIdentity(const std::string& vivoxUserUri, uint64 issuedAt);
+	void MarkVoiceTokenIssued(uint64 issuedAt);
+	void ResetVoiceState();
 protected:
 	virtual void OnConnected() override;
 	
@@ -64,6 +70,8 @@ private:
 	PlayerManager& _playerManager;
 
 	PlayerId _playerId = InvalidPlayerId;
+	VoiceSessionState _voice;
+	mutable Mutex _voiceLock;
 
 	uint64 _sessionId = 0;
 };

@@ -7,6 +7,7 @@
 #include<memory>
 #include<mutex>
 #include<queue>
+#include<chrono>
 
 #include "Types.h"
 
@@ -63,7 +64,10 @@ public:
 	{
 		return _socket;
 	}
+public:
+	void UpdateLastRecvTime();
 
+	bool IsRecvTimedOut(std::chrono::milliseconds timeout)const;
 protected:
 	Session();
 
@@ -103,6 +107,7 @@ private:
 
 	RecvBuffer _recvBuffer;
 
+	std::atomic<int64> _lastRecvTimeMs = 0;
 private:
 	std::mutex _sendMutex;
 	
@@ -113,5 +118,6 @@ private:
 	uint32 _sendOffset = 0;
 
 	SendEvent _sendEvent;
+
 };
 

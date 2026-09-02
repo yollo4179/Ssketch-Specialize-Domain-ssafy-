@@ -30,6 +30,35 @@ SessionManager& ClientSession::GetSessionManager() const
 	return _sessionManager;
 }
 
+VoiceSessionState ClientSession::GetVoiceState() const
+{
+	LockGuard lock(_voiceLock);
+	return _voice;
+}
+
+void ClientSession::BindVoiceIdentity(
+	const std::string& vivoxUserUri,
+	uint64 issuedAt)
+{
+	LockGuard lock(_voiceLock);
+	_voice.VivoxUserUri = vivoxUserUri;
+	_voice.IdentityBound = true;
+	_voice.LoggedIn = true;
+	_voice.LastTokenIssuedAt = issuedAt;
+}
+
+void ClientSession::MarkVoiceTokenIssued(uint64 issuedAt)
+{
+	LockGuard lock(_voiceLock);
+	_voice.LastTokenIssuedAt = issuedAt;
+}
+
+void ClientSession::ResetVoiceState()
+{
+	LockGuard lock(_voiceLock);
+	_voice = {};
+}
+
 void ClientSession::OnConnected()
 {
 
@@ -49,6 +78,7 @@ void ClientSession::OnConnected()
 
 void ClientSession::OnDisconnected()
 {
+	ResetVoiceState();
 	RoomHandler::HandleDisconnect(*this);
 
 	if (_playerId != InvalidPlayerId)

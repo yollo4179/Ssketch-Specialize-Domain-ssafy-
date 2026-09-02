@@ -40,6 +40,13 @@ Runner가 로컬 배포 경로에 직접 압축 해제합니다. Docker나 OpenS
 | `DEPLOY_PATH` | Variable | 필수 | Runner가 접근할 수 있는 Windows 절대 배포 경로(예: `C:\\Apps\\Server`) |
 | `WINSW_EXECUTABLE_PATH` | Variable | 필수 | Runner에 미리 배치한 WinSW x64 실행 파일의 Windows 절대 경로(예: `C:\\Tools\\WinSW-x64.exe`) |
 
+서버 프로세스에 전달할 값은 `.gitlab/ci/.env.deploy`에서 GitLab CI/CD Variable과
+매핑합니다. 예를 들어 `VIVOX_ISSUER={VIVOX_ISSUER}`는 GitLab 변수
+`VIVOX_ISSUER`를 같은 이름의 서비스 환경변수로 등록합니다. 매핑 파일에는 실제
+값을 기록하지 않으며, `.env.deploy.example`은 형식 참고용으로만 사용됩니다.
+매핑에서 참조하는 운영 변수는 Protected로, 시크릿은 Masked and hidden으로
+등록하고 가능한 경우 `production` 환경 범위로 제한합니다.
+
 나머지 설정은 `variables.yml`에서 관리합니다.
 
 | 변수 | 현재 값 | 용도 |
@@ -69,14 +76,26 @@ Runner가 로컬 배포 경로에 직접 압축 해제합니다. Docker나 OpenS
 
 1. 빌드 Job의 ZIP 아티팩트를 내려받습니다.
 2. `DEPLOY_PATH`가 없으면 생성합니다.
-3. 같은 이름의 서비스가 실행 중이면 중지하고 최대 30초 동안 중지 상태를 기다립니다.
-4. ZIP을 `DEPLOY_PATH`에 `-Force` 옵션으로 압축 해제합니다.
-5. `WINSW_EXECUTABLE_PATH`의 WinSW 실행 파일을
+3. `.env.deploy`의 문법과 중복을 검사하고 참조된 CI/CD Variable이 모두 존재하는지
+   확인합니다. ZIP, WinSW 및 ZIP 내부의 서버 실행 파일도 이 단계에서 검증합니다.
+4. 기존 서비스 레지스트리의 `Environment` 값을 복구용으로 보관하고, 관리 대상
+   변수만 새 값으로 교체한 목록을 메모리에서 만듭니다. 매핑에 없는 기존 변수는
+   보존합니다.
+5. 같은 이름의 서비스가 실행 중이면 중지하고 최대 30초 동안 중지 상태를 기다립니다.
+6. ZIP을 `DEPLOY_PATH`에 `-Force` 옵션으로 압축 해제합니다.
+7. `WINSW_EXECUTABLE_PATH`의 WinSW 실행 파일을
    `DEPLOY_PATH\\<WINDOWS_SERVICE_NAME>.exe`로 복사하고 같은 기본 이름의 XML 설정을
-   생성합니다. XML에는 자동 시작, 실패 시 재시작 및 로그 롤링 설정이 포함됩니다.
-6. 기존 서비스가 WinSW 서비스가 아니면 기존 등록을 삭제하고 WinSW로 다시
+   생성합니다. XML에는 시크릿을 넣지 않으며 자동 시작, 실패 시 재시작 및 로그 롤링
+   설정만 포함합니다.
+8. 기존 서비스가 WinSW 서비스가 아니면 기존 등록을 삭제하고 WinSW로 다시
    등록합니다. 이미 WinSW로 등록되어 있으면 현재 등록을 유지합니다.
-7. WinSW로 서비스를 시작하고 최대 30초 동안 `Running` 상태가 되는지 확인합니다.
+9. 계산한 환경변수 목록 전체를 서비스의 `Environment` (`REG_MULTI_SZ`) 값에 한 번에
+   기록합니다.
+10. WinSW로 서비스를 시작하고 최대 30초 동안 `Running` 상태가 되는지 확인합니다.
+
+환경변수 기록 후 서비스 시작 또는 상태 확인에 실패하면 기존 `Environment` 값의
+존재 여부와 내용을 복원합니다. 배포 전에 서비스가 실행 중이었다면 복원된 환경으로
+다시 시작을 시도합니다. 로그에는 매핑 이름과 개수만 남기며 값은 출력하지 않습니다.
 
 압축 해제는 기존 디렉터리에 덮어쓰는 방식입니다. 새 ZIP에 없는 기존 파일은
 삭제되지 않습니다. 기존 서비스 등록을 WinSW로 전환한 이후 발생한 오류는 이전

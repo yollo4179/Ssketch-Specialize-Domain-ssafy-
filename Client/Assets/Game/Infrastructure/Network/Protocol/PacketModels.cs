@@ -14,6 +14,11 @@ public enum PacketId : ushort
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C
 
+    ChatRequest = 0x0801,                // C2S
+    ChatNotification = 0x0802,           // S2C Broad
+    VoiceTokenRequest = 0x0805,          // C2S
+    VoiceTokenResponse = 0x0806,         // S2C
+
     RoomCreateRequest = 1000,            // C2S
     RoomCreateResponse = 1001,           // S2C
     RoomListRequest = 1002,              // C2S
@@ -40,6 +45,19 @@ public enum PacketId : ushort
     PlayerSkinChangeNotification = 1023  // Broad
 }
 
+public enum ChatChannel : byte
+{
+    Room = 0,
+    Team = 1,
+    System = 2
+}
+
+public enum VoiceTokenAction : byte
+{
+    Login = 0,
+    Join = 1
+}
+
 /// <summary>서버 <c>Packets/Common/PacketResultCode.h</c>와 1:1 대응합니다.</summary>
 public enum PacketResultCode : ushort
 {
@@ -62,6 +80,12 @@ public enum PacketResultCode : ushort
     PasswordTooLong = 23,
     InvalidPasswordCharacter = 24,
     PublicRoomPasswordNotAllowed = 25,
+    VoiceNotAvailable = 90,
+    VoiceInvalidAction = 91,
+    VoiceIdentityMismatch = 92,
+    VoiceChannelDenied = 93,
+    VoiceTokenGenerationFailed = 94,
+    VoiceTokenExpired = 95,
     InternalError = 500
 }
 

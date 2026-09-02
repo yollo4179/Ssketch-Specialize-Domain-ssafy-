@@ -1,7 +1,10 @@
 #pragma once
 
 #include "pch.h"
+#include "Model/Room/ChatTypes.h"
 #include "Model/Room/RoomTypes.h"
+
+#include <deque>
 
 class Room
 {
@@ -15,6 +18,7 @@ public:
 
 	static constexpr uint32 MaxRoomTitleLength = 20;
 	static constexpr uint32 MaxPasswordLength = 20;
+	static constexpr size_t MaxChatLogEntries = 100;
 
 	static SettingRoomResult ValidateRoomTitle(const std::wstring& roomTitle);
 	static SettingRoomResult ValidatePassword(const std::wstring& password);
@@ -38,6 +42,7 @@ public:
 	uint8 GetGameModeIdentifier() const;
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
+	std::vector<RoomChatLog> GetChatLogs() const;
 
 	bool IsPrivate() const;
 	bool IsEmpty() const;
@@ -45,6 +50,7 @@ public:
 	bool IsReady(PlayerId playerId) const;
 	bool SetReady(PlayerId playerId, bool isReady);
 	bool AreAllGuestsReady() const;
+	bool AppendChatLog(PlayerId senderPlayerId, const std::wstring& content);
 	void SetState(RoomState state);
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
@@ -81,6 +87,7 @@ private:
 	PlayerId m_hostPlayerId = InvalidPlayerId;
 	std::vector<PlayerId> m_playerIds;
 	std::unordered_map<PlayerId, bool> m_readyStates;
+	std::deque<RoomChatLog> m_chatLogs;
 	bool m_isClosing = false;
 	mutable Mutex m_lock;
 };

@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "Logging/RoomChatLogger.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/RoomManager.h"
 #include "Utils/UUIDUtils.h"
@@ -13,16 +14,40 @@ RoomManager::~RoomManager()
 
 HRESULT RoomManager::Initialize()
 {
-	LockGuard lock(m_lock);
-	m_rooms.clear();
+	std::vector<RoomId> roomIds;
+	{
+		LockGuard lock(m_lock);
+		roomIds.reserve(m_rooms.size());
+		for (const auto& [roomId, room] : m_rooms)
+		{
+			static_cast<void>(room);
+			roomIds.push_back(roomId);
+		}
+		m_rooms.clear();
+	}
+
+	for (const RoomId roomId : roomIds)
+		RoomChatLogger::UnregisterRoom(roomId);
 
 	return S_OK;
 }
 
 HRESULT RoomManager::OnDestroy()
 {
-	LockGuard lock(m_lock);
-	m_rooms.clear();
+	std::vector<RoomId> roomIds;
+	{
+		LockGuard lock(m_lock);
+		roomIds.reserve(m_rooms.size());
+		for (const auto& [roomId, room] : m_rooms)
+		{
+			static_cast<void>(room);
+			roomIds.push_back(roomId);
+		}
+		m_rooms.clear();
+	}
+
+	for (const RoomId roomId : roomIds)
+		RoomChatLogger::UnregisterRoom(roomId);
 
 	return S_OK;
 }
@@ -70,12 +95,21 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 	if (room == nullptr)
 		return nullptr;
 
-	LockGuard lock(m_lock);
-	const auto [iterator, inserted] = m_rooms.emplace(roomId, room);
-	if (inserted == false)
-		return nullptr;
+	{
+		LockGuard lock(m_lock);
+		const auto [iterator, inserted] = m_rooms.emplace(roomId, room);
+		if (inserted == false)
+			return nullptr;
+	}
 
-	return iterator->second;
+	if (RoomChatLogger::RegisterRoom(roomId) == false)
+	{
+		LogManager::Warn(
+			"room_chat_log_registration_failed",
+			"room_id=" + std::to_string(roomId));
+	}
+
+	return room;
 }
 
 std::shared_ptr<Room> RoomManager::FindRoom(RoomId roomId) const
@@ -103,8 +137,16 @@ std::vector<std::shared_ptr<Room>> RoomManager::GetRooms() const
 
 bool RoomManager::RemoveRoom(RoomId roomId)
 {
-	LockGuard lock(m_lock);
-	return m_rooms.erase(roomId) > 0;
+	bool removed = false;
+	{
+		LockGuard lock(m_lock);
+		removed = m_rooms.erase(roomId) > 0;
+	}
+
+	if (removed)
+		RoomChatLogger::UnregisterRoom(roomId);
+
+	return removed;
 }
 
 bool RoomManager::RemoveRoomIfEmpty(RoomId roomId)
@@ -113,12 +155,16 @@ bool RoomManager::RemoveRoomIfEmpty(RoomId roomId)
 	if (room == nullptr || room->TryCloseIfEmpty() == false)
 		return false;
 
-	LockGuard lock(m_lock);
-	const auto nowRoom = m_rooms.find(roomId);
-	if (nowRoom == m_rooms.end() || nowRoom->second != room)
-		return false;
+	{
+		LockGuard lock(m_lock);
+		const auto nowRoom = m_rooms.find(roomId);
+		if (nowRoom == m_rooms.end() || nowRoom->second != room)
+			return false;
 
-	m_rooms.erase(nowRoom);
+		m_rooms.erase(nowRoom);
+	}
+
+	RoomChatLogger::UnregisterRoom(roomId);
 	return true;
 }
 

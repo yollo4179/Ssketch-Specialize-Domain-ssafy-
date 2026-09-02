@@ -26,6 +26,8 @@
     <ClCompile Include="Test\Connect\PacketBoundaryTest.cpp" />
     <ClCompile Include="Test\Connect\SendRecvTest.cpp" />
     <ClCompile Include="Test\Connect\SessionManagerTest.cpp" />
+    <ClCompile Include="Test\Room\RoomListTest.cpp" />
+    <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">

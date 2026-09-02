@@ -12,3 +12,4 @@ bool SessionManagerTest();
 		Room
 ---------------------*/
 bool RoomCreateTest(SOCKET socket);
+void HeartbeatLoop(SOCKET socket);
