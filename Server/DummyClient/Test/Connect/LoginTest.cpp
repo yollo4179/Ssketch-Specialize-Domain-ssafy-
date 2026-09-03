@@ -44,7 +44,7 @@ bool LoginTest(SOCKET socket)
 
 	request->Header.packetId =
 		static_cast<uint16>(
-			PacketIdentifier::C2SConnectRequestPacket
+			PacketIdentifier::C2SConnectRequest
 			);
 
 	request->NicknameByteLength =
@@ -144,7 +144,7 @@ bool LoginTest(SOCKET socket)
 
 	if (response.Header.packetId !=
 		static_cast<uint16>(
-			PacketIdentifier::S2CConnectResponsePacket
+			PacketIdentifier::S2CConnectResponse
 			))
 	{
 		std::cout
