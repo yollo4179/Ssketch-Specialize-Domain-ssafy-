@@ -24,6 +24,12 @@ public sealed class ProjectConfig : ScriptableObject
     [Tooltip("로그인·방 요청처럼 사용자가 결과를 기다리는 요청의 기본 제한 시간입니다.")]
     [SerializeField, Min(0.5f)] private float _requestTimeoutSeconds = 5f;
 
+    [Header("Vivox 연결 (비밀키 제외)")]
+    [Tooltip("Unity 계정 상태와 무관하게 Vivox를 초기화하기 위한 API endpoint입니다.")]
+    [SerializeField] private string _vivoxServer;
+    [SerializeField] private string _vivoxDomain;
+    [SerializeField] private string _vivoxIssuer;
+
     public string ServerHost => _serverHost;
     public int TcpServerPort => _serverPort;
     public int UdpServerPort => _udpServerPort;
@@ -31,6 +37,9 @@ public sealed class ProjectConfig : ScriptableObject
     public int ServerPort => _serverPort;
     public TimeSpan ConnectTimeout => TimeSpan.FromSeconds(_connectTimeoutSeconds);
     public TimeSpan RequestTimeout => TimeSpan.FromSeconds(_requestTimeoutSeconds);
+    public string VivoxServer => _vivoxServer;
+    public string VivoxDomain => _vivoxDomain;
+    public string VivoxIssuer => _vivoxIssuer;
 
     public NetworkEndpoint CreateEndpoint() =>
         new NetworkEndpoint(_serverHost, _serverPort, ConnectTimeout);
