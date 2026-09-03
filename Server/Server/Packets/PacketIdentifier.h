@@ -4,10 +4,10 @@
 
 enum class PacketIdentifier : uint16
 {
-	C2SConnectRequestPacket = 900,                // C2S
-	S2CConnectResponsePacket = 901,               // S2C
-	S2CHeartbeatRequestPacket = 902,	  // S2C
-	C2SHeartbeatResponsePacket=903,		  // C2S
+	C2SConnectRequest = 900,        // C2S
+	S2CConnectResponse= 901,       // S2C
+	S2CHeartbeatRequest= 902,	  // S2C
+	C2SHeartbeatResponse=903,		  // C2S
 
 	C2SChatRequest = 10000,                       // C2S_CHAT_REQ
 	S2CChatNotification = 10001,                  // S2C_CHAT_NTF

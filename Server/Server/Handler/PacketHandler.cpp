@@ -69,7 +69,7 @@ void PacketHandler::RegisterVoice()
 void PacketHandler::RegisterConnect()
 {
 	RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
-		PacketIdentifier::C2SConnectRequestPacket,
+		PacketIdentifier::C2SConnectRequest,
 		ConnectHandler::HandleConnect);
 }
 
@@ -126,7 +126,7 @@ void PacketHandler::RegisterRoom()
 void PacketHandler::RegisterHeartbeat()
 {
 	RegisterFixed<HeartbeatPacket::C2SHeartbeatResponsePacket>(
-		PacketIdentifier::C2SHeartbeatResponsePacket,
+		PacketIdentifier::C2SHeartbeatResponse,
 		HeartbeatHandler::HandleHeartbeatResponse
 	);
 }
