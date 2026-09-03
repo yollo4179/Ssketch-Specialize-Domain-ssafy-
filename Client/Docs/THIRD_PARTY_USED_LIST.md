@@ -1,0 +1,176 @@
+# 실제로 쓰는 서드파티 에셋 목록
+
+> 최종 갱신: 2026-09-02
+> 정책·반출 절차는 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md),
+> 구매/보유한 팩 전체 목록은 [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 참고.
+
+이 문서는 **`Assets/ThirdPartyUsed/`에 반출해서 git에 올라가 있는 파일**의 목록이다.
+팩 원본(`Assets/ThirdParty/`)은 `.gitignore` 대상이라 저장소에 없고, 여기 적힌 것만
+팀원 모두가 받는다. 즉 **이 표에 없는 에셋은 다른 사람 PC에서 안 보인다.**
+
+## 갱신 규칙 (새로 에셋을 고를 때마다)
+
+1. `Assets/ThirdParty/<팩>/`에서 쓸 프리팹을 고른다.
+   (팩 안을 훑어보려면 `Tools > Third Party > 4. 팩 하나만 전체 보기...`)
+2. [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)의 **재추출 절차**로
+   `GetDependencies` → `MoveAsset` 해서 `Assets/ThirdPartyUsed/`로 옮긴다.
+   탐색기로 복사/이동하면 GUID가 깨지므로 반드시 `AssetDatabase.MoveAsset`을 쓴다.
+3. **이 문서의 표에 한 줄 추가한다.** 제목·카테고리·팩·경로는 필수,
+   카탈로그 ID는 등록했으면 함께 적고 아직이면 `—`로 둔다.
+4. 코드에서 쓰기 시작할 때 `ePrefabId`에 항목을 추가하고 `PrefabCatalog.asset`에
+   등록한다. 등록 후 이 문서의 카탈로그 ID 칸을 채운다.
+
+카테고리는 아래 6가지로 통일한다 — 새 카테고리가 필요하면 여기 먼저 추가한다.
+
+`환경/자연` · `환경/지형` · `구조물` · `소품·가구` · `캐릭터` · `FX`
+
+---
+
+## 요약
+
+| 팩 | 프리팹 | 카탈로그 등록 |
+|---|---:|---:|
+| Low Poly Ultimate Pack (polyperfect) | 19 | 14 |
+| Suriyun — Whale | 25 | 25 |
+| Suriyun — Pspsps Cat | 10 | 10 |
+| Hovl Studio — Toon Projectiles | 3 | 3 |
+| VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
+| **합계** | **59** | **54** |
+
+---
+
+## Low Poly Ultimate Pack (polyperfect)
+
+경로 접두사: `Assets/ThirdPartyUsed/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/`
+
+`_M`(머티리얼 버전)과 `_T`(텍스처 버전) 두 갈래가 있는 팩이다. **이 프로젝트는 `_M`으로
+통일한다** — 공용 컬러 머티리얼(`Materials/Colors/M_*_LPUP.mat`)을 여러 프리팹이 나눠 쓰는
+구조라 반출 시 중복이 적다.
+
+| 제목 | 카테고리 | 카탈로그 ID | 하위 경로 |
+|---|---|---|---|
+| Tree_Oak | 환경/자연 | `DECOR_TREE_OAK` | `Nature_M/Trees_M/` |
+| Tree_Round | 환경/자연 | `DECOR_TREE_ROUND` | `Nature_M/Trees_M/` |
+| Tree_Conifer | 환경/자연 | `DECOR_TREE_CONIFER` | `Nature_M/Trees_M/` |
+| Tree_Birch | 환경/자연 | `DECOR_TREE_BIRCH` | `Nature_M/Trees_M/` |
+| Bush_Big | 환경/자연 | `DECOR_BUSH_BIG` | `Nature_M/Trees_M/` |
+| Shrub_Round | 환경/자연 | `DECOR_SHRUB_ROUND` | `Nature_M/Trees_M/` |
+| Shrub_Flowers | 환경/자연 | `DECOR_SHRUB_FLOWERS` | `Nature_M/Flowers_M/` |
+| Mushroom_Toadstool | 환경/자연 | `DECOR_MUSHROOM` | `Nature_M/Mushrooms_M/` |
+| Stone_Big | 환경/자연 | `DECOR_STONE_BIG` | `Nature_M/Stones_M/` |
+| Rocks_Small | 환경/자연 | `DECOR_ROCKS_SMALL` | `Nature_M/Stones_M/` |
+| Terrain_Mountain_Range | 환경/지형 | `BOUNDARY_MOUNTAIN_A` | `Terrains_M/` |
+| Terrain_Mountains | 환경/지형 | `BOUNDARY_MOUNTAIN_B` | `Terrains_M/` |
+| Fence_Wall_Empire | 구조물 | `BOUNDARY_WALL_SEGMENT` | `Empire_M/Parts_Empire_M/` |
+| Fence_Wall_Pillar_Empire | 구조물 | `BOUNDARY_WALL_PILLAR` | `Empire_M/Parts_Empire_M/` |
+| Stand_Easel_Canvas_Horizontal_Blank | 소품·가구 | — | `Furniture_M/` |
+| Stand_Easel_Canvas_Vertical_Blank | 소품·가구 | — | `Furniture_M/` |
+| Stand_Easel_Canvas_Vertical_Nature | 소품·가구 | — | `Furniture_M/` |
+| Stand_Easel_Standing | 소품·가구 | (`PAINTING_STATION`에 내장) | `Furniture_M/` |
+| House_Medieval_Small | 구조물 | (`COTTAGE`에 내장) | `Medieval_M/` |
+
+### 이젤 4종 (2026-09-02 반출)
+
+이젤 소품이다. 넷 다 높이 2.22m·깊이 0.78m로 같고 폭만 다르다 — 같은 자리에 서로
+바꿔 놓아도 높이가 어긋나지 않는다.
+
+| 제목 | 크기 (W×H×D) | 머티리얼 | 비고 |
+|---|---|---|---|
+| Stand_Easel_Canvas_Horizontal_Blank | 1.30 × 2.22 × 0.78 m | 2 | 가로 캔버스, 빈 화면 |
+| Stand_Easel_Canvas_Vertical_Blank | 0.90 × 2.22 × 0.78 m | 2 | 세로 캔버스, 빈 화면 |
+| Stand_Easel_Canvas_Vertical_Nature | 0.90 × 2.22 × 0.78 m | 5 | 세로 캔버스, 풍경화가 그려진 버전 |
+| Stand_Easel_Standing | 0.67 × 2.22 × 0.78 m | 1 | 캔버스 없는 빈 이젤(다리만) |
+
+같이 딸려 온 의존성(FBX 4개 + 공용 컬러 머티리얼 4개 `M_12_Brown` / `M_34_Green_Dark` /
+`M_44_Blue` / `M_58_White`)도 함께 반출했다.
+
+**`Stand_Easel_Standing`은 그림 스테이션의 몸체로 쓰고 있다** (2026-09-02 교체).
+`PF_PaintingStation.prefab` 안에 `EaselMesh`라는 중첩 프리팹 인스턴스로 들어가 있어서,
+카탈로그에는 이 이젤이 아니라 스테이션 프리팹(`PAINTING_STATION`)이 등록된 상태 그대로다
+— 코드는 지금까지처럼 `prefabs.Create(ePrefabId.PAINTING_STATION, ...)`을 쓴다.
+자세한 내용은 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)의 polyperfect 절 참고.
+
+**캔버스가 달린 3종은 아직 미사용이다.** 그리기용으로는 쓸 수 없다 — 그리는 캔버스는
+정적 메쉬가 아니라 `CanvasPainter`가 매번 새로 만드는 큐브이기 때문이다(그림을 완성하면
+`Painting.CreateFromCanvas`가 캔버스를 떼어가고 `RebuildBlankCanvas`가 새로 세운다).
+벤더 캔버스판을 붙여두면 그리는 면과 겹치고, 그림을 떼어간 뒤에도 빈 판이 남는다.
+장식용(완성작 전시, 마을 소품)으로는 그대로 쓸 수 있고, 그때는 `ePrefabId` 추가 →
+카탈로그 등록 → 위 표의 ID 칸 채우기를 하면 된다.
+
+### 마을 오두막 (2026-09-02 반출·교체)
+
+`House_Medieval_Small`(5.45 × 5.11 × 7.07m)을 `PF_Cottage`의 몸체로 씁니다 —
+프리미티브 9개(Walls/RoofL/RoofR/Door/WindowL/WindowR/Chimney/GableFront/GableBack)를
+지우고 `HouseMesh`라는 중첩 프리팹 인스턴스로 바꿨습니다. 마을 4채가 모두 이걸 씁니다.
+
+**두 가지를 맞춰야 합니다.**
+
+- **문은 로컬 -Z를 봐야 합니다.** `DrawingSliceBootstrap.BuildVillage`가 문이 마을 중심을
+  보도록 배치합니다. 이 에셋은 문이 +Z라서 `HouseMesh`를 Y축 180° 돌려 넣었습니다.
+- **앞벽이 z = -2.2보다 뒤에 있어야 합니다.** `House.EnsureInitialized`가 그림 전시 슬롯과
+  배달 트리거를 z = -3.1에 고정 생성하므로, 집이 그보다 앞으로 나오면 그림이 벽 속에
+  박힙니다. 이 에셋은 깊이가 7.07m라 그대로 두면 앞벽이 -3.25가 되어서, `HouseMesh`를
+  +Z로 1.05m 밀어 앞벽을 정확히 -2.2에 맞췄습니다(기존 오두막과 같은 위치).
+
+루트 `BoxCollider`도 새 몸집에 맞춰 center (0.02, 2.55, 1.34) / size (5.45, 5.11, 7.07)로
+키웠습니다. 깃발(`House.BuildFlag`가 로컬 (0.18, 6.05, 2.2)에 런타임 생성)은 지붕 최고점
+5.10m보다 위라 그대로 보입니다 — 기둥 아래쪽 0.6m만 지붕에 묻혀 지붕에 꽂힌 모양이 됩니다.
+
+---
+
+## Suriyun — Whale (캐릭터)
+
+경로: `Assets/ThirdPartyUsed/Suriyun/Whale/Prefab/`
+
+| 제목 | 카테고리 | 카탈로그 ID |
+|---|---|---|
+| Whale01 ~ Whale09 | 캐릭터 | `WHALE_01` ~ `WHALE_09` |
+| Whale010 ~ Whale025 | 캐릭터 | `WHALE_10` ~ `WHALE_25` |
+
+프리팹 이름의 숫자 자릿수가 일정하지 않다(`Whale09` 다음이 `Whale010`). 카탈로그 ID는
+`WHALE_01`~`WHALE_25`로 두 자리로 맞춰져 있으니, 파일 이름으로 찾을 때 헷갈리지 말 것.
+배회 동작은 런타임에 `WhaleBootstrap`이 붙인다.
+
+## Suriyun — Pspsps Cat (캐릭터)
+
+경로: `Assets/ThirdPartyUsed/Suriyun/Pspsps/Prefab/Characters/`
+
+| 제목 | 카테고리 | 카탈로그 ID |
+|---|---|---|
+| Chibi_Cat_00 ~ Chibi_Cat_09 | 캐릭터 | `CAT_00` ~ `CAT_09` |
+
+벤더 프리팹에 애니메이터 컨트롤러가 연결 안 되어 있어서 원본에 한 번 채워 넣은 뒤 반출한
+것들이다. 배회 동작은 `CatBootstrap`이 런타임에 붙이고, `applyRootMotion`은 반드시 꺼야
+한다(자세한 경위는 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md) 참고).
+
+## Hovl Studio — Toon Projectiles (FX)
+
+경로: `Assets/ThirdPartyUsed/Hovl Studio/Toon projectiles/Prefabs/`
+
+| 제목 | 카테고리 | 카탈로그 ID | 쓰는 곳 |
+|---|---|---|---|
+| Flash 1 | FX | `FX_HOVL_MUZZLE` | `HitscanGun.SpawnMuzzleFlash` (총구 화염) |
+| Hit 1 | FX | `FX_HOVL_HIT` | `HitscanGun.SpawnImpact`, `PickupStunWeapon.CreateHitFlash`, 폭발 지점 보조 임팩트 |
+| Projectile 7 fire | FX | `FX_HOVL_PROJECTILE_TRAIL` | `PF_Rocket.prefab`의 `HovlTrail` 자식 (순수 비주얼 트레일) |
+
+로직 컴포넌트(`HS_ProjectileMover` 등)는 쓰지 않고 비주얼만 쓴다.
+
+## VFX Impact 무료판 (Wallcoeur) (FX)
+
+경로: `Assets/ThirdPartyUsed/VFXPACK_IMPACT_WALLCOEUR_FreeVersion/00_Prefab/0_Classic/`
+
+| 제목 | 카테고리 | 카탈로그 ID | 쓰는 곳 |
+|---|---|---|---|
+| VFX_Classic_03 | FX | `FX_VFXIMPACT_EXPLOSION_CORE` | `RocketProjectile.Explode`, `NukeStrike.Detonate` (코믹풍 BOOM 섬광) |
+| VFX_Classic_04 | FX | `FX_VFXIMPACT_EXPLOSION_RING` | 위와 동일 (스파이크 링) |
+
+머티리얼 82개는 Built-in RP → `Universal Render Pipeline/Particles/Unlit`로 변환 완료된
+상태다.
+
+---
+
+## 아직 아무것도 안 쓰는 팩
+
+Synty POLYGON 계열, ithappy Arctic, Cute Humanoid Animals, Town Music Pack Volume 2,
+ARTnGAME Sky Master는 반출한 파일이 하나도 없다(= 저장소에 없다). 각 팩의 상태와 주의사항은
+[THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)의 "아직 안 쓰는 팩" 절에 정리되어 있다.

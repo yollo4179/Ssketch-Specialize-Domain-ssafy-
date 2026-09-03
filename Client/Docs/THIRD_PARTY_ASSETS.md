@@ -36,11 +36,43 @@ string[] deps = UnityEditor.AssetDatabase.GetDependencies(newRootPaths, true);
 //    유지되어 PrefabCatalog 참조가 안 깨진다.
 ```
 
-이미 이런 식으로 폴리퍼펙트(산/나무/바위/펜스 14종), Suriyun 고래(25종), Suriyun
+```csharp
+// 4. 반출한 것을 Docs/THIRD_PARTY_USED_LIST.md 표에 한 줄 추가한다.
+//    그 문서가 "저장소에 실제로 들어 있는 서드파티 파일" 목록이다 — 여기 없으면
+//    다른 사람 PC에서는 그 에셋이 아예 없는 것과 같으므로, 반출과 문서화를 같이 한다.
+```
+
+**반출한 목록은 [THIRD_PARTY_USED_LIST.md](THIRD_PARTY_USED_LIST.md)에 제목·카테고리·
+카탈로그 ID와 함께 정리되어 있습니다.** 새로 고를 때마다 그 표를 갱신하세요.
+
+이미 이런 식으로 폴리퍼펙트(산/나무/바위/펜스 14종 + 이젤 3종), Suriyun 고래(25종), Suriyun
 Pspsps Cat(10종 + 공용 애니메이터 컨트롤러), Hovl Studio Toon Projectiles(머즐 플래시/
 히트/발사체 트레일 각 1종 + 공용 셰이더·머티리얼·텍스처 26개 파일)를 옮겨서
 `Assets/ThirdPartyUsed/`가 커졌습니다(원본 팩 전체 합은 수 GB대) — 이 절차를 그대로
 반복하면 됩니다.
+
+## Asset Store 기본 경로로 임포트된 팩을 ThirdParty/로 옮기기
+
+Asset Store에서 임포트하면 팩은 대부분 `Assets/<팩 이름>/`(최상위)에 풀립니다. 규칙 3에
+맞추려면 `Assets/ThirdParty/<팩 이름>/`로 내려야 하는데, **탐색기에서 폴더를 끌어 옮기면
+안 됩니다** — `.meta`와 GUID 관계가 깨져서 그 팩을 참조하던 프리팹·씬이 전부 끊깁니다.
+
+이 이동을 대신 해주는 에디터 도구가 있습니다:
+`Assets/Game/Tools/Editor/ThirdPartyPackRelocator.cs`
+
+- `Tools > Third Party > 1. 이동 계획 검사 (Dry Run)` — `ValidateMoveAsset`으로 계획만
+  검사하고 콘솔에 결과를 찍습니다. 실패 0건인지 먼저 확인합니다.
+- `Tools > Third Party > 2. ThirdParty 아래로 이동 실행` — `AssetDatabase.MoveAsset`으로
+  실제 이동. GUID가 유지되므로 참조가 안 깨집니다. 이동 후 비어서 남는 상위 폴더는
+  비었을 때만 지웁니다.
+
+새 팩을 옮길 땐 파일 맨 위 `Moves` 배열에 `(From, To)`를 추가하면 됩니다. **목적지 폴더가
+이미 존재하면 `MoveAsset`이 실패**하므로, `ThirdParty/Synty/`처럼 같은 이름 폴더가 이미
+있는 경우엔 서브팩 단위로 쪼개서 넣습니다(기존 항목들이 그 예시입니다).
+
+이동한 뒤에는 `.gitignore`의 `/Assets/ThirdParty/<팩 이름>/`과 `.meta` 두 줄을 꼭 추가하고
+(안 하면 수십만 파일이 untracked로 올라옵니다), 최상위 경로 항목은 재임포트 방어용으로
+남겨둡니다 — Asset Store에서 다시 받으면 또 최상위로 풀리기 때문입니다.
 
 ## 원본 프리팹 자체를 고쳐야 하는 경우
 
@@ -73,8 +105,22 @@ CatBootstrap 참고)을 우선한다.
 
 ## 아직 안 쓰는 팩
 
-- `Assets/ThirdParty/Synty/` (POLYGON Meadow Forest 등) — 현재 카탈로그에 등록된 게
-  하나도 없음. 실제로 쓰기 시작하면 위 재추출 절차를 그대로 적용할 것.
+- `Assets/ThirdParty/Synty/` — POLYGON 팩 모음. 카탈로그에 등록된 게 하나도 없음.
+  2026-09-02에 Asset Store 기본 경로(`Assets/Synty/`)에 풀려 있던 서브팩 4종
+  (`PolygonAncientEmpire` 230MB, `PolygonNature` 80MB, `PolygonParticleFX` 53MB,
+  `PolygonNatureBiomes/PNB_Tropical_Jungle` 333MB)을 위 이동 도구로 내렸습니다.
+  기존에 있던 `PNB_Core`/`PolygonGeneric`/`PNB_Meadow_Forest`/`SyntyPackageHelper`와
+  같은 트리로 합쳐졌습니다. 실제로 쓰기 시작하면 위 재추출 절차를 그대로 적용할 것.
+
+  **팩이 자기 폴더 밖에 남기는 것** — Synty 데모 씬들이 구형 Post Processing Stack v2를
+  참조해서, 임포트 과정에 `com.unity.postprocessing` 3.5.4가 `Packages/manifest.json`에
+  들어오고 `ProjectSettings.asset`의 `scriptingDefineSymbols`에 모든 플랫폼으로
+  `UNITY_POST_PROCESSING_STACK_V2`가 박혔습니다. 이 프로젝트는 URP(Volume 시스템)이고
+  `Assets/Game`·`ThirdPartyUsed` 어디에서도 PPv2를 안 씁니다 — 즉 **로컬 전용 팩의
+  부작용일 뿐이므로 ARTnGAME 때와 같이 이 두 변경은 커밋하지 않습니다.**
+- `Assets/ThirdParty/ithappy/` (44MB) — 미사용. 같은 날 같은 방식으로 이동.
+- `Assets/ThirdParty/Town Music Pack Volume 2/` (218MB) — 배경음 팩, 미사용. 같은 날
+  같은 방식으로 이동.
 - `Assets/ThirdParty/Cute Humanoid Animals/` — 마찬가지로 아직 미사용.
 - `Assets/ThirdParty/ARTnGAME/` (Sky Master ULTIMATE + Common Tools + GI PROXY, 3.0GB)
   — 하늘/날씨/구름 팩. 임포트만 해둔 상태로 씬·프리팹·스크립트 어디에서도 참조 0건
@@ -118,6 +164,47 @@ CatBootstrap 참고)을 우선한다.
   `Mobile/Particles/Additive`/`Alpha Blended`(Built-in RP)에서
   `Universal Render Pipeline/Particles/Unlit`로 변환·검증까지 끝난 상태라, 나머지도
   바로 재추출 절차만 적용하면 됩니다.
+
+## 사용 중 — Low Poly Ultimate Pack (polyperfect)
+
+`_M`(머티리얼 버전)과 `_T`(텍스처 버전)가 같은 모델을 두 벌로 담고 있는 팩입니다
+(프리팹 6,225개 중 절반이 이 중복). **이 프로젝트는 `_M`으로 통일합니다** — 공용 컬러
+머티리얼 `Materials/Colors/M_*_LPUP.mat`을 여러 프리팹이 나눠 쓰는 구조라 반출할 때
+중복이 적습니다. 새로 고를 때도 `_M` 쪽에서 고르세요.
+
+지금까지 반출한 것은 자연/지형/펜스 14종(카탈로그 등록 완료)과 이젤 4종입니다. 목록은
+[THIRD_PARTY_USED_LIST.md](THIRD_PARTY_USED_LIST.md) 참고.
+
+2026-09-02에 `_M/Prefabs_M/Furniture_M/`의 이젤 4종(가로 빈 캔버스 / 세로 빈 캔버스 /
+세로 풍경화 / 캔버스 없는 빈 이젤 `Stand_Easel_Standing`)을 위 재추출 절차로 반출했습니다.
+딸려 온 의존성은 FBX 4개와 공용 컬러
+머티리얼 4개(`M_12_Brown`/`M_34_Green_Dark`/`M_44_Blue`/`M_58_White`)입니다.
+### 그림 스테이션 몸체 교체 (2026-09-02)
+
+`PF_PaintingStation.prefab`의 프리미티브 다리 4개(`LegFrontL`/`LegFrontR`/`LegBack`/
+`Ledge`)를 지우고, 그 자리에 `Stand_Easel_Standing`을 `EaselMesh`라는 **중첩 프리팹
+인스턴스**로 넣었습니다(`PF_Rocket`의 `HovlTrail`과 같은 방식). 팔레트와 물감 방울은
+그대로 뒀습니다.
+
+**캔버스는 벤더 것을 쓰지 않습니다.** 그리는 캔버스는 정적 메쉬가 아니라 코드가 만드는
+큐브입니다 — 그림을 완성하면 `Painting.CreateFromCanvas`가 `CanvasFrame`/`Canvas`를 떼어
+그림 오브젝트로 만들고, `CanvasPainter.RebuildBlankFrame`/`RebuildBlankCanvas`가 새 캔버스를
+다시 세웁니다. 그래서 캔버스 달린 이젤을 쓰면 면이 겹치고 그림을 떼어간 뒤 빈 판이 남습니다.
+**다리만 있는 `Stand_Easel_Standing`이 맞는 조각입니다.**
+
+정렬은 벤더 메쉬를 실측해서 맞췄습니다 — 벤더 캔버스판은 `(0, 1.422, 0.120)` 중심에
+`10.37°` 뒤로 기울어 있고 판 아랫변이 `y=0.780`입니다. 여기에 맞춰 `CanvasPivot`을
+`(0, 0.900, 0.340)` → `(0, 0.750, 0.243)`, 회전 `(-10.37, 0, 0)`으로 옮겼습니다.
+`CanvasPivot`/`CanvasFrame`/`Canvas`라는 **이름은 절대 바꾸면 안 됩니다** —
+`CanvasPainter`가 `transform.Find`로 찾습니다(`CanvasPainter.cs:58-61`).
+
+교체 후 검증: 그리기 면 법선이 벤더 판 법선과 일치(`(0, 0.180, 0.984)`), 정면 조준 →
+`uv (0.500, 0.500)`, 붓질이 텍스처에 실제로 찍힘(커버리지 8.30%), `FinishPainting` 후
+새 캔버스·새 그리기 면이 같은 위치·같은 기울기로 재생성됨, 콘솔 에러 0건.
+벤더 이젤에는 콜라이더가 없어서 루트 `BoxCollider`(상호작용 판정)는 그대로 둡니다.
+
+**나머지 3종(캔버스 달린 것)은 아직 `PrefabCatalog`에 등록하지 않았습니다** — 장식으로
+쓰기 시작할 때 `ePrefabId` 추가와 카탈로그 등록을 같이 하면 됩니다.
 
 ## 사용 중 — VFX Impact 무료판 (Wallcoeur)
 

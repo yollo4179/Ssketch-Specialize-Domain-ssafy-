@@ -15,6 +15,8 @@ internal static class Program
         // ---- 고정 크기 패킷 (서버 static_assert 값과 그대로 비교)
         Frame("LoginRequest(empty)", new LoginRequest(string.Empty), 5);
         Frame("LoginResponse", new LoginResponse(PacketResultCode.Success, 7UL), 14);
+        Frame("HeartbeatRequest", new HeartbeatRequest(), 4);
+        Frame("HeartbeatResponse", new HeartbeatResponse(), 4);
         Frame("RoomListRequest", new RoomListRequest(), 4);
         Frame("RoomListResponse(0 rooms)", new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>()), 8);
         Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 0, false, string.Empty, string.Empty), 9);
@@ -53,6 +55,12 @@ internal static class Program
         //      RoomListRequest(1002 = 0x03EA) -> 04 00 EA 03
         byte[] header = Encoder.Encode(new PacketEnvelope(PacketId.RoomListRequest, Array.Empty<byte>(), 1u));
         Expect("header little-endian", Hex(header), "04-00-EA-03");
+        byte[] heartbeatRequest = Encoder.Encode(new PacketEnvelope(
+            PacketId.HeartbeatRequest, Registry.Serialize(new HeartbeatRequest()), 0u));
+        byte[] heartbeatResponse = Encoder.Encode(new PacketEnvelope(
+            PacketId.HeartbeatResponse, Registry.Serialize(new HeartbeatResponse()), 0u));
+        Expect("heartbeat request golden", Hex(heartbeatRequest), "04-00-86-03");
+        Expect("heartbeat response golden", Hex(heartbeatResponse), "04-00-87-03");
 
         // ---- 한글 왕복 (방 제목 20자 = UTF-8 60바이트 상한)
         string koreanTitle = new string('가', 20);
