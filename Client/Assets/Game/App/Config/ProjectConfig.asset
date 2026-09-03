@@ -19,3 +19,6 @@ MonoBehaviour:
   _heartbeatIntervalSeconds: 0
   _heartbeatTimeoutSeconds: 15
   _requestTimeoutSeconds: 5
+  _vivoxServer: https://unity.vivox.com/appconfig/14569-my_pr-20130
+  _vivoxDomain: mtu1xp.vivox.com
+  _vivoxIssuer: 14569-my_pr-20130
