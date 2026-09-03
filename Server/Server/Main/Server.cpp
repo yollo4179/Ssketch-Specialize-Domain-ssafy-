@@ -23,6 +23,7 @@ int main()
     --------------------*/
     //서버가 사용하는 중앙 로그를 가장 먼저 초기화
     LogConfig logConfig{};
+    logConfig.directory = std::filesystem::path("Utils") / "logs";
     logConfig.level = LogLevel::Debug;
     if (!LogManager::Init(logConfig))
         return 1;
