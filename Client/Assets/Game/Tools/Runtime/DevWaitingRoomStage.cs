@@ -1,0 +1,279 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using UnityEngine;
+
+/// <summary>
+/// 대기실에 <b>개발용 임시 무대</b>를 세우고 이동 동기화를 붙입니다.
+/// </summary>
+/// <remarks>
+/// <c>WaitingRoomScene</c>에는 GameObject가 셋(EntryPoint · Light · Camera)뿐이라 캐릭터가
+/// 설 자리가 없습니다. 무대를 누가 만들지는 아직 정해지지 않았으므로,
+/// <b>씬 파일을 고치지 않고</b> 실행 시점에만 임시로 세웁니다. 이 컴포넌트를 떼면 대기실은
+/// 원래대로 UI만 남습니다.
+///
+/// 조립 순서는 <c>MyWorldEntryPoint</c>를 본떴습니다 — <c>InGameEntryPoint</c>를 복사하면
+/// Drawing·Combat·Map·Weather 부트스트랩이 통째로 딸려옵니다.
+///
+/// 정식 대기실이 만들어지면 <see cref="AttachNetworking"/>의 세 줄만 그쪽으로 옮기면 됩니다.
+/// </remarks>
+[DisallowMultipleComponent]
+public sealed class DevWaitingRoomStage : MonoBehaviour
+{
+    [SerializeField] private ePrefabId _characterPrefab = ePrefabId.LOCAL_PLAYER;
+    [SerializeField] private PlayerInputConfig _inputConfig;
+    [SerializeField] private PlayerMovementConfig _movementConfig;
+    [SerializeField] private PlayerAnimationConfig _animationConfig;
+    [SerializeField] private PlayerNetworkConfig _networkConfig;
+
+    private PlayerNetworkConfig _fallbackNetworkConfig;
+    private GameObject _localPlayer;
+    private NetworkCharacterSpawner _spawner;
+    private LocalCharacterStateReporter _reporter;
+    private IRoomInteractionService _interaction;
+
+    /// <summary>설정 에셋이 없어도 뜨도록 코드 기본값으로 만든 인스턴스를 씁니다.</summary>
+    private PlayerNetworkConfig NetworkConfig
+    {
+        get
+        {
+            if (_networkConfig != null) return _networkConfig;
+            if (_fallbackNetworkConfig == null)
+                _fallbackNetworkConfig = PlayerNetworkConfig.CreateDefault();
+            return _fallbackNetworkConfig;
+        }
+    }
+
+    /// <summary>대기실 씬에 이 무대를 붙입니다. 이미 있으면 아무것도 하지 않습니다.</summary>
+    public static DevWaitingRoomStage EnsureBuilt(
+        PlayerInputConfig inputConfig,
+        PlayerMovementConfig movementConfig,
+        PlayerAnimationConfig animationConfig,
+        PlayerNetworkConfig networkConfig = null)
+    {
+        DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
+        if (existing != null) return existing;
+
+        GameObject host = new GameObject("@DevWaitingRoomStage");
+        DevWaitingRoomStage stage = host.AddComponent<DevWaitingRoomStage>();
+        stage._inputConfig = inputConfig;
+        stage._movementConfig = movementConfig;
+        stage._animationConfig = animationConfig;
+        stage._networkConfig = networkConfig;
+        return stage;
+    }
+
+    /// <summary>
+    /// 프로젝트에 있는 Player 설정 에셋을 찾아 무대를 세웁니다.
+    /// </summary>
+    /// <remarks>
+    /// 설정은 씬이 인스펙터로 물고 있는 ScriptableObject라 코드에서 참조할 길이 없습니다.
+    /// 에디터에서는 AssetDatabase로 찾아 씁니다. 빌드에서는 찾을 수 없으므로 무대가 서지
+    /// 않고, 그때는 정식 대기실이 자기 설정으로 세우면 됩니다.
+    /// </remarks>
+    public static DevWaitingRoomStage EnsureBuiltFromProjectAssets()
+    {
+#if UNITY_EDITOR
+        PlayerInputConfig input = FindFirstAsset<PlayerInputConfig>();
+        PlayerMovementConfig movement = FindFirstAsset<PlayerMovementConfig>();
+        PlayerAnimationConfig animation = FindFirstAsset<PlayerAnimationConfig>();
+
+        if (input == null || movement == null || animation == null)
+        {
+            Debug.LogError(
+                "[DevStage] Player 설정 에셋을 찾지 못했습니다 " +
+                $"(input={input != null}, movement={movement != null}, animation={animation != null}).");
+            return null;
+        }
+
+        return EnsureBuilt(input, movement, animation, FindFirstAsset<PlayerNetworkConfig>());
+#else
+        Debug.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
+        return null;
+#endif
+    }
+
+#if UNITY_EDITOR
+    private static TAsset FindFirstAsset<TAsset>() where TAsset : ScriptableObject
+    {
+        string[] guids = UnityEditor.AssetDatabase.FindAssets($"t:{typeof(TAsset).Name}");
+        if (guids.Length == 0) return null;
+        return UnityEditor.AssetDatabase.LoadAssetAtPath<TAsset>(
+            UnityEditor.AssetDatabase.GUIDToAssetPath(guids[0]));
+    }
+#endif
+
+    private void Start()
+    {
+        try
+        {
+            AppServices services = GameInstance.Instance.Services;
+            if (services == null)
+            {
+                Debug.LogError("[DevStage] GameInstance가 초기화되지 않았습니다.");
+                return;
+            }
+
+            if (_inputConfig == null || _movementConfig == null || _animationConfig == null)
+            {
+                Debug.LogError("[DevStage] Player 설정 에셋이 연결되지 않아 무대를 세울 수 없습니다.");
+                return;
+            }
+
+            CreateGroundIfMissing();
+            BuildLocalPlayer(services);
+            AttachNetworking(services);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (_interaction != null) _interaction.Confirmed -= OnInteractionConfirmed;
+        if (_localPlayer != null) Destroy(_localPlayer);
+        if (_fallbackNetworkConfig != null) Destroy(_fallbackNetworkConfig);
+    }
+
+    // ------------------------------------------------------------------ 무대
+
+    private void BuildLocalPlayer(AppServices services)
+    {
+        Camera playerCamera = Camera.main;
+        if (playerCamera == null)
+        {
+            Debug.LogError("[DevStage] 씬에 MainCamera가 없습니다.");
+            return;
+        }
+
+        _localPlayer = services.Prefabs.Create(_characterPrefab);
+        _localPlayer.name = "LocalPlayer_WaitingRoom";
+        _localPlayer.transform.SetPositionAndRotation(
+            new Vector3(0f, 0.1f, -5f), Quaternion.identity);
+
+        CharacterController controller = _localPlayer.GetComponent<CharacterController>();
+        CharacterRig rig = _localPlayer.GetComponent<CharacterRig>();
+        rig.ValidateConfiguration();
+
+        Animator animator = rig.Animator;
+        animator.applyRootMotion = false;
+
+        PlayerAnimatorDriver animatorDriver = _localPlayer.GetComponent<PlayerAnimatorDriver>();
+        animatorDriver.Configure(animator, _animationConfig);
+
+        PlayerInputReader inputReader = _localPlayer.GetComponent<PlayerInputReader>();
+        inputReader.Configure(services.Input, _inputConfig);
+
+        CharacterMotor motor = _localPlayer.GetComponent<CharacterMotor>();
+        motor.Configure(controller, rig.VisualRoot, playerCamera.transform, _movementConfig);
+
+        LocalFirstPersonVisibility visibility =
+            _localPlayer.GetComponent<LocalFirstPersonVisibility>();
+        visibility.Configure(rig.VisualRoot);
+
+        OfflinePlayerController playerController =
+            _localPlayer.GetComponent<OfflinePlayerController>();
+        playerController.Configure(inputReader, motor, animatorDriver, _animationConfig);
+
+        Transform cameraTarget = _localPlayer.transform.Find("CameraTarget");
+        if (cameraTarget != null)
+        {
+            PlayerCameraController cameraController =
+                playerCamera.GetComponent<PlayerCameraController>();
+            if (cameraController == null)
+                cameraController = playerCamera.gameObject.AddComponent<PlayerCameraController>();
+            cameraController.Configure(playerCamera, cameraTarget, visibility);
+        }
+
+        // 여기부터가 이번 작업의 산출물입니다 — 로컬 상태를 30Hz로 올립니다.
+        _reporter = _localPlayer.AddComponent<LocalCharacterStateReporter>();
+        _reporter.Configure(
+            services.PlayerMovement, controller, rig.VisualRoot, _movementConfig, inputReader);
+    }
+
+    /// <summary>
+    /// 정식 대기실이 생기면 이 메서드의 내용만 옮기면 됩니다.
+    /// </summary>
+    private void AttachNetworking(AppServices services)
+    {
+        _spawner = gameObject.AddComponent<NetworkCharacterSpawner>();
+        _spawner.Configure(
+            services.PlayerMovement,
+            services.EntityIds,
+            services.Prefabs,
+            NetworkEntityPrefabCatalog.ForCharacters(_characterPrefab),
+            NetworkConfig,
+            _animationConfig);
+
+        _interaction = services.Interaction;
+        _interaction.Confirmed += OnInteractionConfirmed;
+    }
+
+    /// <summary>
+    /// 서버가 확정한 상호작용을 연출로 옮깁니다.
+    /// </summary>
+    /// <remarks>
+    /// 정책 A입니다 — 내가 한 동작도 요청 시점이 아니라 여기서 시작합니다. 그래야 거절된
+    /// 동작이 내 화면에서만 재생되는 일이 없습니다. 남의 동작은 이 시점에 이미 UDP
+    /// ActionState로 흐르고 있어 <c>RemoteAnimatorDriver</c>가 알아서 재생합니다.
+    /// </remarks>
+    private void OnInteractionConfirmed(RoomInteraction interaction)
+    {
+        if (interaction.IsLocalActor && _reporter != null)
+            _reporter.PlayAction(interaction.Action);
+
+        if (interaction.IsLocalTarget)
+            Debug.Log($"[DevStage] {interaction.ActorPlayerIdentifier}가 나에게 {interaction.Action}");
+    }
+
+    // ---------------------------------------------------------------- 상호작용 입력
+
+    private void Update()
+    {
+        if (_spawner == null || _localPlayer == null) return;
+
+        UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+        if (keyboard == null || !keyboard.gKey.wasPressedThisFrame) return;
+
+        OnlineCharacter target = RoomInteractionTargeting.FindNearest(
+            _spawner, _localPlayer.transform.position, _localPlayer.transform.forward);
+        if (target == null)
+        {
+            Debug.Log("[DevStage] 근처에 상호작용할 사람이 없습니다.");
+            return;
+        }
+
+        RequestGreeting(target.PlayerIdentifier);
+    }
+
+    private async void RequestGreeting(ulong targetPlayerIdentifier)
+    {
+        try
+        {
+            AppServices services = GameInstance.Instance.Services;
+            InteractionResult result = await services.Interaction.RequestAsync(
+                InteractionTargetKind.Player, targetPlayerIdentifier,
+                CharacterActionState.Emote, services.ProjectConfig.RequestTimeout,
+                destroyCancellationToken);
+
+            if (!result.IsSuccess)
+                Debug.LogWarning($"[DevStage] 상호작용 거절: {result.Result}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception) { Debug.LogException(exception); }
+    }
+
+    private static void CreateGroundIfMissing()
+    {
+        if (Physics.Raycast(new Vector3(0f, 2f, 0f), Vector3.down, 5f, ~0,
+                QueryTriggerInteraction.Ignore))
+            return;
+
+        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        ground.name = "DevWaitingRoomGround";
+        ground.transform.position = new Vector3(0f, -0.5f, 0f);
+        ground.transform.localScale = new Vector3(24f, 1f, 24f);
+    }
+}
+#endif

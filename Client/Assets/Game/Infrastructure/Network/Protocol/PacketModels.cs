@@ -40,7 +40,30 @@ public enum PacketId : ushort
     RoomLeaveResponse = 1020,            // S2C
     HostChangedNotification = 1021,      // Broad
     PlayerSkinChangeResponse = 1022,     // S2C
-    PlayerSkinChangeNotification = 1023  // Broad
+    PlayerSkinChangeNotification = 1023, // Broad
+
+    // ------------------------------------------------ Player / Movement (3000~3999)
+    //
+    // SSketch PlayerMovement UDP Packet Specification v1.0.
+    // 이 구간은 TCP가 아니라 UDP로만 오갑니다 — 헤더도 8바이트입니다
+    // (<see cref="UdpPacketHeader"/>).
+    //
+    // 3001 CreateGameSessionRequest / 3002 CreateGameSessionResponse는 명세가 "기존
+    // 예약"으로 적어 두었으나 클라이언트에도 서버에도 구현이 없어 비워 둡니다. 번호는
+    // 다른 용도로 재사용하지 않습니다.
+
+    UpdateCharacterStateRequest = 3003,       // C2S  UDP  약 30Hz
+    RoomCharacterSnapshotNotification = 3004, // S2C  UDP  약 30Hz Broad
+
+    // 3005 ~ 3099 : Movement 보정 및 UDP session 등록 예약
+
+    // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
+    // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.
+    CharacterInteractionRequest = 3100,      // C2S  TCP
+    CharacterInteractionResponse = 3101,     // S2C  TCP
+    CharacterInteractionNotification = 3102, // Broad TCP
+
+    // 3103 ~ 3199 : Player Action / Emote 확장 예약
 }
 
 public enum ChatChannel : byte
@@ -123,6 +146,44 @@ public static class PacketHeader
     public const int MaxPacketSize = ushort.MaxValue;
 
     public const int MaxPayloadSize = MaxPacketSize - Size;
+}
+
+/// <summary>
+/// UDP Wire 헤더 규격입니다. <b>TCP와 크기가 다릅니다</b> — TCP는 4바이트
+/// (<see cref="PacketHeader"/>), UDP는 8바이트입니다.
+/// </summary>
+/// <remarks>
+/// TCP는 byte stream을 잘라내기 위해 <c>size</c>가 필요하지만 UDP는 datagram 경계가
+/// 이미 보존되므로 <c>size</c>를 길이 <b>검증</b>에만 쓰고, 남는 4바이트를
+/// <c>sequence</c>에 배정합니다. 이 값이 명세의 <c>SnapshotSequence</c>이며 구형·중복
+/// datagram 판별의 근거입니다.
+///
+/// <code>
+/// Offset 0 : uint16 size      — 헤더를 포함한 datagram 전체 크기
+/// Offset 2 : uint16 packetId
+/// Offset 4 : uint32 sequence  — 송신자별 증가 순번
+/// </code>
+///
+/// UDP 코드에서 <see cref="PacketHeader.Size"/>를 쓰면 payload가 4바이트 밀립니다.
+/// 반드시 이 클래스를 쓰십시오.
+/// </remarks>
+public static class UdpPacketHeader
+{
+    public const int Size = 8;
+
+    /// <summary><c>size</c>가 <c>uint16</c>이므로 단일 datagram의 절대 상한입니다.</summary>
+    public const int MaxPacketSize = ushort.MaxValue;
+
+    public const int MaxPayloadSize = MaxPacketSize - Size;
+
+    /// <summary>
+    /// IP fragmentation을 피하기 위한 권장 datagram 상한입니다. 조각 하나만 유실돼도
+    /// datagram 전체가 폐기되므로 wire 상한과는 별개로 이 값을 씁니다
+    /// (<c>UDPNetworkStructure.md</c> §4).
+    /// </summary>
+    public const int RecommendedMaxDatagramSize = 1200;
+
+    public const int RecommendedMaxPayloadSize = RecommendedMaxDatagramSize - Size;
 }
 
 /// <summary>디코딩된 한 개의 패킷 프레임입니다.</summary>
