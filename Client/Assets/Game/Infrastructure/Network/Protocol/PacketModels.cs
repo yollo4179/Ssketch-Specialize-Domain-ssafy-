@@ -12,10 +12,10 @@ public enum PacketId : ushort
     HeartbeatRequest = 902,              // S2C
     HeartbeatResponse = 903,             // C2S
 
-    ChatRequest = 0x0801,                // C2S
-    ChatNotification = 0x0802,           // S2C Broad
-    VoiceTokenRequest = 0x0805,          // C2S
-    VoiceTokenResponse = 0x0806,         // S2C
+    ChatRequest = 10000,                 // C2S
+    ChatNotification = 10001,            // S2C Broad
+    VoiceTokenRequest = 10002,           // C2S
+    VoiceTokenResponse = 10003,          // S2C
 
     RoomCreateRequest = 1000,            // C2S
     RoomCreateResponse = 1001,           // S2C
