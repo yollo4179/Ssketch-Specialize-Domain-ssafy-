@@ -82,7 +82,7 @@ try {
     $realm = [Text.Encoding]::UTF8.GetBytes($env:VIVOX_REALM)
     $fromUriText = "sip:.$($env:VIVOX_ISSUER).$playerId.@$($env:VIVOX_REALM)"
     $fromUri = [Text.Encoding]::UTF8.GetBytes($fromUriText)
-    $voiceRequest = New-Packet 0x0805 {
+    $voiceRequest = New-Packet 10002 {
         param($writer)
         $writer.Write([uint32]77)
         $writer.Write([byte]0)
@@ -98,7 +98,7 @@ try {
     }
     Send-Packet $stream $voiceRequest
     $voiceResponse = Read-Packet $stream
-    if ($voiceResponse.Id -ne 0x0806) { throw "Unexpected voice response: $($voiceResponse.Id)" }
+    if ($voiceResponse.Id -ne 10003) { throw "Unexpected voice response: $($voiceResponse.Id)" }
     if ([BitConverter]::ToUInt16($voiceResponse.Body, 0) -ne 0) { throw 'Voice token request failed.' }
     if ([BitConverter]::ToUInt32($voiceResponse.Body, 2) -ne 77) { throw 'RequestId mismatch.' }
     if ($voiceResponse.Body[6] -ne 0) { throw 'Voice action mismatch.' }
