@@ -1,6 +1,6 @@
 #include "pch.h"
 
-#include "Logging/RoomChatLogger.h"
+#include "Utils/Logging/RoomChatLogger.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/RoomManager.h"
 #include "Utils/UUIDUtils.h"
