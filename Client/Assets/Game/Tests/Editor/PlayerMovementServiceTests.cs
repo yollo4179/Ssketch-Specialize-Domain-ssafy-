@@ -289,8 +289,9 @@ public sealed class PlayerMovementServiceTests
     private static RoomSnapshot Room(params ulong[] playerIdentifiers)
     {
         List<RoomPlayer> players = new List<RoomPlayer>();
+        ushort entityIdentifier = EntityIdRange.CharacterBegin;
         foreach (ulong id in playerIdentifiers)
-            players.Add(new RoomPlayer(id, $"P{id}", false, 0u));
+            players.Add(new RoomPlayer(id, entityIdentifier++, $"P{id}", false, 0u));
         return new RoomSnapshot(1UL, playerIdentifiers[0], 4,
             RoomState.Waiting, 1, false, "테스트 방", players);
     }

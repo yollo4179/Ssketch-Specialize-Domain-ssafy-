@@ -8,7 +8,7 @@ using NUnit.Framework;
 /// 서버 정의가 바뀌면 여기가 먼저 깨져야 합니다. 조용히 어긋나면 증상은
 /// "가끔 남의 캐릭터가 안 보인다"로 나타나 원인을 찾기 어렵습니다.
 /// <code>
-/// enum class EntityId : uint16 { Invalid = 0, TestCharacter = 1, CharacterEnd = 999 };
+/// enum class EntityId : uint16 { Invalid = 0, TestCahracter = 1, CharacterEnd = 999 };
 /// </code>
 /// </remarks>
 public sealed class EntityIdRangeTests
@@ -17,7 +17,7 @@ public sealed class EntityIdRangeTests
     public void 서버_enum과_같은_경계값을_쓴다()
     {
         Assert.AreEqual(0, EntityIdRange.Invalid);
-        Assert.AreEqual(1, EntityIdRange.CharacterBegin, "서버 TestCharacter = 1");
+        Assert.AreEqual(1, EntityIdRange.CharacterBegin, "서버 TestCahracter = 1");
         Assert.AreEqual(999, EntityIdRange.CharacterEnd);
         Assert.AreEqual(999, EntityIdRange.CharacterCapacity);
     }
@@ -42,52 +42,6 @@ public sealed class EntityIdRangeTests
         Assert.AreEqual(EntityKind.Unknown, EntityIdRange.Classify(1000));
         Assert.IsFalse(EntityIdRange.IsCharacter(1000));
         Assert.IsTrue(EntityIdRange.IsValid(1000), "0이 아니면 유효한 값이긴 하다.");
-    }
-
-    // ------------------------------------------------------- 임시 규칙
-
-    [Test]
-    public void PlayerId_0으로는_EntityId를_만들_수_없다()
-    {
-        Assert.IsFalse(EntityIdRange.TryDeriveInterimCharacterId(0UL, out ushort id));
-        Assert.AreEqual(EntityIdRange.Invalid, id);
-    }
-
-    [TestCase(1UL, 2UL, 3UL, 4UL)]
-    [TestCase(998UL, 999UL, 1000UL, 65536UL)]
-    public void 어떤_PlayerId도_캐릭터_구간_안에_들어간다(params ulong[] playerIdentifiers)
-    {
-        foreach (ulong playerIdentifier in playerIdentifiers)
-        {
-            Assert.IsTrue(
-                EntityIdRange.TryDeriveInterimCharacterId(playerIdentifier, out ushort id),
-                $"PlayerId {playerIdentifier}");
-            Assert.IsTrue(EntityIdRange.IsCharacter(id),
-                $"PlayerId {playerIdentifier} -> EntityId {id}는 구간 밖이다.");
-        }
-    }
-
-    [Test]
-    public void 작은_PlayerId는_그대로_매핑된다()
-    {
-        for (ulong playerIdentifier = 1; playerIdentifier <= 4; playerIdentifier++)
-        {
-            EntityIdRange.TryDeriveInterimCharacterId(playerIdentifier, out ushort id);
-            Assert.AreEqual((ushort)playerIdentifier, id);
-        }
-    }
-
-    /// <summary>
-    /// 순수 함수라 모든 클라이언트가 같은 값을 얻습니다. 참가자 목록 index로 매기면
-    /// 한 명이 나갈 때 뒷사람 번호가 밀려 원격 캐릭터끼리 정체가 뒤바뀝니다.
-    /// </summary>
-    [Test]
-    public void 같은_PlayerId는_언제_물어도_같은_EntityId다()
-    {
-        EntityIdRange.TryDeriveInterimCharacterId(7UL, out ushort first);
-        EntityIdRange.TryDeriveInterimCharacterId(7UL, out ushort second);
-
-        Assert.AreEqual(first, second);
     }
 
     // --------------------------------------------------------- 프리팹 표

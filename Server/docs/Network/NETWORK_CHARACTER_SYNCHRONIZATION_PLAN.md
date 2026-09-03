@@ -40,9 +40,12 @@ enum class EntityId : uint16
 
 현재 프로젝트에는 별도의 Spawn 패킷이 없으므로 기존 TCP Room 계약을 다음과 같이 확장한다.
 
+- `RoomCreateResponse(1001)`에 생성자 캐릭터의 2-byte `CreatorEntityIdentifier`를 포함한다. 이는 Room의 식별자가 아니다.
 - `RoomJoinResponse(1005)`의 각 `PlayerSummaryPrefix`에 2-byte `EntityId`를 포함한다.
 - `RoomJoinNotification(1006)`에 참가자의 2-byte `EntityId`를 포함한다.
 - 퇴장, 강퇴, 연결 종료 시 Room의 Entity 매핑과 최신 상태, UDP endpoint 매핑을 제거한다.
+
+Room 자체는 `RoomId`만 가지며, Room이 내부의 EntityId 범위와 매핑을 소유한다. `PlayerId`는 사용자와 Room 참가자를 식별하고, `EntityId`는 해당 Room에 Spawn된 동적 객체를 식별한다. 정적 맵 객체는 별도의 `MapObjectId`로 관리하며 30Hz 캐릭터 snapshot 대상에 포함하지 않는다.
 
 클라이언트는 위 TCP 정보를 기준으로 `EntityId ↔ PlayerId ↔ GameObject`를 등록한 후 Spawn해야 한다. 3004는 이미 등록된 Entity의 상태만 갱신한다.
 
@@ -110,6 +113,6 @@ Waiting, Loading, Playing 상태를 전송 대상으로 보고 Finished Room만 
 - 3003/3004의 모든 정수와 float는 현재 C++ little-endian wire layout과 동일하게 직렬화한다.
 - 3003은 항상 51 bytes로 전송한다.
 - 3004는 Header의 size와 `13 + 39 × EntityCount`가 일치할 때만 처리한다.
-- 1005/1006에서 받은 EntityId로 GameObject registry를 먼저 구성한다.
+- 1001/1005/1006에서 받은 캐릭터 EntityId로 GameObject registry를 먼저 구성한다.
 - 3004의 모르는 EntityId는 무시하며 UDP 수신만으로 Spawn하지 않는다.
 - 보간 시 render time을 server tick보다 늦게 두고 snapshot buffer의 두 상태 사이를 보간한다.

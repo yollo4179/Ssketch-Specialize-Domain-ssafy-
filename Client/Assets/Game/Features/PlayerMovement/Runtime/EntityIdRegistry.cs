@@ -27,10 +27,8 @@ public interface IEntityIdRegistry
 /// <see cref="IRoomService"/>의 방 상태로부터 대응표를 만드는 구현입니다.
 /// </summary>
 /// <remarks>
-/// <b>지금은 임시 규칙을 씁니다.</b> 서버가 방 입장 시 EntityId를 발급하기로 했지만
-/// (Jira), 그 값을 실어 올 TCP 필드가 아직 계약에 없습니다. 그때까지
-/// <see cref="DeriveInterimEntityIdentifier"/> 하나로 규칙을 가둬 두고, 필드가 생기면
-/// 이 클래스의 그 메서드만 걷어내면 됩니다.
+/// 서버가 1001/1005/1006으로 전달한 Room-local EntityId만 사용합니다. 클라이언트가
+/// PlayerId로 EntityId를 계산하거나 UDP에서 처음 본 값을 등록하지 않습니다.
 /// </remarks>
 public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
 {
@@ -72,14 +70,6 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
         ClearTables();
     }
 
-    /// <summary>
-    /// 서버가 EntityId를 실어 주기 전까지 쓰는 임시 규칙입니다.
-    /// 규칙 자체는 <see cref="EntityIdRange"/>가 갖고 있습니다 — 서버 enum의 구간
-    /// 정의와 붙어 있어야 둘이 어긋나지 않습니다.
-    /// </summary>
-    private static bool DeriveInterimEntityIdentifier(ulong playerIdentifier, out ushort entityIdentifier) =>
-        EntityIdRange.TryDeriveInterimCharacterId(playerIdentifier, out entityIdentifier);
-
     private void OnRoomChanged(RoomSnapshot snapshot, RoomChange change) => Rebuild(snapshot);
 
     private void OnRoomExited(RoomExitedInfo info) => Rebuild(null);
@@ -103,11 +93,12 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
             for (int i = 0; i < snapshot.Players.Count; i++)
             {
                 RoomPlayer player = snapshot.Players[i];
-                if (!DeriveInterimEntityIdentifier(player.Id, out ushort entityIdentifier))
+                ushort entityIdentifier = player.EntityIdentifier;
+                if (!EntityIdRange.IsCharacter(entityIdentifier))
                 {
                     Debug.LogWarning(
-                        $"[PlayerMovement] PlayerId {player.Id}에서 유효한 EntityId를 만들 수 없습니다. " +
-                        "이 참가자는 이동 동기화에서 제외됩니다.");
+                        $"[PlayerMovement] 서버가 PlayerId {player.Id}에 유효한 캐릭터 " +
+                        $"EntityId를 전달하지 않았습니다({entityIdentifier}).");
                     continue;
                 }
 
@@ -115,7 +106,7 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
                 {
                     Debug.LogWarning(
                         $"[PlayerMovement] EntityId {entityIdentifier}가 중복됩니다 " +
-                        $"(PlayerId {player.Id}). 임시 EntityId 규칙의 한계입니다.");
+                        $"(PlayerId {player.Id}). 서버 Room 매핑을 확인하십시오.");
                     continue;
                 }
 

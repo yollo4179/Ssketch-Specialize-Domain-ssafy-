@@ -84,9 +84,9 @@ public sealed class LobbyService : ILobbyService
             return LobbyResult<ulong>.Failure(response.Result);
 
         // 서버 RoomHandler는 방 생성과 동시에 요청자를 방장으로 입장시킨다.
-        // 응답에는 RoomId만 있으므로 요청에 포함된 서버 확정 입력으로 초기 snapshot을 만든다.
+        // 응답의 RoomId와 서버가 할당한 EntityId로 초기 snapshot을 만든다.
         RaiseRoomCreated(new CreatedRoomInfo(response.RoomIdentifier,
-            _session.PlayerId, _session.Nickname, command.MaximumPlayers,
+            _session.PlayerId, response.CreatorEntityIdentifier, _session.Nickname, command.MaximumPlayers,
             command.GameModeId, command.IsPrivate, command.Title.Trim()));
         return LobbyResult<ulong>.Success(response.RoomIdentifier);
     }

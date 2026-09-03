@@ -23,7 +23,7 @@ public enum EntityKind
 /// enum class EntityId : uint16
 /// {
 ///     Invalid       = 0,
-///     TestCharacter = 1,
+///     TestCahracter = 1,
 ///     CharacterEnd  = 999
 /// };
 /// </code>
@@ -41,7 +41,7 @@ public static class EntityIdRange
     public const ushort Invalid = 0;
 
     /// <summary>
-    /// 캐릭터 구간의 시작입니다. 서버 enum의 <c>TestCharacter = 1</c>이 이 자리입니다 —
+    /// 캐릭터 구간의 시작입니다. 서버 enum의 <c>TestCahracter = 1</c>이 이 자리입니다 —
     /// 특정 캐릭터를 가리키는 이름이 아니라 구간의 첫 번호로 봅니다.
     /// </summary>
     public const ushort CharacterBegin = 1;
@@ -67,28 +67,4 @@ public static class EntityIdRange
         return EntityKind.Unknown;
     }
 
-    /// <summary>
-    /// 서버가 EntityId를 실어 주기 전까지 쓰는 <b>임시</b> 규칙입니다.
-    /// </summary>
-    /// <remarks>
-    /// PlayerId를 캐릭터 구간 안으로 접습니다. 순수 함수라 모든 클라이언트가 같은 값을
-    /// 얻고, 참가자 목록 순서나 입·퇴장 이력에 좌우되지 않습니다.
-    ///
-    /// 목록 index를 쓰는 안은 버렸습니다 — 한 명이 나가면 뒤 사람들의 번호가 밀려
-    /// 원격 캐릭터끼리 정체가 뒤바뀝니다.
-    ///
-    /// PlayerId가 999 차이로 겹치면 충돌합니다. 서버 <c>PlayerManager</c>가 1부터
-    /// 증가시키므로 개발 중에는 나지 않지만, <b>실서버 연동 전에 반드시 걷어내야 합니다.</b>
-    /// </remarks>
-    public static bool TryDeriveInterimCharacterId(ulong playerIdentifier, out ushort entityIdentifier)
-    {
-        if (playerIdentifier == 0UL)
-        {
-            entityIdentifier = Invalid;
-            return false;
-        }
-
-        entityIdentifier = (ushort)(CharacterBegin + (playerIdentifier - 1UL) % (ulong)CharacterCapacity);
-        return true;
-    }
 }

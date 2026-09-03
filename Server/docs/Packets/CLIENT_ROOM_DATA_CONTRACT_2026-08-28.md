@@ -58,6 +58,10 @@
 
 ## 5. RoomJoinResponse와 참가자 초기 상태
 
+방 생성 성공 시 `RoomCreateResponse(1001)`는 `RoomIdentifier`와 생성자 캐릭터의
+`CreatorEntityIdentifier`를 반환한다. Room 자체에는 EntityId가 없고 `RoomIdentifier`만 있다.
+`CreatorEntityIdentifier`는 생성자가 WaitingRoom에서 사용할 캐릭터 EntityId다.
+
 성공한 `S2CRoomJoinResponsePrefix` 뒤의 payload 순서는 다음과 같다.
 
 1. `RoomTitleByteLength` bytes의 `RoomTitleUtf8`
@@ -112,6 +116,7 @@ Join 응답은 RoomId, 방장 PlayerId, 최대 인원, 현재 인원, RoomState,
 | `S2CLoginResponsePacket` | 14 |
 | `S2CRoomListResponsePrefix` | 8 |
 | `RoomSummaryPrefix` | 14 |
+| `S2CRoomCreateResponsePacket` | 16 |
 | `S2CRoomJoinResponsePrefix` | 28 |
 | `PlayerSummaryPrefix` | 16 |
 | `BroadRoomJoinNotificationPrefix` | 20 |

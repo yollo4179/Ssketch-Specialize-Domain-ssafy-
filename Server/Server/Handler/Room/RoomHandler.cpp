@@ -172,12 +172,14 @@ namespace
     void SendCreateResponse(
         ClientSession& session,
         PacketResultCode result, //방 생성 처리 결과입니다.
-        RoomId roomId = InvalidRoomId)
+        RoomId roomId = InvalidRoomId,
+        EntityId entityId = InvalidEntityId)
     {
-        //방 생성 결과와 생성된 방 번호를 응답 패킷에 설정합니다.
+        //방 생성 결과와 생성된 방·캐릭터 Entity 번호를 응답 패킷에 설정합니다.
         RoomPacket::S2CRoomCreateResponsePacket response{};
         response.Result = result;
         response.RoomIdentifier = roomId;
+        response.CreatorEntityIdentifier = entityId;
 
         //완성된 고정 크기 응답 패킷을 보냅니다.
         PacketUtils::SendFixed(
@@ -579,7 +581,22 @@ bool RoomHandler::HandleRoomCreateRequest(
         return true;
     }
 
-    //생성된 방 번호와 함께 성공 결과를 보냅니다.
+    const EntityId entityId = room->GetEntityId(playerId);
+    if (entityId == InvalidEntityId)
+    {
+        player->LeaveRoom(room->GetRoomId());
+        RoomManager::GetInstance()->RemoveRoom(room->GetRoomId());
+        SendCreateResponse(session, PacketResultCode::InternalError);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            room->GetRoomId(),
+            PacketResultCode::InternalError,
+            "entity_id_allocation_failed");
+        return true;
+    }
+
+    //생성된 방 번호와 서버가 할당한 캐릭터 Entity 번호를 함께 보냅니다.
     LogRoomSuccess(
         "room_created",
         playerId,
@@ -588,7 +605,11 @@ bool RoomHandler::HandleRoomCreateRequest(
         " maximum_players=" + std::to_string(packet.MaximumPlayers) +
         " game_mode=" + std::to_string(packet.GameModeIdentifier) +
         " is_private=" + std::to_string(packet.IsPrivateRoom));
-    SendCreateResponse(session, PacketResultCode::Success, room->GetRoomId());
+    SendCreateResponse(
+        session,
+        PacketResultCode::Success,
+        room->GetRoomId(),
+        entityId);
     return true;
 }
 

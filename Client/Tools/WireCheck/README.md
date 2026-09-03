@@ -16,8 +16,8 @@ dotnet run --project Client/Tools/WireCheck/WireCheck.csproj
 | 항목 | 내용 |
 |---|---|
 | 고정 크기 패킷 26종 | 프레임 전체 크기가 서버 `static_assert` 값과 같은지 |
-| 인라인 엔트리 | `RoomSummaryPrefix` 14, `PlayerSummaryPrefix` 14 |
-| 헤더 바이트 순서 | `RoomListRequest`/seq 1 → `08-00-EA-03-01-00-00-00` (Little Endian) |
+| 인라인 엔트리 | `RoomSummaryPrefix` 14, `PlayerSummaryPrefix` 16 |
+| 헤더 바이트 순서 | `RoomListRequest` → `04-00-EA-03` (Little Endian) |
 | 한글 문자열 | 방 제목 20자(UTF-8 60바이트) 왕복, 21자는 잘라내지 않고 거부 |
 | 값 왕복 | `RoomJoinResponse` 전 필드 — 필드 순서가 어긋나면 여기서 깨진다 |
 | 스트림 프레이밍 | 헤더 도중에 끊어 붙여도 경계가 유지되는지 (TCP는 경계를 보장하지 않는다) |
