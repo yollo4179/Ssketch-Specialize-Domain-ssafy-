@@ -1,20 +1,19 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using UnityEngine;
 
 /// <summary>
-/// 대기실에 <b>개발용 임시 무대</b>를 세우고 이동 동기화를 붙입니다.
+/// 대기실에 캐릭터가 설 바닥과 로컬/원격 캐릭터 이동 동기화를 붙입니다.
 /// </summary>
 /// <remarks>
-/// <c>WaitingRoomScene</c>에는 GameObject가 셋(EntryPoint · Light · Camera)뿐이라 캐릭터가
-/// 설 자리가 없습니다. 무대를 누가 만들지는 아직 정해지지 않았으므로,
-/// <b>씬 파일을 고치지 않고</b> 실행 시점에만 임시로 세웁니다. 이 컴포넌트를 떼면 대기실은
-/// 원래대로 UI만 남습니다.
+/// <c>WaitingRoomScene</c>에는 EntryPoint · Light · Camera만 있으므로 실행 시점에 바닥과
+/// 캐릭터를 조립합니다. 로컬 캐릭터는 직접 조종하고, 원격 캐릭터는 TCP Room 명단의
+/// EntityId를 기준으로 <see cref="NetworkCharacterSpawner"/>가 동적으로 생성합니다.
 ///
 /// 조립 순서는 <c>MyWorldEntryPoint</c>를 본떴습니다 — <c>InGameEntryPoint</c>를 복사하면
 /// Drawing·Combat·Map·Weather 부트스트랩이 통째로 딸려옵니다.
 ///
-/// 정식 대기실이 만들어지면 <see cref="AttachNetworking"/>의 세 줄만 그쪽으로 옮기면 됩니다.
+/// 클래스명은 기존 개발용 도구와의 호환 때문에 유지하지만 정상 WaitingRoom과 빌드에서도
+/// 사용합니다. 프로젝트 에셋 자동 검색만 Unity Editor에서 사용할 수 있습니다.
 /// </remarks>
 [DisallowMultipleComponent]
 public sealed class DevWaitingRoomStage : MonoBehaviour
@@ -48,7 +47,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerInputConfig inputConfig,
         PlayerMovementConfig movementConfig,
         PlayerAnimationConfig animationConfig,
-        PlayerNetworkConfig networkConfig = null)
+        PlayerNetworkConfig networkConfig = null,
+        ePrefabId characterPrefab = ePrefabId.LOCAL_PLAYER)
     {
         DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
         if (existing != null) return existing;
@@ -59,6 +59,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         stage._movementConfig = movementConfig;
         stage._animationConfig = animationConfig;
         stage._networkConfig = networkConfig;
+        stage._characterPrefab = characterPrefab;
         return stage;
     }
 
@@ -85,7 +86,12 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             return null;
         }
 
-        return EnsureBuilt(input, movement, animation, FindFirstAsset<PlayerNetworkConfig>());
+        return EnsureBuilt(
+            input,
+            movement,
+            animation,
+            FindFirstAsset<PlayerNetworkConfig>(),
+            ePrefabId.LOCAL_PLAYER);
 #else
         Debug.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
         return null;
@@ -276,4 +282,3 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         ground.transform.localScale = new Vector3(24f, 1f, 24f);
     }
 }
-#endif

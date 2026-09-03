@@ -9,6 +9,15 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
 {
     [SerializeField] private UI_WaitingRoom _viewPrefab;
     [SerializeField] private UI_RoomChat _chatPrefab;
+
+    [Header("Waiting Room Character Stage")]
+    [Tooltip("대기실에서 조종하고 다른 참가자에게도 표시할 캐릭터입니다.")]
+    [SerializeField] private ePrefabId _characterPrefab = ePrefabId.LOCAL_PLAYER;
+    [SerializeField] private PlayerInputConfig _playerInputConfig;
+    [SerializeField] private PlayerMovementConfig _playerMovementConfig;
+    [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
+    [SerializeField] private PlayerNetworkConfig _playerNetworkConfig;
+
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
     private UserSessionManager _session;
@@ -25,6 +34,16 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         _sceneFlow = services.SceneFlow; _room = services.Room;
         _session = services.UserSession; _config = services.ProjectConfig;
         _chat = services.Chat;
+
+        // WaitingRoom도 실제 캐릭터가 존재하는 동기화 공간입니다. 바닥과 로컬 캐릭터를
+        // 먼저 만들고, TCP Room 명단을 기준으로 원격 캐릭터 스포너를 연결합니다.
+        DevWaitingRoomStage.EnsureBuilt(
+            _playerInputConfig,
+            _playerMovementConfig,
+            _playerAnimationConfig,
+            _playerNetworkConfig,
+            _characterPrefab);
+
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
         _voiceView.Configure(services.VoiceChat, services.Room);
