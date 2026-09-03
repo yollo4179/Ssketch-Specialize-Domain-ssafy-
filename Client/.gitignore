@@ -91,11 +91,24 @@ Desktop.ini
 /Assets/ThirdParty/ARTnGAME.meta
 /Assets/ThirdParty/Epic Toon FX/
 /Assets/ThirdParty/Epic Toon FX.meta
+/Assets/ThirdParty/ithappy/
+/Assets/ThirdParty/ithappy.meta
+/Assets/ThirdParty/Town Music Pack Volume 2/
+/Assets/ThirdParty/Town Music Pack Volume 2.meta
 
 # Epic Toon FX가 Assets 최상위로 임포트된 경우도 막습니다(임포트 기본 경로).
 # ThirdParty/ 아래로 옮기면 위 규칙이 대신 잡습니다.
 /Assets/Epic Toon FX/
 /Assets/Epic Toon FX.meta
+# 아래 세 팩은 2026-09-02에 Tools > Third Party 메뉴로 ThirdParty/ 아래에 옮겼고, 이제
+# 위 규칙이 잡습니다. 여기 남겨둔 건 Asset Store에서 다시 받으면 또 Assets/ 최상위로
+# 임포트되기 때문이며, Epic Toon FX와 같은 재임포트 방어용입니다.
+/Assets/Synty/
+/Assets/Synty.meta
+/Assets/ithappy/
+/Assets/ithappy.meta
+/Assets/Town Music Pack Volume 2/
+/Assets/Town Music Pack Volume 2.meta
 
 # Sky Master ULTIMATE이 자기 폴더 밖에 심는 대기 산란 룩업 테이블입니다.
 # 팩 자체가 gitignore 대상이라 이 파일들도 커밋하지 않습니다.
@@ -129,3 +142,8 @@ __pycache__/
 # Vivox 에디터 자격 증명은 팀 보안 채널로 별도 공유합니다.
 /ProjectSettings/Packages/com.unity.services.vivox/Settings.json
 
+# 서드파티 팩 쇼케이스 씬 — 팩 원본이 gitignore 대상이라 이 씬을 커밋하면
+# 팩을 안 받은 사람 화면에서 참조가 전부 깨집니다. 로컬 전용입니다.
+# (생성 도구 Assets/Game/Tools/Editor/ThirdPartyShowcaseBuilder.cs 는 커밋 대상)
+/Assets/_Showcase/
+/Assets/_Showcase.meta
