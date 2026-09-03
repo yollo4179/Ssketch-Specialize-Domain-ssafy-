@@ -5,8 +5,6 @@
 
 #include "Packets/Room/RoomPacket.h"
 #include "Packets/PacketIdentifier.h"
-#include "Packets/PacketResultCode.h"
-#include "Model/Room/RoomTypes.h"
 
 #include <cstring>
 #include <iostream>
@@ -14,7 +12,7 @@
 #include <vector>
 
 
-bool RoomCreateTest(SOCKET socket)
+bool SendRoomCreateRequest(SOCKET socket)
 {
 	if (socket == INVALID_SOCKET)
 		return false;
@@ -75,9 +73,7 @@ bool RoomCreateTest(SOCKET socket)
 			);
 
 	request.MaximumPlayers = 4;
-
 	request.GameModeIdentifier = 0;
-
 	request.IsPrivateRoom = 1;
 
 	request.RoomTitleByteLength =
@@ -157,130 +153,11 @@ bool RoomCreateTest(SOCKET socket)
 	) == false)
 	{
 		std::cout
-			<< "Room Create Send Failed"
+			<< "Room Create Request Send Failed"
 			<< std::endl;
 
 		return false;
 	}
-
-	/*--------------------------------
-			Response
-	--------------------------------*/
-
-	RoomPacket::S2CRoomCreateResponsePacket response{};
-
-	char* responseBuffer =
-		reinterpret_cast<char*>(
-			&response
-			);
-
-	int32 receivedBytes = 0;
-
-	while (receivedBytes <
-		static_cast<int32>(
-			sizeof(response)
-			))
-	{
-		const int32 recvResult =
-			::recv(
-				socket,
-				responseBuffer
-				+ receivedBytes,
-				static_cast<int32>(
-					sizeof(response)
-					) - receivedBytes,
-				0
-			);
-
-		if (recvResult == SOCKET_ERROR)
-		{
-			std::cout
-				<< "Room Create Response Recv Failed: "
-				<< ::WSAGetLastError()
-				<< std::endl;
-
-			return false;
-		}
-
-		if (recvResult == 0)
-		{
-			std::cout
-				<< "Server Disconnected"
-				<< std::endl;
-
-			return false;
-		}
-
-		receivedBytes += recvResult;
-	}
-
-	/*--------------------------------
-			Response Validation
-	--------------------------------*/
-
-	if (response.Header.size !=
-		static_cast<uint16>(
-			sizeof(response)
-			))
-	{
-		std::cout
-			<< "Invalid Room Create Response Size: "
-			<< response.Header.size
-			<< std::endl;
-
-		return false;
-	}
-
-	if (response.Header.packetId !=
-		static_cast<uint16>(
-			PacketIdentifier::S2CRoomCreateResponse
-			))
-	{
-		std::cout
-			<< "Invalid Room Create Response PacketId: "
-			<< response.Header.packetId
-			<< std::endl;
-
-		return false;
-	}
-
-	/*--------------------------------
-			Result
-	--------------------------------*/
-
-	std::cout
-		<< "[Room Create Response]"
-		<< " Result: "
-		<< static_cast<uint16>(
-			response.Result
-			)
-		<< " / RoomId: "
-		<< response.RoomIdentifier
-		<< std::endl;
-
-	if (response.Result !=
-		PacketResultCode::Success)
-	{
-		std::cout
-			<< "Room Create Failed"
-			<< std::endl;
-
-		return false;
-	}
-
-	if (response.RoomIdentifier ==
-		InvalidRoomId)
-	{
-		std::cout
-			<< "Invalid RoomId"
-			<< std::endl;
-
-		return false;
-	}
-
-	std::cout
-		<< "Room Create Test Success"
-		<< std::endl;
 
 	return true;
 }

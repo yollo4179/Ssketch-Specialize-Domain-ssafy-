@@ -2,59 +2,214 @@
 
 #include <iostream>
 
+#include "Network/ClientReceiver.h"
 #include "Network/Socket/SocketUtils.h"
+
 #include "NetworkTest.h"
+
+#include "Test/ClientTestContext.h"
+
 
 int main()
 {
-    ::SetConsoleOutputCP(CP_UTF8);
-    ::SetConsoleCP(CP_UTF8);
-    if (SocketUtils::Init() == false)
-        return 1;
+	::SetConsoleOutputCP(CP_UTF8);
+	::SetConsoleCP(CP_UTF8);
 
-    SOCKET socket = INVALID_SOCKET;
+	if (SocketUtils::Init() == false)
+		return 1;
 
-    if (ConnectTest(socket) == false)
-    {
-        SocketUtils::Clear();
-        return 1;
-    }
+	SOCKET socket = INVALID_SOCKET;
 
-    /*-----------------------------
-            Test Code Space
-    -----------------------------*/
+	/*-----------------------------
+			TCP Connect
+	-----------------------------*/
 
-    if (LoginTest(socket) == false)
-    {
-        std::cout
-            << "Login Test Failed"
-            << std::endl;
-        return 1;
-    }
+	if (ConnectTest(socket) == false)
+	{
+		SocketUtils::Clear();
+		return 1;
+	}
 
-    if (RoomCreateTest(socket) == false)
-    {
-        std::cout
-            << "Room Create Test Failed"
-            << std::endl;
+	ClientTestContext context;
 
-        return 1;
-    }
+	/*-----------------------------
+			Recv Thread
+	-----------------------------*/
 
-    HeartbeatLoop(socket);
+	std::thread recvThread(
+		[&socket, &context]()
+		{
+			ClientReceiver::Run(
+				socket,
+				context
+			);
+		}
+	);
 
-    /*-----------------------------
-            Test Code Space
-    -----------------------------*/
+	/*-----------------------------
+			Connect Packet
+	-----------------------------*/
 
-    std::cin.get();
-    if (socket != INVALID_SOCKET)
-    {
-        ::closesocket(socket);
-        socket = INVALID_SOCKET;
-    }
+	if (SendConnectRequest(socket) == false)
+	{
+		std::cout
+			<< "Connect Request Send Failed"
+			<< std::endl;
 
-    SocketUtils::Clear();
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
 
-    return 0;
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 1;
+	}
+
+	/*-----------------------------
+			Connect Response Wait
+	-----------------------------*/
+
+	if (context.WaitConnect() == false)
+	{
+		std::cout
+			<< "Connect Failed"
+			<< std::endl;
+
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
+
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 1;
+	}
+
+	std::cout
+		<< "Connect Test Success"
+		<< std::endl;
+
+	/*-----------------------------
+		Room Create
+-----------------------------*/
+
+	if (SendRoomCreateRequest(socket) == false)
+	{
+		std::cout
+			<< "Room Create Request Send Failed"
+			<< std::endl;
+
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
+
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 1;
+	}
+
+	if (context.WaitRoomCreate() == false)
+	{
+		std::cout
+			<< "Room Create Failed"
+			<< std::endl;
+
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
+
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 1;
+	}
+
+	std::cout
+		<< "Room Create Test Success"
+		<< " / RoomId: "
+		<< context.GetRoomId()
+		<< std::endl;
+
+	/*-----------------------------
+		Room List
+-----------------------------*/
+
+	if (SendRoomListRequest(socket) == false)
+	{
+		std::cout
+			<< "Room List Request Send Failed"
+			<< std::endl;
+
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
+
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 20;
+	}
+
+	if (context.WaitRoomList() == false)
+	{
+		std::cout
+			<< "Room List Test Failed"
+			<< std::endl;
+
+
+		std::cin.get();
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
+
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 10;
+	}
+
+	std::cout
+		<< "Room List Test Success"
+		<< std::endl;
+	/*-----------------------------
+			Heartbeat Test
+	-----------------------------*/
+
+	std::cout
+		<< "Heartbeat Running..."
+		<< std::endl;
+
+	std::cout
+		<< "Press Enter To Exit..."
+		<< std::endl;
+
+	std::cin.get();
+
+	/*-----------------------------
+			Shutdown
+	-----------------------------*/
+
+	::shutdown(
+		socket,
+		SD_BOTH
+	);
+
+	::closesocket(socket);
+
+	socket = INVALID_SOCKET;
+
+	if (recvThread.joinable())
+		recvThread.join();
+
+	SocketUtils::Clear();
+
+	return 0;
 }

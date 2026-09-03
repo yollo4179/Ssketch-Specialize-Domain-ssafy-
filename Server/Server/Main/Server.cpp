@@ -2,7 +2,6 @@
 #include <iostream>
 #include "CorePch.h"
 
-
 #include "Network/Socket/SocketUtils.h"
 #include "Network/Iocp/IocpCore.h"
 #include "Network/Listener/Listener.h"
@@ -79,7 +78,6 @@ int main()
 
     scheduler.Start();
 
-    // WaitingRoom을 포함한 활성 Room의 최신 상태를 약 30Hz로 중계합니다.
     scheduler.ScheduleEvery(
         std::chrono::seconds(5),
         [&sessionManager]()
@@ -90,6 +88,7 @@ int main()
         }
     );
 
+    // WaitingRoom을 포함한 활성 Room의 최신 상태를 약 30Hz로 중계합니다.
     scheduler.ScheduleEvery(
         std::chrono::milliseconds(33),
         [weakUdpService = std::weak_ptr<UdpService>(udpService)]()
@@ -98,6 +97,9 @@ int main()
                 service->BroadcastRoomSnapshots();
         });
 
+    /*------------------------
+            Listener
+    ------------------------*/
     Listener listener(
         iocpCore,
         [&sessionManager,
@@ -111,7 +113,6 @@ int main()
                 *udpService);
         }
     );
-
     if (listener.Start(10'000) == false)
     {
         LogManager::Error(
@@ -124,15 +125,60 @@ int main()
         return 1;
     }
 
+
+    /*--------------------------------
+            IOCP Workers
+    -------------------------------*/
+
+    const uint32 workerCount = std::max(1u, std::thread::hardware_concurrency());
+
+    LogManager::Info("iocp_workers_start", "worker_count=" + std::to_string(workerCount));
+
+    std::vector<std::thread> workers;
+    workers.reserve(workerCount);
+
+    for (uint32 i = 0;i < workerCount;++i)
+    {
+        workers.emplace_back(
+            [&iocpCore, i]()
+            {
+                LogManager::Info(
+                    "iocp_worker_started",
+                    "worker_index=" +
+                    std::to_string(i) +
+                    " thread_id=" +
+                    std::to_string(::GetCurrentThreadId())
+                );
+
+
+                while (iocpCore.Dispatch(INFINITE))
+                {
+
+                }
+
+                LogManager::Info(
+                    "iocp_worker_stopped",
+                    "worker_index=" +
+                    std::to_string(i) +
+                    " thread_id=" +
+                    std::to_string(::GetCurrentThreadId())
+                );
+            }
+        );
+    }
     LogManager::Info(
         "server_started",
         "tcp_port=10000 udp_port=" +
         std::to_string(UdpService::DefaultPort));
 
-    while (iocpCore.Dispatch(INFINITE))
+    /*--------------------------------
+                Main Wait
+    --------------------------------*/
+
+    for (std::thread& worker : workers)
     {
-
+        if (worker.joinable())
+            worker.join();
     }
-
 
 }
