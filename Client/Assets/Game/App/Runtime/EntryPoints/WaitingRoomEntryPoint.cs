@@ -30,6 +30,20 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private UI_RoomVoice _voiceView;
     private CancellationTokenSource _commandCancellation;
 
+    private void OnEnable()
+    {
+        // 대기실은 캐릭터를 조종하면서도 준비·채팅 UI를 계속 사용해야 합니다.
+        // 좌클릭이 카메라 커서 잠금으로 먼저 소비되지 않도록 이 씬에서는 UI 커서를 유지합니다.
+        PlayerCameraController.SuppressCursorLock = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private void OnDisable()
+    {
+        PlayerCameraController.SuppressCursorLock = false;
+    }
+
     private void Start()
     {
         AppServices services = GameInstance.Instance.Services;
@@ -96,9 +110,14 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         RoomSnapshot room = _room.Current;
         if (room == null || room.State != RoomState.Waiting) return;
         RoomPlayer me = FindLocalPlayer(room);
-        RunCommand(room.HostPlayerId == _session.PlayerId
+        bool localIsHost = room.HostPlayerId == _session.PlayerId;
+        bool nextReady = me == null || !me.IsReady;
+        Debug.Log(localIsHost
+            ? $"[WaitingRoom][Start] click player={_session.PlayerId}, allGuestsReady={room.AreAllGuestsReady}"
+            : $"[WaitingRoom][Ready] click player={_session.PlayerId}, ready={nextReady}");
+        RunCommand(localIsHost
             ? () => _room.StartAsync(_config.RequestTimeout, CommandToken)
-            : () => _room.SetReadyAsync(me == null || !me.IsReady,
+            : () => _room.SetReadyAsync(nextReady,
                 _config.RequestTimeout, CommandToken), "대기실 상태를 변경했습니다.");
     }
 
@@ -120,6 +139,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         try
         {
             RoomCommandResult result = await command();
+            Debug.Log($"[WaitingRoom][Command] result={result.Result}");
             if (_view != null)
                 _view.ShowStatus(result.IsSuccess ? successMessage :
                     $"요청에 실패했습니다: {result.Result}", !result.IsSuccess);

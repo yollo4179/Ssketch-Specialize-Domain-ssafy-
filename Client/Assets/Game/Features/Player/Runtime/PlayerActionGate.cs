@@ -1,3 +1,6 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+
 /// <summary>
 /// 좌클릭으로 지금 무엇을 할 수 있는지를 한곳에서 판단합니다.
 ///
@@ -21,6 +24,15 @@ public static class PlayerActionGate
     /// 마땅치 않기 때문입니다. 대신 켜는 곳과 끄는 곳이 UIBase의 OnOpened/OnClosed
     /// 한 쌍뿐이라 어긋날 여지가 없습니다.</summary>
     public static bool IsUIBlocking { get; set; }
+
+    /// <summary>
+    /// 현재 마우스 포인터가 Unity UI 위에 있는지 반환합니다. 버튼을 누르는 좌클릭이
+    /// 캐릭터의 기본 공격이나 장착 아이템 사용으로 동시에 처리되지 않게 하는 공통 조건입니다.
+    /// EventSystem이 없는 씬에서는 게임 입력을 막지 않습니다.
+    /// </summary>
+    public static bool IsPointerOverUI =>
+        Cursor.lockState != CursorLockMode.Locked &&
+        EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
 
     private static StunnableActor _localStunnable;
 
@@ -48,7 +60,7 @@ public static class PlayerActionGate
 
     /// <summary>손에 든 아이템(총/바주카/클럽/테이저)을 쓸 수 있는지입니다.</summary>
     public static bool CanUseHeldItem =>
-        !IsUIBlocking && !IsPainting && !IsCarryingPainting && !IsIncapacitated;
+        !IsUIBlocking && !IsPointerOverUI && !IsPainting && !IsCarryingPainting && !IsIncapacitated;
 
     /// <summary>맨손 기본 공격이 가능한지입니다. 손에 아이템이 들려 있으면 그 아이템의
     /// 공격이 나가야 하므로 맨손 공격은 막습니다 - 이 조건을 별도 bool로 들고 있다가
