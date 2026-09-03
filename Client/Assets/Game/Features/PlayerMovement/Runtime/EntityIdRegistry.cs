@@ -73,20 +73,12 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
     }
 
     /// <summary>
-    /// Q2 임시 규칙: 서버 <c>PlayerId</c>의 하위 16비트를 EntityId로 씁니다.
+    /// 서버가 EntityId를 실어 주기 전까지 쓰는 임시 규칙입니다.
+    /// 규칙 자체는 <see cref="EntityIdRange"/>가 갖고 있습니다 — 서버 enum의 구간
+    /// 정의와 붙어 있어야 둘이 어긋나지 않습니다.
     /// </summary>
-    /// <remarks>
-    /// 서버 <c>PlayerManager</c>가 1부터 단조 증가하는 <c>uint64</c>를 발급하므로 6인
-    /// 방에서는 충돌하지 않습니다. 서버를 한 번 띄운 채로 65536명이 로그인하면 깨지므로
-    /// <b>실서버 연동 전에 반드시 걷어내야 합니다.</b>
-    ///
-    /// 0은 "없음"을 뜻하는 값으로 비워 둡니다.
-    /// </remarks>
-    private static bool DeriveInterimEntityIdentifier(ulong playerIdentifier, out ushort entityIdentifier)
-    {
-        entityIdentifier = unchecked((ushort)playerIdentifier);
-        return entityIdentifier != 0;
-    }
+    private static bool DeriveInterimEntityIdentifier(ulong playerIdentifier, out ushort entityIdentifier) =>
+        EntityIdRange.TryDeriveInterimCharacterId(playerIdentifier, out entityIdentifier);
 
     private void OnRoomChanged(RoomSnapshot snapshot, RoomChange change) => Rebuild(snapshot);
 

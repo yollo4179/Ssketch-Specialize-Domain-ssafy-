@@ -27,7 +27,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
 
     private PlayerNetworkConfig _fallbackNetworkConfig;
     private GameObject _localPlayer;
-    private NetworkCharacterManager _characters;
+    private NetworkCharacterSpawner _spawner;
     private LocalCharacterStateReporter _reporter;
     private IRoomInteractionService _interaction;
 
@@ -197,15 +197,14 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     /// </summary>
     private void AttachNetworking(AppServices services)
     {
-        _characters = gameObject.AddComponent<NetworkCharacterManager>();
-        _characters.Configure(
+        _spawner = gameObject.AddComponent<NetworkCharacterSpawner>();
+        _spawner.Configure(
             services.PlayerMovement,
             services.EntityIds,
-            services.Room,
             services.Prefabs,
+            NetworkEntityPrefabCatalog.ForCharacters(_characterPrefab),
             NetworkConfig,
-            _animationConfig,
-            _characterPrefab);
+            _animationConfig);
 
         _interaction = services.Interaction;
         _interaction.Confirmed += OnInteractionConfirmed;
@@ -232,13 +231,13 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
 
     private void Update()
     {
-        if (_characters == null || _localPlayer == null) return;
+        if (_spawner == null || _localPlayer == null) return;
 
         UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
         if (keyboard == null || !keyboard.gKey.wasPressedThisFrame) return;
 
         OnlineCharacter target = RoomInteractionTargeting.FindNearest(
-            _characters, _localPlayer.transform.position, _localPlayer.transform.forward);
+            _spawner, _localPlayer.transform.position, _localPlayer.transform.forward);
         if (target == null)
         {
             Debug.Log("[DevStage] 근처에 상호작용할 사람이 없습니다.");

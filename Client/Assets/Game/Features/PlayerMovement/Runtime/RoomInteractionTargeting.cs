@@ -24,20 +24,20 @@ public static class RoomInteractionTargeting
     /// 360을 주면 방향을 보지 않습니다.
     /// </param>
     public static OnlineCharacter FindNearest(
-        NetworkCharacterManager manager,
+        NetworkCharacterSpawner spawner,
         Vector3 origin,
         Vector3 forward,
         float maximumDistance = 3f,
         float maximumAngle = 120f)
     {
-        if (manager == null) return null;
+        if (spawner == null) return null;
 
         OnlineCharacter nearest = null;
         float nearestSquared = maximumDistance * maximumDistance;
         float cosineLimit = Mathf.Cos(Mathf.Deg2Rad * maximumAngle * 0.5f);
         Vector3 flatForward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
 
-        foreach (OnlineCharacter candidate in manager.Characters)
+        foreach (OnlineCharacter candidate in spawner.Spawned)
         {
             // 아직 첫 snapshot을 못 받은 캐릭터는 스폰 자리에 서 있을 뿐이라 제외합니다.
             if (candidate == null || candidate.IsWaitingForFirstSnapshot) continue;

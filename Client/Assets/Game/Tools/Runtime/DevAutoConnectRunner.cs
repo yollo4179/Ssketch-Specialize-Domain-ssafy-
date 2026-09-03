@@ -42,7 +42,7 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
     [SerializeField] private string _nickname = "테스터";
     [SerializeField] private RoomEntryMode _mode = RoomEntryMode.CreateRoom;
     [SerializeField] private string _roomTitle = "이동테스트";
-    [SerializeField, Range(2, 6)] private int _maximumPlayers = 6;
+    [SerializeField, Range(2, 4)] private int _maximumPlayers = 4;
 
     private CancellationTokenSource _cancellation;
 

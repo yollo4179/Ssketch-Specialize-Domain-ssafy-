@@ -291,7 +291,7 @@ public sealed class PlayerMovementServiceTests
         List<RoomPlayer> players = new List<RoomPlayer>();
         foreach (ulong id in playerIdentifiers)
             players.Add(new RoomPlayer(id, $"P{id}", false, 0u));
-        return new RoomSnapshot(1UL, playerIdentifiers[0], 6,
+        return new RoomSnapshot(1UL, playerIdentifiers[0], 4,
             RoomState.Waiting, 1, false, "테스트 방", players);
     }
 }
