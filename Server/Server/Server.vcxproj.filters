@@ -52,6 +52,18 @@
     <Filter Include="Session">
       <UniqueIdentifier>{7731e593-152f-42c7-8bd4-504092e4bc5d}</UniqueIdentifier>
     </Filter>
+	<Filter Include="Network">
+	  <UniqueIdentifier>{ac909cb9-7258-49e4-8237-0a9fc7af9fd4}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Network\UDP">
+	  <UniqueIdentifier>{8379e973-8322-41f8-a75d-cb98fd7e5c11}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="Protocol\Movement">
+	  <UniqueIdentifier>{040be321-f1c8-439b-81d8-fb71ec39c3a6}</UniqueIdentifier>
+	</Filter>
+	<Filter Include="GameObjects\Movement">
+	  <UniqueIdentifier>{705e0bee-7747-4136-a460-029262113e0a}</UniqueIdentifier>
+	</Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main\Server.cpp">
@@ -95,6 +107,9 @@
       <Filter>GameObjects\Voice</Filter>
     </ClCompile>
     <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
+	<ClCompile Include="Network\UDP\UdpService.cpp">
+	  <Filter>Network\UDP</Filter>
+	</ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -161,5 +176,14 @@
     </ClInclude>
     <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
+	<ClInclude Include="Packets\Movement\MovementPacket.h">
+	  <Filter>Protocol\Movement</Filter>
+	</ClInclude>
+	<ClInclude Include="Model\Movement\CharacterState.h">
+	  <Filter>GameObjects\Movement</Filter>
+	</ClInclude>
+	<ClInclude Include="Network\UDP\UdpService.h">
+	  <Filter>Network\UDP</Filter>
+	</ClInclude>
   </ItemGroup>
 </Project>

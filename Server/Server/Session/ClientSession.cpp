@@ -4,6 +4,7 @@
 #include "Session/ClientSession.h"
 #include "Handler/PacketHandler.h"
 #include "Handler/Room/RoomHandler.h"
+#include "Network/UDP/UdpService.h"
 
 #include <cstring>
 #include <iostream>
@@ -14,9 +15,11 @@
 
 ClientSession::ClientSession(
 	SessionManager& sessionManager,
-	PlayerManager& playerManager)
+	PlayerManager& playerManager,
+	UdpService& udpService)
 	:_sessionManager(sessionManager),
-	_playerManager(playerManager)
+	_playerManager(playerManager),
+	_udpService(udpService)
 {
 }
 
@@ -28,6 +31,11 @@ std::shared_ptr<Player> ClientSession::GetPlayer() const
 SessionManager& ClientSession::GetSessionManager() const
 {
 	return _sessionManager;
+}
+
+UdpService& ClientSession::GetUdpService() const
+{
+	return _udpService;
 }
 
 VoiceSessionState ClientSession::GetVoiceState() const
@@ -79,6 +87,7 @@ void ClientSession::OnConnected()
 void ClientSession::OnDisconnected()
 {
 	ResetVoiceState();
+	_udpService.RemoveByPlayerId(_playerId);
 	RoomHandler::HandleDisconnect(*this);
 
 	if (_playerId != InvalidPlayerId)

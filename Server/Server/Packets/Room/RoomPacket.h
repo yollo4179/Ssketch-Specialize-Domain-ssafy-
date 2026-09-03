@@ -97,6 +97,7 @@ public:
 	struct PlayerSummaryPrefix
 	{
 		uint64 PlayerIdentifier;
+		EntityId EntityIdentifier;
 		uint8 IsReady;
 		uint32 SkinIdentifier;
 		uint8 NicknameByteLength;
@@ -107,6 +108,7 @@ public:
 	{
 		TCPPacketHeader Header;
 		uint64 PlayerIdentifier;
+		EntityId EntityIdentifier;
 		uint8 IsReady;
 		uint32 SkinIdentifier;
 		uint8 NicknameByteLength;
@@ -235,8 +237,8 @@ static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 9);
 static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 14);
 static_assert(sizeof(RoomPacket::C2SRoomJoinRequestPrefix) == 13);
 static_assert(sizeof(RoomPacket::S2CRoomJoinResponsePrefix) == 28);
-static_assert(sizeof(RoomPacket::PlayerSummaryPrefix) == 14);
-static_assert(sizeof(RoomPacket::BroadRoomJoinNotificationPrefix) == 18);
+static_assert(sizeof(RoomPacket::PlayerSummaryPrefix) == 16);
+static_assert(sizeof(RoomPacket::BroadRoomJoinNotificationPrefix) == 20);
 static_assert(sizeof(RoomPacket::C2SRoomLeaveRequestPacket) == 4);
 static_assert(sizeof(RoomPacket::BroadRoomLeaveNotificationPacket) == 14);
 static_assert(sizeof(RoomPacket::BroadRoomDeletedNotificationPacket) == 14);

@@ -11,6 +11,7 @@
 #include "Handler/Utils/PacketUtils.h"
 #include "Handler/Utils/StringUtils.h"
 #include "Utils/UUIDUtils.h"
+#include "Network/UDP/UdpService.h"
 
 #include <algorithm>
 #include <limits>
@@ -153,9 +154,12 @@ namespace
         if (StringUtils::EncodeUtf8(player->GetNickname(), nickname) == false ||
             nickname.size() > RoomPacket::MaximumNicknameBytes)
             return false;
-        //플레이어 번호, 준비 상태, 스킨 번호와 닉네임 길이를 설정합니다.
+        //플레이어·Entity 번호, 준비 상태, 스킨 번호와 닉네임 길이를 설정합니다.
         RoomPacket::PlayerSummaryPrefix summary{};
         summary.PlayerIdentifier = playerId;
+        summary.EntityIdentifier = room->GetEntityId(playerId);
+        if (summary.EntityIdentifier == InvalidEntityId)
+            return false;
         summary.IsReady = room->IsReady(playerId) ? 1 : 0;
         summary.SkinIdentifier = player->GetSkinIdentifier();
         summary.NicknameByteLength = static_cast<uint8>(nickname.size());
@@ -269,9 +273,12 @@ namespace
             nickname.size() > RoomPacket::MaximumNicknameBytes)
             return;
 
-        //참가한 플레이어의 요약 정보로 알림 패킷을 구성합니다.
+        //참가한 플레이어와 새 Entity의 요약 정보로 알림 패킷을 구성합니다.
         RoomPacket::BroadRoomJoinNotificationPrefix notification{};
         notification.PlayerIdentifier = player->GetPlayerId();
+        notification.EntityIdentifier = room->GetEntityId(player->GetPlayerId());
+        if (notification.EntityIdentifier == InvalidEntityId)
+            return;
         notification.IsReady = room->IsReady(player->GetPlayerId()) ? 1 : 0;
         notification.SkinIdentifier = player->GetSkinIdentifier();
         notification.NicknameByteLength = static_cast<uint8>(nickname.size());
@@ -308,6 +315,7 @@ namespace
         const PlayerId playerId = player->GetPlayerId();
         const RoomId roomId = player->GetNowRoomId();
         const auto room = RoomManager::GetInstance()->FindRoom(roomId);
+        session.GetUdpService().RemoveByPlayerId(playerId);
 
         //방이 없거나 방의 참가자 목록에 없으면 플레이어의 방 정보만 정리합니다.
         if (room == nullptr || room->Contains(player->GetPlayerId()) == false)
@@ -880,6 +888,8 @@ bool RoomHandler::HandlePlayerKickRequest(
             response.Result = PacketResultCode::InvalidState;
         else if (targetPlayer != nullptr)
             targetPlayer->LeaveRoom(room->GetRoomId());
+        if (response.Result == PacketResultCode::Success)
+            session.GetUdpService().RemoveByPlayerId(packet.TargetPlayerIdentifier);
     }
 
     //요청한 방장에게 강퇴 처리 결과를 보냅니다.

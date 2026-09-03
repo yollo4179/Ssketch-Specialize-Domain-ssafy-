@@ -2,20 +2,18 @@
 
 이 문서는 클라이언트가 LobbyScene과 WaitingRoomScene의 데이터 모델과 코덱을 구현할 때 사용하는 기준이다.
 
-> **갱신 2026-08-31.** 공통 Wire 규칙(1절)과 패킷별 payload 명세는 저장소 루트의
-> **`PACKET_SPEC.md`** 로 통합되었습니다. 이 문서와 다르면 `PACKET_SPEC.md`가 정답입니다.
-> 특히 서버 `ServerCore/TCPPacketHeader.h`가 4바이트로 바뀌어 이 문서의 8바이트 서술과
-> 어긋나 있으므로, 헤더 관련 내용은 `PACKET_SPEC.md` §2를 보십시오.
->
 > **갱신 2026-09-02.** RoomList의 각 항목 뒤에 방장 닉네임 길이와 UTF-8 본문을 추가했다.
+>
+> **갱신 2026-09-03.** 현재 서버의 4바이트 TCP header를 반영하고, WaitingRoom 캐릭터
+> 동기화를 위해 Room 참가자 정보에 `EntityId`를 추가했다. 이동 패킷 계약은
+> [네트워크 캐릭터 동기화 계획](../Network/NETWORK_CHARACTER_SYNCHRONIZATION_PLAN.md)을 따른다.
 
 ## 1. 공통 Wire 규칙
 
 - 모든 정수는 Little Endian이다.
-- `PacketHeader`는 `uint16 size`, `uint16 packetId`, `uint32 sequence` 순서의 8 bytes다.
+- Room TCP의 `PacketHeader`는 `uint16 size`, `uint16 packetId` 순서의 4 bytes다.
 - `size`는 Header, 고정 Prefix, 가변 UTF-8 payload를 모두 포함한 전체 패킷 크기다.
-- 요청의 `sequence`는 0이 아닌 값이며, 해당 응답은 같은 `sequence`를 그대로 돌려준다.
-- 서버 Broad 알림의 `sequence`는 0이다.
+- TCP Room 패킷에는 sequence 필드가 없다. UDP 이동 패킷만 별도의 8바이트 header에 `uint32 sequence`를 사용한다.
 - `uint8` 논리값은 `0 = false`, `1 = true`만 유효하다.
 - 클라이언트의 기존 Magic, Version, Flags, RequestId 필드는 이 계약에 포함되지 않는다.
 
@@ -64,13 +62,14 @@
 
 1. `RoomTitleByteLength` bytes의 `RoomTitleUtf8`
 2. `PlayerCount`개의 참가자 항목
-3. 각 참가자 항목은 `PlayerSummaryPrefix` 14 bytes 뒤에 `NicknameByteLength` bytes의 `NicknameUtf8`
+3. 각 참가자 항목은 `PlayerSummaryPrefix` 16 bytes 뒤에 `NicknameByteLength` bytes의 `NicknameUtf8`
 
 Join 응답은 RoomId, 방장 PlayerId, 최대 인원, 현재 인원, RoomState, GameModeIdentifier, IsPrivateRoom, 방 제목을 포함한다.
 
 참가자 요약과 입장 알림은 다음 데이터를 포함한다.
 
 - `PlayerIdentifier`
+- `EntityIdentifier`: `EntityId : ushort`, `0=Invalid`, `1~999=Character`
 - `IsReady`
 - `SkinIdentifier`
 - `NicknameByteLength` 및 닉네임 UTF-8
@@ -108,15 +107,15 @@ Join 응답은 RoomId, 방장 PlayerId, 최대 인원, 현재 인원, RoomState,
 
 | 구조체 | bytes |
 |---|---:|
-| `PacketHeader` | 8 |
-| `C2SLoginRequestPrefix` | 9 |
-| `S2CLoginResponsePacket` | 18 |
-| `S2CRoomListResponsePrefix` | 12 |
+| `PacketHeader` | 4 |
+| `C2SLoginRequestPrefix` | 5 |
+| `S2CLoginResponsePacket` | 14 |
+| `S2CRoomListResponsePrefix` | 8 |
 | `RoomSummaryPrefix` | 14 |
-| `S2CRoomJoinResponsePrefix` | 32 |
-| `PlayerSummaryPrefix` | 14 |
-| `BroadRoomJoinNotificationPrefix` | 22 |
-| `S2CPlayerSkinChangeResponsePacket` | 14 |
-| `BroadPlayerSkinChangeNotificationPacket` | 20 |
+| `S2CRoomJoinResponsePrefix` | 28 |
+| `PlayerSummaryPrefix` | 16 |
+| `BroadRoomJoinNotificationPrefix` | 20 |
+| `S2CPlayerSkinChangeResponsePacket` | 10 |
+| `BroadPlayerSkinChangeNotificationPacket` | 16 |
 
 C#은 정수 폭을 그대로 대응시키고 수동 Little Endian codec 또는 `[StructLayout(LayoutKind.Sequential, Pack = 1)]`을 사용한다. 가변 문자열이 붙는 Prefix는 고정 구조체만 Marshal한 뒤 UTF-8 payload를 별도로 처리한다.
