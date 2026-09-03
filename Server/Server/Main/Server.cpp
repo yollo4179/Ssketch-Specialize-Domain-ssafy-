@@ -2,7 +2,6 @@
 #include <iostream>
 #include "CorePch.h"
 
-
 #include "Network/Socket/SocketUtils.h"
 #include "Network/Iocp/IocpCore.h"
 #include "Network/Listener/Listener.h"
@@ -77,6 +76,10 @@ int main()
         }
     );
 
+
+    /*------------------------
+            Listener
+    ------------------------*/
     Listener listener(
         iocpCore,
         [&sessionManager,
@@ -88,7 +91,6 @@ int main()
                 playerManager);
         }
     );
-
     if (listener.Start(10'000) == false)
     {
         LogManager::Error(
@@ -100,14 +102,58 @@ int main()
         return 1;
     }
 
+
+    /*--------------------------------
+            IOCP Workers
+    -------------------------------*/
+    
+    const uint32 workerCount = std::max(1u, std::thread::hardware_concurrency());
+
+    LogManager::Info("iocp_workers_start", "worker_count=" + std::to_string(workerCount));
+
+    std::vector<std::thread> workers;
+    workers.reserve(workerCount);
+    
+    for (uint32 i = 0;i < workerCount;++i)
+    {
+        workers.emplace_back(
+            [&iocpCore, i]()
+            {
+                LogManager::Info(
+                    "iocp_worker_started",
+                    "worker_index=" +
+                    std::to_string(i) +
+                    " thread_id=" +
+                    std::to_string(::GetCurrentThreadId())
+                );
+
+
+                while (iocpCore.Dispatch(INFINITE))
+                {
+
+                }
+
+                LogManager::Info(
+                    "iocp_worker_stopped",
+                    "worker_index=" +
+                    std::to_string(i) +
+                    " thread_id=" +
+                    std::to_string(::GetCurrentThreadId())
+                );
+            }
+        );
+    }
     LogManager::Info(
         "server_started",
         "port=10000");
+    /*--------------------------------
+                Main Wait
+    --------------------------------*/
 
-    while (iocpCore.Dispatch(INFINITE))
+    for (std::thread& worker : workers)
     {
-
+        if (worker.joinable())
+            worker.join();
     }
-
 
 }

@@ -98,6 +98,8 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -117,6 +119,8 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -134,6 +138,8 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -153,6 +159,8 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(SolutionDir)ServerCore;$(SolutionDir)Server;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -163,10 +171,13 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Network\ClientReceiver.cpp" />
+    <ClCompile Include="Handler\ClientPacketHandler.cpp" />
     <ClCompile Include="Main\DummyClient.cpp" />
     <ClCompile Include="pch.cpp" />
+    <ClCompile Include="Test\ClientTestContext.h" />
     <ClCompile Include="Test\Connect\ConnectTest.cpp" />
-    <ClCompile Include="Test\Connect\LoginTest.cpp" />
+    <ClCompile Include="Test\Connect\SendConnectRequest.cpp" />
     <ClCompile Include="Test\Connect\NetworkTestUtils.cpp" />
     <ClCompile Include="Test\Connect\PacketBoundaryTest.cpp" />
     <ClCompile Include="Test\Connect\SendRecvTest.cpp" />
@@ -174,9 +185,11 @@
     <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
     <ClCompile Include="Test\Packet\PacketParser.cpp" />
     <ClCompile Include="Test\Room\RoomCreateTest.cpp" />
-    <ClCompile Include="Test\Room\RoomListTest.cpp" />
+    <ClCompile Include="Test\Room\SendRoomListRequest.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Network\ClientReceiver.h" />
+    <ClInclude Include="Handler\ClientPacketHandler.h" />
     <ClInclude Include="NetworkTest.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Test\Connect\NetworkTestUtils.h" />
