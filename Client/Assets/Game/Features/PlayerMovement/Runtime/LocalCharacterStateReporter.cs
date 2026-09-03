@@ -30,6 +30,8 @@ public sealed class LocalCharacterStateReporter : MonoBehaviour
     private CharacterActionState _actionState;
     private ushort _actionSequence;
     private uint _actionStartTick;
+    private Vector3 _previousPosition;
+    private bool _hasPreviousPosition;
 
     /// <summary>
     /// 조립합니다. <paramref name="inputReader"/>는 없어도 됩니다 — 없으면 달리기 여부를
@@ -49,6 +51,8 @@ public sealed class LocalCharacterStateReporter : MonoBehaviour
             ? movementConfig
             : throw new ArgumentNullException(nameof(movementConfig));
         _inputReader = inputReader;
+        _previousPosition = transform.position;
+        _hasPreviousPosition = true;
     }
 
     /// <summary>
@@ -78,14 +82,40 @@ public sealed class LocalCharacterStateReporter : MonoBehaviour
     {
         if (_movement == null || _controller == null) return;
 
+        Vector3 position = transform.position;
+        Vector3 velocity = MeasureVelocity(position, Time.deltaTime);
+
         _movement.PublishLocalState(new CharacterState(
-            transform.position,
+            position,
             _visualRoot.eulerAngles.y,
-            _controller.velocity,
+            velocity,
             ResolveFlags(),
             _actionState,
             _actionSequence,
             _actionStartTick));
+    }
+
+    /// <summary>
+    /// 이번 프레임에 실제로 이동한 거리를 속도로 환산합니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CharacterMotor"/>는 수평 이동과 중력을 각각 <c>Move</c>로 적용합니다.
+    /// 이때 <see cref="CharacterController.velocity"/>만 읽으면 마지막 수직 이동 기준으로
+    /// 수평 속도가 사라질 수 있어, 원격 캐릭터는 위치만 움직이고 Idle 애니메이션에
+    /// 머뭅니다. Transform 차이는 두 Move와 충돌 결과가 모두 반영된 최종 속도입니다.
+    /// </remarks>
+    private Vector3 MeasureVelocity(Vector3 position, float deltaTime)
+    {
+        if (!_hasPreviousPosition || deltaTime <= Mathf.Epsilon)
+        {
+            _previousPosition = position;
+            _hasPreviousPosition = true;
+            return Vector3.zero;
+        }
+
+        Vector3 velocity = (position - _previousPosition) / deltaTime;
+        _previousPosition = position;
+        return velocity;
     }
 
     private CharacterStateFlags ResolveFlags()

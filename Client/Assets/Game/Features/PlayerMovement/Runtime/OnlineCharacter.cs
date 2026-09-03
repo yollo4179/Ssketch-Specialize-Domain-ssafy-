@@ -23,6 +23,7 @@ public sealed class OnlineCharacter : MonoBehaviour
     private Func<float> _clock;
 
     private bool _hasRendered;
+    private float _lastRenderedAt;
 
     public ushort EntityIdentifier => _buffer?.EntityIdentifier ?? (ushort)0;
     public ulong PlayerIdentifier => _buffer?.PlayerIdentifier ?? 0UL;
@@ -52,7 +53,8 @@ public sealed class OnlineCharacter : MonoBehaviour
     {
         if (_buffer == null || !_buffer.HasAny) return;
 
-        float renderTime = _clock() - _config.InterpolationDelaySeconds;
+        float now = _clock();
+        float renderTime = now - _config.InterpolationDelaySeconds;
         if (!_buffer.TrySample(renderTime,
                 out CharacterSnapshot from, out CharacterSnapshot to, out float t))
             return;
@@ -60,9 +62,51 @@ public sealed class OnlineCharacter : MonoBehaviour
         CharacterState state = Blend(from, to, t, renderTime);
         ApplyTransform(state);
 
+        CharacterState animationState = ResolveAnimationState(state, now);
+
         LastRenderedState = state;
         _hasRendered = true;
-        _animatorDriver.Apply(state, to.ServerTick);
+        _lastRenderedAt = now;
+        _animatorDriver.Apply(animationState, to.ServerTick);
+    }
+
+    /// <summary>
+    /// 송신자가 수평 속도를 0으로 보냈지만 위치가 움직였다면 화면상 이동량으로 복원합니다.
+    /// </summary>
+    /// <remarks>
+    /// 위치는 서버 snapshot으로 정상 이동하는데 Velocity가 0이면 Animator는 계속 Idle에
+    /// 머물러 캐릭터가 미끄러집니다. 새 송신 코드는 실제 위치 변화량을 보내지만, 이미
+    /// 실행 중인 구버전 클라이언트와도 섞여 테스트할 수 있도록 수신 측에도 안전망을 둡니다.
+    /// 순간이동은 걷기로 오인하지 않도록 <see cref="PlayerNetworkConfig.SnapDistance"/>보다
+    /// 큰 변화에서는 복원하지 않습니다.
+    /// </remarks>
+    private CharacterState ResolveAnimationState(in CharacterState state, float now)
+    {
+        if (!_hasRendered || state.HorizontalSpeed > _config.AnimatorIdleThreshold)
+            return state;
+
+        float elapsed = now - _lastRenderedAt;
+        if (elapsed <= Mathf.Epsilon) return state;
+
+        Vector3 displacement = state.Position - LastRenderedState.Position;
+        Vector2 horizontalDisplacement = new Vector2(displacement.x, displacement.z);
+        if (horizontalDisplacement.sqrMagnitude <= Mathf.Epsilon ||
+            horizontalDisplacement.sqrMagnitude > _config.SnapDistance * _config.SnapDistance)
+            return state;
+
+        Vector3 observedVelocity = displacement / elapsed;
+        if (new Vector2(observedVelocity.x, observedVelocity.z).magnitude <=
+            _config.AnimatorIdleThreshold)
+            return state;
+
+        return new CharacterState(
+            state.Position,
+            state.Yaw,
+            new Vector3(observedVelocity.x, state.Velocity.y, observedVelocity.z),
+            state.Flags,
+            state.ActionState,
+            state.ActionSequence,
+            state.ActionStartTick);
     }
 
     /// <summary>
