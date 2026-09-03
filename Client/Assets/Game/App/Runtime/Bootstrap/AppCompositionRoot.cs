@@ -42,7 +42,10 @@ public static class AppCompositionRoot
         LobbyService lobby = new LobbyService(network, userSession);
         RoomService room = new RoomService(network, userSession, lobby);
         ChatService chat = new ChatService(network);
-        IVivoxSdkGateway vivox = new VivoxSdkGateway();
+        IVivoxSdkGateway vivox = new VivoxSdkGateway(
+            projectConfig.VivoxServer,
+            projectConfig.VivoxDomain,
+            projectConfig.VivoxIssuer);
         IVivoxAccessTokenClient vivoxTokens = new NetworkVivoxAccessTokenClient(
             network,
             projectConfig.RequestTimeout);
