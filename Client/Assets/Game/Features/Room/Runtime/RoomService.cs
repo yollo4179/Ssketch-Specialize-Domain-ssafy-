@@ -74,12 +74,14 @@ public sealed class RoomService : IRoomService
     public Task<RoomCommandResult> SetReadyAsync(bool ready, TimeSpan timeout, CancellationToken token = default) =>
         Request<GameReadyRequest, GameReadyResponse>(new GameReadyRequest(ready), timeout, token, r => r.Result,
             r => UpdatePlayer(_session.PlayerId,
-                p => new RoomPlayer(p.Id, p.Nickname, r.IsReady, p.SkinId),
+                p => new RoomPlayer(
+                    p.Id, p.EntityIdentifier, p.Nickname, r.IsReady, p.SkinId),
                 new ReadyChanged(_session.PlayerId, r.IsReady)));
     public Task<RoomCommandResult> ChangeSkinAsync(uint skinId, TimeSpan timeout, CancellationToken token = default) =>
         Request<PlayerSkinChangeRequest, PlayerSkinChangeResponse>(new PlayerSkinChangeRequest(skinId), timeout, token, r => r.Result,
             r => UpdatePlayer(_session.PlayerId,
-                p => new RoomPlayer(p.Id, p.Nickname, p.IsReady, r.SkinIdentifier),
+                p => new RoomPlayer(
+                    p.Id, p.EntityIdentifier, p.Nickname, p.IsReady, r.SkinIdentifier),
                 new SkinChanged(_session.PlayerId, r.SkinIdentifier)));
     public Task<RoomCommandResult> KickAsync(ulong playerId, TimeSpan timeout, CancellationToken token = default) =>
         Request<PlayerKickRequest, PlayerKickResponse>(new PlayerKickRequest(playerId), timeout, token, r => r.Result);
@@ -121,17 +123,23 @@ public sealed class RoomService : IRoomService
 
     private void OnPlayerJoined(RoomJoinNotification m)
     {
-        if (Current == null || m.PlayerIdentifier == 0 || Find(m.PlayerIdentifier) != null) return;
+        if (Current == null || m.PlayerIdentifier == 0 || m.EntityIdentifier == 0 ||
+            Find(m.PlayerIdentifier) != null)
+            return;
         List<RoomPlayer> players = CopyPlayers();
-        players.Add(new RoomPlayer(m.PlayerIdentifier, m.Nickname, m.IsReady, m.SkinIdentifier));
+        players.Add(new RoomPlayer(
+            m.PlayerIdentifier, m.EntityIdentifier, m.Nickname, m.IsReady, m.SkinIdentifier));
         Replace(players: players); Raise(Changed, Current, new PlayerJoined(m.PlayerIdentifier));
     }
     private void OnRoomCreated(CreatedRoomInfo info)
     {
-        if (info == null || info.RoomId == 0 || info.HostPlayerId == 0) return;
+        if (info == null || info.RoomId == 0 || info.HostPlayerId == 0 ||
+            info.HostEntityIdentifier == 0)
+            return;
         List<RoomPlayer> players = new List<RoomPlayer>
         {
-            new RoomPlayer(info.HostPlayerId, info.HostNickname, false, 0)
+            new RoomPlayer(
+                info.HostPlayerId, info.HostEntityIdentifier, info.HostNickname, false, 0)
         };
         Current = new RoomSnapshot(info.RoomId, info.HostPlayerId,
             info.MaximumPlayers, RoomState.Waiting, info.GameModeId,
@@ -140,8 +148,8 @@ public sealed class RoomService : IRoomService
     }
     private void OnPlayerLeft(RoomLeaveNotification m) { if (Current == null) return; if (_session.IsMe(m.PlayerIdentifier)) { Exit(m.ReasonCode); return; } Remove(m.PlayerIdentifier, m.ReasonCode); }
     private void OnRoomDeleted(RoomDeletedNotification m) { if (Current != null && Current.RoomId == m.RoomIdentifier) Exit(m.ReasonCode); }
-    private void OnReadyChanged(GameReadyNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.Nickname, m.IsReady, p.SkinId), new ReadyChanged(m.PlayerIdentifier, m.IsReady)); }
-    private void OnSkinChanged(PlayerSkinChangeNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.Nickname, p.IsReady, m.SkinIdentifier), new SkinChanged(m.PlayerIdentifier, m.SkinIdentifier)); }
+    private void OnReadyChanged(GameReadyNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.EntityIdentifier, p.Nickname, m.IsReady, p.SkinId), new ReadyChanged(m.PlayerIdentifier, m.IsReady)); }
+    private void OnSkinChanged(PlayerSkinChangeNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.EntityIdentifier, p.Nickname, p.IsReady, m.SkinIdentifier), new SkinChanged(m.PlayerIdentifier, m.SkinIdentifier)); }
     private void OnHostChanged(HostChangedNotification m) { if (Current == null || Find(m.NewHostPlayerIdentifier) == null) return; Replace(hostId: m.NewHostPlayerIdentifier); Raise(Changed, Current, new HostChanged(m.NewHostPlayerIdentifier)); }
     private void OnPlayerKicked(PlayerKickNotification m)
     {
@@ -175,7 +183,7 @@ public sealed class RoomService : IRoomService
     private void Replace(List<RoomPlayer> players = null, ulong? hostId = null,
         RoomState? state = null) { RoomSnapshot c = Current; Current = new RoomSnapshot(c.RoomId, hostId ?? c.HostPlayerId, c.MaximumPlayers, state ?? c.State, c.GameModeId, c.IsPrivate, c.Title, (players ?? CopyPlayers()).AsReadOnly()); }
     private void Exit(LeaveReasonCode reason) { if (Current == null) return; Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
-    private static RoomSnapshot Map(RoomJoinResponse r) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.GameModeIdentifier, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly()); }
+    private static RoomSnapshot Map(RoomJoinResponse r) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.EntityIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.GameModeIdentifier, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly()); }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(RoomService)); }
     private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { Debug.LogException(e); } }
     private static void Raise<T1, T2>(Action<T1, T2> handlers, T1 a, T2 b) { if (handlers == null) return; foreach (Action<T1, T2> handler in handlers.GetInvocationList()) try { handler(a, b); } catch (Exception e) { Debug.LogException(e); } }

@@ -11,6 +11,7 @@
 #include "Handler/Utils/PacketUtils.h"
 #include "Handler/Utils/StringUtils.h"
 #include "Utils/UUIDUtils.h"
+#include "Network/UDP/UdpService.h"
 
 #include <algorithm>
 #include <limits>
@@ -153,9 +154,12 @@ namespace
         if (StringUtils::EncodeUtf8(player->GetNickname(), nickname) == false ||
             nickname.size() > RoomPacket::MaximumNicknameBytes)
             return false;
-        //플레이어 번호, 준비 상태, 스킨 번호와 닉네임 길이를 설정합니다.
+        //플레이어·Entity 번호, 준비 상태, 스킨 번호와 닉네임 길이를 설정합니다.
         RoomPacket::PlayerSummaryPrefix summary{};
         summary.PlayerIdentifier = playerId;
+        summary.EntityIdentifier = room->GetEntityId(playerId);
+        if (summary.EntityIdentifier == InvalidEntityId)
+            return false;
         summary.IsReady = room->IsReady(playerId) ? 1 : 0;
         summary.SkinIdentifier = player->GetSkinIdentifier();
         summary.NicknameByteLength = static_cast<uint8>(nickname.size());
@@ -168,12 +172,14 @@ namespace
     void SendCreateResponse(
         ClientSession& session,
         PacketResultCode result, //방 생성 처리 결과입니다.
-        RoomId roomId = InvalidRoomId)
+        RoomId roomId = InvalidRoomId,
+        EntityId entityId = InvalidEntityId)
     {
-        //방 생성 결과와 생성된 방 번호를 응답 패킷에 설정합니다.
+        //방 생성 결과와 생성된 방·캐릭터 Entity 번호를 응답 패킷에 설정합니다.
         RoomPacket::S2CRoomCreateResponsePacket response{};
         response.Result = result;
         response.RoomIdentifier = roomId;
+        response.CreatorEntityIdentifier = entityId;
 
         //완성된 고정 크기 응답 패킷을 보냅니다.
         PacketUtils::SendFixed(
@@ -269,9 +275,12 @@ namespace
             nickname.size() > RoomPacket::MaximumNicknameBytes)
             return;
 
-        //참가한 플레이어의 요약 정보로 알림 패킷을 구성합니다.
+        //참가한 플레이어와 새 Entity의 요약 정보로 알림 패킷을 구성합니다.
         RoomPacket::BroadRoomJoinNotificationPrefix notification{};
         notification.PlayerIdentifier = player->GetPlayerId();
+        notification.EntityIdentifier = room->GetEntityId(player->GetPlayerId());
+        if (notification.EntityIdentifier == InvalidEntityId)
+            return;
         notification.IsReady = room->IsReady(player->GetPlayerId()) ? 1 : 0;
         notification.SkinIdentifier = player->GetSkinIdentifier();
         notification.NicknameByteLength = static_cast<uint8>(nickname.size());
@@ -308,6 +317,7 @@ namespace
         const PlayerId playerId = player->GetPlayerId();
         const RoomId roomId = player->GetNowRoomId();
         const auto room = RoomManager::GetInstance()->FindRoom(roomId);
+        session.GetUdpService().RemoveByPlayerId(playerId);
 
         //방이 없거나 방의 참가자 목록에 없으면 플레이어의 방 정보만 정리합니다.
         if (room == nullptr || room->Contains(player->GetPlayerId()) == false)
@@ -571,7 +581,22 @@ bool RoomHandler::HandleRoomCreateRequest(
         return true;
     }
 
-    //생성된 방 번호와 함께 성공 결과를 보냅니다.
+    const EntityId entityId = room->GetEntityId(playerId);
+    if (entityId == InvalidEntityId)
+    {
+        player->LeaveRoom(room->GetRoomId());
+        RoomManager::GetInstance()->RemoveRoom(room->GetRoomId());
+        SendCreateResponse(session, PacketResultCode::InternalError);
+        LogRoomFailure(
+            "room_create_failed",
+            playerId,
+            room->GetRoomId(),
+            PacketResultCode::InternalError,
+            "entity_id_allocation_failed");
+        return true;
+    }
+
+    //생성된 방 번호와 서버가 할당한 캐릭터 Entity 번호를 함께 보냅니다.
     LogRoomSuccess(
         "room_created",
         playerId,
@@ -580,7 +605,11 @@ bool RoomHandler::HandleRoomCreateRequest(
         " maximum_players=" + std::to_string(packet.MaximumPlayers) +
         " game_mode=" + std::to_string(packet.GameModeIdentifier) +
         " is_private=" + std::to_string(packet.IsPrivateRoom));
-    SendCreateResponse(session, PacketResultCode::Success, room->GetRoomId());
+    SendCreateResponse(
+        session,
+        PacketResultCode::Success,
+        room->GetRoomId(),
+        entityId);
     return true;
 }
 
@@ -880,6 +909,8 @@ bool RoomHandler::HandlePlayerKickRequest(
             response.Result = PacketResultCode::InvalidState;
         else if (targetPlayer != nullptr)
             targetPlayer->LeaveRoom(room->GetRoomId());
+        if (response.Result == PacketResultCode::Success)
+            session.GetUdpService().RemoveByPlayerId(packet.TargetPlayerIdentifier);
     }
 
     //요청한 방장에게 강퇴 처리 결과를 보냅니다.

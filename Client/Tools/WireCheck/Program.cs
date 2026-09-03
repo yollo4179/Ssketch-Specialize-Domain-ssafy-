@@ -20,11 +20,12 @@ internal static class Program
         Frame("RoomListRequest", new RoomListRequest(), 4);
         Frame("RoomListResponse(0 rooms)", new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>()), 8);
         Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 0, false, string.Empty, string.Empty), 9);
-        Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL), 14);
+        Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL, 1), 16);
         Frame("RoomJoinRequest(empty pw)", new RoomJoinRequest(3UL, string.Empty), 13);
         Frame("RoomJoinResponse(0 players)", new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 0,
             RoomState.Waiting, 0, false, string.Empty, new List<PlayerSummary>()), 28);
-        Frame("RoomJoinNotification(empty nick)", new RoomJoinNotification(7UL, false, 0u, string.Empty), 18);
+        Frame("RoomJoinNotification(empty nick)",
+            new RoomJoinNotification(7UL, 1, false, 0u, string.Empty), 20);
         Frame("RoomLeaveRequest", new RoomLeaveRequest(), 4);
         Frame("RoomLeaveResponse", new RoomLeaveResponse(PacketResultCode.Success), 6);
         Frame("RoomLeaveNotification", new RoomLeaveNotification(7UL, LeaveReasonCode.SelfLeave), 14);
@@ -43,13 +44,17 @@ internal static class Program
         Frame("PlayerSkinChangeNotification", new PlayerSkinChangeNotification(7UL, 5u), 16);
         Frame("HostChangedNotification", new HostChangedNotification(7UL), 12);
 
-        // ---- 인라인 엔트리 크기 (RoomSummaryPrefix 14, PlayerSummaryPrefix 14)
+        // ---- 인라인 엔트리 크기
+        // RoomList 항목에는 RoomSummaryPrefix(14) 뒤에 방 제목과
+        // HostNicknameByteLength(1)가 항상 붙는다. 두 문자열이 비어도 길이 1 byte는 남는다.
         Frame("RoomListResponse(1 room, empty title)",
             new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>
-                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 0, false, string.Empty) }), 8 + 14);
+                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 0, false, string.Empty) }), 8 + 14 + 1);
         Frame("RoomJoinResponse(1 player, empty nick)",
             new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 1, RoomState.Waiting, 0, false,
-                string.Empty, new List<PlayerSummary> { new PlayerSummary(7UL, false, 0u, string.Empty) }), 28 + 14);
+                string.Empty,
+                new List<PlayerSummary> { new PlayerSummary(7UL, 1, false, 0u, string.Empty) }),
+            28 + 16);
 
         // ---- 헤더가 Little Endian인지 바이트로 직접 확인
         //      RoomListRequest(1002 = 0x03EA) -> 04 00 EA 03
@@ -79,8 +84,8 @@ internal static class Program
             new RoomJoinResponse(PacketResultCode.Success, 0x1122334455667788UL, 0x99UL, 6, 2,
                 RoomState.Playing, 3, true, "Lobby A", new List<PlayerSummary>
                 {
-                    new PlayerSummary(0xAAUL, true, 11u, "가나다"),
-                    new PlayerSummary(0xBBUL, false, 22u, "Bob")
+                    new PlayerSummary(0xAAUL, 1, true, 11u, "가나다"),
+                    new PlayerSummary(0xBBUL, 2, false, 22u, "Bob")
                 }));
         Expect("join.RoomIdentifier", join.RoomIdentifier.ToString("X"), "1122334455667788");
         Expect("join.State", join.State.ToString(), "Playing");

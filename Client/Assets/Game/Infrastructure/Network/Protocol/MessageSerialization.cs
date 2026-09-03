@@ -130,7 +130,23 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.GameStartNotification, new GameStartNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp);
+        .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // Player / Movement — UDP 전용입니다. 이동 상태는 최신 값이 이전 값을 대체하고
+        // 일부 유실이 허용되므로 TCP로는 보내지 않습니다. Udp만 허용해 두면 실수로
+        // TCP 클라이언트에 태웠을 때 파이프라인이 송신 직전에 거부합니다.
+        .Register(PacketId.UpdateCharacterStateRequest,
+            new UpdateCharacterStateRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.RoomCharacterSnapshotNotification,
+            new RoomCharacterSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
+
+        // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
+        .Register(PacketId.CharacterInteractionRequest,
+            new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CharacterInteractionResponse,
+            new CharacterInteractionResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CharacterInteractionNotification,
+            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

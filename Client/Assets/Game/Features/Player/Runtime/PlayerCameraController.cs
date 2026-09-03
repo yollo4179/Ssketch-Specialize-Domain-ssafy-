@@ -114,7 +114,10 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     private void OnEnable()
     {
-        LockCursor();
+        if (SuppressCursorLock)
+            UnlockCursor();
+        else
+            LockCursor();
     }
 
     private void Update()
@@ -160,6 +163,7 @@ public sealed class PlayerCameraController : MonoBehaviour
 
         if (mouse != null
             && mouse.leftButton.wasPressedThisFrame
+            && !PlayerActionGate.IsPointerOverUI
             && Cursor.lockState != CursorLockMode.Locked)
         {
             LockCursor();

@@ -32,7 +32,9 @@ public static class AppCompositionRoot
             NetworkLimits.Default,
             networkDebug);
         IUdpNetworkClient udpNetwork = NetworkClientFactory.CreateUdp(
-            new NetworkLimits(1200 - PacketHeader.Size, 1200),
+            new NetworkLimits(
+                UdpPacketHeader.RecommendedMaxPayloadSize,
+                UdpPacketHeader.RecommendedMaxDatagramSize),
             networkDebug);
 
         UserSessionManager userSession = new UserSessionManager();
@@ -41,6 +43,17 @@ public static class AppCompositionRoot
         LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
         LobbyService lobby = new LobbyService(network, userSession);
         RoomService room = new RoomService(network, userSession, lobby);
+
+        // 이동 동기화. EntityId 표는 TCP 방 상태에서 나오고(명세 §8), 상태 송수신은 UDP다.
+        // 표를 서비스보다 먼저 만들어야 서비스가 생성 시점의 방 명단을 그대로 읽는다.
+        RoomEntityIdRegistry entityIds = new RoomEntityIdRegistry(room);
+        PlayerMovementService playerMovement = new PlayerMovementService(
+            udpNetwork, entityIds, room, userSession);
+
+        // 상호작용은 공유 상태를 바꾸므로 TCP다. 연출만 UDP CharacterState로 흐른다.
+        RoomInteractionService interaction = new RoomInteractionService(
+            network, entityIds, room, userSession);
+
         ChatService chat = new ChatService(network);
         IVivoxSdkGateway vivox = new VivoxSdkGateway(
             projectConfig.VivoxServer,
@@ -76,6 +89,9 @@ public static class AppCompositionRoot
             login,
             lobby,
             room,
+            entityIds,
+            playerMovement,
+            interaction,
             chat,
             vivox,
             voiceChat,

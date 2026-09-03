@@ -46,15 +46,18 @@ public sealed class RoomSummary
 /// <summary>대기실 참가자 1명입니다.</summary>
 public sealed class PlayerSummary
 {
-    public PlayerSummary(ulong playerIdentifier, bool isReady, uint skinIdentifier, string nickname)
+    public PlayerSummary(ulong playerIdentifier, ushort entityIdentifier,
+        bool isReady, uint skinIdentifier, string nickname)
     {
         PlayerIdentifier = playerIdentifier;
+        EntityIdentifier = entityIdentifier;
         IsReady = isReady;
         SkinIdentifier = skinIdentifier;
         Nickname = nickname;
     }
 
     public ulong PlayerIdentifier { get; }
+    public ushort EntityIdentifier { get; }
     public bool IsReady { get; }
     public uint SkinIdentifier { get; }
     public string Nickname { get; }
@@ -156,14 +159,18 @@ public sealed class RoomListResponse : INetworkMessage
 
 public sealed class RoomCreateResponse : INetworkMessage
 {
-    public RoomCreateResponse(PacketResultCode result, ulong roomIdentifier)
+    public RoomCreateResponse(PacketResultCode result, ulong roomIdentifier,
+        ushort creatorEntityIdentifier)
     {
         Result = result;
         RoomIdentifier = roomIdentifier;
+        CreatorEntityIdentifier = creatorEntityIdentifier;
     }
 
     public PacketResultCode Result { get; }
     public ulong RoomIdentifier { get; }
+    /// <summary>Room 자체가 아니라 생성과 동시에 Spawn된 방장 캐릭터 EntityId입니다.</summary>
+    public ushort CreatorEntityIdentifier { get; }
 }
 
 public sealed class RoomJoinResponse : INetworkMessage
@@ -251,16 +258,18 @@ public sealed class PlayerSkinChangeResponse : INetworkMessage
 
 public sealed class RoomJoinNotification : INetworkMessage
 {
-    public RoomJoinNotification(ulong playerIdentifier, bool isReady,
+    public RoomJoinNotification(ulong playerIdentifier, ushort entityIdentifier, bool isReady,
         uint skinIdentifier, string nickname)
     {
         PlayerIdentifier = playerIdentifier;
+        EntityIdentifier = entityIdentifier;
         IsReady = isReady;
         SkinIdentifier = skinIdentifier;
         Nickname = nickname;
     }
 
     public ulong PlayerIdentifier { get; }
+    public ushort EntityIdentifier { get; }
     public bool IsReady { get; }
     public uint SkinIdentifier { get; }
     public string Nickname { get; }

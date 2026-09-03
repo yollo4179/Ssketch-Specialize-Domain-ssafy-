@@ -9,6 +9,17 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
 {
     [SerializeField] private UI_WaitingRoom _viewPrefab;
     [SerializeField] private UI_RoomChat _chatPrefab;
+
+    [Header("Waiting Room Character Stage")]
+    [Tooltip("대기실에서 조종하고 다른 참가자에게도 표시할 캐릭터입니다.")]
+    [SerializeField] private ePrefabId _characterPrefab = ePrefabId.LOCAL_PLAYER;
+    [SerializeField] private PlayerInputConfig _playerInputConfig;
+    [SerializeField] private PlayerMovementConfig _playerMovementConfig;
+    [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
+    [SerializeField] private PlayerNetworkConfig _playerNetworkConfig;
+    [Tooltip("대기실 바닥 크기와 숲·산 지형 배치를 정의합니다.")]
+    [SerializeField] private MapLayoutConfig _mapLayoutConfig;
+
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
     private UserSessionManager _session;
@@ -19,12 +30,37 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private UI_RoomVoice _voiceView;
     private CancellationTokenSource _commandCancellation;
 
+    private void OnEnable()
+    {
+        // 대기실은 캐릭터를 조종하면서도 준비·채팅 UI를 계속 사용해야 합니다.
+        // 좌클릭이 카메라 커서 잠금으로 먼저 소비되지 않도록 이 씬에서는 UI 커서를 유지합니다.
+        PlayerCameraController.SuppressCursorLock = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private void OnDisable()
+    {
+        PlayerCameraController.SuppressCursorLock = false;
+    }
+
     private void Start()
     {
         AppServices services = GameInstance.Instance.Services;
         _sceneFlow = services.SceneFlow; _room = services.Room;
         _session = services.UserSession; _config = services.ProjectConfig;
         _chat = services.Chat;
+
+        // WaitingRoom도 실제 캐릭터가 존재하는 동기화 공간입니다. 바닥과 로컬 캐릭터를
+        // 먼저 만들고, TCP Room 명단을 기준으로 원격 캐릭터 스포너를 연결합니다.
+        DevWaitingRoomStage.EnsureBuilt(
+            _playerInputConfig,
+            _playerMovementConfig,
+            _playerAnimationConfig,
+            _playerNetworkConfig,
+            _characterPrefab,
+            _mapLayoutConfig);
+
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
         _voiceView.Configure(services.VoiceChat, services.Room);
@@ -74,9 +110,14 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         RoomSnapshot room = _room.Current;
         if (room == null || room.State != RoomState.Waiting) return;
         RoomPlayer me = FindLocalPlayer(room);
-        RunCommand(room.HostPlayerId == _session.PlayerId
+        bool localIsHost = room.HostPlayerId == _session.PlayerId;
+        bool nextReady = me == null || !me.IsReady;
+        Debug.Log(localIsHost
+            ? $"[WaitingRoom][Start] click player={_session.PlayerId}, allGuestsReady={room.AreAllGuestsReady}"
+            : $"[WaitingRoom][Ready] click player={_session.PlayerId}, ready={nextReady}");
+        RunCommand(localIsHost
             ? () => _room.StartAsync(_config.RequestTimeout, CommandToken)
-            : () => _room.SetReadyAsync(me == null || !me.IsReady,
+            : () => _room.SetReadyAsync(nextReady,
                 _config.RequestTimeout, CommandToken), "대기실 상태를 변경했습니다.");
     }
 
@@ -98,6 +139,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         try
         {
             RoomCommandResult result = await command();
+            Debug.Log($"[WaitingRoom][Command] result={result.Result}");
             if (_view != null)
                 _view.ShowStatus(result.IsSuccess ? successMessage :
                     $"요청에 실패했습니다: {result.Result}", !result.IsSuccess);

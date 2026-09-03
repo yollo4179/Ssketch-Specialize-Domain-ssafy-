@@ -64,6 +64,12 @@ public:
 	{
 		return _socket;
 	}
+
+	bool TryGetPeerEndpoint(sockaddr_in& endpoint) const
+	{
+		endpoint = _peerEndpoint;
+		return endpoint.sin_family == AF_INET;
+	}
 public:
 	void UpdateLastRecvTime();
 
@@ -98,6 +104,9 @@ private:
 private:
 
 	SOCKET _socket = INVALID_SOCKET;
+
+	// UDP 첫 패킷을 기존 TCP 세션에 연결할 때 사용할 상대 IPv4 주소입니다.
+	sockaddr_in _peerEndpoint{};
 
 	IocpCore* _iocpCore = nullptr;
 

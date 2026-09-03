@@ -61,6 +61,18 @@ bool Session::Start(
 	_socket = socket;
 	socket = INVALID_SOCKET;
 
+	int32 peerEndpointSize = sizeof(_peerEndpoint);
+	if (::getpeername(
+		_socket,
+		reinterpret_cast<sockaddr*>(&_peerEndpoint),
+		&peerEndpointSize) == SOCKET_ERROR ||
+		_peerEndpoint.sin_family != AF_INET)
+	{
+		SocketUtils::Close(_socket);
+		_peerEndpoint = {};
+		return false;
+	}
+
 	_iocpCore = &iocpCore;
 
 	if (_iocpCore->Register(this) == false)

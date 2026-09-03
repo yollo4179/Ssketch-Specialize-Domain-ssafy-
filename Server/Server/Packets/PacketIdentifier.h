@@ -17,6 +17,12 @@ enum class PacketIdentifier : uint16
 	C2SVoiceMemberListRequest = 10005,
 	S2CVoiceMemberListResponse = 10006,
 
+	CreateGameSessionRequest = 3001,
+	CreateGameSessionResponse = 3002,
+	UpdateCharacterStateRequest = 3003,
+	RoomCharacterSnapshotNotification = 3004,
+	// 3005~3099: 플레이어 이동/상태 확장용 예약 영역
+
 	C2SRoomCreateRequest = 1000,          // C2S
 	S2CRoomCreateResponse = 1001,         // S2C
 	C2SRoomListRequest = 1002,            // C2S
