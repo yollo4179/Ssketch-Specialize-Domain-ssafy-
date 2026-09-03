@@ -177,13 +177,13 @@
     <ClCompile Include="Handler\Room\RoomHandler.cpp" />
     <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
     <ClCompile Include="Handler\Utils\StringUtils.cpp" />
-	  <ClCompile Include="Handler\Voice\VoiceHandler.cpp" />
+    <ClCompile Include="Handler\Voice\VoiceHandler.cpp" />
     <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
-    <ClCompile Include="Logging\RoomChatLogger.cpp" />
+    <ClCompile Include="Utils\Logging\RoomChatLogger.cpp" />
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
     <ClCompile Include="Session\ClientSession.cpp" />
     <ClCompile Include="Model\Player\Player.cpp" />
-	<ClCompile Include="Model\Voice\VivoxTokenManager.cpp" />
+    <ClCompile Include="Model\Voice\VivoxTokenManager.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
@@ -203,17 +203,17 @@
     <ClInclude Include="Handler\Room\RoomHandler.h" />
     <ClInclude Include="Handler\Utils\PacketUtils.h" />
     <ClInclude Include="Handler\Utils\StringUtils.h" />
-	  <ClInclude Include="Handler\Voice\VoiceHandler.h" />
+    <ClInclude Include="Handler\Voice\VoiceHandler.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
-    <ClInclude Include="Logging\RoomChatLogger.h" />
+    <ClInclude Include="Utils\Logging\RoomChatLogger.h" />
     <ClInclude Include="Model\Player\PlayerManager.h" />
     <ClInclude Include="Packets\Connect\ConnectPacket.h" />
     <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
     <ClInclude Include="Session\ClientSession.h" />
     <ClInclude Include="Model\Player\Player.h" />
-	<ClInclude Include="Model\Voice\VivoxTokenManager.h" />
-	<ClInclude Include="Model\Voice\VoiceSessionState.h" />
-	<ClInclude Include="Model\Voice\VoiceTypes.h" />
+    <ClInclude Include="Model\Voice\VivoxTokenManager.h" />
+    <ClInclude Include="Model\Voice\VoiceSessionState.h" />
+    <ClInclude Include="Model\Voice\VoiceTypes.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Model\Room\Room.h" />
     <ClInclude Include="Model\Room\ChatTypes.h" />
@@ -224,7 +224,7 @@
     <ClInclude Include="Packets\PacketResultCode.h" />
     <ClInclude Include="Packets\PacketTypes.h" />
     <ClInclude Include="Packets\Room\RoomPacket.h" />
-	<ClInclude Include="Packets\Voice\VoicePacket.h" />
+    <ClInclude Include="Packets\Voice\VoicePacket.h" />
     <ClInclude Include="Session\SessionManager.h" />
     <ClInclude Include="Utils\UUIDUtils.h" />
   </ItemGroup>

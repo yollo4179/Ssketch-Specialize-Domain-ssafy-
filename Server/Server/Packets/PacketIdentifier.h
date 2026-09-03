@@ -4,18 +4,18 @@
 
 enum class PacketIdentifier : uint16
 {
-	C2SConnectRequestPacket = 900,                // C2S
-	S2CConnectResponsePacket = 901,               // S2C
-	S2CHeartbeatRequestPacket = 902,	  // S2C
-	C2SHeartbeatResponsePacket=903,		  // C2S
+	C2SConnectRequest = 900,        // C2S
+	S2CConnectResponse= 901,       // S2C
+	S2CHeartbeatRequest= 902,	  // S2C
+	C2SHeartbeatResponse=903,		  // C2S
 
-	C2SChatRequest = 0x0801,                      // C2S_CHAT_REQ
-	S2CChatNotification = 0x0802,                 // S2C_CHAT_NTF
-	C2SVoiceTokenRequest = 0x0805,
-	S2CVoiceTokenResponse = 0x0806,
-	S2CVoiceIdentityNotification = 0x0807,
-	C2SVoiceMemberListRequest = 0x0808,
-	S2CVoiceMemberListResponse = 0x0809,
+	C2SChatRequest = 10000,                       // C2S_CHAT_REQ
+	S2CChatNotification = 10001,                  // S2C_CHAT_NTF
+	C2SVoiceTokenRequest = 10002,
+	S2CVoiceTokenResponse = 10003,
+	S2CVoiceIdentityNotification = 10004,
+	C2SVoiceMemberListRequest = 10005,
+	S2CVoiceMemberListResponse = 10006,
 
 	C2SRoomCreateRequest = 1000,          // C2S
 	S2CRoomCreateResponse = 1001,         // S2C

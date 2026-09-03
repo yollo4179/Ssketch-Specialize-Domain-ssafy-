@@ -181,7 +181,7 @@ namespace
 		request.NicknameByteLength = static_cast<uint8>(nickname.size());
 		const auto packet = MakeVariablePacket(
 			request,
-			PacketIdentifier::C2SConnectRequestPacket,
+			PacketIdentifier::C2SConnectRequest,
 			nickname);
 		if (SendAll(socket, packet.data(), packet.size()) == false)
 			return false;
@@ -189,7 +189,7 @@ namespace
 		std::vector<BYTE> responseBytes;
 		if (ReceiveExpected(
 			socket,
-			PacketIdentifier::S2CConnectResponsePacket,
+			PacketIdentifier::S2CConnectResponse,
 			responseBytes) == false ||
 			responseBytes.size() != sizeof(ConnectPacket::S2CConnectResponsePacket))
 		{

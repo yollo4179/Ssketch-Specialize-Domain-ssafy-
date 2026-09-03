@@ -90,6 +90,6 @@ void ConnectHandler::SendConnectResponse(
 	response.PlayerIdentifier = playerId;
 	PacketUtils::SendFixed(
 		session,
-		PacketIdentifier::S2CConnectResponsePacket,
+		PacketIdentifier::S2CConnectResponse,
 		response);
 }
