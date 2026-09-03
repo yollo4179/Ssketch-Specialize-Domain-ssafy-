@@ -54,7 +54,7 @@ void HeartbeatHandler::Tick(SessionManager& sessionManager)
 
 		PacketUtils::SendFixed(
 			*session,
-			PacketIdentifier::S2CHeartbeatRequestPacket,
+			PacketIdentifier::S2CHeartbeatRequest,
 			request
 		);
 	}
