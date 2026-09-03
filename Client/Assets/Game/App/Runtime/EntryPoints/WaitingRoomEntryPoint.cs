@@ -17,6 +17,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private PlayerMovementConfig _playerMovementConfig;
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
     [SerializeField] private PlayerNetworkConfig _playerNetworkConfig;
+    [Tooltip("대기실 바닥 크기와 숲·산 지형 배치를 정의합니다.")]
+    [SerializeField] private MapLayoutConfig _mapLayoutConfig;
 
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
@@ -42,7 +44,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _playerMovementConfig,
             _playerAnimationConfig,
             _playerNetworkConfig,
-            _characterPrefab);
+            _characterPrefab,
+            _mapLayoutConfig);
 
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);

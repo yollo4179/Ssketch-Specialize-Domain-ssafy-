@@ -2,12 +2,13 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// 대기실에 캐릭터가 설 바닥과 로컬/원격 캐릭터 이동 동기화를 붙입니다.
+/// 대기실에 넓은 자연 지형과 로컬/원격 캐릭터 이동 동기화를 붙입니다.
 /// </summary>
 /// <remarks>
-/// <c>WaitingRoomScene</c>에는 EntryPoint · Light · Camera만 있으므로 실행 시점에 바닥과
-/// 캐릭터를 조립합니다. 로컬 캐릭터는 직접 조종하고, 원격 캐릭터는 TCP Room 명단의
-/// EntityId를 기준으로 <see cref="NetworkCharacterSpawner"/>가 동적으로 생성합니다.
+/// <c>WaitingRoomScene</c>에는 EntryPoint · Light · Camera만 있으므로 실행 시점에 바닥,
+/// Low Poly 숲·산 지형과 캐릭터를 조립합니다. 로컬 캐릭터는 직접 조종하고, 원격 캐릭터는
+/// TCP Room 명단의 EntityId를 기준으로 <see cref="NetworkCharacterSpawner"/>가 동적으로
+/// 생성합니다.
 ///
 /// 조립 순서는 <c>MyWorldEntryPoint</c>를 본떴습니다 — <c>InGameEntryPoint</c>를 복사하면
 /// Drawing·Combat·Map·Weather 부트스트랩이 통째로 딸려옵니다.
@@ -23,8 +24,12 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     [SerializeField] private PlayerMovementConfig _movementConfig;
     [SerializeField] private PlayerAnimationConfig _animationConfig;
     [SerializeField] private PlayerNetworkConfig _networkConfig;
+    [SerializeField] private MapLayoutConfig _mapLayoutConfig;
 
     private PlayerNetworkConfig _fallbackNetworkConfig;
+    private MapLayoutConfig _fallbackMapLayout;
+    private GameObject _ground;
+    private Material _groundMaterial;
     private GameObject _localPlayer;
     private NetworkCharacterSpawner _spawner;
     private LocalCharacterStateReporter _reporter;
@@ -48,7 +53,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerMovementConfig movementConfig,
         PlayerAnimationConfig animationConfig,
         PlayerNetworkConfig networkConfig = null,
-        ePrefabId characterPrefab = ePrefabId.LOCAL_PLAYER)
+        ePrefabId characterPrefab = ePrefabId.LOCAL_PLAYER,
+        MapLayoutConfig mapLayoutConfig = null)
     {
         DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
         if (existing != null) return existing;
@@ -60,6 +66,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         stage._animationConfig = animationConfig;
         stage._networkConfig = networkConfig;
         stage._characterPrefab = characterPrefab;
+        stage._mapLayoutConfig = mapLayoutConfig;
         return stage;
     }
 
@@ -77,6 +84,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerInputConfig input = FindFirstAsset<PlayerInputConfig>();
         PlayerMovementConfig movement = FindFirstAsset<PlayerMovementConfig>();
         PlayerAnimationConfig animation = FindFirstAsset<PlayerAnimationConfig>();
+        MapLayoutConfig mapLayout = FindFirstAsset<MapLayoutConfig>();
 
         if (input == null || movement == null || animation == null)
         {
@@ -91,7 +99,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             movement,
             animation,
             FindFirstAsset<PlayerNetworkConfig>(),
-            ePrefabId.LOCAL_PLAYER);
+            ePrefabId.LOCAL_PLAYER,
+            mapLayout);
 #else
         Debug.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
         return null;
@@ -125,7 +134,9 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                 return;
             }
 
-            CreateGroundIfMissing();
+            MapLayoutConfig mapLayout = ResolveMapLayout();
+            CreateGroundIfMissing(mapLayout.GroundSize);
+            BuildEnvironment(services, mapLayout);
             BuildLocalPlayer(services);
             AttachNetworking(services);
         }
@@ -139,7 +150,10 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     {
         if (_interaction != null) _interaction.Confirmed -= OnInteractionConfirmed;
         if (_localPlayer != null) Destroy(_localPlayer);
+        if (_ground != null) Destroy(_ground);
+        if (_groundMaterial != null) Destroy(_groundMaterial);
         if (_fallbackNetworkConfig != null) Destroy(_fallbackNetworkConfig);
+        if (_fallbackMapLayout != null) Destroy(_fallbackMapLayout);
     }
 
     // ------------------------------------------------------------------ 무대
@@ -270,15 +284,50 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         catch (Exception exception) { Debug.LogException(exception); }
     }
 
-    private static void CreateGroundIfMissing()
+    /// <summary>모든 참가자에게 같은 숲과 산이 보이도록 고정 난수로 장식 에셋을 배치합니다.</summary>
+    private static void BuildEnvironment(AppServices services, MapLayoutConfig mapLayout)
+    {
+        UnityEngine.Random.State previousState = UnityEngine.Random.state;
+        try
+        {
+            // MapDressingBootstrap은 Random.Range로 배치하므로 시드를 통일하지 않으면
+            // 클라이언트마다 나무와 콜라이더 위치가 달라질 수 있습니다.
+            UnityEngine.Random.InitState(1521204);
+            MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
+        }
+        finally
+        {
+            UnityEngine.Random.state = previousState;
+        }
+    }
+
+    private MapLayoutConfig ResolveMapLayout()
+    {
+        if (_mapLayoutConfig != null) return _mapLayoutConfig;
+
+        if (_fallbackMapLayout == null)
+        {
+            _fallbackMapLayout = ScriptableObject.CreateInstance<MapLayoutConfig>();
+            _fallbackMapLayout.name = "WaitingRoom MapLayoutConfig (기본값)";
+        }
+
+        return _fallbackMapLayout;
+    }
+
+    private void CreateGroundIfMissing(float groundSize)
     {
         if (Physics.Raycast(new Vector3(0f, 2f, 0f), Vector3.down, 5f, ~0,
                 QueryTriggerInteraction.Ignore))
             return;
 
-        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        ground.name = "DevWaitingRoomGround";
-        ground.transform.position = new Vector3(0f, -0.5f, 0f);
-        ground.transform.localScale = new Vector3(24f, 1f, 24f);
+        _ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        _ground.name = "DevWaitingRoomGround";
+        _ground.transform.position = new Vector3(0f, -0.5f, 0f);
+        _ground.transform.localScale = new Vector3(groundSize, 1f, groundSize);
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        _groundMaterial = new Material(shader) { name = "WaitingRoom_Grass_Runtime" };
+        _groundMaterial.SetColor("_BaseColor", new Color(0.35f, 0.52f, 0.27f));
+        _ground.GetComponent<Renderer>().sharedMaterial = _groundMaterial;
     }
 }
