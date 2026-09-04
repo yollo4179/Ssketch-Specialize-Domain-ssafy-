@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pch.h"
+#include "Model/Movement/CharacterState.h"
 #include "Model/Room/ChatTypes.h"
 #include "Model/Room/RoomTypes.h"
 
@@ -43,6 +44,10 @@ public:
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
+	// EntityId는 Room 범위에서만 유효하며 UDP snapshot의 조회 키로 사용합니다.
+	EntityId GetEntityId(PlayerId playerId) const;
+	PlayerId GetPlayerId(EntityId entityId) const;
+	std::vector<CharacterState> GetCharacterStates() const;
 
 	bool IsPrivate() const;
 	bool IsEmpty() const;
@@ -51,6 +56,10 @@ public:
 	bool SetReady(PlayerId playerId, bool isReady);
 	bool AreAllGuestsReady() const;
 	bool AppendChatLog(PlayerId senderPlayerId, const std::wstring& content);
+	bool UpdateCharacterState(
+		PlayerId playerId,
+		EntityId entityId,
+		const CharacterState& state);
 	void SetState(RoomState state);
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
@@ -75,6 +84,7 @@ private:
 	Room& operator=(const Room&) = delete;
 
 	JoinRoomResult CanEnterLocked(PlayerId playerId, const std::wstring& password) const;
+	EntityId AllocateEntityIdLocked();
 	bool TryCloseIfEmpty();
 
 	RoomId m_roomId = InvalidRoomId;
@@ -87,7 +97,11 @@ private:
 	PlayerId m_hostPlayerId = InvalidPlayerId;
 	std::vector<PlayerId> m_playerIds;
 	std::unordered_map<PlayerId, bool> m_readyStates;
+	std::unordered_map<PlayerId, EntityId> m_entityIdsByPlayer;
+	std::unordered_map<EntityId, PlayerId> m_playerIdsByEntity;
+	std::unordered_map<EntityId, CharacterState> m_characterStates;
 	std::deque<RoomChatLog> m_chatLogs;
+	EntityId m_nextEntityId = EntityId::TestCahracter;
 	bool m_isClosing = false;
 	mutable Mutex m_lock;
 };

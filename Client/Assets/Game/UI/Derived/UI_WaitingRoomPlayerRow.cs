@@ -16,6 +16,7 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
         if (_playerLabel == null || _roleLabel == null || _skinLabel == null ||
             _skinDownButton == null || _skinUpButton == null || _kickButton == null)
             throw new InvalidOperationException("UI_WaitingRoomPlayerRow Prefab의 UI 참조를 확인해 주세요.");
+        ApplyCompactLayout();
         _skinDownButton.onClick.AddListener(OnSkinDown); _skinUpButton.onClick.AddListener(OnSkinUp);
         _kickButton.onClick.AddListener(OnKick);
     }
@@ -41,6 +42,28 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
     private void OnSkinDown() { if (_skinId > 0) SkinChangeRequested?.Invoke(_skinId - 1); }
     private void OnSkinUp() { if (_skinId < uint.MaxValue) SkinChangeRequested?.Invoke(_skinId + 1); }
     private void OnKick() => KickRequested?.Invoke(_playerId);
+
+    private void ApplyCompactLayout()
+    {
+        HorizontalLayoutGroup layout = GetComponent<HorizontalLayoutGroup>();
+        if (layout != null)
+        {
+            layout.padding = new RectOffset(6, 6, 4, 4);
+            layout.spacing = 4f;
+        }
+
+        LayoutElement rootLayout = GetComponent<LayoutElement>();
+        if (rootLayout != null) rootLayout.preferredHeight = 42f;
+
+        LayoutElement[] childLayouts = GetComponentsInChildren<LayoutElement>(true);
+        for (int i = 0; i < childLayouts.Length; i++)
+            if (childLayouts[i] != rootLayout) childLayouts[i].preferredHeight = 34f;
+
+        _playerLabel.fontSize = 14f;
+        _roleLabel.fontSize = 13f;
+        _skinLabel.fontSize = 13f;
+    }
+
     private void OnDestroy()
     { _skinDownButton?.onClick.RemoveListener(OnSkinDown); _skinUpButton?.onClick.RemoveListener(OnSkinUp); _kickButton?.onClick.RemoveListener(OnKick); }
 }

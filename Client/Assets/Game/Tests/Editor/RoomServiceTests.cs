@@ -106,8 +106,8 @@ public sealed class RoomServiceTests
             "Test Room",
             new[]
             {
-                new PlayerSummary(10UL, false, 1u, "Host"),
-                new PlayerSummary(20UL, false, 2u, "Guest")
+                new PlayerSummary(10UL, 1, false, 1u, "Host"),
+                new PlayerSummary(20UL, 2, false, 2u, "Guest")
             });
 
         RoomCommandResult result = _service.JoinAsync(

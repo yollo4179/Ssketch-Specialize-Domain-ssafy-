@@ -5,6 +5,15 @@ public interface INetworkDebugStream
 {
     bool IsCaptureEnabled { get; set; }
     bool IsPaused { get; set; }
+
+    /// <summary>
+    /// 30Hz 이동 패킷을 기록할지입니다. 기본은 꺼짐이며, 켜면
+    /// <see cref="HighFrequencySampleInterval"/>건마다 하나만 남습니다.
+    /// </summary>
+    bool IsHighFrequencyCaptureEnabled { get; set; }
+
+    /// <summary>고빈도 기록 표본 간격입니다. 1이면 전부 남깁니다.</summary>
+    int HighFrequencySampleInterval { get; set; }
     int Count { get; }
     event Action<NetworkDebugRecord> RecordAdded;
     event Action<NetworkDebugRecord> RecordUpdated;

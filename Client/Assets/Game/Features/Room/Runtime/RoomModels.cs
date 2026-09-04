@@ -3,9 +3,17 @@ using System.Collections.Generic;
 
 public sealed class RoomPlayer
 {
-    public RoomPlayer(ulong id, string nickname, bool isReady, uint skinId)
-    { Id = id; Nickname = nickname; IsReady = isReady; SkinId = skinId; }
+    public RoomPlayer(ulong id, ushort entityIdentifier, string nickname,
+        bool isReady, uint skinId)
+    {
+        Id = id;
+        EntityIdentifier = entityIdentifier;
+        Nickname = nickname;
+        IsReady = isReady;
+        SkinId = skinId;
+    }
     public ulong Id { get; }
+    public ushort EntityIdentifier { get; }
     public string Nickname { get; }
     public bool IsReady { get; }
     public uint SkinId { get; }
@@ -91,11 +99,13 @@ public sealed class RoomExitedInfo
 /// </summary>
 public sealed class CreatedRoomInfo
 {
-    public CreatedRoomInfo(ulong roomId, ulong hostPlayerId, string hostNickname,
+    public CreatedRoomInfo(ulong roomId, ulong hostPlayerId, ushort hostEntityIdentifier,
+        string hostNickname,
         byte maximumPlayers, byte gameModeId, bool isPrivate, string title)
     {
         RoomId = roomId;
         HostPlayerId = hostPlayerId;
+        HostEntityIdentifier = hostEntityIdentifier;
         HostNickname = hostNickname;
         MaximumPlayers = maximumPlayers;
         GameModeId = gameModeId;
@@ -105,6 +115,7 @@ public sealed class CreatedRoomInfo
 
     public ulong RoomId { get; }
     public ulong HostPlayerId { get; }
+    public ushort HostEntityIdentifier { get; }
     public string HostNickname { get; }
     public byte MaximumPlayers { get; }
     public byte GameModeId { get; }

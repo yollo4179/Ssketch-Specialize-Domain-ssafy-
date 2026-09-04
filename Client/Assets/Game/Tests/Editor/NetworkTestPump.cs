@@ -59,4 +59,40 @@ internal static class NetworkTestPump
 
     /// <summary>Pump를 <b>부르지 않고</b> 기다립니다 — "Pump 전에는 handler가 안 불린다"를 시험할 때.</summary>
     public static void WithoutPump(int milliseconds) => Thread.Sleep(milliseconds);
+
+    // ------------------------------------------------------------------ UDP
+    //
+    // IUdpNetworkClient는 INetworkClient를 구현하지 않습니다 — UDP 공개 계약에는
+    // RequestAsync와 heartbeat가 없어야 하기 때문입니다(UDPNetworkStructure.md §3).
+    // Pump 규칙은 같으므로 같은 도구를 오버로드로 제공합니다.
+
+    public static void Run(IUdpNetworkClient client, Func<Task> action, int timeoutMilliseconds = 5000)
+    {
+        Task task = Task.Run(action);
+        Until(client, () => task.IsCompleted, timeoutMilliseconds);
+        if (!task.IsCompleted) Assert.Fail($"{timeoutMilliseconds}ms 안에 끝나지 않았다.");
+        task.GetAwaiter().GetResult();
+    }
+
+    public static void Until(IUdpNetworkClient client, Func<bool> condition, int timeoutMilliseconds = 5000)
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        while (!condition() && stopwatch.ElapsedMilliseconds < timeoutMilliseconds)
+        {
+            client.Pump();
+            Thread.Sleep(2);
+        }
+
+        client.Pump();
+    }
+
+    public static void For(IUdpNetworkClient client, int milliseconds)
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        while (stopwatch.ElapsedMilliseconds < milliseconds)
+        {
+            client.Pump();
+            Thread.Sleep(2);
+        }
+    }
 }

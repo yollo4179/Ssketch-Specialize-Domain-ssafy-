@@ -66,6 +66,8 @@ public:
 		TCPPacketHeader Header;
 		PacketResultCode Result;
 		uint64 RoomIdentifier;
+		// Room 자체가 아니라 생성과 동시에 Spawn된 방장 캐릭터의 EntityId입니다.
+		EntityId CreatorEntityIdentifier;
 	};
 
 	// PasswordByteLength bytes of PasswordUtf8 follow this prefix.
@@ -97,6 +99,7 @@ public:
 	struct PlayerSummaryPrefix
 	{
 		uint64 PlayerIdentifier;
+		EntityId EntityIdentifier;
 		uint8 IsReady;
 		uint32 SkinIdentifier;
 		uint8 NicknameByteLength;
@@ -107,6 +110,7 @@ public:
 	{
 		TCPPacketHeader Header;
 		uint64 PlayerIdentifier;
+		EntityId EntityIdentifier;
 		uint8 IsReady;
 		uint32 SkinIdentifier;
 		uint8 NicknameByteLength;
@@ -232,11 +236,11 @@ static_assert(sizeof(RoomPacket::C2SRoomListRequestPacket) == 4);
 static_assert(sizeof(RoomPacket::S2CRoomListResponsePrefix) == 8);
 static_assert(sizeof(RoomPacket::RoomSummaryPrefix) == 14);
 static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 9);
-static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 14);
+static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 16);
 static_assert(sizeof(RoomPacket::C2SRoomJoinRequestPrefix) == 13);
 static_assert(sizeof(RoomPacket::S2CRoomJoinResponsePrefix) == 28);
-static_assert(sizeof(RoomPacket::PlayerSummaryPrefix) == 14);
-static_assert(sizeof(RoomPacket::BroadRoomJoinNotificationPrefix) == 18);
+static_assert(sizeof(RoomPacket::PlayerSummaryPrefix) == 16);
+static_assert(sizeof(RoomPacket::BroadRoomJoinNotificationPrefix) == 20);
 static_assert(sizeof(RoomPacket::C2SRoomLeaveRequestPacket) == 4);
 static_assert(sizeof(RoomPacket::BroadRoomLeaveNotificationPacket) == 14);
 static_assert(sizeof(RoomPacket::BroadRoomDeletedNotificationPacket) == 14);

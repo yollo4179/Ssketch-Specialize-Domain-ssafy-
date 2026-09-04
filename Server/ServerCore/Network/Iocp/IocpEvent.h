@@ -17,7 +17,9 @@ enum class EventType : uint8
 	Accept,
 	Connect,
 	Recv,
-	Send
+	Send,
+	UdpRecv,
+	UdpSend
 };
 
 class IocpEvent : public OVERLAPPED

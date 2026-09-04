@@ -7,6 +7,7 @@
 class SessionManager;
 class Player;
 class PlayerManager;
+class UdpService;
 
 class ClientSession :public Session
 {
@@ -14,7 +15,8 @@ class ClientSession :public Session
 public:
 	explicit ClientSession(
 		SessionManager& sessionManager,
-		PlayerManager& playerManager
+		PlayerManager& playerManager,
+		UdpService& udpService
 	);
 
 	uint64 GetSessionId() const
@@ -23,6 +25,7 @@ public:
 	}
 	std::shared_ptr<Player> GetPlayer() const;
 	SessionManager& GetSessionManager() const;
+	UdpService& GetUdpService() const;
 
 	PlayerId GetPlayerId() const
 	{
@@ -68,6 +71,7 @@ protected:
 private:
 	SessionManager& _sessionManager;
 	PlayerManager& _playerManager;
+	UdpService& _udpService;
 
 	PlayerId _playerId = InvalidPlayerId;
 	VoiceSessionState _voice;

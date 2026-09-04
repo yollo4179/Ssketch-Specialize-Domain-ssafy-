@@ -261,9 +261,10 @@ public sealed class RoomCreateResponseCodec : IPayloadCodec<RoomCreateResponse>
     public byte[] Encode(RoomCreateResponse message)
     {
         if (message == null) throw new ArgumentNullException(nameof(message));
-        PacketWriter writer = new PacketWriter(10);
+        PacketWriter writer = new PacketWriter(12);
         writer.WriteUInt16((ushort)message.Result);
         writer.WriteUInt64(message.RoomIdentifier);
+        writer.WriteUInt16(message.CreatorEntityIdentifier);
         return writer.ToArray();
     }
 
@@ -272,8 +273,9 @@ public sealed class RoomCreateResponseCodec : IPayloadCodec<RoomCreateResponse>
         PacketReader reader = new PacketReader(payload.Span);
         PacketResultCode result = reader.ReadResultCode();
         ulong roomIdentifier = reader.ReadUInt64();
+        ushort creatorEntityIdentifier = reader.ReadUInt16();
         reader.EnsureFullyConsumed(nameof(RoomCreateResponse));
-        return new RoomCreateResponse(result, roomIdentifier);
+        return new RoomCreateResponse(result, roomIdentifier, creatorEntityIdentifier);
     }
 }
 
@@ -301,6 +303,7 @@ public sealed class RoomJoinResponseCodec : IPayloadCodec<RoomJoinResponse>
         {
             PlayerSummary player = players[i];
             writer.WriteUInt64(player.PlayerIdentifier);
+            writer.WriteUInt16(player.EntityIdentifier);
             writer.WriteBoolean(player.IsReady);
             writer.WriteUInt32(player.SkinIdentifier);
             writer.WriteUtf8WithLength(player.Nickname,
@@ -336,10 +339,12 @@ public sealed class RoomJoinResponseCodec : IPayloadCodec<RoomJoinResponse>
         for (int i = 0; i < playerCount; i++)
         {
             ulong playerIdentifier = reader.ReadUInt64();
+            ushort entityIdentifier = reader.ReadUInt16();
             bool isReady = reader.ReadBoolean();
             uint skin = reader.ReadUInt32();
             string nickname = reader.ReadUtf8WithLength();
-            players.Add(new PlayerSummary(playerIdentifier, isReady, skin, nickname));
+            players.Add(new PlayerSummary(
+                playerIdentifier, entityIdentifier, isReady, skin, nickname));
         }
         reader.EnsureFullyConsumed(nameof(RoomJoinResponse));
         return new RoomJoinResponse(result, roomIdentifier, hostPlayerIdentifier,
@@ -457,6 +462,7 @@ public sealed class RoomJoinNotificationCodec : IPayloadCodec<RoomJoinNotificati
         if (message == null) throw new ArgumentNullException(nameof(message));
         PacketWriter writer = new PacketWriter();
         writer.WriteUInt64(message.PlayerIdentifier);
+        writer.WriteUInt16(message.EntityIdentifier);
         writer.WriteBoolean(message.IsReady);
         writer.WriteUInt32(message.SkinIdentifier);
         writer.WriteUtf8WithLength(message.Nickname,
@@ -468,11 +474,13 @@ public sealed class RoomJoinNotificationCodec : IPayloadCodec<RoomJoinNotificati
     {
         PacketReader reader = new PacketReader(payload.Span);
         ulong playerIdentifier = reader.ReadUInt64();
+        ushort entityIdentifier = reader.ReadUInt16();
         bool isReady = reader.ReadBoolean();
         uint skin = reader.ReadUInt32();
         string nickname = reader.ReadUtf8WithLength();
         reader.EnsureFullyConsumed(nameof(RoomJoinNotification));
-        return new RoomJoinNotification(playerIdentifier, isReady, skin, nickname);
+        return new RoomJoinNotification(
+            playerIdentifier, entityIdentifier, isReady, skin, nickname);
     }
 }
 

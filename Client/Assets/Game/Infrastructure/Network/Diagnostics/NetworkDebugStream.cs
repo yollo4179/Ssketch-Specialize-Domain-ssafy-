@@ -22,6 +22,8 @@ public sealed class NetworkDebugStream : INetworkDebugStream
     private long _nextRecordId;
     private volatile bool _isCaptureEnabled;
     private volatile bool _isPaused;
+    private volatile bool _isHighFrequencyCaptureEnabled;
+    private int _highFrequencySampleCounter;
 
     public NetworkDebugStream(int capacity = 2000)
     {
@@ -33,6 +35,28 @@ public sealed class NetworkDebugStream : INetworkDebugStream
 
     public bool IsCaptureEnabled { get => _isCaptureEnabled; set => _isCaptureEnabled = value; }
     public bool IsPaused { get => _isPaused; set => _isPaused = value; }
+
+    /// <summary>
+    /// 30Hz 이동 패킷(<see cref="NetworkDebugDomain.PlayerMovement"/>)을 기록할지입니다.
+    /// <b>기본은 꺼짐</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// 6인 방이면 초당 최소 200건이 들어옵니다. 링버퍼는 가득 차면 오래된 것부터
+    /// 버리므로, 켜 두면 로그인·방 패킷이 몇 초 만에 전부 밀려나 정작 디버깅하려던
+    /// 기록이 사라집니다. 이동 자체를 들여다볼 때만 켜고,
+    /// <see cref="HighFrequencySampleInterval"/>로 솎아 냅니다.
+    /// </remarks>
+    public bool IsHighFrequencyCaptureEnabled
+    {
+        get => _isHighFrequencyCaptureEnabled;
+        set => _isHighFrequencyCaptureEnabled = value;
+    }
+
+    /// <summary>
+    /// 고빈도 기록을 켰을 때 몇 건 중 하나를 남길지입니다. 1이면 전부 남깁니다.
+    /// 기본 30은 30Hz 기준으로 초당 약 1건입니다.
+    /// </summary>
+    public int HighFrequencySampleInterval { get; set; } = 30;
     public int Count { get { lock (_gate) return _records.Count; } }
     public event Action<NetworkDebugRecord> RecordAdded;
     public event Action<NetworkDebugRecord> RecordUpdated;
@@ -44,12 +68,14 @@ public sealed class NetworkDebugStream : INetworkDebugStream
         string errorMessage = null, DateTimeOffset? timestamp = null)
     {
         if (!IsCaptureEnabled) return null;
+        NetworkDebugDomain domain = _categorizer.GetDomain(packetId);
+        if (!ShouldCapture(domain)) return null;
         string detail = _formatter.Format(message, 8000);
         string summary = detail.Length <= 240 ? detail : detail.Substring(0, 239) + "…";
         NetworkDebugRecord record = new NetworkDebugRecord(
             System.Threading.Interlocked.Increment(ref _nextRecordId),
             timestamp ?? DateTimeOffset.Now, direction, transport,
-            _categorizer.GetDomain(packetId), packetId, sequence,
+            domain, packetId, sequence,
             payload?.Length ?? 0, message?.GetType().Name ?? string.Empty,
             summary, detail, string.Empty, status, SanitizeError(errorMessage));
         lock (_gate)
@@ -94,6 +120,25 @@ public sealed class NetworkDebugStream : INetworkDebugStream
             else if (item.Kind == NotificationKind.Updated) RecordUpdated?.Invoke(item.Record);
             else RecordsCleared?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// 고빈도 도메인을 솎아 냅니다. 다른 도메인은 항상 통과합니다.
+    ///
+    /// 카운터는 도메인별이 아니라 하나만 씁니다. 지금 고빈도로 분류되는 것이
+    /// 3003/3004 한 쌍뿐이고, 둘은 같은 주기로 오가므로 나누어 세도 결과가 같습니다.
+    /// </summary>
+    private bool ShouldCapture(NetworkDebugDomain domain)
+    {
+        if (domain != NetworkDebugDomain.PlayerMovement) return true;
+        if (!_isHighFrequencyCaptureEnabled) return false;
+
+        int interval = HighFrequencySampleInterval;
+        if (interval <= 1) return true;
+
+        // 부호가 뒤집혀도 나머지 연산이 깨지지 않도록 양수로 접어 둔다.
+        int ticket = System.Threading.Interlocked.Increment(ref _highFrequencySampleCounter);
+        return (ticket & int.MaxValue) % interval == 0;
     }
 
     private static string SanitizeError(string error)

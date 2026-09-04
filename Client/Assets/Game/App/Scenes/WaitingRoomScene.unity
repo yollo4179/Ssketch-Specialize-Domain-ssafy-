@@ -164,6 +164,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaitingRoomEntryPoint
   _viewPrefab: {fileID: 5129551184720301292, guid: 474c81ef29a89c948a04996d6ee81f2d, type: 3}
   _chatPrefab: {fileID: 2611353821590984160, guid: 2613f0a82f4caa046ab2a2e7edc2a1af, type: 3}
+  _characterPrefab: 100
+  _playerInputConfig: {fileID: 11400000, guid: d4a631c72e224a579f5a69a17550c693, type: 2}
+  _playerMovementConfig: {fileID: 11400000, guid: 58caeeeb6c354658a3c8bfba154122e6, type: 2}
+  _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
+  _playerNetworkConfig: {fileID: 0}
+  _mapLayoutConfig: {fileID: 11400000, guid: ac059395484d4833806211a7df134b78, type: 2}
 --- !u!4 &882210224
 Transform:
   m_ObjectHideFlags: 0

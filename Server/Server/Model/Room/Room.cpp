@@ -60,6 +60,16 @@ Room::Room(
 	  m_playerIds{ hostPlayerId },
 	  m_readyStates{ { hostPlayerId, false } }
 {
+	// Host도 다른 참가자와 동일하게 Room 생성 시점부터 Entity를 가집니다.
+	const EntityId hostEntityId = AllocateEntityIdLocked();
+	if (hostEntityId != InvalidEntityId)
+	{
+		m_entityIdsByPlayer.emplace(hostPlayerId, hostEntityId);
+		m_playerIdsByEntity.emplace(hostEntityId, hostPlayerId);
+		CharacterState state{};
+		state.EntityIdentifier = hostEntityId;
+		m_characterStates.emplace(hostEntityId, state);
+	}
 }
 
 Room::~Room() = default;
@@ -113,6 +123,44 @@ std::vector<RoomChatLog> Room::GetChatLogs() const
 {
 	LockGuard lock(m_lock);
 	return { m_chatLogs.begin(), m_chatLogs.end() };
+}
+
+EntityId Room::GetEntityId(PlayerId playerId) const
+{
+	LockGuard lock(m_lock);
+	const auto entity = m_entityIdsByPlayer.find(playerId);
+	return entity == m_entityIdsByPlayer.end()
+		? InvalidEntityId
+		: entity->second;
+}
+
+PlayerId Room::GetPlayerId(EntityId entityId) const
+{
+	LockGuard lock(m_lock);
+	const auto player = m_playerIdsByEntity.find(entityId);
+	return player == m_playerIdsByEntity.end()
+		? InvalidPlayerId
+		: player->second;
+}
+
+std::vector<CharacterState> Room::GetCharacterStates() const
+{
+	LockGuard lock(m_lock);
+	std::vector<CharacterState> states;
+	states.reserve(m_characterStates.size());
+	for (const auto& [entityId, state] : m_characterStates)
+	{
+		static_cast<void>(entityId);
+		states.push_back(state);
+	}
+	std::sort(
+		states.begin(),
+		states.end(),
+		[](const CharacterState& left, const CharacterState& right)
+		{
+			return left.EntityIdentifier < right.EntityIdentifier;
+		});
+	return states;
 }
 
 bool Room::IsPrivate() const
@@ -186,6 +234,26 @@ bool Room::AppendChatLog(
 	if (m_chatLogs.size() > MaxChatLogEntries)
 		m_chatLogs.pop_front();
 
+	return true;
+}
+
+bool Room::UpdateCharacterState(
+	PlayerId playerId,
+	EntityId entityId,
+	const CharacterState& state)
+{
+	if (playerId == InvalidPlayerId || entityId == InvalidEntityId ||
+		state.EntityIdentifier != entityId)
+	{
+		return false;
+	}
+
+	LockGuard lock(m_lock);
+	const auto entity = m_entityIdsByPlayer.find(playerId);
+	if (entity == m_entityIdsByPlayer.end() || entity->second != entityId)
+		return false;
+
+	m_characterStates[entityId] = state;
 	return true;
 }
 
@@ -292,8 +360,17 @@ Room::JoinResult Room::Enter(PlayerId playerId, const std::wstring& password)
 	if (validationResult != JoinResult::Success)
 		return validationResult;
 
+	const EntityId entityId = AllocateEntityIdLocked();
+	if (entityId == InvalidEntityId)
+		return JoinResult::RoomClosing;
+
 	m_playerIds.push_back(playerId);
 	m_readyStates.emplace(playerId, false);
+	m_entityIdsByPlayer.emplace(playerId, entityId);
+	m_playerIdsByEntity.emplace(entityId, playerId);
+	CharacterState state{};
+	state.EntityIdentifier = entityId;
+	m_characterStates.emplace(entityId, state);
 	return JoinResult::Success;
 }
 
@@ -309,6 +386,14 @@ Room::LeaveResult Room::Leave(PlayerId playerId)
 
 	m_playerIds.erase(player);
 	m_readyStates.erase(playerId);
+	const auto entity = m_entityIdsByPlayer.find(playerId);
+	if (entity != m_entityIdsByPlayer.end())
+	{
+		// TCP Room 퇴장과 동시에 UDP lookup 및 snapshot 상태도 제거합니다.
+		m_playerIdsByEntity.erase(entity->second);
+		m_characterStates.erase(entity->second);
+		m_entityIdsByPlayer.erase(entity);
+	}
 
 	if (m_hostPlayerId == playerId)
 		m_hostPlayerId = m_playerIds.empty() ? InvalidPlayerId : m_playerIds.front();
@@ -334,6 +419,28 @@ Room::JoinResult Room::CanEnterLocked(PlayerId playerId, const std::wstring& pas
 		return JoinResult::PasswordMismatch;
 
 	return JoinResult::Success;
+}
+
+EntityId Room::AllocateEntityIdLocked()
+{
+	// 캐릭터 예약 영역 1~999 안에서만 발급하고, 한 바퀴를 돌기 전에는 해제 번호를 재사용하지 않습니다.
+	constexpr uint16 CharacterBegin =
+		static_cast<uint16>(EntityId::TestCahracter);
+	constexpr uint16 CharacterEnd =
+		static_cast<uint16>(EntityId::CharacterEnd);
+	constexpr uint32 MaximumAttempts = CharacterEnd - CharacterBegin + 1;
+	for (uint32 attempt = 0; attempt < MaximumAttempts; ++attempt)
+	{
+		const EntityId candidate = m_nextEntityId;
+		const uint16 candidateValue = static_cast<uint16>(candidate);
+		m_nextEntityId = static_cast<EntityId>(
+			candidateValue == CharacterEnd
+				? CharacterBegin
+				: candidateValue + 1);
+		if (m_playerIdsByEntity.contains(candidate) == false)
+			return candidate;
+	}
+	return InvalidEntityId;
 }
 
 bool Room::TryCloseIfEmpty()

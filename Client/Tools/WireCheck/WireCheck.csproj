@@ -46,6 +46,9 @@
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\VoiceTokenCodecs.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\LobbyRoomMessages.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\LobbyRoomCodecs.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\PlayerMovementMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\PlayerMovementCodecs.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\InteractionMessages.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketModels.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketBuffers.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Protocol\PacketCodec.cs" />
