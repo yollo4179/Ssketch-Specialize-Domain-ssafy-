@@ -17,6 +17,9 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     [SerializeField] private GameObject _contentRoot;
     [SerializeField] private Button _toggleButton;
     private readonly List<UI_WaitingRoomPlayerRow> _rows = new List<UI_WaitingRoomPlayerRow>();
+    private TextMeshProUGUI _toggleLabel;
+    private string _toggleSummary = "대기방";
+    private bool _expanded;
 
     public event Action CommandRequested;
     public event Action LeaveRequested;
@@ -29,10 +32,16 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             _commandButton == null || _commandLabel == null || _leaveButton == null || _playerRowPrefab == null ||
             _contentRoot == null || _toggleButton == null)
             throw new InvalidOperationException("UI_WaitingRoom Prefab의 UI 참조를 확인해 주세요.");
+
+        _toggleLabel = _toggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (_toggleLabel == null)
+            throw new InvalidOperationException("대기방 드롭다운 버튼에 Label을 연결해 주세요.");
+
         ApplyCompactLayout();
         _commandButton.onClick.AddListener(OnCommand);
         _leaveButton.onClick.AddListener(OnLeave);
         _toggleButton.onClick.AddListener(ToggleContent);
+        SetExpanded(false);
     }
 
     public void Render(RoomSnapshot room, ulong localPlayerId, bool busy)
@@ -41,6 +50,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         if (room == null)
         {
             _title.text = "방 정보가 없습니다"; _details.text = "대기실 정보를 불러올 수 없습니다.";
+            _toggleSummary = "대기방 정보 없음";
+            RefreshToggleLabel();
             _commandButton.interactable = false; _leaveButton.interactable = false; return;
         }
         bool localIsHost = room.HostPlayerId == localPlayerId;
@@ -48,6 +59,19 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _title.text = string.IsNullOrWhiteSpace(room.Title) ? "제목 없는 방" : room.Title;
         _details.text = $"방 ID  {room.RoomId}     인원  {room.PlayerCount}/{room.MaximumPlayers}     " +
             $"모드  {room.GameModeId}     공개  {(room.IsPrivate ? "비공개" : "공개")}     상태  {StateText(room.State)}";
+
+        LayoutElement playersLayout = _playersRoot.GetComponent<LayoutElement>();
+        if (playersLayout != null)
+            playersLayout.preferredHeight = room.MaximumPlayers * 42f
+                + Mathf.Max(0, room.MaximumPlayers - 1) * 4f + 8f;
+
+        int readyPlayers = 0;
+        for (int i = 0; i < room.Players.Count; i++)
+            if (room.Players[i].Id == room.HostPlayerId || room.Players[i].IsReady) readyPlayers++;
+        _toggleSummary =
+            $"{_title.text}  ·  {room.PlayerCount}/{room.MaximumPlayers}명  ·  준비 {readyPlayers}/{room.PlayerCount}";
+        RefreshToggleLabel();
+
         for (int i = 0; i < room.MaximumPlayers; i++)
         {
             UI_WaitingRoomPlayerRow row = Instantiate(_playerRowPrefab, _playersRoot, false);
@@ -83,17 +107,77 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void OnLeave() => LeaveRequested?.Invoke();
     private void OnKickRequested(ulong id) => KickRequested?.Invoke(id);
     private void OnSkinRequested(uint id) => SkinChangeRequested?.Invoke(id);
-    private void ToggleContent() => _contentRoot.SetActive(!_contentRoot.activeSelf);
+    private void ToggleContent() => SetExpanded(!_expanded);
+
+    private void SetExpanded(bool expanded)
+    {
+        _expanded = expanded;
+        _contentRoot.SetActive(expanded);
+        RefreshToggleLabel();
+    }
+
+    private void RefreshToggleLabel()
+    {
+        if (_toggleLabel != null)
+            _toggleLabel.text = $"{_toggleSummary}  {(_expanded ? "▲" : "▼")}";
+    }
 
     private void ApplyCompactLayout()
     {
-        // 방 정보는 화면 중앙의 작은 패널로 제한합니다.
+        float panelWidth = 560f;
+        float panelHeight = 340f;
+        if (transform is RectTransform rootRect)
+        {
+            // 요청한 비율: 화면의 약 1/3 × 1/3. 극단적인 해상도에서만 최소/최대값으로
+            // 눌러서 버튼과 네 명의 준비 상태가 읽히도록 합니다.
+            panelWidth = Mathf.Clamp(rootRect.rect.width / 3f, 480f, 640f);
+            panelHeight = Mathf.Clamp(rootRect.rect.height / 3f, 300f, 380f);
+        }
+
+        // 캐릭터가 가려지지 않도록 방 정보는 상단 드롭다운 아래의 작은 패널로 제한합니다.
         if (_contentRoot.transform is RectTransform contentRect)
         {
-            contentRect.anchorMin = contentRect.anchorMax = contentRect.pivot =
-                new Vector2(.5f, .5f);
-            contentRect.anchoredPosition = Vector2.zero;
-            contentRect.sizeDelta = new Vector2(720f, 680f);
+            contentRect.anchorMin = contentRect.anchorMax = new Vector2(.5f, 1f);
+            contentRect.pivot = new Vector2(.5f, 1f);
+            contentRect.anchoredPosition = new Vector2(0f, -58f);
+            contentRect.sizeDelta = new Vector2(panelWidth, panelHeight);
+
+            VerticalLayoutGroup layout = _contentRoot.GetComponent<VerticalLayoutGroup>();
+            if (layout != null)
+            {
+                layout.padding = new RectOffset(12, 12, 10, 10);
+                layout.spacing = 6f;
+            }
+        }
+
+        if (_toggleButton.transform is RectTransform toggleRect)
+        {
+            toggleRect.anchorMin = toggleRect.anchorMax = new Vector2(.5f, 1f);
+            toggleRect.pivot = new Vector2(.5f, 1f);
+            toggleRect.anchoredPosition = new Vector2(0f, -12f);
+            toggleRect.sizeDelta = new Vector2(panelWidth, 36f);
+        }
+
+        // 방 제목은 드롭다운 헤더에 이미 표시하므로 펼친 패널에서는 중복 표시하지 않습니다.
+        _title.gameObject.SetActive(false);
+        _details.fontSize = 14f;
+        _status.fontSize = 14f;
+        SetPreferredHeight(_details, 32f);
+        SetPreferredHeight(_status, 24f);
+
+        Transform playersHeader = _playersRoot.parent.Find("PlayersHeaderLabel");
+        if (playersHeader != null)
+        {
+            TextMeshProUGUI headerLabel = playersHeader.GetComponent<TextMeshProUGUI>();
+            if (headerLabel != null) headerLabel.fontSize = 15f;
+            SetPreferredHeight(playersHeader, 26f);
+        }
+
+        VerticalLayoutGroup playersLayout = _playersRoot.GetComponent<VerticalLayoutGroup>();
+        if (playersLayout != null)
+        {
+            playersLayout.padding = new RectOffset(4, 4, 4, 4);
+            playersLayout.spacing = 4f;
         }
 
         // 시작/준비와 방 나가기는 정보 패널을 접어도 사용할 수 있도록 화면에 분리합니다.
@@ -102,9 +186,15 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             actionsRect.SetParent(transform, false);
             actionsRect.anchorMin = actionsRect.anchorMax = new Vector2(.5f, 0f);
             actionsRect.pivot = new Vector2(.5f, 0f);
-            actionsRect.anchoredPosition = new Vector2(0f, 28f);
-            actionsRect.sizeDelta = new Vector2(360f, 56f);
+            actionsRect.anchoredPosition = new Vector2(0f, 18f);
+            actionsRect.sizeDelta = new Vector2(280f, 42f);
         }
+    }
+
+    private static void SetPreferredHeight(Component component, float height)
+    {
+        LayoutElement element = component.GetComponent<LayoutElement>();
+        if (element != null) element.preferredHeight = height;
     }
     private void OnDestroy()
     {

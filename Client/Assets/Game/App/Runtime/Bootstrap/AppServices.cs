@@ -20,6 +20,9 @@ public sealed class AppServices : IDisposable
         LoginService login,
         LobbyService lobby,
         RoomService room,
+        RoomEntityIdRegistry entityIds,
+        PlayerMovementService playerMovement,
+        RoomInteractionService interaction,
         ChatService chat,
         IVivoxSdkGateway vivox,
         VoiceChatService voiceChat,
@@ -47,6 +50,9 @@ public sealed class AppServices : IDisposable
         Login = login ?? throw new ArgumentNullException(nameof(login));
         Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         Room = room ?? throw new ArgumentNullException(nameof(room));
+        EntityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
+        PlayerMovement = playerMovement ?? throw new ArgumentNullException(nameof(playerMovement));
+        Interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
         Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
         VoiceChat = voiceChat ?? throw new ArgumentNullException(nameof(voiceChat));
@@ -69,6 +75,16 @@ public sealed class AppServices : IDisposable
     public LoginService Login { get; }
     public LobbyService Lobby { get; }
     public RoomService Room { get; }
+
+    /// <summary>Room 내부 EntityId ↔ PlayerId 대응표입니다. 원격 캐릭터 조회에 씁니다.</summary>
+    public RoomEntityIdRegistry EntityIds { get; }
+
+    /// <summary>로컬 상태 30Hz 송신과 원격 snapshot 보관을 담당합니다.</summary>
+    public PlayerMovementService PlayerMovement { get; }
+
+    /// <summary>상호작용 요청과 서버 확정 결과를 다룹니다.</summary>
+    public RoomInteractionService Interaction { get; }
+
     public ChatService Chat { get; }
     public IVivoxSdkGateway Vivox { get; }
     public VoiceChatService VoiceChat { get; }
@@ -88,6 +104,10 @@ public sealed class AppServices : IDisposable
         VoiceChat.Dispose();
         VivoxTokens.Dispose();
         Vivox.Dispose();
+        // Room의 이벤트를 구독하는 쪽부터 정리한다.
+        Interaction.Dispose();
+        PlayerMovement.Dispose();
+        EntityIds.Dispose();
         Chat.Dispose();
         Room.Dispose();
         Login.Dispose();

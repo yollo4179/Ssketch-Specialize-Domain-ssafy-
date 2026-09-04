@@ -83,7 +83,7 @@
 			// Heartbeat Request인지 확인
 			if (header.packetId ==
 				static_cast<uint16>(
-					PacketIdentifier::S2CHeartbeatRequestPacket))
+					PacketIdentifier::S2CHeartbeatRequest))
 			{
 				HeartbeatPacket::
 					C2SHeartbeatResponsePacket response{};
@@ -94,7 +94,7 @@
 
 				response.Header.packetId =
 					static_cast<uint16>(
-						PacketIdentifier::C2SHeartbeatResponsePacket);
+						PacketIdentifier::C2SHeartbeatResponse);
 
 				if (SendAll(
 					socket,

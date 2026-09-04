@@ -4,7 +4,7 @@
 
 #include "Handler/Utils/PacketUtils.h"
 #include "Handler/Utils/StringUtils.h"
-#include "Logging/RoomChatLogger.h"
+#include "Utils/Logging/RoomChatLogger.h"
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/RoomManager.h"

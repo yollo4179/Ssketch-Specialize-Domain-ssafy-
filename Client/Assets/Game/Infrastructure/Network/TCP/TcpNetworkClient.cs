@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,17 +22,6 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     private readonly NetworkDebugStream _debug;
     private readonly NetworkDebugTransport _debugTransport;
     private readonly NetworkMessageTransport _messageTransport;
-    private readonly HeartbeatOptions _heartbeat;
-
-    /// <summary>heartbeat 판정에 쓰는 실제 시간입니다. <c>Time.timeScale</c>과 무관해야 합니다.</summary>
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
-
-    private double _nextPingSeconds;
-    private bool _isPingInFlight;
-
-    /// <summary>백그라운드 연속에서 세우고 <see cref="Pump"/>(메인 스레드)가 읽어 연결을 끊습니다.</summary>
-    private volatile bool _heartbeatFailed;
-    private NetworkError _heartbeatError;
 
     /// <summary>이번 연결에서 등록되지 않은 패킷 번호를 몇 번 받았는지입니다(§7).</summary>
     private int _unknownPacketCount;
@@ -53,11 +41,9 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         IPacketDecoder decoder, IMessageSerializer serializer, IMessageRegistry registry,
         MessageDispatcher dispatcher, MainThreadMessageQueue queue,
         NetworkRequestManager requests, NetworkDebugStream debug,
-        HeartbeatOptions heartbeat = null,
         NetworkDebugTransport debugTransport = NetworkDebugTransport.Tcp,
         NetworkMessageTransport messageTransport = NetworkMessageTransport.Tcp)
     {
-        _heartbeat = heartbeat ?? HeartbeatOptions.Disabled;
         _debugTransport = debugTransport;
         if (messageTransport != NetworkMessageTransport.Tcp &&
             messageTransport != NetworkMessageTransport.Udp)
@@ -103,7 +89,6 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         {
             await _transport.ConnectAsync(endpoint.Host, endpoint.Port,
                 endpoint.ConnectTimeout, cancellationToken);
-            ResetHeartbeat();
             _states.TransitionTo(NetworkConnectionState.Connected);
         }
         catch (OperationCanceledException)
@@ -166,8 +151,6 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     public void Pump(int maxMessagesPerFrame = 200)
     {
         if (maxMessagesPerFrame < 1) throw new ArgumentOutOfRangeException(nameof(maxMessagesPerFrame));
-
-        TickHeartbeat();
 
         for (int i = 0; i < maxMessagesPerFrame && _queue.TryDequeue(out InboundEvent item); i++)
         {
@@ -316,6 +299,13 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                 _decoder.Append(bytes);
                 while (_decoder.TryRead(out PacketEnvelope packet))
                 {
+                    if (_messageTransport == NetworkMessageTransport.Tcp &&
+                        packet.PacketId == PacketId.HeartbeatRequest)
+                    {
+                        HandleHeartbeatRequest(generation, packet, DateTimeOffset.Now);
+                        continue;
+                    }
+
                     if (!_queue.TryEnqueue(new MessageReceivedEvent(generation, packet, DateTimeOffset.Now)))
                         throw new ProtocolViolationException("Main-thread network queue overflow.");
                 }
@@ -329,6 +319,65 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                 ? networkException.Error
                 : new NetworkError(NetworkErrorKind.ProtocolViolation, exception.Message, exception);
             // 데이터 큐가 가득 찬 바로 그 상황에도 종료 통지는 반드시 살아남아야 한다.
+            _queue.EnqueueControl(new TransportClosedEvent(generation, error));
+            _ = _transport.DisconnectAsync(DisconnectReason.ProtocolViolation);
+        }
+    }
+
+    /// <summary>
+    /// Handles heartbeat as transport control traffic. Keeping this on the receive path means a
+    /// paused Unity main thread and a full gameplay queue cannot delay or discard the response.
+    /// </summary>
+    private void HandleHeartbeatRequest(long generation, PacketEnvelope packet, DateTimeOffset receivedAt)
+    {
+        if (packet.Payload.Length != 0)
+            throw new ProtocolViolationException("HeartbeatRequest payload must be empty.");
+        if (!_registry.IsRegistered(packet.PacketId) ||
+            !_registry.IsAllowed(packet.PacketId, NetworkMessageTransport.Tcp))
+            throw new ProtocolViolationException("HeartbeatRequest is not registered for TCP.");
+
+        INetworkMessage request = _serializer.Deserialize(packet.PacketId, packet.Payload);
+        _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, 0u,
+            packet.Payload, request, NetworkDebugRecordStatus.Received, timestamp: receivedAt);
+        _ = SendHeartbeatResponseAsync(generation);
+    }
+
+    private async Task SendHeartbeatResponseAsync(long generation)
+    {
+        HeartbeatResponse response = new HeartbeatResponse();
+        byte[] payload = null;
+        NetworkDebugRecord record = null;
+        try
+        {
+            if (generation != Volatile.Read(ref _generation) ||
+                !_transport.IsConnected || _disposed)
+                return;
+
+            payload = _serializer.Serialize(response);
+            PacketEnvelope packet = new PacketEnvelope(PacketId.HeartbeatResponse, payload, 0u);
+            byte[] frame = _encoder.Encode(packet);
+            record = _debug.Add(NetworkDebugDirection.Send, _debugTransport, packet.PacketId,
+                0u, payload, response, NetworkDebugRecordStatus.SendPending);
+            NetworkWireLog.DumpHeader("send", packet);
+            NetworkWireLog.Dump("send", frame);
+
+            await _transport.SendAsync(frame, CancellationToken.None);
+            if (record != null)
+                _debug.UpdateStatus(record.RecordId, NetworkDebugRecordStatus.Sent);
+        }
+        catch (Exception exception)
+        {
+            if (record != null)
+                _debug.UpdateStatus(record.RecordId,
+                    NetworkDebugRecordStatus.SendFailed, exception.Message);
+            if (generation != Volatile.Read(ref _generation) ||
+                !_transport.IsConnected || _disposed)
+                return;
+
+            NetworkError error = exception is NetworkException networkException
+                ? networkException.Error
+                : new NetworkError(NetworkErrorKind.SendFailure,
+                    "Failed to send HeartbeatResponse.", exception);
             _queue.EnqueueControl(new TransportClosedEvent(generation, error));
             _ = _transport.DisconnectAsync(DisconnectReason.ProtocolViolation);
         }
@@ -382,67 +431,6 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     {
         try { Faulted?.Invoke(error); }
         catch (Exception exception) { UnityEngine.Debug.LogException(exception); }
-    }
-
-    // -- Heartbeat (TCPNetworkStructure.md §11.1) --------------------------
-
-    private void ResetHeartbeat()
-    {
-        _nextPingSeconds = _clock.Elapsed.TotalSeconds + _heartbeat.Interval.TotalSeconds;
-        _isPingInFlight = false;
-        _heartbeatFailed = false;
-        _heartbeatError = null;
-    }
-
-    /// <summary>프레임마다 한 번 호출됩니다. 보낼 때가 되면 Ping을 띄우고, 백그라운드에서
-    /// 실패로 표시된 경우 <b>여기서(메인 스레드에서)</b> 연결을 끊습니다.</summary>
-    private void TickHeartbeat()
-    {
-        if (!_heartbeat.IsEnabled) return;
-
-        if (_heartbeatFailed)
-        {
-            NetworkError error = _heartbeatError ?? new NetworkError(
-                NetworkErrorKind.HeartbeatTimeout, "Heartbeat failed.");
-            _heartbeatFailed = false;
-            _heartbeatError = null;
-            HandleClosed(error);
-            return;
-        }
-
-        if (State != NetworkConnectionState.Connected || _isPingInFlight || _disposed) return;
-        if (_clock.Elapsed.TotalSeconds < _nextPingSeconds) return;
-
-        _isPingInFlight = true;
-
-        // Task.Run으로 시작한다. Pump는 메인 스레드에서 불리므로 여기서 그냥 await하면
-        // 연속이 Unity SynchronizationContext에 실려, 프레임이 멈춘 동안 heartbeat도 멎는다.
-        _ = Task.Run(SendHeartbeatAsync);
-    }
-
-    private async Task SendHeartbeatAsync()
-    {
-        try
-        {
-            await RequestAsync<Ping, Pong>(new Ping(), _heartbeat.Timeout);
-            _nextPingSeconds = _clock.Elapsed.TotalSeconds + _heartbeat.Interval.TotalSeconds;
-        }
-        catch (Exception exception)
-        {
-            // 이미 끊긴 뒤의 실패라면 알릴 것이 없다(사용자가 끊은 경우 등).
-            if (State != NetworkConnectionState.Connected) return;
-
-            _heartbeatError = new NetworkError(NetworkErrorKind.HeartbeatTimeout,
-                $"Heartbeat timed out after {_heartbeat.Timeout.TotalSeconds:0.#}s. " +
-                "The server stopped responding.", exception);
-
-            // volatile 쓰기가 마지막이어야 Pump가 error를 먼저 본다.
-            _heartbeatFailed = true;
-        }
-        finally
-        {
-            _isPingInFlight = false;
-        }
     }
 
     private void EnsureConnected()

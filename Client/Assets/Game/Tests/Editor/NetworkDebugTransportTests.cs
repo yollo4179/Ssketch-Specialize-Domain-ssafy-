@@ -9,10 +9,10 @@ public sealed class NetworkDebugTransportTests
         NetworkDebugRecord added = stream.Add(
             NetworkDebugDirection.Send,
             NetworkDebugTransport.Udp,
-            PacketId.Ping,
+            PacketId.LoginRequest,
             7,
             System.Array.Empty<byte>(),
-            new Ping(),
+            new LoginRequest("tester"),
             NetworkDebugRecordStatus.SendPending);
 
         Assert.AreEqual(NetworkDebugTransport.Udp, added.Transport);

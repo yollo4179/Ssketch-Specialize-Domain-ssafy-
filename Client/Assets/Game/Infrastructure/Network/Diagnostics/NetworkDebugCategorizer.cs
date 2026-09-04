@@ -4,6 +4,9 @@ public sealed class NetworkDebugCategorizer
     {
         switch (packetId)
         {
+            case PacketId.HeartbeatRequest:
+            case PacketId.HeartbeatResponse:
+                return NetworkDebugDomain.System;
             case PacketId.LoginRequest:
             case PacketId.LoginResponse:
                 return NetworkDebugDomain.Authentication;
@@ -33,6 +36,15 @@ public sealed class NetworkDebugCategorizer
             case PacketId.PlayerSkinChangeResponse:
             case PacketId.PlayerSkinChangeNotification:
                 return NetworkDebugDomain.Room;
+            case PacketId.UpdateCharacterStateRequest:
+            case PacketId.RoomCharacterSnapshotNotification:
+                return NetworkDebugDomain.PlayerMovement;
+            // 상호작용은 30Hz가 아니라 사람이 누를 때만 오므로 PlayerMovement의
+            // 고빈도 필터에 걸리지 않게 별도 도메인으로 둡니다.
+            case PacketId.CharacterInteractionRequest:
+            case PacketId.CharacterInteractionResponse:
+            case PacketId.CharacterInteractionNotification:
+                return NetworkDebugDomain.Combat;
             default:
                 return NetworkDebugDomain.Unknown;
         }

@@ -23,6 +23,12 @@ public interface IVivoxSdkGateway : IDisposable
 
 public sealed class VivoxSdkGateway : IVivoxSdkGateway
 {
+    // Vivox 16.11.0의 공개 확장 메서드는 연결값만 덮어쓰므로, 에디터의
+    // Settings.json에 남은 Test Mode도 서버 토큰 경로에 맞게 명시적으로 끈다.
+    private const string VivoxTestModeOption = "com.unity.services.vivox.is-test-mode";
+    private readonly string _server;
+    private readonly string _domain;
+    private readonly string _issuer;
     private IVivoxService _service;
     private readonly Dictionary<VivoxParticipant, Action> _participantHandlers =
         new Dictionary<VivoxParticipant, Action>();
@@ -36,10 +42,22 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
     public event Action<VoiceParticipantSnapshot> ParticipantChanged;
     public event Action<string, string> ParticipantRemoved;
 
+    public VivoxSdkGateway(string server, string domain, string issuer)
+    {
+        _server = RequiredCredential(server, nameof(server));
+        _domain = RequiredCredential(domain, nameof(domain));
+        _issuer = RequiredCredential(issuer, nameof(issuer));
+    }
+
     public async Task InitializeAsync(IVivoxTokenProvider tokenProvider = null)
     {
         if (UnityServices.State != ServicesInitializationState.Initialized)
-            await UnityServices.InitializeAsync();
+        {
+            var options = new InitializationOptions();
+            options.SetVivoxCredentials(_server, _domain, _issuer);
+            options.SetOption(VivoxTestModeOption, false);
+            await UnityServices.InitializeAsync(options);
+        }
 
         _service = VivoxService.Instance ??
             throw new InvalidOperationException("Unity Services 초기화 후 VivoxService를 찾을 수 없습니다.");
@@ -180,5 +198,12 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
         EnsureInitialized();
         if (!_service.IsLoggedIn)
             throw new InvalidOperationException("Vivox 채널 참가 전에 로그인이 필요합니다.");
+    }
+
+    private static string RequiredCredential(string value, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException("Vivox 연결 설정이 필요합니다.", parameterName);
+        return value.Trim();
     }
 }

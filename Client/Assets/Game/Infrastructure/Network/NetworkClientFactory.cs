@@ -9,7 +9,7 @@
 public static class NetworkClientFactory
 {
     /// <summary>
-    /// <c>PACKET_SPEC.md</c> 규격(8바이트 헤더 / Little Endian)으로 동작하는 클라이언트를
+    /// TCP 규격(4바이트 헤더 <see cref="PacketHeader"/> / Little Endian)으로 동작하는 클라이언트를
     /// 만듭니다. 등록되는 패킷은 <see cref="MessageRegistry.CreateDefault"/>가 정합니다.
     /// </summary>
     /// <param name="debug">
@@ -18,7 +18,6 @@ public static class NetworkClientFactory
     /// </param>
     public static INetworkClient Create(
         NetworkLimits limits = null,
-        HeartbeatOptions heartbeat = null,
         NetworkDebugStream debug = null)
     {
         NetworkLimits effectiveLimits = limits ?? NetworkLimits.Default;
@@ -33,16 +32,13 @@ public static class NetworkClientFactory
             new MessageDispatcher(),
             new MainThreadMessageQueue(),
             new NetworkRequestManager(),
-            debug ?? new NetworkDebugStream(),
-            // 기본은 꺼짐이다. 서버가 아직 Ping(1)/Pong(2)을 처리하지 못하는데 켜 두면,
-            // 지금의 에코 서버는 Ping을 그대로 되돌려 보내 응답 타입 불일치(Pong 아님)로
-            // 연결이 끊긴다. 서버가 구현하면 ProjectConfig에서 간격을 5초로 올리면 된다.
-            heartbeat ?? HeartbeatOptions.Disabled);
+            debug ?? new NetworkDebugStream());
         return new TcpNetworkClient(pipeline);
     }
 
     /// <summary>
-    /// TCP와 동일한 wire header, DTO/codec, main-thread dispatch 규칙을 사용하는 UDP 클라이언트를 만듭니다.
+    /// TCP와 동일한 DTO/codec, main-thread dispatch 규칙을 쓰되 <b>헤더는 다릅니다</b> —
+    /// UDP는 8바이트(<see cref="UdpPacketHeader"/>)이고 sequence를 wire에 기록합니다.
     /// UDP Connect는 원격 피어 고정이며 연결 handshake가 아닙니다.
     /// </summary>
     public static IUdpNetworkClient CreateUdp(
@@ -53,7 +49,7 @@ public static class NetworkClientFactory
         MessageRegistry registry = MessageRegistry.CreateDefault();
         NetworkMessagePipeline pipeline = new NetworkMessagePipeline(
             new UdpTransport(),
-            new PacketEncoder(effectiveLimits),
+            new UdpPacketEncoder(effectiveLimits),
             new UdpPacketDecoder(effectiveLimits),
             new BinaryMessageSerializer(registry),
             registry,
@@ -61,7 +57,6 @@ public static class NetworkClientFactory
             new MainThreadMessageQueue(),
             new NetworkRequestManager(),
             debug ?? new NetworkDebugStream(),
-            HeartbeatOptions.Disabled,
             NetworkDebugTransport.Udp,
             NetworkMessageTransport.Udp);
         return new UdpNetworkClient(pipeline);

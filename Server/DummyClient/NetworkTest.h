@@ -5,11 +5,17 @@
 bool ConnectTest(SOCKET& socket);
 bool SendRecvTest(SOCKET Socket);
 bool PacketBoundaryTest(SOCKET socket);
-bool LoginTest(SOCKET socket);
+bool SendConnectRequest(SOCKET socket);
 bool SessionManagerTest();
 
 /*---------------------
 		Room
 ---------------------*/
-bool RoomCreateTest(SOCKET socket);
+bool SendRoomCreateRequest(SOCKET socket);
+bool SendRoomListRequest(SOCKET sokcet);
+
+
+
+
+
 void HeartbeatLoop(SOCKET socket);

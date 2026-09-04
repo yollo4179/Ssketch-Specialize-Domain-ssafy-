@@ -41,6 +41,30 @@ public ref struct PacketReader
 
     public ulong ReadUInt64() => BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
 
+    /// <summary>
+    /// IEEE 754 single을 Little Endian으로 읽습니다.
+    ///
+    /// <c>BinaryPrimitives.ReadSingleLittleEndian</c>은 .NET 5부터라 이 프로젝트의
+    /// .NET Standard 2.1에는 없습니다. uint32로 읽어 bit를 재해석합니다.
+    /// </summary>
+    public float ReadSingle() => BitConverter.Int32BitsToSingle(unchecked((int)ReadUInt32()));
+
+    /// <summary>
+    /// 유한한 float만 허용합니다.
+    ///
+    /// NaN이나 Infinity가 위치·속도에 한 번 들어가면 Transform 전체가 오염되고
+    /// 그 뒤로는 무엇을 대입해도 돌아오지 않습니다. 화면에서 캐릭터가 사라진 뒤
+    /// 원인을 찾는 것보다 wire 경계에서 막는 편이 훨씬 쌉니다.
+    /// </summary>
+    public float ReadFiniteSingle(string fieldName)
+    {
+        float value = ReadSingle();
+        if (float.IsNaN(value) || float.IsInfinity(value))
+            throw new ProtocolViolationException(
+                $"{fieldName} must be a finite number, but was {value}.");
+        return value;
+    }
+
     public PacketResultCode ReadResultCode() => (PacketResultCode)ReadUInt16();
 
     public RoomState ReadRoomState()
@@ -129,6 +153,10 @@ public sealed class PacketWriter
     public void WriteUInt32(uint value) => BinaryPrimitives.WriteUInt32LittleEndian(Advance(4), value);
 
     public void WriteUInt64(ulong value) => BinaryPrimitives.WriteUInt64LittleEndian(Advance(8), value);
+
+    /// <summary>IEEE 754 single을 Little Endian으로 씁니다.</summary>
+    public void WriteSingle(float value) =>
+        WriteUInt32(unchecked((uint)BitConverter.SingleToInt32Bits(value)));
 
     /// <summary>
     /// UTF-8로 인코딩한 뒤 <c>uint8</c> byte 길이를 앞에 붙여 씁니다.

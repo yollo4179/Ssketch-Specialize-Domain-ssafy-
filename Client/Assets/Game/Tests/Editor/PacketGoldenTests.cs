@@ -64,15 +64,15 @@ public sealed class PacketGoldenTests
     }
 
     [Test]
-    public void Golden_Ping()
+    public void Golden_HeartbeatRequest()
     {
-        AssertBytes("04 00 01 00", new Ping(), 1u);
+        AssertBytes("04 00 86 03", new HeartbeatRequest(), 0u);
     }
 
     [Test]
-    public void Golden_Pong()
+    public void Golden_HeartbeatResponse()
     {
-        AssertBytes("04 00 02 00", new Pong(), 1u);
+        AssertBytes("04 00 87 03", new HeartbeatResponse(), 0u);
     }
 
     [Test]
@@ -98,6 +98,14 @@ public sealed class PacketGoldenTests
             "1C 00 E8 03 04 00 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 " +
             "EB B0 A9 61 62 63 31 32 33",
             new RoomCreateRequest(4, 0, true, "테스트 방", "abc123"), 3u);
+    }
+
+    [Test]
+    public void Golden_RoomCreateResponse_생성자Entity포함()
+    {
+        AssertBytes(
+            "10 00 E9 03 00 00 01 00 00 00 00 00 00 00 01 00",
+            new RoomCreateResponse(PacketResultCode.Success, 1UL, 1), 3u);
     }
 
     [Test]
@@ -168,14 +176,14 @@ public sealed class PacketGoldenTests
     {
         List<PlayerSummary> players = new List<PlayerSummary>
         {
-            new PlayerSummary(42UL, true, 7u, "가"),
-            new PlayerSummary(43UL, false, 0u, "B"),
+            new PlayerSummary(42UL, 1, true, 7u, "가"),
+            new PlayerSummary(43UL, 2, false, 0u, "B"),
         };
 
         AssertBytes(
-            "3E 00 ED 03 00 00 01 00 00 00 00 00 00 00 2A 00 00 00 00 00 " +
-            "00 00 04 02 00 00 00 02 41 42 2A 00 00 00 00 00 00 00 01 07 00 00 00 03 " +
-            "EA B0 80 2B 00 00 00 00 00 00 00 00 00 00 00 00 01 42",
+            "42 00 ED 03 00 00 01 00 00 00 00 00 00 00 2A 00 00 00 00 00 " +
+            "00 00 04 02 00 00 00 02 41 42 2A 00 00 00 00 00 00 00 01 00 01 07 00 00 00 03 " +
+            "EA B0 80 2B 00 00 00 00 00 00 00 02 00 00 00 00 00 00 01 42",
             new RoomJoinResponse(PacketResultCode.Success, 1UL, 42UL, 4, 2,
                 RoomState.Waiting, 0, false, "AB", players), 4u);
     }
@@ -195,8 +203,8 @@ public sealed class PacketGoldenTests
     public void Golden_RoomJoinNotification()
     {
         AssertBytes(
-            "13 00 EE 03 2B 00 00 00 00 00 00 00 00 00 00 00 00 01 42",
-            new RoomJoinNotification(43UL, false, 0u, "B"), 0u);
+            "15 00 EE 03 2B 00 00 00 00 00 00 00 02 00 00 00 00 00 00 01 42",
+            new RoomJoinNotification(43UL, 2, false, 0u, "B"), 0u);
     }
 
     // ------------------------------------------------------------- 문자열
@@ -318,20 +326,20 @@ public sealed class PacketGoldenTests
     {
         INetworkMessage[] messages =
         {
-            new Ping(),
-            new Pong(),
+            new HeartbeatRequest(),
+            new HeartbeatResponse(),
             new LoginRequest("가나다"),
             new LoginResponse(PacketResultCode.Success, 1UL),
             new RoomListRequest(),
             new RoomListResponse(PacketResultCode.Success,
                 new List<RoomSummary> { new RoomSummary(1UL, RoomState.Waiting, 1, 4, 0, false, "방", "나") }),
             new RoomCreateRequest(4, 0, false, "방", string.Empty),
-            new RoomCreateResponse(PacketResultCode.Success, 1UL),
+            new RoomCreateResponse(PacketResultCode.Success, 1UL, 1),
             new RoomJoinRequest(1UL, "pw1"),
             new RoomJoinResponse(PacketResultCode.Success, 1UL, 1UL, 4, 1,
                 RoomState.Waiting, 0, false, "방",
-                new List<PlayerSummary> { new PlayerSummary(1UL, false, 0u, "나") }),
-            new RoomJoinNotification(2UL, false, 0u, "나"),
+                new List<PlayerSummary> { new PlayerSummary(1UL, 1, false, 0u, "나") }),
+            new RoomJoinNotification(2UL, 2, false, 0u, "나"),
             new RoomLeaveRequest(),
             new RoomLeaveResponse(PacketResultCode.Success),
             new RoomLeaveNotification(2UL, LeaveReasonCode.SelfLeave),
