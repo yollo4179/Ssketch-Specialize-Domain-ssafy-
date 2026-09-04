@@ -79,6 +79,7 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="Types.h" />
     <ClInclude Include="Threading\Scheduler\Scheduler.h" />
+    <ClInclude Include="Threading\JobQueue\JobQueue.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Network\Iocp\IocpCore.cpp">
@@ -98,5 +99,6 @@
     </ClCompile>
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="Threading\Scheduler\Scheduler.cpp" />
+    <ClCompile Include="Threading\JobQueue\JobQueue.cpp" />
   </ItemGroup>
 </Project>
