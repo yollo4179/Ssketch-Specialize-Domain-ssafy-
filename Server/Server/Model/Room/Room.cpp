@@ -187,11 +187,19 @@ bool Room::IsReady(PlayerId playerId) const
 	return readyState != m_readyStates.end() && readyState->second;
 }
 
-bool Room::SetReady(PlayerId playerId, bool isReady)
+bool Room::SetReady(
+	PlayerId playerId,
+	bool isReady
+)
 {
 	LockGuard lock(m_lock);
+
 	const auto readyState = m_readyStates.find(playerId);
-	if (readyState == m_readyStates.end() || m_state != RoomState::Waiting)
+
+	if (readyState == m_readyStates.end())
+		return false;
+	
+	if (m_state != RoomState::Waiting)
 		return false;
 
 	readyState->second = isReady;
@@ -344,6 +352,11 @@ Room::SettingResult Room::ChangePassword(const std::wstring& password)
 	m_password = password;
 
 	return SettingResult::Success;
+}
+
+void Room::PushJob(JobQueue::Job job)
+{
+	_jobQueue.Push(std::move(job));
 }
 
 Room::JoinResult Room::CanEnter(PlayerId playerId, const std::wstring& password) const

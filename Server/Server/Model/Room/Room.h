@@ -5,6 +5,8 @@
 #include "Model/Room/ChatTypes.h"
 #include "Model/Room/RoomTypes.h"
 
+#include "Threading/JobQueue/JobQueue.h"
+
 #include <deque>
 
 class Room
@@ -44,6 +46,7 @@ public:
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
+
 	// EntityId는 Room 범위에서만 유효하며 UDP snapshot의 조회 키로 사용합니다.
 	EntityId GetEntityId(PlayerId playerId) const;
 	PlayerId GetPlayerId(EntityId entityId) const;
@@ -67,6 +70,9 @@ public:
 	LeaveRoomResult Leave(PlayerId playerId);
 	SettingRoomResult ChangeRoomTitle(const std::wstring& roomTitle);
 	SettingRoomResult ChangePassword(const std::wstring& password);
+
+public:
+	void PushJob(JobQueue::Job job);
 
 private:
 	friend class RoomManager;
@@ -104,4 +110,7 @@ private:
 	EntityId m_nextEntityId = EntityId::TestCahracter;
 	bool m_isClosing = false;
 	mutable Mutex m_lock;
+
+private:
+	JobQueue _jobQueue;
 };
