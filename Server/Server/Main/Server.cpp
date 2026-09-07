@@ -42,6 +42,22 @@ int main()
         return 1;
     }
 
+    // 고빈도 UDP 자체는 기록하지 않고, 중계가 끊기는 원인이 되는 거부/소켓 오류와
+    // host snapshot stall만 별도 채널에 남깁니다. 중앙 server.log에도 같이 복제되어
+    // 운영 중에는 한 파일만 확인해도 됩니다.
+    if (!LogManager::RegisterChannel({
+        .name = "host_authority",
+        .fileName = "host-authority.log",
+        .mirrorToSystem = true,
+        .consoleEnabled = true }))
+    {
+        LogManager::Error(
+            "log_channel_registration_failed",
+            "channel=host_authority");
+        LogManager::Shutdown();
+        return 1;
+    }
+
 
     /*-------------------------
             Socket Init

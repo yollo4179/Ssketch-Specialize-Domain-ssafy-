@@ -333,6 +333,19 @@ UDP 시계 변경은 C++ Debug 전체 빌드와 packet 구조체 크기 `static_
   `HostWorldRunner.OwnsPhysics`를 확인한다.
 - 실행 중인 서버 바이너리를 교체하지 않았다면 소스만 고쳐도 9111은 계속 버려진다.
 
+### 7.5 서버 재시작 뒤 양쪽 원격 캐릭터가 멈출 때
+
+- Windows의 연결형 UDP는 서버 포트가 닫힌 동안 `WSAECONNRESET(10054)`을 받을 수 있다.
+  이 오류로 receive loop가 끝나면 TCP나 서버만 재시작해도 기존 클라이언트의 UDP는 복구되지
+  않는다.
+- 수정된 `UdpTransport`는 `SIO_UDP_CONNRESET`을 끄고, 10054와 `ConnectionRefused`는
+  datagram 하나의 유실로 처리해 같은 소켓에서 수신을 계속한다.
+- 수정 전 클라이언트에서 이미 멈춘 상태라면 새 클라이언트 빌드로 다시 실행해야 한다.
+- 서버의 `Utils/logs/host-authority.log`에서 `host_input_stream_silent`와
+  `host_snapshot_stream_silent`를 함께 확인한다. 상세한 이벤트별 해석은
+  [서버 호스트 권위 UDP 동기화 진단](../../../../Server/docs/troubleshooting/HOST_AUTHORITY_UDP_SYNC.md)에
+  정리돼 있다.
+
 ## 8. 재발 방지 규칙
 
 1. 렌더 프레임 edge를 tick 명령으로 옮길 때는 실제 소비 시점까지 latch한다.
@@ -349,3 +362,5 @@ UDP 시계 변경은 C++ Debug 전체 빌드와 packet 구조체 크기 `static_
 10. 호스트 tick 추정은 시작 시각 하나에 맡기지 말고 9111~9114로 주기적으로 재보정한다.
 11. 게스트 입력 선행 폭은 최근 확정 ACK 기준으로 제한해 미래 입력이 권위 버퍼를 포화시키지
     않게 한다.
+12. 서버가 잠시 내려간 동안의 UDP ICMP 오류는 transport 수명 종료가 아니라 datagram 유실로
+    처리하고, 입력·snapshot 무응답은 서버의 rate-limit 진단 로그로 관찰한다.

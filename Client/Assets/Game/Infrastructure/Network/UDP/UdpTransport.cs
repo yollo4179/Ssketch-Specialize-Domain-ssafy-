@@ -8,6 +8,10 @@ using System.Threading.Tasks;
 internal sealed class UdpTransport : INetworkTransport
 {
     private const int MaximumUdpDatagramSize = 65507;
+    // Windows는 연결형 UDP 소켓이 ICMP Port Unreachable을 받으면 다음 ReceiveAsync에
+    // WSAECONNRESET(10054)을 전달합니다. UDP에는 연결 수명이 없으므로 서버 재시작 중의
+    // 이 신호로 수신 루프를 끝내면 안 됩니다.
+    private const int SioUdpConnectionReset = unchecked((int)0x9800000C);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly object _gate = new();
     private UdpClient _client;
@@ -49,6 +53,7 @@ internal sealed class UdpTransport : INetworkTransport
                 throw new SocketException((int)SocketError.HostNotFound);
 
             UdpClient client = new(addresses[0].AddressFamily);
+            DisableWindowsUdpConnectionReset(client);
             client.Connect(new IPEndPoint(addresses[0], port));
             lock (_gate) _client = client;
             _receiveTask = ReceiveLoopAsync(client, _lifetime.Token);
@@ -91,6 +96,11 @@ internal sealed class UdpTransport : INetworkTransport
             byte[] bytes = frame.ToArray();
             await client.SendAsync(bytes, bytes.Length).ConfigureAwait(false);
         }
+        catch (SocketException exception) when (IsTransientUdpError(exception))
+        {
+            // 서버가 재시작 중이면 이 datagram 하나만 유실된 것입니다. transport를 닫지
+            // 않으면 다음 입력 batch/snapshot이 같은 소켓으로 자동 재개됩니다.
+        }
         catch (Exception exception) when (!(exception is OperationCanceledException))
         {
             NetworkError error = new(NetworkErrorKind.SendFailure, "UDP send failed.", exception);
@@ -108,7 +118,7 @@ internal sealed class UdpTransport : INetworkTransport
             if (_client == null) return;
             _lifetime?.Cancel();
             receive = _receiveTask;
-            CleanupSocket();
+            CleanupSocketLocked();
         }
         if (receive != null)
         {
@@ -136,7 +146,18 @@ internal sealed class UdpTransport : INetworkTransport
                 // 그러면 "receive loop는 background thread에서 돌고 결과만
                 // MainThreadMessageQueue에 넣는다"는 설계(UDPNetworkStructure.md §5)가
                 // 실제로는 지켜지지 않고, 메인 스레드가 멈추면 수신도 함께 멈춥니다.
-                UdpReceiveResult result = await client.ReceiveAsync().ConfigureAwait(false);
+                UdpReceiveResult result;
+                try
+                {
+                    result = await client.ReceiveAsync().ConfigureAwait(false);
+                }
+                catch (SocketException exception) when (
+                    !token.IsCancellationRequested && IsTransientUdpError(exception))
+                {
+                    // 서버가 꺼진 짧은 구간의 ICMP 오류입니다. 같은 소켓으로 계속
+                    // 기다려야 서버가 다시 열린 뒤 UDP가 자동으로 살아납니다.
+                    continue;
+                }
                 if (!token.IsCancellationRequested) BytesReceived?.Invoke(result.Buffer);
             }
         }
@@ -144,6 +165,7 @@ internal sealed class UdpTransport : INetworkTransport
         catch (SocketException) when (token.IsCancellationRequested) { }
         catch (Exception exception)
         {
+            CleanupSocket(client);
             RaiseClosed(new NetworkError(NetworkErrorKind.ReceiveFailure,
                 "UDP receive failed.", exception));
         }
@@ -154,7 +176,43 @@ internal sealed class UdpTransport : INetworkTransport
         if (Interlocked.Exchange(ref _closedRaised, 1) == 0) Closed?.Invoke(error);
     }
 
-    private void CleanupSocket()
+    private static bool IsTransientUdpError(SocketException exception) =>
+        exception.SocketErrorCode == SocketError.ConnectionReset ||
+        exception.SocketErrorCode == SocketError.ConnectionRefused;
+
+    private static void DisableWindowsUdpConnectionReset(UdpClient client)
+    {
+        if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+
+        try
+        {
+            // false를 주면 ICMP Port Unreachable을 소켓 전체 오류로 승격하지 않습니다.
+            client.Client.IOControl(
+                (IOControlCode)SioUdpConnectionReset,
+                BitConverter.GetBytes(0),
+                null);
+        }
+        catch (SocketException)
+        {
+            // 일부 Unity/Mono 조합은 IOControl을 지원하지 않습니다. 아래 receive/send
+            // 필터가 같은 오류를 처리하므로 연결 자체는 계속 진행합니다.
+        }
+        catch (NotSupportedException)
+        {
+            // 위와 동일한 호환 경로입니다.
+        }
+    }
+
+    private void CleanupSocket(UdpClient expectedClient = null)
+    {
+        lock (_gate)
+        {
+            if (expectedClient != null && !ReferenceEquals(_client, expectedClient)) return;
+            CleanupSocketLocked();
+        }
+    }
+
+    private void CleanupSocketLocked()
     {
         try { _client?.Close(); } catch { }
         _client = null;

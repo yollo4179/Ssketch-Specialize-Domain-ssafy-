@@ -8,6 +8,49 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — 서버 재시작 뒤 UDP 정지 복구 및 서버 진단 로그
+
+### 요청
+
+- 서버를 끊었다 다시 올려도 게스트 화면의 호스트는 공중에 멈추고, 호스트 화면의 게스트는
+  움직이지 않는 상황을 복구한다.
+- 같은 상황에서 서버가 거부·중단 원인을 로그로 출력하게 한다.
+
+### 원인
+
+- Windows 연결형 UDP 소켓은 닫힌 서버 포트의 ICMP 응답을 `WSAECONNRESET(10054)`으로
+  전달한다. 클라이언트 receive loop가 이를 영구 실패로 종료했기 때문에 TCP와 서버가
+  복구돼도 기존 UDP 소켓은 더 이상 `3104`를 받지 않았다.
+- 서버에는 호스트 권위 코드의 channel 로그 호출이 있었지만 `host_authority` 채널을 등록하지
+  않아 실제 파일과 콘솔에 출력되지 않았다. 패킷이 어느 검증에서 버려지는지도 알 수 없었다.
+
+### 한 일
+
+1. Windows `SIO_UDP_CONNRESET`을 비활성화하고 10054/`ConnectionRefused`를 일시 오류로
+   처리해 receive loop와 UDP 소켓을 유지했다.
+2. 실제 loopback UDP 서버를 닫고 같은 포트로 다시 연 뒤 기존 클라이언트가 송수신을
+   재개하는 회귀 테스트를 추가했다.
+3. 서버에 `host_authority` 채널을 등록해 전용 `host-authority.log`, 중앙 `server.log`,
+   콘솔에 동시 출력하게 했다.
+4. 입력·snapshot·시계의 malformed, binding/context/sequence reject와 relay/IOCP socket
+   failure를 종류별 1초 rate limit으로 기록했다.
+5. 첫 유효 패킷 이후 input/snapshot이 3초 이상 끊기면 5초 간격으로 silence 로그를 남기고,
+   인게임 snapshot 10초 stall로 권위 세션을 종료할 때도 context와 마지막 tick을 기록했다.
+6. `Server/docs/troubleshooting/` 폴더를 만들고 증상별 로그 해석과 재현 절차를 작성했다.
+
+### 검증
+
+- C# 런타임 프로젝트: 경고 0, 오류 0.
+- C# 에디터 프로젝트: 기존 미사용 이벤트 경고 2, 오류 0.
+- 호스트 권위·방 상태·상호작용·UDP 회귀: **133 tests 통과**. 실제 Windows UDP 포트 종료와
+  동일 포트 재바인딩 테스트 포함.
+- C++ Debug x64 서버 빌드: 경고 0, 오류 0.
+- Release-next `HostAuthorityRoomTests`: 통과.
+- 실행 중인 기존 Release 서버는 사용자를 끊지 않기 위해 교체하지 않았다. 새 로그는 새
+  서버 바이너리로 재시작한 뒤 생성된다.
+
+---
+
 ## 2026-09-08 — 플레이 도중 UDP 입력 동기화 중단 보정
 
 ### 요청

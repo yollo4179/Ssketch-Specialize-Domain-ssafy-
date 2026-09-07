@@ -613,6 +613,8 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 		return false;
 	// 기획 수치가 확정되기 전의 보수적인 초기 운용값입니다.
 	constexpr uint32 HostSnapshotStallTimeoutMilliseconds = 10'000;
+	const RoomId roomIdentifier = room->GetRoomId();
+	const PlayerId hostPlayerIdentifier = room->GetHostPlayerId();
 	HostAuthorityEndedInfo ended{};
 	if (room->EndHostAuthorityIfStalled(
 		serverTick,
@@ -621,6 +623,17 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 	{
 		return false;
 	}
+
+	LogManager::ChannelError(
+		"host_authority",
+		"host_snapshot_stalled",
+		"room_id=" + std::to_string(roomIdentifier) +
+		" host_player_id=" + std::to_string(hostPlayerIdentifier) +
+		" world_epoch=" + std::to_string(ended.Context.WorldEpoch) +
+		" authority_epoch=" + std::to_string(ended.Context.AuthorityEpoch) +
+		" last_host_tick=" + std::to_string(ended.LastHostTick) +
+		" timeout_ms=" +
+			std::to_string(HostSnapshotStallTimeoutMilliseconds));
 
 	HostAuthorityPacket::HostGameLifecyclePacket lifecycle{};
 	lifecycle.Context = ToWire(ended.Context);

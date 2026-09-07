@@ -1,7 +1,7 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-08
-Reviewed by: Codex (UDP 호스트 시계 relay 및 입력 tick 포화 방지)
+Reviewed by: Codex (서버 재시작 UDP 복구 및 호스트 권위 진단 로그)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -35,6 +35,13 @@ Reviewed by: Codex (UDP 호스트 시계 relay 및 입력 tick 포화 방지)
   요청 actor와 현재 권위 host/epoch를 양쪽 hop에서 검증한다. 게스트 입력은 최근 3104의
   `LastResolvedInputTick`보다 최대 12틱까지만 앞서, 시계 응답 유실이나 호스트 프레임 지연이
   256칸 미래 입력 버퍼 포화로 이어지지 않는다.
+- Windows에서 서버 UDP 포트가 잠시 닫히며 발생하는 `WSAECONNRESET(10054)`과
+  `ConnectionRefused`는 연결 종료가 아니라 datagram 유실로 처리한다. 따라서 수정된
+  클라이언트는 서버가 같은 주소·포트로 재시작하면 기존 UDP 소켓의 송수신을 재개한다.
+- 서버는 `host_authority` 로그 채널을 등록해 입력·snapshot·시계 패킷의 malformed,
+  binding/context/sequence reject, relay/socket failure를 기록한다. 첫 정상 패킷 이후 입력 또는
+  snapshot이 3초 이상 멈추면 `host_input_stream_silent` 또는
+  `host_snapshot_stream_silent`를 남겨 양쪽 원격 캐릭터 정지 원인을 구분할 수 있다.
 - 같은 입력 기반 경로를 `WaitingRoomEntryPoint`가 만드는 캐릭터 무대에도 연결했다. 방 생성
   직후 `9103/9105`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
   발급한다. 따라서 같은 방 참가자는 준비 중에도 서로의 확정 위치를 보고 움직일 수 있다.

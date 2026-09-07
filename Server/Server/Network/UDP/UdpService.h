@@ -18,6 +18,7 @@
 
 class IocpCore;
 class SessionManager;
+enum class PacketIdentifier : uint16;
 
 struct BoundUdpSession
 {
@@ -122,6 +123,46 @@ private:
 		// 송신 대상 주소( _bindingsByEndpoint 맵에 바인딩된 엔드포인트)
 	};
 
+	enum class DiagnosticKind : std::size_t
+	{
+		ReceiveCompletionFailed,
+		ReceiveRegistrationFailed,
+		SendCompletionFailed,
+		SendRegistrationFailed,
+		InputMalformed,
+		InputBindingRejected,
+		InputContextRejected,
+		InputSequenceRejected,
+		InputRelayFailed,
+		SnapshotMalformed,
+		SnapshotBindingRejected,
+		SnapshotSequenceRejected,
+		SnapshotStateRejected,
+		SnapshotRelayFailed,
+		ClockBindingRejected,
+		ClockContextRejected,
+		ClockSequenceRejected,
+		ClockRelayFailed,
+		Count
+	};
+
+	struct DiagnosticBucket
+	{
+		std::atomic<uint64> Count = 0;
+		std::atomic<uint32> LastLoggedAt = 0;
+	};
+
+	struct RoomActivity
+	{
+		uint32 FirstAcceptedAt = 0;
+		uint32 LastInputAcceptedAt = 0;
+		uint32 LastSnapshotAcceptedAt = 0;
+		uint32 LastInputSilenceLoggedAt = 0;
+		uint32 LastSnapshotSilenceLoggedAt = 0;
+		uint64 AcceptedInputCount = 0;
+		uint64 AcceptedSnapshotCount = 0;
+	};
+
 	using BindingMap =
 		std::unordered_map<EndpointKey, BindingEntry, EndpointKeyHash>;
 	// 클라이언트가 UDP로 접속할 떄,
@@ -175,6 +216,15 @@ private:
 	static bool IsNewerSequence(uint32 candidate, uint32 current);
 	static BoundUdpSession MakeBinding(const BindingEntry& entry);
 	void EraseBindingLocked(BindingMap::iterator entry);
+	void RecordRoomActivity(RoomId roomIdentifier, bool snapshot);
+	void ReportRoomSilence(RoomId roomIdentifier, uint32 now);
+	void ReportDiagnostic(
+		DiagnosticKind kind,
+		PacketIdentifier packetIdentifier,
+		const sockaddr_in* endpoint = nullptr,
+		RoomId roomIdentifier = InvalidRoomId,
+		EntityId entityIdentifier = InvalidEntityId,
+		uint32 errorCode = 0);
 
 	IocpCore& _iocpCore;
 	SessionManager& _sessionManager;
@@ -187,5 +237,8 @@ private:
 	BindingMap _bindingsByEndpoint;
 	std::unordered_map<PlayerId, EndpointKey> _endpointByPlayer;
 	std::unordered_map<RoomId, std::deque<std::vector<BYTE>>> _pendingHostDatagrams;
+	std::unordered_map<RoomId, RoomActivity> _roomActivity;
 	inline static constexpr std::size_t MaximumPendingHostDatagramsPerRoom = 256;
+	std::array<DiagnosticBucket, static_cast<std::size_t>(DiagnosticKind::Count)>
+		_diagnosticBuckets{};
 };

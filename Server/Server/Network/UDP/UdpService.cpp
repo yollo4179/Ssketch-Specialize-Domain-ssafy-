@@ -135,6 +135,200 @@ UdpService::~UdpService()
 {
 	Stop();
 }
+
+void UdpService::ReportDiagnostic(
+	DiagnosticKind kind,
+	PacketIdentifier packetIdentifier,
+	const sockaddr_in* endpoint,
+	RoomId roomIdentifier,
+	EntityId entityIdentifier,
+	uint32 errorCode)
+{
+	const std::size_t index = static_cast<std::size_t>(kind);
+	if (index >= _diagnosticBuckets.size())
+		return;
+
+	DiagnosticBucket& bucket = _diagnosticBuckets[index];
+	const uint64 count = bucket.Count.fetch_add(1) + 1;
+	const uint32 now = GetTickCount();
+	uint32 lastLoggedAt = bucket.LastLoggedAt.load();
+	if (lastLoggedAt != 0 && now - lastLoggedAt < 1'000)
+		return;
+	if (bucket.LastLoggedAt.compare_exchange_strong(lastLoggedAt, now) == false)
+		return;
+
+	std::string_view event = "udp_unknown_failure";
+	switch (kind)
+	{
+	case DiagnosticKind::ReceiveCompletionFailed:
+		event = "udp_receive_completion_failed";
+		break;
+	case DiagnosticKind::ReceiveRegistrationFailed:
+		event = "udp_receive_registration_failed";
+		break;
+	case DiagnosticKind::SendCompletionFailed:
+		event = "udp_send_completion_failed";
+		break;
+	case DiagnosticKind::SendRegistrationFailed:
+		event = "udp_send_registration_failed";
+		break;
+	case DiagnosticKind::InputMalformed:
+		event = "host_input_malformed";
+		break;
+	case DiagnosticKind::InputBindingRejected:
+		event = "host_input_binding_rejected";
+		break;
+	case DiagnosticKind::InputContextRejected:
+		event = "host_input_context_rejected";
+		break;
+	case DiagnosticKind::InputSequenceRejected:
+		event = "host_input_sequence_rejected";
+		break;
+	case DiagnosticKind::InputRelayFailed:
+		event = "host_input_relay_failed";
+		break;
+	case DiagnosticKind::SnapshotMalformed:
+		event = "host_snapshot_malformed";
+		break;
+	case DiagnosticKind::SnapshotBindingRejected:
+		event = "host_snapshot_binding_rejected";
+		break;
+	case DiagnosticKind::SnapshotSequenceRejected:
+		event = "host_snapshot_sequence_rejected";
+		break;
+	case DiagnosticKind::SnapshotStateRejected:
+		event = "host_snapshot_state_rejected";
+		break;
+	case DiagnosticKind::SnapshotRelayFailed:
+		event = "host_snapshot_relay_failed";
+		break;
+	case DiagnosticKind::ClockBindingRejected:
+		event = "host_clock_binding_rejected";
+		break;
+	case DiagnosticKind::ClockContextRejected:
+		event = "host_clock_context_rejected";
+		break;
+	case DiagnosticKind::ClockSequenceRejected:
+		event = "host_clock_sequence_rejected";
+		break;
+	case DiagnosticKind::ClockRelayFailed:
+		event = "host_clock_relay_failed";
+		break;
+	default:
+		break;
+	}
+
+	std::string message =
+		"count=" + std::to_string(count) +
+		" packet_id=" + std::to_string(static_cast<uint16>(packetIdentifier));
+	if (endpoint != nullptr)
+	{
+		char address[INET_ADDRSTRLEN]{};
+		const char* converted = InetNtopA(
+			AF_INET,
+			const_cast<IN_ADDR*>(&endpoint->sin_addr),
+			address,
+			static_cast<DWORD>(sizeof(address)));
+		message += " endpoint=";
+		message += converted != nullptr ? converted : "unknown";
+		message += ":" + std::to_string(ntohs(endpoint->sin_port));
+	}
+	if (roomIdentifier != InvalidRoomId)
+		message += " room_id=" + std::to_string(roomIdentifier);
+	if (entityIdentifier != InvalidEntityId)
+		message += " entity_id=" +
+			std::to_string(static_cast<uint16>(entityIdentifier));
+	if (errorCode != 0)
+		message += " error_code=" + std::to_string(errorCode);
+
+	LogManager::ChannelWarn("host_authority", event, message);
+}
+
+void UdpService::RecordRoomActivity(RoomId roomIdentifier, bool snapshot)
+{
+	if (roomIdentifier == InvalidRoomId)
+		return;
+	const uint32 now = GetTickCount();
+	std::lock_guard<std::mutex> lock(_bindingMutex);
+	RoomActivity& activity = _roomActivity[roomIdentifier];
+	if (activity.FirstAcceptedAt == 0)
+		activity.FirstAcceptedAt = now;
+	if (snapshot)
+	{
+		activity.LastSnapshotAcceptedAt = now;
+		activity.AcceptedSnapshotCount++;
+	}
+	else
+	{
+		activity.LastInputAcceptedAt = now;
+		activity.AcceptedInputCount++;
+	}
+}
+
+void UdpService::ReportRoomSilence(RoomId roomIdentifier, uint32 now)
+{
+	constexpr uint32 SilenceThresholdMilliseconds = 3'000;
+	constexpr uint32 RepeatIntervalMilliseconds = 5'000;
+
+	bool inputSilent = false;
+	bool snapshotSilent = false;
+	uint32 inputSilence = 0;
+	uint32 snapshotSilence = 0;
+	uint64 inputCount = 0;
+	uint64 snapshotCount = 0;
+	{
+		std::lock_guard<std::mutex> lock(_bindingMutex);
+		const auto found = _roomActivity.find(roomIdentifier);
+		if (found == _roomActivity.end())
+			return;
+
+		RoomActivity& activity = found->second;
+		const uint32 inputBaseline = activity.LastInputAcceptedAt != 0
+			? activity.LastInputAcceptedAt
+			: activity.FirstAcceptedAt;
+		const uint32 snapshotBaseline = activity.LastSnapshotAcceptedAt != 0
+			? activity.LastSnapshotAcceptedAt
+			: activity.FirstAcceptedAt;
+		inputSilence = now - inputBaseline;
+		snapshotSilence = now - snapshotBaseline;
+		inputCount = activity.AcceptedInputCount;
+		snapshotCount = activity.AcceptedSnapshotCount;
+
+		if (inputSilence >= SilenceThresholdMilliseconds &&
+			(activity.LastInputSilenceLoggedAt == 0 ||
+				now - activity.LastInputSilenceLoggedAt >= RepeatIntervalMilliseconds))
+		{
+			activity.LastInputSilenceLoggedAt = now;
+			inputSilent = true;
+		}
+		if (snapshotSilence >= SilenceThresholdMilliseconds &&
+			(activity.LastSnapshotSilenceLoggedAt == 0 ||
+				now - activity.LastSnapshotSilenceLoggedAt >= RepeatIntervalMilliseconds))
+		{
+			activity.LastSnapshotSilenceLoggedAt = now;
+			snapshotSilent = true;
+		}
+	}
+
+	if (inputSilent)
+	{
+		LogManager::ChannelError(
+			"host_authority",
+			"host_input_stream_silent",
+			"room_id=" + std::to_string(roomIdentifier) +
+			" silence_ms=" + std::to_string(inputSilence) +
+			" accepted_count=" + std::to_string(inputCount));
+	}
+	if (snapshotSilent)
+	{
+		LogManager::ChannelError(
+			"host_authority",
+			"host_snapshot_stream_silent",
+			"room_id=" + std::to_string(roomIdentifier) +
+			" silence_ms=" + std::to_string(snapshotSilence) +
+			" accepted_count=" + std::to_string(snapshotCount));
+	}
+}
 //UDP 서비스 시작(소켓 생성, 바인딩, IOCP 등록, 수신 이벤트 등록)
 bool UdpService::Start(uint16 port)
 {
@@ -194,6 +388,7 @@ void UdpService::Stop()
 	_bindingsByEndpoint.clear();
 	_endpointByPlayer.clear();
 	_pendingHostDatagrams.clear();
+	_roomActivity.clear();
 }
 
 void UdpService::ClearHostAuthorityRoom(RoomId roomIdentifier)
@@ -202,6 +397,7 @@ void UdpService::ClearHostAuthorityRoom(RoomId roomIdentifier)
 		return;
 	std::lock_guard<std::mutex> lock(_bindingMutex);
 	_pendingHostDatagrams.erase(roomIdentifier);
+	_roomActivity.erase(roomIdentifier);
 }
 //방에서 ip/port를 통해서 플레이어를 찾고, 플레이어가 존재하면 바인딩을 제거합니다.
 void UdpService::RemoveByPlayerId(PlayerId playerIdentifier)
@@ -231,12 +427,14 @@ void UdpService::TickHostAuthority()
 	{
 		if (room == nullptr || room->IsHostAuthorityActive() == false)
 			continue;
+		const uint32 now = GetTickCount();
+		ReportRoomSilence(room->GetRoomId(), now);
 		const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
 		if (host != nullptr && host->IsConnected())
 			HostAuthorityHandler::HandleAuthorityHostStall(
 				*host,
 				room,
-				GetTickCount());
+				now);
 		continue;
 
 		// Network broadcast 주소가 아니라 같은 Room의 각 UDP endpoint로 동일 snapshot을 보냅니다.
@@ -265,8 +463,28 @@ void UdpService::Dispatch(
 			errorCode);
 		break;
 	case EventType::UdpSend:
-		delete static_cast<SendEvent*>(event);
+	{
+		auto* sendEvent = static_cast<SendEvent*>(event);
+		if (errorCode != 0 || numOfBytes != sendEvent->Buffer.size())
+		{
+			PacketIdentifier identifier = static_cast<PacketIdentifier>(0);
+			if (sendEvent->Buffer.size() >= sizeof(UDPPacketHeader))
+			{
+				UDPPacketHeader header{};
+				std::memcpy(&header, sendEvent->Buffer.data(), sizeof(header));
+				identifier = static_cast<PacketIdentifier>(header.packetId);
+			}
+			ReportDiagnostic(
+				DiagnosticKind::SendCompletionFailed,
+				identifier,
+				&sendEvent->Destination,
+				InvalidRoomId,
+				InvalidEntityId,
+				errorCode);
+		}
+		delete sendEvent;
 		break;
+	}
 	default:
 		break;
 	}
@@ -301,6 +519,13 @@ bool UdpService::RegisterReceive(ReceiveEvent& event)
 		const int32 errorCode = WSAGetLastError();
 		if (errorCode != WSA_IO_PENDING)
 		{
+			ReportDiagnostic(
+				DiagnosticKind::ReceiveRegistrationFailed,
+				static_cast<PacketIdentifier>(0),
+				nullptr,
+				InvalidRoomId,
+				InvalidEntityId,
+				static_cast<uint32>(errorCode));
 			event.ReleaseOwner();
 			return false;
 		}
@@ -313,6 +538,17 @@ void UdpService::ProcessReceive(
 	uint32 numOfBytes,
 	uint32 errorCode)
 {
+	if (errorCode != 0 && _running.load())
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ReceiveCompletionFailed,
+			static_cast<PacketIdentifier>(0),
+			&event.Source,
+			InvalidRoomId,
+			InvalidEntityId,
+			errorCode);
+	}
+
 	if (errorCode == 0 && numOfBytes >= sizeof(UDPPacketHeader) &&
 		numOfBytes <= event.Buffer.size())
 	{
@@ -357,6 +593,10 @@ void UdpService::HandlePlayerInputBatch(
 	if (bytes == nullptr ||
 		size < sizeof(HostAuthorityPacket::C2SPlayerInputBatchPrefix))
 	{
+		ReportDiagnostic(
+			DiagnosticKind::InputMalformed,
+			PacketIdentifier::PlayerInputBatchRequest,
+			&source);
 		return;
 	}
 
@@ -369,6 +609,11 @@ void UdpService::HandlePlayerInputBatch(
 			static_cast<std::size_t>(prefix.CommandCount) *
 				sizeof(HostAuthorityPacket::InputCommand))
 	{
+		ReportDiagnostic(
+			DiagnosticKind::InputMalformed,
+			PacketIdentifier::PlayerInputBatchRequest,
+			&source,
+			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
 	}
 
@@ -381,7 +626,15 @@ void UdpService::HandlePlayerInputBatch(
 				static_cast<std::size_t>(index) * sizeof(command),
 			sizeof(command));
 		if (IsValidHostInput(command) == false)
+		{
+			ReportDiagnostic(
+				DiagnosticKind::InputMalformed,
+				PacketIdentifier::PlayerInputBatchRequest,
+				&source,
+				static_cast<RoomId>(prefix.Context.RoomIdentifier),
+				static_cast<EntityId>(prefix.ActorEntityIdentifier));
 			return;
+		}
 	}
 
 	BoundUdpSession binding{};
@@ -393,6 +646,12 @@ void UdpService::HandlePlayerInputBatch(
 		binding,
 		static_cast<RoomId>(prefix.Context.RoomIdentifier)) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::InputBindingRejected,
+			PacketIdentifier::PlayerInputBatchRequest,
+			&source,
+			static_cast<RoomId>(prefix.Context.RoomIdentifier),
+			actorEntityIdentifier);
 		return;
 	}
 
@@ -403,6 +662,12 @@ void UdpService::HandlePlayerInputBatch(
 			binding.PlayerIdentifier,
 			actorEntityIdentifier) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::InputContextRejected,
+			PacketIdentifier::PlayerInputBatchRequest,
+			&source,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
 		return;
 	}
 
@@ -414,9 +679,16 @@ void UdpService::HandlePlayerInputBatch(
 		prefix.Header.sequence,
 		true) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::InputSequenceRejected,
+			PacketIdentifier::PlayerInputBatchRequest,
+			&source,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
 		return;
 	}
 
+	RecordRoomActivity(binding.RoomIdentifier, false);
 	std::vector<BYTE> notification(bytes, bytes + size);
 	UDPPacketHeader header{};
 	std::memcpy(&header, notification.data(), sizeof(header));
@@ -429,7 +701,15 @@ void UdpService::HandlePlayerInputBatch(
 		notification.size(),
 		sequence);
 	std::memcpy(notification.data(), &header, sizeof(header));
-	SendOrQueueForHost(binding.RoomIdentifier, std::move(notification));
+	if (SendOrQueueForHost(binding.RoomIdentifier, std::move(notification)) == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::InputRelayFailed,
+			PacketIdentifier::PlayerInputBatchNotification,
+			&source,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
+	}
 }
 
 // 3103 C2S(host) → 3104 S2C(room).
@@ -443,6 +723,10 @@ void UdpService::HandleHostWorldSnapshot(
 	if (bytes == nullptr ||
 		size < sizeof(HostAuthorityPacket::C2SHostWorldSnapshotPrefix))
 	{
+		ReportDiagnostic(
+			DiagnosticKind::SnapshotMalformed,
+			PacketIdentifier::HostWorldSnapshotRequest,
+			&source);
 		return;
 	}
 
@@ -458,17 +742,36 @@ void UdpService::HandleHostWorldSnapshot(
 			static_cast<std::size_t>(prefix.BodyCount) *
 				sizeof(HostAuthorityPacket::BodyStateRecord))
 	{
+		ReportDiagnostic(
+			DiagnosticKind::SnapshotMalformed,
+			PacketIdentifier::HostWorldSnapshotRequest,
+			&source,
+			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
 	}
 
 	const auto room = RoomManager::GetInstance()->FindRoom(
 		static_cast<RoomId>(prefix.Context.RoomIdentifier));
 	if (room == nullptr)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::SnapshotStateRejected,
+			PacketIdentifier::HostWorldSnapshotRequest,
+			&source,
+			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
+	}
 	const PlayerId hostPlayerId = room->GetHostPlayerId();
 	const EntityId hostEntityId = room->GetEntityId(hostPlayerId);
 	if (hostPlayerId == InvalidPlayerId || hostEntityId == InvalidEntityId)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::SnapshotStateRejected,
+			PacketIdentifier::HostWorldSnapshotRequest,
+			&source,
+			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
+	}
 
 	BoundUdpSession binding{};
 	if (TryGetOrBindSession(
@@ -478,6 +781,12 @@ void UdpService::HandleHostWorldSnapshot(
 		static_cast<RoomId>(prefix.Context.RoomIdentifier)) == false ||
 		binding.PlayerIdentifier != hostPlayerId)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::SnapshotBindingRejected,
+			PacketIdentifier::HostWorldSnapshotRequest,
+			&source,
+			static_cast<RoomId>(prefix.Context.RoomIdentifier),
+			hostEntityId);
 		return;
 	}
 	if (TryAcceptSequence(
@@ -486,6 +795,12 @@ void UdpService::HandleHostWorldSnapshot(
 		prefix.Header.sequence,
 		true) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::SnapshotSequenceRejected,
+			PacketIdentifier::HostWorldSnapshotRequest,
+			&source,
+			binding.RoomIdentifier,
+			hostEntityId);
 		return;
 	}
 
@@ -501,10 +816,26 @@ void UdpService::HandleHostWorldSnapshot(
 				static_cast<std::size_t>(index) * sizeof(record),
 			sizeof(record));
 		if (IsValidHostCharacter(record) == false)
+		{
+			ReportDiagnostic(
+				DiagnosticKind::SnapshotMalformed,
+				PacketIdentifier::HostWorldSnapshotRequest,
+				&source,
+				binding.RoomIdentifier,
+				hostEntityId);
 			return;
+		}
 		const EntityId entityIdentifier = static_cast<EntityId>(record.EntityIdentifier);
 		if (uniqueCharacterEntityIds.insert(entityIdentifier).second == false)
+		{
+			ReportDiagnostic(
+				DiagnosticKind::SnapshotMalformed,
+				PacketIdentifier::HostWorldSnapshotRequest,
+				&source,
+				binding.RoomIdentifier,
+				hostEntityId);
 			return;
+		}
 		characterEntityIds.push_back(entityIdentifier);
 	}
 
@@ -523,6 +854,12 @@ void UdpService::HandleHostWorldSnapshot(
 		if (IsValidHostBody(record) == false ||
 			uniqueBodyEntityIds.insert(record.EntityIdentifier).second == false)
 		{
+			ReportDiagnostic(
+				DiagnosticKind::SnapshotMalformed,
+				PacketIdentifier::HostWorldSnapshotRequest,
+				&source,
+				binding.RoomIdentifier,
+				hostEntityId);
 			return;
 		}
 	}
@@ -536,8 +873,20 @@ void UdpService::HandleHostWorldSnapshot(
 		prefix.PartCount,
 		characterEntityIds);
 	if (accepted != HostAuthorityMutationResult::Accepted)
+	{
+		if (accepted == HostAuthorityMutationResult::Rejected)
+		{
+			ReportDiagnostic(
+				DiagnosticKind::SnapshotStateRejected,
+				PacketIdentifier::HostWorldSnapshotRequest,
+				&source,
+				binding.RoomIdentifier,
+				hostEntityId);
+		}
 		return;
+	}
 
+	RecordRoomActivity(binding.RoomIdentifier, true);
 	FlushPendingForHost(binding.RoomIdentifier, binding.PlayerIdentifier);
 
 	std::vector<BYTE> notification(bytes, bytes + size);
@@ -555,7 +904,15 @@ void UdpService::HandleHostWorldSnapshot(
 
 	for (const sockaddr_in& endpoint : GetRoomEndpoints(binding.RoomIdentifier))
 	{
-		SendTo(endpoint, notification);
+		if (SendTo(endpoint, notification) == false)
+		{
+			ReportDiagnostic(
+				DiagnosticKind::SnapshotRelayFailed,
+				PacketIdentifier::WorldSnapshotNotification,
+				&endpoint,
+				binding.RoomIdentifier,
+				hostEntityId);
+		}
 	}
 }
 
@@ -583,6 +940,12 @@ void UdpService::HandleHostClockProbe(
 		binding,
 		static_cast<RoomId>(packet.Context.RoomIdentifier)) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockBindingRejected,
+			PacketIdentifier::HostClockProbeRequest,
+			&source,
+			static_cast<RoomId>(packet.Context.RoomIdentifier),
+			actorEntityIdentifier);
 		return;
 	}
 
@@ -591,19 +954,42 @@ void UdpService::HandleHostClockProbe(
 		room->ValidateHostAuthorityInput(
 			ToDomain(packet.Context),
 			binding.PlayerIdentifier,
-			actorEntityIdentifier) == false ||
-		TryAcceptSequence(
+			actorEntityIdentifier) == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockContextRejected,
+			PacketIdentifier::HostClockProbeRequest,
+			&source,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
+		return;
+	}
+	if (TryAcceptSequence(
 			source,
 			binding.TcpSessionIdentifier,
 			packet.Header.sequence,
 			true) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockSequenceRejected,
+			PacketIdentifier::HostClockProbeRequest,
+			&source,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
 		return;
 	}
 
 	const auto hostEndpoint = GetPlayerEndpoint(room->GetHostPlayerId());
 	if (hostEndpoint.has_value() == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockRelayFailed,
+			PacketIdentifier::HostClockProbeNotification,
+			&source,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
 		return;
+	}
 
 	std::vector<BYTE> notification(bytes, bytes + size);
 	uint32 sequence = _hostAuthoritySequence.fetch_add(1) + 1;
@@ -615,7 +1001,15 @@ void UdpService::HandleHostClockProbe(
 		notification.size(),
 		sequence);
 	std::memcpy(notification.data(), &packet.Header, sizeof(packet.Header));
-	SendTo(*hostEndpoint, std::move(notification));
+	if (SendTo(*hostEndpoint, std::move(notification)) == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockRelayFailed,
+			PacketIdentifier::HostClockProbeNotification,
+			&*hostEndpoint,
+			binding.RoomIdentifier,
+			actorEntityIdentifier);
+	}
 }
 
 // 9113 H→R → 9114 R→C.
@@ -653,15 +1047,39 @@ void UdpService::HandleHostClockReply(
 		hostEntityIdentifier,
 		binding,
 		roomIdentifier) == false ||
-		binding.PlayerIdentifier != hostPlayerIdentifier ||
-		room->ValidateHostAuthoritySource(
-			ToDomain(packet.Context), binding.PlayerIdentifier, true) == false ||
-		TryAcceptSequence(
+		binding.PlayerIdentifier != hostPlayerIdentifier)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockBindingRejected,
+			PacketIdentifier::HostClockReplyRequest,
+			&source,
+			roomIdentifier,
+			hostEntityIdentifier);
+		return;
+	}
+	if (room->ValidateHostAuthoritySource(
+		ToDomain(packet.Context), binding.PlayerIdentifier, true) == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockContextRejected,
+			PacketIdentifier::HostClockReplyRequest,
+			&source,
+			roomIdentifier,
+			hostEntityIdentifier);
+		return;
+	}
+	if (TryAcceptSequence(
 			source,
 			binding.TcpSessionIdentifier,
 			packet.Header.sequence,
 			true) == false)
 	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockSequenceRejected,
+			PacketIdentifier::HostClockReplyRequest,
+			&source,
+			roomIdentifier,
+			hostEntityIdentifier);
 		return;
 	}
 
@@ -669,10 +1087,26 @@ void UdpService::HandleHostClockReply(
 		static_cast<EntityId>(packet.ActorEntityIdentifier);
 	const PlayerId targetPlayerIdentifier = room->GetPlayerId(actorEntityIdentifier);
 	if (targetPlayerIdentifier == InvalidPlayerId)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockRelayFailed,
+			PacketIdentifier::HostClockProbeResponse,
+			&source,
+			roomIdentifier,
+			actorEntityIdentifier);
 		return;
+	}
 	const auto targetEndpoint = GetPlayerEndpoint(targetPlayerIdentifier);
 	if (targetEndpoint.has_value() == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockRelayFailed,
+			PacketIdentifier::HostClockProbeResponse,
+			&source,
+			roomIdentifier,
+			actorEntityIdentifier);
 		return;
+	}
 
 	std::vector<BYTE> response(bytes, bytes + size);
 	uint32 sequence = _hostAuthoritySequence.fetch_add(1) + 1;
@@ -684,7 +1118,15 @@ void UdpService::HandleHostClockReply(
 		response.size(),
 		sequence);
 	std::memcpy(response.data(), &packet.Header, sizeof(packet.Header));
-	SendTo(*targetEndpoint, std::move(response));
+	if (SendTo(*targetEndpoint, std::move(response)) == false)
+	{
+		ReportDiagnostic(
+			DiagnosticKind::ClockRelayFailed,
+			PacketIdentifier::HostClockProbeResponse,
+			&*targetEndpoint,
+			roomIdentifier,
+			actorEntityIdentifier);
+	}
 }
 
 bool UdpService::SendOrQueueForHost(
@@ -770,6 +1212,20 @@ bool UdpService::SendTo(
 		const int32 errorCode = WSAGetLastError();
 		if (errorCode != WSA_IO_PENDING)
 		{
+			PacketIdentifier identifier = static_cast<PacketIdentifier>(0);
+			if (event->Buffer.size() >= sizeof(UDPPacketHeader))
+			{
+				UDPPacketHeader header{};
+				std::memcpy(&header, event->Buffer.data(), sizeof(header));
+				identifier = static_cast<PacketIdentifier>(header.packetId);
+			}
+			ReportDiagnostic(
+				DiagnosticKind::SendRegistrationFailed,
+				identifier,
+				&event->Destination,
+				InvalidRoomId,
+				InvalidEntityId,
+				static_cast<uint32>(errorCode));
 			event->ReleaseOwner();
 			delete event;
 			return false;
