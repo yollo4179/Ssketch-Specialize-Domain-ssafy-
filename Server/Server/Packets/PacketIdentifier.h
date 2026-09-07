@@ -23,6 +23,38 @@ enum class PacketIdentifier : uint16
 	RoomCharacterSnapshotNotification = 3004,
 	// 3005~3099: 플레이어 이동/상태 확장용 예약 영역
 
+	// Host-authority movement. 기존 3001~3004의 의미를 바꾸지 않습니다.
+	PlayerInputBatchRequest = 3200,
+	PlayerInputBatchNotification = 3201,
+	HostWorldSnapshotRequest = 3202,
+	WorldSnapshotNotification = 3203,
+
+	// Common InGame authority (TCP). 연속 위치/속도는 3200번대 UDP만 사용합니다.
+	CharacterInteractionRequest = 7000,
+	CharacterInteractionResponse = 7001,
+	CharacterInteractionNotification = 7002,
+	HostObjectSpawnRequest = 7020,
+	ObjectSpawnNotification = 7021,
+	HostObjectDespawnRequest = 7022,
+	ObjectDespawnNotification = 7023,
+	HostStateEffectApplyRequest = 7040,
+	StateEffectAppliedNotification = 7041,
+	HostStateEffectRemoveRequest = 7042,
+	StateEffectRemovedNotification = 7043,
+	HostGameLifecycleRequest = 7060,
+	GameLifecycleNotification = 7061,
+	GameLifecycleReadyRequest = 7062,
+	GameLifecycleReadyNotification = 7063,
+
+	// Host-authority capability/control plane (Common / System).
+	ProtocolCapabilityRequest = 9101,
+	ProtocolCapabilityResponse = 9102,
+	AuthorityContextNotification = 9103,
+	SimulationReadyRequest = 9104,
+	SimulationStartedNotification = 9105,
+	SimulationEndedNotification = 9106,
+	MembershipChangeNotification = 9107,
+
 	C2SRoomCreateRequest = 1000,          // C2S
 	S2CRoomCreateResponse = 1001,         // S2C
 	C2SRoomListRequest = 1002,            // C2S

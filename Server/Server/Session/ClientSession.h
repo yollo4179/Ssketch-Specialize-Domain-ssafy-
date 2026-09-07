@@ -4,6 +4,8 @@
 #include "Model/Room/RoomTypes.h"
 #include "Model/Voice/VoiceSessionState.h"
 
+#include <atomic>
+
 class SessionManager;
 class Player;
 class PlayerManager;
@@ -58,6 +60,8 @@ public:
 	void BindVoiceIdentity(const std::string& vivoxUserUri, uint64 issuedAt);
 	void MarkVoiceTokenIssued(uint64 issuedAt);
 	void ResetVoiceState();
+	void SetHostAuthorityCapability(bool supported);
+	bool HasHostAuthorityCapability() const;
 protected:
 	virtual void OnConnected() override;
 	
@@ -76,6 +80,7 @@ private:
 	PlayerId _playerId = InvalidPlayerId;
 	VoiceSessionState _voice;
 	mutable Mutex _voiceLock;
+	std::atomic<bool> _hostAuthorityCapability = false;
 
 	uint64 _sessionId = 0;
 };

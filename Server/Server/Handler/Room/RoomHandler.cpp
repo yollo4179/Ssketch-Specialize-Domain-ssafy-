@@ -10,6 +10,7 @@
 #include "Session/SessionManager.h"
 #include "Handler/Utils/PacketUtils.h"
 #include "Handler/Utils/StringUtils.h"
+#include "Handler/HostAuthority/HostAuthorityHandler.h"
 #include "Utils/UUIDUtils.h"
 #include "Network/UDP/UdpService.h"
 
@@ -535,6 +536,23 @@ namespace
                 --------------------*/
 
                 const PlayerId oldHostPlayerId = room->GetHostPlayerId();
+
+                // 게임 중 물리 권위 호스트가 떠나는 경우에는 로비 방장 승계보다 먼저
+                // 현재 epoch를 fence하고 남은 참가자에게 teardown을 알립니다.
+                if (oldHostPlayerId == playerId)
+                {
+                    HostAuthorityHandler::HandleAuthorityHostDeparture(
+                        *sessionRef,
+                        room,
+                        playerId);
+                }
+                else
+                {
+                    HostAuthorityHandler::SendMembershipDeparture(
+                        *sessionRef,
+                        room,
+                        playerId);
+                }
 
                 if (room->Leave(playerId) != LeaveRoomResult::Success)
                 {
@@ -1266,6 +1284,8 @@ bool RoomHandler::HandlePlayerKickRequest(
         response.Result = PacketResultCode::NotInRoom;
     else if (room->GetHostPlayerId() != hostPlayer->GetPlayerId())
         response.Result = PacketResultCode::NotRoomHost;
+    else if (room->GetState() != RoomState::Waiting)
+        response.Result = PacketResultCode::InvalidState;
     else if (packet.TargetPlayerIdentifier == hostPlayer->GetPlayerId() ||
         room->Contains(packet.TargetPlayerIdentifier) == false)
         response.Result = PacketResultCode::InvalidState;
@@ -1335,6 +1355,7 @@ bool RoomHandler::HandleGameStartRequest(
 
     //요청한 플레이어와 현재 방을 가져옵니다.
     RoomPacket::S2CGameStartResponsePacket response{};
+    uint32 gameRandomSeed = 0;
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
 
@@ -1347,9 +1368,47 @@ bool RoomHandler::HandleGameStartRequest(
         response.Result = PacketResultCode::InvalidState;
     else
     {
-        //검사가 끝나면 방 상태를 게임 로딩 상태로 변경합니다.
-        room->SetState(RoomState::Loading);
-        response.Result = PacketResultCode::Success;
+        gameRandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
+		const std::vector<PlayerId> gamePlayerIds = room->GetPlayerIds();
+
+        // 참가자 전원이 정확히 같은 schema를 협상한 방만 새 경로를 활성화합니다.
+        // 하나라도 미협상 상태면 기존 3003/3004 경로로 시작해 구형 클라이언트를
+        // 중간 상태에 빠뜨리지 않습니다.
+        bool allSupportHostAuthority = true;
+        for (const PlayerId roomPlayerId : gamePlayerIds)
+        {
+            const auto roomSession =
+                session.GetSessionManager().FindByPlayerId(roomPlayerId);
+            if (roomSession == nullptr || roomSession->IsConnected() == false ||
+                roomSession->HasHostAuthorityCapability() == false)
+            {
+                allSupportHostAuthority = false;
+                break;
+            }
+        }
+
+        if (allSupportHostAuthority)
+        {
+            HostAuthorityWorldContext authorityContext{};
+            if (room->StartHostAuthority(
+                HostAuthorityPacket::ContentHash,
+                gameRandomSeed,
+                gamePlayerIds,
+                authorityContext) == false)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else
+            {
+                response.Result = PacketResultCode::Success;
+            }
+        }
+        else
+        {
+            response.Result = room->StartLegacyGame(gamePlayerIds)
+                ? PacketResultCode::Success
+                : PacketResultCode::InvalidState;
+        }
     }
 
     //요청한 방장에게 게임 시작 처리 결과를 보냅니다.
@@ -1363,7 +1422,7 @@ bool RoomHandler::HandleGameStartRequest(
     {
         RoomPacket::BroadGameStartNotificationPacket notification{};
         notification.StartServerTick = GetTickCount();
-        notification.RandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
+        notification.RandomSeed = gameRandomSeed;
         notification.SceneIdentifier = room->GetGameModeIdentifier();
         BroadcastFixed(
             session,
@@ -1371,6 +1430,9 @@ bool RoomHandler::HandleGameStartRequest(
             InvalidPlayerId,
             PacketIdentifier::S2CGameStartNotification,
             notification);
+
+        if (room->IsHostAuthorityActive())
+            HostAuthorityHandler::SendAuthorityContextNotifications(session, room);
     }
     return true;
 }

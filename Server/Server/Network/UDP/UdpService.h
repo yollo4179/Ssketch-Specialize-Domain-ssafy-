@@ -9,6 +9,7 @@
 
 #include <array>
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -55,6 +56,7 @@ public:
 	// Room별 3004 하나를 직렬화해 식별된 모든 참가자 endpoint에 전송합니다.
 
 	void RemoveByPlayerId(PlayerId playerIdentifier);
+	void ClearHostAuthorityRoom(RoomId roomIdentifier);
 
 	HANDLE GetHandle() override;
 	void Dispatch(
@@ -89,6 +91,7 @@ private:
 		sockaddr_in Endpoint{};
 		bool HasAcceptedSequence = false;
 		uint32 LastAcceptedSequence = 0;
+		uint64 AcceptedSequenceWindow = 0;
 		// 서버가 UDP 송신자 IP + 패킷의 EntityId를 이용해 기존 TCP 세션을 역으로 찾은 뒤 저장
 		//getpeername()	클라이언트의 TCP 주소를 얻습니다
 	};
@@ -135,20 +138,34 @@ private:
 		const sockaddr_in& source,
 		const BYTE* bytes,
 		std::size_t size);
+	void HandlePlayerInputBatch(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
+	void HandleHostWorldSnapshot(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
 	bool SendTo(const sockaddr_in& destination, std::vector<BYTE> bytes);
+	bool SendOrQueueForHost(RoomId roomIdentifier, std::vector<BYTE> bytes);
+	void FlushPendingForHost(RoomId roomIdentifier, PlayerId hostPlayerId);
 
 	bool TryGetOrBindSession(
 		const sockaddr_in& endpoint,
 		EntityId entityIdentifier,
-		BoundUdpSession& binding);
+		BoundUdpSession& binding,
+		RoomId expectedRoomIdentifier = InvalidRoomId);
 	std::optional<BoundUdpSession> ResolveSession(
 		const sockaddr_in& endpoint,
-		EntityId entityIdentifier) const;
+		EntityId entityIdentifier,
+		RoomId expectedRoomIdentifier) const;
 	bool TryAcceptSequence(
 		const sockaddr_in& endpoint,
 		uint64 tcpSessionIdentifier,
-		uint32 sequence);
+		uint32 sequence,
+		bool allowReordering = false);
 	std::vector<sockaddr_in> GetRoomEndpoints(RoomId roomIdentifier) const;
+	std::optional<sockaddr_in> GetPlayerEndpoint(PlayerId playerIdentifier) const;
 
 	static EndpointKey MakeEndpointKey(const sockaddr_in& endpoint);
 	static bool IsNewerSequence(uint32 candidate, uint32 current);
@@ -160,9 +177,12 @@ private:
 	SOCKET _socket = INVALID_SOCKET;
 	std::atomic<bool> _running = false;
 	std::atomic<uint32> _snapshotSequence = 0;
+	std::atomic<uint32> _hostAuthoritySequence = 0;
 	std::vector<std::unique_ptr<ReceiveEvent>> _receiveEvents;
 
 	mutable std::mutex _bindingMutex;
 	BindingMap _bindingsByEndpoint;
 	std::unordered_map<PlayerId, EndpointKey> _endpointByPlayer;
+	std::unordered_map<RoomId, std::deque<std::vector<BYTE>>> _pendingHostDatagrams;
+	inline static constexpr std::size_t MaximumPendingHostDatagramsPerRoom = 256;
 };

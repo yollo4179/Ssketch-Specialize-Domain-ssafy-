@@ -7,6 +7,7 @@
 #include "Handler/Room/RoomHandler.h"
 #include "Handler/Voice/VoiceHandler.h"
 #include "Handler/Heartbeat/HeartbeatHandler.h"
+#include "Handler/HostAuthority/HostAuthorityHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 
@@ -15,6 +16,7 @@
 #include "Packets/Room/RoomPacket.h"
 #include "Packets/Voice/VoicePacket.h"
 #include "Packets/Heartbeat/HeartbeatPacket.h"
+#include "Packets/HostAuthority/HostAuthorityPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -51,6 +53,46 @@ void PacketHandler::Register()
 	RegisterRoom();
 	RegisterVoice();
 	RegisterHeartbeat();
+	RegisterHostAuthority();
+}
+
+void PacketHandler::RegisterHostAuthority()
+{
+	RegisterFixed<HostAuthorityPacket::C2SProtocolCapabilityRequestPacket>(
+		PacketIdentifier::ProtocolCapabilityRequest,
+		HostAuthorityHandler::HandleProtocolCapability);
+
+	RegisterFixed<HostAuthorityPacket::C2SSimulationReadyRequestPacket>(
+		PacketIdentifier::SimulationReadyRequest,
+		HostAuthorityHandler::HandleSimulationReady);
+
+	RegisterFixed<HostAuthorityPacket::C2SCharacterInteractionRequestPacket>(
+		PacketIdentifier::CharacterInteractionRequest,
+		HostAuthorityHandler::HandleCharacterInteraction);
+
+	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
+		PacketIdentifier::HostObjectSpawnRequest,
+		HostAuthorityHandler::HandleObjectSpawn);
+
+	RegisterFixed<HostAuthorityPacket::HostObjectDespawnPacket>(
+		PacketIdentifier::HostObjectDespawnRequest,
+		HostAuthorityHandler::HandleObjectDespawn);
+
+	RegisterFixed<HostAuthorityPacket::HostStateEffectApplyPacket>(
+		PacketIdentifier::HostStateEffectApplyRequest,
+		HostAuthorityHandler::HandleStateEffectApply);
+
+	RegisterFixed<HostAuthorityPacket::HostStateEffectRemovePacket>(
+		PacketIdentifier::HostStateEffectRemoveRequest,
+		HostAuthorityHandler::HandleStateEffectRemove);
+
+	RegisterFixed<HostAuthorityPacket::HostGameLifecyclePacket>(
+		PacketIdentifier::HostGameLifecycleRequest,
+		HostAuthorityHandler::HandleGameLifecycle);
+
+	RegisterFixed<HostAuthorityPacket::C2SGameLifecycleReadyPacket>(
+		PacketIdentifier::GameLifecycleReadyRequest,
+		HostAuthorityHandler::HandleGameLifecycleReady);
 }
 
 void PacketHandler::RegisterVoice()

@@ -8,6 +8,8 @@
 #include "Threading/JobQueue/JobQueue.h"
 
 #include <deque>
+#include <span>
+#include <unordered_set>
 
 class Room
 {
@@ -65,6 +67,88 @@ public:
 		const CharacterState& state);
 	void SetState(RoomState state);
 
+	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
+	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
+	bool StartHostAuthority(
+		uint64 contentHash,
+		uint32 randomSeed,
+		std::span<const PlayerId> expectedPlayerIds,
+		HostAuthorityWorldContext& context);
+	bool StartLegacyGame(std::span<const PlayerId> expectedPlayerIds);
+	bool EndHostAuthority(
+		PlayerId expectedHostPlayerId,
+		HostAuthorityEndedInfo& endedInfo);
+	bool EndHostAuthorityIfStalled(
+		uint32 serverTick,
+		uint32 timeoutMilliseconds,
+		HostAuthorityEndedInfo& endedInfo);
+	bool IsHostAuthorityActive() const;
+	HostAuthorityWorldContext GetHostAuthorityContext() const;
+	bool ValidateHostAuthorityInput(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		EntityId actorEntityId) const;
+	bool ValidateHostAuthoritySource(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		bool requireHost) const;
+	HostAuthorityMutationResult AcceptHostSnapshot(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		uint32 snapshotId,
+		uint32 hostTick,
+		uint8 partIndex,
+		uint8 partCount,
+		std::span<const EntityId> characterEntityIds);
+	HostAuthorityMutationResult AcceptHostObjectSpawn(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId entityId,
+		EntityId ownerEntityId,
+		uint32 revision,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptHostObjectDespawn(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId entityId,
+		uint32 revision,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptHostStateEffect(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		uint32 effectInstanceId,
+		EntityId targetEntityId,
+		EntityId sourceEntityId,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptHostStateEffectRemoval(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		uint32 effectInstanceId,
+		EntityId targetEntityId,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptHostLifecycle(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		uint32 lifecycleRevision,
+		uint8 phase,
+		uint64 fingerprint);
+	bool AcceptHostLifecycleReady(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		uint32 lifecycleRevision,
+		uint32 baselineRevision,
+		bool isReady,
+		EntityId& actorEntityId);
+	bool AcceptHostSimulationReady(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		uint64 contentHash,
+		bool& simulationStarted,
+		uint32& randomSeed);
+	uint64 NextHostAuthorityIngressOrder(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId);
+
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
 	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
 	LeaveRoomResult Leave(PlayerId playerId);
@@ -72,7 +156,7 @@ public:
 	SettingRoomResult ChangePassword(const std::wstring& password);
 
 public:
-	void PushJob(JobQueue::Job job);
+	bool PushJob(JobQueue::Job job);
 
 private:
 	friend class RoomManager;
@@ -92,6 +176,33 @@ private:
 	JoinRoomResult CanEnterLocked(PlayerId playerId, const std::wstring& password) const;
 	EntityId AllocateEntityIdLocked();
 	bool TryCloseIfEmpty();
+	bool ValidateHostAuthorityContextLocked(
+		const HostAuthorityWorldContext& context) const;
+	bool IsKnownAuthorityEntityLocked(EntityId entityId) const;
+	void ClearHostAuthorityMirrorLocked();
+	void EndHostAuthorityLocked(HostAuthorityEndedInfo& endedInfo);
+	static bool IsNewerSerial(uint32 candidate, uint32 current);
+
+	struct AuthorityEntityMirror
+	{
+		uint32 Revision = 0;
+		uint64 Fingerprint = 0;
+		bool Active = false;
+	};
+
+	struct AuthorityEffectMirror
+	{
+		EntityId TargetEntityId = InvalidEntityId;
+		uint64 Fingerprint = 0;
+		bool Active = false;
+	};
+
+	struct AuthorityReadyMirror
+	{
+		uint32 LifecycleRevision = 0;
+		uint32 BaselineRevision = 0;
+		bool IsReady = false;
+	};
 
 	RoomId m_roomId = InvalidRoomId;
 	std::wstring m_roomTitle;
@@ -109,6 +220,28 @@ private:
 	std::deque<RoomChatLog> m_chatLogs;
 	EntityId m_nextEntityId = EntityId::TestCahracter;
 	bool m_isClosing = false;
+	HostAuthorityWorldContext m_hostAuthorityContext{};
+	PlayerId m_authorityHostPlayerId = InvalidPlayerId;
+	bool m_hostAuthorityActive = false;
+	uint32 m_nextWorldEpoch = 1;
+	uint32 m_nextAuthorityEpoch = 1;
+	bool m_hasHostSnapshot = false;
+	uint32 m_latestHostTick = 0;
+	uint32 m_latestSnapshotId = 0;
+	uint8 m_latestSnapshotPartCount = 0;
+	uint32 m_latestSnapshotPartMask = 0;
+	bool m_hasLifecycle = false;
+	uint32 m_lifecycleRevision = 0;
+	uint64 m_lifecycleFingerprint = 0;
+	std::unordered_map<EntityId, AuthorityEntityMirror> m_authorityEntities;
+	std::unordered_map<uint32, AuthorityEffectMirror> m_authorityEffects;
+	std::unordered_map<EntityId, AuthorityReadyMirror> m_authorityReady;
+	uint64 m_authorityContentHash = 0;
+	uint32 m_authorityRandomSeed = 0;
+	bool m_authoritySimulationStarted = false;
+	std::unordered_set<PlayerId> m_authoritySimulationReadyPlayers;
+	uint64 m_nextAuthorityIngressOrder = 1;
+	uint32 m_lastHostSnapshotServerTick = 0;
 	mutable Mutex m_lock;
 
 private:
