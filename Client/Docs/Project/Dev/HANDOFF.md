@@ -8,6 +8,90 @@ Agent/tool: Claude Code (Opus 5)
 
 ---
 
+## 2026-09-07 - 그림 운반 원장과 요청/확정 분리 (`feat/painting-ledger`)
+
+### 요청
+
+"문 · 그림 · 아이템 동작 구현" 중 **그림**. 클라이언트 작업 명세의 착수 4번
+(그림 ID 원장화 · 즉시 확정 제거).
+
+### 착수 전 조사 - 범위가 절반으로 줄었습니다
+
+`origin/feature/drawing-connection`(백성수, `f39417f`)을 먼저 읽었습니다.
+**Canvas·Stroke 쪽은 이미 구현되어 있습니다** - `DrawingService`(스트로크 원장,
+canvasRevision, resync), `DrawingLease`(편집 임대), `HostCanvasAuthority`(호스트 검증),
+`CanvasEditMode`(Original/Sabotage/Reinforce), `NetworkCanvasBinding`(uint paintingId/canvasId).
+DRW-014~019 · DRW-032/033 · CHS-013/014/015가 그쪽 소유입니다.
+
+그 브랜치가 **손대지 않은 것**만 이번 범위로 잡았습니다 - `Painting.cs`, `House.cs`,
+`PlayerInteractor.cs`는 전혀 수정되지 않았습니다(확인함).
+
+### 한 일
+
+1. **원장 도입** - `PaintingLedger`가 `paintingId -> canvasId · creator · carrier ·
+   lastSecuredHouse · state · revision`을 들고 단일 writer로 확정합니다(CHS-028).
+   UnityEngine 비의존이라 테스트로 규칙을 그대로 검증합니다.
+2. **`Painting`의 속성을 파생값으로 전환** - `OwnerLabel` / `CurrentHouse` / `LastHouse`
+   / `StolenHoldSeconds`가 이제 원장에서 계산됩니다. **기존 호출부 8곳(MatchDirector,
+   PhaseController, PaintingTouchUp, PaintingReview, CanvasPainter 등)은 고치지
+   않았습니다** - 진실의 위치만 옮기고 인터페이스는 유지하는 쪽을 택했습니다.
+3. **요청/확정 분리**(ITM-019) - 집기·놓기·절도 홀드·배치가 전부
+   `IPaintingAuthority`를 지나고, 화면 반영은 콜백 안에서만 일어납니다.
+   `PlayerInteractor.TryGrab`/`ReleaseHeldCarryable`을 요청부와 반영부
+   (`AttachCarryable`/`DetachCarryable`)로 쪼갰습니다.
+4. **절도 홀드 점유** - 예전에는 두 사람이 각자 타이머를 돌리다 먼저 채운 쪽이
+   가져갔습니다. 지금은 홀드 시작이 원장 명령이라 한 명만 점유합니다.
+5. **`House.ReceivePainting`** - 배치를 요청하고 확정된 경우에만 화면을 옮깁니다.
+   `Painting.SetHouse`는 삭제하고 `ApplyConfirmedPlacement`로 대체했습니다.
+6. **`PaintingActors`** - 라벨(string) ↔ 행위자 ID(uint) 대응표. `MatchDirector`를
+   건드리지 않으려고 참가자 순서로 ID를 계산합니다.
+
+### 작업 중 발견해 고친 결함 1건
+
+`Painting.CreateFromCanvas`는 `AddComponent<Painting>()`(= Awake에서 원장 등록) 뒤에
+`SetOwnerLabel`을 부릅니다. 등록 시점의 창작자는 프리팹 기본값 "Player"라서,
+채우기만 하는 `ResolveCreator`로는 **라이벌 3명의 그림이 전부 로컬 플레이어 것으로
+기록**됩니다. 그러면 자기 그림을 훔치는 판정이 되어 절도 홀드가 걸리지 않습니다.
+`AssignCreator`(덮어쓰기)를 따로 두어 해결했습니다.
+
+### 결정과 근거
+
+- **운반 감속 수치를 바꾸지 않았습니다.** 요구사항 CHS-008은 10% 감소인데 기존 코드는
+  배율 0.7(30% 감소)입니다. 승인 없이 조작 수치를 바꾸지 않는다는 규칙에 따라 기존
+  동작을 유지하고, `PaintingLedger.CarryMoveSpeedRateBp` 한 곳에 모아 두었습니다.
+- **"처음부터"의 범위** 등 나머지는 요구사항 문구를 그대로 따랐습니다.
+- **Canvas 쪽은 건드리지 않았습니다.** `drawing-connection` 소유입니다.
+
+### 검증
+
+**한 것**
+- Roslyn 컴파일(Unity csproj 참조 재사용) - 런타임 278 소스 / 에디터 34 소스,
+  `/warn:2` 기준 **경고 0건**.
+- 원장 규칙 단언 **44개 실행, 전부 통과**(`PaintingLedgerTests`와 같은 단언을
+  UnityEngine 없이 콘솔에서 실행).
+
+**하지 않은 것**
+- Unity Test Runner, Play Mode. **실제로 집고 훔치고 놓아 보지 않았습니다.**
+- `.meta`는 손으로 만들었습니다(GUID 무작위).
+- 요청/확정 분리 뒤 조작 반응이 느려졌는지 확인하지 않았습니다. 로컬 확정은 동기라
+  체감 차이는 없어야 하지만 실측하지 않았습니다.
+
+### 다음 사람이 할 일
+
+1. Unity에서 컴파일·Console 확인 후 밤에 라이벌 집에서 실제로 훔쳐 볼 것.
+   특히 **라이벌 그림에 절도 홀드가 정상적으로 걸리는지**(위 결함 지점).
+2. 기획에 **CHS-008 감속률 10% vs 30%** 확정 요청.
+3. `feature/drawing-connection` 머지 후 `NetworkCanvasBinding.PaintingId`와
+   `Painting.PaintingId`를 하나로 합칠 것. 지금은 서로 다른 출처입니다.
+4. 와이어가 붙으면 `PaintingAuthorityService.SetAuthority`에 호스트 구현을 끼울 것.
+
+### 남은 충돌 예상
+
+`DrawingSliceBootstrap.cs` - `feat/door-lock-qte`와 `feature/drawing-connection`
+양쪽 모두 이 파일을 수정합니다.
+
+---
+
 ## 2026-09-07 — UnityMCP 재연결 후 런타임 검증 (테스트·씬 흐름·빌드)
 
 ### 요청
