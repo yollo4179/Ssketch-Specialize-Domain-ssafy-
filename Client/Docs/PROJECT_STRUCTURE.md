@@ -1,110 +1,166 @@
-# UnityChan Mafia 프로젝트 구조
+# Client 프로젝트 구조
+
+*최종 갱신: 2026-09-07 — 실제 `Assets/Game/` 트리 기준으로 재작성.*
+
+> 이 문서의 이전 판은 `Assets/_Project` 아래 "UnityChan 마피아" 구조를 서술하고
+> 있었습니다. 그 구조는 채택되지 않았고 이 저장소에 존재하지 않습니다.
+> 관련 설계 문서는 `LIRI_ARCHITECTURE.md`와 `LIRI_FINAL_ARCHITECTURE.md`입니다.
 
 ## 기본 원칙
 
-- 프로젝트에서 직접 만드는 새 에셋과 코드는 `Assets/_Project` 아래에 둔다.
-- 에셋스토어 및 외부 패키지는 현재 위치에 유지한다. 이미 씬과 프리팹이 참조하는 파일을 한꺼번에 옮기면 GUID 참조가 깨질 수 있다.
-- 새 기능은 `Managers`에 계속 추가하지 않고 `Scripts/Features/<FeatureName>` 단위로 묶는다.
-- 전역 수명이 필요한 서비스만 `Core/Bootstrap`에서 생성한다. 씬의 플레이어, 카메라, UI는 각 씬이 소유한다.
-- 외부 AI API의 키와 비밀값은 Unity 빌드에 저장하지 않는다. Unity는 우리 백엔드만 호출하고, 백엔드가 외부 AI API를 호출한다.
+- 우리가 직접 만드는 코드와 에셋은 전부 `Assets/Game/` 아래에 둔다.
+- 서드파티는 **두 폴더로 나눈다** (자세한 내용 `THIRD_PARTY_ASSETS.md`):
+  - `Assets/ThirdParty/<팩 이름>/` — 임포트 원본. **커밋하지 않는다.** `.gitignore`가
+    팩 이름별이므로 새 팩을 넣으면 무시 규칙을 추가한다. Asset Store가 프로젝트
+    최상위로 다시 임포트하므로 `Assets/<팩 이름>/` 방어 규칙도 함께 넣는다.
+  - `Assets/ThirdPartyUsed/` — 실제로 쓰는 파일만 골라 **커밋한다**.
+  - 예외: `ThirdParty/` 아래 `UnityChan/`, `Photon/`, `ImportedAssets/`는 이미 커밋된
+    상태로 유지한다.
+- 이미 씬·프리팹이 참조하는 파일을 탐색기로 옮기면 GUID 참조가 깨진다.
+  **에셋 이동은 반드시 `AssetDatabase.MoveAsset`**(에디터 도구)으로 한다.
+- 새 기능은 전역 매니저에 얹지 않고 `Features/<FeatureName>/` 단위로 묶는다.
+- 전역 수명이 필요한 서비스만 `App/Runtime/Bootstrap`에서 만든다. 씬의 플레이어,
+  카메라, UI는 각 씬이 소유한다.
+- 외부 AI API 키와 비밀값은 Unity 빌드에 넣지 않는다. Unity는 우리 서버만 호출하고,
+  서버가 외부 API를 호출한다.
 
 ## 디렉터리 역할
 
 ```text
-Assets/_Project
-├─ Animations/Characters       캐릭터 애니메이션과 Animator Controller
-├─ Art
-│  ├─ Characters              직접 만든 캐릭터 이미지/텍스처
-│  ├─ Drawing                 그림판 브러시, 캔버스 관련 이미지
-│  ├─ Environment             맵과 배경 아트
-│  └─ UI                      아이콘, 패널, 버튼 스프라이트
-├─ Audio/{BGM,SFX,Voice}
-├─ Data
-│  ├─ Json                    개발용 정적 JSON
-│  └─ ScriptableObjects       클라이언트 설정과 밸런스 데이터
-├─ Prefabs/{Characters,Gameplay,UI}
-├─ Scenes
-│  ├─ 00_Bootstrap            영속 서비스만 시작하는 씬
-│  ├─ 10_Title                시작 화면
-│  ├─ 20_Lobby                방 생성/입장/대기
-│  ├─ 30_Game                 실제 마피아 게임
-│  └─ 90_Dev                  플레이어, 카메라, 그림판 단독 시험
-├─ Scripts
-│  ├─ Core
-│  │  ├─ Bootstrap            앱 진입점과 전역 서비스 조립
-│  │  ├─ Events               기능 사이 메시지
-│  │  ├─ GameFlow             라운드 및 게임 상태 전이
-│  │  └─ SceneFlow            씬 전환
-│  ├─ Features
-│  │  ├─ Title                시작/종료 화면
-│  │  ├─ Lobby, Room          매칭과 방 상태
-│  │  ├─ Player, Camera       UnityChan 이동과 시점
-│  │  ├─ Drawing              그림판과 이미지 제출
-│  │  ├─ Mafia, Voting        역할/라운드/투표 규칙
-│  │  ├─ EmotionAnalysis      감정 평가의 게임 규칙과 표시
-│  │  └─ Results              결과 화면
-│  ├─ Infrastructure
-│  │  ├─ Networking
-│  │  │  ├─ Clients           백엔드 HTTP/WebSocket 구현
-│  │  │  └─ Contracts         요청/응답 DTO
-│  │  ├─ Persistence          로컬 저장 구현
-│  │  └─ Serialization        JSON 변환
-│  ├─ Presentation/UI         여러 기능에서 공유하는 UI 기반 코드
-│  ├─ Shared                  작고 안정적인 공용 코드
-│  ├─ Editor                  Unity Editor 전용 코드
-│  └─ Tests/{EditMode,PlayMode}
-├─ Settings                   Input Actions 등 프로젝트 설정 에셋
-└─ VFX
+Assets/Game
+├─ App                        앱 조립과 씬 진입점
+│  ├─ Runtime/Bootstrap       AppCompositionRoot, AppServices, GameInstance,
+│  │                          SceneAppBootstrap — 전역 서비스 조립
+│  ├─ Runtime/EntryPoints     씬별 진입점 (씬 하나당 하나)
+│  ├─ Runtime/Flow            AppFlowManager — ⚠️ 현재 빈 클래스(스텁)
+│  ├─ Runtime/Profile         UserProfileManager, LocalProfileStore
+│  ├─ Runtime/Session         UserSessionManager
+│  ├─ Config/CatalogAssets    프리팹·아틀라스 카탈로그 에셋
+│  ├─ Prefabs, Editor
+│  └─ Scenes                  제품 씬 (아래 표)
+├─ Core                       엔진·기능에 의존하지 않는 계약과 기본 타입
+│  ├─ Contracts               Artwork, Assets, Input, Navigation, Network,
+│  │                          Player, Pooling, UI 인터페이스
+│  ├─ Events                  기능 사이 메시지
+│  ├─ IDs                     eSceneId, ePrefabId, UIId, AtlasId, ItemId, PlayerId
+│  ├─ Lifecycle
+│  └─ StateMachines
+├─ Features                   기능 단위. 각 폴더 안에 Runtime/Config/Prefabs/…
+│  ├─ Authentication          로그인
+│  ├─ Combat                  전투
+│  ├─ Drawing                 그림판, 캔버스, 페이즈, 집/이젤
+│  ├─ Environment             맵 오브젝트와 연출
+│  ├─ InGame                  Dialogue, Gallery, Placement, Quest, Shop, UI, World
+│  ├─ Lobby, Room             방 목록·생성·입장·대기
+│  ├─ Map                     맵 설정
+│  ├─ Match                   라운드 진행과 결과 집계
+│  ├─ Player, PlayerMovement  캐릭터 상태·입력·이동
+│  └─ VoiceChat               Vivox 음성
+├─ Infrastructure             바깥 세계와 붙는 구현
+│  ├─ Network                 TCP, UDP, Protocol, Payloads, Requests,
+│  │                          Dispatching, Diagnostics, Fusion(스텁)
+│  ├─ Backend                 DTO, Repositories, Serialization
+│  ├─ AssetManagement         Catalogs, Pooling
+│  ├─ SceneLoading            SceneCatalog
+│  ├─ Audio, Input, Navigation, AI, Artwork, Assets, Pooling
+├─ Shared                     여러 기능이 함께 쓰는 리소스
+│  └─ Fonts, Materials, Shaders, Prefabs, Audio, Animations
+├─ UI
+│  ├─ Runtime                 Core, Registry, Navigation, Atlas, Toast — UI 기반 코드
+│  ├─ Derived                 실제 화면 (UI_* 클래스)
+│  ├─ Views/Common, Prefabs, Atlases
+│  ├─ StartScene, WaitingRoom 화면별 리소스
+│  └─ NetworkDebug            개발용 디버그 UI
+├─ Tools                      Editor 도구, Runtime 도구, 샌드박스 씬
+└─ Tests                      EditMode, PlayMode, Editor
 ```
 
-폴더가 너무 깊어지는 것을 피하기 위해 파일이 한두 개뿐일 때는 기능 폴더 바로 아래에 둔다. 한 종류의 파일이 세 개 이상 생길 때 `Runtime`, `UI`, `Data` 같은 하위 폴더를 추가한다.
+폴더가 깊어지는 것을 피하기 위해 파일이 한두 개일 때는 기능 폴더 바로 아래에 둔다.
+한 종류가 세 개 이상 생기면 `Runtime`, `Config`, `Prefabs` 같은 하위 폴더를 만든다.
+
+## 씬
+
+| `eSceneId` | 씬 파일 | 진입점 |
+|---|---|---|
+| `Start` | `App/Scenes/StartScene.unity` | `MainMenuEntryPoint` |
+| `Loading` | `App/Scenes/LoadingScene.unity` | `LoadingSceneEntryPoint` |
+| `Lobby` | `App/Scenes/LobbyScene.unity` | `LobbyEntryPoint` |
+| `WaitingRoom` | `App/Scenes/WaitingRoomScene.unity` | `WaitingRoomEntryPoint` |
+| `InGame` | `App/Scenes/InGameScene.unity` | `InGameEntryPoint` |
+| `Ending` | `App/Scenes/EndingScene.unity` | `EndingEntryPoint` |
+| — | `App/Scenes/NetworkTest.unity` | `NetworkTestEntryPoint` (개발용) |
+
+기능 단독 시험은 제품 씬이 아니라 `Tools/Scenes/`의 `DrawingSandbox.unity`,
+`InGameSandbox.unity`에서 한다.
+
+씬을 추가할 때는 `eSceneId`, `Infrastructure/SceneLoading/SceneCatalog`,
+`ProjectSettings/EditorBuildSettings.asset` 세 곳을 함께 갱신한다.
 
 ## 런타임 구조
 
-`Bootstrap`은 앱 전체에서 정말 하나여야 하는 객체만 만든다.
+`App/Runtime/Bootstrap`은 앱 전체에서 정말 하나여야 하는 것만 만든다.
 
-- `SceneFlowService`: Title → Lobby → Game 전환
-- `BackendClient`: 우리 백엔드와 통신
-- `GameSession`: 현재 사용자, 방, 역할, 라운드 식별자 보관
-- 필요해질 때 `AudioService`, `SaveService` 추가
+- `AppCompositionRoot` / `AppComposition` / `AppServices` — 서비스 조립
+- `GameInstance` — 앱 수명 동안 유지되는 인스턴스. `GameInstance.Instance.Services`로
+  `SceneFlow` / `UI` / `Login` / `Lobby` / `Room` / `UserProfile` 등에 접근한다.
+- `UserSessionManager`, `UserProfileManager` — 현재 사용자·세션
 
-플레이어, 카메라, 그림판, 투표 UI는 전역 싱글턴에 넣지 않는다. 해당 씬 또는 기능 프리팹이 만들고 파괴하도록 한다. 기능 사이의 연결은 직렬화 필드, 작은 인터페이스, 이벤트 중 하나를 사용한다.
+씬 전이는 `Infrastructure/SceneLoading/SceneFlowManager`가 담당한다
+(`services.SceneFlow.Load(eSceneId)`). `App/Runtime/Flow/AppFlowManager`는 **이름만
+있고 본문이 없는 빈 클래스**이므로 여기에 전이 로직이 있다고 오해하지 말 것.
 
-AI 감정 평가 흐름은 다음 경계를 지킨다.
+플레이어, 카메라, 그림판, UI는 전역 싱글턴에 넣지 않는다. 해당 씬의 진입점이나 기능
+프리팹이 만들고 파괴한다. 기능 사이 연결은 직렬화 필드, `Core/Contracts`의 작은
+인터페이스, `Core/Events` 중 하나를 쓴다.
+
+프리팹 생성은 직접 `Instantiate` 하지 않고 카탈로그를 거친다:
 
 ```text
-Drawing feature → BackendClient → SSAFY 팀 백엔드 → 외부 AI API
-                                      ↓
-EmotionAnalysis feature ← 평가 DTO ← 결과 저장/검증
+원본 Model(FBX) → Visual 프리팹 → 완성형 GameObject 프리팹
+   → PrefabCatalog에 등록 → ePrefabId로 조회
+   → PrefabFactory.Create() 또는 PoolScope.Rent()
 ```
 
-## 기존 Managers 처리
+자세한 규칙은 `ASSET_MANAGEMENT_IMPLEMENTATION.md`, `PREFAB_AUTHORING_RULES.md`,
+`Pool.md`, `Project/Technical/ASSET_분류기준문서.md`.
 
-현재 `Managers`는 기존 RPG를 실행하기 위한 레거시 진입점으로 유지한다. 새 마피아 기능을 여기에 추가하지 않는다. 점진적으로 옮길 때는 다음 순서를 따른다.
+## 네트워크 경계
 
-1. 새 Title/Dev 씬은 새 Bootstrap만 사용한다.
-2. 씬 전환을 하나의 `SceneFlowService`로 통일한다.
-3. UI, Player처럼 씬 오브젝트를 캐시하는 매니저부터 씬 소유 컴포넌트로 옮긴다.
-4. 마지막에 데이터/저장 서비스를 인터페이스 뒤로 옮긴다.
+```text
+Features/*  →  Core/Contracts/Network  →  Infrastructure/Network/{TCP,UDP}
+                                              ↓
+                                        C++ 서버 (Server/)
+```
 
-## 오늘의 최소 동작 목표
+- 와이어 규격의 원본은 저장소 루트 `PACKET_SPEC.md`다. 코드와 다르면 **문서를 먼저
+  고쳐 합의한 뒤** Unity 코덱과 C++ 코덱을 함께 바꾼다.
+- `Network/TCPNetworks/TCPNetworkStructure.md` §5의 24바이트 `LIRI` 헤더 / Big Endian
+  서술은 폐기됐다. 현재는 8바이트 헤더 / Little Endian이다.
+- `Infrastructure/Network/Fusion/`의 6개 클래스는 전부 **본문 없는 3줄짜리 빈 클래스**이고,
+  `SceneLoading/FusionSceneLoader`는 `UnitySceneLoader`로 넘기기만 한다. Photon
+  네임스페이스를 import 하는 코드는 없고 패키지도 `manifest.json`에 없다.
+  **Fusion을 쓰고 있다고 서술하지 말 것.**
 
-기존 에셋을 최대한 활용해 아래 순서로 한 줄을 먼저 완성한다.
+AI 평가 흐름의 경계는 다음을 지킨다.
 
-1. `LoginScene`의 기존 `GameStart_Btn`으로 `GameplayScene`에 진입한다.
-2. `90_Dev` 또는 `GameplayScene`에 UnityChan 프리팹 하나를 배치한다.
-3. `Features/Player`에 이동 컴포넌트를 두고 WASD 이동과 중력을 확인한다.
-4. `Features/Camera`에 1인칭 카메라 컴포넌트를 두고 UnityChan의 머리 또는 별도 `CameraAnchor`를 추적한다.
-5. 플레이 중 커서를 잠그고, Escape로 해제한다.
-
-완료 기준은 시작 버튼 한 번으로 게임 씬에 들어가고, WASD 이동과 마우스 시점 회전이 되며, 플레이어 몸체와 카메라가 서로 떨리지 않는 것이다. 그림판, 방 통신, AI 평가는 이 수직 슬라이스가 안정된 뒤 기능별로 붙인다.
+```text
+Drawing 기능 → Backend 클라이언트 → 우리 서버 → 외부 AI API
+                                        ↓
+Match/Review 기능 ← 평가 DTO ← 결과 저장·검증
+```
 
 ## 네이밍 규칙
 
-- 씬: `00_Bootstrap`, `10_Title`, `20_Lobby`, `30_Game`, `90_PlayerCamera_Dev`
-- 프리팹: `Player_UnityChan`, `UI_Title`, `UI_DrawingCanvas`
-- 컴포넌트: `PlayerMotor`, `FirstPersonCamera`, `TitleView`
-- 서비스/클라이언트: `SceneFlowService`, `BackendClient`, `EmotionApiClient`
-- DTO: `SubmitDrawingRequest`, `EmotionAssessmentResponse`
+실제로 쓰이고 있는 규칙이다.
 
-처음부터 모든 폴더에 Assembly Definition을 넣지는 않는다. 기존 `Assembly-CSharp` 코드와의 참조 방향을 정리한 뒤 `Core`, `Features`, `Infrastructure` 경계가 안정되면 추가한다.
+- 열거형 ID: `eSceneId`, `ePrefabId`, `eBrushType` — 소문자 `e` 접두사
+- 값 타입 ID: `PlayerId`, `ItemId`, `UIId`, `AtlasId`
+- 씬: `StartScene`, `LobbyScene`, `WaitingRoomScene`, `InGameScene`, `EndingScene`
+- 씬 진입점: `<Scene>EntryPoint`
+- UI 화면 클래스: `UI_WaitingRoom`, `UI_MorningReview`, `UI_RoomChat` — `UI_` 접두사
+- 서비스/매니저: `AppFlowManager`, `UserSessionManager`, `SceneCatalog`
+- 네트워크: `TcpTransport`, `UdpNetworkClient`, `UdpPacketEncoder`, `I*` 인터페이스는
+  `Core/Contracts`에
+
+Assembly Definition은 아직 쓰지 않는다. `Core`, `Features`, `Infrastructure` 사이의
+참조 방향이 안정된 뒤에 추가한다.
