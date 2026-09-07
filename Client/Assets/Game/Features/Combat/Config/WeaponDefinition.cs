@@ -70,6 +70,17 @@ public sealed class WeaponDefinition
     [Tooltip("맞은 대상을 밀어내는 속도(m/s)입니다.")]
     [Min(0f)] public float KnockbackSpeed = 2f;
 
+    [Header("시야 방해 (ITM-014)")]
+    [Tooltip("섬광탄: 맞은 대상의 화면이 하얘지는 시간(초)입니다. 0이면 섬광이 없습니다. "
+        + "기존 20종은 전부 0이라 동작이 바뀌지 않습니다.")]
+    [Min(0f)] public float BlindSeconds;
+
+    [Tooltip("연막탄: 착탄 지점에 남는 연막의 지속 시간(초)입니다. 0이면 연막이 없습니다.")]
+    [Min(0f)] public float SmokeSeconds;
+
+    [Tooltip("연막의 반경(m)입니다. SmokeSeconds와 함께 0보다 커야 연막이 생깁니다.")]
+    [Min(0f)] public float SmokeRadius;
+
     [Header("사거리")]
     [Tooltip("근접은 팔이 닿는 거리, 사격은 유효 사거리입니다.")]
     [Min(0f)] public float Range = 20f;
