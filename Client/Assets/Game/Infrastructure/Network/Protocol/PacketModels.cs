@@ -37,6 +37,9 @@ public enum PacketId : ushort
     ChatNotification = 10001,            // S2C Broad
     VoiceTokenRequest = 10002,           // C2S
     VoiceTokenResponse = 10003,          // S2C
+    VoiceIdentityNotification = 10004,   // S2C Broad
+    VoiceMemberListRequest = 10005,      // C2S
+    VoiceMemberListResponse = 10006,     // S2C
 
     // ---------------------------------------------- Room / Lobby (1000~1999)
     RoomCreateRequest = 1000,            // C2S

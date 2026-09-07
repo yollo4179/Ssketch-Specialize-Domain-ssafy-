@@ -109,6 +109,8 @@ public sealed class MessageRegistry : IMessageRegistry
 
         .Register(PacketId.ChatRequest, new ChatRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceTokenRequest, new VoiceTokenRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceMemberListRequest,
+            new VoiceMemberListRequestCodec(), NetworkMessageTransport.Tcp)
 
         // C2S
         .Register(PacketId.LoginRequest, new LoginRequestCodec(), NetworkMessageTransport.Tcp)
@@ -132,6 +134,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.GameStartResponse, new GameStartResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceTokenResponse, new VoiceTokenResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceMemberListResponse,
+            new VoiceMemberListResponseCodec(), NetworkMessageTransport.Tcp)
 
         // Broad
         .Register(PacketId.RoomJoinNotification, new RoomJoinNotificationCodec(), NetworkMessageTransport.Tcp)
@@ -143,6 +147,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceIdentityNotification,
+            new VoiceIdentityNotificationCodec(), NetworkMessageTransport.Tcp)
 
         // 구형 3003 좌표 업로드/3004 snapshot은 의도적으로 등록하지 않습니다.
         // enum과 codec은 과거 캡처 회귀 테스트용일 뿐, 인게임 송수신은 3101~3104입니다.
