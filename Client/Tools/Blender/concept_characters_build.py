@@ -219,7 +219,7 @@ def build_geometry(species):
             parts.append(extruded_polygon("Shorts", [
                 (side*.025, .43), (side*.27, .43), (side*.25, .27), (side*.04, .27)
             ], .30, .015, "gray"))
-        parts.append(ellipsoid("Torso", (0, .015, .63), (.285, .20, .34), "cream2", 2))
+        parts.append(ellipsoid("Torso", (0, .015, .63), (.285, .20, .34), "teal", 3))
         parts.append(extruded_polygon("Apron", [(-.275,.88),(.275,.88),(.315,.37),(-.315,.37)],
                                       .095, -.215, "teal"))
         for side in (-1, 1):
@@ -263,7 +263,7 @@ def build_geometry(species):
             parts.append(ellipsoid("Shoe", (side*.15,-.05,.075), (.14,.18,.075), "brown", 2))
             parts.append(tube("Leg", (side*.15,0,.10),(side*.15,0,.32),.075,"orange",10,.085))
             parts.append(extruded_polygon("Shorts", [(side*.025,.45),(side*.285,.45),(side*.25,.27),(side*.04,.27)],.31,.01,"gray"))
-        parts.append(ellipsoid("Torso", (0,.02,.64),(.30,.21,.34),"orange",3))
+        parts.append(ellipsoid("Torso", (0,.02,.64),(.30,.21,.34),"teal",3))
         # White shirt and the pointed teal waistcoat shown in image (11).
         parts.append(extruded_polygon("Shirt", [(-.30,.88),(.30,.88),(.29,.43),(-.29,.43)],.11,-.195,"white"))
         parts.append(extruded_polygon("Vest", [(-.265,.88),(.265,.88),(.25,.51),(0,.42),(-.25,.51)],.10,-.258,"teal"))
@@ -300,6 +300,8 @@ def build_geometry(species):
             parts.append(ellipsoid("Foot",(side*.14,-.08,.065),(.14,.19,.065),"orange",2))
             parts.append(tube("Leg",(side*.14,0,.09),(side*.14,0,.30),.065,"orange",10,.072))
         parts.append(ellipsoid("Body",(0,.02,.62),(.34,.235,.36),"yellow",3))
+        parts.append(ellipsoid("OverallBody",(0,.025,.56),(.345,.242,.27),"teal",3))
+        parts.append(ellipsoid("ShirtBody",(0,.015,.80),(.315,.225,.18),"white",3))
         parts.append(extruded_polygon("Shirt",[(-.29,.87),(.29,.87),(.30,.40),(-.30,.40)],.11,-.19,"white"))
         parts.append(extruded_polygon("Overalls",[(-.22,.86),(-.15,.86),(-.12,.72),(.12,.72),(.15,.86),(.22,.86),(.285,.37),(-.285,.37)],.10,-.258,"teal"))
         # Wing silhouettes replace human-looking cylindrical arms.
@@ -326,7 +328,7 @@ def build_geometry(species):
             parts.append(ellipsoid("Shoe",(side*.15,-.05,.075),(.145,.18,.075),"brown2",2))
             parts.append(tube("Leg",(side*.15,0,.10),(side*.15,0,.31),.078,"beige",10,.085))
             parts.append(extruded_polygon("Shorts",[(side*.025,.45),(side*.285,.45),(side*.255,.27),(side*.04,.27)],.31,.01,"teal"))
-        parts.append(ellipsoid("Torso",(0,.02,.64),(.30,.21,.34),"beige",3))
+        parts.append(ellipsoid("Torso",(0,.02,.64),(.30,.21,.34),"tan",3))
         parts.append(extruded_polygon("Shirt",[(-.29,.88),(.29,.88),(.29,.43),(-.29,.43)],.11,-.19,"white"))
         parts.append(extruded_polygon("Vest",[(-.27,.87),(.27,.87),(.25,.49),(0,.41),(-.25,.49)],.10,-.255,"tan"))
         parts.append(extruded_polygon("CollarL",[(-.20,.87),(-.02,.87),(-.08,.72)],.025,-.322,"collar"))
@@ -354,7 +356,7 @@ def build_geometry(species):
             parts.append(ellipsoid("Hoof",(side*.15,-.05,.07),(.14,.18,.07),"brown",2))
             parts.append(tube("Leg",(side*.15,0,.09),(side*.15,0,.29),.083,"pink",10,.09))
             parts.append(extruded_polygon("Shorts",[(side*.025,.45),(side*.30,.45),(side*.265,.25),(side*.04,.25)],.32,.01,"brown"))
-        parts.append(ellipsoid("Torso",(0,.02,.63),(.34,.235,.36),"pink",3))
+        parts.append(ellipsoid("Torso",(0,.02,.63),(.34,.235,.36),"burgundy",3))
         parts.append(extruded_polygon("Jacket",[(-.33,.90),(.33,.90),(.32,.43),(0,.38),(-.32,.43)],.12,-.235,"burgundy"))
         for side,tag in ((-1,"R"),(1,"L")):
             parts.append(tube("Sleeve_"+tag,(side*.29,-.01,.82),(side*.39,-.03,.68),.095,"burgundy",10,.082))
@@ -410,6 +412,28 @@ def join_meshes(parts, name):
     return mesh
 
 
+def normalize_mesh(mesh, target_height=1.65):
+    """Uniformly normalize the full silhouette (including ears/hats) to project height."""
+    z_min = min(vertex.co.z for vertex in mesh.data.vertices)
+    z_max = max(vertex.co.z for vertex in mesh.data.vertices)
+    factor = target_height / (z_max - z_min)
+    mesh.scale = (factor, factor, factor)
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    mesh.location.z = -z_min * factor
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+    mesh["source_z_min"] = z_min
+    mesh["normalization_scale"] = factor
+    mesh["target_height"] = target_height
+    return factor, z_min
+
+
+def scaled_bones(source, factor, z_min):
+    def point(value):
+        return (value[0] * factor, value[1] * factor, (value[2] - z_min) * factor)
+    return [(name, point(head), point(tail), parent) for name, head, tail, parent in source]
+
+
 def render_preview(mesh, rig, path):
     if rig.animation_data:
         rig.animation_data.action = None
@@ -421,6 +445,10 @@ def render_preview(mesh, rig, path):
     bpy.context.object.data.energy = 900
     bpy.context.object.data.shape = "DISK"
     bpy.context.object.data.size = 4
+    bpy.ops.object.light_add(type="AREA", location=(-2.4, 3.2, 3.0))
+    bpy.context.object.data.energy = 450
+    bpy.context.object.data.shape = "DISK"
+    bpy.context.object.data.size = 3
     z_min = min(vertex.co.z for vertex in mesh.data.vertices)
     z_max = max(vertex.co.z for vertex in mesh.data.vertices)
     target_z = (z_min + z_max) * .5
@@ -461,11 +489,15 @@ def build(species):
     pretty = species.capitalize()
     pieces = build_geometry(species)
     mesh = join_meshes(pieces, pretty)
-    rig_bones = bones()
+    scale, source_z_min = normalize_mesh(mesh)
+    rig_bones = scaled_bones(bones(), scale, source_z_min)
     rig = chibi_rig.build_armature(rig_bones, pretty + "Rig")
-    chibi_rig.bind_weights(mesh, rig, rig_bones, rigid_above_z=.96,
-                           leg_top_z=.40, arm_region=(.25, .45, .90))
-    chibi_rig.build_walk_ik(rig, .38, .23, .10, step=.18, lift=.045, arm=16)
+    tz = lambda value: (value - source_z_min) * scale
+    chibi_rig.bind_weights(mesh, rig, rig_bones, rigid_above_z=tz(.96),
+                           leg_top_z=tz(.40),
+                           arm_region=(.25*scale, tz(.45), tz(.90)))
+    chibi_rig.build_walk_ik(rig, tz(.38), tz(.23), tz(.10),
+                            step=.18*scale, lift=.045*scale, arm=16)
     chibi_rig.build_idle(rig)
     chibi_rig.build_carry(rig)
     chibi_rig.build_draw(rig)
