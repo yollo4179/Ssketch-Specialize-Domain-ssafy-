@@ -76,8 +76,10 @@ NetworkTest→`NetworkTestEntryPoint`.
   원장에서 강제됩니다.
 - `PaintingActors`가 참가자 라벨(string) ↔ 행위자 ID(uint)를 잇습니다. ID는 참가자
   순서 + 1이며, `MatchDirector`는 건드리지 않았습니다.
-- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)으로 **기존 동작을
-  유지**했습니다. 요구사항 CHS-008은 10% 감소라고 적혀 있어 **기획 확인이 필요**합니다.
+- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)입니다.
+  기획서 §7.3과 CHS-008의 "10%"는 **문서가 뒤처진 것**으로 확인됐습니다 — 10%로는
+  체감되지 않아 30%로 상향한 것이 현재 의도입니다. 다만 확정값은 아니며, 기획서가
+  "감소율은 집과 집 사이 거리 기준"이라고 적었으므로 맵 확정 시 재조정됩니다.
 
 ### Match 기능 (`Features/Match/Runtime/`)
 

@@ -56,9 +56,11 @@ DRW-014~019 · DRW-032/033 · CHS-013/014/015가 그쪽 소유입니다.
 
 ### 결정과 근거
 
-- **운반 감속 수치를 바꾸지 않았습니다.** 요구사항 CHS-008은 10% 감소인데 기존 코드는
-  배율 0.7(30% 감소)입니다. 승인 없이 조작 수치를 바꾸지 않는다는 규칙에 따라 기존
-  동작을 유지하고, `PaintingLedger.CarryMoveSpeedRateBp` 한 곳에 모아 두었습니다.
+- **운반 감속 수치를 바꾸지 않았습니다** — 그리고 이후 확인 결과 <b>그게 맞았습니다.</b>
+  기획서 §7.3과 CHS-008의 "10%"는 문서가 뒤처진 것이고, 10%로는 감속이 체감되지 않아
+  30%로 상향한 것이 현재 의도입니다. 다만 확정값은 아니며 맵 확정 시 재조정됩니다.
+  값은 `PaintingLedger.CarryMoveSpeedRateBp`와 `PlayerMovementConfig._carrySpeedMultiplier`
+  두 곳에 있습니다.
 - **"처음부터"의 범위** 등 나머지는 요구사항 문구를 그대로 따랐습니다.
 - **Canvas 쪽은 건드리지 않았습니다.** `drawing-connection` 소유입니다.
 
@@ -80,7 +82,8 @@ DRW-014~019 · DRW-032/033 · CHS-013/014/015가 그쪽 소유입니다.
 
 1. Unity에서 컴파일·Console 확인 후 밤에 라이벌 집에서 실제로 훔쳐 볼 것.
    특히 **라이벌 그림에 절도 홀드가 정상적으로 걸리는지**(위 결함 지점).
-2. 기획에 **CHS-008 감속률 10% vs 30%** 확정 요청.
+2. ~~기획에 CHS-008 감속률 확정 요청~~ — **해소됨.** 30%가 의도된 값이며 기획서
+   §7.3과 요구사항 시트의 "10%"를 갱신하면 됩니다.
 3. `feature/drawing-connection` 머지 후 `NetworkCanvasBinding.PaintingId`와
    `Painting.PaintingId`를 하나로 합칠 것. 지금은 서로 다른 출처입니다.
 4. 와이어가 붙으면 `PaintingAuthorityService.SetAuthority`에 호스트 구현을 끼울 것.
