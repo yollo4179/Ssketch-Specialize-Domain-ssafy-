@@ -80,8 +80,11 @@ game the instant that round's morning review ends; nothing carries forward excep
   - **A. Defacement** (no alarm): paint over someone else's canvas to drag its score down.
   - **B. Theft** (alarm): interact with a painting to start carrying it; hold a key ~1s
     at the painting to begin. Succeeds only once it physically reaches the thief's own
-    house. Carrying **slows movement** (rate keyed to inter-house distance, TBD — needs
-    map/level design first) and **blocks item use** while carrying.
+    house. Carrying **slows movement** — currently **30%** (`_carrySpeedMultiplier: 0.7`).
+    완전판 §7.3 still prints 10%; that figure is stale, having been raised because 10%
+    was not noticeable in play. Not final either: the rate is meant to be keyed to
+    inter-house distance, which needs map/level design first. Carrying also **blocks
+    item use**.
   - Theft's alarm is a **toast only** ("someone broke in") to the house owner — no
     location ping on the thief or the painting.
 
@@ -143,12 +146,50 @@ a painting**. Grade axis: ranged > melee, wide-area > narrow.
 | Neutral | 권총 (pistol) | B | Ranged, staggers on hit. |
 | Neutral | 로켓런처 (RPG) | A | AoE knockback at impact point; can catch the user too. |
 | Neutral | 이동수단 (mount) | A | Toggle mount/dismount on the item key; hitting someone with it launches them; only worth including once the map is large enough to reward it. |
+| Neutral | 연막탄 (smoke) | C | Drops a smoke cloud at the impact point; clears itself after a while. |
+| Neutral | 섬광탄 (flash) | C | Narrows or whites out nearby players' vision; recovers after a while. |
 | Neutral | 함정 (trap) | B | Placed, max 2 live at once (only the placer sees/can see the placement — sic, deliberate), auto-recovered once triggered; effect varies by trap type (완전판 lists 시야제한형/사출형/속박형 as candidates, unpicked). |
 
 Existing sandbox weapons already map reasonably well: `PickupStunWeapon` (taser/club) →
 전기충격기/야구방망이, `BazookaWeapon` → 로켓런처, `HitscanGun` → a plausible 권총/스턴건
-stand-in. None of the QTE, grading, rank-odds, cooldown-by-grade, or
-carrying-blocks-item-use rules exist yet.
+stand-in. `WeaponCatalog.asset` now carries all twelve roster entries with grades;
+연막탄/섬광탄 also have working vision-obstruction behaviour. Still missing:
+the one-of-three draft flow, rank-inverted odds, single-round item lifetime, and
+cooldown-by-grade tuning.
+
+### Rank-inverted offer odds — deferred, owned by the server
+
+**Decided 2026-09-07: the odds table and the draw itself belong to the C++ server,
+and both are deferred.** No client or design work is blocked by this.
+
+- The server owns ITM-002 (rank-inverted odds), ITM-003 (offer expiry / duplicate
+  rejection), ITM-004 (single-round lifetime) and RES-005 (rank → next-night grade
+  mapping). It also owns the **numbers**, not just the code — 완전판 §7.3 still lists
+  "순위별 아이템 등급 출현 확률" as TBD, and the requirement sheet's ITM-016 owner column
+  should move from 기획 to 서버 to match.
+- **The client does not need the odds.** What it needs is the `ItemOfferChange` field
+  shape — `recipientEntityId` · `offerId` · `expiresAtTick` · `definition0~2`. Given
+  those, the draft UI can be built and the server is free to change the distribution
+  behind it at any time.
+- Round 1 has no prior rank (everyone at 0) and is already resolved to equal odds for
+  that one night.
+
+Things to settle when the table is actually written — recorded here so they aren't
+rediscovered later:
+
+- **약 (medicine) is a caught-thief-only offer** (완전판 §5.1), so it must be excluded
+  from the ordinary pool. That leaves B at four entries in practice, not five.
+- **함정 (trap) is not in the current 완전판 §4.2 roster.** It survives in this document
+  from an earlier revision and exists in `WeaponCatalog.asset` at grade B; §7.3 only
+  carries "함정 종류 및 효과 TBD". Confirm whether it is still a shipping item before
+  weighting it.
+- **Defence items (자물쇠 C, 도어락 B) are not comparable to attack items** on a single
+  "good item" axis. Decide whether grade means combat power or overall advantage.
+- **Tie-breaking between equal cumulative scores** has to produce a stable rank order
+  before rank-inverted odds mean anything.
+
+Current roster distribution in `WeaponCatalog.asset`: A 3 (스턴건 · 로켓런처 · 이동수단),
+B 5 (전기 충격기 · 권총 · 함정 · 도어락 · 약), C 4 (야구방망이 · 연막탄 · 섬광탄 · 자물쇠).
 
 ## Caught-thief penalties (완전판 §5)
 
@@ -158,13 +199,18 @@ night.
 
 | Grade | Penalty | Curable | Odds |
 |---|---|---|---|
-| Extreme | 구치소행 (jail — skip the entire next round) | — | 0.1% (완전판 §7.2 flags this as effectively untestable at that rate and suggests raising to ~2-3%, or cutting for MVP) |
-| High | 조작 불능 (lose control) | Yes | 8.325% |
-| High | 좌우 반전 (mirrored controls) | Yes | 8.325% |
-| Mid | 좌/우 시야 차단 (one-side vision block) | Yes | 16.65% |
-| Mid | 신체 결손 (missing body part, visible) | Yes | 16.65% |
-| Low | 색맹 (colour-blind) | Yes | 24.975% |
-| Low | 손 떨림 (hand shake — feeds back into the drawing tool's steady-pen assist) | Yes | 24.975% |
+| Extreme | 구치소행 (jail — skip the entire next round) | — | 2% |
+| High | 행동 불능 (lose control) | Yes | 9% |
+| High | 좌우 반전 (mirrored controls) | Yes | 9% |
+| Mid | 좌/우 시야 차단 (one-side vision block) | Yes | 16% |
+| Mid | 신체 결손 (missing body part, visible) | Yes | 16% |
+| Low | 색맹 (colour-blind) | Yes | 24% |
+| Low | 손 떨림 (hand shake — feeds back into the drawing tool's steady-pen assist) | Yes | 24% |
+
+Synced with 완전판 §5.1 on 2026-09-07. The previous revision of this table carried
+0.1% / 8.325% / … from an earlier draft and noted that jail at 0.1% would be
+effectively untestable — 완전판 has since taken that suggestion and raised it to 2%.
+Sabotage-failure penalties draw from the same table (완전판 §7.3, "5.1과 동일").
 
 Jailed players skip drawing and mayhem entirely for one round (0 points that round; no
 separate rank handling needed since scoring is cumulative), watch in free third-person
@@ -292,10 +338,25 @@ controller support. Both are swappable later without touching the systems above.
 
 ## Network direction
 
-The planning direction is an online multiplayer architecture in which Unity performs
-immediate raycast or collision prediction and a C++ server validates the result. No
-networking layer or C++ game server is present in the current repository — see
-"Recommended build order" above for why that's deliberate for now, not an oversight.
+**Decided 2026-09-07: C++ relay with Unity host authority.** One Unity client acts as
+the authoritative host and settles physics, hits, item transactions and painting
+ownership; the C++ IOCP server handles sessions, rooms, permissions, relaying and
+confirmed-event caching, and does **not** compute final physics positions.
+
+This supersedes both earlier statements in this document and 완전판 §1.4/§8, which still
+print "P2P (host leaves → session ends)". The host-leaves-ends-the-session rule itself is
+unchanged; only the transport path differs, and 완전판 should be updated to match.
+
+Unlike the previous revision of this section, a networking layer **does** exist now: the
+C++ IOCP server carries login, rooms and UDP character sync, and two in-flight branches
+(`feature/client-host`, `feature/drawing-connection`) are building the host-authority
+path on top of it.
+
+Host adjudication runs inside Unity, which makes fixed-tick world stepping, motor
+capture/restore, attack authority and local reconciliation **client-side work**
+(GME-016/017, CHS-026/027, CLI-032, NET-008~012 are all owner=client in the requirement
+sheet). Ownership within the client team is still being settled — see
+`Docs/Project/Dev/CURRENT_STATE.md`.
 
 ## Current prototype foundation
 
@@ -358,7 +419,14 @@ thief penalties, match victory, working house doors, or production UI.
 
 Resolved by 완전판 and removed from this list since the previous revision: round count,
 phase time ratio, item roster (draft), penalty roster and odds, theft detection window
-(2s), self-scoring definition, first-round item-odds tie case. Still open:
+(2s), self-scoring definition, first-round item-odds tie case.
+
+Resolved 2026-09-07 and removed: QTE input scheme (완전판 §7.3 settles it as sequence
+entry — ten characters drawn from `q w e r a s d f`, typed in order inside the limit;
+자물쇠 5s, 도어락 3s, 탈옥 3s × 3 consecutive); network path (C++ relay with Unity host
+authority); forced lock entry (자물쇠 1s, 도어락 2s of holding, alarms the owner — no
+broken-door state); stun trigger (accumulating gauge rather than one-hit). Item offer
+odds are **deferred and owned by the server** — see "Items" above. Still open:
 
 - match length in rounds (3 vs 5, and what decides which), final tiebreak scope
   (deathmatch vs. MVP substitute — see "Scoring and win condition");
@@ -366,8 +434,6 @@ phase time ratio, item roster (draft), penalty roster and odds, theft detection 
   still flags" above;
 - minimum player count and behavior when a player disconnects;
 - exact prompt-word pool, canvas resolution, and content moderation;
-- QTE input scheme for locks/jailbreak (완전판 leans toward a Lost-Ark-style
-  fast-timed-input pattern over Maplestory-style sequence entry, not finalized);
 - map/level design: house layout, village travel distances, hiding spots — flagged in
   완전판 §8 as the single highest-priority missing design section, since it gates the
   theft speed-penalty and item-viability (mount) numbers;
