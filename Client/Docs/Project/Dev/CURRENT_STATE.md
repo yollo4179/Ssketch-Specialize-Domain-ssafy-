@@ -52,11 +52,38 @@ NetworkTest→`NetworkTestEntryPoint`.
   실제 큐잉·표시는 `UI/Runtime/Toast/`가 맡습니다.
 - `HouseDoor`는 거리 기반 자동 개폐 **연출**이며 게임 규칙에 관여하지 않습니다.
   규칙 쪽 문은 `Features/Security/Runtime/DoorLock`입니다. 둘은 별개입니다.
+- `Painting`은 더 이상 소유권·배치의 진실을 들고 있지 않습니다. 위 "그림 원장" 절 참고.
+- `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
+  이전 `Painting.SetHouse`는 삭제됐습니다.
 
 - `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
   2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
 - 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
   존재하나 실제 타이밍·라운드 수가 기획서와 일치하는지는 미확인.
+
+### 그림 원장 (`Features/Drawing/Runtime/`) — 2026-09-07 신규
+
+`ePaintingState`+`ePaintingCommitResult`, `PaintingRecord`, `PaintingLedger`,
+`PaintingActors`, `IPaintingAuthority`+`PaintingCommandResult`,
+`LocalPaintingAuthority`, `PaintingAuthorityService`. CHS-028 대응입니다.
+
+- **소유권·배치의 진실이 씬 오브젝트에서 원장으로 옮겨졌습니다.** 이전에는 소유자가
+  `Painting._ownerLabel`(string), 집이 `CurrentHouse`(House 컴포넌트 참조)라 네트워크로
+  내보낼 수 없었습니다. 지금은 전부 `uint` ID이고, `Painting`의
+  `OwnerLabel`/`CurrentHouse`/`LastHouse`/`StolenHoldSeconds`는 **원장에서 파생되는
+  읽기 전용 속성**입니다 — 기존 호출부 8곳은 그대로 동작합니다.
+- `PaintingLedger`는 UnityEngine에 의존하지 않습니다. 상태 변경이 `Commit` 하나만
+  지나가며, 와이어가 붙으면 그 자리가 `PaintingChange` 수신부가 됩니다.
+- **점수 귀속은 `LastSecuredHouseId`** 기준입니다. 들고 도망치다 떨어뜨려도 마지막
+  유효 집이 남습니다 (CHS-007 · EXC-004). "현재 carrier = 소유자"가 아닙니다.
+- **경쟁 요청이 한 명에게만 성공합니다.** 홀드 점유, 운반 중 탈취 차단, 운반자만 놓기가
+  원장에서 강제됩니다.
+- `PaintingActors`가 참가자 라벨(string) ↔ 행위자 ID(uint)를 잇습니다. ID는 참가자
+  순서 + 1이며, `MatchDirector`는 건드리지 않았습니다.
+- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)입니다.
+  기획서 §7.3과 CHS-008의 "10%"는 **문서가 뒤처진 것**으로 확인됐습니다 — 10%로는
+  체감되지 않아 30%로 상향한 것이 현재 의도입니다. 다만 확정값은 아니며, 기획서가
+  "감소율은 집과 집 사이 거리 기준"이라고 적었으므로 맵 확정 시 재조정됩니다.
 
 ### Match 기능 (`Features/Match/Runtime/`)
 
