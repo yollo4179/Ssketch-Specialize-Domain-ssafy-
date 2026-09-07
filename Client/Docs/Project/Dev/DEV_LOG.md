@@ -19,8 +19,9 @@
   담당"이 사실과 달라 수정. **`PACKET_SPEC.md`와 코드의 헤더 규격 불일치는 팀 결정 필요.**
   *(검증: 실제 실행. 서버 미기동이라 사용자 흐름·동기화는 여전히 미확인.)*
 - **2026-09-07 — 캐릭터 아트 — 콘셉트 시트 기반 Dog/Cat/Chick/Bunny/Pig 5종의 신규
-  로우폴리 메시·18본 리그·FBX 제작.** 기존 Bunny/BlackCat 메시 재사용 없음. 각 FBX에
-  Walk/Idle/Carry/Draw/HoldItem/PickUp 6액션 포함.
+  경량 메시·18본 리그·FBX 제작.** 기존 Bunny/BlackCat 메시 재사용 없음. 공통 체형
+  1차 시안은 폐기하고 Dog V2 기준의 종별 독립 실루엣과 부드러운 스킨 셰이딩으로 재제작.
+  각 FBX에 Walk/Idle/Carry/Draw/HoldItem/PickUp 6액션 포함.
   *(검증: Blender 5.1 재임포트 및 정지/걷기 렌더. Unity Play Mode는 미실행.)*
 - **2026-09-07 — 에셋 — 신규 임포트 팩 5종(622MB)을 `ThirdParty/` 아래로 이동 완료.**
   `Client/.gitignore`에 원본·목적지 양쪽 규칙 추가, `ThirdPartyPackRelocator` 이동

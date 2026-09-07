@@ -65,7 +65,9 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 
 ### 한 일
 
-- Dog / Cat / Chick / Bunny / Pig의 신규 저폴리 메시와 공통 18본 리그를 절차적으로 제작.
+- Dog / Cat / Chick / Bunny / Pig의 신규 경량 메시와 공통 18본 리그를 절차적으로 제작.
+- 첫 공통 체형 시안은 콘셉트와 차이가 커 폐기하고, Dog V2 승인 기준으로 나머지 4종도
+  각각 독립 실루엣으로 재제작. 머리·몸·팔다리에 부드러운 스킨 셰이딩 적용.
 - 캐릭터별 `.blend` 원본을 `Art/ConceptCharacters/<이름>/`, Unity용 FBX를
   `Assets/Game/Features/Player/Models/ConceptCharacters/`에 생성.
 - Walk / Idle / Carry / Draw / HoldItem / PickUp 6개 액션을 각 FBX에 포함.
@@ -76,7 +78,8 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 ### 검증
 
 - Blender 5.1에서 FBX 5개를 빈 씬에 재임포트. 전부 단일 메시·단일 아머처·18본·6액션.
-- 정점/면: Dog 582/826, Cat 648/822, Chick 491/661, Bunny 720/1084, Pig 606/786.
+- 최종 정점/면: Dog 643/867, Cat 1328/1971, Chick 736/1206,
+  Bunny 1804/3181, Pig 1172/1857.
 - Unity가 생성한 `.meta`에서 5개 모두 `animationType: 2`(Humanoid), 임포트 경고 문자열 없음.
 - Unity Avatar Configure의 매핑 유효성 및 실제 Animator 재생은 아직 미확인.
 
