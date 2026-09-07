@@ -92,8 +92,47 @@ public static class DrawingSliceBootstrap
             cottage.name = "Cottage_" + DirectionNames[i];
 
             House house = cottage.GetComponent<House>();
-            house.SetOwner(i < participants.Count ? participants[i].Label : string.Empty);
+            string ownerLabel = i < participants.Count ? participants[i].Label : string.Empty;
+            house.SetOwner(ownerLabel);
+
+            InstallDoorLock(cottage, ownerLabel, i);
         }
+    }
+
+    /// <summary>
+    /// 집 문에 잠금장치를 답니다 (ITM-009 / CHS-016 / CHS-017).
+    ///
+    /// <b>테스트 픽스처입니다.</b> 정식 규칙은 저녁 아이템 드래프트에서 자물쇠·도어락을
+    /// 뽑은 사람이 직접 설치하는 것인데(ITM-001), 드래프트 경로가 아직 없어 밤에 상대할
+    /// 잠금장치가 하나도 없습니다. <c>EnsureRivalPaintings</c>가 라이벌 그림을 대신
+    /// 채워 주는 것과 같은 이유이며, 드래프트가 붙으면 함께 사라집니다.
+    ///
+    /// 로컬 플레이어 집은 잠그지 않습니다 — 자기 집에 드나들 때마다 해제를 시키면
+    /// 검증하려는 것(남의 집 침입)이 아니라 자기 집 출입만 번거로워집니다.
+    /// 라이벌 집은 자물쇠와 도어락을 번갈아 달아 두 난이도를 모두 눌러 볼 수 있게 합니다.
+    /// </summary>
+    private static void InstallDoorLock(GameObject cottage, string ownerLabel, int index)
+    {
+        if (string.IsNullOrEmpty(ownerLabel))
+        {
+            return;
+        }
+
+        DoorLock doorLock = cottage.GetComponent<DoorLock>();
+        if (doorLock == null)
+        {
+            doorLock = cottage.AddComponent<DoorLock>();
+        }
+
+        if (ownerLabel == MatchDirector.LocalPlayerLabel)
+        {
+            doorLock.Configure(ownerLabel, eDoorLockKind.None);
+            return;
+        }
+
+        doorLock.Configure(
+            ownerLabel,
+            index % 2 == 0 ? eDoorLockKind.Padlock : eDoorLockKind.Doorlock);
     }
 
     /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
