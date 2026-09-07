@@ -9,9 +9,9 @@ using UnityEngine;
 /// 그릴 것이 없어 멈췄다 튀기를 반복합니다. 66~100ms 뒤를 그리면 항상 앞뒤 두 개가 있어
 /// 사이를 이을 수 있습니다.
 ///
-/// 이동은 <c>CharacterController</c>가 아니라 Transform으로 직접 넣습니다. 원격 캐릭터는
-/// 물리로 움직이는 것이 아니라 호스트가 말한 위치에 놓이는 것이고, 컨트롤러를 쓰면
-/// 로컬 플레이어와 서로 밀어내 떨립니다.
+/// 이동은 <c>CharacterController</c>가 아니라 Transform으로 직접 넣습니다. 물리 root의
+/// 캡슐은 최신 확정 위치에 두어 로컬 예측을 막고, 시각 모델만 조금 과거의 보간 위치에
+/// 둡니다. 원격 컨트롤러 자체를 켜면 보간 Transform과 서로 밀어내 떨립니다.
 ///
 /// 기존 <see cref="OnlineCharacter"/>와 나눠 둔 이유는 담는 상태가 다르기 때문입니다.
 /// 이쪽은 모터 속도와 외력 속도가 분리돼 있고 기절·운반 같은 확정 플래그가 있습니다.
@@ -24,6 +24,7 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
     private PlayerNetworkConfig _config;
     private RemoteAnimatorDriver _animatorDriver;
     private Transform _visualRoot;
+    private CapsuleCollider _predictionCollider;
     private Func<float> _clock;
 
     private bool _hasRendered;
@@ -41,14 +42,45 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         PlayerNetworkConfig config,
         PlayerAnimatorDriver animator,
         Transform visualRoot,
-        Func<float> clock = null)
+        Func<float> clock = null,
+        CapsuleCollider predictionCollider = null)
     {
         _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
         _config = config ? config : throw new ArgumentNullException(nameof(config));
         _visualRoot = visualRoot ? visualRoot : throw new ArgumentNullException(nameof(visualRoot));
         _animatorDriver = new RemoteAnimatorDriver(animator, config);
+        _predictionCollider = predictionCollider;
         _clock = clock ?? (() => Time.unscaledTime);
         _hasRendered = false;
+    }
+
+    /// <summary>
+    /// 예측 충돌 root를 가장 최근 호스트 확정 위치로 옮깁니다. 화면 모델은 LateUpdate에서
+    /// 별도로 보간하므로 충돌을 위해 시각적 부드러움을 포기하지 않습니다.
+    /// </summary>
+    /// <returns>Physics transform 동기화가 필요하면 true입니다.</returns>
+    public bool SyncCollisionProxy()
+    {
+        if (_predictionCollider == null) return false;
+
+        if (_buffer == null || !_buffer.HasAny || _visualRoot == transform)
+        {
+            if (!_predictionCollider.enabled) return false;
+            _predictionCollider.enabled = false;
+            return true;
+        }
+
+        Vector3 authoritativePosition = _buffer.Latest.State.Position;
+        bool changed = (transform.position - authoritativePosition).sqrMagnitude > 0.000001f;
+        if (changed) transform.position = authoritativePosition;
+
+        if (!_predictionCollider.enabled)
+        {
+            _predictionCollider.enabled = true;
+            changed = true;
+        }
+
+        return changed;
     }
 
     private void LateUpdate()
@@ -63,7 +95,12 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
 
         HostCharacterState state = Blend(from, to, t, renderTime);
 
-        transform.position = state.Position;
+        // root는 최신 확정 위치의 충돌 프록시입니다. 보이는 모델만 보간 위치로 옮겨
+        // 로컬 플레이어가 화면상 상대를 뚫고 갔다가 snapshot에서 돌아오는 현상을 막습니다.
+        if (_predictionCollider != null && _predictionCollider.enabled && _visualRoot != transform)
+            _visualRoot.position = state.Position;
+        else
+            transform.position = state.Position;
         _visualRoot.rotation = Quaternion.Euler(0f, state.Yaw, 0f);
 
         LastRenderedState = state;

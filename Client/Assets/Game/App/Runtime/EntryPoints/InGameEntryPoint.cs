@@ -429,8 +429,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// <remarks>
     /// 붙이기만 하고 켜지는 않습니다. 9103 권위 구성과 9105 시작 알림이 와야
     /// <see cref="HostAuthorityLocalCharacter"/>가 입력을 보내기 시작합니다. 게스트는
-    /// 로컬 예측 후 3104로 재조정하고, 호스트는 같은 3101 입력을 서버에서 3102로
-    /// 되돌려 받은 뒤 <see cref="HostWorldRunner"/> 한 곳에서만 물리를 진행합니다.
+    /// 로컬 예측 후 3104로 재조정합니다. 호스트 본인의 명령은 권위 Runner에 즉시
+    /// 제출하면서 3101도 전송하고, 되돌아온 3102는 같은 입력 버퍼에서 중복 제거합니다.
     ///
     /// 서버가 아직 없으면 <see cref="HostAuthorityLoopbackHost"/>를 씬에 올려
     /// 인게임에서 그대로 검증할 수 있습니다.
@@ -479,6 +479,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             services.HostSession,
             services.UdpNetwork,
             services.WorldSnapshots,
+            services.PlayerInput,
             services.UserSession,
             services.Room,
             services.EntityIds,

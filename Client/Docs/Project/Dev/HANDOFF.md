@@ -8,6 +8,35 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-07 — 호스트 입력 지연·게스트 플레이어 관통 보정 (`test/host-authority-intergration`)
+
+### 요청
+
+- 인게임 호스트가 입력보다 한 박자 늦게 움직이는 현상을 줄인다.
+- 게스트가 다른 플레이어를 계속 밀 때 화면상 관통한 뒤 키를 놓으면 이전 위치로 돌아오는
+  예측/확정 불일치를 막는다.
+
+### 한 일
+
+1. 로컬 호스트의 `PlayerInputStream`을 실행 중인 `HostWorldRunner.NextTick`에 바인딩했다.
+   새 명령은 `HostAuthorityWorldBridge`가 즉시 같은 권위 입력 버퍼에 제출한다.
+2. 3101 서버 송신은 그대로 유지했다. 돌아온 3102가 같은 tick·내용이면 기존
+   `HostInputBuffer` 중복 판정이 제거하므로 물리가 두 번 적용되지 않는다.
+3. 게스트의 원격 표시 캐릭터에 비활성 `CharacterController`와 분리된 충돌 캡슐을 만들었다.
+   물리 root/캡슐은 최신 확정 위치를 따르고, 자식 시각 모델만 보간 위치를 따른다.
+4. 원격 명단·충돌 프록시 동기화를 로컬 캐릭터보다 먼저 실행하고, 변경된 프레임에 한 번만
+   `Physics.SyncTransforms`를 호출해 그 프레임의 `CharacterController.Move`가 최신 충돌을 본다.
+
+### 검증
+
+- Unity 생성 런타임 `Assembly-CSharp.csproj`: 성공(경고/오류 0).
+- Unity 생성 에디터 `Assembly-CSharp-Editor.csproj`: 성공(기존 미사용 이벤트 경고 2건).
+- 호스트 권위/상호작용 회귀 runner: **105 tests 통과**. 로컬 빠른 경로의 정확한 tick·단일
+  발행과 서버 loopback 중복 무효화를 포함한다.
+- 실제 서버에 Unity 호스트/게스트 두 실행본을 붙인 Play Mode 체감 검증은 아직 필요하다.
+
+---
+
 ## 2026-09-07 — 웨이팅룸 참가자 이동과 인게임 권위 전환 (`test/host-authority-intergration`)
 
 ### 요청

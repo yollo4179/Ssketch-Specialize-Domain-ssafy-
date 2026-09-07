@@ -5,8 +5,9 @@ using UnityEngine;
 
 /// <summary>
 /// Unity 물리 호스트의 네트워크 경계입니다.
-/// 3102 입력만 <see cref="HostWorldRunner"/>에 넣고, 한 번의 60Hz 물리 처리 결과를
-/// 3103으로 올립니다. 일반 참가자가 보낸 좌표를 권위 상태로 채택하는 경로는 없습니다.
+/// 참가자의 3102 입력과 호스트 본인의 로컬 명령을 같은 <see cref="HostWorldRunner"/>
+/// 입력 버퍼에 넣고, 한 번의 60Hz 물리 처리 결과를 3103으로 올립니다. 일반 참가자가
+/// 보낸 좌표를 권위 상태로 채택하는 경로는 없습니다.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class HostAuthorityWorldBridge : MonoBehaviour
@@ -18,6 +19,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private IHostAuthoritySession _session;
     private IUdpNetworkClient _udp;
     private IWorldSnapshotService _snapshots;
+    private IPlayerInputStream _localInput;
     private UserSessionManager _userSession;
     private IRoomService _room;
     private IEntityIdRegistry _entityIds;
@@ -30,6 +32,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private PlayerAnimatorDriver _localAnimator;
     private HostAuthorityCharacterSpawner _remotePresentation;
     private IDisposable _inputSubscription;
+    private IDisposable _localTickBinding;
     private HostWorldRunner _runner;
     private HostAuthoritativeCharacter _localActor;
     private uint _nextSnapshotIdentifier = 1;
@@ -46,6 +49,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         IHostAuthoritySession session,
         IUdpNetworkClient udp,
         IWorldSnapshotService snapshots,
+        IPlayerInputStream localInput,
         UserSessionManager userSession,
         IRoomService room,
         IEntityIdRegistry entityIds,
@@ -61,6 +65,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _udp = udp ?? throw new ArgumentNullException(nameof(udp));
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
+        _localInput = localInput ?? throw new ArgumentNullException(nameof(localInput));
         _userSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
         _room = room ?? throw new ArgumentNullException(nameof(room));
         _entityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
@@ -86,6 +91,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 3102는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 3101을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
         _inputSubscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(OnInputBatch);
+        _localInput.CommandRecorded += OnLocalCommandRecorded;
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
         _session.WorldChanged += OnWorldChanged;
@@ -117,6 +123,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         if (_entityIds != null)
             _entityIds.Changed -= SyncKnownCharacterEntities;
+        if (_localInput != null)
+            _localInput.CommandRecorded -= OnLocalCommandRecorded;
 
         _inputSubscription?.Dispose();
         _inputSubscription = null;
@@ -146,6 +154,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         RegisterLocalActor();
         RegisterRemoteActors();
+
+        // PlayerInputStream이 추정 시계가 아니라 이 Runner의 실제 다음 tick을 사용하게
+        // 합니다. 따라서 로컬 빠른 경로는 다음 FixedUpdate에서 바로 소비됩니다.
+        _localTickBinding?.Dispose();
+        _localTickBinding = _localInput.BindAuthorityTickSource(
+            () => _runner != null && _runner.Simulation != null
+                ? _runner.Simulation.NextTick
+                : _session.NextInputTick);
     }
 
     private void RegisterLocalActor()
@@ -229,19 +245,41 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         for (int index = 0; index < batch.Commands.Count; index++)
         {
-            PlayerInputCommand input = batch.Commands[index];
-            _runner.SubmitInput(batch.ActorEntityIdentifier, new HostInputCommand(
-                input.InputTick,
-                input.MoveX,
-                input.MoveZ,
-                input.AimYaw,
-                input.AimPitch,
-                (HostHeldButtons)input.HeldButtons,
-                (HostPressedButtons)input.PressedButtons,
-                input.ShotIdentifier,
-                input.ViewTick));
+            _runner.SubmitInput(
+                batch.ActorEntityIdentifier,
+                ToHostInput(batch.Commands[index]));
         }
     }
+
+    /// <summary>
+    /// 호스트 본인의 입력은 네트워크 왕복을 기다리지 않고 권위 입력 버퍼에 바로 넣습니다.
+    /// 같은 3101도 서버로 계속 전송되며, 뒤늦게 3102로 돌아오면 HostInputBuffer가 같은
+    /// tick·내용을 Duplicate로 제거합니다. 따라서 빠른 경로가 권위 물리를 두 번 돌리지
+    /// 않습니다.
+    /// </summary>
+    private void OnLocalCommandRecorded(PlayerInputCommand input)
+    {
+        if (!_running || !IsLocalAuthorityHost || _runner == null) return;
+        if (_session.SelfEntityIdentifier == 0 ||
+            !_actors.ContainsKey(_session.SelfEntityIdentifier))
+        {
+            return;
+        }
+
+        _runner.SubmitInput(_session.SelfEntityIdentifier, ToHostInput(input));
+    }
+
+    private static HostInputCommand ToHostInput(PlayerInputCommand input) =>
+        new HostInputCommand(
+            input.InputTick,
+            input.MoveX,
+            input.MoveZ,
+            input.AimYaw,
+            input.AimPitch,
+            (HostHeldButtons)input.HeldButtons,
+            (HostPressedButtons)input.PressedButtons,
+            input.ShotIdentifier,
+            input.ViewTick);
 
     private void OnSnapshotCaptured(HostWorldSnapshotFrame frame)
     {
@@ -355,6 +393,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     private void StopAuthorityWorld()
     {
+        _localTickBinding?.Dispose();
+        _localTickBinding = null;
         _running = false;
 
         if (_runner != null)

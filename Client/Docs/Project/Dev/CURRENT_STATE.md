@@ -1,7 +1,7 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-07
-Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
+Reviewed by: Codex (호스트 로컬 입력 지연과 게스트 예측 충돌 보정)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -34,6 +34,14 @@ Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
   이전 패킷이나 더미 캐릭터를 사용하지 않는다.
 - `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
   `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
+- 호스트 자신의 입력은 `PlayerInputStream`이 권위 Runner의 정확한 다음 tick으로 기록해
+  `HostAuthorityWorldBridge`에 즉시 제출한다. 3101 송신은 그대로 유지하며, 서버를 돌아온
+  동일 3102는 `HostInputBuffer`가 tick·내용 기준으로 중복 제거한다. 따라서 네트워크 왕복으로
+  생기던 호스트 입력 지연을 없애면서 권위 물리를 두 번 실행하지 않는다.
+- 게스트가 그리는 원격 캐릭터는 물리 root의 별도 캡슐을 최신 3104 확정 위치에 두고,
+  시각 모델만 과거 snapshot 사이에서 보간한다. 로컬 `CharacterController` 예측이 화면상의
+  상대를 뚫었다가 확정 위치로 되돌아오는 현상을 막기 위한 구조이며, 실제 2클라이언트
+  Play Mode 체감 검증은 아직 필요하다.
 - 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
   C++ UDP dispatch에서 제거했다. enum/codec만 과거 캡처 회귀 fixture로 남아 있다.
 - `9101` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3
@@ -44,7 +52,7 @@ Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
 - 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
-- 검증: C# 런타임/에디터 컴파일, WireCheck, 호스트 권위 단언 104건, C++ 서버 Debug x64
+- 검증: C# 런타임/에디터 컴파일, WireCheck, 호스트 권위 단언 105건, C++ 서버 Debug x64
   빌드, Release `HostAuthorityRoomTests` 통과(웨이팅룸 권위 시작·명단 변경·인게임 전환 포함).
   Unity batch 실행은 Package Manager IPC 실패로
   Play Mode/E2E를 확인하지 못했다.

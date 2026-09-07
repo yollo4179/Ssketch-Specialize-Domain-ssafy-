@@ -18,6 +18,7 @@ using UnityEngine;
 /// 씬 수명입니다. 대기실이든 인게임이든 이 컴포넌트를 붙인 쪽에서 살고 죽습니다.
 /// </remarks>
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(-200)]
 public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 {
     private readonly Dictionary<uint, HostAuthorityRemoteCharacter> _spawnedByEntity = new();
@@ -81,7 +82,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
     /// 만들고, 없어야 하는데 있으면 지운다"는 한 규칙으로 셋을 모두 처리합니다.
     /// 4인 기준으로 매 프레임 비교하는 비용은 무시할 수 있습니다.
     /// </remarks>
-    private void LateUpdate()
+    private void Update()
     {
         if (!_configured) return;
 
@@ -101,6 +102,18 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
             if (_spawnedByEntity.ContainsKey(buffer.EntityIdentifier)) continue;
             Spawn(buffer, i);
         }
+
+        // 로컬 예측이 움직이기 전에 모든 원격 충돌체를 최신 확정 위치로 옮깁니다.
+        // Transform 변경을 한 번에 동기화해야 CharacterController.Move가 이번 프레임의
+        // 위치를 보고 막히며, 원격 캐릭터마다 SyncTransforms를 호출하는 비용도 피합니다.
+        bool collisionProxyChanged = false;
+        foreach (HostAuthorityRemoteCharacter character in _spawnedByEntity.Values)
+        {
+            if (character != null && character.SyncCollisionProxy())
+                collisionProxyChanged = true;
+        }
+
+        if (collisionProxyChanged) Physics.SyncTransforms();
     }
 
     private void Spawn(HostSnapshotBuffer buffer, int slotIndex)
@@ -119,6 +132,8 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         instance.name = $"HostRemoteCharacter_{buffer.EntityIdentifier}";
         instance.transform.SetPositionAndRotation(_spawnPoint(slotIndex), Quaternion.identity);
 
+        CharacterController sourceController = instance.GetComponent<CharacterController>();
+        CapsuleCollider predictionCollider = CreatePredictionCollider(instance, sourceController);
         StripLocalOnlyComponents(instance);
 
         CharacterRig rig = instance.GetComponent<CharacterRig>();
@@ -140,7 +155,12 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 
         HostAuthorityRemoteCharacter character =
             instance.AddComponent<HostAuthorityRemoteCharacter>();
-        character.Configure(buffer, _config, animatorDriver, rig.VisualRoot);
+        character.Configure(
+            buffer,
+            _config,
+            animatorDriver,
+            rig.VisualRoot,
+            predictionCollider: predictionCollider);
 
         _spawnedByEntity.Add(buffer.EntityIdentifier, character);
     }
@@ -184,6 +204,34 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 
         CharacterController controller = instance.GetComponent<CharacterController>();
         if (controller != null) controller.enabled = false;
+    }
+
+    /// <summary>
+    /// 원격 표시 캐릭터의 CharacterController 형상을 복제해 로컬 예측 전용 충돌체를
+    /// 만듭니다. 원본 컨트롤러는 Transform 보간과 싸우지 않도록 계속 비활성화합니다.
+    /// </summary>
+    private static CapsuleCollider CreatePredictionCollider(
+        GameObject instance,
+        CharacterController source)
+    {
+        if (source == null)
+        {
+            Debug.LogWarning(
+                $"{instance.name}에 CharacterController가 없어 플레이어 예측 충돌을 만들 수 없습니다.");
+            return null;
+        }
+
+        CapsuleCollider collider = instance.AddComponent<CapsuleCollider>();
+        collider.center = source.center;
+        collider.radius = source.radius;
+        collider.height = source.height;
+        collider.direction = 1;
+        collider.contactOffset = Mathf.Max(0.001f, source.skinWidth);
+        collider.isTrigger = false;
+
+        // 첫 snapshot 전 임시 spawn 지점이 실제 플레이어를 막으면 안 됩니다.
+        collider.enabled = false;
+        return collider;
     }
 
     private static void DestroyIfPresent<TComponent>(GameObject instance)

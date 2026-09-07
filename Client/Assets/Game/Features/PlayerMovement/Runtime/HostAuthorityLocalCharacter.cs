@@ -177,9 +177,9 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
         if (_input.LastRecordedTick == before) return;
 
-        // 물리 호스트도 입력은 반드시 3101→3102 왕복 경로를 사용합니다. 호스트에서
-        // 여기까지 예측 이동하면 HostWorldRunner가 같은 명령을 다시 적용해 두 배로
-        // 움직이므로, 호스트 자신의 실제 이동은 권위 Runner 한 곳에서만 수행합니다.
+        // 물리 호스트는 PlayerInputStream.CommandRecorded를 통해 같은 명령을 권위 Runner에
+        // 즉시 넣습니다. 여기까지 예측 이동하면 Runner가 다시 적용해 두 배로 움직이므로,
+        // 호스트 자신의 실제 이동은 권위 Runner 한 곳에서만 수행합니다.
         if (_isLocalAuthorityHost()) return;
 
         if (_input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))

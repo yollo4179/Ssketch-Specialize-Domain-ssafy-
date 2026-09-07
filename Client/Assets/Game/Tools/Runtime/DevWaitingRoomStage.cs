@@ -249,8 +249,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         }
 
         // 3101 입력을 보내고, 게스트는 3104 확정 위치로 로컬 예측을 재조정합니다.
-        // 호스트 자신의 이동도 3101→3102를 돌아온 뒤 아래 권위 Runner 한 곳에서만
-        // 처리하므로 클라이언트별 좌표를 서버가 그대로 채택하는 경로가 없습니다.
+        // 호스트 자신의 입력은 권위 Runner에 즉시 넣고 같은 3101도 서버에 보냅니다.
+        // 돌아온 3102는 tick 중복 제거되므로 물리는 여전히 Runner 한 곳에서만 처리됩니다.
         HostAuthorityLocalCharacter local =
             _localPlayer.GetComponent<HostAuthorityLocalCharacter>();
         if (local == null) local = _localPlayer.AddComponent<HostAuthorityLocalCharacter>();
@@ -280,6 +280,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             services.HostSession,
             services.UdpNetwork,
             services.WorldSnapshots,
+            services.PlayerInput,
             services.UserSession,
             services.Room,
             services.EntityIds,

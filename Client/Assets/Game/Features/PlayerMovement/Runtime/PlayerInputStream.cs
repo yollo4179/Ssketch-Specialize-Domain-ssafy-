@@ -32,6 +32,18 @@ public interface IPlayerInputStream : IDisposable
     HostAuthorityDiagnostics Diagnostics { get; }
 
     /// <summary>
+    /// 새 tick 명령이 history에 처음 기록됐습니다. 로컬 물리 호스트의 즉시 제출 경로가
+    /// 사용하며, 네트워크 송신 여부와 무관하게 같은 tick에는 한 번만 발생합니다.
+    /// </summary>
+    event Action<PlayerInputCommand> CommandRecorded;
+
+    /// <summary>
+    /// 로컬 권위 Runner가 다음에 실행할 정확한 tick을 입력 기록에 사용합니다. 반환된
+    /// 수명을 해제하면 일반 참가자의 네트워크 선행 tick 계산으로 돌아갑니다.
+    /// </summary>
+    IDisposable BindAuthorityTickSource(Func<uint> nextTick);
+
+    /// <summary>
     /// 이번 프레임의 입력을 기록하고, 송신 주기가 되면 batch로 올립니다.
     /// </summary>
     /// <remarks>
@@ -136,6 +148,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
     private float _nextSendAt;
     private uint _nextShotIdentifier = 1;
+    private Func<uint> _authorityTickSource;
+    private object _authorityTickSourceOwner;
     private bool _hasResolvedTick;
     private bool _disposed;
 
@@ -155,6 +169,25 @@ public sealed class PlayerInputStream : IPlayerInputStream
     public uint LastResolvedInputTick { get; private set; }
     public uint LastRecordedTick { get; private set; }
     public HostAuthorityDiagnostics Diagnostics => _session.Diagnostics;
+    public event Action<PlayerInputCommand> CommandRecorded;
+
+    public IDisposable BindAuthorityTickSource(Func<uint> nextTick)
+    {
+        if (nextTick == null) throw new ArgumentNullException(nameof(nextTick));
+        if (_disposed) throw new ObjectDisposedException(nameof(PlayerInputStream));
+
+        object owner = new object();
+        _authorityTickSourceOwner = owner;
+        _authorityTickSource = nextTick;
+        return new Subscription(() =>
+        {
+            // 씬 전환 중 새 Bridge가 먼저 바인딩한 경우, 늦게 파괴되는 이전 Bridge가
+            // 새 provider까지 지우지 않도록 소유 토큰을 확인합니다.
+            if (!ReferenceEquals(_authorityTickSourceOwner, owner)) return;
+            _authorityTickSourceOwner = null;
+            _authorityTickSource = null;
+        });
+    }
 
     public void Publish(in PlayerInputSample sample)
     {
@@ -250,13 +283,19 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _disposed = true;
         _session.WorldChanged -= OnWorldChanged;
         _history.Clear();
+        _authorityTickSourceOwner = null;
+        _authorityTickSource = null;
     }
 
     // ------------------------------------------------------------------ 기록
 
     private void Record(in PlayerInputSample sample)
     {
-        uint tick = _session.NextInputTick;
+        // 호스트는 같은 프로세스의 Runner가 곧 실행할 tick을 정확히 압니다. 게스트만
+        // 네트워크 편도 지연을 고려한 선행 tick을 사용합니다.
+        uint tick = _authorityTickSource != null
+            ? _authorityTickSource()
+            : _session.NextInputTick;
 
         // 같은 tick으로 두 번 들어오면 먼저 기록한 것을 남깁니다. 렌더 FPS가 송신
         // 주기보다 높으면 흔히 일어나는 일이고, 나중 값으로 덮으면 "같은 tick의 명령은
@@ -284,7 +323,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 같은 발사를 두 번 처리할 수 있습니다.
         uint shotIdentifier = sample.FirePressed ? NextShotIdentifier() : 0u;
 
-        _history.Add(new PlayerInputCommand(
+        PlayerInputCommand command = new PlayerInputCommand(
             tick,
             HostAuthorityProtocol.EncodeMoveAxis(move.x),
             HostAuthorityProtocol.EncodeMoveAxis(move.y),
@@ -296,9 +335,11 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
             // viewTick은 "발사 순간 원격 대상을 어느 시간축으로 보고 있었는가"입니다.
             // 지연 보상이 꺼져 있는 지금은 진단값이며, 추정 tick을 그대로 적습니다.
-            _session.EstimatedHostTick));
+            _session.EstimatedHostTick);
+        _history.Add(command);
 
         LastRecordedTick = tick;
+        CommandRecorded?.Invoke(command);
 
         if (_history.Count > MaximumHistory)
         {

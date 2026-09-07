@@ -284,6 +284,44 @@ public sealed class HostAuthorityServiceTests
     }
 
     /// <summary>
+    /// 물리 호스트는 네트워크 왕복이나 선행 tick을 기다리지 않고 Runner가 다음에 실행할
+    /// tick으로 명령을 넣습니다. 같은 tick을 여러 렌더 프레임에서 읽어도 빠른 경로는
+    /// 한 번만 호출돼야 합니다.
+    /// </summary>
+    [Test]
+    public void 호스트_로컬_명령은_Runner_tick으로_즉시_한번만_발행된다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<PlayerInputCommand> recorded = new List<PlayerInputCommand>();
+        input.CommandRecorded += command => recorded.Add(command);
+
+        uint runnerNextTick = 1000u;
+        using (input.BindAuthorityTickSource(() => runnerNextTick))
+        {
+            input.Publish(Sample());
+            input.Publish(Sample(fire: true));
+
+            Assert.AreEqual(1, recorded.Count, "같은 tick의 빠른 입력을 두 번 발행했다.");
+            Assert.AreEqual(1000u, recorded[0].InputTick);
+
+            runnerNextTick = 1001u;
+            _now += 0.04f;
+            input.Publish(Sample());
+
+            Assert.AreEqual(2, recorded.Count);
+            Assert.AreEqual(1001u, recorded[1].InputTick);
+        }
+
+        _now += 0.04f;
+        input.Publish(Sample());
+
+        Assert.AreEqual(3, recorded.Count);
+        Assert.Greater(recorded[2].InputTick, 1001u,
+            "바인딩 해제 뒤에도 Runner tick provider가 남았다.");
+    }
+
+    /// <summary>
     /// 이미 보낸 명령을 다시 싣는 것은 낭비가 아니라 유실 대비입니다. 호스트는 tick
     /// 하나당 한 명령만 처리하므로 중복이 추가 이동을 만들지 않습니다.
     /// </summary>
