@@ -4,20 +4,35 @@ using System;
 /// 서버 <c>Packets/Common/PacketIdentifier.h</c>와 공유하는 패킷 번호입니다.
 /// Host-authority 번호는 클라이언트 선행 계약이며 서버 구현 전에 같은 값으로 추가해야
 /// 합니다. 값을 바꾸면 Wire 계약이 깨지므로 서버 헤더와 함께 수정해야 합니다.
+///
+/// Decimal 대역은 <c>SSketch_PlayerMovement_UDP_Packet_Specification.docx</c>의 기존 표와
+/// 현재 프로젝트의 확정 확장 대역을 함께 따릅니다.
+/// <list type="bullet">
+/// <item>0000~0999: 시작 화면 / 연결 / heartbeat</item>
+/// <item>1000~1999: Room / Lobby</item>
+/// <item>2000~2999: Daytime(낮) 일반 기능</item>
+/// <item>3000~3999: Player 입력 / Movement / 연속 Snapshot(UDP)</item>
+/// <item>4000~4999: Drawing / Canvas 벡터 원장</item>
+/// <item>5000~5999: Night / Chaos — 아이템·문·절도·QTE 명령</item>
+/// <item>6000~6999: Evaluation / 점수 / 결과</item>
+/// <item>7000~7999: 공통 InGame — 상호작용·오브젝트 수명·효과·게임 생명 주기</item>
+/// <item>8000~8999: 예약</item>
+/// <item>9000~9999: Common / System — 권위 협상·시계·baseline·복구</item>
+/// <item>10000~10999: Communication — 채팅 / 음성</item>
+/// </list>
+/// 7000번대의 위치 관련 이벤트는 spawn/teleport/attach 같은 저빈도 구조 변경만 뜻합니다.
+/// 매 tick 위치·속도를 7000번대로도 보내 3000번대 snapshot과 중복시키지 않습니다.
 /// </summary>
 public enum PacketId : ushort
 {
+    // ---------------------------------------- Start / Connection (0000~0999)
     /// <summary>로그인과 연결 제어 패킷입니다.</summary>
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C
     HeartbeatRequest = 902,              // S2C
     HeartbeatResponse = 903,             // C2S
 
-    ChatRequest = 10000,                 // C2S
-    ChatNotification = 10001,            // S2C Broad
-    VoiceTokenRequest = 10002,           // C2S
-    VoiceTokenResponse = 10003,          // S2C
-
+    // ---------------------------------------------- Room / Lobby (1000~1999)
     RoomCreateRequest = 1000,            // C2S
     RoomCreateResponse = 1001,           // S2C
     RoomListRequest = 1002,              // C2S
@@ -42,6 +57,8 @@ public enum PacketId : ushort
     HostChangedNotification = 1021,      // Broad
     PlayerSkinChangeResponse = 1022,     // S2C
     PlayerSkinChangeNotification = 1023, // Broad
+
+    // 2000 ~ 2999 : Daytime(낮) 일반 기능 예약. 그림의 Canvas 데이터는 4000번대입니다.
 
     // ------------------------------------------------ Player / Movement (3000~3999)
     //
@@ -91,6 +108,15 @@ public enum PacketId : ushort
     GameLifecycleReadyRequest = 7062,         // Client -> Relay TCP (계약 예약)
     GameLifecycleReadyNotification = 7063,    // Relay -> Host TCP (계약 예약)
     // 7064 ~ 7099 : result / recovery / baseline 확장 예약
+
+    // 8000 ~ 8999 : 예약
+    // 9000 ~ 9999 : Common / System 권위 협상·시계·baseline·복구 예약
+
+    // ------------------------------------ Communication / Chat / Voice (10000~10999)
+    ChatRequest = 10000,                 // C2S
+    ChatNotification = 10001,            // S2C Broad
+    VoiceTokenRequest = 10002,           // C2S
+    VoiceTokenResponse = 10003,          // S2C
 }
 
 public enum ChatChannel : byte

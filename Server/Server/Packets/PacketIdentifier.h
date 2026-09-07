@@ -4,6 +4,22 @@
 
 enum class PacketIdentifier : uint16
 {
+	// Decimal PacketIdentifier 대역
+	// 0000~0999  : 시작 화면 / 연결 / heartbeat
+	// 1000~1999  : Room / Lobby
+	// 2000~2999  : Daytime(낮) 일반 기능
+	// 3000~3999  : Player 입력 / Movement / 연속 Snapshot(UDP)
+	// 4000~4999  : Drawing / Canvas 벡터 원장
+	// 5000~5999  : Night / Chaos - 아이템·문·절도·QTE 명령
+	// 6000~6999  : Evaluation / 점수 / 결과
+	// 7000~7999  : 공통 InGame - 상호작용·오브젝트 수명·효과·게임 생명 주기
+	// 8000~8999  : 예약
+	// 9000~9999  : Common / System - 권위 협상·시계·baseline·복구
+	// 10000~10999: Communication - 채팅 / 음성
+	//
+	// 연속 위치·속도는 3000번대만 사용합니다. 7000번대 위치 이벤트는
+	// spawn/teleport/attach 같은 저빈도 구조 변경이며 snapshot과 중복 전파하지 않습니다.
+
 	C2SConnectRequest = 900,        // C2S
 	S2CConnectResponse= 901,       // S2C
 	S2CHeartbeatRequest= 902,	  // S2C
