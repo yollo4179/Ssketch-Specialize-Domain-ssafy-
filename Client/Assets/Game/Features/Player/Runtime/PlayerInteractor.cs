@@ -426,6 +426,14 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// 던지기(R)만 남습니다.</summary>
     private void UpdateCarry(PlayerInputFrame frame)
     {
+        // 무언가가 플레이어를 제자리에 묶어 둔 동안(그리기, 잠금장치 해제 QTE)에는
+        // 밀기·던지기를 받지 않습니다. 특히 QTE는 R을 시퀀스 키로 쓰기 때문에,
+        // 막지 않으면 해제를 시도하다 들고 있던 그림을 집어던지게 됩니다.
+        if (_lockedInteractable != null)
+        {
+            return;
+        }
+
         if (frame.GetState(ePlayerInputAction.Push) == eKeyState.Down && _heldCarryable == null)
         {
             PushNearest();
@@ -470,7 +478,10 @@ public sealed class PlayerInteractor : MonoBehaviour
                 if (_stealHoldTimer >= _stealHoldDuration)
                 {
                     TryGrab();
+                    // 같은 집에 대한 침입은 한 줄로 합칩니다 — 밤에 절도가 연달아
+                    // 일어나면 예전에는 뒤엣것이 앞엣것을 덮어써 경보가 유실됐습니다(CLI-009).
                     AlarmToast.Show(
+                        "intrusion:" + nearestPainting.OwnerLabel,
                         "누군가 " + nearestPainting.OwnerLabel + "의 집에 침입했습니다.");
                     _stealHoldTimer = 0f;
                 }
@@ -543,7 +554,10 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         // 그림을 든 동안에는 두 손이 차 있으므로 아이템 전환을 막습니다.
         // 붓질 중에도 막습니다 - 숫자키가 CanvasPainter의 팔레트 색 선택과 겹칩니다.
-        if (_heldCarryable != null || PaintingEasel.AnyPaintingActive)
+        // 제자리에 묶여 있는 동안(잠금장치 해제 QTE 등)도 같습니다.
+        if (_heldCarryable != null
+            || PaintingEasel.AnyPaintingActive
+            || _lockedInteractable != null)
         {
             return;
         }

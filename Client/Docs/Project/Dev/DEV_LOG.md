@@ -12,6 +12,15 @@
 
 ## 2026-09
 
+- **2026-09-07 — 잠금장치·QTE — 문 해제 QTE와 Toast 큐 신규 구현
+  (`feat/door-lock-qte`).** `Features/Security/` 슬라이스를 새로 만들어 자물쇠(5초)·
+  도어락(3초)·탈옥(3초 x 3회) QTE를 한 상태기계로 처리하고, CLI-009 Toast 큐·병합을
+  붙여 다중 침입 경보 유실을 없앴습니다. 키 시퀀스 생성 주체는 호스트/서버로 합의해
+  교체 지점(`QteChallengeService`)만 열어 두고 임시 로컬 발급자를 씁니다. 문에 파괴
+  상태·내구도는 두지 않았습니다(기획 확정). 기존 `HouseDoor` 연출은 손대지 않았습니다.
+  *(검증: Unity 비의존 로직을 dotnet으로 컴파일해 단언 85개 실행, 전부 통과.
+  **Unity 컴파일·Play Mode·Test Runner는 미실행** — UnityMCP 연결 불가.)*
+
 - **2026-09-07 — 검증 — UnityMCP로 런타임 검증 수행, 문서 오류 2건 수정.**
   EditMode 테스트 189개 실행(4개 실패 — 헤더 규격 2건, 이동 로직 2건),
   Play Mode에서 Start→Lobby→WaitingRoom→InGame→Ending 전 구간 전이 성공(에러 0건),

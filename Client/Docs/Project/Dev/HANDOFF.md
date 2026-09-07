@@ -8,6 +8,96 @@ Agent/tool: Claude Code (Opus 5)
 
 ---
 
+## 2026-09-07 — 문 잠금장치와 QTE, Toast 큐 (`feat/door-lock-qte`)
+
+### 요청
+
+"문 · 그림(오브젝트) · 아이템 동작 구현" 중 **클라이언트 작업 명세의 착수 1~3번**
+(QTE 컴포넌트 → UIToast Queue → 잠금장치·문 상태기계)을 git flow 브랜치에서 진행.
+
+### 선행 확인
+
+- 로컬 `develop`이 `origin/develop`보다 **17커밋 뒤처져 있어** 먼저 병합했습니다.
+  로컬 전용 커밋 13개는 전부 머지 커밋이라 내용 충돌이 없었습니다.
+- 작업 전 로컬 수정 35건(머티리얼·`InGameScene.unity`)은 **stash에 보관**했습니다
+  (`stash@{0}` — "wip: 로컬 머티리얼/씬 변경"). 이 작업과 무관하므로 복원 여부는
+  소유자 판단입니다.
+- **겹치는 원격 브랜치 2개를 확인했습니다.**
+  - `feature/client-host` — 호스트 권위 기반(`HostWorldRunner` 등). 제안 패킷
+    `3101/3102` 충돌을 **이미 해결**해 입력 배치를 `3200~3203`으로, 상호작용을
+    `7000~7002`로 옮겨 두었습니다.
+  - `feature/drawing-connection` — Canvas `4101~4106`, WorldCommand `7101~7106`,
+    Capability `7901~7907`을 이미 잡았습니다.
+  - 두 브랜치 모두 `DoorLock` / `Qte*` / `ToastQueue`는 건드리지 않아 이번 작업과
+    코드 충돌이 없습니다. 다만 `DrawingSliceBootstrap.cs`는 양쪽이 수정하므로
+    병합 시 충돌이 예상됩니다.
+
+### 한 일
+
+1. **`Features/Security/` 슬라이스 신설** — 잠금장치와 QTE. 파일 15개.
+   - `QteSession`이 자물쇠·도어락·탈옥 세 용도를 한 상태기계로 처리합니다.
+     규칙이 "제한 시간 안에 순서대로, 틀리면 처음부터"로 셋 다 같고 파라미터만
+     다르기 때문입니다.
+   - 확정 수치를 `SecurityRules`에 근거 ID와 함께 고정했습니다.
+   - `QteSession`은 UnityEngine 비의존입니다. 시간을 호출자가 넘깁니다.
+2. **`UI/Runtime/Toast/` 신설** (CLI-009) — `ToastQueue`가 큐잉·병합·순차 표시를
+   맡고, `AlarmToast`는 문구를 만들어 넣는 정적 헬퍼가 됐습니다.
+3. **`DoorLock`** — `IInteractable`. `Closed / Open / Locked` 3상태이며 파괴 없음.
+   상태 변경은 `ApplyAuthoritativeState` 하나로만 통과시켜, 나중에 `DoorChange`
+   수신부로 바꿀 때 빠지는 경로가 없게 했습니다.
+4. **입력 충돌 2건 수정** (`PlayerInteractor`) — 잠금 중에도 돌던 `UpdateCarry`와
+   `UpdateHeldItemHotkeys`를 막았습니다. R(던지기)이 QTE 시퀀스 키와 겹쳐,
+   해제를 시도하다 들고 있던 그림을 집어던지는 문제가 있었습니다.
+5. **테스트 2종** — `QteSessionTests`, `ToastQueueTests`.
+
+### 결정과 근거
+
+- **키 시퀀스는 호스트/서버가 발급합니다**(사용자 확정). 클라가 만들면 화면에 뜨기
+  전에 정답을 알 수 있습니다. 와이어가 없어 `LocalQteChallengeSource`가 임시로
+  만들되, 이것은 조작감 확인용이지 보안 경계가 아니라고 코드에 명시했습니다.
+- **문에 내구도·파괴 상태를 만들지 않았습니다**(사용자 확정). 와이어의
+  `DoorChange.durability`와 `state=3 broken`은 쓰지 않습니다.
+- **"처음부터"의 범위는 단계가 아니라 챌린지 전체**로 잡았습니다. PEN-007이
+  "한 번이라도 실패하면 처음부터"라고 명시했기 때문입니다.
+- **억지로 열기는 G 2초 홀드로 가정했습니다.** E 홀드는 쓸 수 없습니다 —
+  `PlayerInteractor`가 이미 E 홀드 1초를 그림 절도(CHS-006)에 쓰고 있어서, 라이벌
+  집 앞에서 E를 누르면 절도와 강제 개방이 동시에 진행됩니다. **판정 방식 자체가
+  기획 미확정**이므로 확정되면 고쳐야 합니다.
+- **`HouseDoor`는 건드리지 않았습니다.** 거리 기반 연출이고 규칙과 무관합니다.
+
+### 검증
+
+**한 것** — `QteSession`, `ToastQueue`와 그 의존 타입 11개를 저장소 밖으로 복사해
+`dotnet` (`LangVersion 9.0`)으로 컴파일하고, EditMode 테스트와 같은 단언을 콘솔
+러너로 실행했습니다. **85개 단언 전부 통과**했고 컴파일 경고·오류는 없었습니다.
+
+**하지 않은 것 (중요)**
+
+- **Unity 컴파일을 하지 않았습니다.** UnityMCP가 `ConnectionRefused`입니다.
+  따라서 `DoorLock`, `QteRunner`, `QteHud`, `ToastPresenter`, `AlarmToast`,
+  `DrawingSliceBootstrap`, `PlayerInteractor` 등 **UnityEngine에 의존하는 파일은
+  컴파일조차 확인하지 못했습니다.**
+- Unity Test Runner를 돌리지 않았습니다. 위 85개는 같은 단언을 콘솔에서 돌린 것이지
+  Test Runner 실행 결과가 아닙니다.
+- Play Mode에서 실제로 문 앞에 서서 QTE를 눌러 보지 않았습니다. **조작감·난이도·
+  프롬프트 가독성은 전부 미검증**입니다.
+- `.meta` 파일을 손으로 만들었습니다(GUID는 무작위 생성). Unity가 처음 열릴 때
+  받아들이는지 확인하지 않았습니다.
+
+### 다음 사람이 할 일
+
+1. Unity를 열어 컴파일과 Console을 확인하고, `InGameScene`에서 밤에 라이벌 집
+   문 앞에 서서 QTE를 실제로 눌러 볼 것. 5초/3초가 실제로 칠 만한지 확인.
+2. 기획에 **억지로 열기 판정 방식**을 확정 요청할 것 (CHS-018). 지금은 가정입니다.
+3. 기획에 **CHS-018 문구 수정**을 요청할 것 — 시트는 "물리적으로 파괴하면 경보"이나
+   확정 사항은 "파괴 없음"입니다.
+4. 와이어가 붙으면 `QteChallengeService.SetSource`에 서버 발급 구현을 끼우고,
+   `DoorLock.ApplyAuthoritativeState`를 `DoorChange` 수신부로 연결할 것.
+5. 아이템 드래프트(ITM-001)가 붙으면 `DrawingSliceBootstrap.InstallDoorLock`
+   테스트 픽스처를 제거할 것.
+
+---
+
 ## 2026-09-07 — UnityMCP 재연결 후 런타임 검증 (테스트·씬 흐름·빌드)
 
 ### 요청
