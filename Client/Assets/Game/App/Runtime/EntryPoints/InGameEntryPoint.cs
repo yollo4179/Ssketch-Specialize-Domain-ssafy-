@@ -188,6 +188,13 @@ public sealed class InGameEntryPoint : MonoBehaviour
             StunnableActor stunnable = EnsurePlayerStunnable(_player);
             PlayerActionGate.BindLocalPlayer(stunnable);
 
+            // ITM-014 시야 방해(연막탄·섬광탄)를 받을 대상입니다. 없으면 무기 쪽이
+            // 조용히 건너뛰므로, 붙이지 않으면 효과가 아무 데도 걸리지 않습니다.
+            if (_player.GetComponent<PlayerVisionEffects>() == null)
+            {
+                _player.AddComponent<PlayerVisionEffects>();
+            }
+
             PlayerInteractor interactor = _player.GetComponent<PlayerInteractor>();
             if (interactor == null)
             {

@@ -126,6 +126,25 @@ NetworkTest→`NetworkTestEntryPoint`.
 - 표시는 여전히 `OnGUI`이며 **프로토타입 UI**입니다. 정식 `UIToast` 프리팹이 생기면
   `ToastPresenter`만 교체하면 되고 큐 규칙은 그대로 씁니다.
 
+### 시야 방해 (`Features/Combat/Runtime/`) — 2026-09-07 신규
+
+`VisionEffectState`, `PlayerVisionEffects`, `SmokeCloud`. ITM-014 대응입니다.
+
+- `WeaponDefinition`에 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius` 3개를 추가했습니다.
+  **기본값이 0이라 기존 20종의 동작은 그대로입니다.**
+- 섬광은 `CatalogWeaponDamage.ApplyDirect`(모든 피격의 단일 통로)에서 걸리고, 폭발
+  감쇠도 함께 받습니다. 연막은 `ApplyBlast`에서 `SmokeCloud`를 피웁니다 —
+  `BlastRadius`가 0이어도 연막은 생깁니다(연막탄은 사람을 밀지 않습니다).
+- 연막은 구름 안에 있는 사람에게 매 프레임 짧은 효과를 갱신하는 방식이라, 밖으로
+  나가면 갱신이 끊겨 스스로 회복됩니다. 던진 사람도 자기 연막에 갇힙니다.
+- `VisionEffectState`는 UnityEngine 비의존이라 회복 곡선을 테스트로 검증합니다.
+- 표시는 `OnGUI` 오버레이이며 **프로토타입**입니다. 포스트프로세싱이 붙으면
+  `PlayerVisionEffects`만 교체하면 됩니다.
+
+⚠️ **카탈로그에 연막탄·섬광탄 항목이 아직 없습니다.** 20종 중 어디에도 값이 들어 있지
+않아 실제로는 발동하지 않습니다. Unity에서 `WeaponCatalog.asset`에 항목을 추가하고
+위 3개 수치를 채워야 동작합니다.
+
 ### 그 외 기능 폴더
 
 `Authentication`, `Combat`, `Environment`, `InGame`(Dialogue/Drawing/Gallery/Placement/

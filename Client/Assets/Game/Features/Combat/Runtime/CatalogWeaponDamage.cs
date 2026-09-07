@@ -35,6 +35,18 @@ public static class CatalogWeaponDamage
             target.ApplyStun(weapon.StunSeconds, StunKindFor(weapon));
         }
 
+        // ITM-014 섬광 — 기절과 별개입니다. 상위 등급 아이템일수록 기절이 없어 검거가
+        // 불가능해지는 문제(EXC-007)가 있으므로, 시야 방해는 기절을 대체하지 않고
+        // 따로 걸립니다.
+        if (weapon.BlindSeconds > 0f)
+        {
+            PlayerVisionEffects vision = target.GetComponentInParent<PlayerVisionEffects>();
+            if (vision != null)
+            {
+                vision.ApplyBlind(weapon.BlindSeconds);
+            }
+        }
+
         if (weapon.KnockbackSpeed <= 0f)
         {
             return;
@@ -63,7 +75,19 @@ public static class CatalogWeaponDamage
     /// BlastRadius가 0이면 아무 일도 하지 않습니다 — 반경 없는 폭발은 정의상 없습니다.</summary>
     public static void ApplyBlast(WeaponDefinition weapon, Vector3 center, Transform owner)
     {
-        if (weapon == null || weapon.BlastRadius <= 0f)
+        if (weapon == null)
+        {
+            return;
+        }
+
+        // 연막은 폭발 반경과 무관합니다 — 연막탄은 사람을 밀지 않으므로 BlastRadius가
+        // 0일 수 있고, 그 경우에도 연막은 피어야 합니다. 아래 조기 반환보다 먼저 둡니다.
+        if (weapon.SmokeSeconds > 0f && weapon.SmokeRadius > 0f)
+        {
+            SmokeCloud.Spawn(center, weapon.SmokeRadius, weapon.SmokeSeconds);
+        }
+
+        if (weapon.BlastRadius <= 0f)
         {
             return;
         }
@@ -109,6 +133,10 @@ public static class CatalogWeaponDamage
             FxFamily = weapon.FxFamily,
             StunSeconds = weapon.StunSeconds * falloff,
             KnockbackSpeed = weapon.KnockbackSpeed * falloff,
+
+            // 섬광도 중심에서 멀수록 짧아집니다. 이 값을 빼먹으면 폭발형 섬광탄이
+            // 반경 끝에서도 정면으로 맞은 것과 똑같이 눈이 멉니다.
+            BlindSeconds = weapon.BlindSeconds * falloff,
         };
     }
 }
