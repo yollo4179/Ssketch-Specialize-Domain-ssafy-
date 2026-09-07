@@ -96,6 +96,35 @@ Desktop.ini
 /Assets/ThirdParty/Town Music Pack Volume 2/
 /Assets/ThirdParty/Town Music Pack Volume 2.meta
 
+# 2026-09-07 임포트분. 다섯 팩 합쳐 약 622MB입니다.
+# key_lock은 Assets/asset_store/ 라는 껍데기 폴더 안에 임포트돼 있었고,
+# Tools > Third Party 메뉴로 ThirdParty/key_lock 으로 옮깁니다.
+# 주의: key_lock의 노멀맵 두 장이 각각 64MB/47MB PNG입니다. 이 팩에서 뭔가를
+# ThirdPartyUsed/로 승격할 때 .png는 LFS 대상이 아니므로(.gitattributes는
+# tga/fbx/psd/ai만) 텍스처를 줄이거나 LFS 규칙을 먼저 추가하세요.
+/Assets/ThirdParty/GameInputControllerIconsFree/
+/Assets/ThirdParty/GameInputControllerIconsFree.meta
+/Assets/ThirdParty/Kevin Iglesias/
+/Assets/ThirdParty/Kevin Iglesias.meta
+/Assets/ThirdParty/Raise Creation/
+/Assets/ThirdParty/Raise Creation.meta
+/Assets/ThirdParty/YummyGames/
+/Assets/ThirdParty/YummyGames.meta
+/Assets/ThirdParty/key_lock/
+/Assets/ThirdParty/key_lock.meta
+
+# 위 다섯 팩이 Asset Store 기본 경로(Assets/ 최상위)로 다시 임포트되는 경우 방어.
+/Assets/GameInputControllerIconsFree/
+/Assets/GameInputControllerIconsFree.meta
+/Assets/Kevin Iglesias/
+/Assets/Kevin Iglesias.meta
+/Assets/Raise Creation/
+/Assets/Raise Creation.meta
+/Assets/YummyGames/
+/Assets/YummyGames.meta
+/Assets/asset_store/
+/Assets/asset_store.meta
+
 # Epic Toon FX가 Assets 최상위로 임포트된 경우도 막습니다(임포트 기본 경로).
 # ThirdParty/ 아래로 옮기면 위 규칙이 대신 잡습니다.
 /Assets/Epic Toon FX/
