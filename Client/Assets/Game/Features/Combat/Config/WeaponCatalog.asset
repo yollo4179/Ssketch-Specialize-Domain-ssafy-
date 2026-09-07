@@ -103,6 +103,42 @@ MonoBehaviour:
     MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
     ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
     ImpactEffect: {fileID: 193442, guid: 12673f4cc7f725d4082ece9c7c724b9c, type: 3}
+  - DisplayName: "\uC5F0\uB9C9\uD0C4"
+    IsSpecItem: 1
+    Grade: 0
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 8
+    StunSeconds: 0
+    KnockbackSpeed: 0
+    Range: 25
+    ProjectileSpeed: 16
+    BlastRadius: 0
+    BlindSeconds: 0
+    SmokeSeconds: 8
+    SmokeRadius: 6
+    FxFamily: 
+    MuzzleEffect: {fileID: 0}
+    ProjectileEffect: {fileID: 0}
+    ImpactEffect: {fileID: 0}
+  - DisplayName: "\uC12C\uAD11\uD0C4"
+    IsSpecItem: 1
+    Grade: 0
+    Behavior: 2
+    LegacyPickupId: 0
+    CooldownSeconds: 8
+    StunSeconds: 0
+    KnockbackSpeed: 0
+    Range: 25
+    ProjectileSpeed: 16
+    BlastRadius: 8
+    BlindSeconds: 2.5
+    SmokeSeconds: 0
+    SmokeRadius: 0
+    FxFamily: 
+    MuzzleEffect: {fileID: 0}
+    ProjectileEffect: {fileID: 0}
+    ImpactEffect: {fileID: 0}
   - DisplayName: "\uC790\uBB3C\uC1E0"
     IsSpecItem: 1
     Grade: 0
