@@ -48,7 +48,14 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
   Play Mode 체감 검증은 아직 필요하다.
 - 호스트 권위 캐릭터의 몸 방향은 `PlayerMovementConfig.FaceCameraDirection`을 따른다. 현재
   설정처럼 이 값이 꺼져 있으면 호스트 물리와 게스트 예측 모두 입력 이동 방향으로 회전한다.
-  게스트 로컬 캐릭터의 Animator도 예측 상태의 속도·yaw·접지 상태로 매 tick 갱신한다.
+  로컬 캐릭터의 Animator는 네트워크 tick·reconcile과 분리해 매 렌더 프레임의 로컬 입력을
+  단일 writer로 즉시 반영한다. 물리 호스트 actor도 로컬 Animator를 다시 쓰지 않는다.
+  1인칭에서 Renderer를 숨겨도 뼈 갱신이 컬링되지 않도록 로컬 Animator만
+  `AlwaysAnimate`를 사용한다.
+- 게스트 예측 모터는 권위 모터처럼 수평·외력 Move 뒤 수직 Move를 실행해 경사와 접지
+  충돌 순서를 맞춘다. reconcile은 과거 확정 위치와 현재 선행 예측 위치를 직접 비교하지
+  않고, 입력 재실행 뒤 같은 시간축의 위치로 실제 보정 거리를 계산한다. 화면 offset은
+  보정 직전 `VisualRoot.position`에서 이어 받아 30Hz snapshot마다 끊기지 않는다.
 - 점프/발사 edge가 이미 기록된 같은 host tick의 뒤쪽 렌더 프레임에 들어와도 버리지 않고,
   실제로 다음 명령에 기록될 때까지 래치한다. 따라서 이동 명령과 타이밍이 겹친 짧은 점프
   입력이 사라져 다시 눌러야 하거나 늦게 반응하는 경로를 막았다.
@@ -66,11 +73,13 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
 - 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
-- 검증: 최신 이동·점프 보정까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
+- 검증: 최신 로컬 Animator 떨림 보정까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
   (기존 미사용 이벤트 경고 2), 호스트 권위·이동 프로토콜 회귀 **124 tests 통과**.
   이전 단계에서 WireCheck 145개 단언과 Release `HostAuthorityRoomTests`도 통과했다.
   Unity batch 실행은 Package Manager IPC 실패로
   Play Mode/E2E를 확인하지 못했다.
+- 이동·점프 동기화 문제의 재현 조건, 원인별 수정과 재발 진단 순서는
+  [`../Troubleshooting/HOST_AUTHORITY_MOVEMENT_AND_JUMP.md`](../Troubleshooting/HOST_AUTHORITY_MOVEMENT_AND_JUMP.md)에 정리했다.
 
 ### 씬과 진입점
 

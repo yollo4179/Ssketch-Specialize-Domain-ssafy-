@@ -44,11 +44,13 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private IPlayerInputStream _input;
     private IWorldSnapshotService _snapshots;
     private PlayerInputReader _inputReader;
+    private CharacterController _controller;
     private Transform _visualRoot;
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
-    private RemoteAnimatorDriver _animatorDriver;
+    private PlayerAnimatorDriver _animator;
     private Func<bool> _isLocalAuthorityHost;
+    private bool _wasAnimationGrounded = true;
 
     /// <summary>화면에 보이는 모델과 물리 위치의 차이입니다. 시간이 지나면 0이 됩니다.</summary>
     private Vector3 _visualOffset;
@@ -93,7 +95,6 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         Transform cameraTransform,
         PlayerMovementConfig movementConfig,
         PlayerAnimatorDriver animator,
-        PlayerNetworkConfig networkConfig,
         PlayerInputReader inputReader,
         Func<bool> isLocalAuthorityHost,
         params Behaviour[] suspendedWhileSimulating)
@@ -106,10 +107,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             ? cameraTransform
             : throw new ArgumentNullException(nameof(cameraTransform));
         _inputReader = inputReader ? inputReader : throw new ArgumentNullException(nameof(inputReader));
-        _animatorDriver = new RemoteAnimatorDriver(
-            animator ? animator : throw new ArgumentNullException(nameof(animator)),
-            networkConfig ? networkConfig : throw new ArgumentNullException(nameof(networkConfig)));
+        _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
+        _animator = animator ? animator : throw new ArgumentNullException(nameof(animator));
         _isLocalAuthorityHost = isLocalAuthorityHost ?? (() => false);
+        _wasAnimationGrounded = true;
 
         _motor = new PredictiveCharacterMotor(controller, movementConfig);
         _motor.Restore(new HostCharacterState(
@@ -173,31 +174,29 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 상태 머신이 캐릭터를 움직이고 있으므로, 여기서 같이 움직이면 두 배로 갑니다.
         if (!_session.IsSimulating) return;
 
-        PlayerInputSample sample = ReadSample();
+        PlayerInputFrame frame = _inputReader.ReadFrame();
+        PlayerInputSample sample = CreateSample(frame);
 
         // 기록 전의 마지막 tick을 기억합니다. Publish가 새 tick을 기록했는지 이 값으로
         // 판단하며, 기록되지 않았다면(같은 tick) 예측을 한 번 더 돌리지 않습니다 —
         // 렌더 FPS가 높을 때 같은 입력으로 여러 번 움직이는 것을 막습니다.
         uint before = _input.LastRecordedTick;
         _input.Publish(sample);
+        bool recorded = _input.LastRecordedTick != before;
 
-        if (_input.LastRecordedTick == before) return;
-
-        // 물리 호스트는 PlayerInputStream.CommandRecorded를 통해 같은 명령을 권위 Runner에
-        // 즉시 넣습니다. 여기까지 예측 이동하면 Runner가 다시 적용해 두 배로 움직이므로,
-        // 호스트 자신의 실제 이동은 권위 Runner 한 곳에서만 수행합니다.
-        if (_isLocalAuthorityHost()) return;
-
-        if (_input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
+        if (recorded && !_isLocalAuthorityHost() &&
+            _input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
         {
+            // 물리 호스트는 PlayerInputStream.CommandRecorded를 통해 같은 명령을 권위
+            // Runner에 즉시 넣습니다. 게스트만 여기서 예측합니다.
             _motor.Step(command, FixedDeltaTime);
-
-            // 게스트에서는 기존 OfflinePlayerController가 멈춰 있으므로 예측 모터가 직접
-            // Animator도 갱신해야 합니다. 호스트는 HostAuthoritativeCharacter가 담당합니다.
-            _animatorDriver.Apply(_motor.State, command.InputTick);
+            ApplyYaw(_motor.State.Yaw);
         }
 
-        ApplyYaw(_motor.State.Yaw);
+        // 로컬 Animator는 네트워크 tick이나 3104 재조정을 기다리지 않습니다. 원격 상태
+        // 드라이버와 권위 actor가 같은 Animator를 번갈아 쓰면 Speed가 0/1 사이를 오가며
+        // 떨리고 입력보다 늦게 반응합니다. 로컬 표시의 단일 writer는 이 프레임 입력입니다.
+        ApplyLocalAnimation(frame);
     }
 
     private void LateUpdate()
@@ -208,16 +207,14 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 따라옵니다.
         if (_visualOffsetRemaining > 0f)
         {
-            _visualOffsetRemaining -= Time.deltaTime;
+            float stepSeconds = Mathf.Min(Time.deltaTime, _visualOffsetRemaining);
+            float blend = stepSeconds / _visualOffsetRemaining;
+            _visualOffset = Vector3.Lerp(_visualOffset, Vector3.zero, blend);
+            _visualOffsetRemaining -= stepSeconds;
             if (_visualOffsetRemaining <= 0f)
             {
                 _visualOffsetRemaining = 0f;
                 _visualOffset = Vector3.zero;
-            }
-            else
-            {
-                float remaining = _visualOffsetRemaining / VisualCorrectionSeconds;
-                _visualOffset *= remaining;
             }
         }
 
@@ -232,10 +229,8 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// <summary>
     /// 조작을 <b>월드 기준</b> 입력으로 바꿉니다.
     /// </summary>
-    private PlayerInputSample ReadSample()
+    private PlayerInputSample CreateSample(in PlayerInputFrame frame)
     {
-        PlayerInputFrame frame = _inputReader.ReadFrame();
-
         Vector3 forward = Vector3.ProjectOnPlane(_cameraTransform.forward, Vector3.up).normalized;
         Vector3 right = Vector3.ProjectOnPlane(_cameraTransform.right, Vector3.up).normalized;
         Vector3 world = forward * frame.Move.y + right * frame.Move.x;
@@ -259,6 +254,23 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             firePressed: frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down);
     }
 
+    private void ApplyLocalAnimation(in PlayerInputFrame frame)
+    {
+        Vector2 movement = Vector2.ClampMagnitude(frame.Move, 1f);
+        bool isRunning = frame.GetState(ePlayerInputAction.Run) != eKeyState.None;
+        bool jumpPressed = frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down;
+        bool grounded = _controller.isGrounded;
+
+        _animator.SetMovement(movement, isRunning);
+
+        if (jumpPressed && _wasAnimationGrounded)
+            _animator.TriggerJump();
+        else if (grounded && !_wasAnimationGrounded)
+            _animator.TriggerGrounded();
+
+        _wasAnimationGrounded = grounded;
+    }
+
     private void ApplyYaw(float yaw) =>
         _visualRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
 
@@ -278,15 +290,24 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         if (_isLocalAuthorityHost()) return;
 
         Vector3 predictedBefore = transform.position;
-        float error = Vector3.Distance(predictedBefore, confirmed.State.Position);
+        Vector3 visualBefore = _visualRoot.position;
 
-        // 호스트가 순간이동이라고 표시했으면 보정 offset을 두지 않습니다. 이어 그리면
-        // 캐릭터가 맵을 가로질러 미끄러집니다.
-        bool teleport = confirmed.State.IsTeleport || error > SnapDistance;
+        IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
+        bool hasInputAfterConfirmed = false;
+        for (int i = 0; i < unresolved.Count; i++)
+        {
+            if (!SequenceComparison.IsNewer(
+                    unresolved[i].InputTick, confirmed.State.LastResolvedInputTick))
+                continue;
+            hasInputAfterConfirmed = true;
+            break;
+        }
 
-        // 오차가 무시할 만하면 되돌리지 않습니다. 그래도 확정 상태의 <b>부수 정보</b>는
-        // 받아 둡니다 — 기절 종료 tick이나 이동 배율은 위치와 무관하게 최신이어야 합니다.
-        if (!teleport && error <= ReconcileThreshold)
+        // 미확정 입력이 없을 때만 현재 위치와 확정 위치가 같은 시간축입니다. 입력을
+        // 선행 예측한 상태에서 과거 확정 위치와 바로 거리를 재면 정상 이동량까지 오차로
+        // 오인해 모든 3104마다 불필요하게 Restore합니다.
+        if (!confirmed.State.IsTeleport && !hasInputAfterConfirmed &&
+            Vector3.Distance(predictedBefore, confirmed.State.Position) <= ReconcileThreshold)
         {
             AdoptAuthoritativeFields(confirmed.State);
             return;
@@ -296,7 +317,6 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
         // 확정 tick 이후의 입력만 다시 실행합니다. history는 이미 그만큼만 남아 있습니다
         // — WorldSnapshotService가 lastResolvedInputTick으로 앞을 잘라 냈습니다.
-        IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
         float deltaTime = FixedDeltaTime;
         for (int i = 0; i < unresolved.Count; i++)
         {
@@ -310,10 +330,14 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             _motor.Step(command, deltaTime);
         }
 
-        _animatorDriver.Apply(_motor.State, confirmed.HostTick);
-
         ReconcileCount++;
-        LastCorrectionDistance = Vector3.Distance(predictedBefore, transform.position);
+        float correctionDistance = Vector3.Distance(predictedBefore, transform.position);
+        LastCorrectionDistance = correctionDistance;
+
+        // 호스트가 순간이동이라고 표시했거나 재실행 뒤 실제 현재 위치가 크게 다르면
+        // 보정 offset을 두지 않습니다. 과거 확정 위치와의 거리는 정상 선행 예측량까지
+        // 포함하므로 teleport 판정에 쓰면 안 됩니다.
+        bool teleport = confirmed.State.IsTeleport || correctionDistance > SnapDistance;
 
         if (teleport)
         {
@@ -322,8 +346,18 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             return;
         }
 
-        // 화면은 있던 자리에 두고, 그 차이를 시간을 들여 없앱니다.
-        _visualOffset = predictedBefore - transform.position;
+        if (correctionDistance <= ReconcileThreshold)
+        {
+            // 이미 진행 중인 화면 보정이 있으면 새 물리 root 기준으로 offset만 다시
+            // 계산해 연속성을 보존합니다. 보정이 없던 2cm 이하는 그대로 붙입니다.
+            if (_visualOffsetRemaining > 0f)
+                _visualOffset = visualBefore - transform.position;
+            return;
+        }
+
+        // 새 reconcile이 와도 직전 화면 위치를 이어 그립니다. predicted physics 위치로
+        // 다시 만들면 기존에 남아 있던 offset이 30Hz마다 사라져 톱니처럼 떨립니다.
+        _visualOffset = visualBefore - transform.position;
         _visualOffsetRemaining = VisualCorrectionSeconds;
     }
 

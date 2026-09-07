@@ -95,25 +95,32 @@ public sealed class PredictiveCharacterMotor
             horizontal = new Vector3(move.x, 0f, move.y) * speed;
         }
 
-        bool grounded = _controller.isGrounded;
+        // Restore 직후 CharacterController.isGrounded는 과거 위치의 값을 잠시 돌려줄 수
+        // 있습니다. 복원한 snapshot의 접지 flag를 첫 수평 Move 전 점프 판정에 씁니다.
+        bool canJump = previous.IsGrounded;
         float vertical = motor.y;
-
-        if (grounded && vertical < 0f) vertical = _config.GroundedVelocity;
 
         // 점프는 edge입니다. 쿨다운(nextJumpTick)을 넘겨야 하고, 접지 상태여야 합니다.
         uint nextJumpTick = previous.NextJumpTick;
         bool jumped = false;
-        if (!stunned && grounded && (command.PressedButtons & PressedInputButtons.Jump) != 0 &&
+        if (!stunned && canJump && (command.PressedButtons & PressedInputButtons.Jump) != 0 &&
             !SequenceComparison.IsNewer(nextJumpTick, command.InputTick))
         {
             vertical = Mathf.Sqrt(_config.JumpHeight * -2f * _config.Gravity);
             jumped = true;
         }
 
-        vertical += _config.Gravity * deltaTime;
+        // 권위 CharacterMotor와 같은 순서로 수평/외력을 먼저, 수직을 다음 Move로
+        // 처리합니다. 하나의 대각 Move로 합치면 경사면과 계단의 충돌·접지 결과가 달라져
+        // 30Hz 확정 snapshot마다 로컬 예측이 되감깁니다.
+        _controller.Move((horizontal + external) * deltaTime);
 
-        Vector3 total = horizontal + external + Vector3.up * vertical;
-        _controller.Move(total * deltaTime);
+        bool groundedBeforeVertical = _controller.isGrounded;
+        if (groundedBeforeVertical && vertical < 0f)
+            vertical = _config.GroundedVelocity;
+
+        vertical += _config.Gravity * deltaTime;
+        _controller.Move(Vector3.up * vertical * deltaTime);
 
         // 외력은 매 step 감쇠합니다. 수평 성분만 줄이는 것은 수직 넉백이 중력으로
         // 자연스럽게 사라지기 때문입니다.

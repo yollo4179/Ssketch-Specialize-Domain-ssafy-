@@ -29,7 +29,6 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private PlayerAnimationConfig _animationConfig;
     private GameObject _localPlayer;
     private CharacterMotor _localMotor;
-    private PlayerAnimatorDriver _localAnimator;
     private HostAuthorityCharacterSpawner _remotePresentation;
     private IDisposable _inputSubscription;
     private IDisposable _localTickBinding;
@@ -59,7 +58,6 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         PlayerAnimationConfig animationConfig,
         GameObject localPlayer,
         CharacterMotor localMotor,
-        PlayerAnimatorDriver localAnimator,
         HostAuthorityCharacterSpawner remotePresentation)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -83,9 +81,6 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _localMotor = localMotor
             ? localMotor
             : throw new ArgumentNullException(nameof(localMotor));
-        _localAnimator = localAnimator
-            ? localAnimator
-            : throw new ArgumentNullException(nameof(localAnimator));
         _remotePresentation = remotePresentation;
 
         // 3102는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 3101을
@@ -170,7 +165,10 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         if (_localActor == null)
             _localActor = _localPlayer.AddComponent<HostAuthoritativeCharacter>();
 
-        _localActor.Configure(_session.SelfEntityIdentifier, _localMotor, _localAnimator);
+        // 로컬 Animator는 HostAuthorityLocalCharacter가 렌더 프레임 입력으로 즉시
+        // 갱신합니다. 권위 tick에서도 같은 Animator를 쓰면 이전 tick 명령이 최신 로컬
+        // 입력을 덮어 Speed가 흔들리므로, 로컬 actor에는 Animator writer를 주지 않습니다.
+        _localActor.Configure(_session.SelfEntityIdentifier, _localMotor);
         _runner.RegisterActor(_localActor);
         _actors.Add(_session.SelfEntityIdentifier, _localActor);
     }

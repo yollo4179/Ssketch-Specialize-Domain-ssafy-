@@ -129,6 +129,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
             }
 
             animator.applyRootMotion = false;
+            // 1인칭은 모든 로컬 Renderer를 forceRenderingOff로 숨깁니다. 프리팹의
+            // CullUpdateTransforms를 그대로 쓰면 화면 밖 판정 중 뼈 갱신이 멈췄다가
+            // 3인칭 전환 시 따라잡으므로 로컬 캐릭터만 항상 갱신합니다.
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             PlayerAnimatorDriver animatorDriver =
                 _player.GetComponent<PlayerAnimatorDriver>();
@@ -458,7 +462,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             playerCamera.transform,
             _playerMovementConfig,
             animatorDriver,
-            NetworkConfig,
             inputReader,
             () => _hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost,
             offlineController);
@@ -491,7 +494,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _playerAnimationConfig,
             _player,
             characterMotor,
-            animatorDriver,
             _hostSpawner);
 
         HostAuthorityCombatPresenter combat =

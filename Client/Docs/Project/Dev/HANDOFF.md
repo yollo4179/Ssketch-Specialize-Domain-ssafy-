@@ -8,6 +8,69 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — 로컬 이동 Animator 지연·떨림 추가 보정
+
+### 요청
+
+- 로컬에서 움직일 때 애니메이션 반응이 늦고 심하게 떨리는 문제를 고친다.
+
+### 원인
+
+- 게스트는 새 입력 tick과 reconcile 시점의 `RemoteAnimatorDriver`가 로컬 Animator를
+  갱신했고, 물리 호스트는 `HostAuthoritativeCharacter`도 같은 Animator를 권위 tick에서
+  다시 썼다. 렌더 프레임의 최신 입력과 이전 tick 상태가 `Speed`를 번갈아 덮을 수 있었다.
+- 로컬 프리팹 Animator가 `CullUpdateTransforms`인데 1인칭은 모든 Renderer를
+  `forceRenderingOff`로 숨겨, 가시성에 따라 뼈 갱신이 멈추거나 따라잡을 수 있었다.
+- 권위 모터는 수평·외력과 수직을 두 번의 `CharacterController.Move`로 실행하지만 예측
+  모터는 합친 대각 Move 한 번을 사용해 경사·접지 충돌 결과가 달랐다.
+- reconcile이 진행 중인 실제 VisualRoot offset 대신 예측 물리 위치에서 새 offset을
+  만들고, 과거 확정 위치와 현재 선행 예측 위치를 직접 비교해 정상 이동도 오차로 봤다.
+
+### 한 일
+
+1. `HostAuthorityLocalCharacter`가 매 렌더 프레임의 `PlayerInputFrame`으로 이동·달리기와
+   점프/착지 edge를 직접 표시한다.
+2. 로컬 reconcile은 Animator를 갱신하지 않고, 로컬 물리 host actor에도 Animator writer를
+   주지 않아 로컬 표시의 writer를 하나로 제한했다.
+3. 인게임과 개발 대기실의 로컬 Animator를 `AlwaysAnimate`로 설정했다. 원격 캐릭터의
+   컬링 정책은 바꾸지 않았다.
+4. 예측 모터를 권위 모터와 같은 수평→수직 Move 순서로 바꾸고, restore 직후에는 snapshot의
+   접지 flag를 점프 가능 판정에 사용한다.
+5. reconcile은 입력 재실행 뒤의 실제 현재 위치로 보정 거리를 재며, 보정 직전
+   `VisualRoot.position`에서 화면 offset을 이어 그리도록 바꿨다.
+6. 트러블슈팅 문서에 추가 원인과 최종 writer·reconcile 규칙을 반영했다.
+
+### 검증
+
+- C# 런타임 프로젝트: 경고 0, 오류 0.
+- C# 에디터 프로젝트: 기존 `RoomServiceTests` 미사용 이벤트 경고 2, 오류 0.
+- 새 어셈블리 기준 호스트 권위·이동·프로토콜 회귀: **124 tests 통과**.
+- 실제 Play Mode에서 입력 시작/정지와 1인칭↔3인칭 전환 체감은 아직 확인이 필요하다.
+
+---
+
+## 2026-09-08 — 호스트 권위 이동·점프 트러블슈팅 문서화
+
+### 요청
+
+- 이동하지 않는 것처럼 보이는 게스트 로컬 플레이어와 호스트 점프 순간이동·Terrain 끼임
+  문제를 별도 폴더의 Markdown 문서로 정리한다.
+
+### 한 일
+
+1. `Docs/Project/Troubleshooting/` 폴더를 만들었다.
+2. `HOST_AUTHORITY_MOVEMENT_AND_JUMP.md`에 데이터 흐름, 여섯 가지 원인, 적용 수정,
+   자동 검증, 두 클라이언트 수동 재현 절차와 증상별 진단 순서를 기록했다.
+3. Animator 정지와 실제 `transform.position` 정지를 구분해, 후자의 경우 입력·세션·tick부터
+   확인하도록 명시했다.
+
+### 검증
+
+- 구현 커밋 `5b618c5`의 diff와 회귀 테스트 124개 결과를 문서 내용과 대조했다.
+- 새 코드 실행은 없으며 실제 호스트·게스트 두 빌드 Play Mode 검증은 여전히 필요하다.
+
+---
+
 ## 2026-09-08 — 호스트 권위 이동·점프 표시 및 입력 보정 (`test/host-authority-intergration`)
 
 ### 요청
