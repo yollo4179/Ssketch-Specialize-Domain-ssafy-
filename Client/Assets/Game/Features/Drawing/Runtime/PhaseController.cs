@@ -34,6 +34,16 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     public GamePhase CurrentPhase { get; private set; } = GamePhase.Day;
+    public bool NetworkControlled { get; set; }
+    public void ApplyNetworkPhase(DrawingSessionPhase phase)
+    {
+        if (!NetworkControlled) return;
+        if (phase != DrawingSessionPhase.Drawing && phase != DrawingSessionPhase.Chaos)
+            foreach (var easel in FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None)) easel.ForceFinishIfPainting();
+        CurrentPhase = phase == DrawingSessionPhase.Drawing ? GamePhase.Day :
+            phase == DrawingSessionPhase.Chaos ? GamePhase.Night : GamePhase.Morning;
+        IsMatchOver = phase == DrawingSessionPhase.GameResult;
+    }
     public int RoundNumber { get; private set; } = 1;
     public float TimeRemaining { get; private set; }
 
@@ -85,6 +95,7 @@ public sealed class PhaseController : MonoBehaviour
 
     private void Update()
     {
+        if (NetworkControlled) return;
         if (IsMatchOver)
         {
             return;
@@ -101,6 +112,7 @@ public sealed class PhaseController : MonoBehaviour
     /// 자동 호출되고, DayNightButton도 수동 스킵으로 직접 호출합니다.</summary>
     public void AdvancePhase()
     {
+        if (NetworkControlled) return;
         if (IsMatchOver)
         {
             return;
@@ -185,7 +197,7 @@ public sealed class PhaseController : MonoBehaviour
 
         // 아직 다른 플레이어가 없어 라이벌 3명은 그림을 그리지 않는다. 매 라운드 루프를
         // 끝까지 돌려보려면 훔칠 대상이 계속 있어야 하므로, 이 시점에 없는 만큼 채운다.
-        DrawingSliceBootstrap.EnsureRivalPaintings();
+        // Rival paintings are no longer synthesized; participants draw their own.
 
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))

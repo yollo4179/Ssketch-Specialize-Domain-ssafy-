@@ -44,12 +44,16 @@ public sealed class AppServices : IDisposable
         UserProfileManager = userProfileManager ?? throw new ArgumentNullException(nameof(userProfileManager));
         UserProfile = userProfileManager;
         Network = network ?? throw new ArgumentNullException(nameof(network));
+        Drawing = new DrawingService(network, UnityEngine.Debug.LogException, () => Room?.Current?.RoomId ?? 0);
         UdpNetwork = udpNetwork ?? throw new ArgumentNullException(nameof(udpNetwork));
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
         UserSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
+        HostCanvas = new HostCanvasAuthority(network, Drawing, () => UserSession.PlayerId, UnityEngine.Debug.LogException);
         Login = login ?? throw new ArgumentNullException(nameof(login));
         Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         Room = room ?? throw new ArgumentNullException(nameof(room));
+        Room.Exited += OnDrawingRoomExited;
+        Room.Changed += OnDrawingRoomChanged;
         EntityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
         PlayerMovement = playerMovement ?? throw new ArgumentNullException(nameof(playerMovement));
         Interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
@@ -69,6 +73,8 @@ public sealed class AppServices : IDisposable
     public IReadOnlyUserProfile UserProfile { get; }
     public UserProfileManager UserProfileManager { get; }
     public INetworkClient Network { get; }
+    public DrawingService Drawing { get; }
+    public HostCanvasAuthority HostCanvas { get; }
     public IUdpNetworkClient UdpNetwork { get; }
     public INetworkDebugStream NetworkDebug { get; }
     public UserSessionManager UserSession { get; }
@@ -98,6 +104,8 @@ public sealed class AppServices : IDisposable
         }
 
         _disposed = true;
+        Room.Exited -= OnDrawingRoomExited;
+        Room.Changed -= OnDrawingRoomChanged;
 
         // DisposeAsync는 호출 즉시 cancellation/socket close를 수행한다. Unity 종료를
         // 비동기로 막지 않기 위해 완료를 기다리지는 않는다.
@@ -106,6 +114,8 @@ public sealed class AppServices : IDisposable
         Vivox.Dispose();
         // Room의 이벤트를 구독하는 쪽부터 정리한다.
         Interaction.Dispose();
+        Drawing.Dispose();
+        HostCanvas.Dispose();
         PlayerMovement.Dispose();
         EntityIds.Dispose();
         Chat.Dispose();
@@ -119,5 +129,13 @@ public sealed class AppServices : IDisposable
         Pools.Dispose();
         Assets.Dispose();
         UI.Clear();
+    }
+
+    private void OnDrawingRoomExited(RoomExitedInfo info) => Drawing.Reset();
+    private void OnDrawingRoomChanged(RoomSnapshot snapshot, RoomChange change)
+    {
+        if (Drawing.HostPlayerId == 0) return;
+        foreach (var player in snapshot.Players) if (player.Id == Drawing.HostPlayerId) return;
+        Drawing.Reset(); // Physics host loss ends drawing; lobby host transfer is not authority migration.
     }
 }

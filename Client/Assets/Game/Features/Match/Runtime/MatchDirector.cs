@@ -17,7 +17,17 @@ public sealed class MatchDirector
 {
     /// <summary>싱글 프로토타입에서 실제로 조작되는 플레이어의 식별자입니다.
     /// House/Painting의 ownerLabel과 대조됩니다.</summary>
-    public const string LocalPlayerLabel = "Player";
+    public static string LocalPlayerLabel { get; private set; } = "Player";
+
+    public void UseRoomParticipants(RoomSnapshot room, ulong selfPlayerId)
+    {
+        _participants.Clear();
+        LocalPlayerLabel = "Player:" + selfPlayerId;
+        var players = new List<RoomPlayer>(room.Players);
+        players.Sort((a, b) => a.Id.CompareTo(b.Id));
+        foreach (var player in players)
+            _participants.Add(new MatchParticipant("Player:" + player.Id, player.Nickname, player.Id == selfPlayerId));
+    }
 
     /// <summary>완전판 §1: 기본 3라운드(5라운드 선택 가능 — 아직 선택 UI 없음).</summary>
     public const int DefaultTotalRounds = 3;
@@ -28,12 +38,10 @@ public sealed class MatchDirector
 
     public MatchDirector()
     {
+        LocalPlayerLabel = "Player";
         _participants = new List<MatchParticipant>
         {
             new MatchParticipant(LocalPlayerLabel, "나", isLocalPlayer: true),
-            new MatchParticipant("Painter2", "화가 2", isLocalPlayer: false),
-            new MatchParticipant("Painter3", "화가 3", isLocalPlayer: false),
-            new MatchParticipant("Painter4", "화가 4", isLocalPlayer: false),
         };
     }
 

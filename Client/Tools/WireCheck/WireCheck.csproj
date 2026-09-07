@@ -35,7 +35,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="Program.cs" />
+    <Compile Include="DrawingChecks.cs" />
+    <Compile Include="$(GameRoot)\Core\Contracts\Artwork\DrawingModels.cs" />
+    <Compile Include="$(GameRoot)\Core\Contracts\Network\INetworkClient.cs" />
+    <Compile Include="$(GameRoot)\Core\Contracts\Network\IMessageDispatcher.cs" />
+    <Compile Include="$(GameRoot)\Features\Drawing\Runtime\DrawingService.cs" />
+    <Compile Include="$(GameRoot)\Features\Drawing\Runtime\HostCanvasAuthority.cs" />
+    <Compile Include="Program.cs" /><Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\HostDrawingMessages.cs" />
     <Compile Include="$(GameRoot)\Core\Contracts\Network\NetworkModels.cs" />
     <Compile Include="$(GameRoot)\Core\Contracts\Network\INetworkMessage.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\IPayloadCodec.cs" />
