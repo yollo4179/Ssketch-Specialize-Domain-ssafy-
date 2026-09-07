@@ -15,37 +15,104 @@ using UnityEngine;
 /// </summary>
 public sealed class MatchDirector
 {
-    /// <summary>싱글 프로토타입에서 실제로 조작되는 플레이어의 식별자입니다.
-    /// House/Painting의 ownerLabel과 대조됩니다.</summary>
-    public static string LocalPlayerLabel { get; private set; } = "Player";
-
-    public void UseRoomParticipants(RoomSnapshot room, ulong selfPlayerId)
-    {
-        _participants.Clear();
-        LocalPlayerLabel = "Player:" + selfPlayerId;
-        var players = new List<RoomPlayer>(room.Players);
-        players.Sort((a, b) => a.Id.CompareTo(b.Id));
-        foreach (var player in players)
-            _participants.Add(new MatchParticipant("Player:" + player.Id, player.Nickname, player.Id == selfPlayerId));
-    }
+    /// <summary>기존 호출부를 위한 로컬 참가자 라벨입니다.</summary>
+    public static string LocalPlayerLabel => MatchIdentity.LocalLabel;
 
     /// <summary>완전판 §1: 기본 3라운드(5라운드 선택 가능 — 아직 선택 UI 없음).</summary>
     public const int DefaultTotalRounds = 3;
 
-
     private readonly List<MatchParticipant> _participants;
     private readonly List<PaintingReview> _currentRound = new List<PaintingReview>();
 
-    public MatchDirector()
+    /// <summary>명단을 직접 넣습니다. 방에서 만들 때 쓰는 경로입니다.</summary>
+    public MatchDirector(IReadOnlyList<MatchParticipant> participants)
     {
-        LocalPlayerLabel = "Player";
-        _participants = new List<MatchParticipant>
-        {
-            new MatchParticipant(LocalPlayerLabel, "나", isLocalPlayer: true),
-        };
+        if (participants == null || participants.Count == 0)
+            throw new System.ArgumentException("참가자가 비어 있습니다.", nameof(participants));
+
+        _participants = new List<MatchParticipant>(participants);
     }
 
+    /// <summary>기존 동작 그대로인 싱글 기본 명단입니다.</summary>
+    public MatchDirector() : this(CreateOfflineParticipants()) { }
+
     public IReadOnlyList<MatchParticipant> Participants => _participants;
+
+    /// <summary>로컬 플레이어의 참가자입니다. 명단에 없으면 null입니다.</summary>
+    public MatchParticipant LocalParticipant
+    {
+        get
+        {
+            for (int i = 0; i < _participants.Count; i++)
+                if (_participants[i].IsLocalPlayer) return _participants[i];
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 로컬 플레이어가 명단에서 몇 번째인지입니다. 없으면 -1입니다.
+    /// </summary>
+    /// <remarks>
+    /// 집과 이젤이 명단 순서대로 배정되므로(<c>DrawingSliceBootstrap</c>), "내 집이 어느
+    /// 방향인가"가 이 값으로 정해집니다. 싱글에서는 항상 0이었지만 방에서는 사람마다
+    /// 다릅니다.
+    /// </remarks>
+    public int LocalParticipantIndex
+    {
+        get
+        {
+            for (int i = 0; i < _participants.Count; i++)
+                if (_participants[i].IsLocalPlayer) return i;
+            return -1;
+        }
+    }
+
+    /// <summary>싱글/샌드박스용 기본 명단입니다. 아무도 조작하지 않는 라이벌 셋을 둡니다.</summary>
+    public static MatchDirector CreateOffline() => new MatchDirector(CreateOfflineParticipants());
+
+    /// <summary>
+    /// 방 참가자로 명단을 만듭니다.
+    /// </summary>
+    /// <remarks>
+    /// 라벨은 <see cref="MatchIdentity.LabelFor"/>가 EntityId로 만듭니다 — 서버가 방 안에서
+    /// 발급한 값이라 모든 클라이언트가 같은 라벨을 얻습니다. 참가자 <b>순서는 서버가 준
+    /// 순서를 그대로</b> 씁니다. 그래야 네 명이 각자 계산해도 집 배정이 일치합니다.
+    ///
+    /// EntityId가 아직 없는 참가자는 제외합니다. 그런 참가자는 집도 그림도 가질 수 없습니다.
+    /// </remarks>
+    public static MatchDirector CreateFromRoom(RoomSnapshot room, UserSessionManager session)
+    {
+        if (room == null) throw new System.ArgumentNullException(nameof(room));
+        if (session == null) throw new System.ArgumentNullException(nameof(session));
+
+        List<MatchParticipant> participants = new List<MatchParticipant>(room.Players.Count);
+        for (int i = 0; i < room.Players.Count; i++)
+        {
+            RoomPlayer player = room.Players[i];
+            if (player.EntityIdentifier == 0)
+            {
+                Debug.LogWarning(
+                    $"[Match] PlayerId {player.Id}에 EntityId가 없어 매치 명단에서 제외합니다.");
+                continue;
+            }
+
+            participants.Add(new MatchParticipant(
+                MatchIdentity.LabelFor(player.EntityIdentifier),
+                string.IsNullOrWhiteSpace(player.Nickname) ? $"플레이어 {player.Id}" : player.Nickname,
+                isLocalPlayer: session.IsMe(player.Id)));
+        }
+
+        return new MatchDirector(participants);
+    }
+
+    private static List<MatchParticipant> CreateOfflineParticipants() =>
+        new List<MatchParticipant>
+        {
+            new MatchParticipant(MatchIdentity.OfflineLocalLabel, "나", isLocalPlayer: true),
+            new MatchParticipant("Painter2", "화가 2", isLocalPlayer: false),
+            new MatchParticipant("Painter3", "화가 3", isLocalPlayer: false),
+            new MatchParticipant("Painter4", "화가 4", isLocalPlayer: false),
+        };
 
     /// <summary>이번 라운드에 평가 대상인 그림들입니다. 밤이 끝날 때 채워지고 다음 라운드
     /// 밤이 끝날 때까지 유지됩니다(아침이 끝나 그림 오브젝트가 파괴된 뒤에도 기록은 남음).</summary>

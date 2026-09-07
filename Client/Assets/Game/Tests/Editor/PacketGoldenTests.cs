@@ -52,7 +52,10 @@ public sealed class PacketGoldenTests
     public void 브로드캐스트_sequence는_0이다()
     {
         byte[] frame = Frame(new GameStartNotification(1000u, 0x12345678u, 3), 0u);
-        Assert.AreEqual(PacketHeader.Size + 9, frame.Length);
+
+        // 명세 §4(1018): tick(4) + seed(4) + sceneIdentifier(uint16 2) = 10바이트.
+        // 기대값이 9였던 것은 sceneIdentifier를 uint8로 보던 때의 잔재다.
+        Assert.AreEqual(PacketHeader.Size + 10, frame.Length);
     }
 
     // ------------------------------------------------- Golden vectors (§6)

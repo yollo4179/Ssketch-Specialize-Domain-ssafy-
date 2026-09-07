@@ -168,7 +168,7 @@ public sealed class House : MonoBehaviour
         // 4채 모두 주인이 생겼으므로(매치 참가자 4명) "내 집"을 색으로 계속 구분해 준다 —
         // 초록 = 내 집, 파랑 = 라이벌 집, 회색 = 주인 없음(정상적으로는 안 나오는 상태).
         Color flagColor = string.IsNullOrEmpty(_ownerLabel) ? UnownedFlagColor
-            : _ownerLabel == MatchDirector.LocalPlayerLabel ? OwnedFlagColor
+            : MatchIdentity.IsLocal(_ownerLabel) ? OwnedFlagColor
             : RivalFlagColor;
 
         _flagRenderer.sharedMaterial.SetColor("_BaseColor", flagColor);

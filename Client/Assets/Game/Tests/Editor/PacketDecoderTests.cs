@@ -109,8 +109,12 @@ public sealed class PacketDecoderTests
     public void size가_헤더보다_작으면_프로토콜_위반이다()
     {
         // 전진할 크기를 모르면 스트림 동기를 영원히 잃으므로 반드시 끊어야 한다.
+        //
+        // size = 3으로 선언한다. TCP 헤더가 4바이트이므로(PacketHeader.Size) 3은
+        // 헤더조차 담지 못하는 값이다. 예전 벡터는 size = 5였는데, 그것은 헤더가
+        // 8바이트이던 시절의 값이라 지금은 "payload 1바이트"라는 정상 패킷이 된다.
         PacketDecoder decoder = new PacketDecoder();
-        decoder.Append(new byte[] { 0x05, 0x00, 0x84, 0x03, 0x01, 0x00, 0x00, 0x00 });
+        decoder.Append(new byte[] { 0x03, 0x00, 0x84, 0x03, 0x01, 0x00, 0x00, 0x00 });
 
         Assert.Throws<ProtocolViolationException>(() => decoder.TryRead(out _));
     }

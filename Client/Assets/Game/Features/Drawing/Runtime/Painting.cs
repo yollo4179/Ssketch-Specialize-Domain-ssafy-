@@ -195,7 +195,7 @@ public sealed class Painting : MonoBehaviour
         // 싱글 프로토타입이라 "들고 있는 사람 = 로컬 플레이어"로 단정한다. 멀티가 붙으면
         // 실제로 들고 있는 주체와 _ownerLabel을 비교하도록 바꿔야 한다.
         bool heldByNonOwner = _carryable != null && _carryable.IsHeld
-            && _ownerLabel != MatchDirector.LocalPlayerLabel;
+            && !MatchIdentity.IsLocal(_ownerLabel);
         if (heldByNonOwner)
         {
             StolenHoldSeconds += Time.deltaTime;

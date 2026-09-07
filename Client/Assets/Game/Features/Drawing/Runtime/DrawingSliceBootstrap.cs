@@ -25,6 +25,9 @@ public static class DrawingSliceBootstrap
         _drawingConfig = drawingConfig;
         _networkService = networkService;
 
+        // 마을을 세우기 전에 명단을 확정해야 한다 — 집과 이젤이 명단 순서대로 배정된다.
+        BindRoomParticipantsIfAvailable();
+
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
         // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
         PhaseController.Instance.Configure(phaseConfig, promptConfig);
@@ -56,6 +59,31 @@ public static class DrawingSliceBootstrap
     /// 나머지 3채는 MatchDirector 참가자 명단의 라이벌 3명에게 배정된다 — 점수 귀속이
     /// "밤이 끝난 시점 그림이 있던 집의 주인"이라, 집에 주인이 없으면 그 집에 있던 그림은
     /// 아무에게도 정산되지 않기 때문이다.</summary>
+    /// <summary>
+    /// 방에 들어와 있으면 그 참가자로 매치 명단을 만듭니다. 방이 없으면(싱글/샌드박스)
+    /// 아무것도 하지 않고 기존 기본 명단을 그대로 둡니다.
+    /// </summary>
+    /// <remarks>
+    /// 집과 이젤 수는 <c>MapLayoutConfig.HouseAnglesDeg</c>가 정하므로, 방 인원이 그보다
+    /// 많으면 뒷사람은 자기 집을 갖지 못합니다. 조용히 넘어가면 "왜 내 집이 없지"로
+    /// 나타나므로 경고를 남깁니다.
+    /// </remarks>
+    private static void BindRoomParticipantsIfAvailable()
+    {
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        RoomSnapshot room = services?.Room?.Current;
+        if (services == null || room == null || room.Players.Count == 0) return;
+
+        MatchDirector match = MatchDirector.CreateFromRoom(room, services.UserSession);
+        PhaseController.Instance.BindMatch(match);
+
+        if (match.LocalParticipant == null)
+        {
+            Debug.LogWarning(
+                "[Match] 방 명단에서 내 참가자를 찾지 못했습니다. EntityId가 아직 없을 수 있습니다.");
+        }
+    }
+
     private static void BuildVillage(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         IReadOnlyList<MatchParticipant> participants =
@@ -80,6 +108,61 @@ public static class DrawingSliceBootstrap
             House house = cottage.GetComponent<House>();
             house.SetOwner(i < participants.Count ? participants[i].Label : string.Empty);
         }
+
+        if (participants.Count > houseAngles.Length)
+        {
+            Debug.LogWarning(
+                $"[Match] 참가자 {participants.Count}명인데 집은 {houseAngles.Length}채뿐입니다. " +
+                "MapLayoutConfig.HouseAnglesDeg를 늘려야 합니다.");
+        }
+    }
+
+    /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
+    /// 실제로 그림을 그리지 않으므로, 매 라운드 낮이 끝날 때 PhaseController가 이걸 호출해
+    /// "라이벌들도 그렸다" 상태를 만들어 줍니다 — 이게 없으면 그림이 아침마다 폐기되는
+    /// 규칙 때문에 2라운드부터 훔칠 대상이 하나도 없어집니다. 실제 멀티플레이가 붙으면
+    /// 통째로 사라질 테스트 픽스처입니다.</summary>
+    public static void EnsureRivalPaintings()
+    {
+        // 방에 들어와 있으면 나머지 참가자는 실제 사람이고 자기 그림을 직접 그립니다.
+        // 그때도 이 픽스처가 돌면 아직 그리지 않은 사람의 집에 가짜 그림이 걸려,
+        // 그 사람이 그린 진짜 그림과 두 장이 됩니다.
+        if (MatchIdentity.IsNetworked) return;
+
+        IReadOnlyList<MatchParticipant> participants =
+            PhaseController.Instance.Match.Participants;
+        Painting[] existing = Object.FindObjectsByType<Painting>(FindObjectsSortMode.None);
+
+        for (int i = 0; i < participants.Count; i++)
+        {
+            MatchParticipant participant = participants[i];
+            if (participant.IsLocalPlayer)
+            {
+                continue;
+            }
+
+            House house = House.FindByOwner(participant.Label);
+            if (house == null || HasPaintingIn(existing, house))
+            {
+                continue;
+            }
+
+            Painting painting = BuildTestPainting(participant.Label, TestColorIndex(i - 1));
+            house.ReceivePainting(painting);
+        }
+    }
+
+    private static bool HasPaintingIn(Painting[] paintings, House house)
+    {
+        foreach (Painting painting in paintings)
+        {
+            if (painting != null && painting.CurrentHouse == house)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void BuildPaintingRing(PrefabFactory prefabs, MapLayoutConfig layout)
@@ -88,13 +171,18 @@ public static class DrawingSliceBootstrap
         // "내 스테이션과 같은 방향의 집이 내 집" 규칙이 성립하려면 어긋나면 안 된다.
         float[] angles = layout.HouseAnglesDeg;
 
+        // 싱글에서는 로컬 플레이어가 언제나 0번이었지만, 방에서는 사람마다 자기 자리가
+        // 다르다. 명단에서 내가 몇 번째인지를 보고 그 방향을 내 것으로 잡는다.
+        IReadOnlyList<MatchParticipant> participants =
+            PhaseController.Instance.Match.Participants;
+        int localIndex = PhaseController.Instance.Match.LocalParticipantIndex;
+
         for (int i = 0; i < angles.Length; i++)
         {
             // 예전에는 내 캔버스만 스폰 바로 앞(0,0,1.6)에 두어 링에서 빼냈지만, 그러면
             // 시작하자마자 캔버스에 파묻히고 중앙이 꽉 찬다. 이제 넷 다 같은 링에 서고
             // 중앙(스폰 지점)은 비워 둔다 — 내 것은 깃발 색이 같은 방향의 집으로 찾는다.
-            var participants = PhaseController.Instance.Match.Participants;
-            bool isOwned = i < participants.Count && participants[i].IsLocalPlayer;
+            bool isOwned = i == localIndex;
             Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
             // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
@@ -116,6 +204,86 @@ public static class DrawingSliceBootstrap
             if (_networkService != null)
                 painter.BindNetwork(_networkService, (uint)(i + 1), (uint)(i + 1));
         }
+    }
+
+    private static Painting BuildTestPainting(string ownerLabel, int colorIndex)
+    {
+        GameObject rig = new GameObject("TempCanvasRig");
+
+        GameObject frame = AddBox(rig, "CanvasFrame",
+            RuntimeMaterial(new Color(0.62f, 0.47f, 0.30f)),
+            new Vector3(0f, 0.62f, 0f), new Vector3(0.92f, 1.16f, 0.05f));
+        GameObject canvas = AddBox(rig, "Canvas",
+            RuntimeMaterial(CanvasBaseColor()),
+            new Vector3(0f, 0.62f, 0.03f), new Vector3(0.82f, 1.06f, 0.02f));
+
+        PaintingSurface surface = PaintingSurface.Ensure(canvas.transform, _drawingConfig);
+        if (surface != null)
+        {
+            PaintTestStrokes(surface, ownerLabel, colorIndex);
+        }
+
+        Painting painting = Painting.CreateFromCanvas(frame.transform, canvas.transform, ownerLabel);
+        Object.Destroy(rig);
+        return painting;
+    }
+
+    /// <summary>라이벌 그림에 눈에 보이는 붓질을 몇 개 넣습니다. 실제 플레이어와 똑같이
+    /// <see cref="PaintingSurface"/>의 스트로크 API를 거치므로, 이 그림도 벡터 원본을
+    /// 가진 진짜 그림입니다 — 훔쳐서 아침 평가에 올려도 그대로 보입니다.</summary>
+    private static void PaintTestStrokes(PaintingSurface surface, string ownerLabel, int colorIndex)
+    {
+        for (int stroke = 0; stroke < 3; stroke++)
+        {
+            surface.BeginStroke(
+                ownerLabel, eBrushType.Normal, colorIndex, 0.05f,
+                isEraser: false, isSabotage: false);
+
+            float baseHeight = 0.28f + stroke * 0.22f;
+            for (int i = 0; i <= 12; i++)
+            {
+                float t = i / 12f;
+                float wobble = Mathf.Sin(t * 6f + stroke) * 0.08f;
+                surface.AppendPoint(new Vector2(0.15f + t * 0.7f,
+                    Mathf.Clamp01(baseHeight + wobble)));
+            }
+
+            surface.EndStroke();
+        }
+    }
+
+    private static int TestColorIndex(int index)
+    {
+        int[] colorIndices = { 1, 5, 4 };
+        return colorIndices[index % colorIndices.Length];
+    }
+
+    private static Color CanvasBaseColor()
+    {
+        return _drawingConfig != null
+            ? _drawingConfig.CanvasBaseColor
+            : new Color(0.96f, 0.93f, 0.85f);
+    }
+
+    private static GameObject AddBox(GameObject parent, string name, Material material,
+        Vector3 position, Vector3 scale)
+    {
+        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = name;
+        Object.Destroy(box.GetComponent<Collider>());
+        box.GetComponent<Renderer>().sharedMaterial = material;
+        box.transform.SetParent(parent.transform, false);
+        box.transform.localPosition = position;
+        box.transform.localScale = scale;
+        return box;
+    }
+
+    private static Material RuntimeMaterial(Color color)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        Material material = new Material(shader);
+        material.SetColor("_BaseColor", color);
+        return material;
     }
 
 }

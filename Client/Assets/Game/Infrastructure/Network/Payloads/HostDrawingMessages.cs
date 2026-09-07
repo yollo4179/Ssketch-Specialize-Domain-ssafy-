@@ -5,29 +5,16 @@ using System.Collections.Generic;
 public static class HostDrawingProtocol
 {
     public const ushort Version = 3, Schema = 1;
-    // Identifies the drawing subset + 7xxx mapping, not the unmodified proposal manifest.
+    // Identifies the drawing-capable v3 schema used by the capability handshake.
     public const ulong SchemaHash = 0x53534B4452370001UL;
     public static int HeaderSize(PacketId id) =>
         ((ushort)id >= 4101 && (ushort)id <= 4106) ||
-        ((ushort)id >= 7101 && (ushort)id <= 7106) ||
-        ((ushort)id >= 7901 && (ushort)id <= 7907) ? 8 : 4;
-}
-
-public readonly struct DrawingWorld : IEquatable<DrawingWorld>
-{
-    public DrawingWorld(uint room, uint world, uint authority)
-    { RoomId = room; WorldEpoch = world; AuthorityEpoch = authority; }
-    public uint RoomId { get; }
-    public uint WorldEpoch { get; }
-    public uint AuthorityEpoch { get; }
-    public bool Equals(DrawingWorld other) => RoomId == other.RoomId && WorldEpoch == other.WorldEpoch && AuthorityEpoch == other.AuthorityEpoch;
-    public override bool Equals(object obj) => obj is DrawingWorld other && Equals(other);
-    public override int GetHashCode() => unchecked((int)(RoomId ^ WorldEpoch ^ AuthorityEpoch));
+        ((ushort)id >= 7001 && (ushort)id <= 7016) ? 8 : 4;
 }
 
 public abstract class CanvasCommandMessage : INetworkMessage
 {
-    public DrawingWorld World;
+    public HostWorldContext World;
     public ulong RequestId, LeaseId;
     public uint CanvasId, Revision, EditorId;
     public CanvasOperationData Operation;
@@ -38,7 +25,7 @@ public sealed class HostCanvasCommitRequest : CanvasCommandMessage { }
 public sealed class CanvasCommitNotification : CanvasCommandMessage { }
 public abstract class CanvasResultMessage : INetworkMessage
 {
-    public DrawingWorld World;
+    public HostWorldContext World;
     public uint EditorId, CanvasId, Revision;
     public ulong RequestId;
     public DrawingError Result;
@@ -48,7 +35,7 @@ public sealed class HostCanvasResultRequest : CanvasResultMessage { }
 
 public abstract class DrawingWorldCommand : INetworkMessage
 {
-    public DrawingWorld World;
+    public HostWorldContext World;
     public ulong RequestId, IngressOrder;
     public uint InputTick, ActorId;
     public ushort Kind;
@@ -64,16 +51,15 @@ public sealed class DrawingWorldChange
 }
 public abstract class DrawingWorldTransaction : INetworkMessage
 {
-    public DrawingWorld World;
+    public HostWorldContext World;
     public uint EventSequence, HostTick, ActorId;
     public ulong RequestId;
     public DrawingWorldChange[] Changes = Array.Empty<DrawingWorldChange>();
 }
 public sealed class HostWorldTransactionRequest : DrawingWorldTransaction { }
-public sealed class WorldTransactionNotification : DrawingWorldTransaction { }
 public abstract class DrawingWorldResult : INetworkMessage
 {
-    public DrawingWorld World;
+    public HostWorldContext World;
     public uint ActorId, EventSequence;
     public ulong RequestId;
     public DrawingError Result;
@@ -87,26 +73,13 @@ public sealed class ProtocolCapabilityResponse : INetworkMessage
     public ushort Version, Schema;
     public ulong Hash;
 }
-public sealed class AuthorityContextNotification : INetworkMessage
-{
-    public DrawingWorld World;
-    public uint HostPlayerId, SelfEntityId, DynamicEntityBase;
-    public ushort SimulationHz, InputSendHz, SnapshotHz;
-    public ulong ContentHash;
-    public byte MaxPlayers;
-}
-public sealed class SimulationEndedNotification : INetworkMessage
-{ public DrawingWorld World; public ushort Reason; }
-public sealed class SimulationStartedNotification : INetworkMessage
-{ public DrawingWorld World; public uint StartHostTick, RandomSeed; }
-public sealed class SimulationReadyRequest : INetworkMessage
-{ public DrawingWorld World; public ulong ContentHash; }
 
 public static class DrawingWire
 {
-    public static void WriteWorld(PacketWriter w, DrawingWorld v)
-    { w.WriteUInt32(v.RoomId); w.WriteUInt32(v.WorldEpoch); w.WriteUInt32(v.AuthorityEpoch); }
-    public static DrawingWorld ReadWorld(ref PacketReader r) => new DrawingWorld(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32());
+    public static void WriteWorld(PacketWriter w, HostWorldContext v)
+    { w.WriteUInt32(v.RoomIdentifier); w.WriteUInt32(v.WorldEpoch); w.WriteUInt32(v.AuthorityEpoch); }
+    public static HostWorldContext ReadWorld(ref PacketReader r) =>
+        new HostWorldContext(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32());
     public static byte[] ReadBytes(ref PacketReader r, int size)
     {
         if (size > r.Remaining) throw new ProtocolViolationException("Truncated drawing payload.");
@@ -219,16 +192,6 @@ public sealed class DrawingControlCodec<T> : IPayloadCodec<T> where T : class, I
                 w.WriteUInt16(HostDrawingProtocol.Version); w.WriteUInt16(HostDrawingProtocol.Schema); w.WriteUInt64(HostDrawingProtocol.SchemaHash); break;
             case ProtocolCapabilityResponse m:
                 w.WriteUInt16((ushort)m.Result); w.WriteUInt16(m.Version); w.WriteUInt16(m.Schema); w.WriteUInt64(m.Hash); break;
-            case AuthorityContextNotification m:
-                DrawingWire.WriteWorld(w, m.World); w.WriteUInt32(m.HostPlayerId); w.WriteUInt32(m.SelfEntityId);
-                w.WriteUInt16(m.SimulationHz); w.WriteUInt16(m.InputSendHz); w.WriteUInt16(m.SnapshotHz);
-                w.WriteUInt32(m.DynamicEntityBase); w.WriteUInt64(m.ContentHash); w.WriteUInt8(m.MaxPlayers); break;
-            case SimulationEndedNotification m:
-                DrawingWire.WriteWorld(w, m.World); w.WriteUInt16(m.Reason); break;
-            case SimulationStartedNotification m:
-                DrawingWire.WriteWorld(w, m.World); w.WriteUInt32(m.StartHostTick); w.WriteUInt32(m.RandomSeed); break;
-            case SimulationReadyRequest m:
-                DrawingWire.WriteWorld(w, m.World); w.WriteUInt64(m.ContentHash); break;
             case DrawingWorldCommand m:
                 DrawingWire.WriteWorld(w, m.World); w.WriteUInt64(m.RequestId); w.WriteUInt32(m.InputTick);
                 w.WriteUInt16(m.Kind); w.WriteUInt16(checked((ushort)m.Payload.Length));
@@ -255,16 +218,6 @@ public sealed class DrawingControlCodec<T> : IPayloadCodec<T> where T : class, I
                     throw new ProtocolViolationException("Drawing schema mismatch."); break;
             case ProtocolCapabilityResponse m:
                 m.Result = (DrawingError)r.ReadUInt16(); m.Version = r.ReadUInt16(); m.Schema = r.ReadUInt16(); m.Hash = r.ReadUInt64(); break;
-            case AuthorityContextNotification m:
-                m.World = DrawingWire.ReadWorld(ref r); m.HostPlayerId = r.ReadUInt32(); m.SelfEntityId = r.ReadUInt32();
-                m.SimulationHz = r.ReadUInt16(); m.InputSendHz = r.ReadUInt16(); m.SnapshotHz = r.ReadUInt16();
-                m.DynamicEntityBase = r.ReadUInt32(); m.ContentHash = r.ReadUInt64(); m.MaxPlayers = r.ReadUInt8(); break;
-            case SimulationEndedNotification m:
-                m.World = DrawingWire.ReadWorld(ref r); m.Reason = r.ReadUInt16(); break;
-            case SimulationStartedNotification m:
-                m.World = DrawingWire.ReadWorld(ref r); m.StartHostTick = r.ReadUInt32(); m.RandomSeed = r.ReadUInt32(); break;
-            case SimulationReadyRequest m:
-                m.World = DrawingWire.ReadWorld(ref r); m.ContentHash = r.ReadUInt64(); break;
             case DrawingWorldCommand m:
                 m.World = DrawingWire.ReadWorld(ref r); m.RequestId = r.ReadUInt64(); m.InputTick = r.ReadUInt32();
                 m.Kind = r.ReadUInt16(); int size = r.ReadUInt16();

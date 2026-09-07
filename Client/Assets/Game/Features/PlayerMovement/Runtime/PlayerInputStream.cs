@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+
+/// <summary>
+/// 로컬 입력을 tick 단위 명령으로 기록하고 3101로 올리는 앱 수명 서비스입니다.
+/// </summary>
+/// <remarks>
+/// <b>이벤트가 없는 것은 의도입니다.</b> 30Hz로 오가는 값마다 이벤트를 쏘면 초당 수백 번
+/// 델리게이트를 타게 되고, 정작 소비자(예측 재실행)는 어차피 필요한 순간 history를 다시
+/// 읽습니다 (<c>HowToUseGameEvent.md</c> §5 "고빈도 데이터").
+///
+/// 표준안이 정한 세 가지를 이 클래스가 책임집니다.
+/// <list type="number">
+/// <item>같은 tick의 명령은 <b>불변</b>이다. 재전송할 때 다시 만들지 않는다.</item>
+/// <item>history는 <b>송신 직후가 아니라</b> 호스트의 lastResolvedInputTick 이후에 지운다.</item>
+/// <item>한 batch에는 1~8개만 싣는다.</item>
+/// </list>
+/// </remarks>
+public interface IPlayerInputStream : IDisposable
+{
+    /// <summary>아직 호스트가 확정하지 않은 명령 수입니다.</summary>
+    int UnresolvedCount { get; }
+
+    /// <summary>호스트가 확정했다고 알려 온 마지막 tick입니다.</summary>
+    uint LastResolvedInputTick { get; }
+
+    /// <summary>마지막으로 기록한 명령의 tick입니다. 아직 없으면 0입니다.</summary>
+    uint LastRecordedTick { get; }
+
+    HostAuthorityDiagnostics Diagnostics { get; }
+
+    /// <summary>
+    /// 이번 프레임의 입력을 기록하고, 송신 주기가 되면 batch로 올립니다.
+    /// </summary>
+    /// <remarks>
+    /// 매 프레임 불러도 됩니다 — 안에서 고정 주기로 솎아냅니다. 같은 tick으로 두 번
+    /// 부르면 <b>먼저 기록한 것이 남습니다.</b> 한 tick의 명령이 불변이어야 하기
+    /// 때문이며, 이것이 렌더 FPS와 네트워크 주기를 분리하는 지점입니다.
+    /// </remarks>
+    void Publish(in PlayerInputSample sample);
+
+    /// <summary>
+    /// 확정 tick 이후의 명령들을 오래된 순서로 돌려줍니다. 재실행(replay)이 씁니다.
+    /// </summary>
+    IReadOnlyList<PlayerInputCommand> GetUnresolvedCommands();
+
+    /// <summary>특정 tick의 명령을 찾습니다.</summary>
+    bool TryGetCommand(uint inputTick, out PlayerInputCommand command);
+
+    /// <summary>
+    /// 호스트가 확정한 tick을 알립니다. 그 이하의 명령을 history에서 걷어냅니다.
+    /// </summary>
+    void MarkResolved(uint lastResolvedInputTick);
+
+    /// <summary>새 월드로 넘어갈 때 history와 발사 번호를 비웁니다.</summary>
+    void Reset();
+
+    /// <summary>다음 발사에 쓸 shotId를 발급합니다. actor별로 단조 증가합니다.</summary>
+    uint NextShotIdentifier();
+}
+
+/// <summary>
+/// 게임 코드가 넘기는 <b>가공되지 않은</b> 한 프레임의 조작 의도입니다.
+/// </summary>
+/// <remarks>
+/// wire의 <see cref="PlayerInputCommand"/>와 나눠 둔 이유는 단위가 다르기 때문입니다.
+/// 게임은 -1~1의 float과 도(degree)로 생각하고, wire는 -127~127과 0~65535로 압축합니다.
+/// 변환을 이 경계에서 한 번만 하면 게임 코드가 압축 규칙을 몰라도 됩니다.
+///
+/// <b>이동 입력은 월드 기준입니다.</b> 카메라 기준 입력은 넘기기 전에 변환해야 합니다 —
+/// 호스트는 이 클라이언트의 카메라가 어디를 보는지 모릅니다.
+/// </remarks>
+public readonly struct PlayerInputSample
+{
+    public PlayerInputSample(
+        Vector2 worldMove,
+        float aimYawDegrees,
+        float aimPitchDegrees,
+        bool isSprinting,
+        bool isInteractHeld,
+        bool jumpPressed,
+        bool firePressed)
+    {
+        WorldMove = worldMove;
+        AimYawDegrees = aimYawDegrees;
+        AimPitchDegrees = aimPitchDegrees;
+        IsSprinting = isSprinting;
+        IsInteractHeld = isInteractHeld;
+        JumpPressed = jumpPressed;
+        FirePressed = firePressed;
+    }
+
+    /// <summary>월드 XZ 이동 입력입니다. 길이가 1을 넘으면 경계에서 잘립니다.</summary>
+    public Vector2 WorldMove { get; }
+
+    public float AimYawDegrees { get; }
+    public float AimPitchDegrees { get; }
+    public bool IsSprinting { get; }
+    public bool IsInteractHeld { get; }
+
+    /// <summary>이번 tick에 <b>새로</b> 눌린 점프입니다.</summary>
+    public bool JumpPressed { get; }
+
+    /// <summary>이번 tick에 <b>새로</b> 눌린 발사입니다.</summary>
+    public bool FirePressed { get; }
+
+    public static PlayerInputSample Empty => new PlayerInputSample(
+        Vector2.zero, 0f, 0f, false, false, false, false);
+}
+
+/// <summary>3101 송신을 담당하는 <see cref="IPlayerInputStream"/> 구현입니다.</summary>
+public sealed class PlayerInputStream : IPlayerInputStream
+{
+    /// <summary>
+    /// history에 남겨 두는 명령 수의 상한입니다.
+    /// </summary>
+    /// <remarks>
+    /// 30Hz 송신 기준 약 2초입니다. 확정이 이보다 오래 돌아오지 않는다면 재전송으로
+    /// 메울 수 있는 범위를 넘어선 것이고, 그때 필요한 것은 더 큰 버퍼가 아니라
+    /// resync입니다. 상한이 없으면 호스트가 멈춘 동안 메모리가 계속 늡니다.
+    /// </remarks>
+    public const int MaximumHistory = 64;
+
+    private readonly IUdpNetworkClient _udp;
+    private readonly IHostAuthoritySession _session;
+    private readonly Func<float> _clock;
+
+    /// <summary>오래된 것이 앞에 오는 명령 history입니다.</summary>
+    private readonly List<PlayerInputCommand> _history = new();
+
+    /// <summary>batch를 만들 때 재사용하는 버퍼입니다. 매 30Hz마다 할당하지 않습니다.</summary>
+    private readonly List<PlayerInputCommand> _batch =
+        new(HostAuthorityProtocol.MaximumCommandsPerBatch);
+
+    private float _nextSendAt;
+    private uint _nextShotIdentifier = 1;
+    private bool _hasResolvedTick;
+    private bool _disposed;
+
+    public PlayerInputStream(
+        IUdpNetworkClient udp,
+        IHostAuthoritySession session,
+        Func<float> clock = null)
+    {
+        _udp = udp ?? throw new ArgumentNullException(nameof(udp));
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _clock = clock ?? (() => Time.unscaledTime);
+
+        _session.WorldChanged += OnWorldChanged;
+    }
+
+    public int UnresolvedCount => _history.Count;
+    public uint LastResolvedInputTick { get; private set; }
+    public uint LastRecordedTick { get; private set; }
+    public HostAuthorityDiagnostics Diagnostics => _session.Diagnostics;
+
+    public void Publish(in PlayerInputSample sample)
+    {
+        if (_disposed) return;
+
+        // 시뮬레이션 밖이거나 내 Entity를 모르면 보낼 근거가 없습니다. 확인하지 않고
+        // 보내면 파이프라인이 30Hz로 예외를 던져 로그가 그것만으로 가득 찹니다.
+        if (!_session.IsSimulating || _session.SelfEntityIdentifier == 0) return;
+        if (_udp.State != NetworkConnectionState.Connected) return;
+
+        Record(sample);
+
+        float now = _clock();
+        if (now < _nextSendAt) return;
+
+        float interval = 1f / Mathf.Max((ushort)1, _session.InputSendHz);
+
+        // 다음 목표는 "지금 + 주기"가 아니라 "직전 목표 + 주기"입니다. 프레임 경계에
+        // 걸려 매번 조금씩 늦어지는 것이 누적되면 실제 송신율이 목표 아래로 내려갑니다.
+        _nextSendAt += interval;
+
+        // 씬 로딩처럼 오래 멈췄다 돌아오면 목표 시각이 한참 과거입니다. 그대로 두면
+        // 밀린 횟수만큼 매 프레임 몰아 보내게 되므로 현재 기준으로 다시 잡습니다.
+        if (_nextSendAt < now) _nextSendAt = now + interval;
+
+        SendBatch();
+    }
+
+    public IReadOnlyList<PlayerInputCommand> GetUnresolvedCommands() => _history;
+
+    public bool TryGetCommand(uint inputTick, out PlayerInputCommand command)
+    {
+        for (int i = 0; i < _history.Count; i++)
+        {
+            if (_history[i].InputTick != inputTick) continue;
+            command = _history[i];
+            return true;
+        }
+
+        command = default;
+        return false;
+    }
+
+    public void MarkResolved(uint lastResolvedInputTick)
+    {
+        if (_disposed) return;
+
+        // 확정 tick은 뒤로 가지 않습니다. 늦게 도착한 오래된 스냅샷이 이미 지운
+        // 명령을 되살리게 두면 history가 영영 줄지 않습니다.
+        if (_hasResolvedTick &&
+            !SequenceComparison.IsNewer(lastResolvedInputTick, LastResolvedInputTick))
+            return;
+
+        LastResolvedInputTick = lastResolvedInputTick;
+        _hasResolvedTick = true;
+
+        // history는 tick 오름차순이므로 앞에서부터 걷어내면 됩니다.
+        int removed = 0;
+        while (removed < _history.Count &&
+               !SequenceComparison.IsNewer(_history[removed].InputTick, lastResolvedInputTick))
+            removed++;
+
+        if (removed > 0) _history.RemoveRange(0, removed);
+
+        Diagnostics.UnresolvedCommands = _history.Count;
+    }
+
+    public void Reset()
+    {
+        _history.Clear();
+        LastResolvedInputTick = 0;
+        LastRecordedTick = 0;
+        _hasResolvedTick = false;
+        _nextSendAt = 0f;
+
+        // shotId는 <b>비우지 않습니다.</b> actor별로 단조 증가해야 하며, 새 월드에서
+        // 1부터 다시 시작하면 이전 월드의 늦은 확정 결과와 번호가 겹칩니다.
+        Diagnostics.UnresolvedCommands = 0;
+    }
+
+    public uint NextShotIdentifier()
+    {
+        uint identifier = _nextShotIdentifier++;
+
+        // 0은 "발사가 아님"을 뜻하므로 건너뜁니다.
+        if (_nextShotIdentifier == 0) _nextShotIdentifier = 1;
+        return identifier;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _session.WorldChanged -= OnWorldChanged;
+        _history.Clear();
+    }
+
+    // ------------------------------------------------------------------ 기록
+
+    private void Record(in PlayerInputSample sample)
+    {
+        uint tick = _session.NextInputTick;
+
+        // 같은 tick으로 두 번 들어오면 먼저 기록한 것을 남깁니다. 렌더 FPS가 송신
+        // 주기보다 높으면 흔히 일어나는 일이고, 나중 값으로 덮으면 "같은 tick의 명령은
+        // 불변"이라는 계약이 깨집니다 — 이미 보낸 batch와 다음 batch의 같은 tick이
+        // 서로 다른 내용을 담게 됩니다.
+        if (_history.Count > 0 && _history[_history.Count - 1].InputTick == tick) return;
+
+        // tick 추정이 뒤로 갔다면(시계 재보정 직후) 기록하지 않습니다. 순서가 뒤집힌
+        // history는 확정 tick으로 잘라 내는 규칙을 무너뜨립니다.
+        if (_history.Count > 0 &&
+            !SequenceComparison.IsNewer(tick, _history[_history.Count - 1].InputTick))
+            return;
+
+        Vector2 move = Vector2.ClampMagnitude(sample.WorldMove, 1f);
+
+        HeldInputButtons held = HeldInputButtons.None;
+        if (sample.IsSprinting) held |= HeldInputButtons.Sprint;
+        if (sample.IsInteractHeld) held |= HeldInputButtons.InteractHold;
+
+        PressedInputButtons pressed = PressedInputButtons.None;
+        if (sample.JumpPressed) pressed |= PressedInputButtons.Jump;
+        if (sample.FirePressed) pressed |= PressedInputButtons.Fire;
+
+        // shotId는 Fire edge일 때만 발급합니다. 그 외에 0이 아닌 값을 실으면 호스트가
+        // 같은 발사를 두 번 처리할 수 있습니다.
+        uint shotIdentifier = sample.FirePressed ? NextShotIdentifier() : 0u;
+
+        _history.Add(new PlayerInputCommand(
+            tick,
+            HostAuthorityProtocol.EncodeMoveAxis(move.x),
+            HostAuthorityProtocol.EncodeMoveAxis(move.y),
+            HostAuthorityProtocol.EncodeAimYaw(sample.AimYawDegrees),
+            HostAuthorityProtocol.EncodeAimPitch(sample.AimPitchDegrees),
+            held,
+            pressed,
+            shotIdentifier,
+
+            // viewTick은 "발사 순간 원격 대상을 어느 시간축으로 보고 있었는가"입니다.
+            // 지연 보상이 꺼져 있는 지금은 진단값이며, 추정 tick을 그대로 적습니다.
+            _session.EstimatedHostTick));
+
+        LastRecordedTick = tick;
+
+        if (_history.Count > MaximumHistory)
+        {
+            _history.RemoveRange(0, _history.Count - MaximumHistory);
+            Diagnostics.InputHistoryOverflows++;
+        }
+
+        Diagnostics.UnresolvedCommands = _history.Count;
+    }
+
+    // ------------------------------------------------------------------ 송신
+
+    /// <summary>
+    /// 확정되지 않은 명령 중 <b>가장 최근 8개</b>를 싣습니다.
+    /// </summary>
+    /// <remarks>
+    /// 오래된 쪽부터 싣지 않는 이유는 그것들이 이미 늦었기 때문입니다. 호스트는 목표
+    /// tick이 지난 입력을 버리므로, 아직 쓸모가 남은 최근 것을 우선합니다.
+    ///
+    /// 이미 보낸 명령을 다시 싣는 것은 낭비가 아니라 유실 대비입니다. 호스트는 tick
+    /// 하나당 한 명령만 처리하므로 중복이 추가 이동을 만들지 않습니다.
+    /// </remarks>
+    private void SendBatch()
+    {
+        if (_history.Count == 0) return;
+
+        _batch.Clear();
+        int start = Math.Max(0, _history.Count - HostAuthorityProtocol.MaximumCommandsPerBatch);
+        for (int i = start; i < _history.Count; i++) _batch.Add(_history[i]);
+
+        PlayerInputBatchRequest request = new PlayerInputBatchRequest(
+            _session.World, _session.SelfEntityIdentifier, _batch.ToArray());
+
+        Diagnostics.InputBatchesSent++;
+        Diagnostics.InputCommandsSent += _batch.Count;
+
+        // SendAsync는 로컬 소켓에 넘기는 것까지만 기다립니다. 그 완료를 호출자의
+        // Update가 기다릴 이유가 없으므로 결과만 관찰하고 흘려보냅니다.
+        _ = ObserveSendAsync(_udp.SendAsync(request));
+    }
+
+    private async Task ObserveSendAsync(ValueTask send)
+    {
+        try
+        {
+            await send;
+        }
+        catch (Exception exception)
+        {
+            Diagnostics.InputSendFailures++;
+
+            // 30Hz로 실패하면 로그가 도배되므로 처음 몇 번만 남깁니다.
+            if (Diagnostics.InputSendFailures <= 3)
+                Debug.LogWarning($"[HostAuthority] 입력 batch 전송 실패: {exception.Message}");
+        }
+    }
+
+    private void OnWorldChanged(HostWorldContext world) => Reset();
+}

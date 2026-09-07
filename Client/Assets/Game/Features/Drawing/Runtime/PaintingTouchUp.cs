@@ -51,7 +51,7 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
         }
 
         // 자기 그림만 보강할 수 있습니다.
-        if (_painting.OwnerLabel != MatchDirector.LocalPlayerLabel)
+        if (!MatchIdentity.IsLocal(_painting.OwnerLabel))
         {
             return false;
         }

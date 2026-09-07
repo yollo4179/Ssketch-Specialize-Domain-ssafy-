@@ -158,6 +158,14 @@ public static class HeldItemUtility
     /// <summary>1인칭에서는 카메라에 매달리므로 화면을 가리지 않을 만큼만 앞에 둡니다.</summary>
     private static readonly Vector3 CarryFirstPersonOffset = new Vector3(0f, -0.25f, 0.75f);
 
+    /// <summary>
+    /// 남의 캐릭터가 든 물건을 붙일 위치입니다.
+    ///
+    /// 1인칭/3인칭은 <b>내 카메라</b>의 상태라 남의 캐릭터에는 의미가 없습니다.
+    /// 남은 언제나 밖에서 보이므로 3인칭 위치를 씁니다.
+    /// </summary>
+    public static Vector3 RemoteCarryOffset => CarryThirdPersonOffset;
+
     /// <summary>양손 무기(권총/바주카)용 소켓을 찾거나 만듭니다. 처음 만들 때는 부모를
     /// 정하지 않고, 매 프레임 <see cref="SyncWeaponSocketToCameraMode"/>가 현재 시점에 맞는
     /// 부모로 옮깁니다.</summary>

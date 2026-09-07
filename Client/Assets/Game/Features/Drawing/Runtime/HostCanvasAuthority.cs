@@ -24,7 +24,7 @@ public sealed class HostCanvasAuthority : IDisposable
     private readonly Dictionary<uint, DrawingCanvasSnapshot> _ledgers = new Dictionary<uint, DrawingCanvasSnapshot>();
     private readonly Dictionary<(uint, ulong), HostCanvasCommitRequest> _commits = new Dictionary<(uint, ulong), HostCanvasCommitRequest>();
     private readonly Dictionary<(uint, ulong), HostCanvasResultRequest> _results = new Dictionary<(uint, ulong), HostCanvasResultRequest>();
-    private DrawingWorld _world;
+    private HostWorldContext _world;
     private bool _disposed;
     // The scene supplies its agreed brush definition limits; this is not a physics authority substitute.
     public byte PaletteCount { get; set; } = 8;

@@ -72,7 +72,7 @@ public sealed class DrawingService : IDisposable
             Phase = DrawingSessionPhase.Drawing; Raise(StateChanged); }));
         network.StateChanged += OnConnection;
     }
-    public DrawingWorld World { get; private set; }
+    public HostWorldContext World { get; private set; }
     public uint SelfEntityId { get; private set; }
     public uint HostPlayerId { get; private set; }
     public uint HostTick { get; private set; }
@@ -108,13 +108,14 @@ public sealed class DrawingService : IDisposable
     }
     private void OnAuthority(AuthorityContextNotification m)
     {
-        if (_roomId != null && _roomId() != m.World.RoomId) return;
-        if (World.RoomId == m.World.RoomId && (m.World.WorldEpoch < World.WorldEpoch ||
+        if (_roomId != null && _roomId() != m.World.RoomIdentifier) return;
+        if (World.RoomIdentifier == m.World.RoomIdentifier && (m.World.WorldEpoch < World.WorldEpoch ||
             (m.World.WorldEpoch == World.WorldEpoch && m.World.AuthorityEpoch < World.AuthorityEpoch))) return;
-        if (_disposed || m.World.RoomId == 0 || m.World.WorldEpoch == 0 || m.World.AuthorityEpoch == 0 ||
-            m.SelfEntityId == 0 || m.HostPlayerId == 0 || m.SimulationHz == 0 || m.MaxPlayers < 1 || m.MaxPlayers > 4) return;
-        if (m.World.Equals(World) && SelfEntityId == m.SelfEntityId) return;
-        ClearWorld(); World = m.World; SelfEntityId = m.SelfEntityId; HostPlayerId = m.HostPlayerId;
+        if (_disposed || m.World.RoomIdentifier == 0 || m.World.WorldEpoch == 0 || m.World.AuthorityEpoch == 0 ||
+            m.SelfEntityIdentifier == 0 || m.HostPlayerIdentifier == 0 || m.SimulationHz == 0 ||
+            m.MaximumPlayers < 1 || m.MaximumPlayers > 4) return;
+        if (m.World.Equals(World) && SelfEntityId == m.SelfEntityIdentifier) return;
+        ClearWorld(); World = m.World; SelfEntityId = m.SelfEntityIdentifier; HostPlayerId = m.HostPlayerIdentifier;
         SimulationHz = m.SimulationHz;
         _contentHash = m.ContentHash;
         TrySendReady();
@@ -129,7 +130,7 @@ public sealed class DrawingService : IDisposable
     }
     private async Task SendReadyAsync()
     {
-        try { await _network.SendAsync(new SimulationReadyRequest { World = World, ContentHash = _expectedContentHash }); }
+        try { await _network.SendAsync(new SimulationReadyRequest(World, _expectedContentHash)); }
         catch (Exception ex) { _log?.Invoke(ex); Reset(); }
     }
     // Used by scene composition for known static canvas IDs; UDP never creates canvases.
@@ -269,14 +270,14 @@ public sealed class DrawingService : IDisposable
         // Validate every relevant change before applying any. Other world features own other kinds.
         foreach (var change in m.Changes)
         {
-            if (change.Kind == 10)
+            if ((ushort)change.Kind == 10)
             {
                 var phaseReader = new PacketReader(change.Payload);
                 phase = (DrawingSessionPhase)phaseReader.ReadUInt8(); phaseReader.ReadUInt8();
                 phaseReader.ReadUInt32(); phaseReader.ReadUInt32(); phaseReader.EnsureFullyConsumed("PhaseChange");
                 if ((byte)phase > 5) throw new ProtocolViolationException("Unknown phase.");
             }
-            if (change.Kind != 9) continue;
+            if ((ushort)change.Kind != 9) continue;
             var r = new PacketReader(change.Payload);
             var lease = new DrawingLease { Id = r.ReadUInt64(), EditorId = r.ReadUInt32(), CanvasId = r.ReadUInt32() };
             uint revision = r.ReadUInt32(); lease.ExpiresAtTick = r.ReadUInt32();
@@ -292,7 +293,8 @@ public sealed class DrawingService : IDisposable
         }
         _eventSequence = m.EventSequence; HostTick = m.HostTick;
         Phase = phase;
-        if (m.ActorId == SelfEntityId && _pending.TryGetValue(m.RequestId, out var pending) && pending.Canvas == 0)
+        if (m.ActorEntityIdentifier == SelfEntityId
+            && _pending.TryGetValue(m.RequestIdentifier, out var pending) && pending.Canvas == 0)
             pending.Completion.TrySetResult(DrawingError.None);
         Raise(StateChanged);
     }
