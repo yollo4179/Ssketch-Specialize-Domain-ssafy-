@@ -93,7 +93,7 @@ NetworkTest→`NetworkTestEntryPoint`.
 잠금장치와 QTE입니다. `SecurityRules`, `eQtePurpose`, `eQteKey`+`QteKeys`,
 `QteChallenge`, `IQteChallengeSource`, `LocalQteChallengeSource`, `QteChallengeService`,
 `eQteSessionState`+`eQtePressResult`, `QteSession`, `QteRunner`, `QteHud`,
-`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `DoorLock`.
+`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `eDoorLockPhase`, `DoorLock`.
 
 - **확정 수치를 코드에 고정했습니다** — 자물쇠 5초 / 도어락 3초 / 탈옥 3초 x 3회 연속,
   `q w e r a s d f` 8키 중 10자, 실패 시 처음부터 (CHS-016 / CHS-017 / PEN-007).
@@ -112,9 +112,18 @@ NetworkTest→`NetworkTestEntryPoint`.
 - `DrawingSliceBootstrap`이 라이벌 집에 자물쇠/도어락을 번갈아 설치합니다.
   `EnsureRivalPaintings`와 같은 **테스트 픽스처**이며, 아이템 드래프트(ITM-001)가
   붙으면 함께 사라집니다.
-- 억지로 열기(CHS-018)는 **판정 방식이 기획 미확정**이라 "해제 시도 중 G 2초 홀드"로
-  가정해 두었습니다. E 홀드를 쓸 수 없는 이유는 `PlayerInteractor`가 이미 E 홀드 1초를
-  그림 절도에 쓰고 있어서입니다.
+- **상호작용 흐름은 접근 → 선택 → 결과입니다**(기획 확정). 잠금장치에 상호작용하면
+  `eDoorLockPhase.Choosing`으로 들어가 두 선택지를 보여 주고, `E`는 QTE, `G`는 억지로
+  열기, `ESC`는 그만두기입니다.
+- **QTE 실패는 선택 단계로 되돌아옵니다** — "맨 처음, 잠금장치에 접근했을 때처럼".
+  문 앞에서 튕겨 나가지 않으므로 다시 다가가는 조작을 반복하지 않습니다.
+- **QTE 성공은 경보를 울리지 않습니다**(조용히 통과). 억지로 열기만 경보가 갑니다.
+- 억지로 열기는 **즉시 열립니다**(`_forceOpenHoldSeconds` 기본값 0). 경보가 울리는 것
+  자체가 리스크라는 판단이며, 협의로 대기 시간을 두기로 하면 이 값만 올리면 됩니다.
+- E를 억지로 열기에 쓸 수 없는 이유 — 선택 단계에서 E는 "QTE 시도"이고, QTE가 시작되면
+  시퀀스 키이며, `PlayerInteractor`가 E 홀드 1초를 그림 절도에 쓰고 있습니다.
+- `QteRunner`는 시작한 프레임의 입력을 무시합니다. E로 QTE를 열면 그 E가 첫 시퀀스
+  글자로 소비되어 시작하자마자 실패하기 때문입니다.
 
 ### UI Toast (`UI/Runtime/Toast/`) — 2026-09-07 신규
 

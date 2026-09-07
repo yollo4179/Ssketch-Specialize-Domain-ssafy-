@@ -25,6 +25,11 @@ public sealed class QteRunner : MonoBehaviour
 
     private readonly QteSession _session = new QteSession();
 
+    /// <summary>QTE를 시작한 프레임입니다. 그 프레임의 입력은 받지 않습니다 —
+    /// 시작 키(E)가 시퀀스 키이기도 해서, 같은 프레임에 읽으면 QTE를 여는 입력이
+    /// 첫 글자로 소비되어 시작하자마자 틀린 것이 됩니다.</summary>
+    private int _beganFrame = -1;
+
     /// <summary>성공했을 때 한 번 호출됩니다.</summary>
     public event Action Succeeded;
 
@@ -43,17 +48,24 @@ public sealed class QteRunner : MonoBehaviour
         }
 
         _session.Begin(challenge, Time.time);
+        _beganFrame = Time.frameCount;
     }
 
     public void Cancel()
     {
         _session.Cancel();
         _session.Reset();
+        _beganFrame = -1;
     }
 
     private void Update()
     {
         if (!_session.IsRunning)
+        {
+            return;
+        }
+
+        if (Time.frameCount == _beganFrame)
         {
             return;
         }
