@@ -18,7 +18,7 @@ Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
 
 ## 클라이언트 — 확인된 구조
 
-### 호스트 권위 통신 ID와 인게임 이동 더미
+### 호스트 권위 통신 ID와 웨이팅룸·인게임 이동
 
 - Common/System 권위 제어는 통신 설계 표준안과 동일한 `9101~9107`을 사용한다.
   월드 명령/트랜잭션은 프로젝트 배치 규칙에 따라 `7011~7016`을 유지한다.
@@ -26,6 +26,12 @@ Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
 - 이동은 `3101 입력(C→R) → 3102(R→H) → Unity 호스트 물리 → 3103(H→R) →
   3104(R→C)`로 연결했다. 서버는 3101 actor를 UDP endpoint에 묶인 Session/Room
   EntityId와 대조하고, 3103은 현재 host player와 `WorldContext` 세 값을 검사한다.
+- 같은 입력 기반 경로를 `WaitingRoomEntryPoint`가 만드는 캐릭터 무대에도 연결했다. 방 생성
+  직후 `9103/9105`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
+  발급한다. 따라서 같은 방 참가자는 준비 중에도 서로의 확정 위치를 보고 움직일 수 있다.
+- GameStart는 웨이팅룸의 대기 중 UDP를 비운 뒤 새 인게임 epoch와 ready barrier로 교체한다.
+  인게임 씬의 `InGameEntryPoint`는 같은 Room 명단으로 캐릭터를 다시 생성하므로, 별도의 좌표
+  이전 패킷이나 더미 캐릭터를 사용하지 않는다.
 - `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
   `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
 - 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
@@ -39,7 +45,8 @@ Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
 - 검증: C# 런타임/에디터 컴파일, WireCheck, 호스트 권위 단언 104건, C++ 서버 Debug x64
-  빌드, `HostAuthorityRoomTests` 통과. Unity batch 실행은 Package Manager IPC 실패로
+  빌드, Release `HostAuthorityRoomTests` 통과(웨이팅룸 권위 시작·명단 변경·인게임 전환 포함).
+  Unity batch 실행은 Package Manager IPC 실패로
   Play Mode/E2E를 확인하지 못했다.
 
 ### 씬과 진입점

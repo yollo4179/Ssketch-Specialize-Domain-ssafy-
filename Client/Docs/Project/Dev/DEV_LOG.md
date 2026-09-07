@@ -12,6 +12,13 @@
 
 ## 2026-09
 
+- **2026-09-07 — 호스트 권위 — 같은 방 참가자의 웨이팅룸 이동과 인게임 전환 연결.**
+  서버가 Waiting 상태에서도 `9103/9105` 권위 세션을 열고 명단 변경마다 epoch를 갱신하며,
+  `DevWaitingRoomStage`가 3101 입력·Unity 호스트 물리·3104 확정 snapshot을 사용합니다.
+  GameStart는 웨이팅룸 UDP를 비운 뒤 새 인게임 context로 교체합니다.
+  *(검증: C# 런타임 MSBuild 경고/오류 0, 호스트 회귀 104 tests, C++ Release
+  HostAuthorityRoomTests 통과. 실제 2클라이언트 E2E는 미실행.)*
+
 - **2026-09-07 — 호스트 권위 — 인게임 이동을 3101 입력 relay와 Unity 호스트 물리로 연결.**
   C++ 서버가 actor/host/WorldContext를 검증해 3101→3102, 3103→3104로 중계하고,
   `HostAuthorityWorldBridge`가 방 참가자를 한 물리 월드에서 시뮬레이션해 확정 snapshot을

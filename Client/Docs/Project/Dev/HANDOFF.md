@@ -8,6 +8,35 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-07 — 웨이팅룸 참가자 이동과 인게임 권위 전환 (`test/host-authority-intergration`)
+
+### 요청
+
+- 같은 방 참가자가 웨이팅룸에서 서로 보이고 움직인 뒤 인게임에서도 다시 만나게 한다.
+- 폐기된 3003/3004 좌표 업로드는 살리지 않고 3101~3104 입력 기반 경로를 사용한다.
+
+### 한 일
+
+1. 서버가 전원 v3 capability를 확인한 방에 웨이팅룸용 `9103/9105` 권위 세션을 연다.
+2. 참가·퇴장·강퇴 때 Room 명단과 권위 호스트를 기준으로 새 epoch를 발급해 이전 UDP를
+   차단한다. 웨이팅룸 권위 세션은 Room 상태를 `Waiting`으로 유지해 추가 입장을 허용한다.
+3. GameStart 때 웨이팅룸 datagram을 비우고 새 인게임 권위 context와 ready barrier로
+   교체한다.
+4. `DevWaitingRoomStage`에 `HostAuthorityLocalCharacter`,
+   `HostAuthorityCharacterSpawner`, `HostAuthorityWorldBridge`를 연결했다. 실제 Room 슬롯으로
+   로컬/원격 캐릭터를 배치하며 구형 좌표 컴포넌트는 주석 상태로 보존했다.
+
+### 검증
+
+- Unity 생성 `Assembly-CSharp.csproj` 컴파일: 성공(경고/오류 0).
+- 호스트 권위/상호작용 회귀 runner: **104 tests 통과**.
+- C++ Release `HostAuthorityRoomTests`: 통과. 웨이팅룸 시작·재협상 멱등성·입장 허용·명단
+  변경 epoch·대기 중 timeout 제외·GameStart epoch 교체를 포함한다.
+- 실제 서버와 Unity 두 실행본을 연결한 E2E는 아직 미확인이다. 실행 중인 기존 서버는 새
+  바이너리를 사용하지 않으므로 종료 후 다시 빌드/실행해야 한다.
+
+---
+
 ## 2026-09-07 — 인게임 호스트 권위 입력 relay/Unity 물리 연결 (`test/host-authority-intergration`)
 
 ### 요청

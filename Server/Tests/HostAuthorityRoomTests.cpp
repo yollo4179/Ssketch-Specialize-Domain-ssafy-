@@ -96,12 +96,89 @@ namespace
 		queue.Shutdown();
 		Require(queue.Push([]() {}) == false, "queue shutdown rejection");
 	}
+
+	void VerifyWaitingRoomAuthorityTransition()
+	{
+		constexpr RoomId roomIdentifier = 44;
+		constexpr PlayerId hostPlayerIdentifier = 300;
+		constexpr PlayerId guestPlayerIdentifier = 400;
+		const auto room = Room::CreateRoom(
+			roomIdentifier,
+			L"waitingauth",
+			4,
+			1,
+			false,
+			L"",
+			hostPlayerIdentifier);
+		Require(room != nullptr, "waiting authority room creation");
+
+		const PlayerId hostOnly[] = { hostPlayerIdentifier };
+		HostAuthorityWorldContext firstContext{};
+		Require(room->ConfigureWaitingRoomAuthority(
+			55,
+			roomIdentifier,
+			hostOnly,
+			false,
+			firstContext), "waiting authority start");
+		Require(room->GetState() == RoomState::Waiting &&
+			room->IsHostAuthorityActive() &&
+			room->IsWaitingRoomAuthorityActive(),
+			"waiting authority keeps room joinable");
+
+		HostAuthorityWorldContext repeatedContext{};
+		Require(room->ConfigureWaitingRoomAuthority(
+			55,
+			roomIdentifier,
+			hostOnly,
+			false,
+			repeatedContext) &&
+			repeatedContext.WorldEpoch == firstContext.WorldEpoch &&
+			repeatedContext.AuthorityEpoch == firstContext.AuthorityEpoch,
+			"waiting capability retry is idempotent");
+
+		HostAuthorityEndedInfo waitingEnd{};
+		Require(room->EndHostAuthorityIfStalled(
+			GetTickCount() + 60'000,
+			1,
+			waitingEnd) == false,
+			"waiting authority does not time out while players wait");
+
+		Require(room->Enter(guestPlayerIdentifier, L"") == JoinRoomResult::Success,
+			"guest can enter active waiting authority");
+		const PlayerId bothPlayers[] = {
+			hostPlayerIdentifier,
+			guestPlayerIdentifier
+		};
+		HostAuthorityWorldContext joinedContext{};
+		Require(room->ConfigureWaitingRoomAuthority(
+			55,
+			roomIdentifier,
+			bothPlayers,
+			true,
+			joinedContext) &&
+			joinedContext.WorldEpoch != firstContext.WorldEpoch &&
+			joinedContext.AuthorityEpoch != firstContext.AuthorityEpoch,
+			"waiting roster change renews authority epoch");
+
+		Require(room->SetReady(guestPlayerIdentifier, true),
+			"waiting guest ready");
+		HostAuthorityWorldContext gameContext{};
+		Require(room->StartHostAuthority(55, 77, bothPlayers, gameContext),
+			"game authority replaces waiting authority");
+		Require(room->GetState() == RoomState::Loading &&
+			room->IsHostAuthorityActive() &&
+			room->IsWaitingRoomAuthorityActive() == false &&
+			gameContext.WorldEpoch != joinedContext.WorldEpoch &&
+			gameContext.AuthorityEpoch != joinedContext.AuthorityEpoch,
+			"game start fences waiting datagrams");
+	}
 }
 
 int main()
 {
 	VerifyClientGoldenVectors();
 	VerifyBoundedJobQueue();
+	VerifyWaitingRoomAuthorityTransition();
 	constexpr RoomId RoomIdentifier = 42;
 	constexpr PlayerId HostPlayerIdentifier = 100;
 	constexpr PlayerId GuestPlayerIdentifier = 200;

@@ -2,13 +2,13 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// 대기실에 넓은 자연 지형과 로컬/원격 캐릭터 이동 동기화를 붙입니다.
+/// 대기실에 넓은 자연 지형과 입력 기반 호스트 권위 캐릭터 동기화를 붙입니다.
 /// </summary>
 /// <remarks>
 /// <c>WaitingRoomScene</c>에는 EntryPoint · Light · Camera만 있으므로 실행 시점에 바닥,
 /// Low Poly 숲·산 지형과 캐릭터를 조립합니다. 로컬 캐릭터는 직접 조종하고, 원격 캐릭터는
-/// TCP Room 명단의 EntityId를 기준으로 <see cref="NetworkCharacterSpawner"/>가 동적으로
-/// 생성합니다.
+/// TCP Room 명단의 EntityId를 기준으로 <see cref="HostAuthorityCharacterSpawner"/>와
+/// <see cref="HostAuthorityWorldBridge"/>가 동적으로 생성합니다.
 ///
 /// 조립 순서는 <c>MyWorldEntryPoint</c>를 본떴습니다 — <c>InGameEntryPoint</c>를 복사하면
 /// Drawing·Combat·Map·Weather 부트스트랩이 통째로 딸려옵니다.
@@ -31,10 +31,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     private GameObject _ground;
     private Material _groundMaterial;
     private GameObject _localPlayer;
-    // 폐기된 3003/3004 구현을 아래에 주석으로 보존하는 동안 참조부도 컴파일되게 둡니다.
-    // 명시적 null 초기화는 의도적인 비활성 상태임을 나타내고 CS0649 경고를 막습니다.
-    private NetworkCharacterSpawner _spawner = null;
-    private LocalCharacterStateReporter _reporter = null;
+    private HostAuthorityCharacterSpawner _hostSpawner;
+    private HostAuthorityWorldBridge _hostWorldBridge;
     private IRoomInteractionService _interaction;
 
     /// <summary>설정 에셋이 없어도 뜨도록 코드 기본값으로 만든 인스턴스를 씁니다.</summary>
@@ -172,7 +170,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         _localPlayer = services.Prefabs.Create(_characterPrefab);
         _localPlayer.name = "LocalPlayer_WaitingRoom";
         _localPlayer.transform.SetPositionAndRotation(
-            new Vector3(0f, 0.1f, -5f), Quaternion.identity);
+            ResolveLocalRoomSpawnPoint(services), Quaternion.identity);
 
         CharacterController controller = _localPlayer.GetComponent<CharacterController>();
         CharacterRig rig = _localPlayer.GetComponent<CharacterRig>();
@@ -211,8 +209,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         // INACTIVE: 3003 좌표 업로드는 호스트 권위 3101 입력 경로로 대체됐습니다.
         // MessageRegistry에서도 3003 codec을 제거했으므로 아래 부품을 다시 붙이면
         // "Unregistered message type: UpdateCharacterStateRequest"가 발생합니다.
-        // 대기실 캐릭터 이동을 다시 동기화하려면 좌표 업로드를 살리지 말고, 대기실에서도
-        // 9103/9105 협상 뒤 3101~3104 호스트 권위 경로를 시작해야 합니다.
+        // 실제 대기실 동기화는 AttachNetworking에서 9103/9105 뒤 3101~3104 호스트
+        // 권위 경로로 붙입니다. 아래 코드는 구형 규격 참고용으로만 남겨 둡니다.
         // _reporter = _localPlayer.AddComponent<LocalCharacterStateReporter>();
         // _reporter.Configure(
         //     services.PlayerMovement, controller, rig.VisualRoot, _movementConfig, inputReader);
@@ -234,6 +232,66 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         //     NetworkConfig,
         //     _animationConfig);
 
+        if (_localPlayer == null) return;
+
+        Camera playerCamera = Camera.main;
+        CharacterController controller = _localPlayer.GetComponent<CharacterController>();
+        CharacterRig rig = _localPlayer.GetComponent<CharacterRig>();
+        CharacterMotor motor = _localPlayer.GetComponent<CharacterMotor>();
+        PlayerAnimatorDriver animator = _localPlayer.GetComponent<PlayerAnimatorDriver>();
+        PlayerInputReader input = _localPlayer.GetComponent<PlayerInputReader>();
+        OfflinePlayerController offline = _localPlayer.GetComponent<OfflinePlayerController>();
+        if (playerCamera == null || controller == null || rig == null || motor == null ||
+            animator == null || input == null || offline == null)
+        {
+            Debug.LogError("[WaitingRoom] 호스트 권위 이동에 필요한 캐릭터 부품이 없습니다.");
+            return;
+        }
+
+        // 3101 입력을 보내고, 게스트는 3104 확정 위치로 로컬 예측을 재조정합니다.
+        // 호스트 자신의 이동도 3101→3102를 돌아온 뒤 아래 권위 Runner 한 곳에서만
+        // 처리하므로 클라이언트별 좌표를 서버가 그대로 채택하는 경로가 없습니다.
+        HostAuthorityLocalCharacter local =
+            _localPlayer.GetComponent<HostAuthorityLocalCharacter>();
+        if (local == null) local = _localPlayer.AddComponent<HostAuthorityLocalCharacter>();
+        local.Configure(
+            services.HostSession,
+            services.PlayerInput,
+            services.WorldSnapshots,
+            controller,
+            rig.VisualRoot,
+            playerCamera.transform,
+            _movementConfig,
+            input,
+            () => _hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost,
+            offline);
+
+        _hostSpawner = gameObject.AddComponent<HostAuthorityCharacterSpawner>();
+        _hostSpawner.Configure(
+            services.WorldSnapshots,
+            services.HostSession,
+            services.Prefabs,
+            _characterPrefab,
+            NetworkConfig,
+            _animationConfig);
+
+        _hostWorldBridge = gameObject.AddComponent<HostAuthorityWorldBridge>();
+        _hostWorldBridge.Configure(
+            services.HostSession,
+            services.UdpNetwork,
+            services.WorldSnapshots,
+            services.UserSession,
+            services.Room,
+            services.EntityIds,
+            services.Prefabs,
+            _characterPrefab,
+            _movementConfig,
+            _animationConfig,
+            _localPlayer,
+            motor,
+            animator,
+            _hostSpawner);
+
         _interaction = services.Interaction;
         _interaction.Confirmed += OnInteractionConfirmed;
     }
@@ -248,9 +306,6 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     /// </remarks>
     private void OnInteractionConfirmed(RoomInteraction interaction)
     {
-        if (interaction.IsLocalActor && _reporter != null)
-            _reporter.PlayAction(interaction.Action);
-
         if (interaction.IsLocalTarget)
             Debug.Log($"[DevStage] {interaction.ActorPlayerIdentifier}가 나에게 {interaction.Action}");
     }
@@ -259,20 +314,69 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
 
     private void Update()
     {
-        if (_spawner == null || _localPlayer == null) return;
+        if (_hostSpawner == null || _localPlayer == null) return;
 
         UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
         if (keyboard == null || !keyboard.gKey.wasPressedThisFrame) return;
 
-        OnlineCharacter target = RoomInteractionTargeting.FindNearest(
-            _spawner, _localPlayer.transform.position, _localPlayer.transform.forward);
-        if (target == null)
+        if (!TryFindNearestRemotePlayer(out ulong targetPlayerIdentifier))
         {
             Debug.Log("[DevStage] 근처에 상호작용할 사람이 없습니다.");
             return;
         }
 
-        RequestGreeting(target.PlayerIdentifier);
+        RequestGreeting(targetPlayerIdentifier);
+    }
+
+    private bool TryFindNearestRemotePlayer(out ulong playerIdentifier)
+    {
+        playerIdentifier = 0;
+        AppServices services = GameInstance.Instance?.Services;
+        RoomSnapshot room = services?.Room?.Current;
+        if (room == null) return false;
+
+        const float maximumDistance = 3f;
+        const float maximumAngle = 120f;
+        float nearestSquared = maximumDistance * maximumDistance;
+        float cosineLimit = Mathf.Cos(Mathf.Deg2Rad * maximumAngle * 0.5f);
+        Vector3 origin = _localPlayer.transform.position;
+        Vector3 flatForward = Vector3.ProjectOnPlane(
+            _localPlayer.transform.forward, Vector3.up).normalized;
+
+        for (int index = 0; index < room.Players.Count; index++)
+        {
+            RoomPlayer player = room.Players[index];
+            if (services.UserSession.IsMe(player.Id) || player.EntityIdentifier == 0) continue;
+
+            Transform candidate = null;
+            if (_hostWorldBridge != null &&
+                _hostWorldBridge.TryGetActorTransform(player.EntityIdentifier, out Transform actor))
+            {
+                candidate = actor;
+            }
+            else if (_hostSpawner.TryGet(
+                player.EntityIdentifier, out HostAuthorityRemoteCharacter remote) &&
+                remote != null && !remote.IsWaitingForFirstSnapshot)
+            {
+                candidate = remote.transform;
+            }
+
+            if (candidate == null) continue;
+            Vector3 offset = candidate.position - origin;
+            offset.y = 0f;
+            float squared = offset.sqrMagnitude;
+            if (squared > nearestSquared) continue;
+            if (squared > 0.0001f && flatForward.sqrMagnitude > 0.0001f &&
+                Vector3.Dot(flatForward, offset.normalized) < cosineLimit)
+            {
+                continue;
+            }
+
+            nearestSquared = squared;
+            playerIdentifier = player.Id;
+        }
+
+        return playerIdentifier != 0;
     }
 
     private async void RequestGreeting(ulong targetPlayerIdentifier)
@@ -305,6 +409,21 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
 
         WorldSeed.Run(WorldSeed.WaitingRoomDressing,
             () => MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout));
+    }
+
+    private static Vector3 ResolveLocalRoomSpawnPoint(AppServices services)
+    {
+        RoomSnapshot room = services?.Room?.Current;
+        if (room == null) return Vector3.zero;
+
+        for (int index = 0; index < room.Players.Count; index++)
+        {
+            if (services.UserSession.IsMe(room.Players[index].Id))
+                return NetworkCharacterSpawner.DefaultSpawnPoint(index);
+        }
+
+        Debug.LogWarning("[WaitingRoom] 방 명단에서 로컬 플레이어를 찾지 못했습니다.");
+        return Vector3.zero;
     }
 
     private MapLayoutConfig ResolveMapLayout()

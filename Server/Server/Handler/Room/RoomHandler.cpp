@@ -414,7 +414,13 @@ namespace
 
                 // 게임 중 물리 권위 호스트가 떠나는 경우에는 로비 방장 승계보다 먼저
                 // 현재 epoch를 fence하고 남은 참가자에게 teardown을 알립니다.
-                if (oldHostPlayerId == playerId)
+                // WaitingRoom은 퇴장 처리 뒤 새 방장/명단으로 새 epoch를 즉시 열므로
+                // 여기서 Finished로 끝내지 않습니다.
+                if (room->IsWaitingRoomAuthorityActive())
+                {
+                    // 아래 Room::Leave와 ConfigureWaitingRoomAuthority가 교체합니다.
+                }
+                else if (oldHostPlayerId == playerId)
                 {
                     HostAuthorityHandler::HandleAuthorityHostDeparture(
                         *sessionRef,
@@ -585,6 +591,13 @@ namespace
                         hostNotification
                     );
                 }
+
+                // WaitingRoom의 참가 명단이 바뀌었으므로 이전 UDP 세대를 폐기하고
+                // 남은 참가자/새 방장을 기준으로 9103+9105를 다시 배포합니다.
+                HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                    *sessionRef,
+                    room,
+                    true);
             }
             );
     }
@@ -776,6 +789,10 @@ bool RoomHandler::HandleRoomCreateRequest(
         PacketResultCode::Success,
         room->GetRoomId(),
         entityId);
+
+    // 생성 직후부터 WaitingRoom도 3101 입력 → Unity 방장 물리 → 3104 확정 위치를
+    // 사용합니다. 씬 로딩 barrier는 필요 없으므로 9103과 9105를 연속 전송합니다.
+    HostAuthorityHandler::ConfigureWaitingRoomAuthority(session, room, false);
     return true;
 }
 
@@ -1050,7 +1067,14 @@ bool RoomHandler::HandleRoomJoinRequest(
                 room,
                 player
             );
-            
+
+            // 새 참가자가 들어오면 actor 집합이 달라집니다. 새 context를 발급해야
+            // 호스트가 권위 actor를 다시 만들고 이전 명단의 UDP가 섞이지 않습니다.
+            HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                *sessionRef,
+                room,
+                true);
+
         }
         );
         return true;
@@ -1358,9 +1382,14 @@ bool RoomHandler::HandlePlayerKickRequest(
                 PacketUtils::SendFixed(
                   *targetSession,
                    PacketIdentifier::S2CPlayerKickNotification,
-                  notification
+                   notification
                 );
             }
+
+            HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                *sessionRef,
+                room,
+                true);
         }
     );
     return true;
@@ -1443,6 +1472,10 @@ bool RoomHandler::HandleGameStartRequest(
     //시작에 성공하면 시작 서버 틱과 랜덤 시드를 모든 참가자에게 알립니다.
     if (response.Result == PacketResultCode::Success)
     {
+        // WaitingRoom epoch에서 호스트 endpoint를 기다리던 입력은 새 InGame context에
+        // 유효하지 않습니다. GameStart 알림보다 먼저 제거합니다.
+        session.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
+
         RoomPacket::BroadGameStartNotificationPacket notification{};
         notification.StartServerTick = GetTickCount();
         notification.RandomSeed = gameRandomSeed;

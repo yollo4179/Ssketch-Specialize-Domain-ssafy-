@@ -282,7 +282,10 @@ bool Room::StartHostAuthority(
 {
 	context = {};
 	LockGuard lock(m_lock);
-	if (m_hostAuthorityActive || m_hostPlayerId == InvalidPlayerId || m_isClosing ||
+	// WaitingRoom 권위 세션은 게임 시작 직전 새 epoch로 교체합니다. 이미 실제
+	// 게임 권위 세션이 열린 경우에만 중복 시작으로 거절합니다.
+	if ((m_hostAuthorityActive && m_waitingRoomAuthorityActive == false) ||
+		m_hostPlayerId == InvalidPlayerId || m_isClosing ||
 		m_state != RoomState::Waiting ||
 		expectedPlayerIds.size() != m_playerIds.size() ||
 		std::equal(
@@ -313,10 +316,66 @@ bool Room::StartHostAuthority(
 	};
 	m_authorityHostPlayerId = m_hostPlayerId;
 	m_hostAuthorityActive = true;
+	m_waitingRoomAuthorityActive = false;
 	ClearHostAuthorityMirrorLocked();
 	m_authorityContentHash = contentHash;
 	m_authorityRandomSeed = randomSeed;
 	m_state = RoomState::Loading;
+	context = m_hostAuthorityContext;
+	return true;
+}
+
+bool Room::ConfigureWaitingRoomAuthority(
+	uint64 contentHash,
+	uint32 randomSeed,
+	std::span<const PlayerId> expectedPlayerIds,
+	bool forceNewContext,
+	HostAuthorityWorldContext& context)
+{
+	context = {};
+	LockGuard lock(m_lock);
+	if (m_hostPlayerId == InvalidPlayerId || m_isClosing ||
+		m_state != RoomState::Waiting ||
+		(m_hostAuthorityActive && m_waitingRoomAuthorityActive == false) ||
+		expectedPlayerIds.size() != m_playerIds.size() ||
+		std::equal(
+			expectedPlayerIds.begin(),
+			expectedPlayerIds.end(),
+			m_playerIds.begin()) == false)
+	{
+		return false;
+	}
+
+	// capability 재통지가 같은 명단에 대해 들어온 경우에는 현재 context를 그대로
+	// 다시 보냅니다. 반면 입장/퇴장 호출부는 forceNewContext=true로 이전 명단의
+	// UDP가 새 캐릭터 집합에 적용되지 않게 합니다.
+	if (m_hostAuthorityActive && forceNewContext == false)
+	{
+		context = m_hostAuthorityContext;
+		return true;
+	}
+
+	if (m_nextWorldEpoch == 0)
+		++m_nextWorldEpoch;
+	if (m_nextAuthorityEpoch == 0)
+		++m_nextAuthorityEpoch;
+
+	m_hostAuthorityContext = {
+		.RoomIdentifier = m_roomId,
+		.WorldEpoch = m_nextWorldEpoch++,
+		.AuthorityEpoch = m_nextAuthorityEpoch++
+	};
+	m_authorityHostPlayerId = m_hostPlayerId;
+	m_hostAuthorityActive = true;
+	m_waitingRoomAuthorityActive = true;
+	ClearHostAuthorityMirrorLocked();
+	m_authorityContentHash = contentHash;
+	m_authorityRandomSeed = randomSeed;
+
+	// WaitingRoom은 이미 로드된 씬이라 별도 ready barrier를 두지 않습니다. 방 명단과
+	// prefab은 TCP 응답/알림으로 먼저 전달하고 곧바로 9105를 보내 이동을 시작합니다.
+	m_authoritySimulationStarted = true;
+	m_lastHostSnapshotServerTick = GetTickCount();
 	context = m_hostAuthorityContext;
 	return true;
 }
@@ -368,7 +427,7 @@ bool Room::EndHostAuthorityIfStalled(
 {
 	endedInfo = {};
 	LockGuard lock(m_lock);
-	if (m_hostAuthorityActive == false ||
+	if (m_hostAuthorityActive == false || m_waitingRoomAuthorityActive ||
 		m_authoritySimulationStarted == false ||
 		timeoutMilliseconds == 0 ||
 		serverTick - m_lastHostSnapshotServerTick < timeoutMilliseconds)
@@ -383,6 +442,12 @@ bool Room::IsHostAuthorityActive() const
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityActive;
+}
+
+bool Room::IsWaitingRoomAuthorityActive() const
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityActive && m_waitingRoomAuthorityActive;
 }
 
 HostAuthorityWorldContext Room::GetHostAuthorityContext() const
@@ -888,7 +953,11 @@ Room::LeaveResult Room::Leave(PlayerId playerId)
 
 Room::JoinResult Room::CanEnterLocked(PlayerId playerId, const std::wstring& password) const
 {
-	if (m_isClosing || m_state != RoomState::Waiting || m_hostAuthorityActive)
+	// WaitingRoom용 권위 세션은 참가자가 드나드는 동안에도 유지됩니다. 입장 성공 뒤
+	// 새 context를 배포해 기존 명단의 UDP를 fence합니다. 실제 게임 권위 세션에는
+	// 계속 입장할 수 없습니다.
+	if (m_isClosing || m_state != RoomState::Waiting ||
+		(m_hostAuthorityActive && m_waitingRoomAuthorityActive == false))
 		return JoinResult::RoomClosing;
 
 	if (playerId == InvalidPlayerId)
@@ -988,6 +1057,7 @@ void Room::EndHostAuthorityLocked(HostAuthorityEndedInfo& endedInfo)
 	endedInfo.LastHostTick = m_latestHostTick;
 
 	m_hostAuthorityActive = false;
+	m_waitingRoomAuthorityActive = false;
 	m_authorityHostPlayerId = InvalidPlayerId;
 	m_hostAuthorityContext = {};
 	m_state = RoomState::Finished;

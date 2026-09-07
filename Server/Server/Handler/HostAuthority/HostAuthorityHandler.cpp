@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <type_traits>
 
@@ -180,6 +181,26 @@ bool HostAuthorityHandler::HandleProtocolCapability(
 		session,
 		PacketIdentifier::ProtocolCapabilityResponse,
 		response);
+
+	// capability 요청이 방 생성/참가 직후 늦게 처리되는 경우에도 WaitingRoom 이동을
+	// 시작할 수 있게 합니다. Room Job에서 다시 명단을 확인하므로 퇴장과 경합하지 않습니다.
+	if (supported)
+	{
+		const SessionRoom resolved = ResolveSessionRoom(session);
+		if (resolved.Room != nullptr && resolved.Room->GetState() == RoomState::Waiting)
+		{
+			const auto sessionRef =
+				std::static_pointer_cast<ClientSession>(session.shared_from_this());
+			const auto room = resolved.Room;
+			room->PushJob([sessionRef, room]()
+			{
+				HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+					*sessionRef,
+					room,
+					false);
+			});
+		}
+	}
 	return true;
 }
 
@@ -660,6 +681,76 @@ void HostAuthorityHandler::SendAuthorityContextNotifications(
 			PacketIdentifier::AuthorityContextNotification,
 			notification);
 	}
+}
+
+void HostAuthorityHandler::SendSimulationStartedNotifications(
+	ClientSession& sourceSession,
+	const std::shared_ptr<Room>& room,
+	uint32 startHostTick,
+	uint32 randomSeed)
+{
+	if (room == nullptr || room->IsHostAuthorityActive() == false)
+		return;
+
+	HostAuthorityPacket::S2CSimulationStartedNotificationPacket notification{};
+	notification.Context = ToWire(room->GetHostAuthorityContext());
+	notification.StartHostTick = startHostTick;
+	notification.RandomSeed = randomSeed;
+	BroadcastFixed(
+		sourceSession,
+		room,
+		InvalidPlayerId,
+		PacketIdentifier::SimulationStartedNotification,
+		notification);
+}
+
+bool HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+	ClientSession& sourceSession,
+	const std::shared_ptr<Room>& room,
+	bool forceNewContext)
+{
+	if (room == nullptr || room->GetState() != RoomState::Waiting ||
+		room->GetRoomId() > std::numeric_limits<uint32>::max())
+	{
+		return false;
+	}
+
+	const std::vector<PlayerId> playerIds = room->GetPlayerIds();
+	if (playerIds.empty() || playerIds.size() > 4)
+		return false;
+
+	// 구형 좌표 fallback은 없습니다. 모두 같은 v3 schema를 협상한 방만 3101~3104를
+	// 열고, 혼합 버전 방은 정적 대기실로 남겨 GameStart 검증에서 명확히 거절합니다.
+	for (const PlayerId playerId : playerIds)
+	{
+		const auto target = sourceSession.GetSessionManager().FindByPlayerId(playerId);
+		if (target == nullptr || target->IsConnected() == false ||
+			target->HasHostAuthorityCapability() == false)
+		{
+			return false;
+		}
+	}
+
+	HostAuthorityWorldContext context{};
+	const uint32 waitingRoomSeed = static_cast<uint32>(room->GetRoomId());
+	if (room->ConfigureWaitingRoomAuthority(
+		HostAuthorityPacket::ContentHash,
+		waitingRoomSeed,
+		playerIds,
+		forceNewContext,
+		context) == false)
+	{
+		return false;
+	}
+
+	// context가 바뀌면 이전 호스트 endpoint를 기다리던 입력도 같은 세대가 아니므로
+	// 제거합니다. 다음 3101부터 현재 호스트 endpoint로 다시 큐잉됩니다.
+	if (forceNewContext)
+		sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
+
+	SendAuthorityContextNotifications(sourceSession, room);
+	SendSimulationStartedNotifications(sourceSession, room, 1, waitingRoomSeed);
+	return true;
 }
 
 void HostAuthorityHandler::SendMembershipDeparture(
