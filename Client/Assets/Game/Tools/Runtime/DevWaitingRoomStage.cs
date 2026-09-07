@@ -31,8 +31,10 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     private GameObject _ground;
     private Material _groundMaterial;
     private GameObject _localPlayer;
-    private NetworkCharacterSpawner _spawner;
-    private LocalCharacterStateReporter _reporter;
+    // 폐기된 3003/3004 구현을 아래에 주석으로 보존하는 동안 참조부도 컴파일되게 둡니다.
+    // 명시적 null 초기화는 의도적인 비활성 상태임을 나타내고 CS0649 경고를 막습니다.
+    private NetworkCharacterSpawner _spawner = null;
+    private LocalCharacterStateReporter _reporter = null;
     private IRoomInteractionService _interaction;
 
     /// <summary>설정 에셋이 없어도 뜨도록 코드 기본값으로 만든 인스턴스를 씁니다.</summary>
@@ -206,10 +208,14 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             cameraController.Configure(playerCamera, cameraTarget, visibility);
         }
 
-        // 여기부터가 이번 작업의 산출물입니다 — 로컬 상태를 30Hz로 올립니다.
-        _reporter = _localPlayer.AddComponent<LocalCharacterStateReporter>();
-        _reporter.Configure(
-            services.PlayerMovement, controller, rig.VisualRoot, _movementConfig, inputReader);
+        // INACTIVE: 3003 좌표 업로드는 호스트 권위 3101 입력 경로로 대체됐습니다.
+        // MessageRegistry에서도 3003 codec을 제거했으므로 아래 부품을 다시 붙이면
+        // "Unregistered message type: UpdateCharacterStateRequest"가 발생합니다.
+        // 대기실 캐릭터 이동을 다시 동기화하려면 좌표 업로드를 살리지 말고, 대기실에서도
+        // 9103/9105 협상 뒤 3101~3104 호스트 권위 경로를 시작해야 합니다.
+        // _reporter = _localPlayer.AddComponent<LocalCharacterStateReporter>();
+        // _reporter.Configure(
+        //     services.PlayerMovement, controller, rig.VisualRoot, _movementConfig, inputReader);
     }
 
     /// <summary>
@@ -217,14 +223,16 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     /// </summary>
     private void AttachNetworking(AppServices services)
     {
-        _spawner = gameObject.AddComponent<NetworkCharacterSpawner>();
-        _spawner.Configure(
-            services.PlayerMovement,
-            services.EntityIds,
-            services.Prefabs,
-            NetworkEntityPrefabCatalog.ForCharacters(_characterPrefab),
-            NetworkConfig,
-            _animationConfig);
+        // INACTIVE: 이 spawner는 폐기된 3004 좌표 snapshot만 소비합니다. 3003 송신기와
+        // 짝으로 비활성화하며, 구현 코드는 이전 대기실 동기화 참고용으로 보존합니다.
+        // _spawner = gameObject.AddComponent<NetworkCharacterSpawner>();
+        // _spawner.Configure(
+        //     services.PlayerMovement,
+        //     services.EntityIds,
+        //     services.Prefabs,
+        //     NetworkEntityPrefabCatalog.ForCharacters(_characterPrefab),
+        //     NetworkConfig,
+        //     _animationConfig);
 
         _interaction = services.Interaction;
         _interaction.Confirmed += OnInteractionConfirmed;

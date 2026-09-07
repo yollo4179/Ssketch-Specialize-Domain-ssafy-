@@ -102,6 +102,13 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             PoolableObject pooledPlayer = _poolScope.Rent(_playerCharacter);
             _player = pooledPlayer.gameObject;
+
+            // 이전 버전의 InGameEntryPoint가 풀 인스턴스에 동적으로 붙인 3003 송신기가
+            // 남아 있을 수 있습니다. 풀 반환은 GameObject를 파괴하지 않으므로 새 코드가
+            // 더 이상 AddComponent하지 않는 것만으로는 부족합니다. 다른 초기화보다 먼저
+            // 끄고 제거해, 등록 해제된 좌표 패킷을 LateUpdate에서 보내지 못하게 합니다.
+            RemoveRetiredMovementComponents(_player);
+
             // 이름은 캐릭터를 바꿔도 유지해야 합니다 — 무기(CatalogWeapon 등)가
             // GameObject.Find("LocalPlayer_UnityChan")으로 플레이어를 찾습니다.
             _player.name = "LocalPlayer_UnityChan";
@@ -715,6 +722,23 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
 
         return stunnable;
+    }
+
+    /// <summary>
+    /// 풀에 남아 있을 수 있는 폐기된 3003 좌표 송신 부품을 제거합니다.
+    /// </summary>
+    private static void RemoveRetiredMovementComponents(GameObject player)
+    {
+        if (player == null) return;
+
+        LocalCharacterStateReporter reporter =
+            player.GetComponent<LocalCharacterStateReporter>();
+        if (reporter == null) return;
+
+        // Destroy는 프레임 끝에 실행되므로 먼저 비활성화해야 이번 프레임 LateUpdate도
+        // 차단됩니다. 다음 풀 대여부터는 컴포넌트 자체가 존재하지 않습니다.
+        reporter.enabled = false;
+        Destroy(reporter);
     }
 
     /// <summary>아이템을 든 동안 화면 중앙에 십자 조준선을 띄웁니다. 프리팹이 아직 없어
