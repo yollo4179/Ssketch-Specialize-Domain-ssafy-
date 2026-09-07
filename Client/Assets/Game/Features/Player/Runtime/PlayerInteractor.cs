@@ -33,7 +33,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     public static bool IsCarryingPainting { get; private set; }
 
     private PlayerInputReader _inputReader;
-    private OfflinePlayerController _movementController;
+    private Action<bool> _setMovementEnabled;
     private StunnableActor _selfStunnable;
     private CharacterMotor _motor;
     private Transform _holdPoint;
@@ -55,12 +55,26 @@ public sealed class PlayerInteractor : MonoBehaviour
         OfflinePlayerController movementController,
         UI_InteractionPrompt promptUI = null)
     {
+        if (movementController == null)
+            throw new ArgumentNullException(nameof(movementController));
+
+        Configure(inputReader, enabled => movementController.enabled = enabled, promptUI);
+    }
+
+    /// <summary>
+    /// 호스트 권위 모드에서는 OfflinePlayerController를 켜고 끌 수 없으므로 이동 잠금
+    /// 동작만 주입받습니다. false여도 host 입력 소스는 neutral tick을 계속 제출합니다.
+    /// </summary>
+    public void Configure(
+        PlayerInputReader inputReader,
+        Action<bool> setMovementEnabled,
+        UI_InteractionPrompt promptUI = null)
+    {
         _inputReader = inputReader
             ? inputReader
             : throw new ArgumentNullException(nameof(inputReader));
-        _movementController = movementController
-            ? movementController
-            : throw new ArgumentNullException(nameof(movementController));
+        _setMovementEnabled = setMovementEnabled
+            ?? throw new ArgumentNullException(nameof(setMovementEnabled));
         // UI_InteractionPrompt는 InGameEntryPoint가 UI 시스템에 등록한 뒤 넘겨줍니다.
         // null이면(테스트 등) 프롬프트 표시만 조용히 건너뜁니다.
         _promptUI = promptUI;
@@ -272,7 +286,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             if (!_lockedInteractable.HoldsInteractorInPlace)
             {
                 _lockedInteractable = null;
-                _movementController.enabled = true;
+                _setMovementEnabled(true);
             }
 
             return;
@@ -303,7 +317,7 @@ public sealed class PlayerInteractor : MonoBehaviour
                 if (interactable.HoldsInteractorInPlace)
                 {
                     _lockedInteractable = interactable;
-                    _movementController.enabled = false;
+                    _setMovementEnabled(false);
                 }
             }
 
@@ -351,7 +365,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             if (!_lockedInteractable.HoldsInteractorInPlace)
             {
                 _lockedInteractable = null;
-                _movementController.enabled = true;
+                _setMovementEnabled(true);
             }
 
             return;
@@ -374,7 +388,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (surface.HoldsInteractorInPlace)
         {
             _lockedInteractable = surface;
-            _movementController.enabled = false;
+            _setMovementEnabled(false);
         }
     }
 

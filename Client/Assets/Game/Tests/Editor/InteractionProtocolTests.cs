@@ -2,7 +2,7 @@ using System;
 using NUnit.Framework;
 
 /// <summary>
-/// 상호작용 wire 계약(3100 / 3101 / 3102) 회귀 테스트입니다.
+/// 상호작용 wire 계약(7000 / 7001 / 7002) 회귀 테스트입니다.
 ///
 /// 이 세 패킷은 <b>클라이언트 쪽 제안</b>이고 아직 서버에 없습니다. 그래서 더욱
 /// 바이트를 고정해 둡니다 — 서버 담당자가 이 값을 보고 구현하게 됩니다.
@@ -15,11 +15,11 @@ public sealed class InteractionProtocolTests
     public void SetUp() => _registry = MessageRegistry.CreateDefault();
 
     [Test]
-    public void 번호는_명세의_Player_Action_예약_구간이다()
+    public void 번호는_공통_권위_7000번대다()
     {
-        Assert.AreEqual(3100, (ushort)PacketId.CharacterInteractionRequest);
-        Assert.AreEqual(3101, (ushort)PacketId.CharacterInteractionResponse);
-        Assert.AreEqual(3102, (ushort)PacketId.CharacterInteractionNotification);
+        Assert.AreEqual(7000, (ushort)PacketId.CharacterInteractionRequest);
+        Assert.AreEqual(7001, (ushort)PacketId.CharacterInteractionResponse);
+        Assert.AreEqual(7002, (ushort)PacketId.CharacterInteractionNotification);
     }
 
     /// <summary>
@@ -38,7 +38,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _3100_골든벡터()
+    public void _7000_골든벡터()
     {
         byte[] body = new CharacterInteractionRequestCodec().Encode(
             new CharacterInteractionRequest(
@@ -55,7 +55,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _3101_골든벡터()
+    public void _7001_골든벡터()
     {
         byte[] body = new CharacterInteractionResponseCodec().Encode(
             new CharacterInteractionResponse(PacketResultCode.NotInRoom, CharacterActionState.Interact));
@@ -64,7 +64,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _3102_골든벡터()
+    public void _7002_골든벡터()
     {
         byte[] body = new CharacterInteractionNotificationCodec().Encode(
             new CharacterInteractionNotification(

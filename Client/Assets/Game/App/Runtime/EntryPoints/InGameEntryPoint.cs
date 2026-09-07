@@ -33,6 +33,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
         + "안 보이는' 상태가 되어 원인을 찾기 어렵습니다.")]
     [SerializeField] private WeaponCatalog _weaponCatalog;
 
+    [Header("클라이언트 호스트 권위")]
+    [Tooltip("실제 Room 방장일 때 InGame 캐릭터를 60Hz 호스트 권위 월드로 실행합니다. "
+        + "서버 capability negotiation이 추가되면 이 임시 스위치를 그 결과로 교체합니다.")]
+    [SerializeField] private bool _enableClientHostAuthority = true;
+
     // 에셋이 연결되지 않았을 때만 만드는 기본값 인스턴스. 기본값을 이 파일에 다시
     // 적어두면 두 곳이 어긋나므로, MapLayoutConfig의 필드 초기값을 그대로 쓴다.
     private MapLayoutConfig _fallbackMapLayout;
@@ -40,6 +45,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private PoolScope _poolScope;
     private GameObject _player;
+    private InGameHostAuthorityBootstrap _hostAuthority;
 
     private void Start()
     {
@@ -159,6 +165,17 @@ public sealed class InGameEntryPoint : MonoBehaviour
             StunnableActor stunnable = EnsurePlayerStunnable(_player);
             PlayerActionGate.BindLocalPlayer(stunnable);
 
+            // 실제 Room 방장과 실제 참가자 Entity를 사용하는 호스트 권위 테스트 경로입니다.
+            // 방이 없는 단독 InGame 실행에서는 null을 반환해 기존 Offline 동작을 유지합니다.
+            _hostAuthority = InGameHostAuthorityBootstrap.TryCreate(
+                _enableClientHostAuthority,
+                services,
+                _player,
+                _playerCharacter,
+                _playerMovementConfig,
+                _playerAnimationConfig,
+                playerCamera);
+
             PlayerInteractor interactor = _player.GetComponent<PlayerInteractor>();
             if (interactor == null)
             {
@@ -167,7 +184,29 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
             CreateWeaponCooldownUI(services);
-            interactor.Configure(inputReader, playerController, promptUI);
+            if (_hostAuthority != null)
+            {
+                interactor.Configure(
+                    inputReader,
+                    enabled =>
+                    {
+                        if (_hostAuthority != null
+                            && _hostAuthority.LocalInput != null
+                            && _hostAuthority.LocalInput.enabled)
+                        {
+                            _hostAuthority.LocalInput.SetMovementEnabled(enabled);
+                        }
+                        else
+                        {
+                            playerController.enabled = enabled;
+                        }
+                    },
+                    promptUI);
+            }
+            else
+            {
+                interactor.Configure(inputReader, playerController, promptUI);
+            }
 
             CreateCrosshairUI(services);
 
@@ -176,6 +215,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig());
             CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout, _weaponCatalog);
+
+            // Host-authority 검증은 실제 Room 참가자 캐릭터를 사용합니다. 훈련용 더미가
+            // 다시 필요하면 아래 호출의 주석만 해제하면 됩니다.
+            // CombatSliceBootstrap.SpawnDummyTargets(services.Prefabs, mapLayout);
+
             MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             CatBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
@@ -244,6 +288,13 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void ReleasePlayer()
     {
+        if (_hostAuthority != null)
+        {
+            _hostAuthority.Shutdown();
+            Destroy(_hostAuthority.gameObject);
+            _hostAuthority = null;
+        }
+
         // GameInstance(DontDestroyOnLoad)와 이 씬 오브젝트의 OnDestroy 순서는 보장되지
         // 않는다. PoolManager.Dispose가 먼저 이 Scope를 정리했다면 Return을 건너뛴다 —
         // 이미 그 정리 과정에서 대여 중이던 인스턴스도 함께 처리된다.

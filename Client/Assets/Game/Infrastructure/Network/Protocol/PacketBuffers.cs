@@ -26,6 +26,8 @@ public ref struct PacketReader
         return slice[0];
     }
 
+    public sbyte ReadInt8() => unchecked((sbyte)ReadUInt8());
+
     /// <summary>서버 계약상 <c>uint8</c> 논리값은 0과 1만 유효합니다.</summary>
     public bool ReadBoolean()
     {
@@ -36,6 +38,8 @@ public ref struct PacketReader
     }
 
     public ushort ReadUInt16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
+
+    public short ReadInt16() => unchecked((short)ReadUInt16());
 
     public uint ReadUInt32() => BinaryPrimitives.ReadUInt32LittleEndian(Take(4));
 
@@ -146,9 +150,13 @@ public sealed class PacketWriter
 
     public void WriteUInt8(byte value) => Advance(1)[0] = value;
 
+    public void WriteInt8(sbyte value) => WriteUInt8(unchecked((byte)value));
+
     public void WriteBoolean(bool value) => WriteUInt8(value ? (byte)1 : (byte)0);
 
     public void WriteUInt16(ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(Advance(2), value);
+
+    public void WriteInt16(short value) => WriteUInt16(unchecked((ushort)value));
 
     public void WriteUInt32(uint value) => BinaryPrimitives.WriteUInt32LittleEndian(Advance(4), value);
 

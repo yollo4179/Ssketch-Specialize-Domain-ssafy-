@@ -38,13 +38,30 @@ public sealed class NetworkDebugCategorizer
                 return NetworkDebugDomain.Room;
             case PacketId.UpdateCharacterStateRequest:
             case PacketId.RoomCharacterSnapshotNotification:
+            case PacketId.PlayerInputBatchRequest:
+            case PacketId.PlayerInputBatchNotification:
+            case PacketId.HostWorldSnapshotRequest:
+            case PacketId.WorldSnapshotNotification:
                 return NetworkDebugDomain.PlayerMovement;
             // 상호작용은 30Hz가 아니라 사람이 누를 때만 오므로 PlayerMovement의
             // 고빈도 필터에 걸리지 않게 별도 도메인으로 둡니다.
             case PacketId.CharacterInteractionRequest:
             case PacketId.CharacterInteractionResponse:
             case PacketId.CharacterInteractionNotification:
+            case PacketId.HostObjectSpawnRequest:
+            case PacketId.ObjectSpawnNotification:
+            case PacketId.HostObjectDespawnRequest:
+            case PacketId.ObjectDespawnNotification:
+            case PacketId.HostStateEffectApplyRequest:
+            case PacketId.StateEffectAppliedNotification:
+            case PacketId.HostStateEffectRemoveRequest:
+            case PacketId.StateEffectRemovedNotification:
                 return NetworkDebugDomain.Combat;
+            case PacketId.HostGameLifecycleRequest:
+            case PacketId.GameLifecycleNotification:
+            case PacketId.GameLifecycleReadyRequest:
+            case PacketId.GameLifecycleReadyNotification:
+                return NetworkDebugDomain.Room;
             default:
                 return NetworkDebugDomain.Unknown;
         }

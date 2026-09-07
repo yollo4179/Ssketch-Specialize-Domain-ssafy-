@@ -23,6 +23,7 @@ public sealed class AppServices : IDisposable
         RoomEntityIdRegistry entityIds,
         PlayerMovementService playerMovement,
         RoomInteractionService interaction,
+        HostAuthorityNetworkService hostAuthorityNetwork,
         ChatService chat,
         IVivoxSdkGateway vivox,
         VoiceChatService voiceChat,
@@ -53,6 +54,8 @@ public sealed class AppServices : IDisposable
         EntityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
         PlayerMovement = playerMovement ?? throw new ArgumentNullException(nameof(playerMovement));
         Interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
+        HostAuthorityNetwork = hostAuthorityNetwork
+            ?? throw new ArgumentNullException(nameof(hostAuthorityNetwork));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
         Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
         VoiceChat = voiceChat ?? throw new ArgumentNullException(nameof(voiceChat));
@@ -85,6 +88,9 @@ public sealed class AppServices : IDisposable
     /// <summary>상호작용 요청과 서버 확정 결과를 다룹니다.</summary>
     public RoomInteractionService Interaction { get; }
 
+    /// <summary>협상된 context가 있을 때만 활성화되는 client-host 입력/상태 서비스입니다.</summary>
+    public HostAuthorityNetworkService HostAuthorityNetwork { get; }
+
     public ChatService Chat { get; }
     public IVivoxSdkGateway Vivox { get; }
     public VoiceChatService VoiceChat { get; }
@@ -105,6 +111,7 @@ public sealed class AppServices : IDisposable
         VivoxTokens.Dispose();
         Vivox.Dispose();
         // Room의 이벤트를 구독하는 쪽부터 정리한다.
+        HostAuthorityNetwork.Dispose();
         Interaction.Dispose();
         PlayerMovement.Dispose();
         EntityIds.Dispose();

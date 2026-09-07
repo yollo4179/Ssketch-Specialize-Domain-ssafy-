@@ -85,7 +85,7 @@ public sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
-    /// 서버 <c>PacketIdentifier.h</c>에 정의된 패킷 전체를 등록합니다.
+    /// 현재 서버 패킷과 클라이언트가 선행 정의한 host-authority 패킷을 등록합니다.
     /// C2S는 인코딩, S2C·Broad는 디코딩 경로로 쓰이지만 코덱은 양방향을 모두 구현하므로
     /// 바이트 고정 벡터로 왕복 검증할 수 있습니다.
     /// </summary>
@@ -140,13 +140,50 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.RoomCharacterSnapshotNotification,
             new RoomCharacterSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
 
+        // Client-host authority 이동. 패키지의 공통 8-byte header 제안은 TCP에 적용하지
+        // 않고, 이 네 패킷만 기존 UDP framing(sequence 포함)을 그대로 사용합니다.
+        .Register(PacketId.PlayerInputBatchRequest,
+            new PlayerInputBatchRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.PlayerInputBatchNotification,
+            new PlayerInputBatchNotificationCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostWorldSnapshotRequest,
+            new HostWorldSnapshotRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.WorldSnapshotNotification,
+            new WorldSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
+
         // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionResponse,
             new CharacterInteractionResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionNotification,
-            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp);
+            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // Host-authority 공통 권위 변경 — 순서/전달 보장이 필요한 저빈도 TCP 계약입니다.
+        .Register(PacketId.HostObjectSpawnRequest,
+            new HostObjectSpawnRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ObjectSpawnNotification,
+            new ObjectSpawnNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostObjectDespawnRequest,
+            new HostObjectDespawnRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ObjectDespawnNotification,
+            new ObjectDespawnNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostStateEffectApplyRequest,
+            new HostStateEffectApplyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.StateEffectAppliedNotification,
+            new StateEffectAppliedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostStateEffectRemoveRequest,
+            new HostStateEffectRemoveRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.StateEffectRemovedNotification,
+            new StateEffectRemovedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostGameLifecycleRequest,
+            new HostGameLifecycleRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleNotification,
+            new GameLifecycleNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleReadyRequest,
+            new GameLifecycleReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleReadyNotification,
+            new GameLifecycleReadyNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

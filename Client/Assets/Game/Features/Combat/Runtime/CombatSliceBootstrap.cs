@@ -32,11 +32,6 @@ public static class CombatSliceBootstrap
         // 간격이 좁아지면 설정 검증기가 인스펙터에서 경고한다.
         SpawnWeaponPickups(poolScope, prefabs, layout, weapons);
 
-        if (Object.FindFirstObjectByType<WanderDummyAI>() == null)
-        {
-            SpawnDummyTargets(prefabs, layout);
-        }
-
         if (Object.FindFirstObjectByType<NukeButton>() == null)
         {
             // 다른 설치물과 안 겹치는 자리. 반경·각도는 MapLayoutConfig가 들고 있고,
@@ -117,7 +112,7 @@ public static class CombatSliceBootstrap
     /// 배회형 표적입니다. ASSET_분류기준문서: 죽거나 다시 생성되지 않고 씬 내내 살아있는
     /// 대상이라 몬스터 대역(400~499) ID를 쓰지만 Pool이 아니라 PrefabFactory.Create()로
     /// 만듭니다 — COTTAGE/PAINTING_STATION과 같은 분류(한 번 생성).</summary>
-    private static void SpawnDummyTargets(PrefabFactory prefabs, MapLayoutConfig layout)
+    public static void SpawnDummyTargets(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         // 반경·각도는 MapLayoutConfig. y=0 — 더미는 플레이어(UnityChanPlayer)와 같은 발밑
         // 원점 기준(CharacterController center=0.83 방식)이라 0.9가 아니라 0이 지면이다.

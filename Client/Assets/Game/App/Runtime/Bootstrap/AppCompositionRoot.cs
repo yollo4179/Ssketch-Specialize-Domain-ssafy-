@@ -54,6 +54,11 @@ public static class AppCompositionRoot
         RoomInteractionService interaction = new RoomInteractionService(
             network, entityIds, room, userSession);
 
+        // 서버 capability와 authority context가 오기 전에는 비활성입니다. 서비스는 미리
+        // 조립해 두어 서버 구현이 들어오면 활성화 호출만 연결하면 됩니다.
+        HostAuthorityNetworkService hostAuthorityNetwork = new HostAuthorityNetworkService(
+            network, udpNetwork, entityIds, room, userSession);
+
         ChatService chat = new ChatService(network);
         IVivoxSdkGateway vivox = new VivoxSdkGateway(
             projectConfig.VivoxServer,
@@ -92,6 +97,7 @@ public static class AppCompositionRoot
             entityIds,
             playerMovement,
             interaction,
+            hostAuthorityNetwork,
             chat,
             vivox,
             voiceChat,

@@ -26,7 +26,16 @@ public sealed class CharacterMotor : MonoBehaviour
     /// 관성으로 이어붙이는 데 씁니다.</summary>
     private Vector3 _lastMoveVelocity;
 
-    public bool IsGrounded => _controller != null && _controller.isGrounded;
+    // Restore 직후 CharacterController.isGrounded는 다음 Move 전까지 이전 위치의 값을
+    // 돌려줄 수 있습니다. 첫 authoritative tick만 snapshot의 접지 값을 사용합니다.
+    private bool _hasRestoredGrounded;
+    private bool _restoredGrounded;
+
+    public bool IsGrounded => _controller != null
+        && (_hasRestoredGrounded ? _restoredGrounded : _controller.isGrounded);
+
+    public bool IsConfigured =>
+        _controller != null && _visualRoot != null && _config != null;
 
     /// <summary>
     /// 충돌체, 화면에 보이는 모델, 카메라 기준축과 이동 설정을 연결합니다.
@@ -52,10 +61,41 @@ public sealed class CharacterMotor : MonoBehaviour
         _config = config
             ? config
             : throw new ArgumentNullException(nameof(config));
+        ResetMotorState();
+    }
+
+    /// <summary>
+    /// 호스트가 원격 actor를 시뮬레이션할 때 카메라 없이 모터를 조립합니다. 이 경로의 입력은
+    /// 송신자가 이미 월드 XZ로 변환했으므로 로컬 카메라를 참조하면 안 됩니다.
+    /// </summary>
+    public void ConfigureAuthoritative(
+        CharacterController controller,
+        Transform visualRoot,
+        PlayerMovementConfig config)
+    {
+        _controller = controller
+            ? controller
+            : throw new ArgumentNullException(nameof(controller));
+        _visualRoot = visualRoot
+            ? visualRoot
+            : throw new ArgumentNullException(nameof(visualRoot));
+        _cameraTransform = null;
+        _cameraController = null;
+        _cameraControllerResolved = false;
+        _config = config
+            ? config
+            : throw new ArgumentNullException(nameof(config));
+        ResetMotorState();
+    }
+
+    private void ResetMotorState()
+    {
         _verticalVelocity = 0f;
         _isCarrying = false;
         _externalVelocity = Vector3.zero;
         _lastMoveVelocity = Vector3.zero;
+        _hasRestoredGrounded = false;
+        _restoredGrounded = false;
     }
 
     /// <summary>
@@ -98,6 +138,11 @@ public sealed class CharacterMotor : MonoBehaviour
         float deltaTime)
     {
         ThrowIfNotConfigured();
+        if (_cameraTransform == null)
+        {
+            throw new InvalidOperationException(
+                "카메라 기준 이동에는 로컬 CharacterMotor.Configure가 필요합니다.");
+        }
 
         // 프리룩(휠클릭) 중에는 화면만 돌고 캐릭터는 그대로 있어야 합니다. 그래서 이동
         // 기준축도 카메라가 아니라 <b>캐릭터가 보는 방향</b>으로 바꿉니다 — 안 그러면
@@ -112,6 +157,73 @@ public sealed class CharacterMotor : MonoBehaviour
             basis.right,
             Vector3.up).normalized;
         Vector3 direction = cameraForward * input.y + cameraRight * input.x;
+        Vector3 facing;
+
+        if (freeLook)
+        {
+            facing = Vector3.zero;
+        }
+        else
+        {
+            bool firstPerson = ResolveCameraController() != null
+                && _cameraController.CurrentMode == eCameraViewMode.FirstPerson;
+            facing = (firstPerson || _config.FaceCameraDirection)
+                ? cameraForward
+                : direction;
+        }
+
+        MoveHorizontalWorld(direction, facing, isRunning, deltaTime);
+    }
+
+    /// <summary>
+    /// 카메라와 무관한 월드 입력으로 수평 이동합니다. 호스트와 클라이언트 prediction이 같은
+    /// 모터 경로를 호출하기 위한 계약입니다.
+    /// </summary>
+    public void MoveHorizontalAuthoritative(
+        Vector2 worldInput,
+        float aimYawDegrees,
+        bool isRunning,
+        float deltaTime)
+    {
+        ThrowIfNotConfigured();
+        if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime))
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+
+        Vector2 clamped = Vector2.ClampMagnitude(worldInput, 1f);
+        Vector3 direction = new Vector3(clamped.x, 0f, clamped.y);
+        Vector3 facing = Quaternion.Euler(0f, aimYawDegrees, 0f) * Vector3.forward;
+        MoveHorizontalWorld(direction, facing, isRunning, deltaTime);
+    }
+
+    /// <summary>
+    /// 호스트 고정 tick 하나를 실행합니다. 입력이 중립이어도 중력과 외력은 계속 진행합니다.
+    /// </summary>
+    public void SimulateAuthoritative(
+        Vector2 worldInput,
+        float aimYawDegrees,
+        bool isRunning,
+        bool jumpPressed,
+        float fixedDeltaTime)
+    {
+        ThrowIfNotConfigured();
+
+        // Restore 직후 접지 여부는 첫 Move 전에 읽어야 합니다.
+        bool canJump = IsGrounded;
+        MoveHorizontalAuthoritative(
+            worldInput, aimYawDegrees, isRunning, fixedDeltaTime);
+
+        if (jumpPressed && canJump)
+            BeginJump();
+
+        MoveVertical(fixedDeltaTime);
+    }
+
+    private void MoveHorizontalWorld(
+        Vector3 direction,
+        Vector3 facing,
+        bool isRunning,
+        float deltaTime)
+    {
         float speed = isRunning ? _config.RunSpeed : _config.WalkSpeed;
 
         // 그림을 든 동안 감속합니다(기획서 2.2.1). 지상/공중 모두 MoveHorizontal을
@@ -126,35 +238,13 @@ public sealed class CharacterMotor : MonoBehaviour
 
         // 외력 속도를 더해 넉백을 반영하고, 매 프레임 감쇠시킵니다.
         _controller.Move((direction * speed + _externalVelocity) * deltaTime);
+        _hasRestoredGrounded = false;
 
         if (_externalVelocity.sqrMagnitude > 0f)
         {
             _externalVelocity = Vector3.MoveTowards(
                 _externalVelocity, Vector3.zero, _config.KnockbackDamping * deltaTime);
         }
-
-        // 캐릭터가 바라볼 방향입니다. 카메라 정렬 모드에서는 이동 여부와 무관하게 항상
-        // 카메라 방향을 봅니다 — 무기는 화면 중앙으로 발사되므로(WeaponAiming) 몸도
-        // 같은 곳을 봐야 3인칭에서 조준과 자세가 어긋나지 않습니다.
-        // 프리룩 중에는 방향을 아예 건드리지 않습니다.
-        if (freeLook)
-        {
-            return;
-        }
-
-        // 캐릭터가 바라볼 방향입니다.
-        //
-        // 1인칭은 <b>항상</b> 카메라를 봅니다 — 시점이 곧 캐릭터의 시선입니다.
-        // 3인칭은 설정에 따릅니다:
-        //   끔(기본) = 이동하는 쪽을 본다. D를 누르면 화면은 그대로고 캐릭터만 오른쪽으로
-        //              돌아 걸어갑니다.
-        //   켬       = 이동과 무관하게 늘 카메라 쪽을 본다(슈터식). 조준선과 자세가 안
-        //              어긋나는 대신, 옆으로 걸으면 게걸음이 됩니다.
-        bool firstPerson = ResolveCameraController() != null
-            && _cameraController.CurrentMode == eCameraViewMode.FirstPerson;
-        Vector3 facing = (firstPerson || _config.FaceCameraDirection)
-            ? cameraForward
-            : direction;
 
         if (facing.sqrMagnitude <= _config.MovementThreshold)
         {
@@ -199,12 +289,53 @@ public sealed class CharacterMotor : MonoBehaviour
 
         _verticalVelocity += _config.Gravity * deltaTime;
         _controller.Move(Vector3.up * _verticalVelocity * deltaTime);
+        _hasRestoredGrounded = false;
+    }
+
+    /// <summary>현재 Transform과 다음 tick에 영향을 주는 모터 내부 값을 함께 캡처합니다.</summary>
+    public CharacterMotorState CaptureState()
+    {
+        ThrowIfNotConfigured();
+        return new CharacterMotorState(
+            _controller.transform.position,
+            _visualRoot.eulerAngles.y,
+            new Vector3(
+                _lastMoveVelocity.x,
+                _verticalVelocity,
+                _lastMoveVelocity.z),
+            _externalVelocity,
+            IsGrounded,
+            _isCarrying);
+    }
+
+    /// <summary>
+    /// 확정 snapshot 상태를 복원합니다. Controller를 잠시 끄므로 과거 위치까지 이동 경로의
+    /// 충돌 이벤트를 다시 발생시키지 않습니다.
+    /// </summary>
+    public void RestoreState(in CharacterMotorState state)
+    {
+        ThrowIfNotConfigured();
+
+        bool wasEnabled = _controller.enabled;
+        if (wasEnabled) _controller.enabled = false;
+        _controller.transform.position = state.Position;
+        if (wasEnabled) _controller.enabled = true;
+
+        _visualRoot.rotation = Quaternion.Euler(0f, state.VisualYaw, 0f);
+        _lastMoveVelocity = new Vector3(
+            state.MotorVelocity.x, 0f, state.MotorVelocity.z);
+        _verticalVelocity = state.MotorVelocity.y;
+        _externalVelocity = state.ExternalVelocity;
+        _isCarrying = state.IsCarrying;
+        _restoredGrounded = state.IsGrounded;
+        _hasRestoredGrounded = true;
+
+        Physics.SyncTransforms();
     }
 
     private void ThrowIfNotConfigured()
     {
-        if (_controller == null || _visualRoot == null
-            || _cameraTransform == null || _config == null)
+        if (_controller == null || _visualRoot == null || _config == null)
         {
             throw new InvalidOperationException(
                 "CharacterMotor가 설정되지 않았습니다.");

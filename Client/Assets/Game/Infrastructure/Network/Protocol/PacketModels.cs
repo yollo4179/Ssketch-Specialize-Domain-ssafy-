@@ -1,8 +1,9 @@
 using System;
 
 /// <summary>
-/// 서버 <c>Packets/Common/PacketIdentifier.h</c>와 1:1 대응하는 패킷 번호입니다.
-/// 값을 바꾸면 Wire 계약이 깨지므로 서버 헤더와 함께 수정해야 합니다.
+/// 서버 <c>Packets/Common/PacketIdentifier.h</c>와 공유하는 패킷 번호입니다.
+/// Host-authority 번호는 클라이언트 선행 계약이며 서버 구현 전에 같은 값으로 추가해야
+/// 합니다. 값을 바꾸면 Wire 계약이 깨지므로 서버 헤더와 함께 수정해야 합니다.
 /// </summary>
 public enum PacketId : ushort
 {
@@ -57,13 +58,39 @@ public enum PacketId : ushort
 
     // 3005 ~ 3099 : Movement 보정 및 UDP session 등록 예약
 
-    // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
-    // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.
-    CharacterInteractionRequest = 3100,      // C2S  TCP
-    CharacterInteractionResponse = 3101,     // S2C  TCP
-    CharacterInteractionNotification = 3102, // Broad TCP
+    // 패키지 초안의 3101~3104는 기존 저장소 예약 구간과 충돌하므로 3200번대로 옮깁니다.
+    PlayerInputBatchRequest = 3200,          // C2S UDP
+    PlayerInputBatchNotification = 3201,     // Relay -> Host UDP
+    HostWorldSnapshotRequest = 3202,         // Host -> Relay UDP
+    WorldSnapshotNotification = 3203,        // Relay -> Clients UDP
 
-    // 3103 ~ 3199 : Player Action / Emote 확장 예약
+    // 3100 ~ 3199 : 구형 Player Action / Emote 확장 예약. 공통 상호작용은
+    // host-authority 공통 계약과 함께 7000번대로 이동했습니다.
+
+    // ------------------------------------------- Common Authority (7000~7099)
+    // 공유 상태를 바꾸는 저빈도 명령/결과이므로 모두 TCP입니다. 3000번대 UDP 이동
+    // snapshot과 섞지 않습니다.
+
+    CharacterInteractionRequest = 7000,      // C2S  TCP
+    CharacterInteractionResponse = 7001,     // S2C  TCP
+    CharacterInteractionNotification = 7002, // Broad TCP
+
+    // 7003 ~ 7019 : routed interaction / host result 확장 예약
+    HostObjectSpawnRequest = 7020,            // Host -> Relay TCP (계약 예약)
+    ObjectSpawnNotification = 7021,           // Relay -> Clients TCP (계약 예약)
+    HostObjectDespawnRequest = 7022,          // Host -> Relay TCP (계약 예약)
+    ObjectDespawnNotification = 7023,         // Relay -> Clients TCP (계약 예약)
+    // 7024 ~ 7039 : object state / attach / ownership 확장 예약
+    HostStateEffectApplyRequest = 7040,       // Host -> Relay TCP (계약 예약)
+    StateEffectAppliedNotification = 7041,    // Relay -> Clients TCP (계약 예약)
+    HostStateEffectRemoveRequest = 7042,      // Host -> Relay TCP (계약 예약)
+    StateEffectRemovedNotification = 7043,    // Relay -> Clients TCP (계약 예약)
+    // 7044 ~ 7059 : effect stack / refresh / dispel 확장 예약
+    HostGameLifecycleRequest = 7060,          // Host -> Relay TCP (계약 예약)
+    GameLifecycleNotification = 7061,         // Relay -> Clients TCP (계약 예약)
+    GameLifecycleReadyRequest = 7062,         // Client -> Relay TCP (계약 예약)
+    GameLifecycleReadyNotification = 7063,    // Relay -> Host TCP (계약 예약)
+    // 7064 ~ 7099 : result / recovery / baseline 확장 예약
 }
 
 public enum ChatChannel : byte
