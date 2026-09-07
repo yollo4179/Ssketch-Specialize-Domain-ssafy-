@@ -23,6 +23,20 @@ public static class DoorLockKinds
             : eQtePurpose.Padlock;
     }
 
+    /// <summary>
+    /// 억지로 열 때 걸리는 시간(초)입니다 (CHS-018).
+    /// 잠금장치가 없으면 0 — 그냥 열립니다.
+    /// </summary>
+    public static float ForceOpenSecondsFor(eDoorLockKind kind)
+    {
+        switch (kind)
+        {
+            case eDoorLockKind.Padlock: return SecurityRules.PadlockForceOpenSeconds;
+            case eDoorLockKind.Doorlock: return SecurityRules.DoorlockForceOpenSeconds;
+            default: return 0f;
+        }
+    }
+
     public static string DisplayNameOf(eDoorLockKind kind)
     {
         switch (kind)

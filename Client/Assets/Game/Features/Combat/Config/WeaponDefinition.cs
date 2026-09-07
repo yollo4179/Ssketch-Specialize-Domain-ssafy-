@@ -67,6 +67,13 @@ public sealed class WeaponDefinition
         + "완전판 §7.3: 최대 기절 시간은 3초입니다.")]
     [Range(0f, 3f)] public float StunSeconds;
 
+    [Tooltip("한 대 맞을 때 기절 게이지에 더해지는 양입니다(가득 = 100). "
+        + "100이면 한 방에 기절시키고, 15면 일곱 대쯤 맞아야 기절합니다. "
+        + "StunSeconds가 0인 아이템은 이 값과 무관하게 게이지를 올리지 않습니다 — "
+        + "연막탄·섬광탄 같은 순수 방해 아이템이 그렇습니다. "
+        + "기본값이 100이라 값을 적지 않은 기존 항목은 예전처럼 즉시 기절시킵니다.")]
+    [Min(0f)] public float StunImpact = 100f;
+
     [Tooltip("맞은 대상을 밀어내는 속도(m/s)입니다.")]
     [Min(0f)] public float KnockbackSpeed = 2f;
 

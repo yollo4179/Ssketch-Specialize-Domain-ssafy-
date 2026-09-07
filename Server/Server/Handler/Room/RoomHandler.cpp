@@ -306,131 +306,6 @@ namespace
         }
     }
 
-    //플레이어를 방에서 퇴장시키고 필요한 응답과 알림을 보냅니다.
-/*    bool LeaveRoom(
-        ClientSession& session,
-        const std::shared_ptr<Player>& player,
-        RoomPacket::LeaveReasonCode reason,
-        bool sendResponse)
-    {
-        //플레이어가 저장하고 있는 방 번호로 현재 방을 찾습니다.
-        const PlayerId playerId = player->GetPlayerId();
-        const RoomId roomId = player->GetNowRoomId();
-        const auto room = RoomManager::GetInstance()->FindRoom(roomId);
-        session.GetUdpService().RemoveByPlayerId(playerId);
-
-        //방이 없거나 방의 참가자 목록에 없으면 플레이어의 방 정보만 정리합니다.
-        if (room == nullptr || room->Contains(player->GetPlayerId()) == false)
-        {
-            player->LeaveRoom(roomId);
-            //클라이언트 요청으로 호출된 경우에는 실패 응답을 보냅니다.
-            if (sendResponse)
-            {
-                RoomPacket::S2CRoomLeaveResponsePacket response{};
-                response.Result = PacketResultCode::NotInRoom;
-                PacketUtils::SendFixed(
-                    session,
-                    PacketIdentifier::S2CRoomLeaveResponse,
-                    response);
-            }
-            LogRoomFailure(
-                "room_leave_failed",
-                playerId,
-                roomId,
-                PacketResultCode::NotInRoom,
-                "reason_code=" + std::to_string(static_cast<uint16>(reason)));
-            return false;
-        }
-
-        //퇴장 전 방장 번호를 저장한 후 방의 참가자 목록에서 제거합니다.
-        const PlayerId oldHostPlayerId = room->GetHostPlayerId();
-        if (room->Leave(player->GetPlayerId()) != LeaveRoomResult::Success)
-        {
-            LogRoomFailure(
-                "room_leave_failed",
-                playerId,
-                roomId,
-                PacketResultCode::InternalError,
-                "reason_code=" + std::to_string(static_cast<uint16>(reason)));
-            return false;
-        }
-
-        //플레이어가 저장하고 있는 현재 방 정보도 초기화합니다.
-        player->LeaveRoom(roomId);
-
-        //클라이언트 요청으로 호출된 경우에는 성공 응답을 보냅니다.
-        if (sendResponse)
-        {
-            RoomPacket::S2CRoomLeaveResponsePacket response{};
-            response.Result = PacketResultCode::Success;
-            PacketUtils::SendFixed(
-                session,
-                PacketIdentifier::S2CRoomLeaveResponse,
-                response);
-        }
-
-        //남아 있는 참가자들에게 플레이어의 퇴장 사유를 알립니다.
-        RoomPacket::BroadRoomLeaveNotificationPacket leaveNotification{};
-        leaveNotification.PlayerIdentifier = player->GetPlayerId();
-        leaveNotification.ReasonCode = reason;
-        const std::vector<PlayerId> remainingPlayers = room->GetPlayerIds();
-        LogRoomSuccess(
-            "room_left",
-            playerId,
-            roomId,
-            MakePlayerActionMessage(player, "퇴장하셨습니다.") +
-            " reason_code=" + std::to_string(static_cast<uint16>(reason)) +
-            " remaining_players=" + std::to_string(remainingPlayers.size()));
-        BroadcastFixed(
-            session,
-            remainingPlayers,
-            InvalidPlayerId,
-            PacketIdentifier::S2CRoomLeaveNotification,
-            leaveNotification);
-
-        //남은 참가자가 없으면 빈 방을 제거하고 방 삭제를 알립니다.
-        if (remainingPlayers.empty())
-        {
-            if (RoomManager::GetInstance()->RemoveRoomIfEmpty(roomId))
-            {
-                LogRoomSuccess(
-                    "room_deleted",
-                    playerId,
-                    roomId,
-                    "reason_code=" + std::to_string(static_cast<uint16>(reason)));
-            }
-            else
-            {
-                LogRoomFailure(
-                    "room_delete_failed",
-                    playerId,
-                    roomId,
-                    PacketResultCode::InternalError,
-                    "reason_code=" + std::to_string(static_cast<uint16>(reason)));
-            }
-            RoomPacket::BroadRoomDeletedNotificationPacket deletedNotification{};
-            deletedNotification.RoomIdentifier = roomId;
-            deletedNotification.ReasonCode = reason;
-            PacketUtils::SendFixed(
-                session,
-                PacketIdentifier::S2CRoomDeletedNotification,
-                deletedNotification);
-        }
-        //방장이 변경된 경우에는 남은 참가자들에게 새로운 방장을 알립니다.
-        else if (oldHostPlayerId != room->GetHostPlayerId())
-        {
-            RoomPacket::BroadHostChangedNotificationPacket hostNotification{};
-            hostNotification.NewHostPlayerIdentifier = room->GetHostPlayerId();
-            BroadcastFixed(
-                session,
-                remainingPlayers,
-                InvalidPlayerId,
-                PacketIdentifier::S2CHostChangedNotification,
-                hostNotification);
-        }
-
-        return true;
-    }*/
     void EnqueueLeaveRoom(
         ClientSession& session,
         const std::shared_ptr<Player>& player,
@@ -995,6 +870,7 @@ bool RoomHandler::HandleRoomJoinRequest(
 
     //요청에 들어 있는 UTF-8 비밀번호를 UTF-16으로 변환합니다.
     std::wstring password;
+
     if (StringUtils::DecodeUtf8(payload, password) == false)
     {
         SendJoinResponse(session, PacketResultCode::InvalidPacket);
@@ -1005,6 +881,7 @@ bool RoomHandler::HandleRoomJoinRequest(
             PacketResultCode::InvalidPacket);
         return true;
     }
+
 
     //이미 다른 방에 들어가 있는 플레이어는 참가할 수 없습니다.
     if (player->IsInRoom())
@@ -1020,55 +897,145 @@ bool RoomHandler::HandleRoomJoinRequest(
     }
 
     //요청한 방 번호로 참가할 방을 찾습니다.
-    const auto room = RoomManager::GetInstance()->FindRoom(packet.RoomIdentifier);
+    const RoomId requestedRoomId = packet.RoomIdentifier;
+    
+    const auto room = RoomManager::GetInstance()->FindRoom(requestedRoomId);
+
     if (room == nullptr)
     {
         SendJoinResponse(session, PacketResultCode::RoomNotFound);
+
         LogRoomFailure(
             "room_join_failed",
             playerId,
             packet.RoomIdentifier,
             PacketResultCode::RoomNotFound);
+
         return true;
     }
 
-    //방의 상태, 정원과 비밀번호를 확인하고 참가자 목록에 플레이어를 추가합니다.
-    const JoinRoomResult joinResult = room->Enter(player->GetPlayerId(), password);
-    if (joinResult != JoinRoomResult::Success)
-    {
-        const PacketResultCode result = ToPacketResult(joinResult);
-        SendJoinResponse(session, result);
-        LogRoomFailure(
-            "room_join_failed",
+    auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
+
+    room->PushJob(
+        [
+            room,
+            sessionRef,
+            player,
             playerId,
-            room->GetRoomId(),
-            result);
-        return true;
-    }
+            requestedRoomId,
+            password = std::move(password)
+        ]()
+        {
+            /*--------------------------------
+                      Player Validation
+            --------------------------------*/
 
-    //플레이어의 현재 방 정보를 갱신하고 실패하면 방 참가를 되돌립니다.
-    if (player->EnterRoom(room->GetRoomId()) != PlayerRoomResult::Success)
-    {
-        room->Leave(player->GetPlayerId());
-        SendJoinResponse(session, PacketResultCode::AlreadyInRoom);
-        LogRoomFailure(
-            "room_join_failed",
-            playerId,
-            room->GetRoomId(),
-            PacketResultCode::AlreadyInRoom);
-        return true;
-    }
+            if (player->IsInRoom())
+            {
+                SendJoinResponse(
+                    *sessionRef,
+                    PacketResultCode::AlreadyInRoom
 
-    //참가한 플레이어에게 방 정보를 보내고 기존 참가자들에게 참가 사실을 알립니다.
-    LogRoomSuccess(
-        "room_joined",
-        playerId,
-        room->GetRoomId(),
-        MakePlayerActionMessage(player, "입장하셨습니다.") +
-        " player_count=" + std::to_string(room->GetPlayerCount()));
-    SendJoinResponse(session, PacketResultCode::Success, room);
-    BroadcastJoin(session, room, player);
-    return true;
+                );
+
+                LogRoomFailure(
+                    "room_join_failed",
+                    playerId,
+                    requestedRoomId,
+                    PacketResultCode::AlreadyInRoom,
+                    "current_room_id=" +
+                    std::to_string(player->GetNowRoomId())
+                );
+
+                return;
+            }
+
+            /*--------------------------------
+                        Room Enter
+            --------------------------------*/
+            const JoinRoomResult joinResult =
+                room->Enter(
+                    playerId,
+                    password
+                );
+
+            if (joinResult != JoinRoomResult::Success)
+            {
+                const PacketResultCode result = ToPacketResult(joinResult);
+
+                SendJoinResponse(
+                    *sessionRef,
+                    result
+                );
+
+                LogRoomFailure(
+                    "room_join_failed",
+                    playerId,
+                    requestedRoomId,
+                    result
+                );
+
+                return;
+            }
+
+            /*-------------------------------
+                      Player Enter
+            ------------------------------*/
+        
+            const PlayerRoomResult playerResult =
+                player->EnterRoom(
+                    requestedRoomId
+                );
+
+            if (playerResult != PlayerRoomResult::Success)
+            {
+                room->Leave(playerId);
+
+                SendJoinResponse(
+                    *sessionRef,
+                    PacketResultCode::AlreadyInRoom
+                );
+
+                LogRoomFailure(
+                    "room_join_failed",
+                    playerId,
+                    requestedRoomId,
+                    PacketResultCode::AlreadyInRoom,
+                    "player_room_state_changed"
+                );
+
+                return;
+            }
+
+            /*-------------------------------
+                        Success
+            ------------------------------*/
+            LogRoomSuccess(
+                "room_joined",
+                playerId,
+                requestedRoomId,
+                MakePlayerActionMessage(
+                    player,
+                    "입장하셨습니다.") +
+                " player_count=" +
+                std::to_string(room->GetPlayerCount())
+            );
+
+            SendJoinResponse(
+                *sessionRef,
+                PacketResultCode::Success,
+                room
+            );
+            
+            BroadcastJoin(
+                *sessionRef,
+                room,
+                player
+            );
+            
+        }
+        );
+        return true;
 }
 
 //방 퇴장 요청을 처리하고 남은 참가자들에게 결과를 알립니다.
@@ -1104,50 +1071,6 @@ bool RoomHandler::HandleRoomLeaveRequest(
     return true;
 }
 
-//게스트의 게임 준비 상태를 변경하고 다른 참가자들에게 알립니다.
-/*bool RoomHandler::HandleGameReadyRequest(
-    ClientSession& session,
-    const RoomPacket::C2SGameReadyRequestPacket& packet)
-{
-    //요청한 준비 상태를 응답에 담고 플레이어의 현재 방을 찾습니다.
-    RoomPacket::S2CGameReadyResponsePacket response{};
-    response.IsReady = packet.IsReady;
-    const auto player = GetPlayer(session);
-    const auto room = GetCurrentRoom(player);
-
-    //준비 값, 방 참가 여부, 방장 여부와 방의 현재 상태를 확인합니다.
-    if (packet.IsReady > 1)
-        response.Result = PacketResultCode::InvalidPacket;
-    else if (player == nullptr || room == nullptr)
-        response.Result = PacketResultCode::NotInRoom;
-    else if (room->GetHostPlayerId() == player->GetPlayerId())
-        response.Result = PacketResultCode::InvalidState;
-    else if (room->SetReady(player->GetPlayerId(), packet.IsReady != 0) == false)
-        response.Result = PacketResultCode::InvalidState;
-    else
-        response.Result = PacketResultCode::Success;
-
-    //요청한 플레이어에게 준비 상태 변경 결과를 보냅니다.
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CGameReadyResponse,
-        response);
-
-    //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 준비 상태를 알립니다.
-    if (response.Result == PacketResultCode::Success)
-    {
-        RoomPacket::BroadGameReadyNotificationPacket notification{};
-        notification.PlayerIdentifier = player->GetPlayerId();
-        notification.IsReady = packet.IsReady;
-        BroadcastFixed(
-            session,
-            room->GetPlayerIds(),
-            player->GetPlayerId(),
-            PacketIdentifier::S2CGameReadyNotification,
-            notification);
-    }
-    return true;
-}*/
 bool RoomHandler::HandleGameReadyRequest(
     ClientSession& session,
     const RoomPacket::C2SGameReadyRequestPacket& packet
@@ -1255,73 +1178,170 @@ bool RoomHandler::HandlePlayerKickRequest(
     ClientSession& session,
     const RoomPacket::C2SPlayerKickRequestPacket& packet)
 {
-    //강퇴할 플레이어 번호를 응답에 담고 요청자의 현재 방을 찾습니다.
-    RoomPacket::S2CPlayerKickResponsePacket response{};
-    response.TargetPlayerIdentifier = packet.TargetPlayerIdentifier;
     const auto hostPlayer = GetPlayer(session);
     const auto room = GetCurrentRoom(hostPlayer);
 
-    //방 참가 여부와 방장 권한을 확인하고 강퇴 대상을 검사합니다.
+
     if (hostPlayer == nullptr || room == nullptr)
+    {
+        RoomPacket::S2CPlayerKickResponsePacket response{};
+
+        response.TargetPlayerIdentifier = packet.TargetPlayerIdentifier;
         response.Result = PacketResultCode::NotInRoom;
-    else if (room->GetHostPlayerId() != hostPlayer->GetPlayerId())
-        response.Result = PacketResultCode::NotRoomHost;
-    else if (packet.TargetPlayerIdentifier == hostPlayer->GetPlayerId() ||
-        room->Contains(packet.TargetPlayerIdentifier) == false)
-        response.Result = PacketResultCode::InvalidState;
-    else
-        response.Result = PacketResultCode::Success;
 
-    //강퇴 대상의 세션과 플레이어를 찾고 방의 참가자 목록에서 제거합니다.
-    ClientSessionRef targetSession;
-    std::shared_ptr<Player> targetPlayer;
-    if (response.Result == PacketResultCode::Success)
-    {
-        targetSession = session.GetSessionManager().FindByPlayerId(packet.TargetPlayerIdentifier);
-        targetPlayer = targetSession == nullptr ? nullptr : targetSession->GetPlayer();
-        if (room->Leave(packet.TargetPlayerIdentifier) != LeaveRoomResult::Success)
-            response.Result = PacketResultCode::InvalidState;
-        else if (targetPlayer != nullptr)
-            targetPlayer->LeaveRoom(room->GetRoomId());
-        if (response.Result == PacketResultCode::Success)
-            session.GetUdpService().RemoveByPlayerId(packet.TargetPlayerIdentifier);
-    }
-
-    //요청한 방장에게 강퇴 처리 결과를 보냅니다.
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CPlayerKickResponse,
-        response);
-
-    //강퇴에 성공하면 남은 참가자와 강퇴된 플레이어에게 결과를 알립니다.
-    if (response.Result == PacketResultCode::Success)
-    {
-        LogRoomSuccess(
-            "room_left",
-            packet.TargetPlayerIdentifier,
-            room->GetRoomId(),
-            MakePlayerActionMessage(targetPlayer, "퇴장하셨습니다.") +
-            " reason_code=" + std::to_string(static_cast<uint16>(
-                RoomPacket::LeaveReasonCode::Kicked)) +
-            " kicked_by=" + std::to_string(hostPlayer->GetPlayerId()) +
-            " remaining_players=" + std::to_string(room->GetPlayerCount()));
-
-        RoomPacket::BroadPlayerKickNotificationPacket notification{};
-        notification.TargetPlayerIdentifier = packet.TargetPlayerIdentifier;
-        notification.HostPlayerIdentifier = hostPlayer->GetPlayerId();
-        notification.ReasonCode = RoomPacket::LeaveReasonCode::Kicked;
-        BroadcastFixed(
+        PacketUtils::SendFixed(
             session,
-            room->GetPlayerIds(),
-            InvalidPlayerId,
-            PacketIdentifier::S2CPlayerKickNotification,
-            notification);
-        if (targetSession != nullptr)
-            PacketUtils::SendFixed(
-                *targetSession,
-                PacketIdentifier::S2CPlayerKickNotification,
-                notification);
+            PacketIdentifier::S2CPlayerKickResponse,
+            response
+        );
+        return true;
     }
+
+    const PlayerId hostPlayerId = hostPlayer->GetPlayerId();
+
+    const PlayerId targetPlayerId = packet.TargetPlayerIdentifier;
+
+    const RoomId roomId = room->GetRoomId();
+
+    auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
+
+    room->PushJob(
+        [
+            room,
+            sessionRef,
+            hostPlayer,
+            hostPlayerId,
+            targetPlayerId,
+            roomId
+        ]()
+        {
+            RoomPacket::S2CPlayerKickResponsePacket response{};
+
+            response.TargetPlayerIdentifier = targetPlayerId;
+
+            /*---------------------------
+                    Validation
+            ---------------------------*/
+
+            if (hostPlayer->GetNowRoomId() != roomId || room->Contains(hostPlayerId) == false)
+            {
+                response.Result = PacketResultCode::NotInRoom;
+            }
+            else if (room->GetHostPlayerId() != hostPlayerId)
+            {
+                response.Result = PacketResultCode::NotRoomHost;
+            }
+            else if (targetPlayerId == hostPlayerId || room->Contains(targetPlayerId) == false)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else
+            {
+                response.Result = PacketResultCode::Success;
+            }
+            if (response.Result != PacketResultCode::Success)
+            {
+                PacketUtils::SendFixed(
+                    *sessionRef,
+                    PacketIdentifier::S2CPlayerKickResponse,
+                    response
+                );
+                return;
+            }
+
+            /*-------------------------------
+                        Target
+            -------------------------------*/
+            
+            const auto targetSession = sessionRef->GetSessionManager().FindByPlayerId(targetPlayerId);
+            
+            const auto targetPlayer = targetSession == nullptr ? nullptr : targetSession->GetPlayer();
+        
+            /*-------------------------------
+                    Room Leave
+            -------------------------------*/
+        
+            if (room->Leave(targetPlayerId) != LeaveRoomResult::Success)
+            {
+                response.Result = PacketResultCode::InvalidState;
+
+                PacketUtils::SendFixed(
+                    *sessionRef,
+                    PacketIdentifier::S2CPlayerKickResponse,
+                    response
+                );
+
+                return;
+            }
+
+            /*----------------------------
+                    Player/UDP
+            -----------------------------*/
+            
+            if (targetPlayer != nullptr)
+            {
+                targetPlayer->LeaveRoom(roomId);
+            }
+
+            sessionRef->GetUdpService().RemoveByPlayerId(targetPlayerId);
+
+
+            /*----------------------------
+                    Host Response
+            ----------------------------*/
+            PacketUtils::SendFixed(
+                *sessionRef,
+                PacketIdentifier::S2CPlayerKickResponse,
+                response
+            );
+
+            /*----------------------------
+                    Notification
+            ----------------------------*/
+            
+            LogRoomSuccess(
+                "room_left",
+                targetPlayerId,
+                roomId,
+                MakePlayerActionMessage(
+                    targetPlayer,
+                    "퇴장하셨습니다.") +
+                "reason_code=" +
+                std::to_string(
+                    static_cast<uint16>(
+                        RoomPacket::LeaveReasonCode::Kicked)) +
+                " kicked_by=" +
+                std::to_string(hostPlayerId) +
+                " remaining_players=" +
+                std::to_string(room->GetPlayerCount())
+            );
+
+            RoomPacket::BroadPlayerKickNotificationPacket notification{};
+
+            notification.TargetPlayerIdentifier = targetPlayerId;
+
+            notification.HostPlayerIdentifier = hostPlayerId;
+
+            notification.ReasonCode = RoomPacket::LeaveReasonCode::Kicked;
+
+            BroadcastFixed(
+                *sessionRef,
+                room->GetPlayerIds(),
+                InvalidPlayerId,
+                PacketIdentifier::S2CPlayerKickNotification,
+                notification
+            );
+
+            if (targetSession != nullptr)
+            {
+                PacketUtils::SendFixed(
+                  *targetSession,
+                   PacketIdentifier::S2CPlayerKickNotification,
+                  notification
+                );
+            }
+        }
+    );
     return true;
 }
 

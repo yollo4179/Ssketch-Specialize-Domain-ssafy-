@@ -30,9 +30,28 @@ public static class CatalogWeaponDamage
             return;
         }
 
+        // 기절은 한 방에 걸리는 것이 아니라 게이지가 가득 찰 때 걸립니다
+        // (기획서 §4.1). StunImpact가 100인 아이템만 예전처럼 즉시 기절시킵니다.
+        //
+        // StunSeconds가 0인 아이템은 게이지를 올리지 않습니다 — 연막탄·섬광탄처럼
+        // 기절과 무관한 순수 방해 아이템이 여기 해당합니다(기획서 §7.1의
+        // "방해용 아이템을 골랐다면 기절은 손발로").
         if (weapon.StunSeconds > 0f)
         {
-            target.ApplyStun(weapon.StunSeconds, StunKindFor(weapon));
+            target.ApplyStunImpact(
+                weapon.StunImpact, weapon.StunSeconds, StunKindFor(weapon));
+        }
+
+        // ITM-014 섬광 — 기절과 별개입니다. 상위 등급 아이템일수록 기절이 없어 검거가
+        // 불가능해지는 문제(EXC-007)가 있으므로, 시야 방해는 기절을 대체하지 않고
+        // 따로 걸립니다.
+        if (weapon.BlindSeconds > 0f)
+        {
+            PlayerVisionEffects vision = target.GetComponentInParent<PlayerVisionEffects>();
+            if (vision != null)
+            {
+                vision.ApplyBlind(weapon.BlindSeconds);
+            }
         }
 
         // ITM-014 섬광 — 기절과 별개입니다. 상위 등급 아이템일수록 기절이 없어 검거가
@@ -132,6 +151,10 @@ public static class CatalogWeaponDamage
             DisplayName = weapon.DisplayName,
             FxFamily = weapon.FxFamily,
             StunSeconds = weapon.StunSeconds * falloff,
+
+            // 누적량도 감쇠합니다. 이 값을 빼먹으면 폭발 반경 끝에서 스친 사람도
+            // 정면으로 맞은 것과 똑같이 게이지가 차오릅니다.
+            StunImpact = weapon.StunImpact * falloff,
             KnockbackSpeed = weapon.KnockbackSpeed * falloff,
 
             // 섬광도 중심에서 멀수록 짧아집니다. 이 값을 빼먹으면 폭발형 섬광탄이

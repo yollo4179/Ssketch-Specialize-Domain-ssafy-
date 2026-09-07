@@ -80,8 +80,10 @@ NetworkTest→`NetworkTestEntryPoint`.
   원장에서 강제됩니다.
 - `PaintingActors`가 참가자 라벨(string) ↔ 행위자 ID(uint)를 잇습니다. ID는 참가자
   순서 + 1이며, `MatchDirector`는 건드리지 않았습니다.
-- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)으로 **기존 동작을
-  유지**했습니다. 요구사항 CHS-008은 10% 감소라고 적혀 있어 **기획 확인이 필요**합니다.
+- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)입니다.
+  기획서 §7.3과 CHS-008의 "10%"는 **문서가 뒤처진 것**으로 확인됐습니다 — 10%로는
+  체감되지 않아 30%로 상향한 것이 현재 의도입니다. 다만 확정값은 아니며, 기획서가
+  "감소율은 집과 집 사이 거리 기준"이라고 적었으므로 맵 확정 시 재조정됩니다.
 
 ### Match 기능 (`Features/Match/Runtime/`)
 
@@ -113,12 +115,60 @@ NetworkTest→`NetworkTestEntryPoint`.
 `com.unity.services.vivox 16.11.0`, `com.unity.services.authentication 2.0.0`.
 토큰을 서버에서 받아오는 구조. 실제 통화 성립 여부 미확인.
 
+### 시야 방해 (`Features/Combat/Runtime/`) — 2026-09-07 신규
+
+`VisionEffectState`, `PlayerVisionEffects`, `SmokeCloud`. ITM-014 대응입니다.
+
+- `WeaponDefinition`에 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius` 3개를 추가했습니다.
+  **기본값이 0이라 기존 20종의 동작은 그대로입니다.**
+- 섬광은 `CatalogWeaponDamage.ApplyDirect`(모든 피격의 단일 통로)에서 걸리고, 폭발
+  감쇠도 함께 받습니다. 연막은 `ApplyBlast`에서 `SmokeCloud`를 피웁니다 —
+  `BlastRadius`가 0이어도 연막은 생깁니다(연막탄은 사람을 밀지 않습니다).
+- 연막은 구름 안에 있는 사람에게 매 프레임 짧은 효과를 갱신하는 방식이라, 밖으로
+  나가면 갱신이 끊겨 스스로 회복됩니다. 던진 사람도 자기 연막에 갇힙니다.
+- `VisionEffectState`는 UnityEngine 비의존이라 회복 곡선을 테스트로 검증합니다.
+- 표시는 `OnGUI` 오버레이이며 **프로토타입**입니다. 포스트프로세싱이 붙으면
+  `PlayerVisionEffects`만 교체하면 됩니다.
+
+- **카탈로그에 연막탄(C)·섬광탄(C)을 추가했습니다.** 기획서 §4.2 로스터에 있으나
+  에셋에 누락돼 있던 두 항목입니다. `IsSpecItem=1`, `Behavior=Projectile`이며
+  기존 12종 중 등급 분포는 A 3 / B 5 / C 4가 됐습니다.
+- 지속 시간과 반경은 **초기값**입니다 — 연막 8초·반경 6m, 섬광 2.5초·반경 8m,
+  쿨타임 8초. 밸런스 확정값이 아니므로 조작해 보고 조정해야 합니다.
+- 이펙트 프리팹은 비워 두었습니다(`{fileID: 0}`). `CatalogWeaponFx`가 null을 안전하게
+  건너뛰므로 동작에는 지장이 없고, `WeaponCatalogAutoFill`로 채우면 됩니다.
+
+### 기절 게이지 (`Features/Combat/Runtime/StunGauge.cs`) — 2026-09-07 신규
+
+기획서 §4.1 "일정 횟수 이상 공격에 성공할 경우 대상을 기절시킬 수 있습니다"를 수치로
+옮긴 것입니다. 한 방 기절이 아니라 **누적 피격량이 가득 찰 때** 기절합니다.
+
+| 값 | 설정 | 의미 |
+|---|---|---|
+| 가득 | 100 | 이 값에 도달하면 기절 |
+| 기절 해제 후 | **50** | 0이 아님 — 깨어난 사람을 다시 눕히기가 절반 |
+| 자연 감소 | 초당 1 | 50초면 완전히 비워짐 |
+| 맨손 | 10 | 10대 (깨어난 직후엔 5대) |
+| 야구방망이 · 권총 | 15 | 7대 |
+| 스턴건 · 전기 충격기 | 100 | 한 방 |
+
+- `WeaponDefinition.StunImpact` 추가. **기본값 100**이라 값을 적지 않은 기존 항목은
+  예전처럼 즉시 기절시킵니다 — 동작이 바뀌지 않습니다.
+- `StunSeconds`가 0인 아이템은 게이지를 올리지 않습니다. 연막탄·섬광탄처럼 기절과
+  무관한 순수 방해 아이템이 여기 해당하며, 기획서 §7.1의 "방해용 아이템을 골랐다면
+  기절은 손발로"와 맞습니다.
+- 폭발 감쇠(`ScaledByFalloff`)가 누적량에도 적용됩니다. 반경 끝에서 스친 사람이 정면
+  피격과 같은 양을 받으면 안 되기 때문입니다.
+- `StunnableActor`가 게이지를 들고 있으며, 기절 중에는 감소를 멈추고 깨어난 순간
+  50으로 되돌립니다.
+- ⚠️ **맨손 값(10)은 아직 쓰이지 않습니다.** `PlayerBasicAttackState`가 애니메이션만
+  재생하고 명중 판정이 없습니다(CHS-019 미착수). 판정이 붙을 때 연결하면 됩니다.
 ### Security 기능 (`Features/Security/Runtime/`) — 2026-09-07 신규
 
 잠금장치와 QTE입니다. `SecurityRules`, `eQtePurpose`, `eQteKey`+`QteKeys`,
 `QteChallenge`, `IQteChallengeSource`, `LocalQteChallengeSource`, `QteChallengeService`,
 `eQteSessionState`+`eQtePressResult`, `QteSession`, `QteRunner`, `QteHud`,
-`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `DoorLock`.
+`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `eDoorLockPhase`, `DoorLock`.
 
 - **확정 수치를 코드에 고정했습니다** — 자물쇠 5초 / 도어락 3초 / 탈옥 3초 x 3회 연속,
   `q w e r a s d f` 8키 중 10자, 실패 시 처음부터 (CHS-016 / CHS-017 / PEN-007).
@@ -137,9 +187,20 @@ NetworkTest→`NetworkTestEntryPoint`.
 - `DrawingSliceBootstrap`이 라이벌 집에 자물쇠/도어락을 번갈아 설치합니다.
   `EnsureRivalPaintings`와 같은 **테스트 픽스처**이며, 아이템 드래프트(ITM-001)가
   붙으면 함께 사라집니다.
-- 억지로 열기(CHS-018)는 **판정 방식이 기획 미확정**이라 "해제 시도 중 G 2초 홀드"로
-  가정해 두었습니다. E 홀드를 쓸 수 없는 이유는 `PlayerInteractor`가 이미 E 홀드 1초를
-  그림 절도에 쓰고 있어서입니다.
+- **상호작용 흐름은 접근 → 선택 → 결과입니다**(기획 확정). 잠금장치에 상호작용하면
+  `eDoorLockPhase.Choosing`으로 들어가 두 선택지를 보여 주고, `E`는 QTE, `G`는 억지로
+  열기, `ESC`는 그만두기입니다.
+- **QTE 실패는 선택 단계로 되돌아옵니다** — "맨 처음, 잠금장치에 접근했을 때처럼".
+  문 앞에서 튕겨 나가지 않으므로 다시 다가가는 조작을 반복하지 않습니다.
+- **QTE 성공은 경보를 울리지 않습니다**(조용히 통과). 억지로 열기만 경보가 갑니다.
+- 억지로 열기는 **잠금 종류별로 시간이 다릅니다** — 자물쇠 1초, 도어락 2초(CHS-018 확정).
+  등급이 높은 잠금장치가 QTE(3초 vs 5초)와 억지로 열기(2초 vs 1초) **두 경로 모두**에서
+  더 버티므로, 방어 아이템의 등급 차이가 어느 쪽으로 뚫든 일관되게 드러납니다.
+  값은 `SecurityRules`에 있고 `DoorLockKinds.ForceOpenSecondsFor`가 해석합니다.
+- E를 억지로 열기에 쓸 수 없는 이유 — 선택 단계에서 E는 "QTE 시도"이고, QTE가 시작되면
+  시퀀스 키이며, `PlayerInteractor`가 E 홀드 1초를 그림 절도에 쓰고 있습니다.
+- `QteRunner`는 시작한 프레임의 입력을 무시합니다. E로 QTE를 열면 그 E가 첫 시퀀스
+  글자로 소비되어 시작하자마자 실패하기 때문입니다.
 
 ### UI Toast (`UI/Runtime/Toast/`) — 2026-09-07 신규
 

@@ -35,6 +35,10 @@ public sealed class HouseDoor : MonoBehaviour
     private bool _isOpen;
     private float _currentAngle;
 
+    /// <summary>같은 집의 잠금장치입니다. 없으면 예전처럼 거리만 보고 열립니다.</summary>
+    private DoorLock _lock;
+    private bool _lockSearched;
+
     private void Update()
     {
         UpdateTargetState();
@@ -52,6 +56,14 @@ public sealed class HouseDoor : MonoBehaviour
 
     private void UpdateTargetState()
     {
+        // 잠긴 문이 다가간다고 저절로 열리면 잠금장치가 아무 의미가 없습니다.
+        // 이 컴포넌트는 연출이지만 규칙과 어긋나 보이면 안 됩니다.
+        if (IsLockedShut())
+        {
+            _isOpen = false;
+            return;
+        }
+
         if (_player == null && Time.time >= _nextSearchTime)
         {
             _nextSearchTime = Time.time + PlayerSearchInterval;
@@ -84,5 +96,23 @@ public sealed class HouseDoor : MonoBehaviour
         {
             _isOpen = false;
         }
+    }
+
+    /// <summary>같은 집에 잠금장치가 걸려 있는지입니다. 한 번만 찾아 캐시합니다 —
+    /// 잠금장치는 밤 시작 시 설치되므로 못 찾았어도 다시 찾아 봐야 합니다.</summary>
+    private bool IsLockedShut()
+    {
+        if (_lock == null)
+        {
+            if (!_lockSearched || Time.time >= _nextSearchTime)
+            {
+                _lock = GetComponentInParent<House>() is House house
+                    ? house.GetComponentInChildren<DoorLock>()
+                    : null;
+                _lockSearched = true;
+            }
+        }
+
+        return _lock != null && _lock.IsLocked;
     }
 }
