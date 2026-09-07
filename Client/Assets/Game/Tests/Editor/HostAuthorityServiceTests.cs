@@ -1,0 +1,795 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+/// <summary>
+/// 호스트 권위 기능 서비스 테스트입니다 (<c>GameEventWithNetwork.md</c> §12).
+/// </summary>
+/// <remarks>
+/// 검증하는 것은 wire 바이트가 아니라 <b>행동 의미</b>입니다 — 언제 보내는가, 무엇을
+/// 버리는가, 세대가 바뀌면 어떻게 되는가. 바이트는
+/// <see cref="HostAuthorityProtocolTests"/>가 고정합니다.
+///
+/// 가짜 클라이언트는 기존 테스트의 것을 그대로 씁니다
+/// (<c>FakeUdpNetworkClient</c>, <c>FakeNetworkClient</c>).
+/// </remarks>
+public sealed class HostAuthorityServiceTests
+{
+    private static readonly HostWorldContext World = new HostWorldContext(7u, 1u, 1u);
+    private static readonly HostWorldContext NextWorld = new HostWorldContext(7u, 2u, 1u);
+
+    private float _now;
+    private FakeUdpNetworkClient _udp;
+    private FakeNetworkClient _tcp;
+    private HostAuthoritySession _session;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _now = 100f;
+        _udp = new FakeUdpNetworkClient();
+        _tcp = new FakeNetworkClient();
+        _session = new HostAuthoritySession(_tcp, _udp, () => _now, 1f, 2);
+    }
+
+    [TearDown]
+    public void TearDown() => _session?.Dispose();
+
+    // ------------------------------------------------------------------ 도우미
+
+    private static AuthorityContextNotification Context(HostWorldContext world, uint self = 2u) =>
+        new AuthorityContextNotification(world, 11u, self, 60, 30, 30, 1024u, 0UL, 4);
+
+    private static HostCharacterStateRecord Record(
+        uint entityIdentifier,
+        uint resolvedTick = 0u,
+        float positionX = 0f,
+        uint lastEffectIdentifier = 0u) =>
+        new HostCharacterStateRecord(entityIdentifier, 1u, resolvedTick,
+            positionX, 0f, 0f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f,
+            HostCharacterFlags.Grounded, HostMovementMode.Normal, 10000,
+            0u, 0u, 0u, 0u, 0, 0u, 0u, lastEffectIdentifier, 0u);
+
+    private static WorldSnapshotNotification Snapshot(
+        HostWorldContext world, uint hostTick, params HostCharacterStateRecord[] characters) =>
+        new WorldSnapshotNotification(world, 1u, hostTick, 0u, 0, 1,
+            characters, Array.Empty<HostBodyStateRecord>());
+
+    private static WorldTransactionNotification Transaction(
+        HostWorldContext world, uint eventSequence, uint hostTick,
+        params WorldChangeRecord[] changes) =>
+        new WorldTransactionNotification(world, eventSequence, hostTick, 0u, 0UL, changes);
+
+    private static PlayerInputSample Sample(bool fire = false, bool jump = false) =>
+        new PlayerInputSample(new Vector2(1f, 0f), 90f, 0f,
+            isSprinting: true, isInteractHeld: false, jumpPressed: jump, firePressed: fire);
+
+    /// <summary>권위 구성과 시작 알림을 보내 입력을 낼 수 있는 상태로 만듭니다.</summary>
+    private void BeginSimulation(HostWorldContext world, uint startHostTick = 1000u)
+    {
+        _tcp.Receive(Context(world));
+        _tcp.Receive(new SimulationStartedNotification(world, startHostTick, 0u));
+    }
+
+    // ================================================================== 세션
+
+    [Test]
+    public void 권위_구성을_받기_전에는_어떤_패킷도_받지_않는다()
+    {
+        Assert.IsFalse(_session.HasWorld);
+        Assert.IsFalse(_session.Accepts(World));
+        Assert.AreEqual(0u, _session.SelfEntityIdentifier);
+    }
+
+    /// <summary>
+    /// 세 값을 모두 봅니다. authorityEpoch까지 보는 것은 이전 호스트가 보낸 패킷을
+    /// 막기 위해서입니다 — 호스트가 바뀌어도 roomId와 worldEpoch는 그대로입니다.
+    /// </summary>
+    [Test]
+    public void 세대가_다른_패킷은_거부한다()
+    {
+        _tcp.Receive(Context(World));
+
+        Assert.IsTrue(_session.Accepts(World));
+        Assert.IsFalse(_session.Accepts(NextWorld), "worldEpoch가 다른데 받았다.");
+        Assert.IsFalse(_session.Accepts(new HostWorldContext(7u, 1u, 2u)),
+            "authorityEpoch가 다른데 받았다.");
+        Assert.IsFalse(_session.Accepts(new HostWorldContext(8u, 1u, 1u)),
+            "roomId가 다른데 받았다.");
+    }
+
+    [Test]
+    public void 같은_세대를_다시_받아도_상태를_비우지_않는다()
+    {
+        int worldChanges = 0;
+        _session.WorldChanged += _ => worldChanges++;
+
+        _tcp.Receive(Context(World));
+        _tcp.Receive(Context(World));
+
+        Assert.AreEqual(1, worldChanges, "재전송으로 상태를 두 번 비웠다.");
+    }
+
+    /// <summary>
+    /// 시계 왕복이 아직 없어도 추정 tick은 흘러야 합니다. 얼어붙으면 입력이 한 tick만
+    /// 기록되고, 화면에서는 캐릭터가 첫 걸음만 떼고 멈춥니다.
+    /// </summary>
+    [Test]
+    public void 시계가_없어도_시작_tick부터_추정이_흐른다()
+    {
+        BeginSimulation(World, 1000u);
+        Assert.AreEqual(1000u, _session.EstimatedHostTick);
+
+        _now += 1f;
+        Assert.GreaterOrEqual(_session.EstimatedHostTick, 1055u,
+            "1초가 지났는데 60Hz만큼 흐르지 않았다.");
+    }
+
+    [Test]
+    public void 시계_probe는_주기를_지킨다()
+    {
+        BeginSimulation(World);
+
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count);
+        Assert.IsInstanceOf<HostClockProbeRequest>(_udp.Sent[0]);
+
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count, "주기 전에 다시 보냈다.");
+
+        _now += 1.1f;
+        _session.Tick();
+        Assert.AreEqual(2, _udp.Sent.Count, "주기가 지났는데 보내지 않았다.");
+    }
+
+    /// <summary>
+    /// 늦게 도착한 이전 probe의 답으로 시계를 흔들면 tick 추정이 앞뒤로 요동칩니다.
+    /// </summary>
+    [Test]
+    public void 짝이_맞지_않는_시계_응답은_버린다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        HostClockProbeRequest first = (HostClockProbeRequest)_udp.Sent[0];
+
+        _now += 1.1f;
+        _session.Tick();
+
+        // 첫 probe의 답이 뒤늦게 도착했습니다.
+        _udp.Receive(new HostClockProbeResponse(World, first.ProbeIdentifier, 2u,
+            first.ClientSendMicroseconds, 0UL, 0UL, 900u, 0UL));
+
+        Assert.IsFalse(_session.HasClock);
+        Assert.GreaterOrEqual(_session.Diagnostics.ClockRepliesDropped, 1);
+    }
+
+    /// <summary>
+    /// 왕복 시간은 호스트가 패킷을 들고 있던 시간을 뺀 순수 네트워크 시간입니다.
+    /// </summary>
+    [Test]
+    public void 왕복_측정에서_호스트_보유_시간을_뺀다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        HostClockProbeRequest probe = (HostClockProbeRequest)_udp.Sent[0];
+
+        // 편도 20ms, 호스트가 5ms 들고 있었다고 가정합니다.
+        _now += 0.045f;
+        ulong t0 = probe.ClientSendMicroseconds;
+        ulong t1 = t0 + 20_000UL;
+        ulong t2 = t1 + 5_000UL;
+        _udp.Receive(new HostClockProbeResponse(World, probe.ProbeIdentifier, 2u,
+            t0, t1, t2, 2000u, t2));
+
+        Assert.IsTrue(_session.HasClock);
+        Assert.AreEqual(0.040f, _session.RoundTripSeconds, 0.003f);
+    }
+
+    /// <summary>
+    /// 입력이 호스트에 도착했을 때 이미 지나간 tick이면 버려집니다. 목표 tick은
+    /// 편도 지연과 여유만큼 앞서 있어야 합니다.
+    /// </summary>
+    [Test]
+    public void 입력_목표_tick은_지연만큼_앞선다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        HostClockProbeRequest probe = (HostClockProbeRequest)_udp.Sent[0];
+
+        _now += 0.045f;
+        ulong t0 = probe.ClientSendMicroseconds;
+        _udp.Receive(new HostClockProbeResponse(World, probe.ProbeIdentifier, 2u,
+            t0, t0 + 20_000UL, t0 + 25_000UL, 2000u, t0 + 25_000UL));
+
+        uint estimated = _session.EstimatedHostTick;
+        uint target = _session.NextInputTick;
+
+        // 편도 20ms는 60Hz에서 2틱, 여기에 고정 여유 2틱입니다.
+        Assert.GreaterOrEqual(target, estimated + 3);
+        Assert.LessOrEqual(target, estimated + 5);
+    }
+
+    [Test]
+    public void 새_월드가_오면_시계와_시뮬레이션_상태를_비운다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        HostClockProbeRequest probe = (HostClockProbeRequest)_udp.Sent[0];
+        _now += 0.045f;
+        _udp.Receive(new HostClockProbeResponse(World, probe.ProbeIdentifier, 2u,
+            probe.ClientSendMicroseconds, 0UL, 0UL, 2000u, 0UL));
+
+        _tcp.Receive(Context(NextWorld));
+
+        Assert.IsFalse(_session.HasClock, "이전 월드의 시계가 남았다.");
+        Assert.IsFalse(_session.IsSimulating, "이전 월드의 시뮬레이션이 남았다.");
+    }
+
+    [Test]
+    public void 이전_세대의_종료_알림은_무시한다()
+    {
+        BeginSimulation(World);
+        _tcp.Receive(Context(NextWorld));
+        BeginSimulation(NextWorld, 10u);
+
+        _tcp.Receive(new SimulationEndedNotification(World, SimulationEndReason.HostLeft));
+        Assert.IsTrue(_session.IsSimulating, "지나간 세대의 종료로 현재 세션을 끝냈다.");
+
+        SimulationEndReason observed = SimulationEndReason.Unknown;
+        _session.Ended += reason => observed = reason;
+        _tcp.Receive(new SimulationEndedNotification(NextWorld, SimulationEndReason.HostLeft));
+
+        Assert.IsFalse(_session.IsSimulating);
+        Assert.AreEqual(SimulationEndReason.HostLeft, observed);
+    }
+
+    [Test]
+    public void 권위_구성_전에_Ready를_보내면_예외다()
+    {
+        Assert.Throws<InvalidOperationException>(() => { _session.MarkReadyAsync(0UL); });
+    }
+
+    // ================================================================== 입력
+
+    [Test]
+    public void 시뮬레이션_전에는_입력을_기록도_송신도_하지_않는다()
+    {
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+
+        Assert.AreEqual(0, input.UnresolvedCount);
+        Assert.AreEqual(0, _udp.Sent.Count);
+    }
+
+    /// <summary>
+    /// 렌더 FPS가 송신 주기보다 높으면 흔히 일어나는 일입니다. 나중 값으로 덮으면
+    /// 이미 보낸 batch와 다음 batch의 같은 tick이 서로 다른 내용을 담게 됩니다.
+    /// </summary>
+    [Test]
+    public void 같은_tick의_명령은_불변이다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+        uint recorded = input.LastRecordedTick;
+
+        input.Publish(Sample(fire: true));
+
+        Assert.AreEqual(1, input.UnresolvedCount, "같은 tick으로 두 번 기록했다.");
+        Assert.AreEqual(recorded, input.LastRecordedTick);
+    }
+
+    /// <summary>
+    /// 이미 보낸 명령을 다시 싣는 것은 낭비가 아니라 유실 대비입니다. 호스트는 tick
+    /// 하나당 한 명령만 처리하므로 중복이 추가 이동을 만들지 않습니다.
+    /// </summary>
+    [Test]
+    public void 확정_전_명령을_다시_싣는다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+        PlayerInputBatchRequest first = (PlayerInputBatchRequest)_udp.Sent[0];
+
+        _now += 0.04f;
+        input.Publish(Sample());
+        PlayerInputBatchRequest second = (PlayerInputBatchRequest)_udp.Sent[1];
+
+        Assert.AreEqual(2, second.Commands.Count);
+        Assert.AreEqual(first.Commands[0].InputTick, second.Commands[0].InputTick,
+            "재전송된 명령의 tick이 바뀌었다.");
+    }
+
+    [Test]
+    public void 한_batch에_최대_8개만_싣는다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        for (int i = 0; i < 20; i++)
+        {
+            input.Publish(Sample());
+            _now += 0.04f;
+        }
+
+        PlayerInputBatchRequest latest = (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
+        Assert.AreEqual(HostAuthorityProtocol.MaximumCommandsPerBatch, latest.Commands.Count);
+    }
+
+    /// <summary>
+    /// 0이 아닌 shotId를 발사가 아닌 명령에 실으면 호스트가 같은 발사를 두 번
+    /// 처리할 수 있습니다.
+    /// </summary>
+    [Test]
+    public void shotId는_Fire_edge에만_붙는다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample(fire: true));
+        PlayerInputBatchRequest fired = (PlayerInputBatchRequest)_udp.Sent[0];
+        PlayerInputCommand fireCommand = fired.Commands[fired.Commands.Count - 1];
+        Assert.IsTrue(fireCommand.HasFire);
+        Assert.AreNotEqual(0u, fireCommand.ShotIdentifier);
+
+        _now += 0.04f;
+        input.Publish(Sample());
+        PlayerInputBatchRequest idle = (PlayerInputBatchRequest)_udp.Sent[1];
+        PlayerInputCommand idleCommand = idle.Commands[idle.Commands.Count - 1];
+        Assert.IsFalse(idleCommand.HasFire);
+        Assert.AreEqual(0u, idleCommand.ShotIdentifier);
+    }
+
+    /// <summary>
+    /// 표준안: history는 송신 직후가 아니라 호스트의 확정 tick 이후에 지웁니다.
+    /// </summary>
+    [Test]
+    public void history는_확정_tick_이후에만_지운다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        List<uint> ticks = new List<uint>();
+        for (int i = 0; i < 5; i++)
+        {
+            input.Publish(Sample());
+            ticks.Add(input.LastRecordedTick);
+            _now += 0.04f;
+        }
+
+        Assert.AreEqual(5, input.UnresolvedCount, "송신했다고 history를 지웠다.");
+
+        input.MarkResolved(ticks[2]);
+
+        Assert.AreEqual(2, input.UnresolvedCount);
+        Assert.IsFalse(input.TryGetCommand(ticks[2], out _), "확정된 tick이 남아 있다.");
+        Assert.IsTrue(input.TryGetCommand(ticks[3], out _), "확정되지 않은 tick을 지웠다.");
+    }
+
+    /// <summary>
+    /// 늦게 도착한 오래된 스냅샷이 이미 지운 명령을 되살리면 history가 영영 줄지
+    /// 않습니다.
+    /// </summary>
+    [Test]
+    public void 확정_tick은_뒤로_가지_않는다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        for (int i = 0; i < 5; i++)
+        {
+            input.Publish(Sample());
+            _now += 0.04f;
+        }
+
+        uint resolved = input.LastRecordedTick;
+        input.MarkResolved(resolved);
+        int remaining = input.UnresolvedCount;
+
+        input.MarkResolved(resolved - 3);
+
+        Assert.AreEqual(remaining, input.UnresolvedCount);
+        Assert.AreEqual(resolved, input.LastResolvedInputTick);
+    }
+
+    /// <summary>
+    /// 새 월드에서 1부터 다시 시작하면 이전 월드의 늦은 확정 결과와 번호가 겹칩니다.
+    /// </summary>
+    [Test]
+    public void 새_월드에서_history는_비우되_shotId는_잇는다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+        uint lastShot = input.NextShotIdentifier();
+
+        _tcp.Receive(Context(NextWorld));
+
+        Assert.AreEqual(0, input.UnresolvedCount);
+        Assert.Greater(input.NextShotIdentifier(), lastShot);
+    }
+
+    [Test]
+    public void 연결이_끊기면_보내지_않는다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        _udp.State = NetworkConnectionState.Disconnected;
+        input.Publish(Sample());
+
+        Assert.AreEqual(0, _udp.Sent.Count);
+    }
+
+    // ================================================================== 스냅샷
+
+    /// <summary>
+    /// 표준안: unknown UDP가 Spawn을 만들지 않습니다. Entity 등장의 근거는 TCP입니다.
+    /// </summary>
+    [Test]
+    public void 모르는_Entity를_UDP만으로_등장시키지_않는다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+
+        _udp.Receive(Snapshot(World, 2000u, Record(3u, positionX: 5f)));
+
+        Assert.IsFalse(snapshots.TryGetRemote(3u, out _));
+        Assert.GreaterOrEqual(_session.Diagnostics.UnknownEntityRecords, 1);
+    }
+
+    [Test]
+    public void 다른_세대의_스냅샷은_통째로_버린다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        snapshots.RegisterEntity(3u);
+
+        _udp.Receive(Snapshot(World, 2000u, Record(3u, positionX: 5f)));
+        _udp.Receive(Snapshot(NextWorld, 9999u, Record(3u, positionX: 99f)));
+
+        snapshots.TryGetRemote(3u, out HostSnapshotBuffer buffer);
+        Assert.AreEqual(5f, buffer.Latest.State.Position.x, 0.0001f);
+        Assert.GreaterOrEqual(_session.Diagnostics.SnapshotsDroppedWrongEpoch, 1);
+    }
+
+    /// <summary>
+    /// 스냅샷은 부분으로 쪼개져 옵니다. 패킷 하나를 통째로 판단하면 이번 부분에만
+    /// 들어 있던 Entity가 영영 갱신되지 않습니다 — 기존 3004 경로와 결정적으로 다른
+    /// 지점입니다.
+    /// </summary>
+    [Test]
+    public void 최신성은_Entity별로_판단한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        snapshots.RegisterEntity(3u);
+        snapshots.RegisterEntity(4u);
+
+        _udp.Receive(Snapshot(World, 2000u, Record(3u, positionX: 5f)));
+
+        // 4번만 담긴 부분이 더 높은 tick으로 도착합니다.
+        _udp.Receive(Snapshot(World, 2001u, Record(4u, positionX: 1f)));
+
+        // 3번은 그대로 남아 있어야 하고, 이후 3번의 갱신도 받아야 합니다.
+        snapshots.TryGetRemote(3u, out HostSnapshotBuffer third);
+        Assert.AreEqual(5f, third.Latest.State.Position.x, 0.0001f);
+
+        _udp.Receive(Snapshot(World, 2002u, Record(3u, positionX: 9f)));
+        Assert.AreEqual(9f, third.Latest.State.Position.x, 0.0001f);
+    }
+
+    [Test]
+    public void 오래된_hostTick의_레코드는_버린다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        snapshots.RegisterEntity(3u);
+
+        _udp.Receive(Snapshot(World, 2000u, Record(3u, positionX: 5f)));
+        _udp.Receive(Snapshot(World, 1999u, Record(3u, positionX: 77f)));
+
+        snapshots.TryGetRemote(3u, out HostSnapshotBuffer buffer);
+        Assert.AreEqual(5f, buffer.Latest.State.Position.x, 0.0001f);
+        Assert.GreaterOrEqual(_session.Diagnostics.RecordsDroppedStale, 1);
+    }
+
+    /// <summary>
+    /// 확정 상태의 <c>lastResolvedInputTick</c>이 입력 history를 지우는 유일한
+    /// 근거입니다.
+    /// </summary>
+    [Test]
+    public void 확정_상태가_입력_history를_지운다()
+    {
+        BeginSimulation(World);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, input, () => _now);
+        snapshots.RegisterEntity(2u);
+
+        input.Publish(Sample());
+        uint recorded = input.LastRecordedTick;
+        Assert.AreEqual(1, input.UnresolvedCount);
+
+        _udp.Receive(Snapshot(World, 2000u, Record(2u, resolvedTick: recorded)));
+
+        Assert.AreEqual(0, input.UnresolvedCount);
+        Assert.AreEqual(recorded, input.LastResolvedInputTick);
+    }
+
+    [Test]
+    public void 내_확정_상태는_이벤트로_한_번만_발행된다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        snapshots.RegisterEntity(2u);
+
+        int confirmations = 0;
+        snapshots.LocalStateConfirmed += _ => confirmations++;
+
+        _udp.Receive(Snapshot(World, 2000u, Record(2u, positionX: 3f)));
+        _udp.Receive(Snapshot(World, 1999u, Record(2u, positionX: 99f)));
+
+        Assert.AreEqual(1, confirmations, "오래된 상태로 재조정을 한 번 더 시켰다.");
+        Assert.IsTrue(snapshots.TryGetLocalConfirmed(out HostCharacterSnapshot local));
+        Assert.AreEqual(3f, local.State.Position.x, 0.0001f);
+    }
+
+    /// <summary>
+    /// 둘을 합쳐 두면 재조정에서 넉백이 조작 입력으로 되살아납니다.
+    /// </summary>
+    [Test]
+    public void 모터_속도와_외력_속도는_분리되어_들어온다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        snapshots.RegisterEntity(4u);
+
+        HostCharacterStateRecord split = new HostCharacterStateRecord(4u, 1u, 0u,
+            0f, 0f, 0f, 0f,
+            3f, 0f, 0f,
+            10f, 0f, 0f,
+            HostCharacterFlags.Grounded, HostMovementMode.Normal, 5000,
+            0u, 0u, 0u, 0u, 0, 0u, 0u, 0u, 0u);
+
+        _udp.Receive(Snapshot(World, 2000u, split));
+
+        snapshots.TryGetRemote(4u, out HostSnapshotBuffer buffer);
+        HostCharacterState state = buffer.Latest.State;
+
+        Assert.AreEqual(3f, state.MotorVelocity.x, 0.0001f);
+        Assert.AreEqual(10f, state.ExternalVelocity.x, 0.0001f);
+        Assert.AreEqual(13f, state.TotalVelocity.x, 0.0001f);
+        Assert.AreEqual(0.5f, state.MoveSpeedRate, 0.0001f, "5000 basis point가 0.5가 아니다.");
+    }
+
+    [Test]
+    public void 새_월드에서_모든_상태를_비운다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        snapshots.RegisterEntity(2u);
+        snapshots.RegisterEntity(3u);
+        _udp.Receive(Snapshot(World, 2000u, Record(2u), Record(3u)));
+
+        _tcp.Receive(Context(NextWorld));
+
+        Assert.AreEqual(0, snapshots.Remotes.Count);
+        Assert.IsFalse(snapshots.TryGetLocalConfirmed(out _));
+        Assert.IsFalse(snapshots.IsKnown(3u));
+    }
+
+    // ================================================================== 트랜잭션
+
+    [Test]
+    public void Spawn이_스냅샷_서비스에_Entity를_등록한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        List<ConfirmedSpawn> spawns = new List<ConfirmedSpawn>();
+        events.Spawned += spawn => spawns.Add(spawn);
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Spawn, WorldChangePayloads.WriteSpawn(
+                new SpawnChange(3u, HostEntityKind.Player, 1u, 1u,
+                    1f, 2f, 3f, 0f, 0f, 0f, 1f, 0u, 0)))));
+
+        Assert.AreEqual(1, spawns.Count);
+        Assert.AreEqual(3u, spawns[0].EntityIdentifier);
+        Assert.AreEqual(HostEntityKind.Player, spawns[0].EntityKind);
+        Assert.IsTrue(snapshots.IsKnown(3u), "Spawn했는데 UDP 레코드를 받지 않는다.");
+
+        // 이제 UDP 상태가 반영돼야 합니다.
+        _udp.Receive(Snapshot(World, 2000u, Record(3u, positionX: 5f)));
+        Assert.IsTrue(snapshots.TryGetRemote(3u, out HostSnapshotBuffer buffer));
+        Assert.IsTrue(buffer.HasAny);
+    }
+
+    [Test]
+    public void 내_발사와_남의_발사를_구분한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        List<ConfirmedShot> shots = new List<ConfirmedShot>();
+        events.ShotConfirmed += shot => shots.Add(shot);
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Shot, WorldChangePayloads.WriteShot(
+                new ShotChange(2u, 42u, 1000u, 7u, HostAttackMode.Hitscan, 0u,
+                    1f, 2f, 3f, 10f, 2f, 3f, 3u)))));
+
+        _tcp.Receive(Transaction(World, 2u, 1001u,
+            WorldChangePayloads.Create(WorldChangeKind.Shot, WorldChangePayloads.WriteShot(
+                new ShotChange(3u, 1u, 1001u, 7u, HostAttackMode.Melee, 0u,
+                    0f, 0f, 0f, 0f, 0f, 0f, 0u)))));
+
+        Assert.AreEqual(2, shots.Count);
+        Assert.IsTrue(shots[0].IsLocalActor, "내가 쏜 것을 남의 것으로 봤다.");
+        Assert.AreEqual(42u, shots[0].ShotIdentifier);
+        Assert.IsTrue(shots[0].HasHit);
+        Assert.IsFalse(shots[1].IsLocalActor);
+    }
+
+    /// <summary>
+    /// 표준안이 명시적으로 경고하는 지점입니다. 스냅샷의 위치에는 호스트가 이미 적용한
+    /// 넉백이 들어 있으므로, 같은 effect를 트랜잭션으로 한 번 더 더하면 맞을 때마다
+    /// 두 배로 날아갑니다.
+    /// </summary>
+    [Test]
+    public void 이미_스냅샷에_반영된_넉백은_다시_더하지_않는다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+        snapshots.RegisterEntity(2u);
+
+        List<ConfirmedMotionEffect> motions = new List<ConfirmedMotionEffect>();
+        events.MotionEffectConfirmed += motion => motions.Add(motion);
+
+        // 아직 스냅샷에 없는 effect 9는 발행돼야 합니다.
+        _tcp.Receive(Transaction(World, 1u, 1003u,
+            WorldChangePayloads.Create(WorldChangeKind.MotionEffect,
+                WorldChangePayloads.WriteMotionEffect(
+                    new MotionEffectChange(9u, 2u, 1003u, 5f, 2f, 0f, 1063u, 2u)))));
+        Assert.AreEqual(1, motions.Count);
+        Assert.IsTrue(motions[0].IsLocalTarget);
+        Assert.IsTrue(motions[0].CausesStun);
+
+        // 스냅샷이 lastEffectId 9를 실어 옵니다 — 이미 위치에 녹아 있다는 뜻입니다.
+        _udp.Receive(Snapshot(World, 2000u, Record(2u, lastEffectIdentifier: 9u)));
+
+        _tcp.Receive(Transaction(World, 2u, 1004u,
+            WorldChangePayloads.Create(WorldChangeKind.MotionEffect,
+                WorldChangePayloads.WriteMotionEffect(
+                    new MotionEffectChange(9u, 2u, 1003u, 5f, 2f, 0f, 1063u, 2u)))));
+
+        Assert.AreEqual(1, motions.Count, "같은 넉백을 두 번 적용했다.");
+        Assert.AreEqual(1, _session.Diagnostics.MotionEffectsAlreadyApplied);
+
+        // 더 새로운 effect는 발행돼야 합니다.
+        _tcp.Receive(Transaction(World, 3u, 1005u,
+            WorldChangePayloads.Create(WorldChangeKind.MotionEffect,
+                WorldChangePayloads.WriteMotionEffect(
+                    new MotionEffectChange(10u, 2u, 1005u, -3f, 0f, 0f, 0u, 3u)))));
+        Assert.AreEqual(2, motions.Count);
+        Assert.AreEqual(-3f, motions[1].DeltaVelocity.x, 0.0001f);
+    }
+
+    /// <summary>
+    /// TCP라 재전송은 없지만 재접속 직후 밀린 것을 몰아 받을 수 있습니다.
+    /// </summary>
+    [Test]
+    public void 이미_적용한_트랜잭션은_다시_적용하지_않는다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        int shots = 0;
+        events.ShotConfirmed += _ => shots++;
+
+        WorldChangeRecord change = WorldChangePayloads.Create(
+            WorldChangeKind.Shot, WorldChangePayloads.WriteShot(
+                new ShotChange(2u, 42u, 1000u, 7u, HostAttackMode.Melee, 0u,
+                    0f, 0f, 0f, 0f, 0f, 0f, 0u)));
+
+        _tcp.Receive(Transaction(World, 5u, 1000u, change));
+        _tcp.Receive(Transaction(World, 5u, 1000u, change));
+        _tcp.Receive(Transaction(World, 4u, 999u, change));
+
+        Assert.AreEqual(1, shots);
+    }
+
+    /// <summary>
+    /// 모른다고 트랜잭션 전체를 버리면 같이 실려 온 발사와 넉백까지 사라집니다.
+    /// </summary>
+    [Test]
+    public void 모르는_변경_종류가_섞여도_아는_종류는_처리한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+        snapshots.RegisterEntity(3u);
+
+        List<ConfirmedDespawn> despawns = new List<ConfirmedDespawn>();
+        events.Despawned += despawn => despawns.Add(despawn);
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create((WorldChangeKind)9999, new byte[] { 1, 2, 3 }),
+            WorldChangePayloads.Create(WorldChangeKind.Despawn,
+                WorldChangePayloads.WriteDespawn(new DespawnChange(3u, 2u, 1)))));
+
+        Assert.AreEqual(1, despawns.Count);
+        Assert.IsFalse(snapshots.IsKnown(3u), "Despawn했는데 Entity가 남아 있다.");
+    }
+
+    [Test]
+    public void 순번이_건너뛰면_진단에_남기되_적용은_한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        List<ConfirmedStatusEffect> statuses = new List<ConfirmedStatusEffect>();
+        events.StatusEffectChanged += status => statuses.Add(status);
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.StatusEffect,
+                WorldChangePayloads.WriteStatusEffect(
+                    new StatusEffectChange(2u, 1u, 5u, 3, 1000u, 1060u, true)))));
+
+        int gaps = _session.Diagnostics.TransactionGaps;
+
+        _tcp.Receive(Transaction(World, 20u, 1010u,
+            WorldChangePayloads.Create(WorldChangeKind.StatusEffect,
+                WorldChangePayloads.WriteStatusEffect(
+                    new StatusEffectChange(2u, 1u, 5u, 3, 1010u, 0u, false)))));
+
+        Assert.AreEqual(gaps + 1, _session.Diagnostics.TransactionGaps);
+        Assert.AreEqual(2, statuses.Count);
+        Assert.IsFalse(statuses[1].IsActive, "해제가 적용되지 않았다.");
+        Assert.IsTrue(statuses[1].IsLocalTarget);
+    }
+
+    [Test]
+    public void 다른_세대의_트랜잭션은_무시한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        int spawns = 0;
+        events.Spawned += _ => spawns++;
+
+        _tcp.Receive(Transaction(NextWorld, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Spawn, WorldChangePayloads.WriteSpawn(
+                new SpawnChange(3u, HostEntityKind.Player, 1u, 1u,
+                    0f, 0f, 0f, 0f, 0f, 0f, 1f, 0u, 0)))));
+
+        Assert.AreEqual(0, spawns);
+    }
+}

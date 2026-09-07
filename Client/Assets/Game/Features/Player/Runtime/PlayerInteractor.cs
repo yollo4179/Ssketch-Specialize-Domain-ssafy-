@@ -214,7 +214,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             return "E : " + carryable.DisplayName + " 집기";
         }
 
-        bool isTheft = painting.OwnerLabel != MatchDirector.LocalPlayerLabel;
+        bool isTheft = !MatchIdentity.IsLocal(painting.OwnerLabel);
         return isTheft
             ? "E : 길게 누르기 - " + painting.OwnerLabel + "의 그림 훔치기"
             : "E : 내 그림 들기";
@@ -285,7 +285,9 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 그림을 들고 있으면 E로 내려놓습니다.
         if (_heldCarryable != null)
         {
-            if (interactDown)
+            // 기절·비활성으로 놓치는 경로는 그대로 로컬 처리입니다. 사람이 누른
+            // 것만 서버 확정을 거칩니다.
+            if (interactDown && !CarryArbiter.HandleRelease(_heldCarryable))
             {
                 Drop();
             }
@@ -458,7 +460,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 안내(ResolveInteractHint)와 같은 기준을 써야 "훔치기"라고 떠 놓고 그냥 집히는
         // 식의 어긋남이 생기지 않습니다.
         bool isTheft = nearestPainting != null
-            && nearestPainting.OwnerLabel != MatchDirector.LocalPlayerLabel;
+            && !MatchIdentity.IsLocal(nearestPainting.OwnerLabel);
 
         if (isTheft)
         {
@@ -514,7 +516,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             Painting painting = _heldCarryable.GetComponent<Painting>();
             bool caught = painting != null
-                && painting.OwnerLabel != MatchDirector.LocalPlayerLabel
+                && !MatchIdentity.IsLocal(painting.OwnerLabel)
                 && painting.StolenHoldSeconds >= _theftDetectionSeconds;
 
             if (caught)
@@ -595,6 +597,26 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
+        // 여러 명이 같은 물건을 노릴 수 있으면 여기서 바로 집지 않고 서버에 맡깁니다.
+        // 중재자가 없으면(싱글·샌드박스) 예전처럼 즉시 집습니다.
+        if (CarryArbiter.HandleGrab(candidate))
+        {
+            return;
+        }
+
+        Attach(candidate);
+    }
+
+    /// <summary>
+    /// 실제로 손에 붙입니다. 서버 확정을 기다린 뒤 중재자가 부르는 진입점이기도 합니다.
+    /// </summary>
+    public void Attach(CarryableObject candidate)
+    {
+        if (candidate == null || _heldCarryable == candidate)
+        {
+            return;
+        }
+
         // 그림은 두 손으로 들어야 하므로 아이템은 자동으로 넣어 둡니다. 바닥에 버리지
         // 않고 보관만 하며, 그림을 놓은 뒤 2번 키로 다시 꺼낼 수 있습니다.
         HeldItemUtility.Holster();
@@ -635,6 +657,15 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         ReleaseHeldCarryable(Vector3.zero);
     }
+
+    /// <summary>서버가 확정한 놓기를 반영합니다. 중재자가 부릅니다.</summary>
+    public void ReleaseFromArbiter()
+    {
+        ReleaseHeldCarryable(Vector3.zero);
+    }
+
+    /// <summary>지금 들고 있는 것입니다. 중재자가 대상을 확인할 때 씁니다.</summary>
+    public CarryableObject Held => _heldCarryable;
 
     private void Throw()
     {

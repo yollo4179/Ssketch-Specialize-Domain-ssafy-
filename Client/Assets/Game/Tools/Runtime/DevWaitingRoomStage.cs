@@ -285,20 +285,18 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     }
 
     /// <summary>모든 참가자에게 같은 숲과 산이 보이도록 고정 난수로 장식 에셋을 배치합니다.</summary>
+    /// <remarks>
+    /// 시드를 방마다 다르게 하려고 RoomId를 씁니다. 게임 시작 전이라 서버가 주는
+    /// <see cref="GameStartInfo.RandomSeed"/>는 아직 없지만, RoomId는 모든 참가자가
+    /// 같은 값을 알고 있어 같은 목적에 쓸 수 있습니다.
+    /// </remarks>
     private static void BuildEnvironment(AppServices services, MapLayoutConfig mapLayout)
     {
-        UnityEngine.Random.State previousState = UnityEngine.Random.state;
-        try
-        {
-            // MapDressingBootstrap은 Random.Range로 배치하므로 시드를 통일하지 않으면
-            // 클라이언트마다 나무와 콜라이더 위치가 달라질 수 있습니다.
-            UnityEngine.Random.InitState(1521204);
-            MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
-        }
-        finally
-        {
-            UnityEngine.Random.state = previousState;
-        }
+        RoomSnapshot room = services.Room?.Current;
+        WorldSeed.Bind(room != null ? unchecked((uint)room.RoomId) : 0u);
+
+        WorldSeed.Run(WorldSeed.WaitingRoomDressing,
+            () => MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout));
     }
 
     private MapLayoutConfig ResolveMapLayout()

@@ -146,7 +146,49 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.CharacterInteractionResponse,
             new CharacterInteractionResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionNotification,
-            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp);
+            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // ------------------------------------------------ 호스트 권위 (통신 설계 표준안 v3)
+        //
+        // 등록한 것은 <b>일반 클라이언트가 실제로 주고받는 방향</b>뿐입니다. 3102/3103,
+        // 9112/9113처럼 R→H, H→R 방향은 Unity 호스트 역할(담당 B)의 몫이며, 그쪽 구현이
+        // 붙을 때 같은 코덱 몸통으로 등록하면 됩니다. 지금 등록해 두면 클라이언트가 받을
+        // 일 없는 패킷의 디코더만 늘어납니다 — 등록되지 않은 ID는 파이프라인이 연결을
+        // 끊지 않고 조용히 버립니다.
+
+        // 입력과 스냅샷은 최신 값이 이전 값을 대체하고 일부 유실이 허용되므로 UDP입니다.
+        .Register(PacketId.PlayerInputBatchRequest,
+            new PlayerInputBatchRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.WorldSnapshotNotification,
+            new WorldSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
+
+        // 시계 왕복도 UDP입니다. TCP로 재면 재전송 대기가 그대로 측정 오차가 됩니다.
+        .Register(PacketId.HostClockProbeRequest,
+            new HostClockProbeRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockProbeResponse,
+            new HostClockProbeResponseCodec(), NetworkMessageTransport.Udp)
+
+        // 생명주기와 확정 트랜잭션은 한 건이라도 유실되면 상태가 어긋나므로 TCP입니다.
+        .Register(PacketId.AuthorityContextNotification,
+            new AuthorityContextNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationReadyRequest,
+            new SimulationReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationStartedNotification,
+            new SimulationStartedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationEndedNotification,
+            new SimulationEndedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldTransactionNotification,
+            new WorldTransactionNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // 공용 오브젝트 — 소유권과 위치는 유실되면 안 되는 공유 상태라 TCP 전용입니다.
+        .Register(PacketId.WorldObjectCommandRequest,
+            new WorldObjectCommandRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectCommandResponse,
+            new WorldObjectCommandResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectChangedNotification,
+            new WorldObjectChangedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectSnapshotNotification,
+            new WorldObjectSnapshotNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

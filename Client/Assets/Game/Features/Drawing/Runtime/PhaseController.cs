@@ -43,7 +43,26 @@ public sealed class PhaseController : MonoBehaviour
 
     /// <summary>참가자 명단과 누적 점수입니다. 페이즈 컨트롤러가 소유해 씬과 수명을
     /// 함께합니다 — static으로 두면 플레이 모드를 다시 시작해도 점수가 남아버립니다.</summary>
-    public MatchDirector Match { get; } = new MatchDirector();
+    public MatchDirector Match { get; private set; } = MatchDirector.CreateOffline();
+
+    /// <summary>
+    /// 방 참가자로 만든 명단으로 갈아 끼웁니다. 라운드가 시작되기 전에만 유효합니다.
+    /// </summary>
+    /// <remarks>
+    /// 점수가 이미 쌓인 뒤에 바꾸면 그 기록이 사라지므로, 씬 진입 시점에 한 번만
+    /// 부르는 것을 전제로 합니다. 로컬 정체성도 여기서 함께 갱신해
+    /// <see cref="MatchIdentity"/>와 명단이 어긋나지 않게 합니다.
+    /// </remarks>
+    public void BindMatch(MatchDirector match)
+    {
+        if (match == null) throw new System.ArgumentNullException(nameof(match));
+
+        Match = match;
+
+        MatchParticipant local = match.LocalParticipant;
+        if (local != null) MatchIdentity.BindLocal(local.Label);
+        else MatchIdentity.ResetToOffline();
+    }
 
     public int TotalRounds => _totalRounds;
 
@@ -207,7 +226,7 @@ public sealed class PhaseController : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting.OwnerLabel == MatchDirector.LocalPlayerLabel)
+            if (MatchIdentity.IsLocal(painting.OwnerLabel))
             {
                 return;
             }

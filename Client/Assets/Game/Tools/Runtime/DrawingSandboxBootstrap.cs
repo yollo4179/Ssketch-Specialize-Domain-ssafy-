@@ -42,7 +42,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
             return;
         }
 
-        _easel.Configure(MatchDirector.LocalPlayerLabel, isOwnedByPlayer: true);
+        _easel.Configure(MatchIdentity.LocalLabel, isOwnedByPlayer: true);
 
         _painter = _easel.GetComponent<CanvasPainter>();
         _painter.Configure(_config);
@@ -68,7 +68,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
 
     private void FinishAndDisplay()
     {
-        Painting painting = _painter.FinishPainting(MatchDirector.LocalPlayerLabel);
+        Painting painting = _painter.FinishPainting(MatchIdentity.LocalLabel);
         if (painting == null)
         {
             Debug.LogWarning("[DrawingSandbox] 떼어낼 캔버스가 없습니다.");

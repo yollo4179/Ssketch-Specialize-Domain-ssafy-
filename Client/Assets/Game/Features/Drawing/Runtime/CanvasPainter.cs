@@ -35,7 +35,7 @@ public sealed class CanvasPainter : MonoBehaviour
 
     /// <summary>지금 이 캔버스에 붓질하는 사람입니다. 스트로크 소유권(= Undo 권한)과
     /// 사보타주 판정이 이 값으로 갈립니다.</summary>
-    private static string ArtistLabel => MatchDirector.LocalPlayerLabel;
+    private static string ArtistLabel => MatchIdentity.LocalLabel;
 
     private void Awake()
     {

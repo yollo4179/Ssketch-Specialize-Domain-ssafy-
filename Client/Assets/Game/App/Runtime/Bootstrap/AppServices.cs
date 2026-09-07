@@ -22,7 +22,12 @@ public sealed class AppServices : IDisposable
         RoomService room,
         RoomEntityIdRegistry entityIds,
         PlayerMovementService playerMovement,
+        HostAuthoritySession hostSession,
+        PlayerInputStream playerInput,
+        WorldSnapshotService worldSnapshots,
+        WorldEventService worldEvents,
         RoomInteractionService interaction,
+        WorldObjectService worldObjects,
         ChatService chat,
         IVivoxSdkGateway vivox,
         VoiceChatService voiceChat,
@@ -52,7 +57,12 @@ public sealed class AppServices : IDisposable
         Room = room ?? throw new ArgumentNullException(nameof(room));
         EntityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
         PlayerMovement = playerMovement ?? throw new ArgumentNullException(nameof(playerMovement));
+        HostSession = hostSession ?? throw new ArgumentNullException(nameof(hostSession));
+        PlayerInput = playerInput ?? throw new ArgumentNullException(nameof(playerInput));
+        WorldSnapshots = worldSnapshots ?? throw new ArgumentNullException(nameof(worldSnapshots));
+        WorldEvents = worldEvents ?? throw new ArgumentNullException(nameof(worldEvents));
         Interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
+        WorldObjects = worldObjects ?? throw new ArgumentNullException(nameof(worldObjects));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
         Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
         VoiceChat = voiceChat ?? throw new ArgumentNullException(nameof(voiceChat));
@@ -82,8 +92,25 @@ public sealed class AppServices : IDisposable
     /// <summary>로컬 상태 30Hz 송신과 원격 snapshot 보관을 담당합니다.</summary>
     public PlayerMovementService PlayerMovement { get; }
 
+    /// <summary>
+    /// 호스트 권위 월드의 세대와 시간축입니다. 이동·공격의 모든 전제가 여기서 나옵니다.
+    /// </summary>
+    public HostAuthoritySession HostSession { get; }
+
+    /// <summary>로컬 입력을 tick 명령으로 기록하고 30Hz로 올립니다.</summary>
+    public PlayerInputStream PlayerInput { get; }
+
+    /// <summary>호스트가 확정한 캐릭터·물체 상태입니다.</summary>
+    public WorldSnapshotService WorldSnapshots { get; }
+
+    /// <summary>호스트가 확정한 발사·넉백·상태 효과·생성/삭제 사건입니다.</summary>
+    public WorldEventService WorldEvents { get; }
+
     /// <summary>상호작용 요청과 서버 확정 결과를 다룹니다.</summary>
     public RoomInteractionService Interaction { get; }
+
+    /// <summary>그림처럼 여러 사람이 함께 쓰는 오브젝트의 상태와 명령입니다.</summary>
+    public WorldObjectService WorldObjects { get; }
 
     public ChatService Chat { get; }
     public IVivoxSdkGateway Vivox { get; }
@@ -105,7 +132,16 @@ public sealed class AppServices : IDisposable
         VivoxTokens.Dispose();
         Vivox.Dispose();
         // Room의 이벤트를 구독하는 쪽부터 정리한다.
+        WorldObjects.Dispose();
         Interaction.Dispose();
+
+        // 호스트 권위 경로는 만든 순서의 역순으로 정리한다. 세션이 먼저 사라지면
+        // 나머지가 WorldChanged 구독을 해제할 상대를 잃는다.
+        WorldEvents.Dispose();
+        WorldSnapshots.Dispose();
+        PlayerInput.Dispose();
+        HostSession.Dispose();
+
         PlayerMovement.Dispose();
         EntityIds.Dispose();
         Chat.Dispose();

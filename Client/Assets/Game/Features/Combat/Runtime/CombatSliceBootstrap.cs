@@ -32,10 +32,17 @@ public static class CombatSliceBootstrap
         // 간격이 좁아지면 설정 검증기가 인스펙터에서 경고한다.
         SpawnWeaponPickups(poolScope, prefabs, layout, weapons);
 
-        if (Object.FindFirstObjectByType<WanderDummyAI>() == null)
-        {
-            SpawnDummyTargets(prefabs, layout);
-        }
+        // 더미 표적(DUMMY_TARGET)은 더 이상 배치하지 않습니다.
+        //
+        // 호스트 권위로 넘어가면서 넉백·기절의 대상은 호스트가 확정한 <b>실제 플레이어
+        // Entity</b>가 되었습니다. 배회하는 로컬 더미는 아무에게도 동기화되지 않으므로
+        // 내 화면에서만 날아가고, 그 결과를 보고 "넉백이 된다"고 판단하면 실제 네트워크
+        // 경로의 문제를 놓칩니다.
+        //
+        // 인게임 검증은 <c>HostAuthorityLoopbackHost</c>로 합니다 — 실제 소켓으로 3101을
+        // 받고 3104·7014를 돌려주므로, 화면에서 움직이는 것이 곧 wire가 도는 증거입니다.
+        // 배치 각도(<c>MapLayoutConfig.DummyAnglesDeg</c>)는 무기 픽업 링이 그 자리를
+        // 피해 배치되도록 계속 참조하므로 남겨 둡니다.
 
         if (Object.FindFirstObjectByType<NukeButton>() == null)
         {
@@ -111,24 +118,6 @@ public static class CombatSliceBootstrap
 
         BazookaWeapon bazooka = pickup.GetComponent<BazookaWeapon>();
         if (bazooka != null) bazooka.Configure(poolScope);
-    }
-
-    /// <summary>맞으면 StunnableActor를 통해 기절/블라스트 넉백을 실제로 볼 수 있는
-    /// 배회형 표적입니다. ASSET_분류기준문서: 죽거나 다시 생성되지 않고 씬 내내 살아있는
-    /// 대상이라 몬스터 대역(400~499) ID를 쓰지만 Pool이 아니라 PrefabFactory.Create()로
-    /// 만듭니다 — COTTAGE/PAINTING_STATION과 같은 분류(한 번 생성).</summary>
-    private static void SpawnDummyTargets(PrefabFactory prefabs, MapLayoutConfig layout)
-    {
-        // 반경·각도는 MapLayoutConfig. y=0 — 더미는 플레이어(UnityChanPlayer)와 같은 발밑
-        // 원점 기준(CharacterController center=0.83 방식)이라 0.9가 아니라 0이 지면이다.
-        IReadOnlyList<float> angles = layout.DummyAnglesDeg;
-
-        for (int i = 0; i < angles.Count; i++)
-        {
-            Vector3 position = MapLayoutConfig.PositionOnRing(layout.DummyRadius, angles[i]);
-            GameObject dummy = prefabs.Create(ePrefabId.DUMMY_TARGET, position, Quaternion.identity);
-            dummy.name = "DummyTarget_" + (i + 1);
-        }
     }
 
     /// <summary>Pool.md: "총알/투사체/이펙트"는 반복 생성-제거 대상이라 Pool 대상입니다.

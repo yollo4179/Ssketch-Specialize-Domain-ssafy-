@@ -1,0 +1,1138 @@
+using System;
+using System.Collections.Generic;
+
+/*
+ * 통신 설계 표준안(호스트 권위 v3) 패킷 본문 코덱입니다.
+ *
+ * 모든 코덱이 공통으로 지키는 것:
+ *   - 길이가 정확히 일치해야 한다. 남거나 모자라면 프로토콜 위반이다.
+ *   - float은 유한해야 한다. NaN/Inf는 Transform을 되돌릴 수 없게 오염시킨다.
+ *   - 모르는 flag 비트와 모르는 enum은 버리되 연결은 끊지 않는다. 서버나 호스트가 새
+ *     상태를 먼저 추가해도 클라이언트 세션이 죽지 않게 하기 위한 것이다.
+ *   - 모든 정수와 float은 Little Endian이다.
+ *
+ * 표준안 §"수신 길이, prefix/tail 길이, count, float/enum, endpoint/session/epoch를
+ * 검증한 뒤 상태를 변경한다"에서 이 파일이 책임지는 것은 앞의 네 가지다. epoch와
+ * session은 값의 의미를 아는 기능 서비스가 본다.
+ */
+
+internal static class HostAuthorityCodecUtility
+{
+    internal static HostWorldContext ReadWorldContext(ref PacketReader reader) =>
+        new HostWorldContext(reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32());
+
+    internal static void WriteWorldContext(PacketWriter writer, in HostWorldContext world)
+    {
+        writer.WriteUInt32(world.RoomIdentifier);
+        writer.WriteUInt32(world.WorldEpoch);
+        writer.WriteUInt32(world.AuthorityEpoch);
+    }
+
+    /// <summary>계약에 없는 비트를 버립니다.</summary>
+    internal static HostCharacterFlags ReadCharacterFlags(ref PacketReader reader) =>
+        (HostCharacterFlags)reader.ReadUInt16() & HostCharacterFlags.Known;
+
+    internal static HostBodyFlags ReadBodyFlags(ref PacketReader reader) =>
+        (HostBodyFlags)reader.ReadUInt16() & HostBodyFlags.Known;
+
+    internal static HeldInputButtons ReadHeldButtons(ref PacketReader reader) =>
+        (HeldInputButtons)reader.ReadUInt16() & HeldInputButtons.Known;
+
+    internal static PressedInputButtons ReadPressedButtons(ref PacketReader reader) =>
+        (PressedInputButtons)reader.ReadUInt16() & PressedInputButtons.Known;
+
+    /// <summary>
+    /// 모르는 조작 모드는 <see cref="HostMovementMode.Normal"/>로 강등합니다.
+    /// </summary>
+    /// <remarks>
+    /// 예외를 던지지 않는 이유: movementMode는 표현을 고르는 값이지 실행을 지시하는
+    /// 값이 아닙니다. 모르는 모드를 만나 세션을 끊는 것보다 평소처럼 그리는 편이 낫습니다.
+    /// </remarks>
+    internal static HostMovementMode ReadMovementMode(ref PacketReader reader)
+    {
+        byte value = reader.ReadUInt8();
+        return value <= (byte)HostMovementMode.Spectator
+            ? (HostMovementMode)value
+            : HostMovementMode.Normal;
+    }
+}
+
+// ---------------------------------------------------------------- 3101 입력 batch
+
+public sealed class PlayerInputBatchRequestCodec : IPayloadCodec<PlayerInputBatchRequest>
+{
+    public byte[] Encode(PlayerInputBatchRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        int count = message.Commands.Count;
+
+        // 0개는 보낼 이유가 없고(호스트가 할 일이 없다), 8개 초과는 표준안 위반입니다.
+        // 유실 대비 재전송이 8개를 넘어야 할 만큼 밀렸다면 그건 재전송으로 해결할 문제가
+        // 아니라 resync로 넘어가야 하는 상황입니다.
+        if (count < 1 || count > HostAuthorityProtocol.MaximumCommandsPerBatch)
+            throw new ProtocolViolationException(
+                $"Input batch carries {count} command(s); the contract allows 1..{HostAuthorityProtocol.MaximumCommandsPerBatch}.");
+
+        PacketWriter writer = new PacketWriter(
+            HostAuthorityProtocol.InputBatchPrefixBodySize +
+            HostAuthorityProtocol.InputCommandSize * count);
+
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt8((byte)count);
+
+        for (int i = 0; i < count; i++)
+        {
+            PlayerInputCommand command = message.Commands[i];
+            writer.WriteUInt32(command.InputTick);
+            writer.WriteInt8(command.MoveX);
+            writer.WriteInt8(command.MoveZ);
+            writer.WriteUInt16(command.AimYaw);
+            writer.WriteInt16(command.AimPitch);
+            writer.WriteUInt16((ushort)command.HeldButtons);
+            writer.WriteUInt16((ushort)command.PressedButtons);
+            writer.WriteUInt32(command.ShotIdentifier);
+            writer.WriteUInt32(command.ViewTick);
+        }
+
+        return writer.ToArray();
+    }
+
+    public PlayerInputBatchRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint actorEntityIdentifier = reader.ReadUInt32();
+        int count = reader.ReadUInt8();
+
+        if (count < 1 || count > HostAuthorityProtocol.MaximumCommandsPerBatch)
+            throw new ProtocolViolationException(
+                $"Input batch declares {count} command(s); the contract allows 1..{HostAuthorityProtocol.MaximumCommandsPerBatch}.");
+
+        // count를 믿고 읽다가 중간에 터지면 몇 번째에서 모자랐는지만 남습니다. 먼저
+        // 대조하면 선언한 개수와 실제 바이트가 함께 로그에 남습니다.
+        int expected = HostAuthorityProtocol.InputCommandSize * count;
+        if (reader.Remaining != expected)
+            throw new ProtocolViolationException(
+                $"Input batch declares {count} command(s) requiring {expected} byte(s) " +
+                $"but {reader.Remaining} byte(s) remain.");
+
+        PlayerInputCommand[] commands = new PlayerInputCommand[count];
+        for (int i = 0; i < count; i++)
+        {
+            uint inputTick = reader.ReadUInt32();
+            sbyte moveX = reader.ReadInt8();
+            sbyte moveZ = reader.ReadInt8();
+            ushort aimYaw = reader.ReadUInt16();
+            short aimPitch = reader.ReadInt16();
+            HeldInputButtons held = HostAuthorityCodecUtility.ReadHeldButtons(ref reader);
+            PressedInputButtons pressed = HostAuthorityCodecUtility.ReadPressedButtons(ref reader);
+            uint shotIdentifier = reader.ReadUInt32();
+            uint viewTick = reader.ReadUInt32();
+
+            commands[i] = new PlayerInputCommand(
+                inputTick, moveX, moveZ, aimYaw, aimPitch, held, pressed, shotIdentifier, viewTick);
+        }
+
+        reader.EnsureFullyConsumed(nameof(PlayerInputBatchRequest));
+        return new PlayerInputBatchRequest(world, actorEntityIdentifier, commands);
+    }
+}
+
+// ---------------------------------------------------------------- 3104 월드 스냅샷
+
+public sealed class WorldSnapshotNotificationCodec : IPayloadCodec<WorldSnapshotNotification>
+{
+    public byte[] Encode(WorldSnapshotNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        int characterCount = message.Characters.Count;
+        int bodyCount = message.Bodies.Count;
+
+        if (characterCount > byte.MaxValue || bodyCount > byte.MaxValue)
+            throw new ProtocolViolationException(
+                "Snapshot record counts are uint8 on the wire and cannot exceed 255.");
+
+        if (message.PartCount < 1 || message.PartCount > HostAuthorityProtocol.MaximumSnapshotParts)
+            throw new ProtocolViolationException(
+                $"Snapshot partCount is {message.PartCount}; the contract allows 1..{HostAuthorityProtocol.MaximumSnapshotParts}.");
+
+        if (message.PartIndex >= message.PartCount)
+            throw new ProtocolViolationException(
+                $"Snapshot partIndex {message.PartIndex} is outside partCount {message.PartCount}.");
+
+        int size = HostAuthorityProtocol.WorldSnapshotPrefixBodySize +
+            HostAuthorityProtocol.CharacterStateRecordSize * characterCount +
+            HostAuthorityProtocol.BodyStateRecordSize * bodyCount;
+
+        PacketWriter writer = new PacketWriter(size);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.SnapshotIdentifier);
+        writer.WriteUInt32(message.HostTick);
+        writer.WriteUInt32(message.EventWatermark);
+        writer.WriteUInt8(message.PartIndex);
+        writer.WriteUInt8(message.PartCount);
+        writer.WriteUInt8((byte)characterCount);
+        writer.WriteUInt8((byte)bodyCount);
+
+        for (int i = 0; i < characterCount; i++)
+        {
+            HostCharacterStateRecord record = message.Characters[i];
+            if (record == null)
+                throw new ArgumentException($"Character record {i} is null.", nameof(message));
+
+            writer.WriteUInt32(record.EntityIdentifier);
+            writer.WriteUInt32(record.StateRevision);
+            writer.WriteUInt32(record.LastResolvedInputTick);
+            writer.WriteSingle(record.PositionX);
+            writer.WriteSingle(record.PositionY);
+            writer.WriteSingle(record.PositionZ);
+            writer.WriteSingle(record.Yaw);
+            writer.WriteSingle(record.MotorVelocityX);
+            writer.WriteSingle(record.MotorVelocityY);
+            writer.WriteSingle(record.MotorVelocityZ);
+            writer.WriteSingle(record.ExternalVelocityX);
+            writer.WriteSingle(record.ExternalVelocityY);
+            writer.WriteSingle(record.ExternalVelocityZ);
+            writer.WriteUInt16((ushort)record.Flags);
+            writer.WriteUInt8((byte)record.MovementMode);
+            writer.WriteUInt16(record.MoveSpeedRateBasisPoints);
+            writer.WriteUInt32(record.StunUntilTick);
+            writer.WriteUInt32(record.NextJumpTick);
+            writer.WriteUInt32(record.JumpBufferUntilTick);
+            writer.WriteUInt32(record.CoyoteUntilTick);
+            writer.WriteUInt16(record.ActionIdentifier);
+            writer.WriteUInt32(record.ActionSequence);
+            writer.WriteUInt32(record.ActionStartTick);
+            writer.WriteUInt32(record.LastEffectIdentifier);
+            writer.WriteUInt32(record.CarriedPaintingEntityIdentifier);
+        }
+
+        for (int i = 0; i < bodyCount; i++)
+        {
+            HostBodyStateRecord record = message.Bodies[i];
+            if (record == null)
+                throw new ArgumentException($"Body record {i} is null.", nameof(message));
+
+            writer.WriteUInt32(record.EntityIdentifier);
+            writer.WriteUInt32(record.StateRevision);
+            writer.WriteSingle(record.PositionX);
+            writer.WriteSingle(record.PositionY);
+            writer.WriteSingle(record.PositionZ);
+            writer.WriteSingle(record.RotationX);
+            writer.WriteSingle(record.RotationY);
+            writer.WriteSingle(record.RotationZ);
+            writer.WriteSingle(record.RotationW);
+            writer.WriteSingle(record.LinearVelocityX);
+            writer.WriteSingle(record.LinearVelocityY);
+            writer.WriteSingle(record.LinearVelocityZ);
+            writer.WriteSingle(record.AngularVelocityX);
+            writer.WriteSingle(record.AngularVelocityY);
+            writer.WriteSingle(record.AngularVelocityZ);
+            writer.WriteUInt16((ushort)record.Flags);
+        }
+
+        return writer.ToArray();
+    }
+
+    public WorldSnapshotNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint snapshotIdentifier = reader.ReadUInt32();
+        uint hostTick = reader.ReadUInt32();
+        uint eventWatermark = reader.ReadUInt32();
+        byte partIndex = reader.ReadUInt8();
+        byte partCount = reader.ReadUInt8();
+        int characterCount = reader.ReadUInt8();
+        int bodyCount = reader.ReadUInt8();
+
+        if (partCount < 1 || partCount > HostAuthorityProtocol.MaximumSnapshotParts)
+            throw new ProtocolViolationException(
+                $"Snapshot declares partCount {partCount}; the contract allows 1..{HostAuthorityProtocol.MaximumSnapshotParts}.");
+
+        if (partIndex >= partCount)
+            throw new ProtocolViolationException(
+                $"Snapshot declares partIndex {partIndex} outside partCount {partCount}.");
+
+        if (characterCount > HostAuthorityProtocol.MaximumCharactersPerDatagram)
+            throw new ProtocolViolationException(
+                $"Snapshot declares {characterCount} character(s), above the datagram limit of " +
+                $"{HostAuthorityProtocol.MaximumCharactersPerDatagram}.");
+
+        if (bodyCount > HostAuthorityProtocol.MaximumBodiesPerDatagram)
+            throw new ProtocolViolationException(
+                $"Snapshot declares {bodyCount} body(ies), above the datagram limit of " +
+                $"{HostAuthorityProtocol.MaximumBodiesPerDatagram}.");
+
+        int expected =
+            HostAuthorityProtocol.CharacterStateRecordSize * characterCount +
+            HostAuthorityProtocol.BodyStateRecordSize * bodyCount;
+        if (reader.Remaining != expected)
+            throw new ProtocolViolationException(
+                $"Snapshot declares {characterCount} character(s) and {bodyCount} body(ies) " +
+                $"requiring {expected} byte(s) but {reader.Remaining} byte(s) remain.");
+
+        HostCharacterStateRecord[] characters = new HostCharacterStateRecord[characterCount];
+        for (int i = 0; i < characterCount; i++)
+        {
+            uint entityIdentifier = reader.ReadUInt32();
+            uint stateRevision = reader.ReadUInt32();
+            uint lastResolvedInputTick = reader.ReadUInt32();
+            float positionX = reader.ReadFiniteSingle("PositionX");
+            float positionY = reader.ReadFiniteSingle("PositionY");
+            float positionZ = reader.ReadFiniteSingle("PositionZ");
+            float yaw = reader.ReadFiniteSingle("Yaw");
+            float motorX = reader.ReadFiniteSingle("MotorVelocityX");
+            float motorY = reader.ReadFiniteSingle("MotorVelocityY");
+            float motorZ = reader.ReadFiniteSingle("MotorVelocityZ");
+            float externalX = reader.ReadFiniteSingle("ExternalVelocityX");
+            float externalY = reader.ReadFiniteSingle("ExternalVelocityY");
+            float externalZ = reader.ReadFiniteSingle("ExternalVelocityZ");
+            HostCharacterFlags flags = HostAuthorityCodecUtility.ReadCharacterFlags(ref reader);
+            HostMovementMode movementMode = HostAuthorityCodecUtility.ReadMovementMode(ref reader);
+            ushort moveSpeedRate = reader.ReadUInt16();
+            uint stunUntilTick = reader.ReadUInt32();
+            uint nextJumpTick = reader.ReadUInt32();
+            uint jumpBufferUntilTick = reader.ReadUInt32();
+            uint coyoteUntilTick = reader.ReadUInt32();
+            ushort actionIdentifier = reader.ReadUInt16();
+            uint actionSequence = reader.ReadUInt32();
+            uint actionStartTick = reader.ReadUInt32();
+            uint lastEffectIdentifier = reader.ReadUInt32();
+            uint carriedPainting = reader.ReadUInt32();
+
+            characters[i] = new HostCharacterStateRecord(
+                entityIdentifier, stateRevision, lastResolvedInputTick,
+                positionX, positionY, positionZ, yaw,
+                motorX, motorY, motorZ,
+                externalX, externalY, externalZ,
+                flags, movementMode, moveSpeedRate,
+                stunUntilTick, nextJumpTick, jumpBufferUntilTick, coyoteUntilTick,
+                actionIdentifier, actionSequence, actionStartTick,
+                lastEffectIdentifier, carriedPainting);
+        }
+
+        HostBodyStateRecord[] bodies = new HostBodyStateRecord[bodyCount];
+        for (int i = 0; i < bodyCount; i++)
+        {
+            uint entityIdentifier = reader.ReadUInt32();
+            uint stateRevision = reader.ReadUInt32();
+            float positionX = reader.ReadFiniteSingle("PositionX");
+            float positionY = reader.ReadFiniteSingle("PositionY");
+            float positionZ = reader.ReadFiniteSingle("PositionZ");
+            float rotationX = reader.ReadFiniteSingle("RotationX");
+            float rotationY = reader.ReadFiniteSingle("RotationY");
+            float rotationZ = reader.ReadFiniteSingle("RotationZ");
+            float rotationW = reader.ReadFiniteSingle("RotationW");
+            float linearX = reader.ReadFiniteSingle("LinearVelocityX");
+            float linearY = reader.ReadFiniteSingle("LinearVelocityY");
+            float linearZ = reader.ReadFiniteSingle("LinearVelocityZ");
+            float angularX = reader.ReadFiniteSingle("AngularVelocityX");
+            float angularY = reader.ReadFiniteSingle("AngularVelocityY");
+            float angularZ = reader.ReadFiniteSingle("AngularVelocityZ");
+            HostBodyFlags flags = HostAuthorityCodecUtility.ReadBodyFlags(ref reader);
+
+            bodies[i] = new HostBodyStateRecord(
+                entityIdentifier, stateRevision,
+                positionX, positionY, positionZ,
+                rotationX, rotationY, rotationZ, rotationW,
+                linearX, linearY, linearZ,
+                angularX, angularY, angularZ,
+                flags);
+        }
+
+        reader.EnsureFullyConsumed(nameof(WorldSnapshotNotification));
+        return new WorldSnapshotNotification(
+            world, snapshotIdentifier, hostTick, eventWatermark, partIndex, partCount,
+            characters, bodies);
+    }
+}
+
+// ---------------------------------------------------------------- 9111 / 9114 시계
+
+public sealed class HostClockProbeRequestCodec : IPayloadCodec<HostClockProbeRequest>
+{
+    public byte[] Encode(HostClockProbeRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.ClockProbeBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.ProbeIdentifier);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt64(message.ClientSendMicroseconds);
+        return writer.ToArray();
+    }
+
+    public HostClockProbeRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint probeIdentifier = reader.ReadUInt32();
+        uint actorEntityIdentifier = reader.ReadUInt32();
+        ulong clientSendMicroseconds = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(HostClockProbeRequest));
+
+        return new HostClockProbeRequest(
+            world, probeIdentifier, actorEntityIdentifier, clientSendMicroseconds);
+    }
+}
+
+public sealed class HostClockProbeResponseCodec : IPayloadCodec<HostClockProbeResponse>
+{
+    public byte[] Encode(HostClockProbeResponse message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.ClockReplyBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.ProbeIdentifier);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt64(message.ClientSendMicroseconds);
+        writer.WriteUInt64(message.HostReceiveMicroseconds);
+        writer.WriteUInt64(message.HostSendMicroseconds);
+        writer.WriteUInt32(message.HostTick);
+        writer.WriteUInt64(message.HostTickEndMicroseconds);
+        return writer.ToArray();
+    }
+
+    public HostClockProbeResponse Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint probeIdentifier = reader.ReadUInt32();
+        uint actorEntityIdentifier = reader.ReadUInt32();
+        ulong clientSendMicroseconds = reader.ReadUInt64();
+        ulong hostReceiveMicroseconds = reader.ReadUInt64();
+        ulong hostSendMicroseconds = reader.ReadUInt64();
+        uint hostTick = reader.ReadUInt32();
+        ulong hostTickEndMicroseconds = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(HostClockProbeResponse));
+
+        return new HostClockProbeResponse(
+            world, probeIdentifier, actorEntityIdentifier,
+            clientSendMicroseconds, hostReceiveMicroseconds, hostSendMicroseconds,
+            hostTick, hostTickEndMicroseconds);
+    }
+}
+
+// ---------------------------------------------------------------- 7003~7006 생명주기
+
+public sealed class AuthorityContextNotificationCodec : IPayloadCodec<AuthorityContextNotification>
+{
+    public byte[] Encode(AuthorityContextNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.AuthorityContextBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.HostPlayerIdentifier);
+        writer.WriteUInt32(message.SelfEntityIdentifier);
+        writer.WriteUInt16(message.SimulationHz);
+        writer.WriteUInt16(message.InputSendHz);
+        writer.WriteUInt16(message.SnapshotHz);
+        writer.WriteUInt32(message.DynamicEntityBase);
+        writer.WriteUInt64(message.ContentHash);
+        writer.WriteUInt8(message.MaximumPlayers);
+        return writer.ToArray();
+    }
+
+    public AuthorityContextNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint hostPlayerIdentifier = reader.ReadUInt32();
+        uint selfEntityIdentifier = reader.ReadUInt32();
+        ushort simulationHz = reader.ReadUInt16();
+        ushort inputSendHz = reader.ReadUInt16();
+        ushort snapshotHz = reader.ReadUInt16();
+        uint dynamicEntityBase = reader.ReadUInt32();
+        ulong contentHash = reader.ReadUInt64();
+        byte maximumPlayers = reader.ReadUInt8();
+        reader.EnsureFullyConsumed(nameof(AuthorityContextNotification));
+
+        // Hz가 0이면 뒤에서 1/Hz를 계산하는 모든 코드가 0으로 나눕니다. 값의 타당성은
+        // 서비스가 보지만 "계산 자체가 불가능한" 0은 wire 경계에서 막습니다.
+        if (simulationHz == 0 || inputSendHz == 0 || snapshotHz == 0)
+            throw new ProtocolViolationException(
+                $"Authority context declares zero Hz (simulation {simulationHz}, " +
+                $"input {inputSendHz}, snapshot {snapshotHz}).");
+
+        return new AuthorityContextNotification(
+            world, hostPlayerIdentifier, selfEntityIdentifier,
+            simulationHz, inputSendHz, snapshotHz,
+            dynamicEntityBase, contentHash, maximumPlayers);
+    }
+}
+
+public sealed class SimulationReadyRequestCodec : IPayloadCodec<SimulationReadyRequest>
+{
+    public byte[] Encode(SimulationReadyRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.SimulationReadyBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt64(message.ContentHash);
+        return writer.ToArray();
+    }
+
+    public SimulationReadyRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        ulong contentHash = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(SimulationReadyRequest));
+        return new SimulationReadyRequest(world, contentHash);
+    }
+}
+
+public sealed class SimulationStartedNotificationCodec : IPayloadCodec<SimulationStartedNotification>
+{
+    public byte[] Encode(SimulationStartedNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.SimulationStartedBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.StartHostTick);
+        writer.WriteUInt32(message.RandomSeed);
+        return writer.ToArray();
+    }
+
+    public SimulationStartedNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint startHostTick = reader.ReadUInt32();
+        uint randomSeed = reader.ReadUInt32();
+        reader.EnsureFullyConsumed(nameof(SimulationStartedNotification));
+        return new SimulationStartedNotification(world, startHostTick, randomSeed);
+    }
+}
+
+public sealed class SimulationEndedNotificationCodec : IPayloadCodec<SimulationEndedNotification>
+{
+    public byte[] Encode(SimulationEndedNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.SimulationEndedBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt16((ushort)message.Reason);
+        return writer.ToArray();
+    }
+
+    public SimulationEndedNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        ushort reason = reader.ReadUInt16();
+        reader.EnsureFullyConsumed(nameof(SimulationEndedNotification));
+
+        // 모르는 종료 사유는 Unknown으로 강등합니다. "왜 끝났는지 모른다"가 "끝나지
+        // 않았다"보다 안전합니다 — 세션은 어차피 끝내야 합니다.
+        SimulationEndReason parsed = reason <= (ushort)SimulationEndReason.NormalEnd
+            ? (SimulationEndReason)reason
+            : SimulationEndReason.Unknown;
+
+        return new SimulationEndedNotification(world, parsed);
+    }
+}
+
+// ---------------------------------------------------------------- 7014 월드 트랜잭션
+
+public sealed class WorldTransactionNotificationCodec : IPayloadCodec<WorldTransactionNotification>
+{
+    public byte[] Encode(WorldTransactionNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        int count = message.Changes.Count;
+        if (count > ushort.MaxValue)
+            throw new ProtocolViolationException(
+                "Transaction changeCount is uint16 on the wire and cannot exceed 65535.");
+
+        int size = HostAuthorityProtocol.WorldTransactionPrefixBodySize;
+        for (int i = 0; i < count; i++)
+        {
+            WorldChangeRecord change = message.Changes[i];
+            if (change == null)
+                throw new ArgumentException($"Change record {i} is null.", nameof(message));
+            if (change.Payload.Length > ushort.MaxValue)
+                throw new ProtocolViolationException(
+                    $"Change record {i} is {change.Payload.Length} bytes; payloadBytes is uint16.");
+            size += HostAuthorityProtocol.ChangeHeaderSize + change.Payload.Length;
+        }
+
+        PacketWriter writer = new PacketWriter(size);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.EventSequence);
+        writer.WriteUInt32(message.HostTick);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt64(message.RequestIdentifier);
+        writer.WriteUInt16((ushort)count);
+
+        for (int i = 0; i < count; i++)
+        {
+            WorldChangeRecord change = message.Changes[i];
+            writer.WriteUInt16((ushort)change.Kind);
+            writer.WriteUInt16((ushort)change.Payload.Length);
+            writer.WriteUInt32(change.AudienceEntityIdentifier);
+            writer.WriteRaw(change.Payload);
+        }
+
+        return writer.ToArray();
+    }
+
+    public WorldTransactionNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint eventSequence = reader.ReadUInt32();
+        uint hostTick = reader.ReadUInt32();
+        uint actorEntityIdentifier = reader.ReadUInt32();
+        ulong requestIdentifier = reader.ReadUInt64();
+        int count = reader.ReadUInt16();
+
+        // changeCount는 uint16이라 선언만으로 64K개의 배열을 잡게 만들 수 있습니다.
+        // 남은 바이트로 가능한 최대 개수를 먼저 계산해 그 이상은 읽기 전에 거부합니다.
+        int maximumPossible = reader.Remaining / HostAuthorityProtocol.ChangeHeaderSize;
+        if (count > maximumPossible)
+            throw new ProtocolViolationException(
+                $"Transaction declares {count} change(s) but only {maximumPossible} " +
+                $"header(s) fit in the remaining {reader.Remaining} byte(s).");
+
+        WorldChangeRecord[] changes = new WorldChangeRecord[count];
+        for (int i = 0; i < count; i++)
+        {
+            ushort kind = reader.ReadUInt16();
+            int payloadBytes = reader.ReadUInt16();
+            uint audienceEntityIdentifier = reader.ReadUInt32();
+
+            if (payloadBytes > reader.Remaining)
+                throw new ProtocolViolationException(
+                    $"Change {i} declares {payloadBytes} payload byte(s) but only " +
+                    $"{reader.Remaining} byte(s) remain.");
+
+            // 모르는 kind도 여기서는 그대로 담습니다. 길이를 알기 때문에 건너뛸 수 있고,
+            // 버릴지 말지는 그 종류의 의미를 아는 기능 서비스가 정합니다.
+            changes[i] = new WorldChangeRecord(
+                (WorldChangeKind)kind, audienceEntityIdentifier, reader.ReadBytes(payloadBytes));
+        }
+
+        reader.EnsureFullyConsumed(nameof(WorldTransactionNotification));
+        return new WorldTransactionNotification(
+            world, eventSequence, hostTick, actorEntityIdentifier, requestIdentifier, changes);
+    }
+}
+
+// ---------------------------------------------------------------- 변경 레코드 본문
+
+/// <summary>
+/// 이동·공격이 소비하는 변경 레코드의 본문 구조입니다 (표준안 <c>changes</c> 표).
+/// </summary>
+public readonly struct MotionEffectChange
+{
+    public MotionEffectChange(
+        uint effectIdentifier, uint targetEntityIdentifier, uint appliedTick,
+        float deltaVelocityX, float deltaVelocityY, float deltaVelocityZ,
+        uint stunUntilTick, uint stateRevision)
+    {
+        EffectIdentifier = effectIdentifier;
+        TargetEntityIdentifier = targetEntityIdentifier;
+        AppliedTick = appliedTick;
+        DeltaVelocityX = deltaVelocityX;
+        DeltaVelocityY = deltaVelocityY;
+        DeltaVelocityZ = deltaVelocityZ;
+        StunUntilTick = stunUntilTick;
+        StateRevision = stateRevision;
+    }
+
+    /// <summary>호스트가 발급한 전역 증가 effect ID입니다.</summary>
+    public uint EffectIdentifier { get; }
+
+    public uint TargetEntityIdentifier { get; }
+
+    /// <summary>end-of-tick 적용 시각입니다.</summary>
+    public uint AppliedTick { get; }
+
+    /// <summary>
+    /// externalVelocity 증가분입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>이미 스냅샷에 반영된 값이면 더하지 않습니다.</b> 스냅샷의
+    /// <c>lastEffectId</c>가 이 <see cref="EffectIdentifier"/> 이상이면 그 넉백은 이미
+    /// 위치에 들어 있습니다. 이걸 놓치면 맞을 때마다 넉백이 두 배가 됩니다.
+    /// </remarks>
+    public float DeltaVelocityX { get; }
+    public float DeltaVelocityY { get; }
+    public float DeltaVelocityZ { get; }
+
+    /// <summary>기절 종료 tick입니다. 없으면 0입니다.</summary>
+    public uint StunUntilTick { get; }
+
+    public uint StateRevision { get; }
+
+    public const int Size = 32;
+}
+
+/// <summary>발사 한 건의 확정 결과입니다 (표준안 <c>ShotChange</c>, 49 bytes).</summary>
+public readonly struct ShotChange
+{
+    public ShotChange(
+        uint actorEntityIdentifier, uint shotIdentifier, uint inputTick,
+        uint weaponDefinitionIdentifier, HostAttackMode attackMode, uint projectileEntityIdentifier,
+        float originX, float originY, float originZ,
+        float endPointX, float endPointY, float endPointZ,
+        uint hitEntityIdentifier)
+    {
+        ActorEntityIdentifier = actorEntityIdentifier;
+        ShotIdentifier = shotIdentifier;
+        InputTick = inputTick;
+        WeaponDefinitionIdentifier = weaponDefinitionIdentifier;
+        AttackMode = attackMode;
+        ProjectileEntityIdentifier = projectileEntityIdentifier;
+        OriginX = originX;
+        OriginY = originY;
+        OriginZ = originZ;
+        EndPointX = endPointX;
+        EndPointY = endPointY;
+        EndPointZ = endPointZ;
+        HitEntityIdentifier = hitEntityIdentifier;
+    }
+
+    public uint ActorEntityIdentifier { get; }
+
+    /// <summary>원 입력의 shotId입니다. 로컬 예측 연출과 짝을 맞추는 유일한 근거입니다.</summary>
+    public uint ShotIdentifier { get; }
+
+    public uint InputTick { get; }
+    public uint WeaponDefinitionIdentifier { get; }
+    public HostAttackMode AttackMode { get; }
+
+    /// <summary>hitscan/melee는 0입니다.</summary>
+    public uint ProjectileEntityIdentifier { get; }
+
+    public float OriginX { get; }
+    public float OriginY { get; }
+    public float OriginZ { get; }
+
+    /// <summary>확정된 조준/접촉점입니다. 권위 물리에 다시 넣는 값이 아니라 연출용입니다.</summary>
+    public float EndPointX { get; }
+    public float EndPointY { get; }
+    public float EndPointZ { get; }
+
+    /// <summary>맞은 대상입니다. 없으면 0입니다.</summary>
+    public uint HitEntityIdentifier { get; }
+
+    public const int Size = 49;
+}
+
+/// <summary>시각/조작 상태 효과입니다 (표준안 <c>StatusEffectChange</c>, 23 bytes).</summary>
+public readonly struct StatusEffectChange
+{
+    public StatusEffectChange(
+        uint targetEntityIdentifier, uint revision, uint effectInstanceIdentifier,
+        ushort definitionIdentifier, uint startTick, uint endTick, bool isActive)
+    {
+        TargetEntityIdentifier = targetEntityIdentifier;
+        Revision = revision;
+        EffectInstanceIdentifier = effectInstanceIdentifier;
+        DefinitionIdentifier = definitionIdentifier;
+        StartTick = startTick;
+        EndTick = endTick;
+        IsActive = isActive;
+    }
+
+    public uint TargetEntityIdentifier { get; }
+    public uint Revision { get; }
+
+    /// <summary>같은 효과의 수명을 잇는 ID입니다. 적용과 해제가 이 값으로 짝지어집니다.</summary>
+    public uint EffectInstanceIdentifier { get; }
+
+    /// <summary>공유 StatusDefinition ID입니다(기절/시야 효과 등).</summary>
+    public ushort DefinitionIdentifier { get; }
+
+    public uint StartTick { get; }
+
+    /// <summary>종료 tick입니다. 지속형은 0입니다.</summary>
+    public uint EndTick { get; }
+
+    /// <summary>true면 적용, false면 해제입니다.</summary>
+    public bool IsActive { get; }
+
+    public const int Size = 23;
+}
+
+/// <summary>Entity 생성입니다 (표준안 <c>SpawnChange</c>, 48 bytes).</summary>
+public readonly struct SpawnChange
+{
+    public SpawnChange(
+        uint entityIdentifier, HostEntityKind entityKind, uint definitionIdentifier,
+        uint stateRevision,
+        float positionX, float positionY, float positionZ,
+        float rotationX, float rotationY, float rotationZ, float rotationW,
+        uint parentEntityIdentifier, ushort attachmentIdentifier)
+    {
+        EntityIdentifier = entityIdentifier;
+        EntityKind = entityKind;
+        DefinitionIdentifier = definitionIdentifier;
+        StateRevision = stateRevision;
+        PositionX = positionX;
+        PositionY = positionY;
+        PositionZ = positionZ;
+        RotationX = rotationX;
+        RotationY = rotationY;
+        RotationZ = rotationZ;
+        RotationW = rotationW;
+        ParentEntityIdentifier = parentEntityIdentifier;
+        AttachmentIdentifier = attachmentIdentifier;
+    }
+
+    public uint EntityIdentifier { get; }
+    public HostEntityKind EntityKind { get; }
+    public uint DefinitionIdentifier { get; }
+    public uint StateRevision { get; }
+    public float PositionX { get; }
+    public float PositionY { get; }
+    public float PositionZ { get; }
+    public float RotationX { get; }
+    public float RotationY { get; }
+    public float RotationZ { get; }
+    public float RotationW { get; }
+
+    /// <summary>부착 부모입니다. 없으면 0입니다.</summary>
+    public uint ParentEntityIdentifier { get; }
+
+    /// <summary>부착 지점입니다. 없으면 0입니다.</summary>
+    public ushort AttachmentIdentifier { get; }
+
+    public const int Size = 48;
+}
+
+/// <summary>Entity 삭제입니다 (표준안 <c>DespawnChange</c>, 10 bytes).</summary>
+public readonly struct DespawnChange
+{
+    public DespawnChange(uint entityIdentifier, uint stateRevision, ushort reason)
+    {
+        EntityIdentifier = entityIdentifier;
+        StateRevision = stateRevision;
+        Reason = reason;
+    }
+
+    public uint EntityIdentifier { get; }
+    public uint StateRevision { get; }
+
+    /// <summary>게임 규칙별 삭제 이유입니다.</summary>
+    public ushort Reason { get; }
+
+    public const int Size = 10;
+}
+
+/// <summary>투사체 생성 정보입니다 (표준안 <c>ProjectileChange</c>, 32 bytes).</summary>
+public readonly struct ProjectileChange
+{
+    public ProjectileChange(
+        uint entityIdentifier, uint actorEntityIdentifier, uint shotIdentifier,
+        uint spawnTick, uint expireTick,
+        float initialVelocityX, float initialVelocityY, float initialVelocityZ)
+    {
+        EntityIdentifier = entityIdentifier;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        ShotIdentifier = shotIdentifier;
+        SpawnTick = spawnTick;
+        ExpireTick = expireTick;
+        InitialVelocityX = initialVelocityX;
+        InitialVelocityY = initialVelocityY;
+        InitialVelocityZ = initialVelocityZ;
+    }
+
+    public uint EntityIdentifier { get; }
+    public uint ActorEntityIdentifier { get; }
+
+    /// <summary>예측 발사와 짝을 맞추는 식별자입니다.</summary>
+    public uint ShotIdentifier { get; }
+
+    public uint SpawnTick { get; }
+    public uint ExpireTick { get; }
+    public float InitialVelocityX { get; }
+    public float InitialVelocityY { get; }
+    public float InitialVelocityZ { get; }
+
+    public const int Size = 32;
+}
+
+/// <summary>
+/// 변경 레코드 본문을 읽고 씁니다.
+/// </summary>
+/// <remarks>
+/// 트랜잭션 코덱과 분리한 이유는 종류마다 소비자가 다르기 때문입니다. 이동·공격은
+/// MotionEffect/Shot/StatusEffect/Spawn/Despawn/Projectile만 보고, 그림·아이템 담당은
+/// 자기 종류만 봅니다. 한 파일이 모든 종류를 알 필요가 없습니다.
+///
+/// <c>TryRead*</c>는 길이가 맞지 않으면 예외 대신 false를 돌려줍니다. 트랜잭션 하나에
+/// 여러 변경이 실리므로, 모르는 상대가 보낸 레코드 하나 때문에 나머지 확정 사실까지
+/// 통째로 버리는 것은 손해가 더 큽니다.
+/// </remarks>
+public static class WorldChangePayloads
+{
+    public static bool TryReadMotionEffect(WorldChangeRecord record, out MotionEffectChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.MotionEffect) return false;
+        if (record.Payload.Length != MotionEffectChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            change = new MotionEffectChange(
+                reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(),
+                reader.ReadFiniteSingle("DeltaVelocityX"),
+                reader.ReadFiniteSingle("DeltaVelocityY"),
+                reader.ReadFiniteSingle("DeltaVelocityZ"),
+                reader.ReadUInt32(), reader.ReadUInt32());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WriteMotionEffect(in MotionEffectChange change)
+    {
+        PacketWriter writer = new PacketWriter(MotionEffectChange.Size);
+        writer.WriteUInt32(change.EffectIdentifier);
+        writer.WriteUInt32(change.TargetEntityIdentifier);
+        writer.WriteUInt32(change.AppliedTick);
+        writer.WriteSingle(change.DeltaVelocityX);
+        writer.WriteSingle(change.DeltaVelocityY);
+        writer.WriteSingle(change.DeltaVelocityZ);
+        writer.WriteUInt32(change.StunUntilTick);
+        writer.WriteUInt32(change.StateRevision);
+        return writer.ToArray();
+    }
+
+    public static bool TryReadShot(WorldChangeRecord record, out ShotChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Shot) return false;
+        if (record.Payload.Length != ShotChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            uint actorEntityIdentifier = reader.ReadUInt32();
+            uint shotIdentifier = reader.ReadUInt32();
+            uint inputTick = reader.ReadUInt32();
+            uint weaponDefinitionIdentifier = reader.ReadUInt32();
+            byte attackMode = reader.ReadUInt8();
+
+            // 모르는 발사 방식은 근접으로 강등합니다 — 투사체를 만들지 않고 소리만
+            // 나가는 쪽이, 무엇인지 모르는 것을 화면에 띄우는 것보다 안전합니다.
+            HostAttackMode parsedMode = attackMode <= (byte)HostAttackMode.Projectile
+                ? (HostAttackMode)attackMode
+                : HostAttackMode.Melee;
+
+            change = new ShotChange(
+                actorEntityIdentifier, shotIdentifier, inputTick, weaponDefinitionIdentifier,
+                parsedMode, reader.ReadUInt32(),
+                reader.ReadFiniteSingle("OriginX"),
+                reader.ReadFiniteSingle("OriginY"),
+                reader.ReadFiniteSingle("OriginZ"),
+                reader.ReadFiniteSingle("EndPointX"),
+                reader.ReadFiniteSingle("EndPointY"),
+                reader.ReadFiniteSingle("EndPointZ"),
+                reader.ReadUInt32());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WriteShot(in ShotChange change)
+    {
+        PacketWriter writer = new PacketWriter(ShotChange.Size);
+        writer.WriteUInt32(change.ActorEntityIdentifier);
+        writer.WriteUInt32(change.ShotIdentifier);
+        writer.WriteUInt32(change.InputTick);
+        writer.WriteUInt32(change.WeaponDefinitionIdentifier);
+        writer.WriteUInt8((byte)change.AttackMode);
+        writer.WriteUInt32(change.ProjectileEntityIdentifier);
+        writer.WriteSingle(change.OriginX);
+        writer.WriteSingle(change.OriginY);
+        writer.WriteSingle(change.OriginZ);
+        writer.WriteSingle(change.EndPointX);
+        writer.WriteSingle(change.EndPointY);
+        writer.WriteSingle(change.EndPointZ);
+        writer.WriteUInt32(change.HitEntityIdentifier);
+        return writer.ToArray();
+    }
+
+    public static bool TryReadStatusEffect(WorldChangeRecord record, out StatusEffectChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.StatusEffect) return false;
+        if (record.Payload.Length != StatusEffectChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            change = new StatusEffectChange(
+                reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(),
+                reader.ReadUInt16(), reader.ReadUInt32(), reader.ReadUInt32(),
+                reader.ReadBoolean());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WriteStatusEffect(in StatusEffectChange change)
+    {
+        PacketWriter writer = new PacketWriter(StatusEffectChange.Size);
+        writer.WriteUInt32(change.TargetEntityIdentifier);
+        writer.WriteUInt32(change.Revision);
+        writer.WriteUInt32(change.EffectInstanceIdentifier);
+        writer.WriteUInt16(change.DefinitionIdentifier);
+        writer.WriteUInt32(change.StartTick);
+        writer.WriteUInt32(change.EndTick);
+        writer.WriteBoolean(change.IsActive);
+        return writer.ToArray();
+    }
+
+    public static bool TryReadSpawn(WorldChangeRecord record, out SpawnChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Spawn) return false;
+        if (record.Payload.Length != SpawnChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            uint entityIdentifier = reader.ReadUInt32();
+            ushort entityKind = reader.ReadUInt16();
+            HostEntityKind parsedKind = entityKind <= (ushort)HostEntityKind.Effect
+                ? (HostEntityKind)entityKind
+                : HostEntityKind.None;
+
+            change = new SpawnChange(
+                entityIdentifier, parsedKind, reader.ReadUInt32(), reader.ReadUInt32(),
+                reader.ReadFiniteSingle("PositionX"),
+                reader.ReadFiniteSingle("PositionY"),
+                reader.ReadFiniteSingle("PositionZ"),
+                reader.ReadFiniteSingle("RotationX"),
+                reader.ReadFiniteSingle("RotationY"),
+                reader.ReadFiniteSingle("RotationZ"),
+                reader.ReadFiniteSingle("RotationW"),
+                reader.ReadUInt32(), reader.ReadUInt16());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WriteSpawn(in SpawnChange change)
+    {
+        PacketWriter writer = new PacketWriter(SpawnChange.Size);
+        writer.WriteUInt32(change.EntityIdentifier);
+        writer.WriteUInt16((ushort)change.EntityKind);
+        writer.WriteUInt32(change.DefinitionIdentifier);
+        writer.WriteUInt32(change.StateRevision);
+        writer.WriteSingle(change.PositionX);
+        writer.WriteSingle(change.PositionY);
+        writer.WriteSingle(change.PositionZ);
+        writer.WriteSingle(change.RotationX);
+        writer.WriteSingle(change.RotationY);
+        writer.WriteSingle(change.RotationZ);
+        writer.WriteSingle(change.RotationW);
+        writer.WriteUInt32(change.ParentEntityIdentifier);
+        writer.WriteUInt16(change.AttachmentIdentifier);
+        return writer.ToArray();
+    }
+
+    public static bool TryReadDespawn(WorldChangeRecord record, out DespawnChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Despawn) return false;
+        if (record.Payload.Length != DespawnChange.Size) return false;
+
+        PacketReader reader = new PacketReader(record.Payload);
+        change = new DespawnChange(reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt16());
+        return true;
+    }
+
+    public static byte[] WriteDespawn(in DespawnChange change)
+    {
+        PacketWriter writer = new PacketWriter(DespawnChange.Size);
+        writer.WriteUInt32(change.EntityIdentifier);
+        writer.WriteUInt32(change.StateRevision);
+        writer.WriteUInt16(change.Reason);
+        return writer.ToArray();
+    }
+
+    public static bool TryReadProjectile(WorldChangeRecord record, out ProjectileChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Projectile) return false;
+        if (record.Payload.Length != ProjectileChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            change = new ProjectileChange(
+                reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(),
+                reader.ReadUInt32(), reader.ReadUInt32(),
+                reader.ReadFiniteSingle("InitialVelocityX"),
+                reader.ReadFiniteSingle("InitialVelocityY"),
+                reader.ReadFiniteSingle("InitialVelocityZ"));
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WriteProjectile(in ProjectileChange change)
+    {
+        PacketWriter writer = new PacketWriter(ProjectileChange.Size);
+        writer.WriteUInt32(change.EntityIdentifier);
+        writer.WriteUInt32(change.ActorEntityIdentifier);
+        writer.WriteUInt32(change.ShotIdentifier);
+        writer.WriteUInt32(change.SpawnTick);
+        writer.WriteUInt32(change.ExpireTick);
+        writer.WriteSingle(change.InitialVelocityX);
+        writer.WriteSingle(change.InitialVelocityY);
+        writer.WriteSingle(change.InitialVelocityZ);
+        return writer.ToArray();
+    }
+
+    /// <summary>변경 레코드 하나를 만듭니다. 테스트와 호스트 송신 경로가 씁니다.</summary>
+    public static WorldChangeRecord Create(
+        WorldChangeKind kind, byte[] payload, uint audienceEntityIdentifier = 0) =>
+        new WorldChangeRecord(kind, audienceEntityIdentifier, payload);
+
+    /// <summary>트랜잭션에서 내가 아는 종류만 골라 냅니다.</summary>
+    public static IEnumerable<WorldChangeRecord> OfKind(
+        WorldTransactionNotification transaction, WorldChangeKind kind)
+    {
+        if (transaction == null) yield break;
+
+        for (int i = 0; i < transaction.Changes.Count; i++)
+        {
+            WorldChangeRecord change = transaction.Changes[i];
+            if (change != null && change.Kind == kind) yield return change;
+        }
+    }
+}
