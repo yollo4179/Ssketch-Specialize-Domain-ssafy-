@@ -168,6 +168,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="CorePch.h" />
+    <ClInclude Include="Threading\JobQueue\JobQueue.h" />
     <ClInclude Include="Network\Buffer\RecvBuffer.h" />
     <ClInclude Include="Network\Buffer\SendBuffer.h" />
     <ClInclude Include="Network\Iocp\AcceptEvent.h" />
@@ -188,6 +189,7 @@
     <ClInclude Include="Utils\Macros.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Threading\JobQueue\JobQueue.cpp" />
     <ClCompile Include="Network\Iocp\IocpCore.cpp" />
     <ClCompile Include="Network\Listener\Listener.cpp" />
     <ClCompile Include="Network\Session\Session.cpp" />
