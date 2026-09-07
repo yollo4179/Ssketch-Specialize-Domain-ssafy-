@@ -28,6 +28,13 @@ public static class DrawingSliceBootstrap
         // 마을을 세우기 전에 명단을 확정해야 한다 — 집과 이젤이 명단 순서대로 배정된다.
         BindRoomParticipantsIfAvailable();
 
+        // 씬을 다시 들어올 때 이전 매치의 그림 원장이 남아 있으면 안 됩니다 — ID가 계속
+        // 커지고 사라진 그림의 기록이 점수 귀속에 섞입니다. 마을을 세우기 전에 비웁니다.
+        if (Object.FindFirstObjectByType<House>() == null)
+        {
+            PaintingAuthorityService.Reset();
+        }
+
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
         // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
         PhaseController.Instance.Configure(phaseConfig, promptConfig);

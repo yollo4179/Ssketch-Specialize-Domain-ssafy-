@@ -211,10 +211,24 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     /// </remarks>
     private void ApplyPlacement(Painting painting, WorldObjectState state)
     {
-        painting.SetOwnerLabel(MatchIdentity.LabelFor(state.OwnerEntityIdentifier));
+        string ownerLabel = MatchIdentity.LabelFor(state.OwnerEntityIdentifier);
+        painting.SetOwnerLabel(ownerLabel);
+        painting.EnsureRegistered();
+
+        PaintingRecord record = painting.Record;
+        uint lastSecuredHouseId = record != null ? record.LastSecuredHouseId : 0;
 
         if (state.IsHeld)
         {
+            uint carrierActorId = PaintingActors.IdOf(
+                MatchIdentity.LabelFor(state.HolderEntityIdentifier));
+            PaintingAuthorityService.Ledger.ApplyAuthoritativeState(
+                painting.PaintingId,
+                ePaintingState.Carried,
+                carrierActorId,
+                lastSecuredHouseId,
+                0);
+
             // 내가 든 것은 건드리지 않습니다. 로컬 소지는 PlayerInteractor가
             // 소유하고 있고(이동 속도 감속, E로 놓기, 기절 시 놓침이 거기 묶여 있음),
             // 여기서도 붙이면 부모가 두 번 바뀌며 서로 뺏습니다.
@@ -225,7 +239,6 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             if (anchor == null) return; // 그 캐릭터가 아직 화면에 없습니다.
 
             AttachTo(painting, anchor);
-            painting.SetHouse(null);
             return;
         }
 
@@ -234,14 +247,26 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             House house = _resolveHouse(state.LocationSlot);
             if (house == null) return;
 
+            PaintingAuthorityService.Ledger.ApplyAuthoritativeState(
+                painting.PaintingId,
+                ePaintingState.InHome,
+                PaintingActors.None,
+                house.HouseId,
+                House.DisplaySlotId);
+
             Detach(painting);
-            house.ReceivePainting(painting);
+            house.ApplyConfirmedPainting(painting);
             return;
         }
 
         // 들려 있지도 걸려 있지도 않은 상태 — 바닥에 놓인 것입니다.
+        PaintingAuthorityService.Ledger.ApplyAuthoritativeState(
+            painting.PaintingId,
+            ePaintingState.Dropped,
+            PaintingActors.None,
+            lastSecuredHouseId,
+            0);
         Detach(painting);
-        painting.SetHouse(null);
     }
 
     private static void AttachTo(Painting painting, Transform anchor)
@@ -281,6 +306,10 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         if (collider != null) collider.enabled = true;
 
         Rigidbody body = painting.GetComponent<Rigidbody>();
-        if (body != null) body.detectCollisions = true;
+        if (body != null)
+        {
+            body.isKinematic = false;
+            body.detectCollisions = true;
+        }
     }
 }

@@ -99,6 +99,20 @@ public sealed class House : MonoBehaviour
         ReceivePainting(painting);
     }
 
+    /// <summary>이 집의 원장 ID입니다. 주인이 없으면 0입니다.</summary>
+    public uint HouseId => PaintingActors.HouseIdOf(_ownerLabel);
+
+    /// <summary>전시 슬롯 번호입니다. 지금은 집마다 슬롯이 하나뿐입니다.</summary>
+    public const uint DisplaySlotId = 1;
+
+    /// <summary>
+    /// 그림을 이 집에 배치합니다.
+    ///
+    /// <b>여기서 배치를 확정하지 않습니다.</b> 원장에 요청하고, 확정된 경우에만 화면을
+    /// 옮깁니다 (CHS-028, ITM-019). 예전에는 <c>painting.SetHouse(this)</c>로 이 자리에서
+    /// 소유·집·누적시간을 직접 고쳤는데, 그러면 호스트가 배치를 거부해도 화면은 이미
+    /// 옮겨진 뒤입니다.
+    /// </summary>
     public void ReceivePainting(Painting painting)
     {
         if (!_initialized)
@@ -106,27 +120,49 @@ public sealed class House : MonoBehaviour
             EnsureInitialized();
         }
 
-        painting.SetHouse(this);
-
-        Rigidbody rb = painting.GetComponent<Rigidbody>();
-        if (rb != null)
+        if (painting == null)
         {
-            // 이미 다른 집에 전시(=kinematic) 중이던 그림을 옮겨 받는 경우가 있다(도둑질,
-            // 낮 종료 시 자동 회수). kinematic 상태에서 속도를 대입하면 Unity가 경고를
-            // 찍으므로 아직 물리로 움직이는 중일 때만 정지시킨다 — PickupStunWeapon 등이
-            // 쓰는 것과 같은 가드다.
-            if (!rb.isKinematic)
-            {
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-            }
-
-            rb.isKinematic = true;
+            return;
         }
 
-        painting.transform.SetPositionAndRotation(
-            _displaySlot.position,
-            _displaySlot.rotation);
+        painting.EnsureRegistered();
+
+        uint houseId = HouseId;
+        PaintingRecord record = painting.Record;
+
+        // 들고 있던 사람이 놓는 경우와, 낮 종료 자동 회수처럼 주체가 없는 경우를
+        // 구분합니다. 후자는 actorId 0으로 보냅니다.
+        uint actorId = record != null ? record.CarrierActorId : PaintingActors.None;
+
+        PaintingAuthorityService.Authority.RequestPlace(
+            painting.PaintingId,
+            actorId,
+            houseId,
+            DisplaySlotId,
+            houseId,
+            result =>
+            {
+                if (!result.IsSuccess)
+                {
+                    return;
+                }
+
+                painting.ApplyConfirmedPlacement(_displaySlot);
+            });
+    }
+
+    /// <summary>서버가 이미 확정한 배치를 요청 없이 화면에만 반영합니다.</summary>
+    public void ApplyConfirmedPainting(Painting painting)
+    {
+        if (!_initialized)
+        {
+            EnsureInitialized();
+        }
+
+        if (painting != null)
+        {
+            painting.ApplyConfirmedPlacement(_displaySlot);
+        }
     }
 
     public void SetOwner(string ownerLabel)
