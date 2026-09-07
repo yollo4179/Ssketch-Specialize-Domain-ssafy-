@@ -1,9 +1,15 @@
 using UnityEngine;
 
 /// <summary>
-/// PhaseController.AdvancePhase()를 수동으로 트리거하는 걸어서 상호작용하는 콘솔입니다.
-/// PlayerInteractor가 IInteractable로 인식해 E로 실행합니다 (테스트/페이싱용 스킵 —
-/// 정상적으로는 타이머로 자동 진행됩니다).
+/// 걸어가서 E로 쓰는 콘솔입니다. 페이즈에 따라 하는 일이 다릅니다.
+///
+/// <b>낮</b>에는 완전판 §2.1의 준비 완료 신고입니다 — "일정 시간 경과 후 종료됩니다.
+/// 모든 플레이어가 준비된 상태이면 종료 가능합니다"의 뒤쪽 조건이고, 다시 누르면
+/// 준비를 해제합니다.
+///
+/// <b>밤/아침</b>에는 예전부터 있던 페이즈 스킵입니다(테스트/페이싱용 —
+/// 정상적으로는 타이머로 자동 진행됩니다). 이 두 페이즈에는 준비라는 개념이 없어
+/// 같은 콘솔에 겹쳐 두어도 뜻이 헷갈리지 않습니다.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class DayNightButton : MonoBehaviour, IInteractable
@@ -15,8 +21,25 @@ public sealed class DayNightButton : MonoBehaviour, IInteractable
 
     public float InteractionRange => _interactionRange;
 
-    public string InteractPromptText =>
-        "E : 다음 페이즈로 (" + PhaseController.Instance.PeekNextPhaseLabel() + ")";
+    public string InteractPromptText
+    {
+        get
+        {
+            PhaseController phase = PhaseController.Instance;
+            if (phase.CurrentPhase != GamePhase.Day || phase.IsMatchOver)
+            {
+                return "E : 다음 페이즈로 (" + phase.PeekNextPhaseLabel() + ")";
+            }
+
+            MatchParticipant local = phase.Match.FindByLabel(MatchDirector.LocalPlayerLabel);
+            bool ready = local != null && local.IsReady;
+            return ready
+                ? "E : 준비 해제 (" + phase.Match.ReadyCount + "/" +
+                    phase.Match.Participants.Count + ")"
+                : "E : 준비 완료 (" + phase.Match.ReadyCount + "/" +
+                    phase.Match.Participants.Count + ")";
+        }
+    }
 
     public bool HoldsInteractorInPlace => false;
 
@@ -37,7 +60,18 @@ public sealed class DayNightButton : MonoBehaviour, IInteractable
 
     public void Interact()
     {
-        PhaseController.Instance.AdvancePhase();
+        PhaseController phase = PhaseController.Instance;
+
+        // 낮에는 준비 신고입니다. 전원이 준비되면 ToggleLocalReady가 알아서 낮을 끝냅니다.
+        if (phase.CurrentPhase == GamePhase.Day && !phase.IsMatchOver)
+        {
+            phase.ToggleLocalReady();
+        }
+        else
+        {
+            phase.AdvancePhase();
+        }
+
         UpdatePanel();
     }
 

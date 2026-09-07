@@ -1,0 +1,302 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// 엔딩 화면입니다 — 3일이 끝난 뒤 우승자와 우승작을 보여 줍니다.
+///
+/// 성적표는 <see cref="MatchResult"/>에 담겨 씬을 건너옵니다(인게임 오브젝트는 씬 전환에
+/// 파괴되므로, 액자에 걸 그림은 사진 한 장으로 떠서 들고 옵니다).
+///
+/// 액자에 걸리는 그림은 <b>매치 최고점 그림</b>이고, 순위표의 1등과 다를 수 있습니다 —
+/// 순위는 세 라운드 누적 점수이기 때문입니다.
+///
+/// 연출은 페이드 인 → 우승작 액자가 커지며 등장 → 순위표 순으로 이어집니다. 영상 파일
+/// 없이 진행하기로 해서, 카메라 대신 화면 연출로 대신합니다.
+/// </summary>
+public sealed class EndingEntryPoint : MonoBehaviour
+{
+    private const float FadeInSeconds = 0.8f;
+    private const float PaintingGrowSeconds = 1.0f;
+    private const float RankingDelay = 1.6f;
+
+    /// <summary>이 시간 동안은 돌아가기 입력을 받지 않습니다(직전 입력이 흘러드는 것 방지).</summary>
+    private const float InputLockSeconds = 1.5f;
+
+    private const float ButtonWidth = 200f;
+    private const float ButtonHeight = 34f;
+    private const float ButtonMargin = 12f;
+
+    /// <summary>순위표 한 줄의 높이입니다. 인원수만큼 패널이 세로로 길어집니다.</summary>
+    private const float RankingRowHeight = 24f;
+
+    private float _elapsed;
+
+    /// <summary>로비로 넘어가는 중입니다. 씬이 실제로 바뀌기까지 한 프레임이 더 돌 수 있어,
+    /// 그 사이에 두 번 요청하지 않도록 잠급니다.</summary>
+    private bool _leaving;
+
+    private Texture2D _white;
+    private GUIStyle _title;
+    private GUIStyle _line;
+    private GUIStyle _small;
+
+    private void Start()
+    {
+        // 엔딩에서는 마우스를 쓰므로 커서를 풀어 둡니다.
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        Application.runInBackground = true;
+    }
+
+    private void Update()
+    {
+        _elapsed += Time.deltaTime;
+
+        // 키 입력은 여기서 봅니다. OnGUI는 GUI를 다시 그리는 프레임에만 도는데
+        // wasPressedThisFrame은 눌린 그 프레임에만 참이라, 두 프레임이 어긋나면 Enter가
+        // 통째로 씹힙니다(에디터가 포커스를 잃은 상태에서는 거의 항상 씹혔습니다).
+        if (AcceptsInput && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame)
+        {
+            ReturnToLobby();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (_white != null)
+        {
+            Destroy(_white);
+        }
+    }
+
+    /// <summary>돌아가기 입력을 받을 때가 됐는지입니다.</summary>
+    private bool AcceptsInput => _elapsed >= InputLockSeconds && !_leaving;
+
+    private void OnGUI()
+    {
+        EnsureStyles();
+
+        // 배경 — 어두운 화면에서 서서히 밝아집니다.
+        float fade = Mathf.Clamp01(_elapsed / FadeInSeconds);
+        DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.06f, 0.06f, 0.09f, 1f));
+
+        Rect buttonRect = ButtonRect();
+
+        MatchResult.Entry winner = MatchResult.Winner;
+        if (winner == null)
+        {
+            GUI.Label(
+                new Rect(0f, Screen.height * 0.45f, Screen.width, 40f),
+                "결과가 없습니다 (게임을 끝까지 진행하지 않았습니다)", _line);
+            DrawBackButton(buttonRect);
+            return;
+        }
+
+        // 세로 배치는 맨 아래 버튼에서부터 거꾸로 잡습니다. 순위표는 인원수만큼 길어지는데
+        // 높이는 픽셀이고 위치만 화면 비율이라, 창이 낮으면 마지막 등수가 버튼에 가려졌습니다.
+        Rect panelRect = RankingPanelRect(buttonRect);
+        float captionY = panelRect.y - 26f;
+        Rect paintingSlot = PaintingSlot(captionY);
+
+        DrawBestPainting(paintingSlot, fade);
+        DrawTexts(winner, fade, captionY);
+
+        if (_elapsed >= RankingDelay)
+        {
+            DrawRanking(panelRect);
+        }
+
+        DrawBackButton(buttonRect);
+    }
+
+    private static Rect ButtonRect()
+    {
+        return new Rect(
+            Screen.width * 0.5f - ButtonWidth * 0.5f,
+            Screen.height - ButtonMargin - ButtonHeight,
+            ButtonWidth,
+            ButtonHeight);
+    }
+
+    /// <summary>순위표 패널 자리입니다. 기본은 화면 60% 지점이고, 인원이 많거나 창이 낮으면
+    /// 버튼을 덮지 않도록 그만큼 위로 올립니다.</summary>
+    private static Rect RankingPanelRect(Rect buttonRect)
+    {
+        float height = 30f + MatchResult.Ranking.Count * RankingRowHeight;
+        float top = Mathf.Min(Screen.height * 0.60f, buttonRect.y - 10f - height);
+        return new Rect(Screen.width * 0.5f - 190f, top, 380f, height);
+    }
+
+    /// <summary>액자가 쓸 수 있는 자리입니다. 위 여백은 그대로 두고 최고작 캡션 위까지만
+    /// 차지하므로, 순위표가 위로 올라오면 액자가 그만큼 작아집니다.</summary>
+    private static Rect PaintingSlot(float captionY)
+    {
+        Texture2D painting = MatchResult.BestPainting;
+        float top = Screen.height * 0.20f;
+        float height = Mathf.Max(0f, Mathf.Min(Screen.height * 0.34f, captionY - 8f - top));
+
+        float width = painting != null && painting.height > 0
+            ? height * painting.width / painting.height
+            : height;
+
+        return new Rect((Screen.width - width) * 0.5f, top, width, height);
+    }
+
+    /// <summary>우승작 사진을 화면 가운데 액자처럼 띄웁니다. 처음엔 작게 시작해 커집니다.</summary>
+    private void DrawBestPainting(Rect slot, float fade)
+    {
+        Texture2D painting = MatchResult.BestPainting;
+        if (painting == null || slot.height <= 0f)
+        {
+            return;
+        }
+
+        // 자리는 고정해 두고 그 안에서 가운데를 기준으로 커집니다.
+        float grow = Mathf.SmoothStep(0.85f, 1f, Mathf.Clamp01(_elapsed / PaintingGrowSeconds));
+        float height = slot.height * grow;
+        float width = slot.width * grow;
+
+        var rect = new Rect(
+            (Screen.width - width) * 0.5f,
+            slot.y + (slot.height - height) * 0.5f,
+            width,
+            height);
+
+        // 액자 — 그림보다 조금 크게.
+        DrawRect(Grow(rect, 10f), new Color(0.62f, 0.47f, 0.30f, fade));
+
+        Color previous = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, fade);
+        GUI.DrawTexture(rect, painting);
+        GUI.color = previous;
+    }
+
+    private void DrawTexts(MatchResult.Entry winner, float fade, float captionY)
+    {
+        _title.normal.textColor = new Color(1f, 0.88f, 0.45f, fade);
+        GUI.Label(
+            new Rect(0f, Screen.height * 0.04f, Screen.width, 44f),
+            MatchResult.TotalRounds + "일이 지났습니다", _title);
+
+        _line.normal.textColor = new Color(1f, 1f, 1f, fade);
+        GUI.Label(
+            new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
+            "우승 — " + winner.Label + "   (" + winner.Score + "점)", _line);
+
+        if (MatchResult.BestPainting != null)
+        {
+            _small.normal.textColor = new Color(0.85f, 0.85f, 0.88f, fade);
+            GUI.Label(
+                new Rect(0f, captionY, Screen.width, 24f),
+                "최고작 — " + MatchResult.BestPaintingArtist +
+                "   (" + MatchResult.BestPaintingScore + "점)", _small);
+        }
+    }
+
+    private void DrawRanking(Rect panel)
+    {
+        DrawRect(panel, new Color(0f, 0f, 0f, 0.45f));
+        _small.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x, panel.y + 4f, panel.width, 20f), "순위", _small);
+
+        for (int i = 0; i < MatchResult.Ranking.Count; i++)
+        {
+            MatchResult.Entry entry = MatchResult.Ranking[i];
+            _small.normal.textColor = entry.IsLocalPlayer
+                ? new Color(0.45f, 0.9f, 0.55f)
+                : new Color(0.85f, 0.85f, 0.88f);
+
+            GUI.Label(
+                new Rect(panel.x, panel.y + 26f + i * RankingRowHeight, panel.width, 22f),
+                (i + 1) + "위   " + entry.Label + "   —   " + entry.Score + "점",
+                _small);
+        }
+    }
+
+    private void DrawBackButton(Rect rect)
+    {
+        // 게임이 끝나는 순간 누르고 있던 키/클릭이 그대로 흘러들어와 엔딩이 한 프레임 만에
+        // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
+        bool acceptsInput = AcceptsInput;
+
+        DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
+        _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
+        GUI.Label(rect, "로비로 돌아가기 (Enter)", _small);
+
+        // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
+        if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
+        {
+            ReturnToLobby();
+        }
+    }
+
+    private void ReturnToLobby()
+    {
+        if (_leaving)
+        {
+            return;
+        }
+
+        GameInstance instance = GameInstance.Instance;
+        if (instance == null || instance.Services == null)
+        {
+            // 엔딩 씬만 단독으로 띄운 경우입니다 — 게임 흐름이 없으니 돌아갈 곳도 없습니다.
+            Debug.LogWarning("[Ending] GameInstance가 없어 로비로 돌아갈 수 없습니다.");
+            return;
+        }
+
+        _leaving = true;
+
+        // 다음 판을 위해 성적표를 비웁니다 — 안 그러면 이전 결과가 그대로 남습니다.
+        MatchResult.Clear();
+        instance.Services.SceneFlow.Load(eSceneId.Lobby);
+    }
+
+    private static Rect Grow(Rect rect, float amount)
+    {
+        return new Rect(
+            rect.x - amount, rect.y - amount, rect.width + amount * 2f, rect.height + amount * 2f);
+    }
+
+    private void DrawRect(Rect rect, Color color)
+    {
+        Color previous = GUI.color;
+        GUI.color = color;
+        GUI.DrawTexture(rect, _white);
+        GUI.color = previous;
+    }
+
+    private void EnsureStyles()
+    {
+        if (_white == null)
+        {
+            _white = new Texture2D(1, 1);
+            _white.SetPixel(0, 0, Color.white);
+            _white.Apply();
+        }
+
+        if (_title != null)
+        {
+            return;
+        }
+
+        _title = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 30,
+            fontStyle = FontStyle.Bold,
+        };
+
+        _line = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 20,
+        };
+
+        _small = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 15,
+        };
+    }
+}
