@@ -174,6 +174,19 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 게스트의 새 입력 tick을 최근 3104의 `LastResolvedInputTick + 12` 이하로 제한한다. 시계 응답
 일부가 유실돼도 256칸 버퍼를 채울 수 없고, 제한 중에도 Jump/Fire edge latch는 유지된다.
 
+### 3.12 수평 Move 뒤 접지 플래그 유실로 3000틱에서 snapshot이 거부됨
+
+`CharacterController.Move`는 수평 이동만 실행해도 직전 수직 Move의 Below 충돌 플래그를
+지울 수 있다. 기존 권위·예측 모터는 수평 Move 뒤 `isGrounded`만 읽었으므로 실제로는 바닥
+위인데도 접지 유지 속도로 초기화하지 못하고 중력 `-20`을 계속 누적했다.
+
+60Hz에서 약 50초가 지난 `hostTick=3000` 부근에 `MotorVelocityY`가 서버 검증 범위
+`-1000`을 벗어났다. 그 뒤 모든 3103이 `host_snapshot_malformed`로 거부되고, 10초 뒤
+`host_snapshot_stalled`가 권위 세션을 종료해 양쪽 원격 캐릭터가 함께 멈췄다.
+
+수평 Move 전 접지 상태를 수직 계산까지 보존하고, 실제 공중 낙하는 50m/s 종단속도로
+제한했다. 종료된 권위 context에서는 9111 시계 probe도 더 이상 보내지 않는다.
+
 ## 4. 적용한 수정
 
 | 영역 | 수정 내용 | 파일 |
@@ -216,7 +229,7 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 
 ## 5. 자동 검증
 
-호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **132개 테스트가 모두 통과**했다.
+호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **136개 테스트가 모두 통과**했다.
 이번 문제를 직접 고정하는 회귀 테스트는 다음과 같다.
 
 - `HostAuthorityServiceTests.같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다`
@@ -228,6 +241,10 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 - `HostAuthorityProtocolTests.시계_왕복_패킷은_표준안_크기와_같다`
 - `HostAuthorityServiceTests.게스트_입력_tick은_최근_확정보다_12틱_이상_앞서지_않는다`
 - `HostAuthorityServiceTests.다른_actor거나_역전된_호스트_시계_응답은_버린다`
+- `CharacterSnapshotBufferTests.수평_Move가_접지를_지워도_수직속도가_3000틱_동안_누적되지_않는다`
+- `CharacterSnapshotBufferTests.공중_낙하속도는_종단속도를_넘지_않는다`
+- `HostAuthorityServiceTests.시뮬레이션_종료_뒤에는_시계_probe를_보내지_않는다`
+- `UdpTransportRecoveryTests.서버가_재시작되어도_기존_UDP_소켓으로_송수신을_재개한다`
 
 검증 파일:
 

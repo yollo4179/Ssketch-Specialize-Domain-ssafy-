@@ -64,6 +64,31 @@ Get-Content -LiteralPath '.\Utils\logs\host-authority.log' -Wait -Tail 100
 입력·snapshot 정지 감지는 첫 유효 패킷 이후 3초부터 시작하고, 계속 조용하면 5초마다
 `silence_ms`와 `accepted_count`를 갱신한다.
 
+캐릭터 레코드 수치 검증에서 실패한 `host_snapshot_malformed`는 `host_tick`, 실제 실패한
+`entity_id`, `invalid_field`도 함께 남긴다. 예를 들어 `invalid_field=motor_velocity_y`이면
+패킷 크기 문제가 아니라 호스트 모터의 수직 속도가 유효 범위를 벗어난 것이다.
+
+## 실제 사례: 3000틱 뒤 전체 동기화 중단
+
+다음 로그 순서는 UDP 유실이 아니라 호스트 snapshot 값의 발산을 뜻한다.
+
+1. `accepted_count=1500`, `last_host_tick=3000`까지 30Hz snapshot이 정상 수락된다.
+2. 이후 `host_snapshot_malformed`가 초당 약 30개씩 증가한다.
+3. 마지막 정상 snapshot으로부터 3초 뒤 `host_snapshot_stream_silent`가 발생한다.
+4. 10초 뒤 `host_snapshot_stalled`로 권위 세션이 종료된다.
+5. 종료된 context를 쓰는 구형 클라이언트가 `9111`을 계속 보내
+   `host_clock_context_rejected`가 누적된다.
+
+원인은 `CharacterController`의 수평 `Move`가 직전 Below 충돌 플래그를 지울 수 있는데,
+수직 모터가 수평 이동 뒤의 `isGrounded`만 확인한 것이다. 바닥 위에서도 중력 `-20`이
+60Hz로 누적되어 약 50초, 즉 3000틱 뒤 `MotorVelocityY`가 서버 허용치 `-1000`을 넘었다.
+서버는 안전을 위해 레코드가 하나라도 잘못된 snapshot 전체를 거부했고 양쪽 원격 캐릭터가
+마지막 정상 상태에 멈췄다.
+
+권위 모터와 예측 모터는 이제 수평 이동 전 접지 상태를 보존해 음수 수직 속도를 매 tick
+접지 유지값으로 되돌린다. 실제 공중 낙하는 50m/s 종단속도로 제한한다. 9106으로 권위
+세션이 종료된 뒤에는 클라이언트가 시계 probe를 보내지 않는다.
+
 ## 해당 증상에서의 판별 순서
 
 1. 새 서버 바이너리로 재시작하고 `host-authority.log`를 연다.

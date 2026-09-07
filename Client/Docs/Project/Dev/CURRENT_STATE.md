@@ -1,7 +1,7 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-08
-Reviewed by: Codex (서버 재시작 UDP 복구 및 호스트 권위 진단 로그)
+Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -80,6 +80,12 @@ Reviewed by: Codex (서버 재시작 UDP 복구 및 호스트 권위 진단 로�
   감싼다. 최신 snapshot 뒤를 짧게 외삽할 때 접지 상태의 음수 Y 유지 속도는 제거해 모델이
   Terrain 아래로 내려가지 않게 한다. 게스트 표시 스포너가 호스트 물리로 전환되며 꺼질 때는
   이미 만든 표시 캐릭터와 충돌 캡슐을 모두 제거한다.
+- 권위 모터와 로컬 예측 모터는 수평 `CharacterController.Move` 전에 읽은 접지 상태를
+  수직 계산까지 보존한다. 수평 Move가 Below 플래그를 지워도 중력이 접지 중 누적되지 않아
+  3000틱 뒤 `MotorVelocityY`가 서버 범위를 벗어나는 경로를 막는다. 실제 공중 낙하는
+  50m/s 종단속도로 제한하며, 9106 이후에는 종료된 context의 9111을 보내지 않는다.
+- 서버의 캐릭터 `host_snapshot_malformed` 로그에는 `host_tick`, 실패한 `entity_id`,
+  `invalid_field`가 포함돼 수직 속도 발산과 패킷 구조 오류를 구분할 수 있다.
 - 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
   C++ UDP dispatch에서 제거했다. enum/codec만 과거 캡처 회귀 fixture로 남아 있다.
 - `9101` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3

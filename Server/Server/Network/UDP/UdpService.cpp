@@ -68,25 +68,39 @@ namespace
 		return fire == (command.ShotIdentifier != 0);
 	}
 
-	bool IsValidHostCharacter(
+	std::string_view FindInvalidHostCharacterField(
 		const HostAuthorityPacket::CharacterStateRecord& record)
 	{
 		if (record.EntityIdentifier > std::numeric_limits<uint16>::max())
-			return false;
+			return "entity_identifier";
 		const EntityId entityIdentifier = static_cast<EntityId>(record.EntityIdentifier);
-		return IsCharacterEntityId(entityIdentifier) &&
-			(record.Flags & ~HostAuthorityPacket::KnownCharacterStateFlags) == 0 &&
-			record.MovementMode <= 3 &&
-			IsFiniteInRange(record.PositionX, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(record.PositionY, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(record.PositionZ, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(record.VisualYaw, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(record.MotorVelocityX, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(record.MotorVelocityY, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(record.MotorVelocityZ, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(record.ExternalVelocityX, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(record.ExternalVelocityY, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(record.ExternalVelocityZ, MaximumAbsoluteVelocity);
+		if (IsCharacterEntityId(entityIdentifier) == false)
+			return "entity_identifier";
+		if ((record.Flags & ~HostAuthorityPacket::KnownCharacterStateFlags) != 0)
+			return "flags";
+		if (record.MovementMode > 3)
+			return "movement_mode";
+		if (!IsFiniteInRange(record.PositionX, MaximumAbsoluteCoordinate))
+			return "position_x";
+		if (!IsFiniteInRange(record.PositionY, MaximumAbsoluteCoordinate))
+			return "position_y";
+		if (!IsFiniteInRange(record.PositionZ, MaximumAbsoluteCoordinate))
+			return "position_z";
+		if (!IsFiniteInRange(record.VisualYaw, MaximumAbsoluteCoordinate))
+			return "visual_yaw";
+		if (!IsFiniteInRange(record.MotorVelocityX, MaximumAbsoluteVelocity))
+			return "motor_velocity_x";
+		if (!IsFiniteInRange(record.MotorVelocityY, MaximumAbsoluteVelocity))
+			return "motor_velocity_y";
+		if (!IsFiniteInRange(record.MotorVelocityZ, MaximumAbsoluteVelocity))
+			return "motor_velocity_z";
+		if (!IsFiniteInRange(record.ExternalVelocityX, MaximumAbsoluteVelocity))
+			return "external_velocity_x";
+		if (!IsFiniteInRange(record.ExternalVelocityY, MaximumAbsoluteVelocity))
+			return "external_velocity_y";
+		if (!IsFiniteInRange(record.ExternalVelocityZ, MaximumAbsoluteVelocity))
+			return "external_velocity_z";
+		return {};
 	}
 
 	bool IsValidHostBody(const HostAuthorityPacket::BodyStateRecord& record)
@@ -142,7 +156,8 @@ void UdpService::ReportDiagnostic(
 	const sockaddr_in* endpoint,
 	RoomId roomIdentifier,
 	EntityId entityIdentifier,
-	uint32 errorCode)
+	uint32 errorCode,
+	std::string_view detail)
 {
 	const std::size_t index = static_cast<std::size_t>(kind);
 	if (index >= _diagnosticBuckets.size())
@@ -240,6 +255,8 @@ void UdpService::ReportDiagnostic(
 			std::to_string(static_cast<uint16>(entityIdentifier));
 	if (errorCode != 0)
 		message += " error_code=" + std::to_string(errorCode);
+	if (detail.empty() == false)
+		message += " " + std::string(detail);
 
 	LogManager::ChannelWarn("host_authority", event, message);
 }
@@ -815,14 +832,18 @@ void UdpService::HandleHostWorldSnapshot(
 			bytes + sizeof(prefix) +
 				static_cast<std::size_t>(index) * sizeof(record),
 			sizeof(record));
-		if (IsValidHostCharacter(record) == false)
+		const std::string_view invalidField = FindInvalidHostCharacterField(record);
+		if (invalidField.empty() == false)
 		{
 			ReportDiagnostic(
 				DiagnosticKind::SnapshotMalformed,
 				PacketIdentifier::HostWorldSnapshotRequest,
 				&source,
 				binding.RoomIdentifier,
-				hostEntityId);
+				static_cast<EntityId>(record.EntityIdentifier),
+				0,
+				"host_tick=" + std::to_string(prefix.HostTick) +
+				" invalid_field=" + std::string(invalidField));
 			return;
 		}
 		const EntityId entityIdentifier = static_cast<EntityId>(record.EntityIdentifier);

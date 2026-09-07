@@ -260,7 +260,9 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
 
     public void Tick()
     {
-        if (_disposed || !HasWorld) return;
+        // 9106 이후 같은 WorldContext는 더 이상 서버에서 유효하지 않습니다. 종료 상태에서
+        // probe를 계속 보내면 context reject만 누적되고 새 9103/9105를 기다리지 못합니다.
+        if (_disposed || !HasWorld || !IsSimulating) return;
         if (_udp.State != NetworkConnectionState.Connected) return;
 
         float now = _clock();

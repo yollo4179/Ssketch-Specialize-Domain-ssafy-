@@ -144,6 +144,22 @@ public sealed class HostAuthorityServiceTests
         Assert.AreEqual(2, _udp.Sent.Count, "주기가 지났는데 보내지 않았다.");
     }
 
+    [Test]
+    public void 시뮬레이션_종료_뒤에는_시계_probe를_보내지_않는다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count);
+
+        _tcp.Receive(new SimulationEndedNotification(
+            World, SimulationEndReason.HostStalled));
+        _now += 2f;
+        _session.Tick();
+
+        Assert.AreEqual(1, _udp.Sent.Count,
+            "종료된 권위 context로 시계 probe를 계속 보냈다.");
+    }
+
     /// <summary>
     /// 늦게 도착한 이전 probe의 답으로 시계를 흔들면 tick 추정이 앞뒤로 요동칩니다.
     /// </summary>

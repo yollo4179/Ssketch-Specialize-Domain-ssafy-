@@ -3,6 +3,9 @@ using UnityEngine;
 
 public sealed class CharacterMotor : MonoBehaviour
 {
+    /// <summary>접지 유실이나 맵 이탈 중에도 wire 검증 범위까지 낙하 속도가 발산하지 않게 합니다.</summary>
+    public const float MaximumFallSpeed = 50f;
+
     private CharacterController _controller;
     private Transform _visualRoot;
     private Transform _cameraTransform;
@@ -30,6 +33,10 @@ public sealed class CharacterMotor : MonoBehaviour
     // 돌려줄 수 있습니다. 첫 authoritative tick만 snapshot의 접지 값을 사용합니다.
     private bool _hasRestoredGrounded;
     private bool _restoredGrounded;
+
+    // CharacterController.Move는 수평 이동만 해도 직전 Below 충돌 플래그를 지울 수 있습니다.
+    // 수직 이동 직전에 isGrounded만 다시 읽으면 바닥 위에서도 중력이 영구 누적됩니다.
+    private bool _groundedBeforeHorizontalMove;
 
     public bool IsGrounded => _controller != null
         && (_hasRestoredGrounded ? _restoredGrounded : _controller.isGrounded);
@@ -96,6 +103,7 @@ public sealed class CharacterMotor : MonoBehaviour
         _lastMoveVelocity = Vector3.zero;
         _hasRestoredGrounded = false;
         _restoredGrounded = false;
+        _groundedBeforeHorizontalMove = false;
     }
 
     /// <summary>
@@ -226,6 +234,7 @@ public sealed class CharacterMotor : MonoBehaviour
         bool isRunning,
         float deltaTime)
     {
+        _groundedBeforeHorizontalMove = IsGrounded;
         float speed = isRunning ? _config.RunSpeed : _config.WalkSpeed;
 
         // 그림을 든 동안 감속합니다(기획서 2.2.1). 지상/공중 모두 MoveHorizontal을
@@ -304,14 +313,42 @@ public sealed class CharacterMotor : MonoBehaviour
     {
         ThrowIfNotConfigured();
 
-        if (_controller.isGrounded && _verticalVelocity < 0f)
-        {
-            _verticalVelocity = _config.GroundedVelocity;
-        }
-
-        _verticalVelocity += _config.Gravity * deltaTime;
+        _verticalVelocity = CalculateVerticalVelocity(
+            _verticalVelocity,
+            _groundedBeforeHorizontalMove,
+            _controller.isGrounded,
+            _config.GroundedVelocity,
+            _config.Gravity,
+            deltaTime);
+        _groundedBeforeHorizontalMove = false;
         _controller.Move(Vector3.up * _verticalVelocity * deltaTime);
         _hasRestoredGrounded = false;
+    }
+
+    /// <summary>
+    /// 수평 Move 전후 어느 쪽에서든 접지였다면 음수 수직 속도를 접지 유지값으로 되돌립니다.
+    /// 실제 공중에서는 종단속도를 적용해 비정상 상태 하나가 방 전체 snapshot을 막지 않게 합니다.
+    /// </summary>
+    public static float CalculateVerticalVelocity(
+        float currentVelocity,
+        bool groundedBeforeHorizontalMove,
+        bool groundedAfterHorizontalMove,
+        float groundedVelocity,
+        float gravity,
+        float deltaTime)
+    {
+        if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime))
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+
+        if ((groundedBeforeHorizontalMove || groundedAfterHorizontalMove) &&
+            currentVelocity < 0f)
+        {
+            currentVelocity = groundedVelocity;
+        }
+
+        return Mathf.Max(
+            currentVelocity + gravity * deltaTime,
+            -MaximumFallSpeed);
     }
 
     /// <summary>현재 Transform과 다음 tick에 영향을 주는 모터 내부 값을 함께 캡처합니다.</summary>

@@ -8,6 +8,43 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — 3000틱 snapshot malformed 및 권위 stall 보정
+
+### 요청과 로그
+
+- 정상 snapshot 1500개와 `last_host_tick=3000` 이후 3103이 매번
+  `host_snapshot_malformed`가 되고, 10초 뒤 `host_snapshot_stalled`가 발생했다.
+- 그 뒤 게스트의 9111이 계속 `host_clock_context_rejected`로 거부됐다.
+
+### 원인
+
+- `CharacterController`의 수평 Move가 직전 Below 충돌 플래그를 지울 수 있는데, 권위 모터와
+  예측 모터가 수평 Move 뒤의 `isGrounded`만 보고 음수 수직 속도를 초기화했다.
+- 바닥 위에서도 중력 `-20`이 60Hz로 누적돼 약 50초인 3000틱 뒤 수직 속도가 서버 허용치
+  `-1000`을 넘었다. 서버가 이후 snapshot 전체를 거부해 마지막 정상 상태에서 동기화가
+  멈췄다.
+- 클라이언트 시계 Tick은 `HasWorld`만 검사해 9106 이후에도 종료된 context로 probe를 보냈다.
+
+### 한 일
+
+1. 수평 Move 전 접지 상태를 저장해 수직 계산에서 수평 Move 뒤 상태와 함께 사용한다.
+2. 권위 `CharacterMotor`와 `PredictiveCharacterMotor`가 같은 수직 속도 계산을 공유한다.
+3. 맵 이탈 같은 별도 접지 실패에도 속도가 발산하지 않도록 낙하 종단속도를 50m/s로 제한한다.
+4. `HostAuthoritySession.Tick()`은 실제 시뮬레이션 중에만 9111을 보낸다.
+5. 서버 malformed 로그에 실패한 캐릭터의 `host_tick`, `entity_id`, `invalid_field`를 추가했다.
+
+### 검증
+
+- C# 런타임: 경고 0, 오류 0.
+- C# 에디터: 기존 미사용 이벤트 경고 2, 오류 0.
+- 호스트 권위·이동·방 상태·UDP 회귀: **136 tests 통과**.
+- 수평 Move 뒤 접지=false 조건을 3002틱 반복해도 수직 속도가 `-2~-3m/s`에서 유지되고,
+  실제 공중 낙하는 `-50m/s`에서 제한되는 테스트 포함.
+- C++ Debug x64 서버 빌드와 Debug `HostAuthorityRoomTests`: 통과.
+- 실제 Unity 두 클라이언트의 3000틱 이상 재현은 새 클라이언트·서버 빌드로 확인해야 한다.
+
+---
+
 ## 2026-09-08 — 서버 재시작 뒤 UDP 정지 복구 및 서버 진단 로그
 
 ### 요청

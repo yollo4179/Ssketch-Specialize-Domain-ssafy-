@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -224,7 +225,8 @@ private:
 		const sockaddr_in* endpoint = nullptr,
 		RoomId roomIdentifier = InvalidRoomId,
 		EntityId entityIdentifier = InvalidEntityId,
-		uint32 errorCode = 0);
+		uint32 errorCode = 0,
+		std::string_view detail = {});
 
 	IocpCore& _iocpCore;
 	SessionManager& _sessionManager;

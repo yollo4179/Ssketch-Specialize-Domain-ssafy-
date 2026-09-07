@@ -169,6 +169,43 @@ public sealed class CharacterSnapshotBufferTests
     }
 
     [Test]
+    public void 수평_Move가_접지를_지워도_수직속도가_3000틱_동안_누적되지_않는다()
+    {
+        float velocity = -2f;
+        for (int tick = 0; tick < 3002; tick++)
+        {
+            velocity = CharacterMotor.CalculateVerticalVelocity(
+                velocity,
+                groundedBeforeHorizontalMove: true,
+                groundedAfterHorizontalMove: false,
+                groundedVelocity: -2f,
+                gravity: -20f,
+                deltaTime: 1f / 60f);
+        }
+
+        Assert.Greater(velocity, -3f);
+        Assert.Less(velocity, -2f);
+    }
+
+    [Test]
+    public void 공중_낙하속도는_종단속도를_넘지_않는다()
+    {
+        float velocity = 0f;
+        for (int tick = 0; tick < 10_000; tick++)
+        {
+            velocity = CharacterMotor.CalculateVerticalVelocity(
+                velocity,
+                groundedBeforeHorizontalMove: false,
+                groundedAfterHorizontalMove: false,
+                groundedVelocity: -2f,
+                gravity: -20f,
+                deltaTime: 1f / 60f);
+        }
+
+        Assert.AreEqual(-CharacterMotor.MaximumFallSpeed, velocity, 0.0001f);
+    }
+
+    [Test]
     public void 오른쪽_이동은_몸을_오른쪽으로_돌리고_전진_애니메이션이_된다()
     {
         float yaw = CharacterMotor.CalculateFacingYaw(

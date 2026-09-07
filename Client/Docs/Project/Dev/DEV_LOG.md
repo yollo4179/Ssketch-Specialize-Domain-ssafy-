@@ -12,6 +12,13 @@
 
 ## 2026-09
 
+- **2026-09-08 — 호스트 권위/물리 — 3000틱 수직 속도 발산과 snapshot stall 보정.**
+  수평 CharacterController Move 전 접지를 보존해 바닥 위 중력 누적을 막고, 실제 낙하는
+  50m/s 종단속도로 제한했다. 9106 이후 시계 probe를 중단하며 서버 malformed 로그에는
+  실패한 host tick·Entity·필드를 출력한다.
+  *(검증: C# 런타임 오류 0, 에디터 기존 경고 2·오류 0, 회귀 136 tests, C++ Debug 빌드와
+  HostAuthorityRoomTests 통과. Unity 2클라이언트 3000틱 이상 체감은 미실행.)*
+
 - **2026-09-08 — 네트워크/진단 — 서버 재시작 뒤 UDP 자동 복구와 호스트 권위 로그 추가.**
   Windows UDP 10054를 연결 종료가 아닌 일시 datagram 유실로 처리해 같은 포트의 서버가
   돌아오면 기존 소켓으로 입력·snapshot 송수신을 재개한다. 서버에는 전용 로그 채널과

@@ -115,11 +115,13 @@ public sealed class PredictiveCharacterMotor
         // 30Hz 확정 snapshot마다 로컬 예측이 되감깁니다.
         _controller.Move((horizontal + external) * deltaTime);
 
-        bool groundedBeforeVertical = _controller.isGrounded;
-        if (groundedBeforeVertical && vertical < 0f)
-            vertical = _config.GroundedVelocity;
-
-        vertical += _config.Gravity * deltaTime;
+        vertical = CharacterMotor.CalculateVerticalVelocity(
+            vertical,
+            canJump,
+            _controller.isGrounded,
+            _config.GroundedVelocity,
+            _config.Gravity,
+            deltaTime);
         _controller.Move(Vector3.up * vertical * deltaTime);
 
         // 외력은 매 step 감쇠합니다. 수평 성분만 줄이는 것은 수직 넉백이 중력으로
