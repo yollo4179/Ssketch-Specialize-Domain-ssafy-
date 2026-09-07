@@ -457,6 +457,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             rig.VisualRoot,
             playerCamera.transform,
             _playerMovementConfig,
+            animatorDriver,
+            NetworkConfig,
             inputReader,
             () => _hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost,
             offlineController);

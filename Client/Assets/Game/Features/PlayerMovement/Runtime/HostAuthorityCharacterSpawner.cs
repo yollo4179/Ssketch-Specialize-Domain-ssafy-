@@ -72,6 +72,13 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         DespawnAll();
     }
 
+    private void OnDisable()
+    {
+        // 물리 호스트로 전환되면 권위 actor가 별도로 생성됩니다. 전환 전에 만들어 둔
+        // 보간 캐릭터와 캡슐을 남기면 같은 Entity가 이중 충돌하므로 함께 제거합니다.
+        if (_configured) DespawnAll();
+    }
+
     /// <summary>
     /// 명단과 화면을 맞춥니다.
     /// </summary>

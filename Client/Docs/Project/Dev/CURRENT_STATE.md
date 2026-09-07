@@ -1,7 +1,7 @@
 # Current Implementation State
 
-Last reviewed: 2026-09-07
-Reviewed by: Codex (호스트 로컬 입력 지연과 게스트 예측 충돌 보정)
+Last reviewed: 2026-09-08
+Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -23,6 +23,10 @@ Reviewed by: Codex (호스트 로컬 입력 지연과 게스트 예측 충돌 �
 - Common/System 권위 제어는 통신 설계 표준안과 동일한 `9101~9107`을 사용한다.
   월드 명령/트랜잭션은 프로젝트 배치 규칙에 따라 `7011~7016`을 유지한다.
 - 새 v3 TCP 8바이트 헤더 대상은 `4101~4106`, `7011~7016`, `9101~9107`이다.
+- 서버가 이미 송신하던 인게임 생명주기 `7060~7063`을 클라이언트 packet ID, DTO,
+  codec, registry에 등록했다. `7061`은 25바이트 payload를 기존 4바이트 TCP 헤더로 받고,
+  현재 `WorldContext`의 새 `lifecycleRevision`만 `HostAuthoritySession`에 반영한다. 따라서
+  `Unhandled packet id 7061` 경고로 건너뛰지 않는다.
 - 이동은 `3101 입력(C→R) → 3102(R→H) → Unity 호스트 물리 → 3103(H→R) →
   3104(R→C)`로 연결했다. 서버는 3101 actor를 UDP endpoint에 묶인 Session/Room
   EntityId와 대조하고, 3103은 현재 host player와 `WorldContext` 세 값을 검사한다.
@@ -42,6 +46,16 @@ Reviewed by: Codex (호스트 로컬 입력 지연과 게스트 예측 충돌 �
   시각 모델만 과거 snapshot 사이에서 보간한다. 로컬 `CharacterController` 예측이 화면상의
   상대를 뚫었다가 확정 위치로 되돌아오는 현상을 막기 위한 구조이며, 실제 2클라이언트
   Play Mode 체감 검증은 아직 필요하다.
+- 호스트 권위 캐릭터의 몸 방향은 `PlayerMovementConfig.FaceCameraDirection`을 따른다. 현재
+  설정처럼 이 값이 꺼져 있으면 호스트 물리와 게스트 예측 모두 입력 이동 방향으로 회전한다.
+  게스트 로컬 캐릭터의 Animator도 예측 상태의 속도·yaw·접지 상태로 매 tick 갱신한다.
+- 점프/발사 edge가 이미 기록된 같은 host tick의 뒤쪽 렌더 프레임에 들어와도 버리지 않고,
+  실제로 다음 명령에 기록될 때까지 래치한다. 따라서 이동 명령과 타이밍이 겹친 짧은 점프
+  입력이 사라져 다시 눌러야 하거나 늦게 반응하는 경로를 막았다.
+- 원격 snapshot 버퍼는 8개를 보존해 30Hz snapshot에서 기본 80ms 보간 지점을 충분히
+  감싼다. 최신 snapshot 뒤를 짧게 외삽할 때 접지 상태의 음수 Y 유지 속도는 제거해 모델이
+  Terrain 아래로 내려가지 않게 한다. 게스트 표시 스포너가 호스트 물리로 전환되며 꺼질 때는
+  이미 만든 표시 캐릭터와 충돌 캡슐을 모두 제거한다.
 - 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
   C++ UDP dispatch에서 제거했다. enum/codec만 과거 캡처 회귀 fixture로 남아 있다.
 - `9101` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3
@@ -52,8 +66,9 @@ Reviewed by: Codex (호스트 로컬 입력 지연과 게스트 예측 충돌 �
 - 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
-- 검증: C# 런타임/에디터 컴파일, WireCheck, 호스트 권위 단언 105건, C++ 서버 Debug x64
-  빌드, Release `HostAuthorityRoomTests` 통과(웨이팅룸 권위 시작·명단 변경·인게임 전환 포함).
+- 검증: 최신 이동·점프 보정까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
+  (기존 미사용 이벤트 경고 2), 호스트 권위·이동 프로토콜 회귀 **124 tests 통과**.
+  이전 단계에서 WireCheck 145개 단언과 Release `HostAuthorityRoomTests`도 통과했다.
   Unity batch 실행은 Package Manager IPC 실패로
   Play Mode/E2E를 확인하지 못했다.
 

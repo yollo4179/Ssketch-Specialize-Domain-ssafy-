@@ -1,10 +1,75 @@
 # AI Handoff
 
-Updated: 2026-09-07
+Updated: 2026-09-08
 Agent/tool: Codex
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-08 — 호스트 권위 이동·점프 표시 및 입력 보정 (`test/host-authority-intergration`)
+
+### 요청
+
+- 게스트 로컬 캐릭터가 움직여도 걷기 모션이 재생되지 않는 문제를 고친다.
+- 오른쪽 이동 시 정면을 본 채 미끄러지지 않고 이동 방향으로 몸을 돌린다.
+- 호스트 점프가 게스트 화면에서 여러 번 순간이동한 뒤 Terrain에 끼고 위치가 멈추는 현상과
+  점프 키가 늦거나 누락되는 현상을 보정한다.
+
+### 한 일
+
+1. 정지된 `OfflinePlayerController` 대신 `HostAuthorityLocalCharacter`가 예측 상태를
+   `RemoteAnimatorDriver`에 적용해 게스트 자신의 걷기·달리기·점프 Animator를 갱신한다.
+2. `FaceCameraDirection == false`일 때 권위 `CharacterMotor`와 `PredictiveCharacterMotor`가
+   동일한 yaw 계산으로 이동 벡터를 바라보게 했다. 확정 snapshot 재조정 때 방향 규칙도 같다.
+3. `PlayerInputStream`이 같은 tick 명령을 먼저 기록한 뒤 들어온 Jump/Fire edge를 다음 새 tick
+   명령에 실제로 담을 때까지 보존한다. 같은 tick 명령의 불변성과 짧은 입력 보존을 함께 지킨다.
+4. 30Hz snapshot에서 기본 80ms 보간 지점을 잃지 않도록 호스트 버퍼를 3개에서 8개로 늘렸다.
+   외삽 시 접지 상태의 음수 Y 속도를 제거해 표시 모델이 Terrain 아래로 내려가는 것을 막았다.
+5. 게스트 표시 스포너가 호스트 권위 월드 시작으로 비활성화되면 기존 표시 캐릭터와 예측 충돌
+   캡슐을 모두 제거해 같은 Entity의 이중 충돌체가 남지 않게 했다.
+
+### 검증
+
+- Unity 생성 런타임 프로젝트: 성공(경고/오류 0).
+- Unity 생성 에디터 프로젝트: 성공(기존 `RoomServiceTests` 미사용 이벤트 경고 2건, 오류 0).
+- 호스트 권위·상호작용·이동 프로토콜 회귀 runner: **124 tests 통과**.
+  - 같은 tick에 늦게 들어온 점프 edge의 다음 tick 보존
+  - 30Hz/80ms snapshot 보간 범위
+  - 접지 상태 음수 Y 외삽 차단
+  - 오른쪽 이동 yaw와 바라보는 방향 기준 전진 Animator 입력
+- 이미 열려 있던 Unity Editor 프로세스는 중단하지 않았다. 실제 호스트/게스트 2개 실행본의
+  Play Mode 체감 검증은 아직 필요하다.
+
+---
+
+## 2026-09-07 — 7061 인게임 생명주기 알림 수신 복구 (`test/host-authority-intergration`)
+
+### 요청
+
+- 서버가 보낸 25바이트 `GameLifecycleNotification(7061)`을 Unity가 미등록 패킷으로
+  건너뛰며 경고하는 문제를 고친다.
+
+### 한 일
+
+1. 서버에 이미 구현된 `7060~7063` 계약을 `PACKET_SPEC.md`에 반영하고, 클라이언트에
+   packet ID, DTO, codec, TCP registry 등록을 복구했다.
+2. 7061 payload를 서버와 같은 `WorldContext(12) + lifecycleRevision(4) + phase(1) +
+   effectiveTick(4) + randomSeed(4)`의 25바이트로 읽는다.
+3. `HostAuthoritySession`이 현재 world의 새 revision만 반영한다. 같은 revision·같은 내용은
+   멱등 처리하고, 세대 불일치·오래된 revision·같은 revision의 내용 충돌은 버려 진단값에 남긴다.
+4. 7061의 `Teardown`은 게임 단계 알림일 뿐 즉시 물리 시뮬레이션을 끄지 않는다. 권위 물리
+   종료 책임은 기존 `9106 SimulationEndedNotification`에 유지했다.
+
+### 검증
+
+- Unity 생성 런타임 프로젝트: 성공(경고/오류 0).
+- Unity 생성 에디터 프로젝트: 성공(기존 미사용 이벤트 경고 2건, 오류 0).
+- 호스트 권위/상호작용 회귀 runner: **110 tests 통과**.
+- WireCheck: **145 assertions 통과**. 7060~7063 전체 프레임 크기와 7061 서버 골든 벡터 포함.
+- C++ Release `HostAuthorityRoomTests`: 통과.
+- 실제 호스트/게스트 연결 Play Mode에서 경고 소멸과 단계 전환 체감은 아직 확인해야 한다.
 
 ---
 

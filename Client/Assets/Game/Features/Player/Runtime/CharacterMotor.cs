@@ -191,7 +191,9 @@ public sealed class CharacterMotor : MonoBehaviour
 
         Vector2 clamped = Vector2.ClampMagnitude(worldInput, 1f);
         Vector3 direction = new Vector3(clamped.x, 0f, clamped.y);
-        Vector3 facing = Quaternion.Euler(0f, aimYawDegrees, 0f) * Vector3.forward;
+        Vector3 facing = _config.FaceCameraDirection
+            ? Quaternion.Euler(0f, aimYawDegrees, 0f) * Vector3.forward
+            : direction;
         MoveHorizontalWorld(direction, facing, isRunning, deltaTime);
     }
 
@@ -251,13 +253,33 @@ public sealed class CharacterMotor : MonoBehaviour
             return;
         }
 
-        Quaternion targetRotation = Quaternion.LookRotation(
+        float nextYaw = CalculateFacingYaw(
+            _visualRoot.eulerAngles.y,
             facing,
-            Vector3.up);
-        _visualRoot.rotation = Quaternion.Slerp(
-            _visualRoot.rotation,
-            targetRotation,
-            _config.RotationSpeed * deltaTime);
+            _config.MovementThreshold,
+            _config.RotationSpeed,
+            deltaTime);
+        _visualRoot.rotation = Quaternion.Euler(0f, nextYaw, 0f);
+    }
+
+    /// <summary>
+    /// 현재 yaw를 목표 방향 쪽으로 한 tick 회전합니다. 호스트 모터와 게스트 예측 모터가
+    /// 같은 계산을 써야 확정 스냅샷을 받을 때 몸이 다른 방향으로 튀지 않습니다.
+    /// </summary>
+    public static float CalculateFacingYaw(
+        float currentYaw,
+        Vector3 facing,
+        float movementThreshold,
+        float rotationSpeed,
+        float deltaTime)
+    {
+        if (facing.sqrMagnitude <= movementThreshold)
+            return Mathf.Repeat(currentYaw, 360f);
+
+        float targetYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+        return Mathf.Repeat(
+            Mathf.LerpAngle(currentYaw, targetYaw, Mathf.Clamp01(rotationSpeed * deltaTime)),
+            360f);
     }
 
     private PlayerCameraController ResolveCameraController()

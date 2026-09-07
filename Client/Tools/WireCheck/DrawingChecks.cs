@@ -43,7 +43,11 @@ internal static class DrawingChecks
             (new ProtocolCapabilityRequest(), 20), (new ProtocolCapabilityResponse(), 22),
             (Authority(2), 47), (new SimulationReadyRequest(World, 0), 28),
             (new SimulationStartedNotification(World, 1, 0), 28),
-            (new SimulationEndedNotification(World, SimulationEndReason.NormalEnd), 22) };
+            (new SimulationEndedNotification(World, SimulationEndReason.NormalEnd), 22),
+            (new HostGameLifecycleRequest(World, new AuthorityGameLifecycleRecord(1, AuthorityGamePhase.Loading, 1, 0)), 29),
+            (new GameLifecycleNotification(World, new AuthorityGameLifecycleRecord(2, AuthorityGamePhase.Playing, 2, 7)), 29),
+            (new GameLifecycleReadyRequest(World, 2, 3, true), 25),
+            (new GameLifecycleReadyNotification(World, 2, 2, 3, true), 27) };
         foreach (var item in layoutCases)
         {
             var id = registry.GetId(item.Message.GetType()); var encoded = registry.Serialize(item.Message);
@@ -57,7 +61,8 @@ internal static class DrawingChecks
         Throws(() => DrawingWire.EncodeOperation(new CanvasOperationData { Kind = CanvasOperation.Points, StrokeId = 1, PointIndex = 1, Points = new[] { new CanvasPoint(float.PositiveInfinity, 0) } }), "invalid UV");
         var ids = Enum.GetValues(typeof(PacketId)).Cast<PacketId>().Select(v => (ushort)v).ToArray();
         Check(ids.Distinct().Count() == ids.Length && (ushort)PacketId.CharacterInteractionRequest == 7000 &&
-            (ushort)PacketId.WorldTransactionNotification == 7014 && (ushort)PacketId.ProtocolCapabilityRequest == 9101 &&
+            (ushort)PacketId.WorldTransactionNotification == 7014 && (ushort)PacketId.GameLifecycleNotification == 7061 &&
+            (ushort)PacketId.ProtocolCapabilityRequest == 9101 &&
             (ushort)PacketId.SimulationEndedNotification == 9106, "unique IDs and authority control mapping");
 
         using (var relay = new Relay())

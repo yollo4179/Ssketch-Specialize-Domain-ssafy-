@@ -47,6 +47,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private Transform _visualRoot;
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
+    private RemoteAnimatorDriver _animatorDriver;
     private Func<bool> _isLocalAuthorityHost;
 
     /// <summary>화면에 보이는 모델과 물리 위치의 차이입니다. 시간이 지나면 0이 됩니다.</summary>
@@ -91,6 +92,8 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         Transform visualRoot,
         Transform cameraTransform,
         PlayerMovementConfig movementConfig,
+        PlayerAnimatorDriver animator,
+        PlayerNetworkConfig networkConfig,
         PlayerInputReader inputReader,
         Func<bool> isLocalAuthorityHost,
         params Behaviour[] suspendedWhileSimulating)
@@ -103,6 +106,9 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             ? cameraTransform
             : throw new ArgumentNullException(nameof(cameraTransform));
         _inputReader = inputReader ? inputReader : throw new ArgumentNullException(nameof(inputReader));
+        _animatorDriver = new RemoteAnimatorDriver(
+            animator ? animator : throw new ArgumentNullException(nameof(animator)),
+            networkConfig ? networkConfig : throw new ArgumentNullException(nameof(networkConfig)));
         _isLocalAuthorityHost = isLocalAuthorityHost ?? (() => false);
 
         _motor = new PredictiveCharacterMotor(controller, movementConfig);
@@ -183,7 +189,13 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         if (_isLocalAuthorityHost()) return;
 
         if (_input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
+        {
             _motor.Step(command, FixedDeltaTime);
+
+            // 게스트에서는 기존 OfflinePlayerController가 멈춰 있으므로 예측 모터가 직접
+            // Animator도 갱신해야 합니다. 호스트는 HostAuthoritativeCharacter가 담당합니다.
+            _animatorDriver.Apply(_motor.State, command.InputTick);
+        }
 
         ApplyYaw(_motor.State.Yaw);
     }
@@ -297,6 +309,8 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
             _motor.Step(command, deltaTime);
         }
+
+        _animatorDriver.Apply(_motor.State, confirmed.HostTick);
 
         ReconcileCount++;
         LastCorrectionDistance = Vector3.Distance(predictedBefore, transform.position);

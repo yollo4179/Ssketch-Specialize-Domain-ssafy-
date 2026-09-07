@@ -127,7 +127,16 @@ public enum PacketId : ushort
     WorldCommandResponse = 7015,            // R→C   TCP  표준안 5105
     HostCommandResultRequest = 7016,        // H→R   TCP  표준안 5106
 
-    // 7017 ~ 7099 : 월드 명령/트랜잭션 확장 예약
+    // 7017 ~ 7059 : 월드 명령/트랜잭션 확장 예약
+
+    // 인게임 단계 전환입니다. 9103~9106이 권위 물리 월드의 시작/종료를 맡고,
+    // 이쪽은 그 월드 안의 Loading/Playing/Result/Teardown을 확정합니다.
+    HostGameLifecycleRequest = 7060,          // H→R   TCP
+    GameLifecycleNotification = 7061,         // R→C   TCP
+    GameLifecycleReadyRequest = 7062,         // C→R   TCP
+    GameLifecycleReadyNotification = 7063,    // R→H   TCP
+
+    // 7064 ~ 7099 : 인게임 단계/체크포인트 확장 예약
 
     // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
     // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.

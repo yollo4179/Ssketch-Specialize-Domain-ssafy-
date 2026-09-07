@@ -108,7 +108,7 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
 
         // Animator는 기존 3003/3004 경로의 상태 타입을 받습니다. 호스트 확정 상태를
         // 그 모양으로 옮겨 넘깁니다 — 애니메이션 규칙까지 두 벌로 만들 이유는 없습니다.
-        _animatorDriver.Apply(ToAnimationState(state), to.HostTick);
+        _animatorDriver.Apply(state, to.HostTick);
     }
 
     /// <summary>
@@ -141,8 +141,21 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
 
         return WithPositionAndYaw(
             to.State,
-            to.State.Position + to.State.TotalVelocity * overshoot,
+            CalculateExtrapolatedPosition(to.State, overshoot),
             to.State.Yaw);
+    }
+
+    /// <summary>
+    /// 최신 상태 뒤의 짧은 공백을 속도로 메웁니다. 접지 중 모터가 지면 접촉을 유지하려고
+    /// 들고 있는 음수 Y 속도는 실제 하강이 아니므로 모델을 Terrain 아래로 내리지 않습니다.
+    /// </summary>
+    public static Vector3 CalculateExtrapolatedPosition(
+        in HostCharacterState state,
+        float seconds)
+    {
+        Vector3 velocity = state.TotalVelocity;
+        if (state.IsGrounded) velocity.y = 0f;
+        return state.Position + velocity * Mathf.Max(0f, seconds);
     }
 
     private static HostCharacterState WithPositionAndYaw(
@@ -155,32 +168,4 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
             state.LastResolvedInputTick, state.LastEffectIdentifier,
             state.CarriedPaintingEntityIdentifier);
 
-    /// <summary>
-    /// 호스트 확정 상태를 Animator가 아는 모양으로 옮깁니다.
-    /// </summary>
-    /// <remarks>
-    /// 속도는 <b>총 속도</b>를 넘깁니다. 모터 속도만 넘기면 넉백으로 날아가는 동안
-    /// Idle 애니메이션이 재생됩니다.
-    /// </remarks>
-    private static CharacterState ToAnimationState(in HostCharacterState state)
-    {
-        CharacterStateFlags flags = CharacterStateFlags.None;
-        if (state.IsGrounded) flags |= CharacterStateFlags.Grounded;
-        if (state.IsSprinting) flags |= CharacterStateFlags.Sprinting;
-        if (state.IsJumping) flags |= CharacterStateFlags.Jumping;
-        if (state.IsFalling) flags |= CharacterStateFlags.Falling;
-
-        return new CharacterState(
-            state.Position,
-            state.Yaw,
-            state.TotalVelocity,
-            flags,
-
-            // 상호작용 연출은 기존 경로가 ActionState로 나릅니다. 호스트 권위 경로의
-            // actionId는 아직 정의가 합의되지 않아 None으로 둡니다 — 모르는 값을
-            // 임의로 매핑하면 남의 화면에서 엉뚱한 동작이 재생됩니다.
-            CharacterActionState.None,
-            0,
-            0u);
-    }
 }

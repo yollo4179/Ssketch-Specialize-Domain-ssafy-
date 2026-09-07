@@ -194,6 +194,10 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 3202 | `WorldObjectChangedNotification` | Broad | — | 0 |
 | 3203 | `WorldObjectSnapshotNotification` | Broad | — | 0 |
 | 7014 | `WorldTransactionNotification` | Broad | — | 0 |
+| 7060 | `HostGameLifecycleRequest` | H→R | — | 1 이상 |
+| 7061 | `GameLifecycleNotification` | R→C | — | 0 |
+| 7062 | `GameLifecycleReadyRequest` | C→R | — | 1 이상 |
+| 7063 | `GameLifecycleReadyNotification` | R→H | — | 0 |
 | 7000 | `CharacterInteractionRequest` | C2S | 7001 | 1 이상 |
 | 7001 | `CharacterInteractionResponse` | S2C | — | 요청과 동일 |
 | 7002 | `CharacterInteractionNotification` | Broad | — | 0 |
@@ -1126,7 +1130,27 @@ tick 추정에 들어가면 캐릭터가 순간이동한다. 원점은 양쪽이
 기획 기준으로 **호스트 이탈은 게임 세션 종료**다. 로비 방장 이전과 물리 호스트 migration은
 다른 것이며, migration은 현재 범위 밖이다.
 
-### 9.8 7014 `WorldTransactionNotification` (Broad, TCP)
+### 9.8 7060~7063 인게임 생명주기 (TCP)
+
+`9103~9106`은 권위 월드와 물리 시뮬레이션의 임대·시작·종료를 제어하고,
+`7060~7063`은 그 월드 안의 게임 단계(`Loading → BaselineReady → Countdown → Playing →
+Result → Teardown`)를 제어한다. 둘은 목적이 다르므로 서로 대체하지 않는다.
+
+- `7060 HostGameLifecycleRequest` / `7061 GameLifecycleNotification`: payload 25 bytes,
+  전체 29 bytes. `world`(12) · `lifecycleRevision`(4) · `phase`(1) ·
+  `effectiveTick`(4) · `randomSeed`(4).
+- `7062 GameLifecycleReadyRequest`: payload 21 bytes, 전체 25 bytes.
+  `world`(12) · `lifecycleRevision`(4) · `baselineRevision`(4) · `ready`(1).
+- `7063 GameLifecycleReadyNotification`: payload 23 bytes, 전체 27 bytes.
+  `world`(12) · `actorEntityId`(uint16) · `lifecycleRevision`(4) ·
+  `baselineRevision`(4) · `ready`(1).
+
+이 네 패킷은 서버의 기존 4-byte TCP 헤더를 사용한다. `lifecycleRevision`은 uint32
+serial 비교로 단조 증가하며 같은 revision·같은 내용은 멱등 재전송, 같은 revision·다른
+내용은 프로토콜 충돌이다. 클라이언트는 현재 `7061`을 현재 `WorldContext`와 대조한 뒤
+더 새로운 revision만 반영한다.
+
+### 9.9 7014 `WorldTransactionNotification` (Broad, TCP)
 
 호스트가 확정한 사실들의 묶음이다. **오브젝트 생성/삭제, 상태 효과 적용/해제, 발사와 넉백이
 모두 이 하나로 온다.** 종류마다 패킷을 새로 파지 않는 이유는 `ChangeHeader`가 길이를 함께
@@ -1171,7 +1195,7 @@ payload = 고정부 34바이트 + (`ChangeHeader` 8 + payload) × `changeCount`.
 적용하지 않는다.** 클라이언트가 이 검사를 구현하고 있으며, 걸러진 횟수는 진단값
 `MotionEffectsAlreadyApplied`로 관찰할 수 있다.
 
-### 9.9 검증 상태
+### 9.10 검증 상태
 
 | 검사 | 결과 |
 |---|---|

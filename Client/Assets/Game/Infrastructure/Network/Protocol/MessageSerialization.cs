@@ -191,6 +191,14 @@ public sealed class MessageRegistry : IMessageRegistry
             new SimulationStartedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationEndedNotification,
             new SimulationEndedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostGameLifecycleRequest,
+            new HostGameLifecycleRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleNotification,
+            new GameLifecycleNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleReadyRequest,
+            new GameLifecycleReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleReadyNotification,
+            new GameLifecycleReadyNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.WorldTransactionNotification,
             new WorldTransactionNotificationCodec(), NetworkMessageTransport.Tcp)
 

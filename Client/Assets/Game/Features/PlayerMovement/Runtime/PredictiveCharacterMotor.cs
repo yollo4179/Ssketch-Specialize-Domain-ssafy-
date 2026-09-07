@@ -74,11 +74,12 @@ public sealed class PredictiveCharacterMotor
         Vector3 motor = previous.MotorVelocity;
         Vector3 external = previous.ExternalVelocity;
 
+        Vector2 move = Vector2.zero;
         Vector3 horizontal = Vector3.zero;
         if (!stunned)
         {
             // 입력은 이미 월드 기준입니다. 카메라 변환은 송신 경계에서 끝났습니다.
-            Vector2 move = new Vector2(
+            move = new Vector2(
                 HostAuthorityProtocol.DecodeMoveAxis(command.MoveX),
                 HostAuthorityProtocol.DecodeMoveAxis(command.MoveZ));
 
@@ -134,12 +135,20 @@ public sealed class PredictiveCharacterMotor
         if (stunned) flags |= HostCharacterFlags.Stunned;
         if (previous.IsCarrying) flags |= HostCharacterFlags.Carrying;
 
+        Vector3 facing = _config.FaceCameraDirection
+            ? Quaternion.Euler(
+                0f, HostAuthorityProtocol.DecodeAimYaw(command.AimYaw), 0f) * Vector3.forward
+            : new Vector3(move.x, 0f, move.y);
+        float yaw = CharacterMotor.CalculateFacingYaw(
+            previous.Yaw,
+            facing,
+            _config.MovementThreshold,
+            _config.RotationSpeed,
+            deltaTime);
+
         State = new HostCharacterState(
             _transform.position,
-
-            // 몸 방향은 조준 yaw를 그대로 씁니다. 호스트도 같은 값을 쓰므로
-            // 여기서 다른 규칙(이동 방향 보기 등)을 쓰면 재조정 때마다 몸이 홱 돕니다.
-            HostAuthorityProtocol.DecodeAimYaw(command.AimYaw),
+            yaw,
             new Vector3(horizontal.x, vertical, horizontal.z),
             external,
             flags,

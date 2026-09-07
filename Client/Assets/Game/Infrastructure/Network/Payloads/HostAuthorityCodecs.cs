@@ -55,6 +55,32 @@ internal static class HostAuthorityCodecUtility
             ? (HostMovementMode)value
             : HostMovementMode.Normal;
     }
+
+    internal static void WriteGameLifecycle(
+        PacketWriter writer, in AuthorityGameLifecycleRecord record)
+    {
+        if ((byte)record.Phase > (byte)AuthorityGamePhase.Teardown)
+            throw new ArgumentOutOfRangeException(nameof(record), "알 수 없는 게임 단계입니다.");
+
+        writer.WriteUInt32(record.LifecycleRevision);
+        writer.WriteUInt8((byte)record.Phase);
+        writer.WriteUInt32(record.EffectiveTick);
+        writer.WriteUInt32(record.RandomSeed);
+    }
+
+    internal static AuthorityGameLifecycleRecord ReadGameLifecycle(ref PacketReader reader)
+    {
+        uint lifecycleRevision = reader.ReadUInt32();
+        byte phase = reader.ReadUInt8();
+        if (phase > (byte)AuthorityGamePhase.Teardown)
+            throw new ProtocolViolationException($"알 수 없는 AuthorityGamePhase입니다: {phase}.");
+
+        return new AuthorityGameLifecycleRecord(
+            lifecycleRevision,
+            (AuthorityGamePhase)phase,
+            reader.ReadUInt32(),
+            reader.ReadUInt32());
+    }
 }
 
 // ---------------------------------------------------------------- 3101 입력 batch
@@ -471,6 +497,119 @@ public sealed class HostClockProbeResponseCodec : IPayloadCodec<HostClockProbeRe
             world, probeIdentifier, actorEntityIdentifier,
             clientSendMicroseconds, hostReceiveMicroseconds, hostSendMicroseconds,
             hostTick, hostTickEndMicroseconds);
+    }
+}
+
+// ---------------------------------------------------------------- 7060~7063 인게임 생명주기
+
+public sealed class HostGameLifecycleRequestCodec : IPayloadCodec<HostGameLifecycleRequest>
+{
+    public byte[] Encode(HostGameLifecycleRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.GameLifecycleBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        HostAuthorityCodecUtility.WriteGameLifecycle(writer, message.Record);
+        return writer.ToArray();
+    }
+
+    public HostGameLifecycleRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        AuthorityGameLifecycleRecord record =
+            HostAuthorityCodecUtility.ReadGameLifecycle(ref reader);
+        reader.EnsureFullyConsumed(nameof(HostGameLifecycleRequest));
+        return new HostGameLifecycleRequest(world, record);
+    }
+}
+
+public sealed class GameLifecycleNotificationCodec : IPayloadCodec<GameLifecycleNotification>
+{
+    public byte[] Encode(GameLifecycleNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.GameLifecycleBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        HostAuthorityCodecUtility.WriteGameLifecycle(writer, message.Record);
+        return writer.ToArray();
+    }
+
+    public GameLifecycleNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        AuthorityGameLifecycleRecord record =
+            HostAuthorityCodecUtility.ReadGameLifecycle(ref reader);
+        reader.EnsureFullyConsumed(nameof(GameLifecycleNotification));
+        return new GameLifecycleNotification(world, record);
+    }
+}
+
+public sealed class GameLifecycleReadyRequestCodec : IPayloadCodec<GameLifecycleReadyRequest>
+{
+    public byte[] Encode(GameLifecycleReadyRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer =
+            new PacketWriter(HostAuthorityProtocol.GameLifecycleReadyRequestBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.LifecycleRevision);
+        writer.WriteUInt32(message.BaselineRevision);
+        writer.WriteBoolean(message.IsReady);
+        return writer.ToArray();
+    }
+
+    public GameLifecycleReadyRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint lifecycleRevision = reader.ReadUInt32();
+        uint baselineRevision = reader.ReadUInt32();
+        bool isReady = reader.ReadBoolean();
+        reader.EnsureFullyConsumed(nameof(GameLifecycleReadyRequest));
+        return new GameLifecycleReadyRequest(
+            world, lifecycleRevision, baselineRevision, isReady);
+    }
+}
+
+public sealed class GameLifecycleReadyNotificationCodec
+    : IPayloadCodec<GameLifecycleReadyNotification>
+{
+    public byte[] Encode(GameLifecycleReadyNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        if (message.ActorEntityIdentifier == 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(message), "ActorEntityIdentifier 0은 예약 값입니다.");
+
+        PacketWriter writer =
+            new PacketWriter(HostAuthorityProtocol.GameLifecycleReadyNotificationBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt16(message.ActorEntityIdentifier);
+        writer.WriteUInt32(message.LifecycleRevision);
+        writer.WriteUInt32(message.BaselineRevision);
+        writer.WriteBoolean(message.IsReady);
+        return writer.ToArray();
+    }
+
+    public GameLifecycleReadyNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        ushort actorEntityIdentifier = reader.ReadUInt16();
+        if (actorEntityIdentifier == 0)
+            throw new ProtocolViolationException("Lifecycle ready actor 0은 유효하지 않습니다.");
+
+        uint lifecycleRevision = reader.ReadUInt32();
+        uint baselineRevision = reader.ReadUInt32();
+        bool isReady = reader.ReadBoolean();
+        reader.EnsureFullyConsumed(nameof(GameLifecycleReadyNotification));
+        return new GameLifecycleReadyNotification(
+            world, actorEntityIdentifier, lifecycleRevision, baselineRevision, isReady);
     }
 }
 

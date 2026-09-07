@@ -173,8 +173,11 @@ public readonly struct HostCharacterSnapshot
 /// </remarks>
 public sealed class HostSnapshotBuffer
 {
-    /// <summary>보관할 상태 수입니다. 보간에는 앞뒤 두 개면 충분하고 하나는 여유분입니다.</summary>
-    public const int Capacity = 3;
+    /// <summary>
+    /// 보관할 상태 수입니다. 기본 80ms 지연을 30Hz로 그리려면 최소 4개가 필요하고,
+    /// 도착 지터와 한두 datagram 유실까지 보간 구간 안에 두기 위해 8개를 보관합니다.
+    /// </summary>
+    public const int Capacity = 8;
 
     private readonly HostCharacterSnapshot[] _snapshots = new HostCharacterSnapshot[Capacity];
 
@@ -385,6 +388,12 @@ public sealed class HostAuthorityDiagnostics
     /// <summary>짝이 맞지 않아 버린 시계 응답 수입니다.</summary>
     public int ClockRepliesDropped { get; internal set; }
 
+    /// <summary>현재 세대에서 반영한 7061 게임 단계 알림 수입니다.</summary>
+    public int GameLifecycleNotificationsApplied { get; internal set; }
+
+    /// <summary>세대·revision·내용 충돌로 버린 7061 게임 단계 알림 수입니다.</summary>
+    public int GameLifecycleNotificationsDropped { get; internal set; }
+
     internal void Reset()
     {
         InputBatchesSent = 0;
@@ -404,5 +413,7 @@ public sealed class HostAuthorityDiagnostics
         ClockProbesSent = 0;
         ClockRepliesApplied = 0;
         ClockRepliesDropped = 0;
+        GameLifecycleNotificationsApplied = 0;
+        GameLifecycleNotificationsDropped = 0;
     }
 }

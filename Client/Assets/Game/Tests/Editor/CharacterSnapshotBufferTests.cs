@@ -126,6 +126,84 @@ public sealed class CharacterSnapshotBufferTests
         Assert.IsFalse(buffer.TrySample(0.25f, out _, out _, out _));
     }
 
+    [Test]
+    public void 호스트_버퍼는_30Hz에서_80ms_과거를_보간할_상태를_보존한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(2u);
+        for (int i = 0; i < 4; i++)
+        {
+            HostCharacterState state = HostState(
+                new Vector3(i, 0f, 0f),
+                Vector3.right,
+                HostCharacterFlags.Grounded);
+            buffer.TryPush(new HostCharacterSnapshot(
+                (uint)(100 + i),
+                0.9f + i / 30f,
+                state));
+        }
+
+        Assert.IsTrue(buffer.TrySample(
+            0.92f,
+            out HostCharacterSnapshot from,
+            out HostCharacterSnapshot to,
+            out float t));
+        Assert.AreEqual(100u, from.HostTick);
+        Assert.AreEqual(101u, to.HostTick);
+        Assert.Greater(t, 0f);
+        Assert.Less(t, 1f);
+    }
+
+    [Test]
+    public void 접지_상태의_음수_Y속도는_지형_아래로_외삽하지_않는다()
+    {
+        HostCharacterState grounded = HostState(
+            new Vector3(2f, 0f, 3f),
+            new Vector3(4f, -2.3f, 0f),
+            HostCharacterFlags.Grounded);
+
+        Vector3 extrapolated =
+            HostAuthorityRemoteCharacter.CalculateExtrapolatedPosition(grounded, 0.15f);
+
+        Assert.AreEqual(0f, extrapolated.y, 0.0001f);
+        Assert.AreEqual(2.6f, extrapolated.x, 0.0001f);
+    }
+
+    [Test]
+    public void 오른쪽_이동은_몸을_오른쪽으로_돌리고_전진_애니메이션이_된다()
+    {
+        float yaw = CharacterMotor.CalculateFacingYaw(
+            0f,
+            Vector3.right,
+            0.001f,
+            100f,
+            1f / 60f);
+        Vector2 animationInput =
+            RemoteAnimatorDriver.ToFacingRelativeInput(Vector3.right * 4f, yaw);
+
+        Assert.AreEqual(90f, yaw, 0.001f);
+        Assert.AreEqual(0f, animationInput.x, 0.001f);
+        Assert.AreEqual(1f, animationInput.y, 0.001f);
+    }
+
+    private static HostCharacterState HostState(
+        Vector3 position,
+        Vector3 motorVelocity,
+        HostCharacterFlags flags) =>
+        new HostCharacterState(
+            position,
+            0f,
+            motorVelocity,
+            Vector3.zero,
+            flags,
+            HostMovementMode.Normal,
+            1f,
+            0u,
+            0u,
+            0u,
+            0u,
+            0u,
+            0u);
+
     // ------------------------------------------------------ wrap-around
 
     [Test]

@@ -246,6 +246,73 @@ public sealed class HostAuthorityServiceTests
     }
 
     [Test]
+    public void 게임_생명주기는_현재_세대의_새_revision만_반영한다()
+    {
+        _tcp.Receive(Context(World));
+        int changed = 0;
+        _session.GameLifecycleChanged += _ => changed++;
+
+        _tcp.Receive(new GameLifecycleNotification(
+            NextWorld,
+            new AuthorityGameLifecycleRecord(
+                99u, AuthorityGamePhase.Playing, 900u, 99u)));
+        Assert.IsFalse(_session.HasGameLifecycle, "다른 세대의 7061을 반영했다.");
+
+        _tcp.Receive(new GameLifecycleNotification(
+            World,
+            new AuthorityGameLifecycleRecord(
+                30u, AuthorityGamePhase.Countdown, 1100u, 77u)));
+        Assert.IsTrue(_session.HasGameLifecycle);
+        Assert.AreEqual(30u, _session.GameLifecycleRevision);
+        Assert.AreEqual(AuthorityGamePhase.Countdown, _session.GamePhase);
+        Assert.AreEqual(1100u, _session.GamePhaseEffectiveTick);
+        Assert.AreEqual(77u, _session.GamePhaseRandomSeed);
+        Assert.AreEqual(1, changed);
+
+        // 완전히 같은 재전송은 멱등이고, 같은 revision의 다른 내용은 충돌이라 버립니다.
+        _tcp.Receive(new GameLifecycleNotification(
+            World,
+            new AuthorityGameLifecycleRecord(
+                30u, AuthorityGamePhase.Countdown, 1100u, 77u)));
+        _tcp.Receive(new GameLifecycleNotification(
+            World,
+            new AuthorityGameLifecycleRecord(
+                30u, AuthorityGamePhase.Playing, 1101u, 88u)));
+        _tcp.Receive(new GameLifecycleNotification(
+            World,
+            new AuthorityGameLifecycleRecord(
+                29u, AuthorityGamePhase.Loading, 1000u, 0u)));
+        Assert.AreEqual(1, changed);
+        Assert.AreEqual(AuthorityGamePhase.Countdown, _session.GamePhase);
+
+        _tcp.Receive(new GameLifecycleNotification(
+            World,
+            new AuthorityGameLifecycleRecord(
+                31u, AuthorityGamePhase.Playing, 1200u, 88u)));
+        Assert.AreEqual(2, changed);
+        Assert.AreEqual(31u, _session.GameLifecycleRevision);
+        Assert.AreEqual(AuthorityGamePhase.Playing, _session.GamePhase);
+        Assert.AreEqual(2, _session.Diagnostics.GameLifecycleNotificationsApplied);
+        Assert.AreEqual(3, _session.Diagnostics.GameLifecycleNotificationsDropped);
+    }
+
+    [Test]
+    public void 새_월드는_이전_게임_생명주기를_비운다()
+    {
+        _tcp.Receive(Context(World));
+        _tcp.Receive(new GameLifecycleNotification(
+            World,
+            new AuthorityGameLifecycleRecord(
+                30u, AuthorityGamePhase.Playing, 1200u, 88u)));
+
+        _tcp.Receive(Context(NextWorld));
+
+        Assert.IsFalse(_session.HasGameLifecycle);
+        Assert.AreEqual(0u, _session.GameLifecycleRevision);
+        Assert.AreEqual(AuthorityGamePhase.Loading, _session.GamePhase);
+    }
+
+    [Test]
     public void 권위_구성_전에_Ready를_보내면_예외다()
     {
         Assert.Throws<InvalidOperationException>(() => { _session.MarkReadyAsync(0UL); });
@@ -281,6 +348,34 @@ public sealed class HostAuthorityServiceTests
 
         Assert.AreEqual(1, input.UnresolvedCount, "같은 tick으로 두 번 기록했다.");
         Assert.AreEqual(recorded, input.LastRecordedTick);
+    }
+
+    /// <summary>
+    /// Update가 FixedUpdate보다 여러 번 돌면 첫 Update가 해당 tick의 이동 명령을 먼저
+    /// 만들 수 있습니다. 뒤의 Update에서 들어온 Jump edge를 다음 tick까지 보존해야
+    /// 짧게 누른 점프가 유실되거나 다시 누를 때까지 늦어지지 않습니다.
+    /// </summary>
+    [Test]
+    public void 같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        uint runnerNextTick = 1000u;
+        using (input.BindAuthorityTickSource(() => runnerNextTick))
+        {
+            input.Publish(Sample());
+            input.Publish(Sample(jump: true));
+
+            Assert.IsTrue(input.TryGetCommand(1000u, out PlayerInputCommand first));
+            Assert.IsFalse(first.HasJump, "이미 기록한 같은 tick 명령을 바꿨다.");
+
+            runnerNextTick = 1001u;
+            input.Publish(Sample());
+
+            Assert.IsTrue(input.TryGetCommand(1001u, out PlayerInputCommand next));
+            Assert.IsTrue(next.HasJump, "한 프레임짜리 Jump edge를 잃었다.");
+        }
     }
 
     /// <summary>

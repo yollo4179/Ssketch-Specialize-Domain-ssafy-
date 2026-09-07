@@ -150,6 +150,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
     private uint _nextShotIdentifier = 1;
     private Func<uint> _authorityTickSource;
     private object _authorityTickSourceOwner;
+    private bool _pendingJumpPressed;
+    private bool _pendingFirePressed;
     private bool _hasResolvedTick;
     private bool _disposed;
 
@@ -197,6 +199,13 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 보내면 파이프라인이 30Hz로 예외를 던져 로그가 그것만으로 가득 찹니다.
         if (!_session.IsSimulating || _session.SelfEntityIdentifier == 0) return;
         if (_udp.State != NetworkConnectionState.Connected) return;
+
+        // Jump/Fire는 한 렌더 프레임만 true인 edge입니다. 같은 host tick의 명령이 이미
+        // 기록돼 있으면 그 명령은 불변이라 고칠 수 없으므로, 다음 새 tick까지 붙잡아
+        // 둡니다. 이동은 held 값이라 다음 프레임에도 다시 읽히지만 edge는 여기서 놓치면
+        // 키를 다시 누를 때까지 영영 전달되지 않습니다.
+        _pendingJumpPressed |= sample.JumpPressed;
+        _pendingFirePressed |= sample.FirePressed;
 
         Record(sample);
 
@@ -262,6 +271,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
         LastRecordedTick = 0;
         _hasResolvedTick = false;
         _nextSendAt = 0f;
+        _pendingJumpPressed = false;
+        _pendingFirePressed = false;
 
         // shotId는 <b>비우지 않습니다.</b> actor별로 단조 증가해야 하며, 새 월드에서
         // 1부터 다시 시작하면 이전 월드의 늦은 확정 결과와 번호가 겹칩니다.
@@ -316,12 +327,12 @@ public sealed class PlayerInputStream : IPlayerInputStream
         if (sample.IsInteractHeld) held |= HeldInputButtons.InteractHold;
 
         PressedInputButtons pressed = PressedInputButtons.None;
-        if (sample.JumpPressed) pressed |= PressedInputButtons.Jump;
-        if (sample.FirePressed) pressed |= PressedInputButtons.Fire;
+        if (_pendingJumpPressed) pressed |= PressedInputButtons.Jump;
+        if (_pendingFirePressed) pressed |= PressedInputButtons.Fire;
 
         // shotId는 Fire edge일 때만 발급합니다. 그 외에 0이 아닌 값을 실으면 호스트가
         // 같은 발사를 두 번 처리할 수 있습니다.
-        uint shotIdentifier = sample.FirePressed ? NextShotIdentifier() : 0u;
+        uint shotIdentifier = _pendingFirePressed ? NextShotIdentifier() : 0u;
 
         PlayerInputCommand command = new PlayerInputCommand(
             tick,
@@ -337,6 +348,11 @@ public sealed class PlayerInputStream : IPlayerInputStream
             // 지연 보상이 꺼져 있는 지금은 진단값이며, 추정 tick을 그대로 적습니다.
             _session.EstimatedHostTick);
         _history.Add(command);
+
+        // 새 tick에 edge가 실제로 기록된 뒤에만 latch를 비웁니다. 같은 tick이라 Record가
+        // 위에서 반환한 경우에는 다음 tick까지 그대로 남습니다.
+        _pendingJumpPressed = false;
+        _pendingFirePressed = false;
 
         LastRecordedTick = tick;
         CommandRecorded?.Invoke(command);

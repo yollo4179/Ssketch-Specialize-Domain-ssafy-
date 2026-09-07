@@ -69,6 +69,10 @@ public sealed class HostAuthorityProtocolTests
 
         // 월드 변경은 프로젝트의 7000번대 배치 규칙을 따릅니다.
         Assert.AreEqual(7014, (ushort)PacketId.WorldTransactionNotification);
+        Assert.AreEqual(7060, (ushort)PacketId.HostGameLifecycleRequest);
+        Assert.AreEqual(7061, (ushort)PacketId.GameLifecycleNotification);
+        Assert.AreEqual(7062, (ushort)PacketId.GameLifecycleReadyRequest);
+        Assert.AreEqual(7063, (ushort)PacketId.GameLifecycleReadyNotification);
         Assert.AreEqual(7000, (ushort)PacketId.CharacterInteractionRequest);
     }
 
@@ -111,6 +115,11 @@ public sealed class HostAuthorityProtocolTests
             PacketId.AuthorityContextNotification, NetworkMessageTransport.Tcp));
         Assert.IsFalse(_registry.IsAllowed(
             PacketId.AuthorityContextNotification, NetworkMessageTransport.Udp));
+
+        Assert.IsTrue(_registry.IsAllowed(
+            PacketId.GameLifecycleNotification, NetworkMessageTransport.Tcp));
+        Assert.IsFalse(_registry.IsAllowed(
+            PacketId.GameLifecycleNotification, NetworkMessageTransport.Udp));
     }
 
     /// <summary>
@@ -513,6 +522,80 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(123456900UL, decoded.HostSendMicroseconds);
         Assert.AreEqual(300u, decoded.HostTick);
         Assert.AreEqual(123456850UL, decoded.HostTickEndMicroseconds);
+    }
+
+    // ------------------------------------------------------- 7060~7063
+
+    [Test]
+    public void _7061은_서버_골든벡터와_일치한다()
+    {
+        GameLifecycleNotification notification = new GameLifecycleNotification(
+            SampleWorld,
+            new AuthorityGameLifecycleRecord(
+                30u, AuthorityGamePhase.Playing, 300u, 0x11223344u));
+
+        byte[] body = Body(notification);
+
+        Assert.AreEqual(25, body.Length);
+        CollectionAssert.AreEqual(new byte[]
+        {
+            0x07, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00,
+            0x1E, 0x00, 0x00, 0x00,
+            0x03,
+            0x2C, 0x01, 0x00, 0x00,
+            0x44, 0x33, 0x22, 0x11
+        }, body);
+
+        GameLifecycleNotification decoded = RoundTrip(notification);
+        Assert.AreEqual(30u, decoded.Record.LifecycleRevision);
+        Assert.AreEqual(AuthorityGamePhase.Playing, decoded.Record.Phase);
+        Assert.AreEqual(300u, decoded.Record.EffectiveTick);
+        Assert.AreEqual(0x11223344u, decoded.Record.RandomSeed);
+    }
+
+    [Test]
+    public void 생명주기와_Ready_패킷은_서버_크기로_왕복한다()
+    {
+        Assert.AreEqual(25, HostAuthorityProtocol.GameLifecycleBodySize);
+        Assert.AreEqual(21, HostAuthorityProtocol.GameLifecycleReadyRequestBodySize);
+        Assert.AreEqual(23, HostAuthorityProtocol.GameLifecycleReadyNotificationBodySize);
+
+        HostGameLifecycleRequest hostRequest = RoundTrip(new HostGameLifecycleRequest(
+            SampleWorld,
+            new AuthorityGameLifecycleRecord(
+                31u, AuthorityGamePhase.Countdown, 301u, 77u)));
+        Assert.AreEqual(AuthorityGamePhase.Countdown, hostRequest.Record.Phase);
+
+        GameLifecycleReadyRequest readyRequest = RoundTrip(
+            new GameLifecycleReadyRequest(SampleWorld, 31u, 9u, true));
+        Assert.AreEqual(9u, readyRequest.BaselineRevision);
+        Assert.IsTrue(readyRequest.IsReady);
+
+        GameLifecycleReadyNotification readyNotification = RoundTrip(
+            new GameLifecycleReadyNotification(SampleWorld, 2, 31u, 9u, true));
+        Assert.AreEqual(2, readyNotification.ActorEntityIdentifier);
+        Assert.AreEqual(31u, readyNotification.LifecycleRevision);
+        Assert.IsTrue(readyNotification.IsReady);
+    }
+
+    [Test]
+    public void _7061의_모르는_phase와_잘못된_길이는_거부한다()
+    {
+        GameLifecycleNotificationCodec codec = new GameLifecycleNotificationCodec();
+        byte[] body = codec.Encode(new GameLifecycleNotification(
+            SampleWorld,
+            new AuthorityGameLifecycleRecord(
+                30u, AuthorityGamePhase.Playing, 300u, 0u)));
+
+        byte[] invalidPhase = (byte[])body.Clone();
+        invalidPhase[HostAuthorityProtocol.WorldContextSize + 4] = 99;
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(invalidPhase));
+
+        byte[] truncated = new byte[body.Length - 1];
+        Array.Copy(body, truncated, truncated.Length);
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(truncated));
     }
 
     // ------------------------------------------------------- 9103~9106

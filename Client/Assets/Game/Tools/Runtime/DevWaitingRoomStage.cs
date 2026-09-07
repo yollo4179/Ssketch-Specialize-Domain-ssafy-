@@ -262,6 +262,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             rig.VisualRoot,
             playerCamera.transform,
             _movementConfig,
+            animator,
+            NetworkConfig,
             input,
             () => _hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost,
             offline);
