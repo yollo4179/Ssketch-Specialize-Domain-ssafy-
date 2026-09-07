@@ -21,6 +21,9 @@ public sealed class StunnableActor : MonoBehaviour
     [SerializeField] private float _groundCheckDistance = 1.12f;
 
     public bool IsStunned => _stunRemaining > 0f;
+
+    /// <summary>보이지 않는 기절 게이지입니다. 디버그 표시와 테스트에서 읽습니다.</summary>
+    public StunGauge StunGauge => _stunGauge;
     public float StunRemaining => _stunRemaining;
     public float LastLandingStun { get; private set; }
     public StunKind CurrentStunKind { get; private set; }
@@ -30,6 +33,13 @@ public sealed class StunnableActor : MonoBehaviour
     public bool IsPhysicsTumbling { get; private set; }
 
     private float _stunRemaining;
+
+    /// <summary>기절까지의 누적 피격량입니다. 자세한 규칙은 <see cref="StunGauge"/>에
+    /// 있습니다.</summary>
+    private readonly StunGauge _stunGauge = new StunGauge();
+
+    /// <summary>직전 프레임에 기절 중이었는지 — 기절이 "풀린 순간"을 잡기 위한 값입니다.</summary>
+    private bool _wasStunned;
     private bool _blastFallArmed;
     private bool _becameAirborne;
     private float _peakHeight;
@@ -154,6 +164,8 @@ public sealed class StunnableActor : MonoBehaviour
             _stunRemaining = Mathf.Max(0f, _stunRemaining - Time.deltaTime);
         }
 
+        UpdateStunGauge();
+
         if (!_blastFallArmed)
         {
             return;
@@ -228,6 +240,57 @@ public sealed class StunnableActor : MonoBehaviour
     {
         _blastFallArmed = false;
         RestoreRotationConstraints();
+    }
+
+    /// <summary>
+    /// 기절 게이지를 갱신합니다. 기절 중에는 멈추고, 깨어난 순간 절반으로 되돌린 뒤,
+    /// 그 다음부터 시간에 따라 줄어듭니다.
+    /// </summary>
+    private void UpdateStunGauge()
+    {
+        bool stunned = IsStunned;
+
+        if (stunned)
+        {
+            _wasStunned = true;
+            return;
+        }
+
+        if (_wasStunned)
+        {
+            // 0이 아니라 절반에서 다시 시작합니다 — 0으로 돌리면 깨어난 사람을 다시
+            // 눕히는 데 처음과 같은 노력이 들어 한 번 도망치면 사실상 무적이 됩니다.
+            _stunGauge.OnStunEnded();
+            _wasStunned = false;
+            return;
+        }
+
+        _stunGauge.Decay(Time.deltaTime);
+    }
+
+    /// <summary>
+    /// 공격을 한 대 맞았습니다. 게이지가 가득 차는 순간에만 실제로 기절합니다
+    /// (기획서 §4.1 "일정 횟수 이상 공격에 성공할 경우").
+    /// </summary>
+    /// <param name="impact">이번 타격의 누적량. 100이면 한 방에 기절합니다.</param>
+    /// <param name="duration">가득 찼을 때 걸릴 기절 시간(초).</param>
+    /// <returns>이번 타격으로 기절했으면 true입니다.</returns>
+    public bool ApplyStunImpact(float impact, float duration, StunKind kind = StunKind.Generic)
+    {
+        if (!_stunGauge.AddImpact(impact))
+        {
+            return false;
+        }
+
+        ApplyStun(duration, kind);
+        return true;
+    }
+
+    /// <summary>기절 게이지를 완전히 비웁니다. 라운드 전환 등에서 씁니다.</summary>
+    public void ClearStunGauge()
+    {
+        _stunGauge.Clear();
+        _wasStunned = false;
     }
 
     public void ApplyStun(float duration, StunKind kind = StunKind.Generic)
