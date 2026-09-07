@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 
 /// <summary>
 /// TCP 바이트 스트림 &lt;-&gt; <see cref="PacketEnvelope"/> 프레이밍입니다.
-/// 서버 <c>TCPPacketHeader.h</c>와 동일하게 Little Endian 4바이트 헤더를 쓰고,
+/// 기존 서버 패킷은 LE 4바이트, 새 drawing/world v3 ID는 LE 8바이트 헤더를 쓰고,
 /// <c>size</c>는 헤더를 포함한 전체 패킷 크기입니다.
 /// </summary>
 public interface IPacketEncoder { byte[] Encode(PacketEnvelope packet); }
@@ -29,7 +29,8 @@ public sealed class PacketEncoder : IPacketEncoder
             throw new ProtocolViolationException(
                 $"Payload is {packet.Payload.Length} bytes but the limit is {_limits.MaxPayloadSize}.");
 
-        int totalSize = PacketHeader.Size + packet.Payload.Length;
+        int headerSize = HostDrawingProtocol.HeaderSize(packet.PacketId);
+        int totalSize = headerSize + packet.Payload.Length;
         if (totalSize > PacketHeader.MaxPacketSize)
             throw new ProtocolViolationException(
                 $"Packet is {totalSize} bytes but the wire limit is {PacketHeader.MaxPacketSize}.");
@@ -38,7 +39,8 @@ public sealed class PacketEncoder : IPacketEncoder
         Span<byte> header = frame.AsSpan(0, PacketHeader.Size);
         BinaryPrimitives.WriteUInt16LittleEndian(header.Slice(0, 2), (ushort)totalSize);
         BinaryPrimitives.WriteUInt16LittleEndian(header.Slice(2, 2), (ushort)packet.PacketId);
-        packet.Payload.AsSpan().CopyTo(frame.AsSpan(PacketHeader.Size));
+        if (headerSize == 8) BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(4, 4), packet.Sequence);
+        packet.Payload.AsSpan().CopyTo(frame.AsSpan(headerSize));
         return frame;
     }
 }
@@ -77,13 +79,14 @@ public sealed class PacketDecoder : IPacketDecoder
         ReadOnlySpan<byte> header = _buffer.AsSpan(0, PacketHeader.Size);
         int totalSize = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(0, 2));
         ushort rawPacketId = BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(2, 2));
+        int headerSize = HostDrawingProtocol.HeaderSize((PacketId)rawPacketId);
 
         // size가 헤더보다 작으면 커서를 전진시킬 수 없어 스트림 동기를 영원히 잃는다.
-        if (totalSize < PacketHeader.Size)
+        if (totalSize < headerSize)
             throw new ProtocolViolationException(
-                $"Packet size field is {totalSize}, which is smaller than the {PacketHeader.Size}-byte header.");
+                $"Packet size field is {totalSize}, which is smaller than the {headerSize}-byte header.");
 
-        int payloadLength = totalSize - PacketHeader.Size;
+        int payloadLength = totalSize - headerSize;
         if (payloadLength > _limits.MaxPayloadSize)
             throw new ProtocolViolationException(
                 $"Declared payload is {payloadLength} bytes but the limit is {_limits.MaxPayloadSize}.");
@@ -92,13 +95,15 @@ public sealed class PacketDecoder : IPacketDecoder
 
         byte[] payload = new byte[payloadLength];
         if (payloadLength > 0)
-            Buffer.BlockCopy(_buffer, PacketHeader.Size, payload, 0, payloadLength);
+            Buffer.BlockCopy(_buffer, headerSize, payload, 0, payloadLength);
+
+        uint sequence = headerSize == 8 ? BinaryPrimitives.ReadUInt32LittleEndian(_buffer.AsSpan(4, 4)) : 0;
 
         int remaining = _count - totalSize;
         if (remaining > 0) Buffer.BlockCopy(_buffer, totalSize, _buffer, 0, remaining);
         _count = remaining;
 
-        packet = new PacketEnvelope((PacketId)rawPacketId, payload, 0);
+        packet = new PacketEnvelope((PacketId)rawPacketId, payload, sequence);
         return true;
     }
 

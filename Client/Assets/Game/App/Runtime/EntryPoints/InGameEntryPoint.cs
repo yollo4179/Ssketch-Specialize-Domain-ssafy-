@@ -45,6 +45,21 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private PoolScope _poolScope;
     private GameObject _player;
+    private PlayerNetworkConfig _networkConfig;
+    private System.Threading.CancellationTokenSource _drawingLifetime;
+    private DrawingService _drawing;
+    private AppServices _services;
+    private NetworkCharacterSpawner _networkSpawner;
+    private double _drawingClockRemainder;
+
+    private void Update()
+    {
+        if (_drawing == null || !_drawing.SimulationRunning || _services.UserSession.PlayerId != _drawing.HostPlayerId) return;
+        _drawingClockRemainder += Time.unscaledDeltaTime * _drawing.SimulationHz;
+        uint ticks = (uint)_drawingClockRemainder;
+        _drawingClockRemainder -= ticks;
+        if (ticks > 0) _drawing.AdvanceHostClock(checked(_drawing.HostTick + ticks));
+    }
 
     private void Start()
     {
@@ -60,6 +75,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
 
         AppServices services = GameInstance.Instance.Services;
+        _services = services;
 
         _poolScope = services.Pools.CreateScope(eSceneId.InGame);
 
@@ -178,9 +194,37 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             MapLayoutConfig mapLayout = ResolveMapLayout();
 
+            if (services.Room.Current != null)
+            {
+                _drawing = services.Drawing;
+                PhaseController.Instance.NetworkControlled = true;
+                PhaseController.Instance.Match.UseRoomParticipants(services.Room.Current, services.UserSession.PlayerId);
+                // Existing movement remains on 3003/3004; the new input-authority mode is not enabled here.
+                _networkConfig = PlayerNetworkConfig.CreateDefault();
+                var reporter = _player.GetComponent<LocalCharacterStateReporter>();
+                if (reporter == null) reporter = _player.AddComponent<LocalCharacterStateReporter>();
+                reporter.Configure(services.PlayerMovement, characterController, rig.VisualRoot, _playerMovementConfig, inputReader);
+                var spawner = gameObject.AddComponent<NetworkCharacterSpawner>();
+                _networkSpawner = spawner;
+                spawner.Configure(services.PlayerMovement, services.EntityIds, services.Prefabs,
+                    NetworkEntityPrefabCatalog.ForCharacters(_playerCharacter), _networkConfig, _playerAnimationConfig);
+                _drawingLifetime = new System.Threading.CancellationTokenSource();
+                _ = ConnectDrawingAsync(services, _drawingLifetime.Token);
+            }
+
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
-                ResolvePromptConfig());
+                ResolvePromptConfig(), _drawing);
+            if (_drawing != null)
+            {
+                services.HostCanvas.CanBeginEdit = ValidateCanvasEdit;
+                services.HostCanvas.ResolveCanvas = ResolveCanvasId;
+                services.HostCanvas.PaletteCount = (byte)ResolveDrawingConfig().PaletteCount;
+                services.HostCanvas.MinimumWidth = ResolveDrawingConfig().MinStrokeWidth;
+                services.HostCanvas.MaximumWidth = ResolveDrawingConfig().MaxStrokeWidth * ResolveDrawingConfig().EraserWidthMultiplier;
+                _drawing.StateChanged += OnDrawingStateChanged;
+                _drawing.PrepareScene(ComputeDrawingContentHash(mapLayout, ResolveDrawingConfig()));
+            }
             CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout, _weaponCatalog);
             MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
@@ -196,6 +240,18 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_services != null)
+        {
+            _services.HostCanvas.CanBeginEdit = null;
+            _services.HostCanvas.ResolveCanvas = null;
+            if (_drawing != null) _drawing.StateChanged -= OnDrawingStateChanged;
+        }
+        if (_drawingLifetime != null)
+        {
+            _drawingLifetime.Cancel(); _drawingLifetime.Dispose();
+            _drawing.Reset();
+        }
+        if (_networkConfig != null) Destroy(_networkConfig);
         ReleasePlayer();
 
         if (_fallbackMapLayout != null)
@@ -215,6 +271,54 @@ public sealed class InGameEntryPoint : MonoBehaviour
             Destroy(_fallbackPromptConfig);
             _fallbackPromptConfig = null;
         }
+    }
+
+    private uint ResolveCanvasId(uint painting)
+    {
+        foreach (var binding in FindObjectsByType<NetworkCanvasBinding>(FindObjectsSortMode.None))
+            if (binding.PaintingId == painting) return binding.CanvasId;
+        return 0;
+    }
+
+    private void OnDrawingStateChanged() => PhaseController.Instance.ApplyNetworkPhase(_drawing.Phase);
+
+    public static ulong ComputeDrawingContentHash(MapLayoutConfig layout, DrawingConfig config)
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes("drawing-scene-v1\n" + JsonUtility.ToJson(layout) + "\n" + JsonUtility.ToJson(config));
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+            return System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(hash.ComputeHash(bytes));
+    }
+
+    private bool ValidateCanvasEdit(uint actor, uint painting, CanvasEditMode mode)
+    {
+        if (_services.Room.Current == null || !_drawing.CanEdit) return false;
+        RoomPlayer player = null;
+        foreach (var candidate in _services.Room.Current.Players)
+            if (candidate.EntityIdentifier == actor) { player = candidate; break; }
+        if (player == null) return false;
+        Transform actorTransform = null;
+        if (player.Id == _services.UserSession.PlayerId) actorTransform = _player.transform;
+        else if (actor <= ushort.MaxValue && _networkSpawner.TryGet((ushort)actor, out var remote) && !remote.IsWaitingForFirstSnapshot)
+            actorTransform = remote.transform;
+        if (actorTransform == null) return false;
+        foreach (var easel in FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
+        {
+            var binding = easel.GetComponent<CanvasPainter>().NetworkBinding;
+            if (binding == null || binding.PaintingId != painting) continue;
+            bool owns = easel.OwnerLabel == "Player:" + player.Id;
+            bool night = _drawing.Phase == DrawingSessionPhase.Chaos;
+            return Vector3.Distance(actorTransform.position, easel.transform.position) <= easel.InteractionRange &&
+                ((owns && !night && mode == CanvasEditMode.Original) || (owns && night && mode == CanvasEditMode.Reinforce) ||
+                 (!owns && night && mode == CanvasEditMode.Sabotage));
+        }
+        return false;
+    }
+
+    private async System.Threading.Tasks.Task ConnectDrawingAsync(AppServices services, System.Threading.CancellationToken token)
+    {
+        var result = await services.Drawing.NegotiateAsync(TimeSpan.FromSeconds(5), token);
+        if (!token.IsCancellationRequested && result != DrawingError.None)
+            Debug.LogWarning("[Drawing] 서버의 v3 그리기 지원을 확인하지 못했습니다: " + result);
     }
 
     /// <summary>연결된 맵 배치 에셋을 돌려줍니다. 없으면 기본값 인스턴스를 한 번 만들어

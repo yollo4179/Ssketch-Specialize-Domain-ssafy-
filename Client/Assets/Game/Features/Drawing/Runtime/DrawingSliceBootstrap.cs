@@ -1,24 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// specialized_project의 KeyArtVillageStagingBuilder(Editor 전용, 씬에 직접 배치)를
-/// 런타임 구성으로 이식합니다. InGameScene 에셋 자체는 건드리지 않고
-/// InGameEntryPoint.Start()에서 한 번 호출됩니다 — CreateGroundIfMissing과 같은 자리.
-///
-/// ASSET_분류기준문서: 집/그림 스테이션/낮밤 콘솔은 "한 번 또는 드물게 생성"되는
-/// 오브젝트라 PoolScope가 아니라 PrefabFactory.Create()로 만듭니다 — LOCAL_PLAYER와
-/// 같은 분류입니다. 실제 Prefab 에셋(PF_Cottage/PF_PaintingStation/PF_DayNightConsole)에
-/// House/PaintingEasel+CanvasPainter/DayNightController+DayNightButton이 이미 구워져
-/// 있으므로, 여기서는 인스턴스별로 달라지는 값(소유주 등)만 Configure합니다.
-///
-/// 마을 구성: 집 4채(House)를 중심에서 42m 떨어진 사방(동서남북)에, 도둑질 테스트용
-/// 그림 스테이션 3개를 중심 반경 3.2m 링에 배치합니다. 플레이어가 실제로 그림을 그릴
-/// 자기 소유 스테이션은 링이 아니라 스폰 지점(원점) 바로 앞에 따로 둡니다 — 링 위
-/// 4개가 전부 똑같이 생겨 "이게 내 캔버스인지" 구분이 안 되던 문제 때문입니다. 집은
-/// 인덱스 0(+X, 동쪽)이 플레이어 소유입니다. 나머지 3채에는 테스트용 완성 그림을
-/// 미리 놓아 도둑질 로직을 바로 시험할 수 있게 합니다.
-/// </summary>
+/// <summary>인게임 집과 이젤을 구성합니다. 실제 참가자 순서에 따라 소유권을 배정하고 온라인 캔버스를 연결합니다.</summary>
 public static class DrawingSliceBootstrap
 {
     private static readonly string[] DirectionNames = { "East", "North", "West", "South" };
@@ -26,6 +9,7 @@ public static class DrawingSliceBootstrap
     /// <summary>드로잉 도구 수치입니다. EnsureRivalPaintings가 라운드마다 따로 불리므로
     /// (PhaseController가 낮 종료 시 호출) EnsureBuilt에서 받은 값을 들고 있어야 합니다.</summary>
     private static DrawingConfig _drawingConfig;
+    private static DrawingService _networkService;
 
     /// <remarks>집 링·스테이션 링·콘솔 위치는 <see cref="MapLayoutConfig"/>가 들고 있습니다.
     /// 예전에는 이 파일의 const와 직교좌표로 굳어 있어, 콘솔을 반경 8에서 10으로 옮기려면
@@ -35,9 +19,11 @@ public static class DrawingSliceBootstrap
         MapLayoutConfig layout,
         PhaseConfig phaseConfig = null,
         DrawingConfig drawingConfig = null,
-        PromptConfig promptConfig = null)
+        PromptConfig promptConfig = null,
+        DrawingService networkService = null)
     {
         _drawingConfig = drawingConfig;
+        _networkService = networkService;
 
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
         // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
@@ -61,8 +47,8 @@ public static class DrawingSliceBootstrap
                 Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
         }
 
-        // 1라운드 밤에 훔칠 대상이 있어야 하므로 시작 시점에도 한 번 채운다.
-        EnsureRivalPaintings();
+
+
     }
 
     /// <summary>인덱스 0 = 동쪽(+X) = 플레이어 소유 — 그림 스테이션 0(+X)과 같은
@@ -96,49 +82,6 @@ public static class DrawingSliceBootstrap
         }
     }
 
-    /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
-    /// 실제로 그림을 그리지 않으므로, 매 라운드 낮이 끝날 때 PhaseController가 이걸 호출해
-    /// "라이벌들도 그렸다" 상태를 만들어 줍니다 — 이게 없으면 그림이 아침마다 폐기되는
-    /// 규칙 때문에 2라운드부터 훔칠 대상이 하나도 없어집니다. 실제 멀티플레이가 붙으면
-    /// 통째로 사라질 테스트 픽스처입니다.</summary>
-    public static void EnsureRivalPaintings()
-    {
-        IReadOnlyList<MatchParticipant> participants =
-            PhaseController.Instance.Match.Participants;
-        Painting[] existing = Object.FindObjectsByType<Painting>(FindObjectsSortMode.None);
-
-        for (int i = 0; i < participants.Count; i++)
-        {
-            MatchParticipant participant = participants[i];
-            if (participant.IsLocalPlayer)
-            {
-                continue;
-            }
-
-            House house = House.FindByOwner(participant.Label);
-            if (house == null || HasPaintingIn(existing, house))
-            {
-                continue;
-            }
-
-            Painting painting = BuildTestPainting(participant.Label, TestColorIndex(i - 1));
-            house.ReceivePainting(painting);
-        }
-    }
-
-    private static bool HasPaintingIn(Painting[] paintings, House house)
-    {
-        foreach (Painting painting in paintings)
-        {
-            if (painting != null && painting.CurrentHouse == house)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static void BuildPaintingRing(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         // 스테이션은 집과 같은 개수·같은 각도에 선다 — 위 BuildVillage 주석의
@@ -150,7 +93,8 @@ public static class DrawingSliceBootstrap
             // 예전에는 내 캔버스만 스폰 바로 앞(0,0,1.6)에 두어 링에서 빼냈지만, 그러면
             // 시작하자마자 캔버스에 파묻히고 중앙이 꽉 찬다. 이제 넷 다 같은 링에 서고
             // 중앙(스폰 지점)은 비워 둔다 — 내 것은 깃발 색이 같은 방향의 집으로 찾는다.
-            bool isOwned = i == 0;
+            var participants = PhaseController.Instance.Match.Participants;
+            bool isOwned = i < participants.Count && participants[i].IsLocalPlayer;
             Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
             // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
@@ -163,91 +107,15 @@ public static class DrawingSliceBootstrap
 
             PaintingEasel easel = station.GetComponent<PaintingEasel>();
             easel.Configure(
-                isOwned ? MatchDirector.LocalPlayerLabel : "Painter" + (i + 1),
+                i < participants.Count ? participants[i].Label : string.Empty,
                 isOwnedByPlayer: isOwned);
 
             // 드로잉 도구 수치를 넘겨야 캔버스에 그리기 면(PaintingSurface)이 만들어진다.
-            station.GetComponent<CanvasPainter>().Configure(_drawingConfig);
+            var painter = station.GetComponent<CanvasPainter>();
+            painter.Configure(_drawingConfig);
+            if (_networkService != null)
+                painter.BindNetwork(_networkService, (uint)(i + 1), (uint)(i + 1));
         }
     }
 
-    private static Painting BuildTestPainting(string ownerLabel, int colorIndex)
-    {
-        GameObject rig = new GameObject("TempCanvasRig");
-
-        GameObject frame = AddBox(rig, "CanvasFrame",
-            RuntimeMaterial(new Color(0.62f, 0.47f, 0.30f)),
-            new Vector3(0f, 0.62f, 0f), new Vector3(0.92f, 1.16f, 0.05f));
-        GameObject canvas = AddBox(rig, "Canvas",
-            RuntimeMaterial(CanvasBaseColor()),
-            new Vector3(0f, 0.62f, 0.03f), new Vector3(0.82f, 1.06f, 0.02f));
-
-        PaintingSurface surface = PaintingSurface.Ensure(canvas.transform, _drawingConfig);
-        if (surface != null)
-        {
-            PaintTestStrokes(surface, ownerLabel, colorIndex);
-        }
-
-        Painting painting = Painting.CreateFromCanvas(frame.transform, canvas.transform, ownerLabel);
-        Object.Destroy(rig);
-        return painting;
-    }
-
-    /// <summary>라이벌 그림에 눈에 보이는 붓질을 몇 개 넣습니다. 실제 플레이어와 똑같이
-    /// <see cref="PaintingSurface"/>의 스트로크 API를 거치므로, 이 그림도 벡터 원본을
-    /// 가진 진짜 그림입니다 — 훔쳐서 아침 평가에 올려도 그대로 보입니다.</summary>
-    private static void PaintTestStrokes(PaintingSurface surface, string ownerLabel, int colorIndex)
-    {
-        for (int stroke = 0; stroke < 3; stroke++)
-        {
-            surface.BeginStroke(
-                ownerLabel, eBrushType.Normal, colorIndex, 0.05f,
-                isEraser: false, isSabotage: false);
-
-            float baseHeight = 0.28f + stroke * 0.22f;
-            for (int i = 0; i <= 12; i++)
-            {
-                float t = i / 12f;
-                float wobble = Mathf.Sin(t * 6f + stroke) * 0.08f;
-                surface.AppendPoint(new Vector2(0.15f + t * 0.7f, Mathf.Clamp01(baseHeight + wobble)));
-            }
-
-            surface.EndStroke();
-        }
-    }
-
-    private static int TestColorIndex(int index)
-    {
-        // 팔레트 기준 빨강 / 파랑 / 초록 자리.
-        int[] colorIndices = { 1, 5, 4 };
-        return colorIndices[index % colorIndices.Length];
-    }
-
-    private static Color CanvasBaseColor()
-    {
-        return _drawingConfig != null
-            ? _drawingConfig.CanvasBaseColor
-            : new Color(0.96f, 0.93f, 0.85f);
-    }
-
-    private static GameObject AddBox(GameObject parent, string name, Material material,
-        Vector3 position, Vector3 scale)
-    {
-        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        box.name = name;
-        Object.Destroy(box.GetComponent<Collider>());
-        box.GetComponent<Renderer>().sharedMaterial = material;
-        box.transform.SetParent(parent.transform, false);
-        box.transform.localPosition = position;
-        box.transform.localScale = scale;
-        return box;
-    }
-
-    private static Material RuntimeMaterial(Color color)
-    {
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-        Material material = new Material(shader);
-        material.SetColor("_BaseColor", color);
-        return material;
-    }
 }

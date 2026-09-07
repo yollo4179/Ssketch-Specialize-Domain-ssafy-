@@ -90,6 +90,24 @@ public sealed class MessageRegistry : IMessageRegistry
     /// 바이트 고정 벡터로 왕복 검증할 수 있습니다.
     /// </summary>
     public static MessageRegistry CreateDefault() => new MessageRegistry()
+        .Register(PacketId.SimulationReadyRequest, new DrawingControlCodec<SimulationReadyRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationStartedNotification, new DrawingControlCodec<SimulationStartedNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandRequest, new CanvasCommandCodec<CanvasCommandRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandNotification, new CanvasCommandCodec<CanvasCommandNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCanvasCommitRequest, new CanvasCommandCodec<HostCanvasCommitRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommitNotification, new CanvasCommandCodec<CanvasCommitNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandResponse, new CanvasResultCodec<CanvasCommandResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCanvasResultRequest, new CanvasResultCodec<HostCanvasResultRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandRequest, new DrawingControlCodec<WorldCommandRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandNotification, new DrawingControlCodec<WorldCommandNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostWorldTransactionRequest, new DrawingControlCodec<HostWorldTransactionRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldTransactionNotification, new DrawingControlCodec<WorldTransactionNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandResponse, new DrawingControlCodec<WorldCommandResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ProtocolCapabilityRequest, new DrawingControlCodec<ProtocolCapabilityRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ProtocolCapabilityResponse, new DrawingControlCodec<ProtocolCapabilityResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.AuthorityContextNotification, new DrawingControlCodec<AuthorityContextNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationEndedNotification, new DrawingControlCodec<SimulationEndedNotification>(), NetworkMessageTransport.Tcp)
 
         // 연결 관리
         .Register(PacketId.HeartbeatRequest, new HeartbeatRequestCodec(), NetworkMessageTransport.Tcp)

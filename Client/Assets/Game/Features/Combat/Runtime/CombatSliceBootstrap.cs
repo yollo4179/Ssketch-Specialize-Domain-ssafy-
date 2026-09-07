@@ -32,10 +32,6 @@ public static class CombatSliceBootstrap
         // 간격이 좁아지면 설정 검증기가 인스펙터에서 경고한다.
         SpawnWeaponPickups(poolScope, prefabs, layout, weapons);
 
-        if (Object.FindFirstObjectByType<WanderDummyAI>() == null)
-        {
-            SpawnDummyTargets(prefabs, layout);
-        }
 
         if (Object.FindFirstObjectByType<NukeButton>() == null)
         {
@@ -117,23 +113,6 @@ public static class CombatSliceBootstrap
     /// 배회형 표적입니다. ASSET_분류기준문서: 죽거나 다시 생성되지 않고 씬 내내 살아있는
     /// 대상이라 몬스터 대역(400~499) ID를 쓰지만 Pool이 아니라 PrefabFactory.Create()로
     /// 만듭니다 — COTTAGE/PAINTING_STATION과 같은 분류(한 번 생성).</summary>
-    private static void SpawnDummyTargets(PrefabFactory prefabs, MapLayoutConfig layout)
-    {
-        // 반경·각도는 MapLayoutConfig. y=0 — 더미는 플레이어(UnityChanPlayer)와 같은 발밑
-        // 원점 기준(CharacterController center=0.83 방식)이라 0.9가 아니라 0이 지면이다.
-        IReadOnlyList<float> angles = layout.DummyAnglesDeg;
-
-        for (int i = 0; i < angles.Count; i++)
-        {
-            Vector3 position = MapLayoutConfig.PositionOnRing(layout.DummyRadius, angles[i]);
-            GameObject dummy = prefabs.Create(ePrefabId.DUMMY_TARGET, position, Quaternion.identity);
-            dummy.name = "DummyTarget_" + (i + 1);
-        }
-    }
-
-    /// <summary>Pool.md: "총알/투사체/이펙트"는 반복 생성-제거 대상이라 Pool 대상입니다.
-    /// InGameEntryPoint가 이미 만든 PoolScope를 그대로 받아 등록합니다 — PoolManager는
-    /// SceneId당 Scope를 하나만 허용하므로 새 Scope를 만들지 않습니다.</summary>
     private static void RegisterPools(PoolScope poolScope)
     {
         if (poolScope == null)

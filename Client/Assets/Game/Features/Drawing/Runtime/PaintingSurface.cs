@@ -324,7 +324,7 @@ public sealed class PaintingSurface : MonoBehaviour
             {
                 if (stroke != null && !stroke.IsEmpty)
                 {
-                    _strokes.Add(stroke);
+                    _strokes.Add(stroke.Clone());
                 }
             }
         }
@@ -352,11 +352,8 @@ public sealed class PaintingSurface : MonoBehaviour
         {
             System.Random random = new System.Random(stroke.RandomSeed);
 
-            if (stroke.Points.Count == 1)
-            {
-                DrawSegment(stroke, stroke.Points[0], stroke.Points[0], random);
-                continue;
-            }
+            // Match incremental drawing's initial dab, including its spray RNG consumption.
+            DrawSegment(stroke, stroke.Points[0], stroke.Points[0], random);
 
             for (int i = 1; i < stroke.Points.Count; i++)
             {

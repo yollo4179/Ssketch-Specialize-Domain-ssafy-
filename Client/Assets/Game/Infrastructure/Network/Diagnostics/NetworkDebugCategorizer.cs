@@ -4,6 +4,26 @@ public sealed class NetworkDebugCategorizer
     {
         switch (packetId)
         {
+            case PacketId.CanvasCommandRequest:
+            case PacketId.CanvasCommandNotification:
+            case PacketId.HostCanvasCommitRequest:
+            case PacketId.CanvasCommitNotification:
+            case PacketId.CanvasCommandResponse:
+            case PacketId.HostCanvasResultRequest:
+                return NetworkDebugDomain.Drawing;
+            case PacketId.WorldCommandRequest:
+            case PacketId.WorldCommandNotification:
+            case PacketId.HostWorldTransactionRequest:
+            case PacketId.WorldTransactionNotification:
+            case PacketId.WorldCommandResponse:
+            case PacketId.HostCommandResultRequest:
+            case PacketId.ProtocolCapabilityRequest:
+            case PacketId.ProtocolCapabilityResponse:
+            case PacketId.AuthorityContextNotification:
+            case PacketId.SimulationReadyRequest:
+            case PacketId.SimulationStartedNotification:
+            case PacketId.SimulationEndedNotification:
+                return NetworkDebugDomain.GameFlow;
             case PacketId.HeartbeatRequest:
             case PacketId.HeartbeatResponse:
                 return NetworkDebugDomain.System;

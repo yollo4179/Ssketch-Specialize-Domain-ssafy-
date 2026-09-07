@@ -59,11 +59,31 @@ public enum PacketId : ushort
 
     // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
     // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.
-    CharacterInteractionRequest = 3100,      // C2S  TCP
-    CharacterInteractionResponse = 3101,     // S2C  TCP
-    CharacterInteractionNotification = 3102, // Broad TCP
+    CharacterInteractionRequest = 7000,      // C2S  TCP (legacy payload)
+    CharacterInteractionResponse = 7001,     // S2C  TCP
+    CharacterInteractionNotification = 7002, // Broad TCP
 
-    // 3103 ~ 3199 : Player Action / Emote 확장 예약
+    CanvasCommandRequest = 4101,
+    CanvasCommandNotification = 4102,
+    HostCanvasCommitRequest = 4103,
+    CanvasCommitNotification = 4104,
+    CanvasCommandResponse = 4105,
+    HostCanvasResultRequest = 4106,
+    WorldCommandRequest = 7101,
+    WorldCommandNotification = 7102,
+    HostWorldTransactionRequest = 7103,
+    WorldTransactionNotification = 7104,
+    WorldCommandResponse = 7105,
+    HostCommandResultRequest = 7106,
+    ProtocolCapabilityRequest = 7901,
+    ProtocolCapabilityResponse = 7902,
+    AuthorityContextNotification = 7903,
+    SimulationReadyRequest = 7904,
+    SimulationStartedNotification = 7905,
+    SimulationEndedNotification = 7906,
+    MembershipChangeNotification = 7907,
+
+    // 3101~3104 are reserved for the proposed host movement protocol; not enabled here.
 }
 
 public enum ChatChannel : byte
@@ -202,7 +222,8 @@ public sealed class PacketEnvelope
     public byte[] Payload { get; }
 
     /// <summary>
-    /// 현재 서버 TCP 헤더에는 sequence 필드가 없으므로 TCP 수신 패킷에서는 0입니다.
+    /// 기존 서버 TCP 헤더에는 sequence 필드가 없어 legacy TCP 수신에서는 0입니다.
+    /// 새 drawing/world v3 TCP 및 UDP에서는 수신한 sequence를 유지합니다.
     /// UDP 등 sequence를 지원하는 전송 계층과의 모델 호환을 위해 유지합니다.
     /// </summary>
     public uint Sequence { get; }
