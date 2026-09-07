@@ -72,6 +72,10 @@ enum class PacketIdentifier : uint16
 	SimulationStartedNotification = 9105,
 	SimulationEndedNotification = 9106,
 	MembershipChangeNotification = 9107,
+	HostClockProbeRequest = 9111,
+	HostClockProbeNotification = 9112,
+	HostClockReplyRequest = 9113,
+	HostClockProbeResponse = 9114,
 
 	C2SRoomCreateRequest = 1000,          // C2S
 	S2CRoomCreateResponse = 1001,         // S2C

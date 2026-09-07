@@ -194,6 +194,31 @@ public:
 		uint8 BodyCount;
 	};
 
+	struct HostClockProbePacket
+	{
+		// 9111(C→R)과 9112(R→H)는 header의 packetId만 다르고 payload를 보존합니다.
+		UDPPacketHeader Header;
+		WorldContext Context;
+		uint32 ProbeIdentifier;
+		uint32 ActorEntityIdentifier;
+		uint64 ClientSendMicroseconds;
+	};
+
+	struct HostClockReplyPacket
+	{
+		// 9113(H→R)과 9114(R→C)는 같은 측정값을 사용합니다. 서버는 시각을 만들지
+		// 않고 현재 권위 호스트가 보낸 값인지와 요청 actor의 목적지만 검증합니다.
+		UDPPacketHeader Header;
+		WorldContext Context;
+		uint32 ProbeIdentifier;
+		uint32 ActorEntityIdentifier;
+		uint64 ClientSendMicroseconds;
+		uint64 HostReceiveMicroseconds;
+		uint64 HostSendMicroseconds;
+		uint32 HostTick;
+		uint64 HostTickEndMicroseconds;
+	};
+
 	struct C2SCharacterInteractionRequestPacket
 	{
 		TCPPacketHeader Header;
@@ -402,6 +427,8 @@ static_assert(sizeof(HostAuthorityPacket::C2SPlayerInputBatchPrefix) == 25);
 static_assert(sizeof(HostAuthorityPacket::CharacterStateRecord) == 91);
 static_assert(sizeof(HostAuthorityPacket::BodyStateRecord) == 62);
 static_assert(sizeof(HostAuthorityPacket::C2SHostWorldSnapshotPrefix) == 36);
+static_assert(sizeof(HostAuthorityPacket::HostClockProbePacket) == 36);
+static_assert(sizeof(HostAuthorityPacket::HostClockReplyPacket) == 64);
 static_assert(sizeof(HostAuthorityPacket::C2SCharacterInteractionRequestPacket) == 14);
 static_assert(sizeof(HostAuthorityPacket::S2CCharacterInteractionResponsePacket) == 7);
 static_assert(sizeof(HostAuthorityPacket::S2CCharacterInteractionNotificationPacket) == 16);

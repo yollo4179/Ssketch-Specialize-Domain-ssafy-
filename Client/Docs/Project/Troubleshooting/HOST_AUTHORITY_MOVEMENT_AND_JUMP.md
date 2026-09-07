@@ -2,8 +2,9 @@
 
 - 작성일: 2026-09-08
 - 대상 브랜치: `test/host-authority-intergration`
-- 관련 커밋: `5b618c5` (이동·점프), `0d0f192` (로컬 Animator·reconcile)
-- 대상 환경: Unity 6000.3.22f1, 호스트 권위 이동 프로토콜 `3101~3104`
+- 관련 커밋: `5b618c5` (이동·점프), `0d0f192` (로컬 Animator·reconcile),
+  이 문서를 포함한 최신 UDP 시계 relay 보정
+- 대상 환경: Unity 6000.3.22f1, 호스트 권위 이동 프로토콜 `3101~3104`, 시계 `9111~9114`
 
 ## 1. 문제 요약
 
@@ -18,6 +19,8 @@
 5. 새 참가자가 들어와 웨이팅룸 권위 epoch가 교체될 때 호스트의
    `HostAuthorityWorldBridge.OnSimulationStarted()`에서 `NullReferenceException`이 발생하고,
    참가 직후 준비 상태가 상대 화면에 반영되지 않을 수 있었다.
+6. 점프를 여러 번 하거나 오래 움직인 뒤 어느 순간부터 게스트 입력과 위치 동기화가
+   함께 끊긴 것처럼 보였다.
 
 > 이 문서에서 확인한 첫 번째 문제는 **Transform 자체의 이동 실패가 아니라 모델과
 > Animator가 정지해 보인 문제**다. `transform.position`도 변하지 않는다면 §7의 별도
@@ -34,6 +37,12 @@ Input System (Update)
   -> HostSnapshotBuffer
   -> 게스트 로컬: reconcile / 원격 캐릭터: 보간·제한 외삽
   -> Transform + VisualRoot + Animator
+
+게스트 9111 clock probe
+  -> 서버 9112 relay
+  -> 현재 Unity 호스트가 완료 tick과 단조 시각을 채운 9113
+  -> 서버 9114 relay
+  -> 게스트의 EstimatedHostTick 재보정
 ```
 
 문제는 한 지점이 아니라 입력 edge, 예측 회전, Animator writer·컬링, 권위/예측 모터의
@@ -148,6 +157,23 @@ Runner와 로컬 `HostAuthoritativeCharacter`는 Bridge 수명 동안 하나만 
 적용할 때 가장 최근 값을 합친다. 방 참가·생성·퇴장 시 보류 표를 비워 다른 방의 상태가
 섞이지 않게 한다.
 
+### 3.11 시계 relay 누락으로 미래 입력 버퍼가 포화됨
+
+클라이언트는 1초마다 `9111 HostClockProbeRequest`를 보냈지만 서버 UDP dispatch는 3101과
+3103만 처리했다. 호스트에 probe를 전달하는 9112와 호스트 회신 9113 구현도 클라이언트
+registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`은 실제 서버에서
+계속 false였고, 게스트는 9105 수신 시점의 로컬 시계만으로 호스트 tick을 추정했다.
+
+호스트가 렌더·물리 부하로 잠깐 밀려도 게스트의 로컬 시계는 계속 흐른다. 이 오차가 누적되면
+게스트가 실제 호스트 tick보다 먼 미래의 입력을 만든다. `HostInputBuffer`는 256개 미래 입력을
+채운 뒤 새 입력을 `RejectedCapacity`로 거절하므로, 화면에서는 점프 연타 직후 UDP 전체가
+끊긴 것처럼 보일 수 있다. 점프 bit 자체가 잘못된 것이 아니라, 반복 조작 중 드러난 시간축
+불일치와 버퍼 포화가 원인이다.
+
+9111→9112→9113→9114를 모두 연결해 실제 호스트 완료 tick으로 1Hz 재보정하고, 별도 안전장치로
+게스트의 새 입력 tick을 최근 3104의 `LastResolvedInputTick + 12` 이하로 제한한다. 시계 응답
+일부가 유실돼도 256칸 버퍼를 채울 수 없고, 제한 중에도 Jump/Fire edge latch는 유지된다.
+
 ## 4. 적용한 수정
 
 | 영역 | 수정 내용 | 파일 |
@@ -164,6 +190,8 @@ Runner와 로컬 `HostAuthoritativeCharacter`는 Bridge 수명 동안 하나만 
 | epoch 수명 | Runner·로컬 actor를 파괴 후 재생성하지 않고 비활성화·재설정 | `HostAuthorityWorldBridge.cs`, `HostAuthoritativeCharacter.cs` |
 | 준비 상태 | 명단보다 먼저 온 준비 알림을 보류했다가 참가 알림에 병합 | `RoomService.cs` |
 | 조립 | 로컬 Animator를 로컬 권위 컴포넌트에 전달 | `InGameEntryPoint.cs`, `DevWaitingRoomStage.cs` |
+| 호스트 시계 | 서버의 9111→9112·9113→9114 relay와 호스트 완료 tick 응답 연결 | `UdpService.cpp`, `HostAuthorityWorldBridge.cs`, `HostWorldRunner.cs` |
+| 입력 포화 방지 | 게스트 목표 tick을 최근 확정 ACK보다 최대 12틱까지만 선행 | `PlayerInputStream.cs` |
 
 ### 4.1 입력 edge 보존 규칙
 
@@ -188,7 +216,7 @@ Runner와 로컬 `HostAuthoritativeCharacter`는 Bridge 수명 동안 하나만 
 
 ## 5. 자동 검증
 
-호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **130개 테스트가 모두 통과**했다.
+호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **132개 테스트가 모두 통과**했다.
 이번 문제를 직접 고정하는 회귀 테스트는 다음과 같다.
 
 - `HostAuthorityServiceTests.같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다`
@@ -197,6 +225,9 @@ Runner와 로컬 `HostAuthoritativeCharacter`는 Bridge 수명 동안 하나만 
 - `CharacterSnapshotBufferTests.오른쪽_이동은_몸을_오른쪽으로_돌리고_전진_애니메이션이_된다`
 - `RoomServiceTests.ReadyNotification_UpdatesPlayerAndRaisesChanged`
 - `RoomServiceTests.ReadyNotificationBeforeJoin_IsAppliedWhenPlayerJoins`
+- `HostAuthorityProtocolTests.시계_왕복_패킷은_표준안_크기와_같다`
+- `HostAuthorityServiceTests.게스트_입력_tick은_최근_확정보다_12틱_이상_앞서지_않는다`
+- `HostAuthorityServiceTests.다른_actor거나_역전된_호스트_시계_응답은_버린다`
 
 검증 파일:
 
@@ -208,6 +239,11 @@ Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 서버 `DummyClient
 서버에 두 TCP 클라이언트로 새 방을 만들고, 게스트의 `1010` 요청에 요청자 `1011` 응답과
 방장 `1012` 알림이 모두 도착하는 것도 확인했다. 따라서 준비 상태의 서버 송신 경로는 정상이고,
 클라이언트의 명단 반영 경계를 회귀 대상으로 둔다.
+
+UDP 시계 변경은 C++ Debug 전체 빌드와 packet 구조체 크기 `static_assert`, WireCheck 145개
+단언까지 확인했다. 실행 중인 서버는 이전 Release 바이너리이고 실제 이용자를 끊지 않기 위해
+재시작하지 않았으므로, 새 바이너리에서 9111~9114 실제 왕복과 장시간 점프 연타는 아직
+2클라이언트 Play Mode로 확인해야 한다.
 
 다만 Unity batch 실행은 Package Manager IPC 연결 실패가 있었고, 실제 호스트·게스트 두 Unity
 빌드의 Play Mode 체감 검증은 아직 완료하지 않았다. 자동 테스트·프로토콜 E2E 통과와 Unity
@@ -243,6 +279,17 @@ Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 서버 `DummyClient
 완료 기준: 모든 edge가 한 번씩 소비되고, 점프 궤적이 연속적이며, 착지 후 지형 끼임이나
 위치 정지가 없다.
 
+### 장시간 UDP 동기화
+
+1. 호스트와 게스트를 같은 방에 둔 채 5분 이상 계속 이동한다.
+2. 양쪽에서 Space를 빠르게 50회 이상 누르되 이동 입력도 함께 유지한다.
+3. 게스트의 `ClockRepliesApplied`가 1초 간격으로 증가하는지 확인한다.
+4. `LastRecordedTick - LastResolvedInputTick`이 12를 넘지 않는지 확인한다.
+5. 입력을 멈췄다 다시 시작했을 때 즉시 움직이고 3104가 계속 갱신되는지 확인한다.
+
+완료 기준: 9114 일부를 의도적으로 유실해도 입력 history가 64개에서 계속 넘치지 않고,
+호스트 입력 버퍼가 capacity reject 상태에 고정되지 않으며 동기화가 자동으로 이어진다.
+
 ## 7. 증상이 남을 때의 진단 순서
 
 ### 7.1 Transform 자체가 움직이지 않을 때
@@ -275,6 +322,17 @@ Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 서버 `DummyClient
 - 같은 Entity ID를 가진 활성 `CharacterController`가 둘 이상인지 확인한다.
 - 호스트 전환 직후 `HostAuthorityCharacterSpawner.Spawned`가 비워지는지 확인한다.
 
+### 7.4 플레이 도중 입력·동기화가 함께 멈출 때
+
+- 게스트 `ClockProbesSent`만 증가하고 `ClockRepliesApplied`가 0이면 서버와 호스트의
+  9111~9114 구현 버전이 같은지 먼저 확인한다.
+- `InputTicksClamped`가 계속 증가하면 호스트 시계 응답 또는 3104 ACK가 지연되는 상태다.
+- `LastSnapshotReceivedAt`이 갱신되는데 `LastResolvedInputTick`만 멈추면 호스트 입력 relay와
+  buffer 상태를 확인한다.
+- `LastSnapshotReceivedAt` 자체가 멈추면 3103→3104 경로, 권위 epoch 종료, 호스트의
+  `HostWorldRunner.OwnsPhysics`를 확인한다.
+- 실행 중인 서버 바이너리를 교체하지 않았다면 소스만 고쳐도 9111은 계속 버려진다.
+
 ## 8. 재발 방지 규칙
 
 1. 렌더 프레임 edge를 tick 명령으로 옮길 때는 실제 소비 시점까지 latch한다.
@@ -288,3 +346,6 @@ Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 서버 `DummyClient
 8. Unity 컴포넌트를 `Destroy`한 같은 프레임에 `[DisallowMultipleComponent]` 타입을 다시
    추가하지 말고 수명 소유자가 재사용한다.
 9. 증분 알림이 기준 명단보다 먼저 올 수 있는 상태는 버리지 말고 명단 합류 시 병합한다.
+10. 호스트 tick 추정은 시작 시각 하나에 맡기지 말고 9111~9114로 주기적으로 재보정한다.
+11. 게스트 입력 선행 폭은 최근 확정 ACK 기준으로 제한해 미래 입력이 권위 버퍼를 포화시키지
+    않게 한다.

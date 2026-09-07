@@ -741,7 +741,7 @@ public sealed class HostWorldSnapshotRequest : INetworkMessage
     public IReadOnlyList<HostBodyStateRecord> Bodies { get; }
 }
 
-// ------------------------------------------------------------------ 9111 / 9114 시계
+// ------------------------------------------------------------------ 9111~9114 시계
 
 /// <summary>9111 — 호스트 시계와의 왕복을 시작합니다.</summary>
 public sealed class HostClockProbeRequest : INetworkMessage
@@ -762,6 +762,58 @@ public sealed class HostClockProbeRequest : INetworkMessage
 
     /// <summary>클라이언트 <b>단조</b> 시계의 t0입니다. 벽시계를 쓰면 NTP 보정에 튑니다.</summary>
     public ulong ClientSendMicroseconds { get; }
+}
+
+/// <summary>9112 — 서버가 검증한 시계 probe를 현재 권위 호스트에게 전달합니다.</summary>
+public sealed class HostClockProbeNotification : INetworkMessage
+{
+    public HostClockProbeNotification(
+        HostWorldContext world, uint probeIdentifier, uint actorEntityIdentifier,
+        ulong clientSendMicroseconds)
+    {
+        World = world;
+        ProbeIdentifier = probeIdentifier;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        ClientSendMicroseconds = clientSendMicroseconds;
+    }
+
+    public HostWorldContext World { get; }
+    public uint ProbeIdentifier { get; }
+    public uint ActorEntityIdentifier { get; }
+    public ulong ClientSendMicroseconds { get; }
+}
+
+/// <summary>9113 — 권위 호스트가 완료 tick과 단조 시각을 서버에 돌려줍니다.</summary>
+public sealed class HostClockReplyRequest : INetworkMessage
+{
+    public HostClockReplyRequest(
+        HostWorldContext world,
+        uint probeIdentifier,
+        uint actorEntityIdentifier,
+        ulong clientSendMicroseconds,
+        ulong hostReceiveMicroseconds,
+        ulong hostSendMicroseconds,
+        uint hostTick,
+        ulong hostTickEndMicroseconds)
+    {
+        World = world;
+        ProbeIdentifier = probeIdentifier;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        ClientSendMicroseconds = clientSendMicroseconds;
+        HostReceiveMicroseconds = hostReceiveMicroseconds;
+        HostSendMicroseconds = hostSendMicroseconds;
+        HostTick = hostTick;
+        HostTickEndMicroseconds = hostTickEndMicroseconds;
+    }
+
+    public HostWorldContext World { get; }
+    public uint ProbeIdentifier { get; }
+    public uint ActorEntityIdentifier { get; }
+    public ulong ClientSendMicroseconds { get; }
+    public ulong HostReceiveMicroseconds { get; }
+    public ulong HostSendMicroseconds { get; }
+    public uint HostTick { get; }
+    public ulong HostTickEndMicroseconds { get; }
 }
 
 /// <summary>9114 — 호스트가 되돌려 준 왕복 측정값입니다.</summary>

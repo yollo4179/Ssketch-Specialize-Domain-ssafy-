@@ -330,6 +330,12 @@ void UdpService::ProcessReceive(
 			case PacketIdentifier::HostWorldSnapshotRequest:
 				HandleHostWorldSnapshot(event.Source, bytes, numOfBytes);
 				break;
+			case PacketIdentifier::HostClockProbeRequest:
+				HandleHostClockProbe(event.Source, bytes, numOfBytes);
+				break;
+			case PacketIdentifier::HostClockReplyRequest:
+				HandleHostClockReply(event.Source, bytes, numOfBytes);
+				break;
 			default:
 				break;
 			}
@@ -551,6 +557,134 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		SendTo(endpoint, notification);
 	}
+}
+
+// 9111 C→R → 9112 R→H.
+// 요청 actor를 UDP endpoint의 TCP 세션과 대조한 뒤 현재 권위 호스트에게만 전달합니다.
+void UdpService::HandleHostClockProbe(
+	const sockaddr_in& source,
+	const BYTE* bytes,
+	std::size_t size)
+{
+	if (bytes == nullptr || size != sizeof(HostAuthorityPacket::HostClockProbePacket))
+		return;
+
+	HostAuthorityPacket::HostClockProbePacket packet{};
+	std::memcpy(&packet, bytes, sizeof(packet));
+	if (packet.ActorEntityIdentifier > std::numeric_limits<uint16>::max())
+		return;
+
+	const EntityId actorEntityIdentifier =
+		static_cast<EntityId>(packet.ActorEntityIdentifier);
+	BoundUdpSession binding{};
+	if (TryGetOrBindSession(
+		source,
+		actorEntityIdentifier,
+		binding,
+		static_cast<RoomId>(packet.Context.RoomIdentifier)) == false)
+	{
+		return;
+	}
+
+	const auto room = RoomManager::GetInstance()->FindRoom(binding.RoomIdentifier);
+	if (room == nullptr ||
+		room->ValidateHostAuthorityInput(
+			ToDomain(packet.Context),
+			binding.PlayerIdentifier,
+			actorEntityIdentifier) == false ||
+		TryAcceptSequence(
+			source,
+			binding.TcpSessionIdentifier,
+			packet.Header.sequence,
+			true) == false)
+	{
+		return;
+	}
+
+	const auto hostEndpoint = GetPlayerEndpoint(room->GetHostPlayerId());
+	if (hostEndpoint.has_value() == false)
+		return;
+
+	std::vector<BYTE> notification(bytes, bytes + size);
+	uint32 sequence = _hostAuthoritySequence.fetch_add(1) + 1;
+	if (sequence == 0)
+		sequence = _hostAuthoritySequence.fetch_add(1) + 1;
+	SetUdpHeader(
+		packet.Header,
+		PacketIdentifier::HostClockProbeNotification,
+		notification.size(),
+		sequence);
+	std::memcpy(notification.data(), &packet.Header, sizeof(packet.Header));
+	SendTo(*hostEndpoint, std::move(notification));
+}
+
+// 9113 H→R → 9114 R→C.
+// 단조 시계 값은 Unity 호스트가 만들고, relay는 현재 host/epoch와 목적 actor만 검증합니다.
+void UdpService::HandleHostClockReply(
+	const sockaddr_in& source,
+	const BYTE* bytes,
+	std::size_t size)
+{
+	if (bytes == nullptr || size != sizeof(HostAuthorityPacket::HostClockReplyPacket))
+		return;
+
+	HostAuthorityPacket::HostClockReplyPacket packet{};
+	std::memcpy(&packet, bytes, sizeof(packet));
+	if (packet.ActorEntityIdentifier > std::numeric_limits<uint16>::max() ||
+		packet.HostSendMicroseconds < packet.HostReceiveMicroseconds ||
+		packet.HostSendMicroseconds < packet.HostTickEndMicroseconds)
+	{
+		return;
+	}
+
+	const RoomId roomIdentifier = static_cast<RoomId>(packet.Context.RoomIdentifier);
+	const auto room = RoomManager::GetInstance()->FindRoom(roomIdentifier);
+	if (room == nullptr)
+		return;
+
+	const PlayerId hostPlayerIdentifier = room->GetHostPlayerId();
+	const EntityId hostEntityIdentifier = room->GetEntityId(hostPlayerIdentifier);
+	if (hostPlayerIdentifier == InvalidPlayerId || hostEntityIdentifier == InvalidEntityId)
+		return;
+
+	BoundUdpSession binding{};
+	if (TryGetOrBindSession(
+		source,
+		hostEntityIdentifier,
+		binding,
+		roomIdentifier) == false ||
+		binding.PlayerIdentifier != hostPlayerIdentifier ||
+		room->ValidateHostAuthoritySource(
+			ToDomain(packet.Context), binding.PlayerIdentifier, true) == false ||
+		TryAcceptSequence(
+			source,
+			binding.TcpSessionIdentifier,
+			packet.Header.sequence,
+			true) == false)
+	{
+		return;
+	}
+
+	const EntityId actorEntityIdentifier =
+		static_cast<EntityId>(packet.ActorEntityIdentifier);
+	const PlayerId targetPlayerIdentifier = room->GetPlayerId(actorEntityIdentifier);
+	if (targetPlayerIdentifier == InvalidPlayerId)
+		return;
+	const auto targetEndpoint = GetPlayerEndpoint(targetPlayerIdentifier);
+	if (targetEndpoint.has_value() == false)
+		return;
+
+	std::vector<BYTE> response(bytes, bytes + size);
+	uint32 sequence = _hostAuthoritySequence.fetch_add(1) + 1;
+	if (sequence == 0)
+		sequence = _hostAuthoritySequence.fetch_add(1) + 1;
+	SetUdpHeader(
+		packet.Header,
+		PacketIdentifier::HostClockProbeResponse,
+		response.size(),
+		sequence);
+	std::memcpy(response.data(), &packet.Header, sizeof(packet.Header));
+	SendTo(*targetEndpoint, std::move(response));
 }
 
 bool UdpService::SendOrQueueForHost(

@@ -187,6 +187,31 @@ public sealed class HostAuthorityServiceTests
         Assert.AreEqual(0.040f, _session.RoundTripSeconds, 0.003f);
     }
 
+    [Test]
+    public void 다른_actor거나_역전된_호스트_시계_응답은_버린다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        HostClockProbeRequest first = (HostClockProbeRequest)_udp.Sent[0];
+
+        _now += 0.02f;
+        _udp.Receive(new HostClockProbeResponse(
+            World, first.ProbeIdentifier, 99u,
+            first.ClientSendMicroseconds, 10UL, 20UL, 1000u, 15UL));
+        Assert.IsFalse(_session.HasClock);
+
+        _now += 1.1f;
+        _session.Tick();
+        HostClockProbeRequest second = (HostClockProbeRequest)_udp.Sent[1];
+        _now += 0.02f;
+        _udp.Receive(new HostClockProbeResponse(
+            World, second.ProbeIdentifier, 2u,
+            second.ClientSendMicroseconds, 30UL, 20UL, 1001u, 15UL));
+
+        Assert.IsFalse(_session.HasClock);
+        Assert.GreaterOrEqual(_session.Diagnostics.ClockRepliesDropped, 2);
+    }
+
     /// <summary>
     /// 입력이 호스트에 도착했을 때 이미 지나간 tick이면 버려집니다. 목표 tick은
     /// 편도 지연과 여유만큼 앞서 있어야 합니다.
@@ -452,6 +477,28 @@ public sealed class HostAuthorityServiceTests
 
         PlayerInputBatchRequest latest = (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
         Assert.AreEqual(HostAuthorityProtocol.MaximumCommandsPerBatch, latest.Commands.Count);
+    }
+
+    /// <summary>
+    /// 호스트가 잠깐 밀리거나 시계 응답이 유실돼 로컬 추정 tick만 멀리 앞서더라도,
+    /// 미래 입력이 호스트 버퍼를 가득 채워 이후 조작까지 영구 거절되면 안 됩니다.
+    /// </summary>
+    [Test]
+    public void 게스트_입력_tick은_최근_확정보다_12틱_이상_앞서지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.MarkResolved(1005u);
+        _now += 100f;
+        input.Publish(Sample(jump: true));
+
+        Assert.AreEqual(
+            1005u + PlayerInputStream.MaximumResolvedTickLead,
+            input.LastRecordedTick);
+        Assert.GreaterOrEqual(_session.Diagnostics.InputTicksClamped, 1);
+        Assert.IsTrue(input.TryGetCommand(input.LastRecordedTick, out PlayerInputCommand command));
+        Assert.IsTrue(command.HasJump, "tick 제한 중 점프 edge를 잃었다.");
     }
 
     /// <summary>

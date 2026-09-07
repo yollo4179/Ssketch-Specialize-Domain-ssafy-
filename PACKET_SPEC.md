@@ -208,7 +208,9 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 9105 | `SimulationStartedNotification` | Broad | — | 0 |
 | 9106 | `SimulationEndedNotification` | Broad | — | 0 |
 | 9107 | `MembershipChangeNotification` | R→H | — | 0 |
-| 9111 | `HostClockProbeRequest` | C→R **UDP** | 9114 | 1 이상 |
+| 9111 | `HostClockProbeRequest` | C→R **UDP** | 9112 | 1 이상 |
+| 9112 | `HostClockProbeNotification` | R→H **UDP** | 9113 | 서버 발급 |
+| 9113 | `HostClockReplyRequest` | H→R **UDP** | 9114 | 1 이상 |
 | 9114 | `HostClockProbeResponse` | R→C **UDP** | — | 요청과 동일 |
 
 > **실행 중인 이동 UDP는 3101~3104(호스트 권위 경로), 9111~9114(호스트 시계)다.**
@@ -899,7 +901,7 @@ payload 21 bytes / 전체 25 bytes
 | # | 항목 | 현재 제안 |
 |---:|---|---|
 | 1 | 헤더 4 → 8 bytes | **결론: 채택 안 함.** TCP 4 / UDP 8로 양쪽 구현이 일치한다(4절 머리말의 `static_assert`). 남은 일은 6.1~6.12 벡터 재생성 |
-| 2 | 인게임 패킷 범위 | **이동 relay 구현됨**: 클라/서버 `3101~3104`, 제어 `9101~9107`, 상호작용 `7000~7002`. 3003/3004 실행 경로는 제거. WorldCommand `7011~7016` 서버 relay와 시계 `9111/9114` 서버 처리는 남음 |
+| 2 | 인게임 패킷 범위 | **이동·시계 relay 구현됨**: 클라/서버 `3101~3104`, 시계 `9111~9114`, 제어 `9101~9107`, 상호작용 `7000~7002`. 3003/3004 실행 경로는 제거. WorldCommand `7011~7016` 서버 relay는 남음 |
 | 3 | heartbeat 주기·timeout | **구현됨: 서버 주도 5초 / 15초 (§1.6).** `HeartbeatRequest`(902)/`HeartbeatResponse`(903) |
 | 4 | 재접속·방 재입장 정책 | 미정 |
 | 5 | TLS 적용 시점 | 미정 |
@@ -1075,13 +1077,27 @@ payload = 고정부 28바이트 + `CharacterStateRecord` × `characterCount` + `
 - 부분 재조립을 강제하지 않는다.
 - **모르는 EntityId를 UDP만으로 Spawn하지 않는다.** 등장의 근거는 7014의 `Spawn`이다.
 
-### 9.6 9111 / 9114 호스트 시계 (UDP)
+### 9.6 9111~9114 호스트 시계 (UDP)
 
 클라이언트는 호스트의 tick을 직접 볼 수 없다. 입력에 적을 목표 tick을 알기 위해 왕복을
 측정한다. **최대 1Hz.**
 
+```text
+게스트 9111 → relay 9112 → 현재 권위 호스트 9113 → relay 9114 → 요청 게스트
+```
+
+서버는 9111의 endpoint·actor·room·epoch를 현재 TCP 세션과 대조하고 현재 권위 호스트의
+UDP endpoint에만 9112로 전달한다. 호스트는 자신의 단조 시계와 완료된 물리 tick을 채워
+9113으로 돌려준다. 서버는 발신자가 현재 권위 호스트인지 다시 검사하고 요청 actor가 속한
+endpoint에만 9114를 전달한다. 9112/9113은 relay 내부 hop이지만 payload 배치는 각각
+9111/9114와 동일하다.
+
 9111 payload (28 bytes): `world`(12) · `probeId`(uint32) · `actorEntityId`(uint32) ·
 `clientSendUs`(uint64, 클라이언트 **단조** 시계 t0).
+
+9112 payload (28 bytes): 9111과 동일.
+
+9113 payload (56 bytes): 9114와 동일.
 
 9114 payload (56 bytes): `world`(12) · `probeId`(4) · `actorEntityId`(4) · `clientSendUs`(8) ·
 `hostReceiveUs`(8, t1) · `hostSendUs`(8, t2) · `hostTick`(4) · `hostTickEndUs`(8).
@@ -1096,6 +1112,10 @@ tick 추정에 들어가면 캐릭터가 순간이동한다. 원점은 양쪽이
 
 짝이 맞지 않는(`probeId`가 다른) 응답은 버린다. 늦게 도착한 이전 probe의 답으로 시계를
 흔들면 tick 추정이 앞뒤로 요동친다.
+
+게스트 입력은 가장 최근 3104의 `lastResolvedInputTick`보다 최대 12틱까지만 앞서 기록한다.
+시계 응답이 잠시 유실되거나 호스트 프레임이 밀려도 미래 입력이 256칸 호스트 버퍼를
+채워 이후 입력 전체가 거절되는 상태를 막는 별도 안전장치다.
 
 ### 9.7 9101~9107 권위 제어와 생명주기 (TCP)
 

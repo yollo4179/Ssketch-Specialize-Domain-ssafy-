@@ -432,7 +432,7 @@ public sealed class HostWorldSnapshotRequestCodec : IPayloadCodec<HostWorldSnaps
     }
 }
 
-// ---------------------------------------------------------------- 9111 / 9114 시계
+// ---------------------------------------------------------------- 9111~9114 시계
 
 public sealed class HostClockProbeRequestCodec : IPayloadCodec<HostClockProbeRequest>
 {
@@ -459,6 +459,72 @@ public sealed class HostClockProbeRequestCodec : IPayloadCodec<HostClockProbeReq
 
         return new HostClockProbeRequest(
             world, probeIdentifier, actorEntityIdentifier, clientSendMicroseconds);
+    }
+}
+
+public sealed class HostClockProbeNotificationCodec : IPayloadCodec<HostClockProbeNotification>
+{
+    public byte[] Encode(HostClockProbeNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.ClockProbeBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.ProbeIdentifier);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt64(message.ClientSendMicroseconds);
+        return writer.ToArray();
+    }
+
+    public HostClockProbeNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint probeIdentifier = reader.ReadUInt32();
+        uint actorEntityIdentifier = reader.ReadUInt32();
+        ulong clientSendMicroseconds = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(HostClockProbeNotification));
+
+        return new HostClockProbeNotification(
+            world, probeIdentifier, actorEntityIdentifier, clientSendMicroseconds);
+    }
+}
+
+public sealed class HostClockReplyRequestCodec : IPayloadCodec<HostClockReplyRequest>
+{
+    public byte[] Encode(HostClockReplyRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.ClockReplyBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.ProbeIdentifier);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt64(message.ClientSendMicroseconds);
+        writer.WriteUInt64(message.HostReceiveMicroseconds);
+        writer.WriteUInt64(message.HostSendMicroseconds);
+        writer.WriteUInt32(message.HostTick);
+        writer.WriteUInt64(message.HostTickEndMicroseconds);
+        return writer.ToArray();
+    }
+
+    public HostClockReplyRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint probeIdentifier = reader.ReadUInt32();
+        uint actorEntityIdentifier = reader.ReadUInt32();
+        ulong clientSendMicroseconds = reader.ReadUInt64();
+        ulong hostReceiveMicroseconds = reader.ReadUInt64();
+        ulong hostSendMicroseconds = reader.ReadUInt64();
+        uint hostTick = reader.ReadUInt32();
+        ulong hostTickEndMicroseconds = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(HostClockReplyRequest));
+
+        return new HostClockReplyRequest(
+            world, probeIdentifier, actorEntityIdentifier,
+            clientSendMicroseconds, hostReceiveMicroseconds, hostSendMicroseconds,
+            hostTick, hostTickEndMicroseconds);
     }
 }
 

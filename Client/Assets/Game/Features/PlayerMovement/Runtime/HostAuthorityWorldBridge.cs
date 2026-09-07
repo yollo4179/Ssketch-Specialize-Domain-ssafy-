@@ -31,6 +31,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private CharacterMotor _localMotor;
     private HostAuthorityCharacterSpawner _remotePresentation;
     private IDisposable _inputSubscription;
+    private IDisposable _clockProbeSubscription;
     private IDisposable _localTickBinding;
     private HostWorldRunner _runner;
     private HostAuthoritativeCharacter _localActor;
@@ -86,6 +87,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 3102는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 3101을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
         _inputSubscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(OnInputBatch);
+        _clockProbeSubscription =
+            _udp.Messages.Subscribe<HostClockProbeNotification>(OnClockProbe);
         _localInput.CommandRecorded += OnLocalCommandRecorded;
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
@@ -123,6 +126,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         _inputSubscription?.Dispose();
         _inputSubscription = null;
+        _clockProbeSubscription?.Dispose();
+        _clockProbeSubscription = null;
         StopAuthorityWorld();
         UnregisterKnownCharacterEntities();
     }
@@ -260,6 +265,50 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _runner.SubmitInput(
                 batch.ActorEntityIdentifier,
                 ToHostInput(batch.Commands[index]));
+        }
+    }
+
+    /// <summary>
+    /// relay가 검증해 전달한 9112에 현재 Unity 물리 시계로 답합니다. 마지막으로 완료한
+    /// tick의 종료 시각까지 함께 보내야 게스트가 호스트 프레임 지연을 로컬 경과 시간으로
+    /// 오인하지 않습니다.
+    /// </summary>
+    private void OnClockProbe(HostClockProbeNotification probe)
+    {
+        if (!_running || !IsLocalAuthorityHost || !_session.Accepts(probe.World)) return;
+        if (_runner == null || _runner.Simulation == null ||
+            !_runner.Simulation.HasCompletedTick ||
+            _runner.LastCompletedTickEndMicroseconds == 0)
+        {
+            return;
+        }
+
+        ulong hostReceiveMicroseconds = HostWorldRunner.MonotonicMicroseconds();
+        uint hostTick = _runner.Simulation.LastCompletedTick;
+        ulong hostTickEndMicroseconds = _runner.LastCompletedTickEndMicroseconds;
+        ulong hostSendMicroseconds = HostWorldRunner.MonotonicMicroseconds();
+
+        HostClockReplyRequest reply = new HostClockReplyRequest(
+            probe.World,
+            probe.ProbeIdentifier,
+            probe.ActorEntityIdentifier,
+            probe.ClientSendMicroseconds,
+            hostReceiveMicroseconds,
+            hostSendMicroseconds,
+            hostTick,
+            hostTickEndMicroseconds);
+        _ = ObserveClockReplySendAsync(reply);
+    }
+
+    private async Task ObserveClockReplySendAsync(HostClockReplyRequest reply)
+    {
+        try
+        {
+            await _udp.SendAsync(reply);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[HostAuthority] 9113 시계 응답 전송 실패: {exception.Message}");
         }
     }
 

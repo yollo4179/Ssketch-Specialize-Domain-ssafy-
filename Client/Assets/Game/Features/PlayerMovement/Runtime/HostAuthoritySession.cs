@@ -101,7 +101,7 @@ public interface IHostAuthoritySession : IDisposable
 }
 
 /// <summary>
-/// 7061·9103/9105/9106(TCP)과 9111/9114(UDP)로
+/// 7061·9103/9105/9106(TCP)과 9111~9114(UDP)로
 /// <see cref="IHostAuthoritySession"/>을 구현합니다.
 /// </summary>
 public sealed class HostAuthoritySession : IHostAuthoritySession
@@ -408,6 +408,14 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         if (_disposed) return;
 
         if (!Accepts(reply.World))
+        {
+            Diagnostics.ClockRepliesDropped++;
+            return;
+        }
+
+        if (reply.ActorEntityIdentifier != SelfEntityIdentifier ||
+            reply.HostSendMicroseconds < reply.HostReceiveMicroseconds ||
+            reply.HostSendMicroseconds < reply.HostTickEndMicroseconds)
         {
             Diagnostics.ClockRepliesDropped++;
             return;

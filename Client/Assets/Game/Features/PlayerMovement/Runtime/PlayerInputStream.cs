@@ -135,6 +135,15 @@ public sealed class PlayerInputStream : IPlayerInputStream
     /// </remarks>
     public const int MaximumHistory = 64;
 
+    /// <summary>
+    /// 마지막 확정 입력보다 게스트가 미리 기록할 수 있는 최대 tick 수입니다.
+    /// </summary>
+    /// <remarks>
+    /// 60Hz에서 200ms입니다. 시계 응답 유실이나 호스트 프레임 지연으로 추정 tick이
+    /// 계속 앞서더라도 호스트의 256칸 미래 입력 버퍼를 채우지 않게 합니다.
+    /// </remarks>
+    public const uint MaximumResolvedTickLead = 12;
+
     private readonly IUdpNetworkClient _udp;
     private readonly IHostAuthoritySession _session;
     private readonly Func<float> _clock;
@@ -304,9 +313,15 @@ public sealed class PlayerInputStream : IPlayerInputStream
     {
         // 호스트는 같은 프로세스의 Runner가 곧 실행할 tick을 정확히 압니다. 게스트만
         // 네트워크 편도 지연을 고려한 선행 tick을 사용합니다.
-        uint tick = _authorityTickSource != null
-            ? _authorityTickSource()
-            : _session.NextInputTick;
+        uint tick;
+        if (_authorityTickSource != null)
+        {
+            tick = _authorityTickSource();
+        }
+        else
+        {
+            tick = ConstrainGuestTick(_session.NextInputTick);
+        }
 
         // 같은 tick으로 두 번 들어오면 먼저 기록한 것을 남깁니다. 렌더 FPS가 송신
         // 주기보다 높으면 흔히 일어나는 일이고, 나중 값으로 덮으면 "같은 tick의 명령은
@@ -364,6 +379,24 @@ public sealed class PlayerInputStream : IPlayerInputStream
         }
 
         Diagnostics.UnresolvedCommands = _history.Count;
+    }
+
+    private uint ConstrainGuestTick(uint estimatedTick)
+    {
+        if (!_hasResolvedTick) return estimatedTick;
+
+        uint firstUnresolvedTick = unchecked(LastResolvedInputTick + 1u);
+        uint maximumTick = unchecked(LastResolvedInputTick + MaximumResolvedTickLead);
+        uint constrained = estimatedTick;
+
+        if (!SequenceComparison.IsNewer(constrained, LastResolvedInputTick))
+            constrained = firstUnresolvedTick;
+        else if (SequenceComparison.IsNewer(constrained, maximumTick))
+            constrained = maximumTick;
+
+        if (constrained != estimatedTick)
+            Diagnostics.InputTicksClamped++;
+        return constrained;
     }
 
     // ------------------------------------------------------------------ 송신

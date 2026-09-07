@@ -22,6 +22,7 @@ public sealed class HostWorldRunner : MonoBehaviour
 
     public HostWorldSimulation Simulation { get; private set; }
     public bool OwnsPhysics => _ownsPhysics;
+    public ulong LastCompletedTickEndMicroseconds { get; private set; }
 
     public event Action<HostWorldSnapshotFrame> SnapshotCaptured;
 
@@ -45,6 +46,7 @@ public sealed class HostWorldRunner : MonoBehaviour
         _firstHostTick = firstHostTick;
         Simulation = new HostWorldSimulation(firstHostTick, 1f / tickRate);
         Simulation.TickCompleted += OnTickCompleted;
+        LastCompletedTickEndMicroseconds = 0;
 
         if (_ownsPhysics)
             Time.fixedDeltaTime = Simulation.FixedDeltaTime;
@@ -132,8 +134,14 @@ public sealed class HostWorldRunner : MonoBehaviour
 
     private void OnTickCompleted(HostWorldSnapshotFrame snapshot)
     {
+        // 9113의 hostTickEndUs는 t1/t2와 같은 호스트 단조 시계여야 합니다.
+        // 벽시계를 사용하면 OS 시각 보정이 입력 목표 tick의 순간 이동으로 이어집니다.
+        LastCompletedTickEndMicroseconds = MonotonicMicroseconds();
         SnapshotCaptured?.Invoke(snapshot);
     }
+
+    public static ulong MonotonicMicroseconds() =>
+        (ulong)(Time.realtimeSinceStartupAsDouble * 1_000_000.0);
 
     private void ReleasePhysicsOwnership()
     {

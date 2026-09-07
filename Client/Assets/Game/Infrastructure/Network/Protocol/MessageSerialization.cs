@@ -179,6 +179,10 @@ public sealed class MessageRegistry : IMessageRegistry
         // 시계 왕복도 UDP입니다. TCP로 재면 재전송 대기가 그대로 측정 오차가 됩니다.
         .Register(PacketId.HostClockProbeRequest,
             new HostClockProbeRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockProbeNotification,
+            new HostClockProbeNotificationCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockReplyRequest,
+            new HostClockReplyRequestCodec(), NetworkMessageTransport.Udp)
         .Register(PacketId.HostClockProbeResponse,
             new HostClockProbeResponseCodec(), NetworkMessageTransport.Udp)
 

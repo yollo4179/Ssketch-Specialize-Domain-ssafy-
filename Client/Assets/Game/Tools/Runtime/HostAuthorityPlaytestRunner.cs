@@ -204,7 +204,9 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         GUILayout.Space(6f);
         GUILayout.Label(
             $"입력 batch {diagnostics.InputBatchesSent} / 명령 {diagnostics.InputCommandsSent}" +
-            $" / 미확정 {diagnostics.UnresolvedCommands}");
+            $" / 미확정 {diagnostics.UnresolvedCommands}" +
+            $" / tick 제한 {diagnostics.InputTicksClamped}" +
+            $" / history 넘침 {diagnostics.InputHistoryOverflows}");
         GUILayout.Label(
             $"스냅샷 {diagnostics.SnapshotPartsApplied} / 오래됨 {diagnostics.RecordsDroppedStale}" +
             $" / 모르는 Entity {diagnostics.UnknownEntityRecords}" +

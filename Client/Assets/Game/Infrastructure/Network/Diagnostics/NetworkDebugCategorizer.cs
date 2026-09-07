@@ -58,6 +58,8 @@ public sealed class NetworkDebugCategorizer
             case PacketId.WorldSnapshotNotification:
             // 시계 왕복은 1Hz지만 이동 tick의 시간축을 맞추는 값이라 여기서 함께 봅니다.
             case PacketId.HostClockProbeRequest:
+            case PacketId.HostClockProbeNotification:
+            case PacketId.HostClockReplyRequest:
             case PacketId.HostClockProbeResponse:
                 return NetworkDebugDomain.PlayerMovement;
             // 권위 세대와 시뮬레이션 시작/종료는 사람이 읽어야 하는 드문 제어 패킷입니다.

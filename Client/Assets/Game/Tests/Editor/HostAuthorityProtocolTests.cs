@@ -56,6 +56,8 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(3103, (ushort)PacketId.HostWorldSnapshotRequest);
         Assert.AreEqual(3104, (ushort)PacketId.WorldSnapshotNotification);
         Assert.AreEqual(9111, (ushort)PacketId.HostClockProbeRequest);
+        Assert.AreEqual(9112, (ushort)PacketId.HostClockProbeNotification);
+        Assert.AreEqual(9113, (ushort)PacketId.HostClockReplyRequest);
         Assert.AreEqual(9114, (ushort)PacketId.HostClockProbeResponse);
 
         // Common/System 권위 제어는 표준안 번호를 그대로 사용합니다.
@@ -135,7 +137,10 @@ public sealed class HostAuthorityProtocolTests
             PacketId.PlayerInputBatchNotification, NetworkMessageTransport.Udp));
         Assert.IsTrue(_registry.IsAllowed(
             PacketId.HostWorldSnapshotRequest, NetworkMessageTransport.Udp));
-        Assert.IsFalse(_registry.IsRegistered(PacketId.HostClockReplyRequest));
+        Assert.IsTrue(_registry.IsAllowed(
+            PacketId.HostClockProbeNotification, NetworkMessageTransport.Udp));
+        Assert.IsTrue(_registry.IsAllowed(
+            PacketId.HostClockReplyRequest, NetworkMessageTransport.Udp));
     }
 
     [Test]
@@ -501,7 +506,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(HostMovementMode.Normal, decoded.MovementMode);
     }
 
-    // ------------------------------------------------------- 9111 / 9114
+    // ------------------------------------------------------- 9111~9114
 
     [Test]
     public void 시계_왕복_패킷은_표준안_크기와_같다()
@@ -511,6 +516,16 @@ public sealed class HostAuthorityProtocolTests
 
         HostClockProbeRequest probe = new HostClockProbeRequest(SampleWorld, 1u, 2u, 123456789UL);
         Assert.AreEqual(36, FrameUdp(probe, 1u).Length);
+
+        HostClockProbeNotification notification = new HostClockProbeNotification(
+            SampleWorld, 1u, 2u, 123456789UL);
+        Assert.AreEqual(36, FrameUdp(notification, 2u).Length);
+        Assert.AreEqual(2u, RoundTrip(notification).ActorEntityIdentifier);
+
+        HostClockReplyRequest hostReply = new HostClockReplyRequest(
+            SampleWorld, 1u, 2u, 123456789UL, 123456800UL, 123456900UL, 300u, 123456850UL);
+        Assert.AreEqual(64, FrameUdp(hostReply, 3u).Length);
+        Assert.AreEqual(300u, RoundTrip(hostReply).HostTick);
 
         HostClockProbeResponse reply = new HostClockProbeResponse(
             SampleWorld, 1u, 2u, 123456789UL, 123456800UL, 123456900UL, 300u, 123456850UL);

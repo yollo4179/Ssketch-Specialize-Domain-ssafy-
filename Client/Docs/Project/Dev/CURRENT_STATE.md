@@ -1,7 +1,7 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-08
-Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
+Reviewed by: Codex (UDP 호스트 시계 relay 및 입력 tick 포화 방지)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -30,6 +30,11 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
 - 이동은 `3101 입력(C→R) → 3102(R→H) → Unity 호스트 물리 → 3103(H→R) →
   3104(R→C)`로 연결했다. 서버는 3101 actor를 UDP endpoint에 묶인 Session/Room
   EntityId와 대조하고, 3103은 현재 host player와 `WorldContext` 세 값을 검사한다.
+- 호스트 시계는 `9111(C→R) → 9112(R→H) → 9113(H→R) → 9114(R→C)`로 연결했다.
+  Unity 호스트가 마지막 완료 물리 tick과 같은 단조 시계의 t1/t2/tickEnd를 채우며, 서버는
+  요청 actor와 현재 권위 host/epoch를 양쪽 hop에서 검증한다. 게스트 입력은 최근 3104의
+  `LastResolvedInputTick`보다 최대 12틱까지만 앞서, 시계 응답 유실이나 호스트 프레임 지연이
+  256칸 미래 입력 버퍼 포화로 이어지지 않는다.
 - 같은 입력 기반 경로를 `WaitingRoomEntryPoint`가 만드는 캐릭터 무대에도 연결했다. 방 생성
   직후 `9103/9105`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
   발급한다. 따라서 같은 방 참가자는 준비 중에도 서로의 확정 위치를 보고 움직일 수 있다.
@@ -78,9 +83,9 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
 - 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
-- 검증: 최신 epoch·준비 상태 보정까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
-  (기존 미사용 이벤트 경고 2), 호스트 권위·방 상태·이동 프로토콜 회귀 **130 tests 통과**.
-  이전 단계에서 WireCheck 145개 단언과 Release `HostAuthorityRoomTests`도 통과했다.
+- 검증: UDP 시계 relay·입력 상한까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
+  (기존 미사용 이벤트 경고 2), 호스트 권위·방 상태·이동 프로토콜 회귀 **132 tests 통과**.
+  WireCheck 145개 단언, C++ Debug 전체 빌드와 Debug `HostAuthorityRoomTests`도 통과했다.
   Release `DummyClient2`로 게스트의 준비 요청에 요청자 응답과 방장 알림이 모두 도착하는
   2소켓 E2E도 통과했다. Unity batch 실행은 Package Manager IPC 실패로 실제 Unity
   Play Mode/E2E를 확인하지 못했다.
@@ -319,9 +324,10 @@ Quest/Shop/UI/World), `Lobby`, `Map`, `Player`, `PlayerMovement`, `Room`.
 `DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다. `DummyClient2 --once`는 같은 방의
 두 소켓에서 게스트 준비 응답·방장 준비 알림과 채팅 broadcast를 함께 확인합니다.
 
-- 연속 이동은 별도 Movement handler가 아니라 `Network/UDP/UdpService`가 직접 처리한다.
-  실행 중 dispatch는 3101과 3103만 받으며 3003 좌표 업로드 case는 제거됐다.
-- 서버는 2026-09-07 Debug x64 전체 빌드와 `HostAuthorityRoomTests` 실행을 통과했다.
+- 연속 이동과 호스트 시계는 별도 Movement handler가 아니라 `Network/UDP/UdpService`가 직접
+  처리한다. 실행 중 dispatch는 3101, 3103, 9111, 9113을 받으며 3003 좌표 업로드 case는
+  제거됐다.
+- 서버는 2026-09-08 Debug x64 전체 빌드와 `HostAuthorityRoomTests` 실행을 통과했다.
 
 ## 알려진 문서 불일치
 

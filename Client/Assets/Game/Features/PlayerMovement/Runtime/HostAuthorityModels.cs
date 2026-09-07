@@ -346,6 +346,9 @@ public sealed class HostAuthorityDiagnostics
     /// </remarks>
     public int InputHistoryOverflows { get; internal set; }
 
+    /// <summary>확정 ACK 기준 안전 범위로 입력 목표 tick을 제한한 횟수입니다.</summary>
+    public int InputTicksClamped { get; internal set; }
+
     /// <summary>반영한 스냅샷 부분(part) 수입니다.</summary>
     public int SnapshotPartsApplied { get; internal set; }
 
@@ -401,6 +404,7 @@ public sealed class HostAuthorityDiagnostics
         InputSendFailures = 0;
         UnresolvedCommands = 0;
         InputHistoryOverflows = 0;
+        InputTicksClamped = 0;
         SnapshotPartsApplied = 0;
         SnapshotsDroppedWrongEpoch = 0;
         RecordsDroppedStale = 0;

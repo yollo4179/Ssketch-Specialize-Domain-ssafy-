@@ -142,6 +142,14 @@ private:
 		const sockaddr_in& source,
 		const BYTE* bytes,
 		std::size_t size);
+	void HandleHostClockProbe(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
+	void HandleHostClockReply(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
 	bool SendTo(const sockaddr_in& destination, std::vector<BYTE> bytes);
 	bool SendOrQueueForHost(RoomId roomIdentifier, std::vector<BYTE> bytes);
 	void FlushPendingForHost(RoomId roomIdentifier, PlayerId hostPlayerId);
