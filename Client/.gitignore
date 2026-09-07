@@ -176,3 +176,8 @@ __pycache__/
 # (생성 도구 Assets/Game/Tools/Editor/ThirdPartyShowcaseBuilder.cs 는 커밋 대상)
 /Assets/_Showcase/
 /Assets/_Showcase.meta
+
+# 메인페이지 UI 작업 중 찍은 검토용 스크린샷. 코드도 씬도 참조하지 않고
+# Assets/ 안에 있으면 Unity 가 텍스처로 임포트해 빌드까지 따라갑니다.
+/Assets/Game/UI/StartScene/Previews/
+/Assets/Game/UI/StartScene/Previews.meta
