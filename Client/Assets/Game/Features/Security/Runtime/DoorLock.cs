@@ -11,8 +11,8 @@ using UnityEngine.InputSystem;
 ///   <item><b>QTE로 뚫기</b> — 성공하면 경보가 울리지 않고 조용히 들어갑니다
 ///         (자물쇠 5초 / 도어락 3초). 실패하면 <b>선택 단계로 되돌아옵니다</b>
 ///         — "맨 처음, 잠금장치에 접근했을 때처럼".</item>
-///   <item><b>억지로 열기</b> — 즉시 열리지만 집주인에게 경보가 울립니다.
-///         경보 자체가 리스크이므로 추가 대기 시간을 두지 않는 것이 기본값입니다.</item>
+///   <item><b>억지로 열기</b> — 잠금 종류별로 정해진 시간만큼 G를 누르면 열리지만
+///         집주인에게 경보가 울립니다. 자물쇠 1초, 도어락 2초입니다.</item>
 /// </list>
 ///
 /// <b>파괴 상태는 없습니다.</b> 억지로 열어도 문이 부서진 채로 남지 않으므로
@@ -39,16 +39,10 @@ public sealed class DoorLock : MonoBehaviour, IInteractable
     [Header("상호작용")]
     [SerializeField] private float _interactionRange = 2.5f;
 
-    [Header("억지로 열기")]
-    [Tooltip("억지로 열기까지 키를 눌러야 하는 시간(초)입니다. "
-        + "0이면 누르는 즉시 열립니다 — 경보가 울리는 것 자체가 리스크이므로 추가 대기를 "
-        + "두지 않는 것이 기본안입니다. 협의로 대기 시간을 두기로 하면 이 값만 올리면 "
-        + "됩니다 (CHS-018).")]
-    [Min(0f)]
-    [SerializeField] private float _forceOpenHoldSeconds;
-
     /// <summary>
     /// 억지로 열기에 쓰는 키입니다.
+    ///
+    /// 홀드해야 하는 시간은 <see cref="DoorLockKinds.ForceOpenSecondsFor"/>가 정합니다.
     ///
     /// 상호작용 키(E)는 쓸 수 없습니다 — 선택 단계에서 E는 "QTE 시도"이고, QTE가
     /// 시작되면 시퀀스 키(<c>q w e r a s d f</c>)이며, 게다가 <c>PlayerInteractor</c>가
@@ -102,7 +96,8 @@ public sealed class DoorLock : MonoBehaviour, IInteractable
                         : string.Empty;
                     return retry
                         + "E : " + DoorLockKinds.DisplayNameOf(_kind) + " 풀기(조용히)"
-                        + "  ·  G : 억지로 열기(경보)"
+                        + "  ·  G 길게 : 억지로 열기(경보 · "
+                        + DoorLockKinds.ForceOpenSecondsFor(_kind).ToString("0.#") + "초)"
                         + "  ·  ESC : 그만두기";
             }
 
@@ -336,9 +331,9 @@ public sealed class DoorLock : MonoBehaviour, IInteractable
             return;
         }
 
-        // 대기 시간이 0이면 누르는 즉시 열립니다(기본값).
+        // 잠금 종류별로 시간이 다릅니다 — 자물쇠 1초, 도어락 2초.
         _forceHoldTimer += Time.deltaTime;
-        if (_forceHoldTimer >= _forceOpenHoldSeconds)
+        if (_forceHoldTimer >= DoorLockKinds.ForceOpenSecondsFor(_kind))
         {
             ForceOpen();
         }

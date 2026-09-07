@@ -15,6 +15,10 @@
 /// 난이도 차이를 "제한 시간"으로만 표현합니다. 길이를 함께 늘리면 도어락이 자물쇠보다
 /// 두 배 어려워져 서열이 아니라 벽이 됩니다 — 같은 길이를 더 짧은 시간에 치게 하는 쪽이
 /// 서열을 만들면서도 조작감을 유지합니다.
+///
+/// 억지로 열기도 같은 서열을 따릅니다 — 자물쇠 1초, 도어락 2초. 등급이 높은 잠금장치가
+/// <b>두 경로 모두</b>에서 더 버티므로, 방어 아이템의 등급 차이가 조용히 뚫든 시끄럽게
+/// 뚫든 일관되게 드러납니다.
 /// </summary>
 public static class SecurityRules
 {
@@ -34,6 +38,12 @@ public static class SecurityRules
     public const int JailbreakStageCount = 3;
 
     public const int SingleStageCount = 1;
+
+    /// <summary>CHS-018 — 자물쇠를 억지로 열 때 걸리는 시간(초).</summary>
+    public const float PadlockForceOpenSeconds = 1f;
+
+    /// <summary>CHS-018 — 도어락을 억지로 열 때 걸리는 시간(초).</summary>
+    public const float DoorlockForceOpenSeconds = 2f;
 
     /// <summary>용도별 제한 시간입니다.</summary>
     public static float SecondsFor(eQtePurpose purpose)

@@ -56,6 +56,33 @@ public sealed class QteSessionTests
     }
 
     [Test]
+    public void 억지로_열기도_잠금_종류별로_시간이_다르다()
+    {
+        // CHS-018 확정 — 자물쇠 1초, 도어락 2초.
+        Assert.AreEqual(1f, DoorLockKinds.ForceOpenSecondsFor(eDoorLockKind.Padlock));
+        Assert.AreEqual(2f, DoorLockKinds.ForceOpenSecondsFor(eDoorLockKind.Doorlock));
+
+        // 잠금장치가 없으면 기다릴 것이 없습니다.
+        Assert.AreEqual(0f, DoorLockKinds.ForceOpenSecondsFor(eDoorLockKind.None));
+    }
+
+    [Test]
+    public void 등급이_높은_잠금장치가_두_경로_모두에서_더_버틴다()
+    {
+        // 도어락은 QTE 제한 시간이 더 짧아(어렵고) 억지로 열기는 더 오래 걸립니다.
+        // 한쪽만 강하면 "조용히 뚫기"와 "시끄럽게 뚫기" 중 한쪽이 항상 유리해집니다.
+        Assert.Less(
+            SecurityRules.SecondsFor(eQtePurpose.Doorlock),
+            SecurityRules.SecondsFor(eQtePurpose.Padlock),
+            "도어락 QTE가 더 어려워야 합니다.");
+
+        Assert.Greater(
+            DoorLockKinds.ForceOpenSecondsFor(eDoorLockKind.Doorlock),
+            DoorLockKinds.ForceOpenSecondsFor(eDoorLockKind.Padlock),
+            "도어락을 억지로 여는 데 더 오래 걸려야 합니다.");
+    }
+
+    [Test]
     public void 순서대로_모두_누르면_성공한다()
     {
         QteSession session = new QteSession();
