@@ -61,6 +61,10 @@ public static class DrawingSliceBootstrap
                 Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
         }
 
+        // 잠금장치는 문 옆 작은 앵커라 눈에 보이는 것이 없습니다. 확인용 오버레이를
+        // 함께 세워 둡니다(기본은 꺼져 있고 F9로 켭니다).
+        DoorLockDebugOverlay.Ensure();
+
         // 1라운드 밤에 훔칠 대상이 있어야 하므로 시작 시점에도 한 번 채운다.
         EnsureRivalPaintings();
     }
@@ -118,10 +122,10 @@ public static class DrawingSliceBootstrap
             return;
         }
 
-        DoorLock doorLock = cottage.GetComponent<DoorLock>();
+        DoorLock doorLock = cottage.GetComponentInChildren<DoorLock>();
         if (doorLock == null)
         {
-            doorLock = cottage.AddComponent<DoorLock>();
+            doorLock = CreateDoorLockAnchor(cottage);
         }
 
         if (ownerLabel == MatchDirector.LocalPlayerLabel)
@@ -133,6 +137,38 @@ public static class DrawingSliceBootstrap
         doorLock.Configure(
             ownerLabel,
             index % 2 == 0 ? eDoorLockKind.Padlock : eDoorLockKind.Doorlock);
+    }
+
+    /// <summary>
+    /// 잠금장치를 <b>문 위치</b>에 세웁니다.
+    ///
+    /// 오두막 루트에 붙이면 상호작용이 잡히지 않습니다. 문은 루트에서 약 1.9m 떨어져
+    /// 있는데 <see cref="DoorLock.InteractionRange"/>가 2.5m라, 문 앞에 선 플레이어는
+    /// 루트까지 3m 안팎이 되어 <c>CanInteract</c>에서 걸러집니다.
+    ///
+    /// 전용 앵커에 트리거 콜라이더를 함께 답니다. <c>PlayerInteractor</c>가
+    /// <c>Physics.OverlapSphere</c> 뒤에 <c>GetComponentInParent</c>로 대상을 찾는데,
+    /// 오두막의 콜라이더는 루트와 Body에만 있어서 앵커에 콜라이더가 없으면 아예
+    /// 후보에 오르지 못합니다.
+    /// </summary>
+    private static DoorLock CreateDoorLockAnchor(GameObject cottage)
+    {
+        GameObject anchor = new GameObject("DoorLockAnchor");
+        anchor.transform.SetParent(cottage.transform, false);
+
+        // 문짝을 매단 경첩이 곧 문 위치입니다. 프리팹 구조가 바뀌어 경첩을 못 찾으면
+        // 오두막 정면(로컬 -Z) 쪽으로 물러난 지점을 씁니다.
+        HouseDoor hinge = cottage.GetComponentInChildren<HouseDoor>();
+        anchor.transform.position = hinge != null
+            ? hinge.transform.position
+            : cottage.transform.TransformPoint(new Vector3(0f, 0f, -1.9f));
+
+        SphereCollider zone = anchor.AddComponent<SphereCollider>();
+        zone.isTrigger = true;
+        zone.radius = 1.2f;
+        zone.center = new Vector3(0f, 1f, 0f);
+
+        return anchor.AddComponent<DoorLock>();
     }
 
     /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
