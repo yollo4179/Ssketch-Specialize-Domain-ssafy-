@@ -58,24 +58,31 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(9111, (ushort)PacketId.HostClockProbeRequest);
         Assert.AreEqual(9114, (ushort)PacketId.HostClockProbeResponse);
 
-        // 배치 규칙(생명주기·오브젝트 생성/삭제·상태 효과·공통 상호작용 요청)에 따라
-        // 7000번대로 옮긴 것들입니다.
-        Assert.AreEqual(7003, (ushort)PacketId.AuthorityContextNotification);
-        Assert.AreEqual(7004, (ushort)PacketId.SimulationReadyRequest);
-        Assert.AreEqual(7005, (ushort)PacketId.SimulationStartedNotification);
-        Assert.AreEqual(7006, (ushort)PacketId.SimulationEndedNotification);
+        // Common/System 권위 제어는 표준안 번호를 그대로 사용합니다.
+        Assert.AreEqual(9101, (ushort)PacketId.ProtocolCapabilityRequest);
+        Assert.AreEqual(9102, (ushort)PacketId.ProtocolCapabilityResponse);
+        Assert.AreEqual(9103, (ushort)PacketId.AuthorityContextNotification);
+        Assert.AreEqual(9104, (ushort)PacketId.SimulationReadyRequest);
+        Assert.AreEqual(9105, (ushort)PacketId.SimulationStartedNotification);
+        Assert.AreEqual(9106, (ushort)PacketId.SimulationEndedNotification);
+        Assert.AreEqual(9107, (ushort)PacketId.MembershipChangeNotification);
+
+        // 월드 변경은 프로젝트의 7000번대 배치 규칙을 따릅니다.
         Assert.AreEqual(7014, (ushort)PacketId.WorldTransactionNotification);
-        Assert.AreEqual(7100, (ushort)PacketId.CharacterInteractionRequest);
+        Assert.AreEqual(7000, (ushort)PacketId.CharacterInteractionRequest);
     }
 
     /// <summary>
-    /// 표준안 금지사항입니다 — 기존 3001~3004의 번호와 의미를 바꾸지 않습니다.
+    /// 3003/3004의 enum과 codec은 과거 캡처를 읽는 회귀 fixture로 남겨 두지만,
+    /// 기본 registry에서는 제거해 실행 중 송수신할 수 없게 합니다.
     /// </summary>
     [Test]
-    public void 기존_3003_3004는_새_경로가_들어와도_그대로다()
+    public void 기존_3003_3004는_런타임_registry에서_비활성이다()
     {
         Assert.AreEqual(3003, (ushort)PacketId.UpdateCharacterStateRequest);
         Assert.AreEqual(3004, (ushort)PacketId.RoomCharacterSnapshotNotification);
+        Assert.IsFalse(_registry.IsRegistered(PacketId.UpdateCharacterStateRequest));
+        Assert.IsFalse(_registry.IsRegistered(PacketId.RoomCharacterSnapshotNotification));
     }
 
     /// <summary>
@@ -107,15 +114,32 @@ public sealed class HostAuthorityProtocolTests
     }
 
     /// <summary>
-    /// 호스트 방향(R→H, H→R) 패킷은 담당 B가 붙일 때까지 등록하지 않습니다. 등록되지
-    /// 않은 ID는 연결을 끊지 않고 조용히 버려져야 합니다.
+    /// 3102와 3103도 실제 registry에 있어야 Unity 물리 호스트가 입력을 받고 확정
+    /// snapshot을 올릴 수 있습니다. 선언만 있고 codec 등록이 빠지는 회귀를 막습니다.
     /// </summary>
     [Test]
-    public void 호스트_방향_패킷은_아직_등록되지_않는다()
+    public void 호스트_방향_입력과_snapshot이_등록된다()
     {
-        Assert.IsFalse(_registry.IsRegistered(PacketId.PlayerInputBatchNotification));
-        Assert.IsFalse(_registry.IsRegistered(PacketId.HostWorldSnapshotRequest));
+        Assert.IsTrue(_registry.IsRegistered(PacketId.PlayerInputBatchNotification));
+        Assert.IsTrue(_registry.IsRegistered(PacketId.HostWorldSnapshotRequest));
+        Assert.IsTrue(_registry.IsAllowed(
+            PacketId.PlayerInputBatchNotification, NetworkMessageTransport.Udp));
+        Assert.IsTrue(_registry.IsAllowed(
+            PacketId.HostWorldSnapshotRequest, NetworkMessageTransport.Udp));
         Assert.IsFalse(_registry.IsRegistered(PacketId.HostClockReplyRequest));
+    }
+
+    [Test]
+    public void _3102는_서버가_확정한_actor와_입력을_보존한다()
+    {
+        PlayerInputBatchNotification decoded = RoundTrip(
+            new PlayerInputBatchNotification(
+                SampleWorld, 3u, new[] { FixtureCommand() }));
+
+        Assert.AreEqual(3u, decoded.ActorEntityIdentifier);
+        Assert.AreEqual(1, decoded.Commands.Count);
+        Assert.AreEqual(102u, decoded.Commands[0].InputTick);
+        Assert.AreEqual(42u, decoded.Commands[0].ShotIdentifier);
     }
 
     // ------------------------------------------------------- 3101 golden
@@ -321,6 +345,22 @@ public sealed class HostAuthorityProtocolTests
             angularVelocityX: 0f, angularVelocityY: 1f, angularVelocityZ: 0f,
             flags: HostBodyFlags.Kinematic);
 
+    [Test]
+    public void _3103은_호스트가_만든_캐릭터와_body_상태를_보존한다()
+    {
+        HostWorldSnapshotRequest decoded = RoundTrip(
+            new HostWorldSnapshotRequest(
+                SampleWorld, 9u, 200u, 40u, 0, 1,
+                new[] { SampleCharacter(2u) }, new[] { SampleBody(1024u) }));
+
+        Assert.AreEqual(9u, decoded.SnapshotIdentifier);
+        Assert.AreEqual(200u, decoded.HostTick);
+        Assert.AreEqual(1, decoded.Characters.Count);
+        Assert.AreEqual(1, decoded.Bodies.Count);
+        Assert.AreEqual(2u, decoded.Characters[0].EntityIdentifier);
+        Assert.AreEqual(1024u, decoded.Bodies[0].EntityIdentifier);
+    }
+
     /// <summary>
     /// 레코드 크기가 바뀌면 그 뒤의 모든 레코드가 밀립니다. 표준안 표의 91/62를 못박습니다.
     /// </summary>
@@ -475,7 +515,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(123456850UL, decoded.HostTickEndMicroseconds);
     }
 
-    // ------------------------------------------------------- 7003~7006
+    // ------------------------------------------------------- 9103~9106
 
     [Test]
     public void 권위_구성은_왕복해도_보존된다()

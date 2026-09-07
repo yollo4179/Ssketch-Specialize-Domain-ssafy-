@@ -400,8 +400,7 @@ bool Room::ValidateHostAuthorityInput(
 {
 	LockGuard lock(m_lock);
 	if (ValidateHostAuthorityContextLocked(context) == false ||
-		playerId == InvalidPlayerId ||
-		playerId == m_authorityHostPlayerId)
+		playerId == InvalidPlayerId)
 	{
 		return false;
 	}

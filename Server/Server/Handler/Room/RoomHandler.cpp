@@ -1392,15 +1392,17 @@ bool RoomHandler::HandleGameStartRequest(
         gameRandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
 		const std::vector<PlayerId> gamePlayerIds = room->GetPlayerIds();
 
-        // 참가자 전원이 정확히 같은 schema를 협상한 방만 새 경로를 활성화합니다.
-        // 하나라도 미협상 상태면 기존 3003/3004 경로로 시작해 구형 클라이언트를
-        // 중간 상태에 빠뜨리지 않습니다.
-        bool allSupportHostAuthority = true;
+        // 참가자 전원이 정확히 같은 schema를 협상한 방만 시작합니다. 3003/3004
+        // fallback은 제거됐으므로 한 명이라도 미협상/불일치면 아래에서 거절합니다.
+        bool allSupportHostAuthority =
+            gamePlayerIds.size() <= 4 &&
+            room->GetRoomId() <= std::numeric_limits<uint32>::max();
         for (const PlayerId roomPlayerId : gamePlayerIds)
         {
             const auto roomSession =
                 session.GetSessionManager().FindByPlayerId(roomPlayerId);
-            if (roomSession == nullptr || roomSession->IsConnected() == false ||
+			if (roomPlayerId > std::numeric_limits<uint32>::max() ||
+				roomSession == nullptr || roomSession->IsConnected() == false ||
                 roomSession->HasHostAuthorityCapability() == false)
             {
                 allSupportHostAuthority = false;
@@ -1426,9 +1428,9 @@ bool RoomHandler::HandleGameStartRequest(
         }
         else
         {
-            response.Result = room->StartLegacyGame(gamePlayerIds)
-                ? PacketResultCode::Success
-                : PacketResultCode::InvalidState;
+			// 3003/3004 좌표 업로드 fallback은 제거되었습니다. 모든 참가자가
+			// v3 capability 협상을 마친 방만 게임을 시작할 수 있습니다.
+			response.Result = PacketResultCode::InvalidState;
         }
     }
 

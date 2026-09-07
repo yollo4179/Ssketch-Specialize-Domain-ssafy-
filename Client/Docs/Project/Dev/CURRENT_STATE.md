@@ -1,12 +1,12 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-07
-Reviewed by: Claude (문서 이관 작업 중)
+Reviewed by: Codex (호스트 권위 입력 relay와 Unity 물리 연결)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
-> 사실**입니다. Unity Editor를 열거나 Play Mode를 돌리거나 서버를 띄워서 검증한 것은
-> **하나도 없습니다.** "동작한다"고 적힌 항목은 없으며, 런타임 동작은 전부 **미확인**입니다.
-> 다음에 이 문서를 갱신하는 사람은 실제로 실행한 것만 "확인됨"으로 승격시켜 주세요.
+> 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
+> 단위 테스트, C++ Debug x64 빌드와 Room 테스트까지 확인했습니다. Unity Play Mode와
+> 실제 2~4 클라이언트 E2E는 아직 **미확인**입니다.
 
 ## 저장소 상태 (2026-09-07)
 
@@ -17,6 +17,30 @@ Reviewed by: Claude (문서 이관 작업 중)
   `feat/overall_structure`, `feat/ssketch-drawing-combat-slice`, `prototype`.
 
 ## 클라이언트 — 확인된 구조
+
+### 호스트 권위 통신 ID와 인게임 이동 더미
+
+- Common/System 권위 제어는 통신 설계 표준안과 동일한 `9101~9107`을 사용한다.
+  월드 명령/트랜잭션은 프로젝트 배치 규칙에 따라 `7011~7016`을 유지한다.
+- 새 v3 TCP 8바이트 헤더 대상은 `4101~4106`, `7011~7016`, `9101~9107`이다.
+- 이동은 `3101 입력(C→R) → 3102(R→H) → Unity 호스트 물리 → 3103(H→R) →
+  3104(R→C)`로 연결했다. 서버는 3101 actor를 UDP endpoint에 묶인 Session/Room
+  EntityId와 대조하고, 3103은 현재 host player와 `WorldContext` 세 값을 검사한다.
+- `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
+  `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
+- 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
+  C++ UDP dispatch에서 제거했다. enum/codec만 과거 캡처 회귀 fixture로 남아 있다.
+- `9101` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3
+  schema를 협상하지 않으면 GameStart를 거절하며 구형 좌표 경로로 fallback하지 않는다.
+- 공통 캐릭터 상호작용은 클라이언트/서버 모두 `7000~7002`로 통일했다.
+- `InGameEntryPoint`에서 `WhaleBootstrap`과 `CatBootstrap` 생성 호출은 주석 처리된
+  INACTIVE 상태다. 구현 파일은 남아 있으며, 권위 위치 동기화가 연결되면 재활성화할 수 있다.
+- 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
+  입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
+  따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
+- 검증: C# 런타임/에디터 컴파일, WireCheck, 호스트 권위 단언 104건, C++ 서버 Debug x64
+  빌드, `HostAuthorityRoomTests` 통과. Unity batch 실행은 Package Manager IPC 실패로
+  Play Mode/E2E를 확인하지 못했다.
 
 ### 씬과 진입점
 
@@ -240,23 +264,25 @@ Quest/Shop/UI/World), `Lobby`, `Map`, `Player`, `PlayerMovement`, `Room`.
 
 `Server/Server/` 아래:
 
-- `Handler/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Utils`
-- `Packets/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Movement`
-- `Model/` — `Player`, `Room`, `Movement`, `Voice`
+- `Handler/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `HostAuthority`, `Utils`
+- `Packets/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Movement`, `HostAuthority`
+- `Model/` — `Player`, `Room`, `Movement`, `Voice`; Room 안에 권위 context, ready barrier,
+  snapshot/revision 멱등 원장이 있다.
 - `Network/UDP/`, `Session/`, `Utils/Logging/`
 
 `DummyClient`(테스트 케이스: Connect / Heartbeat / Packet / Room / Voice)와
 `DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다.
 
-- ⚠️ `Handler/`에는 `Movement`가 없고 `Packets/`에는 있습니다. 이동 동기화가 어디까지
-  붙었는지 미확인 (`Server/docs/Network/NETWORK_CHARACTER_SYNCHRONIZATION_PLAN.md` 참고).
+- 연속 이동은 별도 Movement handler가 아니라 `Network/UDP/UdpService`가 직접 처리한다.
+  실행 중 dispatch는 3101과 3103만 받으며 3003 좌표 업로드 case는 제거됐다.
+- 서버는 2026-09-07 Debug x64 전체 빌드와 `HostAuthorityRoomTests` 실행을 통과했다.
 
 ## 알려진 문서 불일치
 
 | 문서 | 문제 |
 |---|---|
 | `Client/Docs/PROJECT_STRUCTURE.md` | 2026-09-07 갱신됨. 그 이전 판은 "UnityChan Mafia" / `Assets/_Project` 구조를 서술하고 있었고 실제와 달랐습니다. |
-| `Client/Docs/Network/TCPNetworks/TCPNetworkStructure.md` §5 | 24바이트 `LIRI` 헤더 / Big Endian 서술은 **폐기**. `PACKET_SPEC.md`가 대체 (8바이트, Little Endian). 나머지 장은 유효. |
+| `Client/Docs/Network/TCPNetworks/TCPNetworkStructure.md` §5 | 24바이트 `LIRI` 헤더 / Big Endian 서술은 **폐기**. `PACKET_SPEC.md`가 대체한다. 일반 TCP는 4B, v3 신규 패킷은 8B, UDP는 8B이며 모두 Little Endian이다. |
 | `Client/Docs/Project/Archive/Prototype/**` | 전부 프로토타입 기준. 경로·클래스 이름 신뢰 불가. |
 
 ## 서드파티 에셋 정책 (확인됨)
@@ -310,8 +336,9 @@ Asset Store 기본 경로(`Assets/` 최상위)로 임포트됐던 팩 5개, 합�
 `CharacterSnapshotBufferTests`, `EntityIdRangeTests`, `InteractionProtocolTests`,
 `NetworkDebugTransportTests`, `ConnectionEventThreadTests`.
 
-**2026-09-07 EditMode 실행 결과: 189개 중 4개 실패.** (Assembly Definition이 없어도
-Test Runner가 정상적으로 잡습니다.)
+**아래는 이번 호스트 권위 연결 전의 2026-09-07 EditMode 기록(189개 중 4개 실패)입니다.**
+현재 변경은 별도 MSBuild/회귀 runner로 검증했으며 Unity Test Runner 전체 재실행은 UPM
+IPC 실패로 하지 못했습니다.
 
 | 실패한 테스트 | 메시지 | 성격 |
 |---|---|---|
@@ -324,15 +351,14 @@ Test Runner가 정상적으로 잡습니다.)
 - 뒤의 2건은 `feat: 플레이어 이동 로직 구현`(`e542d5c`) 계열의 최근 작업 영역입니다.
 - 4건 모두 문서 이관·에셋 이동 작업과 무관한 **기존 실패**입니다.
 
-## ⚠️ 헤더 규격 불일치 — `PACKET_SPEC.md` vs 코드
+## 헤더 규격 — 현재 구현
 
-`PACKET_SPEC.md` §1.1은 8바이트 단일 헤더를 규정하지만, 코드
-(`Infrastructure/Network/Protocol/PacketModels.cs`)는 **TCP 4바이트 / UDP 8바이트**로
-나눠 두었습니다. 코드 주석이 근거로 드는 `CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md`는
-`PACKET_SPEC.md`가 폐기 처리한 문서입니다.
+- 기존 로비/일반 TCP: `size u16 + packetId u16` = 4B.
+- v3 신규 TCP(`4101~4106`, `7011~7016`, `9101~9107`): 위 4B 뒤 `sequence u32` = 8B.
+- UDP: 항상 8B.
 
-`AGENTS.md` 규칙상 **문서를 먼저 고쳐 합의한 뒤** 양쪽 코드와 테스트를 맞춰야 합니다.
-서버 담당자와 함께 정할 사안이라 이번 작업에서는 손대지 않았습니다.
+클라이언트 decoder는 packetId로 TCP header 크기를 선택하고, 서버는 공통 선두 4B로 framing한
+뒤 9100번대 고정 구조체의 8B header까지 검사한다. 4100/7010번대 서버 handler는 아직 없다.
 
 ## 씬 흐름 — Play Mode 실측 (2026-09-07)
 

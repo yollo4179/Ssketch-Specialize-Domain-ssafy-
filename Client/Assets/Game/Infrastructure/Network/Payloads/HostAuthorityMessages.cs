@@ -280,16 +280,16 @@ public static class HostAuthorityProtocol
     /// <summary>9114 payload입니다.</summary>
     public const int ClockReplyBodySize = WorldContextSize + 4 + 4 + 8 + 8 + 8 + 4 + 8;
 
-    /// <summary>7003 payload입니다.</summary>
+    /// <summary>9103 payload입니다.</summary>
     public const int AuthorityContextBodySize = WorldContextSize + 4 + 4 + 2 + 2 + 2 + 4 + 8 + 1;
 
-    /// <summary>7004 payload입니다.</summary>
+    /// <summary>9104 payload입니다.</summary>
     public const int SimulationReadyBodySize = WorldContextSize + 8;
 
-    /// <summary>7005 payload입니다.</summary>
+    /// <summary>9105 payload입니다.</summary>
     public const int SimulationStartedBodySize = WorldContextSize + 4 + 4;
 
-    /// <summary>7006 payload입니다.</summary>
+    /// <summary>9106 payload입니다.</summary>
     public const int SimulationEndedBodySize = WorldContextSize + 2;
 
     /// <summary>
@@ -451,6 +451,25 @@ public sealed class PlayerInputBatchRequest : INetworkMessage
     /// <summary>C→R에서는 소유자 확인용이고, R→H에서는 서버가 Session으로 확정한 값입니다.</summary>
     public uint ActorEntityIdentifier { get; }
 
+    public IReadOnlyList<PlayerInputCommand> Commands { get; }
+}
+
+/// <summary>
+/// 3102 — 릴레이 서버가 3101의 actor를 세션 기준으로 확정한 뒤 Unity 호스트에 전달합니다.
+/// 본문 배치는 3101과 동일하며, 호스트는 이 메시지만 권위 시뮬레이션 입력으로 사용합니다.
+/// </summary>
+public sealed class PlayerInputBatchNotification : INetworkMessage
+{
+    public PlayerInputBatchNotification(
+        HostWorldContext world, uint actorEntityIdentifier, IReadOnlyList<PlayerInputCommand> commands)
+    {
+        World = world;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        Commands = commands ?? throw new ArgumentNullException(nameof(commands));
+    }
+
+    public HostWorldContext World { get; }
+    public uint ActorEntityIdentifier { get; }
     public IReadOnlyList<PlayerInputCommand> Commands { get; }
 }
 
@@ -665,6 +684,42 @@ public sealed class WorldSnapshotNotification : INetworkMessage
     public IReadOnlyList<HostBodyStateRecord> Bodies { get; }
 }
 
+/// <summary>
+/// 3103 — Unity 호스트가 물리 처리까지 끝낸 확정 월드 상태를 릴레이 서버에 올립니다.
+/// 서버는 출처와 epoch를 검증한 뒤 같은 본문을 3104로 참가자 전원에게 전달합니다.
+/// </summary>
+public sealed class HostWorldSnapshotRequest : INetworkMessage
+{
+    public HostWorldSnapshotRequest(
+        HostWorldContext world,
+        uint snapshotIdentifier,
+        uint hostTick,
+        uint eventWatermark,
+        byte partIndex,
+        byte partCount,
+        IReadOnlyList<HostCharacterStateRecord> characters,
+        IReadOnlyList<HostBodyStateRecord> bodies)
+    {
+        World = world;
+        SnapshotIdentifier = snapshotIdentifier;
+        HostTick = hostTick;
+        EventWatermark = eventWatermark;
+        PartIndex = partIndex;
+        PartCount = partCount;
+        Characters = characters ?? throw new ArgumentNullException(nameof(characters));
+        Bodies = bodies ?? throw new ArgumentNullException(nameof(bodies));
+    }
+
+    public HostWorldContext World { get; }
+    public uint SnapshotIdentifier { get; }
+    public uint HostTick { get; }
+    public uint EventWatermark { get; }
+    public byte PartIndex { get; }
+    public byte PartCount { get; }
+    public IReadOnlyList<HostCharacterStateRecord> Characters { get; }
+    public IReadOnlyList<HostBodyStateRecord> Bodies { get; }
+}
+
 // ------------------------------------------------------------------ 9111 / 9114 시계
 
 /// <summary>9111 — 호스트 시계와의 왕복을 시작합니다.</summary>
@@ -731,10 +786,10 @@ public sealed class HostClockProbeResponse : INetworkMessage
     public ulong HostTickEndMicroseconds { get; }
 }
 
-// ------------------------------------------------------------------ 7003~7006 생명주기
+// ------------------------------------------------------------------ 9103~9106 권위 제어/생명주기
 
 /// <summary>
-/// 7003 — 새 월드의 권위 구성입니다. 이동 계층이 동작하기 위한 최소 전제입니다.
+/// 9103 — 새 월드의 권위 구성입니다. 이동 계층이 동작하기 위한 최소 전제입니다.
 /// </summary>
 public sealed class AuthorityContextNotification : INetworkMessage
 {
@@ -786,7 +841,7 @@ public sealed class AuthorityContextNotification : INetworkMessage
     public byte MaximumPlayers { get; }
 }
 
-/// <summary>7004 — 로딩이 끝나 시뮬레이션에 들어갈 준비가 됐음을 알립니다.</summary>
+/// <summary>9104 — 로딩이 끝나 시뮬레이션에 들어갈 준비가 됐음을 알립니다.</summary>
 public sealed class SimulationReadyRequest : INetworkMessage
 {
     public SimulationReadyRequest(HostWorldContext world, ulong contentHash)
@@ -801,7 +856,7 @@ public sealed class SimulationReadyRequest : INetworkMessage
     public ulong ContentHash { get; }
 }
 
-/// <summary>7005 — 시뮬레이션이 시작됐습니다. 클라이언트 tick 시간축의 원점입니다.</summary>
+/// <summary>9105 — 시뮬레이션이 시작됐습니다. 클라이언트 tick 시간축의 원점입니다.</summary>
 public sealed class SimulationStartedNotification : INetworkMessage
 {
     public SimulationStartedNotification(HostWorldContext world, uint startHostTick, uint randomSeed)
@@ -818,7 +873,7 @@ public sealed class SimulationStartedNotification : INetworkMessage
     public uint RandomSeed { get; }
 }
 
-/// <summary>7006 — 시뮬레이션이 끝났습니다. 호스트 이탈이면 세션 종료입니다.</summary>
+/// <summary>9106 — 시뮬레이션이 끝났습니다. 호스트 이탈이면 세션 종료입니다.</summary>
 public sealed class SimulationEndedNotification : INetworkMessage
 {
     public SimulationEndedNotification(HostWorldContext world, SimulationEndReason reason)

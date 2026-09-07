@@ -183,8 +183,8 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 1021 | `HostChangedNotification` | Broad | — | 0 |
 | 1022 | `PlayerSkinChangeResponse` | S2C | — | 요청과 동일 |
 | 1023 | `PlayerSkinChangeNotification` | Broad | — | 0 |
-| 3003 | `UpdateCharacterStateRequest` | C2S **UDP** | 없음 | 1 이상 |
-| 3004 | `RoomCharacterSnapshotNotification` | Broad **UDP** | — | 1 이상 |
+| 3003 | `UpdateCharacterStateRequest` | **폐기됨** (legacy codec fixture만 보존) | — | — |
+| 3004 | `RoomCharacterSnapshotNotification` | **폐기됨** (legacy codec fixture만 보존) | — | — |
 | 3101 | `PlayerInputBatchRequest` | C→R **UDP** | 없음 | 1 이상 |
 | 3102 | `PlayerInputBatchNotification` | R→H **UDP** | — | 1 이상 |
 | 3103 | `HostWorldSnapshotRequest` | H→R **UDP** | — | 1 이상 |
@@ -193,22 +193,26 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 3201 | `WorldObjectCommandResponse` | S2C | — | 요청과 동일 |
 | 3202 | `WorldObjectChangedNotification` | Broad | — | 0 |
 | 3203 | `WorldObjectSnapshotNotification` | Broad | — | 0 |
-| 7003 | `AuthorityContextNotification` | Broad | — | 0 |
-| 7004 | `SimulationReadyRequest` | C2S | 없음 | 1 이상 |
-| 7005 | `SimulationStartedNotification` | Broad | — | 0 |
-| 7006 | `SimulationEndedNotification` | Broad | — | 0 |
 | 7014 | `WorldTransactionNotification` | Broad | — | 0 |
-| 7100 | `CharacterInteractionRequest` | C2S | 7101 | 1 이상 |
-| 7101 | `CharacterInteractionResponse` | S2C | — | 요청과 동일 |
-| 7102 | `CharacterInteractionNotification` | Broad | — | 0 |
+| 7000 | `CharacterInteractionRequest` | C2S | 7001 | 1 이상 |
+| 7001 | `CharacterInteractionResponse` | S2C | — | 요청과 동일 |
+| 7002 | `CharacterInteractionNotification` | Broad | — | 0 |
+| 9101 | `ProtocolCapabilityRequest` | C2S | 9102 | 1 이상 |
+| 9102 | `ProtocolCapabilityResponse` | S2C | — | 요청과 동일 |
+| 9103 | `AuthorityContextNotification` | Broad | — | 0 |
+| 9104 | `SimulationReadyRequest` | C2S | 없음 | 1 이상 |
+| 9105 | `SimulationStartedNotification` | Broad | — | 0 |
+| 9106 | `SimulationEndedNotification` | Broad | — | 0 |
+| 9107 | `MembershipChangeNotification` | R→H | — | 0 |
 | 9111 | `HostClockProbeRequest` | C→R **UDP** | 9114 | 1 이상 |
 | 9114 | `HostClockProbeResponse` | R→C **UDP** | — | 요청과 동일 |
 
-> **UDP는 3003·3004(기존 클라 권위 경로), 3101~3104(호스트 권위 경로), 9111~9114(호스트 시계)다.**
+> **실행 중인 이동 UDP는 3101~3104(호스트 권위 경로), 9111~9114(호스트 시계)다.**
 > 나머지는 TCP이며 두 전송로는 헤더 크기가 다르다(1절).
-> `MessageRegistry`가 패킷별 허용 전송로를 강제하므로, TCP로 3003이나 3101을 보내면 클라이언트가 거부한다.
+> `MessageRegistry`가 패킷별 허용 전송로를 강제한다. 3003/3004는 어느 전송로에도
+> 등록하지 않아 실행 중 송수신할 수 없고, TCP로 3101을 보내도 클라이언트가 거부한다.
 >
-> **3100~3102는 7100~7102로 옮겼다.** 서버에 핸들러가 없는 클라이언트 제안 패킷이었고,
+> **기존 3100~3102 상호작용은 7000~7002로 옮겼다.**
 > (a) 배치 규칙이 공통 상호작용 요청을 7000번대로 모으도록 정했으며 (b) 통신 설계 표준안이
 > 3101~3104를 호스트 권위 입력/스냅샷에 쓰기 때문이다. §9를 함께 본다.
 
@@ -497,9 +501,10 @@ payload 없음 (`size = 8`).
 | 0 | 8 | `uint64` | `playerIdentifier` |
 | 8 | 4 | `uint32` | `skinIdentifier` |
 
-### 3003 `UpdateCharacterStateRequest` (C2S, UDP)
+### 3003 `UpdateCharacterStateRequest` (폐기된 legacy fixture)
 
-로컬 캐릭터의 상태를 약 30Hz로 보낸다. 응답이 없다 — 다음 3004가 사실상의 응답이다.
+과거에는 로컬 캐릭터 좌표를 약 30Hz로 보냈다. 현재 기본 registry와 C++ UDP dispatch에서
+제거됐으며 아래 표는 저장된 캡처/codec 회귀 테스트를 읽기 위한 참고 자료다.
 좌표계는 Unity 왼손 y-up, 단위는 미터, `yaw`는 도(degree)다.
 
 | offset | 크기 | 타입 | 필드 |
@@ -517,7 +522,7 @@ payload 없음 (`size = 8`).
 **본문 43 bytes 고정.** `float32`는 IEEE-754 little-endian이다.
 **NaN·무한대는 거부한다** — 한 번 들어오면 보간이 오염돼 캐릭터가 영영 복구되지 않는다.
 
-### 3004 `RoomCharacterSnapshotNotification` (Broad, UDP)
+### 3004 `RoomCharacterSnapshotNotification` (폐기된 legacy fixture)
 
 방 안 모든 캐릭터의 상태를 약 30Hz로 뿌린다. **자기 자신도 포함한다**(클라이언트가 걸러낸다).
 
@@ -543,7 +548,7 @@ record (39 bytes) — 3003에서 `clientTick`만 뺀 것과 같다.
 `entityCount`와 실제 길이가 다르면 datagram 전체를 버린다. 정원 4명이면 8+5+156 = **169 bytes**로,
 권장 datagram 한도 1200에 넉넉히 들어간다.
 
-### 3100 `CharacterInteractionRequest` (C2S)
+### 7000 `CharacterInteractionRequest` (C2S)
 
 | offset | 크기 | 타입 | 필드 |
 |---:|---:|---|---|
@@ -551,14 +556,14 @@ record (39 bytes) — 3003에서 `clientTick`만 뺀 것과 같다.
 | 1 | 8 | `uint64` | `targetIdentifier` |
 | 9 | 1 | `uint8` | `action` |
 
-### 3101 `CharacterInteractionResponse` (S2C)
+### 7001 `CharacterInteractionResponse` (S2C)
 
 | offset | 크기 | 타입 | 필드 |
 |---:|---:|---|---|
 | 0 | 2 | `uint16` | `result` |
 | 2 | 1 | `uint8` | `action` |
 
-### 3102 `CharacterInteractionNotification` (Broad)
+### 7002 `CharacterInteractionNotification` (Broad)
 
 | offset | 크기 | 타입 | 필드 |
 |---:|---:|---|---|
@@ -829,19 +834,19 @@ payload 83 bytes / 전체 91 bytes
 00 00 00 00 03 00 00 00 00 00 00 00 00
 ```
 
-### 3100 `CharacterInteractionRequest` — Player 42에게 Emote
+### 7000 `CharacterInteractionRequest` — Player 42에게 Emote
 payload 10 bytes / 전체 14 bytes
 ```
 0E 00 1C 0C 00 2A 00 00 00 00 00 00 00 02
 ```
 
-### 3101 `CharacterInteractionResponse` — Success, Emote
+### 7001 `CharacterInteractionResponse` — Success, Emote
 payload 3 bytes / 전체 7 bytes
 ```
 07 00 1D 0C 00 00 02
 ```
 
-### 3102 `CharacterInteractionNotification` — entity 2가 Player 42에게 Emote
+### 7002 `CharacterInteractionNotification` — entity 2가 Player 42에게 Emote
 payload 12 bytes / 전체 16 bytes
 ```
 10 00 1E 0C 02 00 00 2A 00 00 00 00 00 00 00 02
@@ -890,7 +895,7 @@ payload 21 bytes / 전체 25 bytes
 | # | 항목 | 현재 제안 |
 |---:|---|---|
 | 1 | 헤더 4 → 8 bytes | **결론: 채택 안 함.** TCP 4 / UDP 8로 양쪽 구현이 일치한다(4절 머리말의 `static_assert`). 남은 일은 6.1~6.12 벡터 재생성 |
-| 2 | 인게임 패킷 범위 | **클라이언트 구현 완료**(3003·3004·3101·3104·3200~3203·7003~7006·7014·7100~7102·9111·9114). 서버는 3003·3004까지 — 나머지 미착수 |
+| 2 | 인게임 패킷 범위 | **이동 relay 구현됨**: 클라/서버 `3101~3104`, 제어 `9101~9107`, 상호작용 `7000~7002`. 3003/3004 실행 경로는 제거. WorldCommand `7011~7016` 서버 relay와 시계 `9111/9114` 서버 처리는 남음 |
 | 3 | heartbeat 주기·timeout | **구현됨: 서버 주도 5초 / 15초 (§1.6).** `HeartbeatRequest`(902)/`HeartbeatResponse`(903) |
 | 4 | 재접속·방 재입장 정책 | 미정 |
 | 5 | TLS 적용 시점 | 미정 |
@@ -916,16 +921,17 @@ payload 21 bytes / 전체 25 bytes
 
 ## 9. 호스트 권위 경로 (통신 설계 표준안 v3)
 
-> 2026-09-07 추가 · 클라이언트 작성 · **서버(C++)와 Unity 호스트 합의 필요**
+> 2026-09-07 갱신 · 클라이언트/서버 `3101~3104` wire 및 relay 구현
 >
 > 원본은 `통신 설계 표준안/protocol_manifest.json`(schemaVersion 1, protocolVersion 3)이다.
-> 이 절은 그 offset 표를 이 저장소의 번호 체계로 옮긴 것이며, **payload는 1바이트도
+> 이 절은 그 offset 표를 기준으로 한다. Common/System 권위 제어는 원본 번호를 유지하고,
+> 프로젝트의 7000번대 배치 규칙이 적용되는 월드 명령만 옮겼다. **payload는 1바이트도
 > 다르지 않다.**
 
 ### 9.1 무엇이 달라지는가
 
-기존 3003/3004는 **클라이언트가 자기 좌표를 올리고** 서버가 그대로 중계한다. 호스트 권위
-경로는 **클라이언트가 입력만 올리고** Unity 호스트가 물리를 확정한다.
+폐기된 3003/3004는 **클라이언트가 자기 좌표를 올리고** 서버가 그대로 중계했다. 현재는
+**클라이언트가 입력만 올리고** Unity 호스트가 물리를 확정하는 아래 경로만 활성화한다.
 
 ```text
 일반 클라  --3101 입력-->  C++ 중계  --3102-->  Unity 호스트
@@ -934,8 +940,8 @@ Unity 호스트  --3103 스냅샷-->  C++ 중계  --3104-->  일반 클라
 
 C++ 서버는 최종 물리 좌표를 계산하지 않는다. 세션·권한·중계·확정 이벤트 캐시를 담당한다.
 
-**두 경로를 동시에 활성화하지 않는다.** 어느 쪽이 권위인지는 `AuthorityContextNotification`
-(7003)이 정하며, 표준안 금지사항에 따라 기존 3001~3004의 번호와 의미는 바꾸지 않는다.
+**두 경로를 동시에 활성화하지 않는다.** 기본 registry, 인게임 엔트리 포인트, C++ UDP
+dispatch에서 3003/3004를 제거했으며 `AuthorityContextNotification`(9103) 이전에는 3101도 보내지 않는다.
 
 ### 9.2 번호 배치
 
@@ -946,13 +952,14 @@ C++ 서버는 최종 물리 좌표를 계산하지 않는다. 세션·권한·�
 |---|---|---|
 | 3101~3104 입력/스냅샷 | **그대로** | 3100번대를 이동 도메인에 반환 |
 | 9111~9114 호스트 시계 | **그대로** | 충돌 없음. 생명주기가 아니라 이동 tick의 시간축 |
-| 9101~9107 생명주기 | **7001~7007** | 배치 규칙: 게임 생명 주기는 7000번대 |
+| 9101~9107 권위 제어 | **그대로** | Common/System capability·권위·시뮬레이션 제어 |
 | 5101~5106 월드 명령/트랜잭션 | **7011~7016** | 배치 규칙: 공통 상호작용 요청·오브젝트 생성/삭제·상태 효과 |
-| (기존) 3100~3102 상호작용 | **7100~7102** | 배치 규칙 + 3101 충돌 해소 |
+| (기존) 3100~3102 상호작용 | **7000~7002** | 구현 계획/C++ 서버와 일치 + 3101 충돌 해소 |
 
-**현재 클라이언트가 구현한 것은 일반 클라이언트가 실제로 주고받는 방향뿐이다.**
-3102·3103·9112·9113·7013·7016(R→H, H→R)은 Unity 호스트 역할의 몫이며, 번호만 예약해 두었다.
-등록되지 않은 ID는 연결을 끊지 않고 버려진다(§1.5).
+Unity 클라이언트는 일반 참가자와 호스트 역할을 같은 실행 파일에서 맡으므로 3101~3104를
+모두 등록한다. `HostAuthorityWorldBridge`는 호스트일 때만 3102를 물리에 넣고 3103을 송신한다.
+C++ 서버는 3101의 actor를 세션/Room EntityId로 검증하고 3102를 호스트에게만 전달하며,
+3103은 현재 호스트와 epoch를 검증한 뒤 3104로 방 전체에 배포한다.
 
 ### 9.3 공통 구조
 
@@ -968,7 +975,7 @@ C++ 서버는 최종 물리 좌표를 계산하지 않는다. 세션·권한·�
 없으면 이전 매치의 늦은 datagram이 새 매치의 상태를 덮어쓴다.
 
 **EntityId는 이 경로에서 `uint32`다.** 기존 3003/3004의 `uint16`과 다른 번호 공간이며 섞지
-않는다. 호스트가 동적으로 발급하는 구간의 시작은 7003의 `dynamicEntityBase`(초기 제안 1024)다.
+않는다. 호스트가 동적으로 발급하는 구간의 시작은 9103의 `dynamicEntityBase`(초기 제안 1024)다.
 
 ### 9.4 3101 `PlayerInputBatchRequest` (C→R, UDP)
 
@@ -1086,9 +1093,16 @@ tick 추정에 들어가면 캐릭터가 순간이동한다. 원점은 양쪽이
 짝이 맞지 않는(`probeId`가 다른) 응답은 버린다. 늦게 도착한 이전 probe의 답으로 시계를
 흔들면 tick 추정이 앞뒤로 요동친다.
 
-### 9.7 7003~7006 생명주기 (TCP)
+### 9.7 9101~9107 권위 제어와 생명주기 (TCP)
 
-**7003 `AuthorityContextNotification`** (payload 39 bytes) — 이동 계층이 동작하기 위한 최소
+**9101 `ProtocolCapabilityRequest`** (payload 12 bytes / 전체 20 bytes):
+`protocolVersion`(uint16) · `schemaVersion`(uint16) · `schemaHash`(uint64).
+
+**9102 `ProtocolCapabilityResponse`** (payload 14 bytes / 전체 22 bytes):
+`result`(uint16) · `protocolVersion`(uint16) · `schemaVersion`(uint16) · `schemaHash`(uint64).
+정확히 일치해야 호스트 권위 경로를 계속 진행한다.
+
+**9103 `AuthorityContextNotification`** (payload 39 bytes) — 이동 계층이 동작하기 위한 최소
 전제다. 이걸 받기 전에는 입력을 보낼 수 없다.
 
 `world`(12) · `hostPlayerId`(uint32) · `selfEntityId`(uint32) · `simulationHz`(uint16, 제안 60) ·
@@ -1101,10 +1115,13 @@ tick 추정에 들어가면 캐릭터가 순간이동한다. 원점은 양쪽이
 > Hz가 0이면 클라이언트가 `InvalidPacket`으로 거부한다. 1/Hz를 계산하는 모든 코드가 0으로
 > 나누기 때문이다.
 
-**7004 `SimulationReadyRequest`** (20 bytes): `world`(12) · `contentHash`(uint64).
-**7005 `SimulationStartedNotification`** (20 bytes): `world`(12) · `startHostTick`(4) · `randomSeed`(4).
-**7006 `SimulationEndedNotification`** (14 bytes): `world`(12) · `reason`(uint16 — 1 host left,
+**9104 `SimulationReadyRequest`** (20 bytes): `world`(12) · `contentHash`(uint64).
+**9105 `SimulationStartedNotification`** (20 bytes): `world`(12) · `startHostTick`(4) · `randomSeed`(4).
+**9106 `SimulationEndedNotification`** (14 bytes): `world`(12) · `reason`(uint16 — 1 host left,
 2 host stalled, 3 protocol failure, 4 normal end).
+
+**9107 `MembershipChangeNotification`**은 중계 서버가 권위 호스트에게 참가자 변경을
+알리는 예약 계약이다. 현재 클라이언트에는 ID만 있으며 payload codec과 런타임 구독은 미구현이다.
 
 기획 기준으로 **호스트 이탈은 게임 세션 종료**다. 로비 방장 이전과 물리 호스트 migration은
 다른 것이며, migration은 현재 범위 밖이다.
@@ -1161,8 +1178,9 @@ payload = 고정부 34바이트 + (`ChangeHeader` 8 + payload) × `changeCount`.
 | 3101이 표준안 `input_fixture.bin`(47 bytes)과 바이트 단위로 일치 | **통과** |
 | 전 패킷 왕복·경계·모르는 값 강등 (코덱 40건) | **통과** |
 | 기능 서비스 행동 (세대·시계·history·최신성·중복 넉백 등 49건) | **통과** |
-| C++ 서버 연동 | **미수행** — 서버에 핸들러 없음 |
-| Unity 호스트(HostWorldRunner) 연동 | **미수행** — 담당 B 범위 |
+| C++ 서버 컴파일/Room 테스트 | **통과** — `Server.slnx` Debug x64, `HostAuthorityRoomTests` |
+| Unity 호스트(HostWorldRunner) 코드 연결 | **구현/컴파일 통과** — InGame에서 3102 소비, Unity 물리, 3103 송신 |
+| 실제 2~4 클라이언트 E2E | **미수행** — Unity batch 실행은 Package Manager IPC 실패 |
 | 4인 물리·부하 | **미수행** |
 
 `Tests/Editor/HostAuthorityProtocolTests.cs`(바이트)와

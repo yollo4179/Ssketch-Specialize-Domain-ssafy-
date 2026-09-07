@@ -1,5 +1,10 @@
 # SSketch Unity 클라이언트 호스트 구현 계획
 
+> **2026-09-07 구현 갱신:** 이 계획 초안의 `3200~3203` 입력/스냅샷 번호는 폐기됐다.
+> 현재 합의·구현은 표준안 원본 `3101~3104`이며, 구형 좌표 `3003/3004` 실행 경로는
+> 제거됐다. 공통 상호작용은 클라이언트/C++ 서버 모두 `7000~7002`다. 세부 현재 상태와
+> 남은 무기/body 연결은 `Client/Docs/Project/Dev/CURRENT_STATE.md`를 우선한다.
+
 ## 1. 목적과 담당 범위
 
 이 문서는 Unity 클라이언트 중 **현재 방장인 클라이언트 호스트(Role B)**가 게임 월드의
@@ -32,12 +37,10 @@ reconciliation, remote interpolation 구현은 이 문서의 직접 담당 범�
 4. `Client/Docs/Network`의 계층·스레딩·수명 규칙
 5. `SSketch_HostAuthority_Implementation_Package_v3`의 host-authority 제안
 
-패키지 설계는 표준 통신 계약에 없는 호스트 게임 규칙을 채울 때만 사용한다. 특히 header
-바이트 수처럼 `PACKET_SPEC.md` 내부 설명과 실제 구현이 서로 다른 항목은 host 기능에서
-임의로 고치지 않는다. 현재 구현은 TCP 4바이트, UDP 8바이트 header를 사용한다. 최신 통신
-표준안이 어느 쪽인지 서버와 확정한 뒤 framing 계층과 golden test를 별도 공통 변경으로
-맞춘다. 확정 전 host 패킷 구현은 기존 encoder/decoder 공개 계약을 사용하고 header 크기를
-직접 가정하지 않는다.
+패키지 설계는 표준 통신 계약에 없는 호스트 게임 규칙을 채울 때만 사용한다. 현재 합의는
+기존 TCP 4바이트를 유지하되 v3 신규 패킷(`4101~4106`, `7011~7016`, `9101~9107`)만
+`sequence u32`가 붙은 8바이트 TCP header를 사용하고, UDP는 항상 8바이트를 사용한다.
+클라이언트 decoder는 packetId로 크기를 고르고 서버 framing은 공통 선두 4바이트를 읽는다.
 
 ### 1.2 반드시 읽고 따를 참고 자료
 

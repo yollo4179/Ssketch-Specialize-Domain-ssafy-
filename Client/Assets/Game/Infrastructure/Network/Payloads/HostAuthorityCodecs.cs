@@ -140,6 +140,27 @@ public sealed class PlayerInputBatchRequestCodec : IPayloadCodec<PlayerInputBatc
     }
 }
 
+/// <summary>3102는 3101과 본문이 같고 방향과 메시지 타입만 다릅니다.</summary>
+public sealed class PlayerInputBatchNotificationCodec
+    : IPayloadCodec<PlayerInputBatchNotification>
+{
+    private readonly PlayerInputBatchRequestCodec _wire = new PlayerInputBatchRequestCodec();
+
+    public byte[] Encode(PlayerInputBatchNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        return _wire.Encode(new PlayerInputBatchRequest(
+            message.World, message.ActorEntityIdentifier, message.Commands));
+    }
+
+    public PlayerInputBatchNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PlayerInputBatchRequest decoded = _wire.Decode(payload);
+        return new PlayerInputBatchNotification(
+            decoded.World, decoded.ActorEntityIdentifier, decoded.Commands);
+    }
+}
+
 // ---------------------------------------------------------------- 3104 월드 스냅샷
 
 public sealed class WorldSnapshotNotificationCodec : IPayloadCodec<WorldSnapshotNotification>
@@ -351,6 +372,40 @@ public sealed class WorldSnapshotNotificationCodec : IPayloadCodec<WorldSnapshot
     }
 }
 
+/// <summary>3103은 3104와 본문이 같고, Unity 호스트가 송신한다는 역할만 다릅니다.</summary>
+public sealed class HostWorldSnapshotRequestCodec : IPayloadCodec<HostWorldSnapshotRequest>
+{
+    private readonly WorldSnapshotNotificationCodec _wire = new WorldSnapshotNotificationCodec();
+
+    public byte[] Encode(HostWorldSnapshotRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        return _wire.Encode(new WorldSnapshotNotification(
+            message.World,
+            message.SnapshotIdentifier,
+            message.HostTick,
+            message.EventWatermark,
+            message.PartIndex,
+            message.PartCount,
+            message.Characters,
+            message.Bodies));
+    }
+
+    public HostWorldSnapshotRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        WorldSnapshotNotification decoded = _wire.Decode(payload);
+        return new HostWorldSnapshotRequest(
+            decoded.World,
+            decoded.SnapshotIdentifier,
+            decoded.HostTick,
+            decoded.EventWatermark,
+            decoded.PartIndex,
+            decoded.PartCount,
+            decoded.Characters,
+            decoded.Bodies);
+    }
+}
+
 // ---------------------------------------------------------------- 9111 / 9114 시계
 
 public sealed class HostClockProbeRequestCodec : IPayloadCodec<HostClockProbeRequest>
@@ -419,7 +474,7 @@ public sealed class HostClockProbeResponseCodec : IPayloadCodec<HostClockProbeRe
     }
 }
 
-// ---------------------------------------------------------------- 7003~7006 생명주기
+// ---------------------------------------------------------------- 9103~9106 권위 제어/생명주기
 
 public sealed class AuthorityContextNotificationCodec : IPayloadCodec<AuthorityContextNotification>
 {

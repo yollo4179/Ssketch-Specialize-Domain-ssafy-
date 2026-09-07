@@ -1,10 +1,57 @@
 # AI Handoff
 
 Updated: 2026-09-07
-Agent/tool: Claude Code (Opus 5)
+Agent/tool: Codex
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-07 — 인게임 호스트 권위 입력 relay/Unity 물리 연결 (`test/host-authority-intergration`)
+
+### 요청
+
+- 인게임 이동을 클라이언트 좌표 업로드가 아니라 입력 기반 호스트 중계로 실제 연결한다.
+- 좌표 패킷 지원을 제거한다.
+- 호스트 권위 패킷과 핸들러에 방향, 신뢰 경계, 검증 이유를 주석으로 남긴다.
+
+### 한 일
+
+1. 클라이언트에 `PlayerInputBatchNotification`(3102), `HostWorldSnapshotRequest`(3103)
+   DTO/codec/registry를 추가했다.
+2. `HostAuthorityWorldBridge`를 추가해 현재 방 참가자를 Unity 호스트 물리 월드에 등록하고,
+   서버가 actor를 확정한 3102만 소비해 `HostWorldRunner`에서 물리를 진행한 뒤 3103을
+   30Hz로 송신한다. TCP Room 명단의 EntityId를 `WorldSnapshotService`에 먼저 등록하므로
+   게스트는 정상 3104를 unknown으로 버리지 않고 기존 보간 표현으로 소비한다.
+3. `InGameEntryPoint`에서 `LocalCharacterStateReporter`와 `NetworkCharacterSpawner`를 더 이상
+   붙이지 않는다. 3003/3004는 기본 registry와 C++ UDP dispatch에서도 제거했다.
+4. C++ 서버는 표준 v3 크기(`WorldContext` 12B, input 22B, character 91B, body 62B)와
+   3101~3104를 사용한다. 3101은 endpoint→Session→Room EntityId를 검증해 호스트에게만
+   3102로 전달하고, 3103은 현재 호스트/epoch/단조 snapshot 검증 뒤 3104로 broadcast한다.
+5. 9101 capability를 TCP 연결 직후 자동 실행해 GameStart 이전에 참가자 지원 여부가
+   확정되도록 했다. 미협상 참가자가 있으면 구형 좌표 방식으로 fallback하지 않는다.
+6. 클라이언트/서버에서 어긋나 있던 공통 상호작용 ID를 구현 계획 기준 `7000~7002`로 통일했다.
+7. 패킷/핸들러 주석에 3101→3102, 3103→3104 방향, actor 위조 방지, host 출처 검증,
+   `WorldContext` epoch fencing, UDP datagram/inputTick 중복 처리 책임을 명시했다.
+
+### 검증
+
+- `dotnet run --project Client/Tools/WireCheck/WireCheck.csproj`: 전체 통과(137 assertions).
+- Unity 생성 C# 프로젝트 MSBuild: 런타임 성공, 에디터 성공(기존 미사용 이벤트 경고 2건).
+- 호스트 권위/상호작용/legacy 비활성 회귀 runner: **104 tests 통과**.
+- `Server/Server.slnx` Debug x64 전체 빌드 성공.
+- `Server/Binary/Tests/Debug/HostAuthorityRoomTests.exe`: 통과.
+- Unity batch 실행은 라이선스 클라이언트 실행 후 Package Manager IPC 연결 실패로 종료했다.
+  따라서 실제 2~4 클라이언트 Play Mode/E2E는 미확인이다.
+
+### 남은 일
+
+- `HostAuthorityWorldBridge`의 3103 body 목록은 현재 비어 있다. 동적 Rigidbody 등록/캡처 필요.
+- 권총/방망이의 fire 입력을 `HostAuthoritativeCharacter.InputResolved`에서 소비해 호스트 명중
+  판정과 7013/7014 트랜잭션으로 연결해야 한다. 지금 완료된 것은 이동/캐릭터 충돌 경로다.
+- 서버의 7011~7016 WorldCommand relay 및 9111/9114 clock probe 처리가 아직 없다.
+- Unity Package Manager/라이선스 환경을 복구한 뒤 실제 서버와 2~4 클라이언트로 E2E할 것.
 
 ---
 
@@ -146,6 +193,35 @@ ITM-016 순위별 등급 출현 확률표가 기획 미정입니다. 러버밴�
 3. 남은 아이템 - ITM-013 이동수단(선택), ITM-010 약(패널티 시스템이 없어 선행 불가).
 4. ITM-019(아이템 습득의 즉시 확정 제거)는 이번 범위에서 빠졌습니다.
    그림 쪽 `IPaintingAuthority`와 같은 패턴으로 붙이면 됩니다.
+## 2026-09-07 — 권위 제어 ID 원복과 인게임 이동 더미 비활성화 (`test/host-authority-intergration`)
+
+### 요청
+
+- 통신 설계 표준안과 서버 구현에 맞춰 클라이언트 권위 제어 패킷을
+  `7001~7007`에서 `9101~9107`로 되돌린다.
+- 인게임 엔트리 포인트에서 돌아다니는 더미를 삭제하지 않고 주석 처리한다.
+
+### 한 일
+
+- `ProtocolCapabilityRequest`부터 `MembershipChangeNotification`까지 표준안 원본
+  `9101~9107`로 변경했다. 월드 명령 `7011~7016`은 그대로 유지했다.
+- v3 TCP 8바이트 헤더 판정을 `4101~4106`, `7011~7016`, `9101~9107`의 명시적
+  세 구간으로 바꿔, 비워진 `7001~7007`이 잘못 8바이트 헤더로 해석되지 않게 했다.
+- 독립 루프백 호스트의 권위/시작 알림을 `9103/9105`로 변경하고 TCP 알림 프레임에
+  8바이트 헤더와 `sequence=0`을 기록하도록 맞췄다.
+- `InGameEntryPoint`의 `WhaleBootstrap.EnsureBuilt`와 `CatBootstrap.EnsureBuilt` 호출만
+  주석 처리했다. 더미 구현과 정적 `MapDressingBootstrap`은 보존했다.
+- `PACKET_SPEC.md`, 코드 주석, 에디터 테스트, `WireCheck` 기대값을 함께 갱신했다.
+
+### 검증
+
+- `git diff --check`: 오류 없음(Windows 줄바꿈 경고만 존재).
+- `dotnet run --project Client/Tools/WireCheck/WireCheck.csproj`: 전체 통과,
+  Drawing/Host Authority 137개 단언 통과.
+- Unity Editor/Test Runner와 실제 C++ 서버 연동은 실행하지 않았다.
+
+---
+
 ## 2026-09-07 — 문 잠금장치와 QTE, Toast 큐 (`feat/door-lock-qte`)
 
 ### 요청

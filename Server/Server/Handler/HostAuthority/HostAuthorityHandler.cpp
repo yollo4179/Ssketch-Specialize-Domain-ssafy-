@@ -43,7 +43,7 @@ namespace
 		const HostAuthorityPacket::WorldContext& context)
 	{
 		return {
-			.RoomIdentifier = context.RoomIdentifier,
+			.RoomIdentifier = static_cast<RoomId>(context.RoomIdentifier),
 			.WorldEpoch = context.WorldEpoch,
 			.AuthorityEpoch = context.AuthorityEpoch
 		};
@@ -53,7 +53,7 @@ namespace
 		const HostAuthorityWorldContext& context)
 	{
 		return {
-			.RoomIdentifier = context.RoomIdentifier,
+			.RoomIdentifier = static_cast<uint32>(context.RoomIdentifier),
 			.WorldEpoch = context.WorldEpoch,
 			.AuthorityEpoch = context.AuthorityEpoch
 		};
@@ -155,6 +155,9 @@ namespace
 	}
 }
 
+// 9101 capability는 로그인/TCP 연결 직후 처리합니다. 이 값을 ClientSession에 보관해
+// GameStart 시 방 참가자 전원이 정확히 같은 v3 schema인지 확인합니다. 하나라도 다르면
+// 구형 좌표 방식으로 fallback하지 않고 시작을 거절합니다.
 bool HostAuthorityHandler::HandleProtocolCapability(
 	ClientSession& session,
 	const HostAuthorityPacket::C2SProtocolCapabilityRequestPacket& packet)
@@ -166,6 +169,7 @@ bool HostAuthorityHandler::HandleProtocolCapability(
 	session.SetHostAuthorityCapability(supported);
 
 	HostAuthorityPacket::S2CProtocolCapabilityResponsePacket response{};
+	response.Header.sequence = packet.Header.sequence;
 	response.Result = static_cast<uint16>(supported
 		? PacketResultCode::Success
 		: PacketResultCode::InvalidPacket);
@@ -179,6 +183,9 @@ bool HostAuthorityHandler::HandleProtocolCapability(
 	return true;
 }
 
+// 9104 ready barrier입니다. 권위 context와 콘텐츠 hash가 모두 맞는 참가자가 전원
+// 준비된 순간에만 9105를 broadcast합니다. 먼저 도착한 ready는 Room 단일 writer 안에
+// 보관되며, 중복 ready가 게임을 두 번 시작시키지 않습니다.
 bool HostAuthorityHandler::HandleSimulationReady(
 	ClientSession& session,
 	const HostAuthorityPacket::C2SSimulationReadyRequestPacket& packet)
@@ -288,6 +295,8 @@ bool HostAuthorityHandler::HandleCharacterInteraction(
 	});
 }
 
+// 7020/7021은 "현재 호스트만 생성 확정 가능"한 TCP relay입니다. Room 검증이
+// host player + WorldContext + 동적 EntityId 범위 + revision/idempotency를 한 번에 확인합니다.
 bool HostAuthorityHandler::HandleObjectSpawn(
 	ClientSession& session,
 	const HostAuthorityPacket::HostObjectSpawnPacket& packet)
@@ -327,6 +336,8 @@ bool HostAuthorityHandler::HandleObjectSpawn(
 	});
 }
 
+// 삭제도 생성과 같은 authority/epoch fence를 통과해야 합니다. 늦게 도착한 이전
+// 호스트의 삭제가 새 월드 오브젝트를 지우지 못하도록 state revision까지 검사합니다.
 bool HostAuthorityHandler::HandleObjectDespawn(
 	ClientSession& session,
 	const HostAuthorityPacket::HostObjectDespawnPacket& packet)
@@ -360,6 +371,8 @@ bool HostAuthorityHandler::HandleObjectDespawn(
 	});
 }
 
+// 상태 효과의 적중/대상 판정은 Unity 호스트가 끝냅니다. 서버는 그 판정을 다시 계산하지
+// 않고 현재 호스트 출처, epoch, effectInstanceId 멱등성만 검증해 방에 확정 전파합니다.
 bool HostAuthorityHandler::HandleStateEffectApply(
 	ClientSession& session,
 	const HostAuthorityPacket::HostStateEffectApplyPacket& packet)
@@ -399,6 +412,8 @@ bool HostAuthorityHandler::HandleStateEffectApply(
 	});
 }
 
+// 적용과 해제는 같은 effectInstanceId 원장을 공유합니다. 같은 해제의 재전송은
+// Duplicate로 흡수하며 참가자에게 동일 이벤트를 두 번 broadcast하지 않습니다.
 bool HostAuthorityHandler::HandleStateEffectRemove(
 	ClientSession& session,
 	const HostAuthorityPacket::HostStateEffectRemovePacket& packet)
@@ -435,6 +450,8 @@ bool HostAuthorityHandler::HandleStateEffectRemove(
 	});
 }
 
+// 게임 phase 역시 호스트가 제안하지만 Room의 단일 writer가 revision/epoch를 확정합니다.
+// Teardown은 권위 세대를 닫아 이후 도착하는 UDP snapshot도 즉시 무효화합니다.
 bool HostAuthorityHandler::HandleGameLifecycle(
 	ClientSession& session,
 	const HostAuthorityPacket::HostGameLifecyclePacket& packet)
@@ -605,6 +622,9 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 	return true;
 }
 
+// 9103은 플레이어별 SelfEntityIdentifier만 달라지는 개인화 notification입니다.
+// HostPlayerIdentifier와 WorldContext는 방 전체가 같아야 하며, 이후 모든 3100/7000
+// 패킷이 이 context를 그대로 반향해야 합니다.
 void HostAuthorityHandler::SendAuthorityContextNotifications(
 	ClientSession& sourceSession,
 	const std::shared_ptr<Room>& room)
@@ -624,15 +644,17 @@ void HostAuthorityHandler::SendAuthorityContextNotifications(
 
 		HostAuthorityPacket::S2CAuthorityContextNotificationPacket notification{};
 		notification.Context = ToWire(context);
-		notification.HostPlayerIdentifier = hostPlayerId;
-		notification.SelfEntityIdentifier = room->GetEntityId(playerId);
+		notification.HostPlayerIdentifier = static_cast<uint32>(hostPlayerId);
+		notification.SelfEntityIdentifier =
+			static_cast<uint32>(room->GetEntityId(playerId));
 		notification.SimulationFrequency = HostAuthorityPacket::SimulationHz;
 		notification.InputSendFrequency = HostAuthorityPacket::InputSendHz;
 		notification.SnapshotFrequency = HostAuthorityPacket::SnapshotHz;
 		notification.DynamicEntityIdentifierBase =
-			HostAuthorityPacket::DynamicEntityBase;
+			static_cast<uint32>(HostAuthorityPacket::DynamicEntityBase);
 		notification.ContentHash = HostAuthorityPacket::ContentHash;
-		notification.MaximumPlayers = static_cast<uint8>(room->GetMaxPlayerCount());
+		notification.MaximumPlayers = static_cast<uint8>(
+			std::min<uint32>(4, room->GetMaxPlayerCount()));
 		PacketUtils::SendFixed(
 			*target,
 			PacketIdentifier::AuthorityContextNotification,
@@ -665,8 +687,8 @@ void HostAuthorityHandler::SendMembershipDeparture(
 
 	HostAuthorityPacket::S2CMembershipChangeNotificationPacket notification{};
 	notification.Context = ToWire(context);
-	notification.ActorEntityIdentifier = actorEntityId;
-	notification.PlayerIdentifier = departingPlayerId;
+	notification.ActorEntityIdentifier = static_cast<uint32>(actorEntityId);
+	notification.PlayerIdentifier = static_cast<uint32>(departingPlayerId);
 	notification.State = HostAuthorityPacket::MembershipState::Disconnected;
 	notification.IngressOrder = ingressOrder;
 	PacketUtils::SendFixed(

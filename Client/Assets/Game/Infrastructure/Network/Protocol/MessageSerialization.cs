@@ -144,14 +144,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp)
 
-        // Player / Movement — UDP 전용입니다. 이동 상태는 최신 값이 이전 값을 대체하고
-        // 일부 유실이 허용되므로 TCP로는 보내지 않습니다. Udp만 허용해 두면 실수로
-        // TCP 클라이언트에 태웠을 때 파이프라인이 송신 직전에 거부합니다.
-        .Register(PacketId.UpdateCharacterStateRequest,
-            new UpdateCharacterStateRequestCodec(), NetworkMessageTransport.Udp)
-        .Register(PacketId.RoomCharacterSnapshotNotification,
-            new RoomCharacterSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
-
+        // 구형 3003 좌표 업로드/3004 snapshot은 의도적으로 등록하지 않습니다.
+        // enum과 codec은 과거 캡처 회귀 테스트용일 뿐, 인게임 송수신은 3101~3104입니다.
         // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
@@ -162,15 +156,17 @@ public sealed class MessageRegistry : IMessageRegistry
 
         // ------------------------------------------------ 호스트 권위 (통신 설계 표준안 v3)
         //
-        // 등록한 것은 <b>일반 클라이언트가 실제로 주고받는 방향</b>뿐입니다. 3102/3103,
-        // 9112/9113처럼 R→H, H→R 방향은 Unity 호스트 역할(담당 B)의 몫이며, 그쪽 구현이
-        // 붙을 때 같은 코덱 몸통으로 등록하면 됩니다. 지금 등록해 두면 클라이언트가 받을
-        // 일 없는 패킷의 디코더만 늘어납니다 — 등록되지 않은 ID는 파이프라인이 연결을
-        // 끊지 않고 조용히 버립니다.
+        // Unity 한 실행 파일이 일반 참가자와 권위 호스트 역할을 모두 할 수 있으므로
+        // C→R(3101), R→H(3102), H→R(3103), R→C(3104)를 전부 등록합니다. 실제 역할
+        // 제한은 HostAuthorityWorldBridge와 서버의 세션/epoch 검증에서 적용합니다.
 
         // 입력과 스냅샷은 최신 값이 이전 값을 대체하고 일부 유실이 허용되므로 UDP입니다.
         .Register(PacketId.PlayerInputBatchRequest,
             new PlayerInputBatchRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.PlayerInputBatchNotification,
+            new PlayerInputBatchNotificationCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostWorldSnapshotRequest,
+            new HostWorldSnapshotRequestCodec(), NetworkMessageTransport.Udp)
         .Register(PacketId.WorldSnapshotNotification,
             new WorldSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
 

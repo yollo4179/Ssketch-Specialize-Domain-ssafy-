@@ -90,7 +90,7 @@ public interface IHostAuthoritySession : IDisposable
 }
 
 /// <summary>
-/// 7003/7005/7006(TCP)과 9111/9114(UDP)로 <see cref="IHostAuthoritySession"/>을 구현합니다.
+/// 9103/9105/9106(TCP)과 9111/9114(UDP)로 <see cref="IHostAuthoritySession"/>을 구현합니다.
 /// </summary>
 public sealed class HostAuthoritySession : IHostAuthoritySession
 {
@@ -233,7 +233,7 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
 
         if (!HasWorld)
             throw new InvalidOperationException(
-                "권위 구성(7003)을 받기 전에는 Ready를 보낼 수 없습니다.");
+                "권위 구성(9103)을 받기 전에는 Ready를 보낼 수 없습니다.");
 
         return _tcp.SendAsync(new SimulationReadyRequest(World, contentHash), cancellationToken)
             .AsTask();

@@ -47,6 +47,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private Transform _visualRoot;
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
+    private Func<bool> _isLocalAuthorityHost;
 
     /// <summary>화면에 보이는 모델과 물리 위치의 차이입니다. 시간이 지나면 0이 됩니다.</summary>
     private Vector3 _visualOffset;
@@ -91,6 +92,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         Transform cameraTransform,
         PlayerMovementConfig movementConfig,
         PlayerInputReader inputReader,
+        Func<bool> isLocalAuthorityHost,
         params Behaviour[] suspendedWhileSimulating)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -101,6 +103,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             ? cameraTransform
             : throw new ArgumentNullException(nameof(cameraTransform));
         _inputReader = inputReader ? inputReader : throw new ArgumentNullException(nameof(inputReader));
+        _isLocalAuthorityHost = isLocalAuthorityHost ?? (() => false);
 
         _motor = new PredictiveCharacterMotor(controller, movementConfig);
         _motor.Restore(new HostCharacterState(
@@ -173,6 +176,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         _input.Publish(sample);
 
         if (_input.LastRecordedTick == before) return;
+
+        // 물리 호스트도 입력은 반드시 3101→3102 왕복 경로를 사용합니다. 호스트에서
+        // 여기까지 예측 이동하면 HostWorldRunner가 같은 명령을 다시 적용해 두 배로
+        // 움직이므로, 호스트 자신의 실제 이동은 권위 Runner 한 곳에서만 수행합니다.
+        if (_isLocalAuthorityHost()) return;
 
         if (_input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
             _motor.Step(command, FixedDeltaTime);
@@ -255,6 +263,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private void OnLocalStateConfirmed(HostCharacterSnapshot confirmed)
     {
         if (!_configured) return;
+        if (_isLocalAuthorityHost()) return;
 
         Vector3 predictedBefore = transform.position;
         float error = Vector3.Distance(predictedBefore, confirmed.State.Position);

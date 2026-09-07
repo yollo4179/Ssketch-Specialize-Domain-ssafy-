@@ -15,10 +15,17 @@
 class PacketUtils final
 {
 public:
+	template <typename Header>
 	static void SetHeader(
-		TCPPacketHeader& header,
+		Header& header,
 		PacketIdentifier identifier,
-		std::size_t packetSize);
+		std::size_t packetSize)
+	{
+		header.size = static_cast<uint16>(packetSize);
+		header.packetId = static_cast<uint16>(identifier);
+		// v3 8B header의 sequence는 호출자가 정합니다. zero-initialized notification은
+		// 0을 유지하고, request/response는 handler가 요청 sequence를 명시적으로 반향합니다.
+	}
 
 	static void SendBytes(
 		ClientSession& session,

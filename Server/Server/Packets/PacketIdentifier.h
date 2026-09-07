@@ -35,17 +35,19 @@ enum class PacketIdentifier : uint16
 
 	CreateGameSessionRequest = 3001,
 	CreateGameSessionResponse = 3002,
-	UpdateCharacterStateRequest = 3003,
-	RoomCharacterSnapshotNotification = 3004,
 	// 3005~3099: 플레이어 이동/상태 확장용 예약 영역
 
-	// Host-authority movement. 기존 3001~3004의 의미를 바꾸지 않습니다.
-	PlayerInputBatchRequest = 3200,
-	PlayerInputBatchNotification = 3201,
-	HostWorldSnapshotRequest = 3202,
-	WorldSnapshotNotification = 3203,
+	// Host-authority movement (UDP, 항상 8B header).
+	// 3101 C2S: 각 참가자가 좌표 대신 입력 history를 서버에 제출합니다.
+	PlayerInputBatchRequest = 3101,
+	// 3102 S2C(host only): 서버가 actor를 세션 값으로 확정한 입력입니다.
+	PlayerInputBatchNotification = 3102,
+	// 3103 C2S(host only): Unity 권위 호스트가 물리 처리 후 만든 확정 상태입니다.
+	HostWorldSnapshotRequest = 3103,
+	// 3104 S2C(room): 서버가 출처/epoch를 검증한 3103을 방 전체에 배포합니다.
+	WorldSnapshotNotification = 3104,
 
-	// Common InGame authority (TCP). 연속 위치/속도는 3200번대 UDP만 사용합니다.
+	// Common InGame authority (TCP). 연속 위치/속도는 위 3100번대 UDP만 사용합니다.
 	CharacterInteractionRequest = 7000,
 	CharacterInteractionResponse = 7001,
 	CharacterInteractionNotification = 7002,

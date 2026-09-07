@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 
-// Explicit LE codecs below follow the v3 manifest, with world/lifecycle IDs relocated to 7xxx.
+// Explicit LE codecs below follow the v3 manifest. World commands are relocated to 7xxx,
+// while Common/System authority control keeps its original 9101~9107 IDs.
 public static class HostDrawingProtocol
 {
     public const ushort Version = 3, Schema = 1;
@@ -9,7 +10,8 @@ public static class HostDrawingProtocol
     public const ulong SchemaHash = 0x53534B4452370001UL;
     public static int HeaderSize(PacketId id) =>
         ((ushort)id >= 4101 && (ushort)id <= 4106) ||
-        ((ushort)id >= 7001 && (ushort)id <= 7016) ? 8 : 4;
+        ((ushort)id >= 7011 && (ushort)id <= 7016) ||
+        ((ushort)id >= 9101 && (ushort)id <= 9107) ? 8 : 4;
 }
 
 public abstract class CanvasCommandMessage : INetworkMessage

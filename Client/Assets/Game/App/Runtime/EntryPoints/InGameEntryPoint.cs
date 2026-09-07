@@ -64,8 +64,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
     }
 
     private PlayerNetworkConfig _fallbackNetworkConfig;
-    private NetworkCharacterSpawner _spawner;
     private HostAuthorityCharacterSpawner _hostSpawner;
+    private HostAuthorityWorldBridge _hostWorldBridge;
     private PaintingNetworkBridge _paintingBridge;
     private NetworkedCarryArbiter _carryArbiter;
 
@@ -106,7 +106,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             // GameObject.Find("LocalPlayer_UnityChan")으로 플레이어를 찾습니다.
             _player.name = "LocalPlayer_UnityChan";
             _player.transform.SetPositionAndRotation(
-                Vector3.zero,
+                ResolveLocalRoomSpawnPoint(services),
                 Quaternion.identity);
 
             CharacterController characterController =
@@ -219,7 +219,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
-                ResolvePromptConfig(), _drawing);
+                ResolvePromptConfig(), _drawing,
+                installDoorLocks: false);
             if (_drawing != null)
             {
                 services.HostCanvas.CanBeginEdit = ValidateCanvasEdit;
@@ -228,38 +229,44 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 services.HostCanvas.MinimumWidth = ResolveDrawingConfig().MinStrokeWidth;
                 services.HostCanvas.MaximumWidth = ResolveDrawingConfig().MaxStrokeWidth * ResolveDrawingConfig().EraserWidthMultiplier;
                 _drawing.StateChanged += OnDrawingStateChanged;
-                _drawing.PrepareScene(ComputeDrawingContentHash(mapLayout, ResolveDrawingConfig()));
+                // 현재 C++ 통합 서버는 manifest가 확정되기 전이라 contentHash=0을
+                // 광고합니다. 이 엔트리만 개발 sentinel을 명시적으로 허용하며, 서버가
+                // 0이 아닌 hash를 광고하는 순간에는 계산값 완전 일치를 다시 강제합니다.
+                _drawing.PrepareScene(
+                    ComputeDrawingContentHash(mapLayout, ResolveDrawingConfig()),
+                    allowDevelopmentContentHash: true);
             }
-            CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout, _weaponCatalog);
+            // INACTIVE: 전체 무기 카탈로그와 핵 버튼 스폰. 현재 인게임 검증 범위는
+            // 실제 방 참가자끼리 권총·야구방망이 두 종류만 확인하는 것입니다.
+            // CombatSliceBootstrap.EnsureBuilt(
+            //     _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
+            CombatSliceBootstrap.EnsurePistolAndClubTestBuilt(
+                _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
             // 나무·산은 Random.Range로 배치되므로 시드를 맞추지 않으면 참가자마다
             // 다른 숲을 보게 된다. 서버가 GameStart로 준 시드를 쓴다.
             //
-            // 고양이·고래도 같은 시드로 만들지만 이것만으로는 부족하다. 둘은 매 프레임
-            // 무작위로 방향을 바꾸며 돌아다니고(WanderingCat/WanderingWhale), 게다가
-            // CarryableObject라 집을 수 있다. 시드는 "몇 마리가 어디서 시작하는지"까지만
-            // 맞추고, 그 뒤로는 각자 다른 곳을 돌아다닌다.
-            //
-            // 제대로 맞추려면 공용 오브젝트로 다뤄야 하는데, 지금 WorldObjectRecord는
-            // 소지자와 자리 번호만 나르고 위치가 없어서 표현할 수단이 없다. 계약을
-            // 늘리는 문제라 팀 합의가 필요하다 — PACKET_SPEC.md 7절에 남겨 두었다.
+            // INACTIVE: 고양이·고래 더미는 매 프레임 각 클라이언트에서 따로 움직여
+            // 네트워크 월드가 불일치합니다. 구현은 보존하되 인게임 엔트리 포인트에서만
+            // 생성 호출을 막습니다. 권위 호스트가 공용 오브젝트 위치를 확정하는 계약이
+            // 연결되면 아래 두 호출을 다시 활성화합니다.
             WorldSeed.Run(WorldSeed.InGameDressing, () =>
             {
                 MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
-                WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
-                CatBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
+                // WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
+                // CatBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             });
             WeatherBootstrap.EnsureBuilt(mapLayout, _weatherConfig);
 
             // 마을과 그림이 다 선 뒤에 붙입니다 - 다리가 붙는 순간 서버 상태를
             // 반영하려 하는데, 그때 오두막이 없으면 걸 곳을 못 찾습니다.
-            AttachNetworking(services, interactor, characterController, rig, inputReader);
+            AttachNetworking(services, interactor);
 
-            // 호스트 권위 경로는 방 여부와 무관하게 붙입니다. 7003 권위 구성을 받기
+            // 호스트 권위 경로는 방 여부와 무관하게 붙입니다. 9103 권위 구성을 받기
             // 전에는 스스로 아무것도 하지 않으므로, 씬을 직접 열어 혼자 도는 샌드박스는
             // 예전과 똑같이 동작합니다.
             AttachHostAuthority(
-                services, characterController, rig, inputReader, playerCamera, stunnable,
-                playerController);
+                services, characterController, characterMotor, rig, animatorDriver,
+                inputReader, playerCamera, stunnable, playerController);
         }
         catch
         {
@@ -343,9 +350,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (player == null) return false;
         Transform actorTransform = null;
         if (player.Id == _services.UserSession.PlayerId) actorTransform = _player.transform;
-        else if (actor <= ushort.MaxValue && _spawner != null
-            && _spawner.TryGet((ushort)actor, out var remote) && !remote.IsWaitingForFirstSnapshot)
-            actorTransform = remote.transform;
+        else actorTransform = ResolveHostEntityTransform(actor);
         if (actorTransform == null) return false;
         foreach (var easel in FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
@@ -389,36 +394,20 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// </remarks>
     private void AttachNetworking(
         AppServices services,
-        PlayerInteractor interactor,
-        CharacterController controller,
-        CharacterRig rig,
-        PlayerInputReader inputReader)
+        PlayerInteractor interactor)
     {
         if (services.Room == null || services.Room.Current == null) return;
 
-        // (1) 내 위치를 보냅니다. (2) 남을 띄웁니다.
-        // 대기실에서 쓰던 것과 같은 부품입니다 - 인게임에는 아직 없었습니다.
-        LocalCharacterStateReporter reporter =
-            _player.AddComponent<LocalCharacterStateReporter>();
-        reporter.Configure(
-            services.PlayerMovement, controller, rig.VisualRoot,
-            _playerMovementConfig, inputReader);
+        // 캐릭터 이동은 이 메서드에서 다루지 않습니다. 인게임의 유일한 이동 경로는
+        // 3101 입력 → 3102 호스트 전달 → Unity 물리 → 3103 확정 상태 → 3104 배포입니다.
+        // 구형 3003 좌표 업로드와 3004 좌표 snapshot 부품은 의도적으로 붙이지 않습니다.
 
-        _spawner = gameObject.AddComponent<NetworkCharacterSpawner>();
-        _spawner.Configure(
-            services.PlayerMovement,
-            services.EntityIds,
-            services.Prefabs,
-            NetworkEntityPrefabCatalog.ForCharacters(_playerCharacter),
-            NetworkConfig,
-            _playerAnimationConfig);
-
-        // (3) 서버가 정한 그림의 위치를 화면에 옮깁니다.
+        // (1) 서버가 정한 그림의 위치를 화면에 옮깁니다.
         _paintingBridge = gameObject.AddComponent<PaintingNetworkBridge>();
         _paintingBridge.Configure(
             services.WorldObjects, services.EntityIds, ResolveHolderAnchor, ResolveHouse);
 
-        // (4) 집기·놓기를 서버 확정 경로로 돌립니다.
+        // (2) 집기·놓기를 서버 확정 경로로 돌립니다.
         _carryArbiter = new NetworkedCarryArbiter(
             services.WorldObjects,
             ResolveCarryableEntityId,
@@ -431,10 +420,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// 호스트 권위 이동·공격을 붙입니다 (통신 설계 표준안 v3).
     /// </summary>
     /// <remarks>
-    /// 붙이기만 하고 켜지는 않습니다. 7003 권위 구성과 7005 시작 알림이 와야
-    /// <see cref="HostAuthorityLocalCharacter"/>가 입력을 보내기 시작하고, 그때
-    /// 오프라인 조작기와 구형 좌표 업로드를 스스로 멈춥니다 — 표준안이 금지한 "구형
-    /// 좌표 업로드와 새 입력 업로드 동시 활성화"를 구조적으로 막는 자리입니다.
+    /// 붙이기만 하고 켜지는 않습니다. 9103 권위 구성과 9105 시작 알림이 와야
+    /// <see cref="HostAuthorityLocalCharacter"/>가 입력을 보내기 시작합니다. 게스트는
+    /// 로컬 예측 후 3104로 재조정하고, 호스트는 같은 3101 입력을 서버에서 3102로
+    /// 되돌려 받은 뒤 <see cref="HostWorldRunner"/> 한 곳에서만 물리를 진행합니다.
     ///
     /// 서버가 아직 없으면 <see cref="HostAuthorityLoopbackHost"/>를 씬에 올려
     /// 인게임에서 그대로 검증할 수 있습니다.
@@ -442,7 +431,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private void AttachHostAuthority(
         AppServices services,
         CharacterController controller,
+        CharacterMotor characterMotor,
         CharacterRig rig,
+        PlayerAnimatorDriver animatorDriver,
         PlayerInputReader inputReader,
         Camera playerCamera,
         StunnableActor stunnable,
@@ -450,11 +441,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
     {
         HostAuthorityLocalCharacter local =
             _player.AddComponent<HostAuthorityLocalCharacter>();
-
-        // 시뮬레이션이 도는 동안 멈출 부품입니다. 오프라인 조작기를 켜 둔 채로 두면
-        // 캐릭터가 예측과 오프라인 조작 양쪽으로 움직여 두 배 속도로 갑니다.
-        LocalCharacterStateReporter legacyReporter =
-            _player.GetComponent<LocalCharacterStateReporter>();
 
         local.Configure(
             services.HostSession,
@@ -465,8 +451,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             playerCamera.transform,
             _playerMovementConfig,
             inputReader,
-            offlineController,
-            legacyReporter);
+            () => _hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost,
+            offlineController);
 
         _hostSpawner = gameObject.AddComponent<HostAuthorityCharacterSpawner>();
         _hostSpawner.Configure(
@@ -476,6 +462,27 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _playerCharacter,
             NetworkConfig,
             _playerAnimationConfig);
+
+        // 모든 참가자는 3101 입력만 올립니다. 서버가 actorEntityId를 세션 값으로
+        // 확정해 3102로 전달하고, 방의 권위 호스트만 이 브리지에서 충돌/중력/넉백을
+        // 계산해 3103 snapshot을 만듭니다. 서버는 호스트 출처와 epoch를 검사한 뒤
+        // 같은 바이트를 3104로 전체 참가자에게 배포합니다.
+        _hostWorldBridge = gameObject.AddComponent<HostAuthorityWorldBridge>();
+        _hostWorldBridge.Configure(
+            services.HostSession,
+            services.UdpNetwork,
+            services.WorldSnapshots,
+            services.UserSession,
+            services.Room,
+            services.EntityIds,
+            services.Prefabs,
+            _playerCharacter,
+            _playerMovementConfig,
+            _playerAnimationConfig,
+            _player,
+            characterMotor,
+            animatorDriver,
+            _hostSpawner);
 
         HostAuthorityCombatPresenter combat =
             gameObject.AddComponent<HostAuthorityCombatPresenter>();
@@ -501,6 +508,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (services != null && entityIdentifier == services.HostSession.SelfEntityIdentifier)
             return _player != null ? _player.transform : null;
 
+        // 권위 호스트에서는 실제 물리 actor가 곧 화면 캐릭터입니다. 게스트에서는
+        // 브리지가 월드를 만들지 않으므로 아래 3104 보간 표현을 사용합니다.
+        if (_hostWorldBridge != null &&
+            _hostWorldBridge.TryGetActorTransform(entityIdentifier, out Transform actor))
+        {
+            return actor;
+        }
+
         if (_hostSpawner == null) return null;
         if (!_hostSpawner.TryGet(entityIdentifier, out HostAuthorityRemoteCharacter character))
             return null;
@@ -516,15 +531,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// </remarks>
     private Transform ResolveHolderAnchor(ushort entityIdentifier)
     {
-        if (_spawner == null) return null;
-        if (!_spawner.TryGet(entityIdentifier, out OnlineCharacter character)) return null;
+        Transform character = ResolveHostEntityTransform(entityIdentifier);
         if (character == null) return null;
 
-        Transform anchor = character.transform.Find(RemoteCarryAnchorName);
+        Transform anchor = character.Find(RemoteCarryAnchorName);
         if (anchor == null)
         {
             anchor = new GameObject(RemoteCarryAnchorName).transform;
-            anchor.SetParent(character.transform, false);
+            anchor.SetParent(character, false);
             anchor.localPosition = HeldItemUtility.RemoteCarryOffset;
         }
 
@@ -591,6 +605,27 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
 
         return _fallbackMapLayout;
+    }
+
+    /// <summary>
+    /// 방 참가 순번을 시작 위치로 사용합니다. 모든 클라이언트가 원점에서 시작해 서로
+    /// 겹친 상태에서 첫 입력을 보내는 것을 막고, 첫 3104 snapshot 전에도 같은 배치를 봅니다.
+    /// </summary>
+    private static Vector3 ResolveLocalRoomSpawnPoint(AppServices services)
+    {
+        RoomSnapshot room = services?.Room?.Current;
+        if (room == null) return Vector3.zero;
+
+        ulong localPlayerIdentifier = services.UserSession.PlayerId;
+        for (int i = 0; i < room.Players.Count; i++)
+        {
+            if (room.Players[i].Id == localPlayerIdentifier)
+                return NetworkCharacterSpawner.DefaultSpawnPoint(i);
+        }
+
+        Debug.LogWarning(
+            "[InGame] 방 명단에서 로컬 플레이어를 찾지 못해 원점에서 시작합니다.");
+        return Vector3.zero;
     }
 
     /// <summary>연결된 드로잉 설정 에셋을 돌려줍니다. 없으면 기본값 인스턴스를 한 번

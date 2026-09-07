@@ -18,19 +18,13 @@ public static class CombatSliceBootstrap
     public static void EnsureBuilt(PoolScope poolScope, PrefabFactory prefabs,
         MapLayoutConfig layout, WeaponCatalog weapons)
     {
-        Camera mainCamera = Camera.main;
-        if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
-        {
-            mainCamera.gameObject.AddComponent<CameraShake>();
-        }
-
-        RegisterPools(poolScope);
+        PrepareSharedCombat(poolScope);
 
         // 픽업 자리는 MapLayoutConfig가 정한다. 예전에는 스폰 바로 뒤(z = -2.5)에 네 개를
         // 일렬로 하드코딩해 두어 중앙이 꽉 찼고, 버튼·콘솔과의 간격도 검증되지 않았다.
         // 이제 버튼(180·225·300도)과 더미(45·135·315도)를 피한 링 위에 놓이고,
         // 간격이 좁아지면 설정 검증기가 인스펙터에서 경고한다.
-        SpawnWeaponPickups(poolScope, prefabs, layout, weapons);
+        SpawnWeaponPickups(poolScope, prefabs, layout, weapons, onlyPistolAndClub: false);
 
         // 더미 표적(DUMMY_TARGET)은 더 이상 배치하지 않습니다.
         //
@@ -58,6 +52,31 @@ public static class CombatSliceBootstrap
     }
 
     /// <summary>
+    /// 실제 방 참가자끼리 권총·야구방망이만 확인하기 위한 제한된 인게임 구성입니다.
+    /// 일반 카탈로그 무기와 핵 버튼은 생성하지 않습니다.
+    /// </summary>
+    public static void EnsurePistolAndClubTestBuilt(
+        PoolScope poolScope,
+        PrefabFactory prefabs,
+        MapLayoutConfig layout,
+        WeaponCatalog weapons)
+    {
+        PrepareSharedCombat(poolScope);
+        SpawnWeaponPickups(poolScope, prefabs, layout, weapons, onlyPistolAndClub: true);
+    }
+
+    private static void PrepareSharedCombat(PoolScope poolScope)
+    {
+        Camera mainCamera = Camera.main;
+        if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
+        {
+            mainCamera.gameObject.AddComponent<CameraShake>();
+        }
+
+        RegisterPools(poolScope);
+    }
+
+    /// <summary>
     /// 카탈로그의 무기를 전부 링 위에 놓습니다.
     ///
     /// 전용 프리팹이 지정된 넷(테이저/클럽/권총/바주카)은 그 프리팹을 그대로 쓰고, 나머지는
@@ -67,8 +86,12 @@ public static class CombatSliceBootstrap
     /// 이미 무기가 배치돼 있으면(씬 재진입 등) 통째로 건너뜁니다. 하나씩 확인하면 플레이어가
     /// 주워서 다른 데 놓아둔 무기를 "없다"고 판단해 중복 생성하게 됩니다.
     /// </summary>
-    private static void SpawnWeaponPickups(PoolScope poolScope, PrefabFactory prefabs,
-        MapLayoutConfig layout, WeaponCatalog weapons)
+    private static void SpawnWeaponPickups(
+        PoolScope poolScope,
+        PrefabFactory prefabs,
+        MapLayoutConfig layout,
+        WeaponCatalog weapons,
+        bool onlyPistolAndClub)
     {
         if (Object.FindFirstObjectByType<PickupStunWeapon>() != null
             || Object.FindFirstObjectByType<CatalogWeapon>() != null)
@@ -87,6 +110,12 @@ public static class CombatSliceBootstrap
         {
             WeaponDefinition weapon = weapons.Get(i);
             if (weapon == null) continue;
+            if (onlyPistolAndClub &&
+                weapon.LegacyPickupId != ePrefabId.PICKUP_PISTOL &&
+                weapon.LegacyPickupId != ePrefabId.PICKUP_CLUB)
+            {
+                continue;
+            }
 
             Vector3 position = layout.ItemPickupPosition(i);
 

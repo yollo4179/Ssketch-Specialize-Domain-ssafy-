@@ -20,7 +20,7 @@ using UnityEngine;
 ///
 /// 하는 일:
 /// <list type="number">
-/// <item>TCP 접속을 받으면 7003 권위 구성 → 7014 Spawn → 7005 시작을 보낸다.</item>
+/// <item>TCP 접속을 받으면 9103 권위 구성 → 7014 Spawn → 9105 시작을 보낸다.</item>
 /// <item>3101 입력 batch를 받아 tick별로 쌓되, <b>tick당 한 명령만</b> 처리한다.</item>
 /// <item>60Hz로 단순 모터를 돌리고 30Hz로 3104 스냅샷을 보낸다.</item>
 /// <item>9111에 9114로 답한다.</item>
@@ -63,12 +63,12 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     [SerializeField] private float _stunSeconds = 1f;
 
     // ---- wire 상수 (표준안). 클라이언트 상수를 참조하지 않는 것은 의도입니다.
-    private const int TcpHeaderSize = 4;
+    private const int TcpHeaderSize = 8;
     private const int UdpHeaderSize = 8;
     private const ushort PlayerInputBatchRequestId = 3101;
     private const ushort WorldSnapshotNotificationId = 3104;
-    private const ushort AuthorityContextNotificationId = 7003;
-    private const ushort SimulationStartedNotificationId = 7005;
+    private const ushort AuthorityContextNotificationId = 9103;
+    private const ushort SimulationStartedNotificationId = 9105;
     private const ushort WorldTransactionNotificationId = 7014;
     private const ushort HostClockProbeRequestId = 9111;
     private const ushort HostClockProbeResponseId = 9114;
@@ -546,12 +546,16 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
         }
     }
 
-    /// <summary>TCP는 4바이트 헤더입니다 — size(u16) | packetId(u16). UDP와 다릅니다.</summary>
+    /// <summary>
+    /// 호스트 권위 v3 TCP는 8바이트 헤더입니다 — size(u16) | packetId(u16) |
+    /// sequence(u32). 이 개발용 호스트가 보내는 알림은 sequence 0입니다.
+    /// </summary>
     private void SendTcp(Peer peer, ushort packetId, byte[] body)
     {
         byte[] frame = new byte[TcpHeaderSize + body.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(0, 2), (ushort)frame.Length);
         BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(2, 2), packetId);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(4, 4), 0u);
         Buffer.BlockCopy(body, 0, frame, TcpHeaderSize, body.Length);
 
         try { peer.Stream.Write(frame, 0, frame.Length); }

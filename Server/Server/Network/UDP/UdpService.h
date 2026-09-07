@@ -52,7 +52,7 @@ public:
 	bool Start(uint16 port = DefaultPort);
 	void Stop();
 
-	void BroadcastRoomSnapshots();
+	void TickHostAuthority();
 	// Room별 3004 하나를 직렬화해 식별된 모든 참가자 endpoint에 전송합니다.
 
 	void RemoveByPlayerId(PlayerId playerIdentifier);
@@ -134,10 +134,6 @@ private:
 		ReceiveEvent& event,
 		uint32 numOfBytes,
 		uint32 errorCode);
-	void HandleCharacterState(
-		const sockaddr_in& source,
-		const BYTE* bytes,
-		std::size_t size);
 	void HandlePlayerInputBatch(
 		const sockaddr_in& source,
 		const BYTE* bytes,
@@ -176,7 +172,6 @@ private:
 	SessionManager& _sessionManager;
 	SOCKET _socket = INVALID_SOCKET;
 	std::atomic<bool> _running = false;
-	std::atomic<uint32> _snapshotSequence = 0;
 	std::atomic<uint32> _hostAuthoritySequence = 0;
 	std::vector<std::unique_ptr<ReceiveEvent>> _receiveEvents;
 

@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+
+/// <summary>
+/// Unity 물리 호스트의 네트워크 경계입니다.
+/// 3102 입력만 <see cref="HostWorldRunner"/>에 넣고, 한 번의 60Hz 물리 처리 결과를
+/// 3103으로 올립니다. 일반 참가자가 보낸 좌표를 권위 상태로 채택하는 경로는 없습니다.
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class HostAuthorityWorldBridge : MonoBehaviour
+{
+    private readonly Dictionary<uint, HostAuthoritativeCharacter> _actors = new();
+    private readonly List<GameObject> _remoteActors = new();
+    private readonly HashSet<uint> _registeredCharacterEntities = new();
+
+    private IHostAuthoritySession _session;
+    private IUdpNetworkClient _udp;
+    private IWorldSnapshotService _snapshots;
+    private UserSessionManager _userSession;
+    private IRoomService _room;
+    private IEntityIdRegistry _entityIds;
+    private PrefabFactory _prefabs;
+    private ePrefabId _characterPrefab;
+    private PlayerMovementConfig _movementConfig;
+    private PlayerAnimationConfig _animationConfig;
+    private GameObject _localPlayer;
+    private CharacterMotor _localMotor;
+    private PlayerAnimatorDriver _localAnimator;
+    private HostAuthorityCharacterSpawner _remotePresentation;
+    private IDisposable _inputSubscription;
+    private HostWorldRunner _runner;
+    private HostAuthoritativeCharacter _localActor;
+    private uint _nextSnapshotIdentifier = 1;
+    private int _snapshotStride = 2;
+    private bool _running;
+
+    public bool IsLocalAuthorityHost =>
+        _session != null &&
+        _session.IsSimulating &&
+        _userSession != null &&
+        _userSession.PlayerId == _session.HostPlayerIdentifier;
+
+    public void Configure(
+        IHostAuthoritySession session,
+        IUdpNetworkClient udp,
+        IWorldSnapshotService snapshots,
+        UserSessionManager userSession,
+        IRoomService room,
+        IEntityIdRegistry entityIds,
+        PrefabFactory prefabs,
+        ePrefabId characterPrefab,
+        PlayerMovementConfig movementConfig,
+        PlayerAnimationConfig animationConfig,
+        GameObject localPlayer,
+        CharacterMotor localMotor,
+        PlayerAnimatorDriver localAnimator,
+        HostAuthorityCharacterSpawner remotePresentation)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _udp = udp ?? throw new ArgumentNullException(nameof(udp));
+        _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
+        _userSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
+        _room = room ?? throw new ArgumentNullException(nameof(room));
+        _entityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
+        _prefabs = prefabs ?? throw new ArgumentNullException(nameof(prefabs));
+        _characterPrefab = characterPrefab;
+        _movementConfig = movementConfig
+            ? movementConfig
+            : throw new ArgumentNullException(nameof(movementConfig));
+        _animationConfig = animationConfig
+            ? animationConfig
+            : throw new ArgumentNullException(nameof(animationConfig));
+        _localPlayer = localPlayer
+            ? localPlayer
+            : throw new ArgumentNullException(nameof(localPlayer));
+        _localMotor = localMotor
+            ? localMotor
+            : throw new ArgumentNullException(nameof(localMotor));
+        _localAnimator = localAnimator
+            ? localAnimator
+            : throw new ArgumentNullException(nameof(localAnimator));
+        _remotePresentation = remotePresentation;
+
+        // 3102는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 3101을
+        // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
+        _inputSubscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(OnInputBatch);
+        _session.Started += OnSimulationStarted;
+        _session.Ended += OnSimulationEnded;
+        _session.WorldChanged += OnWorldChanged;
+        _entityIds.Changed += SyncKnownCharacterEntities;
+
+        if (_session.HasWorld) SyncKnownCharacterEntities();
+        if (_session.IsSimulating) OnSimulationStarted();
+    }
+
+    public bool TryGetActorTransform(uint entityIdentifier, out Transform actorTransform)
+    {
+        if (_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor) && actor != null)
+        {
+            actorTransform = actor.transform;
+            return true;
+        }
+
+        actorTransform = null;
+        return false;
+    }
+
+    private void OnDestroy()
+    {
+        if (_session != null)
+        {
+            _session.Started -= OnSimulationStarted;
+            _session.Ended -= OnSimulationEnded;
+            _session.WorldChanged -= OnWorldChanged;
+        }
+        if (_entityIds != null)
+            _entityIds.Changed -= SyncKnownCharacterEntities;
+
+        _inputSubscription?.Dispose();
+        _inputSubscription = null;
+        StopAuthorityWorld();
+        UnregisterKnownCharacterEntities();
+    }
+
+    private void OnSimulationStarted()
+    {
+        if (!IsLocalAuthorityHost || _running) return;
+
+        SyncKnownCharacterEntities();
+
+        _running = true;
+        _nextSnapshotIdentifier = 1;
+        _snapshotStride = Mathf.Max(
+            1,
+            Mathf.RoundToInt((float)_session.SimulationHz / Mathf.Max((ushort)1, _session.SnapshotHz)));
+
+        // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 3104 기반 원격
+        // 표현을 동시에 만들면 같은 플레이어가 두 개 생기므로 비활성화합니다.
+        if (_remotePresentation != null) _remotePresentation.enabled = false;
+
+        _runner = gameObject.AddComponent<HostWorldRunner>();
+        _runner.Configure(_session.SimulationHz, _session.StartHostTick);
+        _runner.SnapshotCaptured += OnSnapshotCaptured;
+
+        RegisterLocalActor();
+        RegisterRemoteActors();
+    }
+
+    private void RegisterLocalActor()
+    {
+        _localActor = _localPlayer.GetComponent<HostAuthoritativeCharacter>();
+        if (_localActor == null)
+            _localActor = _localPlayer.AddComponent<HostAuthoritativeCharacter>();
+
+        _localActor.Configure(_session.SelfEntityIdentifier, _localMotor, _localAnimator);
+        _runner.RegisterActor(_localActor);
+        _actors.Add(_session.SelfEntityIdentifier, _localActor);
+    }
+
+    private void RegisterRemoteActors()
+    {
+        RoomSnapshot room = _room.Current;
+        if (room == null) return;
+
+        for (int index = 0; index < room.Players.Count; index++)
+        {
+            RoomPlayer player = room.Players[index];
+            uint entityIdentifier = player.EntityIdentifier;
+            if (entityIdentifier == 0 || entityIdentifier == _session.SelfEntityIdentifier ||
+                _actors.ContainsKey(entityIdentifier))
+            {
+                continue;
+            }
+
+            GameObject instance = _prefabs.Create(_characterPrefab);
+            instance.name = $"HostAuthorityActor_{entityIdentifier}";
+            instance.transform.SetPositionAndRotation(
+                NetworkCharacterSpawner.DefaultSpawnPoint(index), Quaternion.identity);
+            DisableLocalOnlyComponents(instance);
+
+            CharacterController controller = instance.GetComponent<CharacterController>();
+            CharacterRig rig = instance.GetComponent<CharacterRig>();
+            CharacterMotor motor = instance.GetComponent<CharacterMotor>();
+            PlayerAnimatorDriver animator = instance.GetComponent<PlayerAnimatorDriver>();
+            if (controller == null || rig == null || motor == null || animator == null)
+            {
+                Debug.LogError($"[HostAuthority] {_characterPrefab}에 권위 캐릭터 필수 컴포넌트가 없습니다.");
+                Destroy(instance);
+                continue;
+            }
+
+            controller.enabled = true;
+            rig.ValidateConfiguration();
+            rig.Animator.applyRootMotion = false;
+            animator.Configure(rig.Animator, _animationConfig);
+            motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
+
+            HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
+            if (actor == null) actor = instance.AddComponent<HostAuthoritativeCharacter>();
+            actor.Configure(entityIdentifier, motor, animator);
+            _runner.RegisterActor(actor);
+            _actors.Add(entityIdentifier, actor);
+            _remoteActors.Add(instance);
+        }
+    }
+
+    private static void DisableLocalOnlyComponents(GameObject instance)
+    {
+        Disable<OfflinePlayerController>(instance);
+        Disable<PlayerInputReader>(instance);
+        Disable<PlayerInteractor>(instance);
+        Disable<LocalFirstPersonVisibility>(instance);
+        Disable<LocalCharacterStateReporter>(instance);
+        Disable<HostAuthorityLocalCharacter>(instance);
+    }
+
+    private static void Disable<T>(GameObject instance) where T : Behaviour
+    {
+        T component = instance.GetComponent<T>();
+        if (component != null) component.enabled = false;
+    }
+
+    private void OnInputBatch(PlayerInputBatchNotification batch)
+    {
+        if (!_running || !IsLocalAuthorityHost || !_session.Accepts(batch.World)) return;
+        if (!_actors.ContainsKey(batch.ActorEntityIdentifier)) return;
+
+        for (int index = 0; index < batch.Commands.Count; index++)
+        {
+            PlayerInputCommand input = batch.Commands[index];
+            _runner.SubmitInput(batch.ActorEntityIdentifier, new HostInputCommand(
+                input.InputTick,
+                input.MoveX,
+                input.MoveZ,
+                input.AimYaw,
+                input.AimPitch,
+                (HostHeldButtons)input.HeldButtons,
+                (HostPressedButtons)input.PressedButtons,
+                input.ShotIdentifier,
+                input.ViewTick));
+        }
+    }
+
+    private void OnSnapshotCaptured(HostWorldSnapshotFrame frame)
+    {
+        if (!_running || !IsLocalAuthorityHost) return;
+        if (frame.HostTick % (uint)_snapshotStride != 0) return;
+
+        HostCharacterStateRecord[] records = new HostCharacterStateRecord[frame.Actors.Count];
+        for (int index = 0; index < frame.Actors.Count; index++)
+        {
+            HostActorSnapshot actor = frame.Actors[index];
+            CharacterMotorState state = actor.MotorState;
+            HostCharacterFlags flags = HostCharacterFlags.None;
+            if (state.IsGrounded) flags |= HostCharacterFlags.Grounded;
+            if (state.IsCarrying) flags |= HostCharacterFlags.Carrying;
+            if (state.MotorVelocity.y > 0.01f) flags |= HostCharacterFlags.Jumping;
+            else if (!state.IsGrounded && state.MotorVelocity.y < -0.01f)
+                flags |= HostCharacterFlags.Falling;
+
+            records[index] = new HostCharacterStateRecord(
+                actor.EntityIdentifier,
+                actor.StateRevision,
+                actor.LastResolvedInputTick,
+                state.Position.x, state.Position.y, state.Position.z,
+                state.VisualYaw,
+                state.MotorVelocity.x, state.MotorVelocity.y, state.MotorVelocity.z,
+                state.ExternalVelocity.x, state.ExternalVelocity.y, state.ExternalVelocity.z,
+                flags,
+                HostMovementMode.Normal,
+                10_000,
+                0, 0, 0, 0,
+                0, 0, 0, 0, 0);
+        }
+
+        HostWorldSnapshotRequest request = new HostWorldSnapshotRequest(
+            _session.World,
+            NextSnapshotIdentifier(),
+            frame.HostTick,
+            0,
+            0,
+            1,
+            records,
+            Array.Empty<HostBodyStateRecord>());
+        _ = ObserveSnapshotSendAsync(request);
+    }
+
+    private uint NextSnapshotIdentifier()
+    {
+        uint result = _nextSnapshotIdentifier++;
+        if (_nextSnapshotIdentifier == 0) _nextSnapshotIdentifier = 1;
+        return result;
+    }
+
+    private async Task ObserveSnapshotSendAsync(HostWorldSnapshotRequest request)
+    {
+        try
+        {
+            await _udp.SendAsync(request);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[HostAuthority] 3103 snapshot 전송 실패: {exception.Message}");
+        }
+    }
+
+    private void OnSimulationEnded(SimulationEndReason reason) => StopAuthorityWorld();
+
+    private void OnWorldChanged(HostWorldContext world)
+    {
+        if (_running) StopAuthorityWorld();
+        // WorldSnapshotService가 같은 이벤트에서 먼저 전체 상태를 비웠으므로, 로컬
+        // 추적표도 비워 새 epoch의 TCP 명단을 다시 등록합니다.
+        _registeredCharacterEntities.Clear();
+        SyncKnownCharacterEntities();
+    }
+
+    /// <summary>
+    /// 3104 UDP만 보고 캐릭터를 생성하지 않도록, 신뢰 가능한 TCP Room 명단을 먼저
+    /// snapshot 서비스에 등록합니다. 이 단계가 없으면 게스트는 정상 3104도 unknown
+    /// entity로 버려 서로를 볼 수 없습니다.
+    /// </summary>
+    private void SyncKnownCharacterEntities()
+    {
+        if (_snapshots == null || _entityIds == null || !_session.HasWorld) return;
+
+        var current = new HashSet<uint>();
+        foreach (ushort entityIdentifier in _entityIds.EntityIdentifiers)
+        {
+            uint canonical = entityIdentifier;
+            current.Add(canonical);
+            if (_registeredCharacterEntities.Add(canonical))
+                _snapshots.RegisterEntity(canonical);
+        }
+
+        var removed = new List<uint>();
+        foreach (uint entityIdentifier in _registeredCharacterEntities)
+            if (!current.Contains(entityIdentifier)) removed.Add(entityIdentifier);
+        foreach (uint entityIdentifier in removed)
+        {
+            _registeredCharacterEntities.Remove(entityIdentifier);
+            _snapshots.UnregisterEntity(entityIdentifier);
+        }
+    }
+
+    private void UnregisterKnownCharacterEntities()
+    {
+        if (_snapshots != null)
+            foreach (uint entityIdentifier in _registeredCharacterEntities)
+                _snapshots.UnregisterEntity(entityIdentifier);
+        _registeredCharacterEntities.Clear();
+    }
+
+    private void StopAuthorityWorld()
+    {
+        _running = false;
+
+        if (_runner != null)
+        {
+            _runner.SnapshotCaptured -= OnSnapshotCaptured;
+            _runner.enabled = false;
+        }
+
+        foreach (GameObject actor in _remoteActors)
+            if (actor != null) Destroy(actor);
+        _remoteActors.Clear();
+        _actors.Clear();
+
+        if (_localActor != null)
+        {
+            Destroy(_localActor);
+            _localActor = null;
+        }
+
+        if (_runner != null)
+        {
+            Destroy(_runner);
+            _runner = null;
+        }
+    }
+}

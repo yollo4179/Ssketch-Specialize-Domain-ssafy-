@@ -88,13 +88,13 @@ int main()
         }
     );
 
-    // WaitingRoom을 포함한 활성 Room의 최신 상태를 약 30Hz로 중계합니다.
+    // Host snapshot stall 감시는 상태 패킷 생성과 분리합니다.
     scheduler.ScheduleEvery(
-        std::chrono::milliseconds(33),
+        std::chrono::seconds(1),
         [weakUdpService = std::weak_ptr<UdpService>(udpService)]()
         {
             if (const auto service = weakUdpService.lock())
-                service->BroadcastRoomSnapshots();
+                service->TickHostAuthority();
         });
 
     /*------------------------

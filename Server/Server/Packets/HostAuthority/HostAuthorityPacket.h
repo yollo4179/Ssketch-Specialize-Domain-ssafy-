@@ -9,25 +9,32 @@
 #include <cstddef>
 #include <limits>
 
-// feature/client-host의 실제 codec 계약입니다. v3 패키지의 권위/검증 원칙은 유지하되,
-// proposal 번호/폭 대신 저장소 표준(TCP 4B, UDP 8B, RoomId u64, EntityId u16)을 씁니다.
+// 호스트 권위 wire 계약입니다.
+//
+// 핵심 신뢰 경계:
+// - 참가자는 3101로 "입력"만 보낼 수 있고 좌표를 확정하지 못합니다.
+// - 서버는 세션의 actor를 붙여 3102를 현재 Unity 호스트 한 명에게만 전달합니다.
+// - 호스트만 3103 확정 상태를 만들며, 서버 검증을 통과한 상태만 3104가 됩니다.
+// - WorldContext 세 값은 이전 게임/이전 호스트의 늦은 패킷을 차단하는 epoch fence입니다.
+//
+// 3101~3104 UDP와 9101~9107 TCP는 v3 표준안의 8B header/필드 폭을 그대로 사용합니다.
+// 기존 7000번대 TCP 구조체는 저장소의 일반 TCP header(4B)를 유지합니다.
 class HostAuthorityPacket final
 {
 public:
 	inline static constexpr uint8 MaximumInputCommandsPerBatch = 8;
 	inline static constexpr uint8 MaximumSnapshotParts = 32;
-	inline static constexpr uint8 MaximumCharactersPerRoom = 6;
+	inline static constexpr uint8 MaximumCharactersPerRoom = 4;
 	inline static constexpr uint16 KnownHeldButtons = 0x0003;
 	inline static constexpr uint16 KnownPressedButtons = 0x0003;
 	inline static constexpr uint16 FirePressedButton = 0x0002;
-	inline static constexpr uint8 KnownCharacterStateFlags = 0x03;
+	inline static constexpr uint16 KnownCharacterStateFlags = 0x007F;
+	inline static constexpr uint16 KnownBodyStateFlags = 0x0007;
 	inline static constexpr uint16 ProtocolVersion = 3;
 	inline static constexpr uint16 SchemaVersion = 1;
-	// 아래 canonical descriptor의 SHA-256 첫 8B를 little-endian uint64로 읽은 값입니다.
-	// SSketchHostAuthority/v3-adapted;TCP=u16-size,u16-id;UDP=TCP,u32-seq;
-	// RoomId=u64;EntityId=u16;Input=3200,3201,22;Snapshot=3202,3203,51;
-	// Common=7000-7002,7020-7023,7040-7043,7060-7063;Control=9101-9107
-	inline static constexpr uint64 SchemaHash = 0x8B7E9F8D5769BD1Dull;
+	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 9101에서 비교합니다.
+	// 값이 다르면 게임을 시작하지 않으며, 부분 호환으로 억지 진행하지 않습니다.
+	inline static constexpr uint64 SchemaHash = 0x53534B4452370001ull;
 	inline static constexpr uint16 SimulationHz = 60;
 	inline static constexpr uint16 InputSendHz = 30;
 	inline static constexpr uint16 SnapshotHz = 30;
@@ -78,13 +85,26 @@ public:
 #pragma pack(push, 1)
 	struct WorldContext
 	{
-		RoomId RoomIdentifier;
+		// RoomIdentifier만 같아서는 부족합니다. 방을 재사용하거나 호스트가 교체되면
+		// epoch도 바뀌므로, 세 값이 전부 일치하는 패킷만 현재 월드에 적용합니다.
+		uint32 RoomIdentifier;
 		uint32 WorldEpoch;
 		uint32 AuthorityEpoch;
 	};
 
+	struct HostTCPPacketHeader
+	{
+		// 9100번대 control plane 전용 8B TCP header입니다. sequence는 요청/응답
+		// 상관관계에 쓰며 payload 구조체에는 중복 requestId를 넣지 않습니다.
+		uint16 size;
+		uint16 packetId;
+		uint32 sequence;
+	};
+
 	struct InputCommand
 	{
+		// 카메라 기준 입력은 클라이언트에서 월드 기준 int8 축으로 바꿉니다.
+		// input tick 중복/역전은 Unity 호스트의 HostInputBuffer가 최종 제거합니다.
 		uint32 InputTick;
 		int8 MoveX;
 		int8 MoveZ;
@@ -98,15 +118,19 @@ public:
 
 	struct C2SPlayerInputBatchPrefix
 	{
+		// 3101과 3102가 공유하는 고정 prefix입니다. C2S의 Actor 값은 주장일 뿐이며,
+		// 서버가 UDP endpoint에 결합된 세션 EntityId와 일치시킨 뒤에만 중계합니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
-		EntityId ActorEntityIdentifier;
+		uint32 ActorEntityIdentifier;
 		uint8 CommandCount;
 	};
 
 	struct CharacterStateRecord
 	{
-		EntityId EntityIdentifier;
+		// Unity 호스트가 CharacterMotor/충돌을 한 tick 처리한 결과입니다.
+		// LastResolvedInputTick은 게스트가 어느 입력까지 버릴지 결정하는 ACK 역할도 합니다.
+		uint32 EntityIdentifier;
 		uint32 StateRevision;
 		uint32 LastResolvedInputTick;
 		float PositionX;
@@ -119,18 +143,55 @@ public:
 		float ExternalVelocityX;
 		float ExternalVelocityY;
 		float ExternalVelocityZ;
-		uint8 Flags;
+		uint16 Flags;
+		uint8 MovementMode;
+		uint16 MoveSpeedRateBasisPoints;
+		uint32 StunUntilTick;
+		uint32 NextJumpTick;
+		uint32 JumpBufferUntilTick;
+		uint32 CoyoteUntilTick;
+		uint16 ActionIdentifier;
+		uint32 ActionSequence;
+		uint32 ActionStartTick;
+		uint32 LastEffectIdentifier;
+		uint32 CarriedPaintingEntityIdentifier;
+	};
+
+	struct BodyStateRecord
+	{
+		// 캐릭터 외 동적 Rigidbody의 확정 상태입니다. 생성/삭제 자체는 7000번대의
+		// 신뢰성 있는 TCP 이벤트가 담당하고, 이 레코드는 연속 물리 상태만 운반합니다.
+		uint32 EntityIdentifier;
+		uint32 StateRevision;
+		float PositionX;
+		float PositionY;
+		float PositionZ;
+		float RotationX;
+		float RotationY;
+		float RotationZ;
+		float RotationW;
+		float LinearVelocityX;
+		float LinearVelocityY;
+		float LinearVelocityZ;
+		float AngularVelocityX;
+		float AngularVelocityY;
+		float AngularVelocityZ;
+		uint16 Flags;
 	};
 
 	struct C2SHostWorldSnapshotPrefix
 	{
+		// 3103과 3104가 공유하는 prefix입니다. 서버는 발신자가 현재 호스트인지와
+		// WorldContext/단조 snapshot을 확인하지만 물리적으로 타당한 좌표인지는 재계산하지 않습니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
 		uint32 SnapshotIdentifier;
 		uint32 HostTick;
+		uint32 EventWatermark;
 		uint8 PartIndex;
 		uint8 PartCount;
 		uint8 CharacterCount;
+		uint8 BodyCount;
 	};
 
 	struct C2SCharacterInteractionRequestPacket
@@ -262,7 +323,9 @@ public:
 
 	struct C2SProtocolCapabilityRequestPacket
 	{
-		TCPPacketHeader Header;
+		// 9101 C2S: 방 입장 후가 아니라 TCP 연결 직후 협상합니다. 그래야 GameStart가
+		// 모든 참가자의 v3 지원 여부를 확인한 뒤 권위 월드를 열 수 있습니다.
+		HostTCPPacketHeader Header;
 		uint16 RequestedProtocolVersion;
 		uint16 RequestedSchemaVersion;
 		uint64 RequestedSchemaHash;
@@ -270,7 +333,7 @@ public:
 
 	struct S2CProtocolCapabilityResponsePacket
 	{
-		TCPPacketHeader Header;
+		HostTCPPacketHeader Header;
 		uint16 Result;
 		uint16 NegotiatedProtocolVersion;
 		uint16 NegotiatedSchemaVersion;
@@ -279,28 +342,30 @@ public:
 
 	struct S2CAuthorityContextNotificationPacket
 	{
-		TCPPacketHeader Header;
+		// 9103 S2C: 누가 호스트인지, 나는 어떤 Entity인지, 몇 Hz로 입력/상태를
+		// 처리할지를 한 번에 고정합니다. 이 메시지 전에는 3101을 보내면 안 됩니다.
+		HostTCPPacketHeader Header;
 		WorldContext Context;
-		PlayerId HostPlayerIdentifier;
-		EntityId SelfEntityIdentifier;
+		uint32 HostPlayerIdentifier;
+		uint32 SelfEntityIdentifier;
 		uint16 SimulationFrequency;
 		uint16 InputSendFrequency;
 		uint16 SnapshotFrequency;
-		EntityId DynamicEntityIdentifierBase;
+		uint32 DynamicEntityIdentifierBase;
 		uint64 ContentHash;
 		uint8 MaximumPlayers;
 	};
 
 	struct C2SSimulationReadyRequestPacket
 	{
-		TCPPacketHeader Header;
+		HostTCPPacketHeader Header;
 		WorldContext Context;
 		uint64 ContentHash;
 	};
 
 	struct S2CSimulationStartedNotificationPacket
 	{
-		TCPPacketHeader Header;
+		HostTCPPacketHeader Header;
 		WorldContext Context;
 		uint32 StartHostTick;
 		uint32 RandomSeed;
@@ -308,17 +373,17 @@ public:
 
 	struct S2CSimulationEndedNotificationPacket
 	{
-		TCPPacketHeader Header;
+		HostTCPPacketHeader Header;
 		WorldContext Context;
 		SimulationEndReason Reason;
 	};
 
 	struct S2CMembershipChangeNotificationPacket
 	{
-		TCPPacketHeader Header;
+		HostTCPPacketHeader Header;
 		WorldContext Context;
-		EntityId ActorEntityIdentifier;
-		PlayerId PlayerIdentifier;
+		uint32 ActorEntityIdentifier;
+		uint32 PlayerIdentifier;
 		MembershipState State;
 		uint64 IngressOrder;
 	};
@@ -330,30 +395,32 @@ private:
 
 static_assert(std::endian::native == std::endian::little);
 static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
-static_assert(sizeof(HostAuthorityPacket::WorldContext) == 16);
+static_assert(sizeof(HostAuthorityPacket::WorldContext) == 12);
+static_assert(sizeof(HostAuthorityPacket::HostTCPPacketHeader) == 8);
 static_assert(sizeof(HostAuthorityPacket::InputCommand) == 22);
-static_assert(sizeof(HostAuthorityPacket::C2SPlayerInputBatchPrefix) == 27);
-static_assert(sizeof(HostAuthorityPacket::CharacterStateRecord) == 51);
-static_assert(sizeof(HostAuthorityPacket::C2SHostWorldSnapshotPrefix) == 35);
+static_assert(sizeof(HostAuthorityPacket::C2SPlayerInputBatchPrefix) == 25);
+static_assert(sizeof(HostAuthorityPacket::CharacterStateRecord) == 91);
+static_assert(sizeof(HostAuthorityPacket::BodyStateRecord) == 62);
+static_assert(sizeof(HostAuthorityPacket::C2SHostWorldSnapshotPrefix) == 36);
 static_assert(sizeof(HostAuthorityPacket::C2SCharacterInteractionRequestPacket) == 14);
 static_assert(sizeof(HostAuthorityPacket::S2CCharacterInteractionResponsePacket) == 7);
 static_assert(sizeof(HostAuthorityPacket::S2CCharacterInteractionNotificationPacket) == 16);
 static_assert(sizeof(HostAuthorityPacket::ObjectSpawnRecord) == 40);
-static_assert(sizeof(HostAuthorityPacket::HostObjectSpawnPacket) == 60);
+static_assert(sizeof(HostAuthorityPacket::HostObjectSpawnPacket) == 56);
 static_assert(sizeof(HostAuthorityPacket::ObjectDespawnRecord) == 12);
-static_assert(sizeof(HostAuthorityPacket::HostObjectDespawnPacket) == 32);
+static_assert(sizeof(HostAuthorityPacket::HostObjectDespawnPacket) == 28);
 static_assert(sizeof(HostAuthorityPacket::StateEffectRecord) == 18);
-static_assert(sizeof(HostAuthorityPacket::HostStateEffectApplyPacket) == 38);
+static_assert(sizeof(HostAuthorityPacket::HostStateEffectApplyPacket) == 34);
 static_assert(sizeof(HostAuthorityPacket::StateEffectRemovalRecord) == 12);
-static_assert(sizeof(HostAuthorityPacket::HostStateEffectRemovePacket) == 32);
+static_assert(sizeof(HostAuthorityPacket::HostStateEffectRemovePacket) == 28);
 static_assert(sizeof(HostAuthorityPacket::GameLifecycleRecord) == 13);
-static_assert(sizeof(HostAuthorityPacket::HostGameLifecyclePacket) == 33);
-static_assert(sizeof(HostAuthorityPacket::C2SGameLifecycleReadyPacket) == 29);
-static_assert(sizeof(HostAuthorityPacket::S2CGameLifecycleReadyNotificationPacket) == 31);
-static_assert(sizeof(HostAuthorityPacket::C2SProtocolCapabilityRequestPacket) == 16);
-static_assert(sizeof(HostAuthorityPacket::S2CProtocolCapabilityResponsePacket) == 18);
+static_assert(sizeof(HostAuthorityPacket::HostGameLifecyclePacket) == 29);
+static_assert(sizeof(HostAuthorityPacket::C2SGameLifecycleReadyPacket) == 25);
+static_assert(sizeof(HostAuthorityPacket::S2CGameLifecycleReadyNotificationPacket) == 27);
+static_assert(sizeof(HostAuthorityPacket::C2SProtocolCapabilityRequestPacket) == 20);
+static_assert(sizeof(HostAuthorityPacket::S2CProtocolCapabilityResponsePacket) == 22);
 static_assert(sizeof(HostAuthorityPacket::S2CAuthorityContextNotificationPacket) == 47);
 static_assert(sizeof(HostAuthorityPacket::C2SSimulationReadyRequestPacket) == 28);
 static_assert(sizeof(HostAuthorityPacket::S2CSimulationStartedNotificationPacket) == 28);
 static_assert(sizeof(HostAuthorityPacket::S2CSimulationEndedNotificationPacket) == 22);
-static_assert(sizeof(HostAuthorityPacket::S2CMembershipChangeNotificationPacket) == 39);
+static_assert(sizeof(HostAuthorityPacket::S2CMembershipChangeNotificationPacket) == 37);

@@ -58,6 +58,8 @@ void PacketHandler::Register()
 
 void PacketHandler::RegisterHostAuthority()
 {
+	// TCP control plane과 유실되면 안 되는 확정 이벤트만 여기 등록합니다.
+	// 고빈도 3101/3103은 TCP handler가 아니라 UdpService가 검증·중계합니다.
 	RegisterFixed<HostAuthorityPacket::C2SProtocolCapabilityRequestPacket>(
 		PacketIdentifier::ProtocolCapabilityRequest,
 		HostAuthorityHandler::HandleProtocolCapability);

@@ -84,9 +84,9 @@ public enum PacketId : ushort
     // ---------------------------------------------- 호스트 권위 이동/입력 (UDP)
     //
     // 통신 설계 표준안(SSketch HostAuthority v3) 3101~3104를 번호 그대로 채택합니다.
-    // 기존 3003/3004(클라 권위 좌표 업로드)는 표준안 금지사항에 따라 값도 의미도
-    // 바꾸지 않으며, 두 경로를 동시에 활성화하지 않습니다 — 어느 쪽이 권위인지는
-    // <see cref="AuthorityContextNotification"/>이 정합니다.
+    // 기존 3003/3004(클라 권위 좌표 업로드)의 enum/codec은 과거 캡처 fixture 때문에
+    // 남아 있지만 기본 MessageRegistry에는 등록하지 않습니다. 인게임 실행 경로는
+    // AuthorityContext를 받은 뒤 아래 네 패킷만 사용합니다.
     //
     // 경로: 일반 클라 → C++ 중계 → Unity 호스트 → C++ 중계 → 일반 클라.
     // 그래서 같은 몸통을 가진 패킷이 방향마다 번호가 다릅니다.
@@ -108,22 +108,11 @@ public enum PacketId : ushort
 
     // 3204 ~ 3299 : 월드 오브젝트 확장 예약
 
-    // ------------------------------------------------ 월드 권위 / 생명주기 (7000~7999)
+    // ------------------------------------------ 월드 명령 / 상태 이벤트 (7000~7999)
     //
-    // 표준안은 이 묶음을 9101~9107(생명주기)과 5101~5106(월드 명령/트랜잭션)으로
-    // 제안했지만, 프로젝트 배치 규칙이 "공통 상호작용 요청 · 오브젝트 생성/삭제 ·
-    // 상태 효과 적용/해제 · 게임 생명 주기"를 7000번대로 모으도록 정했으므로 그에 맞춰
-    // 번호만 옮겼습니다. payload는 표준안 offset 표와 1바이트도 다르지 않습니다.
-
-    ProtocolCapabilityRequest = 7001,       // C2S   TCP  표준안 9101
-    ProtocolCapabilityResponse = 7002,      // S2C   TCP  표준안 9102
-    AuthorityContextNotification = 7003,    // Broad TCP  표준안 9103
-    SimulationReadyRequest = 7004,          // C2S   TCP  표준안 9104
-    SimulationStartedNotification = 7005,   // Broad TCP  표준안 9105
-    SimulationEndedNotification = 7006,     // Broad TCP  표준안 9106
-    MembershipChangeNotification = 7007,    // R→H   TCP  표준안 9107
-
-    // 7008 ~ 7010 : 생명주기 확장 예약
+    // 공통 상호작용 요청 · 오브젝트 생성/삭제 · 상태 효과 적용/해제는 프로젝트
+    // 배치 규칙에 따라 7000번대에 둡니다. 권위 협상과 시뮬레이션 제어는 Common/System
+    // 계약이므로 아래 9101~9107을 표준안 번호 그대로 사용합니다.
 
     // 월드 명령(공통 상호작용 요청)과 그 확정 결과입니다. 오브젝트 생성/삭제와
     // 상태 효과 적용/해제는 별도 패킷이 아니라 트랜잭션 안의 ChangeHeader 레코드로
@@ -147,15 +136,26 @@ public enum PacketId : ushort
     CanvasCommandResponse = 4105,
     HostCanvasResultRequest = 4106,
 
-    //
-    // 원래 3100~3102였으나 (a) 배치 규칙이 공통 상호작용 요청을 7000번대로 정했고
-    // (b) 표준안이 3101~3104를 입력/스냅샷에 쓰므로 이곳으로 옮겼습니다. 서버에 아직
-    // 핸들러가 없는 클라이언트 제안 패킷이라 번호 이동에 따른 호환성 부담이 없습니다.
-    CharacterInteractionRequest = 7100,      // C2S  TCP
-    CharacterInteractionResponse = 7101,     // S2C  TCP
-    CharacterInteractionNotification = 7102, // Broad TCP
+    // 기존 3100~3102에서 이동했습니다. 3101~3104는 입력/스냅샷에 양보하고,
+    // 구현 계획과 C++ 서버가 합의한 공통 상호작용 시작점 7000~7002를 사용합니다.
+    CharacterInteractionRequest = 7000,      // C2S  TCP
+    CharacterInteractionResponse = 7001,     // S2C  TCP
+    CharacterInteractionNotification = 7002, // Broad TCP
 
-    // 7103 ~ 7199 : Player Action / Emote 확장 예약
+    // 7003 ~ 7010 : 단순 Player Action / Emote 확장 예약
+
+    // --------------------------------------------- 호스트 권위 제어 (9101~9107, TCP)
+    //
+    // 통신 설계 표준안(SSketch HostAuthority v3)의 번호를 그대로 사용합니다.
+    // capability 협상과 권위/시뮬레이션 제어는 Common/System 도메인입니다.
+
+    ProtocolCapabilityRequest = 9101,       // C2S   TCP
+    ProtocolCapabilityResponse = 9102,      // S2C   TCP
+    AuthorityContextNotification = 9103,    // Broad TCP
+    SimulationReadyRequest = 9104,          // C2S   TCP
+    SimulationStartedNotification = 9105,   // Broad TCP
+    SimulationEndedNotification = 9106,     // Broad TCP
+    MembershipChangeNotification = 9107,    // R→H   TCP
 
     // ------------------------------------------------ 호스트 시계 동기 (9111~9114, UDP)
     //

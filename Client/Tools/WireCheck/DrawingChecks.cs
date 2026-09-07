@@ -56,8 +56,9 @@ internal static class DrawingChecks
         Throws(() => registry.Deserialize(PacketId.CanvasCommandRequest, body.Take(body.Length - 1).ToArray()), "truncated payload");
         Throws(() => DrawingWire.EncodeOperation(new CanvasOperationData { Kind = CanvasOperation.Points, StrokeId = 1, PointIndex = 1, Points = new[] { new CanvasPoint(float.PositiveInfinity, 0) } }), "invalid UV");
         var ids = Enum.GetValues(typeof(PacketId)).Cast<PacketId>().Select(v => (ushort)v).ToArray();
-        Check(ids.Distinct().Count() == ids.Length && (ushort)PacketId.CharacterInteractionRequest == 7100 &&
-            (ushort)PacketId.WorldTransactionNotification == 7014 && (ushort)PacketId.SimulationEndedNotification == 7006, "unique IDs and 7xxx mapping");
+        Check(ids.Distinct().Count() == ids.Length && (ushort)PacketId.CharacterInteractionRequest == 7000 &&
+            (ushort)PacketId.WorldTransactionNotification == 7014 && (ushort)PacketId.ProtocolCapabilityRequest == 9101 &&
+            (ushort)PacketId.SimulationEndedNotification == 9106, "unique IDs and authority control mapping");
 
         using (var relay = new Relay())
         {

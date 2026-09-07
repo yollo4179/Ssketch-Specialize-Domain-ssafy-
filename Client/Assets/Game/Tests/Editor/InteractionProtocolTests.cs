@@ -2,10 +2,9 @@ using System;
 using NUnit.Framework;
 
 /// <summary>
-/// 상호작용 wire 계약(7100 / 7101 / 7102) 회귀 테스트입니다.
+/// 상호작용 wire 계약(7000 / 7001 / 7002) 회귀 테스트입니다.
 ///
-/// 이 세 패킷은 <b>클라이언트 쪽 제안</b>이고 아직 서버에 없습니다. 그래서 더욱
-/// 바이트를 고정해 둡니다 — 서버 담당자가 이 값을 보고 구현하게 됩니다.
+/// C++ 서버와 클라이언트가 같은 ID/본문을 쓰는지 바이트 단위로 고정합니다.
 /// </summary>
 public sealed class InteractionProtocolTests
 {
@@ -15,13 +14,13 @@ public sealed class InteractionProtocolTests
     public void SetUp() => _registry = MessageRegistry.CreateDefault();
 
     [Test]
-    public void 번호는_공통_상호작용_구간인_7100번대다()
+    public void 번호는_공통_상호작용_시작인_7000번대다()
     {
         // 원래 3100~3102였습니다. 배치 규칙이 공통 상호작용 요청을 7000번대로 정했고,
         // 통신 설계 표준안이 3101~3104를 입력/스냅샷에 쓰므로 옮겼습니다.
-        Assert.AreEqual(7100, (ushort)PacketId.CharacterInteractionRequest);
-        Assert.AreEqual(7101, (ushort)PacketId.CharacterInteractionResponse);
-        Assert.AreEqual(7102, (ushort)PacketId.CharacterInteractionNotification);
+        Assert.AreEqual(7000, (ushort)PacketId.CharacterInteractionRequest);
+        Assert.AreEqual(7001, (ushort)PacketId.CharacterInteractionResponse);
+        Assert.AreEqual(7002, (ushort)PacketId.CharacterInteractionNotification);
     }
 
     /// <summary>
@@ -40,7 +39,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _7100_골든벡터()
+    public void _7000_골든벡터()
     {
         byte[] body = new CharacterInteractionRequestCodec().Encode(
             new CharacterInteractionRequest(
@@ -57,7 +56,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _7101_골든벡터()
+    public void _7001_골든벡터()
     {
         byte[] body = new CharacterInteractionResponseCodec().Encode(
             new CharacterInteractionResponse(PacketResultCode.NotInRoom, CharacterActionState.Interact));
@@ -66,7 +65,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _7102_골든벡터()
+    public void _7002_골든벡터()
     {
         byte[] body = new CharacterInteractionNotificationCodec().Encode(
             new CharacterInteractionNotification(

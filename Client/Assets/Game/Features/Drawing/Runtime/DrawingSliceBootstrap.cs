@@ -20,7 +20,8 @@ public static class DrawingSliceBootstrap
         PhaseConfig phaseConfig = null,
         DrawingConfig drawingConfig = null,
         PromptConfig promptConfig = null,
-        DrawingService networkService = null)
+        DrawingService networkService = null,
+        bool installDoorLocks = true)
     {
         _drawingConfig = drawingConfig;
         _networkService = networkService;
@@ -48,7 +49,7 @@ public static class DrawingSliceBootstrap
 
         if (Object.FindFirstObjectByType<House>() == null)
         {
-            BuildVillage(prefabs, layout);
+            BuildVillage(prefabs, layout, installDoorLocks);
         }
 
         if (Object.FindFirstObjectByType<PaintingEasel>() == null)
@@ -102,7 +103,10 @@ public static class DrawingSliceBootstrap
         }
     }
 
-    private static void BuildVillage(PrefabFactory prefabs, MapLayoutConfig layout)
+    private static void BuildVillage(
+        PrefabFactory prefabs,
+        MapLayoutConfig layout,
+        bool installDoorLocks)
     {
         IReadOnlyList<MatchParticipant> participants =
             PhaseController.Instance.Match.Participants;
@@ -127,7 +131,10 @@ public static class DrawingSliceBootstrap
             string ownerLabel = i < participants.Count ? participants[i].Label : string.Empty;
             house.SetOwner(ownerLabel);
 
-            InstallDoorLock(cottage, ownerLabel, i);
+            if (installDoorLocks)
+            {
+                InstallDoorLock(cottage, ownerLabel, i);
+            }
         }
 
         if (participants.Count > houseAngles.Length)

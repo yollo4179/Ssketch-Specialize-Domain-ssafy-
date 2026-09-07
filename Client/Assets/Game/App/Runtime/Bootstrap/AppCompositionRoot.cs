@@ -51,7 +51,7 @@ public static class AppCompositionRoot
             udpNetwork, entityIds, room, userSession);
 
         // 호스트 권위 경로(통신 설계 표준안 v3). 위의 3003/3004와 <b>동시에 활성화하지
-        // 않는다</b> — 어느 쪽이 권위인지는 7003 AuthorityContext가 정하고, 그것을 받기
+        // 않는다</b> — 어느 쪽이 권위인지는 9103 AuthorityContext가 정하고, 그것을 받기
         // 전에는 아래 서비스들이 아무것도 보내지 않는다.
         //
         // 순서가 중요하다. 세션이 세대와 시간축을 쥐고 있고, 입력은 그 시간축을 읽어야

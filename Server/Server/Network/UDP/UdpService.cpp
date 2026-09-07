@@ -2,14 +2,12 @@
 
 #include "Network/UDP/UdpService.h"
 
-#include "Model/Movement/CharacterState.h"
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/RoomManager.h"
 #include "Network/Iocp/IocpCore.h"
 #include "Network/Packet/UDPPacketHeader.h"
 #include "Network/Socket/SocketUtils.h"
-#include "Packets/Movement/MovementPacket.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
 #include "Packets/PacketIdentifier.h"
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
@@ -25,7 +23,7 @@ namespace
 {
 	constexpr float MaximumAbsoluteCoordinate = 100'000.0f;
 	constexpr float MaximumAbsoluteVelocity = 1'000.0f;
-	//헤더 세팅
+	// UDP relay가 새 송신자가 되므로 datagram sequence도 서버가 다시 발급합니다.
 	void SetUdpHeader(
 		UDPPacketHeader& header,
 		PacketIdentifier identifier,
@@ -36,32 +34,19 @@ namespace
 		header.packetId = static_cast<uint16>(identifier);
 		header.sequence = sequence;
 	}
-	//검증 공통
+	// NaN/Inf와 비정상적으로 큰 좌표를 relay 전에 차단합니다.
 	bool IsFiniteInRange(float value, float maximumAbsoluteValue)
 	{
 		return std::isfinite(value) &&
 			value >= -maximumAbsoluteValue &&
 			value <= maximumAbsoluteValue;
 	}
-	//검증 실행
-	bool IsValidState(
-		const MovementPacket::C2SUpdateCharacterStateRequestPacket& packet)
-	{
-		return IsCharacterEntityId(packet.EntityIdentifier) &&
-			IsFiniteInRange(packet.PositionX, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(packet.PositionY, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(packet.PositionZ, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(packet.Yaw, MaximumAbsoluteCoordinate) &&
-			IsFiniteInRange(packet.VelocityX, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(packet.VelocityY, MaximumAbsoluteVelocity) &&
-			IsFiniteInRange(packet.VelocityZ, MaximumAbsoluteVelocity);
-	}
-
+	// wire의 u32 RoomId를 현재 서버 도메인 RoomId로 옮기는 단일 경계입니다.
 	HostAuthorityWorldContext ToDomain(
 		const HostAuthorityPacket::WorldContext& context)
 	{
 		return {
-			.RoomIdentifier = context.RoomIdentifier,
+			.RoomIdentifier = static_cast<RoomId>(context.RoomIdentifier),
 			.WorldEpoch = context.WorldEpoch,
 			.AuthorityEpoch = context.AuthorityEpoch
 		};
@@ -86,8 +71,12 @@ namespace
 	bool IsValidHostCharacter(
 		const HostAuthorityPacket::CharacterStateRecord& record)
 	{
-		return IsCharacterEntityId(record.EntityIdentifier) &&
+		if (record.EntityIdentifier > std::numeric_limits<uint16>::max())
+			return false;
+		const EntityId entityIdentifier = static_cast<EntityId>(record.EntityIdentifier);
+		return IsCharacterEntityId(entityIdentifier) &&
 			(record.Flags & ~HostAuthorityPacket::KnownCharacterStateFlags) == 0 &&
+			record.MovementMode <= 3 &&
 			IsFiniteInRange(record.PositionX, MaximumAbsoluteCoordinate) &&
 			IsFiniteInRange(record.PositionY, MaximumAbsoluteCoordinate) &&
 			IsFiniteInRange(record.PositionZ, MaximumAbsoluteCoordinate) &&
@@ -100,12 +89,23 @@ namespace
 			IsFiniteInRange(record.ExternalVelocityZ, MaximumAbsoluteVelocity);
 	}
 
-	float NormalizeYaw(float yaw)
+	bool IsValidHostBody(const HostAuthorityPacket::BodyStateRecord& record)
 	{
-		float normalized = std::fmod(yaw, 360.0f);
-		if (normalized < 0.0f)
-			normalized += 360.0f;
-		return normalized;
+		return record.EntityIdentifier != 0 &&
+			(record.Flags & ~HostAuthorityPacket::KnownBodyStateFlags) == 0 &&
+			IsFiniteInRange(record.PositionX, MaximumAbsoluteCoordinate) &&
+			IsFiniteInRange(record.PositionY, MaximumAbsoluteCoordinate) &&
+			IsFiniteInRange(record.PositionZ, MaximumAbsoluteCoordinate) &&
+			IsFiniteInRange(record.RotationX, 1.0f) &&
+			IsFiniteInRange(record.RotationY, 1.0f) &&
+			IsFiniteInRange(record.RotationZ, 1.0f) &&
+			IsFiniteInRange(record.RotationW, 1.0f) &&
+			IsFiniteInRange(record.LinearVelocityX, MaximumAbsoluteVelocity) &&
+			IsFiniteInRange(record.LinearVelocityY, MaximumAbsoluteVelocity) &&
+			IsFiniteInRange(record.LinearVelocityZ, MaximumAbsoluteVelocity) &&
+			IsFiniteInRange(record.AngularVelocityX, MaximumAbsoluteVelocity) &&
+			IsFiniteInRange(record.AngularVelocityY, MaximumAbsoluteVelocity) &&
+			IsFiniteInRange(record.AngularVelocityZ, MaximumAbsoluteVelocity);
 	}
 }
 //ReceiveEvent 구조체의 생성자 정의 (이너 클래스)
@@ -221,7 +221,7 @@ void UdpService::RemoveByPlayerId(PlayerId playerIdentifier)
 		_endpointByPlayer.erase(endpoint);
 }
 
-void UdpService::BroadcastRoomSnapshots()
+void UdpService::TickHostAuthority()
 {
 	if (_running.load() == false)
 		return;
@@ -229,72 +229,17 @@ void UdpService::BroadcastRoomSnapshots()
 	const auto rooms = RoomManager::GetInstance()->GetRooms();
 	for (const auto& room : rooms)
 	{
-		if (room == nullptr || room->GetState() == RoomState::Finished)
+		if (room == nullptr || room->IsHostAuthorityActive() == false)
 			continue;
-		if (room->IsHostAuthorityActive())
-		{
-			const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
-			if (host != nullptr && host->IsConnected())
-				HostAuthorityHandler::HandleAuthorityHostStall(
-					*host,
-					room,
-					GetTickCount());
-			continue;
-		}
-
-		const std::vector<CharacterState> states = room->GetCharacterStates();
-		if (states.size() > MovementPacket::MaximumEntitiesPerRoom)
-			continue;
-
-		const std::vector<sockaddr_in> endpoints = GetRoomEndpoints(room->GetRoomId());
-		if (endpoints.empty())
-			continue;
-
-		uint32 sequence = _snapshotSequence.fetch_add(1) + 1;
-		if (sequence == 0)
-			sequence = _snapshotSequence.fetch_add(1) + 1;
-
-		MovementPacket::S2CRoomCharacterSnapshotPrefix prefix{};
-		prefix.ServerTick = GetTickCount();
-		prefix.EntityCount = static_cast<uint8>(states.size());
-		const std::size_t packetSize = sizeof(prefix) +
-			states.size() * sizeof(MovementPacket::CharacterSnapshotRecord);
-		if (packetSize > MaximumDatagramBytes ||
-			packetSize > std::numeric_limits<uint16>::max())
-		{
-			continue;
-		}
-		SetUdpHeader(
-			prefix.Header,
-			PacketIdentifier::RoomCharacterSnapshotNotification,
-			packetSize,
-			sequence);
-
-		std::vector<BYTE> bytes(packetSize);
-		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
-		std::size_t offset = sizeof(prefix);
-		for (const CharacterState& state : states)
-		{
-			MovementPacket::CharacterSnapshotRecord record{};
-			record.EntityIdentifier = state.EntityIdentifier;
-			record.PositionX = state.PositionX;
-			record.PositionY = state.PositionY;
-			record.PositionZ = state.PositionZ;
-			record.Yaw = state.Yaw;
-			record.VelocityX = state.VelocityX;
-			record.VelocityY = state.VelocityY;
-			record.VelocityZ = state.VelocityZ;
-			record.StateFlags = state.StateFlags;
-			record.ActionState = state.ActionState;
-			record.ActionSequence = state.ActionSequence;
-			record.ActionStartTick = state.ActionStartTick;
-			std::memcpy(bytes.data() + offset, &record, sizeof(record));
-			offset += sizeof(record);
-		}
+		const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
+		if (host != nullptr && host->IsConnected())
+			HostAuthorityHandler::HandleAuthorityHostStall(
+				*host,
+				room,
+				GetTickCount());
+		continue;
 
 		// Network broadcast 주소가 아니라 같은 Room의 각 UDP endpoint로 동일 snapshot을 보냅니다.
-		for (const sockaddr_in& endpoint : endpoints)
-			SendTo(endpoint, bytes);
 	}
 }
 
@@ -379,9 +324,6 @@ void UdpService::ProcessReceive(
 			const auto* bytes = reinterpret_cast<const BYTE*>(event.Buffer.data());
 			switch (identifier)
 			{
-			case PacketIdentifier::UpdateCharacterStateRequest:
-				HandleCharacterState(event.Source, bytes, numOfBytes);
-				break;
 			case PacketIdentifier::PlayerInputBatchRequest:
 				HandlePlayerInputBatch(event.Source, bytes, numOfBytes);
 				break;
@@ -398,72 +340,9 @@ void UdpService::ProcessReceive(
 		RegisterReceive(event);
 }
 
-void UdpService::HandleCharacterState(
-	const sockaddr_in& source,
-	const BYTE* bytes,
-	std::size_t size)
-{
-	if (bytes == nullptr ||
-		size != sizeof(MovementPacket::C2SUpdateCharacterStateRequestPacket))
-	{
-		return;
-	}
-
-	MovementPacket::C2SUpdateCharacterStateRequestPacket request{};
-	std::memcpy(&request, bytes, sizeof(request));
-
-	// 문서 순서대로 endpoint → Session → Room/Entity → sequence를 검증합니다.
-	BoundUdpSession binding{};
-	if (TryGetOrBindSession(source, request.EntityIdentifier, binding) == false)
-		return;
-
-	const auto session = _sessionManager.Find(binding.TcpSessionIdentifier);
-	const auto player = session == nullptr ? nullptr : session->GetPlayer();
-	const auto room = RoomManager::GetInstance()->FindRoom(binding.RoomIdentifier);
-	if (player == nullptr || room == nullptr ||
-		room->GetState() == RoomState::Finished ||
-		room->IsHostAuthorityActive() ||
-		player->GetPlayerId() != binding.PlayerIdentifier ||
-		player->GetNowRoomId() != binding.RoomIdentifier ||
-		request.EntityIdentifier != binding.EntityIdentifier ||
-		room->GetPlayerId(request.EntityIdentifier) != binding.PlayerIdentifier)
-	{
-		RemoveByPlayerId(binding.PlayerIdentifier);
-		return;
-	}
-
-	if (TryAcceptSequence(
-		source,
-		binding.TcpSessionIdentifier,
-		request.Header.sequence) == false)
-	{
-		return;
-	}
-
-	if (IsValidState(request) == false)
-		return;
-
-	CharacterState state{};
-	state.EntityIdentifier = request.EntityIdentifier;
-	state.ClientTick = request.ClientTick;
-	state.PositionX = request.PositionX;
-	state.PositionY = request.PositionY;
-	state.PositionZ = request.PositionZ;
-	state.Yaw = NormalizeYaw(request.Yaw);
-	state.VelocityX = request.VelocityX;
-	state.VelocityY = request.VelocityY;
-	state.VelocityZ = request.VelocityZ;
-	state.StateFlags = request.StateFlags & MovementPacket::KnownCharacterStateFlags;
-	state.ActionState = request.ActionState;
-	state.ActionSequence = request.ActionSequence;
-	state.ActionStartTick = request.ActionStartTick;
-	// Room에는 수신 packet queue가 아니라 Entity별 최신 상태 하나만 남깁니다.
-	room->UpdateCharacterState(
-		binding.PlayerIdentifier,
-		binding.EntityIdentifier,
-		state);
-}
-
+// 3101 C2S → 3102 S2C(host).
+// 참가자가 적은 ActorEntityIdentifier는 신뢰하지 않습니다. UDP endpoint를 TCP
+// session에 결합하고 Room이 보관한 EntityId와 일치할 때만 현재 호스트에게 전달합니다.
 void UdpService::HandlePlayerInputBatch(
 	const sockaddr_in& source,
 	const BYTE* bytes,
@@ -477,7 +356,8 @@ void UdpService::HandlePlayerInputBatch(
 
 	HostAuthorityPacket::C2SPlayerInputBatchPrefix prefix{};
 	std::memcpy(&prefix, bytes, sizeof(prefix));
-	if (prefix.CommandCount == 0 ||
+	if (prefix.ActorEntityIdentifier > std::numeric_limits<uint16>::max() ||
+		prefix.CommandCount == 0 ||
 		prefix.CommandCount > HostAuthorityPacket::MaximumInputCommandsPerBatch ||
 		size != sizeof(prefix) +
 			static_cast<std::size_t>(prefix.CommandCount) *
@@ -499,11 +379,13 @@ void UdpService::HandlePlayerInputBatch(
 	}
 
 	BoundUdpSession binding{};
+	const EntityId actorEntityIdentifier =
+		static_cast<EntityId>(prefix.ActorEntityIdentifier);
 	if (TryGetOrBindSession(
 		source,
-		prefix.ActorEntityIdentifier,
+		actorEntityIdentifier,
 		binding,
-		prefix.Context.RoomIdentifier) == false)
+		static_cast<RoomId>(prefix.Context.RoomIdentifier)) == false)
 	{
 		return;
 	}
@@ -513,13 +395,13 @@ void UdpService::HandlePlayerInputBatch(
 		room->ValidateHostAuthorityInput(
 			ToDomain(prefix.Context),
 			binding.PlayerIdentifier,
-			prefix.ActorEntityIdentifier) == false)
+			actorEntityIdentifier) == false)
 	{
 		return;
 	}
 
-	// 겹치는 input history 자체는 허용하되, 동일 UDP datagram의 replay는 64칸
-	// sequence window에서 제거합니다. 실제 명령 dedup은 호스트의 inputTick 버퍼가 맡습니다.
+	// 겹치는 input history 자체는 유실 복구용이므로 허용하되, 동일 datagram replay는
+	// 64칸 sequence window에서 제거합니다. 명령 단위 중복은 호스트의 inputTick이 제거합니다.
 	if (TryAcceptSequence(
 		source,
 		binding.TcpSessionIdentifier,
@@ -544,6 +426,9 @@ void UdpService::HandlePlayerInputBatch(
 	SendOrQueueForHost(binding.RoomIdentifier, std::move(notification));
 }
 
+// 3103 C2S(host) → 3104 S2C(room).
+// 서버는 "현재 권위 호스트가 현재 epoch에 보냈는가"와 schema/단조성만 검증합니다.
+// 위치·충돌의 물리적 정당성은 Unity 호스트가 책임지며 relay 서버가 재시뮬레이션하지 않습니다.
 void UdpService::HandleHostWorldSnapshot(
 	const sockaddr_in& source,
 	const BYTE* bytes,
@@ -563,12 +448,15 @@ void UdpService::HandleHostWorldSnapshot(
 		prefix.CharacterCount > HostAuthorityPacket::MaximumCharactersPerRoom ||
 		size != sizeof(prefix) +
 			static_cast<std::size_t>(prefix.CharacterCount) *
-				sizeof(HostAuthorityPacket::CharacterStateRecord))
+				sizeof(HostAuthorityPacket::CharacterStateRecord) +
+			static_cast<std::size_t>(prefix.BodyCount) *
+				sizeof(HostAuthorityPacket::BodyStateRecord))
 	{
 		return;
 	}
 
-	const auto room = RoomManager::GetInstance()->FindRoom(prefix.Context.RoomIdentifier);
+	const auto room = RoomManager::GetInstance()->FindRoom(
+		static_cast<RoomId>(prefix.Context.RoomIdentifier));
 	if (room == nullptr)
 		return;
 	const PlayerId hostPlayerId = room->GetHostPlayerId();
@@ -581,7 +469,7 @@ void UdpService::HandleHostWorldSnapshot(
 		source,
 		hostEntityId,
 		binding,
-		prefix.Context.RoomIdentifier) == false ||
+		static_cast<RoomId>(prefix.Context.RoomIdentifier)) == false ||
 		binding.PlayerIdentifier != hostPlayerId)
 	{
 		return;
@@ -608,9 +496,29 @@ void UdpService::HandleHostWorldSnapshot(
 			sizeof(record));
 		if (IsValidHostCharacter(record) == false)
 			return;
-		if (uniqueCharacterEntityIds.insert(record.EntityIdentifier).second == false)
+		const EntityId entityIdentifier = static_cast<EntityId>(record.EntityIdentifier);
+		if (uniqueCharacterEntityIds.insert(entityIdentifier).second == false)
 			return;
-		characterEntityIds.push_back(record.EntityIdentifier);
+		characterEntityIds.push_back(entityIdentifier);
+	}
+
+	std::unordered_set<uint32> uniqueBodyEntityIds;
+	const std::size_t bodyOffset = sizeof(prefix) +
+		static_cast<std::size_t>(prefix.CharacterCount) *
+			sizeof(HostAuthorityPacket::CharacterStateRecord);
+	for (uint8 index = 0; index < prefix.BodyCount; ++index)
+	{
+		HostAuthorityPacket::BodyStateRecord record{};
+		std::memcpy(
+			&record,
+			bytes + bodyOffset +
+				static_cast<std::size_t>(index) * sizeof(record),
+			sizeof(record));
+		if (IsValidHostBody(record) == false ||
+			uniqueBodyEntityIds.insert(record.EntityIdentifier).second == false)
+		{
+			return;
+		}
 	}
 
 	const HostAuthorityMutationResult accepted = room->AcceptHostSnapshot(
@@ -641,8 +549,6 @@ void UdpService::HandleHostWorldSnapshot(
 
 	for (const sockaddr_in& endpoint : GetRoomEndpoints(binding.RoomIdentifier))
 	{
-		if (MakeEndpointKey(endpoint) == MakeEndpointKey(binding.Endpoint))
-			continue;
 		SendTo(endpoint, notification);
 	}
 }

@@ -25,6 +25,29 @@ public sealed class HostWorldRunner : MonoBehaviour
 
     public event Action<HostWorldSnapshotFrame> SnapshotCaptured;
 
+    /// <summary>
+    /// 9105가 정한 시작 tick과 주기로 권위 시뮬레이션을 초기화합니다.
+    /// 첫 물리 tick 전에만 호출해야 하며, 동일 Unity 프로세스에서 이 Runner 하나만
+    /// <see cref="Physics.Simulate(float)"/>를 소유합니다.
+    /// </summary>
+    public void Configure(int tickRate, uint firstHostTick)
+    {
+        if (tickRate < 1) throw new ArgumentOutOfRangeException(nameof(tickRate));
+        if (Simulation != null && Simulation.HasCompletedTick)
+            throw new InvalidOperationException("이미 시작된 호스트 시뮬레이션은 재설정할 수 없습니다.");
+
+        if (Simulation != null)
+            Simulation.TickCompleted -= OnTickCompleted;
+
+        _tickRate = tickRate;
+        _firstHostTick = firstHostTick;
+        Simulation = new HostWorldSimulation(firstHostTick, 1f / tickRate);
+        Simulation.TickCompleted += OnTickCompleted;
+
+        if (_ownsPhysics)
+            Time.fixedDeltaTime = Simulation.FixedDeltaTime;
+    }
+
     private void Awake()
     {
         EnsureSimulation();

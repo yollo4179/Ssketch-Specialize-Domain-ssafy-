@@ -52,9 +52,10 @@ public sealed class DrawingService : IDisposable
     private readonly Dictionary<ulong, Pending> _pending = new Dictionary<ulong, Pending>();
     private ulong _nextRequest;
     private bool _disposed, _negotiated;
+    private Task<DrawingError> _negotiationTask;
     private uint _eventSequence;
     private ulong _expectedContentHash, _contentHash;
-    private bool _scenePrepared, _readySent;
+    private bool _scenePrepared, _readySent, _allowDevelopmentContentHash;
     private readonly Action<Exception> _log;
     private readonly Func<ulong> _roomId;
     public DrawingService(INetworkClient network, Action<Exception> log = null, Func<ulong> roomId = null)
@@ -71,6 +72,8 @@ public sealed class DrawingService : IDisposable
             if (!m.World.Equals(World)) return; HostTick = m.StartHostTick; SimulationRunning = true;
             Phase = DrawingSessionPhase.Drawing; Raise(StateChanged); }));
         network.StateChanged += OnConnection;
+        if (network.State == NetworkConnectionState.Connected)
+            _ = NegotiateAsync(TimeSpan.FromSeconds(5));
     }
     public HostWorldContext World { get; private set; }
     public uint SelfEntityId { get; private set; }
@@ -81,7 +84,9 @@ public sealed class DrawingService : IDisposable
     public bool SimulationRunning { get; private set; }
     public DrawingSessionPhase Phase { get; private set; }
     public bool CanEdit => IsReady && SimulationRunning && (Phase == DrawingSessionPhase.Drawing || Phase == DrawingSessionPhase.Chaos);
-    public bool IsReady => !_disposed && _negotiated && SelfEntityId != 0 && (!_scenePrepared || _contentHash == _expectedContentHash) &&
+    public bool IsReady => !_disposed && _negotiated && SelfEntityId != 0 &&
+        (!_scenePrepared || _contentHash == _expectedContentHash ||
+            (_allowDevelopmentContentHash && _contentHash == 0)) &&
         _network.State == NetworkConnectionState.Connected;
     public event Action<uint> CanvasChanged;
     public event Action StateChanged;
@@ -91,20 +96,34 @@ public sealed class DrawingService : IDisposable
     internal DrawingLease FindLease(ulong id) => _leases.TryGetValue(id, out var lease) ? lease : null;
     public void AdvanceHostClock(uint tick) { if (tick > HostTick) HostTick = tick; }
 
-    public async Task<DrawingError> NegotiateAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    public Task<DrawingError> NegotiateAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        if (_disposed) return DrawingError.Disconnected;
+        if (_disposed) return Task.FromResult(DrawingError.Disconnected);
+        if (_negotiated) return Task.FromResult(DrawingError.None);
+
+        // 9101은 GameStart보다 먼저 끝나야 서버가 이 참가자를 v3 지원자로 인정할 수
+        // 있습니다. 연결 이벤트와 InGame 진입이 동시에 협상을 요청해도 같은 TCP
+        // request를 공유해, 동일 응답 타입의 상관관계가 둘로 갈라지지 않게 합니다.
+        if (_negotiationTask == null)
+            _negotiationTask = NegotiateCoreAsync(timeout, cancellationToken);
+        return _negotiationTask;
+    }
+
+    private async Task<DrawingError> NegotiateCoreAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
         try
         {
             var response = await _network.RequestAsync<ProtocolCapabilityRequest, ProtocolCapabilityResponse>(
                 new ProtocolCapabilityRequest(), timeout, cancellationToken);
-            if (_disposed) return DrawingError.Disconnected;
+            if (_disposed || _network.State != NetworkConnectionState.Connected)
+                return DrawingError.Disconnected;
             _negotiated = response.Result == DrawingError.None && response.Version == HostDrawingProtocol.Version &&
                 response.Schema == HostDrawingProtocol.Schema && response.Hash == HostDrawingProtocol.SchemaHash;
             TrySendReady(); Raise(StateChanged); return _negotiated ? DrawingError.None : DrawingError.VersionMismatch;
         }
         catch (OperationCanceledException) { return DrawingError.Cancelled; }
         catch (Exception ex) { _log?.Invoke(ex); return DrawingError.NotAvailable; }
+        finally { _negotiationTask = null; }
     }
     private void OnAuthority(AuthorityContextNotification m)
     {
@@ -121,8 +140,16 @@ public sealed class DrawingService : IDisposable
         TrySendReady();
         Raise(StateChanged);
     }
-    public void PrepareScene(ulong contentHash)
-    { _scenePrepared = true; _expectedContentHash = contentHash; TrySendReady(); Raise(StateChanged); }
+    public void PrepareScene(ulong contentHash, bool allowDevelopmentContentHash = false)
+    {
+        // contentHash 0은 manifest가 아직 고정되지 않은 개발 서버에서만 쓰는 sentinel입니다.
+        // 호출자가 명시적으로 허용하지 않으면 0도 일반 mismatch와 똑같이 차단합니다.
+        _scenePrepared = true;
+        _expectedContentHash = contentHash;
+        _allowDevelopmentContentHash = allowDevelopmentContentHash;
+        TrySendReady();
+        Raise(StateChanged);
+    }
     private void TrySendReady()
     {
         if (!IsReady || !_scenePrepared || _readySent) return;
@@ -130,7 +157,10 @@ public sealed class DrawingService : IDisposable
     }
     private async Task SendReadyAsync()
     {
-        try { await _network.SendAsync(new SimulationReadyRequest(World, _expectedContentHash)); }
+        // 서버가 9103에서 광고한 값을 그대로 반향합니다. 개발 sentinel(0)인데 로컬 계산값을
+        // 보내면 서버의 ready barrier가 영원히 열리지 않습니다. 이 경로는 위의 명시적
+        // allowDevelopmentContentHash가 켜진 경우에만 도달할 수 있습니다.
+        try { await _network.SendAsync(new SimulationReadyRequest(World, _contentHash)); }
         catch (Exception ex) { _log?.Invoke(ex); Reset(); }
     }
     // Used by scene composition for known static canvas IDs; UDP never creates canvases.
@@ -304,8 +334,25 @@ public sealed class DrawingService : IDisposable
         Raise(ResyncRequired, canvas);
     }
     private ulong NextRequest() { if (++_nextRequest == 0) ++_nextRequest; return _nextRequest; }
-    private void OnConnection(NetworkConnectionState state) { if (state != NetworkConnectionState.Connected) Reset(); }
-    public void Reset() { ClearWorld(); _negotiated = false; _scenePrepared = false; Raise(StateChanged); }
+    private void OnConnection(NetworkConnectionState state)
+    {
+        if (state == NetworkConnectionState.Connected)
+        {
+            // 호스트 권위 협상은 방/씬 기능이 아니라 연결 capability입니다. 대기실에서
+            // GameStart를 누르기 전에 서버가 모든 참가자의 v3 지원 여부를 알게 합니다.
+            _ = NegotiateAsync(TimeSpan.FromSeconds(5));
+            return;
+        }
+        Reset();
+    }
+    public void Reset()
+    {
+        ClearWorld();
+        _negotiated = false;
+        _scenePrepared = false;
+        _allowDevelopmentContentHash = false;
+        Raise(StateChanged);
+    }
     private void ClearWorld()
     {
         foreach (var p in _pending.Values) p.Completion.TrySetResult(DrawingError.Disconnected);
