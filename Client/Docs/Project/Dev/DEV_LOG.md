@@ -1,0 +1,46 @@
+# Development Log
+
+이 저장소에서 일어난 **실질적 변경**을 시간순으로 짧게 남깁니다. 최신 항목이 위입니다.
+자세한 맥락과 검증 내역은 `HANDOFF.md`, 현재 상태는 `CURRENT_STATE.md`에 있습니다.
+
+한 줄 형식: `날짜 — 영역 — 무엇을 왜 (검증 여부)`
+
+> 프로토타입 시절(팀 저장소 이전)의 로그는 `Archive/Prototype/Dev/DEV_LOG.md`에
+> 보존돼 있습니다. 그 로그의 파일 경로는 이 저장소에 적용되지 않습니다.
+
+---
+
+## 2026-09
+
+- **2026-09-07 — 검증 — UnityMCP로 런타임 검증 수행, 문서 오류 2건 수정.**
+  EditMode 테스트 189개 실행(4개 실패 — 헤더 규격 2건, 이동 로직 2건),
+  Play Mode에서 Start→Lobby→WaitingRoom→InGame→Ending 전 구간 전이 성공(에러 0건),
+  Windows64 개발 빌드 실행. 문서의 "8바이트 헤더" 단정과 "AppFlowManager가 씬 전이를
+  담당"이 사실과 달라 수정. **`PACKET_SPEC.md`와 코드의 헤더 규격 불일치는 팀 결정 필요.**
+  *(검증: 실제 실행. 서버 미기동이라 사용자 흐름·동기화는 여전히 미확인.)*
+- **2026-09-07 — 캐릭터 아트 — 콘셉트 시트 기반 Dog/Cat/Chick/Bunny/Pig 5종의 신규
+  경량 메시·18본 리그·FBX 제작.** 기존 Bunny/BlackCat 메시 재사용 없음. 공통 체형
+  1차 시안은 폐기하고 Dog V2 기준의 종별 독립 실루엣과 부드러운 스킨 셰이딩으로 재제작.
+  각 FBX에 Walk/Idle/Carry/Draw/HoldItem/PickUp 6액션 포함.
+  *(검증: Blender 5.1 재임포트 및 정지/걷기 렌더. Unity Play Mode는 미실행.)*
+- **2026-09-07 — 에셋 — 신규 임포트 팩 5종(622MB)을 `ThirdParty/` 아래로 이동 완료.**
+  `Client/.gitignore`에 원본·목적지 양쪽 규칙 추가, `ThirdPartyPackRelocator` 이동
+  목록에 5건 등록(`asset_store` 껍데기 제거 포함) 후 Unity에서 실행.
+  Dry Run 성공 5/실패 0, 본 실행 후 Console 에러 0건, 고아 `.meta` 0건, GUID 유지.
+  *(검증: Unity Console + 파일시스템 + `git check-ignore`. 빌드·테스트는 미실행.)*
+- **2026-09-07 — 문서 — 루트에 있던 `AGENTS.md`/`CLAUDE.md`/`ProjectDocs/`를 `Client/`
+  아래로 이동.** `Client/AGENTS.md`, `Client/CLAUDE.md`, `Client/Docs/Project/`.
+  두 진입점 문서를 클라이언트 범위로 재작성(서버 규칙은 `Server/AGENTS.md` 포인터로 축소).
+  본문 경로와 상대 링크 전면 갱신, 저장소 루트는 무변경으로 복구.
+- **2026-09-07 — 문서 — 프로토타입 워크스페이스의 에이전트 지침과 `Client/Docs/Project/`를 이
+  저장소로 이관.** 루트 `AGENTS.md`/`CLAUDE.md` 신규 작성, `Client/Docs/Project/` 신설(Design·
+  Technical·Templates 이관, Dev 3종 신규 작성, 프로토타입 문서는 `Archive/Prototype/`에
+  배너 붙여 보존), `Client/Docs/PROJECT_STRUCTURE.md`를 실제 `Assets/Game/` 구조로 교체.
+  바이너리(.docx·이미지·SourceModels 98MB 중 대부분)는 이관하지 않음.
+  *(검증: 파일 시스템 확인만. Unity·서버 미실행.)*
+- **2026-09-07 — 문서 — 위 이관 결과 재검증 및 사실 오류 6건 수정.** 아카이브 무결성
+  (줄 수 대조), 원문 동일성(`cmp`), 상대 링크 전수 검사(깨짐 0건), 씬↔진입점 GUID 대조
+  (7/7)를 수행. 서드파티 커밋 정책(`ThirdPartyUsed/`), Fusion 파일 수(5→6),
+  `FusionSceneLoader` 성격, Unity 다운그레이드 미확인 주장, Start 씬 진입점,
+  빌드 등록 씬·테스트 개수를 수정. 상세는 `HANDOFF.md`.
+  *(검증: 정적 확인만. 여전히 Unity·서버 미실행.)*

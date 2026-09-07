@@ -23,6 +23,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
         + "Create > Game > Drawing > Drawing Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private DrawingConfig _drawingConfig;
 
+    [Tooltip("라운드 주제로 쓰는 접두사/접미사 목록입니다. 비워 두면 코드의 기본 목록으로 "
+        + "돕니다 — Create > Game > Drawing > Prompt Config로 에셋을 만들어 연결하세요.")]
+    [SerializeField] private PromptConfig _promptConfig;
+
     [Tooltip("날씨별 보정 수치입니다. 비워 두면 코드의 기본값으로 돕니다 — "
         + "Create > Game > Environment > Weather Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private WeatherConfig _weatherConfig;
@@ -37,6 +41,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     // 적어두면 두 곳이 어긋나므로, MapLayoutConfig의 필드 초기값을 그대로 쓴다.
     private MapLayoutConfig _fallbackMapLayout;
     private DrawingConfig _fallbackDrawingConfig;
+    private PromptConfig _fallbackPromptConfig;
 
     private PoolScope _poolScope;
     private GameObject _player;
@@ -174,7 +179,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             MapLayoutConfig mapLayout = ResolveMapLayout();
 
             DrawingSliceBootstrap.EnsureBuilt(
-                services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig());
+                services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
+                ResolvePromptConfig());
             CombatSliceBootstrap.EnsureBuilt(_poolScope, services.Prefabs, mapLayout, _weaponCatalog);
             MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             WhaleBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
@@ -202,6 +208,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
         {
             Destroy(_fallbackDrawingConfig);
             _fallbackDrawingConfig = null;
+        }
+
+        if (_fallbackPromptConfig != null)
+        {
+            Destroy(_fallbackPromptConfig);
+            _fallbackPromptConfig = null;
         }
     }
 
@@ -240,6 +252,25 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
 
         return _fallbackDrawingConfig;
+    }
+
+    /// <summary>연결된 주제 단어 목록을 돌려줍니다. 없으면 기본 목록 인스턴스를 한 번
+    /// 만들어 재사용합니다 — 목록을 이 파일에 다시 적으면 두 곳이 어긋나므로
+    /// <see cref="PromptConfig"/>의 필드 초기값을 그대로 씁니다.</summary>
+    private PromptConfig ResolvePromptConfig()
+    {
+        if (_promptConfig != null)
+        {
+            return _promptConfig;
+        }
+
+        if (_fallbackPromptConfig == null)
+        {
+            _fallbackPromptConfig = ScriptableObject.CreateInstance<PromptConfig>();
+            _fallbackPromptConfig.name = "PromptConfig (기본값)";
+        }
+
+        return _fallbackPromptConfig;
     }
 
     private void ReleasePlayer()

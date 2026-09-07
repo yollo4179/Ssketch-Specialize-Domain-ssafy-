@@ -1,0 +1,11 @@
+# 저장소 루트 .gitattributes 는 *.tga / *.fbx / *.psd / *.ai 만 LFS 로 보냅니다.
+# 아래는 Client/ 에만 적용되는 추가 규칙입니다.
+
+# Blender 원본. 항상 큰 바이너리이고 diff 가 의미 없습니다.
+*.blend filter=lfs diff=lfs merge=lfs -text
+
+# Art/ 아래 이미지. 콘셉트 시트와 렌더 미리보기가 장당 수 MB 라 LFS 로 보냅니다.
+# *.png 를 저장소 전체에 걸지 않는 이유: Assets/ 아래 UI 스프라이트와 텍스처가
+# 전부 png 라 한꺼번에 LFS 로 넘어가면 팀 전체 작업 흐름이 바뀝니다.
+Art/**/*.png filter=lfs diff=lfs merge=lfs -text
+Art/*.png filter=lfs diff=lfs merge=lfs -text
