@@ -482,7 +482,7 @@ MonoBehaviour:
     _initialCount: 1
     _expandCount: 1
     _maxRetainedCount: 1
-  _playerCharacter: 102
+  _playerCharacter: 107
   _playerInputConfig: {fileID: 11400000, guid: d4a631c72e224a579f5a69a17550c693, type: 2}
   _playerMovementConfig: {fileID: 11400000, guid: 58caeeeb6c354658a3c8bfba154122e6, type: 2}
   _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
@@ -505,6 +505,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _prefabCatalog: {fileID: 11400000, guid: 703c9f783c384a3d83608532e22d2583, type: 2}
+  _projectConfig: {fileID: 11400000, guid: 6ea8230a48c445a394550b72510d18b5, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
