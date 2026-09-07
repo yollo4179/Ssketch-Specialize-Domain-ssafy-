@@ -26,6 +26,19 @@ public static class ThirdPartyPackRelocator
             "Assets/ThirdParty/ithappy"),
         ("Assets/Town Music Pack Volume 2",
             "Assets/ThirdParty/Town Music Pack Volume 2"),
+
+        // 2026-09-07 추가분. asset_store는 벤더 폴더가 아니라 key_lock 팩 하나를 감싼
+        // 껍데기라, 껍데기를 빼고 팩 자체를 옮긴다.
+        ("Assets/GameInputControllerIconsFree",
+            "Assets/ThirdParty/GameInputControllerIconsFree"),
+        ("Assets/Kevin Iglesias",
+            "Assets/ThirdParty/Kevin Iglesias"),
+        ("Assets/Raise Creation",
+            "Assets/ThirdParty/Raise Creation"),
+        ("Assets/YummyGames",
+            "Assets/ThirdParty/YummyGames"),
+        ("Assets/asset_store/key_lock",
+            "Assets/ThirdParty/key_lock"),
     };
 
     /// <summary>이동이 끝나면 비어서 남는 폴더들. 안이 비었을 때만 지운다.</summary>
@@ -33,6 +46,7 @@ public static class ThirdPartyPackRelocator
     {
         "Assets/Synty/PolygonNatureBiomes",
         "Assets/Synty",
+        "Assets/asset_store",
     };
 
     [MenuItem("Tools/Third Party/1. 이동 계획 검사 (Dry Run)")]
