@@ -141,7 +141,7 @@ def _distance_to_bone(point, head, tail):
 
 
 def bind_weights(mesh_obj, rig, bones, rigid_above_z, leg_top_z=None,
-                 arm_region=None, rigid_bone="head"):
+                 arm_region=None, rigid_bone="head", rigid_group=None):
     """
     정점마다 가까운 본 세 개에 가중치를 나눠 줍니다.
 
@@ -160,6 +160,15 @@ def bind_weights(mesh_obj, rig, bones, rigid_above_z, leg_top_z=None,
     <paramref name="arm_region"/> = (최소 |x|, z 최소, z 최대). 팔이 몸통에 <b>붙어 있는</b>
     캐릭터에서 같은 이유로 필요합니다 — 이 영역 밖 정점은 팔 본을 쓰지 않습니다. 없으면
     팔을 흔들 때 몸통이 통째로 전단됩니다(토끼에서 실제로 그랬습니다).
+
+    <paramref name="rigid_group"/>는 rigid_above_z 아래로 내려오지만 <b>머리에 붙어 함께
+    움직여야 하는</b> 정점들의 그룹 이름입니다. 늘어진 귀가 그렇습니다. Dog의 귀는 z 0.70까지
+    내려와 기준(0.96) 아래라, 이 지정이 없으면 정점의 40% 정도가 목·가슴에 묶여 <b>머리를
+    돌릴 때 귀 아래쪽만 뒤처집니다</b>.
+
+    처음에는 (최소 |x|, z 범위) 박스로 골랐는데, 귀를 시트 길이만큼 늘이자 그 범위가 팔과
+    겹쳐 <b>어떤 임계값으로도 둘을 가를 수 없게</b> 됐습니다. 어느 정점이 귀인지는 만들 때
+    이미 알고 있으므로, 그때 표시해 두고 여기서 그대로 읽습니다.
     """
     segments = [(n, Vector(h), Vector(t)) for n, h, t, _ in bones if n != "root"]
     leg_names = {n for n, _, _ in segments
@@ -167,10 +176,19 @@ def bind_weights(mesh_obj, rig, bones, rigid_above_z, leg_top_z=None,
     arm_names = {n for n, _, _ in segments
                  if n.startswith(("arm_", "forearm_", "hand_"))}
     groups = {n: mesh_obj.vertex_groups.new(name=n) for n, _, _ in segments}
+    marker = mesh_obj.vertex_groups.get(rigid_group) if rigid_group else None
+    rigid_indices = set()
+    if marker is not None:
+        rigid_indices = {vertex.index for vertex in mesh_obj.data.vertices
+                         if any(entry.group == marker.index for entry in vertex.groups)}
 
     for vertex in mesh_obj.data.vertices:
         point = vertex.co
         if point.z >= rigid_above_z:
+            groups[rigid_bone].add([vertex.index], 1.0, "REPLACE")
+            continue
+
+        if vertex.index in rigid_indices:
             groups[rigid_bone].add([vertex.index], 1.0, "REPLACE")
             continue
 
@@ -196,6 +214,9 @@ def bind_weights(mesh_obj, rig, bones, rigid_above_z, leg_top_z=None,
         total = sum(w for _, w in weights)
         for n, w in weights:
             groups[n].add([vertex.index], w / total, "REPLACE")
+
+    if marker is not None:
+        mesh_obj.vertex_groups.remove(marker)
 
     mesh_obj.parent = rig
     mesh_obj.matrix_parent_inverse = rig.matrix_world.inverted()

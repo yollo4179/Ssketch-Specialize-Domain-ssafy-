@@ -13,7 +13,9 @@ public class GameInstance : MonoBehaviour
     [SerializeField] private UIRoot _uiRoot;
     [SerializeField] private PrefabCatalog _prefabCatalog;
 
-    [Tooltip("서버 접속·heartbeat 수치입니다. 비워 두면 코드 기본값으로 돕니다 — "
+    [Tooltip("서버 접속·heartbeat·Vivox 수치입니다. 반드시 연결해야 합니다 — "
+        + "비어 있으면 AppCompositionRoot.Build가 서비스를 만들지 못해 Services가 null이 되고, "
+        + "그 씬의 EntryPoint가 전부 NullReferenceException으로 무너집니다. "
         + "Create > Game > App > Project Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private ProjectConfig _projectConfig;
 
@@ -119,7 +121,8 @@ public class GameInstance : MonoBehaviour
     /// 씬에 직렬화된 GameInstance가 없는 경우 공통 부트스트랩이 의존성을 먼저 주입할 때 사용합니다.
     /// 초기화가 끝난 인스턴스의 구성을 런타임에 바꾸는 용도로는 사용할 수 없습니다.
     /// </summary>
-    public void Configure(UIRoot uiRoot, PrefabCatalog prefabCatalog)
+    public void Configure(
+        UIRoot uiRoot, PrefabCatalog prefabCatalog, ProjectConfig projectConfig)
     {
         if (_isInitialized)
         {
@@ -133,6 +136,11 @@ public class GameInstance : MonoBehaviour
         _prefabCatalog = prefabCatalog != null
             ? prefabCatalog
             : throw new ArgumentNullException(nameof(prefabCatalog));
+        // ProjectConfig도 필수다. Vivox 자격 증명이 비어 있으면 VivoxSdkGateway 생성자가
+        // 던지므로, 코드 기본값 인스턴스로는 서비스 조립이 성립하지 않는다.
+        _projectConfig = projectConfig != null
+            ? projectConfig
+            : throw new ArgumentNullException(nameof(projectConfig));
     }
 
     private void InitializeServices()

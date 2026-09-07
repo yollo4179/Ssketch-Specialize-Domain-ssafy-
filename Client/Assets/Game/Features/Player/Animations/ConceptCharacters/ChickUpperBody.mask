@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ChickUpperBody
+  m_Mask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: Chick
+    m_Weight: 0
+  - m_Path: ChickRig
+    m_Weight: 0
+  - m_Path: ChickRig/root
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/belly
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/belly/chest
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/belly/chest/arm_L
+    m_Weight: 1
+  - m_Path: ChickRig/root/hip/belly/chest/arm_L/forearm_L
+    m_Weight: 1
+  - m_Path: ChickRig/root/hip/belly/chest/arm_L/forearm_L/hand_L
+    m_Weight: 1
+  - m_Path: ChickRig/root/hip/belly/chest/arm_R
+    m_Weight: 1
+  - m_Path: ChickRig/root/hip/belly/chest/arm_R/forearm_R
+    m_Weight: 1
+  - m_Path: ChickRig/root/hip/belly/chest/arm_R/forearm_R/hand_R
+    m_Weight: 1
+  - m_Path: ChickRig/root/hip/belly/chest/neck
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/belly/chest/neck/head
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/thigh_L
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/thigh_L/shin_L
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/thigh_L/shin_L/foot_L
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/thigh_R
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/thigh_R/shin_R
+    m_Weight: 0
+  - m_Path: ChickRig/root/hip/thigh_R/shin_R/foot_R
+    m_Weight: 0

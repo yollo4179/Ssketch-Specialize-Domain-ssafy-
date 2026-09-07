@@ -339,6 +339,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SceneAppBootstrap
   _prefabCatalog: {fileID: 11400000, guid: 703c9f783c384a3d83608532e22d2583, type: 2}
+  _projectConfig: {fileID: 11400000, guid: 6ea8230a48c445a394550b72510d18b5, type: 2}
 --- !u!114 &1512201439
 MonoBehaviour:
   m_ObjectHideFlags: 0
