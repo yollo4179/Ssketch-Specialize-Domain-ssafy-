@@ -64,6 +64,9 @@
 	<Filter Include="GameObjects\Movement">
 	  <UniqueIdentifier>{705e0bee-7747-4136-a460-029262113e0a}</UniqueIdentifier>
 	</Filter>
+	<Filter Include="Protocol\HostAuthority">
+	  <UniqueIdentifier>{46b3952d-821d-43ed-84a4-d90f1ad6ee47}</UniqueIdentifier>
+	</Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main\Server.cpp">
@@ -107,6 +110,9 @@
       <Filter>GameObjects\Voice</Filter>
     </ClCompile>
     <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
+	<ClCompile Include="Handler\HostAuthority\HostAuthorityHandler.cpp">
+	  <Filter>Protocol\HostAuthority</Filter>
+	</ClCompile>
 	<ClCompile Include="Network\UDP\UdpService.cpp">
 	  <Filter>Network\UDP</Filter>
 	</ClCompile>
@@ -176,8 +182,14 @@
     </ClInclude>
     <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
+	<ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h">
+	  <Filter>Protocol\HostAuthority</Filter>
+	</ClInclude>
 	<ClInclude Include="Packets\Movement\MovementPacket.h">
 	  <Filter>Protocol\Movement</Filter>
+	</ClInclude>
+	<ClInclude Include="Packets\HostAuthority\HostAuthorityPacket.h">
+	  <Filter>Protocol\HostAuthority</Filter>
 	</ClInclude>
 	<ClInclude Include="Model\Movement\CharacterState.h">
 	  <Filter>GameObjects\Movement</Filter>

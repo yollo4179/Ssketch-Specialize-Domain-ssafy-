@@ -18,6 +18,7 @@ inline constexpr PlayerId InvalidPlayerId = 0;
 inline constexpr EntityId InvalidEntityId = EntityId::Invalid;
 inline constexpr uint32 MinRoomPlayerCount = 1;
 inline constexpr uint32 MaxRoomPlayerCount = 6;
+inline constexpr uint16 DynamicEntityIdBase = 1'024;
 
 inline constexpr bool IsCharacterEntityId(EntityId entityId)
 {
@@ -34,6 +35,31 @@ enum class RoomState : uint8
 	Loading = 1,
 	Playing = 2,
 	Finished = 3
+};
+
+// Host-authority context는 현재 클라이언트 계약에 맞춰 RoomId만 64-bit를 유지합니다.
+// worldEpoch은 매치 incarnation, authorityEpoch은 이전 호스트 패킷을 막는 fencing 값입니다.
+struct HostAuthorityWorldContext
+{
+	RoomId RoomIdentifier = InvalidRoomId;
+	uint32 WorldEpoch = 0;
+	uint32 AuthorityEpoch = 0;
+
+	bool operator==(const HostAuthorityWorldContext&) const = default;
+};
+
+enum class HostAuthorityMutationResult : uint8
+{
+	Accepted,
+	Duplicate,
+	Rejected
+};
+
+struct HostAuthorityEndedInfo
+{
+	HostAuthorityWorldContext Context{};
+	uint32 LifecycleRevision = 0;
+	uint32 LastHostTick = 0;
 };
 
 enum class JoinRoomResult : uint8
