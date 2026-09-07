@@ -1,24 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// specialized_project의 KeyArtVillageStagingBuilder(Editor 전용, 씬에 직접 배치)를
-/// 런타임 구성으로 이식합니다. InGameScene 에셋 자체는 건드리지 않고
-/// InGameEntryPoint.Start()에서 한 번 호출됩니다 — CreateGroundIfMissing과 같은 자리.
-///
-/// ASSET_분류기준문서: 집/그림 스테이션/낮밤 콘솔은 "한 번 또는 드물게 생성"되는
-/// 오브젝트라 PoolScope가 아니라 PrefabFactory.Create()로 만듭니다 — LOCAL_PLAYER와
-/// 같은 분류입니다. 실제 Prefab 에셋(PF_Cottage/PF_PaintingStation/PF_DayNightConsole)에
-/// House/PaintingEasel+CanvasPainter/DayNightController+DayNightButton이 이미 구워져
-/// 있으므로, 여기서는 인스턴스별로 달라지는 값(소유주 등)만 Configure합니다.
-///
-/// 마을 구성: 집 4채(House)를 중심에서 42m 떨어진 사방(동서남북)에, 도둑질 테스트용
-/// 그림 스테이션 3개를 중심 반경 3.2m 링에 배치합니다. 플레이어가 실제로 그림을 그릴
-/// 자기 소유 스테이션은 링이 아니라 스폰 지점(원점) 바로 앞에 따로 둡니다 — 링 위
-/// 4개가 전부 똑같이 생겨 "이게 내 캔버스인지" 구분이 안 되던 문제 때문입니다. 집은
-/// 인덱스 0(+X, 동쪽)이 플레이어 소유입니다. 나머지 3채에는 테스트용 완성 그림을
-/// 미리 놓아 도둑질 로직을 바로 시험할 수 있게 합니다.
-/// </summary>
+/// <summary>인게임 집과 이젤을 구성합니다. 실제 참가자 순서에 따라 소유권을 배정하고 온라인 캔버스를 연결합니다.</summary>
 public static class DrawingSliceBootstrap
 {
     private static readonly string[] DirectionNames = { "East", "North", "West", "South" };
@@ -26,6 +9,7 @@ public static class DrawingSliceBootstrap
     /// <summary>드로잉 도구 수치입니다. EnsureRivalPaintings가 라운드마다 따로 불리므로
     /// (PhaseController가 낮 종료 시 호출) EnsureBuilt에서 받은 값을 들고 있어야 합니다.</summary>
     private static DrawingConfig _drawingConfig;
+    private static DrawingService _networkService;
 
     /// <remarks>집 링·스테이션 링·콘솔 위치는 <see cref="MapLayoutConfig"/>가 들고 있습니다.
     /// 예전에는 이 파일의 const와 직교좌표로 굳어 있어, 콘솔을 반경 8에서 10으로 옮기려면
@@ -34,13 +18,26 @@ public static class DrawingSliceBootstrap
         PrefabFactory prefabs,
         MapLayoutConfig layout,
         PhaseConfig phaseConfig = null,
-        DrawingConfig drawingConfig = null)
+        DrawingConfig drawingConfig = null,
+        PromptConfig promptConfig = null,
+        DrawingService networkService = null)
     {
         _drawingConfig = drawingConfig;
+        _networkService = networkService;
+
+        // 마을을 세우기 전에 명단을 확정해야 한다 — 집과 이젤이 명단 순서대로 배정된다.
+        BindRoomParticipantsIfAvailable();
+
+        // 씬을 다시 들어올 때 이전 매치의 그림 원장이 남아 있으면 안 됩니다 — ID가 계속
+        // 커지고 사라진 그림의 기록이 점수 귀속에 섞입니다. 마을을 세우기 전에 비웁니다.
+        if (Object.FindFirstObjectByType<House>() == null)
+        {
+            PaintingAuthorityService.Reset();
+        }
 
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
-        // 값(페이즈 길이/라운드 수)을 주입한다. phaseConfig가 null이면 기본값으로 돈다.
-        PhaseController.Instance.Configure(phaseConfig);
+        // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
+        PhaseController.Instance.Configure(phaseConfig, promptConfig);
 
         if (Object.FindFirstObjectByType<House>() == null)
         {
@@ -60,8 +57,8 @@ public static class DrawingSliceBootstrap
                 Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
         }
 
-        // 1라운드 밤에 훔칠 대상이 있어야 하므로 시작 시점에도 한 번 채운다.
-        EnsureRivalPaintings();
+
+
     }
 
     /// <summary>인덱스 0 = 동쪽(+X) = 플레이어 소유 — 그림 스테이션 0(+X)과 같은
@@ -69,6 +66,31 @@ public static class DrawingSliceBootstrap
     /// 나머지 3채는 MatchDirector 참가자 명단의 라이벌 3명에게 배정된다 — 점수 귀속이
     /// "밤이 끝난 시점 그림이 있던 집의 주인"이라, 집에 주인이 없으면 그 집에 있던 그림은
     /// 아무에게도 정산되지 않기 때문이다.</summary>
+    /// <summary>
+    /// 방에 들어와 있으면 그 참가자로 매치 명단을 만듭니다. 방이 없으면(싱글/샌드박스)
+    /// 아무것도 하지 않고 기존 기본 명단을 그대로 둡니다.
+    /// </summary>
+    /// <remarks>
+    /// 집과 이젤 수는 <c>MapLayoutConfig.HouseAnglesDeg</c>가 정하므로, 방 인원이 그보다
+    /// 많으면 뒷사람은 자기 집을 갖지 못합니다. 조용히 넘어가면 "왜 내 집이 없지"로
+    /// 나타나므로 경고를 남깁니다.
+    /// </remarks>
+    private static void BindRoomParticipantsIfAvailable()
+    {
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        RoomSnapshot room = services?.Room?.Current;
+        if (services == null || room == null || room.Players.Count == 0) return;
+
+        MatchDirector match = MatchDirector.CreateFromRoom(room, services.UserSession);
+        PhaseController.Instance.BindMatch(match);
+
+        if (match.LocalParticipant == null)
+        {
+            Debug.LogWarning(
+                "[Match] 방 명단에서 내 참가자를 찾지 못했습니다. EntityId가 아직 없을 수 있습니다.");
+        }
+    }
+
     private static void BuildVillage(PrefabFactory prefabs, MapLayoutConfig layout)
     {
         IReadOnlyList<MatchParticipant> participants =
@@ -91,8 +113,54 @@ public static class DrawingSliceBootstrap
             cottage.name = "Cottage_" + DirectionNames[i];
 
             House house = cottage.GetComponent<House>();
-            house.SetOwner(i < participants.Count ? participants[i].Label : string.Empty);
+            string ownerLabel = i < participants.Count ? participants[i].Label : string.Empty;
+            house.SetOwner(ownerLabel);
+
+            InstallDoorLock(cottage, ownerLabel, i);
         }
+
+        if (participants.Count > houseAngles.Length)
+        {
+            Debug.LogWarning(
+                $"[Match] 참가자 {participants.Count}명인데 집은 {houseAngles.Length}채뿐입니다. " +
+                "MapLayoutConfig.HouseAnglesDeg를 늘려야 합니다.");
+        }
+    }
+
+    /// <summary>
+    /// 집 문에 잠금장치를 답니다 (ITM-009 / CHS-016 / CHS-017).
+    ///
+    /// <b>테스트 픽스처입니다.</b> 정식 규칙은 저녁 아이템 드래프트에서 자물쇠·도어락을
+    /// 뽑은 사람이 직접 설치하는 것인데(ITM-001), 드래프트 경로가 아직 없어 밤에 상대할
+    /// 잠금장치가 하나도 없습니다. <c>EnsureRivalPaintings</c>가 라이벌 그림을 대신
+    /// 채워 주는 것과 같은 이유이며, 드래프트가 붙으면 함께 사라집니다.
+    ///
+    /// 로컬 플레이어 집은 잠그지 않습니다 — 자기 집에 드나들 때마다 해제를 시키면
+    /// 검증하려는 것(남의 집 침입)이 아니라 자기 집 출입만 번거로워집니다.
+    /// 라이벌 집은 자물쇠와 도어락을 번갈아 달아 두 난이도를 모두 눌러 볼 수 있게 합니다.
+    /// </summary>
+    private static void InstallDoorLock(GameObject cottage, string ownerLabel, int index)
+    {
+        if (string.IsNullOrEmpty(ownerLabel))
+        {
+            return;
+        }
+
+        DoorLock doorLock = cottage.GetComponent<DoorLock>();
+        if (doorLock == null)
+        {
+            doorLock = cottage.AddComponent<DoorLock>();
+        }
+
+        if (ownerLabel == MatchDirector.LocalPlayerLabel)
+        {
+            doorLock.Configure(ownerLabel, eDoorLockKind.None);
+            return;
+        }
+
+        doorLock.Configure(
+            ownerLabel,
+            index % 2 == 0 ? eDoorLockKind.Padlock : eDoorLockKind.Doorlock);
     }
 
     /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
@@ -102,6 +170,11 @@ public static class DrawingSliceBootstrap
     /// 통째로 사라질 테스트 픽스처입니다.</summary>
     public static void EnsureRivalPaintings()
     {
+        // 방에 들어와 있으면 나머지 참가자는 실제 사람이고 자기 그림을 직접 그립니다.
+        // 그때도 이 픽스처가 돌면 아직 그리지 않은 사람의 집에 가짜 그림이 걸려,
+        // 그 사람이 그린 진짜 그림과 두 장이 됩니다.
+        if (MatchIdentity.IsNetworked) return;
+
         IReadOnlyList<MatchParticipant> participants =
             PhaseController.Instance.Match.Participants;
         Painting[] existing = Object.FindObjectsByType<Painting>(FindObjectsSortMode.None);
@@ -144,12 +217,18 @@ public static class DrawingSliceBootstrap
         // "내 스테이션과 같은 방향의 집이 내 집" 규칙이 성립하려면 어긋나면 안 된다.
         float[] angles = layout.HouseAnglesDeg;
 
+        // 싱글에서는 로컬 플레이어가 언제나 0번이었지만, 방에서는 사람마다 자기 자리가
+        // 다르다. 명단에서 내가 몇 번째인지를 보고 그 방향을 내 것으로 잡는다.
+        IReadOnlyList<MatchParticipant> participants =
+            PhaseController.Instance.Match.Participants;
+        int localIndex = PhaseController.Instance.Match.LocalParticipantIndex;
+
         for (int i = 0; i < angles.Length; i++)
         {
             // 예전에는 내 캔버스만 스폰 바로 앞(0,0,1.6)에 두어 링에서 빼냈지만, 그러면
             // 시작하자마자 캔버스에 파묻히고 중앙이 꽉 찬다. 이제 넷 다 같은 링에 서고
             // 중앙(스폰 지점)은 비워 둔다 — 내 것은 깃발 색이 같은 방향의 집으로 찾는다.
-            bool isOwned = i == 0;
+            bool isOwned = i == localIndex;
             Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
             // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
@@ -162,11 +241,14 @@ public static class DrawingSliceBootstrap
 
             PaintingEasel easel = station.GetComponent<PaintingEasel>();
             easel.Configure(
-                isOwned ? MatchDirector.LocalPlayerLabel : "Painter" + (i + 1),
+                i < participants.Count ? participants[i].Label : string.Empty,
                 isOwnedByPlayer: isOwned);
 
             // 드로잉 도구 수치를 넘겨야 캔버스에 그리기 면(PaintingSurface)이 만들어진다.
-            station.GetComponent<CanvasPainter>().Configure(_drawingConfig);
+            var painter = station.GetComponent<CanvasPainter>();
+            painter.Configure(_drawingConfig);
+            if (_networkService != null)
+                painter.BindNetwork(_networkService, (uint)(i + 1), (uint)(i + 1));
         }
     }
 
@@ -208,7 +290,8 @@ public static class DrawingSliceBootstrap
             {
                 float t = i / 12f;
                 float wobble = Mathf.Sin(t * 6f + stroke) * 0.08f;
-                surface.AppendPoint(new Vector2(0.15f + t * 0.7f, Mathf.Clamp01(baseHeight + wobble)));
+                surface.AppendPoint(new Vector2(0.15f + t * 0.7f,
+                    Mathf.Clamp01(baseHeight + wobble)));
             }
 
             surface.EndStroke();
@@ -217,7 +300,6 @@ public static class DrawingSliceBootstrap
 
     private static int TestColorIndex(int index)
     {
-        // 팔레트 기준 빨강 / 파랑 / 초록 자리.
         int[] colorIndices = { 1, 5, 4 };
         return colorIndices[index % colorIndices.Length];
     }
@@ -249,4 +331,5 @@ public static class DrawingSliceBootstrap
         material.SetColor("_BaseColor", color);
         return material;
     }
+
 }

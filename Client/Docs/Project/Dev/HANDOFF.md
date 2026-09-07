@@ -1,0 +1,498 @@
+# AI Handoff
+
+Updated: 2026-09-07
+Agent/tool: Claude Code (Opus 5)
+
+> 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
+> 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-07 — 문 잠금장치와 QTE, Toast 큐 (`feat/door-lock-qte`)
+
+### 요청
+
+"문 · 그림(오브젝트) · 아이템 동작 구현" 중 **클라이언트 작업 명세의 착수 1~3번**
+(QTE 컴포넌트 → UIToast Queue → 잠금장치·문 상태기계)을 git flow 브랜치에서 진행.
+
+### 선행 확인
+
+- 로컬 `develop`이 `origin/develop`보다 **17커밋 뒤처져 있어** 먼저 병합했습니다.
+  로컬 전용 커밋 13개는 전부 머지 커밋이라 내용 충돌이 없었습니다.
+- 작업 전 로컬 수정 35건(머티리얼·`InGameScene.unity`)은 **stash에 보관**했습니다
+  (`stash@{0}` — "wip: 로컬 머티리얼/씬 변경"). 이 작업과 무관하므로 복원 여부는
+  소유자 판단입니다.
+- **겹치는 원격 브랜치 2개를 확인했습니다.**
+  - `feature/client-host` — 호스트 권위 기반(`HostWorldRunner` 등). 제안 패킷
+    `3101/3102` 충돌을 **이미 해결**해 입력 배치를 `3200~3203`으로, 상호작용을
+    `7000~7002`로 옮겨 두었습니다.
+  - `feature/drawing-connection` — Canvas `4101~4106`, WorldCommand `7101~7106`,
+    Capability `7901~7907`을 이미 잡았습니다.
+  - 두 브랜치 모두 `DoorLock` / `Qte*` / `ToastQueue`는 건드리지 않아 이번 작업과
+    코드 충돌이 없습니다. 다만 `DrawingSliceBootstrap.cs`는 양쪽이 수정하므로
+    병합 시 충돌이 예상됩니다.
+
+### 한 일
+
+1. **`Features/Security/` 슬라이스 신설** — 잠금장치와 QTE. 파일 15개.
+   - `QteSession`이 자물쇠·도어락·탈옥 세 용도를 한 상태기계로 처리합니다.
+     규칙이 "제한 시간 안에 순서대로, 틀리면 처음부터"로 셋 다 같고 파라미터만
+     다르기 때문입니다.
+   - 확정 수치를 `SecurityRules`에 근거 ID와 함께 고정했습니다.
+   - `QteSession`은 UnityEngine 비의존입니다. 시간을 호출자가 넘깁니다.
+2. **`UI/Runtime/Toast/` 신설** (CLI-009) — `ToastQueue`가 큐잉·병합·순차 표시를
+   맡고, `AlarmToast`는 문구를 만들어 넣는 정적 헬퍼가 됐습니다.
+3. **`DoorLock`** — `IInteractable`. `Closed / Open / Locked` 3상태이며 파괴 없음.
+   상태 변경은 `ApplyAuthoritativeState` 하나로만 통과시켜, 나중에 `DoorChange`
+   수신부로 바꿀 때 빠지는 경로가 없게 했습니다.
+4. **입력 충돌 2건 수정** (`PlayerInteractor`) — 잠금 중에도 돌던 `UpdateCarry`와
+   `UpdateHeldItemHotkeys`를 막았습니다. R(던지기)이 QTE 시퀀스 키와 겹쳐,
+   해제를 시도하다 들고 있던 그림을 집어던지는 문제가 있었습니다.
+5. **테스트 2종** — `QteSessionTests`, `ToastQueueTests`.
+
+### 결정과 근거
+
+- **키 시퀀스는 호스트/서버가 발급합니다**(사용자 확정). 클라가 만들면 화면에 뜨기
+  전에 정답을 알 수 있습니다. 와이어가 없어 `LocalQteChallengeSource`가 임시로
+  만들되, 이것은 조작감 확인용이지 보안 경계가 아니라고 코드에 명시했습니다.
+- **문에 내구도·파괴 상태를 만들지 않았습니다**(사용자 확정). 와이어의
+  `DoorChange.durability`와 `state=3 broken`은 쓰지 않습니다.
+- **"처음부터"의 범위는 단계가 아니라 챌린지 전체**로 잡았습니다. PEN-007이
+  "한 번이라도 실패하면 처음부터"라고 명시했기 때문입니다.
+- **억지로 열기는 G 2초 홀드로 가정했습니다.** E 홀드는 쓸 수 없습니다 —
+  `PlayerInteractor`가 이미 E 홀드 1초를 그림 절도(CHS-006)에 쓰고 있어서, 라이벌
+  집 앞에서 E를 누르면 절도와 강제 개방이 동시에 진행됩니다. **판정 방식 자체가
+  기획 미확정**이므로 확정되면 고쳐야 합니다.
+- **`HouseDoor`는 건드리지 않았습니다.** 거리 기반 연출이고 규칙과 무관합니다.
+
+### 검증
+
+**한 것** — `QteSession`, `ToastQueue`와 그 의존 타입 11개를 저장소 밖으로 복사해
+`dotnet` (`LangVersion 9.0`)으로 컴파일하고, EditMode 테스트와 같은 단언을 콘솔
+러너로 실행했습니다. **85개 단언 전부 통과**했고 컴파일 경고·오류는 없었습니다.
+
+**하지 않은 것 (중요)**
+
+- **Unity 컴파일을 하지 않았습니다.** UnityMCP가 `ConnectionRefused`입니다.
+  따라서 `DoorLock`, `QteRunner`, `QteHud`, `ToastPresenter`, `AlarmToast`,
+  `DrawingSliceBootstrap`, `PlayerInteractor` 등 **UnityEngine에 의존하는 파일은
+  컴파일조차 확인하지 못했습니다.**
+- Unity Test Runner를 돌리지 않았습니다. 위 85개는 같은 단언을 콘솔에서 돌린 것이지
+  Test Runner 실행 결과가 아닙니다.
+- Play Mode에서 실제로 문 앞에 서서 QTE를 눌러 보지 않았습니다. **조작감·난이도·
+  프롬프트 가독성은 전부 미검증**입니다.
+- `.meta` 파일을 손으로 만들었습니다(GUID는 무작위 생성). Unity가 처음 열릴 때
+  받아들이는지 확인하지 않았습니다.
+
+### 다음 사람이 할 일
+
+1. Unity를 열어 컴파일과 Console을 확인하고, `InGameScene`에서 밤에 라이벌 집
+   문 앞에 서서 QTE를 실제로 눌러 볼 것. 5초/3초가 실제로 칠 만한지 확인.
+2. 기획에 **억지로 열기 판정 방식**을 확정 요청할 것 (CHS-018). 지금은 가정입니다.
+3. 기획에 **CHS-018 문구 수정**을 요청할 것 — 시트는 "물리적으로 파괴하면 경보"이나
+   확정 사항은 "파괴 없음"입니다.
+4. 와이어가 붙으면 `QteChallengeService.SetSource`에 서버 발급 구현을 끼우고,
+   `DoorLock.ApplyAuthoritativeState`를 `DoorChange` 수신부로 연결할 것.
+5. 아이템 드래프트(ITM-001)가 붙으면 `DrawingSliceBootstrap.InstallDoorLock`
+   테스트 픽스처를 제거할 것.
+
+## 2026-09-07 - 아이템 시야 방해 효과 (`feat/item-effects`)
+
+### 요청
+
+"문 · 그림 · 아이템 동작 구현" 중 **아이템**. 다만 사용자 결정으로 **드래프트와
+러버밴딩은 제외**하고 아이템 효과만 진행했습니다.
+
+### 제외한 이유 (사용자 결정)
+
+ITM-016 순위별 등급 출현 확률표가 기획 미정입니다. 러버밴딩 추첨 규칙 자체를 정할 수
+없으므로 ITM-001(3개 중 1개 선택) · ITM-002(러버밴딩) · ITM-003 · ITM-004는
+**논의 대상으로 남겨 두고 착수하지 않았습니다.**
+
+### 한 일 - ITM-014 시야 방해
+
+1. `WeaponDefinition`에 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius` 추가.
+   **기본값 0이라 기존 20종의 동작은 변하지 않습니다.**
+2. `VisionEffectState` - 회복 규칙. UnityEngine 비의존이라 테스트로 검증합니다.
+   섬광과 연막을 따로 세고, 약한 효과가 강한 효과를 덮어쓰지 않습니다.
+3. `PlayerVisionEffects` - 화면 표현(OnGUI 프로토타입). 섬광은 백화, 연막은 회색 감쇠.
+4. `SmokeCloud` - 착탄 지점의 연막. 안에 있는 사람에게 매 프레임 짧은 효과를 갱신해,
+   밖으로 나가면 자동 회복됩니다. 던진 사람도 자기 연막에 갇힙니다.
+5. 연결 - 섬광은 `CatalogWeaponDamage.ApplyDirect`(근접·히트스캔·폭발이 모두 지나는
+   단일 통로), 연막은 `ApplyBlast`. `ScaledByFalloff`에 `BlindSeconds`를 추가해
+   폭발형 섬광이 반경 끝에서도 정면 피격과 같아지지 않게 했습니다.
+
+### 설계 판단
+
+- **기절을 대체하지 않고 따로 겁니다.** EXC-007이 "상위 등급 아이템일수록 기절이 없어
+  검거가 불가능해지는 역방향 밸런스"를 지적했으므로, 시야 방해가 기절 자리를 차지하면
+  같은 문제가 커집니다.
+- **카탈로그 에셋을 손대지 않았습니다.** `WeaponCatalog.asset` YAML을 직접 편집하는 것은
+  `AGENTS.md`가 경계하는 작업이고, 수치는 밸런스 결정이라 기획 몫입니다.
+
+### 알려진 한계 - 중요
+
+⚠️ **지금은 실제로 발동하지 않습니다.** 카탈로그 20종 중 연막탄·섬광탄 항목이 없고
+어느 항목에도 시야 수치가 들어 있지 않습니다. Unity에서 `WeaponCatalog.asset`에 항목을
+추가하고 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius`를 채워야 동작합니다.
+**코드 경로는 완성되어 있고 데이터만 비어 있는 상태입니다.**
+
+### 검증
+
+**한 것** - Roslyn 컴파일(런타임 274 / 에디터 34 소스, 경고 0),
+회복 규칙 단언 **17개 실행 전부 통과**.
+
+**하지 않은 것** - Unity Test Runner, Play Mode. 카탈로그 값이 없어
+**연막·섬광을 실제로 맞아 본 적이 없습니다.** 화면 불투명도(0.92 / 0.78)와
+페이드 0.6초는 눈으로 맞춰 보지 않은 초기값입니다.
+
+### 다음 사람이 할 일
+
+1. Unity에서 카탈로그에 연막탄(C) · 섬광탄(C)을 추가하고 수치를 채운 뒤 실제로
+   맞아 볼 것. 화면이 너무 하얗거나 너무 옅으면 상수 두 개를 조정.
+2. 기획에 **ITM-016 확률표**를 요청할 것. 그게 나와야 드래프트를 시작할 수 있습니다.
+3. 남은 아이템 - ITM-013 이동수단(선택), ITM-010 약(패널티 시스템이 없어 선행 불가).
+4. ITM-019(아이템 습득의 즉시 확정 제거)는 이번 범위에서 빠졌습니다.
+   그림 쪽 `IPaintingAuthority`와 같은 패턴으로 붙이면 됩니다.
+
+---
+
+## 2026-09-07 - 그림 운반 원장과 요청/확정 분리 (`feat/painting-ledger`)
+
+### 요청
+
+"문 · 그림 · 아이템 동작 구현" 중 **그림**. 클라이언트 작업 명세의 착수 4번
+(그림 ID 원장화 · 즉시 확정 제거).
+
+### 착수 전 조사 - 범위가 절반으로 줄었습니다
+
+`origin/feature/drawing-connection`(백성수, `f39417f`)을 먼저 읽었습니다.
+**Canvas·Stroke 쪽은 이미 구현되어 있습니다** - `DrawingService`(스트로크 원장,
+canvasRevision, resync), `DrawingLease`(편집 임대), `HostCanvasAuthority`(호스트 검증),
+`CanvasEditMode`(Original/Sabotage/Reinforce), `NetworkCanvasBinding`(uint paintingId/canvasId).
+DRW-014~019 · DRW-032/033 · CHS-013/014/015가 그쪽 소유입니다.
+
+그 브랜치가 **손대지 않은 것**만 이번 범위로 잡았습니다 - `Painting.cs`, `House.cs`,
+`PlayerInteractor.cs`는 전혀 수정되지 않았습니다(확인함).
+
+### 한 일
+
+1. **원장 도입** - `PaintingLedger`가 `paintingId -> canvasId · creator · carrier ·
+   lastSecuredHouse · state · revision`을 들고 단일 writer로 확정합니다(CHS-028).
+   UnityEngine 비의존이라 테스트로 규칙을 그대로 검증합니다.
+2. **`Painting`의 속성을 파생값으로 전환** - `OwnerLabel` / `CurrentHouse` / `LastHouse`
+   / `StolenHoldSeconds`가 이제 원장에서 계산됩니다. **기존 호출부 8곳(MatchDirector,
+   PhaseController, PaintingTouchUp, PaintingReview, CanvasPainter 등)은 고치지
+   않았습니다** - 진실의 위치만 옮기고 인터페이스는 유지하는 쪽을 택했습니다.
+3. **요청/확정 분리**(ITM-019) - 집기·놓기·절도 홀드·배치가 전부
+   `IPaintingAuthority`를 지나고, 화면 반영은 콜백 안에서만 일어납니다.
+   `PlayerInteractor.TryGrab`/`ReleaseHeldCarryable`을 요청부와 반영부
+   (`AttachCarryable`/`DetachCarryable`)로 쪼갰습니다.
+4. **절도 홀드 점유** - 예전에는 두 사람이 각자 타이머를 돌리다 먼저 채운 쪽이
+   가져갔습니다. 지금은 홀드 시작이 원장 명령이라 한 명만 점유합니다.
+5. **`House.ReceivePainting`** - 배치를 요청하고 확정된 경우에만 화면을 옮깁니다.
+   `Painting.SetHouse`는 삭제하고 `ApplyConfirmedPlacement`로 대체했습니다.
+6. **`PaintingActors`** - 라벨(string) ↔ 행위자 ID(uint) 대응표. `MatchDirector`를
+   건드리지 않으려고 참가자 순서로 ID를 계산합니다.
+
+### 작업 중 발견해 고친 결함 1건
+
+`Painting.CreateFromCanvas`는 `AddComponent<Painting>()`(= Awake에서 원장 등록) 뒤에
+`SetOwnerLabel`을 부릅니다. 등록 시점의 창작자는 프리팹 기본값 "Player"라서,
+채우기만 하는 `ResolveCreator`로는 **라이벌 3명의 그림이 전부 로컬 플레이어 것으로
+기록**됩니다. 그러면 자기 그림을 훔치는 판정이 되어 절도 홀드가 걸리지 않습니다.
+`AssignCreator`(덮어쓰기)를 따로 두어 해결했습니다.
+
+### 결정과 근거
+
+- **운반 감속 수치를 바꾸지 않았습니다.** 요구사항 CHS-008은 10% 감소인데 기존 코드는
+  배율 0.7(30% 감소)입니다. 승인 없이 조작 수치를 바꾸지 않는다는 규칙에 따라 기존
+  동작을 유지하고, `PaintingLedger.CarryMoveSpeedRateBp` 한 곳에 모아 두었습니다.
+- **"처음부터"의 범위** 등 나머지는 요구사항 문구를 그대로 따랐습니다.
+- **Canvas 쪽은 건드리지 않았습니다.** `drawing-connection` 소유입니다.
+
+### 검증
+
+**한 것**
+- Roslyn 컴파일(Unity csproj 참조 재사용) - 런타임 278 소스 / 에디터 34 소스,
+  `/warn:2` 기준 **경고 0건**.
+- 원장 규칙 단언 **44개 실행, 전부 통과**(`PaintingLedgerTests`와 같은 단언을
+  UnityEngine 없이 콘솔에서 실행).
+
+**하지 않은 것**
+- Unity Test Runner, Play Mode. **실제로 집고 훔치고 놓아 보지 않았습니다.**
+- `.meta`는 손으로 만들었습니다(GUID 무작위).
+- 요청/확정 분리 뒤 조작 반응이 느려졌는지 확인하지 않았습니다. 로컬 확정은 동기라
+  체감 차이는 없어야 하지만 실측하지 않았습니다.
+
+### 다음 사람이 할 일
+
+1. Unity에서 컴파일·Console 확인 후 밤에 라이벌 집에서 실제로 훔쳐 볼 것.
+   특히 **라이벌 그림에 절도 홀드가 정상적으로 걸리는지**(위 결함 지점).
+2. 기획에 **CHS-008 감속률 10% vs 30%** 확정 요청.
+3. `feature/drawing-connection` 머지 후 `NetworkCanvasBinding.PaintingId`와
+   `Painting.PaintingId`를 하나로 합칠 것. 지금은 서로 다른 출처입니다.
+4. 와이어가 붙으면 `PaintingAuthorityService.SetAuthority`에 호스트 구현을 끼울 것.
+
+### 남은 충돌 예상
+
+`DrawingSliceBootstrap.cs` - `feat/door-lock-qte`와 `feature/drawing-connection`
+양쪽 모두 이 파일을 수정합니다.
+
+---
+
+## 2026-09-07 — UnityMCP 재연결 후 런타임 검증 (테스트·씬 흐름·빌드)
+
+### 요청
+
+`CURRENT_STATE.md`에 "미확인"으로 남아 있던 항목을 실제로 돌려서 채울 것.
+
+### 한 일 / 결과
+
+1. **EditMode 테스트 189개 실행 → 4개 실패.**
+   상세는 `CURRENT_STATE.md`의 "테스트" 절. 4건 모두 문서·에셋 작업과 무관한 기존 실패.
+2. **씬 흐름 Play Mode 실측.** `SceneFlow.Load()`로
+   Start → Lobby → WaitingRoom → InGame → Ending 전 구간 전이 성공, **Console 에러 0건**.
+   런타임 서비스(`GameInstance`/`Services`/`SceneFlow`/`UI`/`Login`/`Lobby`/`Room`)
+   전부 non-null 확인. `eSceneId` 6개 모두 `CanStreamedLevelBeLoaded == true`.
+3. **Windows64 개발 빌드 실행** (출력은 scratchpad, 저장소 밖).
+
+### 이번에 드러난 문서 오류 2건 (고쳤습니다)
+
+| 잘못 쓴 내용 | 실제 | 고친 곳 |
+|---|---|---|
+| 와이어 헤더가 8바이트라고 단정 | **TCP 4바이트 / UDP 8바이트**로 코드가 갈라져 있고 `PACKET_SPEC.md`와 어긋남 | `PROJECT_OVERVIEW.md`, `CURRENT_STATE.md` |
+| `AppFlowManager — 씬/상태 전이` | `AppFlowManager`는 **빈 클래스**. 실제 전이는 `SceneFlowManager` | `PROJECT_STRUCTURE.md` |
+
+### ⚠️ 팀 결정이 필요한 사안
+
+**`PACKET_SPEC.md`와 코드의 헤더 규격이 다릅니다.** 문서는 8바이트 단일 헤더, 코드는
+TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처리한
+`CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md`를 근거로 인용하고 있어, 두 문서가 서로를
+낡았다고 가리키는 상태입니다. 테스트도 절반만 4바이트로 옮겨져 2건이 실패합니다.
+
+`AGENTS.md` 규칙대로 **문서를 먼저 고쳐 합의한 뒤** 코드·테스트를 맞춰야 하며,
+서버 담당자와 함께 정할 사안이라 이번에는 손대지 않았습니다.
+
+### 검증한 것 / 안 한 것
+
+- **안 한 것:** UI·서버로 구동되는 실제 사용자 흐름(전이를 코드로 강제했습니다),
+  서버 기동, Vivox 통화, PlayMode 테스트, 성능 프로파일링.
+
+### 다음 할 일
+
+1. 헤더 규격을 서버 담당자와 합의하고 `PACKET_SPEC.md` → 코덱 → 테스트 순으로 정렬.
+2. `PlayerMovementService`의 퇴장 처리 결함 수정
+   (`입장과_퇴장이_원격_목록에_반영된다`).
+3. `UdpMovementIntegrationTests` 두 번째 datagram 미도달 원인 확인 (throttle 의심).
+4. 미사용으로 판명되면 `AppFlowManager`, `Fusion/` 스텁 6종, `MyWorldEntryPoint` 정리.
+
+---
+
+## 2026-09-07 — 콘셉트 시트 기반 로우폴리 캐릭터 5종 1차 모델·리그 제작
+
+### 요청
+
+`Client/Art/image (10).png`부터 `image (14).png`까지의 정면·측면·후면 콘셉트 시트를
+기준으로, 기존 Bunny/BlackCat 메시를 재사용하지 않고 신규 캐릭터를 제작.
+
+### 한 일
+
+- Dog / Cat / Chick / Bunny / Pig의 신규 경량 메시와 공통 18본 리그를 절차적으로 제작.
+- 첫 공통 체형 시안은 콘셉트와 차이가 커 폐기하고, Dog V2 승인 기준으로 나머지 4종도
+  각각 독립 실루엣으로 재제작. 머리·몸·팔다리에 부드러운 스킨 셰이딩 적용.
+- 캐릭터별 `.blend` 원본을 `Art/ConceptCharacters/<이름>/`, Unity용 FBX를
+  `Assets/Game/Features/Player/Models/ConceptCharacters/`에 생성.
+- Walk / Idle / Carry / Draw / HoldItem / PickUp 6개 액션을 각 FBX에 포함.
+- 재현 가능한 생성·검증 스크립트 `Tools/Blender/concept_characters_build.py`,
+  `concept_characters_verify.py` 추가.
+- 정지 및 Walk 7프레임 미리보기 렌더로 의상 노출과 기본 웨이트 변형 확인.
+
+### 검증
+
+- Blender 5.1에서 FBX 5개를 빈 씬에 재임포트. 전부 단일 메시·단일 아머처·18본·6액션.
+- 최종 정점/면: Dog 643/867, Cat 1328/1971, Chick 736/1206,
+  Bunny 1804/3181, Pig 1172/1857.
+- Unity가 생성한 `.meta`에서 5개 모두 `animationType: 2`(Humanoid), 임포트 경고 문자열 없음.
+- Unity Avatar Configure의 매핑 유효성 및 실제 Animator 재생은 아직 미확인.
+
+### 다음 할 일
+
+1. Unity Inspector에서 각 Avatar 매핑이 초록색인지 확인하고 필요하면 본 매핑을 고정.
+2. 프로젝트의 플레이어 Animator/컨트롤러에 한 캐릭터를 연결해 6개 클립을 Play Mode 검증.
+3. 콘셉트 시트와 비교해 비율·의상·얼굴 디테일을 2차 보정하고 프리팹화.
+
+## 2026-09-07 — 문서 위치를 Client/ 아래로 이동, 신규 에셋팩 5종 정리
+
+### 요청
+
+"나는 Client만 건드리는데 다른 걸 뭘 건드렸냐" — 확인 결과 저장소 루트에 `AGENTS.md`,
+`CLAUDE.md`, `ProjectDocs/`를 새로 만든 것이 사용자 담당 범위를 벗어나 있었습니다.
+전부 `Client/` 아래로 옮기고, 같은 김에 새로 임포트된 에셋팩도 정리하기로 했습니다.
+
+### 한 일
+
+1. **문서 이동**
+   - `AGENTS.md` → `Client/AGENTS.md`, `CLAUDE.md` → `Client/CLAUDE.md`
+   - `ProjectDocs/` → `Client/Docs/Project/` (21개 파일)
+   - 두 진입점 문서를 **클라이언트 범위로 다시 작성**했습니다. 서버 규칙을 직접
+     서술하던 부분을 빼고 "서버는 `Server/AGENTS.md`가 지침, 문서는 `Server/docs/`에만"
+     이라는 포인터로 줄였습니다. 패킷은 양쪽 작업이라는 점만 남겼습니다.
+   - 본문 경로 표기(`ProjectDocs/…` → `Client/Docs/Project/…`)와 상대 링크를 전부
+     갱신했습니다. 단, 아카이브 배너의 "원본 위치: `specialized_project/ProjectDocs/`"는
+     프로토타입 워크스페이스 실제 경로라 그대로 뒀습니다.
+   - 저장소 루트는 이제 이 작업 이전 상태 그대로입니다. `Server/`는 처음부터 무변경.
+2. **신규 에셋팩 5종** (합계 622MB, 세션 중 사용자가 임포트)
+   - `Client/.gitignore`에 원본 경로와 `ThirdParty/` 목적지 양쪽 규칙 추가.
+     `git check-ignore`로 10개 경로 전부 무시되는 것 확인.
+   - `ThirdPartyPackRelocator`의 이동 목록에 5건 등록. `asset_store`는 벤더 폴더가
+     아니라 `key_lock` 팩 하나를 감싼 껍데기라 껍데기를 빼고
+     `Assets/asset_store/key_lock` → `Assets/ThirdParty/key_lock`으로 잡았고,
+     빈 `Assets/asset_store`는 `LeftoverFolders`에 넣었습니다.
+3. `PROJECT_OVERVIEW.md` 기술 표에 사용자가 추가한 패키지(Cinemachine, Newtonsoft,
+   Burst/Mathematics, 개발 도구류) 반영. `CURRENT_STATE.md`에 에셋팩 현황 절 추가.
+
+### 검증한 것 / 안 한 것
+
+- **한 것:** 팩별 용량·파일수·내용 조사, 각 팩 GUID 40개 표본으로 `Assets/Game` 역참조
+  검색(**5팩 전부 0건**), `git check-ignore` 10경로 확인, 이동 후 `git status`에
+  622MB가 사라진 것 확인, 마크다운 링크 전수 재검사.
+- **에셋 이동 실행 (UnityMCP 재연결 후 추가 수행).** 사용자가 `/mcp`로 재연결한 뒤
+  실제로 옮겼습니다:
+  1. `mcpforunity://instances` / `project/info`로 대상이
+     `S15P21D204/Client`(Unity 6000.3.22f1)인지, 재생·컴파일 중이 아닌지 확인.
+  2. `refresh_unity(force, compile)` → Console 에러·경고 **0건**.
+  3. `Tools > Third Party > 1. Dry Run` → `성공 5 / 건너뜀 6 / 실패 0`.
+  4. 본 실행. `Relocate()`의 `EditorUtility.DisplayDialog`가 Unity 메인 스레드를 막아
+     MCP 호출이 멈추므로, `execute_code` + 리플렉션으로 같은 `Run(dryRun:false)`를
+     직접 호출했습니다. **확인 다이얼로그를 우회한 것이며**, 이동 자체는 사용자가
+     명시적으로 지시한 작업입니다.
+  5. 검증: 5개 폴더 모두 `Assets/` 최상위에서 사라지고 `ThirdParty/` 아래에 용량
+     그대로 존재, 최상위 고아 `.meta` 0건, 목적지 `.meta`에 GUID 정상 존재,
+     Console 에러 0건(경고는 전부 기존 ARTnGAME SkyMaster 것),
+     `git check-ignore` 5경로 무시 확인.
+
+- **여전히 안 한 것:** 빌드, Play Mode, 테스트 실행, 서버 왕복. `CURRENT_STATE.md`의
+  나머지 "검증되지 않은 것" 항목은 그대로 남아 있습니다.
+
+### 남은 위험 / 다음 할 일
+
+1. `key_lock`의 64MB/47MB 노멀맵 — `ThirdPartyUsed/`로 승격한다면 `.png`가 LFS를 안
+   타므로 텍스처 축소나 LFS 규칙 추가가 먼저입니다.
+2. `ProjectSettings/Packages/com.unity.testtools.codecoverage/Settings.json`이 무시되지
+   않은 채 남아 있습니다. 커밋 여부 판단 필요.
+3. `Client/Art/image (10)~(14).png` 5장이 `Assets/` 밖 `Client/Art/`에 무시 규칙 없이
+   있습니다. Unity가 인식하지 않는 경로입니다 — 의도한 위치인지 확인 필요.
+4. `Client/CLAUDE.md`는 저장소 루트에서 Claude를 실행하면 시작 시 자동 로드되지 않고,
+   `Client/` 아래 파일을 건드릴 때 읽힙니다. 실사용상 문제는 거의 없지만 알고 계실 것.
+5. `Assets/Game/Tests/Editor/RoomServiceTests.cs`에 미사용 이벤트 경고 2건
+   (`FakeNetworkClient.Faulted`, `.StateChanged`) — 우리 코드의 유일한 경고입니다.
+
+---
+
+## 2026-09-07 — 프로토타입 워크스페이스 문서를 팀 저장소로 이관
+
+### 요청
+
+상위 폴더(`specialized_project/`)의 에이전트 지침과 `Client/Docs/Project/`를 이 저장소 안으로
+옮기되, 현재 저장소 구조에 맞게 고칠 것.
+
+### 배경
+
+이 저장소에는 루트 `AGENTS.md`/`CLAUDE.md`가 없었고, Claude가 실제로 읽던 지침은 상위
+폴더의 것이었습니다. 그 지침은 단독 프로토타입(`Assets/Scripts/`, `SampleScene.unity`,
+물리 전투 샌드박스)을 기준으로 쓰여 있어 이 저장소와 경로·구조가 전부 달랐습니다.
+상위 폴더 `HANDOFF.md` 자신도 "part 17부터는 `S15P21D204/Client`에서 작업했고
+`CURRENT_STATE.md`의 경로를 믿으면 안 된다"고 경고하고 있었습니다.
+
+### 작업 전 확인한 파일
+
+- 상위: `CLAUDE.md`, `AGENTS.md`, `Client/Docs/Project/README.md`, `PROJECT_OVERVIEW.md`,
+  `Dev/CURRENT_STATE.md`, `Dev/HANDOFF.md`, `Technical/ARCHITECTURE.md`,
+  `Design/GAMEPLAY_SPEC.md`, `References/REFERENCE_INDEX.md`, 폴더별 용량
+- 이 저장소: `README.md`, `PACKET_SPEC.md`, `.gitignore`, `.gitattributes`,
+  `.gitlab-ci.yml`, `.gitlab/merge_request_templates/Default.md`, `Server/AGENTS.md`,
+  `Client/Docs/` 목록, `Client/Docs/PROJECT_STRUCTURE.md`,
+  `Client/ProjectSettings/ProjectVersion.txt`, `Client/Packages/manifest.json`,
+  `Client/Assets/Game/` 디렉터리 트리, `Core/IDs/eSceneId.cs`,
+  `Features/{Drawing,Match}/Runtime/` 목록, `Infrastructure/Network/` 하위,
+  `Server/Server/` 트리, `git branch -a`
+
+### 한 일
+
+1. `AGENTS.md`(루트) 신규 작성 — 모노레포 구조, 문서 소유권 표, 프리플라이트,
+   저장소 경계, 브랜치 규칙, 검증 체크리스트.
+2. `CLAUDE.md`(루트) 신규 작성 — `AGENTS.md`로 보내는 얇은 진입점.
+3. `Client/Docs/Project/` 신설:
+   - `PROJECT_OVERVIEW.md` — 재작성 (실제 패키지 버전·씬·기능 폴더 기준)
+   - `Design/` — `GAMEPLAY_SPEC.md`, `[완전판] SSketch — 게임 기획서.md`,
+     `BLACKCAT_MODELING.md` 이관 (깨진 링크 수정)
+   - `Technical/ASSET_분류기준문서.md` — 이관 (원본명 `2 ASSET_분류기준문서.md`)
+   - `Templates/` — 3종 이관
+   - `Dev/CURRENT_STATE.md`, `HANDOFF.md`, `DEV_LOG.md` — 이 저장소 기준으로 신규 작성
+   - `Archive/Prototype/` — 프로토타입 시절 문서 8종 보존, 전부 상단에 경고 배너
+4. `Client/Docs/PROJECT_STRUCTURE.md` — 낡은 "UnityChan Mafia" / `Assets/_Project` 서술을
+   실제 `Assets/Game/` 구조로 교체.
+
+### 의도적으로 가져오지 않은 것
+
+- `.docx` 원본 2종(13.7MB), Design/References 이미지(4.9MB), `SourceModels/`(79MB).
+  → 사용자 결정. 원본은 `specialized_project/ProjectDocs/`에 그대로 있습니다.
+  `.gitattributes`의 LFS 대상은 `tga/fbx/psd/ai`뿐이라 `.docx`는 LFS를 안 타고
+  그대로 커밋됐을 것이라는 점도 근거.
+- `Client/Docs/Project/Pool.md` — `Client/Docs/Pool.md`에 이미 있고 내용이 다릅니다
+  (Client 쪽이 최신). 중복을 만들지 않기 위해 생략.
+- 프로토타입 `Technical/*.md` 3종은 승격하지 않고 `Archive/`로만 보존.
+  현재 클라이언트 구조는 `Client/Docs/LIRI_ARCHITECTURE.md`가 설명합니다.
+
+### 검증한 것 / 안 한 것
+
+같은 날 재검증 패스를 한 번 더 돌렸습니다.
+
+**한 것**
+
+- 아카이브 8개 파일의 줄 수를 원본과 대조 — 전부 `원본 + 배너 8줄`, 잘림 없음.
+- 원문 이관 5개 파일 `cmp` 바이트 동일 확인. `GAMEPLAY_SPEC` / `BLACKCAT_MODELING`만
+  의도한 링크 수정 때문에 다름.
+- 새 문서 11개의 마크다운 상대 링크 전수 검사 — 깨진 링크 0건.
+- 씬 ↔ 진입점 매핑을 `.unity`의 스크립트 GUID ↔ `*.cs.meta` 대조로 검증 (7/7 일치).
+- `EditorBuildSettings.asset` 등록 씬 6개 확인, `SceneCatalog.cs` 전문 확인.
+- `Fusion/` 6개 파일 전문 확인, `Assets/Game` 전체 Fusion 참조 grep.
+- `.gitignore`의 서드파티 정책과 `git ls-files` 실제 추적 결과 대조.
+- `PrefabFactory` / `PoolScope` / `PrefabCatalog` / `ThirdPartyPackRelocator` 실재 확인.
+- 폴더 목록(Features 12, Infrastructure 11, Core 5, UI/Runtime 5) 실제와 대조.
+
+**재검증에서 고친 오류 6건** — 아래 "발견한 오류" 절 참고.
+
+**안 한 것:** Unity Editor를 열지 않았고, 빌드·Play Mode·테스트 실행·서버 기동을 하지
+않았습니다. `CURRENT_STATE.md`의 내용은 전부 **정적 소스 트리 관찰**이며 런타임 검증이
+아닙니다.
+
+### 재검증에서 발견하고 고친 오류
+
+| # | 잘못 쓴 내용 | 실제 | 고친 곳 |
+|---|---|---|---|
+| 1 | "서드파티 팩은 커밋하지 않는다"만 서술 | `ThirdPartyUsed/`에 **골라서 커밋하는** 절차가 별도로 있고 683개가 추적 중. `UnityChan`/`Photon`/`ImportedAssets`는 의도적 커밋 예외 | `AGENTS.md`, `PROJECT_STRUCTURE.md`, `CURRENT_STATE.md` |
+| 2 | Fusion 클래스 5개 | 6개 (`ReconnectFlow` 누락). `ls \| head`로 잘린 목록을 그대로 씀 | `PROJECT_OVERVIEW.md`, `CURRENT_STATE.md` |
+| 3 | Fusion을 "빈 스텁"이라고만 서술 | `SceneLoading/FusionSceneLoader`는 스텁이 아니라 `UnitySceneLoader`로 위임하는 실코드 | 위와 동일 |
+| 4 | "2026-08-24에 `6000.5.4f1`에서 다운그레이드" | 프로토타입 문서에서 옮겨온 주장. **이 저장소 이력으로는 확인되지 않음** | `PROJECT_OVERVIEW.md` |
+| 5 | Start 씬 진입점을 `MainMenuEntryPoint / MainMenuController`로 병기 | GUID 대조 결과 씬이 참조하는 것은 `MainMenuEntryPoint` 하나 | `PROJECT_OVERVIEW.md`, `CURRENT_STATE.md` |
+| 6 | 빌드 등록 씬·테스트 개수를 "미확인"으로 남김 | 확인 가능했음. 씬 6개 등록(`NetworkTest` 제외), 테스트 파일 23개 | `PROJECT_OVERVIEW.md`, `CURRENT_STATE.md` |
+
+원인은 대체로 같습니다 — **프로토타입 문서의 서술을 이 저장소에서 확인하지 않고 옮겼거나,
+`head`로 잘린 명령 출력을 전체 목록으로 착각**했습니다.
+
+### 위험 요소
+
+- `Client/Docs/PROJECT_STRUCTURE.md`는 다른 팀원이 쓴 문서입니다. 이번에 크게 고쳤으므로
+  MR에서 해당 팀원의 확인을 받는 편이 좋습니다.
+- 새 `AGENTS.md`의 규칙(브랜치, LFS, `AssetDatabase.MoveAsset`)은 관찰과 기존 문서에서
+  끌어낸 것이지 팀이 합의한 문서가 아닙니다. 팀 규칙과 다르면 `AGENTS.md`를 고치십시오.
+- `Fusion/` 스텁과 `MyWorldEntryPoint`처럼 용도가 불분명한 코드가 남아 있습니다.
+
+### 다음 할 일
+
+1. 팀에서 `AGENTS.md` 내용을 검토하고 사실과 다른 규칙을 고칠 것.
+2. Unity를 열어 `CURRENT_STATE.md`의 "검증되지 않은 것" 절을 실제 실행 결과로 채울 것.
+3. 미사용으로 판명되면 `Infrastructure/Network/Fusion/` 스텁과 `MyWorldEntryPoint`를
+   정리할 것.

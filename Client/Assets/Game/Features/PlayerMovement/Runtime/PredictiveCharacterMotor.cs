@@ -1,0 +1,199 @@
+using System;
+using UnityEngine;
+
+/// <summary>
+/// 로컬 예측과 재실행(replay)에 쓰는, <b>같은 입력이면 같은 결과가 나오는</b> 모터입니다.
+/// </summary>
+/// <remarks>
+/// 기존 <see cref="CharacterMotor"/>와 나눠 둔 이유는 시간 처리 방식이 다르기 때문입니다.
+/// 저쪽은 <c>Time.deltaTime</c>으로 프레임마다 한 번 움직이고, 이쪽은 <b>고정 dt로 여러 번</b>
+/// 움직입니다 — 재조정할 때 확정 상태로 되돌린 뒤 밀린 입력을 한 프레임 안에 몰아서
+/// 다시 실행해야 하기 때문입니다.
+///
+/// 표준안이 담당 B에게 요구한 "공유 모터"가 붙으면 이 클래스는 그 계약으로 교체됩니다.
+/// 그때까지 클라이언트가 자기 예측을 개발할 수 있도록 같은 규칙을 옮겨 둔 것입니다.
+/// 규칙이 어긋나면 어긋난 만큼 재조정이 튀므로, <see cref="PlayerMovementConfig"/>의 값을
+/// 양쪽이 공유해야 합니다.
+///
+/// <b>이 클래스는 소리를 내거나 이펙트를 만들지 않습니다.</b> replay 중에 같은 발사가 여러
+/// 번 재생되면 안 되기 때문이며, 표준안이 명시적으로 금지한 항목입니다.
+/// </remarks>
+public sealed class PredictiveCharacterMotor
+{
+    private readonly CharacterController _controller;
+    private readonly Transform _transform;
+    private readonly PlayerMovementConfig _config;
+
+    public PredictiveCharacterMotor(CharacterController controller, PlayerMovementConfig config)
+    {
+        _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
+        _config = config ? config : throw new ArgumentNullException(nameof(config));
+        _transform = controller.transform;
+    }
+
+    /// <summary>지금 예측하고 있는 상태입니다.</summary>
+    public HostCharacterState State { get; private set; }
+
+    /// <summary>
+    /// 확정 상태로 되돌립니다. 재실행은 여기서 시작합니다.
+    /// </summary>
+    /// <remarks>
+    /// 위치만 되돌리면 안 됩니다. 모터 속도, 외력 속도, 접지·점프 타이머까지 되돌려야
+    /// 같은 입력이 같은 결과를 냅니다 — 표준안이 열거한 항목 그대로입니다.
+    ///
+    /// <c>CharacterController</c>를 잠깐 끄는 것은 <c>transform.position</c> 대입이
+    /// 콜라이더 상태와 어긋나는 것을 막기 위해서입니다. 켜 둔 채 대입하면 다음
+    /// <c>Move</c>가 이전 위치를 기준으로 밀어내 캐릭터가 벽을 뚫거나 튕깁니다.
+    /// </remarks>
+    public void Restore(in HostCharacterState state)
+    {
+        bool wasEnabled = _controller.enabled;
+        _controller.enabled = false;
+        _transform.position = state.Position;
+        _controller.enabled = wasEnabled;
+
+        State = state;
+    }
+
+    /// <summary>
+    /// 명령 하나를 고정 dt로 적용합니다.
+    /// </summary>
+    /// <param name="command">적용할 입력입니다.</param>
+    /// <param name="deltaTime">호스트와 같은 고정 dt입니다(1 / simulationHz).</param>
+    /// <returns>적용 뒤의 상태입니다.</returns>
+    public HostCharacterState Step(in PlayerInputCommand command, float deltaTime)
+    {
+        HostCharacterState previous = State;
+
+        // 기절 중에는 조작을 받지 않습니다. 다만 중력과 외력은 계속 흐릅니다 —
+        // 표준안: "정지 중에도 중력/외력/기절 타이머는 진행한다".
+        bool stunned = previous.IsStunned ||
+            (previous.StunUntilTick != 0 &&
+             SequenceComparison.IsNewer(previous.StunUntilTick, command.InputTick));
+
+        Vector3 motor = previous.MotorVelocity;
+        Vector3 external = previous.ExternalVelocity;
+
+        Vector3 horizontal = Vector3.zero;
+        if (!stunned)
+        {
+            // 입력은 이미 월드 기준입니다. 카메라 변환은 송신 경계에서 끝났습니다.
+            Vector2 move = new Vector2(
+                HostAuthorityProtocol.DecodeMoveAxis(command.MoveX),
+                HostAuthorityProtocol.DecodeMoveAxis(command.MoveZ));
+
+            if (move.sqrMagnitude > 1f) move = move.normalized;
+
+            bool sprinting = (command.HeldButtons & HeldInputButtons.Sprint) != 0;
+            float speed = sprinting ? _config.RunSpeed : _config.WalkSpeed;
+
+            // 호스트가 정한 배율(운반 감속 등)을 그대로 씁니다. 클라이언트가 스스로
+            // 판단하면 호스트와 다른 속도로 예측해 매 스냅샷마다 재조정이 튑니다.
+            speed *= previous.MoveSpeedRate;
+
+            horizontal = new Vector3(move.x, 0f, move.y) * speed;
+        }
+
+        bool grounded = _controller.isGrounded;
+        float vertical = motor.y;
+
+        if (grounded && vertical < 0f) vertical = _config.GroundedVelocity;
+
+        // 점프는 edge입니다. 쿨다운(nextJumpTick)을 넘겨야 하고, 접지 상태여야 합니다.
+        uint nextJumpTick = previous.NextJumpTick;
+        bool jumped = false;
+        if (!stunned && grounded && (command.PressedButtons & PressedInputButtons.Jump) != 0 &&
+            !SequenceComparison.IsNewer(nextJumpTick, command.InputTick))
+        {
+            vertical = Mathf.Sqrt(_config.JumpHeight * -2f * _config.Gravity);
+            jumped = true;
+        }
+
+        vertical += _config.Gravity * deltaTime;
+
+        Vector3 total = horizontal + external + Vector3.up * vertical;
+        _controller.Move(total * deltaTime);
+
+        // 외력은 매 step 감쇠합니다. 수평 성분만 줄이는 것은 수직 넉백이 중력으로
+        // 자연스럽게 사라지기 때문입니다.
+        if (external.sqrMagnitude > 0f)
+        {
+            Vector3 horizontalExternal = new Vector3(external.x, 0f, external.z);
+            horizontalExternal = Vector3.MoveTowards(
+                horizontalExternal, Vector3.zero, _config.KnockbackDamping * deltaTime);
+            external = new Vector3(horizontalExternal.x, 0f, horizontalExternal.z);
+        }
+
+        bool groundedAfter = _controller.isGrounded;
+        HostCharacterFlags flags = HostCharacterFlags.None;
+        if (groundedAfter) flags |= HostCharacterFlags.Grounded;
+        if ((command.HeldButtons & HeldInputButtons.Sprint) != 0)
+            flags |= HostCharacterFlags.Sprinting;
+        if (!groundedAfter && vertical > 0f) flags |= HostCharacterFlags.Jumping;
+        else if (!groundedAfter && vertical < 0f) flags |= HostCharacterFlags.Falling;
+        if (stunned) flags |= HostCharacterFlags.Stunned;
+        if (previous.IsCarrying) flags |= HostCharacterFlags.Carrying;
+
+        State = new HostCharacterState(
+            _transform.position,
+
+            // 몸 방향은 조준 yaw를 그대로 씁니다. 호스트도 같은 값을 쓰므로
+            // 여기서 다른 규칙(이동 방향 보기 등)을 쓰면 재조정 때마다 몸이 홱 돕니다.
+            HostAuthorityProtocol.DecodeAimYaw(command.AimYaw),
+            new Vector3(horizontal.x, vertical, horizontal.z),
+            external,
+            flags,
+            stunned ? HostMovementMode.Stunned : previous.MovementMode,
+            previous.MoveSpeedRate,
+            previous.StunUntilTick,
+            jumped ? unchecked(command.InputTick + JumpCooldownTicks) : nextJumpTick,
+            previous.StateRevision,
+            previous.LastResolvedInputTick,
+            previous.LastEffectIdentifier,
+            previous.CarriedPaintingEntityIdentifier);
+
+        return State;
+    }
+
+    /// <summary>
+    /// 점프 쿨다운입니다. 60Hz에서 약 0.17초입니다.
+    /// </summary>
+    /// <remarks>
+    /// 호스트가 <c>nextJumpTick</c>을 스냅샷으로 내려 주므로 이 값은 <b>확정 전까지의
+    /// 예측용</b>입니다. 값이 호스트보다 짧으면 예측이 한 번 더 뛰었다가 재조정에서
+    /// 되돌려지고, 그 되돌림이 화면에서 튐으로 보입니다.
+    /// </remarks>
+    public const uint JumpCooldownTicks = 10;
+
+    /// <summary>넉백을 예측 상태에 더합니다. 확정 결과가 왔을 때 부릅니다.</summary>
+    public void ApplyExternalImpulse(Vector3 velocityChange, uint effectIdentifier, uint stunUntilTick)
+    {
+        HostCharacterState state = State;
+
+        Vector3 external = state.ExternalVelocity +
+            new Vector3(velocityChange.x, 0f, velocityChange.z);
+        Vector3 motor = state.MotorVelocity;
+
+        // 수직 성분은 외력이 아니라 모터의 수직 속도에 직접 더합니다. 그래야 중력이
+        // 자연스럽게 포물선을 그립니다 — 기존 CharacterMotor.ApplyImpulse와 같은 판단입니다.
+        motor = new Vector3(motor.x, motor.y + velocityChange.y, motor.z);
+
+        HostCharacterFlags flags = state.Flags;
+        if (stunUntilTick != 0) flags |= HostCharacterFlags.Stunned;
+
+        State = new HostCharacterState(
+            state.Position, state.Yaw, motor, external, flags,
+            stunUntilTick != 0 ? HostMovementMode.Stunned : state.MovementMode,
+            state.MoveSpeedRate,
+            stunUntilTick != 0 ? stunUntilTick : state.StunUntilTick,
+            state.NextJumpTick,
+            state.StateRevision,
+            state.LastResolvedInputTick,
+
+            // 이 effect를 반영했다고 표시합니다. 같은 것이 다시 오면 무시됩니다.
+            SequenceComparison.IsNewer(effectIdentifier, state.LastEffectIdentifier)
+                ? effectIdentifier
+                : state.LastEffectIdentifier,
+            state.CarriedPaintingEntityIdentifier);
+    }
+}

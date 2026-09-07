@@ -48,25 +48,36 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     public float InteractionRange => _interactionRange;
 
     public string InteractPromptText =>
-        IsPainting ? "F : 그리기 종료" : "F : 그리기 시작";
+        IsPainting ? "F : 그리기 종료" : _opening ? "편집 허가 요청 중" :
+        _canvasPainter != null && _canvasPainter.NetworkBinding != null
+            ? "F : 그리기 시작 · " + _canvasPainter.NetworkBinding.Status : "F : 그리기 시작";
 
     public bool HoldsInteractorInPlace => IsPainting;
 
     private CanvasPainter _canvasPainter;
+    private bool _opening;
+    private int _editGeneration;
 
     private void Awake()
     {
         _canvasPainter = GetComponent<CanvasPainter>();
     }
 
+    private void Update()
+    {
+        if (IsPainting && _canvasPainter.NetworkBinding != null && !_canvasPainter.NetworkBinding.CanDraw) StopPainting();
+    }
+
     public bool CanInteract(Vector3 interactorPosition)
     {
-        if (PhaseController.Instance.CurrentPhase != GamePhase.Day)
+        bool online = _canvasPainter != null && _canvasPainter.NetworkBinding != null;
+        if (PhaseController.Instance.CurrentPhase != GamePhase.Day && !(online && PhaseController.Instance.CurrentPhase == GamePhase.Night))
         {
             return false;
         }
 
-        bool isNight = DayNightController.Instance != null && DayNightController.Instance.IsNight;
+        bool isNight = online ? PhaseController.Instance.CurrentPhase == GamePhase.Night :
+            DayNightController.Instance != null && DayNightController.Instance.IsNight;
         if (!_isOwnedByPlayer && !isNight)
         {
             return false;
@@ -111,8 +122,22 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     /// 그리기 모드에서는 커서를 풀어 캔버스 위를 자유롭게 찍을 수 있어야 하고, 그동안
     /// 좌클릭은 붓이므로 기본 공격도 막아야 합니다. 두 억제 플래그는 아침 평가 화면이
     /// 쓰는 것과 같은 것을 재사용합니다.</summary>
-    private void StartPainting()
+    private async void StartPainting()
     {
+        if (_opening) return;
+        if (_canvasPainter.NetworkBinding != null)
+        {
+            _opening = true;
+            int generation = ++_editGeneration;
+            bool opened = await _canvasPainter.NetworkBinding.OpenAsync(
+                _isOwnedByPlayer ? (PhaseController.Instance.CurrentPhase == GamePhase.Night ? CanvasEditMode.Reinforce : CanvasEditMode.Original) : CanvasEditMode.Sabotage);
+            _opening = false;
+            if (this == null || !isActiveAndEnabled || generation != _editGeneration || !opened)
+            {
+                if (opened && _canvasPainter != null) _canvasPainter.NetworkBinding.Close();
+                return;
+            }
+        }
         IsPainting = true;
         AnyPaintingActive = true;
 
@@ -129,6 +154,8 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     /// PhaseController가 <see cref="ProducePainting"/>으로 처리합니다.</summary>
     private void StopPainting()
     {
+        ++_editGeneration;
+        if (_canvasPainter != null && _canvasPainter.NetworkBinding != null) _canvasPainter.NetworkBinding.Close();
         IsPainting = false;
         AnyPaintingActive = false;
 
@@ -137,6 +164,7 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     private void OnDisable()
     {
+        ++_editGeneration;
         if (IsPainting)
         {
             StopPainting();

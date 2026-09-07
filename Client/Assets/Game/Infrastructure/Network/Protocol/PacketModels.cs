@@ -32,6 +32,12 @@ public enum PacketId : ushort
     HeartbeatRequest = 902,              // S2C
     HeartbeatResponse = 903,             // C2S
 
+    // ------------------------------------ Communication / Chat / Voice (10000~10999)
+    ChatRequest = 10000,                 // C2S
+    ChatNotification = 10001,            // S2C Broad
+    VoiceTokenRequest = 10002,           // C2S
+    VoiceTokenResponse = 10003,          // S2C
+
     // ---------------------------------------------- Room / Lobby (1000~1999)
     RoomCreateRequest = 1000,            // C2S
     RoomCreateResponse = 1001,           // S2C
@@ -75,48 +81,91 @@ public enum PacketId : ushort
 
     // 3005 ~ 3099 : Movement 보정 및 UDP session 등록 예약
 
-    // 패키지 초안의 3101~3104는 기존 저장소 예약 구간과 충돌하므로 3200번대로 옮깁니다.
-    PlayerInputBatchRequest = 3200,          // C2S UDP
-    PlayerInputBatchNotification = 3201,     // Relay -> Host UDP
-    HostWorldSnapshotRequest = 3202,         // Host -> Relay UDP
-    WorldSnapshotNotification = 3203,        // Relay -> Clients UDP
+    // ---------------------------------------------- 호스트 권위 이동/입력 (UDP)
+    //
+    // 통신 설계 표준안(SSketch HostAuthority v3) 3101~3104를 번호 그대로 채택합니다.
+    // 기존 3003/3004(클라 권위 좌표 업로드)는 표준안 금지사항에 따라 값도 의미도
+    // 바꾸지 않으며, 두 경로를 동시에 활성화하지 않습니다 — 어느 쪽이 권위인지는
+    // <see cref="AuthorityContextNotification"/>이 정합니다.
+    //
+    // 경로: 일반 클라 → C++ 중계 → Unity 호스트 → C++ 중계 → 일반 클라.
+    // 그래서 같은 몸통을 가진 패킷이 방향마다 번호가 다릅니다.
 
-    // 3100 ~ 3199 : 구형 Player Action / Emote 확장 예약. 공통 상호작용은
-    // host-authority 공통 계약과 함께 7000번대로 이동했습니다.
+    PlayerInputBatchRequest = 3101,       // C→R  UDP  30Hz, InputCommand 1~8개
+    PlayerInputBatchNotification = 3102,  // R→H  UDP  3101을 호스트로 중계
+    HostWorldSnapshotRequest = 3103,      // H→R  UDP  30Hz, 호스트 확정 상태
+    WorldSnapshotNotification = 3104,     // R→C  UDP  3103을 참가자에게 중계
 
-    // ------------------------------------------- Common Authority (7000~7099)
-    // 공유 상태를 바꾸는 저빈도 명령/결과이므로 모두 TCP입니다. 3000번대 UDP 이동
-    // snapshot과 섞지 않습니다.
+    // 3105 ~ 3199 : 이동/입력 확장 예약
 
-    CharacterInteractionRequest = 7000,      // C2S  TCP
-    CharacterInteractionResponse = 7001,     // S2C  TCP
-    CharacterInteractionNotification = 7002, // Broad TCP
+    // 공용 오브젝트(그림 등). 소유권과 위치는 공유 상태이므로 TCP로만 오갑니다.
+    // 오브젝트는 캐릭터와 같은 EntityId 공간을 쓰되 1000번대 이상을 씁니다
+    // (<see cref="EntityIdRange"/>).
+    WorldObjectCommandRequest = 3200,        // C2S   TCP
+    WorldObjectCommandResponse = 3201,       // S2C   TCP
+    WorldObjectChangedNotification = 3202,   // Broad TCP  한 건 변경
+    WorldObjectSnapshotNotification = 3203,  // Broad TCP  전체 목록
 
-    // 7003 ~ 7019 : routed interaction / host result 확장 예약
-    HostObjectSpawnRequest = 7020,            // Host -> Relay TCP (계약 예약)
-    ObjectSpawnNotification = 7021,           // Relay -> Clients TCP (계약 예약)
-    HostObjectDespawnRequest = 7022,          // Host -> Relay TCP (계약 예약)
-    ObjectDespawnNotification = 7023,         // Relay -> Clients TCP (계약 예약)
-    // 7024 ~ 7039 : object state / attach / ownership 확장 예약
-    HostStateEffectApplyRequest = 7040,       // Host -> Relay TCP (계약 예약)
-    StateEffectAppliedNotification = 7041,    // Relay -> Clients TCP (계약 예약)
-    HostStateEffectRemoveRequest = 7042,      // Host -> Relay TCP (계약 예약)
-    StateEffectRemovedNotification = 7043,    // Relay -> Clients TCP (계약 예약)
-    // 7044 ~ 7059 : effect stack / refresh / dispel 확장 예약
-    HostGameLifecycleRequest = 7060,          // Host -> Relay TCP (계약 예약)
-    GameLifecycleNotification = 7061,         // Relay -> Clients TCP (계약 예약)
-    GameLifecycleReadyRequest = 7062,         // Client -> Relay TCP (계약 예약)
-    GameLifecycleReadyNotification = 7063,    // Relay -> Host TCP (계약 예약)
-    // 7064 ~ 7099 : result / recovery / baseline 확장 예약
+    // 3204 ~ 3299 : 월드 오브젝트 확장 예약
 
-    // 8000 ~ 8999 : 예약
-    // 9000 ~ 9999 : Common / System 권위 협상·시계·baseline·복구 예약
+    // ------------------------------------------------ 월드 권위 / 생명주기 (7000~7999)
+    //
+    // 표준안은 이 묶음을 9101~9107(생명주기)과 5101~5106(월드 명령/트랜잭션)으로
+    // 제안했지만, 프로젝트 배치 규칙이 "공통 상호작용 요청 · 오브젝트 생성/삭제 ·
+    // 상태 효과 적용/해제 · 게임 생명 주기"를 7000번대로 모으도록 정했으므로 그에 맞춰
+    // 번호만 옮겼습니다. payload는 표준안 offset 표와 1바이트도 다르지 않습니다.
 
-    // ------------------------------------ Communication / Chat / Voice (10000~10999)
-    ChatRequest = 10000,                 // C2S
-    ChatNotification = 10001,            // S2C Broad
-    VoiceTokenRequest = 10002,           // C2S
-    VoiceTokenResponse = 10003,          // S2C
+    ProtocolCapabilityRequest = 7001,       // C2S   TCP  표준안 9101
+    ProtocolCapabilityResponse = 7002,      // S2C   TCP  표준안 9102
+    AuthorityContextNotification = 7003,    // Broad TCP  표준안 9103
+    SimulationReadyRequest = 7004,          // C2S   TCP  표준안 9104
+    SimulationStartedNotification = 7005,   // Broad TCP  표준안 9105
+    SimulationEndedNotification = 7006,     // Broad TCP  표준안 9106
+    MembershipChangeNotification = 7007,    // R→H   TCP  표준안 9107
+
+    // 7008 ~ 7010 : 생명주기 확장 예약
+
+    // 월드 명령(공통 상호작용 요청)과 그 확정 결과입니다. 오브젝트 생성/삭제와
+    // 상태 효과 적용/해제는 별도 패킷이 아니라 트랜잭션 안의 ChangeHeader 레코드로
+    // 실려 옵니다 (<see cref="WorldChangeKind"/>).
+    WorldCommandRequest = 7011,             // C→R   TCP  표준안 5101
+    WorldCommandNotification = 7012,        // R→H   TCP  표준안 5102
+    HostWorldTransactionRequest = 7013,     // H→R   TCP  표준안 5103
+    WorldTransactionNotification = 7014,    // R→C   TCP  표준안 5104
+    WorldCommandResponse = 7015,            // R→C   TCP  표준안 5105
+    HostCommandResultRequest = 7016,        // H→R   TCP  표준안 5106
+
+    // 7017 ~ 7099 : 월드 명령/트랜잭션 확장 예약
+
+    // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
+    // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.
+    // 그리기 스트로크 전용 명령은 호스트 권위 월드 명령과 별개의 4100번대 계약입니다.
+    CanvasCommandRequest = 4101,
+    CanvasCommandNotification = 4102,
+    HostCanvasCommitRequest = 4103,
+    CanvasCommitNotification = 4104,
+    CanvasCommandResponse = 4105,
+    HostCanvasResultRequest = 4106,
+
+    //
+    // 원래 3100~3102였으나 (a) 배치 규칙이 공통 상호작용 요청을 7000번대로 정했고
+    // (b) 표준안이 3101~3104를 입력/스냅샷에 쓰므로 이곳으로 옮겼습니다. 서버에 아직
+    // 핸들러가 없는 클라이언트 제안 패킷이라 번호 이동에 따른 호환성 부담이 없습니다.
+    CharacterInteractionRequest = 7100,      // C2S  TCP
+    CharacterInteractionResponse = 7101,     // S2C  TCP
+    CharacterInteractionNotification = 7102, // Broad TCP
+
+    // 7103 ~ 7199 : Player Action / Emote 확장 예약
+
+    // ------------------------------------------------ 호스트 시계 동기 (9111~9114, UDP)
+    //
+    // 표준안 번호를 그대로 씁니다. 생명주기가 아니라 이동 tick의 시간축을 맞추는
+    // 왕복 측정이고, 기존 번호와 충돌하지 않으므로 옮길 이유가 없습니다.
+
+    HostClockProbeRequest = 9111,        // C→R  UDP  최대 1Hz
+    HostClockProbeNotification = 9112,   // R→H  UDP
+    HostClockReplyRequest = 9113,        // H→R  UDP
+    HostClockProbeResponse = 9114,       // R→C  UDP
 }
 
 public enum ChatChannel : byte
@@ -255,7 +304,8 @@ public sealed class PacketEnvelope
     public byte[] Payload { get; }
 
     /// <summary>
-    /// 현재 서버 TCP 헤더에는 sequence 필드가 없으므로 TCP 수신 패킷에서는 0입니다.
+    /// 기존 서버 TCP 헤더에는 sequence 필드가 없어 legacy TCP 수신에서는 0입니다.
+    /// 새 drawing/world v3 TCP 및 UDP에서는 수신한 sequence를 유지합니다.
     /// UDP 등 sequence를 지원하는 전송 계층과의 모델 호환을 위해 유지합니다.
     /// </summary>
     public uint Sequence { get; }

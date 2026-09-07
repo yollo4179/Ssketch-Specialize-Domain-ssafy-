@@ -216,13 +216,22 @@ internal sealed class UdpSpecCompliantTestServer : IDisposable
         byte[] payload = new byte[size - HeaderSize];
         Buffer.BlockCopy(datagram, HeaderSize, payload, 0, payload.Length);
 
+        // <b>상태를 먼저 반영하고 수신 카운터를 나중에 올립니다.</b> 순서가 중요합니다.
+        //
+        // 예전에는 반대였습니다. 그러면 WaitForDatagrams(n)이 true를 돌려준 시점에
+        // Entity 표는 아직 갱신되지 않았을 수 있고, 테스트가 그 사이에 상태를 읽으면
+        // <b>직전 값</b>을 봅니다 — "서버가 최신 상태로 덮어쓰지 않았다"로 간헐적으로
+        // 실패하던 원인입니다(재현률 약 1/20).
+        //
+        // 이 순서면 "카운터가 n이다"가 곧 "n개가 처리까지 끝났다"가 되어, 모든 테스트가
+        // 전제하는 의미와 일치합니다. 프로토콜 위반 기록도 같은 이유로 먼저 남습니다.
+        if (packetId == UpdateCharacterStateRequestId) HandleUpdateCharacterState(payload, sequence);
+
         lock (_gate)
         {
             _received.Add(new ReceivedDatagram(packetId, sequence, payload, datagram));
             _peers.Add(sender);
         }
-
-        if (packetId == UpdateCharacterStateRequestId) HandleUpdateCharacterState(payload, sequence);
     }
 
     /// <summary>명세 §4의 offset 표대로 43바이트 본문을 읽습니다.</summary>

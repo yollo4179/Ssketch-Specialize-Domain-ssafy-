@@ -1,0 +1,322 @@
+# Current Implementation State
+
+Last reviewed: 2026-09-07
+Reviewed by: Claude (문서 이관 작업 중)
+
+> **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
+> 사실**입니다. Unity Editor를 열거나 Play Mode를 돌리거나 서버를 띄워서 검증한 것은
+> **하나도 없습니다.** "동작한다"고 적힌 항목은 없으며, 런타임 동작은 전부 **미확인**입니다.
+> 다음에 이 문서를 갱신하는 사람은 실제로 실행한 것만 "확인됨"으로 승격시켜 주세요.
+
+## 저장소 상태 (2026-09-07)
+
+- 기본 브랜치 `master`, 통합 브랜치 `develop`. CI가 `master`로의 병합을 `develop`에서만
+  허용합니다 (`.gitlab-ci.yml`).
+- 작업 브랜치 예: `feat/ending-scene`, `feat/client-packet-codec`,
+  `feat/drawing-vector-and-packet-spec`, `feat/playable-characters-and-weapons`,
+  `feat/overall_structure`, `feat/ssketch-drawing-combat-slice`, `prototype`.
+
+## 클라이언트 — 확인된 구조
+
+### 씬과 진입점
+
+`Core/IDs/eSceneId.cs`에 `Start / Loading / Lobby / WaitingRoom / InGame / Ending` 6개가
+정의돼 있고, `App/Scenes/`에 대응하는 `.unity` 파일이 모두 존재합니다. 개발용
+`NetworkTest.unity`가 추가로 있습니다.
+
+**씬 ↔ 진입점 연결을 GUID로 검증했습니다.** 각 `.unity` 파일이 참조하는 스크립트 GUID를
+`App/Runtime/EntryPoints/*.cs.meta`와 대조한 결과 7개 씬 전부 예상대로 붙어 있습니다:
+Start→`MainMenuEntryPoint`, Loading→`LoadingSceneEntryPoint`, Lobby→`LobbyEntryPoint`,
+WaitingRoom→`WaitingRoomEntryPoint`, InGame→`InGameEntryPoint`, Ending→`EndingEntryPoint`,
+NetworkTest→`NetworkTestEntryPoint`.
+*(씬에 컴포넌트가 붙어 있다는 사실이지, 실행된다는 뜻은 아닙니다.)*
+
+`Infrastructure/SceneLoading/SceneCatalog.cs`가 `eSceneId` 6개를 씬 이름으로 매핑하고,
+미등록 id에는 예외를 던집니다. `ProjectSettings/EditorBuildSettings.asset`에는 그 6개가
+전부 `enabled: 1`로 등록돼 있고 `NetworkTest.unity`는 등록돼 있지 않습니다.
+→ **씬 추가 시 `eSceneId` · `SceneCatalog` · `EditorBuildSettings` 세 곳을 함께 고쳐야 합니다.**
+
+- ⚠️ 진입점 파일은 9개인데(`MainMenuController`, `MyWorldEntryPoint` 포함) 씬에서 참조가
+  확인된 것은 7개입니다. `MyWorldEntryPoint`는 대응하는 `eSceneId`·씬 파일이 없고,
+  `MainMenuController`는 `StartScene`에서 직접 참조되지 않습니다. 미사용인지 작업 중인지
+  미확인.
+
+### Drawing 기능 (`Features/Drawing/Runtime/`)
+
+존재하는 스크립트: `CanvasPainter`, `PaintStroke`, `PaintingSurface`, `StrokeRasterizer`,
+`Painting`, `PaintingEasel`, `PaintingTouchUp`, `House`, `HouseDoor`, `GamePhase`,
+`PhaseController`, `DayNightController`, `DayNightButton`, `AlarmToast`, `RoundPrompt`,
+`DrawingSliceBootstrap`, `eBrushType`.
+
+- `AlarmToast`는 2026-09-07부터 `MonoBehaviour`가 아니라 **정적 헬퍼**입니다.
+  실제 큐잉·표시는 `UI/Runtime/Toast/`가 맡습니다.
+- `HouseDoor`는 거리 기반 자동 개폐 **연출**이며 게임 규칙에 관여하지 않습니다.
+  규칙 쪽 문은 `Features/Security/Runtime/DoorLock`입니다. 둘은 별개입니다.
+- `Painting`은 더 이상 소유권·배치의 진실을 들고 있지 않습니다. 위 "그림 원장" 절 참고.
+- `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
+  이전 `Painting.SetHouse`는 삭제됐습니다.
+
+- `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
+  2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
+- 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
+  존재하나 실제 타이밍·라운드 수가 기획서와 일치하는지는 미확인.
+
+### 그림 원장 (`Features/Drawing/Runtime/`) — 2026-09-07 신규
+
+`ePaintingState`+`ePaintingCommitResult`, `PaintingRecord`, `PaintingLedger`,
+`PaintingActors`, `IPaintingAuthority`+`PaintingCommandResult`,
+`LocalPaintingAuthority`, `PaintingAuthorityService`. CHS-028 대응입니다.
+
+- **소유권·배치의 진실이 씬 오브젝트에서 원장으로 옮겨졌습니다.** 이전에는 소유자가
+  `Painting._ownerLabel`(string), 집이 `CurrentHouse`(House 컴포넌트 참조)라 네트워크로
+  내보낼 수 없었습니다. 지금은 전부 `uint` ID이고, `Painting`의
+  `OwnerLabel`/`CurrentHouse`/`LastHouse`/`StolenHoldSeconds`는 **원장에서 파생되는
+  읽기 전용 속성**입니다 — 기존 호출부 8곳은 그대로 동작합니다.
+- `PaintingLedger`는 UnityEngine에 의존하지 않습니다. 상태 변경이 `Commit` 하나만
+  지나가며, 와이어가 붙으면 그 자리가 `PaintingChange` 수신부가 됩니다.
+- **점수 귀속은 `LastSecuredHouseId`** 기준입니다. 들고 도망치다 떨어뜨려도 마지막
+  유효 집이 남습니다 (CHS-007 · EXC-004). "현재 carrier = 소유자"가 아닙니다.
+- **경쟁 요청이 한 명에게만 성공합니다.** 홀드 점유, 운반 중 탈취 차단, 운반자만 놓기가
+  원장에서 강제됩니다.
+- `PaintingActors`가 참가자 라벨(string) ↔ 행위자 ID(uint)를 잇습니다. ID는 참가자
+  순서 + 1이며, `MatchDirector`는 건드리지 않았습니다.
+- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)으로 **기존 동작을
+  유지**했습니다. 요구사항 CHS-008은 10% 감소라고 적혀 있어 **기획 확인이 필요**합니다.
+
+### Match 기능 (`Features/Match/Runtime/`)
+
+`MatchDirector`, `MatchParticipant`, `MatchResult`, `MatchResultBuilder`, `PaintingReview`.
+
+- `MatchResult` / `MatchResultBuilder`는 2026-09-07 기준 **작업 중인 신규 파일**입니다
+  (엔딩 씬 결과 화면 관련).
+
+### 네트워크 (`Infrastructure/Network/`)
+
+- `TCP/` — `TcpTransport`, `TcpNetworkClient`, `INetworkTransport`,
+  `ConnectionStateMachine`, `MainThreadMessageQueue`.
+- `UDP/` — `UdpTransport`, `UdpNetworkClient`, `UdpPacketEncoder`, `UdpPacketDecoder`.
+- `Protocol/`, `Payloads/`, `Requests/`, `Dispatching/`, `Diagnostics/` 하위 폴더 존재.
+- `Fusion/` — 파일 **6개**: `FusionSessionManager`, `FusionRoomSession`,
+  `FusionCallbacksAdapter`, `NetworkRunnerFactory`, `NetworkPlayerRegistry`,
+  `ReconnectFlow`. **6개 전부 본문이 없는 3줄짜리 빈 클래스입니다** (전문 확인).
+- `Infrastructure/SceneLoading/FusionSceneLoader.cs`는 빈 스텁은 아니지만 내부에서
+  `UnitySceneLoader`로 그대로 넘기기만 합니다.
+- `Assets/Game` 전체에서 `Fusion` 문자열이 나오는 파일은 위 4개뿐이고, **Photon
+  네임스페이스를 import 하는 코드는 없습니다.** Photon 패키지도 `manifest.json`에
+  없습니다(`Assets/ThirdParty/Photon/`에 임포트본만 존재).
+  → **Fusion은 현재 쓰이지 않습니다. "Fusion 기반"이라고 서술하지 마십시오.**
+
+### 음성 채팅 (`Features/VoiceChat/Runtime/`)
+
+`VivoxSdkGateway`, `UnityAuthenticationGateway`, `NetworkVivoxAccessTokenClient`,
+`ServerVivoxTokenProvider`, `VivoxAccessTokenContracts`. 패키지는
+`com.unity.services.vivox 16.11.0`, `com.unity.services.authentication 2.0.0`.
+토큰을 서버에서 받아오는 구조. 실제 통화 성립 여부 미확인.
+
+### Security 기능 (`Features/Security/Runtime/`) — 2026-09-07 신규
+
+잠금장치와 QTE입니다. `SecurityRules`, `eQtePurpose`, `eQteKey`+`QteKeys`,
+`QteChallenge`, `IQteChallengeSource`, `LocalQteChallengeSource`, `QteChallengeService`,
+`eQteSessionState`+`eQtePressResult`, `QteSession`, `QteRunner`, `QteHud`,
+`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `DoorLock`.
+
+- **확정 수치를 코드에 고정했습니다** — 자물쇠 5초 / 도어락 3초 / 탈옥 3초 x 3회 연속,
+  `q w e r a s d f` 8키 중 10자, 실패 시 처음부터 (CHS-016 / CHS-017 / PEN-007).
+- `QteSession`과 `ToastQueue`는 **UnityEngine에 의존하지 않습니다.** 시간을 호출자가
+  넘기므로 EditMode 테스트에서 프레임 없이 규칙을 그대로 검증합니다.
+- **키 시퀀스 생성 주체는 호스트/서버입니다**(팀 합의). 와이어가 없어 지금은
+  `LocalQteChallengeSource`가 임시로 만들며, 이것은 조작감 확인용이지 보안 경계가
+  아닙니다. `QteChallengeService.SetSource`로 교체할 자리를 열어 두었습니다.
+- 문 상태는 `Closed / Open / Locked` 3종뿐입니다. **파괴 상태와 내구도는 없습니다** —
+  "해제 방식에 따라 해제될 뿐 직접 파괴하는 것은 없다"가 확정 사항이므로
+  와이어의 `DoorChange.durability`와 `state=3 broken`은 쓰지 않습니다.
+- 상태 변경은 `DoorLock.ApplyAuthoritativeState` 하나로만 지나갑니다. 와이어가 붙으면
+  이 메서드가 `DoorChange` 수신부가 됩니다.
+- **기존 `HouseDoor`와는 무관합니다.** 그쪽은 거리 기반 자동 개폐 연출이고 건드리지
+  않았습니다.
+- `DrawingSliceBootstrap`이 라이벌 집에 자물쇠/도어락을 번갈아 설치합니다.
+  `EnsureRivalPaintings`와 같은 **테스트 픽스처**이며, 아이템 드래프트(ITM-001)가
+  붙으면 함께 사라집니다.
+- 억지로 열기(CHS-018)는 **판정 방식이 기획 미확정**이라 "해제 시도 중 G 2초 홀드"로
+  가정해 두었습니다. E 홀드를 쓸 수 없는 이유는 `PlayerInteractor`가 이미 E 홀드 1초를
+  그림 절도에 쓰고 있어서입니다.
+
+### UI Toast (`UI/Runtime/Toast/`) — 2026-09-07 신규
+
+`ToastMessage`, `ToastQueue`, `ToastPresenter`. CLI-009 대응입니다.
+
+- 이전 `AlarmToast`는 문자열 하나를 덮어써서 경보가 겹치면 앞엣것이 유실됐습니다.
+  이제 큐잉·병합(`(3회)` 표기)·순차 표시를 하며, `AlarmToast`는 문구를 만들어 큐에
+  넣는 정적 헬퍼로 바뀌었습니다(`MonoBehaviour` 아님).
+- 표시는 여전히 `OnGUI`이며 **프로토타입 UI**입니다. 정식 `UIToast` 프리팹이 생기면
+  `ToastPresenter`만 교체하면 되고 큐 규칙은 그대로 씁니다.
+
+### 시야 방해 (`Features/Combat/Runtime/`) — 2026-09-07 신규
+
+`VisionEffectState`, `PlayerVisionEffects`, `SmokeCloud`. ITM-014 대응입니다.
+
+- `WeaponDefinition`에 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius` 3개를 추가했습니다.
+  **기본값이 0이라 기존 20종의 동작은 그대로입니다.**
+- 섬광은 `CatalogWeaponDamage.ApplyDirect`(모든 피격의 단일 통로)에서 걸리고, 폭발
+  감쇠도 함께 받습니다. 연막은 `ApplyBlast`에서 `SmokeCloud`를 피웁니다 —
+  `BlastRadius`가 0이어도 연막은 생깁니다(연막탄은 사람을 밀지 않습니다).
+- 연막은 구름 안에 있는 사람에게 매 프레임 짧은 효과를 갱신하는 방식이라, 밖으로
+  나가면 갱신이 끊겨 스스로 회복됩니다. 던진 사람도 자기 연막에 갇힙니다.
+- `VisionEffectState`는 UnityEngine 비의존이라 회복 곡선을 테스트로 검증합니다.
+- 표시는 `OnGUI` 오버레이이며 **프로토타입**입니다. 포스트프로세싱이 붙으면
+  `PlayerVisionEffects`만 교체하면 됩니다.
+
+⚠️ **카탈로그에 연막탄·섬광탄 항목이 아직 없습니다.** 20종 중 어디에도 값이 들어 있지
+않아 실제로는 발동하지 않습니다. Unity에서 `WeaponCatalog.asset`에 항목을 추가하고
+위 3개 수치를 채워야 동작합니다.
+
+### 그 외 기능 폴더
+
+`Authentication`, `Combat`, `Environment`, `InGame`(Dialogue/Drawing/Gallery/Placement/
+Quest/Shop/UI/World), `Lobby`, `Map`, `Player`, `PlayerMovement`, `Room`.
+
+## 서버 — 확인된 구조
+
+`Server/Server/` 아래:
+
+- `Handler/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Utils`
+- `Packets/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Movement`
+- `Model/` — `Player`, `Room`, `Movement`, `Voice`
+- `Network/UDP/`, `Session/`, `Utils/Logging/`
+
+`DummyClient`(테스트 케이스: Connect / Heartbeat / Packet / Room / Voice)와
+`DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다.
+
+- ⚠️ `Handler/`에는 `Movement`가 없고 `Packets/`에는 있습니다. 이동 동기화가 어디까지
+  붙었는지 미확인 (`Server/docs/Network/NETWORK_CHARACTER_SYNCHRONIZATION_PLAN.md` 참고).
+
+## 알려진 문서 불일치
+
+| 문서 | 문제 |
+|---|---|
+| `Client/Docs/PROJECT_STRUCTURE.md` | 2026-09-07 갱신됨. 그 이전 판은 "UnityChan Mafia" / `Assets/_Project` 구조를 서술하고 있었고 실제와 달랐습니다. |
+| `Client/Docs/Network/TCPNetworks/TCPNetworkStructure.md` §5 | 24바이트 `LIRI` 헤더 / Big Endian 서술은 **폐기**. `PACKET_SPEC.md`가 대체 (8바이트, Little Endian). 나머지 장은 유효. |
+| `Client/Docs/Project/Archive/Prototype/**` | 전부 프로토타입 기준. 경로·클래스 이름 신뢰 불가. |
+
+## 서드파티 에셋 정책 (확인됨)
+
+`Client/.gitignore`와 `git ls-files` 기준:
+
+- `Assets/ThirdParty/<팩>/` — 임포트 원본. **팩 이름별로** 무시되며 커밋하지 않습니다
+  (polyperfect, Synty, Suriyun, Cute Humanoid Animals, Hovl Studio, VFXPACK…, ARTnGAME,
+  Epic Toon FX, ithappy, Town Music Pack Volume 2). `Assets/Allsky/`,
+  `Assets/StreamingAssets/Textures/`도 같은 이유로 무시됩니다.
+- `Assets/ThirdPartyUsed/` — 실제로 쓰는 파일만 골라 **커밋합니다**. 현재 683개 추적 중.
+- 예외: `ThirdParty/` 아래 `UnityChan/`(136개), `Photon/`, `ImportedAssets/`는 이미
+  커밋돼 있어 그대로 둡니다 — `.gitignore` 주석에 의도적이라고 적혀 있습니다.
+- Asset Store가 팩을 프로젝트 최상위로 다시 임포트하므로 `Assets/<팩>/` 형태의 방어용
+  무시 규칙도 함께 있습니다. 새 팩을 넣으면 **두 경로 모두** 추가해야 합니다.
+- 자세한 내용: `Client/Docs/THIRD_PARTY_ASSETS.md`.
+
+### 2026-09-07 임포트분 — 이동 완료 ✅
+
+Asset Store 기본 경로(`Assets/` 최상위)로 임포트됐던 팩 5개, 합계 약 **622MB**를
+`ThirdParty/` 아래로 옮겼습니다.
+
+| 옮긴 곳 | 용량 | 내용 |
+|---|---:|---|
+| `ThirdParty/Kevin Iglesias/Human Animations` | 241MB | 휴먼 애니메이션 |
+| `ThirdParty/YummyGames/Interaction Mocap Animations` | 184MB | 상호작용 모캡 |
+| `ThirdParty/key_lock` | 130MB | 열쇠·자물쇠 프롭 |
+| `ThirdParty/Raise Creation/Pick Up & Grab Pack` | 63MB | 들기·잡기 애니메이션 |
+| `ThirdParty/GameInputControllerIconsFree` | 3.5MB | 키보드·마우스 입력 아이콘 |
+
+- **실행 방법:** `ThirdPartyPackRelocator`에 5건을 등록하고 Unity에서 실제로 돌렸습니다.
+  Dry Run 결과 `성공 5 / 건너뜀 6 / 실패 0`, 본 실행 후 Console **에러 0건**.
+  `AssetDatabase.MoveAsset`을 썼으므로 GUID는 유지됐습니다.
+- `key_lock`은 `Assets/asset_store/`라는 껍데기 폴더 안에 있었습니다. 껍데기를 벗겨
+  `ThirdParty/key_lock`으로 옮기고 빈 `asset_store`는 도구가 정리했습니다.
+- `.gitignore` 규칙은 원본 경로와 `ThirdParty/` 목적지 **양쪽** 모두 등록돼 있습니다
+  (Asset Store 재임포트 방어). 이동 후 `git check-ignore`로 5경로 재확인 완료.
+- 이동 시점에 각 팩 GUID 40개씩 표본으로 확인한 결과 `Assets/Game`에서 참조하는 곳은
+  **0건**이었습니다 — 깨질 참조가 없는 상태에서 옮겼습니다.
+- ⚠️ `key_lock`은 130MB 중 111MB가 노멀맵 PNG 두 장(64MB, 47MB)입니다. 여기서 뭔가를
+  `ThirdPartyUsed/`로 승격한다면 `.png`는 LFS 대상이 아니므로(`.gitattributes`는
+  `tga/fbx/psd/ai`만) 텍스처를 줄이거나 LFS 규칙을 먼저 추가해야 합니다.
+- `ProjectSettings/Packages/com.unity.testtools.codecoverage/Settings.json`이 새로
+  생겼고 무시 대상이 아닙니다(Vivox 쪽 Settings.json은 무시 규칙 있음). 커밋할지
+  판단이 필요합니다.
+
+## 테스트
+
+`Assets/Game/Tests/` 아래 C# 파일 **23개** (대부분 `Tests/Editor/`). 확인된 파일 예:
+`ChatProtocolTests`, `HeartbeatTests`, `MessageDispatcherTests`, `LoginFlowTests`,
+`CharacterSnapshotBufferTests`, `EntityIdRangeTests`, `InteractionProtocolTests`,
+`NetworkDebugTransportTests`, `ConnectionEventThreadTests`.
+
+**2026-09-07 EditMode 실행 결과: 189개 중 4개 실패.** (Assembly Definition이 없어도
+Test Runner가 정상적으로 잡습니다.)
+
+| 실패한 테스트 | 메시지 | 성격 |
+|---|---|---|
+| `PacketDecoderTests.size가_헤더보다_작으면_프로토콜_위반이다` | `Expected: <ProtocolViolationException> / But was: null` | **헤더 규격 불일치.** 테스트는 8바이트 헤더를 가정(`size=5`면 위반)하지만 TCP 코드는 4바이트라 `size=5`가 적법 → 예외가 안 남 |
+| `PacketGoldenTests.브로드캐스트_sequence는_0이다` | `Expected: 13 / But was: 14` | 같은 원인 계열. `PacketHeader.Size(4) + 9 = 13`을 기대하지만 실제 프레임은 14바이트 |
+| `PlayerMovementServiceTests.입장과_퇴장이_원격_목록에_반영된다` | `나간 사람이 남았다` | **로직 결함.** 방 인원이 바뀔 때 나간 엔티티가 `Remotes`에서 제거되지 않음 |
+| `UdpMovementIntegrationTests.서버는_Entity별_최신_상태만_들고_있는다` | `WaitForDatagrams(2)` 실패 | 두 번째 datagram이 테스트 서버에 도달하지 않음. 전송 throttle 의심 |
+
+- 앞의 2건은 아래 "헤더 규격 불일치"와 같은 뿌리입니다. 문서·코드·테스트가 3파전입니다.
+- 뒤의 2건은 `feat: 플레이어 이동 로직 구현`(`e542d5c`) 계열의 최근 작업 영역입니다.
+- 4건 모두 문서 이관·에셋 이동 작업과 무관한 **기존 실패**입니다.
+
+## ⚠️ 헤더 규격 불일치 — `PACKET_SPEC.md` vs 코드
+
+`PACKET_SPEC.md` §1.1은 8바이트 단일 헤더를 규정하지만, 코드
+(`Infrastructure/Network/Protocol/PacketModels.cs`)는 **TCP 4바이트 / UDP 8바이트**로
+나눠 두었습니다. 코드 주석이 근거로 드는 `CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md`는
+`PACKET_SPEC.md`가 폐기 처리한 문서입니다.
+
+`AGENTS.md` 규칙상 **문서를 먼저 고쳐 합의한 뒤** 양쪽 코드와 테스트를 맞춰야 합니다.
+서버 담당자와 함께 정할 사안이라 이번 작업에서는 손대지 않았습니다.
+
+## 씬 흐름 — Play Mode 실측 (2026-09-07)
+
+Play Mode에서 `GameInstance.Instance.Services.SceneFlow.Load(eSceneId)`를 직접 호출해
+전 구간을 이동했습니다. **전 구간 Console 에러·경고 0건.**
+
+| 단계 | 결과 | 루트 오브젝트 수 |
+|---|---|---:|
+| StartScene (진입) | 로드 성공 | 5 |
+| → LobbyScene | 전이 성공 | 3 |
+| → WaitingRoomScene | 전이 성공 | 8 |
+| → InGameScene | 전이 성공 | 47 |
+| → EndingScene | 전이 성공 | 2 |
+
+- 런타임 서비스 조립 확인: `GameInstance.Instance` / `Services` / `SceneFlow`
+  (`SceneFlowManager`) / `UI` / `Login` / `Lobby` / `Room` 전부 non-null.
+- `eSceneId` 6개 전부 `Application.CanStreamedLevelBeLoaded == true`.
+  `NetworkTest`는 false(빌드 미등록) — 의도된 상태입니다.
+- ⚠️ **한계:** 씬 로딩 기계장치와 각 씬 진입점의 초기화가 에러 없이 도는 것까지만
+  확인했습니다. **버튼 클릭·서버 응답으로 이어지는 실제 사용자 흐름은 검증하지
+  않았습니다** — 전이를 코드로 직접 호출했기 때문입니다.
+
+## 빌드 — 실측 (2026-09-07)
+
+Windows64 개발 빌드가 **성공**합니다.
+
+| 항목 | 값 |
+|---|---|
+| 대상 / 백엔드 | `StandaloneWindows64` / Mono |
+| 소요 시간 | 225초 (셰이더 변이 컴파일이 대부분) |
+| 산출물 크기 | 576MB / 355개 파일 |
+| 에러 | **0** |
+| 경고 | 50 (전부 서드파티 obsolete API 계열) |
+| 포함 씬 | 등록된 6개 전부 |
+
+- 산출물은 저장소 밖 임시 폴더에 만들었습니다. 저장소에는 아무것도 남기지 않았습니다.
+- `My project_BurstDebugInformation_DoNotShip` 폴더가 함께 생성됩니다. 개발 빌드의
+  Burst 부산물이며 배포 대상이 아닙니다.
+- ⚠️ 제품명이 `SSketch`가 아니라 **`My project`** 로 남아 있습니다
+  (`ProjectSettings > Player > Product Name`). 배포 전에 고쳐야 합니다.
+
+## 검증되지 않은 것 (다음 사람이 채워야 할 부분)
+
+- **UI·서버로 구동되는 실제 사용자 흐름.** 위 표는 코드로 강제 전이한 결과입니다.
+- 서버-클라이언트 실제 접속·방 입장·이동 동기화 성공 여부 (서버 미기동).
+- Vivox 음성 통화 성립 여부.
+- PlayMode 테스트(EditMode만 실행했습니다).
+- 성능·프로파일링 자료 없음.

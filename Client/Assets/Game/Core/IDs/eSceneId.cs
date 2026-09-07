@@ -4,5 +4,6 @@ public enum eSceneId
     Loading,
     Lobby,
     WaitingRoom,
-    InGame
+    InGame,
+    Ending
 }

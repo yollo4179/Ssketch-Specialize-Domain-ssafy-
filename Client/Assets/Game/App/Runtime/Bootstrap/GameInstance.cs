@@ -157,6 +157,11 @@ public class GameInstance : MonoBehaviour
         Services?.Network.Pump();
         Services?.UdpNetwork.Pump();
         Services?.NetworkDebug.PumpNotifications();
+
+        // 호스트 시계 probe 주기입니다. Pump 뒤에 두는 것은, 이번 프레임에 도착한
+        // 응답을 반영한 뒤 다음 probe를 보내기 위해서입니다.
+        Services?.HostSession.Tick();
+
         Services?.Input.Update();
     }
 

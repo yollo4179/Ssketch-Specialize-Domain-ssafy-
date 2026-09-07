@@ -70,11 +70,26 @@ internal sealed class UdpTransport : INetworkTransport
                 $"UDP datagram is {frame.Length} bytes; the IPv4 datagram payload limit is {MaximumUdpDatagramSize}.");
 
         cancellationToken.ThrowIfCancellationRequested();
-        await _sendLock.WaitAsync(cancellationToken);
+
+        // ConfigureAwait(false)는 취향이 아니라 <b>교착 방지</b>입니다.
+        //
+        // Unity 메인 스레드에는 SynchronizationContext가 깔려 있어서, 붙이지 않으면
+        // await의 continuation이 메인 스레드 큐에 실립니다. 그 continuation 안에
+        // finally의 <c>_sendLock.Release()</c>가 들어 있습니다. 따라서 메인 스레드가
+        // 블로킹되는 동안에는 세마포어가 풀리지 않고 <b>다음 send가 그 자리에서
+        // 멈춥니다.</b> 소켓 write 자체는 continuation보다 먼저 일어나므로 첫 datagram은
+        // 정상적으로 나가고, 두 번째부터 멈춥니다 — "한 번은 되는데 그 다음이 안 된다"는
+        // 증상이 여기서 나옵니다.
+        //
+        // 최신 .NET은 loopback 송신을 동기 완료해 이 경로가 드러나지 않지만, Unity의
+        // Mono는 스레드풀을 거치므로 그대로 재현됩니다.
+        //
+        // 전송은 Unity 객체를 건드리지 않으므로 메인 스레드로 돌아올 이유가 없습니다.
+        await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             byte[] bytes = frame.ToArray();
-            await client.SendAsync(bytes, bytes.Length);
+            await client.SendAsync(bytes, bytes.Length).ConfigureAwait(false);
         }
         catch (Exception exception) when (!(exception is OperationCanceledException))
         {
@@ -114,7 +129,14 @@ internal sealed class UdpTransport : INetworkTransport
         {
             while (!token.IsCancellationRequested)
             {
-                UdpReceiveResult result = await client.ReceiveAsync();
+                // ConfigureAwait(false)로 메인 스레드에 묶이지 않게 합니다.
+                //
+                // 이 루프는 ConnectAsync 안에서 <b>호출 스레드에 인라인으로</b>
+                // 시작되므로, 붙이지 않으면 continuation이 Unity 메인 스레드 큐로 갑니다.
+                // 그러면 "receive loop는 background thread에서 돌고 결과만
+                // MainThreadMessageQueue에 넣는다"는 설계(UDPNetworkStructure.md §5)가
+                // 실제로는 지켜지지 않고, 메인 스레드가 멈추면 수신도 함께 멈춥니다.
+                UdpReceiveResult result = await client.ReceiveAsync().ConfigureAwait(false);
                 if (!token.IsCancellationRequested) BytesReceived?.Invoke(result.Buffer);
             }
         }

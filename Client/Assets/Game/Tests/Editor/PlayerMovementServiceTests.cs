@@ -286,12 +286,28 @@ public sealed class PlayerMovementServiceTests
         uint serverTick, params CharacterSnapshotRecord[] records) =>
         new RoomCharacterSnapshotNotification(serverTick, records);
 
+    /// <summary>
+    /// 테스트용 방 상태입니다. EntityId는 <b>PlayerId를 따라갑니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 자리 순서대로 <c>CharacterBegin</c>부터 매겼는데, 그러면 한 명이 나가고
+    /// 다른 사람이 들어왔을 때 새 사람이 <b>나간 사람의 EntityId를 물려받습니다</b>.
+    /// 실제 서버는 참가자마다 고유한 Room-local EntityId를 발급하므로(명세 §3.3) 그
+    /// 재사용은 wire 계약이 아니라 헬퍼의 사고였고, "나간 사람이 사라지는가"를 보는
+    /// 테스트가 자기 자신과 모순되게 만들었습니다.
+    ///
+    /// PlayerId를 그대로 쓰므로 1~999(캐릭터 구간) 안의 값만 넘겨야 합니다.
+    /// </remarks>
     private static RoomSnapshot Room(params ulong[] playerIdentifiers)
     {
         List<RoomPlayer> players = new List<RoomPlayer>();
-        ushort entityIdentifier = EntityIdRange.CharacterBegin;
         foreach (ulong id in playerIdentifiers)
-            players.Add(new RoomPlayer(id, entityIdentifier++, $"P{id}", false, 0u));
+        {
+            ushort entityIdentifier = (ushort)id;
+            Assert.IsTrue(EntityIdRange.IsCharacter(entityIdentifier),
+                $"테스트가 캐릭터 구간 밖의 PlayerId {id}를 썼다.");
+            players.Add(new RoomPlayer(id, entityIdentifier, $"P{id}", false, 0u));
+        }
         return new RoomSnapshot(1UL, playerIdentifiers[0], 4,
             RoomState.Waiting, 1, false, "테스트 방", players);
     }

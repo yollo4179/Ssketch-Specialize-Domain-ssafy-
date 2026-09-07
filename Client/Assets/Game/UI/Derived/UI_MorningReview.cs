@@ -144,9 +144,18 @@ public sealed class UI_MorningReview : UIWindow
     }
 
     /// <summary>평가할 그림 목록을 받아 첫 번째 그림부터 시작합니다. 그림이 하나도 없으면
-    /// 즉시 <see cref="ReviewCompleted"/>를 발생시킵니다.</summary>
-    public void BeginReview(IReadOnlyList<PaintingReview> paintings)
+    /// 즉시 <see cref="ReviewCompleted"/>를 발생시킵니다.
+    ///
+    /// <paramref name="prompt"/>는 그 라운드의 주제(완전판 §2.1)입니다. 무엇을 그리라고
+    /// 한 라운드였는지가 곧 평가 기준이므로 제목에 같이 띄웁니다. 이 화면은 주제를
+    /// 스스로 찾아오지 않고 받아만 씁니다 — 화면이 게임 상태를 직접 뒤지지 않는다는
+    /// UI_DEVELOPMENT_RULES.md의 원칙 때문입니다.</summary>
+    public void BeginReview(IReadOnlyList<PaintingReview> paintings, string prompt = null)
     {
+        _titleLabel.text = string.IsNullOrEmpty(prompt)
+            ? "아침 — 상호 평가"
+            : "아침 — 상호 평가   ·   주제: " + prompt;
+
         _queue.Clear();
         if (paintings != null)
         {

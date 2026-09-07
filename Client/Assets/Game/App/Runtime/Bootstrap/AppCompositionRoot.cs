@@ -50,14 +50,27 @@ public static class AppCompositionRoot
         PlayerMovementService playerMovement = new PlayerMovementService(
             udpNetwork, entityIds, room, userSession);
 
+        // 호스트 권위 경로(통신 설계 표준안 v3). 위의 3003/3004와 <b>동시에 활성화하지
+        // 않는다</b> — 어느 쪽이 권위인지는 7003 AuthorityContext가 정하고, 그것을 받기
+        // 전에는 아래 서비스들이 아무것도 보내지 않는다.
+        //
+        // 순서가 중요하다. 세션이 세대와 시간축을 쥐고 있고, 입력은 그 시간축을 읽어야
+        // 목표 tick을 적을 수 있으며, 스냅샷은 확정 tick을 입력에 되돌려 줘야 history가
+        // 줄어든다.
+        HostAuthoritySession hostSession = new HostAuthoritySession(network, udpNetwork);
+        PlayerInputStream playerInput = new PlayerInputStream(udpNetwork, hostSession);
+        WorldSnapshotService worldSnapshots = new WorldSnapshotService(
+            udpNetwork, hostSession, playerInput);
+        WorldEventService worldEvents = new WorldEventService(
+            network, hostSession, worldSnapshots);
+
         // 상호작용은 공유 상태를 바꾸므로 TCP다. 연출만 UDP CharacterState로 흐른다.
         RoomInteractionService interaction = new RoomInteractionService(
             network, entityIds, room, userSession);
 
-        // 서버 capability와 authority context가 오기 전에는 비활성입니다. 서비스는 미리
-        // 조립해 두어 서버 구현이 들어오면 활성화 호출만 연결하면 됩니다.
-        HostAuthorityNetworkService hostAuthorityNetwork = new HostAuthorityNetworkService(
-            network, udpNetwork, entityIds, room, userSession);
+        // 공용 오브젝트(그림 등)도 공유 상태라 TCP다. 존재와 소유권 모두 서버가 정한다.
+        WorldObjectService worldObjects = new WorldObjectService(
+            network, entityIds, room, userSession);
 
         ChatService chat = new ChatService(network);
         IVivoxSdkGateway vivox = new VivoxSdkGateway(
@@ -96,8 +109,12 @@ public static class AppCompositionRoot
             room,
             entityIds,
             playerMovement,
+            hostSession,
+            playerInput,
+            worldSnapshots,
+            worldEvents,
             interaction,
-            hostAuthorityNetwork,
+            worldObjects,
             chat,
             vivox,
             voiceChat,

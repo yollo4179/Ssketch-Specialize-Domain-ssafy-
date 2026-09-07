@@ -124,6 +124,8 @@ internal static class Program
         }
 
         Console.WriteLine();
+        try { DrawingChecks.Run().GetAwaiter().GetResult(); }
+        catch (Exception error) { Console.WriteLine(error); _failures++; }
         Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED" : $"{_failures} CHECK(S) FAILED");
         return _failures == 0 ? 0 : 1;
     }

@@ -90,7 +90,19 @@ public sealed class MessageRegistry : IMessageRegistry
     /// 바이트 고정 벡터로 왕복 검증할 수 있습니다.
     /// </summary>
     public static MessageRegistry CreateDefault() => new MessageRegistry()
-
+        .Register(PacketId.CanvasCommandRequest, new CanvasCommandCodec<CanvasCommandRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandNotification, new CanvasCommandCodec<CanvasCommandNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCanvasCommitRequest, new CanvasCommandCodec<HostCanvasCommitRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommitNotification, new CanvasCommandCodec<CanvasCommitNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandResponse, new CanvasResultCodec<CanvasCommandResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCanvasResultRequest, new CanvasResultCodec<HostCanvasResultRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandRequest, new DrawingControlCodec<WorldCommandRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandNotification, new DrawingControlCodec<WorldCommandNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostWorldTransactionRequest, new DrawingControlCodec<HostWorldTransactionRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandResponse, new DrawingControlCodec<WorldCommandResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ProtocolCapabilityRequest, new DrawingControlCodec<ProtocolCapabilityRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ProtocolCapabilityResponse, new DrawingControlCodec<ProtocolCapabilityResponse>(), NetworkMessageTransport.Tcp)
         // 연결 관리
         .Register(PacketId.HeartbeatRequest, new HeartbeatRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HeartbeatResponse, new HeartbeatResponseCodec(), NetworkMessageTransport.Tcp)
@@ -140,17 +152,6 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.RoomCharacterSnapshotNotification,
             new RoomCharacterSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
 
-        // Client-host authority 이동. 패키지의 공통 8-byte header 제안은 TCP에 적용하지
-        // 않고, 이 네 패킷만 기존 UDP framing(sequence 포함)을 그대로 사용합니다.
-        .Register(PacketId.PlayerInputBatchRequest,
-            new PlayerInputBatchRequestCodec(), NetworkMessageTransport.Udp)
-        .Register(PacketId.PlayerInputBatchNotification,
-            new PlayerInputBatchNotificationCodec(), NetworkMessageTransport.Udp)
-        .Register(PacketId.HostWorldSnapshotRequest,
-            new HostWorldSnapshotRequestCodec(), NetworkMessageTransport.Udp)
-        .Register(PacketId.WorldSnapshotNotification,
-            new WorldSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
-
         // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
@@ -159,31 +160,47 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.CharacterInteractionNotification,
             new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp)
 
-        // Host-authority 공통 권위 변경 — 순서/전달 보장이 필요한 저빈도 TCP 계약입니다.
-        .Register(PacketId.HostObjectSpawnRequest,
-            new HostObjectSpawnRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.ObjectSpawnNotification,
-            new ObjectSpawnNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostObjectDespawnRequest,
-            new HostObjectDespawnRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.ObjectDespawnNotification,
-            new ObjectDespawnNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostStateEffectApplyRequest,
-            new HostStateEffectApplyRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.StateEffectAppliedNotification,
-            new StateEffectAppliedNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostStateEffectRemoveRequest,
-            new HostStateEffectRemoveRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.StateEffectRemovedNotification,
-            new StateEffectRemovedNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostGameLifecycleRequest,
-            new HostGameLifecycleRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.GameLifecycleNotification,
-            new GameLifecycleNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.GameLifecycleReadyRequest,
-            new GameLifecycleReadyRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.GameLifecycleReadyNotification,
-            new GameLifecycleReadyNotificationCodec(), NetworkMessageTransport.Tcp);
+        // ------------------------------------------------ 호스트 권위 (통신 설계 표준안 v3)
+        //
+        // 등록한 것은 <b>일반 클라이언트가 실제로 주고받는 방향</b>뿐입니다. 3102/3103,
+        // 9112/9113처럼 R→H, H→R 방향은 Unity 호스트 역할(담당 B)의 몫이며, 그쪽 구현이
+        // 붙을 때 같은 코덱 몸통으로 등록하면 됩니다. 지금 등록해 두면 클라이언트가 받을
+        // 일 없는 패킷의 디코더만 늘어납니다 — 등록되지 않은 ID는 파이프라인이 연결을
+        // 끊지 않고 조용히 버립니다.
+
+        // 입력과 스냅샷은 최신 값이 이전 값을 대체하고 일부 유실이 허용되므로 UDP입니다.
+        .Register(PacketId.PlayerInputBatchRequest,
+            new PlayerInputBatchRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.WorldSnapshotNotification,
+            new WorldSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
+
+        // 시계 왕복도 UDP입니다. TCP로 재면 재전송 대기가 그대로 측정 오차가 됩니다.
+        .Register(PacketId.HostClockProbeRequest,
+            new HostClockProbeRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockProbeResponse,
+            new HostClockProbeResponseCodec(), NetworkMessageTransport.Udp)
+
+        // 생명주기와 확정 트랜잭션은 한 건이라도 유실되면 상태가 어긋나므로 TCP입니다.
+        .Register(PacketId.AuthorityContextNotification,
+            new AuthorityContextNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationReadyRequest,
+            new SimulationReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationStartedNotification,
+            new SimulationStartedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationEndedNotification,
+            new SimulationEndedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldTransactionNotification,
+            new WorldTransactionNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // 공용 오브젝트 — 소유권과 위치는 유실되면 안 되는 공유 상태라 TCP 전용입니다.
+        .Register(PacketId.WorldObjectCommandRequest,
+            new WorldObjectCommandRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectCommandResponse,
+            new WorldObjectCommandResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectChangedNotification,
+            new WorldObjectChangedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectSnapshotNotification,
+            new WorldObjectSnapshotNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer
