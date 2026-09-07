@@ -48,6 +48,11 @@ NetworkTest→`NetworkTestEntryPoint`.
 `PhaseController`, `DayNightController`, `DayNightButton`, `AlarmToast`, `RoundPrompt`,
 `DrawingSliceBootstrap`, `eBrushType`.
 
+- `AlarmToast`는 2026-09-07부터 `MonoBehaviour`가 아니라 **정적 헬퍼**입니다.
+  실제 큐잉·표시는 `UI/Runtime/Toast/`가 맡습니다.
+- `HouseDoor`는 거리 기반 자동 개폐 **연출**이며 게임 규칙에 관여하지 않습니다.
+  규칙 쪽 문은 `Features/Security/Runtime/DoorLock`입니다. 둘은 별개입니다.
+
 - `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
   2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
 - 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
@@ -131,6 +136,54 @@ NetworkTest→`NetworkTestEntryPoint`.
   50으로 되돌립니다.
 - ⚠️ **맨손 값(10)은 아직 쓰이지 않습니다.** `PlayerBasicAttackState`가 애니메이션만
   재생하고 명중 판정이 없습니다(CHS-019 미착수). 판정이 붙을 때 연결하면 됩니다.
+### Security 기능 (`Features/Security/Runtime/`) — 2026-09-07 신규
+
+잠금장치와 QTE입니다. `SecurityRules`, `eQtePurpose`, `eQteKey`+`QteKeys`,
+`QteChallenge`, `IQteChallengeSource`, `LocalQteChallengeSource`, `QteChallengeService`,
+`eQteSessionState`+`eQtePressResult`, `QteSession`, `QteRunner`, `QteHud`,
+`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `eDoorLockPhase`, `DoorLock`.
+
+- **확정 수치를 코드에 고정했습니다** — 자물쇠 5초 / 도어락 3초 / 탈옥 3초 x 3회 연속,
+  `q w e r a s d f` 8키 중 10자, 실패 시 처음부터 (CHS-016 / CHS-017 / PEN-007).
+- `QteSession`과 `ToastQueue`는 **UnityEngine에 의존하지 않습니다.** 시간을 호출자가
+  넘기므로 EditMode 테스트에서 프레임 없이 규칙을 그대로 검증합니다.
+- **키 시퀀스 생성 주체는 호스트/서버입니다**(팀 합의). 와이어가 없어 지금은
+  `LocalQteChallengeSource`가 임시로 만들며, 이것은 조작감 확인용이지 보안 경계가
+  아닙니다. `QteChallengeService.SetSource`로 교체할 자리를 열어 두었습니다.
+- 문 상태는 `Closed / Open / Locked` 3종뿐입니다. **파괴 상태와 내구도는 없습니다** —
+  "해제 방식에 따라 해제될 뿐 직접 파괴하는 것은 없다"가 확정 사항이므로
+  와이어의 `DoorChange.durability`와 `state=3 broken`은 쓰지 않습니다.
+- 상태 변경은 `DoorLock.ApplyAuthoritativeState` 하나로만 지나갑니다. 와이어가 붙으면
+  이 메서드가 `DoorChange` 수신부가 됩니다.
+- **기존 `HouseDoor`와는 무관합니다.** 그쪽은 거리 기반 자동 개폐 연출이고 건드리지
+  않았습니다.
+- `DrawingSliceBootstrap`이 라이벌 집에 자물쇠/도어락을 번갈아 설치합니다.
+  `EnsureRivalPaintings`와 같은 **테스트 픽스처**이며, 아이템 드래프트(ITM-001)가
+  붙으면 함께 사라집니다.
+- **상호작용 흐름은 접근 → 선택 → 결과입니다**(기획 확정). 잠금장치에 상호작용하면
+  `eDoorLockPhase.Choosing`으로 들어가 두 선택지를 보여 주고, `E`는 QTE, `G`는 억지로
+  열기, `ESC`는 그만두기입니다.
+- **QTE 실패는 선택 단계로 되돌아옵니다** — "맨 처음, 잠금장치에 접근했을 때처럼".
+  문 앞에서 튕겨 나가지 않으므로 다시 다가가는 조작을 반복하지 않습니다.
+- **QTE 성공은 경보를 울리지 않습니다**(조용히 통과). 억지로 열기만 경보가 갑니다.
+- 억지로 열기는 **잠금 종류별로 시간이 다릅니다** — 자물쇠 1초, 도어락 2초(CHS-018 확정).
+  등급이 높은 잠금장치가 QTE(3초 vs 5초)와 억지로 열기(2초 vs 1초) **두 경로 모두**에서
+  더 버티므로, 방어 아이템의 등급 차이가 어느 쪽으로 뚫든 일관되게 드러납니다.
+  값은 `SecurityRules`에 있고 `DoorLockKinds.ForceOpenSecondsFor`가 해석합니다.
+- E를 억지로 열기에 쓸 수 없는 이유 — 선택 단계에서 E는 "QTE 시도"이고, QTE가 시작되면
+  시퀀스 키이며, `PlayerInteractor`가 E 홀드 1초를 그림 절도에 쓰고 있습니다.
+- `QteRunner`는 시작한 프레임의 입력을 무시합니다. E로 QTE를 열면 그 E가 첫 시퀀스
+  글자로 소비되어 시작하자마자 실패하기 때문입니다.
+
+### UI Toast (`UI/Runtime/Toast/`) — 2026-09-07 신규
+
+`ToastMessage`, `ToastQueue`, `ToastPresenter`. CLI-009 대응입니다.
+
+- 이전 `AlarmToast`는 문자열 하나를 덮어써서 경보가 겹치면 앞엣것이 유실됐습니다.
+  이제 큐잉·병합(`(3회)` 표기)·순차 표시를 하며, `AlarmToast`는 문구를 만들어 큐에
+  넣는 정적 헬퍼로 바뀌었습니다(`MonoBehaviour` 아님).
+- 표시는 여전히 `OnGUI`이며 **프로토타입 UI**입니다. 정식 `UIToast` 프리팹이 생기면
+  `ToastPresenter`만 교체하면 되고 큐 규칙은 그대로 씁니다.
 
 ### 그 외 기능 폴더
 

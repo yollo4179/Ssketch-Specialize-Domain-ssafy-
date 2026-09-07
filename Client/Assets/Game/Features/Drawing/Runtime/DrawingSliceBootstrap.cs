@@ -61,6 +61,10 @@ public static class DrawingSliceBootstrap
                 Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
         }
 
+        // 잠금장치는 문 옆 작은 앵커라 눈에 보이는 것이 없습니다. 확인용 오버레이를
+        // 함께 세워 둡니다(기본은 꺼져 있고 F9로 켭니다).
+        DoorLockDebugOverlay.Ensure();
+
         // 1라운드 밤에 훔칠 대상이 있어야 하므로 시작 시점에도 한 번 채운다.
         EnsureRivalPaintings();
     }
@@ -92,8 +96,79 @@ public static class DrawingSliceBootstrap
             cottage.name = "Cottage_" + DirectionNames[i];
 
             House house = cottage.GetComponent<House>();
-            house.SetOwner(i < participants.Count ? participants[i].Label : string.Empty);
+            string ownerLabel = i < participants.Count ? participants[i].Label : string.Empty;
+            house.SetOwner(ownerLabel);
+
+            InstallDoorLock(cottage, ownerLabel, i);
         }
+    }
+
+    /// <summary>
+    /// 집 문에 잠금장치를 답니다 (ITM-009 / CHS-016 / CHS-017).
+    ///
+    /// <b>테스트 픽스처입니다.</b> 정식 규칙은 저녁 아이템 드래프트에서 자물쇠·도어락을
+    /// 뽑은 사람이 직접 설치하는 것인데(ITM-001), 드래프트 경로가 아직 없어 밤에 상대할
+    /// 잠금장치가 하나도 없습니다. <c>EnsureRivalPaintings</c>가 라이벌 그림을 대신
+    /// 채워 주는 것과 같은 이유이며, 드래프트가 붙으면 함께 사라집니다.
+    ///
+    /// 로컬 플레이어 집은 잠그지 않습니다 — 자기 집에 드나들 때마다 해제를 시키면
+    /// 검증하려는 것(남의 집 침입)이 아니라 자기 집 출입만 번거로워집니다.
+    /// 라이벌 집은 자물쇠와 도어락을 번갈아 달아 두 난이도를 모두 눌러 볼 수 있게 합니다.
+    /// </summary>
+    private static void InstallDoorLock(GameObject cottage, string ownerLabel, int index)
+    {
+        if (string.IsNullOrEmpty(ownerLabel))
+        {
+            return;
+        }
+
+        DoorLock doorLock = cottage.GetComponentInChildren<DoorLock>();
+        if (doorLock == null)
+        {
+            doorLock = CreateDoorLockAnchor(cottage);
+        }
+
+        if (ownerLabel == MatchDirector.LocalPlayerLabel)
+        {
+            doorLock.Configure(ownerLabel, eDoorLockKind.None);
+            return;
+        }
+
+        doorLock.Configure(
+            ownerLabel,
+            index % 2 == 0 ? eDoorLockKind.Padlock : eDoorLockKind.Doorlock);
+    }
+
+    /// <summary>
+    /// 잠금장치를 <b>문 위치</b>에 세웁니다.
+    ///
+    /// 오두막 루트에 붙이면 상호작용이 잡히지 않습니다. 문은 루트에서 약 1.9m 떨어져
+    /// 있는데 <see cref="DoorLock.InteractionRange"/>가 2.5m라, 문 앞에 선 플레이어는
+    /// 루트까지 3m 안팎이 되어 <c>CanInteract</c>에서 걸러집니다.
+    ///
+    /// 전용 앵커에 트리거 콜라이더를 함께 답니다. <c>PlayerInteractor</c>가
+    /// <c>Physics.OverlapSphere</c> 뒤에 <c>GetComponentInParent</c>로 대상을 찾는데,
+    /// 오두막의 콜라이더는 루트와 Body에만 있어서 앵커에 콜라이더가 없으면 아예
+    /// 후보에 오르지 못합니다.
+    /// </summary>
+    private static DoorLock CreateDoorLockAnchor(GameObject cottage)
+    {
+        GameObject anchor = new GameObject("DoorLockAnchor");
+        anchor.transform.SetParent(cottage.transform, false);
+
+        // 문짝을 매단 경첩이 곧 문 위치입니다. 프리팹 구조가 바뀌어 경첩을 못 찾으면
+        // 오두막 정면(로컬 -Z) 쪽으로 물러난 지점을 씁니다.
+        HouseDoor hinge = cottage.GetComponentInChildren<HouseDoor>();
+        anchor.transform.position = hinge != null
+            ? hinge.transform.position
+            : cottage.transform.TransformPoint(new Vector3(0f, 0f, -1.9f));
+
+        SphereCollider zone = anchor.AddComponent<SphereCollider>();
+        zone.isTrigger = true;
+        zone.radius = 1.2f;
+        zone.center = new Vector3(0f, 1f, 0f);
+
+        return anchor.AddComponent<DoorLock>();
     }
 
     /// <summary>라이벌 3명의 집에 그림이 없으면 채웁니다. 아직 다른 플레이어가 없어 이들은
