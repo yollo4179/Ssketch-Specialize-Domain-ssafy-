@@ -22,7 +22,7 @@ namespace
 {
 	constexpr float MaximumAbsoluteCoordinate = 100'000.0f;
 	constexpr float MaximumAbsoluteVelocity = 1'000.0f;
-
+	//헤더 세팅
 	void SetUdpHeader(
 		UDPPacketHeader& header,
 		PacketIdentifier identifier,
@@ -33,14 +33,14 @@ namespace
 		header.packetId = static_cast<uint16>(identifier);
 		header.sequence = sequence;
 	}
-
+	//검증 공통
 	bool IsFiniteInRange(float value, float maximumAbsoluteValue)
 	{
 		return std::isfinite(value) &&
 			value >= -maximumAbsoluteValue &&
 			value <= maximumAbsoluteValue;
 	}
-
+	//검증 실행
 	bool IsValidState(
 		const MovementPacket::C2SUpdateCharacterStateRequestPacket& packet)
 	{
@@ -62,12 +62,12 @@ namespace
 		return normalized;
 	}
 }
-
+//ReceiveEvent 구조체의 생성자 정의 (이너 클래스)
 UdpService::ReceiveEvent::ReceiveEvent()
 	: IocpEvent(EventType::UdpRecv)
 {
 }
-
+//SendEvent 구조체의 생성자 정의 (이너 클래스)
 UdpService::SendEvent::SendEvent(
 	std::vector<BYTE> bytes,
 	const sockaddr_in& destination)
@@ -89,7 +89,7 @@ UdpService::~UdpService()
 {
 	Stop();
 }
-
+//UDP 서비스 시작(소켓 생성, 바인딩, IOCP 등록, 수신 이벤트 등록)
 bool UdpService::Start(uint16 port)
 {
 	if (_running.load() || _socket != INVALID_SOCKET || port == 0)
@@ -109,6 +109,7 @@ bool UdpService::Start(uint16 port)
 	address.sin_family = AF_INET;
 	address.sin_addr.s_addr = htonl(INADDR_ANY);
 	address.sin_port = htons(port);
+
 	if (bind(
 		_socket,
 		reinterpret_cast<const sockaddr*>(&address),
@@ -118,10 +119,13 @@ bool UdpService::Start(uint16 port)
 		Stop();
 		return false;
 	}
-
+	//UDP 소켓을 특정 IP와 포트에 연결 +IOCP에 등록
 	_running.store(true);
-	// 여러 수신을 미리 등록해 특정 datagram 처리 중에도 다음 datagram을 받을 수 있게 합니다.
+
 	_receiveEvents.reserve(ConcurrentReceiveCount);
+	// 벡터에 32개를 저장할 메모리만 미리 확보.reserve
+
+	//수신 요청(32개)을 등록하고 OS가 수신 완료 시 IOCP로 알림 이벤트를 POST하면 워커 스레드가 이벤트를 처리합니다.
 	for (std::size_t index = 0; index < ConcurrentReceiveCount; ++index)
 	{
 		auto event = std::make_unique<ReceiveEvent>();
@@ -132,6 +136,7 @@ bool UdpService::Start(uint16 port)
 		}
 		_receiveEvents.push_back(std::move(event));
 	}
+	// UDP 서비스가 정상적으로 시작되었음을 알립니다.
 	return true;
 }
 
@@ -143,7 +148,7 @@ void UdpService::Stop()
 	_bindingsByEndpoint.clear();
 	_endpointByPlayer.clear();
 }
-
+//방에서 ip/port를 통해서 플레이어를 찾고, 플레이어가 존재하면 바인딩을 제거합니다.
 void UdpService::RemoveByPlayerId(PlayerId playerIdentifier)
 {
 	if (playerIdentifier == InvalidPlayerId)
@@ -154,6 +159,7 @@ void UdpService::RemoveByPlayerId(PlayerId playerIdentifier)
 	if (endpoint == _endpointByPlayer.end())
 		return;
 	const auto binding = _bindingsByEndpoint.find(endpoint->second);
+	// *iter = pair<EndpointKey, BindingEntry>
 	if (binding != _bindingsByEndpoint.end())
 		EraseBindingLocked(binding);
 	else
@@ -400,6 +406,7 @@ bool UdpService::SendTo(
 	buffer.buf = reinterpret_cast<char*>(event->Buffer.data());
 	buffer.len = static_cast<ULONG>(event->Buffer.size());
 	DWORD sentBytes = 0;
+	//송신 완료 후 Dispatch()에서 SendEvent를 delete합니다. (SendEvent는 재사용하지 않습니다.)
 	const int32 result = WSASendTo(
 		_socket,
 		&buffer,
@@ -410,6 +417,7 @@ bool UdpService::SendTo(
 		sizeof(event->Destination),
 		event,
 		nullptr);
+
 	if (result == SOCKET_ERROR)
 	{
 		const int32 errorCode = WSAGetLastError();
