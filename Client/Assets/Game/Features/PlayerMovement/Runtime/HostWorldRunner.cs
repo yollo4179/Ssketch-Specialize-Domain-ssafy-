@@ -27,14 +27,16 @@ public sealed class HostWorldRunner : MonoBehaviour
 
     /// <summary>
     /// 9105가 정한 시작 tick과 주기로 권위 시뮬레이션을 초기화합니다.
-    /// 첫 물리 tick 전에만 호출해야 하며, 동일 Unity 프로세스에서 이 Runner 하나만
+    /// 실행 중인 물리 소유자에는 호출할 수 없으며, 비활성화해 소유권을 반납한 Runner는
+    /// 다음 epoch에 재설정할 수 있습니다. 동일 Unity 프로세스에서는 이 Runner 하나만
     /// <see cref="Physics.Simulate(float)"/>를 소유합니다.
     /// </summary>
     public void Configure(int tickRate, uint firstHostTick)
     {
         if (tickRate < 1) throw new ArgumentOutOfRangeException(nameof(tickRate));
-        if (Simulation != null && Simulation.HasCompletedTick)
-            throw new InvalidOperationException("이미 시작된 호스트 시뮬레이션은 재설정할 수 없습니다.");
+        if (_ownsPhysics)
+            throw new InvalidOperationException(
+                "실행 중인 호스트 시뮬레이션은 비활성화한 뒤 재설정해야 합니다.");
 
         if (Simulation != null)
             Simulation.TickCompleted -= OnTickCompleted;

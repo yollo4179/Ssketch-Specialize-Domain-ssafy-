@@ -267,6 +267,58 @@ namespace
 			response.RoomIdentifier == roomId;
 	}
 
+	bool SetReady(SOCKET socket, bool isReady)
+	{
+		RoomPacket::C2SGameReadyRequestPacket request{};
+		request.Header.size = sizeof(request);
+		request.Header.packetId = static_cast<uint16>(
+			PacketIdentifier::C2SGameReadyRequest);
+		request.IsReady = isReady ? 1 : 0;
+		return SendAll(
+			socket,
+			reinterpret_cast<const BYTE*>(&request),
+			sizeof(request));
+	}
+
+	bool VerifyReadyResponse(SOCKET socket, bool expectedReady)
+	{
+		std::vector<BYTE> packet;
+		if (ReceiveExpected(
+			socket,
+			PacketIdentifier::S2CGameReadyResponse,
+			packet) == false ||
+			packet.size() != sizeof(RoomPacket::S2CGameReadyResponsePacket))
+		{
+			return false;
+		}
+
+		RoomPacket::S2CGameReadyResponsePacket response{};
+		std::memcpy(&response, packet.data(), sizeof(response));
+		return response.Result == PacketResultCode::Success &&
+			response.IsReady == (expectedReady ? 1 : 0);
+	}
+
+	bool VerifyReadyNotification(
+		SOCKET socket,
+		PlayerId expectedPlayerId,
+		bool expectedReady)
+	{
+		std::vector<BYTE> packet;
+		if (ReceiveExpected(
+			socket,
+			PacketIdentifier::S2CGameReadyNotification,
+			packet) == false ||
+			packet.size() != sizeof(RoomPacket::BroadGameReadyNotificationPacket))
+		{
+			return false;
+		}
+
+		RoomPacket::BroadGameReadyNotificationPacket notification{};
+		std::memcpy(&notification, packet.data(), sizeof(notification));
+		return notification.PlayerIdentifier == expectedPlayerId &&
+			notification.IsReady == (expectedReady ? 1 : 0);
+	}
+
 	bool SendChat(SOCKET socket, std::string_view content)
 	{
 		// 입력 문자열의 UTF-8 바이트 길이를 Prefix에 넣고 Room 채널로 전송합니다.
@@ -519,6 +571,11 @@ namespace
 			PacketIdentifier::S2CRoomJoinNotification,
 			joinNotification);
 
+		// 게스트의 준비 응답뿐 아니라 방장 소켓에 1012 알림이 실제로 도착해야 합니다.
+		passed = passed && SetReady(second.Value, true) &&
+			VerifyReadyResponse(second.Value, true) &&
+			VerifyReadyNotification(first.Value, secondPlayerId, true);
+
 		const std::string message = ToUtf8(u8"같은 방 채팅 검증 메시지");
 		passed = passed && SendChat(first.Value, message) &&
 			VerifyChat(first.Value, firstPlayerId, message) &&
@@ -528,11 +585,11 @@ namespace
 		{
 			std::cout
 				<< "[PASS] room_id=" << roomId
-				<< " 같은 방의 두 클라이언트가 채팅을 수신했습니다.\n";
+				<< " 준비 상태와 채팅이 두 클라이언트에 동기화됐습니다.\n";
 		}
 		else
 		{
-			std::cerr << "[FAIL] 같은 방 채팅 검증에 실패했습니다.\n";
+			std::cerr << "[FAIL] 같은 방 준비 상태/채팅 검증에 실패했습니다.\n";
 		}
 		return passed ? 0 : 1;
 	}

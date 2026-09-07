@@ -8,6 +8,41 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — 웨이팅룸 epoch 재시작 예외·준비 상태 보정
+
+### 요청
+
+- 상대방이 방장인 방에서 `HostAuthorityWorldBridge.OnSimulationStarted()`의 null 예외를
+  제거하고, 게스트가 누른 준비 상태가 상대 화면에 갱신되게 한다.
+
+### 원인
+
+- 명단 변경 시 새 `9103`과 `9105`가 같은 Pump에서 처리됐다. 기존 Runner를 `Destroy`한 뒤
+  프레임 종료 전에 같은 `[DisallowMultipleComponent]`를 다시 추가해 반환값이 `null`이 됐다.
+- 준비 알림 대상 PlayerId가 아직 로컬 Room 명단에 없으면 `RoomService.UpdatePlayer()`가
+  상태를 버렸고, 이후 되살릴 전체 Room snapshot이 없었다.
+
+### 한 일
+
+1. `HostWorldRunner`와 로컬 `HostAuthoritativeCharacter`를 Bridge 수명 동안 보존하고 epoch마다
+   시뮬레이션·revision을 재설정한다. Runner는 비활성화로 물리 소유권을 반납한 경우에만
+   다음 epoch 설정을 받는다.
+2. actor 등록과 입력 tick binding이 끝난 뒤에만 Runner와 `_running`을 활성화한다.
+3. 호스트 역할을 잃으면 3104 기반 원격 표시 spawner를 다시 활성화한다.
+4. 명단에 없는 PlayerId의 준비 알림을 보류하고 참가 알림에 병합하며 방 경계에서 비운다.
+5. 준비 알림 선행 순서를 고정하는 `RoomServiceTests` 회귀 테스트를 추가했다.
+
+### 검증
+
+- C# 런타임 프로젝트: 경고 0, 오류 0.
+- C# 에디터 프로젝트: 기존 미사용 이벤트 경고 2, 오류 0.
+- 호스트 권위·방 상태·상호작용·이동 회귀: **130 tests 통과**.
+- Release `DummyClient2` 2소켓 E2E: 게스트 `1010` 요청, 요청자 `1011` 응답, 방장 `1012`
+  준비 알림과 양쪽 채팅 수신 통과.
+- 실제 두 Unity 클라이언트에서 입장 직후 준비/해제와 Runner 재시작은 아직 Play Mode 확인이 필요하다.
+
+---
+
 ## 2026-09-08 — 로컬 이동 Animator 지연·떨림 추가 보정
 
 ### 요청

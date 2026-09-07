@@ -133,17 +133,23 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         SyncKnownCharacterEntities();
 
-        _running = true;
         _nextSnapshotIdentifier = 1;
         _snapshotStride = Mathf.Max(
             1,
             Mathf.RoundToInt((float)_session.SimulationHz / Mathf.Max((ushort)1, _session.SnapshotHz)));
 
-        // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 3104 기반 원격
-        // 표현을 동시에 만들면 같은 플레이어가 두 개 생기므로 비활성화합니다.
-        if (_remotePresentation != null) _remotePresentation.enabled = false;
+        // 명단 변경은 9103과 9105를 같은 네트워크 Pump에서 연속 처리할 수 있습니다.
+        // Destroy 예약된 Runner가 프레임 끝까지 남아 있으면 DisallowMultipleComponent가
+        // 새 AddComponent를 거부하므로, Bridge 수명 동안 하나를 보존하고 재설정합니다.
+        if (_runner == null) _runner = GetComponent<HostWorldRunner>();
+        if (_runner == null) _runner = gameObject.AddComponent<HostWorldRunner>();
+        if (_runner == null)
+        {
+            Debug.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
+            return;
+        }
 
-        _runner = gameObject.AddComponent<HostWorldRunner>();
+        _runner.enabled = false;
         _runner.Configure(_session.SimulationHz, _session.StartHostTick);
         _runner.SnapshotCaptured += OnSnapshotCaptured;
 
@@ -157,6 +163,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             () => _runner != null && _runner.Simulation != null
                 ? _runner.Simulation.NextTick
                 : _session.NextInputTick);
+
+        // 모든 actor와 입력 tick 소스가 준비된 뒤에만 실행 상태를 공개합니다.
+        _runner.enabled = true;
+        _running = true;
+
+        // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 3104 기반 원격
+        // 표현을 동시에 만들면 같은 플레이어가 두 개 생기므로 비활성화합니다.
+        if (_remotePresentation != null) _remotePresentation.enabled = false;
     }
 
     private void RegisterLocalActor()
@@ -395,6 +409,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _localTickBinding = null;
         _running = false;
 
+        // Runner와 로컬 actor는 다음 epoch가 같은 프레임에 시작돼도 바로 재사용할 수 있게
+        // 보존합니다. 둘 다 단독으로는 Update하지 않아 등록 해제 상태에서 동작하지 않습니다.
         if (_runner != null)
         {
             _runner.SnapshotCaptured -= OnSnapshotCaptured;
@@ -406,16 +422,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _remoteActors.Clear();
         _actors.Clear();
 
-        if (_localActor != null)
-        {
-            Destroy(_localActor);
-            _localActor = null;
-        }
-
-        if (_runner != null)
-        {
-            Destroy(_runner);
-            _runner = null;
-        }
+        // 호스트 역할을 잃은 경우 다시 3104 원격 표현을 사용해야 합니다.
+        if (_remotePresentation != null) _remotePresentation.enabled = true;
     }
 }

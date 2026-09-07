@@ -35,6 +35,8 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
         if (!_motor.IsConfigured)
             throw new InvalidOperationException("Host actor를 등록하기 전에 CharacterMotor를 설정해야 합니다.");
         _animator = animator;
+        StateRevision = 0;
+        LastResolvedInput = default;
         _configured = true;
     }
 

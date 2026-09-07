@@ -5,8 +5,8 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
-> 단위 테스트, C++ Debug x64 빌드와 Room 테스트까지 확인했습니다. Unity Play Mode와
-> 실제 2~4 클라이언트 E2E는 아직 **미확인**입니다.
+> 단위 테스트, C++ 빌드와 Room 테스트, `DummyClient2`의 준비 알림 2소켓 E2E까지
+> 확인했습니다. Unity Play Mode와 실제 Unity 2~4 클라이언트 E2E는 아직 **미확인**입니다.
 
 ## 저장소 상태 (2026-09-07)
 
@@ -38,6 +38,11 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
   이전 패킷이나 더미 캐릭터를 사용하지 않는다.
 - `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
   `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
+- 명단 변경으로 `9103/9105`가 같은 프레임에 이어져도 `HostWorldRunner`와 로컬 권위 actor를
+  파괴·재추가하지 않고 재설정한다. Unity의 지연 `Destroy`와 `[DisallowMultipleComponent]`가
+  충돌해 Runner 추가가 `null`이 되던 경로를 막았다.
+- `GameReadyNotification`이 로컬 Room 명단보다 먼저 온 경우 PlayerId별 최신 준비 값을
+  보류하고 `RoomJoinNotification`에 병합한다. 방 경계에서는 보류 값을 모두 비운다.
 - 호스트 자신의 입력은 `PlayerInputStream`이 권위 Runner의 정확한 다음 tick으로 기록해
   `HostAuthorityWorldBridge`에 즉시 제출한다. 3101 송신은 그대로 유지하며, 서버를 돌아온
   동일 3102는 `HostInputBuffer`가 tick·내용 기준으로 중복 제거한다. 따라서 네트워크 왕복으로
@@ -73,10 +78,11 @@ Reviewed by: Codex (호스트 권위 이동·점프 표시 및 입력 보정)
 - 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
-- 검증: 최신 로컬 Animator 떨림 보정까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
-  (기존 미사용 이벤트 경고 2), 호스트 권위·이동 프로토콜 회귀 **124 tests 통과**.
+- 검증: 최신 epoch·준비 상태 보정까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
+  (기존 미사용 이벤트 경고 2), 호스트 권위·방 상태·이동 프로토콜 회귀 **130 tests 통과**.
   이전 단계에서 WireCheck 145개 단언과 Release `HostAuthorityRoomTests`도 통과했다.
-  Unity batch 실행은 Package Manager IPC 실패로
+  Release `DummyClient2`로 게스트의 준비 요청에 요청자 응답과 방장 알림이 모두 도착하는
+  2소켓 E2E도 통과했다. Unity batch 실행은 Package Manager IPC 실패로 실제 Unity
   Play Mode/E2E를 확인하지 못했다.
 - 이동·점프 동기화 문제의 재현 조건, 원인별 수정과 재발 진단 순서는
   [`../Troubleshooting/HOST_AUTHORITY_MOVEMENT_AND_JUMP.md`](../Troubleshooting/HOST_AUTHORITY_MOVEMENT_AND_JUMP.md)에 정리했다.
@@ -310,7 +316,8 @@ Quest/Shop/UI/World), `Lobby`, `Map`, `Player`, `PlayerMovement`, `Room`.
 - `Network/UDP/`, `Session/`, `Utils/Logging/`
 
 `DummyClient`(테스트 케이스: Connect / Heartbeat / Packet / Room / Voice)와
-`DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다.
+`DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다. `DummyClient2 --once`는 같은 방의
+두 소켓에서 게스트 준비 응답·방장 준비 알림과 채팅 broadcast를 함께 확인합니다.
 
 - 연속 이동은 별도 Movement handler가 아니라 `Network/UDP/UdpService`가 직접 처리한다.
   실행 중 dispatch는 3101과 3103만 받으며 3003 좌표 업로드 case는 제거됐다.

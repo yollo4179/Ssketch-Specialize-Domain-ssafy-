@@ -2,7 +2,7 @@
 
 - 작성일: 2026-09-08
 - 대상 브랜치: `test/host-authority-intergration`
-- 수정 커밋: `5b618c5` (`fix(client): 호스트 권위 이동·점프 및 생명주기 동기화 보정`)
+- 관련 커밋: `5b618c5` (이동·점프), `0d0f192` (로컬 Animator·reconcile)
 - 대상 환경: Unity 6000.3.22f1, 호스트 권위 이동 프로토콜 `3101~3104`
 
 ## 1. 문제 요약
@@ -15,6 +15,9 @@
 3. 호스트가 점프하면 게스트 화면에서 캐릭터가 여러 번 순간이동하고, 간헐적으로
    Terrain 아래에 끼인 뒤 위치 갱신이 멈춘 것처럼 보였다.
 4. 짧게 누른 점프가 늦게 반응하거나 아예 전달되지 않았다.
+5. 새 참가자가 들어와 웨이팅룸 권위 epoch가 교체될 때 호스트의
+   `HostAuthorityWorldBridge.OnSimulationStarted()`에서 `NullReferenceException`이 발생하고,
+   참가 직후 준비 상태가 상대 화면에 반영되지 않을 수 있었다.
 
 > 이 문서에서 확인한 첫 번째 문제는 **Transform 자체의 이동 실패가 아니라 모델과
 > Animator가 정지해 보인 문제**다. `transform.position`도 변하지 않는다면 §7의 별도
@@ -121,6 +124,30 @@ Terrain 아래로 내린다. 이후 새 확정 위치가 오면 위로 복귀하
 Entity를 나타내면서 서로 충돌할 수 있었다. 경사면이나 점프 착지에서 끼임과 보정 폭이
 커지는 원인이 됐다.
 
+### 3.9 같은 프레임의 epoch 종료·시작에서 Runner 재생성 실패
+
+참가자 명단이 바뀌면 서버는 새 `9103 AuthorityContext`와 `9105 SimulationStarted`를 연속으로
+보낸다. 클라이언트는 `9103`을 처리하며 기존 `HostWorldRunner`를 `Destroy`했지만 Unity의
+`Destroy`는 프레임 끝에 실행된다. 같은 네트워크 Pump에서 바로 `9105`를 처리해
+`AddComponent<HostWorldRunner>()`를 다시 호출하면 `[DisallowMultipleComponent]`가 아직 남은
+기존 컴포넌트를 보고 추가를 거부한다. 반환값 `null`에 `Configure()`를 호출한 것이 예외의
+직접 원인이었다.
+
+Runner와 로컬 `HostAuthoritativeCharacter`는 Bridge 수명 동안 하나만 유지하고, epoch 종료에는
+등록과 물리 실행만 끈 뒤 다음 시작에서 재설정해야 한다. 재설정 시 상태 revision과 마지막
+입력도 초기화해 이전 epoch 상태가 새 snapshot에 섞이지 않게 한다.
+
+### 3.10 참가 직후 준비 알림의 명단 반영 순서
+
+상대 클라이언트가 `GameReadyNotification`을 받았을 때 해당 플레이어가 아직 로컬
+`RoomSnapshot` 명단에 없으면 기존 `UpdatePlayer()`는 알림을 그대로 버렸다. 참가와 준비가
+짧은 간격으로 이어지는 경계에서는 한 번 버린 준비 상태를 복구할 후속 전체 snapshot이 없어
+상대 화면이 계속 `대기 중`으로 남을 수 있다.
+
+명단에 없는 플레이어의 준비 알림은 PlayerId별로 잠시 보관하고, `RoomJoinNotification`을
+적용할 때 가장 최근 값을 합친다. 방 참가·생성·퇴장 시 보류 표를 비워 다른 방의 상태가
+섞이지 않게 한다.
+
 ## 4. 적용한 수정
 
 | 영역 | 수정 내용 | 파일 |
@@ -134,6 +161,8 @@ Entity를 나타내면서 서로 충돌할 수 있었다. 경사면이나 점프
 | 스냅샷 | `HostSnapshotBuffer.Capacity`를 3에서 8로 확장 | `HostAuthorityModels.cs` |
 | 접지 외삽 | `IsGrounded`이면 외삽 속도의 Y를 0으로 제한 | `HostAuthorityRemoteCharacter.cs` |
 | 충돌체 수명 | 표시 spawner 비활성화 시 `DespawnAll()` 실행 | `HostAuthorityCharacterSpawner.cs` |
+| epoch 수명 | Runner·로컬 actor를 파괴 후 재생성하지 않고 비활성화·재설정 | `HostAuthorityWorldBridge.cs`, `HostAuthoritativeCharacter.cs` |
+| 준비 상태 | 명단보다 먼저 온 준비 알림을 보류했다가 참가 알림에 병합 | `RoomService.cs` |
 | 조립 | 로컬 Animator를 로컬 권위 컴포넌트에 전달 | `InGameEntryPoint.cs`, `DevWaitingRoomStage.cs` |
 
 ### 4.1 입력 edge 보존 규칙
@@ -159,22 +188,30 @@ Entity를 나타내면서 서로 충돌할 수 있었다. 경사면이나 점프
 
 ## 5. 자동 검증
 
-호스트 권위·상호작용·이동 프로토콜 테스트 runner에서 **124개 테스트가 모두 통과**했다.
+호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **130개 테스트가 모두 통과**했다.
 이번 문제를 직접 고정하는 회귀 테스트는 다음과 같다.
 
 - `HostAuthorityServiceTests.같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다`
 - `CharacterSnapshotBufferTests.호스트_버퍼는_30Hz에서_80ms_과거를_보간할_상태를_보존한다`
 - `CharacterSnapshotBufferTests.접지_상태의_음수_Y속도는_지형_아래로_외삽하지_않는다`
 - `CharacterSnapshotBufferTests.오른쪽_이동은_몸을_오른쪽으로_돌리고_전진_애니메이션이_된다`
+- `RoomServiceTests.ReadyNotification_UpdatesPlayerAndRaisesChanged`
+- `RoomServiceTests.ReadyNotificationBeforeJoin_IsAppliedWhenPlayerJoins`
 
 검증 파일:
 
 - `Assets/Game/Tests/Editor/HostAuthorityServiceTests.cs`
 - `Assets/Game/Tests/Editor/CharacterSnapshotBufferTests.cs`
+- `Assets/Game/Tests/Editor/RoomServiceTests.cs`
 
-Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 다만 Unity batch 실행은 Package Manager IPC
-연결 실패가 있었고, 실제 호스트·게스트 두 빌드 Play Mode 체감 검증은 아직 완료하지 않았다.
-따라서 자동 테스트 통과와 실기 검증 완료를 같은 의미로 기록하면 안 된다.
+Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 서버 `DummyClient2` Release 빌드 후 실행 중인
+서버에 두 TCP 클라이언트로 새 방을 만들고, 게스트의 `1010` 요청에 요청자 `1011` 응답과
+방장 `1012` 알림이 모두 도착하는 것도 확인했다. 따라서 준비 상태의 서버 송신 경로는 정상이고,
+클라이언트의 명단 반영 경계를 회귀 대상으로 둔다.
+
+다만 Unity batch 실행은 Package Manager IPC 연결 실패가 있었고, 실제 호스트·게스트 두 Unity
+빌드의 Play Mode 체감 검증은 아직 완료하지 않았다. 자동 테스트·프로토콜 E2E 통과와 Unity
+실기 검증 완료를 같은 의미로 기록하면 안 된다.
 
 ## 6. 수동 재현 및 완료 판정
 
@@ -183,6 +220,8 @@ Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 다만 Unity batch 
 1. 같은 방에 호스트와 게스트 두 클라이언트를 연결한다.
 2. 인게임을 시작해 호스트 권위 시뮬레이션이 활성화됐는지 확인한다.
 3. 게스트 화면에서 로컬 캐릭터와 호스트 캐릭터를 각각 관찰할 수 있게 한다.
+4. 게스트가 준비를 누른 직후 호스트의 행과 접힌 요약에 `준비 완료`가 반영되는지 확인한다.
+5. 이 과정에서 `HostAuthorityWorldBridge.OnSimulationStarted()` 예외가 없는지 확인한다.
 
 ### 게스트 로컬 이동
 
@@ -246,3 +285,6 @@ Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 다만 Unity batch 
 6. 표시 actor에서 권위 actor로 전환할 때 Transform만 숨기지 말고 충돌 컴포넌트까지
    수명 단위로 제거한다.
 7. 자동 테스트 결과와 실제 두 빌드 Play Mode 결과를 문서에서 분리해 기록한다.
+8. Unity 컴포넌트를 `Destroy`한 같은 프레임에 `[DisallowMultipleComponent]` 타입을 다시
+   추가하지 말고 수명 소유자가 재사용한다.
+9. 증분 알림이 기준 명단보다 먼저 올 수 있는 상태는 버리지 말고 명단 합류 시 병합한다.
