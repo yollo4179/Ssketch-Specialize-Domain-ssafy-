@@ -43,6 +43,59 @@ public sealed class MatchDirector
     /// 밤이 끝날 때까지 유지됩니다(아침이 끝나 그림 오브젝트가 파괴된 뒤에도 기록은 남음).</summary>
     public IReadOnlyList<PaintingReview> CurrentRoundPaintings => _currentRound;
 
+    /// <summary>완전판 §2.1: 낮은 시간이 다 되거나 <b>전원이 준비 완료</b>하면 끝납니다.</summary>
+    public bool AllReady
+    {
+        get
+        {
+            foreach (MatchParticipant participant in _participants)
+            {
+                if (!participant.IsReady)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    public int ReadyCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (MatchParticipant participant in _participants)
+            {
+                if (participant.IsReady)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>낮이 시작될 때 호출합니다. 준비 상태는 라운드 안에서만 의미가 있습니다.
+    ///
+    /// <paramref name="readyRivals"/>는 아직 아무도 조작하지 않는 라이벌 3명을 곧바로 준비
+    /// 완료로 두는 <b>프로토타입 임시 처리</b>입니다. 이들이 영영 준비하지 않으면 "전원 준비"
+    /// 조건이 절대 성립하지 않아 조기 종료를 확인조차 할 수 없기 때문입니다. 멀티플레이가
+    /// 붙으면 각 클라이언트가 자기 준비 상태를 보내오므로 이 인자는 사라집니다.</summary>
+    public void ResetReady(bool readyRivals)
+    {
+        foreach (MatchParticipant participant in _participants)
+        {
+            participant.SetReady(!participant.IsLocalPlayer && readyRivals);
+        }
+    }
+
+    public void SetReady(string label, bool ready)
+    {
+        FindByLabel(label)?.SetReady(ready);
+    }
+
     public MatchParticipant FindByLabel(string label)
     {
         if (string.IsNullOrEmpty(label))

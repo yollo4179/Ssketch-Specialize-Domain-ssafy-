@@ -34,13 +34,14 @@ public static class DrawingSliceBootstrap
         PrefabFactory prefabs,
         MapLayoutConfig layout,
         PhaseConfig phaseConfig = null,
-        DrawingConfig drawingConfig = null)
+        DrawingConfig drawingConfig = null,
+        PromptConfig promptConfig = null)
     {
         _drawingConfig = drawingConfig;
 
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
-        // 값(페이즈 길이/라운드 수)을 주입한다. phaseConfig가 null이면 기본값으로 돈다.
-        PhaseController.Instance.Configure(phaseConfig);
+        // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
+        PhaseController.Instance.Configure(phaseConfig, promptConfig);
 
         if (Object.FindFirstObjectByType<House>() == null)
         {
