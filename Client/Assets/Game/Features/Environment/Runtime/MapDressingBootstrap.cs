@@ -28,6 +28,10 @@ public static class MapDressingBootstrap
         ePrefabId.DECOR_TREE_CONIFER, ePrefabId.DECOR_TREE_BIRCH,
     };
 
+    /// <summary>장식 한 그루가 차지한다고 보는 바닥 반지름(m)입니다. 나무·바위 크기가
+    /// 제각각이라 정확히 재지 않고, 랜드마크를 비켜 가기에 충분한 값으로 잡습니다.</summary>
+    private const float ScatterFootprintRadius = 1.2f;
+
     private static readonly ePrefabId[] MountainVariants =
     {
         ePrefabId.BOUNDARY_MOUNTAIN_A, ePrefabId.BOUNDARY_MOUNTAIN_B,
@@ -50,6 +54,23 @@ public static class MapDressingBootstrap
         ScatterRing(prefabs, root.transform, layout.WindbreakRing, TreeVariants, layout);
 
         BuildMountainBoundary(prefabs, root.transform, layout);
+        BuildLandmarks(prefabs, root.transform, layout);
+    }
+
+    /// <summary>우물·물레방아처럼 자리를 사람이 정한 것들을 놓습니다.
+    /// 좌표는 <see cref="MapLayoutConfig.PlacedProps"/>가 들고 있고, 겹침은 그쪽
+    /// 검증기가 인스펙터에서 미리 잡습니다.</summary>
+    private static void BuildLandmarks(PrefabFactory prefabs, Transform parent, MapLayoutConfig layout)
+    {
+        foreach (MapLayoutConfig.PlacedProp prop in layout.PlacedProps)
+        {
+            if (prop.Prefab == ePrefabId.NONE) continue;
+
+            Vector3 position = MapLayoutConfig.PositionOnRing(prop.Radius, prop.AngleDeg);
+            GameObject instance = prefabs.Create(
+                prop.Prefab, position, Quaternion.Euler(0f, prop.YawDeg, 0f));
+            instance.transform.SetParent(parent, true);
+        }
     }
 
     /// <summary>맵 가장자리를 "자연스러운 산과 나무로" 막는다 — 펜스 대신 실제 산 지형
@@ -87,6 +108,20 @@ public static class MapDressingBootstrap
                 : Random.Range(0f, 360f);
             float radius = Random.Range(ring.RadiusMin, ring.RadiusMax);
             Vector3 position = MapLayoutConfig.PositionOnRing(radius, angleDeg);
+
+            // 랜드마크 위에 나무가 자라면 안 된다. 몇 번 다시 뽑아 보고 그래도 겹치면
+            // 이번 한 그루는 건너뛴다 - 무한 루프보다 한 그루 비는 편이 낫다.
+            int retry = 0;
+            while (layout.OverlapsPlacedProp(position, ScatterFootprintRadius) && retry < 12)
+            {
+                angleDeg = ring.AvoidHouseAngles
+                    ? PickAngleAwayFromHouses(layout)
+                    : Random.Range(0f, 360f);
+                radius = Random.Range(ring.RadiusMin, ring.RadiusMax);
+                position = MapLayoutConfig.PositionOnRing(radius, angleDeg);
+                retry++;
+            }
+            if (layout.OverlapsPlacedProp(position, ScatterFootprintRadius)) continue;
 
             ePrefabId id = pool[Random.Range(0, pool.Length)];
             float yaw = Random.Range(0f, 360f);

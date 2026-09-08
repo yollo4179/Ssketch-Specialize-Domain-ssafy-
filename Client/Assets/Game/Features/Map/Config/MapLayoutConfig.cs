@@ -37,6 +37,33 @@ public sealed class MapLayoutConfig : ScriptableObject
         public bool AvoidHouseAngles;
     }
 
+    /// <summary>사람이 자리를 정해 놓는 랜드마크 하나입니다.
+    ///
+    /// <para>장식(<see cref="ScatterRingSettings"/>)은 링 안에 무작위로 뿌리지만, 우물이나
+    /// 물레방아는 위치 자체가 의미입니다. 매번 다른 곳에 나오면 마을로 읽히지 않습니다.</para>
+    ///
+    /// <para><see cref="Clearance"/>는 이 랜드마크가 차지하는 바닥 반지름입니다. 스캐터가
+    /// 이 원 안을 피하고, 검증기가 랜드마크끼리·집과 겹치는지 확인합니다.</para>
+    /// </summary>
+    [Serializable]
+    public struct PlacedProp
+    {
+        public ePrefabId Prefab;
+
+        [Tooltip("마을 중앙에서의 거리(m).")]
+        [Min(0f)] public float Radius;
+
+        [Tooltip("배치 각도(도). 0도가 +X, 반시계 방향입니다.")]
+        [Range(0f, 360f)] public float AngleDeg;
+
+        [Tooltip("모델이 바라볼 방향(도). 0이면 원본 방향 그대로입니다.")]
+        [Range(0f, 360f)] public float YawDeg;
+
+        [Tooltip("이 랜드마크가 차지하는 바닥 반지름(m). 프리팹 바운즈에서 재어 적습니다 - "
+            + "스캐터가 이 안을 비우고, 검증기가 겹침을 잡습니다.")]
+        [Min(0.1f)] public float Clearance;
+    }
+
     // ---------------------------------------------------------------- 지면
 
     [Header("지면")]
@@ -112,6 +139,31 @@ public sealed class MapLayoutConfig : ScriptableObject
     [SerializeField] private ScatterRingSettings _windbreakRing = new ScatterRingSettings
     { RadiusMin = 44f, RadiusMax = 48f, Count = 22, ScaleMin = 0.95f, ScaleMax = 1.35f, AvoidHouseAngles = false };
 
+    // ---------------------------------------------------------------- 랜드마크
+
+    [Header("랜드마크 — 자리를 사람이 정하는 것")]
+    [Tooltip("우물·물레방아처럼 위치가 의미를 갖는 오브젝트입니다. Clearance 는 "
+        + "프리팹 바운즈에서 잰 바닥 반지름을 적습니다.")]
+    [SerializeField] private PlacedProp[] _placedProps =
+    {
+        // 우물은 마을 광장 한가운데. 설치물 링(6~9m)과 스테이션 각도(집과 동일)를 피해
+        // 45도 방향의 빈 자리에 둡니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_WELL,
+            Radius = 13f, AngleDeg = 45f, YawDeg = 0f, Clearance = 1.6f },
+
+        // 물레방아는 마을 밖 개울 쪽이라는 설정. 집과 각도를 어긋내 정면 시야를 막지 않습니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_WATERMILL,
+            Radius = 30f, AngleDeg = 135f, YawDeg = 200f, Clearance = 8.6f },
+
+        // 풍차는 언덕 위 실루엣 역할이라 가장 멀리. 산 안쪽 면과 겹치지 않게 둡니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_WINDMILL,
+            Radius = 33f, AngleDeg = 315f, YawDeg = 140f, Clearance = 6.4f },
+
+        // 좌판은 우물 곁에. 광장에 사람이 모이는 자리를 만듭니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_MARKET_STAND,
+            Radius = 14f, AngleDeg = 62f, YawDeg = 250f, Clearance = 2.0f },
+    };
+
     // ---------------------------------------------------------------- 동물
 
     [Header("동물 — 마을 코어 밖")]
@@ -156,6 +208,11 @@ public sealed class MapLayoutConfig : ScriptableObject
     /// 놓입니다 — 카탈로그를 여기서 참조하면 설정끼리 얽히므로 개수만 상수로 둡니다.</summary>
     public const int PickupSlotCount = 20;
 
+    /// <summary>집 한 채가 차지하는 바닥 반지름(m)입니다. House_Medieval 계열이
+    /// 8.2 x 9.3 이라 대각선 절반이 약 6.2 이고, 문 앞 여유까지 보아 조금 넉넉히 잡습니다.
+    /// 랜드마크가 집과 겹치는지 검사할 때 씁니다.</summary>
+    public const float HouseFootprintRadius = 7f;
+
     /// <summary>인덱스에 해당하는 픽업 자리를 돌려줍니다. 각도 개수를 넘어가면 링을 한 바퀴 더
     /// 돌면서 반경을 조금씩 키워, 픽업이 늘어나도 서로 겹치지 않습니다.</summary>
     public Vector3 ItemPickupPosition(int index)
@@ -187,6 +244,20 @@ public sealed class MapLayoutConfig : ScriptableObject
     public ScatterRingSettings InnerTreeRing => _innerTreeRing;
     public ScatterRingSettings OuterTreeRing => _outerTreeRing;
     public ScatterRingSettings WindbreakRing => _windbreakRing;
+
+    public IReadOnlyList<PlacedProp> PlacedProps => _placedProps;
+
+    /// <summary>어떤 자리가 랜드마크와 겹치는지 봅니다. 스캐터가 매 후보마다 부릅니다.</summary>
+    public bool OverlapsPlacedProp(Vector3 position, float radius)
+    {
+        if (_placedProps == null) return false;
+        foreach (PlacedProp prop in _placedProps)
+        {
+            Vector3 center = PositionOnRing(prop.Radius, prop.AngleDeg);
+            if (Vector3.Distance(position, center) < prop.Clearance + radius) return true;
+        }
+        return false;
+    }
 
     public float CatSpawnRadiusMin => _catSpawnRadiusMin;
     public float CatSpawnRadiusMax => _catSpawnRadiusMax;
@@ -319,6 +390,42 @@ public sealed class MapLayoutConfig : ScriptableObject
                                    $"{pickup.magnitude:0.##}m)이 {obstacle.name}에서 " +
                                    $"{distance:0.##}m밖에 안 떨어져 있습니다. 2.5m 이상 띄우세요.");
                     }
+                }
+            }
+        }
+
+        // 랜드마크는 사람이 좌표를 적으므로 겹치기 쉽다. 여기서 전수 검사한다.
+        if (_placedProps != null)
+        {
+            for (int i = 0; i < _placedProps.Length; i++)
+            {
+                PlacedProp a = _placedProps[i];
+                Vector3 pa = PositionOnRing(a.Radius, a.AngleDeg);
+
+                if (a.Radius - a.Clearance < _villageCoreRadius && a.Radius < _villageCoreRadius + a.Clearance)
+                    issues.Add($"랜드마크 {a.Prefab}가 마을 코어를 침범합니다 — " +
+                               $"{a.Radius:0.##}m ± {a.Clearance:0.##}m vs 코어 {_villageCoreRadius:0.##}m. " +
+                               $"설치물과 겹칩니다.");
+
+                if (a.Radius + a.Clearance > _mountainInnerEdgeRadius)
+                    issues.Add($"랜드마크 {a.Prefab}가 산을 뚫습니다 — " +
+                               $"{a.Radius + a.Clearance:0.##}m > 산 안쪽 면 {_mountainInnerEdgeRadius:0.##}m.");
+
+                foreach (float houseAngle in HouseAnglesDeg)
+                {
+                    float distance = Vector3.Distance(pa, PositionOnRing(_houseRingRadius, houseAngle));
+                    if (distance < a.Clearance + HouseFootprintRadius)
+                        issues.Add($"랜드마크 {a.Prefab}가 집과 겹칩니다 — 거리 {distance:0.##}m < " +
+                                   $"필요 {(a.Clearance + HouseFootprintRadius):0.##}m.");
+                }
+
+                for (int j = i + 1; j < _placedProps.Length; j++)
+                {
+                    PlacedProp b = _placedProps[j];
+                    float distance = Vector3.Distance(pa, PositionOnRing(b.Radius, b.AngleDeg));
+                    if (distance < a.Clearance + b.Clearance)
+                        issues.Add($"랜드마크 {a.Prefab}와 {b.Prefab}가 겹칩니다 — " +
+                                   $"거리 {distance:0.##}m < 필요 {(a.Clearance + b.Clearance):0.##}m.");
                 }
             }
         }

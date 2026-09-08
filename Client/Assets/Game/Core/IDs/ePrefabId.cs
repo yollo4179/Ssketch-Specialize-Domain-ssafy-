@@ -132,4 +132,18 @@ public enum ePrefabId
     // WeaponCatalog의 데이터라, 프리팹을 20개로 늘릴 이유가 없습니다 — 늘리면 밸런스를
     // 고칠 때마다 프리팹 20개를 열어야 합니다.
     PICKUP_CATALOG_WEAPON = 625,
+
+    // 마을 랜드마크. 랜덤 스캐터로 뿌리는 장식(DECOR_*)과 달리 자리를 사람이
+    // 정합니다 — 우물은 광장 한가운데, 물레방아는 개울 쪽처럼 의미가 있는 위치라
+    // 매번 다른 곳에 나오면 마을로 안 읽힙니다. 좌표는 MapLayoutConfig.PlacedProps.
+    LANDMARK_WELL = 630,
+    LANDMARK_WATERMILL = 631,
+    LANDMARK_WINDMILL = 632,
+    LANDMARK_MARKET_STAND = 633,
+
+    // 마을 집. 기존 COTTAGE(600)는 프리미티브 조합이라 목재 프레임 에셋으로
+    // 교체합니다. 크기가 달라 세 종을 섞어 씁니다(같은 집 네 채는 눈에 띕니다).
+    COTTAGE_MEDIEVAL_BIG = 640,
+    COTTAGE_MEDIEVAL_LARGE = 641,
+    COTTAGE_MEDIEVAL_MEDIUM = 642,
 }
