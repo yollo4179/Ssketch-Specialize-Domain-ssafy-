@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f5e4542a3130f640b3046cc8240a1d7, type: 3}
   m_Name: MapLayoutConfig
   m_EditorClassIdentifier: Assembly-CSharp::MapLayoutConfig
-  _groundSize: 110
+  _groundSize: 120
   _villageCoreRadius: 10
   _stationRingRadius: 6
   _itemPickupRadius: 4.5
@@ -39,7 +39,7 @@ MonoBehaviour:
   - 45
   - 135
   - 315
-  _houseRingRadius: 42
+  _houseRingRadius: 48
   _houseCount: 4
   _houseClearanceDeg: 20
   _smallDecorRing:
@@ -64,12 +64,33 @@ MonoBehaviour:
     ScaleMax: 1.3
     AvoidHouseAngles: 1
   _windbreakRing:
-    RadiusMin: 44
-    RadiusMax: 48
+    RadiusMin: 50
+    RadiusMax: 56
     Count: 22
     ScaleMin: 0.95
     ScaleMax: 1.35
-    AvoidHouseAngles: 0
+    AvoidHouseAngles: 1
+  _placedProps:
+  - Prefab: 630
+    Radius: 13
+    AngleDeg: 45
+    YawDeg: 0
+    Clearance: 1.6
+  - Prefab: 631
+    Radius: 30
+    AngleDeg: 135
+    YawDeg: 200
+    Clearance: 8.6
+  - Prefab: 632
+    Radius: 33
+    AngleDeg: 315
+    YawDeg: 140
+    Clearance: 6.4
+  - Prefab: 633
+    Radius: 14
+    AngleDeg: 62
+    YawDeg: 250
+    Clearance: 2
   _catSpawnRadiusMin: 12
   _catSpawnRadiusMax: 30
   _catRoamRadiusMin: 5
@@ -78,6 +99,7 @@ MonoBehaviour:
   _whaleSpawnRadiusMax: 40
   _whaleRoamRadiusMin: 8
   _whaleRoamRadiusMax: 14
-  _mountainInnerEdgeRadius: 48
+  _whaleHoverHeight: 2.5
+  _mountainInnerEdgeRadius: 58
   _mountainHalfWidth: 30
   _mountainCount: 14

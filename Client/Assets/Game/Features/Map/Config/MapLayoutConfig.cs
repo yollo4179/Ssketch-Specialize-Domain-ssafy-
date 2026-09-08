@@ -68,7 +68,7 @@ public sealed class MapLayoutConfig : ScriptableObject
 
     [Header("지면")]
     [Tooltip("정사각형 바닥의 한 변 길이(m). 중심이 원점이므로 축 방향 가장자리는 이 값의 절반입니다.")]
-    [SerializeField, Min(1f)] private float _groundSize = 110f;
+    [SerializeField, Min(1f)] private float _groundSize = 120f;
 
     // ---------------------------------------------------------------- 마을 코어
 
@@ -116,7 +116,9 @@ public sealed class MapLayoutConfig : ScriptableObject
     // ---------------------------------------------------------------- 집
 
     [Header("집")]
-    [SerializeField, Min(0f)] private float _houseRingRadius = 42f;
+    [Tooltip("집이 서는 링의 반경. House_Medieval 계열은 대각선 반폭이 6~7m 라 "
+        + "42m 였을 때 산 안쪽 면(48m)에 처마가 닿았다.")]
+    [SerializeField, Min(0f)] private float _houseRingRadius = 48f;
     [SerializeField, Min(1)] private int _houseCount = 4;
 
     // ---------------------------------------------------------------- 장식 스캐터
@@ -137,7 +139,7 @@ public sealed class MapLayoutConfig : ScriptableObject
     [Tooltip("산 바로 앞 방풍림. 예전에는 최대 반경이 50이라 산 안쪽 면(48)을 2m 뚫고 "
         + "들어가 나무 밑동이 산비탈에 파묻혀 있었습니다.")]
     [SerializeField] private ScatterRingSettings _windbreakRing = new ScatterRingSettings
-    { RadiusMin = 44f, RadiusMax = 48f, Count = 22, ScaleMin = 0.95f, ScaleMax = 1.35f, AvoidHouseAngles = false };
+    { RadiusMin = 50f, RadiusMax = 56f, Count = 22, ScaleMin = 0.95f, ScaleMax = 1.35f, AvoidHouseAngles = true };
 
     // ---------------------------------------------------------------- 랜드마크
 
@@ -185,7 +187,7 @@ public sealed class MapLayoutConfig : ScriptableObject
 
     [Header("산 경계")]
     [Tooltip("산의 안쪽 면이 놓이는 반경. 플레이어가 실제로 막히는 벽의 위치입니다.")]
-    [SerializeField, Min(0f)] private float _mountainInnerEdgeRadius = 48f;
+    [SerializeField, Min(0f)] private float _mountainInnerEdgeRadius = 58f;
 
     [Tooltip("산 프리팹 메쉬의 로컬 바운즈 절반 폭(m). 프리팹을 바꾸지 않는 한 실측값 그대로 둡니다.")]
     [SerializeField, Min(0.1f)] private float _mountainHalfWidth = 30f;

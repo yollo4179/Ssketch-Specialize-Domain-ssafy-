@@ -103,6 +103,15 @@ public static class DrawingSliceBootstrap
         }
     }
 
+    /// <summary>집 배치 순서에 대응하는 프리팹. 인덱스 = 집 각도 순서(0/90/180/270도).</summary>
+    private static readonly ePrefabId[] CottageVariants =
+    {
+        ePrefabId.COTTAGE_MEDIEVAL_BIG,
+        ePrefabId.COTTAGE_MEDIEVAL_MEDIUM,
+        ePrefabId.COTTAGE_MEDIEVAL_LARGE,
+        ePrefabId.COTTAGE_MEDIEVAL_MEDIUM,
+    };
+
     private static void BuildVillage(
         PrefabFactory prefabs,
         MapLayoutConfig layout,
@@ -124,7 +133,10 @@ public static class DrawingSliceBootstrap
             // 중심을 등지고 있었다.)
             Quaternion rotation = Quaternion.LookRotation(position.normalized, Vector3.up);
 
-            GameObject cottage = prefabs.Create(ePrefabId.COTTAGE, position, rotation);
+            // 네 채가 전부 같은 집이면 마을이 아니라 단지처럼 보인다. 세 종을 돌려 쓰되
+            // 마주 보는 두 채(0/180도)는 크기가 다르게, 90/270도는 같은 Medium 으로 맞춘다.
+            ePrefabId cottageId = CottageVariants[i % CottageVariants.Length];
+            GameObject cottage = prefabs.Create(cottageId, position, rotation);
             cottage.name = "Cottage_" + DirectionNames[i];
 
             House house = cottage.GetComponent<House>();
