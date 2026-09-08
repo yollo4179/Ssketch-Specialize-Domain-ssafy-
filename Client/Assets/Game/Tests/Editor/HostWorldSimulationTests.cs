@@ -103,6 +103,25 @@ public sealed class HostWorldSimulationTests
         Assert.That(world.NextTick, Is.EqualTo(4));
     }
 
+    [Test]
+    public void UnregisterActor_RemovesDepartedEntityFromFollowingSnapshot()
+    {
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 10);
+        FakeActor host = new FakeActor(1, new List<string>());
+        FakeActor departedGuest = new FakeActor(2, new List<string>());
+        world.RegisterActor(host);
+        world.RegisterActor(departedGuest);
+
+        Assert.That(world.UnregisterActor(2), Is.True);
+
+        HostWorldSnapshotFrame snapshot = world.Step();
+
+        Assert.That(world.ActorCount, Is.EqualTo(1));
+        Assert.That(snapshot.Actors.Count, Is.EqualTo(1));
+        Assert.That(snapshot.Actors[0].EntityIdentifier, Is.EqualTo(1));
+        Assert.That(departedGuest.SimulateCount, Is.Zero);
+    }
+
     private static HostInputCommand Command(
         uint tick,
         HostPressedButtons pressed = HostPressedButtons.None) =>

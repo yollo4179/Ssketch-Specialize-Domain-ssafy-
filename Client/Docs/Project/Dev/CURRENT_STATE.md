@@ -38,6 +38,9 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
 - Windows에서 서버 UDP 포트가 잠시 닫히며 발생하는 `WSAECONNRESET(10054)`과
   `ConnectionRefused`는 연결 종료가 아니라 datagram 유실로 처리한다. 따라서 수정된
   클라이언트는 서버가 같은 주소·포트로 재시작하면 기존 UDP 소켓의 송수신을 재개한다.
+- `CharacterController.isGrounded`는 최근 Move 결과인 읽기 전용 값이므로 수평 Move 전에
+  접지 상태를 보존한다. 상세한 호출 순서와 수정 코드는
+  `Docs/Project/Troubleshooting/CHARACTER_CONTROLLER_IS_GROUNDED_AND_BELOW.md`에 있다.
 - 서버는 `host_authority` 로그 채널을 등록해 입력·snapshot·시계 패킷의 malformed,
   binding/context/sequence reject, relay/socket failure를 기록한다. 첫 정상 패킷 이후 입력 또는
   snapshot이 3초 이상 멈추면 `host_input_stream_silent` 또는
@@ -50,6 +53,9 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
   이전 패킷이나 더미 캐릭터를 사용하지 않는다.
 - `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
   `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
+- 참가자가 퇴장하면 TCP Entity 명단 변경과 같은 프레임에 해당 캐릭터를
+  `HostWorldRunner.UnregisterActor`로 권위 시뮬레이션에서도 제거한다. 따라서 서버 Room
+  매핑에서 사라진 Entity가 이후 3103에 남아 snapshot 전체를 막지 않는다.
 - 명단 변경으로 `9103/9105`가 같은 프레임에 이어져도 `HostWorldRunner`와 로컬 권위 actor를
   파괴·재추가하지 않고 재설정한다. Unity의 지연 `Destroy`와 `[DisallowMultipleComponent]`가
   충돌해 Runner 추가가 `null`이 되던 경로를 막았다.

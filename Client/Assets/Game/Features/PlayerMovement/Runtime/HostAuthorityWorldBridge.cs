@@ -439,9 +439,32 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (!current.Contains(entityIdentifier)) removed.Add(entityIdentifier);
         foreach (uint entityIdentifier in removed)
         {
+            // TCP Room 명단에서 사라진 캐릭터는 권위 시뮬레이션에서도 같은 프레임에
+            // 제거해야 합니다. snapshot 서비스만 정리하면 Runner가 퇴장 actor를 계속
+            // 캡처해 3103 전체가 서버의 state 검증에서 거부됩니다.
+            UnregisterAuthorityActor(entityIdentifier);
             _registeredCharacterEntities.Remove(entityIdentifier);
             _snapshots.UnregisterEntity(entityIdentifier);
         }
+    }
+
+    private void UnregisterAuthorityActor(uint entityIdentifier)
+    {
+        // 명단 Changed는 네트워크 Pump(Update)에서 오므로 FixedUpdate의 Step 도중에는
+        // 실행되지 않습니다. 다음 host tick 전에 슬롯을 먼저 빼 퇴장 Entity가 이후
+        // snapshot에 다시 들어가지 않게 합니다.
+        _runner?.UnregisterActor(entityIdentifier);
+
+        if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor)) return;
+        _actors.Remove(entityIdentifier);
+
+        // 자기 Entity가 사라지는 경우에는 곧 권위 세션 전체가 종료됩니다. 다음 epoch에
+        // 재사용하는 로컬 컴포넌트를 여기서 파괴하지 않습니다.
+        if (actor == null || actor == _localActor) return;
+
+        GameObject instance = actor.gameObject;
+        _remoteActors.Remove(instance);
+        Destroy(instance);
     }
 
     private void UnregisterKnownCharacterEntities()

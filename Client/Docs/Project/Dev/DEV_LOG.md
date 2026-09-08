@@ -12,6 +12,20 @@
 
 ## 2026-09
 
+- **2026-09-08 — 호스트 권위/수명 — 게스트 퇴장 actor를 Runner에서도 즉시 등록 해제.**
+  TCP Room 명단에서 나간 Entity를 snapshot 목록만이 아니라 `HostWorldRunner`, 브리지 actor
+  표와 원격 GameObject에서도 같은 프레임에 제거한다. 나간 캐릭터가 3103에 계속 포함돼
+  `state_rejected → silent → stalled`로 이어지던 경로를 차단했다.
+  *(검증: C# 런타임 오류 0, 에디터 기존 경고 2·오류 0, 관련 회귀 137 tests 통과.
+  실제 Unity 2클라이언트 퇴장 E2E는 미실행.)*
+
+- **2026-09-08 — 문서 — CharacterController 접지 유실과 3000틱 동기화 중단 상세화.**
+  `CollisionFlags.Below`와 읽기 전용 `isGrounded`의 차이, 두 번의 Move 사이에서 접지가
+  사라지는 순서, 기존·수정 코드, 내부 Y 속도가 서버 `-1000` 제한에 걸리는 계산과 회귀
+  테스트, 방 생성·입장부터 `malformed → silent → stalled` 및 종료 후 context reject까지의
+  실제 로그 타임라인을 별도 트러블슈팅 문서에 정리했다.
+  *(문서 검증: 현재 `CharacterMotor`, `PredictiveCharacterMotor`, `UdpService` 및 테스트와 대조.)*
+
 - **2026-09-08 — 호스트 권위/물리 — 3000틱 수직 속도 발산과 snapshot stall 보정.**
   수평 CharacterController Move 전 접지를 보존해 바닥 위 중력 누적을 막고, 실제 낙하는
   50m/s 종단속도로 제한했다. 9106 이후 시계 probe를 중단하며 서버 malformed 로그에는

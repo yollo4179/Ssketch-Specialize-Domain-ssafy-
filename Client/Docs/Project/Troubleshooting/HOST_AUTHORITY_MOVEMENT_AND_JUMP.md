@@ -21,6 +21,8 @@
    참가 직후 준비 상태가 상대 화면에 반영되지 않을 수 있었다.
 6. 점프를 여러 번 하거나 오래 움직인 뒤 어느 순간부터 게스트 입력과 위치 동기화가
    함께 끊긴 것처럼 보였다.
+7. 게스트가 방을 나간 직후 호스트가 보내는 모든 3103이 `host_snapshot_state_rejected`로
+   거부되고 10초 뒤 권위 세션 전체가 중단됐다.
 
 > 이 문서에서 확인한 첫 번째 문제는 **Transform 자체의 이동 실패가 아니라 모델과
 > Animator가 정지해 보인 문제**다. `transform.position`도 변하지 않는다면 §7의 별도
@@ -187,6 +189,56 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 수평 Move 전 접지 상태를 수직 계산까지 보존하고, 실제 공중 낙하는 50m/s 종단속도로
 제한했다. 종료된 권위 context에서는 9111 시계 probe도 더 이상 보내지 않는다.
 
+`CollisionFlags.Below`, 읽기 전용 `isGrounded`, 기존/수정 코드와 서버 `-1000` 검증까지의
+상세 흐름은 [CharacterController 접지 판정 트러블슈팅](CHARACTER_CONTROLLER_IS_GROUNDED_AND_BELOW.md)에
+정리했다.
+
+### 3.13 퇴장 Entity가 호스트 Runner에 남아 snapshot 전체가 거부됨
+
+TCP `room_left`를 적용하면 `RoomEntityIdRegistry`와 `WorldSnapshotService`에서는 퇴장한
+Entity가 제거됐다. 그러나 `HostAuthorityWorldBridge`의 `_actors`와
+`HostWorldRunner.Simulation`에서는 해당 actor를 등록 해제하지 않았다. 그 결과 호스트는
+서버 Room 매핑에서 이미 삭제된 Entity를 3103 캐릭터 레코드에 계속 포함했다.
+
+서버는 snapshot 안의 캐릭터 Entity가 현재 Room 참가자인지 검사하며, 하나라도 없으면
+부분 수락하지 않고 snapshot 전체를 `state_rejected`로 거부한다. 실제 로그에서는 게스트
+Player 2가 나간 뒤 23ms 만에 연속 거부가 시작됐다.
+
+```text
+[2026-09-08 07:07:23.057] [26732] [info] [room]
+[event:room_left] "조민호" 님이 퇴장하셨습니다.
+reason_code=2 remaining_players=1 player_id=2 room_id=1
+
+[2026-09-08 07:07:23.080] [26732] [warning] [host_authority]
+[event:host_snapshot_state_rejected] count=40 packet_id=3103
+endpoint=172.30.1.1:52670 room_id=1 entity_id=1
+
+[2026-09-08 07:07:24.083] [15756] [warning] [host_authority]
+[event:host_snapshot_state_rejected] count=70 packet_id=3103
+endpoint=172.30.1.1:52670 room_id=1 entity_id=1
+
+[2026-09-08 07:07:26.276] [14260] [error] [host_authority]
+[event:host_snapshot_stream_silent] room_id=1 silence_ms=3234
+accepted_count=10345
+
+[2026-09-08 07:07:31.307] [14260] [error] [host_authority]
+[event:host_snapshot_stream_silent] room_id=1 silence_ms=8266
+accepted_count=10345
+
+[2026-09-08 07:07:33.322] [14260] [error] [host_authority]
+[event:host_snapshot_stalled] room_id=1 host_player_id=1
+world_epoch=3 authority_epoch=3 last_host_tick=20770 timeout_ms=10000
+```
+
+`count=40 → 70 → 100`은 약 30Hz로 거부 로그의 누적 진단값이 증가한 것이며 제한값이
+아니다. `accepted_count=10345`도 정상 수락 누계일 뿐 1000 또는 10000개 상한이 아니다.
+직접 원인은 퇴장 actor가 남은 상태 검증 실패이고, `timeout_ms=10000`은 그 결과 정상
+snapshot이 10초간 없어서 세션을 종료한 후속 조건이다.
+
+명단에서 제거된 Entity는 같은 `Changed` 처리에서 먼저
+`HostWorldRunner.UnregisterActor(entityIdentifier)`를 호출하고, `_actors` 및 원격
+GameObject에서도 제거한다. 따라서 다음 host tick의 3103부터 퇴장 Entity가 포함되지 않는다.
+
 ## 4. 적용한 수정
 
 | 영역 | 수정 내용 | 파일 |
@@ -205,6 +257,7 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 | 조립 | 로컬 Animator를 로컬 권위 컴포넌트에 전달 | `InGameEntryPoint.cs`, `DevWaitingRoomStage.cs` |
 | 호스트 시계 | 서버의 9111→9112·9113→9114 relay와 호스트 완료 tick 응답 연결 | `UdpService.cpp`, `HostAuthorityWorldBridge.cs`, `HostWorldRunner.cs` |
 | 입력 포화 방지 | 게스트 목표 tick을 최근 확정 ACK보다 최대 12틱까지만 선행 | `PlayerInputStream.cs` |
+| 퇴장 actor 수명 | TCP 명단 제거와 같은 프레임에 Runner 등록·actor 표·원격 오브젝트를 함께 제거 | `HostAuthorityWorldBridge.cs` |
 
 ### 4.1 입력 edge 보존 규칙
 
@@ -229,7 +282,7 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 
 ## 5. 자동 검증
 
-호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **136개 테스트가 모두 통과**했다.
+호스트 권위·방 상태·상호작용·이동 프로토콜 테스트 runner에서 **137개 테스트가 모두 통과**했다.
 이번 문제를 직접 고정하는 회귀 테스트는 다음과 같다.
 
 - `HostAuthorityServiceTests.같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다`
@@ -245,12 +298,14 @@ registry와 Bridge에 없었다. 결과적으로 `HostAuthoritySession.HasClock`
 - `CharacterSnapshotBufferTests.공중_낙하속도는_종단속도를_넘지_않는다`
 - `HostAuthorityServiceTests.시뮬레이션_종료_뒤에는_시계_probe를_보내지_않는다`
 - `UdpTransportRecoveryTests.서버가_재시작되어도_기존_UDP_소켓으로_송수신을_재개한다`
+- `HostWorldSimulationTests.UnregisterActor_RemovesDepartedEntityFromFollowingSnapshot`
 
 검증 파일:
 
 - `Assets/Game/Tests/Editor/HostAuthorityServiceTests.cs`
 - `Assets/Game/Tests/Editor/CharacterSnapshotBufferTests.cs`
 - `Assets/Game/Tests/Editor/RoomServiceTests.cs`
+- `Assets/Game/Tests/Editor/HostWorldSimulationTests.cs`
 
 Unity 런타임/에디터 C# 컴파일 오류는 0이었다. 서버 `DummyClient2` Release 빌드 후 실행 중인
 서버에 두 TCP 클라이언트로 새 방을 만들고, 게스트의 `1010` 요청에 요청자 `1011` 응답과
@@ -306,6 +361,16 @@ UDP 시계 변경은 C++ Debug 전체 빌드와 packet 구조체 크기 `static_
 
 완료 기준: 9114 일부를 의도적으로 유실해도 입력 history가 64개에서 계속 넘치지 않고,
 호스트 입력 버퍼가 capacity reject 상태에 고정되지 않으며 동기화가 자동으로 이어진다.
+
+### 게스트 퇴장 뒤 호스트 snapshot 유지
+
+1. 두 클라이언트를 같은 방에 두고 3103이 정상 수락되는지 확인한다.
+2. 게스트가 방을 나간 뒤 호스트를 15초 이상 계속 이동시킨다.
+3. 서버 로그에서 퇴장 직후 `host_snapshot_state_rejected`가 30Hz로 증가하지 않는지 확인한다.
+4. `host_snapshot_stream_silent`와 `host_snapshot_stalled`가 발생하지 않는지 확인한다.
+
+완료 기준: 퇴장 다음 host snapshot부터 나간 Entity가 빠지고, 남은 호스트의 위치
+동기화와 권위 세션이 중단 없이 계속된다.
 
 ## 7. 증상이 남을 때의 진단 순서
 
@@ -363,6 +428,15 @@ UDP 시계 변경은 C++ Debug 전체 빌드와 packet 구조체 크기 `static_
   [서버 호스트 권위 UDP 동기화 진단](../../../../Server/docs/troubleshooting/HOST_AUTHORITY_UDP_SYNC.md)에
   정리돼 있다.
 
+### 7.6 참가자 퇴장 직후 `host_snapshot_state_rejected`가 연속될 때
+
+- 같은 시각의 `room-events.log`에서 `room_left`의 `player_id`와 Room의 남은 참가자를 확인한다.
+- 퇴장 1초 안에 `state_rejected`가 약 30씩 증가하면 호스트의 다음 3103에도 나간 Entity가
+  남았는지 확인한다.
+- `accepted_count`는 상한이 아니므로 값이 1000이나 10000을 넘었다는 이유로 판단하지 않는다.
+- 호스트에서 `HostWorldRunner.Simulation.ActorCount`와 현재 TCP Entity 명단의 개수가 같은지
+  확인한다. 다르면 actor 등록 해제 수명주기 문제다.
+
 ## 8. 재발 방지 규칙
 
 1. 렌더 프레임 edge를 tick 명령으로 옮길 때는 실제 소비 시점까지 latch한다.
@@ -381,3 +455,5 @@ UDP 시계 변경은 C++ Debug 전체 빌드와 packet 구조체 크기 `static_
     않게 한다.
 12. 서버가 잠시 내려간 동안의 UDP ICMP 오류는 transport 수명 종료가 아니라 datagram 유실로
     처리하고, 입력·snapshot 무응답은 서버의 rate-limit 진단 로그로 관찰한다.
+13. TCP Room 명단에서 Entity를 제거할 때 snapshot 등록만 지우지 말고 호스트 Runner actor와
+    원격 GameObject도 같은 프레임에 함께 제거한다.

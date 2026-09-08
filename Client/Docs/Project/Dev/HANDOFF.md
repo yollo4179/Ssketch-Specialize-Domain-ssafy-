@@ -8,6 +8,42 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — 게스트 퇴장 뒤 snapshot state reject 및 권위 stall 보정
+
+### 요청과 로그
+
+- 게스트 Player 2가 `07:07:23.057`에 방을 나간 뒤 23ms부터 호스트의 모든 3103이
+  `host_snapshot_state_rejected`가 됐다.
+- 거부 수가 약 30Hz로 증가했고, 정상 수락 누계 `accepted_count=10345`가 멈춘 뒤 3초/8초
+  silence와 10초 `host_snapshot_stalled`가 이어졌다.
+
+### 원인
+
+- TCP 명단과 `WorldSnapshotService`에서는 퇴장 Entity를 제거했지만
+  `HostAuthorityWorldBridge._actors`와 `HostWorldRunner.Simulation`에는 actor가 남았다.
+- 호스트가 이후 3103에도 이미 Room에서 삭제된 Entity를 포함했고, 서버는 알 수 없는
+  캐릭터가 하나라도 든 snapshot 전체를 상태 검증에서 거부했다.
+- `count`와 `accepted_count`는 제한값이 아니라 진단 누계다. 1000/10000개 상한에 걸린 문제가
+  아니며, `timeout_ms=10000`은 연속 거부 뒤 권위 세션이 종료된 후속 조건이다.
+
+### 한 일
+
+1. TCP Entity 명단에서 제거된 캐릭터에 `HostWorldRunner.UnregisterActor`를 호출한다.
+2. 같은 처리에서 브리지 `_actors`와 `_remoteActors`를 정리하고 원격 GameObject를 파괴한다.
+3. 등록 해제된 Entity가 다음 권위 snapshot에서 제외되는 회귀 테스트를 추가했다.
+4. 실제 `room_left → state_rejected → silent → stalled` 로그와 제한값 오해를 트러블슈팅
+   문서에 기록했다.
+
+### 검증
+
+- Unity 생성 런타임 C# 프로젝트: 경고 0, 오류 0.
+- Unity 생성 에디터 C# 프로젝트: 기존 미사용 이벤트 경고 2, 오류 0.
+- 호스트 권위·방 상태·상호작용·이동 회귀: **137 tests 통과**.
+- 실제 두 Unity 클라이언트에서 게스트 퇴장 뒤 15초 이상 snapshot이 계속 수락되는지는
+  아직 Play Mode로 확인해야 한다.
+
+---
+
 ## 2026-09-08 — 3000틱 snapshot malformed 및 권위 stall 보정
 
 ### 요청과 로그
@@ -32,6 +68,8 @@ Agent/tool: Codex
 3. 맵 이탈 같은 별도 접지 실패에도 속도가 발산하지 않도록 낙하 종단속도를 50m/s로 제한한다.
 4. `HostAuthoritySession.Tick()`은 실제 시뮬레이션 중에만 9111을 보낸다.
 5. 서버 malformed 로그에 실패한 캐릭터의 `host_tick`, `entity_id`, `invalid_field`를 추가했다.
+6. `isGrounded`와 `CollisionFlags.Below`의 의미, 수정 전후 코드 및 서버 거부 흐름을
+   `Docs/Project/Troubleshooting/CHARACTER_CONTROLLER_IS_GROUNDED_AND_BELOW.md`에 상세히 정리했다.
 
 ### 검증
 
