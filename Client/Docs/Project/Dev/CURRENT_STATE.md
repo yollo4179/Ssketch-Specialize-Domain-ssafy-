@@ -16,6 +16,18 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
   `feat/drawing-vector-and-packet-spec`, `feat/playable-characters-and-weapons`,
   `feat/overall_structure`, `feat/ssketch-drawing-combat-slice`, `prototype`.
 
+## 결정된 방향 (2026-09-07)
+
+- **네트워크: C++ 중계 경유 Unity 호스트 권위.** 기획서 §1.4·§8의 "P2P" 표기는 갱신
+  대상입니다. 호스트 이탈 시 세션 종료 규칙 자체는 그대로입니다.
+- **호스트 판정 담당은 아직 공식 배정 전**입니다. `feature/client-host`를 올린 팀원이
+  `HostWorldRunner`·`HostInputBuffer`·`CharacterMotorState`를 이미 만들었으므로 그쪽이
+  이어받을 가능성이 높습니다. 해당 범위는 GME-016/017 · CHS-026/027 · CLI-032 ·
+  NET-008~012이며 전부 Unity 코드입니다.
+- **아이템 등급 출현 확률은 서버 소유이고 시점은 추후**입니다. 클라이언트는 확률이
+  아니라 `ItemOfferChange` 필드 모양만 있으면 드래프트 UI를 만들 수 있습니다.
+  자세한 내용은 `Docs/Project/Design/GAMEPLAY_SPEC.md`의 "Rank-inverted offer odds".
+
 ## 클라이언트 — 확인된 구조
 
 ### 호스트 권위 통신 ID와 웨이팅룸·인게임 이동
