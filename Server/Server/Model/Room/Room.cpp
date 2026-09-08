@@ -32,14 +32,21 @@ std::shared_ptr<Room> Room::CreateRoom(
 		return nullptr;
 	}
 
-	return std::shared_ptr<Room>(new Room(
+	auto room= std::shared_ptr<Room>(new Room(
 		roomId,
 		roomTitle,
 		maxPlayerCount,
 		gameModeIdentifier,
 		isPrivate,
 		password,
-		hostPlayerId));
+		hostPlayerId)
+	);
+
+	if (room->GetEntityId(hostPlayerId) == InvalidEntityId)
+		return nullptr;
+
+	return room;
+
 }
 
 Room::Room(
@@ -193,6 +200,9 @@ bool Room::SetReady(
 )
 {
 	LockGuard lock(m_lock);
+
+	if (playerId == m_hostPlayerId)
+		return false;
 
 	const auto readyState = m_readyStates.find(playerId);
 
