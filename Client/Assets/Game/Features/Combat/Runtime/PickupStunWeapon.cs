@@ -44,6 +44,10 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     private Quaternion _restingLocalRotation;
     private PoolScope _poolScope;
 
+    public ePrefabId ItemPrefabId => _weaponKind == StunWeaponKind.Club
+        ? ePrefabId.PICKUP_CLUB
+        : ePrefabId.PICKUP_TASER;
+
     public string WeaponDisplayName => _weaponKind == StunWeaponKind.Taser ? "전기 충격기" : "야구방망이";
 
     public float CooldownDuration =>
@@ -248,7 +252,14 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     {
         float cooldown = _weaponKind == StunWeaponKind.Taser ? _taserCooldown : _clubCooldown;
         _nextAttackTime = Time.time + cooldown;
-        StartCoroutine(SwingAnimation());
+
+        bool characterAnimationStarted = _player != null
+            && _player.GetComponent<CharacterModeSelector>() is { } modeSelector
+            && modeSelector.TryUsePrimaryAction(ItemPrefabId);
+        if (!characterAnimationStarted)
+        {
+            StartCoroutine(SwingAnimation());
+        }
 
         Vector3 forward = GetAttackDirection();
         Vector3 attackCenter = _player.position + Vector3.up * 0.45f + forward * (_attackRange * 0.58f);

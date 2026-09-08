@@ -51,6 +51,8 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     private Material _tracerMaterial;
     private PoolScope _poolScope;
 
+    public ePrefabId ItemPrefabId => ePrefabId.PICKUP_PISTOL;
+
     public string WeaponDisplayName => "권총";
 
     public float CooldownDuration => _fireCooldown;
@@ -229,6 +231,9 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     private void Fire()
     {
         _nextFireTime = Time.time + _fireCooldown;
+
+        // 좌클릭 발사 판정과 같은 프레임에 Gun Mode의 전신 공격 모션을 재생합니다.
+        _player?.GetComponent<CharacterModeSelector>()?.TryUsePrimaryAction(ItemPrefabId);
 
         _roundsRemaining--;
         if (_roundsRemaining <= 0)

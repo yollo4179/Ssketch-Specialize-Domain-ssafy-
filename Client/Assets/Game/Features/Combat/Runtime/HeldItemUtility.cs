@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -22,6 +23,9 @@ public static class HeldItemUtility
     private static GameObject _currentObject;
     private static bool _isHolstered;
 
+    /// <summary>실제 장착 아이템 번호가 바뀔 때 발생합니다. 맨손/홀스터 상태는 NONE입니다.</summary>
+    public static event Action<ePrefabId> ActiveItemChanged;
+
     /// <summary>지금 획득해 둔 아이템이 있으면 true입니다(맨손으로 넣어둔 상태 포함).</summary>
     public static bool HasItem => _currentItem != null && _currentObject != null;
 
@@ -30,6 +34,9 @@ public static class HeldItemUtility
 
     /// <summary>실제로 손에 들려 있으면 true입니다.</summary>
     public static bool IsEquipped => HasItem && !_isHolstered;
+
+    public static ePrefabId ActiveItemPrefabId =>
+        IsEquipped ? _currentItem.ItemPrefabId : ePrefabId.NONE;
 
     /// <summary>
     /// 지금 손에 들려 있는 무기의 쿨타임 정보입니다. 없거나(맨손) 넣어 둔 상태면 null입니다.
@@ -52,6 +59,7 @@ public static class HeldItemUtility
         _currentItem = item;
         _currentObject = itemObject;
         _isHolstered = false;
+        PublishActiveItemChanged();
     }
 
     /// <summary>아이템이 Drop을 끝낸 직후 스스로 등록을 해제합니다.</summary>
@@ -65,6 +73,7 @@ public static class HeldItemUtility
         _currentItem = null;
         _currentObject = null;
         _isHolstered = false;
+        PublishActiveItemChanged();
     }
 
     /// <summary>들고 있는 아이템을 그 자리에 내려놓습니다. 맨손으로 넣어 둔 상태였다면
@@ -96,6 +105,7 @@ public static class HeldItemUtility
 
         _currentObject.SetActive(false);
         _isHolstered = true;
+        PublishActiveItemChanged();
         return true;
     }
 
@@ -109,6 +119,7 @@ public static class HeldItemUtility
 
         _currentObject.SetActive(true);
         _isHolstered = false;
+        PublishActiveItemChanged();
         return true;
     }
 
@@ -201,7 +212,17 @@ public static class HeldItemUtility
 
     public static void SyncMeleeSocketToCameraMode(Transform player, Transform socket)
     {
-        SyncSocketToCameraMode(player, socket, MeleeThirdPersonOffset);
+        SyncSocketToCameraMode(player, socket, MeleeThirdPersonOffset, useCharacterModePose: true);
+    }
+
+    /// <summary>모드가 바뀐 즉시 이미 존재하는 근접무기 소켓의 부모/포즈를 다시 적용합니다.</summary>
+    public static void RefreshMeleeSocket(Transform player)
+    {
+        Transform socket = FindSocket(player, MeleeWeaponSocketName);
+        if (socket != null)
+        {
+            SyncMeleeSocketToCameraMode(player, socket);
+        }
     }
 
     /// <summary>두 손으로 드는 것(그림·동물)의 소켓을 현재 시점에 맞춥니다. 무기와 같은
@@ -221,7 +242,8 @@ public static class HeldItemUtility
     /// 보이게 시점이 바뀔 때마다 부모를 전환합니다.
     /// </summary>
     private static void SyncSocketToCameraMode(Transform player, Transform socket,
-        Vector3 thirdPersonOffset, Vector3? firstPersonOffsetOverride = null)
+        Vector3 thirdPersonOffset, Vector3? firstPersonOffsetOverride = null,
+        bool useCharacterModePose = false)
     {
         if (socket == null)
         {
@@ -236,6 +258,7 @@ public static class HeldItemUtility
 
         Transform desiredParent;
         Vector3 desiredOffset;
+        Quaternion desiredRotation = Quaternion.identity;
 
         if (isFirstPerson && camera != null)
         {
@@ -244,19 +267,44 @@ public static class HeldItemUtility
         }
         else
         {
-            CharacterRig rig = player != null ? player.GetComponent<CharacterRig>() : null;
-            desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;
-            desiredOffset = thirdPersonOffset;
+            CharacterModeSelector modeSelector =
+                useCharacterModePose && player != null
+                    ? player.GetComponent<CharacterModeSelector>()
+                    : null;
+            if (modeSelector != null && modeSelector.TryGetMeleeSocketPose(
+                    out Transform modeParent,
+                    out Vector3 modePosition,
+                    out Quaternion modeRotation))
+            {
+                desiredParent = modeParent;
+                desiredOffset = modePosition;
+                desiredRotation = modeRotation;
+            }
+            else
+            {
+                CharacterRig rig = player != null ? player.GetComponent<CharacterRig>() : null;
+                desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;
+                desiredOffset = thirdPersonOffset;
+            }
         }
 
-        if (desiredParent == null || socket.parent == desiredParent)
+        if (desiredParent == null)
         {
             return;
         }
 
-        socket.SetParent(desiredParent, false);
+        if (socket.parent != desiredParent)
+        {
+            socket.SetParent(desiredParent, false);
+        }
+
         socket.localPosition = desiredOffset;
-        socket.localRotation = Quaternion.identity;
+        socket.localRotation = desiredRotation;
+    }
+
+    private static void PublishActiveItemChanged()
+    {
+        ActiveItemChanged?.Invoke(ActiveItemPrefabId);
     }
 
     /// <summary>소켓은 시점에 따라 부모가 바뀝니다 — 3인칭에서는 플레이어(VisualRoot) 아래,

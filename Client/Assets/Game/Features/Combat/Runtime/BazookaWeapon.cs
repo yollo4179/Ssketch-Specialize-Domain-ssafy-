@@ -18,6 +18,8 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private float _nextFireTime;
     private PoolScope _poolScope;
 
+    public ePrefabId ItemPrefabId => ePrefabId.PICKUP_BAZOOKA;
+
     public string WeaponDisplayName => "로켓런처";
 
     public float CooldownDuration => _fireCooldown;

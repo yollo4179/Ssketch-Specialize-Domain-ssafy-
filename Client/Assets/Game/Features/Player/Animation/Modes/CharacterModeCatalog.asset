@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8175e559b964988b8c1567db899aa46, type: 3}
+  m_Name: CharacterModeCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterModeCatalog
+  _definitions:
+  - _itemPrefabId: 604
+    _mode: 1
+    _animatorVariants:
+    - _defaultController: {fileID: 9100000, guid: 9c5bbcc8ec1c0e645a0d471dd4911304, type: 2}
+      _modeController: {fileID: 9100000, guid: 8b1ede38a37894149bba1f1d12c995a7, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 37ba9ef4138838d46a64fdb12ae1411e, type: 2}
+      _modeController: {fileID: 9100000, guid: 7dfa907b5b62ce84f88326f12b4a46b5, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 934d865a23850b840b848d27a9513878, type: 2}
+      _modeController: {fileID: 9100000, guid: a7a31bcebbb8163468277c9dd390210b, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 3d2e34505f74123468c31de24ab2e14f, type: 2}
+      _modeController: {fileID: 9100000, guid: 20dbc04f4b30e3a4ead68601c551619d, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 21dc37ee9a3360349b20bce4f5d615f2, type: 2}
+      _modeController: {fileID: 9100000, guid: ead63e099c3b1994584eb154308292d9, type: 2}
+    _basicAttackState: Base Layer.BasicAttack
+    _triggerBasicAttack: 1
+    _attachMeleeSocketToRightHand: 1
+    _meleeSocketLocalPosition: {x: 0, y: 0, z: 0}
+    _meleeSocketLocalEuler: {x: 0, y: 0, z: 0}
+  - _itemPrefabId: 605
+    _mode: 2
+    _animatorVariants:
+    - _defaultController: {fileID: 9100000, guid: 9c5bbcc8ec1c0e645a0d471dd4911304, type: 2}
+      _modeController: {fileID: 9100000, guid: 448c53984b46e964497e5d3af7616ce7, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 37ba9ef4138838d46a64fdb12ae1411e, type: 2}
+      _modeController: {fileID: 9100000, guid: a0dc95dd3f44e2244992e8d9c7df33a2, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 934d865a23850b840b848d27a9513878, type: 2}
+      _modeController: {fileID: 9100000, guid: f52dbc71f9b0a6a4883b96cabae05807, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 3d2e34505f74123468c31de24ab2e14f, type: 2}
+      _modeController: {fileID: 9100000, guid: 81c36c275116ee947950be69079dd8d0, type: 2}
+    - _defaultController: {fileID: 9100000, guid: 21dc37ee9a3360349b20bce4f5d615f2, type: 2}
+      _modeController: {fileID: 9100000, guid: b6137993e94db0b43aa83b194e251a35, type: 2}
+    _basicAttackState: Base Layer.BasicAttack
+    _triggerBasicAttack: 1
+    _attachMeleeSocketToRightHand: 0
+    _meleeSocketLocalPosition: {x: 0, y: 0, z: 0}
+    _meleeSocketLocalEuler: {x: 0, y: 0, z: 0}

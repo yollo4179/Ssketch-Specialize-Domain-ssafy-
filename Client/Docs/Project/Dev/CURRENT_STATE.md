@@ -117,6 +117,22 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
 - 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
+- 로컬 `Dog/Cat/Chick/Bunny/Pig` 콘셉트 캐릭터(ID 103~107)는 공통 PigRig 계열 아이템
+  캐릭터 모드를 사용한다. `CharacterModeSelector`가 `HeldItemUtility`의 장착 번호 이벤트를
+  받아 `604(PICKUP_CLUB) → Bat`, `605(PICKUP_PISTOL) → Gun`, 그 외/홀스터 → Default
+  상태로 전환한다. 모드도 이동과 같은 `CharacterStateMachine<TContext>`의
+  `Enter/Tick/Exit` 생명주기를 사용하며, 이동 상태 머신은 그대로 병행한다.
+  모델별 기본 Animator Controller 참조를 키로 해당 Generic 본 이름에 맞춘 모드 변형을
+  선택한다(`DogRig/CatRig/ChickRig/BunnyRig/PigRig`).
+  - Bat: UnityChanRPG의 `battle stance`와 `PlayerCombo1@Player`를 각 Generic 계층으로
+    베이크한 IDLE/공격을 `Animation/Modes/Bat/animator_motion_bat*`에서 사용한다. 3인칭 클럽 소켓은
+    `CharacterRig.RightHand`에 붙고 좌클릭 공격 시 손을 따라간다.
+  - Gun: 각 모델 기본 컨트롤러의 이동·IDLE·상체 상태를 유지한 `animator_motion_gun*`에
+    `Gunplay.fbx`의 `mixamo` 테이크로 만든 `GunplayAttack`만 `BasicAttack`으로 추가했다.
+    권총 좌클릭 발사와 같은 프레임에 공격 트리거가 발생한다.
+  - UnityChan 및 구형 BlackCat/Bunny(ID 100~102)는 Generic 리그가 달라 이 모드의 적용
+    대상이 아니다. 장착 모드는 아직 로컬 전용이며 원격 무기/공격 애니메이션 네트워크
+    동기화는 위의 미완료 범위에 남아 있다.
 - 검증: UDP 시계 relay·입력 상한까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
   (기존 미사용 이벤트 경고 2), 호스트 권위·방 상태·이동 프로토콜 회귀 **132 tests 통과**.
   WireCheck 145개 단언, C++ Debug 전체 빌드와 Debug `HostAuthorityRoomTests`도 통과했다.

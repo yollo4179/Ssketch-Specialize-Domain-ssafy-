@@ -149,6 +149,23 @@ public sealed class InGameEntryPoint : MonoBehaviour
             }
             upperBody.Configure(animator);
 
+            // 아이템 번호에 따라 Animator와 공격/손 소켓 전략을 교체합니다. 로컬 플레이어에만
+            // 런타임으로 붙여 원격 캐릭터가 싱글 플레이용 HeldItem 레지스트리를 구독하지 않게 합니다.
+            if (SupportsSharedPigRigCharacterModes(_playerCharacter))
+            {
+                CharacterModeSelector modeSelector =
+                    _player.GetComponent<CharacterModeSelector>();
+                if (modeSelector == null)
+                {
+                    modeSelector = _player.AddComponent<CharacterModeSelector>();
+                }
+                modeSelector.Configure(
+                    rig,
+                    animatorDriver,
+                    upperBody,
+                    _playerAnimationConfig.CharacterModeCatalog);
+            }
+
             PlayerInputReader inputReader =
                 _player.GetComponent<PlayerInputReader>();
             inputReader.Configure(services.Input, _playerInputConfig);
@@ -284,6 +301,21 @@ public sealed class InGameEntryPoint : MonoBehaviour
             ReleasePlayer();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Dog/Cat/Chick/Bunny/Pig 콘셉트 모델은 같은 구조의 Generic 리그를 공유하고, 모드
+    /// 카탈로그가 각 모델의 본 이름에 맞는 변형을 선택합니다. UnityChan과 구형
+    /// BlackCat/Bunny는 리그 구조가 달라 이 모드를 적용하지 않습니다.
+    /// </summary>
+    private static bool SupportsSharedPigRigCharacterModes(ePrefabId characterId)
+    {
+        return characterId is
+            ePrefabId.LOCAL_PLAYER_DOG or
+            ePrefabId.LOCAL_PLAYER_CAT or
+            ePrefabId.LOCAL_PLAYER_CHICK or
+            ePrefabId.LOCAL_PLAYER_BUNNY_CONCEPT or
+            ePrefabId.LOCAL_PLAYER_PIG;
     }
 
     private void OnDestroy()

@@ -29,14 +29,35 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
     private int _upperBodyLayer = -1;
     private bool _wasHolding;
     private float _pickUpRemaining;
+    private bool _fullBodyWeaponMode;
 
     /// <summary>InGameEntryPoint가 캐릭터의 Animator를 넘겨줍니다.</summary>
     public void Configure(Animator animator)
     {
         _animator = animator;
-        _upperBodyLayer = -1;
+        RefreshAnimatorController();
         _wasHolding = false;
         _pickUpRemaining = 0f;
+        _fullBodyWeaponMode = false;
+    }
+
+    /// <summary>Animator Controller 교체 뒤 캐시된 UpperBody 레이어 번호를 무효화합니다.</summary>
+    public void RefreshAnimatorController()
+    {
+        _upperBodyLayer = -1;
+    }
+
+    /// <summary>
+    /// 모드 컨트롤러가 Base Layer에서 전신 공격을 재생할 때 HoldItem 상체 레이어가 팔을
+    /// 덮지 않게 합니다. 그리기/운반 상태는 계속 더 높은 우선순위로 동작합니다.
+    /// </summary>
+    public void SetFullBodyWeaponMode(bool active)
+    {
+        _fullBodyWeaponMode = active;
+        if (active && _animator != null && _upperBodyLayer >= 0)
+        {
+            _animator.SetLayerWeight(_upperBodyLayer, 0f);
+        }
     }
 
     private void Update()
@@ -53,7 +74,7 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
 
         bool drawing = PaintingEasel.AnyPaintingActive;
         bool carrying = PlayerInteractor.IsCarryingPainting;
-        bool holding = HeldItemUtility.IsEquipped;
+        bool holding = HeldItemUtility.IsEquipped && !_fullBodyWeaponMode;
 
         // 우선순위: 그림 그리는 중 > 무언가 옮기는 중 > 아이템 든 상태.
         // 겹칠 수 있어서(그림을 든 채 이젤 앞에 서는 등) 여기서 한 번 정리해 두면

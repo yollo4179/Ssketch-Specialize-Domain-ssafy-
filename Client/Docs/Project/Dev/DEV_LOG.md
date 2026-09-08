@@ -12,6 +12,13 @@
 
 ## 2026-09
 
+- **2026-09-08 — 플레이어/애니메이션 — PigRig 5종 공통 Bat/Gun 모드와 번호 기반 상태 전략 추가.**
+  Club(604)은 UnityChanRPG IDLE/공격을 5종 Generic 리그로 베이크한 Bat 변형과 오른손 소켓을,
+  Pistol(605)은 각 모델 기본 컨트롤러에서 공격만 Gunplay로 바꾼 Gun 변형을 사용하며
+  좌클릭 발사/타격과 공격 트리거를 결합했다.
+  *(검증: 임시 Unity 에셋 생성 성공, 런타임 C# 오류·경고 0, 에디터 오류 0·기존 경고 2,
+  에셋 참조 정적 검증. 본 프로젝트 Test Runner/Play Mode는 미실행.)*
+
 - **2026-09-08 — 통합 — develop 우선으로 UI·캐릭터·JobQueue 변경 병합.**
   `GameInstance`의 필수 `ProjectConfig` 조립과 develop의 Room Job 단일 writer를 유지했다.
   게임 시작 capability 검증·`StartHostAuthority`·UDP epoch 정리·9103 전송은 같은 Room Job

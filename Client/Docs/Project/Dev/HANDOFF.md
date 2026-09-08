@@ -8,6 +8,61 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — PigRig 공통 Bat/Gun 캐릭터 모드
+
+### 요청과 범위
+
+- 대상은 공통 Generic `PigRig`을 쓰는 콘셉트 캐릭터 5종
+  (`LOCAL_PLAYER_DOG/CAT/CHICK/BUNNY_CONCEPT/PIG`, ID 103~107)이다.
+- UnityChan과 구형 BlackCat/Bunny(ID 100~102)는 서로 다른 리그이므로 적용 대상에서
+  명시적으로 제외했다.
+- 아이템 번호는 `PICKUP_CLUB(604) → Bat`, `PICKUP_PISTOL(605) → Gun`이다. 바주카와
+  카탈로그 범용 무기는 현재 Default 모드다.
+
+### 구현
+
+1. `HeldItemUtility.ActiveItemChanged`와 `IHeldItem.ItemPrefabId`를 추가해 획득·드롭·홀스터·
+   언홀스터 시 번호 기반 모드 전환이 발생한다.
+2. `CharacterModeSelector`는 이동 코드와 동일한 `CharacterStateMachine<CharacterModeContext>`를
+   사용하고, Default/Bat/Gun 전략의 `Enter/Tick/Exit`에서 Animator·공격·소켓 상태를
+   관리한다. `InGameEntryPoint`는 로컬 PigRig 5종에만 이 컴포넌트를 조립한다.
+   실제 최상위 본 이름은 모델별로 달라 기본 컨트롤러 참조를 키로 5개 변형 중 하나를 고른다.
+3. `Animation/Modes/Bat/`에는 UnityChanRPG `battle stance`와
+   `PlayerCombo1@Player`를 5종 각각에 리타게팅·베이크한 IDLE/공격 클립과
+   `animator_motion_bat*.controller`를 뒀다. 클럽은 3인칭에서 `CharacterRig.RightHand`에
+   붙고 좌클릭 때 전신 공격을 재생한다.
+4. `Animation/Modes/Gun/`에는 요청받은 `Gunplay.fbx`, 그중 `mixamo` 테이크만 추출한
+   모델별 `GunplayAttack*.anim`, `animator_motion_gun*.controller`를 뒀다. Gun 컨트롤러는
+   각 모델의 기본 이동·IDLE·상체 상태를 복제하고 `Base Layer.BasicAttack`만 추가했다. 권총 발사의 기존
+   좌클릭 경로가 공격 트리거도 함께 호출한다.
+5. 전신 공격 중에만 `PlayerUpperBodyAnimator`의 HoldItem 레이어를 잠시 내려 팔 모션이
+   덮이지 않게 하고, 공격 종료/진입 실패/모드 이탈 때 복원한다.
+6. `PlayerAnimationConfig.asset`은 `CharacterModeCatalog.asset`을 참조한다. 씬과 캐릭터
+   프리팹 YAML은 변경하지 않았다.
+
+### 검증과 남은 확인
+
+- Unity 6000.3.22f1 임시 프로젝트에서 FBX import, Humanoid→5종 Generic 리그 베이크, 컨트롤러 생성
+  완료 로그 `CHARACTER_MODE_ASSET_BUILD_OK`를 확인했다.
+- 5종 각각에 대해 Bat/Gun 클립의 모든 Transform 바인딩 경로가 실제 모델에 존재하고
+  각 `BasicAttack`이 모델별 클립을 참조하는 검증 로그
+  `CHARACTER_MODE_SHARED_RIG_VALIDATION_OK`도 확인했다.
+- Unity 생성 응답 파일 기반 런타임 C# 전체 컴파일: 오류/경고 0.
+- 에디터 C# 전체 컴파일: 오류 0, 기존 테스트 fake event 미사용 경고 2.
+- 컨트롤러 YAML/메타를 확인해 Bat IDLE/공격과 Gun `BasicAttack`의 GUID, `OnBaseAttack`
+  전이, 카탈로그 604/605 참조가 일치함을 확인했다. 회귀용
+  `CharacterModeAnimationTests`도 추가했다.
+- 열려 있던 본 프로젝트 Unity Editor가 외부 변경을 자동 Refresh하지 않아 본 프로젝트의
+  Test Runner와 InGame Play Mode는 실행하지 못했다. Editor로 돌아가 Refresh/컴파일 후
+  콘셉트 5종 각각에서 Club/Pistol 획득·좌클릭·G·1/2키를 실제 확인해야 한다. 특히 모델별
+  손 본 축 차이에 따른 배트 로컬 회전은 화면을 보고 미세 조정할 수 있다.
+- 무기 판정과 원격 장착/공격 애니메이션은 아직 호스트 권위 E2E에 연결되지 않은 기존
+  범위다.
+- 작업 시작 후 별도로 변경된 `Assets/ThirdPartyUsed/Hovl Studio/.../Flash 1.prefab`은
+  사용자 작업으로 보고 수정하지 않았다.
+
+---
+
 ## 2026-09-08 — origin/develop 병합 및 GameStart JobQueue 충돌 해결
 
 ### 병합 기준
