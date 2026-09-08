@@ -87,6 +87,7 @@ public static class MainPageUIBuilder
             ConfigureWelcome(view.transform, font);
             RemoveLegacySketchbookText(view.transform);
             ConfigureNickname(view.transform, font);
+            SendBackdropToBack(view.transform);
 
             EditorUtility.SetDirty(view);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -159,6 +160,18 @@ public static class MainPageUIBuilder
         fitter.aspectRatio = background.rect.width / background.rect.height;
     }
 
+    /// <summary>배경을 항상 맨 아래(0번)로 내립니다.
+    /// uGUI는 <b>뒤 형제가 위에 그려지므로</b> 배경은 반드시 0번이어야 합니다.
+    /// 개별 Configure 가 각자 SetSiblingIndex 를 호출하다 서로 밀어내는 일이 있어,
+    /// 배치가 모두 끝난 뒤 여기서 한 번에 확정합니다.</summary>
+    private static void SendBackdropToBack(Transform root)
+    {
+        Transform backdrop = root.Find("MainPageBackdrop");
+        if (backdrop == null)
+            throw new InvalidOperationException("MainPageBackdrop 를 찾지 못했습니다.");
+        backdrop.SetAsFirstSibling();
+    }
+
     private static void ConfigureTitle(Transform root)
     {
         foreach (string oldName in new[]
@@ -178,7 +191,9 @@ public static class MainPageUIBuilder
         logo.preserveAspect = true;
         logo.color = Color.white;
         logo.raycastTarget = false;
-        logo.transform.SetSiblingIndex(0);
+        // 0번은 배경(MainPageBackdrop) 자리다. 로고가 0번을 차지하면 배경이 로고 위에
+        // 그려져 로고가 사라진다 — 실제로 그렇게 깨졌다. 순서는 SendBackdropToBack 가 확정한다.
+        logo.transform.SetSiblingIndex(1);
 
         // 창을 줄이면 캔버스 스케일이 함께 내려가 로고가 읽히지 않는다. 피벗이 좌상단이라
         // 커져도 화면 밖으로 밀리지 않는다. 값은 여기서 명시한다 — 컴포넌트 기본값에
