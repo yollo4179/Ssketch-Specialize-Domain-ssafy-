@@ -57,7 +57,7 @@ public static class MapDressingBootstrap
         BuildLandmarks(prefabs, root.transform, layout);
     }
 
-    /// <summary>우물·물레방아처럼 자리를 사람이 정한 것들을 놓습니다.
+    /// <summary>모닥불·급수탑처럼 자리를 사람이 정한 것들을 놓습니다.
     /// 좌표는 <see cref="MapLayoutConfig.PlacedProps"/>가 들고 있고, 겹침은 그쪽
     /// 검증기가 인스펙터에서 미리 잡습니다.</summary>
     private static void BuildLandmarks(PrefabFactory prefabs, Transform parent, MapLayoutConfig layout)

@@ -39,8 +39,8 @@ public sealed class MapLayoutConfig : ScriptableObject
 
     /// <summary>사람이 자리를 정해 놓는 랜드마크 하나입니다.
     ///
-    /// <para>장식(<see cref="ScatterRingSettings"/>)은 링 안에 무작위로 뿌리지만, 우물이나
-    /// 물레방아는 위치 자체가 의미입니다. 매번 다른 곳에 나오면 마을로 읽히지 않습니다.</para>
+    /// <para>장식(<see cref="ScatterRingSettings"/>)은 링 안에 무작위로 뿌리지만, 모닥불이나
+    /// 급수탑은 위치 자체가 의미입니다. 매번 다른 곳에 나오면 마을로 읽히지 않습니다.</para>
     ///
     /// <para><see cref="Clearance"/>는 이 랜드마크가 차지하는 바닥 반지름입니다. 스캐터가
     /// 이 원 안을 피하고, 검증기가 랜드마크끼리·집과 겹치는지 확인합니다.</para>
@@ -144,26 +144,26 @@ public sealed class MapLayoutConfig : ScriptableObject
     // ---------------------------------------------------------------- 랜드마크
 
     [Header("랜드마크 — 자리를 사람이 정하는 것")]
-    [Tooltip("우물·물레방아처럼 위치가 의미를 갖는 오브젝트입니다. Clearance 는 "
+    [Tooltip("모닥불·급수탑처럼 위치가 의미를 갖는 오브젝트입니다. Clearance 는 "
         + "프리팹 바운즈에서 잰 바닥 반지름을 적습니다.")]
     [SerializeField] private PlacedProp[] _placedProps =
     {
-        // 우물은 마을 광장 한가운데. 설치물 링(6~9m)과 스테이션 각도(집과 동일)를 피해
-        // 45도 방향의 빈 자리에 둡니다.
-        new PlacedProp { Prefab = ePrefabId.LANDMARK_WELL,
-            Radius = 13f, AngleDeg = 45f, YawDeg = 0f, Clearance = 1.6f },
+        // 모닥불은 마을 광장 한가운데. 설치물 링(6~9m)과 스테이션 각도(집과 동일)를 피해
+        // 45도 방향의 빈 자리에 둡니다. 통나무 벤치가 둘러싸고 있어 모이는 자리로 읽힙니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_CAMPFIRE,
+            Radius = 13f, AngleDeg = 45f, YawDeg = 0f, Clearance = 1.8f },
 
-        // 물레방아는 마을 밖 개울 쪽이라는 설정. 집과 각도를 어긋내 정면 시야를 막지 않습니다.
-        new PlacedProp { Prefab = ePrefabId.LANDMARK_WATERMILL,
-            Radius = 30f, AngleDeg = 135f, YawDeg = 200f, Clearance = 8.6f },
+        // 급수탑은 마을 밖 개울 쪽이라는 설정. 집과 각도를 어긋내 정면 시야를 막지 않습니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_WATER_TOWER,
+            Radius = 30f, AngleDeg = 135f, YawDeg = 200f, Clearance = 3.5f },
 
         // 풍차는 언덕 위 실루엣 역할이라 가장 멀리. 산 안쪽 면과 겹치지 않게 둡니다.
         new PlacedProp { Prefab = ePrefabId.LANDMARK_WINDMILL,
-            Radius = 33f, AngleDeg = 315f, YawDeg = 140f, Clearance = 6.4f },
+            Radius = 33f, AngleDeg = 315f, YawDeg = 140f, Clearance = 2.0f },
 
-        // 좌판은 우물 곁에. 광장에 사람이 모이는 자리를 만듭니다.
-        new PlacedProp { Prefab = ePrefabId.LANDMARK_MARKET_STAND,
-            Radius = 14f, AngleDeg = 62f, YawDeg = 250f, Clearance = 2.0f },
+        // 포장마차는 모닥불 곁에. 광장에 사람이 모이는 자리를 만듭니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_WAGON,
+            Radius = 15f, AngleDeg = 66f, YawDeg = 250f, Clearance = 2.6f },
     };
 
     // ---------------------------------------------------------------- 동물

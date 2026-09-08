@@ -134,12 +134,12 @@ public enum ePrefabId
     PICKUP_CATALOG_WEAPON = 625,
 
     // 마을 랜드마크. 랜덤 스캐터로 뿌리는 장식(DECOR_*)과 달리 자리를 사람이
-    // 정합니다 — 우물은 광장 한가운데, 물레방아는 개울 쪽처럼 의미가 있는 위치라
+    // 정합니다 — 모닥불은 광장 한가운데, 급수탑은 개울 쪽처럼 의미가 있는 위치라
     // 매번 다른 곳에 나오면 마을로 안 읽힙니다. 좌표는 MapLayoutConfig.PlacedProps.
-    LANDMARK_WELL = 630,
-    LANDMARK_WATERMILL = 631,
+    LANDMARK_CAMPFIRE = 630,
+    LANDMARK_WATER_TOWER = 631,
     LANDMARK_WINDMILL = 632,
-    LANDMARK_MARKET_STAND = 633,
+    LANDMARK_WAGON = 633,
 
     // 마을 집. 기존 COTTAGE(600)는 프리미티브 조합이라 통나무 오두막 에셋으로 교체합니다.
     // 크기가 달라 두 종을 번갈아 씁니다(마을 네 채 = 큰 집 둘, 작은 집 둘).

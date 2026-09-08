@@ -75,22 +75,22 @@ MonoBehaviour:
     Radius: 13
     AngleDeg: 45
     YawDeg: 0
-    Clearance: 1.6
+    Clearance: 1.8
   - Prefab: 631
     Radius: 30
     AngleDeg: 135
     YawDeg: 200
-    Clearance: 8.6
+    Clearance: 3.5
   - Prefab: 632
     Radius: 33
     AngleDeg: 315
     YawDeg: 140
-    Clearance: 6.4
-  - Prefab: 633
-    Radius: 14
-    AngleDeg: 62
-    YawDeg: 250
     Clearance: 2
+  - Prefab: 633
+    Radius: 15
+    AngleDeg: 66
+    YawDeg: 250
+    Clearance: 2.6
   _catSpawnRadiusMin: 12
   _catSpawnRadiusMax: 30
   _catRoamRadiusMin: 5
