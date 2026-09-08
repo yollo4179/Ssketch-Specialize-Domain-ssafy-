@@ -24,10 +24,13 @@ public static class MainPageUIBuilder
         "Assets/Game/UI/StartScene/Textures/MainPage/select_enter.png";
     private const string ConfigSignPath =
         "Assets/Game/UI/StartScene/Textures/MainPage/select_config.png";
+    // v2 / blank_v3 은 나머지 네 간판과 나무색이 달랐다(#E8973A 대 #DEA35C).
+    // Unity 정점 색은 Color32 라 1.0 을 넘는 배율이 클램프되고, 파랑을 59 → 92 로
+    // 올리는 보정은 곱셈으로 불가능하다. 그래서 색을 에셋 자체에 구워 두었다.
     private const string NicknameSignPath =
-        "Assets/Game/UI/StartScene/Textures/MainPage/select_nickname_v2.png";
+        "Assets/Game/UI/StartScene/Textures/MainPage/select_nickname_v3.png";
     private const string WelcomeSignPath =
-        "Assets/Game/UI/StartScene/Textures/MainPage/select_nickname_blank_v3.png";
+        "Assets/Game/UI/StartScene/Textures/MainPage/select_blank_v4.png";
     private const string ExitSignPath =
         "Assets/Game/UI/StartScene/Textures/MainPage/select_exit.png";
     private const string NicknamePrefabPath =
@@ -42,9 +45,6 @@ public static class MainPageUIBuilder
     /// <summary>간판 기둥이 서는 x 좌표(기준 해상도 1920 기준, 화면 왼쪽 끝에서부터).
     /// 간판 폭이 470 이라 좌우로 ±235 를 차지합니다.</summary>
     private const float MenuPanelX = 430f;
-
-    private static readonly Color GeneratedWoodToneCorrection =
-        new Color(0.946f, 1.062f, 1.49f, 1f);
 
     [MenuItem("Tools/UI/Build Main Page V2")]
     public static void Build()
@@ -281,7 +281,6 @@ public static class MainPageUIBuilder
             new Vector2(3f, 0f), 0.65f);
         ConfigureSignButton(nickname, NicknameSignPath,
             new Vector2(-6f, -106f), -0.6f);
-        nickname.GetComponent<Image>().color = GeneratedWoodToneCorrection;
         ConfigureSignButton(FindRequired(menu, "ExitButton"), ExitSignPath,
             new Vector2(2f, -212f), 0.55f);
 
@@ -344,7 +343,7 @@ public static class MainPageUIBuilder
             ?? throw new InvalidOperationException("하단 환영 표지판 Sprite 임포트에 실패했습니다.");
         image.type = Image.Type.Simple;
         image.preserveAspect = true;
-        image.color = GeneratedWoodToneCorrection;
+        image.color = Color.white;
         image.raycastTarget = false;
         TextMeshProUGUI label = FindRequired(welcome, "WelcomeLabel")
             .GetComponent<TextMeshProUGUI>();
