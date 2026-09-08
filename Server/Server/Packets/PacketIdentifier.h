@@ -62,7 +62,9 @@ enum class PacketIdentifier : uint16
 	// 2000-2099: Player Movement
 	
 	// 2100-2199: Day	 phase(Drawing)
-	
+	C2SDrawStrokeChunkRequest=			2100,			//C2S
+	S2CDrawStrokeChunkNotification=		2101,			//Broad
+
 	// 2200-2299: Night  Phase
 	
 	// 2300-2399: Dawn	 Phase(evaluation)

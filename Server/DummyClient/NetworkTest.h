@@ -1,6 +1,7 @@
 #pragma once
 
 #include<WinSock2.h>
+#include "Model/Room/RoomTypes.h"
 
 bool ConnectTest(SOCKET& socket);
 bool SendRecvTest(SOCKET Socket);
@@ -13,9 +14,17 @@ bool SessionManagerTest();
 ---------------------*/
 bool SendRoomCreateRequest(SOCKET socket);
 bool SendRoomListRequest(SOCKET sokcet);
-
+bool SendRoomJoinRequest(
+	SOCKET socket,
+	RoomId roomId,
+	const std::string& password);
 
 
 
 
 void HeartbeatLoop(SOCKET socket);
+
+bool SendDrawStrokeChunkRequest(
+	SOCKET socket,
+	PlayerId targetPlayerId
+);

@@ -8,6 +8,7 @@
 #include "Handler/Voice/VoiceHandler.h"
 #include "Handler/Heartbeat/HeartbeatHandler.h"
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
+#include "Handler/Draw/DrawHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 
@@ -17,6 +18,7 @@
 #include "Packets/Voice/VoicePacket.h"
 #include "Packets/Heartbeat/HeartbeatPacket.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
+#include "Packets/Draw/DrawPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -54,8 +56,72 @@ void PacketHandler::Register()
 	RegisterVoice();
 	RegisterHeartbeat();
 	RegisterHostAuthority();
+	RegisterDraw();
 }
 
+void PacketHandler::RegisterConnect()
+{
+	RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
+		PacketIdentifier::C2SConnectRequest,
+		ConnectHandler::HandleConnect);
+}
+void PacketHandler::RegisterChat()
+{
+	RegisterVariable<ChatPacket::C2SChatReqPrefix>(
+		PacketIdentifier::C2SChatRequest,
+		ChatHandler::HandleChatRequest);
+}
+void PacketHandler::RegisterRoom()
+{
+	RegisterVariable<RoomPacket::C2SRoomCreateRequestPrefix>(
+		PacketIdentifier::C2SRoomCreateRequest,
+		RoomHandler::HandleRoomCreateRequest);
+
+	RegisterFixed<RoomPacket::C2SRoomListRequestPacket>(
+		PacketIdentifier::C2SRoomListRequest,
+		RoomHandler::HandleRoomListRequest);
+
+	RegisterVariable<RoomPacket::C2SRoomJoinRequestPrefix>(
+		PacketIdentifier::C2SRoomJoinRequest,
+		RoomHandler::HandleRoomJoinRequest);
+
+	RegisterFixed<RoomPacket::C2SRoomLeaveRequestPacket>(
+		PacketIdentifier::C2SRoomLeaveRequest,
+		RoomHandler::HandleRoomLeaveRequest);
+
+	RegisterFixed<RoomPacket::C2SGameReadyRequestPacket>(
+		PacketIdentifier::C2SGameReadyRequest,
+		RoomHandler::HandleGameReadyRequest);
+
+	RegisterFixed<RoomPacket::C2SPlayerKickRequestPacket>(
+		PacketIdentifier::C2SPlayerKickRequest,
+		RoomHandler::HandlePlayerKickRequest);
+
+	RegisterFixed<RoomPacket::C2SGameStartRequestPacket>(
+		PacketIdentifier::C2SGameStartRequest,
+		RoomHandler::HandleGameStartRequest);
+
+	RegisterFixed<RoomPacket::C2SPlayerSkinChangeRequestPacket>(
+		PacketIdentifier::C2SPlayerSkinChangeRequest,
+		RoomHandler::HandlePlayerSkinChangeRequest);
+}
+void PacketHandler::RegisterVoice()
+{
+	RegisterVariable<VoicePacket::C2SVoiceTokenReqPrefix>(
+		PacketIdentifier::C2SVoiceTokenRequest,
+		VoiceHandler::HandleTokenRequest);
+
+	RegisterFixed<VoicePacket::C2SVoiceMemberListReqPacket>(
+		PacketIdentifier::C2SVoiceMemberListRequest,
+		VoiceHandler::HandleMemberListRequest);
+}
+void PacketHandler::RegisterHeartbeat()
+{
+	RegisterFixed<HeartbeatPacket::C2SHeartbeatResponsePacket>(
+		PacketIdentifier::C2SHeartbeatResponse,
+		HeartbeatHandler::HandleHeartbeatResponse
+	);
+}
 void PacketHandler::RegisterHostAuthority()
 {
 	// TCP control plane과 유실되면 안 되는 확정 이벤트만 여기 등록합니다.
@@ -96,81 +162,10 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::GameLifecycleReadyRequest,
 		HostAuthorityHandler::HandleGameLifecycleReady);
 }
-
-void PacketHandler::RegisterVoice()
+void PacketHandler::RegisterDraw()
 {
-	RegisterVariable<VoicePacket::C2SVoiceTokenReqPrefix>(
-		PacketIdentifier::C2SVoiceTokenRequest,
-		VoiceHandler::HandleTokenRequest);
-
-	RegisterFixed<VoicePacket::C2SVoiceMemberListReqPacket>(
-		PacketIdentifier::C2SVoiceMemberListRequest,
-		VoiceHandler::HandleMemberListRequest);
-}
-/*------------------
-		Connect
--------------------*/
-void PacketHandler::RegisterConnect()
-{
-	RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
-		PacketIdentifier::C2SConnectRequest,
-		ConnectHandler::HandleConnect);
-}
-
-/*------------------
-		Room
--------------------*/
-
-
-void PacketHandler::RegisterChat()
-{
-	RegisterVariable<ChatPacket::C2SChatReqPrefix>(
-		PacketIdentifier::C2SChatRequest,
-		ChatHandler::HandleChatRequest);
-}
-
-
-void PacketHandler::RegisterRoom()
-{
-	RegisterVariable<RoomPacket::C2SRoomCreateRequestPrefix>(
-		PacketIdentifier::C2SRoomCreateRequest,
-		RoomHandler::HandleRoomCreateRequest);
-
-	RegisterFixed<RoomPacket::C2SRoomListRequestPacket>(
-		PacketIdentifier::C2SRoomListRequest,
-		RoomHandler::HandleRoomListRequest);
-
-	RegisterVariable<RoomPacket::C2SRoomJoinRequestPrefix>(
-		PacketIdentifier::C2SRoomJoinRequest,
-		RoomHandler::HandleRoomJoinRequest);
-
-	RegisterFixed<RoomPacket::C2SRoomLeaveRequestPacket>(
-		PacketIdentifier::C2SRoomLeaveRequest,
-		RoomHandler::HandleRoomLeaveRequest);
-
-	RegisterFixed<RoomPacket::C2SGameReadyRequestPacket>(
-		PacketIdentifier::C2SGameReadyRequest,
-		RoomHandler::HandleGameReadyRequest);
-
-	RegisterFixed<RoomPacket::C2SPlayerKickRequestPacket>(
-		PacketIdentifier::C2SPlayerKickRequest,
-		RoomHandler::HandlePlayerKickRequest);
-
-	RegisterFixed<RoomPacket::C2SGameStartRequestPacket>(
-		PacketIdentifier::C2SGameStartRequest,
-		RoomHandler::HandleGameStartRequest);
-
-	RegisterFixed<RoomPacket::C2SPlayerSkinChangeRequestPacket>(
-		PacketIdentifier::C2SPlayerSkinChangeRequest,
-		RoomHandler::HandlePlayerSkinChangeRequest);
-}
-/*------------------
-		Heartbeat
--------------------*/
-void PacketHandler::RegisterHeartbeat()
-{
-	RegisterFixed<HeartbeatPacket::C2SHeartbeatResponsePacket>(
-		PacketIdentifier::C2SHeartbeatResponse,
-		HeartbeatHandler::HandleHeartbeatResponse
+	RegisterVariable<DrawPacket::C2SDrawStrokeChunkRequestPrefix>(
+		PacketIdentifier::C2SDrawStrokeChunkRequest,
+		DrawHandler::HandleDrawStrokeChunk
 	);
 }
