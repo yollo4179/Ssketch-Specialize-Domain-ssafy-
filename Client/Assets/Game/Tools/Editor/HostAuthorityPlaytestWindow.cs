@@ -10,7 +10,7 @@ using UnityEngine;
 /// 끄면 다음 Play부터 평소대로 돌아갑니다 —
 /// <see cref="DevPlaytestWindow"/>와 같은 방식입니다.
 ///
-/// <b>로비·방 흐름과 무관합니다.</b> 호스트 권위 경로는 9103 권위 구성만 있으면
+/// <b>로비·방 흐름과 무관합니다.</b> 호스트 권위 경로는 2502 권위 구성만 있으면
 /// 성립하므로 InGameScene을 직접 열어 Play해도 됩니다. 로그인이 필요한 Quick Playtest와
 /// 헷갈리지 않도록 창을 따로 두었습니다.
 /// </remarks>

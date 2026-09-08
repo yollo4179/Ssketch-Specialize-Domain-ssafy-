@@ -1,7 +1,7 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-08
-Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
+Reviewed by: Codex (패킷 ID 1000/100 단위 재분류 및 C2H/H2C 표기 동기화)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -32,19 +32,20 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
 
 ### 호스트 권위 통신 ID와 웨이팅룸·인게임 이동
 
-- Common/System 권위 제어는 통신 설계 표준안과 동일한 `9101~9107`을 사용한다.
-  월드 명령/트랜잭션은 프로젝트 배치 규칙에 따라 `7011~7016`을 유지한다.
-- 새 v3 TCP 8바이트 헤더 대상은 `4101~4106`, `7011~7016`, `9101~9107`이다.
-- 서버가 이미 송신하던 인게임 생명주기 `7060~7063`을 클라이언트 packet ID, DTO,
-  codec, registry에 등록했다. `7061`은 25바이트 payload를 기존 4바이트 TCP 헤더로 받고,
+- Host 권위 제어는 `2500~2508`, LifeCycle은 `2600~2605`를 사용한다.
+  월드 명령/트랜잭션은 InGame/Common의 `2707~2712`를 사용한다.
+- 새 v3 TCP 8바이트 헤더 대상은 `2100~2105`, `2500~2504`, `2600~2601`,
+  `2707~2712`다.
+- 서버가 이미 송신하던 인게임 생명주기 `2602~2605`을 클라이언트 packet ID, DTO,
+  codec, registry에 등록했다. `2603`은 25바이트 payload를 기존 4바이트 TCP 헤더로 받고,
   현재 `WorldContext`의 새 `lifecycleRevision`만 `HostAuthoritySession`에 반영한다. 따라서
-  `Unhandled packet id 7061` 경고로 건너뛰지 않는다.
-- 이동은 `3101 입력(C→R) → 3102(R→H) → Unity 호스트 물리 → 3103(H→R) →
-  3104(R→C)`로 연결했다. 서버는 3101 actor를 UDP endpoint에 묶인 Session/Room
-  EntityId와 대조하고, 3103은 현재 host player와 `WorldContext` 세 값을 검사한다.
-- 호스트 시계는 `9111(C→R) → 9112(R→H) → 9113(H→R) → 9114(R→C)`로 연결했다.
+  `Unhandled packet id 2603` 경고로 건너뛰지 않는다.
+- 이동은 `2000→2001 입력(C2H) → Unity 호스트 물리 → 2002→2003 스냅샷(H2C)`으로
+  연결했다. 서버는 2000 actor를 UDP endpoint에 묶인 Session/Room
+  EntityId와 대조하고, 2002은 현재 host player와 `WorldContext` 세 값을 검사한다.
+- 호스트 시계는 `2505→2506(C2H) → 2507→2508(H2C)`로 연결했다.
   Unity 호스트가 마지막 완료 물리 tick과 같은 단조 시계의 t1/t2/tickEnd를 채우며, 서버는
-  요청 actor와 현재 권위 host/epoch를 양쪽 hop에서 검증한다. 게스트 입력은 최근 3104의
+  요청 actor와 현재 권위 host/epoch를 양쪽 hop에서 검증한다. 게스트 입력은 최근 2003의
   `LastResolvedInputTick`보다 최대 12틱까지만 앞서, 시계 응답 유실이나 호스트 프레임 지연이
   256칸 미래 입력 버퍼 포화로 이어지지 않는다.
 - Windows에서 서버 UDP 포트가 잠시 닫히며 발생하는 `WSAECONNRESET(10054)`과
@@ -58,7 +59,7 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
   snapshot이 3초 이상 멈추면 `host_input_stream_silent` 또는
   `host_snapshot_stream_silent`를 남겨 양쪽 원격 캐릭터 정지 원인을 구분할 수 있다.
 - 같은 입력 기반 경로를 `WaitingRoomEntryPoint`가 만드는 캐릭터 무대에도 연결했다. 방 생성
-  직후 `9103/9105`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
+  직후 `2502/2600`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
   발급한다. 따라서 같은 방 참가자는 준비 중에도 서로의 확정 위치를 보고 움직일 수 있다.
 - GameStart는 웨이팅룸의 대기 중 UDP를 비운 뒤 새 인게임 epoch와 ready barrier로 교체한다.
   시작 검증과 상태 변경은 develop의 `Room::PushJob` 단일 처리 흐름 안에서 실행하며, 같은
@@ -67,20 +68,20 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
   인게임 씬의 `InGameEntryPoint`는 같은 Room 명단으로 캐릭터를 다시 생성하므로, 별도의 좌표
   이전 패킷이나 더미 캐릭터를 사용하지 않는다.
 - `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
-  `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
+  `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 2003 확정 상태로 재조정한다.
 - 참가자가 퇴장하면 TCP Entity 명단 변경과 같은 프레임에 해당 캐릭터를
   `HostWorldRunner.UnregisterActor`로 권위 시뮬레이션에서도 제거한다. 따라서 서버 Room
-  매핑에서 사라진 Entity가 이후 3103에 남아 snapshot 전체를 막지 않는다.
-- 명단 변경으로 `9103/9105`가 같은 프레임에 이어져도 `HostWorldRunner`와 로컬 권위 actor를
+  매핑에서 사라진 Entity가 이후 2002에 남아 snapshot 전체를 막지 않는다.
+- 명단 변경으로 `2502/2600`가 같은 프레임에 이어져도 `HostWorldRunner`와 로컬 권위 actor를
   파괴·재추가하지 않고 재설정한다. Unity의 지연 `Destroy`와 `[DisallowMultipleComponent]`가
   충돌해 Runner 추가가 `null`이 되던 경로를 막았다.
 - `GameReadyNotification`이 로컬 Room 명단보다 먼저 온 경우 PlayerId별 최신 준비 값을
   보류하고 `RoomJoinNotification`에 병합한다. 방 경계에서는 보류 값을 모두 비운다.
 - 호스트 자신의 입력은 `PlayerInputStream`이 권위 Runner의 정확한 다음 tick으로 기록해
-  `HostAuthorityWorldBridge`에 즉시 제출한다. 3101 송신은 그대로 유지하며, 서버를 돌아온
-  동일 3102는 `HostInputBuffer`가 tick·내용 기준으로 중복 제거한다. 따라서 네트워크 왕복으로
+  `HostAuthorityWorldBridge`에 즉시 제출한다. 2000 송신은 그대로 유지하며, 서버를 돌아온
+  동일 2001는 `HostInputBuffer`가 tick·내용 기준으로 중복 제거한다. 따라서 네트워크 왕복으로
   생기던 호스트 입력 지연을 없애면서 권위 물리를 두 번 실행하지 않는다.
-- 게스트가 그리는 원격 캐릭터는 물리 root의 별도 캡슐을 최신 3104 확정 위치에 두고,
+- 게스트가 그리는 원격 캐릭터는 물리 root의 별도 캡슐을 최신 2003 확정 위치에 두고,
   시각 모델만 과거 snapshot 사이에서 보간한다. 로컬 `CharacterController` 예측이 화면상의
   상대를 뚫었다가 확정 위치로 되돌아오는 현상을 막기 위한 구조이며, 실제 2클라이언트
   Play Mode 체감 검증은 아직 필요하다.
@@ -104,18 +105,18 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
 - 권위 모터와 로컬 예측 모터는 수평 `CharacterController.Move` 전에 읽은 접지 상태를
   수직 계산까지 보존한다. 수평 Move가 Below 플래그를 지워도 중력이 접지 중 누적되지 않아
   3000틱 뒤 `MotorVelocityY`가 서버 범위를 벗어나는 경로를 막는다. 실제 공중 낙하는
-  50m/s 종단속도로 제한하며, 9106 이후에는 종료된 context의 9111을 보내지 않는다.
+  50m/s 종단속도로 제한하며, 2601 이후에는 종료된 context의 2505을 보내지 않는다.
 - 서버의 캐릭터 `host_snapshot_malformed` 로그에는 `host_tick`, 실패한 `entity_id`,
   `invalid_field`가 포함돼 수직 속도 발산과 패킷 구조 오류를 구분할 수 있다.
 - 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
   C++ UDP dispatch에서 제거했다. enum/codec만 과거 캡처 회귀 fixture로 남아 있다.
-- `9101` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3
+- `2500` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3
   schema를 협상하지 않으면 GameStart를 거절하며 구형 좌표 경로로 fallback하지 않는다.
-- 공통 캐릭터 상호작용은 클라이언트/서버 모두 `7000~7002`로 통일했다.
+- 공통 캐릭터 상호작용은 클라이언트/서버 모두 `2700~2702`로 통일했다.
 - `InGameEntryPoint`에서 `WhaleBootstrap`과 `CatBootstrap` 생성 호출은 주석 처리된
   INACTIVE 상태다. 구현 파일은 남아 있으며, 권위 위치 동기화가 연결되면 재활성화할 수 있다.
-- 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
-  입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
+- 현재 2002에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
+  입력의 호스트 명중 판정과 `2709/2710` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
 - 로컬 `Dog/Cat/Chick/Bunny/Pig` 콘셉트 캐릭터(ID 103~107)는 공통 PigRig 계열 아이템
   캐릭터 모드를 사용한다. `CharacterModeSelector`가 `HeldItemUtility`의 장착 번호 이벤트를
@@ -375,7 +376,7 @@ Quest/Shop/UI/World), `Lobby`, `Map`, `Player`, `PlayerMovement`, `Room`.
 두 소켓에서 게스트 준비 응답·방장 준비 알림과 채팅 broadcast를 함께 확인합니다.
 
 - 연속 이동과 호스트 시계는 별도 Movement handler가 아니라 `Network/UDP/UdpService`가 직접
-  처리한다. 실행 중 dispatch는 3101, 3103, 9111, 9113을 받으며 3003 좌표 업로드 case는
+  처리한다. 실행 중 dispatch는 2000, 2002, 2505, 2507을 받으며 3003 좌표 업로드 case는
   제거됐다.
 - 서버는 2026-09-08 Debug x64 전체 빌드와 `HostAuthorityRoomTests` 실행을 통과했다.
 
@@ -456,7 +457,8 @@ IPC 실패로 하지 못했습니다.
 ## 헤더 규격 — 현재 구현
 
 - 기존 로비/일반 TCP: `size u16 + packetId u16` = 4B.
-- v3 신규 TCP(`4101~4106`, `7011~7016`, `9101~9107`): 위 4B 뒤 `sequence u32` = 8B.
+- v3 신규 TCP(`2100~2105`, `2500~2504`, `2600~2601`, `2707~2712`):
+  위 4B 뒤 `sequence u32` = 8B.
 - UDP: 항상 8B.
 
 클라이언트 decoder는 packetId로 TCP header 크기를 선택하고, 서버는 공통 선두 4B로 framing한

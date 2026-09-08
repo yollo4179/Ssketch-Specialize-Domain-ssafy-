@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 3104 스냅샷을 받아 원격 캐릭터 버퍼와 내 확정 상태로 정리하는 앱 수명 서비스입니다.
+/// 2003 스냅샷을 받아 원격 캐릭터 버퍼와 내 확정 상태로 정리하는 앱 수명 서비스입니다.
 /// </summary>
 /// <remarks>
 /// <b>이벤트가 거의 없는 것은 의도입니다.</b> 30Hz로 들어오는 값마다 이벤트를 쏘면 초당
@@ -53,7 +53,7 @@ public interface IWorldSnapshotService : IDisposable
     bool IsKnown(uint entityIdentifier);
 }
 
-/// <summary>3104 수신을 담당하는 <see cref="IWorldSnapshotService"/> 구현입니다.</summary>
+/// <summary>2003 수신을 담당하는 <see cref="IWorldSnapshotService"/> 구현입니다.</summary>
 public sealed class WorldSnapshotService : IWorldSnapshotService
 {
     private readonly IUdpNetworkClient _udp;

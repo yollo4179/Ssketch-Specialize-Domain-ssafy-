@@ -8,38 +8,28 @@ using System;
 /// Decimal 대역은 <c>SSketch_PlayerMovement_UDP_Packet_Specification.docx</c>의 기존 표와
 /// 현재 프로젝트의 확정 확장 대역을 함께 따릅니다.
 /// <list type="bullet">
-/// <item>0000~0999: 시작 화면 / 연결 / heartbeat</item>
+/// <item>0000~0999: Communication / Connection</item>
 /// <item>1000~1999: Room / Lobby</item>
-/// <item>2000~2999: Daytime(낮) 일반 기능</item>
-/// <item>3000~3999: Player 입력 / Movement / 연속 Snapshot(UDP)</item>
-/// <item>4000~4999: Drawing / Canvas 벡터 원장</item>
-/// <item>5000~5999: Night / Chaos — 아이템·문·절도·QTE 명령</item>
-/// <item>6000~6999: Evaluation / 점수 / 결과</item>
-/// <item>7000~7999: 공통 InGame — 상호작용·오브젝트 수명·효과·게임 생명 주기</item>
-/// <item>8000~8999: 예약</item>
-/// <item>9000~9999: Common / System — 권위 협상·시계·baseline·복구</item>
-/// <item>10000~10999: Communication — 채팅 / 음성</item>
+/// <item>2000~2999: InGame</item>
+/// <item>7000~7999: Object Interaction</item>
 /// </list>
-/// 7000번대의 위치 관련 이벤트는 spawn/teleport/attach 같은 저빈도 구조 변경만 뜻합니다.
-/// 매 tick 위치·속도를 7000번대로도 보내 3000번대 snapshot과 중복시키지 않습니다.
 /// </summary>
 public enum PacketId : ushort
 {
-    // ---------------------------------------- Start / Connection (0000~0999)
+    // ------------------------------------- Communication / Connection (0000~0999)
+    ChatRequest = 800,                    // C2S
+    ChatNotification = 801,               // S2C Broad
+    VoiceTokenRequest = 802,              // C2S
+    VoiceTokenResponse = 803,             // S2C
+    VoiceIdentityNotification = 804,      // S2C
+    VoiceMemberListRequest = 805,         // C2S
+    VoiceMemberListResponse = 806,        // S2C
+
     /// <summary>로그인과 연결 제어 패킷입니다.</summary>
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C
     HeartbeatRequest = 902,              // S2C
     HeartbeatResponse = 903,             // C2S
-
-    // ------------------------------------ Communication / Chat / Voice (10000~10999)
-    ChatRequest = 10000,                 // C2S
-    ChatNotification = 10001,            // S2C Broad
-    VoiceTokenRequest = 10002,           // C2S
-    VoiceTokenResponse = 10003,          // S2C
-    VoiceIdentityNotification = 10004,   // S2C Broad
-    VoiceMemberListRequest = 10005,      // C2S
-    VoiceMemberListResponse = 10006,     // S2C
 
     // ---------------------------------------------- Room / Lobby (1000~1999)
     RoomCreateRequest = 1000,            // C2S
@@ -48,136 +38,92 @@ public enum PacketId : ushort
     RoomListResponse = 1003,             // S2C
     RoomJoinRequest = 1004,              // C2S
     RoomJoinResponse = 1005,             // S2C
-    RoomJoinNotification = 1006,         // Broad
+    RoomJoinNotification = 1006,         // S2C Broad
     RoomLeaveRequest = 1007,             // C2S
-    RoomLeaveNotification = 1008,        // Broad
-    RoomDeletedNotification = 1009,      // Broad
+    RoomLeaveNotification = 1008,        // S2C Broad
+    RoomDeletedNotification = 1009,      // S2C Broad
     GameReadyRequest = 1010,             // C2S
     GameReadyResponse = 1011,            // S2C
-    GameReadyNotification = 1012,        // Broad
+    GameReadyNotification = 1012,        // S2C Broad
     PlayerKickRequest = 1013,            // C2S
     PlayerKickResponse = 1014,           // S2C
-    PlayerKickNotification = 1015,       // Broad
+    PlayerKickNotification = 1015,       // S2C Broad
     GameStartRequest = 1016,             // C2S
     GameStartResponse = 1017,            // S2C
-    GameStartNotification = 1018,        // Broad
+    GameStartNotification = 1018,        // S2C Broad
     PlayerSkinChangeRequest = 1019,      // C2S
     RoomLeaveResponse = 1020,            // S2C
-    HostChangedNotification = 1021,      // Broad
+    HostChangedNotification = 1021,      // S2C Broad
     PlayerSkinChangeResponse = 1022,     // S2C
-    PlayerSkinChangeNotification = 1023, // Broad
+    PlayerSkinChangeNotification = 1023, // S2C Broad
 
-    // 2000 ~ 2999 : Daytime(낮) 일반 기능 예약. 그림의 Canvas 데이터는 4000번대입니다.
+    // ----------------------------------------------------------- InGame (2000~2999)
 
-    // ------------------------------------------------ Player / Movement (3000~3999)
-    //
-    // SSketch PlayerMovement UDP Packet Specification v1.0.
-    // 이 구간은 TCP가 아니라 UDP로만 오갑니다 — 헤더도 8바이트입니다
-    // (<see cref="UdpPacketHeader"/>).
-    //
-    // 3001 CreateGameSessionRequest / 3002 CreateGameSessionResponse는 명세가 "기존
-    // 예약"으로 적어 두었으나 클라이언트에도 서버에도 구현이 없어 비워 둡니다. 번호는
-    // 다른 용도로 재사용하지 않습니다.
+    // 2000~2099: Player State
+    PlayerInputBatchRequest = 2000,       // C2S UDP 30Hz, InputCommand 1~8개
+    PlayerInputBatchNotification = 2001,  // S2C UDP (Host only)
+    HostWorldSnapshotRequest = 2002,      // C2S UDP (Host only) 30Hz
+    WorldSnapshotNotification = 2003,     // S2C UDP Broad
 
-    UpdateCharacterStateRequest = 3003,       // C2S  UDP  약 30Hz
-    RoomCharacterSnapshotNotification = 3004, // S2C  UDP  약 30Hz Broad
+    // 2100~2199: Day Phase / Drawing
+    CanvasCommandRequest = 2100,          // C2H
+    CanvasCommandNotification = 2101,     // C2H
+    HostCanvasCommitRequest = 2102,       // H2C
+    CanvasCommitNotification = 2103,      // H2C Broad
+    CanvasCommandResponse = 2104,         // H2C
+    HostCanvasResultRequest = 2105,       // H2C
 
-    // 3005 ~ 3099 : Movement 보정 및 UDP session 등록 예약
+    // 2200~2299: Night Phase
 
-    // ---------------------------------------------- 호스트 권위 이동/입력 (UDP)
-    //
-    // 통신 설계 표준안(SSketch HostAuthority v3) 3101~3104를 번호 그대로 채택합니다.
-    // 기존 3003/3004(클라 권위 좌표 업로드)의 enum/codec은 과거 캡처 fixture 때문에
-    // 남아 있지만 기본 MessageRegistry에는 등록하지 않습니다. 인게임 실행 경로는
-    // AuthorityContext를 받은 뒤 아래 네 패킷만 사용합니다.
-    //
-    // 경로: 일반 클라 → C++ 중계 → Unity 호스트 → C++ 중계 → 일반 클라.
-    // 그래서 같은 몸통을 가진 패킷이 방향마다 번호가 다릅니다.
+    // 2300~2399: Dawn Phase / Evaluation
 
-    PlayerInputBatchRequest = 3101,       // C→R  UDP  30Hz, InputCommand 1~8개
-    PlayerInputBatchNotification = 3102,  // R→H  UDP  3101을 호스트로 중계
-    HostWorldSnapshotRequest = 3103,      // H→R  UDP  30Hz, 호스트 확정 상태
-    WorldSnapshotNotification = 3104,     // R→C  UDP  3103을 참가자에게 중계
+    // 2400~2499: Object
+    HostObjectSpawnRequest = 2400,           // C2S (Host only)
+    ObjectSpawnNotification = 2401,          // S2C Broad
+    HostObjectDespawnRequest = 2402,         // C2S (Host only)
+    ObjectDespawnNotification = 2403,        // S2C Broad
+    WorldObjectCommandRequest = 2404,        // C2S
+    WorldObjectCommandResponse = 2405,       // S2C
+    WorldObjectChangedNotification = 2406,   // S2C Broad
+    WorldObjectSnapshotNotification = 2407,  // S2C Broad
 
-    // 3105 ~ 3199 : 이동/입력 확장 예약
+    // 2500~2599: Host
+    ProtocolCapabilityRequest = 2500,         // C2S
+    ProtocolCapabilityResponse = 2501,        // S2C
+    AuthorityContextNotification = 2502,      // S2C
+    SimulationReadyRequest = 2503,            // C2S
+    MembershipChangeNotification = 2504,      // S2C (Host only)
+    HostClockProbeRequest = 2505,              // C2S UDP
+    HostClockProbeNotification = 2506,         // S2C UDP (Host only)
+    HostClockReplyRequest = 2507,              // C2S UDP (Host only)
+    HostClockProbeResponse = 2508,             // S2C UDP
+    // 2600~2699: LifeCycle
+    SimulationStartedNotification = 2600,     // S2C Broad
+    SimulationEndedNotification = 2601,       // S2C Broad
+    HostGameLifecycleRequest = 2602,          // C2S (Host only)
+    GameLifecycleNotification = 2603,         // S2C Broad
+    GameLifecycleReadyRequest = 2604,         // C2S
+    GameLifecycleReadyNotification = 2605,    // S2C (Host only)
 
-    // 공용 오브젝트(그림 등). 소유권과 위치는 공유 상태이므로 TCP로만 오갑니다.
-    // 오브젝트는 캐릭터와 같은 EntityId 공간을 쓰되 1000번대 이상을 씁니다
-    // (<see cref="EntityIdRange"/>).
-    WorldObjectCommandRequest = 3200,        // C2S   TCP
-    WorldObjectCommandResponse = 3201,       // S2C   TCP
-    WorldObjectChangedNotification = 3202,   // Broad TCP  한 건 변경
-    WorldObjectSnapshotNotification = 3203,  // Broad TCP  전체 목록
+    // 2700~2999: Common
+    CharacterInteractionRequest = 2700,       // C2S
+    CharacterInteractionResponse = 2701,      // S2C
+    CharacterInteractionNotification = 2702,  // S2C Broad
 
-    // 3204 ~ 3299 : 월드 오브젝트 확장 예약
+    HostStateEffectApplyRequest = 2703,        // C2S (Host only)
+    StateEffectAppliedNotification = 2704,     // S2C Broad
+    HostStateEffectRemoveRequest = 2705,       // C2S (Host only)
+    StateEffectRemovedNotification = 2706,     // S2C Broad
+    WorldCommandRequest = 2707,               // C2H
+    WorldCommandNotification = 2708,          // C2H
+    HostWorldTransactionRequest = 2709,       // H2C
+    WorldTransactionNotification = 2710,      // H2C Broad
+    WorldCommandResponse = 2711,              // H2C
+    HostCommandResultRequest = 2712,          // H2C
+    // ------------------------------------------------ Legacy wire fixture (runtime 비활성)
+    UpdateCharacterStateRequest = 3003,
+    RoomCharacterSnapshotNotification = 3004,
 
-    // ------------------------------------------ 월드 명령 / 상태 이벤트 (7000~7999)
-    //
-    // 공통 상호작용 요청 · 오브젝트 생성/삭제 · 상태 효과 적용/해제는 프로젝트
-    // 배치 규칙에 따라 7000번대에 둡니다. 권위 협상과 시뮬레이션 제어는 Common/System
-    // 계약이므로 아래 9101~9107을 표준안 번호 그대로 사용합니다.
-
-    // 월드 명령(공통 상호작용 요청)과 그 확정 결과입니다. 오브젝트 생성/삭제와
-    // 상태 효과 적용/해제는 별도 패킷이 아니라 트랜잭션 안의 ChangeHeader 레코드로
-    // 실려 옵니다 (<see cref="WorldChangeKind"/>).
-    WorldCommandRequest = 7011,             // C→R   TCP  표준안 5101
-    WorldCommandNotification = 7012,        // R→H   TCP  표준안 5102
-    HostWorldTransactionRequest = 7013,     // H→R   TCP  표준안 5103
-    WorldTransactionNotification = 7014,    // R→C   TCP  표준안 5104
-    WorldCommandResponse = 7015,            // R→C   TCP  표준안 5105
-    HostCommandResultRequest = 7016,        // H→R   TCP  표준안 5106
-
-    // 7017 ~ 7059 : 월드 명령/트랜잭션 확장 예약
-
-    // 인게임 단계 전환입니다. 9103~9106이 권위 물리 월드의 시작/종료를 맡고,
-    // 이쪽은 그 월드 안의 Loading/Playing/Result/Teardown을 확정합니다.
-    HostGameLifecycleRequest = 7060,          // H→R   TCP
-    GameLifecycleNotification = 7061,         // R→C   TCP
-    GameLifecycleReadyRequest = 7062,         // C→R   TCP
-    GameLifecycleReadyNotification = 7063,    // R→H   TCP
-
-    // 7064 ~ 7099 : 인게임 단계/체크포인트 확장 예약
-
-    // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
-    // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.
-    // 그리기 스트로크 전용 명령은 호스트 권위 월드 명령과 별개의 4100번대 계약입니다.
-    CanvasCommandRequest = 4101,
-    CanvasCommandNotification = 4102,
-    HostCanvasCommitRequest = 4103,
-    CanvasCommitNotification = 4104,
-    CanvasCommandResponse = 4105,
-    HostCanvasResultRequest = 4106,
-
-    // 기존 3100~3102에서 이동했습니다. 3101~3104는 입력/스냅샷에 양보하고,
-    // 구현 계획과 C++ 서버가 합의한 공통 상호작용 시작점 7000~7002를 사용합니다.
-    CharacterInteractionRequest = 7000,      // C2S  TCP
-    CharacterInteractionResponse = 7001,     // S2C  TCP
-    CharacterInteractionNotification = 7002, // Broad TCP
-
-    // 7003 ~ 7010 : 단순 Player Action / Emote 확장 예약
-
-    // --------------------------------------------- 호스트 권위 제어 (9101~9107, TCP)
-    //
-    // 통신 설계 표준안(SSketch HostAuthority v3)의 번호를 그대로 사용합니다.
-    // capability 협상과 권위/시뮬레이션 제어는 Common/System 도메인입니다.
-
-    ProtocolCapabilityRequest = 9101,       // C2S   TCP
-    ProtocolCapabilityResponse = 9102,      // S2C   TCP
-    AuthorityContextNotification = 9103,    // Broad TCP
-    SimulationReadyRequest = 9104,          // C2S   TCP
-    SimulationStartedNotification = 9105,   // Broad TCP
-    SimulationEndedNotification = 9106,     // Broad TCP
-    MembershipChangeNotification = 9107,    // R→H   TCP
-
-    // ------------------------------------------------ 호스트 시계 동기 (9111~9114, UDP)
-    //
-    // 표준안 번호를 그대로 씁니다. 생명주기가 아니라 이동 tick의 시간축을 맞추는
-    // 왕복 측정이고, 기존 번호와 충돌하지 않으므로 옮길 이유가 없습니다.
-
-    HostClockProbeRequest = 9111,        // C→R  UDP  최대 1Hz
-    HostClockProbeNotification = 9112,   // R→H  UDP
-    HostClockReplyRequest = 9113,        // H→R  UDP
-    HostClockProbeResponse = 9114,       // R→C  UDP
 }
 
 public enum ChatChannel : byte

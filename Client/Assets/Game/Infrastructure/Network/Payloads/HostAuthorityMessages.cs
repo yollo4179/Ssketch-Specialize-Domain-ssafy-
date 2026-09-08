@@ -204,7 +204,7 @@ public enum SimulationEndReason : ushort
     NormalEnd = 4
 }
 
-/// <summary>7060/7061이 확정하는 인게임 단계입니다.</summary>
+/// <summary>2602/2603이 확정하는 인게임 단계입니다.</summary>
 public enum AuthorityGamePhase : byte
 {
     Loading = 0,
@@ -261,7 +261,7 @@ public static class HostAuthorityProtocol
     /// <summary>표준안 <c>InputCommand</c> 한 건입니다.</summary>
     public const int InputCommandSize = 22;
 
-    /// <summary>3101 payload의 고정부입니다 — world(12) + actorEntityId(4) + commandCount(1).</summary>
+    /// <summary>2000 payload의 고정부입니다 — world(12) + actorEntityId(4) + commandCount(1).</summary>
     public const int InputBatchPrefixBodySize = WorldContextSize + 4 + 1;
 
     /// <summary>표준안이 정한 한 batch의 명령 수 상한입니다.</summary>
@@ -273,7 +273,7 @@ public static class HostAuthorityProtocol
     /// <summary>표준안 <c>BodyStateRecord</c> 한 건입니다.</summary>
     public const int BodyStateRecordSize = 62;
 
-    /// <summary>3104 payload의 고정부입니다 — world + snapshotId + hostTick + watermark + 4×u8.</summary>
+    /// <summary>2003 payload의 고정부입니다 — world + snapshotId + hostTick + watermark + 4×u8.</summary>
     public const int WorldSnapshotPrefixBodySize = WorldContextSize + 4 + 4 + 4 + 4;
 
     /// <summary>표준안이 정한 부분 snapshot 수 상한입니다.</summary>
@@ -282,34 +282,34 @@ public static class HostAuthorityProtocol
     /// <summary>표준안 <c>ChangeHeader</c>입니다 — kind(2) + payloadBytes(2) + audience(4).</summary>
     public const int ChangeHeaderSize = 8;
 
-    /// <summary>7014 payload의 고정부입니다.</summary>
+    /// <summary>2710 payload의 고정부입니다.</summary>
     public const int WorldTransactionPrefixBodySize = WorldContextSize + 4 + 4 + 4 + 8 + 2;
 
-    /// <summary>9111 payload입니다 — world + probeId + actorEntityId + clientSendUs.</summary>
+    /// <summary>2505 payload입니다 — world + probeId + actorEntityId + clientSendUs.</summary>
     public const int ClockProbeBodySize = WorldContextSize + 4 + 4 + 8;
 
-    /// <summary>9114 payload입니다.</summary>
+    /// <summary>2508 payload입니다.</summary>
     public const int ClockReplyBodySize = WorldContextSize + 4 + 4 + 8 + 8 + 8 + 4 + 8;
 
-    /// <summary>9103 payload입니다.</summary>
+    /// <summary>2502 payload입니다.</summary>
     public const int AuthorityContextBodySize = WorldContextSize + 4 + 4 + 2 + 2 + 2 + 4 + 8 + 1;
 
-    /// <summary>9104 payload입니다.</summary>
+    /// <summary>2503 payload입니다.</summary>
     public const int SimulationReadyBodySize = WorldContextSize + 8;
 
-    /// <summary>9105 payload입니다.</summary>
+    /// <summary>2600 payload입니다.</summary>
     public const int SimulationStartedBodySize = WorldContextSize + 4 + 4;
 
-    /// <summary>9106 payload입니다.</summary>
+    /// <summary>2601 payload입니다.</summary>
     public const int SimulationEndedBodySize = WorldContextSize + 2;
 
-    /// <summary>7060/7061 payload입니다 — world + revision + phase + tick + seed.</summary>
+    /// <summary>2602/2603 payload입니다 — world + revision + phase + tick + seed.</summary>
     public const int GameLifecycleBodySize = WorldContextSize + 4 + 1 + 4 + 4;
 
-    /// <summary>7062 payload입니다 — world + lifecycleRevision + baselineRevision + ready.</summary>
+    /// <summary>2604 payload입니다 — world + lifecycleRevision + baselineRevision + ready.</summary>
     public const int GameLifecycleReadyRequestBodySize = WorldContextSize + 4 + 4 + 1;
 
-    /// <summary>7063 payload입니다 — 7062에 actorEntityId(uint16)를 더합니다.</summary>
+    /// <summary>2605 payload입니다 — 2604에 actorEntityId(uint16)를 더합니다.</summary>
     public const int GameLifecycleReadyNotificationBodySize =
         WorldContextSize + 2 + 4 + 4 + 1;
 
@@ -387,7 +387,7 @@ public static class HostAuthorityProtocol
     public static float DecodeMoveAxis(sbyte value) => value / 127f;
 }
 
-// ------------------------------------------------------------------ 3101 입력 batch
+// ------------------------------------------------------------------ 2000 입력 batch
 
 /// <summary>
 /// 한 tick의 입력 명령입니다 (표준안 <c>InputCommand</c>, 22 bytes).
@@ -450,7 +450,7 @@ public readonly struct PlayerInputCommand
 }
 
 /// <summary>
-/// 3101 — 확정되지 않은 최근 입력들을 30Hz로 올립니다.
+/// 2000 — 확정되지 않은 최근 입력들을 30Hz로 올립니다.
 /// </summary>
 /// <remarks>
 /// 한 번에 1~8개를 싣습니다. 유실에 대비해 <b>이미 보낸 명령도 확정 전까지 다시</b>
@@ -476,8 +476,8 @@ public sealed class PlayerInputBatchRequest : INetworkMessage
 }
 
 /// <summary>
-/// 3102 — 릴레이 서버가 3101의 actor를 세션 기준으로 확정한 뒤 Unity 호스트에 전달합니다.
-/// 본문 배치는 3101과 동일하며, 호스트는 이 메시지만 권위 시뮬레이션 입력으로 사용합니다.
+/// 2001 — 릴레이 서버가 2000의 actor를 세션 기준으로 확정한 뒤 Unity 호스트에 전달합니다.
+/// 본문 배치는 2000과 동일하며, 호스트는 이 메시지만 권위 시뮬레이션 입력으로 사용합니다.
 /// </summary>
 public sealed class PlayerInputBatchNotification : INetworkMessage
 {
@@ -494,7 +494,7 @@ public sealed class PlayerInputBatchNotification : INetworkMessage
     public IReadOnlyList<PlayerInputCommand> Commands { get; }
 }
 
-// ------------------------------------------------------------------ 3104 월드 스냅샷
+// ------------------------------------------------------------------ 2003 월드 스냅샷
 
 /// <summary>
 /// 호스트가 확정한 캐릭터 한 명의 상태입니다 (표준안 <c>CharacterStateRecord</c>, 91 bytes).
@@ -657,7 +657,7 @@ public sealed class HostBodyStateRecord
 }
 
 /// <summary>
-/// 3104 — 호스트가 확정한 tick 하나의 월드 상태입니다.
+/// 2003 — 호스트가 확정한 tick 하나의 월드 상태입니다.
 /// </summary>
 /// <remarks>
 /// 부분(part)으로 쪼개질 수 있지만 <b>재조립을 강제하지 않습니다.</b> 부분 하나만 받아도
@@ -706,8 +706,8 @@ public sealed class WorldSnapshotNotification : INetworkMessage
 }
 
 /// <summary>
-/// 3103 — Unity 호스트가 물리 처리까지 끝낸 확정 월드 상태를 릴레이 서버에 올립니다.
-/// 서버는 출처와 epoch를 검증한 뒤 같은 본문을 3104로 참가자 전원에게 전달합니다.
+/// 2002 — Unity 호스트가 물리 처리까지 끝낸 확정 월드 상태를 릴레이 서버에 올립니다.
+/// 서버는 출처와 epoch를 검증한 뒤 같은 본문을 2003로 참가자 전원에게 전달합니다.
 /// </summary>
 public sealed class HostWorldSnapshotRequest : INetworkMessage
 {
@@ -741,9 +741,9 @@ public sealed class HostWorldSnapshotRequest : INetworkMessage
     public IReadOnlyList<HostBodyStateRecord> Bodies { get; }
 }
 
-// ------------------------------------------------------------------ 9111~9114 시계
+// ------------------------------------------------------------------ 2505~2508 시계
 
-/// <summary>9111 — 호스트 시계와의 왕복을 시작합니다.</summary>
+/// <summary>2505 — 호스트 시계와의 왕복을 시작합니다.</summary>
 public sealed class HostClockProbeRequest : INetworkMessage
 {
     public HostClockProbeRequest(
@@ -764,7 +764,7 @@ public sealed class HostClockProbeRequest : INetworkMessage
     public ulong ClientSendMicroseconds { get; }
 }
 
-/// <summary>9112 — 서버가 검증한 시계 probe를 현재 권위 호스트에게 전달합니다.</summary>
+/// <summary>2506 — 서버가 검증한 시계 probe를 현재 권위 호스트에게 전달합니다.</summary>
 public sealed class HostClockProbeNotification : INetworkMessage
 {
     public HostClockProbeNotification(
@@ -783,7 +783,7 @@ public sealed class HostClockProbeNotification : INetworkMessage
     public ulong ClientSendMicroseconds { get; }
 }
 
-/// <summary>9113 — 권위 호스트가 완료 tick과 단조 시각을 서버에 돌려줍니다.</summary>
+/// <summary>2507 — 권위 호스트가 완료 tick과 단조 시각을 서버에 돌려줍니다.</summary>
 public sealed class HostClockReplyRequest : INetworkMessage
 {
     public HostClockReplyRequest(
@@ -816,7 +816,7 @@ public sealed class HostClockReplyRequest : INetworkMessage
     public ulong HostTickEndMicroseconds { get; }
 }
 
-/// <summary>9114 — 호스트가 되돌려 준 왕복 측정값입니다.</summary>
+/// <summary>2508 — 호스트가 되돌려 준 왕복 측정값입니다.</summary>
 public sealed class HostClockProbeResponse : INetworkMessage
 {
     public HostClockProbeResponse(
@@ -859,7 +859,7 @@ public sealed class HostClockProbeResponse : INetworkMessage
     public ulong HostTickEndMicroseconds { get; }
 }
 
-// ------------------------------------------------------------------ 7060~7063 인게임 생명주기
+// ------------------------------------------------------------------ 2602~2605 인게임 생명주기
 
 /// <summary>게임 단계와 그 단계가 효력을 갖는 호스트 tick입니다.</summary>
 public readonly struct AuthorityGameLifecycleRecord
@@ -882,7 +882,7 @@ public readonly struct AuthorityGameLifecycleRecord
     public uint RandomSeed { get; }
 }
 
-/// <summary>7060 — 권위 호스트가 중계 서버에 게임 단계 확정을 요청합니다.</summary>
+/// <summary>2602 — 권위 호스트가 중계 서버에 게임 단계 확정을 요청합니다.</summary>
 public sealed class HostGameLifecycleRequest : INetworkMessage
 {
     public HostGameLifecycleRequest(
@@ -896,7 +896,7 @@ public sealed class HostGameLifecycleRequest : INetworkMessage
     public AuthorityGameLifecycleRecord Record { get; }
 }
 
-/// <summary>7061 — 서버가 검증한 게임 단계를 모든 클라이언트에 알립니다.</summary>
+/// <summary>2603 — 서버가 검증한 게임 단계를 모든 클라이언트에 알립니다.</summary>
 public sealed class GameLifecycleNotification : INetworkMessage
 {
     public GameLifecycleNotification(
@@ -910,7 +910,7 @@ public sealed class GameLifecycleNotification : INetworkMessage
     public AuthorityGameLifecycleRecord Record { get; }
 }
 
-/// <summary>7062 — 클라이언트가 해당 단계의 baseline 적용 완료를 알립니다.</summary>
+/// <summary>2604 — 클라이언트가 해당 단계의 baseline 적용 완료를 알립니다.</summary>
 public sealed class GameLifecycleReadyRequest : INetworkMessage
 {
     public GameLifecycleReadyRequest(
@@ -931,7 +931,7 @@ public sealed class GameLifecycleReadyRequest : INetworkMessage
     public bool IsReady { get; }
 }
 
-/// <summary>7063 — 서버가 참가자의 단계 준비 상태를 권위 호스트에 전달합니다.</summary>
+/// <summary>2605 — 서버가 참가자의 단계 준비 상태를 권위 호스트에 전달합니다.</summary>
 public sealed class GameLifecycleReadyNotification : INetworkMessage
 {
     public GameLifecycleReadyNotification(
@@ -955,10 +955,10 @@ public sealed class GameLifecycleReadyNotification : INetworkMessage
     public bool IsReady { get; }
 }
 
-// ------------------------------------------------------------------ 9103~9106 권위 제어/생명주기
+// ------------------------------------------------------------------ 2502~2601 권위 제어/생명주기
 
 /// <summary>
-/// 9103 — 새 월드의 권위 구성입니다. 이동 계층이 동작하기 위한 최소 전제입니다.
+/// 2502 — 새 월드의 권위 구성입니다. 이동 계층이 동작하기 위한 최소 전제입니다.
 /// </summary>
 public sealed class AuthorityContextNotification : INetworkMessage
 {
@@ -1010,7 +1010,7 @@ public sealed class AuthorityContextNotification : INetworkMessage
     public byte MaximumPlayers { get; }
 }
 
-/// <summary>9104 — 로딩이 끝나 시뮬레이션에 들어갈 준비가 됐음을 알립니다.</summary>
+/// <summary>2503 — 로딩이 끝나 시뮬레이션에 들어갈 준비가 됐음을 알립니다.</summary>
 public sealed class SimulationReadyRequest : INetworkMessage
 {
     public SimulationReadyRequest(HostWorldContext world, ulong contentHash)
@@ -1025,7 +1025,7 @@ public sealed class SimulationReadyRequest : INetworkMessage
     public ulong ContentHash { get; }
 }
 
-/// <summary>9105 — 시뮬레이션이 시작됐습니다. 클라이언트 tick 시간축의 원점입니다.</summary>
+/// <summary>2600 — 시뮬레이션이 시작됐습니다. 클라이언트 tick 시간축의 원점입니다.</summary>
 public sealed class SimulationStartedNotification : INetworkMessage
 {
     public SimulationStartedNotification(HostWorldContext world, uint startHostTick, uint randomSeed)
@@ -1042,7 +1042,7 @@ public sealed class SimulationStartedNotification : INetworkMessage
     public uint RandomSeed { get; }
 }
 
-/// <summary>9106 — 시뮬레이션이 끝났습니다. 호스트 이탈이면 세션 종료입니다.</summary>
+/// <summary>2601 — 시뮬레이션이 끝났습니다. 호스트 이탈이면 세션 종료입니다.</summary>
 public sealed class SimulationEndedNotification : INetworkMessage
 {
     public SimulationEndedNotification(HostWorldContext world, SimulationEndReason reason)
@@ -1055,7 +1055,7 @@ public sealed class SimulationEndedNotification : INetworkMessage
     public SimulationEndReason Reason { get; }
 }
 
-// ------------------------------------------------------------------ 7014 월드 트랜잭션
+// ------------------------------------------------------------------ 2710 월드 트랜잭션
 
 /// <summary>
 /// 트랜잭션 안의 변경 레코드 하나입니다 (표준안 <c>ChangeHeader</c> + payload).
@@ -1085,7 +1085,7 @@ public sealed class WorldChangeRecord
 }
 
 /// <summary>
-/// 7014 — 호스트가 확정한 사실들의 묶음입니다.
+/// 2710 — 호스트가 확정한 사실들의 묶음입니다.
 /// </summary>
 /// <remarks>
 /// 오브젝트 생성/삭제, 상태 효과 적용/해제, 발사와 넉백이 모두 이 하나로 옵니다.

@@ -8,6 +8,7 @@
 #include "Handler/Voice/VoiceHandler.h"
 #include "Handler/Heartbeat/HeartbeatHandler.h"
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
+#include "Handler/Draw/DrawHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 
@@ -17,6 +18,7 @@
 #include "Packets/Voice/VoicePacket.h"
 #include "Packets/Heartbeat/HeartbeatPacket.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
+#include "Packets/Draw/DrawPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -54,82 +56,21 @@ void PacketHandler::Register()
 	RegisterVoice();
 	RegisterHeartbeat();
 	RegisterHostAuthority();
+	RegisterDraw();
 }
 
-void PacketHandler::RegisterHostAuthority()
-{
-	// TCP control plane과 유실되면 안 되는 확정 이벤트만 여기 등록합니다.
-	// 고빈도 3101/3103은 TCP handler가 아니라 UdpService가 검증·중계합니다.
-	RegisterFixed<HostAuthorityPacket::C2SProtocolCapabilityRequestPacket>(
-		PacketIdentifier::ProtocolCapabilityRequest,
-		HostAuthorityHandler::HandleProtocolCapability);
-
-	RegisterFixed<HostAuthorityPacket::C2SSimulationReadyRequestPacket>(
-		PacketIdentifier::SimulationReadyRequest,
-		HostAuthorityHandler::HandleSimulationReady);
-
-	RegisterFixed<HostAuthorityPacket::C2SCharacterInteractionRequestPacket>(
-		PacketIdentifier::CharacterInteractionRequest,
-		HostAuthorityHandler::HandleCharacterInteraction);
-
-	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
-		PacketIdentifier::HostObjectSpawnRequest,
-		HostAuthorityHandler::HandleObjectSpawn);
-
-	RegisterFixed<HostAuthorityPacket::HostObjectDespawnPacket>(
-		PacketIdentifier::HostObjectDespawnRequest,
-		HostAuthorityHandler::HandleObjectDespawn);
-
-	RegisterFixed<HostAuthorityPacket::HostStateEffectApplyPacket>(
-		PacketIdentifier::HostStateEffectApplyRequest,
-		HostAuthorityHandler::HandleStateEffectApply);
-
-	RegisterFixed<HostAuthorityPacket::HostStateEffectRemovePacket>(
-		PacketIdentifier::HostStateEffectRemoveRequest,
-		HostAuthorityHandler::HandleStateEffectRemove);
-
-	RegisterFixed<HostAuthorityPacket::HostGameLifecyclePacket>(
-		PacketIdentifier::HostGameLifecycleRequest,
-		HostAuthorityHandler::HandleGameLifecycle);
-
-	RegisterFixed<HostAuthorityPacket::C2SGameLifecycleReadyPacket>(
-		PacketIdentifier::GameLifecycleReadyRequest,
-		HostAuthorityHandler::HandleGameLifecycleReady);
-}
-
-void PacketHandler::RegisterVoice()
-{
-	RegisterVariable<VoicePacket::C2SVoiceTokenReqPrefix>(
-		PacketIdentifier::C2SVoiceTokenRequest,
-		VoiceHandler::HandleTokenRequest);
-
-	RegisterFixed<VoicePacket::C2SVoiceMemberListReqPacket>(
-		PacketIdentifier::C2SVoiceMemberListRequest,
-		VoiceHandler::HandleMemberListRequest);
-}
-/*------------------
-		Connect
--------------------*/
 void PacketHandler::RegisterConnect()
 {
 	RegisterVariable<ConnectPacket::C2SConnectRequestPrefix>(
 		PacketIdentifier::C2SConnectRequest,
 		ConnectHandler::HandleConnect);
 }
-
-/*------------------
-		Room
--------------------*/
-
-
 void PacketHandler::RegisterChat()
 {
 	RegisterVariable<ChatPacket::C2SChatReqPrefix>(
 		PacketIdentifier::C2SChatRequest,
 		ChatHandler::HandleChatRequest);
 }
-
-
 void PacketHandler::RegisterRoom()
 {
 	RegisterVariable<RoomPacket::C2SRoomCreateRequestPrefix>(
@@ -164,13 +105,67 @@ void PacketHandler::RegisterRoom()
 		PacketIdentifier::C2SPlayerSkinChangeRequest,
 		RoomHandler::HandlePlayerSkinChangeRequest);
 }
-/*------------------
-		Heartbeat
--------------------*/
+void PacketHandler::RegisterVoice()
+{
+	RegisterVariable<VoicePacket::C2SVoiceTokenReqPrefix>(
+		PacketIdentifier::C2SVoiceTokenRequest,
+		VoiceHandler::HandleTokenRequest);
+
+	RegisterFixed<VoicePacket::C2SVoiceMemberListReqPacket>(
+		PacketIdentifier::C2SVoiceMemberListRequest,
+		VoiceHandler::HandleMemberListRequest);
+}
 void PacketHandler::RegisterHeartbeat()
 {
 	RegisterFixed<HeartbeatPacket::C2SHeartbeatResponsePacket>(
 		PacketIdentifier::C2SHeartbeatResponse,
 		HeartbeatHandler::HandleHeartbeatResponse
+	);
+}
+void PacketHandler::RegisterHostAuthority()
+{
+	// TCP control plane과 유실되면 안 되는 확정 이벤트만 여기 등록합니다.
+	// 고빈도 2000/2002은 TCP handler가 아니라 UdpService가 검증·중계합니다.
+	RegisterFixed<HostAuthorityPacket::C2SProtocolCapabilityRequestPacket>(
+		PacketIdentifier::C2SProtocolCapabilityRequest,
+		HostAuthorityHandler::HandleProtocolCapability);
+
+	RegisterFixed<HostAuthorityPacket::C2SSimulationReadyRequestPacket>(
+		PacketIdentifier::C2SSimulationReadyRequest,
+		HostAuthorityHandler::HandleSimulationReady);
+
+	RegisterFixed<HostAuthorityPacket::C2SCharacterInteractionRequestPacket>(
+		PacketIdentifier::C2SCharacterInteractionRequest,
+		HostAuthorityHandler::HandleCharacterInteraction);
+
+	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
+		PacketIdentifier::C2SHostObjectSpawnRequest,
+		HostAuthorityHandler::HandleObjectSpawn);
+
+	RegisterFixed<HostAuthorityPacket::HostObjectDespawnPacket>(
+		PacketIdentifier::C2SHostObjectDespawnRequest,
+		HostAuthorityHandler::HandleObjectDespawn);
+
+	RegisterFixed<HostAuthorityPacket::HostStateEffectApplyPacket>(
+		PacketIdentifier::C2SHostStateEffectApplyRequest,
+		HostAuthorityHandler::HandleStateEffectApply);
+
+	RegisterFixed<HostAuthorityPacket::HostStateEffectRemovePacket>(
+		PacketIdentifier::C2SHostStateEffectRemoveRequest,
+		HostAuthorityHandler::HandleStateEffectRemove);
+
+	RegisterFixed<HostAuthorityPacket::HostGameLifecyclePacket>(
+		PacketIdentifier::C2SHostGameLifecycleRequest,
+		HostAuthorityHandler::HandleGameLifecycle);
+
+	RegisterFixed<HostAuthorityPacket::C2SGameLifecycleReadyPacket>(
+		PacketIdentifier::C2SGameLifecycleReadyRequest,
+		HostAuthorityHandler::HandleGameLifecycleReady);
+}
+void PacketHandler::RegisterDraw()
+{
+	RegisterVariable<DrawPacket::C2SDrawStrokeChunkRequestPrefix>(
+		PacketIdentifier::C2SDrawStrokeChunkRequest,
+		DrawHandler::HandleDrawStrokeChunk
 	);
 }

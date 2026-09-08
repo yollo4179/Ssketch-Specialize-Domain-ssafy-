@@ -83,7 +83,7 @@ internal static class HostAuthorityCodecUtility
     }
 }
 
-// ---------------------------------------------------------------- 3101 입력 batch
+// ---------------------------------------------------------------- 2000 입력 batch
 
 public sealed class PlayerInputBatchRequestCodec : IPayloadCodec<PlayerInputBatchRequest>
 {
@@ -166,7 +166,7 @@ public sealed class PlayerInputBatchRequestCodec : IPayloadCodec<PlayerInputBatc
     }
 }
 
-/// <summary>3102는 3101과 본문이 같고 방향과 메시지 타입만 다릅니다.</summary>
+/// <summary>2001는 2000과 본문이 같고 방향과 메시지 타입만 다릅니다.</summary>
 public sealed class PlayerInputBatchNotificationCodec
     : IPayloadCodec<PlayerInputBatchNotification>
 {
@@ -187,7 +187,7 @@ public sealed class PlayerInputBatchNotificationCodec
     }
 }
 
-// ---------------------------------------------------------------- 3104 월드 스냅샷
+// ---------------------------------------------------------------- 2003 월드 스냅샷
 
 public sealed class WorldSnapshotNotificationCodec : IPayloadCodec<WorldSnapshotNotification>
 {
@@ -398,7 +398,7 @@ public sealed class WorldSnapshotNotificationCodec : IPayloadCodec<WorldSnapshot
     }
 }
 
-/// <summary>3103은 3104와 본문이 같고, Unity 호스트가 송신한다는 역할만 다릅니다.</summary>
+/// <summary>2002은 2003와 본문이 같고, Unity 호스트가 송신한다는 역할만 다릅니다.</summary>
 public sealed class HostWorldSnapshotRequestCodec : IPayloadCodec<HostWorldSnapshotRequest>
 {
     private readonly WorldSnapshotNotificationCodec _wire = new WorldSnapshotNotificationCodec();
@@ -432,7 +432,7 @@ public sealed class HostWorldSnapshotRequestCodec : IPayloadCodec<HostWorldSnaps
     }
 }
 
-// ---------------------------------------------------------------- 9111~9114 시계
+// ---------------------------------------------------------------- 2505~2508 시계
 
 public sealed class HostClockProbeRequestCodec : IPayloadCodec<HostClockProbeRequest>
 {
@@ -566,7 +566,7 @@ public sealed class HostClockProbeResponseCodec : IPayloadCodec<HostClockProbeRe
     }
 }
 
-// ---------------------------------------------------------------- 7060~7063 인게임 생명주기
+// ---------------------------------------------------------------- 2602~2605 인게임 생명주기
 
 public sealed class HostGameLifecycleRequestCodec : IPayloadCodec<HostGameLifecycleRequest>
 {
@@ -679,7 +679,7 @@ public sealed class GameLifecycleReadyNotificationCodec
     }
 }
 
-// ---------------------------------------------------------------- 9103~9106 권위 제어/생명주기
+// ---------------------------------------------------------------- 2502~2601 권위 제어/생명주기
 
 public sealed class AuthorityContextNotificationCodec : IPayloadCodec<AuthorityContextNotification>
 {
@@ -803,7 +803,7 @@ public sealed class SimulationEndedNotificationCodec : IPayloadCodec<SimulationE
     }
 }
 
-// ---------------------------------------------------------------- 7014 월드 트랜잭션
+// ---------------------------------------------------------------- 2710 월드 트랜잭션
 
 public sealed class WorldTransactionNotificationCodec : IPayloadCodec<WorldTransactionNotification>
 {

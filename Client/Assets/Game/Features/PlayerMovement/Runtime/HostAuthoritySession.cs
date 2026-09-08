@@ -48,7 +48,7 @@ public interface IHostAuthoritySession : IDisposable
     /// <summary>호스트가 준 RNG seed입니다. 연출 재현용입니다.</summary>
     uint RandomSeed { get; }
 
-    /// <summary>현재 월드에서 7061 게임 단계 확정을 하나라도 받았으면 true입니다.</summary>
+    /// <summary>현재 월드에서 2603 게임 단계 확정을 하나라도 받았으면 true입니다.</summary>
     bool HasGameLifecycle { get; }
 
     uint GameLifecycleRevision { get; }
@@ -101,7 +101,7 @@ public interface IHostAuthoritySession : IDisposable
 }
 
 /// <summary>
-/// 7061·9103/9105/9106(TCP)과 9111~9114(UDP)로
+/// 2603·2502/2600/2601(TCP)과 2505~2508(UDP)로
 /// <see cref="IHostAuthoritySession"/>을 구현합니다.
 /// </summary>
 public sealed class HostAuthoritySession : IHostAuthoritySession
@@ -252,7 +252,7 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
 
         if (!HasWorld)
             throw new InvalidOperationException(
-                "권위 구성(9103)을 받기 전에는 Ready를 보낼 수 없습니다.");
+                "권위 구성(2502)을 받기 전에는 Ready를 보낼 수 없습니다.");
 
         return _tcp.SendAsync(new SimulationReadyRequest(World, contentHash), cancellationToken)
             .AsTask();
@@ -260,8 +260,8 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
 
     public void Tick()
     {
-        // 9106 이후 같은 WorldContext는 더 이상 서버에서 유효하지 않습니다. 종료 상태에서
-        // probe를 계속 보내면 context reject만 누적되고 새 9103/9105를 기다리지 못합니다.
+        // 2601 이후 같은 WorldContext는 더 이상 서버에서 유효하지 않습니다. 종료 상태에서
+        // probe를 계속 보내면 context reject만 누적되고 새 2502/2600를 기다리지 못합니다.
         if (_disposed || !HasWorld || !IsSimulating) return;
         if (_udp.State != NetworkConnectionState.Connected) return;
 

@@ -208,10 +208,10 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             cameraController.Configure(playerCamera, cameraTarget, visibility);
         }
 
-        // INACTIVE: 3003 좌표 업로드는 호스트 권위 3101 입력 경로로 대체됐습니다.
+        // INACTIVE: 3003 좌표 업로드는 호스트 권위 2000 입력 경로로 대체됐습니다.
         // MessageRegistry에서도 3003 codec을 제거했으므로 아래 부품을 다시 붙이면
         // "Unregistered message type: UpdateCharacterStateRequest"가 발생합니다.
-        // 실제 대기실 동기화는 AttachNetworking에서 9103/9105 뒤 3101~3104 호스트
+        // 실제 대기실 동기화는 AttachNetworking에서 2502/2600 뒤 2000~2003 호스트
         // 권위 경로로 붙입니다. 아래 코드는 구형 규격 참고용으로만 남겨 둡니다.
         // _reporter = _localPlayer.AddComponent<LocalCharacterStateReporter>();
         // _reporter.Configure(
@@ -250,9 +250,9 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             return;
         }
 
-        // 3101 입력을 보내고, 게스트는 3104 확정 위치로 로컬 예측을 재조정합니다.
-        // 호스트 자신의 입력은 권위 Runner에 즉시 넣고 같은 3101도 서버에 보냅니다.
-        // 돌아온 3102는 tick 중복 제거되므로 물리는 여전히 Runner 한 곳에서만 처리됩니다.
+        // 2000 입력을 보내고, 게스트는 2003 확정 위치로 로컬 예측을 재조정합니다.
+        // 호스트 자신의 입력은 권위 Runner에 즉시 넣고 같은 2000도 서버에 보냅니다.
+        // 돌아온 2001는 tick 중복 제거되므로 물리는 여전히 Runner 한 곳에서만 처리됩니다.
         HostAuthorityLocalCharacter local =
             _localPlayer.GetComponent<HostAuthorityLocalCharacter>();
         if (local == null) local = _localPlayer.AddComponent<HostAuthorityLocalCharacter>();

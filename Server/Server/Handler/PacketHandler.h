@@ -69,6 +69,8 @@ private:
 	void RegisterVoice();
 	void RegisterHeartbeat();
 	void RegisterHostAuthority();
+	void RegisterDraw();
+
 
 	struct PacketIdentifierHash
 	{

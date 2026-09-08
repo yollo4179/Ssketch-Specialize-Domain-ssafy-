@@ -6,9 +6,9 @@ using UnityEngine;
 /// 호스트가 확정한 원격 캐릭터를 소환하고 제거합니다.
 /// </summary>
 /// <remarks>
-/// <b>존재의 근거는 TCP입니다.</b> 캐릭터는 Room 명단, 동적 Entity는 7014의
+/// <b>존재의 근거는 TCP입니다.</b> 캐릭터는 Room 명단, 동적 Entity는 2710의
 /// <c>Spawn</c>/<c>Despawn</c>이 <see cref="IWorldSnapshotService"/>에 등록·해제합니다.
-/// 3104 UDP는 이미 알려진 Entity의 상태만 갱신합니다. 표준안: "unknown UDP가 Spawn을
+/// 2003 UDP는 이미 알려진 Entity의 상태만 갱신합니다. 표준안: "unknown UDP가 Spawn을
 /// 만들지 않는다."
 ///
 /// 기존 <see cref="NetworkCharacterSpawner"/>와 나눠 둔 이유는 명단의 출처가 다르기

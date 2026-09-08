@@ -1,6 +1,6 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
-> 최종 갱신: 2026-09-02
+> 최종 갱신: 2026-09-08
 > 정책·반출 절차는 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md),
 > 구매/보유한 팩 전체 목록은 [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 참고.
 
@@ -30,12 +30,111 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| Low Poly Ultimate Pack (polyperfect) | 19 | 14 |
+| PolygonNature (Synty) | 26 | 21 |
+| Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **59** | **54** |
+| **합계** | **79** | **72** |
+
+polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
+이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
+
+---
+
+## PolygonNature (Synty)
+
+경로 접두사: `Assets/ThirdPartyUsed/Synty/PolygonNature/Prefabs/`
+
+맵의 **자연 환경**은 여기서 고른다([ASSET_SELECTION.md](ASSET_SELECTION.md) 0절).
+2026-09-08에 polyperfect `Nature_M`/`Terrains_M`을 통째로 이쪽으로 교체했다.
+
+| 제목 | 카테고리 | 카탈로그 ID | 하위 경로 |
+|---|---|---|---|
+| SM_Tree_TallRound_01 | 환경/자연 | `DECOR_TREE_OAK` | `Trees/` |
+| SM_Tree_Round_01 | 환경/자연 | `DECOR_TREE_ROUND` | `Trees/` |
+| SM_Tree_Pine_01 | 환경/자연 | `DECOR_TREE_CONIFER` | `Trees/` |
+| SM_Tree_Birch_01 | 환경/자연 | `DECOR_TREE_BIRCH` | `Trees/` |
+| SM_Plant_Bush_01 | 환경/자연 | `DECOR_BUSH_BIG` | `Plants/` |
+| SM_Plant_Bush_02 | 환경/자연 | `DECOR_SHRUB_ROUND` | `Plants/` |
+| SM_Plant_Flowers_01 | 환경/자연 | `DECOR_SHRUB_FLOWERS` | `Plants/` |
+| SM_Plant_Mushrooms_01 | 환경/자연 | `DECOR_MUSHROOM` | `Plants/` |
+| SM_Rock_Boulder_01 | 환경/자연 | `DECOR_STONE_BIG` | `Rocks/` |
+| SM_Rock_Small_01 | 환경/자연 | `DECOR_ROCKS_SMALL` | `Rocks/` |
+| SM_Terrain_Mountain_01 | 환경/지형 | `BOUNDARY_MOUNTAIN_A` | `Terrain/` |
+| SM_Terrain_Mountain_03 | 환경/지형 | `BOUNDARY_MOUNTAIN_B` | `Terrain/` |
+| SM_Plant_Grass_03 | 환경/자연 | `DECOR_GRASS_TUFT` | `Plants/` |
+| SM_Terrain_Rubble_Pebbles_01 | 환경/지형 | `DECOR_PEBBLES` | `Terrain/` |
+| SM_Terrain_Ground_Mound_Small_01 | 환경/지형 | `DECOR_GROUND_MOUND` | `Terrain/` |
+| SM_Plant_Grass_01 | 환경/자연 | `DECOR_GRASS_FIELD` | `Plants/` |
+| SM_Plant_Grass_02 | 환경/자연 | `DECOR_GRASS_FIELD_MID` | `Plants/` |
+| SM_Plant_Grass_05 | 환경/자연 | `DECOR_GRASS_FIELD_TALL` | `Plants/` |
+| SM_Tree_Birch_02 | 환경/자연 | (파생 `PF_Tree_Birch_Brown`) | `Trees/` |
+| SM_Tree_Willow_Medium_01 | 환경/자연 | (파생 `PF_Tree_Willow*`) | `Trees/` |
+| SM_Rock_Cluster_Large_01 | 환경/지형 | `DECOR_ROCK_CLUSTER` | `Rocks/` |
+| SM_Rock_Pile_02 | 환경/지형 | `DECOR_ROCK_PILE` | `Rocks/` |
+| SM_Terrain_Ground_Mound_Large_01 | 환경/지형 | `DECOR_GROUND_MOUND_LARGE` | `Terrain/` |
+| SM_River_Plane_01 | 환경/지형 | (파생 `PF_Pond` 의 물 재질) | `Terrain/` |
+| SM_Plant_Reeds_01 | 환경/자연 | (파생 `PF_Pond`) | `Plants/` |
+| SM_Plant_Lillypad_Large_01 | 환경/자연 | (파생 `PF_Pond`) | `Plants/` |
+
+카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
+(`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.
+
+### 잎 색은 팩 원본 그대로 쓴다 (틴트를 넣었다가 되돌린 기록)
+
+한 번 **잎 재질에 초록 틴트를 넣었다.** Synty 잎이 polyperfect 오두막 옆에서 채도가
+낮아 겉돈다고 봤기 때문이다. `_Color_Tint` 를 polyperfect 잎 색비에 맞춰
+`PolygonNature_Tree_01` 0.458/1.000/0.609 처럼 넣었다.
+
+**그리고 되돌렸다.** 사용자가 팩 스토어 샷(`Art/references/basic.png`)을 놓고 "결과물이
+전혀 다르다"고 했고, 그 팩의 데모 씬을 열어 보니 차이는 모델이 아니라 조명이었다.
+게다가 틴트는 이 팩이 가진 색 다양성을 통째로 죽이고 있었다 — 데모는 같은 나무에
+잎 재질만 바꿔 노랑·갈색·분홍을 섞어 쓴다.
+
+지금은 여섯 재질 모두 틴트가 흰색(= 원본 색)이고, 색은 조명이 만든다
+(`DayNightController` 의 따뜻한 태양 + 푸른 보조광 + Linear 안개, `InGame_Volume` 그레이딩).
+
+**교훈: 팩이 겉돌아 보이면 재질을 만지기 전에 그 팩의 데모 씬을 먼저 열어 볼 것.**
+팩은 대개 자기 조명 세팅을 전제로 색을 잡아 둔다.
+
+| 여전히 유지하는 것 | 이유 |
+|---|---|
+| `Alts/PolygonNature_01_Mountain` 틴트 0.650/1.000/0.588 | 산만 초록으로 당긴다. 원본 `PolygonNature_01` 은 버섯과 공유라 복제본을 만들어 갈아 끼웠다 |
+| 바위(`PolygonNature_Moss_01`) 손 안 댐 | `SyntyStudios_Moss` 셰이더에 색 프로퍼티가 아예 없다(텍스처 슬롯뿐) |
+
+### 색이 다른 나무는 파생 프리팹으로 만든다
+
+같은 나무에 잎 재질만 바꿔 `Assets/Game/Features/Environment/Prefabs/` 에 저장했다.
+
+| 프리팹 | 원본 | 바꾼 잎 재질 |
+|---|---|---|
+| `PF_Tree_Birch_Yellow` | `SM_Tree_Birch_01` | `Leaves_01_Yellow` (+LOD) |
+| `PF_Tree_Birch_Brown` | `SM_Tree_Birch_02` | `Leaves_01_Brown` (+LOD) |
+| `PF_Tree_Willow` | `SM_Tree_Willow_Medium_01` | (원본 그대로) |
+| `PF_Tree_Willow_Pink` | `SM_Tree_Willow_Medium_01` | `Leaves_Willow_01_Pink` (+LOD) |
+
+LOD 재질을 같이 안 바꾸면 멀어질 때 잎만 초록으로 되돌아온다.
+
+**풀밭용 세 종(Grass_01/02/05)은 FBX 임포터의 Read/Write Enabled 를 켜 두었다.**
+GrassFieldBootstrap 이 CPU 에서 정점을 읽어 청크 메쉬로 굽기 때문이다. 꺼져 있으면
+Unity 는 경고만 남기고 빈 메쉬를 내주므로, 텅 빈 청크만 생기고 원인이 안 보인다.
+
+**PNB_Core 의 SM_Env_Grass_01 은 쓰지 않는다.** 26삼각형에 1.9m 라 밀집 배치에 가장
+좋아 보였지만, 그 재질의 Synty/Foliage 셰이더가 씬의 WeatherControl 이 매 프레임 넣어
+주는 전역값에 기대고 있어 그게 없으면 아무것도 안 그려진다(경고도 없다).
+
+**흙길 텍스처도 여기서 가져왔다.** `Textures/Ground/Mud_01`(+노멀)을
+`Env_Path.mat` 에 물렸고 `MapLayoutConfig.PathMaterial` 이 들고 있다. 길은
+GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 실제로 파려면 지형
+메쉬로 갈아엎어야 하고 그러면 스폰·충돌·배치 계약이 전부 딸려 온다.
+
+**바닥 텍스처도 여기서 가져왔다.** `Textures/Ground/Grass_01.png`(2048, Repeat)와 노멀맵을
+`Assets/Game/Features/Environment/Materials/Env_Ground.mat`(URP Lit)에 물렸고, 이 머티리얼을
+`MapLayoutConfig.GroundMaterial`이 들고 있다. 바닥은 Cube 하나라 윗면 UV가 0~1이므로 타일
+수가 바닥 크기에 비례해야 한다 — `InGameEntryPoint`가 런타임에 `GroundSize / 4m`로 다시
+잡는다(머티리얼에 숫자를 박아 두면 바닥 크기를 바꾼 순간 잔디 결이 늘어난다).
 
 ---
 
@@ -49,18 +148,6 @@
 
 | 제목 | 카테고리 | 카탈로그 ID | 하위 경로 |
 |---|---|---|---|
-| Tree_Oak | 환경/자연 | `DECOR_TREE_OAK` | `Nature_M/Trees_M/` |
-| Tree_Round | 환경/자연 | `DECOR_TREE_ROUND` | `Nature_M/Trees_M/` |
-| Tree_Conifer | 환경/자연 | `DECOR_TREE_CONIFER` | `Nature_M/Trees_M/` |
-| Tree_Birch | 환경/자연 | `DECOR_TREE_BIRCH` | `Nature_M/Trees_M/` |
-| Bush_Big | 환경/자연 | `DECOR_BUSH_BIG` | `Nature_M/Trees_M/` |
-| Shrub_Round | 환경/자연 | `DECOR_SHRUB_ROUND` | `Nature_M/Trees_M/` |
-| Shrub_Flowers | 환경/자연 | `DECOR_SHRUB_FLOWERS` | `Nature_M/Flowers_M/` |
-| Mushroom_Toadstool | 환경/자연 | `DECOR_MUSHROOM` | `Nature_M/Mushrooms_M/` |
-| Stone_Big | 환경/자연 | `DECOR_STONE_BIG` | `Nature_M/Stones_M/` |
-| Rocks_Small | 환경/자연 | `DECOR_ROCKS_SMALL` | `Nature_M/Stones_M/` |
-| Terrain_Mountain_Range | 환경/지형 | `BOUNDARY_MOUNTAIN_A` | `Terrains_M/` |
-| Terrain_Mountains | 환경/지형 | `BOUNDARY_MOUNTAIN_B` | `Terrains_M/` |
 | Fence_Wall_Empire | 구조물 | `BOUNDARY_WALL_SEGMENT` | `Empire_M/Parts_Empire_M/` |
 | Fence_Wall_Pillar_Empire | 구조물 | `BOUNDARY_WALL_PILLAR` | `Empire_M/Parts_Empire_M/` |
 | Stand_Easel_Canvas_Horizontal_Blank | 소품·가구 | — | `Furniture_M/` |
@@ -171,6 +258,7 @@
 
 ## 아직 아무것도 안 쓰는 팩
 
-Synty POLYGON 계열, ithappy Arctic, Cute Humanoid Animals, Town Music Pack Volume 2,
+Synty POLYGON 계열 중 PolygonNature 외(고대 제국·제네릭·바이옴·파티클), ithappy Arctic,
+Cute Humanoid Animals, Town Music Pack Volume 2,
 ARTnGAME Sky Master는 반출한 파일이 하나도 없다(= 저장소에 없다). 각 팩의 상태와 주의사항은
 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)의 "아직 안 쓰는 팩" 절에 정리되어 있다.

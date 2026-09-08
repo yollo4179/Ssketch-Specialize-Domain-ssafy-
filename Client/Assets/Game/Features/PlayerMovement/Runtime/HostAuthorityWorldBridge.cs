@@ -5,8 +5,8 @@ using UnityEngine;
 
 /// <summary>
 /// Unity 물리 호스트의 네트워크 경계입니다.
-/// 참가자의 3102 입력과 호스트 본인의 로컬 명령을 같은 <see cref="HostWorldRunner"/>
-/// 입력 버퍼에 넣고, 한 번의 60Hz 물리 처리 결과를 3103으로 올립니다. 일반 참가자가
+/// 참가자의 2001 입력과 호스트 본인의 로컬 명령을 같은 <see cref="HostWorldRunner"/>
+/// 입력 버퍼에 넣고, 한 번의 60Hz 물리 처리 결과를 2002으로 올립니다. 일반 참가자가
 /// 보낸 좌표를 권위 상태로 채택하는 경로는 없습니다.
 /// </summary>
 [DisallowMultipleComponent]
@@ -84,7 +84,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             : throw new ArgumentNullException(nameof(localMotor));
         _remotePresentation = remotePresentation;
 
-        // 3102는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 3101을
+        // 2001는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 2000을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
         _inputSubscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(OnInputBatch);
         _clockProbeSubscription =
@@ -143,7 +143,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             1,
             Mathf.RoundToInt((float)_session.SimulationHz / Mathf.Max((ushort)1, _session.SnapshotHz)));
 
-        // 명단 변경은 9103과 9105를 같은 네트워크 Pump에서 연속 처리할 수 있습니다.
+        // 명단 변경은 2502과 2600를 같은 네트워크 Pump에서 연속 처리할 수 있습니다.
         // Destroy 예약된 Runner가 프레임 끝까지 남아 있으면 DisallowMultipleComponent가
         // 새 AddComponent를 거부하므로, Bridge 수명 동안 하나를 보존하고 재설정합니다.
         if (_runner == null) _runner = GetComponent<HostWorldRunner>();
@@ -173,7 +173,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _runner.enabled = true;
         _running = true;
 
-        // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 3104 기반 원격
+        // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 2003 기반 원격
         // 표현을 동시에 만들면 같은 플레이어가 두 개 생기므로 비활성화합니다.
         if (_remotePresentation != null) _remotePresentation.enabled = false;
     }
@@ -269,7 +269,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     }
 
     /// <summary>
-    /// relay가 검증해 전달한 9112에 현재 Unity 물리 시계로 답합니다. 마지막으로 완료한
+    /// relay가 검증해 전달한 2506에 현재 Unity 물리 시계로 답합니다. 마지막으로 완료한
     /// tick의 종료 시각까지 함께 보내야 게스트가 호스트 프레임 지연을 로컬 경과 시간으로
     /// 오인하지 않습니다.
     /// </summary>
@@ -308,13 +308,13 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority] 9113 시계 응답 전송 실패: {exception.Message}");
+            Debug.LogWarning($"[HostAuthority] 2507 시계 응답 전송 실패: {exception.Message}");
         }
     }
 
     /// <summary>
     /// 호스트 본인의 입력은 네트워크 왕복을 기다리지 않고 권위 입력 버퍼에 바로 넣습니다.
-    /// 같은 3101도 서버로 계속 전송되며, 뒤늦게 3102로 돌아오면 HostInputBuffer가 같은
+    /// 같은 2000도 서버로 계속 전송되며, 뒤늦게 2001로 돌아오면 HostInputBuffer가 같은
     /// tick·내용을 Duplicate로 제거합니다. 따라서 빠른 경로가 권위 물리를 두 번 돌리지
     /// 않습니다.
     /// </summary>
@@ -401,7 +401,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority] 3103 snapshot 전송 실패: {exception.Message}");
+            Debug.LogWarning($"[HostAuthority] 2002 snapshot 전송 실패: {exception.Message}");
         }
     }
 
@@ -417,8 +417,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     }
 
     /// <summary>
-    /// 3104 UDP만 보고 캐릭터를 생성하지 않도록, 신뢰 가능한 TCP Room 명단을 먼저
-    /// snapshot 서비스에 등록합니다. 이 단계가 없으면 게스트는 정상 3104도 unknown
+    /// 2003 UDP만 보고 캐릭터를 생성하지 않도록, 신뢰 가능한 TCP Room 명단을 먼저
+    /// snapshot 서비스에 등록합니다. 이 단계가 없으면 게스트는 정상 2003도 unknown
     /// entity로 버려 서로를 볼 수 없습니다.
     /// </summary>
     private void SyncKnownCharacterEntities()
@@ -441,7 +441,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         {
             // TCP Room 명단에서 사라진 캐릭터는 권위 시뮬레이션에서도 같은 프레임에
             // 제거해야 합니다. snapshot 서비스만 정리하면 Runner가 퇴장 actor를 계속
-            // 캡처해 3103 전체가 서버의 state 검증에서 거부됩니다.
+            // 캡처해 2002 전체가 서버의 state 검증에서 거부됩니다.
             UnregisterAuthorityActor(entityIdentifier);
             _registeredCharacterEntities.Remove(entityIdentifier);
             _snapshots.UnregisterEntity(entityIdentifier);
@@ -494,7 +494,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _remoteActors.Clear();
         _actors.Clear();
 
-        // 호스트 역할을 잃은 경우 다시 3104 원격 표현을 사용해야 합니다.
+        // 호스트 역할을 잃은 경우 다시 2003 원격 표현을 사용해야 합니다.
         if (_remotePresentation != null) _remotePresentation.enabled = true;
     }
 }

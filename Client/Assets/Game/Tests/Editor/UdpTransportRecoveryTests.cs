@@ -25,7 +25,7 @@ public sealed class UdpTransportRecoveryTests
             Task<UdpReceiveResult> firstReceive = server.ReceiveAsync();
             SendProbe(client, 1u);
             UdpReceiveResult first = Await(firstReceive, "재시작 전 probe를 받지 못했다.");
-            AssertPacket(first.Buffer, 9111);
+            AssertPacket(first.Buffer, 2505);
 
             server.Close();
             server = null;
@@ -42,7 +42,7 @@ public sealed class UdpTransportRecoveryTests
             SendProbe(client, 3u);
             UdpReceiveResult resumed = Await(
                 resumedReceive, "서버 재시작 뒤 기존 UDP 소켓에서 송신이 재개되지 않았다.");
-            AssertPacket(resumed.Buffer, 9111);
+            AssertPacket(resumed.Buffer, 2505);
         }
         finally
         {

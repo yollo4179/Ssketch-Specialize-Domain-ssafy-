@@ -90,7 +90,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         try
         {
             _poolScope.Register(_poolRegistrations);
-            CreateGroundIfMissing(ResolveMapLayout().GroundSize);
+            CreateGroundIfMissing(ResolveMapLayout());
 
             // 고를 수 있게 하려면 등록도 선택에 따라가야 합니다. 인스펙터의 풀 등록
             // 목록에는 기본 캐릭터만 들어 있어서, 다른 캐릭터를 고르면 여기서 등록합니다.
@@ -289,7 +289,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             // 반영하려 하는데, 그때 오두막이 없으면 걸 곳을 못 찾습니다.
             AttachNetworking(services, interactor);
 
-            // 호스트 권위 경로는 방 여부와 무관하게 붙입니다. 9103 권위 구성을 받기
+            // 호스트 권위 경로는 방 여부와 무관하게 붙입니다. 2502 권위 구성을 받기
             // 전에는 스스로 아무것도 하지 않으므로, 씬을 직접 열어 혼자 도는 샌드박스는
             // 예전과 똑같이 동작합니다.
             AttachHostAuthority(
@@ -442,7 +442,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (services.Room == null || services.Room.Current == null) return;
 
         // 캐릭터 이동은 이 메서드에서 다루지 않습니다. 인게임의 유일한 이동 경로는
-        // 3101 입력 → 3102 호스트 전달 → Unity 물리 → 3103 확정 상태 → 3104 배포입니다.
+        // 2000 입력 → 2001 호스트 전달 → Unity 물리 → 2002 확정 상태 → 2003 배포입니다.
         // 구형 3003 좌표 업로드와 3004 좌표 snapshot 부품은 의도적으로 붙이지 않습니다.
 
         // (1) 서버가 정한 그림의 위치를 화면에 옮깁니다.
@@ -463,10 +463,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// 호스트 권위 이동·공격을 붙입니다 (통신 설계 표준안 v3).
     /// </summary>
     /// <remarks>
-    /// 붙이기만 하고 켜지는 않습니다. 9103 권위 구성과 9105 시작 알림이 와야
+    /// 붙이기만 하고 켜지는 않습니다. 2502 권위 구성과 2600 시작 알림이 와야
     /// <see cref="HostAuthorityLocalCharacter"/>가 입력을 보내기 시작합니다. 게스트는
-    /// 로컬 예측 후 3104로 재조정합니다. 호스트 본인의 명령은 권위 Runner에 즉시
-    /// 제출하면서 3101도 전송하고, 되돌아온 3102는 같은 입력 버퍼에서 중복 제거합니다.
+    /// 로컬 예측 후 2003로 재조정합니다. 호스트 본인의 명령은 권위 Runner에 즉시
+    /// 제출하면서 2000도 전송하고, 되돌아온 2001는 같은 입력 버퍼에서 중복 제거합니다.
     ///
     /// 서버가 아직 없으면 <see cref="HostAuthorityLoopbackHost"/>를 씬에 올려
     /// 인게임에서 그대로 검증할 수 있습니다.
@@ -507,10 +507,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
             NetworkConfig,
             _playerAnimationConfig);
 
-        // 모든 참가자는 3101 입력만 올립니다. 서버가 actorEntityId를 세션 값으로
-        // 확정해 3102로 전달하고, 방의 권위 호스트만 이 브리지에서 충돌/중력/넉백을
-        // 계산해 3103 snapshot을 만듭니다. 서버는 호스트 출처와 epoch를 검사한 뒤
-        // 같은 바이트를 3104로 전체 참가자에게 배포합니다.
+        // 모든 참가자는 2000 입력만 올립니다. 서버가 actorEntityId를 세션 값으로
+        // 확정해 2001로 전달하고, 방의 권위 호스트만 이 브리지에서 충돌/중력/넉백을
+        // 계산해 2002 snapshot을 만듭니다. 서버는 호스트 출처와 epoch를 검사한 뒤
+        // 같은 바이트를 2003로 전체 참가자에게 배포합니다.
         _hostWorldBridge = gameObject.AddComponent<HostAuthorityWorldBridge>();
         _hostWorldBridge.Configure(
             services.HostSession,
@@ -553,7 +553,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             return _player != null ? _player.transform : null;
 
         // 권위 호스트에서는 실제 물리 actor가 곧 화면 캐릭터입니다. 게스트에서는
-        // 브리지가 월드를 만들지 않으므로 아래 3104 보간 표현을 사용합니다.
+        // 브리지가 월드를 만들지 않으므로 아래 2003 보간 표현을 사용합니다.
         if (_hostWorldBridge != null &&
             _hostWorldBridge.TryGetActorTransform(entityIdentifier, out Transform actor))
         {
@@ -653,7 +653,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     /// <summary>
     /// 방 참가 순번을 시작 위치로 사용합니다. 모든 클라이언트가 원점에서 시작해 서로
-    /// 겹친 상태에서 첫 입력을 보내는 것을 막고, 첫 3104 snapshot 전에도 같은 배치를 봅니다.
+    /// 겹친 상태에서 첫 입력을 보내는 것을 막고, 첫 2003 snapshot 전에도 같은 배치를 봅니다.
     /// </summary>
     private static Vector3 ResolveLocalRoomSpawnPoint(AppServices services)
     {
@@ -831,7 +831,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         services.UI.Open<UI_WeaponCooldown>();
     }
 
-    private static void CreateGroundIfMissing(float groundSize)
+    private static void CreateGroundIfMissing(MapLayoutConfig layout)
     {
         if (Physics.Raycast(
                 new Vector3(0f, 2f, 0f),
@@ -848,17 +848,44 @@ public sealed class InGameEntryPoint : MonoBehaviour
         ground.transform.position = new Vector3(0f, -0.5f, 0f);
         // Drawing 마을(오두막 반경 42m)까지 덮도록 30x30에서 확장 — 원래 30x30은 좁아서
         // 마을이 바닥 밖 허공에 뜨는 문제가 있었다.
-        ground.transform.localScale = new Vector3(groundSize, 1f, groundSize);
+        ground.transform.localScale = new Vector3(layout.GroundSize, 1f, layout.GroundSize);
 
         Renderer groundRenderer = ground.GetComponent<Renderer>();
-        groundRenderer.sharedMaterial = BuildGroundMaterial();
+        groundRenderer.sharedMaterial = layout.GroundMaterial != null
+            ? BuildTiledGroundMaterial(layout.GroundMaterial, layout.GroundSize)
+            : BuildFallbackGroundMaterial();
     }
 
-    /// <summary>맵이 기본 회색 프리미티브 재질 그대로라 밋밋하다는 피드백 — 잔디 톤으로
-    /// 바꾼다. 이 Ground는 프리팹으로 저장되지 않고 씬에 직접 생성/유지되는 인스턴스라
-    /// (DrawingSliceBootstrap.RuntimeMaterial과 같은 이유로) 런타임 new Material로 충분함 —
-    /// 문제가 되는 건 프리팹 저장 시 유실되는 경우뿐.</summary>
-    private static Material BuildGroundMaterial()
+    /// <summary>잔디 한 장이 늘 <see cref="GroundTextureMeters"/>가 되도록 타일링을 다시 잡는다.
+    ///
+    /// 바닥은 Cube 하나라 윗면 UV가 0~1이다. 즉 타일 수는 바닥 크기에 비례해야 하는데,
+    /// 머티리얼 에셋에 숫자를 박아 두면 <c>GroundSize</c>를 바꾼 순간 잔디 결이 늘어나거나
+    /// 자잘해진다. 공유 에셋을 건드리지 않으려고 인스턴스를 만들어 쓴다.</summary>
+    private static Material BuildTiledGroundMaterial(Material source, float groundSize)
+    {
+        var material = new Material(source) { name = source.name + "_Runtime" };
+        var tiling = new Vector2(
+            groundSize / GroundTextureMeters, groundSize / GroundTextureMeters);
+        material.SetTextureScale("_BaseMap", tiling);
+        if (material.HasProperty("_BumpMap"))
+        {
+            material.SetTextureScale("_BumpMap", tiling);
+        }
+        return material;
+    }
+
+    /// <summary>잔디 텍스처 한 장이 덮는 실제 크기(m)입니다.</summary>
+    private const float GroundTextureMeters = 4f;
+
+    /// <summary>바닥 머티리얼이 설정에 없을 때 쓰는 단색 대체본.
+    ///
+    /// 원래는 이게 유일한 경로였다("기본 회색 프리미티브라 밋밋하다"는 피드백에 잔디색을
+    /// 넣었다). 지금은 <see cref="MapLayoutConfig.GroundMaterial"/>에 Synty 잔디 텍스처를
+    /// 입힌 머티리얼이 있고, 이건 그 에셋을 못 받은 상태에서도 맵이 뜨게 하는 대비책이다.
+    ///
+    /// 이 Ground는 프리팹으로 저장되지 않고 씬에 직접 생성/유지되는 인스턴스라
+    /// (DrawingSliceBootstrap.RuntimeMaterial과 같은 이유로) 런타임 new Material로 충분하다.</summary>
+    private static Material BuildFallbackGroundMaterial()
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         Material material = new Material(shader) { name = "Env_Ground_Runtime" };
