@@ -123,23 +123,25 @@ public sealed class MapLayoutConfig : ScriptableObject
 
     // ---------------------------------------------------------------- 장식 스캐터
 
+    // 배율이 1을 넘는 것은 Synty 자연물이 polyperfect 것보다 한 단계 작기 때문입니다
+    // (Tree_Oak 9.7m 자리에 SM_Tree_TallRound_01 6.4m). 그대로 두면 숲이 한 뼘 낮아집니다.
     [Header("장식 스캐터 — 안쪽부터 바깥쪽 순서")]
     [Tooltip("집 방향을 중심으로 비워 둘 각도 폭(± 도).")]
     [SerializeField, Range(0f, 90f)] private float _houseClearanceDeg = 20f;
 
     [SerializeField] private ScatterRingSettings _smallDecorRing = new ScatterRingSettings
-    { RadiusMin = 10f, RadiusMax = 20f, Count = 26, ScaleMin = 0.8f, ScaleMax = 1.4f, AvoidHouseAngles = false };
+    { RadiusMin = 10f, RadiusMax = 20f, Count = 26, ScaleMin = 0.92f, ScaleMax = 1.6f, AvoidHouseAngles = false };
 
     [SerializeField] private ScatterRingSettings _innerTreeRing = new ScatterRingSettings
-    { RadiusMin = 20f, RadiusMax = 34f, Count = 30, ScaleMin = 0.85f, ScaleMax = 1.25f, AvoidHouseAngles = false };
+    { RadiusMin = 20f, RadiusMax = 34f, Count = 30, ScaleMin = 1.15f, ScaleMax = 1.7f, AvoidHouseAngles = false };
 
     [SerializeField] private ScatterRingSettings _outerTreeRing = new ScatterRingSettings
-    { RadiusMin = 36f, RadiusMax = 48f, Count = 34, ScaleMin = 0.9f, ScaleMax = 1.3f, AvoidHouseAngles = true };
+    { RadiusMin = 36f, RadiusMax = 48f, Count = 34, ScaleMin = 1.2f, ScaleMax = 1.75f, AvoidHouseAngles = true };
 
     [Tooltip("산 바로 앞 방풍림. 예전에는 최대 반경이 50이라 산 안쪽 면(48)을 2m 뚫고 "
         + "들어가 나무 밑동이 산비탈에 파묻혀 있었습니다.")]
     [SerializeField] private ScatterRingSettings _windbreakRing = new ScatterRingSettings
-    { RadiusMin = 50f, RadiusMax = 56f, Count = 22, ScaleMin = 0.95f, ScaleMax = 1.35f, AvoidHouseAngles = true };
+    { RadiusMin = 50f, RadiusMax = 56f, Count = 22, ScaleMin = 1.3f, ScaleMax = 1.8f, AvoidHouseAngles = true };
 
     // ---------------------------------------------------------------- 랜드마크
 

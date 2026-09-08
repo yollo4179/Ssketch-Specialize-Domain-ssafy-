@@ -106,8 +106,10 @@ public enum ePrefabId
     DECOR_BUSH = 609,
     NUKE_BUTTON = 610,
 
-    // Low Poly Ultimate Pack(Assets/polyperfect) 실제 에셋으로 만든 맵 장식 — 절차적
-    // 프리미티브(DECOR_TREE/ROCK/BUSH)를 대체한다.
+    // 맵 장식(자연물). 절차적 프리미티브(DECOR_TREE/ROCK/BUSH) → polyperfect Nature_M →
+    // Synty PolygonNature 순으로 갈아 왔다. 자연물을 Synty 에서 고르는 이유는
+    // Docs/ASSET_SELECTION.md 0절. 이름은 polyperfect 시절 것이라 실제 프리팹과 종이
+    // 살짝 다르다(OAK = SM_Tree_TallRound_01). 카탈로그가 진실이다.
     DECOR_TREE_OAK = 611,
     DECOR_TREE_ROUND = 612,
     DECOR_TREE_CONIFER = 613,

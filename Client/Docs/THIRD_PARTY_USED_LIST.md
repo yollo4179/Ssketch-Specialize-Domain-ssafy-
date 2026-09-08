@@ -1,6 +1,6 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
-> 최종 갱신: 2026-09-02
+> 최종 갱신: 2026-09-08
 > 정책·반출 절차는 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md),
 > 구매/보유한 팩 전체 목록은 [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 참고.
 
@@ -30,12 +30,60 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| Low Poly Ultimate Pack (polyperfect) | 19 | 14 |
+| PolygonNature (Synty) | 12 | 12 |
+| Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **59** | **54** |
+| **합계** | **65** | **58** |
+
+polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
+이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
+
+---
+
+## PolygonNature (Synty)
+
+경로 접두사: `Assets/ThirdPartyUsed/Synty/PolygonNature/Prefabs/`
+
+맵의 **자연 환경**은 여기서 고른다([ASSET_SELECTION.md](ASSET_SELECTION.md) 0절).
+2026-09-08에 polyperfect `Nature_M`/`Terrains_M`을 통째로 이쪽으로 교체했다.
+
+| 제목 | 카테고리 | 카탈로그 ID | 하위 경로 |
+|---|---|---|---|
+| SM_Tree_TallRound_01 | 환경/자연 | `DECOR_TREE_OAK` | `Trees/` |
+| SM_Tree_Round_01 | 환경/자연 | `DECOR_TREE_ROUND` | `Trees/` |
+| SM_Tree_Pine_01 | 환경/자연 | `DECOR_TREE_CONIFER` | `Trees/` |
+| SM_Tree_Birch_01 | 환경/자연 | `DECOR_TREE_BIRCH` | `Trees/` |
+| SM_Plant_Bush_01 | 환경/자연 | `DECOR_BUSH_BIG` | `Plants/` |
+| SM_Plant_Bush_02 | 환경/자연 | `DECOR_SHRUB_ROUND` | `Plants/` |
+| SM_Plant_Flowers_01 | 환경/자연 | `DECOR_SHRUB_FLOWERS` | `Plants/` |
+| SM_Plant_Mushrooms_01 | 환경/자연 | `DECOR_MUSHROOM` | `Plants/` |
+| SM_Rock_Boulder_01 | 환경/자연 | `DECOR_STONE_BIG` | `Rocks/` |
+| SM_Rock_Small_01 | 환경/자연 | `DECOR_ROCKS_SMALL` | `Rocks/` |
+| SM_Terrain_Mountain_01 | 환경/지형 | `BOUNDARY_MOUNTAIN_A` | `Terrain/` |
+| SM_Terrain_Mountain_03 | 환경/지형 | `BOUNDARY_MOUNTAIN_B` | `Terrain/` |
+
+카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
+(`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.
+
+**색을 고쳐서 반출했다.** Synty 잎은 채도가 낮아 오두막과 나란히 두면 겉돌았다.
+머티리얼 `_Color_Tint`(Generic_Basic은 `_BaseColor`)를 polyperfect 잎 색비에 맞춰 넣었다.
+
+| 머티리얼 | 틴트 (R,G,B) |
+|---|---|
+| `Alts/PolygonNature_Tree_01` | 0.458, 1.000, 0.609 |
+| `Leaves/Leaves_Pine_01`, `LODS/Leaves_Pine_LOD_01` | 0.471, 1.000, 0.555 |
+| `Leaves/Leaves_01_Base`, `LODS/Leaves_Base_LOD_01` | 0.457, 1.000, 0.769 |
+| `Alts/PolygonNature_Plants_01` | 0.470, 1.000, 0.602 |
+| `Alts/PolygonNature_01_Mountain` | 0.650, 1.000, 0.588 |
+
+- 가장 밝은 채널을 1로 두고 나머지를 낮췄다. 곱셈이라 밝게는 못 만들기 때문이다.
+- `PolygonNature_01_Mountain`은 **복제본**이다. 원본 `PolygonNature_01`을 버섯과 산이
+  같이 쓰고 있어서, 그대로 초록으로 틴트하면 버섯까지 초록이 된다.
+- 바위(`PolygonNature_Moss_01`)는 손대지 않았다. `SyntyStudios_Moss` 셰이더에 색
+  프로퍼티가 아예 없다(텍스처 슬롯뿐). 보정폭이 작아 그대로 뒀다.
 
 ---
 
@@ -49,18 +97,6 @@
 
 | 제목 | 카테고리 | 카탈로그 ID | 하위 경로 |
 |---|---|---|---|
-| Tree_Oak | 환경/자연 | `DECOR_TREE_OAK` | `Nature_M/Trees_M/` |
-| Tree_Round | 환경/자연 | `DECOR_TREE_ROUND` | `Nature_M/Trees_M/` |
-| Tree_Conifer | 환경/자연 | `DECOR_TREE_CONIFER` | `Nature_M/Trees_M/` |
-| Tree_Birch | 환경/자연 | `DECOR_TREE_BIRCH` | `Nature_M/Trees_M/` |
-| Bush_Big | 환경/자연 | `DECOR_BUSH_BIG` | `Nature_M/Trees_M/` |
-| Shrub_Round | 환경/자연 | `DECOR_SHRUB_ROUND` | `Nature_M/Trees_M/` |
-| Shrub_Flowers | 환경/자연 | `DECOR_SHRUB_FLOWERS` | `Nature_M/Flowers_M/` |
-| Mushroom_Toadstool | 환경/자연 | `DECOR_MUSHROOM` | `Nature_M/Mushrooms_M/` |
-| Stone_Big | 환경/자연 | `DECOR_STONE_BIG` | `Nature_M/Stones_M/` |
-| Rocks_Small | 환경/자연 | `DECOR_ROCKS_SMALL` | `Nature_M/Stones_M/` |
-| Terrain_Mountain_Range | 환경/지형 | `BOUNDARY_MOUNTAIN_A` | `Terrains_M/` |
-| Terrain_Mountains | 환경/지형 | `BOUNDARY_MOUNTAIN_B` | `Terrains_M/` |
 | Fence_Wall_Empire | 구조물 | `BOUNDARY_WALL_SEGMENT` | `Empire_M/Parts_Empire_M/` |
 | Fence_Wall_Pillar_Empire | 구조물 | `BOUNDARY_WALL_PILLAR` | `Empire_M/Parts_Empire_M/` |
 | Stand_Easel_Canvas_Horizontal_Blank | 소품·가구 | — | `Furniture_M/` |
@@ -171,6 +207,7 @@
 
 ## 아직 아무것도 안 쓰는 팩
 
-Synty POLYGON 계열, ithappy Arctic, Cute Humanoid Animals, Town Music Pack Volume 2,
+Synty POLYGON 계열 중 PolygonNature 외(고대 제국·제네릭·바이옴·파티클), ithappy Arctic,
+Cute Humanoid Animals, Town Music Pack Volume 2,
 ARTnGAME Sky Master는 반출한 파일이 하나도 없다(= 저장소에 없다). 각 팩의 상태와 주의사항은
 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)의 "아직 안 쓰는 팩" 절에 정리되어 있다.

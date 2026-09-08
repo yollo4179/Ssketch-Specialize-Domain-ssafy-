@@ -1,9 +1,10 @@
 using UnityEngine;
 
 /// <summary>
-/// 마을을 순수하게 그래픽으로만 꾸미는 장식(나무/덤불/바위/버섯/꽃)입니다. Low Poly Ultimate
-/// Pack(Assets/polyperfect) 실제 에셋을 씁니다 — 이전엔 프리미티브로 직접 만든
-/// DECOR_TREE/ROCK/BUSH를 썼지만, 실제 에셋 팩을 받은 뒤로는 그걸로 교체합니다. 콜라이더가
+/// 마을을 순수하게 그래픽으로만 꾸미는 장식(나무/덤불/바위/버섯/꽃)입니다. 자연물은
+/// Synty PolygonNature 를 씁니다(Docs/ASSET_SELECTION.md 0절 — 건물은 polyperfect 그대로).
+/// 프리미티브 DECOR_TREE/ROCK/BUSH → polyperfect Nature_M → Synty 순으로 갈아 왔습니다.
+/// Synty 잎은 채도가 낮아 머티리얼 _Color_Tint 로 오두막 쪽 색감에 맞춰 두었습니다. 콜라이더가
 /// 있는 원본 에셋도 있지만(나무 몸통 등), 플레이어 이동을 막을 의도가 아니라 장식 목적이라
 /// 콜라이더를 그대로 둡니다 — 실제로 지나다닐 만한 자리(그림 스테이션 링/더미 스폰/낮밤
 /// 콘솔/핵버튼 반경 10m 이내)는 스캐터 범위에서 아예 제외해 겹치지 않습니다.
@@ -74,11 +75,13 @@ public static class MapDressingBootstrap
     }
 
     /// <summary>맵 가장자리를 "자연스러운 산과 나무로" 막는다 — 펜스 대신 실제 산 지형
-    /// 프리팹(Terrains_M)을 원형으로 겹치게 둘러 세운다. 정사각형 바닥(110x110)의
-    /// 네 모서리까지 원형으로 감싸면 자연히 다 덮인다(모서리만 따로 처리할 필요 없음).
-    /// 장식(DECOR_*)과 달리 산의 MeshCollider는 그대로 살아있어 실제로 플레이어/더미의
-    /// 이동을 막는다. 60m 폭 산 14개를 반경 78m 원(둘레 약 490m)에 균등 배치하면 산
-    /// 사이 중심 간격이 약 35m — 폭(60m)보다 좁아 이웃끼리 겹쳐서 빈틈이 없다.</summary>
+    /// 프리팹(Synty PolygonNature 의 SM_Terrain_Mountain)을 원형으로 겹치게 둘러 세운다.
+    /// 정사각형 바닥의 네 모서리까지 원형으로 감싸면 자연히 다 덮인다(모서리만 따로
+    /// 처리할 필요 없음). 장식(DECOR_*)과 달리 산의 MeshCollider는 그대로 살아있어
+    /// 실제로 플레이어/더미의 이동을 막는다. 60m 폭 산 14개를 반경 88m 원(둘레 약 553m)에
+    /// 균등 배치하면 산 사이 중심 간격이 약 40m — 폭(60m)보다 좁아 이웃끼리 겹쳐서
+    /// 빈틈이 없다. 폭은 프리팹 실측이 아니라 <see cref="ScaleToConfiguredWidth"/>가
+    /// 설정값에 맞춰 준다.</summary>
     private static void BuildMountainBoundary(PrefabFactory prefabs, Transform parent, MapLayoutConfig layout)
     {
         int mountainCount = layout.MountainCount;
@@ -93,8 +96,41 @@ public static class MapDressingBootstrap
             float yaw = Random.Range(0f, 360f); // 산은 발자국이 거의 정사각형이라 방향을 섞어도 이가 안 뜬다.
 
             GameObject mountain = prefabs.Create(id, position, Quaternion.Euler(0f, yaw, 0f));
+            ScaleToConfiguredWidth(mountain, layout.MountainWidth);
             mountain.transform.SetParent(parent, true);
         }
+    }
+
+    /// <summary>
+    /// 산 하나를 <see cref="MapLayoutConfig.MountainWidth"/>에 맞춰 균일 스케일한다.
+    ///
+    /// 벽에 구멍이 나지 않는다는 보장은 "산 폭 &gt; 이웃 간격"에서 나오는데, 폭은 설정값
+    /// (<c>MountainHalfWidth</c>)이고 실제 폭은 프리팹이 정한다. 둘이 어긋나면 검증기는
+    /// 통과하는데 화면에는 틈이 보인다 — polyperfect(60m)에서 Synty(49m·39m)로 갈아
+    /// 끼우면서 실제로 그럴 뻔했다. 여기서 실측해 맞추면 어떤 산 프리팹을 꽂아도
+    /// 설정값이 곧 진실이 된다.
+    /// </summary>
+    private static void ScaleToConfiguredWidth(GameObject mountain, float targetWidth)
+    {
+        Renderer[] renderers = mountain.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+        {
+            return;
+        }
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+        {
+            bounds.Encapsulate(renderers[i].bounds);
+        }
+
+        float measured = Mathf.Max(bounds.size.x, bounds.size.z);
+        if (measured < 0.01f)
+        {
+            return;
+        }
+
+        mountain.transform.localScale *= targetWidth / measured;
     }
 
     private static void ScatterRing(

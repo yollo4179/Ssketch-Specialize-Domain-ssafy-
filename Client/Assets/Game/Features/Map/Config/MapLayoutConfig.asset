@@ -46,29 +46,29 @@ MonoBehaviour:
     RadiusMin: 10
     RadiusMax: 20
     Count: 26
-    ScaleMin: 0.8
-    ScaleMax: 1.4
+    ScaleMin: 0.92
+    ScaleMax: 1.6
     AvoidHouseAngles: 0
   _innerTreeRing:
     RadiusMin: 20
     RadiusMax: 34
     Count: 30
-    ScaleMin: 0.85
-    ScaleMax: 1.25
+    ScaleMin: 1.15
+    ScaleMax: 1.7
     AvoidHouseAngles: 0
   _outerTreeRing:
     RadiusMin: 36
     RadiusMax: 48
     Count: 34
-    ScaleMin: 0.9
-    ScaleMax: 1.3
+    ScaleMin: 1.2
+    ScaleMax: 1.75
     AvoidHouseAngles: 1
   _windbreakRing:
     RadiusMin: 50
     RadiusMax: 56
     Count: 22
-    ScaleMin: 0.95
-    ScaleMax: 1.35
+    ScaleMin: 1.3
+    ScaleMax: 1.8
     AvoidHouseAngles: 1
   _placedProps:
   - Prefab: 630
