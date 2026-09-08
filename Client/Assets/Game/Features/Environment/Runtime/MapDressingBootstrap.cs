@@ -66,6 +66,9 @@ public static class MapDressingBootstrap
 
         BuildMountainBoundary(prefabs, root.transform, layout);
         BuildLandmarks(prefabs, root.transform, layout);
+
+        // 풀밭은 포기마다 GameObject 를 두지 않고 메쉬로 구워서 따로 관리합니다.
+        GrassFieldBootstrap.EnsureBuilt(prefabs, layout);
     }
 
     /// <summary>모닥불·급수탑처럼 자리를 사람이 정한 것들을 놓습니다.

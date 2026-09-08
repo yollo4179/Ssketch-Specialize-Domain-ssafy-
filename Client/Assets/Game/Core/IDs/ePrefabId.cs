@@ -142,6 +142,12 @@ public enum ePrefabId
     DECOR_PEBBLES = 627,
     DECOR_GROUND_MOUND = 628,
 
+    /// 풀밭을 구울 때 쓰는 풀 한 포기. 다른 DECOR_* 와 달리 이 프리팹은 씬에 그대로
+    /// 서지 않습니다 — GrassFieldBootstrap 이 메쉬만 꺼내 수천 개를 한 덩어리로 굽습니다.
+    DECOR_GRASS_FIELD = 629,
+    DECOR_GRASS_FIELD_MID = 634,
+    DECOR_GRASS_FIELD_TALL = 635,
+
     // 마을 랜드마크. 랜덤 스캐터로 뿌리는 장식(DECOR_*)과 달리 자리를 사람이
     // 정합니다 — 모닥불은 광장 한가운데, 급수탑은 개울 쪽처럼 의미가 있는 위치라
     // 매번 다른 곳에 나오면 마을로 안 읽힙니다. 좌표는 MapLayoutConfig.PlacedProps.

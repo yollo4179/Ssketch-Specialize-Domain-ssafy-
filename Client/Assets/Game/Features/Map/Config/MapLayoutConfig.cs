@@ -37,6 +37,31 @@ public sealed class MapLayoutConfig : ScriptableObject
         public bool AvoidHouseAngles;
     }
 
+    /// <summary>바닥에 까는 풀밭 설정입니다. 흩뿌리는 장식(<see cref="ScatterRingSettings"/>)과
+    /// 달리 포기마다 GameObject 를 두지 않고 칸별로 메쉬에 구우므로, 개수가 수천 단위입니다.</summary>
+    [Serializable]
+    public struct GrassFieldSettings
+    {
+        [Min(0f)] public float RadiusMin;
+        [Min(0f)] public float RadiusMax;
+
+        [Tooltip("심을 포기 수입니다. 구워서 렌더러는 칸 수만큼만 생기므로 수천이어도 됩니다.")]
+        [Min(0)] public int Count;
+
+        [Min(0.01f)] public float ScaleMin;
+        [Min(0.01f)] public float ScaleMax;
+
+        [Tooltip("한 덩어리로 구울 격자 칸의 한 변(m). 작을수록 절두체 컬링이 잘 듣고 "
+            + "클수록 드로우 콜이 줄어듭니다.")]
+        [Min(1f)] public float ChunkSize;
+
+        [Tooltip("집 중심에서 이만큼은 비웁니다. 그림을 걸고 배달하는 자리라 막히면 곤란합니다.")]
+        [Min(0f)] public float HouseClearance;
+
+        [Tooltip("랜드마크 둘레로 비울 여유입니다.")]
+        [Min(0f)] public float PropClearance;
+    }
+
     /// <summary>사람이 자리를 정해 놓는 랜드마크 하나입니다.
     ///
     /// <para>장식(<see cref="ScatterRingSettings"/>)은 링 안에 무작위로 뿌리지만, 모닥불이나
@@ -148,6 +173,15 @@ public sealed class MapLayoutConfig : ScriptableObject
         + "지면에 붙는 것이라, 집 각도를 피하지 않고 넓게 깔아도 동선을 막지 않습니다.")]
     [SerializeField] private ScatterRingSettings _groundDetailRing = new ScatterRingSettings
     { RadiusMin = 10f, RadiusMax = 56f, Count = 80, ScaleMin = 0.9f, ScaleMax = 1.7f, AvoidHouseAngles = false };
+
+    [Tooltip("바닥에 까는 실제 풀입니다. 텍스처만으로는 눈높이에서 평평해 보여서, "
+        + "짧은 포기를 넓게 깔아 결을 만듭니다. 마을 코어(설치물·픽업) 바깥부터 시작합니다.")]
+    [SerializeField] private GrassFieldSettings _grassField = new GrassFieldSettings
+    {
+        RadiusMin = 11f, RadiusMax = 57f, Count = 13000,
+        ScaleMin = 0.6f, ScaleMax = 1.0f,
+        ChunkSize = 14f, HouseClearance = 8f, PropClearance = 2.5f,
+    };
 
     // ---------------------------------------------------------------- 바닥
 
@@ -262,6 +296,7 @@ public sealed class MapLayoutConfig : ScriptableObject
     public ScatterRingSettings OuterTreeRing => _outerTreeRing;
     public ScatterRingSettings WindbreakRing => _windbreakRing;
     public ScatterRingSettings GroundDetailRing => _groundDetailRing;
+    public GrassFieldSettings GrassField => _grassField;
 
     /// <summary>바닥 머티리얼입니다. 없을 수 있습니다(부르는 쪽이 단색으로 대체).</summary>
     public Material GroundMaterial => _groundMaterial;

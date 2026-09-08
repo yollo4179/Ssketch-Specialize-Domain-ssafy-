@@ -30,13 +30,13 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| PolygonNature (Synty) | 15 | 15 |
+| PolygonNature (Synty) | 18 | 18 |
 | Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **68** | **61** |
+| **합계** | **71** | **64** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -67,6 +67,9 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
 | SM_Plant_Grass_03 | 환경/자연 | `DECOR_GRASS_TUFT` | `Plants/` |
 | SM_Terrain_Rubble_Pebbles_01 | 환경/지형 | `DECOR_PEBBLES` | `Terrain/` |
 | SM_Terrain_Ground_Mound_Small_01 | 환경/지형 | `DECOR_GROUND_MOUND` | `Terrain/` |
+| SM_Plant_Grass_01 | 환경/자연 | `DECOR_GRASS_FIELD` | `Plants/` |
+| SM_Plant_Grass_02 | 환경/자연 | `DECOR_GRASS_FIELD_MID` | `Plants/` |
+| SM_Plant_Grass_05 | 환경/자연 | `DECOR_GRASS_FIELD_TALL` | `Plants/` |
 
 카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
 (`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.
@@ -87,6 +90,14 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
   같이 쓰고 있어서, 그대로 초록으로 틴트하면 버섯까지 초록이 된다.
 - 바위(`PolygonNature_Moss_01`)는 손대지 않았다. `SyntyStudios_Moss` 셰이더에 색
   프로퍼티가 아예 없다(텍스처 슬롯뿐). 보정폭이 작아 그대로 뒀다.
+
+**풀밭용 세 종(Grass_01/02/05)은 FBX 임포터의 Read/Write Enabled 를 켜 두었다.**
+GrassFieldBootstrap 이 CPU 에서 정점을 읽어 청크 메쉬로 굽기 때문이다. 꺼져 있으면
+Unity 는 경고만 남기고 빈 메쉬를 내주므로, 텅 빈 청크만 생기고 원인이 안 보인다.
+
+**PNB_Core 의 SM_Env_Grass_01 은 쓰지 않는다.** 26삼각형에 1.9m 라 밀집 배치에 가장
+좋아 보였지만, 그 재질의 Synty/Foliage 셰이더가 씬의 WeatherControl 이 매 프레임 넣어
+주는 전역값에 기대고 있어 그게 없으면 아무것도 안 그려진다(경고도 없다).
 
 **바닥 텍스처도 여기서 가져왔다.** `Textures/Ground/Grass_01.png`(2048, Repeat)와 노멀맵을
 `Assets/Game/Features/Environment/Materials/Env_Ground.mat`(URP Lit)에 물렸고, 이 머티리얼을

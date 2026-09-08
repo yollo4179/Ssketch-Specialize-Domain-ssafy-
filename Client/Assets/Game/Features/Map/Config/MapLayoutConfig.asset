@@ -77,6 +77,15 @@ MonoBehaviour:
     ScaleMin: 0.9
     ScaleMax: 1.7
     AvoidHouseAngles: 0
+  _grassField:
+    RadiusMin: 11
+    RadiusMax: 57
+    Count: 13000
+    ScaleMin: 0.6
+    ScaleMax: 1
+    ChunkSize: 14
+    HouseClearance: 8
+    PropClearance: 2.5
   _groundMaterial: {fileID: 2100000, guid: 12f0317eb36227c48b820b83f469c547, type: 2}
   _placedProps:
   - Prefab: 630
