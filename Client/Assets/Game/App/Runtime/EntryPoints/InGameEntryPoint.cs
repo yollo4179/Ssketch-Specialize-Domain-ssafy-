@@ -90,7 +90,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         try
         {
             _poolScope.Register(_poolRegistrations);
-            CreateGroundIfMissing(ResolveMapLayout().GroundSize);
+            CreateGroundIfMissing(ResolveMapLayout());
 
             // 고를 수 있게 하려면 등록도 선택에 따라가야 합니다. 인스펙터의 풀 등록
             // 목록에는 기본 캐릭터만 들어 있어서, 다른 캐릭터를 고르면 여기서 등록합니다.
@@ -799,7 +799,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         services.UI.Open<UI_WeaponCooldown>();
     }
 
-    private static void CreateGroundIfMissing(float groundSize)
+    private static void CreateGroundIfMissing(MapLayoutConfig layout)
     {
         if (Physics.Raycast(
                 new Vector3(0f, 2f, 0f),
@@ -816,17 +816,44 @@ public sealed class InGameEntryPoint : MonoBehaviour
         ground.transform.position = new Vector3(0f, -0.5f, 0f);
         // Drawing 마을(오두막 반경 42m)까지 덮도록 30x30에서 확장 — 원래 30x30은 좁아서
         // 마을이 바닥 밖 허공에 뜨는 문제가 있었다.
-        ground.transform.localScale = new Vector3(groundSize, 1f, groundSize);
+        ground.transform.localScale = new Vector3(layout.GroundSize, 1f, layout.GroundSize);
 
         Renderer groundRenderer = ground.GetComponent<Renderer>();
-        groundRenderer.sharedMaterial = BuildGroundMaterial();
+        groundRenderer.sharedMaterial = layout.GroundMaterial != null
+            ? BuildTiledGroundMaterial(layout.GroundMaterial, layout.GroundSize)
+            : BuildFallbackGroundMaterial();
     }
 
-    /// <summary>맵이 기본 회색 프리미티브 재질 그대로라 밋밋하다는 피드백 — 잔디 톤으로
-    /// 바꾼다. 이 Ground는 프리팹으로 저장되지 않고 씬에 직접 생성/유지되는 인스턴스라
-    /// (DrawingSliceBootstrap.RuntimeMaterial과 같은 이유로) 런타임 new Material로 충분함 —
-    /// 문제가 되는 건 프리팹 저장 시 유실되는 경우뿐.</summary>
-    private static Material BuildGroundMaterial()
+    /// <summary>잔디 한 장이 늘 <see cref="GroundTextureMeters"/>가 되도록 타일링을 다시 잡는다.
+    ///
+    /// 바닥은 Cube 하나라 윗면 UV가 0~1이다. 즉 타일 수는 바닥 크기에 비례해야 하는데,
+    /// 머티리얼 에셋에 숫자를 박아 두면 <c>GroundSize</c>를 바꾼 순간 잔디 결이 늘어나거나
+    /// 자잘해진다. 공유 에셋을 건드리지 않으려고 인스턴스를 만들어 쓴다.</summary>
+    private static Material BuildTiledGroundMaterial(Material source, float groundSize)
+    {
+        var material = new Material(source) { name = source.name + "_Runtime" };
+        var tiling = new Vector2(
+            groundSize / GroundTextureMeters, groundSize / GroundTextureMeters);
+        material.SetTextureScale("_BaseMap", tiling);
+        if (material.HasProperty("_BumpMap"))
+        {
+            material.SetTextureScale("_BumpMap", tiling);
+        }
+        return material;
+    }
+
+    /// <summary>잔디 텍스처 한 장이 덮는 실제 크기(m)입니다.</summary>
+    private const float GroundTextureMeters = 4f;
+
+    /// <summary>바닥 머티리얼이 설정에 없을 때 쓰는 단색 대체본.
+    ///
+    /// 원래는 이게 유일한 경로였다("기본 회색 프리미티브라 밋밋하다"는 피드백에 잔디색을
+    /// 넣었다). 지금은 <see cref="MapLayoutConfig.GroundMaterial"/>에 Synty 잔디 텍스처를
+    /// 입힌 머티리얼이 있고, 이건 그 에셋을 못 받은 상태에서도 맵이 뜨게 하는 대비책이다.
+    ///
+    /// 이 Ground는 프리팹으로 저장되지 않고 씬에 직접 생성/유지되는 인스턴스라
+    /// (DrawingSliceBootstrap.RuntimeMaterial과 같은 이유로) 런타임 new Material로 충분하다.</summary>
+    private static Material BuildFallbackGroundMaterial()
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         Material material = new Material(shader) { name = "Env_Ground_Runtime" };

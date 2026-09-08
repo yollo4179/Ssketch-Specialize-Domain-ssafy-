@@ -31,6 +31,9 @@
     <ClCompile Include="Handler\ClientPacketHandler.cpp" />
     <ClCompile Include="Network\ClientReceiver.cpp" />
     <ClCompile Include="Test\ClientTestContext.h" />
+    <ClCompile Include="Test\Draw\SendDrawStrokeChunkRequest.cpp" />
+    <ClCompile Include="Test\Draw\HandleDrawStrokeChunkNorification.cpp" />
+    <ClCompile Include="Test\Room\RoomJoin.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">

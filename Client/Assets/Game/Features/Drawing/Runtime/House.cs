@@ -11,6 +11,18 @@ public sealed class House : MonoBehaviour
     [SerializeField] private Transform _displaySlot;
     [SerializeField] private float _deliveryRadius = 4f;
 
+    // 아래 셋은 집 크기에 따라 달라진다. 예전엔 Small 오두막(5.4 x 7.1) 값이 코드에 박혀
+    // 있어서, 큰 집으로 바꾸면 깃발이 지붕에 묻히고 전시 슬롯이 집 안에 들어갔다.
+    // 기본값은 그 Small 값 그대로다. HouseDoorSplitter 가 집마다 채운다.
+    [Tooltip("그림 전시 슬롯. 문 앞(로컬 -Z)이어야 다가온 사람이 정면을 본다.")]
+    [SerializeField] private Vector3 _displaySlotLocal = new Vector3(0f, 1.4f, -3.1f);
+
+    [Tooltip("배달 존(SphereCollider 트리거)의 중심. 보통 전시 슬롯과 같은 자리다.")]
+    [SerializeField] private Vector3 _deliveryZoneCenter = new Vector3(0f, 1.4f, -3.1f);
+
+    [Tooltip("깃대 밑동. 지붕보다 높아야 깃발이 보인다.")]
+    [SerializeField] private Vector3 _flagPoleLocal = new Vector3(0f, 5.4f, 2.2f);
+
     private static readonly Color OwnedFlagColor = new Color(0.32f, 0.75f, 0.36f);
     private static readonly Color RivalFlagColor = new Color(0.35f, 0.48f, 0.82f);
     private static readonly Color UnownedFlagColor = new Color(0.55f, 0.55f, 0.58f);
@@ -48,14 +60,14 @@ public sealed class House : MonoBehaviour
         SphereCollider zone = gameObject.AddComponent<SphereCollider>();
         zone.isTrigger = true;
         zone.radius = _deliveryRadius;
-        zone.center = new Vector3(0f, 1.4f, -3.1f);
+        zone.center = _deliveryZoneCenter;
 
         if (_displaySlot == null)
         {
             GameObject slotObject = new GameObject("PaintingDisplaySlot");
             _displaySlot = slotObject.transform;
             _displaySlot.SetParent(transform, false);
-            _displaySlot.localPosition = new Vector3(0f, 1.4f, -3.1f);
+            _displaySlot.localPosition = _displaySlotLocal;
 
             // 오두막 정면(문)은 로컬 -Z입니다(DrawingSliceBootstrap.BuildVillage가 문이
             // 마을 중심을 보도록 배치). 슬롯도 문 앞(-Z 3.1m)에 두는데, 그림의 그려진
@@ -216,7 +228,7 @@ public sealed class House : MonoBehaviour
         pole.name = "FlagPole";
         Destroy(pole.GetComponent<Collider>());
         pole.transform.SetParent(transform, false);
-        pole.transform.localPosition = new Vector3(0f, 5.4f, 2.2f);
+        pole.transform.localPosition = _flagPoleLocal;
         pole.transform.localScale = new Vector3(0.04f, 0.9f, 0.04f);
         SetRuntimeColor(pole, new Color(0.4f, 0.32f, 0.22f));
 
@@ -224,7 +236,7 @@ public sealed class House : MonoBehaviour
         flag.name = "Flag";
         Destroy(flag.GetComponent<Collider>());
         flag.transform.SetParent(transform, false);
-        flag.transform.localPosition = new Vector3(0.18f, 6.05f, 2.2f);
+        flag.transform.localPosition = _flagPoleLocal + new Vector3(0.18f, 0.65f, 0f);
         flag.transform.localScale = new Vector3(0.36f, 0.24f, 0.02f);
         _flagRenderer = flag.GetComponent<Renderer>();
         SetRuntimeColor(flag, UnownedFlagColor);

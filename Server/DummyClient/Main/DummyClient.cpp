@@ -1,6 +1,7 @@
 ﻿#include "pch.h"
 
 #include <iostream>
+#include <limits>
 
 #include "Network/ClientReceiver.h"
 #include "Network/Socket/SocketUtils.h"
@@ -90,81 +91,203 @@ int main()
 
 	std::cout
 		<< "Connect Test Success"
+		<< " / PlayerId: "
+		<< context.GetPlayerId()
 		<< std::endl;
 
 	/*-----------------------------
-		Room Create
------------------------------*/
+			Test Mode
+	-----------------------------*/
 
-	if (SendRoomCreateRequest(socket) == false)
-	{
-		std::cout
-			<< "Room Create Request Send Failed"
-			<< std::endl;
-
-		::shutdown(socket, SD_BOTH);
-		::closesocket(socket);
-
-		if (recvThread.joinable())
-			recvThread.join();
-
-		SocketUtils::Clear();
-
-		return 1;
-	}
-
-	if (context.WaitRoomCreate() == false)
-	{
-		std::cout
-			<< "Room Create Failed"
-			<< std::endl;
-
-		::shutdown(socket, SD_BOTH);
-		::closesocket(socket);
-
-		if (recvThread.joinable())
-			recvThread.join();
-
-		SocketUtils::Clear();
-
-		return 1;
-	}
+	int32 mode = 0;
 
 	std::cout
-		<< "Room Create Test Success"
-		<< " / RoomId: "
-		<< context.GetRoomId()
-		<< std::endl;
+		<< std::endl
+		<< "1. Host" << std::endl
+		<< "2. Guest" << std::endl
+		<< "> ";
+
+	std::cin >> mode;
+
+	// 뒤의 std::cin.get()을 위해 개행 제거
+	std::cin.ignore(
+		std::numeric_limits<std::streamsize>::max(),
+		'\n'
+	);
 
 	/*-----------------------------
-		Room List
------------------------------*/
+				Host
+	-----------------------------*/
 
-	if (SendRoomListRequest(socket) == false)
+	if (mode == 1)
 	{
+		/*-----------------------------
+				Room Create
+		-----------------------------*/
+
+		if (SendRoomCreateRequest(socket) == false)
+		{
+			std::cout
+				<< "Room Create Request Send Failed"
+				<< std::endl;
+
+			::shutdown(socket, SD_BOTH);
+			::closesocket(socket);
+
+			if (recvThread.joinable())
+				recvThread.join();
+
+			SocketUtils::Clear();
+
+			return 1;
+		}
+
+		if (context.WaitRoomCreate() == false)
+		{
+			std::cout
+				<< "Room Create Failed"
+				<< std::endl;
+
+			::shutdown(socket, SD_BOTH);
+			::closesocket(socket);
+
+			if (recvThread.joinable())
+				recvThread.join();
+
+			SocketUtils::Clear();
+
+			return 1;
+		}
+
 		std::cout
-			<< "Room List Request Send Failed"
+			<< "Room Create Test Success"
+			<< " / RoomId: "
+			<< context.GetRoomId()
 			<< std::endl;
 
-		::shutdown(socket, SD_BOTH);
-		::closesocket(socket);
-
-		if (recvThread.joinable())
-			recvThread.join();
-
-		SocketUtils::Clear();
-
-		return 20;
-	}
-
-	if (context.WaitRoomList() == false)
-	{
 		std::cout
-			<< "Room List Test Failed"
+			<< std::endl
+			<< "Guest를 실행해서 RoomId "
+			<< context.GetRoomId()
+			<< " 에 입장시킨 뒤 Enter를 누르세요."
 			<< std::endl;
-
 
 		std::cin.get();
+
+		/*-----------------------------
+				Draw Test
+		-----------------------------*/
+
+		/*
+		 * 일단 자기 자신의 Canvas에 그림을 그리는 테스트.
+		 *
+		 * Drawer = Host
+		 * Target = Host
+		 *
+		 * 서버는 Host 자신을 제외하고 Guest에게
+		 * S2CDrawStrokeChunkNotification을 보냅니다.
+		 */
+		if (SendDrawStrokeChunkRequest(
+			socket,
+			context.GetPlayerId()) == false)
+		{
+			std::cout
+				<< "Draw Stroke Chunk Request Send Failed"
+				<< std::endl;
+		}
+		else
+		{
+			std::cout
+				<< "[Draw Test] Request Sent"
+				<< " / TargetPlayerId: "
+				<< context.GetPlayerId()
+				<< std::endl;
+		}
+	}
+
+	/*-----------------------------
+				Guest
+	-----------------------------*/
+
+	else if (mode == 2)
+	{
+		RoomId roomId = InvalidRoomId;
+
+		std::cout
+			<< "Join RoomId: ";
+
+		std::cin >> roomId;
+
+		std::string password;
+
+		std::cout
+			<< "Password: ";
+
+		std::cin >> password;
+
+		std::cin.ignore(
+			std::numeric_limits<std::streamsize>::max(),
+			'\n'
+		);
+
+		/*-----------------------------
+				Room Join
+		-----------------------------*/
+
+		if (SendRoomJoinRequest(
+			socket,
+			roomId,
+			password) == false)
+		{
+			std::cout
+				<< "Room Join Request Send Failed"
+				<< std::endl;
+
+			::shutdown(socket, SD_BOTH);
+			::closesocket(socket);
+
+			if (recvThread.joinable())
+				recvThread.join();
+
+			SocketUtils::Clear();
+
+			return 1;
+		}
+
+		if (context.WaitRoomJoin() == false)
+		{
+			std::cout
+				<< "Room Join Failed"
+				<< std::endl;
+
+			::shutdown(socket, SD_BOTH);
+			::closesocket(socket);
+
+			if (recvThread.joinable())
+				recvThread.join();
+
+			SocketUtils::Clear();
+
+			return 1;
+		}
+
+		std::cout
+			<< "Room Join Test Success"
+			<< " / RoomId: "
+			<< context.GetRoomId()
+			<< std::endl;
+
+		std::cout
+			<< std::endl
+			<< "Host가 Draw 패킷을 보낼 때까지 대기합니다."
+			<< std::endl;
+	}
+	else
+	{
+		std::cout
+			<< "Invalid Mode"
+			<< std::endl;
+
 		::shutdown(socket, SD_BOTH);
 		::closesocket(socket);
 
@@ -173,14 +296,11 @@ int main()
 
 		SocketUtils::Clear();
 
-		return 10;
+		return 1;
 	}
 
-	std::cout
-		<< "Room List Test Success"
-		<< std::endl;
 	/*-----------------------------
-			Heartbeat Test
+			Heartbeat / Wait
 	-----------------------------*/
 
 	std::cout

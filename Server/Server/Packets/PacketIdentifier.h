@@ -24,7 +24,7 @@ enum class PacketIdentifier : uint16
 	S2CVoiceTokenResponse =				803,			// S2C
 	S2CVoiceIdentityNotification =		804,			// S2C
 	C2SVoiceMemberListRequest =			805,			// C2S
-	S2CVoiceMemberListResponse =			806,			// S2C
+	S2CVoiceMemberListResponse =		806,			// S2C
 
 	// 0900~0999: 연결 / Heartbeat
 	C2SConnectRequest =					900,			// C2S
@@ -72,6 +72,19 @@ enum class PacketIdentifier : uint16
 	S2CPlayerInputBatchNotification =	2001,			// S2C UDP (Host only)
 	C2SHostWorldSnapshotRequest =		2002,			// C2S UDP (Host only)
 	S2CWorldSnapshotNotification =		2003,			// S2C UDP Broad
+	// 2000-2099: Player Movement
+	
+	// 2100-2199: Day	 phase(Drawing)
+	C2SDrawStrokeChunkRequest=			2100,			//C2S
+	S2CDrawStrokeChunkNotification=		2101,			//Broad
+
+	// 2200-2299: Night  Phase
+	
+	// 2300-2399: Dawn	 Phase(evaluation)
+	
+	// 2400-2499: Object
+	
+	// 2500-2999: common 
 
 	// 2100~2199: Day Phase / Drawing
 
@@ -108,9 +121,9 @@ enum class PacketIdentifier : uint16
 	S2CCharacterInteractionResponse =		2701,			// S2C
 	S2CCharacterInteractionNotification =	2702,			// S2C Broad
 
-	C2SHostStateEffectApplyRequest =			2703,			// C2S (Host only)
+	C2SHostStateEffectApplyRequest =		2703,			// C2S (Host only)
 	S2CStateEffectAppliedNotification =		2704,			// S2C Broad
-	C2SHostStateEffectRemoveRequest =			2705,			// C2S (Host only)
+	C2SHostStateEffectRemoveRequest =		2705,			// C2S (Host only)
 	S2CStateEffectRemovedNotification =		2706,			// S2C Broad
 
 };

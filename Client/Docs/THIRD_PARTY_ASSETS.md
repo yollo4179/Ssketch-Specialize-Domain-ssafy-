@@ -103,6 +103,12 @@ CatBootstrap 참고)을 우선한다.
    실제로 이동/애니메이션 전환이 되는지 확인 — 에디터 포커스가 없으면 `Time.time`이
    멈춰서 수동 시뮬레이션 결과가 오해를 부를 수 있다.
 
+## 어느 팩에서 고를지
+
+고르는 방법과 **자연 환경은 Synty에서 고른다**는 결정은
+[ASSET_SELECTION.md](ASSET_SELECTION.md) 0절에 있습니다. 여기(정책 문서)는 고른 뒤의
+반입 절차만 다룹니다.
+
 ## 아직 안 쓰는 팩
 
 - `Assets/ThirdParty/Synty/` — POLYGON 팩 모음. 카탈로그에 등록된 게 하나도 없음.
