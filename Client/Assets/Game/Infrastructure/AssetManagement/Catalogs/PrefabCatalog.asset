@@ -269,11 +269,8 @@ MonoBehaviour:
     _prefab: {fileID: 1000012306397774, guid: 3956c670eaf2649c0981c63c7d3100b7, type: 3}
     _resourcesPath: 
   - _id: 640
-    _prefab: {fileID: 1164325520022092072, guid: 63b23f5b12ef5504991be3c5fbcaf71b, type: 3}
+    _prefab: {fileID: 1559754186142475063, guid: 6f4ce9e8dcfb2f94d9eee05fe05778f0, type: 3}
     _resourcesPath: 
   - _id: 641
-    _prefab: {fileID: 6271186791071472855, guid: d9b99861ec3fe2f4c836a0a12a3f5be1, type: 3}
-    _resourcesPath: 
-  - _id: 642
-    _prefab: {fileID: 5947834169457418371, guid: 983c4d7359209f7439dc752f1f0fbc84, type: 3}
+    _prefab: {fileID: 4120230231050957568, guid: 0a911a932becdfe44b69f2ceb6644e22, type: 3}
     _resourcesPath: 

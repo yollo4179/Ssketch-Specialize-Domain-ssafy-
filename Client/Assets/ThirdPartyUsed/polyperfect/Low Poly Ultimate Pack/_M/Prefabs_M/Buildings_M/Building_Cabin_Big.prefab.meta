@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 522e2469cc151224b98a6a4beec9e9b7
+guid: 03ad5baac3072a844be1c1ae8a717952
 PrefabImporter:
   externalObjects: {}
   userData: 
@@ -10,5 +10,5 @@ AssetOrigin:
   productId: 54733
   packageName: Low Poly Ultimate Pack
   packageVersion: 10.0
-  assetPath: Assets/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/Medieval_M/House_Medieval_Large.prefab
+  assetPath: Assets/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/Buildings_M/Building_Cabin_Big.prefab
   uploadId: 805410

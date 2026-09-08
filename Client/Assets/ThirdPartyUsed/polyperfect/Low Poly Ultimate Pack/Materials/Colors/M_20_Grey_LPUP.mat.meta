@@ -1,6 +1,6 @@
 fileFormatVersion: 2
-guid: c6b691ccc7c344c26be1a221941cf784
-timeCreated: 1490388885
+guid: 5fe0aebe85b574b4a94e74712f0aa915
+timeCreated: 1462393017
 licenseType: Store
 NativeFormatImporter:
   userData: 
@@ -11,5 +11,5 @@ AssetOrigin:
   productId: 54733
   packageName: Low Poly Ultimate Pack
   packageVersion: 10.0
-  assetPath: Assets/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/Medieval_M/House_Medieval_Big.prefab
+  assetPath: Assets/polyperfect/Low Poly Ultimate Pack/Materials/Colors/M_20_Grey_LPUP.mat
   uploadId: 805410

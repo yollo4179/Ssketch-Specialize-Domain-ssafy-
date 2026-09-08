@@ -106,10 +106,10 @@ public static class DrawingSliceBootstrap
     /// <summary>집 배치 순서에 대응하는 프리팹. 인덱스 = 집 각도 순서(0/90/180/270도).</summary>
     private static readonly ePrefabId[] CottageVariants =
     {
-        ePrefabId.COTTAGE_MEDIEVAL_BIG,
-        ePrefabId.COTTAGE_MEDIEVAL_MEDIUM,
-        ePrefabId.COTTAGE_MEDIEVAL_LARGE,
-        ePrefabId.COTTAGE_MEDIEVAL_MEDIUM,
+        ePrefabId.COTTAGE_CABIN_BIG,
+        ePrefabId.COTTAGE_CABIN_SMALL,
+        ePrefabId.COTTAGE_CABIN_BIG,
+        ePrefabId.COTTAGE_CABIN_SMALL,
     };
 
     private static void BuildVillage(

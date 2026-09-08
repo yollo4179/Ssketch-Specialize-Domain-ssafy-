@@ -210,10 +210,10 @@ public sealed class MapLayoutConfig : ScriptableObject
     /// 놓입니다 — 카탈로그를 여기서 참조하면 설정끼리 얽히므로 개수만 상수로 둡니다.</summary>
     public const int PickupSlotCount = 20;
 
-    /// <summary>집 한 채가 차지하는 바닥 반지름(m)입니다. House_Medieval 계열이
-    /// 8.2 x 9.3 이라 대각선 절반이 약 6.2 이고, 문 앞 여유까지 보아 조금 넉넉히 잡습니다.
-    /// 랜드마크가 집과 겹치는지 검사할 때 씁니다.</summary>
-    public const float HouseFootprintRadius = 7f;
+    /// <summary>집 한 채가 차지하는 바닥 반지름(m)입니다. 가장 큰 Building_Cabin_Big 이
+    /// 계단까지 12 x 13.8 이라 대각선 절반이 약 9.1 이고, 문 앞 여유까지 보아 조금 넉넉히
+    /// 잡습니다. 랜드마크가 집과 겹치는지 검사할 때 씁니다.</summary>
+    public const float HouseFootprintRadius = 9.5f;
 
     /// <summary>인덱스에 해당하는 픽업 자리를 돌려줍니다. 각도 개수를 넘어가면 링을 한 바퀴 더
     /// 돌면서 반경을 조금씩 키워, 픽업이 늘어나도 서로 겹치지 않습니다.</summary>

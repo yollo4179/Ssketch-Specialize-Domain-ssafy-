@@ -141,9 +141,8 @@ public enum ePrefabId
     LANDMARK_WINDMILL = 632,
     LANDMARK_MARKET_STAND = 633,
 
-    // 마을 집. 기존 COTTAGE(600)는 프리미티브 조합이라 목재 프레임 에셋으로
-    // 교체합니다. 크기가 달라 세 종을 섞어 씁니다(같은 집 네 채는 눈에 띕니다).
-    COTTAGE_MEDIEVAL_BIG = 640,
-    COTTAGE_MEDIEVAL_LARGE = 641,
-    COTTAGE_MEDIEVAL_MEDIUM = 642,
+    // 마을 집. 기존 COTTAGE(600)는 프리미티브 조합이라 통나무 오두막 에셋으로 교체합니다.
+    // 크기가 달라 두 종을 번갈아 씁니다(마을 네 채 = 큰 집 둘, 작은 집 둘).
+    COTTAGE_CABIN_SMALL = 640,
+    COTTAGE_CABIN_BIG = 641,
 }

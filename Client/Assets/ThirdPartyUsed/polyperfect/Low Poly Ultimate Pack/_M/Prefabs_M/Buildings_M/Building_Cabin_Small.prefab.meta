@@ -1,8 +1,7 @@
 fileFormatVersion: 2
-guid: 8fa9ef72a3d914a1e9dbf40348df8d36
-timeCreated: 1490331368
-licenseType: Store
-NativeFormatImporter:
+guid: acbe650ebfa8af24d949dd10d9914444
+PrefabImporter:
+  externalObjects: {}
   userData: 
   assetBundleName: 
   assetBundleVariant: 
@@ -11,5 +10,5 @@ AssetOrigin:
   productId: 54733
   packageName: Low Poly Ultimate Pack
   packageVersion: 10.0
-  assetPath: Assets/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/Medieval_M/House_Medieval_Medium.prefab
+  assetPath: Assets/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/Buildings_M/Building_Cabin_Small.prefab
   uploadId: 805410
