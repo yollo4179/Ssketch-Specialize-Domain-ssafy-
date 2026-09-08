@@ -35,6 +35,10 @@ public sealed class MapLayoutConfig : ScriptableObject
 
         [Tooltip("켜면 집이 서 있는 방향을 비워 접근로와 정면 시야를 막지 않습니다.")]
         public bool AvoidHouseAngles;
+
+        [Tooltip("이 링에 놓는 것 하나가 차지한다고 보는 바닥 반지름(m)입니다. 0이면 "
+            + "기본값(1.2)을 씁니다. 바위 무리처럼 큰 것은 키워야 길과 집을 안 덮습니다.")]
+        [Min(0f)] public float Footprint;
     }
 
     /// <summary>바닥에 까는 풀밭 설정입니다. 흩뿌리는 장식(<see cref="ScatterRingSettings"/>)과
@@ -60,6 +64,9 @@ public sealed class MapLayoutConfig : ScriptableObject
 
         [Tooltip("랜드마크 둘레로 비울 여유입니다.")]
         [Min(0f)] public float PropClearance;
+
+        [Tooltip("흙길 가장자리에서 더 비울 여유입니다. 0이면 흙과 풀이 칼로 자른 듯 붙습니다.")]
+        [Min(0f)] public float PathClearance;
     }
 
     /// <summary>사람이 자리를 정해 놓는 랜드마크 하나입니다.
@@ -174,13 +181,21 @@ public sealed class MapLayoutConfig : ScriptableObject
     [SerializeField] private ScatterRingSettings _groundDetailRing = new ScatterRingSettings
     { RadiusMin = 10f, RadiusMax = 56f, Count = 80, ScaleMin = 0.9f, ScaleMax = 1.7f, AvoidHouseAngles = false };
 
+    [Tooltip("지형 굴곡을 만드는 큰 바위 무리와 둔덕입니다. 개수가 적고 발자국이 커서 "
+        + "나무와 같은 링에 섞을 수 없습니다.")]
+    [SerializeField] private ScatterRingSettings _rockFormationRing = new ScatterRingSettings
+    {
+        RadiusMin = 16f, RadiusMax = 52f, Count = 14,
+        ScaleMin = 0.8f, ScaleMax = 1.5f, AvoidHouseAngles = true, Footprint = 7f,
+    };
+
     [Tooltip("바닥에 까는 실제 풀입니다. 텍스처만으로는 눈높이에서 평평해 보여서, "
         + "짧은 포기를 넓게 깔아 결을 만듭니다. 마을 코어(설치물·픽업) 바깥부터 시작합니다.")]
     [SerializeField] private GrassFieldSettings _grassField = new GrassFieldSettings
     {
         RadiusMin = 11f, RadiusMax = 57f, Count = 13000,
         ScaleMin = 0.6f, ScaleMax = 1.0f,
-        ChunkSize = 14f, HouseClearance = 8f, PropClearance = 2.5f,
+        ChunkSize = 14f, HouseClearance = 8f, PropClearance = 2.5f, PathClearance = 0.6f,
     };
 
     // ---------------------------------------------------------------- 바닥
@@ -189,6 +204,10 @@ public sealed class MapLayoutConfig : ScriptableObject
     [Tooltip("바닥 판에 입힐 머티리얼입니다. 비워 두면 단색 잔디색으로 만듭니다 — "
         + "이 에셋을 못 받은 상태에서도 맵이 뜨긴 해야 하므로 필수가 아닙니다.")]
     [SerializeField] private Material _groundMaterial;
+
+    [Tooltip("마을 중심에서 집으로 뻗는 흙길에 쓸 머티리얼입니다. 비워 두면 길을 "
+        + "만들지 않습니다 — 길은 순수하게 보이기 위한 것이라 없어도 게임은 돌아갑니다.")]
+    [SerializeField] private Material _pathMaterial;
 
     // ---------------------------------------------------------------- 랜드마크
 
@@ -296,10 +315,14 @@ public sealed class MapLayoutConfig : ScriptableObject
     public ScatterRingSettings OuterTreeRing => _outerTreeRing;
     public ScatterRingSettings WindbreakRing => _windbreakRing;
     public ScatterRingSettings GroundDetailRing => _groundDetailRing;
+    public ScatterRingSettings RockFormationRing => _rockFormationRing;
     public GrassFieldSettings GrassField => _grassField;
 
     /// <summary>바닥 머티리얼입니다. 없을 수 있습니다(부르는 쪽이 단색으로 대체).</summary>
     public Material GroundMaterial => _groundMaterial;
+
+    /// <summary>흙길 머티리얼입니다. 없으면 길을 만들지 않습니다.</summary>
+    public Material PathMaterial => _pathMaterial;
 
     public IReadOnlyList<PlacedProp> PlacedProps => _placedProps;
 

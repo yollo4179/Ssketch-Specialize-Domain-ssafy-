@@ -30,13 +30,13 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| PolygonNature (Synty) | 20 | 18 |
+| PolygonNature (Synty) | 23 | 21 |
 | Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **73** | **68** |
+| **합계** | **76** | **71** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -72,6 +72,9 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
 | SM_Plant_Grass_05 | 환경/자연 | `DECOR_GRASS_FIELD_TALL` | `Plants/` |
 | SM_Tree_Birch_02 | 환경/자연 | (파생 `PF_Tree_Birch_Brown`) | `Trees/` |
 | SM_Tree_Willow_Medium_01 | 환경/자연 | (파생 `PF_Tree_Willow*`) | `Trees/` |
+| SM_Rock_Cluster_Large_01 | 환경/지형 | `DECOR_ROCK_CLUSTER` | `Rocks/` |
+| SM_Rock_Pile_02 | 환경/지형 | `DECOR_ROCK_PILE` | `Rocks/` |
+| SM_Terrain_Ground_Mound_Large_01 | 환경/지형 | `DECOR_GROUND_MOUND_LARGE` | `Terrain/` |
 
 카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
 (`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.
@@ -118,6 +121,11 @@ Unity 는 경고만 남기고 빈 메쉬를 내주므로, 텅 빈 청크만 생�
 **PNB_Core 의 SM_Env_Grass_01 은 쓰지 않는다.** 26삼각형에 1.9m 라 밀집 배치에 가장
 좋아 보였지만, 그 재질의 Synty/Foliage 셰이더가 씬의 WeatherControl 이 매 프레임 넣어
 주는 전역값에 기대고 있어 그게 없으면 아무것도 안 그려진다(경고도 없다).
+
+**흙길 텍스처도 여기서 가져왔다.** `Textures/Ground/Mud_01`(+노멀)을
+`Env_Path.mat` 에 물렸고 `MapLayoutConfig.PathMaterial` 이 들고 있다. 길은
+GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 실제로 파려면 지형
+메쉬로 갈아엎어야 하고 그러면 스폰·충돌·배치 계약이 전부 딸려 온다.
 
 **바닥 텍스처도 여기서 가져왔다.** `Textures/Ground/Grass_01.png`(2048, Repeat)와 노멀맵을
 `Assets/Game/Features/Environment/Materials/Env_Ground.mat`(URP Lit)에 물렸고, 이 머티리얼을

@@ -168,4 +168,10 @@ public enum ePrefabId
     // 크기가 달라 두 종을 번갈아 씁니다(마을 네 채 = 큰 집 둘, 작은 집 둘).
     COTTAGE_CABIN_SMALL = 640,
     COTTAGE_CABIN_BIG = 641,
+
+    // 지형 굴곡을 만드는 큰 것들. 나무·덤불(DECOR_TREE_*)과 밴드를 나눈 이유는 크기입니다 —
+    // 바위 무리가 6m, 둔덕이 13m 라 스캐터 발자국 1.2m 로 뿌리면 길과 집을 덮습니다.
+    DECOR_ROCK_CLUSTER = 642,
+    DECOR_ROCK_PILE = 643,
+    DECOR_GROUND_MOUND_LARGE = 644,
 }

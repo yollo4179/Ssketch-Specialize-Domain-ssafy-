@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -40,6 +41,14 @@ public static class MapDressingBootstrap
         ePrefabId.DECOR_TREE_WILLOW, ePrefabId.DECOR_TREE_WILLOW_PINK,
     };
 
+    /// <summary>지형 굴곡을 만드는 큰 것들. 평평한 판 위에 나무만 세우면 지면이
+    /// 판으로 읽히는데, 이만한 덩어리가 몇 개 있으면 땅이 울퉁불퉁해 보입니다.</summary>
+    private static readonly ePrefabId[] RockFormationVariants =
+    {
+        ePrefabId.DECOR_ROCK_CLUSTER, ePrefabId.DECOR_ROCK_PILE,
+        ePrefabId.DECOR_GROUND_MOUND_LARGE, ePrefabId.DECOR_GROUND_MOUND_LARGE,
+    };
+
     /// <summary>바닥에 깔리는 것들. 서 있는 장식과 달리 지면에 붙어 있어 넓게 깔아도
     /// 시야나 동선을 막지 않습니다.</summary>
     private static readonly ePrefabId[] GroundDetailVariants =
@@ -68,18 +77,24 @@ public static class MapDressingBootstrap
 
         GameObject root = new GameObject("MapDressing");
 
+        // 길을 먼저 정해야 풀과 장식이 그 자리를 비켜 갑니다. 형상은 난수를 쓰지 않으므로
+        // 여기서 한 번 만들어 돌려 쓰면 모두가 같은 선을 봅니다.
+        List<Vector3[]> paths = VillagePaths.Build(layout);
+        GroundPathBootstrap.EnsureBuilt(layout, paths);
+
         // 바닥 결을 먼저 깔고 그 위에 서 있는 것들을 놓습니다.
-        ScatterRing(prefabs, root.transform, layout.GroundDetailRing, GroundDetailVariants, layout);
-        ScatterRing(prefabs, root.transform, layout.SmallDecorRing, SmallVariants, layout);
-        ScatterRing(prefabs, root.transform, layout.InnerTreeRing, TreeVariants, layout);
-        ScatterRing(prefabs, root.transform, layout.OuterTreeRing, TreeVariants, layout);
-        ScatterRing(prefabs, root.transform, layout.WindbreakRing, TreeVariants, layout);
+        ScatterRing(prefabs, root.transform, layout.GroundDetailRing, GroundDetailVariants, layout, paths);
+        ScatterRing(prefabs, root.transform, layout.RockFormationRing, RockFormationVariants, layout, paths);
+        ScatterRing(prefabs, root.transform, layout.SmallDecorRing, SmallVariants, layout, paths);
+        ScatterRing(prefabs, root.transform, layout.InnerTreeRing, TreeVariants, layout, paths);
+        ScatterRing(prefabs, root.transform, layout.OuterTreeRing, TreeVariants, layout, paths);
+        ScatterRing(prefabs, root.transform, layout.WindbreakRing, TreeVariants, layout, paths);
 
         BuildMountainBoundary(prefabs, root.transform, layout);
         BuildLandmarks(prefabs, root.transform, layout);
 
         // 풀밭은 포기마다 GameObject 를 두지 않고 메쉬로 구워서 따로 관리합니다.
-        GrassFieldBootstrap.EnsureBuilt(prefabs, layout);
+        GrassFieldBootstrap.EnsureBuilt(prefabs, layout, paths);
     }
 
     /// <summary>모닥불·급수탑처럼 자리를 사람이 정한 것들을 놓습니다.
@@ -159,7 +174,8 @@ public static class MapDressingBootstrap
 
     private static void ScatterRing(
         PrefabFactory prefabs, Transform parent,
-        MapLayoutConfig.ScatterRingSettings ring, ePrefabId[] pool, MapLayoutConfig layout)
+        MapLayoutConfig.ScatterRingSettings ring, ePrefabId[] pool, MapLayoutConfig layout,
+        List<Vector3[]> paths)
     {
         for (int i = 0; i < ring.Count; i++)
         {
@@ -171,8 +187,9 @@ public static class MapDressingBootstrap
 
             // 랜드마크 위에 나무가 자라면 안 된다. 몇 번 다시 뽑아 보고 그래도 겹치면
             // 이번 한 그루는 건너뛴다 - 무한 루프보다 한 그루 비는 편이 낫다.
+            float footprint = ring.Footprint > 0f ? ring.Footprint : ScatterFootprintRadius;
             int retry = 0;
-            while (layout.OverlapsPlacedProp(position, ScatterFootprintRadius) && retry < 12)
+            while (IsBlocked(layout, paths, position, footprint) && retry < 12)
             {
                 angleDeg = ring.AvoidHouseAngles
                     ? PickAngleAwayFromHouses(layout)
@@ -181,7 +198,7 @@ public static class MapDressingBootstrap
                 position = MapLayoutConfig.PositionOnRing(radius, angleDeg);
                 retry++;
             }
-            if (layout.OverlapsPlacedProp(position, ScatterFootprintRadius)) continue;
+            if (IsBlocked(layout, paths, position, footprint)) continue;
 
             ePrefabId id = pool[Random.Range(0, pool.Length)];
             float yaw = Random.Range(0f, 360f);
@@ -191,6 +208,15 @@ public static class MapDressingBootstrap
             instance.transform.localScale = Vector3.one * scale;
             instance.transform.SetParent(parent, true);
         }
+    }
+
+    /// <summary>랜드마크 위이거나 길 위인 자리입니다. 나무가 길 한가운데 자라면
+    /// 길이 끊겨 보이고, 실제로 지나다니는 데도 걸립니다.</summary>
+    private static bool IsBlocked(
+        MapLayoutConfig layout, List<Vector3[]> paths, Vector3 position, float footprint)
+    {
+        return layout.OverlapsPlacedProp(position, footprint)
+            || VillagePaths.IsNearPath(paths, position, footprint);
     }
 
     /// <summary>집이 서 있는 방향을 비워 접근로와 정면 시야를 막지 않는다.

@@ -49,7 +49,8 @@ public static class GrassFieldBootstrap
     /// <summary>풀 한 포기의 정점 수 상한(넉넉히). 인덱스 폭을 미리 정하는 데만 씁니다.</summary>
     private const int MaxVertsPerClump = 700;
 
-    public static void EnsureBuilt(PrefabFactory prefabs, MapLayoutConfig layout)
+    public static void EnsureBuilt(
+        PrefabFactory prefabs, MapLayoutConfig layout, List<Vector3[]> paths)
     {
         if (GameObject.Find(RootName) != null)
         {
@@ -70,7 +71,7 @@ public static class GrassFieldBootstrap
         var root = new GameObject(RootName);
         var byChunk = new Dictionary<Vector2Int, List<CombineInstance>>();
 
-        int placed = ScatterClumps(layout, settings, meshes, byChunk);
+        int placed = ScatterClumps(layout, settings, meshes, paths, byChunk);
 
         int triangles = 0;
         foreach (KeyValuePair<Vector2Int, List<CombineInstance>> chunk in byChunk)
@@ -167,7 +168,7 @@ public static class GrassFieldBootstrap
     /// <summary>풀 포기를 뽑아 칸별로 나눠 담고, 실제로 놓인 개수를 돌려줍니다.</summary>
     private static int ScatterClumps(
         MapLayoutConfig layout, MapLayoutConfig.GrassFieldSettings settings, Mesh[] meshes,
-        Dictionary<Vector2Int, List<CombineInstance>> byChunk)
+        List<Vector3[]> paths, Dictionary<Vector2Int, List<CombineInstance>> byChunk)
     {
         float[] houseAngles = layout.HouseAnglesDeg;
         float minSquared = settings.RadiusMin * settings.RadiusMin;
@@ -188,6 +189,13 @@ public static class GrassFieldBootstrap
             }
 
             if (IsNearHouse(layout, houseAngles, position, settings.HouseClearance))
+            {
+                continue;
+            }
+
+            // 길 위에 풀이 자라면 길이 아니게 됩니다. 가장자리는 조금 물려 두어
+            // 흙과 풀 사이가 칼로 자른 듯 떨어지지 않게 합니다.
+            if (VillagePaths.IsNearPath(paths, position, settings.PathClearance))
             {
                 continue;
             }
