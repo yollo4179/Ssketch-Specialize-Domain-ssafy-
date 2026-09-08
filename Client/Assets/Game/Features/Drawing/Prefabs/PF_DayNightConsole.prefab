@@ -258,10 +258,26 @@ MonoBehaviour:
   _nightExposure: 0.2
   _dayAtmosphereThickness: 0.62
   _nightAtmosphereThickness: 0.9
-  _dayLightColor: {r: 1, g: 1, b: 1, a: 1}
+  _dayLightColor: {r: 1, g: 0.88, b: 0.72, a: 1}
   _nightLightColor: {r: 0.35, g: 0.42, b: 0.65, a: 1}
-  _dayLightIntensity: 2
+  _dayLightIntensity: 1.7
   _nightLightIntensity: 0.12
+  _useFillLight: 1
+  _dayFillColor: {r: 0.599, g: 0.689, b: 0.904, a: 1}
+  _nightFillColor: {r: 0.25, g: 0.32, b: 0.55, a: 1}
+  _dayFillIntensity: 0.55
+  _nightFillIntensity: 0.15
+  _fillLightEulerAngles: {x: 49, y: 149, z: 0}
+  _useBaseFog: 1
+  _dayFogColor: {r: 0.925, g: 0.876, b: 0.782, a: 1}
+  _nightFogColor: {r: 0.1, g: 0.13, b: 0.22, a: 1}
+  _dayFogStart: 40
+  _dayFogEnd: 400
+  _nightFogStart: 25
+  _nightFogEnd: 260
+  _overrideAmbient: 1
+  _dayAmbient: {r: 0.46, g: 0.52, b: 0.62, a: 1}
+  _nightAmbient: {r: 0.3, g: 0.34, b: 0.44, a: 1}
 --- !u!114 &2043090177647546139
 MonoBehaviour:
   m_ObjectHideFlags: 0

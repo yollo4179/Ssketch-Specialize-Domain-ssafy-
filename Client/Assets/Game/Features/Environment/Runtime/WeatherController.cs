@@ -172,6 +172,10 @@ public sealed class WeatherController : MonoBehaviour
         if (s.FogDensity > 0f)
         {
             lighting.FogEnabled = true;
+
+            // 날씨 안개는 밀도로 두껍게 덮는 쪽이라 지수 감쇠를 쓴다. 기본 대기감은
+            // Linear 라, 여기서 모드를 같이 바꿔 주지 않으면 밀도가 무시된다.
+            lighting.FogMode = FogMode.ExponentialSquared;
             lighting.FogDensity = s.FogDensity;
 
             // 안개 색은 하늘 밝기를 따라가야 밤 안개가 낮처럼 하얗게 뜨지 않는다.
