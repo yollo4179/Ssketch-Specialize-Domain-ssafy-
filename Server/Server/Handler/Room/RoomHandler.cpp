@@ -1403,134 +1403,198 @@ bool RoomHandler::HandleGameStartRequest(
     //게임 시작 요청 패킷에는 별도로 사용할 값이 없습니다.
     static_cast<void>(packet);
 
-    //요청한 플레이어와 현재 방을 가져옵니다.
-    RoomPacket::S2CGameStartResponsePacket response{};
-    uint32 gameRandomSeed = 0;
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
 
-    //방 참가 여부, 방장 권한, 방 상태와 모든 게스트의 준비 상태를 확인합니다.
     if (player == nullptr || room == nullptr)
-        response.Result = PacketResultCode::NotInRoom;
-    else if (room->GetHostPlayerId() != player->GetPlayerId())
-        response.Result = PacketResultCode::NotRoomHost;
-    else if (room->GetState() != RoomState::Waiting || room->AreAllGuestsReady() == false)
-        response.Result = PacketResultCode::InvalidState;
-    else
     {
-        gameRandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
-		const std::vector<PlayerId> gamePlayerIds = room->GetPlayerIds();
+        RoomPacket::S2CGameStartResponsePacket response{};
 
-        // 참가자 전원이 정확히 같은 schema를 협상한 방만 시작합니다. 3003/3004
-        // fallback은 제거됐으므로 한 명이라도 미협상/불일치면 아래에서 거절합니다.
-        bool allSupportHostAuthority =
-            gamePlayerIds.size() <= 4 &&
-            room->GetRoomId() <= std::numeric_limits<uint32>::max();
-        for (const PlayerId roomPlayerId : gamePlayerIds)
+        response.Result = PacketResultCode::NotInRoom;
+
+        PacketUtils::SendFixed(
+            session,
+            PacketIdentifier::S2CGameStartResponse,
+            response
+        );
+
+        return true;
+    }
+
+    const PlayerId playerId = player->GetPlayerId();
+
+    const RoomId roomId = room->GetRoomId();
+
+    auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
+
+    room->PushJob(
+        [
+            room,
+            sessionRef,
+            player,
+            playerId,
+            roomId
+        ]()
         {
-            const auto roomSession =
-                session.GetSessionManager().FindByPlayerId(roomPlayerId);
-			if (roomPlayerId > std::numeric_limits<uint32>::max() ||
-				roomSession == nullptr || roomSession->IsConnected() == false ||
-                roomSession->HasHostAuthorityCapability() == false)
+
+            RoomPacket::S2CGameStartResponsePacket response{};
+            uint32 gameRandomSeed = 0;
+
+            /*-------------------------------
+                        Validation
+            ------------------------------*/
+
+            if (player->GetNowRoomId() != roomId || room->Contains(playerId) == false)
             {
-                allSupportHostAuthority = false;
-                break;
+                response.Result = PacketResultCode::NotInRoom;
             }
-        }
-
-        if (allSupportHostAuthority)
-        {
-            HostAuthorityWorldContext authorityContext{};
-            if (room->StartHostAuthority(
-                HostAuthorityPacket::ContentHash,
-                gameRandomSeed,
-                gamePlayerIds,
-                authorityContext) == false)
+            else if (room->GetHostPlayerId() != playerId)
+            {
+                response.Result = PacketResultCode::NotRoomHost;
+            }
+            else if (room->GetState() != RoomState::Waiting)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else if (room->AreAllGuestsReady() == false)
             {
                 response.Result = PacketResultCode::InvalidState;
             }
             else
             {
-                response.Result = PacketResultCode::Success;
+                /*-----------------------------
+                        Game Start
+                ------------------------------*/
+                const std::vector<PlayerId> gamePlayerIds = room->GetPlayerIds();
+
+                // develop의 Room Job 단일 writer 안에서 참가자 전원의 v3 schema 협상을
+                // 확인합니다. 3003/3004 좌표 fallback은 제거됐으므로 혼합 버전 방은
+                // 시작하지 않습니다.
+                bool allSupportHostAuthority =
+                    gamePlayerIds.size() <= 4 &&
+                    roomId <= std::numeric_limits<uint32>::max();
+                for (const PlayerId roomPlayerId : gamePlayerIds)
+                {
+                    const auto roomSession =
+                        sessionRef->GetSessionManager().FindByPlayerId(roomPlayerId);
+                    if (roomPlayerId > std::numeric_limits<uint32>::max() ||
+                        roomSession == nullptr || roomSession->IsConnected() == false ||
+                        roomSession->HasHostAuthorityCapability() == false)
+                    {
+                        allSupportHostAuthority = false;
+                        break;
+                    }
+                }
+
+                if (allSupportHostAuthority)
+                {
+                    gameRandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
+                    HostAuthorityWorldContext authorityContext{};
+                    response.Result = room->StartHostAuthority(
+                        HostAuthorityPacket::ContentHash,
+                        gameRandomSeed,
+                        gamePlayerIds,
+                        authorityContext)
+                        ? PacketResultCode::Success
+                        : PacketResultCode::InvalidState;
+                }
+                else
+                {
+                    response.Result = PacketResultCode::InvalidState;
+                }
+            }
+
+
+            /*--------------------------------
+                        Response
+            ---------------------------------*/
+            PacketUtils::SendFixed(
+                *sessionRef,
+                PacketIdentifier::S2CGameStartResponse,
+                response
+            );
+
+            if (response.Result != PacketResultCode::Success)
+                return;
+
+            // WaitingRoom epoch에서 호스트 endpoint를 기다리던 입력은 새 InGame
+            // context에 유효하지 않습니다. GameStart 알림보다 먼저 제거합니다.
+            sessionRef->GetUdpService().ClearHostAuthorityRoom(roomId);
+
+            /*------------------------------
+                    Notification
+            ------------------------------*/
+
+            RoomPacket::BroadGameStartNotificationPacket notification{};
+
+            notification.StartServerTick = GetTickCount();
+
+            notification.RandomSeed = gameRandomSeed;
+
+            notification.SceneIdentifier = room->GetGameModeIdentifier();
+
+            BroadcastFixed(
+                *sessionRef,
+                room->GetPlayerIds(),
+                InvalidPlayerId,
+                PacketIdentifier::S2CGameStartNotification,
+                notification
+            );
+
+            if (room->IsHostAuthorityActive())
+            {
+                HostAuthorityHandler::SendAuthorityContextNotifications(
+                    *sessionRef,
+                    room);
             }
         }
-        else
-        {
-			// 3003/3004 좌표 업로드 fallback은 제거되었습니다. 모든 참가자가
-			// v3 capability 협상을 마친 방만 게임을 시작할 수 있습니다.
-			response.Result = PacketResultCode::InvalidState;
-        }
-    }
-
-    //요청한 방장에게 게임 시작 처리 결과를 보냅니다.
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CGameStartResponse,
-        response);
-
-    //시작에 성공하면 시작 서버 틱과 랜덤 시드를 모든 참가자에게 알립니다.
-    if (response.Result == PacketResultCode::Success)
-    {
-        // WaitingRoom epoch에서 호스트 endpoint를 기다리던 입력은 새 InGame context에
-        // 유효하지 않습니다. GameStart 알림보다 먼저 제거합니다.
-        session.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
-
-        RoomPacket::BroadGameStartNotificationPacket notification{};
-        notification.StartServerTick = GetTickCount();
-        notification.RandomSeed = gameRandomSeed;
-        notification.SceneIdentifier = room->GetGameModeIdentifier();
-        BroadcastFixed(
-            session,
-            room->GetPlayerIds(),
-            InvalidPlayerId,
-            PacketIdentifier::S2CGameStartNotification,
-            notification);
-
-        if (room->IsHostAuthorityActive())
-            HostAuthorityHandler::SendAuthorityContextNotifications(session, room);
-    }
+    );
     return true;
 }
 
-//플레이어의 스킨을 변경하고 다른 참가자들에게 알립니다.
 bool RoomHandler::HandlePlayerSkinChangeRequest(
     ClientSession& session,
-    const RoomPacket::C2SPlayerSkinChangeRequestPacket& packet)
+    const RoomPacket::C2SPlayerSkinChangeRequestPacket& packet
+)
 {
-    //요청한 스킨 번호를 응답에 담고 플레이어의 현재 방을 찾습니다.
     RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
     response.SkinIdentifier = packet.SkinIdentifier;
+
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
 
-    //방에 참가한 플레이어만 스킨을 변경할 수 있습니다.
     if (player == nullptr || room == nullptr)
+    {
         response.Result = PacketResultCode::NotInRoom;
+    }
     else
     {
         player->ChangeSkin(packet.SkinIdentifier);
         response.Result = PacketResultCode::Success;
     }
 
-    //요청한 플레이어에게 스킨 변경 결과를 보냅니다.
     PacketUtils::SendFixed(
         session,
         PacketIdentifier::S2CPlayerSkinChangeResponse,
-        response);
+        response
+    );
 
-    //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 스킨을 알립니다.
     if (response.Result == PacketResultCode::Success)
     {
         RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
+
         notification.PlayerIdentifier = player->GetPlayerId();
+
         notification.SkinIdentifier = player->GetSkinIdentifier();
+
+
         BroadcastFixed(
             session,
             room->GetPlayerIds(),
             player->GetPlayerId(),
             PacketIdentifier::S2CPlayerSkinChangeNotification,
-            notification);
+            notification
+        );
     }
     return true;
 }

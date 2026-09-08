@@ -8,6 +8,26 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — origin/develop 병합 및 GameStart JobQueue 충돌 해결
+
+### 병합 기준
+
+- `origin/develop`의 최신 `eb33c14`를 작업 브랜치에 병합했다.
+- develop의 UI·콘셉트 캐릭터·`ProjectConfig` 조립과 Room JobQueue 흐름을 우선 적용했다.
+- 호스트 권위 기능에 필요한 capability 검사, `StartHostAuthority`, 이전 WaitingRoom UDP
+  정리, 9103 context 전송은 develop의 Room Job 내부로 옮겨 보존했다.
+- `DEV_LOG.md`와 `HANDOFF.md`는 어느 쪽 기록도 삭제하지 않고 순서대로 합쳤다.
+
+### 검증
+
+- 서버 Debug x64 전체 빌드: 통과.
+- Debug `HostAuthorityRoomTests`: 통과.
+- 클라이언트 런타임·에디터 C# 컴파일: 경고 0, 오류 0.
+- 호스트 권위·방 상태·상호작용·이동 회귀: **137 tests 통과**.
+- 실제 Unity 두 클라이언트의 GameStart·퇴장 E2E는 미실행.
+
+---
+
 ## 2026-09-08 — 게스트 퇴장 뒤 snapshot state reject 및 권위 stall 보정
 
 ### 요청과 로그
@@ -835,6 +855,65 @@ DRW-014~019 · DRW-032/033 · CHS-013/014/015가 그쪽 소유입니다.
 
 `DrawingSliceBootstrap.cs` - `feat/door-lock-qte`와 `feature/drawing-connection`
 양쪽 모두 이 파일을 수정합니다.
+
+---
+
+## 2026-09-07 — 콘셉트 캐릭터 5종 실루엣 로프트로 재제작 + Unity 반입
+
+### 결과
+
+`image (10)~(14)` 턴어라운드 시트 기준으로 Dog / Cat / Chick / Bunny / Pig 5종을 다시 만들고
+Unity까지 반입했습니다. `InGameScene`에서 실제로 플레이어로 나옵니다.
+
+| 종 | 정점 | 삼각형 | 본 | 클립 | 리그 |
+|---|---:|---:|---:|---:|---|
+| Dog | 5,415 | 5,604 | 18 | 6 | Generic |
+| Cat | 5,949 | 4,932 | 18 | 6 | Generic |
+| Chick | 4,206 | 3,876 | 18 | 6 | Generic |
+| Bunny | 5,749 | 5,924 | 18 | 6 | Generic |
+| Pig | 5,082 | 4,924 | 18 | 6 | Generic |
+
+프리팹 5 · Animator Controller 5 · Avatar Mask 5 · `PrefabCatalog` 등록 5(`ePrefabId` 103~107)
+전부 생성·검증했습니다.
+
+### 왜 방식을 바꿨나
+
+처음에는 타원체·박스를 쌓았습니다. **정면은 맞아도 측면이 계속 무너졌고 Dog 하나로 다섯 번
+반복해도 수렴하지 않았습니다.** 부위별 깊이(Y)를 정면과 따로 지정할 수단이 없는 것이 원인이라,
+정면·측면 외곽선을 동시에 받는 `Client/Tools/Blender/silhouette_loft.py`를 새로 만들었습니다.
+방법과 함정은 `Client/Docs/CONCEPT_SHEET_MODELING.md`가 소유합니다.
+
+### ⚠️ 남은 일 — 우선순위 순
+
+**1. 대부분이 커밋되지 않았습니다 (가장 위험)**
+
+| 경로 | 상태 |
+|---|---|
+| `Features/Player/Prefabs/ConceptCharacters/` | 미커밋 (프리팹 5) |
+| `Features/Player/Animations/ConceptCharacters/` | 미커밋 (컨트롤러 5 + 마스크 5) |
+| `Tools/Blender/silhouette_loft.py` | 미커밋 |
+| `Docs/CONCEPT_SHEET_MODELING.md` | 미커밋 |
+| `Models/ConceptCharacters/*.fbx`, `Art/ConceptCharacters/` | 추적 중이나 전부 수정 상태 |
+
+**이 카테고리는 실제로 한 번 유실된 전례가 있습니다.** 프리팹·컨트롤러·마스크 15개가 미커밋
+상태에서 삭제돼 휴지통에도 없었고, `ConceptCharacterUnityBuilder.cs`가 살아남은 덕분에만
+복구됐습니다. 재생성 수단이 없는 산출물은 미커밋으로 두지 마십시오.
+
+**2. 검증되지 않은 항목**
+
+- Animator가 6클립을 **실제로 전환**하는지. Idle만 확인했고 Draw / Carry / HoldItem / PickUp 미확인
+- 걷기 보폭과 이동 속도가 맞는지 (`chibi_rig.stride_speed` 미검증). 발 미끄러짐 여부
+- 5종을 동시에 배치했을 때의 성능
+- Unity Avatar 매핑은 **확인 대상이 아닙니다** — Generic 리그라 휴머노이드 Avatar가 없습니다
+
+**3. 알려진 품질 한계**
+
+- 시트는 실제 조형된 메시를 렌더한 것이라 100% 재현되지 않습니다. 실루엣·비율·색 배치까지가
+  이 방법의 사정권이고, 특히 **Dog 측면의 귀가 시트보다 두껍습니다**
+- **Dog 귀가 z 0.82까지 내려와 `rigid_above_z`(0.96)보다 아래입니다.** 머리에 고정되지 않아
+  머리를 크게 돌리는 연출에서 귀 아래쪽이 따라오지 않습니다. 걷기 정도에서는 드러나지 않습니다
+- 기존 `UnityChanPlayer`는 Humanoid + `unitychanAvatar`라 **이 5종과 애니메이션을 공유하거나
+  리타게팅할 수 없습니다.** 캐릭터별 전용 컨트롤러를 쓰는 구조입니다
 
 ---
 

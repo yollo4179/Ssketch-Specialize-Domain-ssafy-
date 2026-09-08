@@ -49,6 +49,9 @@ Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
   직후 `9103/9105`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
   발급한다. 따라서 같은 방 참가자는 준비 중에도 서로의 확정 위치를 보고 움직일 수 있다.
 - GameStart는 웨이팅룸의 대기 중 UDP를 비운 뒤 새 인게임 epoch와 ready barrier로 교체한다.
+  시작 검증과 상태 변경은 develop의 `Room::PushJob` 단일 처리 흐름 안에서 실행하며, 같은
+  Job에서 전원 capability 확인과 `StartHostAuthority`를 수행해 퇴장·준비 변경과의 경합을
+  막는다.
   인게임 씬의 `InGameEntryPoint`는 같은 Room 명단으로 캐릭터를 다시 생성하므로, 별도의 좌표
   이전 패킷이나 더미 캐릭터를 사용하지 않는다.
 - `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는

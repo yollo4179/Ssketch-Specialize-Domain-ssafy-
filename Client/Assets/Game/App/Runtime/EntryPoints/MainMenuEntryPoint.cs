@@ -59,6 +59,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _startView.JoinLobbyRequested += OnJoinLobbyRequested;
         _startView.RandomJoinRequested += OnRandomJoinRequested;
         _startView.SettingsRequested += OnSettingsRequested;
+        _startView.MakersRequested += OnMakersRequested;
         _startView.NicknameSubmitted += OnNicknameSubmitted;
         _startView.ExitRequested += OnExitRequested;
         _createRoomView.CreateRequested += OnCreateRoomRequested;
@@ -86,6 +87,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _startView.JoinLobbyRequested -= OnJoinLobbyRequested;
         _startView.RandomJoinRequested -= OnRandomJoinRequested;
         _startView.SettingsRequested -= OnSettingsRequested;
+        _startView.MakersRequested -= OnMakersRequested;
         _startView.NicknameSubmitted -= OnNicknameSubmitted;
         _startView.ExitRequested -= OnExitRequested;
         if (_createRoomView != null)
@@ -553,6 +555,11 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     private static void OnSettingsRequested()
     {
         Debug.Log("Settings UI is not implemented yet.");
+    }
+
+    private static void OnMakersRequested()
+    {
+        Debug.Log("Credits UI is not implemented yet.");
     }
 
     private async Task ShowRoomFailureAndDisconnectAsync(string message)
