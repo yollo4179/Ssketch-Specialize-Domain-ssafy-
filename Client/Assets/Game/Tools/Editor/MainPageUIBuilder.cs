@@ -24,10 +24,13 @@ public static class MainPageUIBuilder
         "Assets/Game/UI/StartScene/Textures/MainPage/select_enter.png";
     private const string ConfigSignPath =
         "Assets/Game/UI/StartScene/Textures/MainPage/select_config.png";
+    // v2 / blank_v3 은 나머지 네 간판과 나무색이 달랐다(#E8973A 대 #DEA35C).
+    // Unity 정점 색은 Color32 라 1.0 을 넘는 배율이 클램프되고, 파랑을 59 → 92 로
+    // 올리는 보정은 곱셈으로 불가능하다. 그래서 색을 에셋 자체에 구워 두었다.
     private const string NicknameSignPath =
-        "Assets/Game/UI/StartScene/Textures/MainPage/select_nickname_v2.png";
+        "Assets/Game/UI/StartScene/Textures/MainPage/select_nickname_v3.png";
     private const string WelcomeSignPath =
-        "Assets/Game/UI/StartScene/Textures/MainPage/select_nickname_blank_v3.png";
+        "Assets/Game/UI/StartScene/Textures/MainPage/select_blank_v4.png";
     private const string ExitSignPath =
         "Assets/Game/UI/StartScene/Textures/MainPage/select_exit.png";
     private const string NicknamePrefabPath =
@@ -39,8 +42,9 @@ public static class MainPageUIBuilder
     private static readonly Color Wood = Hex("8A5634");
     private static readonly Color Sage = Hex("6F8B68");
     private static readonly Color Coral = Hex("D96B57");
-    private static readonly Color GeneratedWoodToneCorrection =
-        new Color(0.946f, 1.062f, 1.49f, 1f);
+    /// <summary>간판 기둥이 서는 x 좌표(기준 해상도 1920 기준, 화면 왼쪽 끝에서부터).
+    /// 간판 폭이 470 이라 좌우로 ±235 를 차지합니다.</summary>
+    private const float MenuPanelX = 430f;
 
     [MenuItem("Tools/UI/Build Main Page V2")]
     public static void Build()
@@ -83,6 +87,7 @@ public static class MainPageUIBuilder
             ConfigureWelcome(view.transform, font);
             RemoveLegacySketchbookText(view.transform);
             ConfigureNickname(view.transform, font);
+            SendBackdropToBack(view.transform);
 
             EditorUtility.SetDirty(view);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -127,13 +132,44 @@ public static class MainPageUIBuilder
 
     private static void ConfigureBackground(UI_StartBG view)
     {
-        Image image = view.GetComponent<Image>() ?? view.gameObject.AddComponent<Image>();
-        image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath)
+        Sprite background = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath)
             ?? throw new InvalidOperationException("메인페이지 배경 Sprite 임포트에 실패했습니다.");
+
+        // UI_StartBG 는 모든 UI 의 부모라 크기를 건드릴 수 없다. 그래서 배경 이미지를
+        // 자식으로 내리고, 뷰 자신은 레터박스 자리를 메우는 단색으로만 남긴다.
+        Image backdrop = view.GetComponent<Image>() ?? view.gameObject.AddComponent<Image>();
+        backdrop.sprite = null;
+        backdrop.color = Ink;
+        backdrop.raycastTarget = false;
+
+        Image image = GetOrCreateImage(view.transform, "MainPageBackdrop");
+        image.sprite = background;
         image.type = Image.Type.Simple;
         image.preserveAspect = false;
         image.color = Color.white;
         image.raycastTarget = false;
+        image.transform.SetAsFirstSibling();
+
+        // 전체 스트레치는 16:9 가 아닌 화면에서 그림을 찌그러뜨린다. EnvelopeParent 는
+        // 비율을 지키면서 화면을 덮고, 남는 쪽을 잘라낸다.
+        SetRect(image.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920f, 1080f));
+        AspectRatioFitter fitter = image.GetComponent<AspectRatioFitter>()
+            ?? image.gameObject.AddComponent<AspectRatioFitter>();
+        fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        fitter.aspectRatio = background.rect.width / background.rect.height;
+    }
+
+    /// <summary>배경을 항상 맨 아래(0번)로 내립니다.
+    /// uGUI는 <b>뒤 형제가 위에 그려지므로</b> 배경은 반드시 0번이어야 합니다.
+    /// 개별 Configure 가 각자 SetSiblingIndex 를 호출하다 서로 밀어내는 일이 있어,
+    /// 배치가 모두 끝난 뒤 여기서 한 번에 확정합니다.</summary>
+    private static void SendBackdropToBack(Transform root)
+    {
+        Transform backdrop = root.Find("MainPageBackdrop");
+        if (backdrop == null)
+            throw new InvalidOperationException("MainPageBackdrop 를 찾지 못했습니다.");
+        backdrop.SetAsFirstSibling();
     }
 
     private static void ConfigureTitle(Transform root)
@@ -146,22 +182,41 @@ public static class MainPageUIBuilder
         }
 
         Image logo = GetOrCreateImage(root, "MainPageLogoDog");
+        // 원본 2172×724 = 3:1. 박스도 3:1 로 맞춰야 preserveAspect 가 여백을 안 만든다.
+        // 세로 290 이 상한이다. 로고 위끝(y 1060)에서 맨 위 간판이 실제로 보이기
+        // 시작하는 지점(y 752)까지 308 뿐이고, 더 키우면 로고가 간판을 덮는다.
+        // (간판 원본은 위쪽 15.2% 가 투명이라 박스 상단 775 보다 아래에서 보이기 시작한다.)
         SetRect(logo.rectTransform, new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(0, 1), new Vector2(30, -20), new Vector2(520, 173));
+            new Vector2(0, 1), new Vector2(30, -20), new Vector2(870, 290));
         logo.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(LogoDogPath)
             ?? throw new InvalidOperationException("Logo_dog.png Sprite 임포트에 실패했습니다.");
         logo.type = Image.Type.Simple;
         logo.preserveAspect = true;
         logo.color = Color.white;
         logo.raycastTarget = false;
-        logo.transform.SetSiblingIndex(0);
+        // 0번은 배경(MainPageBackdrop) 자리다. 로고가 0번을 차지하면 배경이 로고 위에
+        // 그려져 로고가 사라진다 — 실제로 그렇게 깨졌다. 순서는 SendBackdropToBack 가 확정한다.
+        logo.transform.SetSiblingIndex(1);
+
+        // 창을 줄이면 캔버스 스케일이 함께 내려가 로고가 읽히지 않는다. 피벗이 좌상단이라
+        // 커져도 화면 밖으로 밀리지 않는다. 값은 여기서 명시한다 — 컴포넌트 기본값에
+        // 맡기면 이미 붙어 있는 씬의 값이 갱신되지 않는다.
+        MinCanvasScaleGuard guard = logo.GetComponent<MinCanvasScaleGuard>()
+            ?? logo.gameObject.AddComponent<MinCanvasScaleGuard>();
+        SerializedObject guardObject = new SerializedObject(guard);
+        guardObject.FindProperty("_minEffectiveScale").floatValue = 0.85f;
+        // 기준 크기를 290 까지 키운 뒤로는 보정 여지가 거의 없다 — 1.02 를 넘기면
+        // 작은 창에서 로고가 간판을 덮는다. 대신 작은 화면에서도 로고가 화면 높이의
+        // 27% 를 차지해 보정 없이도 충분히 읽힌다.
+        guardObject.FindProperty("_maxCompensation").floatValue = 1.02f;
+        guardObject.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void ConfigureMenu(Transform root, TMP_FontAsset font)
     {
         RectTransform menu = FindRequired(root, "MenuPanel").GetComponent<RectTransform>();
         SetRect(menu, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(315, -55), new Vector2(520, 680));
+            new Vector2(0.5f, 0.5f), new Vector2(MenuPanelX, -55), new Vector2(520, 680));
         Image menuImage = menu.GetComponent<Image>();
         menuImage.sprite = null;
         menuImage.color = Color.clear;
@@ -169,7 +224,7 @@ public static class MainPageUIBuilder
 
         Image selectMenu = GetOrCreateImage(root, "MainPageSelectMenu");
         SetRect(selectMenu.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(315, -35), new Vector2(520, 780));
+            new Vector2(0.5f, 0.5f), new Vector2(MenuPanelX, -35), new Vector2(520, 780));
         selectMenu.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(SelectMenuPath)
             ?? throw new InvalidOperationException("select.png Sprite 임포트에 실패했습니다.");
         selectMenu.type = Image.Type.Simple;
@@ -226,7 +281,6 @@ public static class MainPageUIBuilder
             new Vector2(3f, 0f), 0.65f);
         ConfigureSignButton(nickname, NicknameSignPath,
             new Vector2(-6f, -106f), -0.6f);
-        nickname.GetComponent<Image>().color = GeneratedWoodToneCorrection;
         ConfigureSignButton(FindRequired(menu, "ExitButton"), ExitSignPath,
             new Vector2(2f, -212f), 0.55f);
 
@@ -257,6 +311,13 @@ public static class MainPageUIBuilder
         image.color = Color.white;
         image.raycastTarget = true;
 
+        // 색만으로는 호버가 안 보인다. 간판 나무색이 이미 밝아(평균 RGB 222/164/92)
+        // 1.08 을 곱해도 붉은 채널이 0.87 → 0.94 로 바뀌는 정도다. 밑색을 보정해 둔
+        // 닉네임 간판만 상대적으로 변화가 커서 그 버튼에만 호버가 걸린 것처럼 보였다.
+        // 크기 변화는 클램프되지 않아 어느 간판에서나 똑같이 읽힌다.
+        if (buttonTransform.GetComponent<SignHoverPop>() == null)
+            buttonTransform.gameObject.AddComponent<SignHoverPop>();
+
         Button button = buttonTransform.GetComponent<Button>();
         button.targetGraphic = image;
         ColorBlock colors = button.colors;
@@ -282,7 +343,7 @@ public static class MainPageUIBuilder
             ?? throw new InvalidOperationException("하단 환영 표지판 Sprite 임포트에 실패했습니다.");
         image.type = Image.Type.Simple;
         image.preserveAspect = true;
-        image.color = GeneratedWoodToneCorrection;
+        image.color = Color.white;
         image.raycastTarget = false;
         TextMeshProUGUI label = FindRequired(welcome, "WelcomeLabel")
             .GetComponent<TextMeshProUGUI>();
