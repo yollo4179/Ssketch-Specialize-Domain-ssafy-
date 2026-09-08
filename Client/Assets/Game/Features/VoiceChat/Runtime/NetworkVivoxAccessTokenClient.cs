@@ -11,7 +11,7 @@ public sealed class VivoxTokenRequestException : Exception
     public PacketResultCode Result { get; }
 }
 
-/// <summary>10002/10003 패킷과 requestId를 이용해 동시에 발생한 Vivox 토큰 요청을 매칭합니다.</summary>
+/// <summary>802/803 패킷과 requestId를 이용해 동시에 발생한 Vivox 토큰 요청을 매칭합니다.</summary>
 public sealed class NetworkVivoxAccessTokenClient : IVivoxAccessTokenClient
 {
     private readonly INetworkClient _network;

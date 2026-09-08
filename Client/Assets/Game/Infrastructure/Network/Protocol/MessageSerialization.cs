@@ -151,7 +151,7 @@ public sealed class MessageRegistry : IMessageRegistry
             new VoiceIdentityNotificationCodec(), NetworkMessageTransport.Tcp)
 
         // 구형 3003 좌표 업로드/3004 snapshot은 의도적으로 등록하지 않습니다.
-        // enum과 codec은 과거 캡처 회귀 테스트용일 뿐, 인게임 송수신은 3101~3104입니다.
+        // enum과 codec은 과거 캡처 회귀 테스트용일 뿐, 인게임 송수신은 2000~2003입니다.
         // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
@@ -163,7 +163,7 @@ public sealed class MessageRegistry : IMessageRegistry
         // ------------------------------------------------ 호스트 권위 (통신 설계 표준안 v3)
         //
         // Unity 한 실행 파일이 일반 참가자와 권위 호스트 역할을 모두 할 수 있으므로
-        // C→R(3101), R→H(3102), H→R(3103), R→C(3104)를 전부 등록합니다. 실제 역할
+        // C2S(2000/2002), S2C(2001/2003)를 전부 등록합니다. 실제 역할
         // 제한은 HostAuthorityWorldBridge와 서버의 세션/epoch 검증에서 적용합니다.
 
         // 입력과 스냅샷은 최신 값이 이전 값을 대체하고 일부 유실이 허용되므로 UDP입니다.

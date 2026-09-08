@@ -12,13 +12,13 @@
 // 호스트 권위 wire 계약입니다.
 //
 // 핵심 신뢰 경계:
-// - 참가자는 3101로 "입력"만 보낼 수 있고 좌표를 확정하지 못합니다.
-// - 서버는 세션의 actor를 붙여 3102를 현재 Unity 호스트 한 명에게만 전달합니다.
-// - 호스트만 3103 확정 상태를 만들며, 서버 검증을 통과한 상태만 3104가 됩니다.
+// - 참가자는 2000로 "입력"만 보낼 수 있고 좌표를 확정하지 못합니다.
+// - 서버는 세션의 actor를 붙여 2001를 현재 Unity 호스트 한 명에게만 전달합니다.
+// - 호스트만 2002 확정 상태를 만들며, 서버 검증을 통과한 상태만 2003가 됩니다.
 // - WorldContext 세 값은 이전 게임/이전 호스트의 늦은 패킷을 차단하는 epoch fence입니다.
 //
-// 3101~3104 UDP와 9101~9107 TCP는 v3 표준안의 8B header/필드 폭을 그대로 사용합니다.
-// 기존 7000번대 TCP 구조체는 저장소의 일반 TCP header(4B)를 유지합니다.
+// 2000~2003 UDP와 2500~2504 TCP는 v3 표준안의 8B header/필드 폭을 그대로 사용합니다.
+// 기존 2700번대 TCP 구조체는 저장소의 일반 TCP header(4B)를 유지합니다.
 class HostAuthorityPacket final
 {
 public:
@@ -32,7 +32,7 @@ public:
 	inline static constexpr uint16 KnownBodyStateFlags = 0x0007;
 	inline static constexpr uint16 ProtocolVersion = 3;
 	inline static constexpr uint16 SchemaVersion = 1;
-	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 9101에서 비교합니다.
+	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 2500에서 비교합니다.
 	// 값이 다르면 게임을 시작하지 않으며, 부분 호환으로 억지 진행하지 않습니다.
 	inline static constexpr uint64 SchemaHash = 0x53534B4452370001ull;
 	inline static constexpr uint16 SimulationHz = 60;
@@ -118,7 +118,7 @@ public:
 
 	struct C2SPlayerInputBatchPrefix
 	{
-		// 3101과 3102가 공유하는 고정 prefix입니다. C2S의 Actor 값은 주장일 뿐이며,
+		// 2000과 2001가 공유하는 고정 prefix입니다. C2S의 Actor 값은 주장일 뿐이며,
 		// 서버가 UDP endpoint에 결합된 세션 EntityId와 일치시킨 뒤에만 중계합니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
@@ -159,7 +159,7 @@ public:
 
 	struct BodyStateRecord
 	{
-		// 캐릭터 외 동적 Rigidbody의 확정 상태입니다. 생성/삭제 자체는 7000번대의
+		// 캐릭터 외 동적 Rigidbody의 확정 상태입니다. 생성/삭제 자체는 Common 대역의
 		// 신뢰성 있는 TCP 이벤트가 담당하고, 이 레코드는 연속 물리 상태만 운반합니다.
 		uint32 EntityIdentifier;
 		uint32 StateRevision;
@@ -181,7 +181,7 @@ public:
 
 	struct C2SHostWorldSnapshotPrefix
 	{
-		// 3103과 3104가 공유하는 prefix입니다. 서버는 발신자가 현재 호스트인지와
+		// 2002과 2003가 공유하는 prefix입니다. 서버는 발신자가 현재 호스트인지와
 		// WorldContext/단조 snapshot을 확인하지만 물리적으로 타당한 좌표인지는 재계산하지 않습니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
@@ -196,7 +196,7 @@ public:
 
 	struct HostClockProbePacket
 	{
-		// 9111(C→R)과 9112(R→H)는 header의 packetId만 다르고 payload를 보존합니다.
+		// 2505와 2506은 C2S→S2C 경로이며 header의 packetId만 다르고 payload를 보존합니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
 		uint32 ProbeIdentifier;
@@ -206,7 +206,7 @@ public:
 
 	struct HostClockReplyPacket
 	{
-		// 9113(H→R)과 9114(R→C)는 같은 측정값을 사용합니다. 서버는 시각을 만들지
+		// 2507과 2508은 C2S→S2C 경로이며 같은 측정값을 사용합니다. 서버는 시각을 만들지
 		// 않고 현재 권위 호스트가 보낸 값인지와 요청 actor의 목적지만 검증합니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
@@ -348,7 +348,7 @@ public:
 
 	struct C2SProtocolCapabilityRequestPacket
 	{
-		// 9101 C2S: 방 입장 후가 아니라 TCP 연결 직후 협상합니다. 그래야 GameStart가
+		// 2500 C2S: 방 입장 후가 아니라 TCP 연결 직후 협상합니다. 그래야 GameStart가
 		// 모든 참가자의 v3 지원 여부를 확인한 뒤 권위 월드를 열 수 있습니다.
 		HostTCPPacketHeader Header;
 		uint16 RequestedProtocolVersion;
@@ -367,8 +367,8 @@ public:
 
 	struct S2CAuthorityContextNotificationPacket
 	{
-		// 9103 S2C: 누가 호스트인지, 나는 어떤 Entity인지, 몇 Hz로 입력/상태를
-		// 처리할지를 한 번에 고정합니다. 이 메시지 전에는 3101을 보내면 안 됩니다.
+		// 2502 S2C: 누가 호스트인지, 나는 어떤 Entity인지, 몇 Hz로 입력/상태를
+		// 처리할지를 한 번에 고정합니다. 이 메시지 전에는 2000을 보내면 안 됩니다.
 		HostTCPPacketHeader Header;
 		WorldContext Context;
 		uint32 HostPlayerIdentifier;

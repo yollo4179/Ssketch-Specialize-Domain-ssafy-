@@ -593,7 +593,7 @@ namespace
                 }
 
                 // WaitingRoom의 참가 명단이 바뀌었으므로 이전 UDP 세대를 폐기하고
-                // 남은 참가자/새 방장을 기준으로 9103+9105를 다시 배포합니다.
+                // 남은 참가자/새 방장을 기준으로 2502+2600를 다시 배포합니다.
                 HostAuthorityHandler::ConfigureWaitingRoomAuthority(
                     *sessionRef,
                     room,
@@ -790,8 +790,8 @@ bool RoomHandler::HandleRoomCreateRequest(
         room->GetRoomId(),
         entityId);
 
-    // 생성 직후부터 WaitingRoom도 3101 입력 → Unity 방장 물리 → 3104 확정 위치를
-    // 사용합니다. 씬 로딩 barrier는 필요 없으므로 9103과 9105를 연속 전송합니다.
+    // 생성 직후부터 WaitingRoom도 2000 입력 → Unity 방장 물리 → 2003 확정 위치를
+    // 사용합니다. 씬 로딩 barrier는 필요 없으므로 2502과 2600를 연속 전송합니다.
     HostAuthorityHandler::ConfigureWaitingRoomAuthority(session, room, false);
     return true;
 }

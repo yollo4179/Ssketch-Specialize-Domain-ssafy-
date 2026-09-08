@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 
 /// <summary>
-/// 로컬 입력을 tick 단위 명령으로 기록하고 3101로 올리는 앱 수명 서비스입니다.
+/// 로컬 입력을 tick 단위 명령으로 기록하고 2000로 올리는 앱 수명 서비스입니다.
 /// </summary>
 /// <remarks>
 /// <b>이벤트가 없는 것은 의도입니다.</b> 30Hz로 오가는 값마다 이벤트를 쏘면 초당 수백 번
@@ -122,7 +122,7 @@ public readonly struct PlayerInputSample
         Vector2.zero, 0f, 0f, false, false, false, false);
 }
 
-/// <summary>3101 송신을 담당하는 <see cref="IPlayerInputStream"/> 구현입니다.</summary>
+/// <summary>2000 송신을 담당하는 <see cref="IPlayerInputStream"/> 구현입니다.</summary>
 public sealed class PlayerInputStream : IPlayerInputStream
 {
     /// <summary>

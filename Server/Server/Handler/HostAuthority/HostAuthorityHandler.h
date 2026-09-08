@@ -57,7 +57,7 @@ public:
 	static void SendAuthorityContextNotifications(
 		ClientSession& sourceSession,
 		const std::shared_ptr<Room>& room);
-	// WaitingRoom은 로딩 barrier 없이 이미 준비된 씬이므로 9103 직후 9105를 보냅니다.
+	// WaitingRoom은 로딩 barrier 없이 이미 준비된 씬이므로 2502 직후 2600를 보냅니다.
 	static void SendSimulationStartedNotifications(
 		ClientSession& sourceSession,
 		const std::shared_ptr<Room>& room,

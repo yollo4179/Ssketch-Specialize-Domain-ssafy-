@@ -12,6 +12,12 @@
 
 ## 2026-09
 
+- **2026-09-08 — 네트워크/프로토콜 — 패킷 ID를 1000/100 단위 분류와 C2H/H2C 표기로 통일.**
+  Chat/Voice `800~806`, InGame `2000~2712`로 서버·클라이언트·명세·테스트를 동기화하고,
+  서버 기준 Object/StateEffect 뒤에 클라이언트 전용 ID를 이어 붙여 payload 충돌을 없앴다.
+  *(검증: WireCheck 145 assertions, C++ Debug Server 빌드, HostAuthorityRoomTests 통과.
+  Unity Play Mode/E2E는 미실행.)*
+
 - **2026-09-08 — 통합 — develop 우선으로 UI·캐릭터·JobQueue 변경 병합.**
   `GameInstance`의 필수 `ProjectConfig` 조립과 develop의 Room Job 단일 writer를 유지했다.
   게임 시작 capability 검증·`StartHostAuthority`·UDP epoch 정리·9103 전송은 같은 Room Job

@@ -20,11 +20,11 @@ using UnityEngine;
 ///
 /// 하는 일:
 /// <list type="number">
-/// <item>TCP 접속을 받으면 9103 권위 구성 → 7014 Spawn → 9105 시작을 보낸다.</item>
-/// <item>3101 입력 batch를 받아 tick별로 쌓되, <b>tick당 한 명령만</b> 처리한다.</item>
-/// <item>60Hz로 단순 모터를 돌리고 30Hz로 3104 스냅샷을 보낸다.</item>
-/// <item>9111에 9114로 답한다.</item>
-/// <item>Fire edge를 받으면 7014에 Shot과 MotionEffect를 실어 보낸다.</item>
+/// <item>TCP 접속을 받으면 2502 권위 구성 → 2710 Spawn → 2600 시작을 보낸다.</item>
+/// <item>2000 입력 batch를 받아 tick별로 쌓되, <b>tick당 한 명령만</b> 처리한다.</item>
+/// <item>60Hz로 단순 모터를 돌리고 30Hz로 2003 스냅샷을 보낸다.</item>
+/// <item>2505에 2508로 답한다.</item>
+/// <item>Fire edge를 받으면 2710에 Shot과 MotionEffect를 실어 보낸다.</item>
 /// </list>
 ///
 /// <b>진짜 물리가 아닙니다.</b> 충돌도 지형도 없는 평면 위의 적분이며, 조작감이나 4인
@@ -65,13 +65,13 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     // ---- wire 상수 (표준안). 클라이언트 상수를 참조하지 않는 것은 의도입니다.
     private const int TcpHeaderSize = 8;
     private const int UdpHeaderSize = 8;
-    private const ushort PlayerInputBatchRequestId = 3101;
-    private const ushort WorldSnapshotNotificationId = 3104;
-    private const ushort AuthorityContextNotificationId = 9103;
-    private const ushort SimulationStartedNotificationId = 9105;
-    private const ushort WorldTransactionNotificationId = 7014;
-    private const ushort HostClockProbeRequestId = 9111;
-    private const ushort HostClockProbeResponseId = 9114;
+    private const ushort PlayerInputBatchRequestId = 2000;
+    private const ushort WorldSnapshotNotificationId = 2003;
+    private const ushort AuthorityContextNotificationId = 2502;
+    private const ushort SimulationStartedNotificationId = 2600;
+    private const ushort WorldTransactionNotificationId = 2710;
+    private const ushort HostClockProbeRequestId = 2505;
+    private const ushort HostClockProbeResponseId = 2508;
     private const int InputCommandSize = 22;
     private const int CharacterRecordSize = 91;
 

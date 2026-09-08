@@ -33,8 +33,8 @@ public static class CombatSliceBootstrap
         // 내 화면에서만 날아가고, 그 결과를 보고 "넉백이 된다"고 판단하면 실제 네트워크
         // 경로의 문제를 놓칩니다.
         //
-        // 인게임 검증은 <c>HostAuthorityLoopbackHost</c>로 합니다 — 실제 소켓으로 3101을
-        // 받고 3104·7014를 돌려주므로, 화면에서 움직이는 것이 곧 wire가 도는 증거입니다.
+        // 인게임 검증은 <c>HostAuthorityLoopbackHost</c>로 합니다 — 실제 소켓으로 2000을
+        // 받고 2003·2710를 돌려주므로, 화면에서 움직이는 것이 곧 wire가 도는 증거입니다.
         // 배치 각도(<c>MapLayoutConfig.DummyAnglesDeg</c>)는 무기 픽업 링이 그 자리를
         // 피해 배치되도록 계속 참조하므로 남겨 둡니다.
 

@@ -5,7 +5,7 @@ using System.Net.Sockets;
 using System.Threading;
 
 /// <summary>
-/// 공용 오브젝트 명세(3200~3203)대로 말하는 <b>가짜 TCP 서버</b>입니다.
+/// 공용 오브젝트 명세(2404~2407)대로 말하는 <b>가짜 TCP 서버</b>입니다.
 /// </summary>
 /// <remarks>
 /// <see cref="SpecCompliantTestServer"/>·<see cref="UdpSpecCompliantTestServer"/>와 같은
@@ -23,10 +23,10 @@ using System.Threading;
 internal sealed class WorldObjectTestServer : IDisposable
 {
     public const int HeaderSize = 4;
-    public const ushort CommandRequestId = 3200;
-    public const ushort CommandResponseId = 3201;
-    public const ushort ChangedNotificationId = 3202;
-    public const ushort SnapshotNotificationId = 3203;
+    public const ushort CommandRequestId = 2404;
+    public const ushort CommandResponseId = 2405;
+    public const ushort ChangedNotificationId = 2406;
+    public const ushort SnapshotNotificationId = 2407;
 
     /// <summary>명세상 오브젝트 한 건의 크기입니다.</summary>
     public const int RecordSize = 10;
@@ -221,7 +221,7 @@ internal sealed class WorldObjectTestServer : IDisposable
     }
 
     /// <summary>
-    /// 명세 3200의 본문을 읽고 <b>서버가</b> 승인 여부를 판정합니다.
+    /// 명세 2404의 본문을 읽고 <b>서버가</b> 승인 여부를 판정합니다.
     /// </summary>
     /// <remarks>
     /// 이 판정이 서버에 있는 것이 설계의 핵심입니다. 두 사람이 같은 그림을 동시에 집으려
@@ -231,7 +231,7 @@ internal sealed class WorldObjectTestServer : IDisposable
     {
         if (payload.Length != 4)
         {
-            Violation($"3200 본문이 {payload.Length}바이트다. 4여야 한다.");
+            Violation($"2404 본문이 {payload.Length}바이트다. 4여야 한다.");
             return;
         }
 

@@ -11,7 +11,7 @@ using UnityEngine;
 ///        → CarryArbiter.HandleGrab  (여기)
 ///        → WorldObjectService.PickUpAsync   ← 로컬에서는 아직 아무 일도 없다
 ///        → 서버가 판정
-///        → 3202 확정 알림
+///        → 2406 확정 알림
 ///        → OnObjectChanged → 그때 손에 붙는다
 /// </code>
 ///

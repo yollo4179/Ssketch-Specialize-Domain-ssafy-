@@ -151,12 +151,12 @@ namespace
 			source,
 			room,
 			excludedPlayerId,
-			PacketIdentifier::SimulationEndedNotification,
+			PacketIdentifier::S2CSimulationEndedNotification,
 			notification);
 	}
 }
 
-// 9101 capability는 로그인/TCP 연결 직후 처리합니다. 이 값을 ClientSession에 보관해
+// 2500 capability는 로그인/TCP 연결 직후 처리합니다. 이 값을 ClientSession에 보관해
 // GameStart 시 방 참가자 전원이 정확히 같은 v3 schema인지 확인합니다. 하나라도 다르면
 // 구형 좌표 방식으로 fallback하지 않고 시작을 거절합니다.
 bool HostAuthorityHandler::HandleProtocolCapability(
@@ -179,7 +179,7 @@ bool HostAuthorityHandler::HandleProtocolCapability(
 	response.NegotiatedSchemaHash = HostAuthorityPacket::SchemaHash;
 	PacketUtils::SendFixed(
 		session,
-		PacketIdentifier::ProtocolCapabilityResponse,
+		PacketIdentifier::S2CProtocolCapabilityResponse,
 		response);
 
 	// capability 요청이 방 생성/참가 직후 늦게 처리되는 경우에도 WaitingRoom 이동을
@@ -204,8 +204,8 @@ bool HostAuthorityHandler::HandleProtocolCapability(
 	return true;
 }
 
-// 9104 ready barrier입니다. 권위 context와 콘텐츠 hash가 모두 맞는 참가자가 전원
-// 준비된 순간에만 9105를 broadcast합니다. 먼저 도착한 ready는 Room 단일 writer 안에
+// 2503 ready barrier입니다. 권위 context와 콘텐츠 hash가 모두 맞는 참가자가 전원
+// 준비된 순간에만 2600를 broadcast합니다. 먼저 도착한 ready는 Room 단일 writer 안에
 // 보관되며, 중복 ready가 게임을 두 번 시작시키지 않습니다.
 bool HostAuthorityHandler::HandleSimulationReady(
 	ClientSession& session,
@@ -241,7 +241,7 @@ bool HostAuthorityHandler::HandleSimulationReady(
 			*sessionRef,
 			room,
 			InvalidPlayerId,
-			PacketIdentifier::SimulationStartedNotification,
+			PacketIdentifier::S2CSimulationStartedNotification,
 			notification);
 		room->SetState(RoomState::Playing);
 	});
@@ -259,7 +259,7 @@ bool HostAuthorityHandler::HandleCharacterInteraction(
 		response.Action = packet.Action;
 		PacketUtils::SendFixed(
 			session,
-			PacketIdentifier::CharacterInteractionResponse,
+			PacketIdentifier::S2CCharacterInteractionResponse,
 			response);
 		return true;
 	}
@@ -297,7 +297,7 @@ bool HostAuthorityHandler::HandleCharacterInteraction(
 		response.Action = packet.Action;
 		PacketUtils::SendFixed(
 			*sessionRef,
-			PacketIdentifier::CharacterInteractionResponse,
+			PacketIdentifier::S2CCharacterInteractionResponse,
 			response);
 		if (result != PacketResultCode::Success)
 			return;
@@ -311,12 +311,12 @@ bool HostAuthorityHandler::HandleCharacterInteraction(
 			*sessionRef,
 			room,
 			InvalidPlayerId,
-			PacketIdentifier::CharacterInteractionNotification,
+			PacketIdentifier::S2CCharacterInteractionNotification,
 			notification);
 	});
 }
 
-// 7020/7021은 "현재 호스트만 생성 확정 가능"한 TCP relay입니다. Room 검증이
+// 2400/2401은 "현재 호스트만 생성 확정 가능"한 TCP relay입니다. Room 검증이
 // host player + WorldContext + 동적 EntityId 범위 + revision/idempotency를 한 번에 확인합니다.
 bool HostAuthorityHandler::HandleObjectSpawn(
 	ClientSession& session,
@@ -352,7 +352,7 @@ bool HostAuthorityHandler::HandleObjectSpawn(
 			*sessionRef,
 			room,
 			playerId,
-			PacketIdentifier::ObjectSpawnNotification,
+			PacketIdentifier::S2CObjectSpawnNotification,
 			notification);
 	});
 }
@@ -387,7 +387,7 @@ bool HostAuthorityHandler::HandleObjectDespawn(
 			*sessionRef,
 			room,
 			playerId,
-			PacketIdentifier::ObjectDespawnNotification,
+			PacketIdentifier::S2CObjectDespawnNotification,
 			notification);
 	});
 }
@@ -428,7 +428,7 @@ bool HostAuthorityHandler::HandleStateEffectApply(
 			*sessionRef,
 			room,
 			playerId,
-			PacketIdentifier::StateEffectAppliedNotification,
+			PacketIdentifier::S2CStateEffectAppliedNotification,
 			notification);
 	});
 }
@@ -466,7 +466,7 @@ bool HostAuthorityHandler::HandleStateEffectRemove(
 			*sessionRef,
 			room,
 			playerId,
-			PacketIdentifier::StateEffectRemovedNotification,
+			PacketIdentifier::S2CStateEffectRemovedNotification,
 			notification);
 	});
 }
@@ -505,7 +505,7 @@ bool HostAuthorityHandler::HandleGameLifecycle(
 			*sessionRef,
 			room,
 			playerId,
-			PacketIdentifier::GameLifecycleNotification,
+			PacketIdentifier::S2CGameLifecycleNotification,
 			notification);
 
 		if (packet.Record.Phase == HostAuthorityPacket::GamePhase::Playing)
@@ -566,7 +566,7 @@ bool HostAuthorityHandler::HandleGameLifecycleReady(
 		notification.IsReady = packet.IsReady;
 		PacketUtils::SendFixed(
 			*host,
-			PacketIdentifier::GameLifecycleReadyNotification,
+			PacketIdentifier::S2CGameLifecycleReadyNotification,
 			notification);
 	});
 }
@@ -593,7 +593,7 @@ void HostAuthorityHandler::HandleAuthorityHostDeparture(
 		sourceSession,
 		room,
 		departingPlayerId,
-		PacketIdentifier::GameLifecycleNotification,
+		PacketIdentifier::S2CGameLifecycleNotification,
 		notification);
 	BroadcastSimulationEnded(
 		sourceSession,
@@ -644,7 +644,7 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 		sourceSession,
 		room,
 		InvalidPlayerId,
-		PacketIdentifier::GameLifecycleNotification,
+		PacketIdentifier::S2CGameLifecycleNotification,
 		lifecycle);
 	BroadcastSimulationEnded(
 		sourceSession,
@@ -656,8 +656,8 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 	return true;
 }
 
-// 9103은 플레이어별 SelfEntityIdentifier만 달라지는 개인화 notification입니다.
-// HostPlayerIdentifier와 WorldContext는 방 전체가 같아야 하며, 이후 모든 3100/7000
+// 2502은 플레이어별 SelfEntityIdentifier만 달라지는 개인화 notification입니다.
+// HostPlayerIdentifier와 WorldContext는 방 전체가 같아야 하며, 이후 모든 2000/2700
 // 패킷이 이 context를 그대로 반향해야 합니다.
 void HostAuthorityHandler::SendAuthorityContextNotifications(
 	ClientSession& sourceSession,
@@ -691,7 +691,7 @@ void HostAuthorityHandler::SendAuthorityContextNotifications(
 			std::min<uint32>(4, room->GetMaxPlayerCount()));
 		PacketUtils::SendFixed(
 			*target,
-			PacketIdentifier::AuthorityContextNotification,
+			PacketIdentifier::S2CAuthorityContextNotification,
 			notification);
 	}
 }
@@ -713,7 +713,7 @@ void HostAuthorityHandler::SendSimulationStartedNotifications(
 		sourceSession,
 		room,
 		InvalidPlayerId,
-		PacketIdentifier::SimulationStartedNotification,
+		PacketIdentifier::S2CSimulationStartedNotification,
 		notification);
 }
 
@@ -732,7 +732,7 @@ bool HostAuthorityHandler::ConfigureWaitingRoomAuthority(
 	if (playerIds.empty() || playerIds.size() > 4)
 		return false;
 
-	// 구형 좌표 fallback은 없습니다. 모두 같은 v3 schema를 협상한 방만 3101~3104를
+	// 구형 좌표 fallback은 없습니다. 모두 같은 v3 schema를 협상한 방만 2000~2003를
 	// 열고, 혼합 버전 방은 정적 대기실로 남겨 GameStart 검증에서 명확히 거절합니다.
 	for (const PlayerId playerId : playerIds)
 	{
@@ -757,7 +757,7 @@ bool HostAuthorityHandler::ConfigureWaitingRoomAuthority(
 	}
 
 	// context가 바뀌면 이전 호스트 endpoint를 기다리던 입력도 같은 세대가 아니므로
-	// 제거합니다. 다음 3101부터 현재 호스트 endpoint로 다시 큐잉됩니다.
+	// 제거합니다. 다음 2000부터 현재 호스트 endpoint로 다시 큐잉됩니다.
 	if (forceNewContext)
 		sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
 
@@ -797,6 +797,6 @@ void HostAuthorityHandler::SendMembershipDeparture(
 	notification.IngressOrder = ingressOrder;
 	PacketUtils::SendFixed(
 		*host,
-		PacketIdentifier::MembershipChangeNotification,
+		PacketIdentifier::S2CMembershipChangeNotification,
 		notification);
 }

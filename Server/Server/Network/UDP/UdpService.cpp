@@ -577,16 +577,16 @@ void UdpService::ProcessReceive(
 			const auto* bytes = reinterpret_cast<const BYTE*>(event.Buffer.data());
 			switch (identifier)
 			{
-			case PacketIdentifier::PlayerInputBatchRequest:
+			case PacketIdentifier::C2SPlayerInputBatchRequest:
 				HandlePlayerInputBatch(event.Source, bytes, numOfBytes);
 				break;
-			case PacketIdentifier::HostWorldSnapshotRequest:
+			case PacketIdentifier::C2SHostWorldSnapshotRequest:
 				HandleHostWorldSnapshot(event.Source, bytes, numOfBytes);
 				break;
-			case PacketIdentifier::HostClockProbeRequest:
+			case PacketIdentifier::C2SHostClockProbeRequest:
 				HandleHostClockProbe(event.Source, bytes, numOfBytes);
 				break;
-			case PacketIdentifier::HostClockReplyRequest:
+			case PacketIdentifier::C2SHostClockReplyRequest:
 				HandleHostClockReply(event.Source, bytes, numOfBytes);
 				break;
 			default:
@@ -599,7 +599,7 @@ void UdpService::ProcessReceive(
 		RegisterReceive(event);
 }
 
-// 3101 C2S → 3102 S2C(host).
+// 2000 → 2001 C2S.
 // 참가자가 적은 ActorEntityIdentifier는 신뢰하지 않습니다. UDP endpoint를 TCP
 // session에 결합하고 Room이 보관한 EntityId와 일치할 때만 현재 호스트에게 전달합니다.
 void UdpService::HandlePlayerInputBatch(
@@ -612,7 +612,7 @@ void UdpService::HandlePlayerInputBatch(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputMalformed,
-			PacketIdentifier::PlayerInputBatchRequest,
+			PacketIdentifier::C2SPlayerInputBatchRequest,
 			&source);
 		return;
 	}
@@ -628,7 +628,7 @@ void UdpService::HandlePlayerInputBatch(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputMalformed,
-			PacketIdentifier::PlayerInputBatchRequest,
+			PacketIdentifier::C2SPlayerInputBatchRequest,
 			&source,
 			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
@@ -646,7 +646,7 @@ void UdpService::HandlePlayerInputBatch(
 		{
 			ReportDiagnostic(
 				DiagnosticKind::InputMalformed,
-				PacketIdentifier::PlayerInputBatchRequest,
+				PacketIdentifier::C2SPlayerInputBatchRequest,
 				&source,
 				static_cast<RoomId>(prefix.Context.RoomIdentifier),
 				static_cast<EntityId>(prefix.ActorEntityIdentifier));
@@ -665,7 +665,7 @@ void UdpService::HandlePlayerInputBatch(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputBindingRejected,
-			PacketIdentifier::PlayerInputBatchRequest,
+			PacketIdentifier::C2SPlayerInputBatchRequest,
 			&source,
 			static_cast<RoomId>(prefix.Context.RoomIdentifier),
 			actorEntityIdentifier);
@@ -681,7 +681,7 @@ void UdpService::HandlePlayerInputBatch(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputContextRejected,
-			PacketIdentifier::PlayerInputBatchRequest,
+			PacketIdentifier::C2SPlayerInputBatchRequest,
 			&source,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
@@ -698,7 +698,7 @@ void UdpService::HandlePlayerInputBatch(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputSequenceRejected,
-			PacketIdentifier::PlayerInputBatchRequest,
+			PacketIdentifier::C2SPlayerInputBatchRequest,
 			&source,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
@@ -714,7 +714,7 @@ void UdpService::HandlePlayerInputBatch(
 		sequence = _hostAuthoritySequence.fetch_add(1) + 1;
 	SetUdpHeader(
 		header,
-		PacketIdentifier::PlayerInputBatchNotification,
+		PacketIdentifier::S2CPlayerInputBatchNotification,
 		notification.size(),
 		sequence);
 	std::memcpy(notification.data(), &header, sizeof(header));
@@ -722,14 +722,14 @@ void UdpService::HandlePlayerInputBatch(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputRelayFailed,
-			PacketIdentifier::PlayerInputBatchNotification,
+			PacketIdentifier::S2CPlayerInputBatchNotification,
 			&source,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
 	}
 }
 
-// 3103 C2S(host) → 3104 S2C(room).
+// 2002 → 2003 C2S → S2C.
 // 서버는 "현재 권위 호스트가 현재 epoch에 보냈는가"와 schema/단조성만 검증합니다.
 // 위치·충돌의 물리적 정당성은 Unity 호스트가 책임지며 relay 서버가 재시뮬레이션하지 않습니다.
 void UdpService::HandleHostWorldSnapshot(
@@ -742,7 +742,7 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::SnapshotMalformed,
-			PacketIdentifier::HostWorldSnapshotRequest,
+			PacketIdentifier::C2SHostWorldSnapshotRequest,
 			&source);
 		return;
 	}
@@ -761,7 +761,7 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::SnapshotMalformed,
-			PacketIdentifier::HostWorldSnapshotRequest,
+			PacketIdentifier::C2SHostWorldSnapshotRequest,
 			&source,
 			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
@@ -773,7 +773,7 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::SnapshotStateRejected,
-			PacketIdentifier::HostWorldSnapshotRequest,
+			PacketIdentifier::C2SHostWorldSnapshotRequest,
 			&source,
 			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
@@ -784,7 +784,7 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::SnapshotStateRejected,
-			PacketIdentifier::HostWorldSnapshotRequest,
+			PacketIdentifier::C2SHostWorldSnapshotRequest,
 			&source,
 			static_cast<RoomId>(prefix.Context.RoomIdentifier));
 		return;
@@ -800,7 +800,7 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::SnapshotBindingRejected,
-			PacketIdentifier::HostWorldSnapshotRequest,
+			PacketIdentifier::C2SHostWorldSnapshotRequest,
 			&source,
 			static_cast<RoomId>(prefix.Context.RoomIdentifier),
 			hostEntityId);
@@ -814,7 +814,7 @@ void UdpService::HandleHostWorldSnapshot(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::SnapshotSequenceRejected,
-			PacketIdentifier::HostWorldSnapshotRequest,
+			PacketIdentifier::C2SHostWorldSnapshotRequest,
 			&source,
 			binding.RoomIdentifier,
 			hostEntityId);
@@ -837,7 +837,7 @@ void UdpService::HandleHostWorldSnapshot(
 		{
 			ReportDiagnostic(
 				DiagnosticKind::SnapshotMalformed,
-				PacketIdentifier::HostWorldSnapshotRequest,
+				PacketIdentifier::C2SHostWorldSnapshotRequest,
 				&source,
 				binding.RoomIdentifier,
 				static_cast<EntityId>(record.EntityIdentifier),
@@ -851,7 +851,7 @@ void UdpService::HandleHostWorldSnapshot(
 		{
 			ReportDiagnostic(
 				DiagnosticKind::SnapshotMalformed,
-				PacketIdentifier::HostWorldSnapshotRequest,
+				PacketIdentifier::C2SHostWorldSnapshotRequest,
 				&source,
 				binding.RoomIdentifier,
 				hostEntityId);
@@ -877,7 +877,7 @@ void UdpService::HandleHostWorldSnapshot(
 		{
 			ReportDiagnostic(
 				DiagnosticKind::SnapshotMalformed,
-				PacketIdentifier::HostWorldSnapshotRequest,
+				PacketIdentifier::C2SHostWorldSnapshotRequest,
 				&source,
 				binding.RoomIdentifier,
 				hostEntityId);
@@ -899,7 +899,7 @@ void UdpService::HandleHostWorldSnapshot(
 		{
 			ReportDiagnostic(
 				DiagnosticKind::SnapshotStateRejected,
-				PacketIdentifier::HostWorldSnapshotRequest,
+				PacketIdentifier::C2SHostWorldSnapshotRequest,
 				&source,
 				binding.RoomIdentifier,
 				hostEntityId);
@@ -918,7 +918,7 @@ void UdpService::HandleHostWorldSnapshot(
 		sequence = _hostAuthoritySequence.fetch_add(1) + 1;
 	SetUdpHeader(
 		header,
-		PacketIdentifier::WorldSnapshotNotification,
+		PacketIdentifier::S2CWorldSnapshotNotification,
 		notification.size(),
 		sequence);
 	std::memcpy(notification.data(), &header, sizeof(header));
@@ -929,7 +929,7 @@ void UdpService::HandleHostWorldSnapshot(
 		{
 			ReportDiagnostic(
 				DiagnosticKind::SnapshotRelayFailed,
-				PacketIdentifier::WorldSnapshotNotification,
+				PacketIdentifier::S2CWorldSnapshotNotification,
 				&endpoint,
 				binding.RoomIdentifier,
 				hostEntityId);
@@ -937,7 +937,7 @@ void UdpService::HandleHostWorldSnapshot(
 	}
 }
 
-// 9111 C→R → 9112 R→H.
+// 2505 → 2506 C2S → S2C.
 // 요청 actor를 UDP endpoint의 TCP 세션과 대조한 뒤 현재 권위 호스트에게만 전달합니다.
 void UdpService::HandleHostClockProbe(
 	const sockaddr_in& source,
@@ -963,7 +963,7 @@ void UdpService::HandleHostClockProbe(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockBindingRejected,
-			PacketIdentifier::HostClockProbeRequest,
+			PacketIdentifier::C2SHostClockProbeRequest,
 			&source,
 			static_cast<RoomId>(packet.Context.RoomIdentifier),
 			actorEntityIdentifier);
@@ -979,7 +979,7 @@ void UdpService::HandleHostClockProbe(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockContextRejected,
-			PacketIdentifier::HostClockProbeRequest,
+			PacketIdentifier::C2SHostClockProbeRequest,
 			&source,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
@@ -993,7 +993,7 @@ void UdpService::HandleHostClockProbe(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockSequenceRejected,
-			PacketIdentifier::HostClockProbeRequest,
+			PacketIdentifier::C2SHostClockProbeRequest,
 			&source,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
@@ -1005,7 +1005,7 @@ void UdpService::HandleHostClockProbe(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockRelayFailed,
-			PacketIdentifier::HostClockProbeNotification,
+			PacketIdentifier::S2CHostClockProbeNotification,
 			&source,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
@@ -1018,7 +1018,7 @@ void UdpService::HandleHostClockProbe(
 		sequence = _hostAuthoritySequence.fetch_add(1) + 1;
 	SetUdpHeader(
 		packet.Header,
-		PacketIdentifier::HostClockProbeNotification,
+		PacketIdentifier::S2CHostClockProbeNotification,
 		notification.size(),
 		sequence);
 	std::memcpy(notification.data(), &packet.Header, sizeof(packet.Header));
@@ -1026,14 +1026,14 @@ void UdpService::HandleHostClockProbe(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockRelayFailed,
-			PacketIdentifier::HostClockProbeNotification,
+			PacketIdentifier::S2CHostClockProbeNotification,
 			&*hostEndpoint,
 			binding.RoomIdentifier,
 			actorEntityIdentifier);
 	}
 }
 
-// 9113 H→R → 9114 R→C.
+// 2507 → 2508 C2S → S2C.
 // 단조 시계 값은 Unity 호스트가 만들고, relay는 현재 host/epoch와 목적 actor만 검증합니다.
 void UdpService::HandleHostClockReply(
 	const sockaddr_in& source,
@@ -1072,7 +1072,7 @@ void UdpService::HandleHostClockReply(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockBindingRejected,
-			PacketIdentifier::HostClockReplyRequest,
+			PacketIdentifier::C2SHostClockReplyRequest,
 			&source,
 			roomIdentifier,
 			hostEntityIdentifier);
@@ -1083,7 +1083,7 @@ void UdpService::HandleHostClockReply(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockContextRejected,
-			PacketIdentifier::HostClockReplyRequest,
+			PacketIdentifier::C2SHostClockReplyRequest,
 			&source,
 			roomIdentifier,
 			hostEntityIdentifier);
@@ -1097,7 +1097,7 @@ void UdpService::HandleHostClockReply(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockSequenceRejected,
-			PacketIdentifier::HostClockReplyRequest,
+			PacketIdentifier::C2SHostClockReplyRequest,
 			&source,
 			roomIdentifier,
 			hostEntityIdentifier);
@@ -1111,7 +1111,7 @@ void UdpService::HandleHostClockReply(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockRelayFailed,
-			PacketIdentifier::HostClockProbeResponse,
+			PacketIdentifier::S2CHostClockProbeResponse,
 			&source,
 			roomIdentifier,
 			actorEntityIdentifier);
@@ -1122,7 +1122,7 @@ void UdpService::HandleHostClockReply(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockRelayFailed,
-			PacketIdentifier::HostClockProbeResponse,
+			PacketIdentifier::S2CHostClockProbeResponse,
 			&source,
 			roomIdentifier,
 			actorEntityIdentifier);
@@ -1135,7 +1135,7 @@ void UdpService::HandleHostClockReply(
 		sequence = _hostAuthoritySequence.fetch_add(1) + 1;
 	SetUdpHeader(
 		packet.Header,
-		PacketIdentifier::HostClockProbeResponse,
+		PacketIdentifier::S2CHostClockProbeResponse,
 		response.size(),
 		sequence);
 	std::memcpy(response.data(), &packet.Header, sizeof(packet.Header));
@@ -1143,7 +1143,7 @@ void UdpService::HandleHostClockReply(
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockRelayFailed,
-			PacketIdentifier::HostClockProbeResponse,
+			PacketIdentifier::S2CHostClockProbeResponse,
 			&*targetEndpoint,
 			roomIdentifier,
 			actorEntityIdentifier);

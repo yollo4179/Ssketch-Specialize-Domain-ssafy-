@@ -15,7 +15,7 @@ internal static class DrawingChecks
         var begin = new CanvasCommandRequest { World = World, RequestId = 9, LeaseId = 11, CanvasId = 1, Operation = op };
         var body = registry.Serialize(begin);
         var frame = new PacketEncoder().Encode(new PacketEnvelope(PacketId.CanvasCommandRequest, body, 0x12345678));
-        Check(frame.Length == 72 && frame[0] == 72 && frame[2] == 5 && frame[3] == 16 && frame[4] == 0x78 && frame[7] == 0x12,
+        Check(frame.Length == 72 && frame[0] == 72 && frame[2] == 0x34 && frame[3] == 0x08 && frame[4] == 0x78 && frame[7] == 0x12,
             "v3 begin golden header and 48+24 layout");
         Check(BitConverter.ToUInt32(frame, 8) == 7 && BitConverter.ToUInt64(frame, 20) == 9 &&
             BitConverter.ToUInt32(frame, 48) == 1 && BitConverter.ToSingle(frame, 54) == 0.03f,
@@ -60,10 +60,11 @@ internal static class DrawingChecks
         Throws(() => registry.Deserialize(PacketId.CanvasCommandRequest, body.Take(body.Length - 1).ToArray()), "truncated payload");
         Throws(() => DrawingWire.EncodeOperation(new CanvasOperationData { Kind = CanvasOperation.Points, StrokeId = 1, PointIndex = 1, Points = new[] { new CanvasPoint(float.PositiveInfinity, 0) } }), "invalid UV");
         var ids = Enum.GetValues(typeof(PacketId)).Cast<PacketId>().Select(v => (ushort)v).ToArray();
-        Check(ids.Distinct().Count() == ids.Length && (ushort)PacketId.CharacterInteractionRequest == 7000 &&
-            (ushort)PacketId.WorldTransactionNotification == 7014 && (ushort)PacketId.GameLifecycleNotification == 7061 &&
-            (ushort)PacketId.ProtocolCapabilityRequest == 9101 &&
-            (ushort)PacketId.SimulationEndedNotification == 9106, "unique IDs and authority control mapping");
+        Check(ids.Distinct().Count() == ids.Length && (ushort)PacketId.CharacterInteractionRequest == 2700 &&
+            (ushort)PacketId.HostObjectSpawnRequest == 2400 && (ushort)PacketId.HostStateEffectApplyRequest == 2703 &&
+            (ushort)PacketId.WorldTransactionNotification == 2710 && (ushort)PacketId.GameLifecycleNotification == 2603 &&
+            (ushort)PacketId.ProtocolCapabilityRequest == 2500 &&
+            (ushort)PacketId.SimulationEndedNotification == 2601, "unique IDs and authority control mapping");
 
         using (var relay = new Relay())
         {

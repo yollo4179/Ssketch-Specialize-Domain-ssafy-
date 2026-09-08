@@ -272,7 +272,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             // 반영하려 하는데, 그때 오두막이 없으면 걸 곳을 못 찾습니다.
             AttachNetworking(services, interactor);
 
-            // 호스트 권위 경로는 방 여부와 무관하게 붙입니다. 9103 권위 구성을 받기
+            // 호스트 권위 경로는 방 여부와 무관하게 붙입니다. 2502 권위 구성을 받기
             // 전에는 스스로 아무것도 하지 않으므로, 씬을 직접 열어 혼자 도는 샌드박스는
             // 예전과 똑같이 동작합니다.
             AttachHostAuthority(
@@ -410,7 +410,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (services.Room == null || services.Room.Current == null) return;
 
         // 캐릭터 이동은 이 메서드에서 다루지 않습니다. 인게임의 유일한 이동 경로는
-        // 3101 입력 → 3102 호스트 전달 → Unity 물리 → 3103 확정 상태 → 3104 배포입니다.
+        // 2000 입력 → 2001 호스트 전달 → Unity 물리 → 2002 확정 상태 → 2003 배포입니다.
         // 구형 3003 좌표 업로드와 3004 좌표 snapshot 부품은 의도적으로 붙이지 않습니다.
 
         // (1) 서버가 정한 그림의 위치를 화면에 옮깁니다.
@@ -431,10 +431,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// 호스트 권위 이동·공격을 붙입니다 (통신 설계 표준안 v3).
     /// </summary>
     /// <remarks>
-    /// 붙이기만 하고 켜지는 않습니다. 9103 권위 구성과 9105 시작 알림이 와야
+    /// 붙이기만 하고 켜지는 않습니다. 2502 권위 구성과 2600 시작 알림이 와야
     /// <see cref="HostAuthorityLocalCharacter"/>가 입력을 보내기 시작합니다. 게스트는
-    /// 로컬 예측 후 3104로 재조정합니다. 호스트 본인의 명령은 권위 Runner에 즉시
-    /// 제출하면서 3101도 전송하고, 되돌아온 3102는 같은 입력 버퍼에서 중복 제거합니다.
+    /// 로컬 예측 후 2003로 재조정합니다. 호스트 본인의 명령은 권위 Runner에 즉시
+    /// 제출하면서 2000도 전송하고, 되돌아온 2001는 같은 입력 버퍼에서 중복 제거합니다.
     ///
     /// 서버가 아직 없으면 <see cref="HostAuthorityLoopbackHost"/>를 씬에 올려
     /// 인게임에서 그대로 검증할 수 있습니다.
@@ -475,10 +475,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
             NetworkConfig,
             _playerAnimationConfig);
 
-        // 모든 참가자는 3101 입력만 올립니다. 서버가 actorEntityId를 세션 값으로
-        // 확정해 3102로 전달하고, 방의 권위 호스트만 이 브리지에서 충돌/중력/넉백을
-        // 계산해 3103 snapshot을 만듭니다. 서버는 호스트 출처와 epoch를 검사한 뒤
-        // 같은 바이트를 3104로 전체 참가자에게 배포합니다.
+        // 모든 참가자는 2000 입력만 올립니다. 서버가 actorEntityId를 세션 값으로
+        // 확정해 2001로 전달하고, 방의 권위 호스트만 이 브리지에서 충돌/중력/넉백을
+        // 계산해 2002 snapshot을 만듭니다. 서버는 호스트 출처와 epoch를 검사한 뒤
+        // 같은 바이트를 2003로 전체 참가자에게 배포합니다.
         _hostWorldBridge = gameObject.AddComponent<HostAuthorityWorldBridge>();
         _hostWorldBridge.Configure(
             services.HostSession,
@@ -521,7 +521,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             return _player != null ? _player.transform : null;
 
         // 권위 호스트에서는 실제 물리 actor가 곧 화면 캐릭터입니다. 게스트에서는
-        // 브리지가 월드를 만들지 않으므로 아래 3104 보간 표현을 사용합니다.
+        // 브리지가 월드를 만들지 않으므로 아래 2003 보간 표현을 사용합니다.
         if (_hostWorldBridge != null &&
             _hostWorldBridge.TryGetActorTransform(entityIdentifier, out Transform actor))
         {
@@ -621,7 +621,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     /// <summary>
     /// 방 참가 순번을 시작 위치로 사용합니다. 모든 클라이언트가 원점에서 시작해 서로
-    /// 겹친 상태에서 첫 입력을 보내는 것을 막고, 첫 3104 snapshot 전에도 같은 배치를 봅니다.
+    /// 겹친 상태에서 첫 입력을 보내는 것을 막고, 첫 2003 snapshot 전에도 같은 배치를 봅니다.
     /// </summary>
     private static Vector3 ResolveLocalRoomSpawnPoint(AppServices services)
     {

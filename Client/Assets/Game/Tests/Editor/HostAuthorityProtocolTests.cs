@@ -9,7 +9,7 @@ using NUnit.Framework;
 /// 왕복만 검증하면 클라이언트가 혼자 틀린 규격으로 <b>일관되게</b> 동작해도 통과합니다.
 /// 그래서 C++ 서버·Unity 호스트와 맞춰야 하는 값은 고정 바이트로 못박습니다.
 ///
-/// <see cref="_3101_표준안_제공_fixture와_바이트가_같다"/>는 표준안이 함께 준
+/// <see cref="_2000_표준안_제공_fixture와_바이트가_같다"/>는 표준안이 함께 준
 /// <c>input_fixture.bin</c>(47 bytes)을 그대로 옮긴 것입니다. 이 테스트가 깨지면
 /// 클라이언트가 표준안과 어긋난 것이고, 표준안을 고쳐야 한다면 이 배열도 함께 고쳐
 /// 합의 사실을 남깁니다.
@@ -51,31 +51,29 @@ public sealed class HostAuthorityProtocolTests
     public void 패킷_번호는_배치_규칙과_표준안을_따른다()
     {
         // 표준안 번호를 그대로 쓰는 것들입니다.
-        Assert.AreEqual(3101, (ushort)PacketId.PlayerInputBatchRequest);
-        Assert.AreEqual(3102, (ushort)PacketId.PlayerInputBatchNotification);
-        Assert.AreEqual(3103, (ushort)PacketId.HostWorldSnapshotRequest);
-        Assert.AreEqual(3104, (ushort)PacketId.WorldSnapshotNotification);
-        Assert.AreEqual(9111, (ushort)PacketId.HostClockProbeRequest);
-        Assert.AreEqual(9112, (ushort)PacketId.HostClockProbeNotification);
-        Assert.AreEqual(9113, (ushort)PacketId.HostClockReplyRequest);
-        Assert.AreEqual(9114, (ushort)PacketId.HostClockProbeResponse);
+        Assert.AreEqual(2000, (ushort)PacketId.PlayerInputBatchRequest);
+        Assert.AreEqual(2001, (ushort)PacketId.PlayerInputBatchNotification);
+        Assert.AreEqual(2002, (ushort)PacketId.HostWorldSnapshotRequest);
+        Assert.AreEqual(2003, (ushort)PacketId.WorldSnapshotNotification);
+        Assert.AreEqual(2505, (ushort)PacketId.HostClockProbeRequest);
+        Assert.AreEqual(2506, (ushort)PacketId.HostClockProbeNotification);
+        Assert.AreEqual(2507, (ushort)PacketId.HostClockReplyRequest);
+        Assert.AreEqual(2508, (ushort)PacketId.HostClockProbeResponse);
 
-        // Common/System 권위 제어는 표준안 번호를 그대로 사용합니다.
-        Assert.AreEqual(9101, (ushort)PacketId.ProtocolCapabilityRequest);
-        Assert.AreEqual(9102, (ushort)PacketId.ProtocolCapabilityResponse);
-        Assert.AreEqual(9103, (ushort)PacketId.AuthorityContextNotification);
-        Assert.AreEqual(9104, (ushort)PacketId.SimulationReadyRequest);
-        Assert.AreEqual(9105, (ushort)PacketId.SimulationStartedNotification);
-        Assert.AreEqual(9106, (ushort)PacketId.SimulationEndedNotification);
-        Assert.AreEqual(9107, (ushort)PacketId.MembershipChangeNotification);
+        Assert.AreEqual(2500, (ushort)PacketId.ProtocolCapabilityRequest);
+        Assert.AreEqual(2501, (ushort)PacketId.ProtocolCapabilityResponse);
+        Assert.AreEqual(2502, (ushort)PacketId.AuthorityContextNotification);
+        Assert.AreEqual(2503, (ushort)PacketId.SimulationReadyRequest);
+        Assert.AreEqual(2600, (ushort)PacketId.SimulationStartedNotification);
+        Assert.AreEqual(2601, (ushort)PacketId.SimulationEndedNotification);
+        Assert.AreEqual(2504, (ushort)PacketId.MembershipChangeNotification);
 
-        // 월드 변경은 프로젝트의 7000번대 배치 규칙을 따릅니다.
-        Assert.AreEqual(7014, (ushort)PacketId.WorldTransactionNotification);
-        Assert.AreEqual(7060, (ushort)PacketId.HostGameLifecycleRequest);
-        Assert.AreEqual(7061, (ushort)PacketId.GameLifecycleNotification);
-        Assert.AreEqual(7062, (ushort)PacketId.GameLifecycleReadyRequest);
-        Assert.AreEqual(7063, (ushort)PacketId.GameLifecycleReadyNotification);
-        Assert.AreEqual(7000, (ushort)PacketId.CharacterInteractionRequest);
+        Assert.AreEqual(2710, (ushort)PacketId.WorldTransactionNotification);
+        Assert.AreEqual(2602, (ushort)PacketId.HostGameLifecycleRequest);
+        Assert.AreEqual(2603, (ushort)PacketId.GameLifecycleNotification);
+        Assert.AreEqual(2604, (ushort)PacketId.GameLifecycleReadyRequest);
+        Assert.AreEqual(2605, (ushort)PacketId.GameLifecycleReadyNotification);
+        Assert.AreEqual(2700, (ushort)PacketId.CharacterInteractionRequest);
     }
 
     /// <summary>
@@ -125,7 +123,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     /// <summary>
-    /// 3102와 3103도 실제 registry에 있어야 Unity 물리 호스트가 입력을 받고 확정
+    /// 2001과 2002도 실제 registry에 있어야 Unity 물리 호스트가 입력을 받고 확정
     /// snapshot을 올릴 수 있습니다. 선언만 있고 codec 등록이 빠지는 회귀를 막습니다.
     /// </summary>
     [Test]
@@ -144,7 +142,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3102는_서버가_확정한_actor와_입력을_보존한다()
+    public void _2001은_서버가_확정한_actor와_입력을_보존한다()
     {
         PlayerInputBatchNotification decoded = RoundTrip(
             new PlayerInputBatchNotification(
@@ -156,7 +154,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(42u, decoded.Commands[0].ShotIdentifier);
     }
 
-    // ------------------------------------------------------- 3101 golden
+    // ------------------------------------------------------- 2000 golden
 
     private static PlayerInputCommand FixtureCommand() =>
         new PlayerInputCommand(
@@ -171,7 +169,7 @@ public sealed class HostAuthorityProtocolTests
             viewTick: 96u);
 
     [Test]
-    public void _3101은_헤더8_고정부17_명령22바이트다()
+    public void _2000은_헤더8_고정부17_명령22바이트다()
     {
         Assert.AreEqual(17, HostAuthorityProtocol.InputBatchPrefixBodySize);
         Assert.AreEqual(22, HostAuthorityProtocol.InputCommandSize);
@@ -186,7 +184,7 @@ public sealed class HostAuthorityProtocolTests
     /// 표준안이 함께 제공한 <c>input_fixture.bin</c>과 1바이트도 다르면 안 됩니다.
     /// </summary>
     [Test]
-    public void _3101_표준안_제공_fixture와_바이트가_같다()
+    public void _2000_표준안_제공_fixture와_바이트가_같다()
     {
         PlayerInputBatchRequest request = new PlayerInputBatchRequest(
             SampleWorld, actorEntityIdentifier: 2u, new[] { FixtureCommand() });
@@ -194,7 +192,7 @@ public sealed class HostAuthorityProtocolTests
         byte[] expected =
         {
             0x2F, 0x00,             // size 47
-            0x1D, 0x0C,             // type 3101
+            0xD0, 0x07,             // type 2000
             0x09, 0x00, 0x00, 0x00, // sequence 9
             0x07, 0x00, 0x00, 0x00, // roomId 7
             0x01, 0x00, 0x00, 0x00, // worldEpoch 1
@@ -216,7 +214,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3101은_왕복해도_값이_보존된다()
+    public void _2000은_왕복해도_값이_보존된다()
     {
         PlayerInputCommand second = new PlayerInputCommand(
             103u, -1, 0, 0, 9000, HeldInputButtons.InteractHold, PressedInputButtons.None, 0u, 97u);
@@ -240,7 +238,7 @@ public sealed class HostAuthorityProtocolTests
 
     /// <summary>표준안: batch에는 1~8개만 실립니다.</summary>
     [Test]
-    public void _3101은_명령이_0개거나_8개를_넘으면_거부한다()
+    public void _2000은_명령이_0개거나_8개를_넘으면_거부한다()
     {
         PlayerInputBatchRequestCodec codec = new PlayerInputBatchRequestCodec();
 
@@ -257,7 +255,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3101은_선언한_개수와_실제_길이가_다르면_거부한다()
+    public void _2000은_선언한_개수와_실제_길이가_다르면_거부한다()
     {
         PlayerInputBatchRequestCodec codec = new PlayerInputBatchRequestCodec();
         byte[] body = codec.Encode(new PlayerInputBatchRequest(
@@ -273,7 +271,7 @@ public sealed class HostAuthorityProtocolTests
     /// 호스트가 새 버튼을 먼저 추가해도 클라이언트 세션이 죽지 않아야 합니다.
     /// </summary>
     [Test]
-    public void _3101의_모르는_버튼_비트는_버리되_끊지_않는다()
+    public void _2000의_모르는_버튼_비트는_버리되_끊지_않는다()
     {
         PlayerInputBatchRequestCodec codec = new PlayerInputBatchRequestCodec();
         byte[] body = codec.Encode(new PlayerInputBatchRequest(
@@ -325,7 +323,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(-1f, HostAuthorityProtocol.DecodeMoveAxis(-127), 0.0001f);
     }
 
-    // ------------------------------------------------------- 3104 스냅샷
+    // ------------------------------------------------------- 2003 스냅샷
 
     private static HostCharacterStateRecord SampleCharacter(uint entityIdentifier) =>
         new HostCharacterStateRecord(
@@ -360,7 +358,7 @@ public sealed class HostAuthorityProtocolTests
             flags: HostBodyFlags.Kinematic);
 
     [Test]
-    public void _3103은_호스트가_만든_캐릭터와_body_상태를_보존한다()
+    public void _2002는_호스트가_만든_캐릭터와_body_상태를_보존한다()
     {
         HostWorldSnapshotRequest decoded = RoundTrip(
             new HostWorldSnapshotRequest(
@@ -379,7 +377,7 @@ public sealed class HostAuthorityProtocolTests
     /// 레코드 크기가 바뀌면 그 뒤의 모든 레코드가 밀립니다. 표준안 표의 91/62를 못박습니다.
     /// </summary>
     [Test]
-    public void _3104의_레코드_크기는_표준안과_같다()
+    public void _2003의_레코드_크기는_표준안과_같다()
     {
         Assert.AreEqual(91, HostAuthorityProtocol.CharacterStateRecordSize);
         Assert.AreEqual(62, HostAuthorityProtocol.BodyStateRecordSize);
@@ -395,7 +393,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3104는_왕복해도_모터와_외력이_분리되어_보존된다()
+    public void _2003은_왕복해도_모터와_외력이_분리되어_보존된다()
     {
         WorldSnapshotNotification decoded = RoundTrip(new WorldSnapshotNotification(
             SampleWorld, 77u, 200u, 40u, 1, 2,
@@ -426,7 +424,7 @@ public sealed class HostAuthorityProtocolTests
 
     /// <summary>레코드가 하나도 없는 부분도 정상입니다 (표준안: characterCount 0 허용).</summary>
     [Test]
-    public void _3104는_레코드가_없어도_유효하다()
+    public void _2003은_레코드가_없어도_유효하다()
     {
         WorldSnapshotNotification decoded = RoundTrip(new WorldSnapshotNotification(
             SampleWorld, 1u, 5u, 0u, 0, 1,
@@ -437,7 +435,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3104는_선언한_개수와_길이가_다르면_거부한다()
+    public void _2003은_선언한_개수와_길이가_다르면_거부한다()
     {
         WorldSnapshotNotificationCodec codec = new WorldSnapshotNotificationCodec();
         byte[] body = codec.Encode(new WorldSnapshotNotification(
@@ -451,7 +449,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3104는_part_경계를_벗어나면_거부한다()
+    public void _2003은_part_경계를_벗어나면_거부한다()
     {
         WorldSnapshotNotificationCodec codec = new WorldSnapshotNotificationCodec();
 
@@ -470,7 +468,7 @@ public sealed class HostAuthorityProtocolTests
     /// NaN 위치가 한 번 들어가면 Transform이 되돌아오지 않습니다. wire 경계에서 막습니다.
     /// </summary>
     [Test]
-    public void _3104의_NaN_좌표는_거부한다()
+    public void _2003의_NaN_좌표는_거부한다()
     {
         WorldSnapshotNotificationCodec codec = new WorldSnapshotNotificationCodec();
         HostCharacterStateRecord broken = new HostCharacterStateRecord(
@@ -488,7 +486,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _3104의_모르는_flag와_모드는_강등된다()
+    public void _2003의_모르는_flag와_모드는_강등된다()
     {
         WorldSnapshotNotificationCodec codec = new WorldSnapshotNotificationCodec();
         byte[] body = codec.Encode(new WorldSnapshotNotification(
@@ -506,7 +504,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(HostMovementMode.Normal, decoded.MovementMode);
     }
 
-    // ------------------------------------------------------- 9111~9114
+    // ------------------------------------------------------- 2505~2508
 
     [Test]
     public void 시계_왕복_패킷은_표준안_크기와_같다()
@@ -539,10 +537,10 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(123456850UL, decoded.HostTickEndMicroseconds);
     }
 
-    // ------------------------------------------------------- 7060~7063
+    // ------------------------------------------------------- 2602~2605 LifeCycle
 
     [Test]
-    public void _7061은_서버_골든벡터와_일치한다()
+    public void _2603은_서버_골든벡터와_일치한다()
     {
         GameLifecycleNotification notification = new GameLifecycleNotification(
             SampleWorld,
@@ -596,7 +594,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _7061의_모르는_phase와_잘못된_길이는_거부한다()
+    public void _2603의_모르는_phase와_잘못된_길이는_거부한다()
     {
         GameLifecycleNotificationCodec codec = new GameLifecycleNotificationCodec();
         byte[] body = codec.Encode(new GameLifecycleNotification(
@@ -613,7 +611,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.Throws<ProtocolViolationException>(() => codec.Decode(truncated));
     }
 
-    // ------------------------------------------------------- 9103~9106
+    // ------------------------------------------------------- 2502~2601
 
     [Test]
     public void 권위_구성은_왕복해도_보존된다()
@@ -681,7 +679,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(SimulationEndReason.Unknown, codec.Decode(body).Reason);
     }
 
-    // ------------------------------------------------------- 7014 트랜잭션
+    // ------------------------------------------------------- 2710 트랜잭션
 
     private static ShotChange SampleShot() =>
         new ShotChange(
@@ -716,7 +714,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _7014는_여러_종류의_변경을_한_번에_싣는다()
+    public void _2710은_여러_종류의_변경을_한_번에_싣는다()
     {
         WorldTransactionNotification decoded = RoundTrip(new WorldTransactionNotification(
             SampleWorld, eventSequence: 40u, hostTick: 103u, actorEntityIdentifier: 2u,
@@ -760,7 +758,7 @@ public sealed class HostAuthorityProtocolTests
     /// ChangeHeader가 길이를 싣기 때문에 모르는 레코드도 정확히 건너뛸 수 있습니다.
     /// </summary>
     [Test]
-    public void _7014의_모르는_변경_종류는_뒤의_변경을_막지_않는다()
+    public void _2710의_모르는_변경_종류는_뒤의_변경을_막지_않는다()
     {
         WorldTransactionNotification decoded = RoundTrip(new WorldTransactionNotification(
             SampleWorld, 41u, 104u, 0u, 0UL,
@@ -799,7 +797,7 @@ public sealed class HostAuthorityProtocolTests
     /// 남은 바이트로 불가능한 개수는 읽기 전에 거부해야 합니다.
     /// </summary>
     [Test]
-    public void _7014는_불가능한_변경_개수를_읽기_전에_거부한다()
+    public void _2710은_불가능한_변경_개수를_읽기_전에_거부한다()
     {
         WorldTransactionNotificationCodec codec = new WorldTransactionNotificationCodec();
         byte[] body = codec.Encode(new WorldTransactionNotification(
@@ -813,7 +811,7 @@ public sealed class HostAuthorityProtocolTests
     }
 
     [Test]
-    public void _7014는_변경이_없어도_유효하다()
+    public void _2710은_변경이_없어도_유효하다()
     {
         // 표준안: receipt-only(count 0)도 eventSequence를 진행시키는 데 필요합니다.
         WorldTransactionNotification decoded = RoundTrip(new WorldTransactionNotification(
