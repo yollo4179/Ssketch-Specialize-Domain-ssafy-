@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -36,7 +36,7 @@ public static class MatchResultBuilder
                 continue;
             }
 
-            if (best == null || review.TotalScore > best.TotalScore)
+            if (best == null || review.RoundScore > best.RoundScore)
             {
                 best = review;
             }
@@ -49,7 +49,7 @@ public static class MatchResultBuilder
 
         Texture2D snapshot = Snapshot(best.Painting);
         MatchResult.OfferBestPainting(
-            snapshot, match.DisplayNameOf(best.ArtistLabel), best.TotalScore);
+            snapshot, match.DisplayNameOf(best.ArtistLabel), best.RoundScore);
     }
 
     /// <summary>매치가 끝나는 순간 순위를 굳힙니다.</summary>
@@ -70,7 +70,26 @@ public static class MatchResultBuilder
             }
         }
 
-        MatchResult.SetRanking(ranking, totalRounds);
+        // 동점 여부를 함께 싣습니다 (팀 결정 d6). 순위 목록만 넘기면 엔딩이 1위를
+        // 그대로 우승자로 발표하고, 최상위가 동점인 판이 조용히 끝납니다.
+        MatchResult.SetRanking(
+            ranking, totalRounds,
+            match != null && match.RequiresDeathmatch,
+            match != null ? match.TopTied().Count : 1);
+
+        // 성적표가 비어 있으면 엔딩이 안내 문구만 띄웁니다. 그 상태를 조용히 넘기지
+        // 않습니다 — 명단이 비었다는 뜻이고, 원인은 여기서만 알 수 있습니다.
+        if (ranking.Count == 0)
+        {
+            Debug.LogWarning(
+                "[Match] 성적표가 비었습니다. 참가자 명단이 비어 있습니다"
+                + (match == null ? " (match 가 null)" : $" (참가자 {match.Participants.Count}명)"));
+        }
+        else
+        {
+            Debug.Log($"[Match] 성적표 {ranking.Count}명 / {totalRounds}라운드 · "
+                + $"1위 {ranking[0].Label} {ranking[0].Score}점");
+        }
     }
 
     /// <summary>

@@ -178,10 +178,24 @@ public sealed class EndingEntryPoint : MonoBehaviour
             new Rect(0f, Screen.height * 0.04f, Screen.width, 44f),
             MatchResult.TotalRounds + "일이 지났습니다", _title);
 
-        _line.normal.textColor = new Color(1f, 1f, 1f, fade);
-        GUI.Label(
-            new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
-            "우승 — " + winner.Label + "   (" + winner.Score + "점)", _line);
+        // 최상위가 동점이면 우승자를 발표하지 않습니다 (팀 결정: 동점은 데스매치로).
+        // 데스매치 자체는 아직 없으므로 여기서는 그 사실만 알립니다 — 조용히 1위를
+        // 발표하면 데스매치를 해야 하는 판이 그냥 끝나고 아무도 모릅니다.
+        if (MatchResult.RequiresDeathmatch)
+        {
+            _line.normal.textColor = new Color(1f, 0.72f, 0.4f, fade);
+            GUI.Label(
+                new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
+                "동점 " + MatchResult.TiedAtTopCount + "명 — 데스매치로 가립니다   (" +
+                winner.Score + "점)", _line);
+        }
+        else
+        {
+            _line.normal.textColor = new Color(1f, 1f, 1f, fade);
+            GUI.Label(
+                new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
+                "우승 — " + winner.Label + "   (" + winner.Score + "점)", _line);
+        }
 
         if (MatchResult.BestPainting != null)
         {
@@ -248,7 +262,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         _leaving = true;
 
         // 다음 판을 위해 성적표를 비웁니다 — 안 그러면 이전 결과가 그대로 남습니다.
-        MatchResult.Clear();
+        MatchResult.Clear("엔딩을 닫고 로비로 돌아감");
         instance.Services.SceneFlow.Load(eSceneId.Lobby);
     }
 

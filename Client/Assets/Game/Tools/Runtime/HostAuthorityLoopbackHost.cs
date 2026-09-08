@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Net;
@@ -62,6 +62,29 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     [Tooltip("피격 시 기절 시간(초)입니다.")]
     [SerializeField] private float _stunSeconds = 1f;
 
+    [Header("라운드·페이즈")]
+    [Tooltip("페이즈를 PhaseChange(kind 10)로 발행합니다. 끄면 클라이언트 타이머가 멈춘 채로 남습니다.")]
+    [SerializeField] private bool _drivePhases = true;
+
+    [Tooltip("라운드 수입니다. 이 라운드의 평가가 끝나면 최종 결과로 넘어갑니다.")]
+    [SerializeField, Min(1)] private int _totalRounds = 3;
+
+    [Tooltip("낮(그리기) 길이(초)입니다. 실제 기획값보다 짧게 두어 한 판을 빠르게 돌립니다.")]
+    [SerializeField, Min(1f)] private float _drawingSeconds = 25f;
+
+    [Tooltip("밤(도둑질) 길이(초)입니다.")]
+    [SerializeField, Min(1f)] private float _chaosSeconds = 20f;
+
+    [Tooltip("아침(평가) 길이(초)입니다.")]
+    [SerializeField, Min(1f)] private float _evaluationSeconds = 20f;
+
+    [Tooltip("라운드 결과 표시 길이(초)입니다.")]
+    [SerializeField, Min(1f)] private float _roundResultSeconds = 5f;
+
+    [Tooltip("평가 제출(명령 17)을 받아 집계하고 ReviewChange(변경 17)로 확정합니다. "
+        + "서버에 7011 relay가 없어도 제출 경로를 인게임에서 확인하려는 용도입니다.")]
+    [SerializeField] private bool _acceptReviews = true;
+
     // ---- wire 상수 (표준안). 클라이언트 상수를 참조하지 않는 것은 의도입니다.
     private const int TcpHeaderSize = 8;
     private const int UdpHeaderSize = 8;
@@ -72,6 +95,11 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     private const ushort WorldTransactionNotificationId = 7014;
     private const ushort HostClockProbeRequestId = 9111;
     private const ushort HostClockProbeResponseId = 9114;
+    private const ushort WorldCommandRequestId = 7011;
+    private const ushort WorldCommandResponseId = 7015;
+    private const ushort SubmitReviewCommandKind = 17;
+    private const ushort ReviewChangeKind = 17;
+    private const ushort PhaseChangeKind = 10;
     private const int InputCommandSize = 22;
     private const int CharacterRecordSize = 91;
 
@@ -92,6 +120,29 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     private uint _snapshotIdentifier;
     private double _accumulator;
     private double _snapshotAccumulator;
+
+    // ---- 라운드 진행. 0 waiting · 1 drawing · 2 chaos · 3 evaluation · 4 roundresult
+    //      · 5 gameresult (표준안 PhaseChange).
+    private byte _phase;
+    private byte _roundIndex;
+    private uint _phaseEndTick;
+    private uint _ruleRevision;
+
+    /// <summary>그림별 평가 집계입니다. 열쇠는 (paintingId, roundIndex)입니다.</summary>
+    private readonly Dictionary<long, ReviewTally> _reviews = new Dictionary<long, ReviewTally>();
+
+    private sealed class ReviewTally
+    {
+        public uint PaintingIdentifier;
+        public byte RoundIndex;
+        public uint Revision;
+
+        /// <summary>제출한 Entity별 점수입니다. 같은 사람이 다시 내면 덮어씁니다 —
+        /// 표가 두 번 세어지지 않게 하는 근거입니다.</summary>
+        public readonly Dictionary<uint, byte> Scores = new Dictionary<uint, byte>();
+
+        public int Total { get { int sum = 0; foreach (byte s in Scores.Values) sum += s; return sum; } }
+    }
 
     /// <summary>단조 시계입니다. 벽시계를 쓰면 NTP 보정에 튑니다.</summary>
     private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
@@ -231,6 +282,8 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     private void Simulate(float deltaTime)
     {
         _hostTick++;
+
+        AdvancePhaseIfDue();
 
         lock (_gate)
         {
@@ -399,6 +452,16 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
                 BroadcastSpawns();
                 SendSimulationStarted(peer);
 
+                // 진행 중인 판에 들어온 사람은 지금 몇 라운드의 어느 페이즈인지 알아야
+                // 합니다. PhaseChange는 상태 통보라 다시 보내도 안전합니다 — 받는 쪽이
+                // 같은 페이즈를 두 번 정산하지 않습니다.
+                if (_drivePhases && _phase != 0)
+                    BroadcastTransaction(0u, new List<byte[]> { BuildPhaseChange() });
+
+                // 평가 제출은 TCP로 올라옵니다. 이 호스트는 원래 TCP를 쓰기만 했으므로
+                // 피어별 읽기 루프를 여기서 시작합니다.
+                if (_acceptReviews) StartTcpReader(peer);
+
                 Debug.Log($"[LoopbackHost] Entity {peer.EntityIdentifier} 접속.");
             }
             catch (Exception exception)
@@ -458,6 +521,240 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
         }
 
         BroadcastTransaction(0u, changes);
+    }
+
+    // ------------------------------------------------------------------ 페이즈
+
+    /// <summary>
+    /// 시한이 지났으면 다음 페이즈로 넘기고 PhaseChange를 발행합니다.
+    /// </summary>
+    /// <remarks>
+    /// 진짜 호스트가 붙기 전까지 라운드 전환을 인게임에서 확인할 수 있게 하는 것이
+    /// 목적입니다. 클라이언트는 자기 시계로 페이즈를 넘기지 않으므로, 이것을 끄면
+    /// 타이머가 멈춘 채로 남습니다 — 그 상태 자체도 재현하려고 스위치로 두었습니다.
+    /// </remarks>
+    private void AdvancePhaseIfDue()
+    {
+        if (!_drivePhases) return;
+        if (_phase == 5) return;                                  // 최종 결과에서 멈춥니다.
+        if (_phase == 0) { EnterPhase(1); return; }               // 대기 → 첫 낮.
+        if (unchecked((int)(_phaseEndTick - _hostTick)) > 0) return;
+
+        switch (_phase)
+        {
+            case 1: EnterPhase(2); break;                         // 낮 → 밤
+            case 2: EnterPhase(3); break;                         // 밤 → 평가
+            case 3:
+                // 평가가 끝나는 순간 집계를 확정해 보냅니다. 이 뒤에 도착한 제출은
+                // 라운드가 어긋나 클라이언트가 버립니다.
+                BroadcastReviewResults();
+
+                // 마지막 라운드는 roundresult를 건너뛰고 최종 결과로 갑니다. 클라이언트가
+                // 이 직행에서도 라운드를 정산하는지 함께 확인하려는 의도입니다.
+                EnterPhase(_roundIndex + 1 >= _totalRounds ? (byte)5 : (byte)4);
+                break;
+            default:                                              // 라운드 결과 → 다음 낮
+                _roundIndex++;
+                EnterPhase(1);
+                break;
+        }
+    }
+
+    private void EnterPhase(byte phase)
+    {
+        _phase = phase;
+        _ruleRevision++;
+
+        float seconds =
+            phase == 1 ? _drawingSeconds :
+            phase == 2 ? _chaosSeconds :
+            phase == 3 ? _evaluationSeconds :
+            phase == 4 ? _roundResultSeconds : 0f;
+
+        // 최종 결과는 시한이 없습니다(표준안: 0).
+        _phaseEndTick = seconds <= 0f
+            ? 0u
+            : unchecked(_hostTick + (uint)(seconds * Mathf.Max((ushort)1, _simulationHz)));
+
+        BroadcastTransaction(0u, new List<byte[]> { BuildPhaseChange() });
+    }
+
+    private byte[] BuildPhaseChange()
+    {
+        byte[] payload = new byte[10];
+        int offset = 0;
+        payload[offset++] = _phase;
+        payload[offset++] = _roundIndex;
+        WriteUInt32(payload, ref offset, _phaseEndTick);
+        WriteUInt32(payload, ref offset, _ruleRevision);
+        return WrapChange(PhaseChangeKind, payload);
+    }
+
+    // ------------------------------------------------------------------ 평가
+
+    /// <summary>이번 라운드의 집계를 전부 확정해 보냅니다.</summary>
+    private void BroadcastReviewResults()
+    {
+        if (!_acceptReviews) return;
+
+        List<byte[]> changes = new List<byte[]>();
+        lock (_gate)
+        {
+            foreach (ReviewTally tally in _reviews.Values)
+            {
+                if (tally.RoundIndex != _roundIndex) continue;
+                changes.Add(BuildReviewChange(tally));
+            }
+        }
+
+        if (changes.Count > 0) BroadcastTransaction(0u, changes);
+    }
+
+    private static byte[] BuildReviewChange(ReviewTally tally)
+    {
+        byte[] payload = new byte[12];
+        int offset = 0;
+        WriteUInt32(payload, ref offset, tally.PaintingIdentifier);
+        payload[offset++] = tally.RoundIndex;
+        payload[offset++] = (byte)Mathf.Min(byte.MaxValue, tally.Scores.Count);
+        WriteUInt16(payload, ref offset, (ushort)Mathf.Min(ushort.MaxValue, tally.Total));
+        WriteUInt32(payload, ref offset, tally.Revision);
+        return WrapChange(ReviewChangeKind, payload);
+    }
+
+    /// <summary>
+    /// 피어의 TCP 스트림에서 WorldCommandRequest(7011)를 읽습니다.
+    /// </summary>
+    /// <remarks>
+    /// 이 호스트는 원래 TCP를 쓰기만 했습니다. 평가 제출만 읽으면 되므로 피어당
+    /// 배경 스레드 하나로 충분합니다 — 처리량이 문제가 되는 경로가 아닙니다.
+    /// </remarks>
+    private void StartTcpReader(Peer peer)
+    {
+        Thread reader = new Thread(() => ReadTcpLoop(peer))
+        {
+            IsBackground = true,
+            Name = "LoopbackHost TCP " + peer.EntityIdentifier
+        };
+        reader.Start();
+    }
+
+    private void ReadTcpLoop(Peer peer)
+    {
+        byte[] header = new byte[TcpHeaderSize];
+
+        try
+        {
+            while (_running && peer.Tcp != null && peer.Tcp.Connected)
+            {
+                if (!ReadExactly(peer.Stream, header, TcpHeaderSize)) return;
+
+                int size = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(0, 2));
+                ushort packetId = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(2, 2));
+                int bodySize = size - TcpHeaderSize;
+                if (bodySize < 0 || bodySize > 64 * 1024) return;
+
+                byte[] body = new byte[bodySize];
+                if (bodySize > 0 && !ReadExactly(peer.Stream, body, bodySize)) return;
+
+                if (packetId == WorldCommandRequestId) HandleWorldCommand(peer, body);
+            }
+        }
+        catch (Exception)
+        {
+            // 연결이 끊긴 것입니다. 접속 종료 정리는 다른 경로가 담당합니다.
+        }
+    }
+
+    private static bool ReadExactly(NetworkStream stream, byte[] buffer, int count)
+    {
+        int read = 0;
+        while (read < count)
+        {
+            int step = stream.Read(buffer, read, count - read);
+            if (step <= 0) return false;
+            read += step;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// WorldCommandRequest 본문을 읽고 평가 제출만 처리합니다.
+    /// </summary>
+    /// <remarks>
+    /// 본문 배치는 표준안 <c>WorldCommandPrefix</c>에서 헤더를 뺀 것입니다 —
+    /// world(12) · requestId(8) · inputTick(4) · actorId(4) · commandKind(2) ·
+    /// payloadBytes(2) 뒤에 payload가 옵니다.
+    /// </remarks>
+    private void HandleWorldCommand(Peer peer, byte[] body)
+    {
+        const int prefix = 12 + 8 + 4 + 4 + 2 + 2;
+        if (body.Length < prefix) return;
+
+        ulong requestIdentifier = BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(12, 8));
+        ushort commandKind = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(28, 2));
+        int payloadBytes = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(30, 2));
+
+        HostReviewResult result = HostReviewResult.Unsupported;
+
+        if (commandKind == SubmitReviewCommandKind
+            && payloadBytes == 6 && body.Length >= prefix + 6)
+        {
+            uint painting = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(prefix, 4));
+            byte roundIndex = body[prefix + 4];
+            byte score = body[prefix + 5];
+
+            result = ApplyReviewSubmission(peer, painting, roundIndex, score);
+        }
+
+        SendCommandResponse(peer, requestIdentifier, result);
+    }
+
+    /// <summary>표준안 <c>HostResultCode</c>에서 이 호스트가 쓰는 값만 추린 것입니다.</summary>
+    private enum HostReviewResult : ushort
+    {
+        Success = 0,
+        InvalidPacket = 1,
+        DeniedByState = 9,
+        Unsupported = 16
+    }
+
+    private HostReviewResult ApplyReviewSubmission(
+        Peer peer, uint painting, byte roundIndex, byte score)
+    {
+        if (painting == 0 || score > 10) return HostReviewResult.InvalidPacket;
+
+        // 평가 페이즈가 아니거나 라운드가 어긋난 제출은 받지 않습니다.
+        if (_phase != 3 || roundIndex != _roundIndex) return HostReviewResult.DeniedByState;
+
+        lock (_gate)
+        {
+            long key = ((long)painting << 8) | roundIndex;
+            if (!_reviews.TryGetValue(key, out ReviewTally tally))
+            {
+                tally = new ReviewTally { PaintingIdentifier = painting, RoundIndex = roundIndex };
+                _reviews[key] = tally;
+            }
+
+            // 같은 사람이 다시 내면 덮어씁니다 — 표가 두 번 세어지지 않습니다.
+            tally.Scores[peer.EntityIdentifier] = score;
+            tally.Revision++;
+        }
+
+        return HostReviewResult.Success;
+    }
+
+    private void SendCommandResponse(Peer peer, ulong requestIdentifier, HostReviewResult result)
+    {
+        byte[] body = new byte[12 + 4 + 4 + 8 + 2];
+        int offset = WriteWorldContext(body, 0);
+        WriteUInt32(body, ref offset, peer.EntityIdentifier);  // actorId
+        WriteUInt32(body, ref offset, _eventSequence);         // eventSequence
+        WriteUInt64(body, ref offset, requestIdentifier);
+        WriteUInt16(body, ref offset, (ushort)result);
+
+        SendTcp(peer, WorldCommandResponseId, body);
     }
 
     private byte[] BuildSpawnChange(Peer peer)

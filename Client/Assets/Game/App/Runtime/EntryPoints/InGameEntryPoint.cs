@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 // InGameScene 진입 시 로컬 플레이어와 카메라를 런타임에서 조립하는 역할
@@ -52,6 +52,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private System.Threading.CancellationTokenSource _drawingLifetime;
     private DrawingService _drawing;
     private AppServices _services;
+    private HostWorldCommandSender _worldCommands;
+    private ReviewService _reviews;
     private double _drawingClockRemainder;
 
     private void Update()
@@ -224,6 +226,20 @@ public sealed class InGameEntryPoint : MonoBehaviour
             {
                 _drawing = services.Drawing;
                 PhaseController.Instance.NetworkControlled = true;
+
+                // 라운드·타이머의 권위는 7014의 PhaseChange(kind 10)입니다. DrawingService는
+                // 같은 레코드에서 phase만 남기고 roundIndex·phaseEndTick을 버리므로,
+                // 라운드가 넘어가고 성적표가 만들어지는 경로는 이쪽뿐입니다.
+                services.WorldEvents.PhaseChanged += OnHostPhaseChanged;
+                services.WorldEvents.ReviewConfirmed += OnHostReviewConfirmed;
+
+                // 평가 제출 경로입니다. 서버에 7011 relay가 아직 없어(안건 2 미결) 지금은
+                // 타임아웃되지만, 붙는 순간 코드를 고치지 않고 동작합니다.
+                _worldCommands = new HostWorldCommandSender(services.Network, services.HostSession);
+                _reviews = new ReviewService(
+                    (kind, payload, timeout, token) =>
+                        _worldCommands.SendAsync(kind, payload, timeout, token));
+                PhaseController.Instance.ReviewSubmitter = SubmitReview;
                 _drawingLifetime = new System.Threading.CancellationTokenSource();
                 _ = ConnectDrawingAsync(services, _drawingLifetime.Token);
             }
@@ -293,7 +309,21 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _services.HostCanvas.CanBeginEdit = null;
             _services.HostCanvas.ResolveCanvas = null;
             if (_drawing != null) _drawing.StateChanged -= OnDrawingStateChanged;
+            _services.WorldEvents.PhaseChanged -= OnHostPhaseChanged;
+            _services.WorldEvents.ReviewConfirmed -= OnHostReviewConfirmed;
         }
+
+        // Current 를 쓰는 것이 중요합니다. 이 시점에는 씬이 언로드되어 페이즈
+        // 컨트롤러가 이미 파괴됐고, Instance 는 없으면 새로 만들면서 그 Awake 가
+        // MatchResult 를 비웁니다 — 방금 만든 성적표가 지워집니다.
+        if (PhaseController.Current != null)
+        {
+            PhaseController.Current.ReviewSubmitter = null;
+        }
+
+        _worldCommands?.Dispose();
+        _worldCommands = null;
+        _reviews = null;
         if (_drawingLifetime != null)
         {
             _drawingLifetime.Cancel(); _drawingLifetime.Dispose();
@@ -343,7 +373,60 @@ public sealed class InGameEntryPoint : MonoBehaviour
         return 0;
     }
 
-    private void OnDrawingStateChanged() => PhaseController.Instance.ApplyNetworkPhase(_drawing.Phase);
+    private void OnDrawingStateChanged()
+    {
+        // 씬을 떠나는 중에도 이 알림이 올 수 있습니다. Instance 로 받으면 파괴된
+        // 컨트롤러를 새로 만들면서 성적표를 지웁니다.
+        PhaseController controller = PhaseController.Current;
+        if (controller != null) controller.ApplyNetworkPhase(_drawing.Phase);
+    }
+
+    /// <summary>호스트가 확정한 라운드·페이즈를 페이즈 컨트롤러에 넘깁니다.</summary>
+    private static void OnHostPhaseChanged(ConfirmedPhase phase)
+    {
+        PhaseController controller = PhaseController.Current;
+        if (controller == null) return;
+
+        controller.ApplyNetworkPhase(
+            phase.Phase, phase.RoundIndex, phase.SecondsRemaining, phase.RuleRevision);
+    }
+
+    /// <summary>
+    /// 호스트가 확정한 평가 결과를 이번 라운드 목록에 반영합니다.
+    /// </summary>
+    /// <remarks>
+    /// 지금이 몇 라운드인지는 페이즈 컨트롤러가 호스트에게서 받아 들고 있습니다. 그
+    /// 값과 어긋나는 확정은 <see cref="MatchDirector.ApplyConfirmedReview"/>가 버립니다 —
+    /// 라운드가 넘어간 뒤 늦게 도착한 확정이 다음 라운드 그림에 붙지 않게 합니다.
+    /// </remarks>
+    private static void OnHostReviewConfirmed(ConfirmedReview review)
+    {
+        PhaseController controller = PhaseController.Current;
+        if (controller == null || controller.Match == null) return;
+
+        controller.Match.ApplyConfirmedReview(
+            review.PaintingIdentifier, review.RoundIndex, review.ReviewerCount,
+            review.ScoreTotal, review.Revision, controller.NetworkRoundIndex);
+    }
+
+    /// <summary>평가 화면이 낸 점수를 호스트로 보냅니다.</summary>
+    private void SubmitReview(PaintingReview review)
+    {
+        if (_reviews == null || review == null || !review.HasLocalReview) return;
+
+        PhaseController controller = PhaseController.Current;
+        if (controller == null) return;
+
+        int roundIndex = controller.NetworkRoundIndex;
+        if (roundIndex < 0) return;
+
+        // 결과를 기다리지 않습니다. 화면은 이미 로컬 점수를 반영했고, 확정이 오면
+        // ReviewConfirmed 경로가 값을 갱신합니다. 여기서 await하면 평가창의 다음 그림
+        // 넘김이 네트워크 왕복만큼 멈춥니다.
+        _ = _reviews.SubmitAsync(
+            review, roundIndex, review.LocalScore,
+            _drawingLifetime != null ? _drawingLifetime.Token : default);
+    }
 
     public static ulong ComputeDrawingContentHash(MapLayoutConfig layout, DrawingConfig config)
     {

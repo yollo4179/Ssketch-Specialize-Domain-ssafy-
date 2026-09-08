@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 
@@ -854,5 +854,175 @@ public sealed class HostAuthorityProtocolTests
             projectileRecord, out ProjectileChange projectile));
         Assert.AreEqual(42u, projectile.ShotIdentifier);
         Assert.AreEqual(20f, projectile.InitialVelocityZ, 0.0001f);
+    }
+
+    // =========================================================== 라운드·평가
+
+    /// <summary>
+    /// 표준안 PhaseChange(kind 10)의 10바이트 배치를 바이트로 고정합니다.
+    /// phase u8 · roundIndex u8 · phaseEndTick u32 · ruleRevision u32이고, pack(1)이라
+    /// u8 두 개 뒤에 정렬 패딩이 없습니다 — 여기가 어긋나면 라운드 번호와 타이머가
+    /// 통째로 밀립니다.
+    /// </summary>
+    [Test]
+    public void PhaseChange는_10바이트_고정_배치다()
+    {
+        byte[] payload = WorldChangePayloads.WritePhase(new PhaseChange(
+            DrawingSessionPhase.Evaluation, roundIndex: 2, phaseEndTick: 0x1234u,
+            ruleRevision: 7u));
+
+        CollectionAssert.AreEqual(
+            new byte[] { 0x03, 0x02, 0x34, 0x12, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00 },
+            payload);
+        Assert.AreEqual(PhaseChange.Size, payload.Length);
+    }
+
+    /// <summary>
+    /// ReviewChange(kind 17)의 12바이트 배치입니다. <b>표준안에 없는 새 종류</b>라
+    /// (잠정 적용, 안건 9 미결) 서버·호스트와 맞출 근거가 이 테스트입니다.
+    /// </summary>
+    [Test]
+    public void ReviewChange는_12바이트_고정_배치다()
+    {
+        byte[] payload = WorldChangePayloads.WriteReview(new ReviewChange(
+            paintingIdentifier: 0x11223344, roundIndex: 1, reviewerCount: 3,
+            scoreTotal: 22, revision: 5u));
+
+        CollectionAssert.AreEqual(
+            new byte[]
+            {
+                0x44, 0x33, 0x22, 0x11,   // paintingId
+                0x01,                     // roundIndex
+                0x03,                     // reviewerCount
+                0x16, 0x00,               // scoreTotal = 22
+                0x05, 0x00, 0x00, 0x00    // revision
+            },
+            payload);
+        Assert.AreEqual(ReviewChange.Size, payload.Length);
+    }
+
+    /// <summary>SubmitReview 명령(명령 kind 17)의 6바이트 배치입니다.</summary>
+    [Test]
+    public void SubmitReview는_6바이트_고정_배치다()
+    {
+        byte[] payload = WorldChangePayloads.WriteSubmitReview(
+            new SubmitReviewCommand(0x0A0B0C0Du, roundIndex: 2, score: 9));
+
+        CollectionAssert.AreEqual(
+            new byte[] { 0x0D, 0x0C, 0x0B, 0x0A, 0x02, 0x09 }, payload);
+        Assert.AreEqual(SubmitReviewCommand.Size, payload.Length);
+    }
+
+    /// <summary>
+    /// 명령 종류와 변경 종류는 <b>별개 번호 공간</b>입니다. 같은 숫자가 양쪽에서
+    /// 다른 뜻이라(명령 10 = 캔버스 편집 시작, 변경 10 = 페이즈 전환) 한쪽 표만 보고
+    /// 빈 번호를 고르면 부딪힙니다. 표준안이 양쪽 1~16을 다 썼으므로 새 값은 17입니다.
+    /// </summary>
+    [Test]
+    public void 명령과_변경의_17번은_서로_다른_공간이다()
+    {
+        Assert.AreEqual(17, (int)WorldChangeKind.Review);
+        Assert.AreEqual(17, (int)HostWorldCommandKind.SubmitReview);
+        Assert.AreEqual(16, (int)WorldChangeKind.ThiefConfirmed);
+        Assert.AreEqual(16, (int)HostWorldCommandKind.ReportThief);
+
+        // 변경 10은 페이즈, 명령 10은 캔버스 편집 시작입니다.
+        Assert.AreEqual(10, (int)WorldChangeKind.Phase);
+        Assert.AreEqual(10, (int)HostWorldCommandKind.BeginCanvasEdit);
+    }
+
+    [Test]
+    public void 라운드_평가_레코드는_트랜잭션을_왕복해도_같다()
+    {
+        WorldTransactionNotification decoded = RoundTrip(new WorldTransactionNotification(
+            SampleWorld, eventSequence: 41u, hostTick: 200u, actorEntityIdentifier: 0u,
+            requestIdentifier: 0UL,
+            new[]
+            {
+                WorldChangePayloads.Create(
+                    WorldChangeKind.Phase,
+                    WorldChangePayloads.WritePhase(new PhaseChange(
+                        DrawingSessionPhase.RoundResult, 4, 900u, 12u))),
+                WorldChangePayloads.Create(
+                    WorldChangeKind.Review,
+                    WorldChangePayloads.WriteReview(new ReviewChange(77u, 4, 4, 31, 9u)))
+            }));
+
+        Assert.IsTrue(WorldChangePayloads.TryReadPhase(decoded.Changes[0], out PhaseChange phase));
+        Assert.AreEqual(DrawingSessionPhase.RoundResult, phase.Phase);
+        Assert.AreEqual(4, phase.RoundIndex);
+        Assert.AreEqual(900u, phase.PhaseEndTick);
+        Assert.AreEqual(12u, phase.RuleRevision);
+
+        Assert.IsTrue(WorldChangePayloads.TryReadReview(decoded.Changes[1], out ReviewChange review));
+        Assert.AreEqual(77u, review.PaintingIdentifier);
+        Assert.AreEqual(4, review.ReviewerCount);
+        Assert.AreEqual(31, review.ScoreTotal);
+        Assert.AreEqual(9u, review.Revision);
+    }
+
+    /// <summary>
+    /// 모르는 phase 값은 예외도, 임의의 페이즈로의 강등도 아니라 false입니다. 던지면
+    /// 같은 트랜잭션에 실린 확정 사실이 함께 사라지고, Waiting 같은 값으로 깎으면
+    /// 진행 중인 평가 화면이 닫힙니다.
+    /// </summary>
+    [Test]
+    public void 모르는_페이즈는_false로_물러난다()
+    {
+        Assert.IsFalse(WorldChangePayloads.TryReadPhase(
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                new byte[] { 9, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), out _));
+
+        Assert.IsFalse(WorldChangePayloads.TryReadPhase(
+            WorldChangePayloads.Create(WorldChangeKind.Phase, new byte[] { 1, 0, 0 }), out _));
+    }
+
+    /// <summary>
+    /// 앞뒤가 맞지 않는 평가 결과는 거부합니다. 그대로 받으면 평균이 10점을 넘거나
+    /// 0으로 나누게 되고, 그 증상은 점수판에서야 드러나 원인을 찾기 어렵습니다.
+    /// </summary>
+    [Test]
+    public void 모순된_평가_결과는_거부한다()
+    {
+        // 평가한 사람이 없는데 점수 합이 있다.
+        Assert.IsFalse(WorldChangePayloads.TryReadReview(
+            WorldChangePayloads.Create(WorldChangeKind.Review,
+                WorldChangePayloads.WriteReview(new ReviewChange(1u, 0, 0, 5, 1u))), out _));
+
+        // 두 명이 만점을 줘도 20인데 합이 21이다.
+        Assert.IsFalse(WorldChangePayloads.TryReadReview(
+            WorldChangePayloads.Create(WorldChangeKind.Review,
+                WorldChangePayloads.WriteReview(new ReviewChange(1u, 0, 2, 21, 1u))), out _));
+
+        // 그림 ID가 0이면 어느 그림인지 알 수 없다.
+        Assert.IsFalse(WorldChangePayloads.TryReadReview(
+            WorldChangePayloads.Create(WorldChangeKind.Review,
+                WorldChangePayloads.WriteReview(new ReviewChange(0u, 0, 1, 5, 1u))), out _));
+
+        // 경계값은 통과해야 한다 — 두 명이 둘 다 만점.
+        Assert.IsTrue(WorldChangePayloads.TryReadReview(
+            WorldChangePayloads.Create(WorldChangeKind.Review,
+                WorldChangePayloads.WriteReview(new ReviewChange(1u, 0, 2, 20, 1u))), out _));
+    }
+
+    [Test]
+    public void 범위를_벗어난_제출_명령은_거부한다()
+    {
+        Assert.IsFalse(WorldChangePayloads.TryReadSubmitReview(
+            WorldChangePayloads.WriteSubmitReview(
+                new SubmitReviewCommand(1u, 0, 11)), out _), "11점을 받아들였습니다.");
+
+        Assert.IsFalse(WorldChangePayloads.TryReadSubmitReview(
+            WorldChangePayloads.WriteSubmitReview(
+                new SubmitReviewCommand(0u, 0, 5)), out _), "그림 ID 0을 받아들였습니다.");
+
+        Assert.IsFalse(WorldChangePayloads.TryReadSubmitReview(new byte[] { 1, 2, 3 }, out _));
+
+        Assert.IsTrue(WorldChangePayloads.TryReadSubmitReview(
+            WorldChangePayloads.WriteSubmitReview(
+                new SubmitReviewCommand(5u, 1, 10)), out SubmitReviewCommand command));
+        Assert.AreEqual(5u, command.PaintingIdentifier);
+        Assert.AreEqual(1, command.RoundIndex);
+        Assert.AreEqual(10, command.Score);
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -987,5 +987,181 @@ public sealed class HostAuthorityServiceTests
                     0f, 0f, 0f, 0f, 0f, 0f, 1f, 0u, 0)))));
 
         Assert.AreEqual(0, spawns);
+    }
+
+    // =========================================================== 라운드·평가
+
+    /// <summary>
+    /// PhaseChange가 게임 용어의 사건으로 나오고, phaseEndTick이 남은 초로 환산됩니다.
+    /// 시작 tick 1000, 60Hz, 끝 tick 1180이면 3초입니다.
+    /// </summary>
+    [Test]
+    public void PhaseChange가_남은_초와_함께_나온다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        List<ConfirmedPhase> phases = new List<ConfirmedPhase>();
+        events.PhaseChanged += phase => phases.Add(phase);
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                WorldChangePayloads.WritePhase(new PhaseChange(
+                    DrawingSessionPhase.Evaluation, 1, 1180u, 5u)))));
+
+        Assert.AreEqual(1, phases.Count);
+        Assert.AreEqual(DrawingSessionPhase.Evaluation, phases[0].Phase);
+        Assert.AreEqual(1, phases[0].RoundIndex);
+        Assert.AreEqual(5u, phases[0].RuleRevision);
+        Assert.AreEqual(3f, phases[0].SecondsRemaining, 0.05f);
+        Assert.IsFalse(phases[0].IsFinal);
+    }
+
+    /// <summary>
+    /// 이미 지난 tick과 시한 없음(0)은 둘 다 0초입니다. 부호를 잘못 다루면 u32 뺄셈이
+    /// 감싸 올라가 남은 시간이 49일로 튑니다 — 화면에서는 타이머가 멈춘 것처럼 보입니다.
+    /// </summary>
+    [Test]
+    public void 지난_tick과_시한없음은_0초다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        List<ConfirmedPhase> phases = new List<ConfirmedPhase>();
+        events.PhaseChanged += phase => phases.Add(phase);
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                WorldChangePayloads.WritePhase(new PhaseChange(
+                    DrawingSessionPhase.Drawing, 0, 900u, 0u)))));
+        _tcp.Receive(Transaction(World, 2u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                WorldChangePayloads.WritePhase(new PhaseChange(
+                    DrawingSessionPhase.Waiting, 0, 0u, 0u)))));
+
+        Assert.AreEqual(2, phases.Count);
+        Assert.AreEqual(0f, phases[0].SecondsRemaining, 0.0001f);
+        Assert.AreEqual(0f, phases[1].SecondsRemaining, 0.0001f);
+    }
+
+    /// <summary>
+    /// 같은 페이즈가 다시 와도 발행합니다. 여기서 걸러 버리면 재접속한 사람의 타이머가
+    /// 갱신되지 않고 멈춥니다 — 중복 정산을 막는 것은 소비자의 몫입니다.
+    /// </summary>
+    [Test]
+    public void 같은_페이즈가_다시_와도_발행한다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        int count = 0;
+        events.PhaseChanged += _ => count++;
+
+        for (uint sequence = 1u; sequence <= 3u; sequence++)
+            _tcp.Receive(Transaction(World, sequence, 1000u,
+                WorldChangePayloads.Create(WorldChangeKind.Phase,
+                    WorldChangePayloads.WritePhase(new PhaseChange(
+                        DrawingSessionPhase.Evaluation, 1, 1180u, 5u)))));
+
+        Assert.AreEqual(3, count);
+    }
+
+    [Test]
+    public void 최종_결과_페이즈는_IsFinal이다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        ConfirmedPhase last = default;
+        events.PhaseChanged += phase => last = phase;
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                WorldChangePayloads.WritePhase(new PhaseChange(
+                    DrawingSessionPhase.GameResult, 2, 0u, 5u)))));
+
+        Assert.IsTrue(last.IsFinal);
+        Assert.AreEqual(2, last.RoundIndex);
+    }
+
+    [Test]
+    public void ReviewChange가_평균과_함께_나온다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        List<ConfirmedReview> reviews = new List<ConfirmedReview>();
+        events.ReviewConfirmed += review => reviews.Add(review);
+
+        // 세 명이 8·7·7 → 합 22, 평균 7.33.
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Review,
+                WorldChangePayloads.WriteReview(new ReviewChange(77u, 1, 3, 22, 4u)))));
+
+        Assert.AreEqual(1, reviews.Count);
+        Assert.AreEqual(77u, reviews[0].PaintingIdentifier);
+        Assert.AreEqual(1, reviews[0].RoundIndex);
+        Assert.AreEqual(3, reviews[0].ReviewerCount);
+        Assert.AreEqual(22, reviews[0].ScoreTotal);
+        Assert.AreEqual(4u, reviews[0].Revision);
+        Assert.IsTrue(reviews[0].HasAnyReviewer);
+        Assert.AreEqual(22f / 3f, reviews[0].AverageScore, 0.0001f);
+    }
+
+    /// <summary>아무도 평가하지 않은 그림은 0으로 나누지 않고 0점입니다.</summary>
+    [Test]
+    public void 평가자가_없으면_평균은_0이다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        ConfirmedReview last = default;
+        events.ReviewConfirmed += review => last = review;
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Review,
+                WorldChangePayloads.WriteReview(new ReviewChange(77u, 0, 0, 0, 1u)))));
+
+        Assert.IsFalse(last.HasAnyReviewer);
+        Assert.AreEqual(0f, last.AverageScore, 0.0001f);
+    }
+
+    /// <summary>
+    /// 모르는 페이즈 값이 섞여 있어도 같은 트랜잭션의 다른 확정 사실은 살아남아야
+    /// 합니다. 예외를 던지면 함께 실려 온 Spawn까지 사라집니다.
+    /// </summary>
+    [Test]
+    public void 모르는_페이즈가_섞여도_같은_트랜잭션의_Spawn은_산다()
+    {
+        BeginSimulation(World);
+        using WorldSnapshotService snapshots =
+            new WorldSnapshotService(_udp, _session, null, () => _now);
+        using WorldEventService events = new WorldEventService(_tcp, _session, snapshots);
+
+        int phases = 0, spawns = 0;
+        events.PhaseChanged += _ => phases++;
+        events.Spawned += _ => spawns++;
+
+        _tcp.Receive(Transaction(World, 1u, 1000u,
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                new byte[] { 9, 0, 0, 0, 0, 0, 0, 0, 0, 0 }),
+            WorldChangePayloads.Create(WorldChangeKind.Spawn, WorldChangePayloads.WriteSpawn(
+                new SpawnChange(3u, HostEntityKind.Player, 1u, 1u,
+                    0f, 0f, 0f, 0f, 0f, 0f, 1f, 0u, 0)))));
+
+        Assert.AreEqual(0, phases, "모르는 페이즈를 발행했습니다.");
+        Assert.AreEqual(1, spawns, "모르는 페이즈 하나 때문에 Spawn까지 버렸습니다.");
     }
 }

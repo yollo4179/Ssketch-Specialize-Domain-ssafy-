@@ -1127,6 +1127,129 @@ public readonly struct ProjectileChange
 }
 
 /// <summary>
+/// 라운드·페이즈 전환입니다 (표준안 <c>PhaseChange</c>, kind 10, 10 bytes).
+/// </summary>
+/// <remarks>
+/// 페이즈 타이머와 라운드 번호의 <b>유일한 권위</b>입니다. 클라이언트는 자기 시계로
+/// 페이즈를 넘기지 않습니다 — 넷이 각자 넘기면 라운드가 어긋나고, 그림이 폐기되는
+/// 시점이 사람마다 달라집니다.
+///
+/// <see cref="PhaseEndTick"/>은 초가 아니라 호스트 tick입니다. RTT만큼 밀린 수신 시각을
+/// 기준으로 남은 시간을 다시 재면 라운드마다 오차가 누적되므로, 표준안은 절대 tick으로
+/// 싣고 받는 쪽이 자기 추정 tick과 비교하게 합니다.
+/// </remarks>
+public readonly struct PhaseChange
+{
+    public PhaseChange(
+        DrawingSessionPhase phase, byte roundIndex, uint phaseEndTick, uint ruleRevision)
+    {
+        Phase = phase;
+        RoundIndex = roundIndex;
+        PhaseEndTick = phaseEndTick;
+        RuleRevision = ruleRevision;
+    }
+
+    public DrawingSessionPhase Phase { get; }
+
+    /// <summary>0부터 셉니다. 화면에 보이는 "Round 1"은 이 값 + 1입니다.</summary>
+    public byte RoundIndex { get; }
+
+    /// <summary>이 페이즈가 끝나는 호스트 tick입니다. 0이면 시한이 없습니다.</summary>
+    public uint PhaseEndTick { get; }
+
+    /// <summary>적용 게임 설정 revision입니다. 라운드 주제를 넷이 같게 뽑는 씨앗으로도
+    /// 씁니다 — 주제용 필드를 새로 파지 않기 위한 선택입니다.</summary>
+    public uint RuleRevision { get; }
+
+    public const int Size = 10;
+}
+
+/// <summary>
+/// 그림 한 점의 라운드 평가 결과입니다 (kind 17, 12 bytes). <b>표준안에 없는 새 종류입니다.</b>
+/// </summary>
+/// <remarks>
+/// <para>
+/// 잠정 적용 (안건 9 미결). 표준안은 페이즈(kind 10)와 그림 상태(kind 4, <c>EvaluationLocked</c>
+/// 포함)까지만 정의하고 <b>점수를 싣는 자리가 없습니다.</b> 그 공백을 메우는 최소 설계입니다.
+/// </para>
+/// <para>
+/// <b>점수를 가져갈 사람을 여기 담지 않는 것은 의도입니다.</b> 표준안
+/// <c>PaintingChange</c>(kind 4)가 <c>lastSecuredHouseId</c>로 이미 싣고 있어, 여기서
+/// 한 번 더 보내면 두 레코드가 어긋날 때 어느 쪽이 맞는지 판단할 근거가 없어집니다.
+/// </para>
+/// <para>
+/// 평균을 반올림해 보내지 않고 <see cref="ScoreTotal"/>과 <see cref="ReviewerCount"/>를
+/// 따로 싣습니다. 이유가 셋입니다 — 호스트와 클라이언트가 반올림을 다르게 해서 점수가
+/// 어긋날 여지를 없애고, 화면에 "3명 평가 · 평균 7.3"처럼 근거를 보여줄 수 있고,
+/// 팀 결정 d4("제출하지 않을시 평균값에서 제외")가 <c>reviewerCount</c> 한 필드로
+/// 그대로 표현됩니다.
+/// </para>
+/// </remarks>
+public readonly struct ReviewChange
+{
+    public ReviewChange(
+        uint paintingIdentifier, byte roundIndex, byte reviewerCount,
+        ushort scoreTotal, uint revision)
+    {
+        PaintingIdentifier = paintingIdentifier;
+        RoundIndex = roundIndex;
+        ReviewerCount = reviewerCount;
+        ScoreTotal = scoreTotal;
+        Revision = revision;
+    }
+
+    /// <summary>표준안 <c>PaintingChange.paintingId</c>와 같은 논리 그림 ID입니다.</summary>
+    public uint PaintingIdentifier { get; }
+
+    public byte RoundIndex { get; }
+
+    /// <summary>실제로 제출한 사람 수입니다. 평균의 분모이고, 0이면 아무도 평가하지
+    /// 않았다는 뜻입니다.</summary>
+    public byte ReviewerCount { get; }
+
+    /// <summary>제출된 0~10점의 합입니다. 4인 전원이 만점을 줘도 40이라 u16으로 충분합니다.</summary>
+    public ushort ScoreTotal { get; }
+
+    /// <summary>같은 그림의 평가 결과가 갱신될 때 오릅니다. 재전송을 걸러내는 근거입니다.</summary>
+    public uint Revision { get; }
+
+    public const int Size = 12;
+}
+
+/// <summary>
+/// 그림 한 점에 점수를 제출하는 명령 본문입니다 (명령 kind 17, 6 bytes).
+/// </summary>
+/// <remarks>
+/// 잠정 적용 (안건 9 미결). <c>WorldCommandRequest</c>(7011) 봉투가 <c>requestId</c>를
+/// 이미 싣기 때문에 재전송 안전은 여기서 다시 설계하지 않습니다 — 같은 <c>requestId</c>로
+/// 두 번 도착하면 호스트가 한 번만 반영합니다.
+///
+/// <see cref="RoundIndex"/>를 함께 보내는 이유는 <b>늦게 도착한 제출이 다음 라운드에
+/// 반영되는 것을 막기 위해서</b>입니다. 평가 시간이 끝나는 순간 누른 표는 호스트에
+/// 도착했을 때 이미 다음 라운드일 수 있습니다.
+/// </remarks>
+public readonly struct SubmitReviewCommand
+{
+    public SubmitReviewCommand(uint paintingIdentifier, byte roundIndex, byte score)
+    {
+        PaintingIdentifier = paintingIdentifier;
+        RoundIndex = roundIndex;
+        Score = score;
+    }
+
+    public uint PaintingIdentifier { get; }
+    public byte RoundIndex { get; }
+
+    /// <summary>0~10입니다. 범위를 벗어난 값은 호스트가 거부합니다.</summary>
+    public byte Score { get; }
+
+    public const int Size = 6;
+
+    /// <summary>완전판 §3의 평가 점수 상한입니다.</summary>
+    public const byte MaximumScore = 10;
+}
+
+/// <summary>
 /// 변경 레코드 본문을 읽고 씁니다.
 /// </summary>
 /// <remarks>
@@ -1376,6 +1499,132 @@ public static class WorldChangePayloads
         writer.WriteSingle(change.InitialVelocityY);
         writer.WriteSingle(change.InitialVelocityZ);
         return writer.ToArray();
+    }
+
+    /// <summary>
+    /// 페이즈 전환을 읽습니다.
+    /// </summary>
+    /// <remarks>
+    /// 모르는 <c>phase</c> 값은 <b>false로 물러납니다</b> — 예외를 던지지도, 임의의
+    /// 페이즈로 깎아내리지도 않습니다. 던지면 같은 트랜잭션에 실린 확정 사실까지 함께
+    /// 사라지고, <see cref="DrawingSessionPhase.Waiting"/> 같은 값으로 깎으면 진행 중인
+    /// 평가 화면이 닫혀 버립니다. 적용하지 않고 마지막으로 아는 페이즈를 유지하는 것이
+    /// 둘 중 어느 쪽보다 안전합니다.
+    /// </remarks>
+    public static bool TryReadPhase(WorldChangeRecord record, out PhaseChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Phase) return false;
+        if (record.Payload.Length != PhaseChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            byte phase = reader.ReadUInt8();
+            if (phase > (byte)DrawingSessionPhase.GameResult) return false;
+
+            change = new PhaseChange(
+                (DrawingSessionPhase)phase, reader.ReadUInt8(),
+                reader.ReadUInt32(), reader.ReadUInt32());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WritePhase(in PhaseChange change)
+    {
+        PacketWriter writer = new PacketWriter(PhaseChange.Size);
+        writer.WriteUInt8((byte)change.Phase);
+        writer.WriteUInt8(change.RoundIndex);
+        writer.WriteUInt32(change.PhaseEndTick);
+        writer.WriteUInt32(change.RuleRevision);
+        return writer.ToArray();
+    }
+
+    /// <summary>
+    /// 평가 결과를 읽습니다.
+    /// </summary>
+    /// <remarks>
+    /// 앞뒤가 맞지 않는 조합은 거부합니다 — 평가한 사람이 없는데 점수 합이 있거나,
+    /// 제출 인원이 만점을 다 줘도 나올 수 없는 합계입니다. 이런 값을 그대로 받으면
+    /// 평균이 10점을 넘거나 0으로 나누게 되고, 그 증상은 점수판에서야 드러나
+    /// 원인을 찾기 어렵습니다.
+    /// </remarks>
+    public static bool TryReadReview(WorldChangeRecord record, out ReviewChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Review) return false;
+        if (record.Payload.Length != ReviewChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            uint paintingIdentifier = reader.ReadUInt32();
+            byte roundIndex = reader.ReadUInt8();
+            byte reviewerCount = reader.ReadUInt8();
+            ushort scoreTotal = reader.ReadUInt16();
+
+            if (paintingIdentifier == 0) return false;
+            if (reviewerCount == 0 && scoreTotal != 0) return false;
+            if (scoreTotal > reviewerCount * SubmitReviewCommand.MaximumScore) return false;
+
+            change = new ReviewChange(
+                paintingIdentifier, roundIndex, reviewerCount, scoreTotal, reader.ReadUInt32());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WriteReview(in ReviewChange change)
+    {
+        PacketWriter writer = new PacketWriter(ReviewChange.Size);
+        writer.WriteUInt32(change.PaintingIdentifier);
+        writer.WriteUInt8(change.RoundIndex);
+        writer.WriteUInt8(change.ReviewerCount);
+        writer.WriteUInt16(change.ScoreTotal);
+        writer.WriteUInt32(change.Revision);
+        return writer.ToArray();
+    }
+
+    /// <summary>평가 제출 명령 본문을 만듭니다. <c>WorldCommandRequest.Payload</c>에 실립니다.</summary>
+    public static byte[] WriteSubmitReview(in SubmitReviewCommand command)
+    {
+        PacketWriter writer = new PacketWriter(SubmitReviewCommand.Size);
+        writer.WriteUInt32(command.PaintingIdentifier);
+        writer.WriteUInt8(command.RoundIndex);
+        writer.WriteUInt8(command.Score);
+        return writer.ToArray();
+    }
+
+    /// <summary>제출 명령을 읽습니다. 호스트 쪽과 테스트가 씁니다.</summary>
+    public static bool TryReadSubmitReview(byte[] payload, out SubmitReviewCommand command)
+    {
+        command = default;
+        if (payload == null || payload.Length != SubmitReviewCommand.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(payload);
+            uint paintingIdentifier = reader.ReadUInt32();
+            byte roundIndex = reader.ReadUInt8();
+            byte score = reader.ReadUInt8();
+
+            if (paintingIdentifier == 0) return false;
+            if (score > SubmitReviewCommand.MaximumScore) return false;
+
+            command = new SubmitReviewCommand(paintingIdentifier, roundIndex, score);
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>변경 레코드 하나를 만듭니다. 테스트와 호스트 송신 경로가 씁니다.</summary>

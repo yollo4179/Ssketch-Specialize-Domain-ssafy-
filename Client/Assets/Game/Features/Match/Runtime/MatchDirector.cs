@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -10,7 +10,7 @@ using UnityEngine;
 ///    집의 주인"을 확정합니다. 도둑맞은 그림의 점수는 100% 도둑이 가져가고, 어느 집에도
 ///    없는 그림은 §7.2 판정대로 아무도 가져가지 않습니다.
 /// 2. 아침 — <see cref="UI_MorningReview"/>가 그림을 한 점씩 익명으로 보여주고
-///    <see cref="PaintingReview.SubmitPlayerReview"/>로 0~10점과 한줄평을 받습니다.
+///    <see cref="PaintingReview.SubmitLocalReview"/>로 0~10점과 한줄평을 받습니다.
 /// 3. 아침 종료 — <see cref="CommitRound"/>: 그림별 점수를 소유자에게 합산합니다.
 /// </summary>
 public sealed class MatchDirector
@@ -166,6 +166,16 @@ public sealed class MatchDirector
         }
     }
 
+    /// <summary>
+    /// 라운드가 시작될 때 전원을 준비 해제합니다. 멀티플레이 경로가 쓰는 형태입니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ResetReady(bool)"/>와 달리 아무도 대신 준비시키지 않습니다. 실제
+    /// 참가자가 각자 <see cref="SetReady"/>를 보내오기 때문입니다 — 여기서 자리표시자를
+    /// 준비 완료로 두면 "전원 준비"가 즉시 성립해 낮이 시작하자마자 끝납니다.
+    /// </remarks>
+    public void ResetReady() => ResetReady(readyRivals: false);
+
     public void SetReady(string label, bool ready)
     {
         FindByLabel(label)?.SetReady(ready);
@@ -210,8 +220,50 @@ public sealed class MatchDirector
             House house = painting.CurrentHouse != null ? painting.CurrentHouse : painting.LastHouse;
             string scoringLabel = house != null ? house.OwnerLabel : null;
             _currentRound.Add(new PaintingReview(
-                painting, scoringLabel, ScorePainting(painting)));
+                painting, scoringLabel, ScorePainting(painting),
+                ResolvePaintingIdentifier(painting)));
         }
+    }
+
+    /// <summary>
+    /// 그림의 호스트 논리 ID를 찾습니다. 없으면 0입니다.
+    /// </summary>
+    /// <remarks>
+    /// 평가 제출과 확정이 이 값으로 짝지어집니다. 네트워크에 등록된 그림은
+    /// <c>NetworkCanvasBinding</c>이 붙어 있고 거기에 <c>PaintingId</c>가 있습니다 —
+    /// 방 없이 도는 단독 씬의 그림은 붙어 있지 않아 0이 되고, 그 경우 제출 경로가
+    /// 조용히 비활성화됩니다.
+    /// </remarks>
+    private static uint ResolvePaintingIdentifier(Painting painting)
+    {
+        if (painting == null) return 0;
+
+        NetworkCanvasBinding binding =
+            painting.GetComponentInChildren<NetworkCanvasBinding>(true);
+        return binding != null ? binding.PaintingId : 0;
+    }
+
+    /// <summary>
+    /// 호스트가 확정한 평가 결과를 이번 라운드 목록에 반영합니다.
+    /// </summary>
+    /// <remarks>
+    /// 라운드 번호를 함께 보고 어긋나면 버립니다 — 라운드가 넘어간 뒤 도착한 확정을
+    /// 그대로 반영하면 다음 라운드의 그림에 지난 라운드 점수가 붙습니다.
+    /// </remarks>
+    /// <returns>반영했으면 true입니다.</returns>
+    public bool ApplyConfirmedReview(
+        uint paintingIdentifier, int roundIndex, int reviewerCount, int scoreTotal,
+        uint revision, int currentRoundIndex)
+    {
+        if (paintingIdentifier == 0 || roundIndex != currentRoundIndex) return false;
+
+        foreach (PaintingReview review in _currentRound)
+        {
+            if (review.PaintingIdentifier != paintingIdentifier) continue;
+            return review.ApplyConfirmedScore(reviewerCount, scoreTotal, revision);
+        }
+
+        return false;
     }
 
     /// <summary>아침이 끝날 때 호출합니다. 그림별 점수를 소유자에게 합산하고, 도둑질
@@ -233,7 +285,7 @@ public sealed class MatchDirector
                 continue;
             }
 
-            roundTotals[scoringLabel] += review.TotalScore;
+            roundTotals[scoringLabel] += review.RoundScore;
 
             if (review.WasStolen)
             {
@@ -247,9 +299,15 @@ public sealed class MatchDirector
         }
     }
 
-    /// <summary>누적 점수 내림차순 순위입니다. 동점이면 완전판 §7.2가 MVP 대체안으로 제시한
-    /// 순서(마지막 라운드 점수 → 도둑질 횟수)로 가릅니다. 완전판의 본래 타이브레이크인
-    /// 데스매치는 밀레스톤 6으로 미뤄져 있습니다.</summary>
+    /// <summary>
+    /// 누적 점수 내림차순 순위입니다.
+    /// </summary>
+    /// <remarks>
+    /// 동점이면 마지막 라운드 점수 → 도둑질 횟수로 <b>표시 순서를</b> 정합니다. 이 순서는
+    /// 목록을 그리기 위한 것이고 <b>우승자를 정하는 근거가 아닙니다</b> — 팀 결정 d6이
+    /// 동점 처리를 데스매치로 정했기 때문입니다. 최상위가 동점인지는
+    /// <see cref="RequiresDeathmatch"/>로 따로 물어야 합니다.
+    /// </remarks>
     public List<MatchParticipant> Standings()
     {
         List<MatchParticipant> sorted = new List<MatchParticipant>(_participants);
@@ -257,6 +315,51 @@ public sealed class MatchDirector
         return sorted;
     }
 
+    /// <summary>
+    /// 1위가 누적 점수 동점입니까 (팀 결정 d6: 동점은 데스매치로 가립니다).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 이전 구현은 <c>마지막 라운드 점수 → 도둑질 횟수</c>로 <b>조용히</b> 1등을
+    /// 정했습니다. d6이 데스매치로 정해진 뒤로는 그 침묵이 버그입니다 — 데스매치를
+    /// 해야 하는 판이 그냥 끝나 버리고, 아무도 그 사실을 모릅니다.
+    /// </para>
+    /// <para>
+    /// 데스매치 자체는 별도 모드이고 완전판이 밀레스톤 6으로 미뤄 둔 범위라 여기서
+    /// 만들지 않습니다. 이 속성은 <b>그 필요를 드러내는 신호</b>이고, 데스매치가
+    /// 만들어지면 그때 이 값을 보고 들어가면 됩니다. 그때까지는 화면이 "동점 — 데스매치
+    /// 필요"를 보여주는 것이 조용히 잘못된 우승자를 발표하는 것보다 낫습니다.
+    /// </para>
+    /// </remarks>
+    public bool RequiresDeathmatch
+    {
+        get
+        {
+            List<MatchParticipant> standings = Standings();
+            return standings.Count >= 2
+                && standings[0].TotalScore == standings[1].TotalScore;
+        }
+    }
+
+    /// <summary>최상위 동점자 전원입니다. 동점이 아니면 1위 한 명만 들어 있습니다.</summary>
+    public List<MatchParticipant> TopTied()
+    {
+        List<MatchParticipant> standings = Standings();
+        List<MatchParticipant> tied = new List<MatchParticipant>();
+
+        for (int i = 0; i < standings.Count; i++)
+        {
+            if (i > 0 && standings[i].TotalScore != standings[0].TotalScore) break;
+            tied.Add(standings[i]);
+        }
+
+        return tied;
+    }
+
+    /// <summary>
+    /// 표시용 1위입니다. 동점이면 <see cref="RequiresDeathmatch"/>가 true이므로
+    /// 이 값만 보고 우승자를 발표해서는 안 됩니다.
+    /// </summary>
     public MatchParticipant Winner
     {
         get
