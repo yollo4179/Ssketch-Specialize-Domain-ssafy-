@@ -67,8 +67,9 @@ public sealed class MapLayoutConfig : ScriptableObject
     // ---------------------------------------------------------------- 지면
 
     [Header("지면")]
-    [Tooltip("정사각형 바닥의 한 변 길이(m). 중심이 원점이므로 축 방향 가장자리는 이 값의 절반입니다.")]
-    [SerializeField, Min(1f)] private float _groundSize = 120f;
+    [Tooltip("정사각형 바닥의 한 변 길이(m). 중심이 원점이므로 축 방향 가장자리는 이 값의 절반입니다. "
+        + "산의 바깥 면(중심에서 118m)까지 덮어야 산이 허공에 걸치지 않습니다 — 검증기가 봅니다.")]
+    [SerializeField, Min(1f)] private float _groundSize = 250f;
 
     // ---------------------------------------------------------------- 마을 코어
 
@@ -142,6 +143,18 @@ public sealed class MapLayoutConfig : ScriptableObject
         + "들어가 나무 밑동이 산비탈에 파묻혀 있었습니다.")]
     [SerializeField] private ScatterRingSettings _windbreakRing = new ScatterRingSettings
     { RadiusMin = 50f, RadiusMax = 56f, Count = 22, ScaleMin = 1.3f, ScaleMax = 1.8f, AvoidHouseAngles = true };
+
+    [Tooltip("바닥에 깔리는 잔디·자갈·둔덕입니다. 위 네 링과 달리 서 있는 것이 아니라 "
+        + "지면에 붙는 것이라, 집 각도를 피하지 않고 넓게 깔아도 동선을 막지 않습니다.")]
+    [SerializeField] private ScatterRingSettings _groundDetailRing = new ScatterRingSettings
+    { RadiusMin = 10f, RadiusMax = 56f, Count = 80, ScaleMin = 0.9f, ScaleMax = 1.7f, AvoidHouseAngles = false };
+
+    // ---------------------------------------------------------------- 바닥
+
+    [Header("바닥")]
+    [Tooltip("바닥 판에 입힐 머티리얼입니다. 비워 두면 단색 잔디색으로 만듭니다 — "
+        + "이 에셋을 못 받은 상태에서도 맵이 뜨긴 해야 하므로 필수가 아닙니다.")]
+    [SerializeField] private Material _groundMaterial;
 
     // ---------------------------------------------------------------- 랜드마크
 
@@ -248,6 +261,10 @@ public sealed class MapLayoutConfig : ScriptableObject
     public ScatterRingSettings InnerTreeRing => _innerTreeRing;
     public ScatterRingSettings OuterTreeRing => _outerTreeRing;
     public ScatterRingSettings WindbreakRing => _windbreakRing;
+    public ScatterRingSettings GroundDetailRing => _groundDetailRing;
+
+    /// <summary>바닥 머티리얼입니다. 없을 수 있습니다(부르는 쪽이 단색으로 대체).</summary>
+    public Material GroundMaterial => _groundMaterial;
 
     public IReadOnlyList<PlacedProp> PlacedProps => _placedProps;
 
@@ -286,6 +303,10 @@ public sealed class MapLayoutConfig : ScriptableObject
     /// <summary>산 중심이 놓이는 반경. 중심을 안쪽 면보다 반폭만큼 바깥으로 밀면
     /// 산의 안쪽 면이 정확히 <see cref="MountainInnerEdgeRadius"/>에 걸립니다.</summary>
     public float MountainRingRadius => _mountainInnerEdgeRadius + _mountainHalfWidth;
+
+    /// <summary>산의 바깥쪽 면이 놓이는 반경. 바닥이 여기까지는 깔려 있어야 산이
+    /// 허공에 걸치지 않습니다.</summary>
+    public float MountainOuterEdgeRadius => MountainRingRadius + _mountainHalfWidth;
 
     /// <summary>산 하나의 전체 폭(m)입니다.</summary>
     public float MountainWidth => _mountainHalfWidth * 2f;
@@ -446,6 +467,13 @@ public sealed class MapLayoutConfig : ScriptableObject
             issues.Add($"산 벽이 지면 밖에 있습니다 — 산 안쪽 면 {_mountainInnerEdgeRadius:0.##}m > " +
                        $"지면 가장자리 {GroundHalfExtent:0.##}m. 벽에 닿기 전에 바닥이 끝나 " +
                        $"플레이어가 허공으로 떨어집니다.");
+
+        // 안쪽 면만 보면 산이 바닥 가장자리에 걸터앉아도 통과한다. 플레이어는 못 나가니
+        // 기능은 멀쩡하지만, 위에서 보면 산 바깥쪽 절반이 허공에 떠 있다.
+        if (MountainOuterEdgeRadius > GroundHalfExtent)
+            issues.Add($"산이 바닥 밖으로 걸쳐 있습니다 — 산 바깥 면 {MountainOuterEdgeRadius:0.##}m > " +
+                       $"지면 가장자리 {GroundHalfExtent:0.##}m. 지면 크기를 " +
+                       $"{Mathf.CeilToInt(MountainOuterEdgeRadius * 2f)}m 이상으로 키우세요.");
 
         if (MountainSpacingRatio >= 1f)
             issues.Add($"산 사이에 빈틈이 생깁니다 — 중심 간격 {MountainSpacing:0.##}m ≥ " +

@@ -135,6 +135,13 @@ public enum ePrefabId
     // 고칠 때마다 프리팹 20개를 열어야 합니다.
     PICKUP_CATALOG_WEAPON = 625,
 
+    // 바닥에 까는 잔디·자갈·둔덕. 위의 DECOR_* 가 "서 있는 것"이라면 이쪽은 "깔리는
+    // 것"이라 밴드가 따로다(MapLayoutConfig.GroundDetailRing). 바닥 텍스처만으로는
+    // 눈높이에서 평평한 판으로 보여서, 지면에 붙는 덩어리를 흩뿌려 결을 만든다.
+    DECOR_GRASS_TUFT = 626,
+    DECOR_PEBBLES = 627,
+    DECOR_GROUND_MOUND = 628,
+
     // 마을 랜드마크. 랜덤 스캐터로 뿌리는 장식(DECOR_*)과 달리 자리를 사람이
     // 정합니다 — 모닥불은 광장 한가운데, 급수탑은 개울 쪽처럼 의미가 있는 위치라
     // 매번 다른 곳에 나오면 마을로 안 읽힙니다. 좌표는 MapLayoutConfig.PlacedProps.

@@ -29,6 +29,14 @@ public static class MapDressingBootstrap
         ePrefabId.DECOR_TREE_CONIFER, ePrefabId.DECOR_TREE_BIRCH,
     };
 
+    /// <summary>바닥에 깔리는 것들. 서 있는 장식과 달리 지면에 붙어 있어 넓게 깔아도
+    /// 시야나 동선을 막지 않습니다.</summary>
+    private static readonly ePrefabId[] GroundDetailVariants =
+    {
+        ePrefabId.DECOR_GRASS_TUFT, ePrefabId.DECOR_GRASS_TUFT,
+        ePrefabId.DECOR_PEBBLES, ePrefabId.DECOR_GROUND_MOUND,
+    };
+
     /// <summary>장식 한 그루가 차지한다고 보는 바닥 반지름(m)입니다. 나무·바위 크기가
     /// 제각각이라 정확히 재지 않고, 랜드마크를 비켜 가기에 충분한 값으로 잡습니다.</summary>
     private const float ScatterFootprintRadius = 1.2f;
@@ -49,6 +57,8 @@ public static class MapDressingBootstrap
 
         GameObject root = new GameObject("MapDressing");
 
+        // 바닥 결을 먼저 깔고 그 위에 서 있는 것들을 놓습니다.
+        ScatterRing(prefabs, root.transform, layout.GroundDetailRing, GroundDetailVariants, layout);
         ScatterRing(prefabs, root.transform, layout.SmallDecorRing, SmallVariants, layout);
         ScatterRing(prefabs, root.transform, layout.InnerTreeRing, TreeVariants, layout);
         ScatterRing(prefabs, root.transform, layout.OuterTreeRing, TreeVariants, layout);

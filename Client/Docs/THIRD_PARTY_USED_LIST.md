@@ -30,13 +30,13 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| PolygonNature (Synty) | 12 | 12 |
+| PolygonNature (Synty) | 15 | 15 |
 | Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **65** | **58** |
+| **합계** | **68** | **61** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -64,6 +64,9 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
 | SM_Rock_Small_01 | 환경/자연 | `DECOR_ROCKS_SMALL` | `Rocks/` |
 | SM_Terrain_Mountain_01 | 환경/지형 | `BOUNDARY_MOUNTAIN_A` | `Terrain/` |
 | SM_Terrain_Mountain_03 | 환경/지형 | `BOUNDARY_MOUNTAIN_B` | `Terrain/` |
+| SM_Plant_Grass_03 | 환경/자연 | `DECOR_GRASS_TUFT` | `Plants/` |
+| SM_Terrain_Rubble_Pebbles_01 | 환경/지형 | `DECOR_PEBBLES` | `Terrain/` |
+| SM_Terrain_Ground_Mound_Small_01 | 환경/지형 | `DECOR_GROUND_MOUND` | `Terrain/` |
 
 카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
 (`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.
@@ -84,6 +87,12 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
   같이 쓰고 있어서, 그대로 초록으로 틴트하면 버섯까지 초록이 된다.
 - 바위(`PolygonNature_Moss_01`)는 손대지 않았다. `SyntyStudios_Moss` 셰이더에 색
   프로퍼티가 아예 없다(텍스처 슬롯뿐). 보정폭이 작아 그대로 뒀다.
+
+**바닥 텍스처도 여기서 가져왔다.** `Textures/Ground/Grass_01.png`(2048, Repeat)와 노멀맵을
+`Assets/Game/Features/Environment/Materials/Env_Ground.mat`(URP Lit)에 물렸고, 이 머티리얼을
+`MapLayoutConfig.GroundMaterial`이 들고 있다. 바닥은 Cube 하나라 윗면 UV가 0~1이므로 타일
+수가 바닥 크기에 비례해야 한다 — `InGameEntryPoint`가 런타임에 `GroundSize / 4m`로 다시
+잡는다(머티리얼에 숫자를 박아 두면 바닥 크기를 바꾼 순간 잔디 결이 늘어난다).
 
 ---
 
