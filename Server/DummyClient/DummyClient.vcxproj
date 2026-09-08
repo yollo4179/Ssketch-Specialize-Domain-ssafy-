@@ -182,9 +182,12 @@
     <ClCompile Include="Test\Connect\PacketBoundaryTest.cpp" />
     <ClCompile Include="Test\Connect\SendRecvTest.cpp" />
     <ClCompile Include="Test\Connect\SessionManagerTest.cpp" />
+    <ClCompile Include="Test\Draw\HandleDrawStrokeChunkNorification.cpp" />
+    <ClCompile Include="Test\Draw\SendDrawStrokeChunkRequest.cpp" />
     <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
     <ClCompile Include="Test\Packet\PacketParser.cpp" />
     <ClCompile Include="Test\Room\RoomCreateTest.cpp" />
+    <ClCompile Include="Test\Room\RoomJoin.cpp" />
     <ClCompile Include="Test\Room\SendRoomListRequest.cpp" />
   </ItemGroup>
   <ItemGroup>

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 
 /// <summary>
-/// 공용 오브젝트 wire 계약(3200~3203) 회귀 테스트입니다.
+/// 공용 오브젝트 wire 계약(2404~2407) 회귀 테스트입니다.
 ///
 /// 이 패킷들은 <b>클라이언트 쪽 제안</b>이고 아직 서버에 없습니다. 그래서 더욱 바이트를
 /// 고정해 둡니다 — 서버 담당자가 이 값을 보고 구현하게 됩니다.
@@ -43,10 +43,10 @@ public sealed class WorldObjectProtocolTests
     [Test]
     public void 번호는_월드_오브젝트_예약_구간이다()
     {
-        Assert.AreEqual(3200, (ushort)PacketId.WorldObjectCommandRequest);
-        Assert.AreEqual(3201, (ushort)PacketId.WorldObjectCommandResponse);
-        Assert.AreEqual(3202, (ushort)PacketId.WorldObjectChangedNotification);
-        Assert.AreEqual(3203, (ushort)PacketId.WorldObjectSnapshotNotification);
+        Assert.AreEqual(2404, (ushort)PacketId.WorldObjectCommandRequest);
+        Assert.AreEqual(2405, (ushort)PacketId.WorldObjectCommandResponse);
+        Assert.AreEqual(2406, (ushort)PacketId.WorldObjectChangedNotification);
+        Assert.AreEqual(2407, (ushort)PacketId.WorldObjectSnapshotNotification);
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ public sealed class WorldObjectProtocolTests
     // -------------------------------------------------------------- 골든
 
     [Test]
-    public void _3202_골든벡터()
+    public void _2406_골든벡터()
     {
         byte[] body = new WorldObjectChangedNotificationCodec().Encode(
             new WorldObjectChangedNotification(
@@ -88,7 +88,7 @@ public sealed class WorldObjectProtocolTests
     }
 
     [Test]
-    public void _3200과_3201의_본문_크기가_고정된다()
+    public void _2404와_2405의_본문_크기가_고정된다()
     {
         Assert.AreEqual(4, new WorldObjectCommandRequestCodec().Encode(
             new WorldObjectCommandRequest(1005, WorldObjectCommand.Place, 2)).Length);

@@ -61,6 +61,34 @@
 
 를 본 뒤 원래 씬으로 복귀하는 방식으로 한다.
 
+### 2-4. 메쉬 에셋을 코드로 다시 굽는다면 CopySerialized 말고 제자리로 채운다
+
+이미 있는 메쉬 에셋의 내용만 바꿔야 할 때가 있다(프리팹이 GUID로 참조 중이라 지웠다
+만들면 참조가 끊긴다). 이때 `EditorUtility.CopySerialized` 를 쓰면 **인스펙터에는 정상으로
+보이는데 화면에는 아무것도 안 나온다.** 직렬화 데이터만 덮이고 GPU 버퍼는 예전 것이
+남기 때문이다. 스크립트로 `vertexCount`·`triangles`·`bounds` 를 읽어도 전부 멀쩡해서
+원인을 찾기 어렵다.
+
+에셋 인스턴스를 직접 비우고 다시 채운다.
+
+```csharp
+Mesh target = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+target.Clear();            // ← 이게 있어야 GPU 버퍼가 다시 만들어진다
+target.vertices = verts;
+target.uv = uvs;
+target.triangles = tris;
+target.RecalculateNormals();
+target.RecalculateBounds();
+EditorUtility.SetDirty(target);
+```
+
+연못(`PF_Pond`)의 물·바닥 디스크를 만들면서 실제로 밟았다. 메쉬가 안 보이면
+**내장 프리미티브 → 메모리에서 만든 메쉬 → 에셋 메쉬** 순으로 세워 보면 어디서
+끊기는지 한 번에 갈린다.
+
+또 하나: 원판을 만들 때 감김 방향이 뒤집히면 노멀이 -Y 가 되어 위에서 볼 때 통째로
+컬링된다. `RecalculateNormals` 뒤 평균 노멀의 y 부호를 찍어 보면 바로 안다.
+
 ## 3. 왜
 
 - Prefab/설정 에셋 미제작: 다음 작업에서 같은 것을 또 절차적으로 새로 만들게 되거나,

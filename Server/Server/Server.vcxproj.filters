@@ -52,21 +52,21 @@
     <Filter Include="Session">
       <UniqueIdentifier>{7731e593-152f-42c7-8bd4-504092e4bc5d}</UniqueIdentifier>
     </Filter>
-	<Filter Include="Network">
-	  <UniqueIdentifier>{ac909cb9-7258-49e4-8237-0a9fc7af9fd4}</UniqueIdentifier>
-	</Filter>
-	<Filter Include="Network\UDP">
-	  <UniqueIdentifier>{8379e973-8322-41f8-a75d-cb98fd7e5c11}</UniqueIdentifier>
-	</Filter>
-	<Filter Include="Protocol\Movement">
-	  <UniqueIdentifier>{040be321-f1c8-439b-81d8-fb71ec39c3a6}</UniqueIdentifier>
-	</Filter>
-	<Filter Include="GameObjects\Movement">
-	  <UniqueIdentifier>{705e0bee-7747-4136-a460-029262113e0a}</UniqueIdentifier>
-	</Filter>
-	<Filter Include="Protocol\HostAuthority">
-	  <UniqueIdentifier>{46b3952d-821d-43ed-84a4-d90f1ad6ee47}</UniqueIdentifier>
-	</Filter>
+    <Filter Include="Network">
+      <UniqueIdentifier>{ac909cb9-7258-49e4-8237-0a9fc7af9fd4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network\UDP">
+      <UniqueIdentifier>{8379e973-8322-41f8-a75d-cb98fd7e5c11}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protocol\Movement">
+      <UniqueIdentifier>{040be321-f1c8-439b-81d8-fb71ec39c3a6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Movement">
+      <UniqueIdentifier>{705e0bee-7747-4136-a460-029262113e0a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protocol\HostAuthority">
+      <UniqueIdentifier>{46b3952d-821d-43ed-84a4-d90f1ad6ee47}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main\Server.cpp">
@@ -110,12 +110,13 @@
       <Filter>GameObjects\Voice</Filter>
     </ClCompile>
     <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
-	<ClCompile Include="Handler\HostAuthority\HostAuthorityHandler.cpp">
-	  <Filter>Protocol\HostAuthority</Filter>
-	</ClCompile>
-	<ClCompile Include="Network\UDP\UdpService.cpp">
-	  <Filter>Network\UDP</Filter>
-	</ClCompile>
+    <ClCompile Include="Handler\HostAuthority\HostAuthorityHandler.cpp">
+      <Filter>Protocol\HostAuthority</Filter>
+    </ClCompile>
+    <ClCompile Include="Network\UDP\UdpService.cpp">
+      <Filter>Network\UDP</Filter>
+    </ClCompile>
+    <ClCompile Include="Handler\Draw\DrawHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -182,20 +183,22 @@
     </ClInclude>
     <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
-	<ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h">
-	  <Filter>Protocol\HostAuthority</Filter>
-	</ClInclude>
-	<ClInclude Include="Packets\Movement\MovementPacket.h">
-	  <Filter>Protocol\Movement</Filter>
-	</ClInclude>
-	<ClInclude Include="Packets\HostAuthority\HostAuthorityPacket.h">
-	  <Filter>Protocol\HostAuthority</Filter>
-	</ClInclude>
-	<ClInclude Include="Model\Movement\CharacterState.h">
-	  <Filter>GameObjects\Movement</Filter>
-	</ClInclude>
-	<ClInclude Include="Network\UDP\UdpService.h">
-	  <Filter>Network\UDP</Filter>
-	</ClInclude>
+    <ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h">
+      <Filter>Protocol\HostAuthority</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Movement\MovementPacket.h">
+      <Filter>Protocol\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\HostAuthority\HostAuthorityPacket.h">
+      <Filter>Protocol\HostAuthority</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Movement\CharacterState.h">
+      <Filter>GameObjects\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="Network\UDP\UdpService.h">
+      <Filter>Network\UDP</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets\Draw\DrawPacket.h" />
+    <ClInclude Include="Handler\Draw\DrawHandler.h" />
   </ItemGroup>
 </Project>

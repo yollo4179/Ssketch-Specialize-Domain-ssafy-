@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /*
- * 7014 확정 트랜잭션을 게임 용어의 사건으로 바꾸는 계층입니다.
+ * 2710 확정 트랜잭션을 게임 용어의 사건으로 바꾸는 계층입니다.
  *
  * 이동과 달리 이쪽은 이벤트가 맞습니다. 발사와 피격은 초당 수백 번이 아니라 사람이
  * 행동할 때만 일어나고, 소비자(연출·사운드·넉백 적용)는 "지금 상태가 무엇인가"가 아니라
@@ -255,7 +255,7 @@ public readonly struct ConfirmedReview
 }
 
 /// <summary>
-/// 7014 트랜잭션을 이동·공격이 쓰는 사건으로 바꾸는 앱 수명 서비스입니다.
+/// 2710 트랜잭션을 이동·공격이 쓰는 사건으로 바꾸는 앱 수명 서비스입니다.
 /// </summary>
 public interface IWorldEventService : IDisposable
 {
@@ -289,7 +289,7 @@ public interface IWorldEventService : IDisposable
     event Action<ConfirmedReview> ReviewConfirmed;
 }
 
-/// <summary>7014 수신을 담당하는 <see cref="IWorldEventService"/> 구현입니다.</summary>
+/// <summary>2710 수신을 담당하는 <see cref="IWorldEventService"/> 구현입니다.</summary>
 public sealed class WorldEventService : IWorldEventService
 {
     private readonly INetworkClient _tcp;

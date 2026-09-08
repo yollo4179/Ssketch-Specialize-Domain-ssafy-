@@ -8,6 +8,37 @@ Agent/tool: Codex
 
 ---
 
+## 2026-09-08 — 패킷 ID 재분류와 C2H/H2C 방향 표기
+
+### 확정한 ID 배치
+
+- Communication의 Chat/Voice를 `800~806`으로 옮겼다.
+- InGame은 Player State `2000~2003`, Day/Drawing `2100~2105`, Object `2400~2407`,
+  Host `2500~2508`, LifeCycle `2600~2605`, Common `2700~2712`로 정리했다.
+- 서버 `PacketIdentifier.h`의 현재 숫자를 최종 기준으로 유지했다. 서버가 쓰는 Object
+  `2400~2403`과 StateEffect `2703~2706`을 보존하고, 클라이언트 전용 WorldObject는
+  `2404~2407`, WorldCommand는 `2707~2712`로 이어 배치해 ID/payload 충돌을 제거했다.
+- 호스트가 논리적 대상인 경로는 `C2H`, 호스트가 확정해 클라이언트로 보내는 경로는
+  `H2C` prefix와 주석으로 표시했다. 실제 relay hop은 payload/handler 동작을 바꾸지 않았다.
+- 미사용 `CreateGameSessionRequest/Response`는 제거했고 legacy `3003/3004` fixture만
+  런타임 비활성 상태로 보존했다.
+
+### 함께 맞춘 곳
+
+- 저장소 루트 `PACKET_SPEC.md`, Unity `PacketId`/헤더 판별/가짜 서버/골든 테스트,
+  C++ handler와 UDP dispatch의 enum 참조, 서버 네트워크 문서를 같은 번호로 갱신했다.
+- `10000 = 100%`, 서버 포트 `10000` 같은 비패킷 숫자는 변경하지 않았다.
+
+### 검증
+
+- `Client/Tools/WireCheck`: 145 assertions 통과.
+- C++ `Server` Debug x64 빌드 통과.
+- Debug `HostAuthorityRoomTests`: 통과.
+- `git diff --check`: whitespace error 없음(줄바꿈 변환 경고만 존재).
+- Unity Editor 컴파일/Play Mode와 실제 다중 클라이언트 E2E는 미실행.
+
+---
+
 ## 2026-09-08 — origin/develop 병합 및 GameStart JobQueue 충돌 해결
 
 ### 병합 기준

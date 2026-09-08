@@ -20,11 +20,11 @@ using UnityEngine;
 ///
 /// 하는 일:
 /// <list type="number">
-/// <item>TCP 접속을 받으면 9103 권위 구성 → 7014 Spawn → 9105 시작을 보낸다.</item>
-/// <item>3101 입력 batch를 받아 tick별로 쌓되, <b>tick당 한 명령만</b> 처리한다.</item>
-/// <item>60Hz로 단순 모터를 돌리고 30Hz로 3104 스냅샷을 보낸다.</item>
-/// <item>9111에 9114로 답한다.</item>
-/// <item>Fire edge를 받으면 7014에 Shot과 MotionEffect를 실어 보낸다.</item>
+/// <item>TCP 접속을 받으면 2502 권위 구성 → 2710 Spawn → 2600 시작을 보낸다.</item>
+/// <item>2000 입력 batch를 받아 tick별로 쌓되, <b>tick당 한 명령만</b> 처리한다.</item>
+/// <item>60Hz로 단순 모터를 돌리고 30Hz로 2003 스냅샷을 보낸다.</item>
+/// <item>2505에 2508로 답한다.</item>
+/// <item>Fire edge를 받으면 2710에 Shot과 MotionEffect를 실어 보낸다.</item>
 /// </list>
 ///
 /// <b>진짜 물리가 아닙니다.</b> 충돌도 지형도 없는 평면 위의 적분이며, 조작감이나 4인
@@ -82,21 +82,23 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     [SerializeField, Min(1f)] private float _roundResultSeconds = 5f;
 
     [Tooltip("평가 제출(명령 17)을 받아 집계하고 ReviewChange(변경 17)로 확정합니다. "
-        + "서버에 7011 relay가 없어도 제출 경로를 인게임에서 확인하려는 용도입니다.")]
+        + "서버에 2707 relay가 없어도 제출 경로를 인게임에서 확인하려는 용도입니다.")]
     [SerializeField] private bool _acceptReviews = true;
 
     // ---- wire 상수 (표준안). 클라이언트 상수를 참조하지 않는 것은 의도입니다.
     private const int TcpHeaderSize = 8;
     private const int UdpHeaderSize = 8;
-    private const ushort PlayerInputBatchRequestId = 3101;
-    private const ushort WorldSnapshotNotificationId = 3104;
-    private const ushort AuthorityContextNotificationId = 9103;
-    private const ushort SimulationStartedNotificationId = 9105;
-    private const ushort WorldTransactionNotificationId = 7014;
-    private const ushort HostClockProbeRequestId = 9111;
-    private const ushort HostClockProbeResponseId = 9114;
-    private const ushort WorldCommandRequestId = 7011;
-    private const ushort WorldCommandResponseId = 7015;
+    private const ushort PlayerInputBatchRequestId = 2000;
+    private const ushort WorldSnapshotNotificationId = 2003;
+    private const ushort AuthorityContextNotificationId = 2502;
+    private const ushort SimulationStartedNotificationId = 2600;
+    private const ushort WorldTransactionNotificationId = 2710;
+    private const ushort HostClockProbeRequestId = 2505;
+    private const ushort HostClockProbeResponseId = 2508;
+    private const ushort WorldCommandRequestId = 2707;
+    private const ushort WorldCommandResponseId = 2711;
+
+    // 변경·명령 종류는 패킷 본문 안의 번호라 위의 packet ID 재배치와 무관합니다.
     private const ushort SubmitReviewCommandKind = 17;
     private const ushort ReviewChangeKind = 17;
     private const ushort PhaseChangeKind = 10;
@@ -623,7 +625,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     }
 
     /// <summary>
-    /// 피어의 TCP 스트림에서 WorldCommandRequest(7011)를 읽습니다.
+    /// 피어의 TCP 스트림에서 WorldCommandRequest(2707)를 읽습니다.
     /// </summary>
     /// <remarks>
     /// 이 호스트는 원래 TCP를 쓰기만 했습니다. 평가 제출만 읽으면 되므로 피어당
