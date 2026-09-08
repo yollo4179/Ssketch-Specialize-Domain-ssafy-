@@ -14,6 +14,9 @@
 #include "Test/ClientTestContext.h"
 #include "Test/Connect/NetworkTestUtils.h"
 
+#include "Packets/Room/RoomPacket.h"
+#include "Packets/Draw/DrawPacket.h"
+
 #include <cstring>
 #include <iostream>
 
@@ -354,6 +357,353 @@ namespace
 
 		return true;
 	}
+	bool HandleDrawStrokeChunkNotification(
+		const char* buffer,
+		uint32 size)
+	{
+		if (buffer == nullptr)
+			return false;
+
+		if (size <
+			sizeof(
+				DrawPacket::
+				S2CDrawStrokeChunkNotificationPrefix))
+		{
+			std::cout
+				<< "[Draw] Invalid Prefix Size"
+				<< " / Size: "
+				<< size
+				<< std::endl;
+
+			return false;
+		}
+
+		DrawPacket::
+			S2CDrawStrokeChunkNotificationPrefix notification{};
+
+		std::memcpy(
+			&notification,
+			buffer,
+			sizeof(notification));
+
+		/*-----------------------------
+				Point Count
+		-----------------------------*/
+
+		if (notification.PointCount == 0 ||
+			notification.PointCount >
+			DrawPacket::MaximumPointCount)
+		{
+			std::cout
+				<< "[Draw] Invalid PointCount: "
+				<< static_cast<uint32>(
+					notification.PointCount)
+				<< std::endl;
+
+			return false;
+		}
+
+		/*-----------------------------
+				Packet Size
+		-----------------------------*/
+
+		const uint32 expectedSize =
+			static_cast<uint32>(
+				sizeof(notification) +
+				static_cast<size_t>(
+					notification.PointCount) *
+				sizeof(DrawPacket::DrawPoint));
+
+		if (size != expectedSize)
+		{
+			std::cout
+				<< "[Draw] Packet Size Mismatch"
+				<< " / Expected: "
+				<< expectedSize
+				<< " / Actual: "
+				<< size
+				<< std::endl;
+
+			return false;
+		}
+
+		/*-----------------------------
+					Print
+		-----------------------------*/
+
+		std::cout
+			<< "[Draw Notification]"
+			<< " / Drawer: "
+			<< notification.DrawerPlayerIdentifier
+			<< " / Target: "
+			<< notification.TargetPlayerIdentifier
+			<< " / StrokeId: "
+			<< notification.StrokeIdentifier
+			<< " / ChunkSequence: "
+			<< notification.ChunkSequence
+			<< " / Flags: "
+			<< static_cast<uint32>(
+				notification.Flags)
+			<< " / Color: 0x"
+			<< std::hex
+			<< notification.Color
+			<< std::dec
+			<< " / BrushSize: "
+			<< notification.BrushSize
+			<< " / PointCount: "
+			<< static_cast<uint32>(
+				notification.PointCount)
+			<< std::endl;
+
+		/*-----------------------------
+					Points
+		-----------------------------*/
+
+		uint32 offset =
+			sizeof(notification);
+
+		for (uint32 i = 0;
+			i < notification.PointCount;
+			++i)
+		{
+			DrawPacket::DrawPoint point{};
+
+			std::memcpy(
+				&point,
+				buffer + offset,
+				sizeof(point));
+
+			offset +=
+				sizeof(point);
+
+			std::cout
+				<< "  Point[" << i << "]"
+				<< " X: " << point.X
+				<< " / Y: " << point.Y
+				<< std::endl;
+		}
+
+		if (offset != size)
+			return false;
+
+		return true;
+	}
+	bool HandleRoomJoinResponse(
+		ClientTestContext& context,
+		const char* buffer,
+		uint32 size)
+	{
+		if (size <
+			sizeof(
+				RoomPacket::
+				S2CRoomJoinResponsePrefix))
+		{
+			std::cout
+				<< "[Room Join] Invalid Prefix Size"
+				<< std::endl;
+
+			context.SetRoomJoinResult(
+				false,
+				InvalidRoomId);
+
+			return false;
+		}
+
+		RoomPacket::
+			S2CRoomJoinResponsePrefix response{};
+
+		std::memcpy(
+			&response,
+			buffer,
+			sizeof(response));
+
+		/*-----------------------------
+				Result
+		-----------------------------*/
+
+		if (response.Result !=
+			PacketResultCode::Success)
+		{
+			std::cout
+				<< "[Room Join Response]"
+				<< " Result: "
+				<< static_cast<uint16>(
+					response.Result)
+				<< std::endl;
+
+			context.SetRoomJoinResult(
+				false,
+				InvalidRoomId);
+
+			return false;
+		}
+
+		if (response.RoomIdentifier ==
+			InvalidRoomId)
+		{
+			context.SetRoomJoinResult(
+				false,
+				InvalidRoomId);
+
+			return false;
+		}
+
+		uint32 offset =
+			sizeof(response);
+
+		/*-----------------------------
+				Room Title
+		-----------------------------*/
+
+		if (offset +
+			response.RoomTitleByteLength >
+			size)
+		{
+			std::cout
+				<< "[Room Join] Room Title Out Of Range"
+				<< std::endl;
+
+			context.SetRoomJoinResult(
+				false,
+				InvalidRoomId);
+
+			return false;
+		}
+
+		const std::string roomTitle(
+			buffer + offset,
+			response.RoomTitleByteLength);
+
+		offset +=
+			response.RoomTitleByteLength;
+
+		/*-----------------------------
+				Print Room
+		-----------------------------*/
+
+		std::cout
+			<< "[Room Join Response]"
+			<< " Result: "
+			<< static_cast<uint16>(
+				response.Result)
+			<< " / RoomId: "
+			<< response.RoomIdentifier
+			<< " / Title: "
+			<< roomTitle
+			<< " / HostPlayerId: "
+			<< response.HostPlayerIdentifier
+			<< " / Players: "
+			<< static_cast<uint32>(
+				response.PlayerCount)
+			<< "/"
+			<< static_cast<uint32>(
+				response.MaximumPlayers)
+			<< std::endl;
+
+		/*-----------------------------
+				Player List
+		-----------------------------*/
+
+		for (uint32 i = 0;
+			i < response.PlayerCount;
+			++i)
+		{
+			if (offset +
+				sizeof(
+					RoomPacket::
+					PlayerSummaryPrefix) >
+				size)
+			{
+				std::cout
+					<< "[Room Join] Player Summary Out Of Range"
+					<< std::endl;
+
+				context.SetRoomJoinResult(
+					false,
+					InvalidRoomId);
+
+				return false;
+			}
+
+			RoomPacket::
+				PlayerSummaryPrefix player{};
+
+			std::memcpy(
+				&player,
+				buffer + offset,
+				sizeof(player));
+
+			offset +=
+				sizeof(player);
+
+			/*-----------------------------
+					Nickname
+			-----------------------------*/
+
+			if (offset +
+				player.NicknameByteLength >
+				size)
+			{
+				std::cout
+					<< "[Room Join] Nickname Out Of Range"
+					<< std::endl;
+
+				context.SetRoomJoinResult(
+					false,
+					InvalidRoomId);
+
+				return false;
+			}
+
+			const std::string nickname(
+				buffer + offset,
+				player.NicknameByteLength);
+
+			offset +=
+				player.NicknameByteLength;
+
+			std::cout
+				<< "Player[" << i << "]"
+				<< " / PlayerId: "
+				<< player.PlayerIdentifier
+				<< " / Ready: "
+				<< static_cast<uint32>(
+					player.IsReady)
+				<< " / Skin: "
+				<< player.SkinIdentifier
+				<< " / Nickname: "
+				<< nickname
+				<< std::endl;
+		}
+
+		/*-----------------------------
+				Final Size
+		-----------------------------*/
+
+		if (offset != size)
+		{
+			std::cout
+				<< "[Room Join] Packet Size Mismatch"
+				<< " / Parsed: "
+				<< offset
+				<< " / Actual: "
+				<< size
+				<< std::endl;
+
+			context.SetRoomJoinResult(
+				false,
+				InvalidRoomId);
+
+			return false;
+		}
+
+		context.SetRoomJoinResult(
+			true,
+			response.RoomIdentifier);
+
+		return true;
+	}
+
 }
 bool ClientPacketHandler::Dispatch(
 	SOCKET socket,
@@ -408,7 +758,18 @@ bool ClientPacketHandler::Dispatch(
 			context,
 			buffer,
 			size);
+	case PacketIdentifier::S2CDrawStrokeChunkNotification:
+	{
+		return HandleDrawStrokeChunkNotification(
+			buffer,
+			size);
+	}
+	case PacketIdentifier::S2CRoomJoinResponse:
 
+		return HandleRoomJoinResponse(
+			context,
+			buffer,
+			size);
 	default:
 
 		std::cout

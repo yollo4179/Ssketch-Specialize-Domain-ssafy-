@@ -1,5 +1,7 @@
 #pragma once
+
 #include "pch.h"
+
 #include <condition_variable>
 #include <mutex>
 
@@ -18,6 +20,11 @@ private:
 	};
 
 public:
+
+	/*-----------------------------
+			Connect
+	-----------------------------*/
+
 	void SetConnectResult(
 		bool success,
 		PlayerId playerId)
@@ -54,6 +61,10 @@ public:
 	}
 
 
+	/*-----------------------------
+			Room Create
+	-----------------------------*/
+
 	void SetRoomCreateResult(
 		bool success,
 		RoomId roomId)
@@ -66,7 +77,10 @@ public:
 				? Result::Success
 				: Result::Failed;
 
-			_roomId = roomId;
+			_roomId =
+				success
+				? roomId
+				: InvalidRoomId;
 		}
 
 		_conditionVariable.notify_all();
@@ -89,6 +103,53 @@ public:
 			_roomCreateResult == Result::Success;
 	}
 
+
+	/*-----------------------------
+			Room Join
+	-----------------------------*/
+
+	void SetRoomJoinResult(
+		bool success,
+		RoomId roomId)
+	{
+		{
+			std::lock_guard<std::mutex> lock(_mutex);
+
+			_roomJoinResult =
+				success
+				? Result::Success
+				: Result::Failed;
+
+			_roomId =
+				success
+				? roomId
+				: InvalidRoomId;
+		}
+
+		_conditionVariable.notify_all();
+	}
+
+	bool WaitRoomJoin()
+	{
+		std::unique_lock<std::mutex> lock(_mutex);
+
+		_conditionVariable.wait(
+			lock,
+			[this]()
+			{
+				return
+					_roomJoinResult != Result::Pending ||
+					_disconnected;
+			});
+
+		return
+			_roomJoinResult == Result::Success;
+	}
+
+
+	/*-----------------------------
+			Room List
+	-----------------------------*/
 
 	void SetRoomListResult(bool success)
 	{
@@ -122,10 +183,15 @@ public:
 	}
 
 
+	/*-----------------------------
+			Disconnected
+	-----------------------------*/
+
 	void SetDisconnected()
 	{
 		{
 			std::lock_guard<std::mutex> lock(_mutex);
+
 			_disconnected = true;
 		}
 
@@ -133,17 +199,24 @@ public:
 	}
 
 
+	/*-----------------------------
+			Getter
+	-----------------------------*/
+
 	PlayerId GetPlayerId() const
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
+
 		return _playerId;
 	}
 
 	RoomId GetRoomId() const
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
+
 		return _roomId;
 	}
+
 
 private:
 	mutable std::mutex _mutex;
@@ -152,6 +225,10 @@ private:
 
 	Result _connectResult = Result::Pending;
 	Result _roomCreateResult = Result::Pending;
+
+	// 추가
+	Result _roomJoinResult = Result::Pending;
+
 	Result _roomListResult = Result::Pending;
 
 	bool _disconnected = false;
