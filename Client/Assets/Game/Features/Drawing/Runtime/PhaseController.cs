@@ -35,6 +35,16 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     public GamePhase CurrentPhase { get; private set; } = GamePhase.Day;
+    public bool NetworkControlled { get; set; }
+    public void ApplyNetworkPhase(DrawingSessionPhase phase)
+    {
+        if (!NetworkControlled) return;
+        if (phase != DrawingSessionPhase.Drawing && phase != DrawingSessionPhase.Chaos)
+            foreach (var easel in FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None)) easel.ForceFinishIfPainting();
+        CurrentPhase = phase == DrawingSessionPhase.Drawing ? GamePhase.Day :
+            phase == DrawingSessionPhase.Chaos ? GamePhase.Night : GamePhase.Morning;
+        IsMatchOver = phase == DrawingSessionPhase.GameResult;
+    }
     public int RoundNumber { get; private set; } = 1;
     public float TimeRemaining { get; private set; }
 
@@ -44,7 +54,26 @@ public sealed class PhaseController : MonoBehaviour
 
     /// <summary>참가자 명단과 누적 점수입니다. 페이즈 컨트롤러가 소유해 씬과 수명을
     /// 함께합니다 — static으로 두면 플레이 모드를 다시 시작해도 점수가 남아버립니다.</summary>
-    public MatchDirector Match { get; } = new MatchDirector();
+    public MatchDirector Match { get; private set; } = MatchDirector.CreateOffline();
+
+    /// <summary>
+    /// 방 참가자로 만든 명단으로 갈아 끼웁니다. 라운드가 시작되기 전에만 유효합니다.
+    /// </summary>
+    /// <remarks>
+    /// 점수가 이미 쌓인 뒤에 바꾸면 그 기록이 사라지므로, 씬 진입 시점에 한 번만
+    /// 부르는 것을 전제로 합니다. 로컬 정체성도 여기서 함께 갱신해
+    /// <see cref="MatchIdentity"/>와 명단이 어긋나지 않게 합니다.
+    /// </remarks>
+    public void BindMatch(MatchDirector match)
+    {
+        if (match == null) throw new System.ArgumentNullException(nameof(match));
+
+        Match = match;
+
+        MatchParticipant local = match.LocalParticipant;
+        if (local != null) MatchIdentity.BindLocal(local.Label);
+        else MatchIdentity.ResetToOffline();
+    }
 
     public int TotalRounds => _totalRounds;
 
@@ -116,6 +145,7 @@ public sealed class PhaseController : MonoBehaviour
 
     private void Update()
     {
+        if (NetworkControlled) return;
         if (IsMatchOver)
         {
             return;
@@ -158,6 +188,7 @@ public sealed class PhaseController : MonoBehaviour
     /// 자동 호출되고, DayNightButton도 수동 스킵으로 직접 호출합니다.</summary>
     public void AdvancePhase()
     {
+        if (NetworkControlled) return;
         if (IsMatchOver)
         {
             return;
@@ -249,7 +280,7 @@ public sealed class PhaseController : MonoBehaviour
 
         // 아직 다른 플레이어가 없어 라이벌 3명은 그림을 그리지 않는다. 매 라운드 루프를
         // 끝까지 돌려보려면 훔칠 대상이 계속 있어야 하므로, 이 시점에 없는 만큼 채운다.
-        DrawingSliceBootstrap.EnsureRivalPaintings();
+        // Rival paintings are no longer synthesized; participants draw their own.
 
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
@@ -271,7 +302,7 @@ public sealed class PhaseController : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting.OwnerLabel == MatchDirector.LocalPlayerLabel)
+            if (MatchIdentity.IsLocal(painting.OwnerLabel))
             {
                 return;
             }

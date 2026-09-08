@@ -1,0 +1,400 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 내 캐릭터를 <b>예측하고 재조정</b>합니다 (표준안의 LocalPredicted 전략).
+/// </summary>
+/// <remarks>
+/// 하는 일은 셋입니다.
+/// <list type="number">
+/// <item>이번 프레임의 조작을 월드 기준 입력으로 바꿔 올린다.</item>
+/// <item>그 입력을 지금 바로 내 모터에 적용해 화면을 먼저 움직인다(예측).</item>
+/// <item>호스트의 확정 상태가 오면 그 시점으로 되돌리고 아직 확정되지 않은 입력을 다시
+///       실행한다(재조정).</item>
+/// </list>
+///
+/// <b>재조정 결과를 화면에 그대로 꽂지 않습니다.</b> 되돌림이 몇 cm라도 매 스냅샷마다
+/// 일어나면 캐릭터가 잘게 떨립니다. 물리 위치는 즉시 고치되, 눈에 보이는 모델은
+/// <c>이전 표시 위치 - 재예측 위치</c> 만큼의 offset을 두고 시간을 들여 0으로 줄입니다.
+/// 표준안이 "과거 확정 위치로 PhysicsRoot를 Lerp하지 말라"고 한 것이 이 구분입니다.
+/// </remarks>
+[DisallowMultipleComponent]
+public sealed class HostAuthorityLocalCharacter : MonoBehaviour
+{
+    /// <summary>
+    /// 이 거리보다 크게 어긋나면 보정 offset을 두지 않고 즉시 붙입니다.
+    /// </summary>
+    /// <remarks>
+    /// 리스폰이나 순간이동을 부드럽게 이으려 하면 캐릭터가 맵을 가로질러 미끄러집니다.
+    /// </remarks>
+    private const float SnapDistance = 3f;
+
+    /// <summary>이 거리 안의 차이는 재조정하지 않습니다.</summary>
+    /// <remarks>
+    /// 부동소수 오차와 PhysX 플랫폼 차이로 몇 mm는 항상 어긋납니다. 그때마다 되돌리면
+    /// 이득 없이 떨림만 생깁니다.
+    /// </remarks>
+    private const float ReconcileThreshold = 0.02f;
+
+    /// <summary>보정 offset이 0으로 줄어드는 데 걸리는 시간(초)입니다.</summary>
+    private const float VisualCorrectionSeconds = 0.15f;
+
+    private IHostAuthoritySession _session;
+    private IPlayerInputStream _input;
+    private IWorldSnapshotService _snapshots;
+    private PlayerInputReader _inputReader;
+    private CharacterController _controller;
+    private Transform _visualRoot;
+    private Transform _cameraTransform;
+    private PredictiveCharacterMotor _motor;
+    private PlayerAnimatorDriver _animator;
+    private Func<bool> _isLocalAuthorityHost;
+    private bool _wasAnimationGrounded = true;
+
+    /// <summary>화면에 보이는 모델과 물리 위치의 차이입니다. 시간이 지나면 0이 됩니다.</summary>
+    private Vector3 _visualOffset;
+    private float _visualOffsetRemaining;
+
+    private bool _configured;
+
+    /// <summary>
+    /// 호스트 권위가 켜져 있는 동안 멈춰 둘 부품들입니다.
+    /// </summary>
+    /// <remarks>
+    /// 표준안 금지사항입니다 — 구형 좌표 업로드(3003)와 새 입력 업로드(3101)를 함께
+    /// 활성화하지 않습니다. 오프라인 조작기도 마찬가지입니다. 켜 둔 채로 두면 캐릭터가
+    /// 예측과 오프라인 조작 양쪽으로 움직여 <b>두 배 속도로</b> 갑니다.
+    /// </remarks>
+    private Behaviour[] _suspendedWhileSimulating = Array.Empty<Behaviour>();
+    private bool _suspended;
+
+    /// <summary>마지막으로 예측한 상태입니다. 진단 HUD가 읽습니다.</summary>
+    public HostCharacterState PredictedState => _motor?.State ?? default;
+
+    /// <summary>마지막 재조정에서 되돌린 거리(m)입니다. 0에 가까울수록 예측이 맞은 것입니다.</summary>
+    public float LastCorrectionDistance { get; private set; }
+
+    /// <summary>재조정 횟수입니다.</summary>
+    public int ReconcileCount { get; private set; }
+
+    /// <summary>
+    /// 조립합니다.
+    /// </summary>
+    /// <param name="cameraTransform">
+    /// 이동 입력의 기준축입니다. 화면에서 W가 가리키는 방향이 곧 캐릭터가 가야 할
+    /// 월드 방향이므로, 카메라 기준 입력을 <b>여기서</b> 월드로 바꿉니다 — 호스트는
+    /// 이 클라이언트의 카메라가 어디를 보는지 모릅니다.
+    /// </param>
+    public void Configure(
+        IHostAuthoritySession session,
+        IPlayerInputStream input,
+        IWorldSnapshotService snapshots,
+        CharacterController controller,
+        Transform visualRoot,
+        Transform cameraTransform,
+        PlayerMovementConfig movementConfig,
+        PlayerAnimatorDriver animator,
+        PlayerInputReader inputReader,
+        Func<bool> isLocalAuthorityHost,
+        params Behaviour[] suspendedWhileSimulating)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _input = input ?? throw new ArgumentNullException(nameof(input));
+        _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
+        _visualRoot = visualRoot ? visualRoot : throw new ArgumentNullException(nameof(visualRoot));
+        _cameraTransform = cameraTransform
+            ? cameraTransform
+            : throw new ArgumentNullException(nameof(cameraTransform));
+        _inputReader = inputReader ? inputReader : throw new ArgumentNullException(nameof(inputReader));
+        _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
+        _animator = animator ? animator : throw new ArgumentNullException(nameof(animator));
+        _isLocalAuthorityHost = isLocalAuthorityHost ?? (() => false);
+        _wasAnimationGrounded = true;
+
+        _motor = new PredictiveCharacterMotor(controller, movementConfig);
+        _motor.Restore(new HostCharacterState(
+            transform.position, visualRoot.eulerAngles.y,
+            Vector3.zero, Vector3.zero,
+            HostCharacterFlags.Grounded, HostMovementMode.Normal, 1f,
+            0u, 0u, 0u, 0u, 0u, 0u));
+
+        _suspendedWhileSimulating = suspendedWhileSimulating ?? Array.Empty<Behaviour>();
+
+        _snapshots.LocalStateConfirmed += OnLocalStateConfirmed;
+        _session.Started += OnSimulationStarted;
+        _session.Ended += OnSimulationEnded;
+        _configured = true;
+
+        // 이미 시작된 뒤에 붙었을 수도 있습니다(씬 재진입).
+        if (_session.IsSimulating) OnSimulationStarted();
+    }
+
+    private void OnDestroy()
+    {
+        if (_snapshots != null) _snapshots.LocalStateConfirmed -= OnLocalStateConfirmed;
+        if (_session != null)
+        {
+            _session.Started -= OnSimulationStarted;
+            _session.Ended -= OnSimulationEnded;
+        }
+
+        // 붙어 있는 동안 멈춰 둔 부품은 반드시 되살립니다. 이 컴포넌트가 사라졌는데
+        // 조작기가 꺼진 채로 남으면 캐릭터가 영영 움직이지 않습니다.
+        SetSuspended(false);
+    }
+
+    /// <summary>
+    /// 권위를 호스트로 넘깁니다. 로컬 조작기와 구형 좌표 업로드를 멈춥니다.
+    /// </summary>
+    private void OnSimulationStarted() => SetSuspended(true);
+
+    /// <summary>
+    /// 권위를 되돌립니다. 호스트가 사라진 뒤에도 캐릭터가 움직여야 합니다.
+    /// </summary>
+    private void OnSimulationEnded(SimulationEndReason reason) => SetSuspended(false);
+
+    private void SetSuspended(bool suspended)
+    {
+        if (_suspended == suspended) return;
+        _suspended = suspended;
+
+        for (int i = 0; i < _suspendedWhileSimulating.Length; i++)
+        {
+            Behaviour behaviour = _suspendedWhileSimulating[i];
+            if (behaviour != null) behaviour.enabled = !suspended;
+        }
+    }
+
+    private void Update()
+    {
+        if (!_configured) return;
+
+        // 시뮬레이션 밖에서는 아무것도 하지 않습니다. 오프라인 테스트에서는 기존
+        // 상태 머신이 캐릭터를 움직이고 있으므로, 여기서 같이 움직이면 두 배로 갑니다.
+        if (!_session.IsSimulating) return;
+
+        PlayerInputFrame frame = _inputReader.ReadFrame();
+        PlayerInputSample sample = CreateSample(frame);
+
+        // 기록 전의 마지막 tick을 기억합니다. Publish가 새 tick을 기록했는지 이 값으로
+        // 판단하며, 기록되지 않았다면(같은 tick) 예측을 한 번 더 돌리지 않습니다 —
+        // 렌더 FPS가 높을 때 같은 입력으로 여러 번 움직이는 것을 막습니다.
+        uint before = _input.LastRecordedTick;
+        _input.Publish(sample);
+        bool recorded = _input.LastRecordedTick != before;
+
+        if (recorded && !_isLocalAuthorityHost() &&
+            _input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
+        {
+            // 물리 호스트는 PlayerInputStream.CommandRecorded를 통해 같은 명령을 권위
+            // Runner에 즉시 넣습니다. 게스트만 여기서 예측합니다.
+            _motor.Step(command, FixedDeltaTime);
+            ApplyYaw(_motor.State.Yaw);
+        }
+
+        // 로컬 Animator는 네트워크 tick이나 3104 재조정을 기다리지 않습니다. 원격 상태
+        // 드라이버와 권위 actor가 같은 Animator를 번갈아 쓰면 Speed가 0/1 사이를 오가며
+        // 떨리고 입력보다 늦게 반응합니다. 로컬 표시의 단일 writer는 이 프레임 입력입니다.
+        ApplyLocalAnimation(frame);
+    }
+
+    private void LateUpdate()
+    {
+        if (!_configured) return;
+
+        // 보정 offset을 시간으로 줄입니다. 물리 위치는 이미 맞으므로 눈에 보이는 것만
+        // 따라옵니다.
+        if (_visualOffsetRemaining > 0f)
+        {
+            float stepSeconds = Mathf.Min(Time.deltaTime, _visualOffsetRemaining);
+            float blend = stepSeconds / _visualOffsetRemaining;
+            _visualOffset = Vector3.Lerp(_visualOffset, Vector3.zero, blend);
+            _visualOffsetRemaining -= stepSeconds;
+            if (_visualOffsetRemaining <= 0f)
+            {
+                _visualOffsetRemaining = 0f;
+                _visualOffset = Vector3.zero;
+            }
+        }
+
+        _visualRoot.position = transform.position + _visualOffset;
+    }
+
+    /// <summary>호스트가 정한 고정 dt입니다.</summary>
+    private float FixedDeltaTime => 1f / Mathf.Max((ushort)1, _session.SimulationHz);
+
+    // ------------------------------------------------------------------ 입력
+
+    /// <summary>
+    /// 조작을 <b>월드 기준</b> 입력으로 바꿉니다.
+    /// </summary>
+    private PlayerInputSample CreateSample(in PlayerInputFrame frame)
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(_cameraTransform.forward, Vector3.up).normalized;
+        Vector3 right = Vector3.ProjectOnPlane(_cameraTransform.right, Vector3.up).normalized;
+        Vector3 world = forward * frame.Move.y + right * frame.Move.x;
+
+        // 조준은 카메라가 보는 방향입니다. 3인칭이든 1인칭이든 무기는 화면 중앙으로
+        // 나가므로(WeaponAiming) 호스트도 같은 축을 알아야 합니다.
+        Vector3 aim = _cameraTransform.forward;
+        float aimYaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+        float aimPitch = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
+
+        return new PlayerInputSample(
+            new Vector2(world.x, world.z),
+            aimYaw,
+            aimPitch,
+            isSprinting: frame.GetState(ePlayerInputAction.Run) != eKeyState.None,
+            isInteractHeld: frame.GetState(ePlayerInputAction.Interact) != eKeyState.None,
+
+            // 점프와 발사는 edge입니다. Pressing까지 포함하면 누르고 있는 동안 매 tick
+            // 새 발사가 되고, shotId가 초당 수십 개씩 발급됩니다.
+            jumpPressed: frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down,
+            firePressed: frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down);
+    }
+
+    private void ApplyLocalAnimation(in PlayerInputFrame frame)
+    {
+        Vector2 movement = Vector2.ClampMagnitude(frame.Move, 1f);
+        bool isRunning = frame.GetState(ePlayerInputAction.Run) != eKeyState.None;
+        bool jumpPressed = frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down;
+        bool grounded = _controller.isGrounded;
+
+        _animator.SetMovement(movement, isRunning);
+
+        if (jumpPressed && _wasAnimationGrounded)
+            _animator.TriggerJump();
+        else if (grounded && !_wasAnimationGrounded)
+            _animator.TriggerGrounded();
+
+        _wasAnimationGrounded = grounded;
+    }
+
+    private void ApplyYaw(float yaw) =>
+        _visualRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+    // ------------------------------------------------------------------ 재조정
+
+    /// <summary>
+    /// 호스트의 확정 상태로 되돌리고 아직 확정되지 않은 입력을 다시 실행합니다.
+    /// </summary>
+    /// <remarks>
+    /// 재실행 중에는 소리도 이펙트도 나지 않습니다 —
+    /// <see cref="PredictiveCharacterMotor"/>가 그런 일을 하지 않기 때문이며, 표준안이
+    /// 금지한 "replay 중 재발행"을 구조적으로 막는 방법입니다.
+    /// </remarks>
+    private void OnLocalStateConfirmed(HostCharacterSnapshot confirmed)
+    {
+        if (!_configured) return;
+        if (_isLocalAuthorityHost()) return;
+
+        Vector3 predictedBefore = transform.position;
+        Vector3 visualBefore = _visualRoot.position;
+
+        IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
+        bool hasInputAfterConfirmed = false;
+        for (int i = 0; i < unresolved.Count; i++)
+        {
+            if (!SequenceComparison.IsNewer(
+                    unresolved[i].InputTick, confirmed.State.LastResolvedInputTick))
+                continue;
+            hasInputAfterConfirmed = true;
+            break;
+        }
+
+        // 미확정 입력이 없을 때만 현재 위치와 확정 위치가 같은 시간축입니다. 입력을
+        // 선행 예측한 상태에서 과거 확정 위치와 바로 거리를 재면 정상 이동량까지 오차로
+        // 오인해 모든 3104마다 불필요하게 Restore합니다.
+        if (!confirmed.State.IsTeleport && !hasInputAfterConfirmed &&
+            Vector3.Distance(predictedBefore, confirmed.State.Position) <= ReconcileThreshold)
+        {
+            AdoptAuthoritativeFields(confirmed.State);
+            return;
+        }
+
+        _motor.Restore(confirmed.State);
+
+        // 확정 tick 이후의 입력만 다시 실행합니다. history는 이미 그만큼만 남아 있습니다
+        // — WorldSnapshotService가 lastResolvedInputTick으로 앞을 잘라 냈습니다.
+        float deltaTime = FixedDeltaTime;
+        for (int i = 0; i < unresolved.Count; i++)
+        {
+            PlayerInputCommand command = unresolved[i];
+
+            // 확정된 tick은 다시 적용하지 않습니다. 표준안: "확정된 과거 입력은 늦게
+            // 도착해도 다시 적용하지 않는다."
+            if (!SequenceComparison.IsNewer(command.InputTick, confirmed.State.LastResolvedInputTick))
+                continue;
+
+            _motor.Step(command, deltaTime);
+        }
+
+        ReconcileCount++;
+        float correctionDistance = Vector3.Distance(predictedBefore, transform.position);
+        LastCorrectionDistance = correctionDistance;
+
+        // 호스트가 순간이동이라고 표시했거나 재실행 뒤 실제 현재 위치가 크게 다르면
+        // 보정 offset을 두지 않습니다. 과거 확정 위치와의 거리는 정상 선행 예측량까지
+        // 포함하므로 teleport 판정에 쓰면 안 됩니다.
+        bool teleport = confirmed.State.IsTeleport || correctionDistance > SnapDistance;
+
+        if (teleport)
+        {
+            _visualOffset = Vector3.zero;
+            _visualOffsetRemaining = 0f;
+            return;
+        }
+
+        if (correctionDistance <= ReconcileThreshold)
+        {
+            // 이미 진행 중인 화면 보정이 있으면 새 물리 root 기준으로 offset만 다시
+            // 계산해 연속성을 보존합니다. 보정이 없던 2cm 이하는 그대로 붙입니다.
+            if (_visualOffsetRemaining > 0f)
+                _visualOffset = visualBefore - transform.position;
+            return;
+        }
+
+        // 새 reconcile이 와도 직전 화면 위치를 이어 그립니다. predicted physics 위치로
+        // 다시 만들면 기존에 남아 있던 offset이 30Hz마다 사라져 톱니처럼 떨립니다.
+        _visualOffset = visualBefore - transform.position;
+        _visualOffsetRemaining = VisualCorrectionSeconds;
+    }
+
+    /// <summary>
+    /// 위치를 되돌리지 않아도 받아 두어야 하는 호스트 확정값입니다.
+    /// </summary>
+    private void AdoptAuthoritativeFields(in HostCharacterState confirmed)
+    {
+        HostCharacterState predicted = _motor.State;
+
+        _motor.Restore(new HostCharacterState(
+            predicted.Position,
+            predicted.Yaw,
+            predicted.MotorVelocity,
+            predicted.ExternalVelocity,
+            predicted.Flags,
+            confirmed.MovementMode,
+            confirmed.MoveSpeedRate,
+            confirmed.StunUntilTick,
+            confirmed.NextJumpTick,
+            confirmed.StateRevision,
+            confirmed.LastResolvedInputTick,
+            confirmed.LastEffectIdentifier,
+            confirmed.CarriedPaintingEntityIdentifier));
+    }
+
+    /// <summary>
+    /// 호스트가 확정한 넉백을 예측 상태에도 반영합니다.
+    /// </summary>
+    /// <remarks>
+    /// 이걸 하지 않으면 넉백이 다음 스냅샷이 올 때까지(최대 33ms) 화면에 나타나지
+    /// 않다가 재조정으로 한 번에 밀려납니다.
+    /// </remarks>
+    public void ApplyConfirmedMotionEffect(in ConfirmedMotionEffect effect)
+    {
+        if (!_configured) return;
+        _motor.ApplyExternalImpulse(
+            effect.DeltaVelocity, effect.EffectIdentifier, effect.StunUntilTick);
+    }
+}

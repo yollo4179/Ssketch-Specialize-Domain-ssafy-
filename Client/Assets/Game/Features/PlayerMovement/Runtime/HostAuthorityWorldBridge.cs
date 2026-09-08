@@ -1,0 +1,500 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+
+/// <summary>
+/// Unity 물리 호스트의 네트워크 경계입니다.
+/// 참가자의 3102 입력과 호스트 본인의 로컬 명령을 같은 <see cref="HostWorldRunner"/>
+/// 입력 버퍼에 넣고, 한 번의 60Hz 물리 처리 결과를 3103으로 올립니다. 일반 참가자가
+/// 보낸 좌표를 권위 상태로 채택하는 경로는 없습니다.
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class HostAuthorityWorldBridge : MonoBehaviour
+{
+    private readonly Dictionary<uint, HostAuthoritativeCharacter> _actors = new();
+    private readonly List<GameObject> _remoteActors = new();
+    private readonly HashSet<uint> _registeredCharacterEntities = new();
+
+    private IHostAuthoritySession _session;
+    private IUdpNetworkClient _udp;
+    private IWorldSnapshotService _snapshots;
+    private IPlayerInputStream _localInput;
+    private UserSessionManager _userSession;
+    private IRoomService _room;
+    private IEntityIdRegistry _entityIds;
+    private PrefabFactory _prefabs;
+    private ePrefabId _characterPrefab;
+    private PlayerMovementConfig _movementConfig;
+    private PlayerAnimationConfig _animationConfig;
+    private GameObject _localPlayer;
+    private CharacterMotor _localMotor;
+    private HostAuthorityCharacterSpawner _remotePresentation;
+    private IDisposable _inputSubscription;
+    private IDisposable _clockProbeSubscription;
+    private IDisposable _localTickBinding;
+    private HostWorldRunner _runner;
+    private HostAuthoritativeCharacter _localActor;
+    private uint _nextSnapshotIdentifier = 1;
+    private int _snapshotStride = 2;
+    private bool _running;
+
+    public bool IsLocalAuthorityHost =>
+        _session != null &&
+        _session.IsSimulating &&
+        _userSession != null &&
+        _userSession.PlayerId == _session.HostPlayerIdentifier;
+
+    public void Configure(
+        IHostAuthoritySession session,
+        IUdpNetworkClient udp,
+        IWorldSnapshotService snapshots,
+        IPlayerInputStream localInput,
+        UserSessionManager userSession,
+        IRoomService room,
+        IEntityIdRegistry entityIds,
+        PrefabFactory prefabs,
+        ePrefabId characterPrefab,
+        PlayerMovementConfig movementConfig,
+        PlayerAnimationConfig animationConfig,
+        GameObject localPlayer,
+        CharacterMotor localMotor,
+        HostAuthorityCharacterSpawner remotePresentation)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _udp = udp ?? throw new ArgumentNullException(nameof(udp));
+        _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
+        _localInput = localInput ?? throw new ArgumentNullException(nameof(localInput));
+        _userSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
+        _room = room ?? throw new ArgumentNullException(nameof(room));
+        _entityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
+        _prefabs = prefabs ?? throw new ArgumentNullException(nameof(prefabs));
+        _characterPrefab = characterPrefab;
+        _movementConfig = movementConfig
+            ? movementConfig
+            : throw new ArgumentNullException(nameof(movementConfig));
+        _animationConfig = animationConfig
+            ? animationConfig
+            : throw new ArgumentNullException(nameof(animationConfig));
+        _localPlayer = localPlayer
+            ? localPlayer
+            : throw new ArgumentNullException(nameof(localPlayer));
+        _localMotor = localMotor
+            ? localMotor
+            : throw new ArgumentNullException(nameof(localMotor));
+        _remotePresentation = remotePresentation;
+
+        // 3102는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 3101을
+        // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
+        _inputSubscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(OnInputBatch);
+        _clockProbeSubscription =
+            _udp.Messages.Subscribe<HostClockProbeNotification>(OnClockProbe);
+        _localInput.CommandRecorded += OnLocalCommandRecorded;
+        _session.Started += OnSimulationStarted;
+        _session.Ended += OnSimulationEnded;
+        _session.WorldChanged += OnWorldChanged;
+        _entityIds.Changed += SyncKnownCharacterEntities;
+
+        if (_session.HasWorld) SyncKnownCharacterEntities();
+        if (_session.IsSimulating) OnSimulationStarted();
+    }
+
+    public bool TryGetActorTransform(uint entityIdentifier, out Transform actorTransform)
+    {
+        if (_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor) && actor != null)
+        {
+            actorTransform = actor.transform;
+            return true;
+        }
+
+        actorTransform = null;
+        return false;
+    }
+
+    private void OnDestroy()
+    {
+        if (_session != null)
+        {
+            _session.Started -= OnSimulationStarted;
+            _session.Ended -= OnSimulationEnded;
+            _session.WorldChanged -= OnWorldChanged;
+        }
+        if (_entityIds != null)
+            _entityIds.Changed -= SyncKnownCharacterEntities;
+        if (_localInput != null)
+            _localInput.CommandRecorded -= OnLocalCommandRecorded;
+
+        _inputSubscription?.Dispose();
+        _inputSubscription = null;
+        _clockProbeSubscription?.Dispose();
+        _clockProbeSubscription = null;
+        StopAuthorityWorld();
+        UnregisterKnownCharacterEntities();
+    }
+
+    private void OnSimulationStarted()
+    {
+        if (!IsLocalAuthorityHost || _running) return;
+
+        SyncKnownCharacterEntities();
+
+        _nextSnapshotIdentifier = 1;
+        _snapshotStride = Mathf.Max(
+            1,
+            Mathf.RoundToInt((float)_session.SimulationHz / Mathf.Max((ushort)1, _session.SnapshotHz)));
+
+        // 명단 변경은 9103과 9105를 같은 네트워크 Pump에서 연속 처리할 수 있습니다.
+        // Destroy 예약된 Runner가 프레임 끝까지 남아 있으면 DisallowMultipleComponent가
+        // 새 AddComponent를 거부하므로, Bridge 수명 동안 하나를 보존하고 재설정합니다.
+        if (_runner == null) _runner = GetComponent<HostWorldRunner>();
+        if (_runner == null) _runner = gameObject.AddComponent<HostWorldRunner>();
+        if (_runner == null)
+        {
+            Debug.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
+            return;
+        }
+
+        _runner.enabled = false;
+        _runner.Configure(_session.SimulationHz, _session.StartHostTick);
+        _runner.SnapshotCaptured += OnSnapshotCaptured;
+
+        RegisterLocalActor();
+        RegisterRemoteActors();
+
+        // PlayerInputStream이 추정 시계가 아니라 이 Runner의 실제 다음 tick을 사용하게
+        // 합니다. 따라서 로컬 빠른 경로는 다음 FixedUpdate에서 바로 소비됩니다.
+        _localTickBinding?.Dispose();
+        _localTickBinding = _localInput.BindAuthorityTickSource(
+            () => _runner != null && _runner.Simulation != null
+                ? _runner.Simulation.NextTick
+                : _session.NextInputTick);
+
+        // 모든 actor와 입력 tick 소스가 준비된 뒤에만 실행 상태를 공개합니다.
+        _runner.enabled = true;
+        _running = true;
+
+        // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 3104 기반 원격
+        // 표현을 동시에 만들면 같은 플레이어가 두 개 생기므로 비활성화합니다.
+        if (_remotePresentation != null) _remotePresentation.enabled = false;
+    }
+
+    private void RegisterLocalActor()
+    {
+        _localActor = _localPlayer.GetComponent<HostAuthoritativeCharacter>();
+        if (_localActor == null)
+            _localActor = _localPlayer.AddComponent<HostAuthoritativeCharacter>();
+
+        // 로컬 Animator는 HostAuthorityLocalCharacter가 렌더 프레임 입력으로 즉시
+        // 갱신합니다. 권위 tick에서도 같은 Animator를 쓰면 이전 tick 명령이 최신 로컬
+        // 입력을 덮어 Speed가 흔들리므로, 로컬 actor에는 Animator writer를 주지 않습니다.
+        _localActor.Configure(_session.SelfEntityIdentifier, _localMotor);
+        _runner.RegisterActor(_localActor);
+        _actors.Add(_session.SelfEntityIdentifier, _localActor);
+    }
+
+    private void RegisterRemoteActors()
+    {
+        RoomSnapshot room = _room.Current;
+        if (room == null) return;
+
+        for (int index = 0; index < room.Players.Count; index++)
+        {
+            RoomPlayer player = room.Players[index];
+            uint entityIdentifier = player.EntityIdentifier;
+            if (entityIdentifier == 0 || entityIdentifier == _session.SelfEntityIdentifier ||
+                _actors.ContainsKey(entityIdentifier))
+            {
+                continue;
+            }
+
+            GameObject instance = _prefabs.Create(_characterPrefab);
+            instance.name = $"HostAuthorityActor_{entityIdentifier}";
+            instance.transform.SetPositionAndRotation(
+                NetworkCharacterSpawner.DefaultSpawnPoint(index), Quaternion.identity);
+            DisableLocalOnlyComponents(instance);
+
+            CharacterController controller = instance.GetComponent<CharacterController>();
+            CharacterRig rig = instance.GetComponent<CharacterRig>();
+            CharacterMotor motor = instance.GetComponent<CharacterMotor>();
+            PlayerAnimatorDriver animator = instance.GetComponent<PlayerAnimatorDriver>();
+            if (controller == null || rig == null || motor == null || animator == null)
+            {
+                Debug.LogError($"[HostAuthority] {_characterPrefab}에 권위 캐릭터 필수 컴포넌트가 없습니다.");
+                Destroy(instance);
+                continue;
+            }
+
+            controller.enabled = true;
+            rig.ValidateConfiguration();
+            rig.Animator.applyRootMotion = false;
+            animator.Configure(rig.Animator, _animationConfig);
+            motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
+
+            HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
+            if (actor == null) actor = instance.AddComponent<HostAuthoritativeCharacter>();
+            actor.Configure(entityIdentifier, motor, animator);
+            _runner.RegisterActor(actor);
+            _actors.Add(entityIdentifier, actor);
+            _remoteActors.Add(instance);
+        }
+    }
+
+    private static void DisableLocalOnlyComponents(GameObject instance)
+    {
+        Disable<OfflinePlayerController>(instance);
+        Disable<PlayerInputReader>(instance);
+        Disable<PlayerInteractor>(instance);
+        Disable<LocalFirstPersonVisibility>(instance);
+        Disable<LocalCharacterStateReporter>(instance);
+        Disable<HostAuthorityLocalCharacter>(instance);
+    }
+
+    private static void Disable<T>(GameObject instance) where T : Behaviour
+    {
+        T component = instance.GetComponent<T>();
+        if (component != null) component.enabled = false;
+    }
+
+    private void OnInputBatch(PlayerInputBatchNotification batch)
+    {
+        if (!_running || !IsLocalAuthorityHost || !_session.Accepts(batch.World)) return;
+        if (!_actors.ContainsKey(batch.ActorEntityIdentifier)) return;
+
+        for (int index = 0; index < batch.Commands.Count; index++)
+        {
+            _runner.SubmitInput(
+                batch.ActorEntityIdentifier,
+                ToHostInput(batch.Commands[index]));
+        }
+    }
+
+    /// <summary>
+    /// relay가 검증해 전달한 9112에 현재 Unity 물리 시계로 답합니다. 마지막으로 완료한
+    /// tick의 종료 시각까지 함께 보내야 게스트가 호스트 프레임 지연을 로컬 경과 시간으로
+    /// 오인하지 않습니다.
+    /// </summary>
+    private void OnClockProbe(HostClockProbeNotification probe)
+    {
+        if (!_running || !IsLocalAuthorityHost || !_session.Accepts(probe.World)) return;
+        if (_runner == null || _runner.Simulation == null ||
+            !_runner.Simulation.HasCompletedTick ||
+            _runner.LastCompletedTickEndMicroseconds == 0)
+        {
+            return;
+        }
+
+        ulong hostReceiveMicroseconds = HostWorldRunner.MonotonicMicroseconds();
+        uint hostTick = _runner.Simulation.LastCompletedTick;
+        ulong hostTickEndMicroseconds = _runner.LastCompletedTickEndMicroseconds;
+        ulong hostSendMicroseconds = HostWorldRunner.MonotonicMicroseconds();
+
+        HostClockReplyRequest reply = new HostClockReplyRequest(
+            probe.World,
+            probe.ProbeIdentifier,
+            probe.ActorEntityIdentifier,
+            probe.ClientSendMicroseconds,
+            hostReceiveMicroseconds,
+            hostSendMicroseconds,
+            hostTick,
+            hostTickEndMicroseconds);
+        _ = ObserveClockReplySendAsync(reply);
+    }
+
+    private async Task ObserveClockReplySendAsync(HostClockReplyRequest reply)
+    {
+        try
+        {
+            await _udp.SendAsync(reply);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[HostAuthority] 9113 시계 응답 전송 실패: {exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 호스트 본인의 입력은 네트워크 왕복을 기다리지 않고 권위 입력 버퍼에 바로 넣습니다.
+    /// 같은 3101도 서버로 계속 전송되며, 뒤늦게 3102로 돌아오면 HostInputBuffer가 같은
+    /// tick·내용을 Duplicate로 제거합니다. 따라서 빠른 경로가 권위 물리를 두 번 돌리지
+    /// 않습니다.
+    /// </summary>
+    private void OnLocalCommandRecorded(PlayerInputCommand input)
+    {
+        if (!_running || !IsLocalAuthorityHost || _runner == null) return;
+        if (_session.SelfEntityIdentifier == 0 ||
+            !_actors.ContainsKey(_session.SelfEntityIdentifier))
+        {
+            return;
+        }
+
+        _runner.SubmitInput(_session.SelfEntityIdentifier, ToHostInput(input));
+    }
+
+    private static HostInputCommand ToHostInput(PlayerInputCommand input) =>
+        new HostInputCommand(
+            input.InputTick,
+            input.MoveX,
+            input.MoveZ,
+            input.AimYaw,
+            input.AimPitch,
+            (HostHeldButtons)input.HeldButtons,
+            (HostPressedButtons)input.PressedButtons,
+            input.ShotIdentifier,
+            input.ViewTick);
+
+    private void OnSnapshotCaptured(HostWorldSnapshotFrame frame)
+    {
+        if (!_running || !IsLocalAuthorityHost) return;
+        if (frame.HostTick % (uint)_snapshotStride != 0) return;
+
+        HostCharacterStateRecord[] records = new HostCharacterStateRecord[frame.Actors.Count];
+        for (int index = 0; index < frame.Actors.Count; index++)
+        {
+            HostActorSnapshot actor = frame.Actors[index];
+            CharacterMotorState state = actor.MotorState;
+            HostCharacterFlags flags = HostCharacterFlags.None;
+            if (state.IsGrounded) flags |= HostCharacterFlags.Grounded;
+            if (state.IsCarrying) flags |= HostCharacterFlags.Carrying;
+            if (state.MotorVelocity.y > 0.01f) flags |= HostCharacterFlags.Jumping;
+            else if (!state.IsGrounded && state.MotorVelocity.y < -0.01f)
+                flags |= HostCharacterFlags.Falling;
+
+            records[index] = new HostCharacterStateRecord(
+                actor.EntityIdentifier,
+                actor.StateRevision,
+                actor.LastResolvedInputTick,
+                state.Position.x, state.Position.y, state.Position.z,
+                state.VisualYaw,
+                state.MotorVelocity.x, state.MotorVelocity.y, state.MotorVelocity.z,
+                state.ExternalVelocity.x, state.ExternalVelocity.y, state.ExternalVelocity.z,
+                flags,
+                HostMovementMode.Normal,
+                10_000,
+                0, 0, 0, 0,
+                0, 0, 0, 0, 0);
+        }
+
+        HostWorldSnapshotRequest request = new HostWorldSnapshotRequest(
+            _session.World,
+            NextSnapshotIdentifier(),
+            frame.HostTick,
+            0,
+            0,
+            1,
+            records,
+            Array.Empty<HostBodyStateRecord>());
+        _ = ObserveSnapshotSendAsync(request);
+    }
+
+    private uint NextSnapshotIdentifier()
+    {
+        uint result = _nextSnapshotIdentifier++;
+        if (_nextSnapshotIdentifier == 0) _nextSnapshotIdentifier = 1;
+        return result;
+    }
+
+    private async Task ObserveSnapshotSendAsync(HostWorldSnapshotRequest request)
+    {
+        try
+        {
+            await _udp.SendAsync(request);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[HostAuthority] 3103 snapshot 전송 실패: {exception.Message}");
+        }
+    }
+
+    private void OnSimulationEnded(SimulationEndReason reason) => StopAuthorityWorld();
+
+    private void OnWorldChanged(HostWorldContext world)
+    {
+        if (_running) StopAuthorityWorld();
+        // WorldSnapshotService가 같은 이벤트에서 먼저 전체 상태를 비웠으므로, 로컬
+        // 추적표도 비워 새 epoch의 TCP 명단을 다시 등록합니다.
+        _registeredCharacterEntities.Clear();
+        SyncKnownCharacterEntities();
+    }
+
+    /// <summary>
+    /// 3104 UDP만 보고 캐릭터를 생성하지 않도록, 신뢰 가능한 TCP Room 명단을 먼저
+    /// snapshot 서비스에 등록합니다. 이 단계가 없으면 게스트는 정상 3104도 unknown
+    /// entity로 버려 서로를 볼 수 없습니다.
+    /// </summary>
+    private void SyncKnownCharacterEntities()
+    {
+        if (_snapshots == null || _entityIds == null || !_session.HasWorld) return;
+
+        var current = new HashSet<uint>();
+        foreach (ushort entityIdentifier in _entityIds.EntityIdentifiers)
+        {
+            uint canonical = entityIdentifier;
+            current.Add(canonical);
+            if (_registeredCharacterEntities.Add(canonical))
+                _snapshots.RegisterEntity(canonical);
+        }
+
+        var removed = new List<uint>();
+        foreach (uint entityIdentifier in _registeredCharacterEntities)
+            if (!current.Contains(entityIdentifier)) removed.Add(entityIdentifier);
+        foreach (uint entityIdentifier in removed)
+        {
+            // TCP Room 명단에서 사라진 캐릭터는 권위 시뮬레이션에서도 같은 프레임에
+            // 제거해야 합니다. snapshot 서비스만 정리하면 Runner가 퇴장 actor를 계속
+            // 캡처해 3103 전체가 서버의 state 검증에서 거부됩니다.
+            UnregisterAuthorityActor(entityIdentifier);
+            _registeredCharacterEntities.Remove(entityIdentifier);
+            _snapshots.UnregisterEntity(entityIdentifier);
+        }
+    }
+
+    private void UnregisterAuthorityActor(uint entityIdentifier)
+    {
+        // 명단 Changed는 네트워크 Pump(Update)에서 오므로 FixedUpdate의 Step 도중에는
+        // 실행되지 않습니다. 다음 host tick 전에 슬롯을 먼저 빼 퇴장 Entity가 이후
+        // snapshot에 다시 들어가지 않게 합니다.
+        _runner?.UnregisterActor(entityIdentifier);
+
+        if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor)) return;
+        _actors.Remove(entityIdentifier);
+
+        // 자기 Entity가 사라지는 경우에는 곧 권위 세션 전체가 종료됩니다. 다음 epoch에
+        // 재사용하는 로컬 컴포넌트를 여기서 파괴하지 않습니다.
+        if (actor == null || actor == _localActor) return;
+
+        GameObject instance = actor.gameObject;
+        _remoteActors.Remove(instance);
+        Destroy(instance);
+    }
+
+    private void UnregisterKnownCharacterEntities()
+    {
+        if (_snapshots != null)
+            foreach (uint entityIdentifier in _registeredCharacterEntities)
+                _snapshots.UnregisterEntity(entityIdentifier);
+        _registeredCharacterEntities.Clear();
+    }
+
+    private void StopAuthorityWorld()
+    {
+        _localTickBinding?.Dispose();
+        _localTickBinding = null;
+        _running = false;
+
+        // Runner와 로컬 actor는 다음 epoch가 같은 프레임에 시작돼도 바로 재사용할 수 있게
+        // 보존합니다. 둘 다 단독으로는 Update하지 않아 등록 해제 상태에서 동작하지 않습니다.
+        if (_runner != null)
+        {
+            _runner.SnapshotCaptured -= OnSnapshotCaptured;
+            _runner.enabled = false;
+        }
+
+        foreach (GameObject actor in _remoteActors)
+            if (actor != null) Destroy(actor);
+        _remoteActors.Clear();
+        _actors.Clear();
+
+        // 호스트 역할을 잃은 경우 다시 3104 원격 표현을 사용해야 합니다.
+        if (_remotePresentation != null) _remotePresentation.enabled = true;
+    }
+}

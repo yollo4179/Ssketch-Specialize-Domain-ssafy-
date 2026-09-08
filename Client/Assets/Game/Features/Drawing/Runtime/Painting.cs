@@ -13,20 +13,77 @@ public sealed class Painting : MonoBehaviour
 {
     [SerializeField] private string _ownerLabel = "Player";
 
-    public string OwnerLabel => _ownerLabel;
+    /// <summary>
+    /// 이 그림의 원장 ID입니다. 0이면 아직 원장에 등록되지 않은 상태입니다.
+    ///
+    /// <b>이 컴포넌트는 더 이상 소유권·배치의 진실을 들고 있지 않습니다.</b> 진실은
+    /// <see cref="PaintingAuthorityService.Ledger"/>의 <see cref="PaintingRecord"/>에
+    /// 있고, 아래 속성들은 그것을 씬 오브젝트로 풀어 주는 <b>파생값</b>입니다.
+    /// 예전에는 소유자가 문자열이고 집이 House 컴포넌트 참조라 네트워크로 나갈 수
+    /// 없었습니다 (CHS-028).
+    /// </summary>
+    public uint PaintingId { get; private set; }
 
-    /// <summary>비어 있지 않은 동안 이 그림이 배달되어 있는 House입니다.</summary>
-    public House CurrentHouse { get; private set; }
+    /// <summary>콘텐츠 Canvas ID입니다. 계약상 <see cref="PaintingId"/>와 별개 값입니다.</summary>
+    public uint CanvasId { get; private set; }
+
+    /// <summary>원장 레코드입니다. 등록 전이면 null입니다.</summary>
+    public PaintingRecord Record =>
+        PaintingId == 0 ? null : PaintingAuthorityService.Ledger.Find(PaintingId);
+
+    /// <summary>
+    /// 그린 사람의 라벨입니다. 원장에 등록돼 있으면 원장의 창작자를 따르고, 아직
+    /// 등록 전이면 직렬화된 값을 씁니다 — 프리팹으로 놓인 그림이 부트스트랩보다 먼저
+    /// Awake될 수 있기 때문입니다.
+    /// </summary>
+    public string OwnerLabel
+    {
+        get
+        {
+            PaintingRecord record = Record;
+            if (record == null)
+            {
+                return _ownerLabel;
+            }
+
+            string label = PaintingActors.LabelOf(record.CreatorActorId);
+            return string.IsNullOrEmpty(label) ? _ownerLabel : label;
+        }
+    }
+
+    /// <summary>지금 이 그림이 걸려 있는 House입니다. 들려 있거나 떨어져 있으면 null입니다.</summary>
+    public House CurrentHouse
+    {
+        get
+        {
+            PaintingRecord record = Record;
+            if (record == null || record.State != ePaintingState.InHome)
+            {
+                return null;
+            }
+
+            return House.FindByOwner(PaintingActors.LabelOf(record.LastSecuredHouseId));
+        }
+    }
 
     /// <summary>이 그림이 마지막으로 놓여 있던 House입니다. 들어 올리면
     /// <see cref="CurrentHouse"/>는 비워지지만 이 값은 남습니다 — 완전판 §7.1(2)이
     /// "밤 페이즈 종료 시 바닥에 떨어진 그림은 마지막으로 있던 집의 주인에게" 귀속된다고
     /// 정했기 때문에, 들고 도망치다 떨군 그림의 소유자를 판정하려면 이 기록이 필요합니다.</summary>
-    public House LastHouse { get; private set; }
+    public House LastHouse
+    {
+        get
+        {
+            PaintingRecord record = Record;
+            return record == null
+                ? null
+                : House.FindByOwner(PaintingActors.LabelOf(record.LastSecuredHouseId));
+        }
+    }
 
     /// <summary>소유자가 아닌 누군가에게 들려 있던 누적 시간(초)입니다. House에 안전하게
-    /// 배달되면 0으로 초기화됩니다.</summary>
-    public float StolenHoldSeconds { get; private set; }
+    /// 배달되면 0으로 초기화됩니다 (CHS-021, 판정 기준 2초).</summary>
+    public float StolenHoldSeconds => Record?.StolenHoldSeconds ?? 0f;
 
     // 떨어질 때의 물리 감각을 한곳에서 조절하기 위한 값들입니다. CreateFromCanvas가
     // static이라 SerializeField를 쓸 수 없어 const로 둡니다.
@@ -72,6 +129,34 @@ public sealed class Painting : MonoBehaviour
     {
         _carryable = GetComponent<CarryableObject>();
         _body = GetComponent<Rigidbody>();
+        EnsureRegistered();
+    }
+
+    /// <summary>
+    /// 원장에 등록되어 있는지 확인하고, 없으면 등록합니다. 멱등입니다.
+    ///
+    /// 창작자 ID를 나중에 한 번 더 맞추는 이유는 실행 순서 때문입니다 — 프리팹으로 놓인
+    /// 그림은 <see cref="PhaseController"/>가 참가자 목록을 만들기 전에 Awake될 수 있고,
+    /// 그때는 라벨이 ID로 풀리지 않아 0이 됩니다. 0인 채로 두면 <b>자기 그림이 남의
+    /// 것으로 판정</b>되어 들 때마다 절도 홀드가 걸립니다.
+    /// </summary>
+    public void EnsureRegistered()
+    {
+        PaintingLedger ledger = PaintingAuthorityService.Ledger;
+
+        if (PaintingId == 0)
+        {
+            PaintingRecord created = ledger.Register(PaintingActors.IdOf(_ownerLabel));
+            PaintingId = created.PaintingId;
+            CanvasId = created.CanvasId;
+            return;
+        }
+
+        PaintingRecord record = ledger.Find(PaintingId);
+        if (record != null && record.CreatorActorId == 0)
+        {
+            ledger.ResolveCreator(PaintingId, PaintingActors.IdOf(_ownerLabel));
+        }
     }
 
     /// <summary>바닥에 닿는 순간 세워져 있으면 그대로 넘어뜨립니다.
@@ -192,18 +277,15 @@ public sealed class Painting : MonoBehaviour
 
     private void Update()
     {
-        // 싱글 프로토타입이라 "들고 있는 사람 = 로컬 플레이어"로 단정한다. 멀티가 붙으면
-        // 실제로 들고 있는 주체와 _ownerLabel을 비교하도록 바꿔야 한다.
-        bool heldByNonOwner = _carryable != null && _carryable.IsHeld
-            && _ownerLabel != MatchDirector.LocalPlayerLabel;
-        if (heldByNonOwner)
+        // 훔친 상태로 들고 있던 시간은 원장이 셉니다. 검거 판정(CHS-021)의 근거라서
+        // 표현 계층이 따로 세면 확정 값과 어긋납니다. "누가 들고 있는가"도 원장이 알고
+        // 있으므로 여기서는 흐른 시간만 넘깁니다.
+        //
+        // 예전에는 "들고 있는 사람 = 로컬 플레이어"로 단정하고 _ownerLabel과 비교했는데,
+        // 멀티에서는 성립하지 않는 가정이었습니다.
+        if (PaintingId != 0)
         {
-            StolenHoldSeconds += Time.deltaTime;
-        }
-
-        if (_carryable != null && _carryable.IsHeld && CurrentHouse != null)
-        {
-            CurrentHouse = null;
+            PaintingAuthorityService.Ledger.AccumulateStolenHold(PaintingId, Time.deltaTime);
         }
     }
 
@@ -238,7 +320,14 @@ public sealed class Painting : MonoBehaviour
             return;
         }
 
-        CurrentHouse = null;
+        // 외력에 날아간 그림은 더 이상 집에 걸려 있지 않습니다. 플레이어 명령이 아니라
+        // 물리 결과이므로 요청 경로가 아니라 원장에 직접 반영합니다 — 와이어가 붙으면
+        // 호스트가 판정해 내려보내는 값이 됩니다.
+        if (PaintingId != 0)
+        {
+            PaintingAuthorityService.Ledger.KnockLoose(PaintingId);
+        }
+
         _houseCaptureBlockedUntil = Time.time + HouseCaptureBlockSeconds;
 
         if (_body.isKinematic)
@@ -247,26 +336,49 @@ public sealed class Painting : MonoBehaviour
         }
     }
 
+    /// <summary>창작자를 지정합니다. 원장에 이미 등록돼 있으면 창작자도 함께 맞춥니다.</summary>
     public void SetOwnerLabel(string ownerLabel)
     {
         _ownerLabel = ownerLabel;
+
+        // 채우기가 아니라 덮어쓰기입니다. CreateFromCanvas가 AddComponent(=Awake에서
+        // 등록) 뒤에 이걸 부르므로, 등록 시점 값은 프리팹 기본값("Player")입니다.
+        if (PaintingId != 0)
+        {
+            PaintingAuthorityService.Ledger.AssignCreator(
+                PaintingId, PaintingActors.IdOf(ownerLabel));
+        }
     }
 
-    public void SetHouse(House house)
+    /// <summary>
+    /// 확정된 배치를 씬에 반영합니다. <b>여기서 상태를 바꾸지 않습니다</b> —
+    /// 상태는 원장이 확정했고 이 메서드는 그 결과를 화면에 옮길 뿐입니다.
+    ///
+    /// 예전 <c>SetHouse</c>는 이 자리에서 소유·집·누적시간을 직접 고쳤습니다.
+    /// 그러면 호스트가 "그 배치는 거부됐다"고 답해도 화면은 이미 옮겨진 뒤입니다.
+    /// </summary>
+    public void ApplyConfirmedPlacement(Transform displaySlot)
     {
-        CurrentHouse = house;
-
-        if (house == null)
+        if (displaySlot == null)
         {
             return;
         }
 
-        LastHouse = house;
-
-        if (house.OwnerLabel == _ownerLabel)
+        if (_body != null)
         {
-            StolenHoldSeconds = 0f;
+            // 이미 다른 집에 전시(=kinematic) 중이던 그림을 옮겨 받는 경우가 있습니다
+            // (도둑질, 낮 종료 자동 회수). kinematic 상태에서 속도를 대입하면 Unity가
+            // 경고를 찍으므로 아직 물리로 움직이는 중일 때만 정지시킵니다.
+            if (!_body.isKinematic)
+            {
+                _body.linearVelocity = Vector3.zero;
+                _body.angularVelocity = Vector3.zero;
+            }
+
+            _body.isKinematic = true;
         }
+
+        transform.SetPositionAndRotation(displaySlot.position, displaySlot.rotation);
     }
 
     /// <summary>

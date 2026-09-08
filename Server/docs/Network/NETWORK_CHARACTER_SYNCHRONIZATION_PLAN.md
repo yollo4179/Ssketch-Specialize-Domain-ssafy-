@@ -116,3 +116,8 @@ Waiting, Loading, Playing 상태를 전송 대상으로 보고 Finished Room만 
 - 1001/1005/1006에서 받은 캐릭터 EntityId로 GameObject registry를 먼저 구성한다.
 - 3004의 모르는 EntityId는 무시하며 UDP 수신만으로 Spawn하지 않는다.
 - 보간 시 render time을 server tick보다 늦게 두고 snapshot buffer의 두 상태 사이를 보간한다.
+> **2026-09-07 폐기 공지:** 이 문서는 과거 3003/3004 클라이언트 좌표 중계 설계를
+> 보존한 기록입니다. 현재 서버 UDP dispatch에서 3003/3004는 제거됐으며 실행 계약은
+> `PACKET_SPEC.md` §9의 호스트 권위 `3101 입력 → 3102 호스트 전달 → 3103 확정 상태 →
+> 3104 방 broadcast`입니다. 새 구현은 `Packets/HostAuthority/HostAuthorityPacket.h`와
+> `Network/UDP/UdpService.cpp`를 기준으로 보십시오.

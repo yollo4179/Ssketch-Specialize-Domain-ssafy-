@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 public sealed class VoiceTokenRequestCodec : IPayloadCodec<VoiceTokenRequest>
 {
@@ -134,5 +135,118 @@ public sealed class VoiceTokenResponseCodec : IPayloadCodec<VoiceTokenResponse>
         if (result != PacketResultCode.Success && token.Length != 0)
             throw new ProtocolViolationException("Failed voice token response contains a token.");
         return new VoiceTokenResponse(result, requestId, action, expiresAt, token);
+    }
+}
+
+public sealed class VoiceIdentityNotificationCodec : IPayloadCodec<VoiceIdentityNotification>
+{
+    private const int PrefixSize = 10;
+
+    public byte[] Encode(VoiceIdentityNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        byte[] uri = VoicePresenceCodecUtilities.EncodeUri(message.VivoxUserUri);
+        PacketWriter writer = new PacketWriter(PrefixSize + uri.Length);
+        writer.WriteUInt64(message.PlayerIdentifier);
+        writer.WriteUInt16((ushort)uri.Length);
+        writer.WriteRaw(uri);
+        return writer.ToArray();
+    }
+
+    public VoiceIdentityNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        ulong playerIdentifier = reader.ReadUInt64();
+        string uri = VoicePresenceCodecUtilities.ReadUri(ref reader, nameof(VoiceIdentityNotification));
+        reader.EnsureFullyConsumed(nameof(VoiceIdentityNotification));
+        return new VoiceIdentityNotification(playerIdentifier, uri);
+    }
+}
+
+public sealed class VoiceMemberListRequestCodec : IPayloadCodec<VoiceMemberListRequest>
+{
+    public byte[] Encode(VoiceMemberListRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        return Array.Empty<byte>();
+    }
+
+    public VoiceMemberListRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        reader.EnsureFullyConsumed(nameof(VoiceMemberListRequest));
+        return new VoiceMemberListRequest();
+    }
+}
+
+public sealed class VoiceMemberListResponseCodec : IPayloadCodec<VoiceMemberListResponse>
+{
+    private const int PrefixSize = 3;
+    private const int MemberPrefixSize = 10;
+
+    public byte[] Encode(VoiceMemberListResponse message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        var encodedUris = new byte[message.Members.Count][];
+        int capacity = PrefixSize;
+        for (int index = 0; index < message.Members.Count; index++)
+        {
+            encodedUris[index] = VoicePresenceCodecUtilities.EncodeUri(
+                message.Members[index].VivoxUserUri);
+            capacity = checked(capacity + MemberPrefixSize + encodedUris[index].Length);
+        }
+
+        PacketWriter writer = new PacketWriter(capacity);
+        writer.WriteUInt16((ushort)message.Result);
+        writer.WriteUInt8(checked((byte)message.Members.Count));
+        for (int index = 0; index < message.Members.Count; index++)
+        {
+            VoiceMemberSummary member = message.Members[index];
+            writer.WriteUInt64(member.PlayerIdentifier);
+            writer.WriteUInt16((ushort)encodedUris[index].Length);
+            writer.WriteRaw(encodedUris[index]);
+        }
+        return writer.ToArray();
+    }
+
+    public VoiceMemberListResponse Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        PacketResultCode result = reader.ReadResultCode();
+        int count = reader.ReadUInt8();
+        var members = new List<VoiceMemberSummary>(count);
+        for (int index = 0; index < count; index++)
+        {
+            ulong playerIdentifier = reader.ReadUInt64();
+            string uri = VoicePresenceCodecUtilities.ReadUri(
+                ref reader, $"{nameof(VoiceMemberListResponse)}[{index}]");
+            members.Add(new VoiceMemberSummary(playerIdentifier, uri));
+        }
+        reader.EnsureFullyConsumed(nameof(VoiceMemberListResponse));
+        return new VoiceMemberListResponse(result, members);
+    }
+}
+
+internal static class VoicePresenceCodecUtilities
+{
+    public static byte[] EncodeUri(string uri)
+    {
+        byte[] bytes = PacketWriter.Utf8Bytes(
+            uri, VoiceTokenProtocolLimits.MaximumUriBytes, nameof(uri));
+        if (bytes.Length == 0)
+            throw new ArgumentException("Vivox user URI cannot be empty.", nameof(uri));
+        return bytes;
+    }
+
+    public static string ReadUri(ref PacketReader reader, string packetName)
+    {
+        ushort length = reader.ReadUInt16();
+        if (length == 0)
+            throw new ProtocolViolationException($"{packetName} has an empty Vivox user URI.");
+        if (length > VoiceTokenProtocolLimits.MaximumUriBytes)
+            throw new ProtocolViolationException(
+                $"{packetName} URI length {length} exceeds " +
+                $"{VoiceTokenProtocolLimits.MaximumUriBytes} bytes.");
+        return reader.ReadUtf8(length);
     }
 }

@@ -183,6 +183,44 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 1021 | `HostChangedNotification` | Broad | — | 0 |
 | 1022 | `PlayerSkinChangeResponse` | S2C | — | 요청과 동일 |
 | 1023 | `PlayerSkinChangeNotification` | Broad | — | 0 |
+| 3003 | `UpdateCharacterStateRequest` | **폐기됨** (legacy codec fixture만 보존) | — | — |
+| 3004 | `RoomCharacterSnapshotNotification` | **폐기됨** (legacy codec fixture만 보존) | — | — |
+| 3101 | `PlayerInputBatchRequest` | C→R **UDP** | 없음 | 1 이상 |
+| 3102 | `PlayerInputBatchNotification` | R→H **UDP** | — | 1 이상 |
+| 3103 | `HostWorldSnapshotRequest` | H→R **UDP** | — | 1 이상 |
+| 3104 | `WorldSnapshotNotification` | R→C **UDP** | — | 1 이상 |
+| 3200 | `WorldObjectCommandRequest` | C2S | 3201 | 1 이상 |
+| 3201 | `WorldObjectCommandResponse` | S2C | — | 요청과 동일 |
+| 3202 | `WorldObjectChangedNotification` | Broad | — | 0 |
+| 3203 | `WorldObjectSnapshotNotification` | Broad | — | 0 |
+| 7014 | `WorldTransactionNotification` | Broad | — | 0 |
+| 7060 | `HostGameLifecycleRequest` | H→R | — | 1 이상 |
+| 7061 | `GameLifecycleNotification` | R→C | — | 0 |
+| 7062 | `GameLifecycleReadyRequest` | C→R | — | 1 이상 |
+| 7063 | `GameLifecycleReadyNotification` | R→H | — | 0 |
+| 7000 | `CharacterInteractionRequest` | C2S | 7001 | 1 이상 |
+| 7001 | `CharacterInteractionResponse` | S2C | — | 요청과 동일 |
+| 7002 | `CharacterInteractionNotification` | Broad | — | 0 |
+| 9101 | `ProtocolCapabilityRequest` | C2S | 9102 | 1 이상 |
+| 9102 | `ProtocolCapabilityResponse` | S2C | — | 요청과 동일 |
+| 9103 | `AuthorityContextNotification` | Broad | — | 0 |
+| 9104 | `SimulationReadyRequest` | C2S | 없음 | 1 이상 |
+| 9105 | `SimulationStartedNotification` | Broad | — | 0 |
+| 9106 | `SimulationEndedNotification` | Broad | — | 0 |
+| 9107 | `MembershipChangeNotification` | R→H | — | 0 |
+| 9111 | `HostClockProbeRequest` | C→R **UDP** | 9112 | 1 이상 |
+| 9112 | `HostClockProbeNotification` | R→H **UDP** | 9113 | 서버 발급 |
+| 9113 | `HostClockReplyRequest` | H→R **UDP** | 9114 | 1 이상 |
+| 9114 | `HostClockProbeResponse` | R→C **UDP** | — | 요청과 동일 |
+
+> **실행 중인 이동 UDP는 3101~3104(호스트 권위 경로), 9111~9114(호스트 시계)다.**
+> 나머지는 TCP이며 두 전송로는 헤더 크기가 다르다(1절).
+> `MessageRegistry`가 패킷별 허용 전송로를 강제한다. 3003/3004는 어느 전송로에도
+> 등록하지 않아 실행 중 송수신할 수 없고, TCP로 3101을 보내도 클라이언트가 거부한다.
+>
+> **기존 3100~3102 상호작용은 7000~7002로 옮겼다.**
+> (a) 배치 규칙이 공통 상호작용 요청을 7000번대로 모으도록 정했으며 (b) 통신 설계 표준안이
+> 3101~3104를 호스트 권위 입력/스냅샷에 쓰기 때문이다. §9를 함께 본다.
 
 ### 3.1 결과 코드 (`PacketResultCode`, `uint16`)
 
@@ -207,12 +245,48 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 |---|---|---|
 | `RoomState` | `uint8` | 0 `Waiting`, 1 `Loading`, 2 `Playing`, 3 `Finished` |
 | `LeaveReasonCode` | `uint16` | 0 `SelfLeave`, 1 `Kicked`, 2 `Disconnected`, 3 `RoomClosed`, 4 `HostLeft` |
+| `CharacterStateFlags` | `uint16` | bit0 `Grounded`, bit1 `Sprinting`, bit2 `Jumping`, bit3 `Falling` — bit4~15 예약 |
+| `CharacterActionState` | `uint8` | 0 `None`, 1 `Interact`, 2 `Emote` |
+| `InteractionTargetKind` | `uint8` | 0 `Player`(대상 ID는 PlayerId), 1 `WorldObject`(예약) |
+| `WorldObjectKind` | `uint8` | 0 `None`, 1 `Painting` |
+| `WorldObjectCommand` | `uint8` | 0 `None`, 1 `PickUp`, 2 `Drop`, 3 `Place` |
+| `WorldObjectFlags` | `uint16` | bit0 `Stolen` — bit1~15 예약 |
+
+### 3.3 EntityId 번호 공간
+
+`EntityId`(`uint16`)는 **방 안에서만 유효한** 번호이며 서버가 발급한다. 범위로 종류를 가른다.
+
+| 범위 | 용도 |
+|---:|---|
+| 0 | `Invalid` — "없음"을 뜻한다. 소지자 없음도 0이다 |
+| 1 ~ 999 | 캐릭터 (서버 `PacketIdentifier.h`의 `CharacterEnd = 999`) |
+| 1000 ~ 4999 | 월드 오브젝트 |
+
+클라이언트는 이 범위를 검사해서 벗어난 값을 버린다. 서버가 캐릭터 번호로 오브젝트를
+보내면 조용히 무시되므로, **양쪽이 같은 경계를 써야 한다.**
+
+**모르는 값을 만났을 때의 규칙**은 방향에 따라 다르다.
+
+- `Kind`·`Flags`처럼 **서술하는 값**은 모르면 강등해서 받는다(`None`, 비트 버림).
+  서버가 새 종류를 먼저 추가해도 옛 클라이언트가 죽지 않게 하기 위해서다.
+- `Command`처럼 **행동을 지시하는 값**은 모르면 **거부한다.** 무슨 뜻인지 모르는 채로
+  실행하면 상태가 어긋난다.
 
 ---
 
 ## 4. 패킷별 payload 명세
 
-아래 offset은 **payload 기준**(헤더 8바이트 제외)이다.
+아래 offset은 **payload 기준**이다. 제외되는 헤더 크기는 전송로마다 다르다 —
+**TCP 4바이트, UDP 8바이트**(1절). 양쪽 구현이 이미 그렇게 굳어 있다:
+
+- 서버 `ServerCore/Network/Packet/TCPPacketHeader.h` — `static_assert(sizeof(TCPPacketHeader) == 4)`
+- 서버 `UDPPacketHeader.h` — `static_assert(sizeof(UDPPacketHeader) == 8)`
+- 클라이언트 `PacketModels.cs` — `PacketHeader.Size = 4`, `UdpPacketHeader.Size = 8`
+
+> **주의 — 6.1~6.12의 기존 벡터는 이 규칙과 다르다.** 그 벡터들은 7-1의 "헤더를 8바이트로
+> 통일하자"는 제안이 채택될 것을 전제로 작성돼, TCP 패킷에도 `sequence` 4바이트가 들어 있다.
+> 제안은 채택되지 않았다(위 `static_assert` 참조). **TCP 벡터를 다시 뽑아야 한다.**
+> 아래 6A절의 3000번대 벡터는 실제 규칙(TCP 4 / UDP 8)으로 생성했다.
 
 ### 902 `HeartbeatRequest` (S2C) / 903 `HeartbeatResponse` (C2S)
 
@@ -433,6 +507,149 @@ payload 없음 (`size = 8`).
 | 0 | 8 | `uint64` | `playerIdentifier` |
 | 8 | 4 | `uint32` | `skinIdentifier` |
 
+### 3003 `UpdateCharacterStateRequest` (폐기된 legacy fixture)
+
+과거에는 로컬 캐릭터 좌표를 약 30Hz로 보냈다. 현재 기본 registry와 C++ UDP dispatch에서
+제거됐으며 아래 표는 저장된 캡처/codec 회귀 테스트를 읽기 위한 참고 자료다.
+좌표계는 Unity 왼손 y-up, 단위는 미터, `yaw`는 도(degree)다.
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `entityIdentifier` |
+| 2 | 4 | `uint32` | `clientTick` |
+| 6 | 12 | `float32`×3 | `positionX`, `positionY`, `positionZ` |
+| 18 | 4 | `float32` | `yaw` |
+| 22 | 12 | `float32`×3 | `velocityX`, `velocityY`, `velocityZ` |
+| 34 | 2 | `uint16` | `flags` (`CharacterStateFlags`) |
+| 36 | 1 | `uint8` | `actionState` |
+| 37 | 2 | `uint16` | `actionSequence` |
+| 39 | 4 | `uint32` | `actionStartTick` |
+
+**본문 43 bytes 고정.** `float32`는 IEEE-754 little-endian이다.
+**NaN·무한대는 거부한다** — 한 번 들어오면 보간이 오염돼 캐릭터가 영영 복구되지 않는다.
+
+### 3004 `RoomCharacterSnapshotNotification` (폐기된 legacy fixture)
+
+방 안 모든 캐릭터의 상태를 약 30Hz로 뿌린다. **자기 자신도 포함한다**(클라이언트가 걸러낸다).
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 4 | `uint32` | `serverTick` |
+| 4 | 1 | `uint8` | `entityCount` |
+| 5 | 39×N | record | 아래 |
+
+record (39 bytes) — 3003에서 `clientTick`만 뺀 것과 같다.
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `entityIdentifier` |
+| 2 | 12 | `float32`×3 | `position` |
+| 14 | 4 | `float32` | `yaw` |
+| 18 | 12 | `float32`×3 | `velocity` |
+| 30 | 2 | `uint16` | `flags` |
+| 32 | 1 | `uint8` | `actionState` |
+| 33 | 2 | `uint16` | `actionSequence` |
+| 35 | 4 | `uint32` | `actionStartTick` |
+
+`entityCount`와 실제 길이가 다르면 datagram 전체를 버린다. 정원 4명이면 8+5+156 = **169 bytes**로,
+권장 datagram 한도 1200에 넉넉히 들어간다.
+
+### 7000 `CharacterInteractionRequest` (C2S)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 1 | `uint8` | `targetKind` |
+| 1 | 8 | `uint64` | `targetIdentifier` |
+| 9 | 1 | `uint8` | `action` |
+
+### 7001 `CharacterInteractionResponse` (S2C)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `result` |
+| 2 | 1 | `uint8` | `action` |
+
+### 7002 `CharacterInteractionNotification` (Broad)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `actorEntityIdentifier` |
+| 2 | 1 | `uint8` | `targetKind` |
+| 3 | 8 | `uint64` | `targetIdentifier` |
+| 11 | 1 | `uint8` | `action` |
+
+---
+
+### 공용 오브젝트 (3200~3203) — 권위 규칙
+
+**서버가 소유권을 정한다.** 클라이언트는 요청만 하고, 자기 요청이라도 3202/3203을 받기
+전에는 화면을 바꾸지 않는다. 두 사람이 같은 순간에 같은 물건을 집으면 **먼저 도착한 쪽만**
+성공하고, 진 쪽은 3201로 거절을 받는다.
+
+3201은 **승인/거절만 알린다.** 상태 변화는 오직 3202/3203으로만 온다 — 요청한 본인에게도
+마찬가지다. 이렇게 해야 "내가 한 것"과 "남이 한 것"이 같은 경로로 들어와 분기가 하나가 된다.
+
+서버가 지켜야 할 판정은 다음과 같다.
+
+| 명령 | 성공 조건 | 실패 시 `result` |
+|---|---|---|
+| `PickUp` | 아무도 안 들고 있다 | `InvalidState`(13) |
+| `Drop` | 내가 들고 있다 | `InvalidState`(13) |
+| `Place` | 내가 들고 있다 + 자리가 유효하다 | `InvalidState`(13) |
+
+- 모르는 `entityIdentifier` → `InvalidPacket`(1)
+- 남의 물건을 집는 것은 **허용된다**(훔치기가 게임 규칙이다). 이때 `Stolen` 비트를 세운다
+- 소지자가 방을 나가면 서버가 `Drop`으로 처리하고 3202를 뿌린다
+
+### 3200 `WorldObjectCommandRequest` (C2S)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `entityIdentifier` |
+| 2 | 1 | `uint8` | `command` |
+| 3 | 1 | `uint8` | `locationSlot` |
+
+`locationSlot`은 `Place`일 때만 의미가 있다. 나머지 명령은 **`0xFF`(자리 없음)** 를 보낸다.
+
+### 3201 `WorldObjectCommandResponse` (S2C)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `result` |
+| 2 | 2 | `uint16` | `entityIdentifier` |
+| 4 | 1 | `uint8` | `command` |
+
+`entityIdentifier`와 `command`는 **어떤 요청에 대한 답인지 알기 위해 되돌려 준다.**
+
+### 3202 `WorldObjectChangedNotification` (Broad)
+
+record 한 건. 레이아웃은 3203의 record와 같다.
+
+### 3203 `WorldObjectSnapshotNotification` (Broad)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 1 | `uint8` | `objectCount` |
+| 1 | 10×N | record | 아래 |
+
+record (10 bytes)
+
+| offset | 크기 | 타입 | 필드 |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `entityIdentifier` (1000~4999) |
+| 2 | 1 | `uint8` | `kind` |
+| 3 | 2 | `uint16` | `ownerEntityIdentifier` (0 = 없음) |
+| 5 | 2 | `uint16` | `holderEntityIdentifier` (0 = 아무도 안 듦) |
+| 7 | 1 | `uint8` | `locationSlot` (`0xFF` = 놓여 있지 않음) |
+| 8 | 2 | `uint16` | `flags` (`WorldObjectFlags`) |
+
+**언제 보내나** — 3203은 게임 시작 직후와 재동기화가 필요할 때 전체를 보낸다.
+그 뒤 변화는 3202로 한 건씩 보낸다. 클라이언트는 3203을 받으면 목록을 통째로 갈아 끼운다.
+
+**위치가 없는 이유** — 들고 있으면 소지자를 따라가고, 놓여 있으면 `locationSlot`이 어느
+자리인지 말해 준다. 그림은 이 둘로 충분해서 좌표를 따로 싣지 않는다.
+**자유롭게 돌아다니는 오브젝트는 이 계약으로 표현할 수 없다**(7-8).
+
 ---
 
 ## 5. 실패 케이스 payload 요약
@@ -601,17 +818,99 @@ C++ 서버가 준비되기 전에 클라이언트를 검증하려고, **명세�
 연결 → `LoginRequest` → `LoginResponse` → 내 PlayerId 저장까지 관통 검증한다(응답 분할 수신,
 sequence 오매칭 방지, 실패 코드, 연결 끊김 시 세션 무효화, 브로드캐스트 수신, 미등록 패킷 무시 포함).
 
+## 6A. 인게임 패킷 golden byte (3000번대)
+
+**실제 클라이언트 코덱을 실행해 생성**했고 같은 코덱으로 왕복 디코딩까지 확인했다.
+프레이밍은 실제 규칙을 따른다 — **TCP는 `size(2) + packetId(2)`, UDP는 `size(2) + packetId(2) + sequence(4)`.**
+`size`는 헤더를 포함한 **전체 길이**다.
+
+### 3003 `UpdateCharacterStateRequest` — entity 2, tick 1000, pos(1,0,-2), yaw 90, vel(3,0,0), Grounded|Sprinting, None, seq 7
+payload 43 bytes / 전체 51 bytes
+```
+33 00 BB 0B 07 00 00 00 02 00 E8 03 00 00 00 00 80 3F 00 00 00 00 00 00 00 C0
+00 00 B4 42 00 00 40 40 00 00 00 00 00 00 00 00 03 00 00 00 00 00 00 00 00
+```
+
+### 3004 `RoomCharacterSnapshotNotification` — serverTick 1000, 2명(entity 1·2)
+payload 83 bytes / 전체 91 bytes
+```
+5B 00 BC 0B 00 00 00 00 E8 03 00 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00
+02 00 00 00 80 3F 00 00 00 00 00 00 00 C0 00 00 B4 42 00 00 40 40 00 00 00 00
+00 00 00 00 03 00 00 00 00 00 00 00 00
+```
+
+### 7000 `CharacterInteractionRequest` — Player 42에게 Emote
+payload 10 bytes / 전체 14 bytes
+```
+0E 00 1C 0C 00 2A 00 00 00 00 00 00 00 02
+```
+
+### 7001 `CharacterInteractionResponse` — Success, Emote
+payload 3 bytes / 전체 7 bytes
+```
+07 00 1D 0C 00 00 02
+```
+
+### 7002 `CharacterInteractionNotification` — entity 2가 Player 42에게 Emote
+payload 12 bytes / 전체 16 bytes
+```
+10 00 1E 0C 02 00 00 2A 00 00 00 00 00 00 00 02
+```
+
+### 3200 `WorldObjectCommandRequest` — 오브젝트 1001 PickUp
+payload 4 bytes / 전체 8 bytes
+```
+08 00 80 0C E9 03 01 FF
+```
+
+### 3200 `WorldObjectCommandRequest` — 오브젝트 1001을 자리 1에 Place
+payload 4 bytes / 전체 8 bytes
+```
+08 00 80 0C E9 03 03 01
+```
+
+### 3201 `WorldObjectCommandResponse` — Success, 1001, PickUp
+payload 5 bytes / 전체 9 bytes
+```
+09 00 81 0C 00 00 E9 03 01
+```
+
+### 3201 `WorldObjectCommandResponse` — InvalidState(13), 1001, PickUp
+payload 5 bytes / 전체 9 bytes
+```
+09 00 81 0C 0D 00 E9 03 01
+```
+
+### 3202 `WorldObjectChangedNotification` — 1001(Painting), 주인 1, 소지자 2, 자리 없음, Stolen
+payload 10 bytes / 전체 14 bytes
+```
+0E 00 82 0C E9 03 01 01 00 02 00 FF 01 00
+```
+
+### 3203 `WorldObjectSnapshotNotification` — 2개(1001은 주인1·자리0, 1002는 주인2·소지자2)
+payload 21 bytes / 전체 25 bytes
+```
+19 00 83 0C 02 E9 03 01 01 00 00 00 00 00 00 EA 03 01 02 00 02 00 FF 00 00
+```
+
+---
+
 ## 7. 아직 합의되지 않은 항목
 
 | # | 항목 | 현재 제안 |
 |---:|---|---|
-| 1 | 헤더 4 → 8 bytes | **이 문서의 전제.** 서버 담당자 확인 필요 |
-| 2 | 인게임 패킷(3000번대) 범위 | 미착수. 로비·대기실 관통 후 착수 |
+| 1 | 헤더 4 → 8 bytes | **결론: 채택 안 함.** TCP 4 / UDP 8로 양쪽 구현이 일치한다(4절 머리말의 `static_assert`). 남은 일은 6.1~6.12 벡터 재생성 |
+| 2 | 인게임 패킷 범위 | **이동·시계 relay 구현됨**: 클라/서버 `3101~3104`, 시계 `9111~9114`, 제어 `9101~9107`, 상호작용 `7000~7002`. 3003/3004 실행 경로는 제거. WorldCommand `7011~7016` 서버 relay는 남음 |
 | 3 | heartbeat 주기·timeout | **구현됨: 서버 주도 5초 / 15초 (§1.6).** `HeartbeatRequest`(902)/`HeartbeatResponse`(903) |
 | 4 | 재접속·방 재입장 정책 | 미정 |
 | 5 | TLS 적용 시점 | 미정 |
 | 6 | 닉네임 중복 허용 여부 | 미정 (현재 `InvalidNickname`만 정의됨) |
 | 7 | 브로드캐스트 순서·중복 보장 | 미정 |
+| 8 | 움직이는 오브젝트의 위치 | **미정.** 고양이·고래는 스스로 돌아다니는데 집을 수도 있다. 지금 3203 record에는 좌표가 없어 표현 불가 — 좌표 필드를 넣거나 UDP 상태 스트림을 따로 두어야 한다 |
+| 9 | 페이즈(낮/밤) 전환 동기화 | **미정. 패킷이 없다.** 지금은 각 클라이언트가 자기 시계로 페이즈를 넘겨, 한 명은 낮인데 다른 한 명은 밤일 수 있다 |
+| 10 | 캔버스 이미지 전송 | **미정. 패킷이 없다.** 3200번대는 그림의 *소유·위치*만 나른다. 남이 그린 **그림 자체**를 보여주려면 별도 수단이 필요하다(획 목록 / 압축 이미지) |
+| 11 | 들고 있는 아이템 표시 | **미정.** 남이 무기를 든 것이 화면에 보이지 않는다. 3200번대를 무기까지 넓히면 풀린다(항목 8과 함께) |
 
 ## 8. 새 패킷 추가 절차
 
@@ -623,3 +922,310 @@ sequence 오매칭 방지, 실패 코드, 연결 끊김 시 세션 무효화, �
 6. `Tests/Editor/PacketGoldenTests.cs` — golden byte 테스트 추가
 7. Feature Service API 추가 (UI는 패킷을 몰라야 한다)
 8. 이 문서 §6에 생성된 바이트를 붙여 서버에 전달
+
+---
+
+## 9. 호스트 권위 경로 (통신 설계 표준안 v3)
+
+> 2026-09-07 갱신 · 클라이언트/서버 `3101~3104` wire 및 relay 구현
+>
+> 원본은 `통신 설계 표준안/protocol_manifest.json`(schemaVersion 1, protocolVersion 3)이다.
+> 이 절은 그 offset 표를 기준으로 한다. Common/System 권위 제어는 원본 번호를 유지하고,
+> 프로젝트의 7000번대 배치 규칙이 적용되는 월드 명령만 옮겼다. **payload는 1바이트도
+> 다르지 않다.**
+
+### 9.1 무엇이 달라지는가
+
+폐기된 3003/3004는 **클라이언트가 자기 좌표를 올리고** 서버가 그대로 중계했다. 현재는
+**클라이언트가 입력만 올리고** Unity 호스트가 물리를 확정하는 아래 경로만 활성화한다.
+
+```text
+일반 클라  --3101 입력-->  C++ 중계  --3102-->  Unity 호스트
+Unity 호스트  --3103 스냅샷-->  C++ 중계  --3104-->  일반 클라
+```
+
+C++ 서버는 최종 물리 좌표를 계산하지 않는다. 세션·권한·중계·확정 이벤트 캐시를 담당한다.
+
+**두 경로를 동시에 활성화하지 않는다.** 기본 registry, 인게임 엔트리 포인트, C++ UDP
+dispatch에서 3003/3004를 제거했으며 `AuthorityContextNotification`(9103) 이전에는 3101도 보내지 않는다.
+
+### 9.2 번호 배치
+
+표준안이 제안한 번호를 그대로 쓰되, 실제 저장소 enum과 정수로 비교해 충돌하는 것과
+프로젝트 배치 규칙에 걸리는 것만 옮겼다.
+
+| 표준안 | 이 저장소 | 근거 |
+|---|---|---|
+| 3101~3104 입력/스냅샷 | **그대로** | 3100번대를 이동 도메인에 반환 |
+| 9111~9114 호스트 시계 | **그대로** | 충돌 없음. 생명주기가 아니라 이동 tick의 시간축 |
+| 9101~9107 권위 제어 | **그대로** | Common/System capability·권위·시뮬레이션 제어 |
+| 5101~5106 월드 명령/트랜잭션 | **7011~7016** | 배치 규칙: 공통 상호작용 요청·오브젝트 생성/삭제·상태 효과 |
+| (기존) 3100~3102 상호작용 | **7000~7002** | 구현 계획/C++ 서버와 일치 + 3101 충돌 해소 |
+
+Unity 클라이언트는 일반 참가자와 호스트 역할을 같은 실행 파일에서 맡으므로 3101~3104를
+모두 등록한다. `HostAuthorityWorldBridge`는 호스트일 때만 3102를 물리에 넣고 3103을 송신한다.
+C++ 서버는 3101의 actor를 세션/Room EntityId로 검증하고 3102를 호스트에게만 전달하며,
+3103은 현재 호스트와 epoch를 검증한 뒤 3104로 방 전체에 배포한다.
+
+### 9.3 공통 구조
+
+모든 호스트 권위 패킷의 payload는 `WorldContext` 12바이트로 시작한다.
+
+| Offset | Size | Type | Field | 설명 |
+|---:|---:|---|---|---|
+| 0 | 4 | `uint32` | `roomId` | 현재 방 ID |
+| 4 | 4 | `uint32` | `worldEpoch` | 매치/월드 incarnation. 새 월드에서 변경 |
+| 8 | 4 | `uint32` | `authorityEpoch` | 권위 임대 세대. 이전 호스트 패킷 fencing |
+
+수신 측은 **상태를 바꾸기 전에 세 값을 모두 대조한다.** 하나라도 다르면 버린다. 이 검사가
+없으면 이전 매치의 늦은 datagram이 새 매치의 상태를 덮어쓴다.
+
+**EntityId는 이 경로에서 `uint32`다.** 기존 3003/3004의 `uint16`과 다른 번호 공간이며 섞지
+않는다. 호스트가 동적으로 발급하는 구간의 시작은 9103의 `dynamicEntityBase`(초기 제안 1024)다.
+
+### 9.4 3101 `PlayerInputBatchRequest` (C→R, UDP)
+
+payload = 고정부 17바이트 + `InputCommand` × `commandCount`.
+
+| Offset | Size | Type | Field | 설명 |
+|---:|---:|---|---|---|
+| 0 | 12 | | `world` | §9.3 |
+| 12 | 4 | `uint32` | `actorEntityId` | C→R은 소유자 확인, R→H는 서버가 확정 |
+| 16 | 1 | `uint8` | `commandCount` | **1~8**. 벗어나면 프로토콜 위반 |
+
+`InputCommand` (22 bytes, `commandCount`개 반복):
+
+| Offset | Size | Type | Field | 설명 |
+|---:|---:|---|---|---|
+| 0 | 4 | `uint32` | `inputTick` | 이 입력을 적용할 **목표** tick |
+| 4 | 1 | `int8` | `moveX` | 월드 X, -127~127. 카메라 기준 입력은 송신 전 변환 |
+| 5 | 1 | `int8` | `moveZ` | 월드 Z, -127~127 |
+| 6 | 2 | `uint16` | `aimYaw` | 0~65535가 한 바퀴. `degrees = raw*360/65536` |
+| 8 | 2 | `int16` | `aimPitch` | 도×100, -9000~9000 |
+| 10 | 2 | `uint16` | `heldButtons` | bit0 `Sprint`, bit1 `InteractHold` |
+| 12 | 2 | `uint16` | `pressedButtons` | bit0 `Jump`, bit1 `Fire` — 그 tick의 **edge** |
+| 14 | 4 | `uint32` | `shotId` | Fire edge일 때 actor별 단조 증가, 그 외 **0** |
+| 18 | 4 | `uint32` | `viewTick` | 발사 순간 원격 대상 표시 시간축(현재는 진단값) |
+
+**클라이언트가 지키는 규칙**
+
+- **같은 tick의 명령 내용은 불변이다.** 재전송할 때 다시 만들지 않는다.
+- 확정되지 않은 명령을 **다시 싣는다.** 호스트는 tick당 한 명령만 처리하므로 중복이 추가
+  이동을 만들지 않는다.
+- history는 **송신 직후가 아니라** 3104의 `lastResolvedInputTick` 이후에 지운다.
+- `moveX`/`moveZ`가 -128을 쓰지 않는 것은 대칭성 때문이다. -128까지 쓰면 왼쪽이 오른쪽보다
+  1/127만큼 빨라진다.
+
+**서버가 지켜야 할 것**
+
+- `actorEntityId`를 Session에서 재확정한다(클라이언트 값을 믿지 않는다).
+- 오래된 packet `sequence`만 보고 batch 전체를 버리지 않는다. 오래된 datagram도 아직 필요한
+  `inputTick`을 담을 수 있다.
+
+### 9.5 3104 `WorldSnapshotNotification` (R→C, UDP)
+
+payload = 고정부 28바이트 + `CharacterStateRecord` × `characterCount` + `BodyStateRecord` × `bodyCount`.
+
+| Offset | Size | Type | Field | 설명 |
+|---:|---:|---|---|---|
+| 0 | 12 | | `world` | §9.3 |
+| 12 | 4 | `uint32` | `snapshotId` | 같은 capture의 부분들을 묶는 ID |
+| 16 | 4 | `uint32` | `hostTick` | 완료된 고정 simulation tick. **서버 relay tick이 아니다** |
+| 20 | 4 | `uint32` | `eventWatermark` | 이 상태의 전제가 되는 마지막 트랜잭션 순번 |
+| 24 | 1 | `uint8` | `partIndex` | 0-based |
+| 25 | 1 | `uint8` | `partCount` | 1~32 |
+| 26 | 1 | `uint8` | `characterCount` | 이 부분의 캐릭터 수 |
+| 27 | 1 | `uint8` | `bodyCount` | 이 부분의 동적 물체 수 |
+
+`CharacterStateRecord` (91 bytes):
+
+| Offset | Size | Type | Field | 설명 |
+|---:|---:|---|---|---|
+| 0 | 4 | `uint32` | `entityId` | |
+| 4 | 4 | `uint32` | `stateRevision` | 운반/기절/순간이동 등 구조적 상태 revision |
+| 8 | 4 | `uint32` | `lastResolvedInputTick` | **수신 ACK가 아니다.** 그 tick까지 호스트가 결론을 냈다는 뜻 |
+| 12 | 12 | `Vec3` | `position` | 이 hostTick 종료 시 물리 좌표 |
+| 24 | 4 | `float` | `yaw` | 도 |
+| 28 | 12 | `Vec3` | `motorVelocity` | 조작·중력 성분 |
+| 40 | 12 | `Vec3` | `externalVelocity` | 넉백 등 외력. **총 속도 = motor + external** |
+| 52 | 2 | `uint16` | `flags` | bit0 `Grounded`, 1 `Sprinting`, 2 `Jumping`, 3 `Falling`, 4 `Stunned`, 5 `Carrying`, 6 `Teleport` |
+| 54 | 1 | `uint8` | `movementMode` | 0 normal / 1 stunned / 2 vehicle / 3 spectator |
+| 55 | 2 | `uint16` | `moveSpeedRateBp` | 10000 = 100% |
+| 57 | 4 | `uint32` | `stunUntilTick` | 없으면 0 |
+| 61 | 4 | `uint32` | `nextJumpTick` | |
+| 65 | 4 | `uint32` | `jumpBufferUntilTick` | 미사용이면 0 |
+| 69 | 4 | `uint32` | `coyoteUntilTick` | 미사용이면 0 |
+| 73 | 2 | `uint16` | `actionId` | 게임 논리 action. Animator clip hash가 **아니다** |
+| 75 | 4 | `uint32` | `actionSequence` | |
+| 79 | 4 | `uint32` | `actionStartTick` | |
+| 83 | 4 | `uint32` | `lastEffectId` | 이 상태에 **이미 반영된** 마지막 motion effect |
+| 87 | 4 | `uint32` | `carriedPaintingEntityId` | 없으면 0 |
+
+> **구조체가 pack(1)이라 정렬 패딩이 없다.** offset 54의 `uint8` 바로 뒤 55에 `uint16`이 온다.
+> C/C++에서 `#pragma pack(push, 1)` 없이 선언하면 이 자리에서 1바이트가 벌어져 이후 모든
+> 필드가 밀린다.
+
+`BodyStateRecord` (62 bytes): `entityId`(4) · `stateRevision`(4) · `position`(Vec3 12) ·
+`rotation`(Quat 16) · `linearVelocity`(Vec3 12) · `angularVelocity`(Vec3 12) ·
+`flags`(uint16, bit0 `Sleeping`, 1 `Kinematic`, 2 `Teleport`).
+
+**클라이언트가 지키는 규칙**
+
+- **최신성은 Entity별 `hostTick`으로 판단한다.** 부분 스냅샷 하나만 받아도 그 안의 Entity는
+  갱신할 수 있으므로, 패킷 단위로 판단하면 이번 부분에만 들어 있던 Entity가 영영 갱신되지
+  않는다. (기존 3004는 방 전체를 한 덩어리로 판단한다 — 결정적으로 다른 지점이다.)
+- 부분 재조립을 강제하지 않는다.
+- **모르는 EntityId를 UDP만으로 Spawn하지 않는다.** 등장의 근거는 7014의 `Spawn`이다.
+
+### 9.6 9111~9114 호스트 시계 (UDP)
+
+클라이언트는 호스트의 tick을 직접 볼 수 없다. 입력에 적을 목표 tick을 알기 위해 왕복을
+측정한다. **최대 1Hz.**
+
+```text
+게스트 9111 → relay 9112 → 현재 권위 호스트 9113 → relay 9114 → 요청 게스트
+```
+
+서버는 9111의 endpoint·actor·room·epoch를 현재 TCP 세션과 대조하고 현재 권위 호스트의
+UDP endpoint에만 9112로 전달한다. 호스트는 자신의 단조 시계와 완료된 물리 tick을 채워
+9113으로 돌려준다. 서버는 발신자가 현재 권위 호스트인지 다시 검사하고 요청 actor가 속한
+endpoint에만 9114를 전달한다. 9112/9113은 relay 내부 hop이지만 payload 배치는 각각
+9111/9114와 동일하다.
+
+9111 payload (28 bytes): `world`(12) · `probeId`(uint32) · `actorEntityId`(uint32) ·
+`clientSendUs`(uint64, 클라이언트 **단조** 시계 t0).
+
+9112 payload (28 bytes): 9111과 동일.
+
+9113 payload (56 bytes): 9114와 동일.
+
+9114 payload (56 bytes): `world`(12) · `probeId`(4) · `actorEntityId`(4) · `clientSendUs`(8) ·
+`hostReceiveUs`(8, t1) · `hostSendUs`(8, t2) · `hostTick`(4) · `hostTickEndUs`(8).
+
+```text
+왕복 = (t3 - t0) - (t2 - t1)          // 호스트가 들고 있던 시간을 뺀다
+목표 입력 tick = 추정 tick + ceil(왕복/2 × simulationHz) + 여유 2틱
+```
+
+벽시계가 아니라 **단조** 시계를 쓴다. NTP 보정 순간 벽시계가 앞뒤로 튀고, 그 튐이 그대로
+tick 추정에 들어가면 캐릭터가 순간이동한다. 원점은 양쪽이 맞출 필요가 없다 — 차이만 쓴다.
+
+짝이 맞지 않는(`probeId`가 다른) 응답은 버린다. 늦게 도착한 이전 probe의 답으로 시계를
+흔들면 tick 추정이 앞뒤로 요동친다.
+
+게스트 입력은 가장 최근 3104의 `lastResolvedInputTick`보다 최대 12틱까지만 앞서 기록한다.
+시계 응답이 잠시 유실되거나 호스트 프레임이 밀려도 미래 입력이 256칸 호스트 버퍼를
+채워 이후 입력 전체가 거절되는 상태를 막는 별도 안전장치다.
+
+### 9.7 9101~9107 권위 제어와 생명주기 (TCP)
+
+**9101 `ProtocolCapabilityRequest`** (payload 12 bytes / 전체 20 bytes):
+`protocolVersion`(uint16) · `schemaVersion`(uint16) · `schemaHash`(uint64).
+
+**9102 `ProtocolCapabilityResponse`** (payload 14 bytes / 전체 22 bytes):
+`result`(uint16) · `protocolVersion`(uint16) · `schemaVersion`(uint16) · `schemaHash`(uint64).
+정확히 일치해야 호스트 권위 경로를 계속 진행한다.
+
+**9103 `AuthorityContextNotification`** (payload 39 bytes) — 이동 계층이 동작하기 위한 최소
+전제다. 이걸 받기 전에는 입력을 보낼 수 없다.
+
+`world`(12) · `hostPlayerId`(uint32) · `selfEntityId`(uint32) · `simulationHz`(uint16, 제안 60) ·
+`inputSendHz`(uint16, 제안 30) · `snapshotHz`(uint16, 제안 30) · `dynamicEntityBase`(uint32, 제안 1024) ·
+`contentHash`(uint64) · `maxPlayers`(uint8, 기획 4).
+
+> `hostPlayerId`는 **물리 권위**를 가진 플레이어다. 로비 방장(`HostChangedNotification` 1021)과
+> 역할이 다르며 같은 사람이 아닐 수 있다.
+>
+> Hz가 0이면 클라이언트가 `InvalidPacket`으로 거부한다. 1/Hz를 계산하는 모든 코드가 0으로
+> 나누기 때문이다.
+
+**9104 `SimulationReadyRequest`** (20 bytes): `world`(12) · `contentHash`(uint64).
+**9105 `SimulationStartedNotification`** (20 bytes): `world`(12) · `startHostTick`(4) · `randomSeed`(4).
+**9106 `SimulationEndedNotification`** (14 bytes): `world`(12) · `reason`(uint16 — 1 host left,
+2 host stalled, 3 protocol failure, 4 normal end).
+
+**9107 `MembershipChangeNotification`**은 중계 서버가 권위 호스트에게 참가자 변경을
+알리는 예약 계약이다. 현재 클라이언트에는 ID만 있으며 payload codec과 런타임 구독은 미구현이다.
+
+기획 기준으로 **호스트 이탈은 게임 세션 종료**다. 로비 방장 이전과 물리 호스트 migration은
+다른 것이며, migration은 현재 범위 밖이다.
+
+### 9.8 7060~7063 인게임 생명주기 (TCP)
+
+`9103~9106`은 권위 월드와 물리 시뮬레이션의 임대·시작·종료를 제어하고,
+`7060~7063`은 그 월드 안의 게임 단계(`Loading → BaselineReady → Countdown → Playing →
+Result → Teardown`)를 제어한다. 둘은 목적이 다르므로 서로 대체하지 않는다.
+
+- `7060 HostGameLifecycleRequest` / `7061 GameLifecycleNotification`: payload 25 bytes,
+  전체 29 bytes. `world`(12) · `lifecycleRevision`(4) · `phase`(1) ·
+  `effectiveTick`(4) · `randomSeed`(4).
+- `7062 GameLifecycleReadyRequest`: payload 21 bytes, 전체 25 bytes.
+  `world`(12) · `lifecycleRevision`(4) · `baselineRevision`(4) · `ready`(1).
+- `7063 GameLifecycleReadyNotification`: payload 23 bytes, 전체 27 bytes.
+  `world`(12) · `actorEntityId`(uint16) · `lifecycleRevision`(4) ·
+  `baselineRevision`(4) · `ready`(1).
+
+이 네 패킷은 서버의 기존 4-byte TCP 헤더를 사용한다. `lifecycleRevision`은 uint32
+serial 비교로 단조 증가하며 같은 revision·같은 내용은 멱등 재전송, 같은 revision·다른
+내용은 프로토콜 충돌이다. 클라이언트는 현재 `7061`을 현재 `WorldContext`와 대조한 뒤
+더 새로운 revision만 반영한다.
+
+### 9.9 7014 `WorldTransactionNotification` (Broad, TCP)
+
+호스트가 확정한 사실들의 묶음이다. **오브젝트 생성/삭제, 상태 효과 적용/해제, 발사와 넉백이
+모두 이 하나로 온다.** 종류마다 패킷을 새로 파지 않는 이유는 `ChangeHeader`가 길이를 함께
+싣기 때문이다 — 모르는 종류도 정확히 건너뛸 수 있고, 담당자가 종류를 추가할 때 이 패킷을
+건드리지 않아도 된다.
+
+payload = 고정부 34바이트 + (`ChangeHeader` 8 + payload) × `changeCount`.
+
+| Offset | Size | Type | Field | 설명 |
+|---:|---:|---|---|---|
+| 0 | 12 | | `world` | §9.3 |
+| 12 | 4 | `uint32` | `eventSequence` | world별 연속 증가. 누락·역순 감지의 근거 |
+| 16 | 4 | `uint32` | `hostTick` | 결과가 적용 완료된 tick |
+| 20 | 4 | `uint32` | `actorEntityId` | 원 요청자. 자동 결과는 0 |
+| 24 | 8 | `uint64` | `requestId` | 원 명령 ID. 자동/Fire 결과는 0 |
+| 32 | 2 | `uint16` | `changeCount` | 0도 유효(receipt-only도 순번을 진행시킨다) |
+
+`ChangeHeader` (8 bytes): `changeKind`(uint16) · `payloadBytes`(uint16) · `audienceEntityId`(uint32,
+0이면 공개).
+
+`changeKind`: 1 `Spawn`, 2 `Despawn`, 3 `Inventory`, 4 `Painting`, 5 `MotionEffect`, 6 `Shot`,
+7 `Door`, 8 `Attempt`, 9 `EditLease`, 10 `Phase`, 11 `ItemOffer`, 12 `StatusEffect`, 13 `Vehicle`,
+14 `Projectile`, 15 `QteChallenge`, 16 `ThiefConfirmed`.
+
+이동·공격이 소비하는 본문:
+
+| kind | 크기 | 필드 |
+|---|---:|---|
+| `Shot` | 49 | `actorEntityId`(4) `shotId`(4) `inputTick`(4) `weaponDefinitionId`(4) `attackMode`(uint8 — 0 melee, 1 hitscan, 2 projectile) `projectileEntityId`(4) `origin`(Vec3) `endPoint`(Vec3) `hitEntityId`(4) |
+| `MotionEffect` | 32 | `effectId`(4) `targetEntityId`(4) `appliedTick`(4) `deltaVelocity`(Vec3) `stunUntilTick`(4) `stateRevision`(4) |
+| `StatusEffect` | 23 | `targetEntityId`(4) `revision`(4) `effectInstanceId`(4) `definitionId`(uint16) `startTick`(4) `endTick`(4, 지속형은 0) `active`(uint8) |
+| `Spawn` | 48 | `entityId`(4) `entityKind`(uint16 — 1 player, 2 item, 3 painting, 4 projectile, 5 door, 6 vehicle, 7 effect) `definitionId`(4) `stateRevision`(4) `position`(Vec3) `rotation`(Quat) `parentEntityId`(4) `attachmentId`(uint16) |
+| `Despawn` | 10 | `entityId`(4) `stateRevision`(4) `reason`(uint16) |
+| `Projectile` | 32 | `entityId`(4) `actorEntityId`(4) `shotId`(4) `spawnTick`(4) `expireTick`(4) `initialVelocity`(Vec3) |
+
+**넉백을 두 번 더하지 않는 규칙 (표준안이 명시적으로 경고하는 지점)**
+
+3104 스냅샷의 `position`과 `externalVelocity`에는 호스트가 **이미 적용한** 넉백이 들어 있다.
+같은 effect를 7014로 한 번 더 더하면 맞을 때마다 두 배로 날아간다.
+
+판단 근거는 확정 상태의 `lastEffectId`다. **`effectId <= lastEffectId`인 `MotionEffect`는
+적용하지 않는다.** 클라이언트가 이 검사를 구현하고 있으며, 걸러진 횟수는 진단값
+`MotionEffectsAlreadyApplied`로 관찰할 수 있다.
+
+### 9.10 검증 상태
+
+| 검사 | 결과 |
+|---|---|
+| 3101이 표준안 `input_fixture.bin`(47 bytes)과 바이트 단위로 일치 | **통과** |
+| 전 패킷 왕복·경계·모르는 값 강등 (코덱 40건) | **통과** |
+| 기능 서비스 행동 (세대·시계·history·최신성·중복 넉백 등 49건) | **통과** |
+| C++ 서버 컴파일/Room 테스트 | **통과** — `Server.slnx` Debug x64, `HostAuthorityRoomTests` |
+| Unity 호스트(HostWorldRunner) 코드 연결 | **구현/컴파일 통과** — InGame에서 3102 소비, Unity 물리, 3103 송신 |
+| 실제 2~4 클라이언트 E2E | **미수행** — Unity batch 실행은 Package Manager IPC 실패 |
+| 4인 물리·부하 | **미수행** |
+
+`Tests/Editor/HostAuthorityProtocolTests.cs`(바이트)와
+`Tests/Editor/HostAuthorityServiceTests.cs`(행동)가 위 항목을 고정한다.

@@ -24,6 +24,14 @@ public sealed class CanvasPainter : MonoBehaviour
     private DrawingConfig _config;
     private PaintingEasel _easel;
     private PaintingSurface _surface;
+    public NetworkCanvasBinding NetworkBinding { get; private set; }
+
+    public void BindNetwork(DrawingService service, uint paintingId, uint canvasId)
+    {
+        EnsureSurface();
+        NetworkBinding = _surface.gameObject.AddComponent<NetworkCanvasBinding>();
+        NetworkBinding.Configure(service, _surface, paintingId, canvasId);
+    }
 
     private int _selectedColorIndex;
     private eBrushType _brush = eBrushType.Normal;
@@ -35,7 +43,7 @@ public sealed class CanvasPainter : MonoBehaviour
 
     /// <summary>지금 이 캔버스에 붓질하는 사람입니다. 스트로크 소유권(= Undo 권한)과
     /// 사보타주 판정이 이 값으로 갈립니다.</summary>
-    private static string ArtistLabel => MatchDirector.LocalPlayerLabel;
+    private static string ArtistLabel => MatchIdentity.LocalLabel;
 
     private void Awake()
     {
@@ -156,7 +164,8 @@ public sealed class CanvasPainter : MonoBehaviour
             if (ctrlHeld && keyboard.zKey.wasPressedThisFrame)
             {
                 // 완전판 §2.1: 내가 그린 스트로크만, 사보타주는 제외.
-                _surface.UndoLastStrokeBy(ArtistLabel);
+                if (NetworkBinding != null) NetworkBinding.Undo();
+                else _surface.UndoLastStrokeBy(ArtistLabel);
             }
         }
 
@@ -227,11 +236,18 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        _surface.AppendPoint(ResolveToolUv(cursorUv));
+        if (NetworkBinding != null) NetworkBinding.Append(ResolveToolUv(cursorUv));
+        else _surface.AppendPoint(ResolveToolUv(cursorUv));
     }
 
     private void BeginStroke(Vector2 cursorUv)
     {
+        if (NetworkBinding != null)
+        {
+            _isStrokeActive = NetworkBinding.Begin(_brush, _selectedColorIndex, _pendingWidth, _isEraserActive, cursorUv);
+            _steadyPenUv = cursorUv;
+            return;
+        }
         // 남의 캔버스에 그리면 사보타주 붓질 — Undo 대상에서 빠진다(완전판 §2.1).
         bool isSabotage = ResolveCanvasOwner() != ArtistLabel;
 
@@ -265,7 +281,8 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        _surface.EndStroke();
+        if (NetworkBinding != null) NetworkBinding.End();
+        else _surface.EndStroke();
         _isStrokeActive = false;
     }
 
@@ -315,6 +332,8 @@ public sealed class CanvasPainter : MonoBehaviour
     /// Painting으로 떼어내고, 이 이젤에는 새 빈 캔버스를 세웁니다.</summary>
     public Painting FinishPainting(string ownerLabel)
     {
+        // Online creation/placement is owned by the world authority transaction.
+        if (NetworkBinding != null) return null;
         if (_canvas == null)
         {
             return null;
@@ -414,6 +433,7 @@ public sealed class CanvasPainter : MonoBehaviour
 
         string tool = _isEraserActive ? "지우개" : BrushLabel();
         string text =
+            (NetworkBinding != null ? NetworkBinding.Status + "\n" : string.Empty) +
             "도구: " + tool + "   굵기: " + _pendingWidth.ToString("0.000") + "\n" +
             "색: " + (_selectedColorIndex + 1) + " / " + _config.PaletteCount + "\n" +
             "1~8 색   B 브러쉬   X 지우개   휠 굵기   Ctrl+Z 되돌리기   F 종료";

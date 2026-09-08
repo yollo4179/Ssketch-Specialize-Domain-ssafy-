@@ -1,12 +1,12 @@
 # Current Implementation State
 
-Last reviewed: 2026-09-07
-Reviewed by: Claude (문서 이관 작업 중)
+Last reviewed: 2026-09-08
+Reviewed by: Codex (3000틱 수직 속도 발산 및 snapshot stall 보정)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
-> 사실**입니다. Unity Editor를 열거나 Play Mode를 돌리거나 서버를 띄워서 검증한 것은
-> **하나도 없습니다.** "동작한다"고 적힌 항목은 없으며, 런타임 동작은 전부 **미확인**입니다.
-> 다음에 이 문서를 갱신하는 사람은 실제로 실행한 것만 "확인됨"으로 승격시켜 주세요.
+> 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
+> 단위 테스트, C++ 빌드와 Room 테스트, `DummyClient2`의 준비 알림 2소켓 E2E까지
+> 확인했습니다. Unity Play Mode와 실제 Unity 2~4 클라이언트 E2E는 아직 **미확인**입니다.
 
 ## 저장소 상태 (2026-09-07)
 
@@ -17,6 +17,102 @@ Reviewed by: Claude (문서 이관 작업 중)
   `feat/overall_structure`, `feat/ssketch-drawing-combat-slice`, `prototype`.
 
 ## 클라이언트 — 확인된 구조
+
+### 호스트 권위 통신 ID와 웨이팅룸·인게임 이동
+
+- Common/System 권위 제어는 통신 설계 표준안과 동일한 `9101~9107`을 사용한다.
+  월드 명령/트랜잭션은 프로젝트 배치 규칙에 따라 `7011~7016`을 유지한다.
+- 새 v3 TCP 8바이트 헤더 대상은 `4101~4106`, `7011~7016`, `9101~9107`이다.
+- 서버가 이미 송신하던 인게임 생명주기 `7060~7063`을 클라이언트 packet ID, DTO,
+  codec, registry에 등록했다. `7061`은 25바이트 payload를 기존 4바이트 TCP 헤더로 받고,
+  현재 `WorldContext`의 새 `lifecycleRevision`만 `HostAuthoritySession`에 반영한다. 따라서
+  `Unhandled packet id 7061` 경고로 건너뛰지 않는다.
+- 이동은 `3101 입력(C→R) → 3102(R→H) → Unity 호스트 물리 → 3103(H→R) →
+  3104(R→C)`로 연결했다. 서버는 3101 actor를 UDP endpoint에 묶인 Session/Room
+  EntityId와 대조하고, 3103은 현재 host player와 `WorldContext` 세 값을 검사한다.
+- 호스트 시계는 `9111(C→R) → 9112(R→H) → 9113(H→R) → 9114(R→C)`로 연결했다.
+  Unity 호스트가 마지막 완료 물리 tick과 같은 단조 시계의 t1/t2/tickEnd를 채우며, 서버는
+  요청 actor와 현재 권위 host/epoch를 양쪽 hop에서 검증한다. 게스트 입력은 최근 3104의
+  `LastResolvedInputTick`보다 최대 12틱까지만 앞서, 시계 응답 유실이나 호스트 프레임 지연이
+  256칸 미래 입력 버퍼 포화로 이어지지 않는다.
+- Windows에서 서버 UDP 포트가 잠시 닫히며 발생하는 `WSAECONNRESET(10054)`과
+  `ConnectionRefused`는 연결 종료가 아니라 datagram 유실로 처리한다. 따라서 수정된
+  클라이언트는 서버가 같은 주소·포트로 재시작하면 기존 UDP 소켓의 송수신을 재개한다.
+- `CharacterController.isGrounded`는 최근 Move 결과인 읽기 전용 값이므로 수평 Move 전에
+  접지 상태를 보존한다. 상세한 호출 순서와 수정 코드는
+  `Docs/Project/Troubleshooting/CHARACTER_CONTROLLER_IS_GROUNDED_AND_BELOW.md`에 있다.
+- 서버는 `host_authority` 로그 채널을 등록해 입력·snapshot·시계 패킷의 malformed,
+  binding/context/sequence reject, relay/socket failure를 기록한다. 첫 정상 패킷 이후 입력 또는
+  snapshot이 3초 이상 멈추면 `host_input_stream_silent` 또는
+  `host_snapshot_stream_silent`를 남겨 양쪽 원격 캐릭터 정지 원인을 구분할 수 있다.
+- 같은 입력 기반 경로를 `WaitingRoomEntryPoint`가 만드는 캐릭터 무대에도 연결했다. 방 생성
+  직후 `9103/9105`로 웨이팅룸 권위 세션을 열며, 참가·퇴장·강퇴로 명단이 바뀌면 새 epoch를
+  발급한다. 따라서 같은 방 참가자는 준비 중에도 서로의 확정 위치를 보고 움직일 수 있다.
+- GameStart는 웨이팅룸의 대기 중 UDP를 비운 뒤 새 인게임 epoch와 ready barrier로 교체한다.
+  시작 검증과 상태 변경은 develop의 `Room::PushJob` 단일 처리 흐름 안에서 실행하며, 같은
+  Job에서 전원 capability 확인과 `StartHostAuthority`를 수행해 퇴장·준비 변경과의 경합을
+  막는다.
+  인게임 씬의 `InGameEntryPoint`는 같은 Room 명단으로 캐릭터를 다시 생성하므로, 별도의 좌표
+  이전 패킷이나 더미 캐릭터를 사용하지 않는다.
+- `HostAuthorityWorldBridge`가 방 명단의 캐릭터를 호스트 물리 월드에 등록한다. 호스트는
+  `Physics.Simulate`를 tick당 한 번만 호출하고, 게스트는 3104 확정 상태로 재조정한다.
+- 참가자가 퇴장하면 TCP Entity 명단 변경과 같은 프레임에 해당 캐릭터를
+  `HostWorldRunner.UnregisterActor`로 권위 시뮬레이션에서도 제거한다. 따라서 서버 Room
+  매핑에서 사라진 Entity가 이후 3103에 남아 snapshot 전체를 막지 않는다.
+- 명단 변경으로 `9103/9105`가 같은 프레임에 이어져도 `HostWorldRunner`와 로컬 권위 actor를
+  파괴·재추가하지 않고 재설정한다. Unity의 지연 `Destroy`와 `[DisallowMultipleComponent]`가
+  충돌해 Runner 추가가 `null`이 되던 경로를 막았다.
+- `GameReadyNotification`이 로컬 Room 명단보다 먼저 온 경우 PlayerId별 최신 준비 값을
+  보류하고 `RoomJoinNotification`에 병합한다. 방 경계에서는 보류 값을 모두 비운다.
+- 호스트 자신의 입력은 `PlayerInputStream`이 권위 Runner의 정확한 다음 tick으로 기록해
+  `HostAuthorityWorldBridge`에 즉시 제출한다. 3101 송신은 그대로 유지하며, 서버를 돌아온
+  동일 3102는 `HostInputBuffer`가 tick·내용 기준으로 중복 제거한다. 따라서 네트워크 왕복으로
+  생기던 호스트 입력 지연을 없애면서 권위 물리를 두 번 실행하지 않는다.
+- 게스트가 그리는 원격 캐릭터는 물리 root의 별도 캡슐을 최신 3104 확정 위치에 두고,
+  시각 모델만 과거 snapshot 사이에서 보간한다. 로컬 `CharacterController` 예측이 화면상의
+  상대를 뚫었다가 확정 위치로 되돌아오는 현상을 막기 위한 구조이며, 실제 2클라이언트
+  Play Mode 체감 검증은 아직 필요하다.
+- 호스트 권위 캐릭터의 몸 방향은 `PlayerMovementConfig.FaceCameraDirection`을 따른다. 현재
+  설정처럼 이 값이 꺼져 있으면 호스트 물리와 게스트 예측 모두 입력 이동 방향으로 회전한다.
+  로컬 캐릭터의 Animator는 네트워크 tick·reconcile과 분리해 매 렌더 프레임의 로컬 입력을
+  단일 writer로 즉시 반영한다. 물리 호스트 actor도 로컬 Animator를 다시 쓰지 않는다.
+  1인칭에서 Renderer를 숨겨도 뼈 갱신이 컬링되지 않도록 로컬 Animator만
+  `AlwaysAnimate`를 사용한다.
+- 게스트 예측 모터는 권위 모터처럼 수평·외력 Move 뒤 수직 Move를 실행해 경사와 접지
+  충돌 순서를 맞춘다. reconcile은 과거 확정 위치와 현재 선행 예측 위치를 직접 비교하지
+  않고, 입력 재실행 뒤 같은 시간축의 위치로 실제 보정 거리를 계산한다. 화면 offset은
+  보정 직전 `VisualRoot.position`에서 이어 받아 30Hz snapshot마다 끊기지 않는다.
+- 점프/발사 edge가 이미 기록된 같은 host tick의 뒤쪽 렌더 프레임에 들어와도 버리지 않고,
+  실제로 다음 명령에 기록될 때까지 래치한다. 따라서 이동 명령과 타이밍이 겹친 짧은 점프
+  입력이 사라져 다시 눌러야 하거나 늦게 반응하는 경로를 막았다.
+- 원격 snapshot 버퍼는 8개를 보존해 30Hz snapshot에서 기본 80ms 보간 지점을 충분히
+  감싼다. 최신 snapshot 뒤를 짧게 외삽할 때 접지 상태의 음수 Y 유지 속도는 제거해 모델이
+  Terrain 아래로 내려가지 않게 한다. 게스트 표시 스포너가 호스트 물리로 전환되며 꺼질 때는
+  이미 만든 표시 캐릭터와 충돌 캡슐을 모두 제거한다.
+- 권위 모터와 로컬 예측 모터는 수평 `CharacterController.Move` 전에 읽은 접지 상태를
+  수직 계산까지 보존한다. 수평 Move가 Below 플래그를 지워도 중력이 접지 중 누적되지 않아
+  3000틱 뒤 `MotorVelocityY`가 서버 범위를 벗어나는 경로를 막는다. 실제 공중 낙하는
+  50m/s 종단속도로 제한하며, 9106 이후에는 종료된 context의 9111을 보내지 않는다.
+- 서버의 캐릭터 `host_snapshot_malformed` 로그에는 `host_tick`, 실패한 `entity_id`,
+  `invalid_field`가 포함돼 수직 속도 발산과 패킷 구조 오류를 구분할 수 있다.
+- 구형 `3003` 좌표 업로드와 `3004` snapshot은 기본 MessageRegistry, 인게임 엔트리,
+  C++ UDP dispatch에서 제거했다. enum/codec만 과거 캡처 회귀 fixture로 남아 있다.
+- `9101` capability는 TCP 연결 직후 자동 협상한다. 서버는 참가자 전원이 같은 v3
+  schema를 협상하지 않으면 GameStart를 거절하며 구형 좌표 경로로 fallback하지 않는다.
+- 공통 캐릭터 상호작용은 클라이언트/서버 모두 `7000~7002`로 통일했다.
+- `InGameEntryPoint`에서 `WhaleBootstrap`과 `CatBootstrap` 생성 호출은 주석 처리된
+  INACTIVE 상태다. 구현 파일은 남아 있으며, 권위 위치 동기화가 연결되면 재활성화할 수 있다.
+- 현재 3103에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
+  입력의 호스트 명중 판정과 `7013/7014` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
+  따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
+- 검증: UDP 시계 relay·입력 상한까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
+  (기존 미사용 이벤트 경고 2), 호스트 권위·방 상태·이동 프로토콜 회귀 **132 tests 통과**.
+  WireCheck 145개 단언, C++ Debug 전체 빌드와 Debug `HostAuthorityRoomTests`도 통과했다.
+  Release `DummyClient2`로 게스트의 준비 요청에 요청자 응답과 방장 알림이 모두 도착하는
+  2소켓 E2E도 통과했다. Unity batch 실행은 Package Manager IPC 실패로 실제 Unity
+  Play Mode/E2E를 확인하지 못했다.
+- 이동·점프 동기화 문제의 재현 조건, 원인별 수정과 재발 진단 순서는
+  [`../Troubleshooting/HOST_AUTHORITY_MOVEMENT_AND_JUMP.md`](../Troubleshooting/HOST_AUTHORITY_MOVEMENT_AND_JUMP.md)에 정리했다.
 
 ### 씬과 진입점
 
@@ -48,10 +144,42 @@ NetworkTest→`NetworkTestEntryPoint`.
 `PhaseController`, `DayNightController`, `DayNightButton`, `AlarmToast`, `RoundPrompt`,
 `DrawingSliceBootstrap`, `eBrushType`.
 
+- `AlarmToast`는 2026-09-07부터 `MonoBehaviour`가 아니라 **정적 헬퍼**입니다.
+  실제 큐잉·표시는 `UI/Runtime/Toast/`가 맡습니다.
+- `HouseDoor`는 거리 기반 자동 개폐 **연출**이며 게임 규칙에 관여하지 않습니다.
+  규칙 쪽 문은 `Features/Security/Runtime/DoorLock`입니다. 둘은 별개입니다.
+- `Painting`은 더 이상 소유권·배치의 진실을 들고 있지 않습니다. 위 "그림 원장" 절 참고.
+- `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
+  이전 `Painting.SetHouse`는 삭제됐습니다.
+
 - `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
   2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
 - 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
   존재하나 실제 타이밍·라운드 수가 기획서와 일치하는지는 미확인.
+
+### 그림 원장 (`Features/Drawing/Runtime/`) — 2026-09-07 신규
+
+`ePaintingState`+`ePaintingCommitResult`, `PaintingRecord`, `PaintingLedger`,
+`PaintingActors`, `IPaintingAuthority`+`PaintingCommandResult`,
+`LocalPaintingAuthority`, `PaintingAuthorityService`. CHS-028 대응입니다.
+
+- **소유권·배치의 진실이 씬 오브젝트에서 원장으로 옮겨졌습니다.** 이전에는 소유자가
+  `Painting._ownerLabel`(string), 집이 `CurrentHouse`(House 컴포넌트 참조)라 네트워크로
+  내보낼 수 없었습니다. 지금은 전부 `uint` ID이고, `Painting`의
+  `OwnerLabel`/`CurrentHouse`/`LastHouse`/`StolenHoldSeconds`는 **원장에서 파생되는
+  읽기 전용 속성**입니다 — 기존 호출부 8곳은 그대로 동작합니다.
+- `PaintingLedger`는 UnityEngine에 의존하지 않습니다. 상태 변경이 `Commit` 하나만
+  지나가며, 와이어가 붙으면 그 자리가 `PaintingChange` 수신부가 됩니다.
+- **점수 귀속은 `LastSecuredHouseId`** 기준입니다. 들고 도망치다 떨어뜨려도 마지막
+  유효 집이 남습니다 (CHS-007 · EXC-004). "현재 carrier = 소유자"가 아닙니다.
+- **경쟁 요청이 한 명에게만 성공합니다.** 홀드 점유, 운반 중 탈취 차단, 운반자만 놓기가
+  원장에서 강제됩니다.
+- `PaintingActors`가 참가자 라벨(string) ↔ 행위자 ID(uint)를 잇습니다. ID는 참가자
+  순서 + 1이며, `MatchDirector`는 건드리지 않았습니다.
+- 운반 감속은 `PaintingLedger.CarryMoveSpeedRateBp = 7000`(30% 감소)입니다.
+  기획서 §7.3과 CHS-008의 "10%"는 **문서가 뒤처진 것**으로 확인됐습니다 — 10%로는
+  체감되지 않아 30%로 상향한 것이 현재 의도입니다. 다만 확정값은 아니며, 기획서가
+  "감소율은 집과 집 사이 거리 기준"이라고 적었으므로 맵 확정 시 재조정됩니다.
 
 ### Match 기능 (`Features/Match/Runtime/`)
 
@@ -83,6 +211,122 @@ NetworkTest→`NetworkTestEntryPoint`.
 `com.unity.services.vivox 16.11.0`, `com.unity.services.authentication 2.0.0`.
 토큰을 서버에서 받아오는 구조. 실제 통화 성립 여부 미확인.
 
+### 시야 방해 (`Features/Combat/Runtime/`) — 2026-09-07 신규
+
+`VisionEffectState`, `PlayerVisionEffects`, `SmokeCloud`. ITM-014 대응입니다.
+
+- `WeaponDefinition`에 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius` 3개를 추가했습니다.
+  **기본값이 0이라 기존 20종의 동작은 그대로입니다.**
+- 섬광은 `CatalogWeaponDamage.ApplyDirect`(모든 피격의 단일 통로)에서 걸리고, 폭발
+  감쇠도 함께 받습니다. 연막은 `ApplyBlast`에서 `SmokeCloud`를 피웁니다 —
+  `BlastRadius`가 0이어도 연막은 생깁니다(연막탄은 사람을 밀지 않습니다).
+- 연막은 구름 안에 있는 사람에게 매 프레임 짧은 효과를 갱신하는 방식이라, 밖으로
+  나가면 갱신이 끊겨 스스로 회복됩니다. 던진 사람도 자기 연막에 갇힙니다.
+- `VisionEffectState`는 UnityEngine 비의존이라 회복 곡선을 테스트로 검증합니다.
+- 표시는 `OnGUI` 오버레이이며 **프로토타입**입니다. 포스트프로세싱이 붙으면
+  `PlayerVisionEffects`만 교체하면 됩니다.
+
+- **카탈로그에 연막탄(C)·섬광탄(C)을 추가했습니다.** 기획서 §4.2 로스터에 있으나
+  에셋에 누락돼 있던 두 항목입니다. `IsSpecItem=1`, `Behavior=Projectile`이며
+  기존 12종 중 등급 분포는 A 3 / B 5 / C 4가 됐습니다.
+- 지속 시간과 반경은 **초기값**입니다 — 연막 8초·반경 6m, 섬광 2.5초·반경 8m,
+  쿨타임 8초. 밸런스 확정값이 아니므로 조작해 보고 조정해야 합니다.
+- 이펙트 프리팹은 비워 두었습니다(`{fileID: 0}`). `CatalogWeaponFx`가 null을 안전하게
+  건너뛰므로 동작에는 지장이 없고, `WeaponCatalogAutoFill`로 채우면 됩니다.
+
+### 기절 게이지 (`Features/Combat/Runtime/StunGauge.cs`) — 2026-09-07 신규
+
+기획서 §4.1 "일정 횟수 이상 공격에 성공할 경우 대상을 기절시킬 수 있습니다"를 수치로
+옮긴 것입니다. 한 방 기절이 아니라 **누적 피격량이 가득 찰 때** 기절합니다.
+
+| 값 | 설정 | 의미 |
+|---|---|---|
+| 가득 | 100 | 이 값에 도달하면 기절 |
+| 기절 해제 후 | **50** | 0이 아님 — 깨어난 사람을 다시 눕히기가 절반 |
+| 자연 감소 | 초당 1 | 50초면 완전히 비워짐 |
+| 맨손 | 10 | 10대 (깨어난 직후엔 5대) |
+| 야구방망이 · 권총 | 15 | 7대 |
+| 스턴건 · 전기 충격기 | 100 | 한 방 |
+
+- `WeaponDefinition.StunImpact` 추가. **기본값 100**이라 값을 적지 않은 기존 항목은
+  예전처럼 즉시 기절시킵니다 — 동작이 바뀌지 않습니다.
+- `StunSeconds`가 0인 아이템은 게이지를 올리지 않습니다. 연막탄·섬광탄처럼 기절과
+  무관한 순수 방해 아이템이 여기 해당하며, 기획서 §7.1의 "방해용 아이템을 골랐다면
+  기절은 손발로"와 맞습니다.
+- 폭발 감쇠(`ScaledByFalloff`)가 누적량에도 적용됩니다. 반경 끝에서 스친 사람이 정면
+  피격과 같은 양을 받으면 안 되기 때문입니다.
+- `StunnableActor`가 게이지를 들고 있으며, 기절 중에는 감소를 멈추고 깨어난 순간
+  50으로 되돌립니다.
+- ⚠️ **맨손 값(10)은 아직 쓰이지 않습니다.** `PlayerBasicAttackState`가 애니메이션만
+  재생하고 명중 판정이 없습니다(CHS-019 미착수). 판정이 붙을 때 연결하면 됩니다.
+### Security 기능 (`Features/Security/Runtime/`) — 2026-09-07 신규
+
+잠금장치와 QTE입니다. `SecurityRules`, `eQtePurpose`, `eQteKey`+`QteKeys`,
+`QteChallenge`, `IQteChallengeSource`, `LocalQteChallengeSource`, `QteChallengeService`,
+`eQteSessionState`+`eQtePressResult`, `QteSession`, `QteRunner`, `QteHud`,
+`eDoorLockState`, `eDoorLockKind`+`DoorLockKinds`, `eDoorLockPhase`, `DoorLock`.
+
+- **확정 수치를 코드에 고정했습니다** — 자물쇠 5초 / 도어락 3초 / 탈옥 3초 x 3회 연속,
+  `q w e r a s d f` 8키 중 10자, 실패 시 처음부터 (CHS-016 / CHS-017 / PEN-007).
+- `QteSession`과 `ToastQueue`는 **UnityEngine에 의존하지 않습니다.** 시간을 호출자가
+  넘기므로 EditMode 테스트에서 프레임 없이 규칙을 그대로 검증합니다.
+- **키 시퀀스 생성 주체는 호스트/서버입니다**(팀 합의). 와이어가 없어 지금은
+  `LocalQteChallengeSource`가 임시로 만들며, 이것은 조작감 확인용이지 보안 경계가
+  아닙니다. `QteChallengeService.SetSource`로 교체할 자리를 열어 두었습니다.
+- 문 상태는 `Closed / Open / Locked` 3종뿐입니다. **파괴 상태와 내구도는 없습니다** —
+  "해제 방식에 따라 해제될 뿐 직접 파괴하는 것은 없다"가 확정 사항이므로
+  와이어의 `DoorChange.durability`와 `state=3 broken`은 쓰지 않습니다.
+- 상태 변경은 `DoorLock.ApplyAuthoritativeState` 하나로만 지나갑니다. 와이어가 붙으면
+  이 메서드가 `DoorChange` 수신부가 됩니다.
+- **기존 `HouseDoor`와는 무관합니다.** 그쪽은 거리 기반 자동 개폐 연출이고 건드리지
+  않았습니다.
+- `DrawingSliceBootstrap`이 라이벌 집에 자물쇠/도어락을 번갈아 설치합니다.
+  `EnsureRivalPaintings`와 같은 **테스트 픽스처**이며, 아이템 드래프트(ITM-001)가
+  붙으면 함께 사라집니다.
+- **상호작용 흐름은 접근 → 선택 → 결과입니다**(기획 확정). 잠금장치에 상호작용하면
+  `eDoorLockPhase.Choosing`으로 들어가 두 선택지를 보여 주고, `E`는 QTE, `G`는 억지로
+  열기, `ESC`는 그만두기입니다.
+- **QTE 실패는 선택 단계로 되돌아옵니다** — "맨 처음, 잠금장치에 접근했을 때처럼".
+  문 앞에서 튕겨 나가지 않으므로 다시 다가가는 조작을 반복하지 않습니다.
+- **QTE 성공은 경보를 울리지 않습니다**(조용히 통과). 억지로 열기만 경보가 갑니다.
+- 억지로 열기는 **잠금 종류별로 시간이 다릅니다** — 자물쇠 1초, 도어락 2초(CHS-018 확정).
+  등급이 높은 잠금장치가 QTE(3초 vs 5초)와 억지로 열기(2초 vs 1초) **두 경로 모두**에서
+  더 버티므로, 방어 아이템의 등급 차이가 어느 쪽으로 뚫든 일관되게 드러납니다.
+  값은 `SecurityRules`에 있고 `DoorLockKinds.ForceOpenSecondsFor`가 해석합니다.
+- E를 억지로 열기에 쓸 수 없는 이유 — 선택 단계에서 E는 "QTE 시도"이고, QTE가 시작되면
+  시퀀스 키이며, `PlayerInteractor`가 E 홀드 1초를 그림 절도에 쓰고 있습니다.
+- `QteRunner`는 시작한 프레임의 입력을 무시합니다. E로 QTE를 열면 그 E가 첫 시퀀스
+  글자로 소비되어 시작하자마자 실패하기 때문입니다.
+
+### UI Toast (`UI/Runtime/Toast/`) — 2026-09-07 신규
+
+`ToastMessage`, `ToastQueue`, `ToastPresenter`. CLI-009 대응입니다.
+
+- 이전 `AlarmToast`는 문자열 하나를 덮어써서 경보가 겹치면 앞엣것이 유실됐습니다.
+  이제 큐잉·병합(`(3회)` 표기)·순차 표시를 하며, `AlarmToast`는 문구를 만들어 큐에
+  넣는 정적 헬퍼로 바뀌었습니다(`MonoBehaviour` 아님).
+- 표시는 여전히 `OnGUI`이며 **프로토타입 UI**입니다. 정식 `UIToast` 프리팹이 생기면
+  `ToastPresenter`만 교체하면 되고 큐 규칙은 그대로 씁니다.
+
+### 시야 방해 (`Features/Combat/Runtime/`) — 2026-09-07 신규
+
+`VisionEffectState`, `PlayerVisionEffects`, `SmokeCloud`. ITM-014 대응입니다.
+
+- `WeaponDefinition`에 `BlindSeconds` / `SmokeSeconds` / `SmokeRadius` 3개를 추가했습니다.
+  **기본값이 0이라 기존 20종의 동작은 그대로입니다.**
+- 섬광은 `CatalogWeaponDamage.ApplyDirect`(모든 피격의 단일 통로)에서 걸리고, 폭발
+  감쇠도 함께 받습니다. 연막은 `ApplyBlast`에서 `SmokeCloud`를 피웁니다 —
+  `BlastRadius`가 0이어도 연막은 생깁니다(연막탄은 사람을 밀지 않습니다).
+- 연막은 구름 안에 있는 사람에게 매 프레임 짧은 효과를 갱신하는 방식이라, 밖으로
+  나가면 갱신이 끊겨 스스로 회복됩니다. 던진 사람도 자기 연막에 갇힙니다.
+- `VisionEffectState`는 UnityEngine 비의존이라 회복 곡선을 테스트로 검증합니다.
+- 표시는 `OnGUI` 오버레이이며 **프로토타입**입니다. 포스트프로세싱이 붙으면
+  `PlayerVisionEffects`만 교체하면 됩니다.
+
+⚠️ **카탈로그에 연막탄·섬광탄 항목이 아직 없습니다.** 20종 중 어디에도 값이 들어 있지
+않아 실제로는 발동하지 않습니다. Unity에서 `WeaponCatalog.asset`에 항목을 추가하고
+위 3개 수치를 채워야 동작합니다.
+
 ### 그 외 기능 폴더
 
 `Authentication`, `Combat`, `Environment`, `InGame`(Dialogue/Drawing/Gallery/Placement/
@@ -92,23 +336,27 @@ Quest/Shop/UI/World), `Lobby`, `Map`, `Player`, `PlayerMovement`, `Room`.
 
 `Server/Server/` 아래:
 
-- `Handler/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Utils`
-- `Packets/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Movement`
-- `Model/` — `Player`, `Room`, `Movement`, `Voice`
+- `Handler/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `HostAuthority`, `Utils`
+- `Packets/` — `Connect`, `Room`, `Chat`, `Voice`, `Heartbeat`, `Movement`, `HostAuthority`
+- `Model/` — `Player`, `Room`, `Movement`, `Voice`; Room 안에 권위 context, ready barrier,
+  snapshot/revision 멱등 원장이 있다.
 - `Network/UDP/`, `Session/`, `Utils/Logging/`
 
 `DummyClient`(테스트 케이스: Connect / Heartbeat / Packet / Room / Voice)와
-`DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다.
+`DummyClient2`(`run-e2e.ps1`)가 프로토콜 검증 경로입니다. `DummyClient2 --once`는 같은 방의
+두 소켓에서 게스트 준비 응답·방장 준비 알림과 채팅 broadcast를 함께 확인합니다.
 
-- ⚠️ `Handler/`에는 `Movement`가 없고 `Packets/`에는 있습니다. 이동 동기화가 어디까지
-  붙었는지 미확인 (`Server/docs/Network/NETWORK_CHARACTER_SYNCHRONIZATION_PLAN.md` 참고).
+- 연속 이동과 호스트 시계는 별도 Movement handler가 아니라 `Network/UDP/UdpService`가 직접
+  처리한다. 실행 중 dispatch는 3101, 3103, 9111, 9113을 받으며 3003 좌표 업로드 case는
+  제거됐다.
+- 서버는 2026-09-08 Debug x64 전체 빌드와 `HostAuthorityRoomTests` 실행을 통과했다.
 
 ## 알려진 문서 불일치
 
 | 문서 | 문제 |
 |---|---|
 | `Client/Docs/PROJECT_STRUCTURE.md` | 2026-09-07 갱신됨. 그 이전 판은 "UnityChan Mafia" / `Assets/_Project` 구조를 서술하고 있었고 실제와 달랐습니다. |
-| `Client/Docs/Network/TCPNetworks/TCPNetworkStructure.md` §5 | 24바이트 `LIRI` 헤더 / Big Endian 서술은 **폐기**. `PACKET_SPEC.md`가 대체 (8바이트, Little Endian). 나머지 장은 유효. |
+| `Client/Docs/Network/TCPNetworks/TCPNetworkStructure.md` §5 | 24바이트 `LIRI` 헤더 / Big Endian 서술은 **폐기**. `PACKET_SPEC.md`가 대체한다. 일반 TCP는 4B, v3 신규 패킷은 8B, UDP는 8B이며 모두 Little Endian이다. |
 | `Client/Docs/Project/Archive/Prototype/**` | 전부 프로토타입 기준. 경로·클래스 이름 신뢰 불가. |
 
 ## 서드파티 에셋 정책 (확인됨)
@@ -162,8 +410,9 @@ Asset Store 기본 경로(`Assets/` 최상위)로 임포트됐던 팩 5개, 합�
 `CharacterSnapshotBufferTests`, `EntityIdRangeTests`, `InteractionProtocolTests`,
 `NetworkDebugTransportTests`, `ConnectionEventThreadTests`.
 
-**2026-09-07 EditMode 실행 결과: 189개 중 4개 실패.** (Assembly Definition이 없어도
-Test Runner가 정상적으로 잡습니다.)
+**아래는 이번 호스트 권위 연결 전의 2026-09-07 EditMode 기록(189개 중 4개 실패)입니다.**
+현재 변경은 별도 MSBuild/회귀 runner로 검증했으며 Unity Test Runner 전체 재실행은 UPM
+IPC 실패로 하지 못했습니다.
 
 | 실패한 테스트 | 메시지 | 성격 |
 |---|---|---|
@@ -176,15 +425,14 @@ Test Runner가 정상적으로 잡습니다.)
 - 뒤의 2건은 `feat: 플레이어 이동 로직 구현`(`e542d5c`) 계열의 최근 작업 영역입니다.
 - 4건 모두 문서 이관·에셋 이동 작업과 무관한 **기존 실패**입니다.
 
-## ⚠️ 헤더 규격 불일치 — `PACKET_SPEC.md` vs 코드
+## 헤더 규격 — 현재 구현
 
-`PACKET_SPEC.md` §1.1은 8바이트 단일 헤더를 규정하지만, 코드
-(`Infrastructure/Network/Protocol/PacketModels.cs`)는 **TCP 4바이트 / UDP 8바이트**로
-나눠 두었습니다. 코드 주석이 근거로 드는 `CLIENT_ROOM_DATA_CONTRACT_2026-08-28.md`는
-`PACKET_SPEC.md`가 폐기 처리한 문서입니다.
+- 기존 로비/일반 TCP: `size u16 + packetId u16` = 4B.
+- v3 신규 TCP(`4101~4106`, `7011~7016`, `9101~9107`): 위 4B 뒤 `sequence u32` = 8B.
+- UDP: 항상 8B.
 
-`AGENTS.md` 규칙상 **문서를 먼저 고쳐 합의한 뒤** 양쪽 코드와 테스트를 맞춰야 합니다.
-서버 담당자와 함께 정할 사안이라 이번 작업에서는 손대지 않았습니다.
+클라이언트 decoder는 packetId로 TCP header 크기를 선택하고, 서버는 공통 선두 4B로 framing한
+뒤 9100번대 고정 구조체의 8B header까지 검사한다. 4100/7010번대 서버 handler는 아직 없다.
 
 ## 씬 흐름 — Play Mode 실측 (2026-09-07)
 

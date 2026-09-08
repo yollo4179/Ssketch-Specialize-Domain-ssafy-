@@ -47,6 +47,10 @@ public sealed class RemoteAnimatorDriver
         ApplyAction(state, serverTick);
     }
 
+    /// <summary>호스트 권위 상태를 같은 로컬/원격 Animator 규칙으로 적용합니다.</summary>
+    public void Apply(in HostCharacterState state, uint hostTick) =>
+        Apply(ToAnimationState(state), hostTick);
+
     private void ApplyLocomotion(in CharacterState state)
     {
         float speed = state.HorizontalSpeed;
@@ -57,16 +61,7 @@ public sealed class RemoteAnimatorDriver
         {
             // 월드 속도를 캐릭터가 바라보는 방향 기준으로 되돌립니다. 그래야 옆걸음이
             // 옆걸음으로 보입니다 — 로컬이 카메라 기준 입력을 넣는 것과 같은 공간입니다.
-            float yawRadians = state.Yaw * Mathf.Deg2Rad;
-            float sin = Mathf.Sin(yawRadians);
-            float cos = Mathf.Cos(yawRadians);
-
-            Vector3 velocity = state.Velocity;
-            float forward = velocity.z * cos + velocity.x * sin;
-            float right = velocity.x * cos - velocity.z * sin;
-
-            // 크기는 1로 맞춥니다. 로컬이 정규화된 입력을 넣기 때문입니다.
-            input = new Vector2(right, forward).normalized;
+            input = ToFacingRelativeInput(state.Velocity, state.Yaw);
         }
 
         _animator.SetMovement(input, state.IsSprinting);
@@ -118,5 +113,34 @@ public sealed class RemoteAnimatorDriver
         // 기본 공격 Trigger를 빌려 "무언가 했다"만 표현하고, 전용 클립이 생기면
         // PlayerAnimationConfig에 파라미터를 추가해 여기서 갈라 씁니다.
         _animator.TriggerBasicAttack();
+    }
+
+    /// <summary>월드 속도를 캐릭터가 바라보는 방향 기준의 정규화 입력으로 바꿉니다.</summary>
+    public static Vector2 ToFacingRelativeInput(Vector3 worldVelocity, float yaw)
+    {
+        float yawRadians = yaw * Mathf.Deg2Rad;
+        float sin = Mathf.Sin(yawRadians);
+        float cos = Mathf.Cos(yawRadians);
+        float forward = worldVelocity.z * cos + worldVelocity.x * sin;
+        float right = worldVelocity.x * cos - worldVelocity.z * sin;
+        return new Vector2(right, forward).normalized;
+    }
+
+    private static CharacterState ToAnimationState(in HostCharacterState state)
+    {
+        CharacterStateFlags flags = CharacterStateFlags.None;
+        if (state.IsGrounded) flags |= CharacterStateFlags.Grounded;
+        if (state.IsSprinting) flags |= CharacterStateFlags.Sprinting;
+        if (state.IsJumping) flags |= CharacterStateFlags.Jumping;
+        if (state.IsFalling) flags |= CharacterStateFlags.Falling;
+
+        return new CharacterState(
+            state.Position,
+            state.Yaw,
+            state.TotalVelocity,
+            flags,
+            CharacterActionState.None,
+            0,
+            0u);
     }
 }

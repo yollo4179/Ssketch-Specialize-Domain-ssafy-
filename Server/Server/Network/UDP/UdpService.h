@@ -9,14 +9,17 @@
 
 #include <array>
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
 class IocpCore;
 class SessionManager;
+enum class PacketIdentifier : uint16;
 
 struct BoundUdpSession
 {
@@ -51,10 +54,11 @@ public:
 	bool Start(uint16 port = DefaultPort);
 	void Stop();
 
-	void BroadcastRoomSnapshots();
+	void TickHostAuthority();
 	// Room별 3004 하나를 직렬화해 식별된 모든 참가자 endpoint에 전송합니다.
 
 	void RemoveByPlayerId(PlayerId playerIdentifier);
+	void ClearHostAuthorityRoom(RoomId roomIdentifier);
 
 	HANDLE GetHandle() override;
 	void Dispatch(
@@ -89,6 +93,7 @@ private:
 		sockaddr_in Endpoint{};
 		bool HasAcceptedSequence = false;
 		uint32 LastAcceptedSequence = 0;
+		uint64 AcceptedSequenceWindow = 0;
 		// 서버가 UDP 송신자 IP + 패킷의 EntityId를 이용해 기존 TCP 세션을 역으로 찾은 뒤 저장
 		//getpeername()	클라이언트의 TCP 주소를 얻습니다
 	};
@@ -119,6 +124,46 @@ private:
 		// 송신 대상 주소( _bindingsByEndpoint 맵에 바인딩된 엔드포인트)
 	};
 
+	enum class DiagnosticKind : std::size_t
+	{
+		ReceiveCompletionFailed,
+		ReceiveRegistrationFailed,
+		SendCompletionFailed,
+		SendRegistrationFailed,
+		InputMalformed,
+		InputBindingRejected,
+		InputContextRejected,
+		InputSequenceRejected,
+		InputRelayFailed,
+		SnapshotMalformed,
+		SnapshotBindingRejected,
+		SnapshotSequenceRejected,
+		SnapshotStateRejected,
+		SnapshotRelayFailed,
+		ClockBindingRejected,
+		ClockContextRejected,
+		ClockSequenceRejected,
+		ClockRelayFailed,
+		Count
+	};
+
+	struct DiagnosticBucket
+	{
+		std::atomic<uint64> Count = 0;
+		std::atomic<uint32> LastLoggedAt = 0;
+	};
+
+	struct RoomActivity
+	{
+		uint32 FirstAcceptedAt = 0;
+		uint32 LastInputAcceptedAt = 0;
+		uint32 LastSnapshotAcceptedAt = 0;
+		uint32 LastInputSilenceLoggedAt = 0;
+		uint32 LastSnapshotSilenceLoggedAt = 0;
+		uint64 AcceptedInputCount = 0;
+		uint64 AcceptedSnapshotCount = 0;
+	};
+
 	using BindingMap =
 		std::unordered_map<EndpointKey, BindingEntry, EndpointKeyHash>;
 	// 클라이언트가 UDP로 접속할 떄,
@@ -131,38 +176,71 @@ private:
 		ReceiveEvent& event,
 		uint32 numOfBytes,
 		uint32 errorCode);
-	void HandleCharacterState(
+	void HandlePlayerInputBatch(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
+	void HandleHostWorldSnapshot(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
+	void HandleHostClockProbe(
+		const sockaddr_in& source,
+		const BYTE* bytes,
+		std::size_t size);
+	void HandleHostClockReply(
 		const sockaddr_in& source,
 		const BYTE* bytes,
 		std::size_t size);
 	bool SendTo(const sockaddr_in& destination, std::vector<BYTE> bytes);
+	bool SendOrQueueForHost(RoomId roomIdentifier, std::vector<BYTE> bytes);
+	void FlushPendingForHost(RoomId roomIdentifier, PlayerId hostPlayerId);
 
 	bool TryGetOrBindSession(
 		const sockaddr_in& endpoint,
 		EntityId entityIdentifier,
-		BoundUdpSession& binding);
+		BoundUdpSession& binding,
+		RoomId expectedRoomIdentifier = InvalidRoomId);
 	std::optional<BoundUdpSession> ResolveSession(
 		const sockaddr_in& endpoint,
-		EntityId entityIdentifier) const;
+		EntityId entityIdentifier,
+		RoomId expectedRoomIdentifier) const;
 	bool TryAcceptSequence(
 		const sockaddr_in& endpoint,
 		uint64 tcpSessionIdentifier,
-		uint32 sequence);
+		uint32 sequence,
+		bool allowReordering = false);
 	std::vector<sockaddr_in> GetRoomEndpoints(RoomId roomIdentifier) const;
+	std::optional<sockaddr_in> GetPlayerEndpoint(PlayerId playerIdentifier) const;
 
 	static EndpointKey MakeEndpointKey(const sockaddr_in& endpoint);
 	static bool IsNewerSequence(uint32 candidate, uint32 current);
 	static BoundUdpSession MakeBinding(const BindingEntry& entry);
 	void EraseBindingLocked(BindingMap::iterator entry);
+	void RecordRoomActivity(RoomId roomIdentifier, bool snapshot);
+	void ReportRoomSilence(RoomId roomIdentifier, uint32 now);
+	void ReportDiagnostic(
+		DiagnosticKind kind,
+		PacketIdentifier packetIdentifier,
+		const sockaddr_in* endpoint = nullptr,
+		RoomId roomIdentifier = InvalidRoomId,
+		EntityId entityIdentifier = InvalidEntityId,
+		uint32 errorCode = 0,
+		std::string_view detail = {});
 
 	IocpCore& _iocpCore;
 	SessionManager& _sessionManager;
 	SOCKET _socket = INVALID_SOCKET;
 	std::atomic<bool> _running = false;
-	std::atomic<uint32> _snapshotSequence = 0;
+	std::atomic<uint32> _hostAuthoritySequence = 0;
 	std::vector<std::unique_ptr<ReceiveEvent>> _receiveEvents;
 
 	mutable std::mutex _bindingMutex;
 	BindingMap _bindingsByEndpoint;
 	std::unordered_map<PlayerId, EndpointKey> _endpointByPlayer;
+	std::unordered_map<RoomId, std::deque<std::vector<BYTE>>> _pendingHostDatagrams;
+	std::unordered_map<RoomId, RoomActivity> _roomActivity;
+	inline static constexpr std::size_t MaximumPendingHostDatagramsPerRoom = 256;
+	std::array<DiagnosticBucket, static_cast<std::size_t>(DiagnosticKind::Count)>
+		_diagnosticBuckets{};
 };

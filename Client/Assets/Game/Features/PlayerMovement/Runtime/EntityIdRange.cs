@@ -7,6 +7,9 @@ public enum EntityKind
     /// <summary>플레이어 캐릭터입니다.</summary>
     Character = 1,
 
+    /// <summary>그림처럼 여러 사람이 함께 보고 만지는 오브젝트입니다.</summary>
+    WorldObject = 2,
+
     /// <summary>
     /// 이 클라이언트가 모르는 구간입니다. 서버가 새 종류를 먼저 추가한 경우이며,
     /// 무시하되 연결은 유지합니다.
@@ -49,6 +52,12 @@ public static class EntityIdRange
     /// <summary>캐릭터 구간의 끝입니다. 서버 <c>EntityId::CharacterEnd</c>.</summary>
     public const ushort CharacterEnd = 999;
 
+    /// <summary>월드 오브젝트 구간의 시작입니다.</summary>
+    public const ushort WorldObjectBegin = 1000;
+
+    /// <summary>월드 오브젝트 구간의 끝입니다.</summary>
+    public const ushort WorldObjectEnd = 4999;
+
     /// <summary>캐릭터 구간이 담을 수 있는 Entity 수입니다.</summary>
     public const int CharacterCapacity = CharacterEnd - CharacterBegin + 1;
 
@@ -57,6 +66,9 @@ public static class EntityIdRange
     public static bool IsCharacter(ushort entityIdentifier) =>
         entityIdentifier >= CharacterBegin && entityIdentifier <= CharacterEnd;
 
+    public static bool IsWorldObject(ushort entityIdentifier) =>
+        entityIdentifier >= WorldObjectBegin && entityIdentifier <= WorldObjectEnd;
+
     /// <summary>
     /// EntityId가 어느 종류인지 판정합니다. 새 구간이 생기면 여기에 분기를 추가합니다.
     /// </summary>
@@ -64,6 +76,7 @@ public static class EntityIdRange
     {
         if (!IsValid(entityIdentifier)) return EntityKind.Invalid;
         if (IsCharacter(entityIdentifier)) return EntityKind.Character;
+        if (IsWorldObject(entityIdentifier)) return EntityKind.WorldObject;
         return EntityKind.Unknown;
     }
 

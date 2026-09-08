@@ -92,6 +92,50 @@ public sealed class RoomServiceTests
         Assert.IsTrue(_service.Current.AreAllGuestsReady);
     }
 
+    [Test]
+    public void ReadyNotification_UpdatesPlayerAndRaisesChanged()
+    {
+        ReadyChanged observed = null;
+        RoomSnapshot rendered = null;
+        _service.Changed += (room, change) =>
+        {
+            if (change is ReadyChanged readyChanged)
+            {
+                observed = readyChanged;
+                rendered = room;
+            }
+        };
+
+        _network.Publish(new GameReadyNotification(20UL, true));
+
+        Assert.IsNotNull(observed);
+        Assert.AreEqual(20UL, observed.PlayerId);
+        Assert.IsTrue(observed.IsReady);
+        Assert.IsNotNull(rendered);
+        Assert.IsTrue(rendered.AreAllGuestsReady);
+    }
+
+    [Test]
+    public void ReadyNotificationBeforeJoin_IsAppliedWhenPlayerJoins()
+    {
+        _network.Publish(new GameReadyNotification(30UL, true));
+        _network.Publish(new RoomJoinNotification(
+            30UL, 3, false, 3u, "Late Guest"));
+
+        RoomPlayer joined = null;
+        for (int i = 0; i < _service.Current.Players.Count; i++)
+        {
+            if (_service.Current.Players[i].Id == 30UL)
+            {
+                joined = _service.Current.Players[i];
+                break;
+            }
+        }
+
+        Assert.IsNotNull(joined);
+        Assert.IsTrue(joined.IsReady);
+    }
+
     private void JoinRoom()
     {
         _network.Response = new RoomJoinResponse(

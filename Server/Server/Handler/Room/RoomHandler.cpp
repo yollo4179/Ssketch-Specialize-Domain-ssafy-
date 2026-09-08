@@ -10,6 +10,7 @@
 #include "Session/SessionManager.h"
 #include "Handler/Utils/PacketUtils.h"
 #include "Handler/Utils/StringUtils.h"
+#include "Handler/HostAuthority/HostAuthorityHandler.h"
 #include "Utils/UUIDUtils.h"
 #include "Network/UDP/UdpService.h"
 
@@ -411,6 +412,29 @@ namespace
 
                 const PlayerId oldHostPlayerId = room->GetHostPlayerId();
 
+                // 게임 중 물리 권위 호스트가 떠나는 경우에는 로비 방장 승계보다 먼저
+                // 현재 epoch를 fence하고 남은 참가자에게 teardown을 알립니다.
+                // WaitingRoom은 퇴장 처리 뒤 새 방장/명단으로 새 epoch를 즉시 열므로
+                // 여기서 Finished로 끝내지 않습니다.
+                if (room->IsWaitingRoomAuthorityActive())
+                {
+                    // 아래 Room::Leave와 ConfigureWaitingRoomAuthority가 교체합니다.
+                }
+                else if (oldHostPlayerId == playerId)
+                {
+                    HostAuthorityHandler::HandleAuthorityHostDeparture(
+                        *sessionRef,
+                        room,
+                        playerId);
+                }
+                else
+                {
+                    HostAuthorityHandler::SendMembershipDeparture(
+                        *sessionRef,
+                        room,
+                        playerId);
+                }
+
                 if (room->Leave(playerId) != LeaveRoomResult::Success)
                 {
                     if (sendResponse)
@@ -567,6 +591,13 @@ namespace
                         hostNotification
                     );
                 }
+
+                // WaitingRoom의 참가 명단이 바뀌었으므로 이전 UDP 세대를 폐기하고
+                // 남은 참가자/새 방장을 기준으로 9103+9105를 다시 배포합니다.
+                HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                    *sessionRef,
+                    room,
+                    true);
             }
             );
     }
@@ -758,6 +789,10 @@ bool RoomHandler::HandleRoomCreateRequest(
         PacketResultCode::Success,
         room->GetRoomId(),
         entityId);
+
+    // 생성 직후부터 WaitingRoom도 3101 입력 → Unity 방장 물리 → 3104 확정 위치를
+    // 사용합니다. 씬 로딩 barrier는 필요 없으므로 9103과 9105를 연속 전송합니다.
+    HostAuthorityHandler::ConfigureWaitingRoomAuthority(session, room, false);
     return true;
 }
 
@@ -1032,7 +1067,14 @@ bool RoomHandler::HandleRoomJoinRequest(
                 room,
                 player
             );
-            
+
+            // 새 참가자가 들어오면 actor 집합이 달라집니다. 새 context를 발급해야
+            // 호스트가 권위 actor를 다시 만들고 이전 명단의 UDP가 섞이지 않습니다.
+            HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                *sessionRef,
+                room,
+                true);
+
         }
         );
         return true;
@@ -1188,7 +1230,6 @@ bool RoomHandler::HandlePlayerKickRequest(
 
         response.TargetPlayerIdentifier = packet.TargetPlayerIdentifier;
         response.Result = PacketResultCode::NotInRoom;
-
         PacketUtils::SendFixed(
             session,
             PacketIdentifier::S2CPlayerKickResponse,
@@ -1230,6 +1271,10 @@ bool RoomHandler::HandlePlayerKickRequest(
             else if (room->GetHostPlayerId() != hostPlayerId)
             {
                 response.Result = PacketResultCode::NotRoomHost;
+            }
+            else if (room->GetState() != RoomState::Waiting)
+            {
+                response.Result = PacketResultCode::InvalidState;
             }
             else if (targetPlayerId == hostPlayerId || room->Contains(targetPlayerId) == false)
             {
@@ -1337,9 +1382,14 @@ bool RoomHandler::HandlePlayerKickRequest(
                 PacketUtils::SendFixed(
                   *targetSession,
                    PacketIdentifier::S2CPlayerKickNotification,
-                  notification
+                   notification
                 );
             }
+
+            HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                *sessionRef,
+                room,
+                true);
         }
     );
     return true;
@@ -1352,7 +1402,6 @@ bool RoomHandler::HandleGameStartRequest(
 {
     //게임 시작 요청 패킷에는 별도로 사용할 값이 없습니다.
     static_cast<void>(packet);
-
 
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
@@ -1389,6 +1438,7 @@ bool RoomHandler::HandleGameStartRequest(
         {
 
             RoomPacket::S2CGameStartResponsePacket response{};
+            uint32 gameRandomSeed = 0;
 
             /*-------------------------------
                         Validation
@@ -1415,9 +1465,43 @@ bool RoomHandler::HandleGameStartRequest(
                 /*-----------------------------
                         Game Start
                 ------------------------------*/
-                room->SetState(RoomState::Loading);
+                const std::vector<PlayerId> gamePlayerIds = room->GetPlayerIds();
 
-                response.Result = PacketResultCode::Success;
+                // develop의 Room Job 단일 writer 안에서 참가자 전원의 v3 schema 협상을
+                // 확인합니다. 3003/3004 좌표 fallback은 제거됐으므로 혼합 버전 방은
+                // 시작하지 않습니다.
+                bool allSupportHostAuthority =
+                    gamePlayerIds.size() <= 4 &&
+                    roomId <= std::numeric_limits<uint32>::max();
+                for (const PlayerId roomPlayerId : gamePlayerIds)
+                {
+                    const auto roomSession =
+                        sessionRef->GetSessionManager().FindByPlayerId(roomPlayerId);
+                    if (roomPlayerId > std::numeric_limits<uint32>::max() ||
+                        roomSession == nullptr || roomSession->IsConnected() == false ||
+                        roomSession->HasHostAuthorityCapability() == false)
+                    {
+                        allSupportHostAuthority = false;
+                        break;
+                    }
+                }
+
+                if (allSupportHostAuthority)
+                {
+                    gameRandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
+                    HostAuthorityWorldContext authorityContext{};
+                    response.Result = room->StartHostAuthority(
+                        HostAuthorityPacket::ContentHash,
+                        gameRandomSeed,
+                        gamePlayerIds,
+                        authorityContext)
+                        ? PacketResultCode::Success
+                        : PacketResultCode::InvalidState;
+                }
+                else
+                {
+                    response.Result = PacketResultCode::InvalidState;
+                }
             }
 
 
@@ -1433,6 +1517,10 @@ bool RoomHandler::HandleGameStartRequest(
             if (response.Result != PacketResultCode::Success)
                 return;
 
+            // WaitingRoom epoch에서 호스트 endpoint를 기다리던 입력은 새 InGame
+            // context에 유효하지 않습니다. GameStart 알림보다 먼저 제거합니다.
+            sessionRef->GetUdpService().ClearHostAuthorityRoom(roomId);
+
             /*------------------------------
                     Notification
             ------------------------------*/
@@ -1441,7 +1529,7 @@ bool RoomHandler::HandleGameStartRequest(
 
             notification.StartServerTick = GetTickCount();
 
-            notification.RandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
+            notification.RandomSeed = gameRandomSeed;
 
             notification.SceneIdentifier = room->GetGameModeIdentifier();
 
@@ -1452,6 +1540,13 @@ bool RoomHandler::HandleGameStartRequest(
                 PacketIdentifier::S2CGameStartNotification,
                 notification
             );
+
+            if (room->IsHostAuthorityActive())
+            {
+                HostAuthorityHandler::SendAuthorityContextNotifications(
+                    *sessionRef,
+                    room);
+            }
         }
     );
     return true;
@@ -1547,4 +1642,3 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
     );
     return true;
 }
-    

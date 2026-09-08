@@ -26,7 +26,9 @@ public sealed class EntityIdRangeTests
     [TestCase((ushort)1, EntityKind.Character)]
     [TestCase((ushort)500, EntityKind.Character)]
     [TestCase((ushort)999, EntityKind.Character)]
-    [TestCase((ushort)1000, EntityKind.Unknown)]
+    [TestCase((ushort)1000, EntityKind.WorldObject)]
+    [TestCase((ushort)4999, EntityKind.WorldObject)]
+    [TestCase((ushort)5000, EntityKind.Unknown)]
     [TestCase(ushort.MaxValue, EntityKind.Unknown)]
     public void 구간으로_종류를_판정한다(ushort entityIdentifier, EntityKind expected)
     {
@@ -34,14 +36,33 @@ public sealed class EntityIdRangeTests
     }
 
     /// <summary>
-    /// 서버가 NPC 구간(1000~)을 먼저 추가해도 클라이언트는 죽지 않고 무시해야 합니다.
+    /// 서버가 새 구간을 먼저 추가해도 클라이언트는 죽지 않고 무시해야 합니다.
     /// </summary>
+    /// <remarks>
+    /// 예전엔 1000번대가 그 "아직 없는 구간"이었으나, 공용 오브젝트 작업에서
+    /// 1000~4999를 실제로 사용하게 되었습니다. 그래서 이 테스트는 그다음 빈
+    /// 구간인 5000번대로 옮겼습니다 — 검증하려는 성질은 그대로입니다.
+    /// </remarks>
     [Test]
     public void 아직_정의되지_않은_구간은_Unknown이다()
     {
-        Assert.AreEqual(EntityKind.Unknown, EntityIdRange.Classify(1000));
-        Assert.IsFalse(EntityIdRange.IsCharacter(1000));
-        Assert.IsTrue(EntityIdRange.IsValid(1000), "0이 아니면 유효한 값이긴 하다.");
+        Assert.AreEqual(EntityKind.Unknown, EntityIdRange.Classify(5000));
+        Assert.IsFalse(EntityIdRange.IsCharacter(5000));
+        Assert.IsFalse(EntityIdRange.IsWorldObject(5000));
+        Assert.IsTrue(EntityIdRange.IsValid(5000), "0이 아니면 유효한 값이긴 하다.");
+    }
+
+    /// <summary>오브젝트 구간의 경계입니다. 캐릭터와 겹치면 서로를 삼킵니다.</summary>
+    [Test]
+    public void 오브젝트_구간은_캐릭터_바로_다음이다()
+    {
+        Assert.AreEqual(EntityIdRange.CharacterEnd + 1, EntityIdRange.WorldObjectBegin);
+        Assert.AreEqual(4999, EntityIdRange.WorldObjectEnd);
+
+        Assert.IsFalse(EntityIdRange.IsWorldObject(999), "캐릭터를 오브젝트로 본다.");
+        Assert.IsTrue(EntityIdRange.IsWorldObject(1000));
+        Assert.IsTrue(EntityIdRange.IsWorldObject(4999));
+        Assert.IsFalse(EntityIdRange.IsWorldObject(5000));
     }
 
     // --------------------------------------------------------- 프리팹 표

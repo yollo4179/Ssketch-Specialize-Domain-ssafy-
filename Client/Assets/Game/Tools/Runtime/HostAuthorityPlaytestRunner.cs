@@ -1,0 +1,232 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+
+/// <summary>
+/// 호스트 권위 이동·공격을 <b>인게임에서 바로</b> 시험하는 개발 전용 도구입니다.
+/// </summary>
+/// <remarks>
+/// C++ 서버와 Unity 호스트가 올라오기 전에도 실제 소켓으로 관통 검증할 수 있게 합니다.
+/// 켜면 <see cref="HostAuthorityLoopbackHost"/>를 띄우고 클라이언트를 거기에 붙입니다.
+/// 그 뒤로는 평소처럼 조작하면 되고, 화면에 뜨는 수치가 wire가 도는 증거입니다.
+///
+/// <b>로비도 방도 거치지 않습니다.</b> 호스트 권위 경로는 9103 권위 구성만 있으면
+/// 성립하도록 만들어져 있어서, 로그인·방 흐름과 독립적으로 시험할 수 있습니다. 그
+/// 독립성 자체가 검증 대상이기도 합니다 — 서버가 붙었을 때 방 흐름이 바뀌어도 이동
+/// 계층은 그대로여야 합니다.
+///
+/// 2인 이상을 보려면 이 러너를 켠 창을 하나 띄우고(호스트 포함), 두 번째 창은
+/// <see cref="_startLoopbackHost"/>를 끈 채로 띄우면 같은 루프백에 붙습니다.
+///
+/// 씬에 직렬화해 두지 마십시오. 릴리스 빌드에서는 컴파일되지 않아 "Missing script"가
+/// 됩니다. <see cref="Bootstrap"/>이 실행 시점에 스스로 붙습니다.
+/// </remarks>
+[DisallowMultipleComponent]
+public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
+{
+    private const string EnabledKey = "SSketch.HostAuthorityPlaytest.Enabled";
+    private const string HostKey = "SSketch.HostAuthorityPlaytest.StartHost";
+    private const string AddressKey = "SSketch.HostAuthorityPlaytest.Address";
+
+    [Tooltip("이 창이 가짜 호스트를 함께 띄울지입니다. 두 번째 창에서는 꺼야 합니다.")]
+    [SerializeField] private bool _startLoopbackHost = true;
+
+    [SerializeField] private string _address = "127.0.0.1";
+    [SerializeField] private int _tcpPort = 31000;
+    [SerializeField] private int _udpPort = 31001;
+
+    private AppServices _services;
+    private HostAuthorityLoopbackHost _host;
+    private CancellationTokenSource _cancellation;
+    private string _status = "대기";
+
+    /// <summary>
+    /// 부팅 시점에 스스로 붙습니다.
+    /// </summary>
+    /// <remarks>
+    /// <c>RuntimeInitializeOnLoadMethod</c>를 쓰는 것은 씬 에셋을 건드리지 않기 위해서입니다.
+    /// 씬에 컴포넌트를 넣어 두면 그 씬이 커밋되고, 릴리스 빌드에서 깨집니다.
+    ///
+    /// 에디터에서는 Host Authority Playtest 창이 남긴 설정을, 빌드에서는 실행 인자를
+    /// 봅니다. 둘 다 없으면 아무 일도 하지 않으므로 평소 Play에는 영향이 없습니다
+    /// (<see cref="DevAutoConnectRunner"/>와 같은 방식입니다).
+    /// </remarks>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Bootstrap()
+    {
+        if (!TryReadConfiguration(out bool startLoopbackHost, out string address)) return;
+        if (FindFirstObjectByType<HostAuthorityPlaytestRunner>() != null) return;
+
+        GameObject holder = new GameObject("@" + nameof(HostAuthorityPlaytestRunner));
+        DontDestroyOnLoad(holder);
+
+        HostAuthorityPlaytestRunner runner = holder.AddComponent<HostAuthorityPlaytestRunner>();
+        runner._startLoopbackHost = startLoopbackHost;
+        runner._address = address;
+    }
+
+    private static bool TryReadConfiguration(out bool startLoopbackHost, out string address)
+    {
+        startLoopbackHost = true;
+        address = "127.0.0.1";
+
+        // 두 번째 창을 빌드로 띄워 붙일 때 씁니다. 가짜 호스트는 한쪽만 띄워야 하므로
+        // 참가하는 쪽은 -nohost를 줍니다.
+        //   Client.exe -hostauthoritytest -nohost -address 127.0.0.1
+        string[] arguments = Environment.GetCommandLineArgs();
+        bool fromCommandLine = false;
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            switch (arguments[i])
+            {
+                case "-hostauthoritytest": fromCommandLine = true; break;
+                case "-nohost": startLoopbackHost = false; break;
+                case "-address" when i + 1 < arguments.Length: address = arguments[++i]; break;
+            }
+        }
+
+        if (fromCommandLine) return true;
+
+#if UNITY_EDITOR
+        if (!UnityEditor.EditorPrefs.GetBool(EnabledKey, false)) return false;
+        startLoopbackHost = UnityEditor.EditorPrefs.GetBool(HostKey, true);
+        address = UnityEditor.EditorPrefs.GetString(AddressKey, address);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+#if UNITY_EDITOR
+    public static void WriteEditorConfiguration(bool enabled, bool startLoopbackHost, string address)
+    {
+        UnityEditor.EditorPrefs.SetBool(EnabledKey, enabled);
+        UnityEditor.EditorPrefs.SetBool(HostKey, startLoopbackHost);
+        UnityEditor.EditorPrefs.SetString(AddressKey, address);
+    }
+
+    public static bool ReadEditorEnabled() => UnityEditor.EditorPrefs.GetBool(EnabledKey, false);
+    public static bool ReadEditorStartHost() => UnityEditor.EditorPrefs.GetBool(HostKey, true);
+
+    public static string ReadEditorAddress() =>
+        UnityEditor.EditorPrefs.GetString(AddressKey, "127.0.0.1");
+#endif
+
+    private void Start()
+    {
+        _cancellation = new CancellationTokenSource();
+        _ = RunAsync(_cancellation.Token);
+    }
+
+    private void OnDestroy()
+    {
+        _cancellation?.Cancel();
+        _cancellation?.Dispose();
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (_startLoopbackHost)
+            {
+                _host = gameObject.AddComponent<HostAuthorityLoopbackHost>();
+                _status = "가짜 호스트 기동";
+
+                // 소켓이 열릴 한 프레임을 줍니다.
+                await Task.Yield();
+            }
+
+            GameInstance instance = GameInstance.Instance;
+            if (instance == null || instance.Services == null)
+            {
+                _status = "GameInstance가 없습니다";
+                return;
+            }
+
+            _services = instance.Services;
+
+            _status = "TCP 연결 중";
+            await _services.Network.ConnectAsync(
+                new NetworkEndpoint(_address, _tcpPort), cancellationToken);
+
+            _status = "UDP 연결 중";
+            await _services.UdpNetwork.ConnectAsync(
+                new NetworkEndpoint(_address, _udpPort), cancellationToken);
+
+            _status = "권위 구성 대기";
+        }
+        catch (OperationCanceledException)
+        {
+            _status = "취소됨";
+        }
+        catch (Exception exception)
+        {
+            _status = "실패: " + exception.Message;
+            Debug.LogWarning($"[HostAuthorityPlaytest] {exception}");
+        }
+    }
+
+    /// <summary>
+    /// 진단 수치를 띄웁니다.
+    /// </summary>
+    /// <remarks>
+    /// 화면에 보이는 것과 wire에서 도는 것이 같은지 확인하는 것이 이 도구의 목적입니다.
+    /// 캐릭터가 움직이는데 <c>보낸 batch</c>가 늘지 않으면 예측만 돌고 있는 것이고,
+    /// <c>재조정</c>이 매 프레임 크게 튀면 예측 규칙이 호스트와 어긋난 것입니다.
+    /// </remarks>
+    private void OnGUI()
+    {
+        if (_services == null)
+        {
+            GUI.Label(new Rect(10f, 10f, 600f, 20f), $"[호스트 권위 시험] {_status}");
+            return;
+        }
+
+        IHostAuthoritySession session = _services.HostSession;
+        HostAuthorityDiagnostics diagnostics = session.Diagnostics;
+
+        GUILayout.BeginArea(new Rect(10f, 10f, 460f, 300f), GUI.skin.box);
+        GUILayout.Label($"[호스트 권위 시험] {_status}");
+        GUILayout.Label(
+            $"월드 {(session.HasWorld ? session.World.ToString() : "없음")}");
+        GUILayout.Label(
+            $"내 Entity {session.SelfEntityIdentifier} / 시뮬레이션 " +
+            $"{(session.IsSimulating ? "진행" : "정지")}");
+        GUILayout.Label(
+            $"추정 tick {session.EstimatedHostTick} / 다음 입력 tick {session.NextInputTick}");
+        GUILayout.Label(
+            $"왕복 {(session.HasClock ? diagnostics.RoundTripMilliseconds.ToString("F1") + "ms" : "측정 전")}" +
+            $" (probe {diagnostics.ClockProbesSent} / 응답 {diagnostics.ClockRepliesApplied}" +
+            $" / 버림 {diagnostics.ClockRepliesDropped})");
+        GUILayout.Space(6f);
+        GUILayout.Label(
+            $"입력 batch {diagnostics.InputBatchesSent} / 명령 {diagnostics.InputCommandsSent}" +
+            $" / 미확정 {diagnostics.UnresolvedCommands}" +
+            $" / tick 제한 {diagnostics.InputTicksClamped}" +
+            $" / history 넘침 {diagnostics.InputHistoryOverflows}");
+        GUILayout.Label(
+            $"스냅샷 {diagnostics.SnapshotPartsApplied} / 오래됨 {diagnostics.RecordsDroppedStale}" +
+            $" / 모르는 Entity {diagnostics.UnknownEntityRecords}" +
+            $" / 세대 불일치 {diagnostics.SnapshotsDroppedWrongEpoch}");
+        GUILayout.Label(
+            $"트랜잭션 {diagnostics.TransactionsApplied} / 누락 {diagnostics.TransactionGaps}" +
+            $" / 중복 넉백 차단 {diagnostics.MotionEffectsAlreadyApplied}");
+        GUILayout.Label($"원격 캐릭터 {_services.WorldSnapshots.Remotes.Count}명");
+
+        if (_host != null) GUILayout.Label($"가짜 호스트: 피어 {_host.PeerCount} / tick {_host.HostTick}");
+
+        HostAuthorityLocalCharacter local = FindFirstObjectByType<HostAuthorityLocalCharacter>();
+        if (local != null)
+        {
+            GUILayout.Label(
+                $"재조정 {local.ReconcileCount}회 / 마지막 보정 " +
+                $"{local.LastCorrectionDistance:F3}m");
+        }
+
+        GUILayout.EndArea();
+    }
+}
+#endif

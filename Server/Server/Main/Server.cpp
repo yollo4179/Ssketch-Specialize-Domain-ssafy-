@@ -42,6 +42,22 @@ int main()
         return 1;
     }
 
+    // 고빈도 UDP 자체는 기록하지 않고, 중계가 끊기는 원인이 되는 거부/소켓 오류와
+    // host snapshot stall만 별도 채널에 남깁니다. 중앙 server.log에도 같이 복제되어
+    // 운영 중에는 한 파일만 확인해도 됩니다.
+    if (!LogManager::RegisterChannel({
+        .name = "host_authority",
+        .fileName = "host-authority.log",
+        .mirrorToSystem = true,
+        .consoleEnabled = true }))
+    {
+        LogManager::Error(
+            "log_channel_registration_failed",
+            "channel=host_authority");
+        LogManager::Shutdown();
+        return 1;
+    }
+
 
     /*-------------------------
             Socket Init
@@ -88,13 +104,13 @@ int main()
         }
     );
 
-    // WaitingRoom을 포함한 활성 Room의 최신 상태를 약 30Hz로 중계합니다.
+    // Host snapshot stall 감시는 상태 패킷 생성과 분리합니다.
     scheduler.ScheduleEvery(
-        std::chrono::milliseconds(33),
+        std::chrono::seconds(1),
         [weakUdpService = std::weak_ptr<UdpService>(udpService)]()
         {
             if (const auto service = weakUdpService.lock())
-                service->BroadcastRoomSnapshots();
+                service->TickHostAuthority();
         });
 
     /*------------------------

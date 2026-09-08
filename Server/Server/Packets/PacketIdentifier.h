@@ -4,6 +4,22 @@
 
 enum class PacketIdentifier : uint16
 {
+	// Decimal PacketIdentifier 대역
+	// 0000~0999  : 시작 화면 / 연결 / heartbeat
+	// 1000~1999  : Room / Lobby
+	// 2000~2999  : Daytime(낮) 일반 기능
+	// 3000~3999  : Player 입력 / Movement / 연속 Snapshot(UDP)
+	// 4000~4999  : Drawing / Canvas 벡터 원장
+	// 5000~5999  : Night / Chaos - 아이템·문·절도·QTE 명령
+	// 6000~6999  : Evaluation / 점수 / 결과
+	// 7000~7999  : 공통 InGame - 상호작용·오브젝트 수명·효과·게임 생명 주기
+	// 8000~8999  : 예약
+	// 9000~9999  : Common / System - 권위 협상·시계·baseline·복구
+	// 10000~10999: Communication - 채팅 / 음성
+	//
+	// 연속 위치·속도는 3000번대만 사용합니다. 7000번대 위치 이벤트는
+	// spawn/teleport/attach 같은 저빈도 구조 변경이며 snapshot과 중복 전파하지 않습니다.
+
 	C2SConnectRequest = 900,        // C2S
 	S2CConnectResponse= 901,       // S2C
 	S2CHeartbeatRequest= 902,	  // S2C
@@ -19,9 +35,47 @@ enum class PacketIdentifier : uint16
 
 	CreateGameSessionRequest = 3001,
 	CreateGameSessionResponse = 3002,
-	UpdateCharacterStateRequest = 3003,
-	RoomCharacterSnapshotNotification = 3004,
 	// 3005~3099: 플레이어 이동/상태 확장용 예약 영역
+
+	// Host-authority movement (UDP, 항상 8B header).
+	// 3101 C2S: 각 참가자가 좌표 대신 입력 history를 서버에 제출합니다.
+	PlayerInputBatchRequest = 3101,
+	// 3102 S2C(host only): 서버가 actor를 세션 값으로 확정한 입력입니다.
+	PlayerInputBatchNotification = 3102,
+	// 3103 C2S(host only): Unity 권위 호스트가 물리 처리 후 만든 확정 상태입니다.
+	HostWorldSnapshotRequest = 3103,
+	// 3104 S2C(room): 서버가 출처/epoch를 검증한 3103을 방 전체에 배포합니다.
+	WorldSnapshotNotification = 3104,
+
+	// Common InGame authority (TCP). 연속 위치/속도는 위 3100번대 UDP만 사용합니다.
+	CharacterInteractionRequest = 7000,
+	CharacterInteractionResponse = 7001,
+	CharacterInteractionNotification = 7002,
+	HostObjectSpawnRequest = 7020,
+	ObjectSpawnNotification = 7021,
+	HostObjectDespawnRequest = 7022,
+	ObjectDespawnNotification = 7023,
+	HostStateEffectApplyRequest = 7040,
+	StateEffectAppliedNotification = 7041,
+	HostStateEffectRemoveRequest = 7042,
+	StateEffectRemovedNotification = 7043,
+	HostGameLifecycleRequest = 7060,
+	GameLifecycleNotification = 7061,
+	GameLifecycleReadyRequest = 7062,
+	GameLifecycleReadyNotification = 7063,
+
+	// Host-authority capability/control plane (Common / System).
+	ProtocolCapabilityRequest = 9101,
+	ProtocolCapabilityResponse = 9102,
+	AuthorityContextNotification = 9103,
+	SimulationReadyRequest = 9104,
+	SimulationStartedNotification = 9105,
+	SimulationEndedNotification = 9106,
+	MembershipChangeNotification = 9107,
+	HostClockProbeRequest = 9111,
+	HostClockProbeNotification = 9112,
+	HostClockReplyRequest = 9113,
+	HostClockProbeResponse = 9114,
 
 	C2SRoomCreateRequest = 1000,          // C2S
 	S2CRoomCreateResponse = 1001,         // S2C
