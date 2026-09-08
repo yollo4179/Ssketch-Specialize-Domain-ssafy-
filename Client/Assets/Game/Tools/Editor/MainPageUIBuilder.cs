@@ -183,8 +183,11 @@ public static class MainPageUIBuilder
 
         Image logo = GetOrCreateImage(root, "MainPageLogoDog");
         // 원본 2172×724 = 3:1. 박스도 3:1 로 맞춰야 preserveAspect 가 여백을 안 만든다.
+        // 세로 290 이 상한이다. 로고 위끝(y 1060)에서 맨 위 간판이 실제로 보이기
+        // 시작하는 지점(y 752)까지 308 뿐이고, 더 키우면 로고가 간판을 덮는다.
+        // (간판 원본은 위쪽 15.2% 가 투명이라 박스 상단 775 보다 아래에서 보이기 시작한다.)
         SetRect(logo.rectTransform, new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(0, 1), new Vector2(30, -20), new Vector2(618, 206));
+            new Vector2(0, 1), new Vector2(30, -20), new Vector2(870, 290));
         logo.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(LogoDogPath)
             ?? throw new InvalidOperationException("Logo_dog.png Sprite 임포트에 실패했습니다.");
         logo.type = Image.Type.Simple;
@@ -202,8 +205,10 @@ public static class MainPageUIBuilder
             ?? logo.gameObject.AddComponent<MinCanvasScaleGuard>();
         SerializedObject guardObject = new SerializedObject(guard);
         guardObject.FindProperty("_minEffectiveScale").floatValue = 0.85f;
-        // 1.42 를 넘기면 1152×648 이하에서 로고 아래끝이 맨 위 간판을 덮는다.
-        guardObject.FindProperty("_maxCompensation").floatValue = 1.3f;
+        // 기준 크기를 290 까지 키운 뒤로는 보정 여지가 거의 없다 — 1.02 를 넘기면
+        // 작은 창에서 로고가 간판을 덮는다. 대신 작은 화면에서도 로고가 화면 높이의
+        // 27% 를 차지해 보정 없이도 충분히 읽힌다.
+        guardObject.FindProperty("_maxCompensation").floatValue = 1.02f;
         guardObject.ApplyModifiedPropertiesWithoutUndo();
     }
 

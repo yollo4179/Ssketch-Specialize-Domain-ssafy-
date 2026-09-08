@@ -504,7 +504,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 30, y: -20}
-  m_SizeDelta: {x: 618, y: 206}
+  m_SizeDelta: {x: 870, y: 290}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &77479848
 MonoBehaviour:
@@ -557,7 +557,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MinCanvasScaleGuard
   _minEffectiveScale: 0.85
-  _maxCompensation: 1.3
+  _maxCompensation: 1.02
 --- !u!1 &240950331
 GameObject:
   m_ObjectHideFlags: 0
