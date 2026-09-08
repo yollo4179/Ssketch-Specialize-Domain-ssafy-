@@ -39,6 +39,10 @@ public static class MainPageUIBuilder
     private static readonly Color Wood = Hex("8A5634");
     private static readonly Color Sage = Hex("6F8B68");
     private static readonly Color Coral = Hex("D96B57");
+    /// <summary>간판 기둥이 서는 x 좌표(기준 해상도 1920 기준, 화면 왼쪽 끝에서부터).
+    /// 간판 폭이 470 이라 좌우로 ±235 를 차지합니다.</summary>
+    private const float MenuPanelX = 430f;
+
     private static readonly Color GeneratedWoodToneCorrection =
         new Color(0.946f, 1.062f, 1.49f, 1f);
 
@@ -127,13 +131,32 @@ public static class MainPageUIBuilder
 
     private static void ConfigureBackground(UI_StartBG view)
     {
-        Image image = view.GetComponent<Image>() ?? view.gameObject.AddComponent<Image>();
-        image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath)
+        Sprite background = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath)
             ?? throw new InvalidOperationException("메인페이지 배경 Sprite 임포트에 실패했습니다.");
+
+        // UI_StartBG 는 모든 UI 의 부모라 크기를 건드릴 수 없다. 그래서 배경 이미지를
+        // 자식으로 내리고, 뷰 자신은 레터박스 자리를 메우는 단색으로만 남긴다.
+        Image backdrop = view.GetComponent<Image>() ?? view.gameObject.AddComponent<Image>();
+        backdrop.sprite = null;
+        backdrop.color = Ink;
+        backdrop.raycastTarget = false;
+
+        Image image = GetOrCreateImage(view.transform, "MainPageBackdrop");
+        image.sprite = background;
         image.type = Image.Type.Simple;
         image.preserveAspect = false;
         image.color = Color.white;
         image.raycastTarget = false;
+        image.transform.SetAsFirstSibling();
+
+        // 전체 스트레치는 16:9 가 아닌 화면에서 그림을 찌그러뜨린다. EnvelopeParent 는
+        // 비율을 지키면서 화면을 덮고, 남는 쪽을 잘라낸다.
+        SetRect(image.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920f, 1080f));
+        AspectRatioFitter fitter = image.GetComponent<AspectRatioFitter>()
+            ?? image.gameObject.AddComponent<AspectRatioFitter>();
+        fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        fitter.aspectRatio = background.rect.width / background.rect.height;
     }
 
     private static void ConfigureTitle(Transform root)
@@ -146,8 +169,9 @@ public static class MainPageUIBuilder
         }
 
         Image logo = GetOrCreateImage(root, "MainPageLogoDog");
+        // 원본 2172×724 = 3:1. 박스도 3:1 로 맞춰야 preserveAspect 가 여백을 안 만든다.
         SetRect(logo.rectTransform, new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(0, 1), new Vector2(30, -20), new Vector2(520, 173));
+            new Vector2(0, 1), new Vector2(30, -20), new Vector2(618, 206));
         logo.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(LogoDogPath)
             ?? throw new InvalidOperationException("Logo_dog.png Sprite 임포트에 실패했습니다.");
         logo.type = Image.Type.Simple;
@@ -155,13 +179,24 @@ public static class MainPageUIBuilder
         logo.color = Color.white;
         logo.raycastTarget = false;
         logo.transform.SetSiblingIndex(0);
+
+        // 창을 줄이면 캔버스 스케일이 함께 내려가 로고가 읽히지 않는다. 피벗이 좌상단이라
+        // 커져도 화면 밖으로 밀리지 않는다. 값은 여기서 명시한다 — 컴포넌트 기본값에
+        // 맡기면 이미 붙어 있는 씬의 값이 갱신되지 않는다.
+        MinCanvasScaleGuard guard = logo.GetComponent<MinCanvasScaleGuard>()
+            ?? logo.gameObject.AddComponent<MinCanvasScaleGuard>();
+        SerializedObject guardObject = new SerializedObject(guard);
+        guardObject.FindProperty("_minEffectiveScale").floatValue = 0.85f;
+        // 1.42 를 넘기면 1152×648 이하에서 로고 아래끝이 맨 위 간판을 덮는다.
+        guardObject.FindProperty("_maxCompensation").floatValue = 1.3f;
+        guardObject.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void ConfigureMenu(Transform root, TMP_FontAsset font)
     {
         RectTransform menu = FindRequired(root, "MenuPanel").GetComponent<RectTransform>();
         SetRect(menu, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(315, -55), new Vector2(520, 680));
+            new Vector2(0.5f, 0.5f), new Vector2(MenuPanelX, -55), new Vector2(520, 680));
         Image menuImage = menu.GetComponent<Image>();
         menuImage.sprite = null;
         menuImage.color = Color.clear;
@@ -169,7 +204,7 @@ public static class MainPageUIBuilder
 
         Image selectMenu = GetOrCreateImage(root, "MainPageSelectMenu");
         SetRect(selectMenu.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(315, -35), new Vector2(520, 780));
+            new Vector2(0.5f, 0.5f), new Vector2(MenuPanelX, -35), new Vector2(520, 780));
         selectMenu.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(SelectMenuPath)
             ?? throw new InvalidOperationException("select.png Sprite 임포트에 실패했습니다.");
         selectMenu.type = Image.Type.Simple;
