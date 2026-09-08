@@ -30,13 +30,13 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| PolygonNature (Synty) | 23 | 21 |
+| PolygonNature (Synty) | 26 | 21 |
 | Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **76** | **71** |
+| **합계** | **79** | **72** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -75,6 +75,9 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
 | SM_Rock_Cluster_Large_01 | 환경/지형 | `DECOR_ROCK_CLUSTER` | `Rocks/` |
 | SM_Rock_Pile_02 | 환경/지형 | `DECOR_ROCK_PILE` | `Rocks/` |
 | SM_Terrain_Ground_Mound_Large_01 | 환경/지형 | `DECOR_GROUND_MOUND_LARGE` | `Terrain/` |
+| SM_River_Plane_01 | 환경/지형 | (파생 `PF_Pond` 의 물 재질) | `Terrain/` |
+| SM_Plant_Reeds_01 | 환경/자연 | (파생 `PF_Pond`) | `Plants/` |
+| SM_Plant_Lillypad_Large_01 | 환경/자연 | (파생 `PF_Pond`) | `Plants/` |
 
 카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
 (`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.

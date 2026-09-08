@@ -232,6 +232,11 @@ public sealed class MapLayoutConfig : ScriptableObject
         // 포장마차는 모닥불 곁에. 광장에 사람이 모이는 자리를 만듭니다.
         new PlacedProp { Prefab = ePrefabId.LANDMARK_WAGON,
             Radius = 15f, AngleDeg = 66f, YawDeg = 250f, Clearance = 2.6f },
+
+        // 연못은 집 각도(0·90·180·270)와 다른 방향의 빈 자리에 둡니다. 테두리 바위가
+        // 길을 막으므로 흙길에서도 떨어뜨려야 합니다.
+        new PlacedProp { Prefab = ePrefabId.LANDMARK_POND,
+            Radius = 33f, AngleDeg = 225f, YawDeg = 0f, Clearance = 8.4f },
     };
 
     // ---------------------------------------------------------------- 동물
