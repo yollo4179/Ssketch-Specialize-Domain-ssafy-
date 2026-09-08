@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 /*
- * 공용 오브젝트 wire 계약(3200~3203)입니다.
+ * 공용 오브젝트 wire 계약(2404~2407)입니다.
  *
  * 그림처럼 여러 사람이 함께 보고 만지는 오브젝트의 소유권과 위치를 다룹니다.
  * 공유 상태를 바꾸므로 전부 TCP입니다 — 유실되면 사람마다 다른 것을 보게 됩니다.
@@ -123,7 +123,7 @@ public sealed class WorldObjectRecord
     public bool IsPlaced => LocationSlot != WorldObjectProtocol.NoLocationSlot;
 }
 
-// ---------------------------------------------------------------- C2S (3200)
+// ---------------------------------------------------------------- C2S (2404)
 
 /// <summary>오브젝트에 명령을 요청합니다. 승인 여부는 서버가 정합니다.</summary>
 public sealed class WorldObjectCommandRequest : INetworkMessage
@@ -146,7 +146,7 @@ public sealed class WorldObjectCommandRequest : INetworkMessage
     public byte LocationSlot { get; }
 }
 
-// ---------------------------------------------------------------- S2C (3201)
+// ---------------------------------------------------------------- S2C (2405)
 
 /// <summary>요청의 승인·거절만 담습니다.</summary>
 /// <remarks>
@@ -171,7 +171,7 @@ public sealed class WorldObjectCommandResponse : INetworkMessage
     public WorldObjectCommand Command { get; }
 }
 
-// ---------------------------------------------------------------- Broad (3202)
+// ---------------------------------------------------------------- Broad (2406)
 
 /// <summary>오브젝트 한 건의 상태가 서버에서 확정되어 바뀌었음을 알립니다.</summary>
 public sealed class WorldObjectChangedNotification : INetworkMessage
@@ -182,7 +182,7 @@ public sealed class WorldObjectChangedNotification : INetworkMessage
     public WorldObjectRecord Record { get; }
 }
 
-// ---------------------------------------------------------------- Broad (3203)
+// ---------------------------------------------------------------- Broad (2407)
 
 /// <summary>
 /// 방 안 오브젝트 전체 목록입니다. 입장하거나 씬에 진입한 클라이언트가 현재 상태를

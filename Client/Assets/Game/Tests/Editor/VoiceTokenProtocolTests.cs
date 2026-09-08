@@ -57,9 +57,9 @@ public sealed class VoiceTokenProtocolTests
     [Test]
     public void VoicePresencePacketIds_MatchServerContract()
     {
-        Assert.That((ushort)PacketId.VoiceIdentityNotification, Is.EqualTo(10004));
-        Assert.That((ushort)PacketId.VoiceMemberListRequest, Is.EqualTo(10005));
-        Assert.That((ushort)PacketId.VoiceMemberListResponse, Is.EqualTo(10006));
+        Assert.That((ushort)PacketId.VoiceIdentityNotification, Is.EqualTo(804));
+        Assert.That((ushort)PacketId.VoiceMemberListRequest, Is.EqualTo(805));
+        Assert.That((ushort)PacketId.VoiceMemberListResponse, Is.EqualTo(806));
 
         MessageRegistry registry = MessageRegistry.CreateDefault();
         Assert.That(registry.IsAllowed(PacketId.VoiceIdentityNotification,

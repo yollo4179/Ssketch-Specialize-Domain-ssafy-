@@ -6,59 +6,72 @@ enum class PacketIdentifier : uint16
 {
  
 	// Decimal PacketIdentifier 대역
-	// 0000~0999  : 시작 화면 / 연결 / heartbeat
-	// 1000~1999  : Room / Lobby
-	// 2000~2999  : Ingame
+	// PacketIdentifier는 1000 단위 대분류와 100 단위 소분류로 관리합니다.
+	// 0000~0999   : Communication / Connection
+	// 1000~1999   : Room / Lobby
+	// 2000~2999   : InGame
 	// 7000~7999  : 공통 InGame - 상호작용·오브젝트 수명·효과·게임 생명 주기(2500번대)
 	// 9000~9999  : Common / System - 권위 협상·시계·baseline·복구
-	// 10000~10999: Communication - 채팅 / 음성(100번대)
-	//
-	// 연속 위치·속도는 3000번대만 사용합니다. 7000번대 위치 이벤트는
-	// spawn/teleport/attach 같은 저빈도 구조 변경이며 snapshot과 중복 전파하지 않습니다.
 
 	/*---------------------------------------------------
-					0000-0999: 시작화면/연결
+					0000~0999: Communication / Connection
 	----------------------------------------------------*/
 
+	// 0800~0899: 채팅 / 음성
+	C2SChatRequest =					800,			// C2S
+	S2CChatNotification =				801,			// S2C Broad
+	C2SVoiceTokenRequest =				802,			// C2S
+	S2CVoiceTokenResponse =				803,			// S2C
+	S2CVoiceIdentityNotification =		804,			// S2C
+	C2SVoiceMemberListRequest =			805,			// C2S
+	S2CVoiceMemberListResponse =		806,			// S2C
+
+	// 0900~0999: 연결 / Heartbeat
 	C2SConnectRequest =					900,			// C2S
-	S2CConnectResponse=					901,			// S2C
-	S2CHeartbeatRequest=				902,			// S2C
-	C2SHeartbeatResponse=				903,			// C2S
+	S2CConnectResponse =				901,			// S2C
+	S2CHeartbeatRequest =				902,			// S2C
+	C2SHeartbeatResponse =				903,			// C2S
 	
 
 	/*---------------------------------------------------
-					1000-1999: Room/Lobby
+					1000~1999: Room / Lobby
 	----------------------------------------------------*/
 
+	// 1000~1099: 방 생성 / 조회 / 참가 / 준비 / 시작
 	C2SRoomCreateRequest =				1000,			// C2S
 	S2CRoomCreateResponse =				1001,			// S2C
 	C2SRoomListRequest =				1002,           // C2S
 	S2CRoomListResponse =				1003,           // S2C
 	C2SRoomJoinRequest =				1004,           // C2S
 	S2CRoomJoinResponse =				1005,           // S2C
-	S2CRoomJoinNotification =			1006,			// Broad
+	S2CRoomJoinNotification =			1006,			// S2C Broad
 	C2SRoomLeaveRequest =				1007,           // C2S
-	S2CRoomLeaveNotification =			1008,			// Broad
-	S2CRoomDeletedNotification =		1009,			// Broad
+	S2CRoomLeaveNotification =			1008,			// S2C Broad
+	S2CRoomDeletedNotification =		1009,			// S2C Broad
 	C2SGameReadyRequest =				1010,           // C2S
 	S2CGameReadyResponse =				1011,           // S2C
-	S2CGameReadyNotification =			1012,			// Broad
+	S2CGameReadyNotification =			1012,			// S2C Broad
 	C2SPlayerKickRequest =				1013,           // C2S
 	S2CPlayerKickResponse =				1014,			// S2C
-	S2CPlayerKickNotification =			1015,			// Broad
+	S2CPlayerKickNotification =			1015,			// S2C Broad
 	C2SGameStartRequest =				1016,           // C2S
 	S2CGameStartResponse =				1017,			// S2C
-	S2CGameStartNotification =			1018,			// Broad
+	S2CGameStartNotification =			1018,			// S2C Broad
 	C2SPlayerSkinChangeRequest =		1019,			// C2S
 	S2CRoomLeaveResponse =				1020,			// S2C
-	S2CHostChangedNotification =		1021,			// Broad
+	S2CHostChangedNotification =		1021,			// S2C Broad
 	S2CPlayerSkinChangeResponse =		1022,			// S2C
-	S2CPlayerSkinChangeNotification =	1023,			// Broad
+	S2CPlayerSkinChangeNotification =	1023,			// S2C Broad
 
 	/*---------------------------------------------------
-					2000-2999: InGame
+					2000~2999: InGame
 	----------------------------------------------------*/
 
+	// 2000~2099: Player State
+	C2SPlayerInputBatchRequest =		2000,			// C2S UDP
+	S2CPlayerInputBatchNotification =	2001,			// S2C UDP (Host only)
+	C2SHostWorldSnapshotRequest =		2002,			// C2S UDP (Host only)
+	S2CWorldSnapshotNotification =		2003,			// S2C UDP Broad
 	// 2000-2099: Player Movement
 	
 	// 2100-2199: Day	 phase(Drawing)
@@ -73,61 +86,44 @@ enum class PacketIdentifier : uint16
 	
 	// 2500-2999: common 
 
-	/*---------------------------------------------------
-					3000-3999: 인게임
-	----------------------------------------------------*/
-	CreateGameSessionRequest =			3001,
-	CreateGameSessionResponse =			3002,
-	// 3005~3099: 플레이어 이동/상태 확장용 예약 영역
+	// 2100~2199: Day Phase / Drawing
 
-	// Host-authority movement (UDP, 항상 8B header).
-	// 3101 C2S: 각 참가자가 좌표 대신 입력 history를 서버에 제출합니다.
-	PlayerInputBatchRequest =			3101,
-	// 3102 S2C(host only): 서버가 actor를 세션 값으로 확정한 입력입니다.
-	PlayerInputBatchNotification =		3102,
-	// 3103 C2S(host only): Unity 권위 호스트가 물리 처리 후 만든 확정 상태입니다.
-	HostWorldSnapshotRequest =			3103,
-	// 3104 S2C(room): 서버가 출처/epoch를 검증한 3103을 방 전체에 배포합니다.
-	WorldSnapshotNotification =			3104,
+	// 2200~2299: Night Phase
 
+	// 2300~2399: Dawn Phase / Evaluation
 
-	// Common InGame authority (TCP). 연속 위치/속도는 위 3100번대 UDP만 사용합니다.
-	CharacterInteractionRequest =		7000,
-	CharacterInteractionResponse =		7001,
-	CharacterInteractionNotification =	7002,
-	HostObjectSpawnRequest =			7020,
-	ObjectSpawnNotification =			7021,
-	HostObjectDespawnRequest =			7022,
-	ObjectDespawnNotification =			7023,
-	HostStateEffectApplyRequest =		7040,
-	StateEffectAppliedNotification =	7041,
-	HostStateEffectRemoveRequest =		7042,
-	StateEffectRemovedNotification =	7043,
-	HostGameLifecycleRequest =			7060,
-	GameLifecycleNotification =			7061,
-	GameLifecycleReadyRequest =			7062,
-	GameLifecycleReadyNotification =	7063,
+	// 2400~2499: Object
+	C2SHostObjectSpawnRequest =				2400,			// C2S (Host only)
+	S2CObjectSpawnNotification =			2401,			// S2C Broad
+	C2SHostObjectDespawnRequest =			2402,			// C2S (Host only)
+	S2CObjectDespawnNotification =			2403,			// S2C Broad
 
-	// Host-authority capability/control plane (Common / System).
-	ProtocolCapabilityRequest =			9101,
-	ProtocolCapabilityResponse =		9102,
-	AuthorityContextNotification =		9103,
-	SimulationReadyRequest =			9104,
-	SimulationStartedNotification =		9105,
-	SimulationEndedNotification =		9106,
-	MembershipChangeNotification =		9107,
-	HostClockProbeRequest =				9111,
-	HostClockProbeNotification =		9112,
-	HostClockReplyRequest =				9113,
-	HostClockProbeResponse =			9114,
+	// 2500~2599: Host
+	C2SProtocolCapabilityRequest =			2500,			// C2S
+	S2CProtocolCapabilityResponse =			2501,			// S2C
+	S2CAuthorityContextNotification =		2502,			// S2C
+	C2SSimulationReadyRequest =				2503,			// C2S
+	S2CMembershipChangeNotification =		2504,			// S2C (Host only)
+	C2SHostClockProbeRequest =				2505,			// C2S UDP
+	S2CHostClockProbeNotification =			2506,			// S2C UDP (Host only)
+	C2SHostClockReplyRequest =				2507,			// C2S UDP (Host only)
+	S2CHostClockProbeResponse =				2508,			// S2C UDP
+	// 2600~2699: LifeCycle
+	S2CSimulationStartedNotification =		2600,			// S2C Broad
+	S2CSimulationEndedNotification =		2601,			// S2C Broad
+	C2SHostGameLifecycleRequest =			2602,			// C2S (Host only)
+	S2CGameLifecycleNotification =			2603,			// S2C Broad
+	C2SGameLifecycleReadyRequest =			2604,			// C2S
+	S2CGameLifecycleReadyNotification =		2605,			// S2C (Host only)
 
-	
-	C2SChatRequest =					10000,                       // C2S_CHAT_REQ
-	S2CChatNotification =				10001,                  // S2C_CHAT_NTF
-	C2SVoiceTokenRequest =				10002,
-	S2CVoiceTokenResponse =				10003,
-	S2CVoiceIdentityNotification =		10004,
-	C2SVoiceMemberListRequest =			10005,
-	S2CVoiceMemberListResponse =		10006,
+	// 2700~2999: Common
+	C2SCharacterInteractionRequest =		2700,			// C2S
+	S2CCharacterInteractionResponse =		2701,			// S2C
+	S2CCharacterInteractionNotification =	2702,			// S2C Broad
+
+	C2SHostStateEffectApplyRequest =		2703,			// C2S (Host only)
+	S2CStateEffectAppliedNotification =		2704,			// S2C Broad
+	C2SHostStateEffectRemoveRequest =		2705,			// C2S (Host only)
+	S2CStateEffectRemovedNotification =		2706,			// S2C Broad
 
 };

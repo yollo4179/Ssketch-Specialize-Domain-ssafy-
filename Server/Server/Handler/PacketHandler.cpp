@@ -125,41 +125,41 @@ void PacketHandler::RegisterHeartbeat()
 void PacketHandler::RegisterHostAuthority()
 {
 	// TCP control plane과 유실되면 안 되는 확정 이벤트만 여기 등록합니다.
-	// 고빈도 3101/3103은 TCP handler가 아니라 UdpService가 검증·중계합니다.
+	// 고빈도 2000/2002은 TCP handler가 아니라 UdpService가 검증·중계합니다.
 	RegisterFixed<HostAuthorityPacket::C2SProtocolCapabilityRequestPacket>(
-		PacketIdentifier::ProtocolCapabilityRequest,
+		PacketIdentifier::C2SProtocolCapabilityRequest,
 		HostAuthorityHandler::HandleProtocolCapability);
 
 	RegisterFixed<HostAuthorityPacket::C2SSimulationReadyRequestPacket>(
-		PacketIdentifier::SimulationReadyRequest,
+		PacketIdentifier::C2SSimulationReadyRequest,
 		HostAuthorityHandler::HandleSimulationReady);
 
 	RegisterFixed<HostAuthorityPacket::C2SCharacterInteractionRequestPacket>(
-		PacketIdentifier::CharacterInteractionRequest,
+		PacketIdentifier::C2SCharacterInteractionRequest,
 		HostAuthorityHandler::HandleCharacterInteraction);
 
 	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
-		PacketIdentifier::HostObjectSpawnRequest,
+		PacketIdentifier::C2SHostObjectSpawnRequest,
 		HostAuthorityHandler::HandleObjectSpawn);
 
 	RegisterFixed<HostAuthorityPacket::HostObjectDespawnPacket>(
-		PacketIdentifier::HostObjectDespawnRequest,
+		PacketIdentifier::C2SHostObjectDespawnRequest,
 		HostAuthorityHandler::HandleObjectDespawn);
 
 	RegisterFixed<HostAuthorityPacket::HostStateEffectApplyPacket>(
-		PacketIdentifier::HostStateEffectApplyRequest,
+		PacketIdentifier::C2SHostStateEffectApplyRequest,
 		HostAuthorityHandler::HandleStateEffectApply);
 
 	RegisterFixed<HostAuthorityPacket::HostStateEffectRemovePacket>(
-		PacketIdentifier::HostStateEffectRemoveRequest,
+		PacketIdentifier::C2SHostStateEffectRemoveRequest,
 		HostAuthorityHandler::HandleStateEffectRemove);
 
 	RegisterFixed<HostAuthorityPacket::HostGameLifecyclePacket>(
-		PacketIdentifier::HostGameLifecycleRequest,
+		PacketIdentifier::C2SHostGameLifecycleRequest,
 		HostAuthorityHandler::HandleGameLifecycle);
 
 	RegisterFixed<HostAuthorityPacket::C2SGameLifecycleReadyPacket>(
-		PacketIdentifier::GameLifecycleReadyRequest,
+		PacketIdentifier::C2SGameLifecycleReadyRequest,
 		HostAuthorityHandler::HandleGameLifecycleReady);
 }
 void PacketHandler::RegisterDraw()

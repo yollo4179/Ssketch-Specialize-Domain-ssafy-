@@ -74,7 +74,7 @@ public:
 		uint32 randomSeed,
 		std::span<const PlayerId> expectedPlayerIds,
 		HostAuthorityWorldContext& context);
-	// WaitingRoom도 3101~3104 입력/호스트 snapshot 경로를 사용합니다. 참가자가
+	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
 	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
 	bool ConfigureWaitingRoomAuthority(

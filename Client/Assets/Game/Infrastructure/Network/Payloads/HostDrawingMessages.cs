@@ -1,17 +1,18 @@
 using System;
 using System.Collections.Generic;
 
-// Explicit LE codecs below follow the v3 manifest. World commands are relocated to 7xxx,
-// while Common/System authority control keeps its original 9101~9107 IDs.
+// Explicit LE codecs below follow the v3 manifest. Drawing uses 2100~2105,
+// host control uses 2500~2504 and 2600~2601, while common world commands use 2707~2712.
 public static class HostDrawingProtocol
 {
     public const ushort Version = 3, Schema = 1;
     // Identifies the drawing-capable v3 schema used by the capability handshake.
     public const ulong SchemaHash = 0x53534B4452370001UL;
     public static int HeaderSize(PacketId id) =>
-        ((ushort)id >= 4101 && (ushort)id <= 4106) ||
-        ((ushort)id >= 7011 && (ushort)id <= 7016) ||
-        ((ushort)id >= 9101 && (ushort)id <= 9107) ? 8 : 4;
+        ((ushort)id >= 2100 && (ushort)id <= 2105) ||
+        ((ushort)id >= 2500 && (ushort)id <= 2504) ||
+        ((ushort)id >= 2600 && (ushort)id <= 2601) ||
+        ((ushort)id >= 2707 && (ushort)id <= 2712) ? 8 : 4;
 }
 
 public abstract class CanvasCommandMessage : INetworkMessage

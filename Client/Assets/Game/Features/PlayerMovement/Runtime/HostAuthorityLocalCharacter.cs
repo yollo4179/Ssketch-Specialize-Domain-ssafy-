@@ -62,7 +62,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// 호스트 권위가 켜져 있는 동안 멈춰 둘 부품들입니다.
     /// </summary>
     /// <remarks>
-    /// 표준안 금지사항입니다 — 구형 좌표 업로드(3003)와 새 입력 업로드(3101)를 함께
+    /// 표준안 금지사항입니다 — 구형 좌표 업로드(3003)와 새 입력 업로드(2000)를 함께
     /// 활성화하지 않습니다. 오프라인 조작기도 마찬가지입니다. 켜 둔 채로 두면 캐릭터가
     /// 예측과 오프라인 조작 양쪽으로 움직여 <b>두 배 속도로</b> 갑니다.
     /// </remarks>
@@ -193,7 +193,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             ApplyYaw(_motor.State.Yaw);
         }
 
-        // 로컬 Animator는 네트워크 tick이나 3104 재조정을 기다리지 않습니다. 원격 상태
+        // 로컬 Animator는 네트워크 tick이나 2003 재조정을 기다리지 않습니다. 원격 상태
         // 드라이버와 권위 actor가 같은 Animator를 번갈아 쓰면 Speed가 0/1 사이를 오가며
         // 떨리고 입력보다 늦게 반응합니다. 로컬 표시의 단일 writer는 이 프레임 입력입니다.
         ApplyLocalAnimation(frame);
@@ -305,7 +305,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
         // 미확정 입력이 없을 때만 현재 위치와 확정 위치가 같은 시간축입니다. 입력을
         // 선행 예측한 상태에서 과거 확정 위치와 바로 거리를 재면 정상 이동량까지 오차로
-        // 오인해 모든 3104마다 불필요하게 Restore합니다.
+        // 오인해 모든 2003마다 불필요하게 Restore합니다.
         if (!confirmed.State.IsTeleport && !hasInputAfterConfirmed &&
             Vector3.Distance(predictedBefore, confirmed.State.Position) <= ReconcileThreshold)
         {

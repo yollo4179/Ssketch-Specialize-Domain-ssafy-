@@ -10,7 +10,7 @@ using NUnit.Framework;
 /// <b>고정 바이트 배열</b>로 못박습니다. 이 파일의 기대값과 SSketch PlayerMovement UDP
 /// Packet Specification §4·§5는 항상 같아야 합니다.
 ///
-/// 현재 인게임 registry에는 등록하지 않습니다. 실제 이동은 3101~3104 호스트 권위
+/// 현재 인게임 registry에는 등록하지 않습니다. 실제 이동은 2000~2003 호스트 권위
 /// 경로만 사용하며, 이 fixture는 과거 패킷을 새 규격으로 오해하지 않게 보존합니다.
 /// </summary>
 public sealed class PlayerMovementProtocolTests
