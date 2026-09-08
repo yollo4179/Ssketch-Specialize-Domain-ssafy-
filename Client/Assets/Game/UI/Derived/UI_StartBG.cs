@@ -5,14 +5,14 @@ using UnityEngine.UI;
 
 public sealed class UI_StartBG : UIWindow
 {
-    private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, NicknameButton, ExitButton, ConnectButton, CancelButton }
+    private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, MakersButton, NicknameButton, ExitButton, ConnectButton, CancelButton }
     private enum eTexts { CreateRoomLabel, JoinRoomLabel, RandomJoinLabel, SettingsLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel }
     private enum eInputFields { NicknameInput }
     private enum eObjects { MenuPanel, WelcomeBox, NicknamePanel }
     private enum eRectTransforms { WelcomeBox }
 
     [SerializeField] private UI_StartRoomFlow _roomFlow;
-    private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _nicknameButton, _exitButton, _connectButton, _cancelButton;
+    private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _makersButton, _nicknameButton, _exitButton, _connectButton, _cancelButton;
     private TMP_InputField _nickname;
     private TextMeshProUGUI _nicknameLabel, _randomJoinLabel, _connectLabel, _nicknameGuide, _status, _welcomeLabel;
     private GameObject _welcomeBox;
@@ -24,6 +24,7 @@ public sealed class UI_StartBG : UIWindow
     public event Action JoinLobbyRequested;
     public event Action RandomJoinRequested;
     public event Action SettingsRequested;
+    public event Action MakersRequested;
     public event Action<string> NicknameSubmitted;
     public event Action ExitRequested;
 
@@ -43,6 +44,7 @@ public sealed class UI_StartBG : UIWindow
         _joinButton = GetButton((int)eButtons.JoinRoomButton);
         _randomJoinButton = GetButton((int)eButtons.RandomJoinButton);
         _settingsButton = GetButton((int)eButtons.SettingsButton);
+        _makersButton = GetButton((int)eButtons.MakersButton);
         _nicknameButton = GetButton((int)eButtons.NicknameButton);
         _exitButton = GetButton((int)eButtons.ExitButton);
         _connectButton = GetButton((int)eButtons.ConnectButton);
@@ -74,6 +76,7 @@ public sealed class UI_StartBG : UIWindow
         _createButton.onClick.AddListener(OnCreateRoomScreen); _joinButton.onClick.AddListener(SubmitJoinLobby);
         _randomJoinButton.onClick.AddListener(SubmitRandomJoin);
         _settingsButton.onClick.AddListener(OnSettings);
+        _makersButton.onClick.AddListener(OnMakers);
         _nicknameButton.onClick.AddListener(ShowNicknameEditor); _exitButton.onClick.AddListener(OnExit);
         _connectButton.onClick.AddListener(SubmitNickname); _cancelButton.onClick.AddListener(CancelNicknameEditor);
         foreach (Button button in GetComponentsInChildren<Button>(true)) ConfigureHover(button);
@@ -86,7 +89,7 @@ public sealed class UI_StartBG : UIWindow
     {
         if (_createButton == null || _joinButton == null || _randomJoinButton == null ||
             _settingsButton == null || _nicknameButton == null ||
-            _exitButton == null || _connectButton == null || _cancelButton == null ||
+            _makersButton == null || _exitButton == null || _connectButton == null || _cancelButton == null ||
             _nickname == null || _nicknameLabel == null || _randomJoinLabel == null ||
             _connectLabel == null ||
             _nicknameGuide == null || _status == null || _welcomeLabel == null ||
@@ -110,8 +113,10 @@ public sealed class UI_StartBG : UIWindow
         if (HasProfile)
         {
             Vector2 preferred = _welcomeLabel.GetPreferredValues(welcomeMessage);
-            _welcomeLabel.rectTransform.sizeDelta = preferred;
-            _welcomeBoxRect.sizeDelta = new Vector2(preferred.x + 24f, preferred.y + 16f);
+            _welcomeLabel.rectTransform.sizeDelta = new Vector2(
+                Mathf.Clamp(preferred.x, 230f, 390f), 62f);
+            _welcomeBoxRect.sizeDelta = new Vector2(
+                Mathf.Clamp(preferred.x + 80f, 350f, 510f), 112f);
         }
         _createButton.interactable = HasProfile;
         _joinButton.interactable = HasProfile;
@@ -122,6 +127,8 @@ public sealed class UI_StartBG : UIWindow
 
     public void ShowProfileSaveError(string message)
     {
+        _menuPanel.SetActive(false);
+        _welcomeBox.SetActive(false);
         _nicknamePanel.SetActive(true);
         _status.text = message ?? string.Empty;
     }
@@ -145,13 +152,20 @@ public sealed class UI_StartBG : UIWindow
 
     private void ShowNicknameEditor()
     {
-        _menuPanel.SetActive(false); _nicknamePanel.SetActive(true);
+        _menuPanel.SetActive(false);
+        _welcomeBox.SetActive(false);
+        _nicknamePanel.SetActive(true);
         _nickname.text = _profileNickname; _connectLabel.text = HasProfile ? "닉네임 변경" : "닉네임 생성";
         _nicknameGuide.text = HasProfile ? "변경할 닉네임을 입력해 주세요." : "사용할 닉네임을 입력해 주세요.";
         SetConnecting(false, string.Empty); _nickname.ActivateInputField();
     }
 
-    private void ShowMain() { _menuPanel.SetActive(true); _nicknamePanel.SetActive(false); }
+    private void ShowMain()
+    {
+        _menuPanel.SetActive(true);
+        _nicknamePanel.SetActive(false);
+        _welcomeBox.SetActive(HasProfile);
+    }
     private void CancelNicknameEditor() => ShowMain();
 
     private void SubmitNickname()
@@ -184,6 +198,7 @@ public sealed class UI_StartBG : UIWindow
         _nicknameButton.interactable = value;
         _randomJoinButton.interactable = value && HasProfile;
         _settingsButton.interactable = value && HasProfile;
+        _makersButton.interactable = value;
         _createButton.interactable = value && HasProfile;
         _joinButton.interactable = value && HasProfile;
         _exitButton.interactable = value;
@@ -196,13 +211,14 @@ public sealed class UI_StartBG : UIWindow
         if (button == null) return;
         ColorBlock colors = button.colors;
         colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-        colors.selectedColor = new Color(1.1f, 1.1f, 1.1f, 1f);
-        colors.pressedColor = new Color(0.75f, 0.85f, 1f, 1f);
+        colors.highlightedColor = new Color(1.08f, 1.06f, 1.02f, 1f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.pressedColor = new Color(0.82f, 0.76f, 0.68f, 1f);
         colors.fadeDuration = 0.08f;
         button.colors = colors;
     }
     private void OnSettings() => SettingsRequested?.Invoke();
+    private void OnMakers() => MakersRequested?.Invoke();
     private void OnExit() => ExitRequested?.Invoke();
 
     private void OnDestroy()
@@ -211,6 +227,7 @@ public sealed class UI_StartBG : UIWindow
         if (_joinButton != null) _joinButton.onClick.RemoveListener(SubmitJoinLobby);
         if (_randomJoinButton != null) _randomJoinButton.onClick.RemoveListener(SubmitRandomJoin);
         if (_settingsButton != null) _settingsButton.onClick.RemoveListener(OnSettings);
+        if (_makersButton != null) _makersButton.onClick.RemoveListener(OnMakers);
         if (_nicknameButton != null) _nicknameButton.onClick.RemoveListener(ShowNicknameEditor);
         if (_exitButton != null) _exitButton.onClick.RemoveListener(OnExit);
         if (_connectButton != null) _connectButton.onClick.RemoveListener(SubmitNickname);

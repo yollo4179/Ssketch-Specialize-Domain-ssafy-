@@ -12,6 +12,13 @@ public enum ePrefabId
     // — Tools/Blender/bunny_prepare.py → bunny_build.py.
     LOCAL_PLAYER_BUNNY = 102,
 
+    // image (10)~(14) 콘셉트 시트로 신규 제작한 공통 Generic 리그 캐릭터 5종.
+    LOCAL_PLAYER_DOG = 103,
+    LOCAL_PLAYER_CAT = 104,
+    LOCAL_PLAYER_CHICK = 105,
+    LOCAL_PLAYER_BUNNY_CONCEPT = 106,
+    LOCAL_PLAYER_PIG = 107,
+
     MAIN_MENU_VIEW = 200,
     LOADING_VIEW = 201,
     INTERACTION_PROMPT = 202,

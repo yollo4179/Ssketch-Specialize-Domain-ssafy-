@@ -1353,86 +1353,198 @@ bool RoomHandler::HandleGameStartRequest(
     //게임 시작 요청 패킷에는 별도로 사용할 값이 없습니다.
     static_cast<void>(packet);
 
-    //요청한 플레이어와 현재 방을 가져옵니다.
-    RoomPacket::S2CGameStartResponsePacket response{};
+
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
 
-    //방 참가 여부, 방장 권한, 방 상태와 모든 게스트의 준비 상태를 확인합니다.
     if (player == nullptr || room == nullptr)
+    {
+        RoomPacket::S2CGameStartResponsePacket response{};
+
         response.Result = PacketResultCode::NotInRoom;
-    else if (room->GetHostPlayerId() != player->GetPlayerId())
-        response.Result = PacketResultCode::NotRoomHost;
-    else if (room->GetState() != RoomState::Waiting || room->AreAllGuestsReady() == false)
-        response.Result = PacketResultCode::InvalidState;
-    else
-    {
-        //검사가 끝나면 방 상태를 게임 로딩 상태로 변경합니다.
-        room->SetState(RoomState::Loading);
-        response.Result = PacketResultCode::Success;
-    }
 
-    //요청한 방장에게 게임 시작 처리 결과를 보냅니다.
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CGameStartResponse,
-        response);
-
-    //시작에 성공하면 시작 서버 틱과 랜덤 시드를 모든 참가자에게 알립니다.
-    if (response.Result == PacketResultCode::Success)
-    {
-        RoomPacket::BroadGameStartNotificationPacket notification{};
-        notification.StartServerTick = GetTickCount();
-        notification.RandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
-        notification.SceneIdentifier = room->GetGameModeIdentifier();
-        BroadcastFixed(
+        PacketUtils::SendFixed(
             session,
-            room->GetPlayerIds(),
-            InvalidPlayerId,
-            PacketIdentifier::S2CGameStartNotification,
-            notification);
+            PacketIdentifier::S2CGameStartResponse,
+            response
+        );
+
+        return true;
     }
+
+    const PlayerId playerId = player->GetPlayerId();
+
+    const RoomId roomId = room->GetRoomId();
+
+    auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
+
+    room->PushJob(
+        [
+            room,
+            sessionRef,
+            player,
+            playerId,
+            roomId
+        ]()
+        {
+
+            RoomPacket::S2CGameStartResponsePacket response{};
+
+            /*-------------------------------
+                        Validation
+            ------------------------------*/
+
+            if (player->GetNowRoomId() != roomId || room->Contains(playerId) == false)
+            {
+                response.Result = PacketResultCode::NotInRoom;
+            }
+            else if (room->GetHostPlayerId() != playerId)
+            {
+                response.Result = PacketResultCode::NotRoomHost;
+            }
+            else if (room->GetState() != RoomState::Waiting)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else if (room->AreAllGuestsReady() == false)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else
+            {
+                /*-----------------------------
+                        Game Start
+                ------------------------------*/
+                room->SetState(RoomState::Loading);
+
+                response.Result = PacketResultCode::Success;
+            }
+
+
+            /*--------------------------------
+                        Response
+            ---------------------------------*/
+            PacketUtils::SendFixed(
+                *sessionRef,
+                PacketIdentifier::S2CGameStartResponse,
+                response
+            );
+
+            if (response.Result != PacketResultCode::Success)
+                return;
+
+            /*------------------------------
+                    Notification
+            ------------------------------*/
+
+            RoomPacket::BroadGameStartNotificationPacket notification{};
+
+            notification.StartServerTick = GetTickCount();
+
+            notification.RandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
+
+            notification.SceneIdentifier = room->GetGameModeIdentifier();
+
+            BroadcastFixed(
+                *sessionRef,
+                room->GetPlayerIds(),
+                InvalidPlayerId,
+                PacketIdentifier::S2CGameStartNotification,
+                notification
+            );
+        }
+    );
     return true;
 }
 
-//플레이어의 스킨을 변경하고 다른 참가자들에게 알립니다.
 bool RoomHandler::HandlePlayerSkinChangeRequest(
     ClientSession& session,
-    const RoomPacket::C2SPlayerSkinChangeRequestPacket& packet)
+    const RoomPacket::C2SPlayerSkinChangeRequestPacket& packet
+)
 {
-    //요청한 스킨 번호를 응답에 담고 플레이어의 현재 방을 찾습니다.
-    RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
-    response.SkinIdentifier = packet.SkinIdentifier;
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
 
-    //방에 참가한 플레이어만 스킨을 변경할 수 있습니다.
     if (player == nullptr || room == nullptr)
+    {
+        RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
+
         response.Result = PacketResultCode::NotInRoom;
-    else
-    {
-        player->ChangeSkin(packet.SkinIdentifier);
-        response.Result = PacketResultCode::Success;
-    }
+        response.SkinIdentifier = packet.SkinIdentifier;
 
-    //요청한 플레이어에게 스킨 변경 결과를 보냅니다.
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CPlayerSkinChangeResponse,
-        response);
-
-    //변경에 성공하면 요청자를 제외한 참가자들에게 새로운 스킨을 알립니다.
-    if (response.Result == PacketResultCode::Success)
-    {
-        RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
-        notification.PlayerIdentifier = player->GetPlayerId();
-        notification.SkinIdentifier = player->GetSkinIdentifier();
-        BroadcastFixed(
+        PacketUtils::SendFixed(
             session,
-            room->GetPlayerIds(),
-            player->GetPlayerId(),
-            PacketIdentifier::S2CPlayerSkinChangeNotification,
-            notification);
+            PacketIdentifier::S2CPlayerSkinChangeResponse,
+            response
+        );
+        return true;
     }
+
+    const PlayerId playerId = player->GetPlayerId();
+    const RoomId roomId = room->GetRoomId();
+    const uint32 skinIdentifier = packet.SkinIdentifier;
+
+    auto sessionRef =
+        std::static_pointer_cast<ClientSession>(
+            session.shared_from_this()
+        );
+
+    room->PushJob(
+        [
+            room,
+            sessionRef,
+            player,
+            playerId,
+            roomId,
+            skinIdentifier
+        ]()
+        {
+            RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
+
+            response.SkinIdentifier = skinIdentifier;
+
+            /*--------------------------------------
+                           Validation
+            ---------------------------------------*/
+            if (player->GetNowRoomId() != roomId || room->Contains(playerId) == false)
+            {
+                response.Result = PacketResultCode::NotInRoom;
+            }
+            else if (room->GetState() != RoomState::Waiting)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else
+            {
+                player->ChangeSkin(skinIdentifier);
+
+                response.Result = PacketResultCode::Success;
+            }
+
+            PacketUtils::SendFixed(
+                *sessionRef,
+                PacketIdentifier::S2CPlayerSkinChangeResponse,
+                response
+            );
+
+            if (response.Result != PacketResultCode::Success)
+                return;
+
+
+            RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
+
+            notification.PlayerIdentifier = playerId;
+            notification.SkinIdentifier = player->GetSkinIdentifier();
+
+            BroadcastFixed(
+                *sessionRef,
+                room->GetPlayerIds(),
+                playerId,
+                PacketIdentifier::S2CPlayerSkinChangeNotification,
+                notification
+            );
+        }
+    );
     return true;
 }
+    

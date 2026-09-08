@@ -268,7 +268,7 @@ MonoBehaviour:
   m_text: 0%
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 79d188afc2034488a6cf72d547c82306, type: 2}
-  m_sharedMaterial: {fileID: 2715528569984648414, guid: 79d188afc2034488a6cf72d547c82306, type: 2}
+  m_sharedMaterial: {fileID: 7355775171300129064, guid: 79d188afc2034488a6cf72d547c82306, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -376,6 +376,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SceneAppBootstrap
   _prefabCatalog: {fileID: 11400000, guid: 703c9f783c384a3d83608532e22d2583, type: 2}
+  _projectConfig: {fileID: 11400000, guid: 6ea8230a48c445a394550b72510d18b5, type: 2}
 --- !u!114 &490763519
 MonoBehaviour:
   m_ObjectHideFlags: 0
