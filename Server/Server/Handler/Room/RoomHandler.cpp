@@ -1557,44 +1557,88 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
     const RoomPacket::C2SPlayerSkinChangeRequestPacket& packet
 )
 {
-    RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
-    response.SkinIdentifier = packet.SkinIdentifier;
-
     const auto player = GetPlayer(session);
     const auto room = GetCurrentRoom(player);
 
     if (player == nullptr || room == nullptr)
     {
+        RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
+
         response.Result = PacketResultCode::NotInRoom;
-    }
-    else
-    {
-        player->ChangeSkin(packet.SkinIdentifier);
-        response.Result = PacketResultCode::Success;
-    }
+        response.SkinIdentifier = packet.SkinIdentifier;
 
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CPlayerSkinChangeResponse,
-        response
-    );
-
-    if (response.Result == PacketResultCode::Success)
-    {
-        RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
-
-        notification.PlayerIdentifier = player->GetPlayerId();
-
-        notification.SkinIdentifier = player->GetSkinIdentifier();
-
-
-        BroadcastFixed(
+        PacketUtils::SendFixed(
             session,
-            room->GetPlayerIds(),
-            player->GetPlayerId(),
-            PacketIdentifier::S2CPlayerSkinChangeNotification,
-            notification
+            PacketIdentifier::S2CPlayerSkinChangeResponse,
+            response
         );
+        return true;
     }
+
+    const PlayerId playerId = player->GetPlayerId();
+    const RoomId roomId = room->GetRoomId();
+    const uint32 skinIdentifier = packet.SkinIdentifier;
+
+    auto sessionRef =
+        std::static_pointer_cast<ClientSession>(
+            session.shared_from_this()
+        );
+
+    room->PushJob(
+        [
+            room,
+            sessionRef,
+            player,
+            playerId,
+            roomId,
+            skinIdentifier
+        ]()
+        {
+            RoomPacket::S2CPlayerSkinChangeResponsePacket response{};
+
+            response.SkinIdentifier = skinIdentifier;
+
+            /*--------------------------------------
+                           Validation
+            ---------------------------------------*/
+            if (player->GetNowRoomId() != roomId || room->Contains(playerId) == false)
+            {
+                response.Result = PacketResultCode::NotInRoom;
+            }
+            else if (room->GetState() != RoomState::Waiting)
+            {
+                response.Result = PacketResultCode::InvalidState;
+            }
+            else
+            {
+                player->ChangeSkin(skinIdentifier);
+
+                response.Result = PacketResultCode::Success;
+            }
+
+            PacketUtils::SendFixed(
+                *sessionRef,
+                PacketIdentifier::S2CPlayerSkinChangeResponse,
+                response
+            );
+
+            if (response.Result != PacketResultCode::Success)
+                return;
+
+
+            RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
+
+            notification.PlayerIdentifier = playerId;
+            notification.SkinIdentifier = player->GetSkinIdentifier();
+
+            BroadcastFixed(
+                *sessionRef,
+                room->GetPlayerIds(),
+                playerId,
+                PacketIdentifier::S2CPlayerSkinChangeNotification,
+                notification
+            );
+        }
+    );
     return true;
 }
