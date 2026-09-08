@@ -312,6 +312,13 @@ public static class MainPageUIBuilder
         image.color = Color.white;
         image.raycastTarget = true;
 
+        // 색만으로는 호버가 안 보인다. 간판 나무색이 이미 밝아(평균 RGB 222/164/92)
+        // 1.08 을 곱해도 붉은 채널이 0.87 → 0.94 로 바뀌는 정도다. 밑색을 보정해 둔
+        // 닉네임 간판만 상대적으로 변화가 커서 그 버튼에만 호버가 걸린 것처럼 보였다.
+        // 크기 변화는 클램프되지 않아 어느 간판에서나 똑같이 읽힌다.
+        if (buttonTransform.GetComponent<SignHoverPop>() == null)
+            buttonTransform.gameObject.AddComponent<SignHoverPop>();
+
         Button button = buttonTransform.GetComponent<Button>();
         button.targetGraphic = image;
         ColorBlock colors = button.colors;

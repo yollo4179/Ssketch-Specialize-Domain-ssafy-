@@ -645,6 +645,7 @@ GameObject:
   - component: {fileID: 249022363}
   - component: {fileID: 249022362}
   - component: {fileID: 249022361}
+  - component: {fileID: 249022364}
   m_Layer: 5
   m_Name: SettingsButton
   m_TagString: Untagged
@@ -756,6 +757,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 249022359}
   m_CullTransparentMesh: 1
+--- !u!114 &249022364
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 249022359}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86e75e2b7619aeb43ae8d1b8e6876c37, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SignHoverPop
+  _hoverScale: 1.05
+  _speed: 14
 --- !u!1 &272598643
 GameObject:
   m_ObjectHideFlags: 0
@@ -4624,6 +4639,7 @@ GameObject:
   - component: {fileID: 2000000102}
   - component: {fileID: 2000000103}
   - component: {fileID: 2000000104}
+  - component: {fileID: 2000000105}
   m_Layer: 5
   m_Name: CreateRoomButton
   m_TagString: Untagged
@@ -4735,6 +4751,20 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2000000105
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2000000100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86e75e2b7619aeb43ae8d1b8e6876c37, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SignHoverPop
+  _hoverScale: 1.05
+  _speed: 14
 --- !u!1 &2000000110
 GameObject:
   m_ObjectHideFlags: 0
@@ -4884,6 +4914,7 @@ GameObject:
   - component: {fileID: 2000000202}
   - component: {fileID: 2000000203}
   - component: {fileID: 2000000204}
+  - component: {fileID: 2000000205}
   m_Layer: 5
   m_Name: JoinRoomButton
   m_TagString: Untagged
@@ -4995,6 +5026,20 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2000000205
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2000000200}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86e75e2b7619aeb43ae8d1b8e6876c37, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SignHoverPop
+  _hoverScale: 1.05
+  _speed: 14
 --- !u!1 &2000000210
 GameObject:
   m_ObjectHideFlags: 0
@@ -5144,6 +5189,7 @@ GameObject:
   - component: {fileID: 2000000302}
   - component: {fileID: 2000000303}
   - component: {fileID: 2000000304}
+  - component: {fileID: 2000000305}
   m_Layer: 5
   m_Name: ExitButton
   m_TagString: Untagged
@@ -5255,6 +5301,20 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2000000305
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2000000300}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86e75e2b7619aeb43ae8d1b8e6876c37, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SignHoverPop
+  _hoverScale: 1.05
+  _speed: 14
 --- !u!1 &2000000310
 GameObject:
   m_ObjectHideFlags: 0
@@ -5902,6 +5962,7 @@ GameObject:
   - component: {fileID: 2000000602}
   - component: {fileID: 2000000603}
   - component: {fileID: 2000000604}
+  - component: {fileID: 2000000605}
   m_Layer: 5
   m_Name: NicknameButton
   m_TagString: Untagged
@@ -6014,6 +6075,20 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2000000605
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2000000600}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86e75e2b7619aeb43ae8d1b8e6876c37, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SignHoverPop
+  _hoverScale: 1.05
+  _speed: 14
 --- !u!1 &2000000610
 GameObject:
   m_ObjectHideFlags: 0
