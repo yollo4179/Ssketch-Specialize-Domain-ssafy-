@@ -9,6 +9,72 @@
 
 ---
 
+## 0. 이미 정해진 것 — 자연 환경은 Synty 에서 고릅니다
+
+> **2026-09-08 결정. 상충되는 지시가 나오기 전까지 유효합니다.**
+
+맵의 **자연 환경 요소**는 Synty 팩에서 먼저 찾습니다.
+
+| 무엇을 | 어디서 |
+|---|---|
+| 나무·덤불·풀·꽃·버섯 | `Synty/PolygonNature/Prefabs/{Trees,Plants}` (66 + 42) |
+| 바위·돌무더기·동굴 입구 | `Synty/PolygonNature/Prefabs/Rocks` (30) |
+| 산·둔덕·강바닥·자갈 | `Synty/PolygonNature/Prefabs/Terrain` (33, `SM_Terrain_Mountain_01~03` 포함) |
+| 숲·정글 결의 변형 | `Synty/PolygonNatureBiomes/PNB_{Meadow_Forest,Tropical_Jungle}` |
+
+**건물은 여기 해당하지 않습니다.** 마을 집·랜드마크는 지금 polyperfect(통나무 오두막
+계열)이고, 이 결정은 그걸 바꾸지 않습니다.
+
+### 쓸 수 있는지는 확인했습니다
+
+말로만 정하지 않고 실제로 씬에 올려 봤습니다.
+
+- **URP에서 정상 렌더됩니다.** `Synty/SyntyStudios_Trees`, `Generic_Basic`, `Foliage`,
+  `PolygonShader` 넷 다 `isSupported = true`이고 마젠타가 나오지 않았습니다.
+  Synty 자체 ShaderGraph라 URP 전환 작업이 따로 필요할까 걱정했는데 아니었습니다.
+- **지금 맵이 쓰는 것과 1:1로 대응됩니다.** 흩뿌리는 장식(나무·덤불·꽃·버섯·돌)도,
+  경계를 막는 산도 Synty 쪽에 대응물이 있습니다.
+
+### 대신 두 가지가 걸립니다
+
+**1) 톤이 다릅니다.** Synty 잎은 **채도가 낮은 회녹색**이고, 지금 쓰는 polyperfect
+자연물과 오두막은 **채도 높은 초록·따뜻한 갈색**입니다. 나란히 놓으면 두 팩을 기워
+붙인 티가 납니다 — 중세 집이 안 어울렸던 것과 같은 종류의 문제입니다.
+
+다행히 이번엔 **코드로 맞출 수 있습니다.** Synty 셰이더에 색 손잡이가 있습니다.
+
+| 셰이더 | 손잡이 |
+|---|---|
+| `Synty/SyntyStudios_Trees`, `Synty/PolygonShader` | `_Color_Tint` |
+| `Synty/Generic_Basic` | `_BaseColor` |
+| `Synty/Foliage` | `_Leaf_Base_Color`, `_Trunk_Base_Color` |
+
+간판 때와 달리 정점 색이 아니라 셰이더 프로퍼티라 `Color32` 클램프가 없습니다.
+다만 **곱셈이라 밝게는 못 만듭니다**(「색이 안 맞을 때」 절과 같은 제약). 회녹색을
+초록 쪽으로 **돌리는** 것은 되고, 전체를 **밝히는** 것은 안 됩니다. 톤을 올려야 하면
+방향을 반대로 잡으십시오 — 자연물을 밝히는 대신 다른 쪽을 낮추는 편이 빠릅니다.
+
+**2) 크기가 작습니다.** 같은 종류끼리 재면 Synty 쪽이 한 단계 작습니다.
+
+| | polyperfect (지금) | Synty |
+|---|---|---|
+| 큰 활엽수 | Tree_Oak 9.7m | SM_Tree_TallRound_01 6.4m |
+| 침엽수 | Tree_Conifer 5.7m | SM_Tree_Pine_01 5.7m |
+| 자작나무 | Tree_Birch 6.8m | SM_Tree_Birch_01 4.5m |
+| 덤불 | Bush_Big 2.6m | SM_Plant_Bush_01 2.0m |
+
+`MapLayoutConfig`의 스캐터 링은 `ScaleMin`/`ScaleMax`를 가지고 있으니 거기서 올리면
+됩니다. 그대로 갈아 끼우면 숲이 한 뼘 낮아집니다.
+
+### 반입 절차는 그대로입니다
+
+Synty도 `.gitignore` 대상이라, 고른 프리팹은 의존성까지 `Assets/ThirdPartyUsed/`로
+`AssetDatabase.MoveAsset` 해야 팀원 화면에서 안 깨집니다(7절, `THIRD_PARTY_ASSETS.md`).
+Synty는 텍스처 아틀라스 한 장을 여럿이 공유하므로, 나무 하나만 옮겨도 아틀라스가
+따라옵니다 — 여러 개를 한 번에 정해서 옮기는 편이 낫습니다.
+
+---
+
 ## 1. 후보를 좁힐 때는 개수부터 셉니다
 
 팩마다 크기가 천차만별입니다. 어디를 뒤질지부터 정하면 시간이 크게 줄어듭니다.
@@ -167,6 +233,7 @@ PF_Cottage  (BoxCollider, House)
 | 이름 검색 | — 출발점일 뿐, 이름은 자주 틀립니다 |
 | 프리뷰 격자 | 톤이 안 맞는 걸 배치하고 나서 압니다 |
 | 계열 가로지르기 | 한 계열 안에서만 골라 다 만든 뒤 방향이 뒤집힙니다 |
+| 자연물은 Synty 부터 | (0절) 정해 둔 것을 다시 고르느라 시간을 씁니다 |
 | 치수 측정 | 겹치거나 공중에 뜹니다 |
 | 구조 확인 | "들어갈 수 있는 집"인 줄 알았다가 아닙니다 |
 | 기존 계약 읽기 | 겉만 바꾸고 기능을 깨뜨립니다 |
