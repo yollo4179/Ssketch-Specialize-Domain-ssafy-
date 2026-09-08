@@ -30,13 +30,13 @@
 
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
-| PolygonNature (Synty) | 18 | 18 |
+| PolygonNature (Synty) | 20 | 18 |
 | Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
-| **합계** | **71** | **64** |
+| **합계** | **73** | **68** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -70,26 +70,46 @@ polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House
 | SM_Plant_Grass_01 | 환경/자연 | `DECOR_GRASS_FIELD` | `Plants/` |
 | SM_Plant_Grass_02 | 환경/자연 | `DECOR_GRASS_FIELD_MID` | `Plants/` |
 | SM_Plant_Grass_05 | 환경/자연 | `DECOR_GRASS_FIELD_TALL` | `Plants/` |
+| SM_Tree_Birch_02 | 환경/자연 | (파생 `PF_Tree_Birch_Brown`) | `Trees/` |
+| SM_Tree_Willow_Medium_01 | 환경/자연 | (파생 `PF_Tree_Willow*`) | `Trees/` |
 
 카탈로그 ID 이름은 polyperfect 시절 것을 그대로 쓴다. 종이 살짝 다르다
 (`DECOR_TREE_OAK` → 실제로는 `SM_Tree_TallRound_01`). 이름이 아니라 카탈로그가 진실이다.
 
-**색을 고쳐서 반출했다.** Synty 잎은 채도가 낮아 오두막과 나란히 두면 겉돌았다.
-머티리얼 `_Color_Tint`(Generic_Basic은 `_BaseColor`)를 polyperfect 잎 색비에 맞춰 넣었다.
+### 잎 색은 팩 원본 그대로 쓴다 (틴트를 넣었다가 되돌린 기록)
 
-| 머티리얼 | 틴트 (R,G,B) |
+한 번 **잎 재질에 초록 틴트를 넣었다.** Synty 잎이 polyperfect 오두막 옆에서 채도가
+낮아 겉돈다고 봤기 때문이다. `_Color_Tint` 를 polyperfect 잎 색비에 맞춰
+`PolygonNature_Tree_01` 0.458/1.000/0.609 처럼 넣었다.
+
+**그리고 되돌렸다.** 사용자가 팩 스토어 샷(`Art/references/basic.png`)을 놓고 "결과물이
+전혀 다르다"고 했고, 그 팩의 데모 씬을 열어 보니 차이는 모델이 아니라 조명이었다.
+게다가 틴트는 이 팩이 가진 색 다양성을 통째로 죽이고 있었다 — 데모는 같은 나무에
+잎 재질만 바꿔 노랑·갈색·분홍을 섞어 쓴다.
+
+지금은 여섯 재질 모두 틴트가 흰색(= 원본 색)이고, 색은 조명이 만든다
+(`DayNightController` 의 따뜻한 태양 + 푸른 보조광 + Linear 안개, `InGame_Volume` 그레이딩).
+
+**교훈: 팩이 겉돌아 보이면 재질을 만지기 전에 그 팩의 데모 씬을 먼저 열어 볼 것.**
+팩은 대개 자기 조명 세팅을 전제로 색을 잡아 둔다.
+
+| 여전히 유지하는 것 | 이유 |
 |---|---|
-| `Alts/PolygonNature_Tree_01` | 0.458, 1.000, 0.609 |
-| `Leaves/Leaves_Pine_01`, `LODS/Leaves_Pine_LOD_01` | 0.471, 1.000, 0.555 |
-| `Leaves/Leaves_01_Base`, `LODS/Leaves_Base_LOD_01` | 0.457, 1.000, 0.769 |
-| `Alts/PolygonNature_Plants_01` | 0.470, 1.000, 0.602 |
-| `Alts/PolygonNature_01_Mountain` | 0.650, 1.000, 0.588 |
+| `Alts/PolygonNature_01_Mountain` 틴트 0.650/1.000/0.588 | 산만 초록으로 당긴다. 원본 `PolygonNature_01` 은 버섯과 공유라 복제본을 만들어 갈아 끼웠다 |
+| 바위(`PolygonNature_Moss_01`) 손 안 댐 | `SyntyStudios_Moss` 셰이더에 색 프로퍼티가 아예 없다(텍스처 슬롯뿐) |
 
-- 가장 밝은 채널을 1로 두고 나머지를 낮췄다. 곱셈이라 밝게는 못 만들기 때문이다.
-- `PolygonNature_01_Mountain`은 **복제본**이다. 원본 `PolygonNature_01`을 버섯과 산이
-  같이 쓰고 있어서, 그대로 초록으로 틴트하면 버섯까지 초록이 된다.
-- 바위(`PolygonNature_Moss_01`)는 손대지 않았다. `SyntyStudios_Moss` 셰이더에 색
-  프로퍼티가 아예 없다(텍스처 슬롯뿐). 보정폭이 작아 그대로 뒀다.
+### 색이 다른 나무는 파생 프리팹으로 만든다
+
+같은 나무에 잎 재질만 바꿔 `Assets/Game/Features/Environment/Prefabs/` 에 저장했다.
+
+| 프리팹 | 원본 | 바꾼 잎 재질 |
+|---|---|---|
+| `PF_Tree_Birch_Yellow` | `SM_Tree_Birch_01` | `Leaves_01_Yellow` (+LOD) |
+| `PF_Tree_Birch_Brown` | `SM_Tree_Birch_02` | `Leaves_01_Brown` (+LOD) |
+| `PF_Tree_Willow` | `SM_Tree_Willow_Medium_01` | (원본 그대로) |
+| `PF_Tree_Willow_Pink` | `SM_Tree_Willow_Medium_01` | `Leaves_Willow_01_Pink` (+LOD) |
+
+LOD 재질을 같이 안 바꾸면 멀어질 때 잎만 초록으로 되돌아온다.
 
 **풀밭용 세 종(Grass_01/02/05)은 FBX 임포터의 Read/Write Enabled 를 켜 두었다.**
 GrassFieldBootstrap 이 CPU 에서 정점을 읽어 청크 메쉬로 굽기 때문이다. 꺼져 있으면

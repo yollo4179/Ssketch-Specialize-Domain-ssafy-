@@ -148,6 +148,14 @@ public enum ePrefabId
     DECOR_GRASS_FIELD_MID = 634,
     DECOR_GRASS_FIELD_TALL = 635,
 
+    // 색이 다른 나무. Synty 팩은 같은 나무에 잎 재질만 바꿔 가을·벚나무를 만듭니다
+    // (Leaves_01_Yellow/Brown, Leaves_Willow_01_Pink). 데모 씬이 그렇게 씁니다 —
+    // 초록만 심으면 같은 팩이라도 밋밋해 보입니다. 프리팹은 우리가 만든 파생본입니다.
+    DECOR_TREE_BIRCH_YELLOW = 636,
+    DECOR_TREE_BIRCH_BROWN = 637,
+    DECOR_TREE_WILLOW = 638,
+    DECOR_TREE_WILLOW_PINK = 639,
+
     // 마을 랜드마크. 랜덤 스캐터로 뿌리는 장식(DECOR_*)과 달리 자리를 사람이
     // 정합니다 — 모닥불은 광장 한가운데, 급수탑은 개울 쪽처럼 의미가 있는 위치라
     // 매번 다른 곳에 나오면 마을로 안 읽힙니다. 좌표는 MapLayoutConfig.PlacedProps.

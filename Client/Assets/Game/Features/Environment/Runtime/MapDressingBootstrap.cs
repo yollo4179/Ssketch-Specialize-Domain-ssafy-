@@ -23,10 +23,21 @@ public static class MapDressingBootstrap
         ePrefabId.DECOR_ROCKS_SMALL, ePrefabId.DECOR_SHRUB_FLOWERS, ePrefabId.DECOR_MUSHROOM,
     };
 
+    /// <summary>
+    /// 심을 나무. 표에 여러 번 넣은 만큼 확률이 올라갑니다.
+    ///
+    /// 초록 넷을 두 번씩, 색이 다른 넷을 한 번씩 넣어 대략 2:1 로 섞습니다. Synty 데모가
+    /// 그 비율입니다 — 색 나무를 초록과 같은 수로 넣으면 숲이 아니라 단풍놀이가 되고,
+    /// 아예 빼면 같은 팩인데도 밋밋해집니다. 색은 잎 재질만 바꾼 파생 프리팹입니다.
+    /// </summary>
     private static readonly ePrefabId[] TreeVariants =
     {
-        ePrefabId.DECOR_TREE_OAK, ePrefabId.DECOR_TREE_ROUND,
-        ePrefabId.DECOR_TREE_CONIFER, ePrefabId.DECOR_TREE_BIRCH,
+        ePrefabId.DECOR_TREE_OAK, ePrefabId.DECOR_TREE_OAK,
+        ePrefabId.DECOR_TREE_ROUND, ePrefabId.DECOR_TREE_ROUND,
+        ePrefabId.DECOR_TREE_CONIFER, ePrefabId.DECOR_TREE_CONIFER,
+        ePrefabId.DECOR_TREE_BIRCH, ePrefabId.DECOR_TREE_BIRCH,
+        ePrefabId.DECOR_TREE_BIRCH_YELLOW, ePrefabId.DECOR_TREE_BIRCH_BROWN,
+        ePrefabId.DECOR_TREE_WILLOW, ePrefabId.DECOR_TREE_WILLOW_PINK,
     };
 
     /// <summary>바닥에 깔리는 것들. 서 있는 장식과 달리 지면에 붙어 있어 넓게 깔아도
