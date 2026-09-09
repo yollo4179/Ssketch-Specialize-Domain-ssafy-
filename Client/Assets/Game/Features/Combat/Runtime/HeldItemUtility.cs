@@ -9,6 +9,7 @@ public static class HeldItemUtility
 {
     public const string WeaponSocketName = "WeaponSocket";
     public const string MeleeWeaponSocketName = "MeleeWeaponSocket";
+    public const string GunPointName = "GunPoint";
 
     // ---- 현재 들고 있는 아이템 레지스트리 ----
     //
@@ -160,6 +161,9 @@ public static class HeldItemUtility
     private static readonly Vector3 WeaponThirdPersonOffset = new Vector3(0.25f, 1.0f, 0.25f);
     private static readonly Vector3 MeleeThirdPersonOffset = new Vector3(0.22f, 0.95f, 0.22f);
     private static readonly Vector3 FirstPersonSocketOffset = new Vector3(0.28f, -0.22f, 0.55f);
+    private static readonly Vector3 GunPointLocalPosition = Vector3.zero;
+    // TEMP Sci-Fi 총의 축 보정은 모델 자식 대신 hand_R 아래 GunPoint에서만 관리한다.
+    private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-96f, -30f, 0f);
 
     /// <summary>두 손으로 드는 것(그림·고양이·고래)의 자리입니다. 무기와 달리 한쪽 손이
     /// 아니라 몸 정중앙 가슴 높이에 옵니다. 예전에는 가슴에서 1.35m 앞에 떠 있어서
@@ -205,9 +209,16 @@ public static class HeldItemUtility
         return socketObject.transform;
     }
 
-    public static void SyncWeaponSocketToCameraMode(Transform player, Transform socket)
+    public static void SyncWeaponSocketToCameraMode(
+        Transform player,
+        Transform socket,
+        bool useHandGunPoint = false)
     {
-        SyncSocketToCameraMode(player, socket, WeaponThirdPersonOffset);
+        SyncSocketToCameraMode(
+            player,
+            socket,
+            WeaponThirdPersonOffset,
+            useHandGunPoint: useHandGunPoint);
     }
 
     public static void SyncMeleeSocketToCameraMode(Transform player, Transform socket)
@@ -243,7 +254,8 @@ public static class HeldItemUtility
     /// </summary>
     private static void SyncSocketToCameraMode(Transform player, Transform socket,
         Vector3 thirdPersonOffset, Vector3? firstPersonOffsetOverride = null,
-        bool useCharacterModePose = false)
+        bool useCharacterModePose = false,
+        bool useHandGunPoint = false)
     {
         if (socket == null)
         {
@@ -283,8 +295,20 @@ public static class HeldItemUtility
             else
             {
                 CharacterRig rig = player != null ? player.GetComponent<CharacterRig>() : null;
-                desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;
-                desiredOffset = thirdPersonOffset;
+                if (useHandGunPoint && rig != null && rig.RightHand != null)
+                {
+                    desiredParent = GetOrCreateGunPoint(rig);
+                    desiredOffset = Vector3.zero;
+
+                    // GunPoint의 손 뼈 방향을 그대로 사용한다. 모델 축 보정은 런타임
+                    // 소켓이 아니라 프리팹 Visual의 로컬 Transform에서 처리한다.
+                    desiredRotation = Quaternion.identity;
+                }
+                else
+                {
+                    desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;
+                    desiredOffset = thirdPersonOffset;
+                }
             }
         }
 
@@ -300,6 +324,22 @@ public static class HeldItemUtility
 
         socket.localPosition = desiredOffset;
         socket.localRotation = desiredRotation;
+    }
+
+    private static Transform GetOrCreateGunPoint(CharacterRig rig)
+    {
+        Transform existing = FindByName(rig.RightHand, GunPointName);
+        if (existing != null)
+        {
+            return existing;
+        }
+
+        GameObject point = new GameObject(GunPointName);
+        Transform pointTransform = point.transform;
+        pointTransform.SetParent(rig.RightHand, false);
+        pointTransform.localPosition = GunPointLocalPosition;
+        pointTransform.localRotation = GunPointLocalRotation;
+        return pointTransform;
     }
 
     private static void PublishActiveItemChanged()

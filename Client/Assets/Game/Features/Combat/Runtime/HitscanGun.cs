@@ -11,6 +11,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
+    [SerializeField] private bool _useHandGunPoint;
 
     [Header("Ballistics")]
     [SerializeField] private float _range = 120f;
@@ -125,7 +126,8 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
             return;
         }
 
-        HeldItemUtility.SyncWeaponSocketToCameraMode(_player, transform.parent);
+        HeldItemUtility.SyncWeaponSocketToCameraMode(
+            _player, transform.parent, _useHandGunPoint);
 
         if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
         {
@@ -145,7 +147,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     private void PickUp()
     {
         Transform socket = HeldItemUtility.GetOrCreateWeaponSocket(_player);
-        HeldItemUtility.SyncWeaponSocketToCameraMode(_player, socket);
+        HeldItemUtility.SyncWeaponSocketToCameraMode(_player, socket, _useHandGunPoint);
 
         HeldItemUtility.DropCurrentlyHeld(_player);
 

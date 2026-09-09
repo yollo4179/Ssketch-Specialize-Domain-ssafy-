@@ -115,6 +115,9 @@ public:
 		uint32 WorldEpoch;
 		uint32 AuthorityEpoch;
 	};
+	//RoomIdentifier; 어느 방에 속해있는지에 대한 식별자
+	// 그 방의 몇 번째 월드/게임 세션인가 - 몇번 반복했지?
+	//AuthorityEpoch; 현재 호스트가 몇 번째 권위자인지 - 호스트가 바뀌면 증가
 
 	struct HostTCPPacketHeader
 	{
@@ -124,6 +127,7 @@ public:
 		uint16 packetId;
 		uint32 sequence;
 	};
+	//Sequence는 검증용임니다. TCP는 순서 보장과 재전송을 제공하므로, 패킷이 유실되거나 중복되면 안되니까.
 
 	struct InputCommand
 	{
@@ -137,18 +141,22 @@ public:
 		uint16 HeldButtons;
 		uint16 PressedButtons;
 		uint32 ShotIdentifier;
-		uint32 ViewTick;
+		uint32 ViewTick;     
 	};
+	//ShotIdentifier: 의미있는 발사시에만 증가(유효한 클라의 발사를 식별)
+	//hostTick: 호스트가 권위 있게 부여하는 월드 시뮬레이션 시간축
+	//스냅샷 도착: 로컬틱= 호스트 틱 , 매틱 버퍼에 입력 (push) + (++localtick)
 
 	struct C2SPlayerInputBatchPrefix
 	{
 		// 2000과 2001가 공유하는 고정 prefix입니다. C2S의 Actor 값은 주장일 뿐이며,
-		// 서버가 UDP endpoint에 결합된 세션 EntityId와 일치시킨 뒤에만 중계합니다.
+		// 서rmfja 합된 세션 EntityId와 일치시킨 뒤에만 중계합니다.
 		UDPPacketHeader Header;
 		WorldContext Context;
 		uint32 ActorEntityIdentifier;
 		uint8 CommandCount;
 	};
+	//
 
 	struct CharacterStateRecord
 	{
@@ -180,6 +188,15 @@ public:
 		uint32 LastEffectIdentifier;
 		uint32 CarriedPaintingEntityIdentifier;
 	};
+	//StunUntilTick 이틱 전까지는 기절
+	// MovementMode: 현재 이동 상태입니다. 예: 걷기, 달리기, 점프, 낙하, 기절, 넉백.
+	//NextJumpTick: 다음 점프가 허용되는 가장 이른 틱입니다  점프 쿨다운 또는 연속 점프 방지
+	//JumpBufferUntilTick: 착지 직전에 눌린 점프를 잠시 기억하는 마감 틱입니다.
+	//CoyoteUntilTick: 발판에서 떨어진 직후에도 점프를 잠시 허용하는 마감 틱입니다.
+	//ActionIdentifier: 현재 실행 중인 액션 종류 ID입니다. 예: 공격, 재장전, 상호작용, 그림 들기.
+	// ActionSequence: 같은 액션의 시작·취소·완료 순서를 구분하는 증가 번호입니다.
+	// ActionStartTick: 현재 액션이 시작된 서버 틱입니다.
+	//CarriedPaintingEntityIdentifier: 들고 있는 그림 오브젝트의 엔티티 ID
 
 	struct BodyStateRecord
 	{
@@ -217,6 +234,7 @@ public:
 		uint8 CharacterCount;
 		uint8 BodyCount;
 	};
+	
 
 	struct HostClockProbePacket
 	{
