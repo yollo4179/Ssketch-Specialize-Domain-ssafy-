@@ -1,0 +1,584 @@
+#include "pch.h"
+
+#include "Model/Room/HostAuthorityRoomService.h"
+#include "Model/Room/Room.h"
+
+#include <algorithm>
+
+bool HostAuthorityRoomService::IsActiveLocked() const noexcept
+{
+    return _active;
+}
+
+bool HostAuthorityRoomService::BlocksNewPlayerLocked() const noexcept
+{
+    return _active && _waitingRoomActive == false;
+}
+
+bool HostAuthorityRoomService::Start(
+	const HostAuthorityRoomAccess& room,
+	uint64 contentHash,
+	uint32 randomSeed,
+	std::span<const PlayerId> expectedPlayerIds,
+	HostAuthorityWorldContext& context)
+{
+	context = {};
+	if ((_active && _waitingRoomActive == false) ||
+		room.HostPlayerId == InvalidPlayerId || room.IsClosing ||
+		room.State != RoomState::Waiting ||
+		expectedPlayerIds.size() != room.PlayerIds.size() ||
+		std::equal(
+			expectedPlayerIds.begin(),
+			expectedPlayerIds.end(),
+			room.PlayerIds.begin()) == false)
+	{
+		return false;
+	}
+	for (const PlayerId playerId : room.PlayerIds)
+	{
+		if (playerId == room.HostPlayerId)
+			continue;
+		const auto ready = room.ReadyStates.find(playerId);
+		if (ready == room.ReadyStates.end() || ready->second == false)
+			return false;
+	}
+
+	if (_nextWorldEpoch == 0)
+		++_nextWorldEpoch;
+	if (_nextAuthorityEpoch == 0)
+		++_nextAuthorityEpoch;
+
+	_context = {
+		.RoomIdentifier = room.RoomIdentifier,
+		.WorldEpoch = _nextWorldEpoch++,
+		.AuthorityEpoch = _nextAuthorityEpoch++
+	};
+	_hostPlayerId = room.HostPlayerId;
+	_active = true;
+	_waitingRoomActive = false;
+	ClearMirrorLocked();
+	_contentHash = contentHash;
+	_randomSeed = randomSeed;
+	room.State = RoomState::Loading;
+	context = _context;
+	return true;
+}
+
+bool HostAuthorityRoomService::ConfigureWaitingRoom(
+	const HostAuthorityRoomAccess& room,
+	uint64 contentHash,
+	uint32 randomSeed,
+	std::span<const PlayerId> expectedPlayerIds,
+	bool forceNewContext,
+	HostAuthorityWorldContext& context)
+{
+	context = {};
+	if (room.HostPlayerId == InvalidPlayerId || room.IsClosing ||
+		room.State != RoomState::Waiting ||
+		(_active && _waitingRoomActive == false) ||
+		expectedPlayerIds.size() != room.PlayerIds.size() ||
+		std::equal(
+			expectedPlayerIds.begin(),
+			expectedPlayerIds.end(),
+			room.PlayerIds.begin()) == false)
+	{
+		return false;
+	}
+	if (_active && forceNewContext == false)
+	{
+		context = _context;
+		return true;
+	}
+
+	if (_nextWorldEpoch == 0)
+		++_nextWorldEpoch;
+	if (_nextAuthorityEpoch == 0)
+		++_nextAuthorityEpoch;
+
+	_context = {
+		.RoomIdentifier = room.RoomIdentifier,
+		.WorldEpoch = _nextWorldEpoch++,
+		.AuthorityEpoch = _nextAuthorityEpoch++
+	};
+	_hostPlayerId = room.HostPlayerId;
+	_active = true;
+	_waitingRoomActive = true;
+	ClearMirrorLocked();
+	_contentHash = contentHash;
+	_randomSeed = randomSeed;
+	_simulationStarted = true;
+	_lastSnapshotServerTick = GetTickCount();
+	context = _context;
+	return true;
+}
+
+bool HostAuthorityRoomService::End(
+	const HostAuthorityRoomAccess& room,
+	PlayerId expectedHostPlayerId,
+	HostAuthorityEndedInfo& endedInfo)
+{
+	endedInfo = {};
+	if (_active == false ||
+		expectedHostPlayerId == InvalidPlayerId ||
+		expectedHostPlayerId != _hostPlayerId)
+	{
+		return false;
+	}
+	EndLocked(room, endedInfo);
+	return true;
+}
+
+bool HostAuthorityRoomService::EndIfStalled(
+	const HostAuthorityRoomAccess& room,
+	uint32 serverTick,
+	uint32 timeoutMilliseconds,
+	HostAuthorityEndedInfo& endedInfo)
+{
+	endedInfo = {};
+	if (_active == false || _waitingRoomActive ||
+		_simulationStarted == false ||
+		timeoutMilliseconds == 0 ||
+		serverTick - _lastSnapshotServerTick < timeoutMilliseconds)
+	{
+		return false;
+	}
+	EndLocked(room, endedInfo);
+	return true;
+}
+
+bool HostAuthorityRoomService::IsActive() const
+{
+	return _active;
+}
+
+bool HostAuthorityRoomService::IsWaitingRoomActive() const
+{
+	return _active && _waitingRoomActive;
+}
+
+HostAuthorityWorldContext HostAuthorityRoomService::GetContext() const
+{
+	return _active
+		? _context
+		: HostAuthorityWorldContext{};
+}
+
+bool HostAuthorityRoomService::ValidateInput(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	EntityId actorEntityId) const
+{
+	if (ValidateContextLocked(room, context) == false ||
+		playerId == InvalidPlayerId)
+	{
+		return false;
+	}
+
+	const auto actor = room.EntityIdsByPlayer.find(playerId);
+	return actor != room.EntityIdsByPlayer.end() && actor->second == actorEntityId;
+}
+
+bool HostAuthorityRoomService::ValidateSource(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	bool requireHost) const
+{
+	if (ValidateContextLocked(room, context) == false ||
+		playerId == InvalidPlayerId)
+	{
+		return false;
+	}
+
+	if (requireHost)
+		return playerId == _hostPlayerId;
+	return room.EntityIdsByPlayer.contains(playerId);
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptSnapshot(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	uint32 snapshotId,
+	uint32 hostTick,
+	uint8 partIndex,
+	uint8 partCount,
+	std::span<const EntityId> characterEntityIds)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId ||
+		partCount == 0 || partCount > 32 || partIndex >= partCount)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	for (const EntityId entityId : characterEntityIds)
+	{
+		if (room.PlayerIdsByEntity.contains(entityId) == false)
+			return HostAuthorityMutationResult::Rejected;
+	}
+
+	if (_hasSnapshot)
+	{
+		if (hostTick == _latestHostTick)
+		{
+			if (snapshotId != _latestSnapshotId ||
+				partCount != _latestSnapshotPartCount)
+			{
+				return HostAuthorityMutationResult::Rejected;
+			}
+		}
+		else if (IsNewerSerial(hostTick, _latestHostTick) == false)
+		{
+			return HostAuthorityMutationResult::Rejected;
+		}
+		else
+		{
+			_latestHostTick = hostTick;
+			_latestSnapshotId = snapshotId;
+			_latestSnapshotPartCount = partCount;
+			_latestSnapshotPartMask = 0;
+		}
+	}
+	else
+	{
+		_hasSnapshot = true;
+		_latestHostTick = hostTick;
+		_latestSnapshotId = snapshotId;
+		_latestSnapshotPartCount = partCount;
+		_latestSnapshotPartMask = 0;
+	}
+
+	const uint32 partBit = uint32{ 1 } << partIndex;
+	if ((_latestSnapshotPartMask & partBit) != 0)
+	{
+		_lastSnapshotServerTick = GetTickCount();
+		return HostAuthorityMutationResult::Duplicate;
+	}
+	_latestSnapshotPartMask |= partBit;
+	_lastSnapshotServerTick = GetTickCount();
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectSpawn(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId entityId,
+	EntityId ownerEntityId,
+	uint32 revision,
+	uint64 fingerprint)
+{
+	const uint16 entityValue = static_cast<uint16>(entityId);
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId ||
+		entityValue < DynamicEntityIdBase ||
+		(ownerEntityId != InvalidEntityId &&
+			room.PlayerIdsByEntity.contains(ownerEntityId) == false))
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto found = _entities.find(entityId);
+	if (found != _entities.end())
+	{
+		const EntityMirror& mirror = found->second;
+		return mirror.Active && mirror.Revision == revision &&
+			mirror.Fingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+
+	_entities.emplace(
+		entityId,
+		EntityMirror{
+			.Revision = revision,
+			.Fingerprint = fingerprint,
+			.Active = true
+		});
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectDespawn(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId entityId,
+	uint32 revision,
+	uint64 fingerprint)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto found = _entities.find(entityId);
+	if (found == _entities.end())
+		return HostAuthorityMutationResult::Rejected;
+
+	EntityMirror& mirror = found->second;
+	if (mirror.Active == false)
+	{
+		return mirror.Revision == revision && mirror.Fingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+	if (IsNewerSerial(revision, mirror.Revision) == false)
+		return HostAuthorityMutationResult::Rejected;
+
+	mirror.Revision = revision;
+	mirror.Fingerprint = fingerprint;
+	mirror.Active = false;
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptStateEffect(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	uint32 effectInstanceId,
+	EntityId targetEntityId,
+	EntityId sourceEntityId,
+	uint64 fingerprint)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId || effectInstanceId == 0 ||
+		IsKnownEntityLocked(room, targetEntityId) == false ||
+		(sourceEntityId != InvalidEntityId &&
+			IsKnownEntityLocked(room, sourceEntityId) == false))
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto found = _effects.find(effectInstanceId);
+	if (found != _effects.end())
+	{
+		const EffectMirror& mirror = found->second;
+		return mirror.Active && mirror.TargetEntityId == targetEntityId &&
+			mirror.Fingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+
+	_effects.emplace(
+		effectInstanceId,
+		EffectMirror{
+			.TargetEntityId = targetEntityId,
+			.Fingerprint = fingerprint,
+			.Active = true
+		});
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptStateEffectRemoval(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	uint32 effectInstanceId,
+	EntityId targetEntityId,
+	uint64 fingerprint)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId || effectInstanceId == 0)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto found = _effects.find(effectInstanceId);
+	if (found == _effects.end() ||
+		found->second.TargetEntityId != targetEntityId)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	EffectMirror& mirror = found->second;
+	if (mirror.Active == false)
+	{
+		return mirror.Fingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+	mirror.Active = false;
+	mirror.Fingerprint = fingerprint;
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptLifecycle(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	uint32 lifecycleRevision,
+	uint8 phase,
+	uint64 fingerprint)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId || phase > 5)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	if (_hasLifecycle)
+	{
+		if (lifecycleRevision == _lifecycleRevision)
+		{
+			return fingerprint == _lifecycleFingerprint
+				? HostAuthorityMutationResult::Duplicate
+				: HostAuthorityMutationResult::Rejected;
+		}
+		if (IsNewerSerial(lifecycleRevision, _lifecycleRevision) == false)
+			return HostAuthorityMutationResult::Rejected;
+	}
+
+	_hasLifecycle = true;
+	_lifecycleRevision = lifecycleRevision;
+	_lifecycleFingerprint = fingerprint;
+	return HostAuthorityMutationResult::Accepted;
+}
+
+bool HostAuthorityRoomService::AcceptLifecycleReady(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	uint32 lifecycleRevision,
+	uint32 baselineRevision,
+	bool isReady,
+	EntityId& actorEntityId)
+{
+	actorEntityId = InvalidEntityId;
+	if (ValidateContextLocked(room, context) == false ||
+		playerId == InvalidPlayerId ||
+		(_hasLifecycle && lifecycleRevision != _lifecycleRevision))
+	{
+		return false;
+	}
+
+	const auto actor = room.EntityIdsByPlayer.find(playerId);
+	if (actor == room.EntityIdsByPlayer.end())
+		return false;
+	actorEntityId = actor->second;
+	_ready[actorEntityId] = {
+		.LifecycleRevision = lifecycleRevision,
+		.BaselineRevision = baselineRevision,
+		.IsReady = isReady
+	};
+	return true;
+}
+
+bool HostAuthorityRoomService::AcceptSimulationReady(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	uint64 contentHash,
+	bool& simulationStarted,
+	uint32& randomSeed)
+{
+	simulationStarted = false;
+	randomSeed = 0;
+	if (ValidateContextLocked(room, context) == false ||
+		playerId == InvalidPlayerId ||
+		room.EntityIdsByPlayer.contains(playerId) == false ||
+		contentHash != _contentHash)
+	{
+		return false;
+	}
+
+	_simulationReadyPlayers.insert(playerId);
+	if (_simulationStarted == false &&
+		_simulationReadyPlayers.size() == room.PlayerIds.size())
+	{
+		_simulationStarted = true;
+		_lastSnapshotServerTick = GetTickCount();
+		simulationStarted = true;
+		randomSeed = _randomSeed;
+	}
+	return true;
+}
+
+uint64 HostAuthorityRoomService::NextIngressOrder(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		room.EntityIdsByPlayer.contains(playerId) == false)
+	{
+		return 0;
+	}
+
+	const uint64 order = _nextIngressOrder++;
+	if (_nextIngressOrder == 0)
+		_nextIngressOrder = 1;
+	return order;
+}
+
+bool HostAuthorityRoomService::ValidateContextLocked(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context) const
+{
+	return _active &&
+		context == _context &&
+		context.RoomIdentifier == room.RoomIdentifier;
+}
+
+bool HostAuthorityRoomService::IsKnownEntityLocked(
+	const HostAuthorityRoomAccess& room,
+	EntityId entityId) const
+{
+	if (entityId == InvalidEntityId)
+		return false;
+	if (room.PlayerIdsByEntity.contains(entityId))
+		return true;
+	const auto entity = _entities.find(entityId);
+	return entity != _entities.end() && entity->second.Active;
+}
+
+void HostAuthorityRoomService::ClearMirrorLocked()
+{
+	_hasSnapshot = false;
+	_latestHostTick = 0;
+	_latestSnapshotId = 0;
+	_latestSnapshotPartCount = 0;
+	_latestSnapshotPartMask = 0;
+	_hasLifecycle = false;
+	_lifecycleRevision = 0;
+	_lifecycleFingerprint = 0;
+	_entities.clear();
+	_effects.clear();
+	_ready.clear();
+	_contentHash = 0;
+	_randomSeed = 0;
+	_simulationStarted = false;
+	_simulationReadyPlayers.clear();
+	_nextIngressOrder = 1;
+	_lastSnapshotServerTick = 0;
+}
+
+void HostAuthorityRoomService::EndLocked(
+	const HostAuthorityRoomAccess& room,
+	HostAuthorityEndedInfo& endedInfo)
+{
+	endedInfo.Context = _context;
+	endedInfo.LifecycleRevision = _hasLifecycle
+		? _lifecycleRevision + 1
+		: 1;
+	if (endedInfo.LifecycleRevision == 0)
+		endedInfo.LifecycleRevision = 1;
+	endedInfo.LastHostTick = _latestHostTick;
+
+	_active = false;
+	_waitingRoomActive = false;
+	_hostPlayerId = InvalidPlayerId;
+	_context = {};
+	room.State = RoomState::Finished;
+	ClearMirrorLocked();
+}
+
+bool HostAuthorityRoomService::IsNewerSerial(uint32 candidate, uint32 current)
+{
+	const uint32 delta = candidate - current;
+	return delta != 0 && delta < 0x80000000u;
+}
+
+

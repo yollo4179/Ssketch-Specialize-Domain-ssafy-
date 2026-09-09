@@ -194,6 +194,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Model\Room\Room.cpp" />
+    <ClCompile Include="Model\Room\HostAuthorityRoomService.cpp" />
     <ClCompile Include="Model\Room\RoomManager.cpp" />
     <ClCompile Include="Main\Server.cpp" />
     <ClCompile Include="Session\SessionManager.cpp" />
@@ -226,6 +227,7 @@
     <ClInclude Include="Model\Voice\VoiceTypes.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Model\Room\Room.h" />
+    <ClInclude Include="Model\Room\HostAuthorityRoomService.h" />
     <ClInclude Include="Model\Room\ChatTypes.h" />
     <ClInclude Include="Model\Room\RoomManager.h" />
     <ClInclude Include="Model\Room\RoomTypes.h" />

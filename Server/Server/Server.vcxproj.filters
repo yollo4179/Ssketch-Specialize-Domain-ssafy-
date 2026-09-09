@@ -81,6 +81,9 @@
     <ClCompile Include="Model\Room\Room.cpp">
       <Filter>GameObjects\Room</Filter>
     </ClCompile>
+    <ClCompile Include="Model\Room\HostAuthorityRoomService.cpp">
+      <Filter>GameObjects\Room</Filter>
+    </ClCompile>
     <ClCompile Include="Model\Room\RoomManager.cpp">
       <Filter>GameObjects\Room\Manager</Filter>
     </ClCompile>
@@ -126,6 +129,9 @@
       <Filter>GameObjects\Player</Filter>
     </ClInclude>
     <ClInclude Include="Model\Room\Room.h">
+      <Filter>GameObjects\Room</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Room\HostAuthorityRoomService.h">
       <Filter>GameObjects\Room</Filter>
     </ClInclude>
     <ClInclude Include="Model\Room\ChatTypes.h">
