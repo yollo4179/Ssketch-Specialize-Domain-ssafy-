@@ -289,7 +289,10 @@ public static class HostAuthorityProtocol
     public const ushort ProtocolVersion = 3;
 
     /// <summary>표준안이 제안한 schema version입니다.</summary>
-    public const ushort SchemaVersion = 1;
+    public const ushort SchemaVersion = 2;
+
+    /// <summary>서버 <c>HostAuthorityPacket::SchemaHash</c>와 반드시 같아야 합니다.</summary>
+    public const ulong SchemaHash = 0x53534B4452370002UL;
 
     public const int WorldContextSize = 12;
     public const int Vector3Size = 12;

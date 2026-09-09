@@ -82,10 +82,12 @@ public sealed class NetworkDebugCategorizer
             case PacketId.CharacterInteractionNotification:
                 return NetworkDebugDomain.Combat;
             // 공용 오브젝트는 그림 소유권이 핵심이라 Drawing 도메인으로 분류합니다.
-            case PacketId.WorldObjectCommandRequest:
-            case PacketId.WorldObjectCommandResponse:
-            case PacketId.WorldObjectChangedNotification:
-            case PacketId.WorldObjectSnapshotNotification:
+            case PacketId.ObjectInteractionRequest:
+            case PacketId.HostObjectInteractionNotification:
+            case PacketId.HostObjectInteractionResultRequest:
+            case PacketId.ObjectInteractionResponse:
+            case PacketId.HostObjectStateCommitRequest:
+            case PacketId.ObjectStateCommitNotification:
                 return NetworkDebugDomain.Drawing;
             default:
                 return NetworkDebugDomain.Unknown;

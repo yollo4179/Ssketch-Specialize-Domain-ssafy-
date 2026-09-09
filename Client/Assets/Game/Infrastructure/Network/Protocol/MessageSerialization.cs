@@ -210,15 +210,25 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.WorldTransactionNotification,
             new WorldTransactionNotificationCodec(), NetworkMessageTransport.Tcp)
 
-        // 공용 오브젝트 — 소유권과 위치는 유실되면 안 되는 공유 상태라 TCP 전용입니다.
-        .Register(PacketId.WorldObjectCommandRequest,
-            new WorldObjectCommandRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.WorldObjectCommandResponse,
-            new WorldObjectCommandResponseCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.WorldObjectChangedNotification,
-            new WorldObjectChangedNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.WorldObjectSnapshotNotification,
-            new WorldObjectSnapshotNotificationCodec(), NetworkMessageTransport.Tcp);
+        // 공용 오브젝트 — 호스트가 생성/삭제를 확정한 뒤 일반 참가자가 요청합니다.
+        .Register(PacketId.HostObjectSpawnRequest,
+            new HostObjectSpawnRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ObjectSpawnNotification,
+            new ObjectSpawnNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // 일반 참가자는 요청만 하고, 호스트가 결과와 확정 상태를 보냅니다.
+        .Register(PacketId.ObjectInteractionRequest,
+            new ObjectInteractionRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostObjectInteractionNotification,
+            new HostObjectInteractionNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostObjectInteractionResultRequest,
+            new HostObjectInteractionResultRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ObjectInteractionResponse,
+            new ObjectInteractionResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostObjectStateCommitRequest,
+            new HostObjectStateCommitRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ObjectStateCommitNotification,
+            new ObjectStateCommitNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer
