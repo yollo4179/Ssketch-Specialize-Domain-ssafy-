@@ -171,6 +171,8 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Model\Draw\DrawingState.cpp" />
+    <ClCompile Include="Model\Draw\DrawingBoard.cpp" />
     <ClCompile Include="Handler\Draw\DrawHandler.cpp" />
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
     <ClCompile Include="Handler\Chat\ChatHandler.cpp" />
@@ -202,6 +204,8 @@
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Model\Draw\DrawingState.h" />
+    <ClInclude Include="Model\Draw\DrawingBoard.h" />
     <ClInclude Include="Handler\Draw\DrawHandler.h" />
     <ClInclude Include="Handler\Connect\ConnectHandler.h" />
     <ClInclude Include="Handler\Chat\ChatHandler.h" />
@@ -212,6 +216,7 @@
     <ClInclude Include="Handler\Voice\VoiceHandler.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
     <ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h" />
+    <ClInclude Include="Model\Draw\DrawingTypes.h" />
     <ClInclude Include="Packets\Draw\DrawPacket.h" />
     <ClInclude Include="Utils\Logging\RoomChatLogger.h" />
     <ClInclude Include="Model\Player\PlayerManager.h" />

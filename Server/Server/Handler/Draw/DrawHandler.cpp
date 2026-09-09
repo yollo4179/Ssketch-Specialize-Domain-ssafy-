@@ -5,6 +5,7 @@
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/Managers/RoomManager.h"
+#include "Model/Draw/DrawingTypes.h"
 
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
@@ -100,11 +101,51 @@ bool DrawHandler::HandleDrawStrokeChunk(
 				return;
 			
 
-			/*------------------
+			/*-------------------------------------
 			
-				Phase 검증
+							Phase 검증
+				평가 페이즈만 막으면 될것같음
+				0:Day,Night, 1:Dawn
 			
-			----------------*/
+			--------------------------------------*/
+
+			/*-------------------------------------
+						Packet->Model
+			-------------------------------------*/
+			std::vector<DrawingPoint> drawingPoints;
+
+			drawingPoints.reserve(points.size());
+
+			for (const auto& point : points)
+			{
+				drawingPoints.push_back(
+					DrawingPoint
+					{
+						point.X,
+						point.Y
+					}
+				);
+			}
+
+			const uint8 flagsValue = static_cast<uint8>(flags);
+
+			const bool isBegin = (flagsValue & static_cast<uint8>(DrawPacket::StrokeFlags::Begin)) != 0;
+			
+			const bool isEnd = (flagsValue & static_cast<uint8>(DrawPacket::StrokeFlags::End)) != 0;
+
+			if (room->AppendDrawChunk(
+				drawerPlayerId,
+				targetPlayerId,
+				strokeIdentifier,
+				isBegin,
+				isEnd,
+				color,
+				brushSize,
+				drawingPoints) == false)
+			{
+				return;
+			}
+
 			DrawPacket::S2CDrawStrokeChunkNotificationPrefix notification{};
 
 			notification.DrawerPlayerIdentifier = drawerPlayerId;

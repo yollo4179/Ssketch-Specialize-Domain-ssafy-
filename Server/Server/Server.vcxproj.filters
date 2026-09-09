@@ -135,6 +135,8 @@
       <Filter>Network\UDP</Filter>
     </ClCompile>
     <ClCompile Include="Handler\Draw\DrawHandler.cpp" />
+    <ClCompile Include="Model\Draw\DrawingBoard.cpp" />
+    <ClCompile Include="Model\Draw\DrawingState.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -227,5 +229,8 @@
     </ClInclude>
     <ClInclude Include="Packets\Draw\DrawPacket.h" />
     <ClInclude Include="Handler\Draw\DrawHandler.h" />
+    <ClInclude Include="Model\Draw\DrawingBoard.h" />
+    <ClInclude Include="Model\Draw\DrawingTypes.h" />
+    <ClInclude Include="Model\Draw\DrawingState.h" />
   </ItemGroup>
 </Project>

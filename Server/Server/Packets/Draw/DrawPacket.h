@@ -44,7 +44,6 @@ public:
 		TCPPacketHeader		Header;
 
 		PlayerId			DrawerPlayerIdentifier;
-
 		PlayerId			TargetPlayerIdentifier;
 
 		uint64				StrokeIdentifier;

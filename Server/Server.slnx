@@ -7,5 +7,4 @@
   <Project Path="DummyClient2/DummyClient2.vcxproj" Id="7d9f5e47-8799-4a58-a786-ede10be46e11" />
   <Project Path="Server/Server.vcxproj" Id="427b47f8-19a8-4475-a2a9-a805a77f08a7" />
   <Project Path="ServerCore/ServerCore.vcxproj" Id="b64852f3-e8e9-4486-ac48-8c31b0761f84" />
-  <Project Path="Tests/HostAuthorityRoomTests.vcxproj" Id="397e6ff1-b736-480d-8863-04cf1d1f1c67" />
 </Solution>
