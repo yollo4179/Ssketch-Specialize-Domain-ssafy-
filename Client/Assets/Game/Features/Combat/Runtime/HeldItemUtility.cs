@@ -46,6 +46,18 @@ public static class HeldItemUtility
     public static IWeaponAmmo EquippedAmmo =>
         IsEquipped ? _currentItem as IWeaponAmmo : null;
 
+    /// <summary>
+    /// 지금 손에 든 것이 조준해서 쏘는 무기면 true입니다(권총·바주카·비근접 카탈로그 무기).
+    ///
+    /// 카메라가 우클릭 견착에 들어갈지 판단하는 조건입니다. 근접무기와 맨손은 조준하지
+    /// 않으므로 false이고, 그때 우클릭은 아무 일도 하지 않습니다.
+    ///
+    /// 무기 목록을 여기 나열하지 않는 이유는 <see cref="EquippedCooldown"/>과 같습니다 —
+    /// 새 원거리 무기는 <see cref="IRangedWeapon"/>만 구현하면 별도 등록 없이 조준됩니다.
+    /// </summary>
+    public static bool IsRangedEquipped =>
+        IsEquipped && _currentItem is IRangedWeapon ranged && ranged.IsRanged;
+
     /// <summary>아이템이 PickUp을 끝낸 직후 스스로 등록합니다.</summary>
     public static void NotifyPickedUp(IHeldItem item, GameObject itemObject)
     {

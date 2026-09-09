@@ -35,13 +35,35 @@ public sealed class PlayerCameraController : MonoBehaviour
     [SerializeField] private float _thirdPersonCollisionRadius = 0.2f;
     [SerializeField] private LayerMask _collisionMask = ~0;
 
+    [Header("견착 조준 (우클릭 홀드)")]
+    [Tooltip("조준 중 카메라가 캐릭터에서 떨어지는 거리(m)입니다. 평시 3인칭보다 짧아야 "
+        + "어깨 너머로 보는 견착처럼 보입니다.")]
+    [SerializeField, Min(0.1f)] private float _aimDistance = 1.8f;
+
+    [Tooltip("조준 중 카메라가 캐릭터 기준으로 비껴나는 양입니다. x가 클수록 오른쪽 어깨 "
+        + "바깥에서, y가 클수록 위에서 내려다봅니다.")]
+    [SerializeField] private Vector3 _aimPivotOffset = new Vector3(0.55f, 0.2f, 0f);
+
+    [Tooltip("조준 중 시야각(FOV)입니다. 평시보다 좁을수록 화면이 확대돼 먼 목표를 "
+        + "맞히기 쉬워지지만, 주변 시야는 그만큼 좁아집니다.")]
+    [SerializeField, Range(20f, 90f)] private float _aimFieldOfView = 48f;
+
+    [Tooltip("평시 FOV와 조준 FOV 사이를 오가는 속도입니다. 0이면 즉시 바뀌어 화면이 튑니다.")]
+    [SerializeField, Min(0f)] private float _aimZoomSpeed = 12f;
+
     private CameraStrategyContext _context;
     private ICameraViewStrategy _firstPersonStrategy;
     private ICameraViewStrategy _thirdPersonStrategy;
+    private ICameraViewStrategy _aimStrategy;
     private ICameraViewStrategy _currentStrategy;
     private float _yaw;
     private float _pitch = 12f;
     private bool _isInitialized;
+
+    /// <summary>조준을 시작하기 전 카메라의 시야각입니다. 조준을 풀 때 여기로 돌아옵니다.
+    /// 인스펙터 값이 아니라 <b>실제 카메라에서 읽은 값</b>을 쓰는 이유: 다른 기능이 FOV를
+    /// 손대고 있어도 그 값을 존중해야 하고, 하드코딩하면 조준을 풀 때마다 화면이 튑니다.</summary>
+    private float _defaultFieldOfView = 60f;
 
     // 프리룩: 버튼을 누른 순간의 시점을 기억해 두었다가 뗄 때 그리로 돌아갑니다.
     // 평소 시점 yaw와 캐릭터가 보는 방향은 같으므로(CharacterMotor가 카메라를 따라감),
@@ -55,6 +77,32 @@ public sealed class PlayerCameraController : MonoBehaviour
     public bool IsFreeLookActive => _isFreeLookHeld || _freeLookReturnRemaining > 0f;
 
     public eCameraViewMode CurrentMode => _currentStrategy?.Mode ?? _initialMode;
+
+    /// <summary>지금 조준 중입니다 — 조준선을 띄우고, 원거리 무기를 쏠 수 있으며,
+    /// 캐릭터가 카메라 방향을 봅니다.
+    ///
+    /// 1인칭이 포함되는 것은 예외가 아니라 규칙입니다. 1인칭에서는 카메라가 곧 눈이라
+    /// 화면 중앙이 언제나 조준선이므로 <b>항상 조준 상태</b>로 봅니다.
+    ///
+    /// 아직 조립이 끝나지 않았으면 true입니다. 시점 전략이 없는 상태에서 false를 돌려주면,
+    /// 카메라 참조가 빠져 초기화에 실패한 씬에서 무기가 <b>영영</b> 발사되지 않습니다 —
+    /// 조준이라는 개념이 성립하지 않을 때는 막지 않는다는 원칙을
+    /// <see cref="PlayerActionGate.IsAiming"/>과 맞춥니다.</summary>
+    public bool IsAiming =>
+        !_isInitialized
+        || CurrentMode == eCameraViewMode.FirstPerson
+        || CurrentMode == eCameraViewMode.Aim;
+
+    /// <summary>지금 화면을 그리고 있는 로컬 플레이어의 카메라 제어기입니다.
+    ///
+    /// 조준선(UI)과 무기(Combat)가 카메라 상태를 물어야 하는데, 양쪽 다
+    /// <see cref="PlayerCameraController"/>를 참조로 들고 있지 않습니다. 계층을 뒤지는
+    /// 방식(<c>Camera.main.GetComponent</c>)은 매 프레임 비용이 들고 1인칭에서 카메라 아래
+    /// 계층이 바뀌면 놓치므로, <see cref="HeldItemUtility"/>가 든 아이템을 등록하는 것과
+    /// 같은 방식으로 자기 자신을 등록합니다.
+    ///
+    /// 로컬 플레이어가 하나뿐인 것을 전제로 static입니다 — 카메라도 화면당 하나입니다.</summary>
+    public static PlayerCameraController Local { get; private set; }
 
     /// <summary>전체 화면 UI(아침 평가 등)가 마우스를 써야 하는 동안 켭니다. 평소에는 좌클릭이
     /// 커서를 다시 잠그기 때문에, 이 게이트가 없으면 UI 버튼을 누르는 순간 커서가 사라집니다.
@@ -106,7 +154,13 @@ public sealed class PlayerCameraController : MonoBehaviour
             _thirdPersonPivotOffset,
             _thirdPersonCollisionRadius,
             _collisionMask);
+        _aimStrategy = new AimCameraStrategy(
+            _aimDistance,
+            _aimPivotOffset,
+            _thirdPersonCollisionRadius,
+            _collisionMask);
 
+        _defaultFieldOfView = _camera.fieldOfView;
         _yaw = _target.eulerAngles.y;
         _isInitialized = true;
         SwitchMode(_initialMode);
@@ -114,6 +168,8 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     private void OnEnable()
     {
+        Local = this;
+
         if (SuppressCursorLock)
             UnlockCursor();
         else
@@ -150,6 +206,11 @@ public sealed class PlayerCameraController : MonoBehaviour
             }
         }
 
+        // 커서 잠금 해제나 UI 차단으로 아래에서 일찍 빠져나가기 <b>전에</b> 부릅니다.
+        // 조준 중에 Escape를 누르거나 평가 UI가 열리면, 여기서 조준이 풀리지 않는 한
+        // 견착 시점에 그대로 갇힙니다.
+        UpdateAim(mouse);
+
         if (SuppressCursorLock)
         {
             // UI가 마우스를 쓰는 동안에는 커서를 풀어두고 시점 회전도 멈춘다.
@@ -184,6 +245,69 @@ public sealed class PlayerCameraController : MonoBehaviour
             _maximumPitch);
 
         ReturnFromFreeLook();
+    }
+
+    /// <summary>
+    /// 우클릭을 누르고 있는 동안 견착 조준으로, 떼면 평시 3인칭으로 되돌립니다.
+    ///
+    /// 1인칭에는 관여하지 않습니다 — 1인칭은 그 자체로 조준 상태라(<see cref="IsAiming"/>)
+    /// 우클릭으로 더 들어갈 곳이 없고, 여기서 시점을 바꾸면 F1으로 고른 1인칭이
+    /// 우클릭 한 번에 3인칭으로 튕겨 나갑니다.
+    /// </summary>
+    private void UpdateAim(Mouse mouse)
+    {
+        // 초기화 전에는 SwitchMode가 시점을 바꾸는 대신 <b>초기 시점</b>을 덮어씁니다.
+        // 그대로 두면 아직 조립 중인 플레이어가 견착으로 시작해 버립니다.
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        if (CanAimNow(mouse))
+        {
+            if (CurrentMode == eCameraViewMode.ThirdPerson)
+            {
+                SwitchMode(eCameraViewMode.Aim);
+            }
+
+            return;
+        }
+
+        if (CurrentMode == eCameraViewMode.Aim)
+        {
+            SwitchMode(eCameraViewMode.ThirdPerson);
+        }
+    }
+
+    /// <summary>조준으로 들어가거나 조준을 유지할 수 있는 조건입니다. 하나라도 어긋나면
+    /// <see cref="UpdateAim"/>이 평시 3인칭으로 되돌립니다.</summary>
+    private bool CanAimNow(Mouse mouse)
+    {
+        if (mouse == null || !mouse.rightButton.isPressed)
+        {
+            return false;
+        }
+
+        // 프리룩과 같은 버튼으로 설정돼 있으면 조준을 포기합니다. 한 버튼이 "화면만 돌리기"와
+        // "몸을 화면에 맞추기"를 동시에 맡으면 정반대로 동작해 어느 쪽도 성립하지 않습니다.
+        if (_freeLookButton == eFreeLookButton.Right)
+        {
+            return false;
+        }
+
+        // 전체 화면 UI가 마우스를 쓰는 동안에는 조준하지 않습니다.
+        //
+        // 여기서 Cursor.lockState는 보지 않습니다. 에디터에서는 Game 뷰 포커스에 따라
+        // 커서 잠금이 수시로 풀려서, 조건에 넣으면 우클릭을 누르고 있어도 조준이 툭툭
+        // 끊깁니다 — UI_Crosshair가 같은 이유로 커서 잠금을 조건에서 뺐습니다.
+        // UI가 마우스를 쓰는지는 SuppressCursorLock과 아래 CanUseHeldItem이 이미 답합니다.
+        if (SuppressCursorLock)
+        {
+            return false;
+        }
+
+        // 근접무기와 맨손은 조준하지 않습니다 — 근접은 조준 없이 바로 휘두릅니다.
+        return HeldItemUtility.IsRangedEquipped && PlayerActionGate.CanUseHeldItem;
     }
 
     private ButtonControl FreeLookControl(Mouse mouse)
@@ -246,11 +370,49 @@ public sealed class PlayerCameraController : MonoBehaviour
 
         Quaternion lookRotation = Quaternion.Euler(_pitch, _yaw, 0f);
         _currentStrategy?.Tick(_context, lookRotation, Time.deltaTime);
+        ApplyFieldOfView(Time.deltaTime);
+    }
+
+    /// <summary>조준 여부에 따라 시야각을 목표값 쪽으로 한 프레임 섞습니다.
+    ///
+    /// 전략이 아니라 여기서 하는 이유: 조준을 <b>풀 때도</b> 부드럽게 돌아와야 하는데,
+    /// 전략의 <c>Exit</c>는 한 번만 불려서 되돌아오는 과정을 그릴 수 없습니다. 양쪽 시점을
+    /// 모두 보는 이곳에서 목표값만 바꾸면 들어갈 때와 나올 때가 같은 코드로 처리됩니다.</summary>
+    private void ApplyFieldOfView(float deltaTime)
+    {
+        if (_camera == null)
+        {
+            return;
+        }
+
+        float target = CurrentMode == eCameraViewMode.Aim
+            ? _aimFieldOfView
+            : _defaultFieldOfView;
+
+        _camera.fieldOfView = _aimZoomSpeed <= 0f
+            ? target
+            : Mathf.Lerp(
+                _camera.fieldOfView,
+                target,
+                Mathf.Clamp01(_aimZoomSpeed * deltaTime));
     }
 
     private void OnDisable()
     {
         _currentStrategy?.Exit(_context);
+
+        // 조준 중에 씬을 벗어나면 확대된 화면이 그대로 남습니다. 다음 씬이 같은 카메라를
+        // 쓰면 이유 없이 좁은 시야로 시작하므로 여기서 되돌립니다.
+        if (_camera != null && _isInitialized)
+        {
+            _camera.fieldOfView = _defaultFieldOfView;
+        }
+
+        if (ReferenceEquals(Local, this))
+        {
+            Local = null;
+        }
+
         UnlockCursor();
     }
 
@@ -266,6 +428,7 @@ public sealed class PlayerCameraController : MonoBehaviour
         {
             eCameraViewMode.FirstPerson => _firstPersonStrategy,
             eCameraViewMode.ThirdPerson => _thirdPersonStrategy,
+            eCameraViewMode.Aim => _aimStrategy,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(mode), mode, "지원하지 않는 카메라 시점입니다.")
         };

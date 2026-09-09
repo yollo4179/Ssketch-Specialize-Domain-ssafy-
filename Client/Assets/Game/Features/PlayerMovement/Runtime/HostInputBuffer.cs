@@ -14,8 +14,7 @@ public sealed class HostInputBuffer
     public const int DefaultCapacity = 256;
     public const int DefaultHeldFallbackTicks = 2;
 
-    private const HostHeldButtons KnownHeldButtons =
-        HostHeldButtons.Sprint | HostHeldButtons.InteractHold;
+    private const HostHeldButtons KnownHeldButtons = HostHeldButtons.Known;
     private const HostPressedButtons KnownPressedButtons =
         HostPressedButtons.Jump | HostPressedButtons.Fire;
 

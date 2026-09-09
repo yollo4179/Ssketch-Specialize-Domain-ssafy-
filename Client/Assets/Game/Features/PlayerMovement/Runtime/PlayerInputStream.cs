@@ -93,7 +93,8 @@ public readonly struct PlayerInputSample
         bool isSprinting,
         bool isInteractHeld,
         bool jumpPressed,
-        bool firePressed)
+        bool firePressed,
+        bool isAiming = false)
     {
         WorldMove = worldMove;
         AimYawDegrees = aimYawDegrees;
@@ -102,6 +103,7 @@ public readonly struct PlayerInputSample
         IsInteractHeld = isInteractHeld;
         JumpPressed = jumpPressed;
         FirePressed = firePressed;
+        IsAiming = isAiming;
     }
 
     /// <summary>월드 XZ 이동 입력입니다. 길이가 1을 넘으면 경계에서 잘립니다.</summary>
@@ -117,6 +119,10 @@ public readonly struct PlayerInputSample
 
     /// <summary>이번 tick에 <b>새로</b> 눌린 발사입니다.</summary>
     public bool FirePressed { get; }
+
+    /// <summary>이번 tick에 조준 중입니다(1인칭 또는 우클릭 견착).
+    /// 호스트가 캐릭터를 조준 방향으로 돌릴지 정하는 근거입니다.</summary>
+    public bool IsAiming { get; }
 
     public static PlayerInputSample Empty => new PlayerInputSample(
         Vector2.zero, 0f, 0f, false, false, false, false);
@@ -340,6 +346,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         HeldInputButtons held = HeldInputButtons.None;
         if (sample.IsSprinting) held |= HeldInputButtons.Sprint;
         if (sample.IsInteractHeld) held |= HeldInputButtons.InteractHold;
+        if (sample.IsAiming) held |= HeldInputButtons.Aiming;
 
         PressedInputButtons pressed = PressedInputButtons.None;
         if (_pendingJumpPressed) pressed |= PressedInputButtons.Jump;

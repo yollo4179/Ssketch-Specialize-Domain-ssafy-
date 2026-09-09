@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// 1인칭은 화면 중앙, 3인칭도 화면 중앙 크로스헤어를 씁니다.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IWeaponAmmo
+public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IWeaponAmmo, IRangedWeapon
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -52,6 +52,9 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     private PoolScope _poolScope;
 
     public string WeaponDisplayName => "권총";
+
+    /// <summary>항상 원거리입니다 — 조준(1인칭 또는 우클릭 견착) 중에만 발사됩니다.</summary>
+    public bool IsRanged => true;
 
     public float CooldownDuration => _fireCooldown;
 
@@ -134,7 +137,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         // 홀드 연사에서 클릭당 1발(세미오토)로 바꿉니다.
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame &&
             CanFireNow() &&
-            PlayerActionGate.CanUseHeldItem)
+            PlayerActionGate.CanFireRangedWeapon)
         {
             Fire();
         }
