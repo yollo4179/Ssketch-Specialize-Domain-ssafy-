@@ -50,6 +50,10 @@ public sealed class PhaseController : MonoBehaviour
     public static PhaseController Current => _instance;
 
     public GamePhase CurrentPhase { get; private set; } = GamePhase.Day;
+
+    /// <summary>현재 페이즈의 전체 길이(초)입니다. <see cref="TimeRemaining"/>과 짝을
+    /// 이뤄 진행률이 됩니다 - 하늘이 이 진행률로 시각을 계산합니다.</summary>
+    public float CurrentPhaseDuration => DurationFor(CurrentPhase);
     public bool NetworkControlled { get; set; }
 
     // ---------------------------------------------------------------------
