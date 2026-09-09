@@ -19,6 +19,9 @@ public sealed class PlayerInventoryContainer
     public IReadOnlyList<uint> Weapons => _weapons;
     public IReadOnlyList<uint> Paintings => _paintings;
 
+    /// <summary>인벤토리 목록 또는 현재 선택 상태가 실제로 바뀐 뒤 발생합니다.</summary>
+    public event Action Changed;
+
     /// <summary>현재 손에 표시·사용할 무기 entity id입니다. 0은 맨손입니다.</summary>
     public uint SelectedWeaponEntityIdentifier { get; private set; }
 
@@ -38,6 +41,7 @@ public sealed class PlayerInventoryContainer
         }
 
         GetItems(category).Add(entityIdentifier);
+        NotifyChanged();
         return true;
     }
 
@@ -57,6 +61,7 @@ public sealed class PlayerInventoryContainer
             CarriedPaintingEntityIdentifier = 0;
         }
 
+        NotifyChanged();
         return true;
     }
 
@@ -67,7 +72,12 @@ public sealed class PlayerInventoryContainer
             return false;
         }
 
-        SelectedWeaponEntityIdentifier = entityIdentifier;
+        if (SelectedWeaponEntityIdentifier != entityIdentifier)
+        {
+            SelectedWeaponEntityIdentifier = entityIdentifier;
+            NotifyChanged();
+        }
+
         return true;
     }
 
@@ -78,7 +88,12 @@ public sealed class PlayerInventoryContainer
             return false;
         }
 
-        CarriedPaintingEntityIdentifier = entityIdentifier;
+        if (CarriedPaintingEntityIdentifier != entityIdentifier)
+        {
+            CarriedPaintingEntityIdentifier = entityIdentifier;
+            NotifyChanged();
+        }
+
         return true;
     }
 
@@ -108,6 +123,7 @@ public sealed class PlayerInventoryContainer
         _paintings.AddRange(nextPaintings);
         SelectedWeaponEntityIdentifier = selectedWeaponEntityIdentifier;
         CarriedPaintingEntityIdentifier = carriedPaintingEntityIdentifier;
+        NotifyChanged();
         return true;
     }
 
@@ -128,5 +144,10 @@ public sealed class PlayerInventoryContainer
         }
 
         return result;
+    }
+
+    private void NotifyChanged()
+    {
+        Changed?.Invoke();
     }
 }

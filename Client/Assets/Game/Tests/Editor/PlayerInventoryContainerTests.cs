@@ -58,4 +58,31 @@ public sealed class PlayerInventoryContainerTests
         Assert.AreEqual(101u, inventory.SelectedWeaponEntityIdentifier);
         Assert.AreEqual(0, inventory.Paintings.Count);
     }
+
+    [Test]
+    public void InventoryChanges_AreReflectedByTheView()
+    {
+        PlayerInventoryContainer inventory = new();
+        RecordingInventoryView view = new();
+        using PlayerInventoryPresenter presenter = new(inventory, view);
+
+        inventory.Add(PlayerInventoryContainer.Category.Weapon, 101);
+        inventory.SelectWeapon(101);
+
+        Assert.AreEqual(3, view.RenderCount);
+        Assert.AreEqual(101u, view.LastSnapshot.SelectedWeaponEntityIdentifier);
+        CollectionAssert.AreEqual(new uint[] { 101 }, view.LastSnapshot.Weapons);
+    }
+
+    private sealed class RecordingInventoryView : IPlayerInventoryView
+    {
+        public int RenderCount { get; private set; }
+        public PlayerInventorySnapshot LastSnapshot { get; private set; }
+
+        public void Render(PlayerInventorySnapshot snapshot)
+        {
+            RenderCount++;
+            LastSnapshot = snapshot;
+        }
+    }
 }
