@@ -4,10 +4,27 @@
     <Filter Include="Main">
       <UniqueIdentifier>{B812F5ED-AF5B-4233-A05F-EABBD04A1970}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Test">
+      <UniqueIdentifier>{1F9D10BB-6EC3-4B68-A520-A0CDB5A8E2F1}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main\DummyClient2.cpp">
       <Filter>Main</Filter>
     </ClCompile>
+    <ClCompile Include="Test\ObjectInteractionPacketTest.cpp">
+      <Filter>Test</Filter>
+    </ClCompile>
+    <ClCompile Include="Test\RoomChatE2ETest.cpp">
+      <Filter>Test</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Test\ObjectInteractionPacketTest.h">
+      <Filter>Test</Filter>
+    </ClInclude>
+    <ClInclude Include="Test\RoomChatE2ETest.h">
+      <Filter>Test</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

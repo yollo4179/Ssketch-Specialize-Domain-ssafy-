@@ -61,6 +61,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Main\DummyClient2.cpp" />
+    <ClCompile Include="Test\ObjectInteractionPacketTest.cpp" />
+    <ClCompile Include="Test\RoomChatE2ETest.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Test\ObjectInteractionPacketTest.h" />
+    <ClInclude Include="Test\RoomChatE2ETest.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerCore\ServerCore.vcxproj">

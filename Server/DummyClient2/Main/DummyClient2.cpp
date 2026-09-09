@@ -8,6 +8,8 @@
 #include "Packets/PacketIdentifier.h"
 #include "Packets/PacketResultCode.h"
 #include "Packets/Room/RoomPacket.h"
+#include "Test/ObjectInteractionPacketTest.h"
+#include "Test/RoomChatE2ETest.h"
 
 #include <cstring>
 #include <string>
@@ -546,52 +548,34 @@ namespace
 		return succeeded ? 0 : 1;
 	}
 
-	int RunAutomatedTest()
+	RoomChatE2ETestContext CreateRoomChatE2ETestContext()
 	{
-		// 자동 E2E는 한 프로세스의 두 소켓으로 송신자와 수신자를 결정적으로 검증합니다.
-		SocketHandle first{ Connect() };
-		SocketHandle second{ Connect() };
-		if (first.Value == INVALID_SOCKET || second.Value == INVALID_SOCKET)
-		{
-			std::cerr << "[FAIL] 서버 연결 실패\n";
-			return 1;
-		}
+		return {
+			.Connect = Connect,
+			.Login = Login,
+			.CreateRoom = CreateRoom,
+			.JoinRoom = JoinRoom,
+			.ReceiveExpected = ReceiveExpected,
+			.SetReady = SetReady,
+			.VerifyReadyResponse = VerifyReadyResponse,
+			.VerifyReadyNotification = VerifyReadyNotification,
+			.SendChat = SendChat,
+			.VerifyChat = VerifyChat
+		};
+	}
 
-		PlayerId firstPlayerId = InvalidPlayerId;
-		PlayerId secondPlayerId = InvalidPlayerId;
-		RoomId roomId = InvalidRoomId;
-		bool passed = Login(first.Value, "chat_tester_1", firstPlayerId) &&
-			Login(second.Value, "chat_tester_2", secondPlayerId) &&
-			CreateRoom(first.Value, roomId) &&
-			JoinRoom(second.Value, roomId);
-
-		std::vector<BYTE> joinNotification;
-		passed = passed && ReceiveExpected(
-			first.Value,
-			PacketIdentifier::S2CRoomJoinNotification,
-			joinNotification);
-
-		// 게스트의 준비 응답뿐 아니라 방장 소켓에 1012 알림이 실제로 도착해야 합니다.
-		passed = passed && SetReady(second.Value, true) &&
-			VerifyReadyResponse(second.Value, true) &&
-			VerifyReadyNotification(first.Value, secondPlayerId, true);
-
-		const std::string message = ToUtf8(u8"같은 방 채팅 검증 메시지");
-		passed = passed && SendChat(first.Value, message) &&
-			VerifyChat(first.Value, firstPlayerId, message) &&
-			VerifyChat(second.Value, firstPlayerId, message);
-
-		if (passed)
-		{
-			std::cout
-				<< "[PASS] room_id=" << roomId
-				<< " 준비 상태와 채팅이 두 클라이언트에 동기화됐습니다.\n";
-		}
-		else
-		{
-			std::cerr << "[FAIL] 같은 방 준비 상태/채팅 검증에 실패했습니다.\n";
-		}
-		return passed ? 0 : 1;
+	int SelectRunMode()
+	{
+		std::cout
+			<< "실행할 DummyClient2 Main을 선택하세요.\n"
+			<< "  1. Interactive chat client\n"
+			<< "  2. Room/chat E2E test\n"
+			<< "  3. Object interaction packet test\n"
+			<< "> " << std::flush;
+		int selection = 0;
+		if (!(std::cin >> selection))
+			return 0;
+		return selection;
 	}
 }
 
@@ -602,11 +586,31 @@ int main(int argc, char* argv[])
 	if (SocketUtils::Init() == false)
 		return 1;
 
-	const bool runOnce = argc > 1 &&
-		std::string_view(argv[1]) == "--once";
-	const int result = runOnce
-		? RunAutomatedTest()
-		: RunInteractiveClient();
+	int result = 1;
+	if (argc == 1)
+	{
+		switch (SelectRunMode())
+		{
+		case 1: result = RunInteractiveClient(); break;
+		case 2: result = RoomChatE2ETest::Execute(CreateRoomChatE2ETestContext()); break;
+		case 3: result = ObjectInteractionPacketTest::Execute(); break;
+		default:
+			std::cerr << "[FAIL] 알 수 없는 Main 선택입니다.\n";
+			break;
+		}
+	}
+	else
+	{
+		const std::string_view argument = argv[1];
+		if (argument == "--once" || argument == "--test=room-chat")
+			result = RoomChatE2ETest::Execute(CreateRoomChatE2ETestContext());
+		else if (argument == "--test=object-interaction")
+			result = ObjectInteractionPacketTest::Execute();
+		else if (argument == "--interactive")
+			result = RunInteractiveClient();
+		else
+			std::cerr << "Usage: --interactive | --once | --test=room-chat | --test=object-interaction\n";
+	}
 
 	SocketUtils::Clear();
 	return result;
