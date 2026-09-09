@@ -18,7 +18,8 @@
 - 카테고리는 현재 `Weapon`, `Painting`만 지원한다.
 - `SelectedWeaponEntityIdentifier`는 현재 손에 표시·사용할 무기, `CarriedPaintingEntityIdentifier`는 운반 중인 그림을 가리킨다.
 - `Apply()`는 commit/baseline 상태를 검증한 후 한 번에 반영하며, 유효하지 않은 선택 entity가 포함되면 기존 상태를 유지한다.
-- Editor test는 무기 선택, 제거 시 선택 해제, 카테고리 분리, 실패한 Apply의 원자성을 확인한다.
+- `Changed` 이벤트와 `PlayerInventoryPresenter`/`IPlayerInventoryView`를 추가했다. Presenter는 컨테이너 변경을 구독해 UI에 읽기 전용 스냅샷을 전달한다.
+- Editor test는 무기 선택, 제거 시 선택 해제, 카테고리 분리, 실패한 Apply의 원자성, presenter 갱신을 확인한다.
 
 ## 공개 범위
 
@@ -28,7 +29,6 @@
 
 ## 다음 작업
 
-1. `PlayerInventoryContainer`가 확정 상태 변경을 발행하도록 하고 UI presenter가 이를 구독하게 한다.
-2. Host commit codec이 확정되면 Object/Equipment/Inventory record를 container와 EquipmentPresenter에 원자 적용한다.
-3. UI prefab/slot 정책이 정해지면 Weapon/ Painting 목록과 선택 상태를 표시하는 `InventoryUI`를 연결한다.
-4. 실제 Unity Host에서 pickup·무기 선택·그림 운반·drop commit을 검증한다.
+1. Host commit codec이 확정되면 Object/Equipment/Inventory record를 container와 EquipmentPresenter에 원자 적용한다.
+2. UI prefab/slot 정책이 정해지면 Weapon/Painting 목록과 선택 상태를 표시하는 `InventoryUI`가 `IPlayerInventoryView`를 구현하게 한다.
+3. 실제 Unity Host에서 pickup·무기 선택·그림 운반·drop commit을 검증한다.
