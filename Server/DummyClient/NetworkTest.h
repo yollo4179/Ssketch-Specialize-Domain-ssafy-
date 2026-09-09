@@ -1,7 +1,7 @@
 #pragma once
 
 #include<WinSock2.h>
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 
 bool ConnectTest(SOCKET& socket);
 bool SendRecvTest(SOCKET Socket);

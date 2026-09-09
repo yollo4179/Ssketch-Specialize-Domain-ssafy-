@@ -196,7 +196,9 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Model\Room\Room.cpp" />
-    <ClCompile Include="Model\Room\RoomManager.cpp" />
+    <ClCompile Include="Model\Room\RoomDerivedFeatures\RoomHostAuthority.cpp" />
+    <ClCompile Include="Model\Room\Services\HostAuthorityRoomService.cpp" />
+    <ClCompile Include="Model\Room\Managers\RoomManager.cpp" />
     <ClCompile Include="Main\Server.cpp" />
     <ClCompile Include="Session\SessionManager.cpp" />
     <ClCompile Include="Utils\UUIDUtils.cpp" />
@@ -231,9 +233,12 @@
     <ClInclude Include="Model\Voice\VoiceTypes.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Model\Room\Room.h" />
-    <ClInclude Include="Model\Room\ChatTypes.h" />
-    <ClInclude Include="Model\Room\RoomManager.h" />
-    <ClInclude Include="Model\Room\RoomTypes.h" />
+    <ClInclude Include="Model\Room\Services\HostAuthorityRoomService.h" />
+    <ClInclude Include="Model\Room\Types\HostAuthorityRoomTypes.h" />
+    <ClInclude Include="Model\Room\Types\Host\HostAuthorityInputTypes.h" />
+    <ClInclude Include="Model\Room\Types\ChatTypes.h" />
+    <ClInclude Include="Model\Room\Managers\RoomManager.h" />
+    <ClInclude Include="Model\Room\Types\RoomTypes.h" />
     <ClInclude Include="Packets\PacketIdentifier.h" />
     <ClInclude Include="Packets\Chat\ChatPacket.h" />
     <ClInclude Include="Packets\PacketResultCode.h" />
