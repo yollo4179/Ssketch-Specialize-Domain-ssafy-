@@ -282,6 +282,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
             //     _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
             CombatSliceBootstrap.EnsurePistolAndClubTestBuilt(
                 _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
+            HostAuthorityWeaponSpawnBinder weaponSpawnBinder =
+                gameObject.GetComponent<HostAuthorityWeaponSpawnBinder>();
+            if (weaponSpawnBinder == null)
+                weaponSpawnBinder = gameObject.AddComponent<HostAuthorityWeaponSpawnBinder>();
+            weaponSpawnBinder.Configure(services, ResolveHostEntityTransform);
             // 나무·산은 Random.Range로 배치되므로 시드를 맞추지 않으면 참가자마다
             // 다른 숲을 보게 된다. 서버가 GameStart로 준 시드를 쓴다.
             //

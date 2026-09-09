@@ -209,6 +209,33 @@ public static class HeldItemUtility
         return socketObject.transform;
     }
 
+    /// <summary>
+    /// 네트워크로 복제된 권총을 캐릭터의 오른손 GunPoint에 붙입니다.
+    /// 로컬 카메라 모드에는 의존하지 않으므로 원격 캐릭터에도 그대로 사용할 수 있습니다.
+    /// </summary>
+    public static Transform GetOrCreateNetworkGunPoint(Transform character)
+    {
+        CharacterRig rig = character != null ? character.GetComponent<CharacterRig>() : null;
+        return rig != null && rig.RightHand != null ? GetOrCreateGunPoint(rig) : null;
+    }
+
+    /// <summary>
+    /// 네트워크로 복제된 근접무기를 원격 캐릭터의 3인칭 소켓에 붙입니다.
+    /// 원격 캐릭터를 로컬 1인칭 카메라에 붙이지 않도록 카메라 모드 동기화는 하지 않습니다.
+    /// </summary>
+    public static Transform GetOrCreateNetworkMeleeSocket(Transform character)
+    {
+        if (character == null) return null;
+
+        Transform socket = GetOrCreateMeleeSocket(character);
+        CharacterRig rig = character.GetComponent<CharacterRig>();
+        Transform parent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : character;
+        if (socket.parent != parent) socket.SetParent(parent, false);
+        socket.localPosition = MeleeThirdPersonOffset;
+        socket.localRotation = Quaternion.identity;
+        return socket;
+    }
+
     public static void SyncWeaponSocketToCameraMode(
         Transform player,
         Transform socket,

@@ -43,6 +43,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     private bool _swingInProgress;
     private Quaternion _restingLocalRotation;
     private PoolScope _poolScope;
+    private HostAuthorityObjectReplica _networkReplica;
 
     public ePrefabId ItemPrefabId => _weaponKind == StunWeaponKind.Club
         ? ePrefabId.PICKUP_CLUB
@@ -75,6 +76,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
     private void Start()
     {
+        ResolveNetworkReplica();
         GameObject playerObject = GameObject.Find("LocalPlayer_UnityChan");
         if (playerObject != null)
         {
@@ -97,9 +99,40 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         }
     }
 
-    public bool CanInteract(Vector3 interactorPosition) => !_held;
+    private void OnDestroy()
+    {
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+    }
 
-    public void Interact() => TryPickUp();
+    public bool CanInteract(Vector3 interactorPosition)
+    {
+        ResolveNetworkReplica();
+        return !_held &&
+            (_weaponKind != StunWeaponKind.Club || !RequiresAuthorityReplica() ||
+                (_networkReplica != null && _networkReplica.IsConfigured));
+    }
+
+    public void Interact()
+    {
+        ResolveNetworkReplica();
+        Debug.Log($"[HostObject][근접무기 Interact] kind={_weaponKind} replica={_networkReplica != null} " +
+            $"configured={_networkReplica != null && _networkReplica.IsConfigured} simulating={RequiresAuthorityReplica()}");
+        if (_weaponKind == StunWeaponKind.Club && _networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestPickup();
+            return;
+        }
+        if (_weaponKind == StunWeaponKind.Club && RequiresAuthorityReplica())
+        {
+            Debug.LogWarning("[HostObject] 방망이 스폰 확정(2401)을 기다리는 중입니다.");
+            return;
+        }
+        TryPickUp();
+    }
+
+    private static bool RequiresAuthorityReplica() =>
+        GameInstance.Instance != null && GameInstance.Instance.Services != null &&
+        GameInstance.Instance.Services.HostSession.IsSimulating;
 
     private void Update()
     {
@@ -217,6 +250,17 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
     public void Drop()
     {
+        ResolveNetworkReplica();
+        if (_weaponKind == StunWeaponKind.Club && _networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestDrop();
+            return;
+        }
+        ApplyDrop();
+    }
+
+    private void ApplyDrop()
+    {
         _held = false;
         _swingInProgress = false;
         HeldItemUtility.NotifyDropped(this);
@@ -246,6 +290,48 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         }
 
         _socket = null;
+    }
+
+    private async void RequestPickup()
+    {
+        try
+        {
+            ObjectInteractionResponse response =
+                await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
+            Debug.Log($"[HostObject][방망이 줍기 응답] result={response.Result.Result} " +
+                $"commit={response.Result.CommittedSequence}");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[HostObject][방망이 줍기 실패] {exception}");
+        }
+    }
+
+    private async void RequestDrop()
+    {
+        try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
+        catch (System.Exception exception) { Debug.LogException(exception); }
+    }
+
+    private void OnAuthorityStateApplied(HostObjectStateRecord state)
+    {
+        if (_weaponKind != StunWeaponKind.Club) return;
+        if (_networkReplica.IsHeldByLocalPlayer)
+        {
+            if (!_held) TryPickUp();
+            return;
+        }
+        if (_held) ApplyDrop();
+    }
+
+    private void ResolveNetworkReplica()
+    {
+        HostAuthorityObjectReplica replica = GetComponent<HostAuthorityObjectReplica>();
+        if (replica == _networkReplica) return;
+
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+        _networkReplica = replica;
+        if (_networkReplica != null) _networkReplica.StateApplied += OnAuthorityStateApplied;
     }
 
     private void Attack()

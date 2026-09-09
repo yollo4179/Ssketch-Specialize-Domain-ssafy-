@@ -51,6 +51,7 @@ public sealed class WorldObjectService : IWorldObjectService
     private readonly IEntityIdRegistry _entities;
     private readonly IRoomService _room;
     private readonly UserSessionManager _session;
+    private readonly IHostAuthoritySession _hostSession;
     private readonly CompositeSubscription _subscriptions = new();
     private readonly SemaphoreSlim _commands = new SemaphoreSlim(1, 1);
 
@@ -64,16 +65,33 @@ public sealed class WorldObjectService : IWorldObjectService
         IEntityIdRegistry entities,
         IRoomService room,
         UserSessionManager session)
+        : this(network, entities, room, session, null)
+    {
+    }
+
+    public WorldObjectService(
+        INetworkClient network,
+        IEntityIdRegistry entities,
+        IRoomService room,
+        UserSessionManager session,
+        IHostAuthoritySession hostSession)
     {
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _entities = entities ?? throw new ArgumentNullException(nameof(entities));
         _room = room ?? throw new ArgumentNullException(nameof(room));
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _hostSession = hostSession;
 
-        _subscriptions.Add(
-            _network.Messages.Subscribe<WorldObjectSnapshotNotification>(OnSnapshot));
-        _subscriptions.Add(
-            _network.Messages.Subscribe<WorldObjectChangedNotification>(OnChanged));
+        if (_hostSession == null)
+        {
+            // 호스트 권위 세션을 주지 않는 기존 에디터 테스트만 구형 DTO를 사용합니다.
+            _subscriptions.Add(_network.Messages.Subscribe<WorldObjectSnapshotNotification>(OnSnapshot));
+            _subscriptions.Add(_network.Messages.Subscribe<WorldObjectChangedNotification>(OnChanged));
+        }
+        else
+        {
+            _subscriptions.Add(_network.Messages.Subscribe<ObjectStateCommitNotification>(OnStateCommit));
+        }
         _room.Exited += OnRoomExited;
     }
 
@@ -103,12 +121,12 @@ public sealed class WorldObjectService : IWorldObjectService
 
     public Task<WorldObjectCommandResult> PickUpAsync(
         ushort entityIdentifier, TimeSpan timeout, CancellationToken cancellationToken = default) =>
-        SendCommandAsync(entityIdentifier, WorldObjectCommand.PickUp,
+        SendCommandAsync(entityIdentifier, HostObjectAction.PickupDroppedPainting,
             WorldObjectProtocol.NoLocationSlot, timeout, cancellationToken);
 
     public Task<WorldObjectCommandResult> DropAsync(
         ushort entityIdentifier, TimeSpan timeout, CancellationToken cancellationToken = default) =>
-        SendCommandAsync(entityIdentifier, WorldObjectCommand.Drop,
+        SendCommandAsync(entityIdentifier, HostObjectAction.DropPainting,
             WorldObjectProtocol.NoLocationSlot, timeout, cancellationToken);
 
     public Task<WorldObjectCommandResult> PlaceAsync(
@@ -119,7 +137,7 @@ public sealed class WorldObjectService : IWorldObjectService
             throw new ArgumentOutOfRangeException(nameof(locationSlot),
                 "Place에는 놓을 자리가 필요합니다. 내려놓기는 DropAsync를 쓰십시오.");
 
-        return SendCommandAsync(entityIdentifier, WorldObjectCommand.Place,
+        return SendCommandAsync(entityIdentifier, HostObjectAction.PlacePainting,
             locationSlot, timeout, cancellationToken);
     }
 
@@ -137,7 +155,7 @@ public sealed class WorldObjectService : IWorldObjectService
 
     private async Task<WorldObjectCommandResult> SendCommandAsync(
         ushort entityIdentifier,
-        WorldObjectCommand command,
+        HostObjectAction command,
         byte locationSlot,
         TimeSpan timeout,
         CancellationToken cancellationToken)
@@ -153,13 +171,32 @@ public sealed class WorldObjectService : IWorldObjectService
         await _commands.WaitAsync(cancellationToken);
         try
         {
-            WorldObjectCommandResponse response =
-                await _network.RequestAsync<WorldObjectCommandRequest, WorldObjectCommandResponse>(
-                    new WorldObjectCommandRequest(entityIdentifier, command, locationSlot),
-                    timeout, cancellationToken);
+            if (_hostSession == null)
+            {
+                WorldObjectCommand legacyCommand = command == HostObjectAction.PickupDroppedPainting
+                    ? WorldObjectCommand.PickUp
+                    : command == HostObjectAction.DropPainting ? WorldObjectCommand.Drop : WorldObjectCommand.Place;
+                WorldObjectCommandResponse legacyResponse =
+                    await _network.RequestAsync<WorldObjectCommandRequest, WorldObjectCommandResponse>(
+                        new WorldObjectCommandRequest(entityIdentifier, legacyCommand, locationSlot),
+                        timeout, cancellationToken);
+                return new WorldObjectCommandResult(legacyResponse.Result);
+            }
+            if (!_hostSession.HasWorld)
+                return new WorldObjectCommandResult(PacketResultCode.InvalidState);
+
+            ulong requestIdentifier = unchecked((ulong)DateTime.UtcNow.Ticks);
+            ObjectInteractionResponse response =
+                await _network.RequestAsync<ObjectInteractionRequest, ObjectInteractionResponse>(
+                    new ObjectInteractionRequest(_hostSession.World, requestIdentifier,
+                        _hostSession.EstimatedHostTick, command, entityIdentifier, 0, 0, 0,
+                        locationSlot == WorldObjectProtocol.NoLocationSlot ? 0u : locationSlot,
+                        requestIdentifier), timeout, cancellationToken);
 
             // 성공해도 여기서 상태를 바꾸지 않습니다 — 확정 알림이 바꿉니다.
-            return new WorldObjectCommandResult(response.Result);
+            return new WorldObjectCommandResult(
+                response.Result.Result == HostObjectResultCode.Success
+                    ? PacketResultCode.Success : PacketResultCode.InvalidState);
         }
         finally
         {
@@ -219,6 +256,36 @@ public sealed class WorldObjectService : IWorldObjectService
     /// EntityId 체계를 아는 여기서 봅니다 — 캐릭터 번호로 온 오브젝트를 받아들이면
     /// 캐릭터와 오브젝트가 같은 키로 섞입니다.
     /// </remarks>
+    private void OnStateCommit(ObjectStateCommitNotification notification)
+    {
+        if (_disposed || _hostSession == null || notification == null ||
+            !_hostSession.Accepts(notification.Commit.World)) return;
+
+        for (int i = 0; i < notification.Commit.Changes.Count; i++)
+        {
+            HostObjectChangeRecord change = notification.Commit.Changes[i];
+            if (change.Kind != HostObjectChangeKind.ObjectState) continue;
+
+            HostObjectStateRecord state = HostAuthorityObjectCodec.ReadObjectState(change);
+            if (state.ObjectEntityIdentifier > ushort.MaxValue ||
+                state.HolderEntityIdentifier > ushort.MaxValue) continue;
+
+            WorldObjectRecord record = new WorldObjectRecord(
+                (ushort)state.ObjectEntityIdentifier,
+                state.PaintingIdentifier != 0 ? WorldObjectKind.Painting : WorldObjectKind.None,
+                0, (ushort)state.HolderEntityIdentifier,
+                state.Mode == HostObjectMode.Placed && state.CanvasIdentifier <= byte.MaxValue
+                    ? (byte)state.CanvasIdentifier : WorldObjectProtocol.NoLocationSlot,
+                WorldObjectFlags.None);
+            if (!IsAcceptable(record)) continue;
+
+            _objectsByEntity.TryGetValue(record.EntityIdentifier, out WorldObjectState previous);
+            WorldObjectState current = WorldObjectState.FromRecord(record);
+            Store(current);
+            RaiseChanged(new WorldObjectChange(previous, current));
+        }
+    }
+
     private static bool IsAcceptable(WorldObjectRecord record)
     {
         if (EntityIdRange.IsWorldObject(record.EntityIdentifier)) return true;

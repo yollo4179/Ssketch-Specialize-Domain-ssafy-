@@ -51,6 +51,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     private Material _tracerMaterial;
     private PoolScope _poolScope;
+    private HostAuthorityObjectReplica _networkReplica;
 
     public ePrefabId ItemPrefabId => ePrefabId.PICKUP_PISTOL;
 
@@ -100,6 +101,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     private void Start()
     {
+        ResolveNetworkReplica();
         GameObject playerObject = GameObject.Find("LocalPlayer_UnityChan");
         if (playerObject != null)
         {
@@ -115,9 +117,39 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         _tracerMaterial = new Material(shader);
     }
 
-    public bool CanInteract(Vector3 interactorPosition) => !_held;
+    private void OnDestroy()
+    {
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+    }
 
-    public void Interact() => PickUp();
+    public bool CanInteract(Vector3 interactorPosition)
+    {
+        ResolveNetworkReplica();
+        return !_held &&
+            (!RequiresAuthorityReplica() || (_networkReplica != null && _networkReplica.IsConfigured));
+    }
+
+    public void Interact()
+    {
+        ResolveNetworkReplica();
+        Debug.Log($"[HostObject][권총 Interact] replica={_networkReplica != null} " +
+            $"configured={_networkReplica != null && _networkReplica.IsConfigured} simulating={RequiresAuthorityReplica()}");
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestPickup();
+            return;
+        }
+        if (RequiresAuthorityReplica())
+        {
+            Debug.LogWarning("[HostObject] 권총 스폰 확정(2401)을 기다리는 중입니다.");
+            return;
+        }
+        PickUp();
+    }
+
+    private static bool RequiresAuthorityReplica() =>
+        GameInstance.Instance != null && GameInstance.Instance.Services != null &&
+        GameInstance.Instance.Services.HostSession.IsSimulating;
 
     private void Update()
     {
@@ -187,6 +219,17 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     public void Drop()
     {
+        ResolveNetworkReplica();
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestDrop();
+            return;
+        }
+        ApplyDrop();
+    }
+
+    private void ApplyDrop()
+    {
         _held = false;
         HeldItemUtility.NotifyDropped(this);
         transform.SetParent(null, true);
@@ -206,6 +249,47 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
             Rigidbody playerBody = _player.GetComponent<Rigidbody>();
             body.linearVelocity = playerBody != null ? playerBody.linearVelocity : Vector3.zero;
         }
+    }
+
+    private async void RequestPickup()
+    {
+        try
+        {
+            ObjectInteractionResponse response =
+                await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
+            Debug.Log($"[HostObject][권총 줍기 응답] result={response.Result.Result} " +
+                $"commit={response.Result.CommittedSequence}");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[HostObject][권총 줍기 실패] {exception}");
+        }
+    }
+
+    private async void RequestDrop()
+    {
+        try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
+        catch (System.Exception exception) { Debug.LogException(exception); }
+    }
+
+    private void OnAuthorityStateApplied(HostObjectStateRecord state)
+    {
+        if (_networkReplica.IsHeldByLocalPlayer)
+        {
+            if (!_held) PickUp();
+            return;
+        }
+        if (_held) ApplyDrop();
+    }
+
+    private void ResolveNetworkReplica()
+    {
+        HostAuthorityObjectReplica replica = GetComponent<HostAuthorityObjectReplica>();
+        if (replica == _networkReplica) return;
+
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+        _networkReplica = replica;
+        if (_networkReplica != null) _networkReplica.StateApplied += OnAuthorityStateApplied;
     }
 
     /// <summary>지금 발사 가능한지입니다 - 재장전 중이 아니고, 연사 간격이 지났고,
