@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -36,6 +36,13 @@ public sealed class WeatherConfig : ScriptableObject
         [Header("하늘 — AllSky의 Equirect 머티리얼(Skybox/Cubemap)")]
         [Tooltip("비워 두면 하늘을 갈아끼우지 않고 색 보정만 적용됩니다.")]
         public Material DaySky;
+
+        [Tooltip("저녁(17.4~19.9시)과 새벽(5.6~7.8시)에 쓰는 하늘입니다. 해가 낮게 걸린 "
+            + "하늘은 뜨든 지든 같은 그림이라 한 장을 양쪽에 씁니다. 비워 두면 DaySky 로 "
+            + "대체합니다 — 노을·황혼·우주처럼 그 자체가 하나의 하늘인 날씨는 비워 두는 "
+            + "것이 맞습니다. 시간대에 따라 바뀌면 안 되기 때문입니다.")]
+        public Material DuskSky;
+
         public Material NightSky;
 
         [Header("조명 보정 — 낮/밤 기준값에 곱해집니다")]
@@ -107,15 +114,29 @@ public sealed class WeatherConfig : ScriptableObject
         _weathers.Count == 0 ? "맑음" : (string.IsNullOrEmpty(Get(index).Label) ? "이름 없음" : Get(index).Label);
 
     /// <summary>
-    /// 해당 날씨의 시간대별 하늘입니다. 한쪽이 비어 있으면 다른 쪽으로 대체합니다 —
-    /// 하늘이 아예 사라지는 것보다 낫습니다. 둘 다 비면 null이고, 그때는 스카이박스를
-    /// 바꾸지 않고 지금 하늘의 색만 보정합니다.
+    /// 해당 날씨의 시간대별 하늘입니다. 비어 있으면 낮 하늘로 대체하고, 낮 하늘마저
+    /// 비면 남은 아무 쪽이나 씁니다 — 하늘이 아예 사라지는 것보다 낫습니다. 전부 비면
+    /// null이고, 그때는 스카이박스를 바꾸지 않고 지금 하늘의 색만 보정합니다.
+    ///
+    /// 저녁을 낮으로 대체하는 것은 의도한 기본값입니다. 노을·황혼·우주처럼 그 자체가
+    /// 하나의 하늘인 날씨는 시간대에 따라 하늘이 바뀌면 안 되므로, DuskSky 를 비워 두면
+    /// 하루 종일 자기 하늘을 유지합니다.
     /// </summary>
-    public Material SkyOf(int index, bool isNight)
+    public Material SkyOf(int index, SkyClock.eSkyPhase phase)
     {
         WeatherEntry entry = Get(index);
-        Material chosen = isNight ? entry.NightSky : entry.DaySky;
-        return chosen != null ? chosen : (isNight ? entry.DaySky : entry.NightSky);
+
+        Material chosen;
+        switch (phase)
+        {
+            case SkyClock.eSkyPhase.Night: chosen = entry.NightSky; break;
+            case SkyClock.eSkyPhase.Dusk: chosen = entry.DuskSky; break;
+            default: chosen = entry.DaySky; break;
+        }
+
+        if (chosen != null) return chosen;
+        if (entry.DaySky != null) return entry.DaySky;
+        return entry.NightSky != null ? entry.NightSky : entry.DuskSky;
     }
 
     /// <summary>목록이 비었을 때 쓰는 무보정 기본값입니다.</summary>
