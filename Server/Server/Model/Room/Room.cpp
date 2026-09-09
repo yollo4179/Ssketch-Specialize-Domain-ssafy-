@@ -639,6 +639,129 @@ HostAuthorityMutationResult Room::AcceptHostObjectDespawn(
 	return HostAuthorityMutationResult::Accepted;
 }
 
+HostAuthorityMutationResult Room::AcceptObjectInteractionRequest(
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	uint64 requestIdentifier,
+	uint64 fingerprint,
+	EntityId& actorEntityId,
+	uint64& ingressOrder)
+{
+	actorEntityId = InvalidEntityId;
+	ingressOrder = 0;
+	LockGuard lock(m_lock);
+	if (ValidateHostAuthorityContextLocked(context) == false ||
+		playerId == InvalidPlayerId || requestIdentifier == 0)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto actor = m_entityIdsByPlayer.find(playerId);
+	if (actor == m_entityIdsByPlayer.end())
+		return HostAuthorityMutationResult::Rejected;
+
+	actorEntityId = actor->second;
+	auto& requests = m_authorityObjectRequests[actorEntityId];
+	const auto found = requests.find(requestIdentifier);
+	if (found != requests.end())
+	{
+		ingressOrder = found->second.IngressOrder;
+		return found->second.Fingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+
+	ingressOrder = m_nextAuthorityIngressOrder++;
+	requests.emplace(
+		requestIdentifier,
+		AuthorityObjectRequestMirror{
+			.Fingerprint = fingerprint,
+			.IngressOrder = ingressOrder
+		});
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult Room::AcceptHostObjectStateCommit(
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId actorEntityId,
+	uint64 requestIdentifier,
+	uint32 commitSequence,
+	EntityId objectEntityId,
+	uint32 objectRevision,
+	uint64 fingerprint)
+{
+	LockGuard lock(m_lock);
+	if (ValidateHostAuthorityContextLocked(context) == false ||
+		hostPlayerId != m_authorityHostPlayerId ||
+		actorEntityId == InvalidEntityId || requestIdentifier == 0 ||
+		commitSequence == 0 || objectEntityId == InvalidEntityId || objectRevision == 0)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto requestGroup = m_authorityObjectRequests.find(actorEntityId);
+	if (requestGroup == m_authorityObjectRequests.end())
+		return HostAuthorityMutationResult::Rejected;
+	const auto request = requestGroup->second.find(requestIdentifier);
+	if (request == requestGroup->second.end())
+		return HostAuthorityMutationResult::Rejected;
+
+	AuthorityObjectRequestMirror& requestMirror = request->second;
+	if (requestMirror.Committed)
+	{
+		return requestMirror.CommittedSequence == commitSequence &&
+			requestMirror.CommitFingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+	if (m_lastObjectCommitSequence != 0 &&
+		IsNewerSerial(commitSequence, m_lastObjectCommitSequence) == false)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto object = m_authorityEntities.find(objectEntityId);
+	if (object == m_authorityEntities.end() || object->second.Active == false ||
+		IsNewerSerial(objectRevision, object->second.Revision) == false)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	object->second.Revision = objectRevision;
+	object->second.Fingerprint = fingerprint;
+	requestMirror.Committed = true;
+	requestMirror.CommittedSequence = commitSequence;
+	requestMirror.CommitFingerprint = fingerprint;
+	m_lastObjectCommitSequence = commitSequence;
+	return HostAuthorityMutationResult::Accepted;
+}
+
+bool Room::ValidateHostObjectInteractionResult(
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId actorEntityId,
+	uint64 requestIdentifier,
+	uint32 committedSequence)
+{
+	LockGuard lock(m_lock);
+	if (ValidateHostAuthorityContextLocked(context) == false ||
+		hostPlayerId != m_authorityHostPlayerId ||
+		actorEntityId == InvalidEntityId || requestIdentifier == 0)
+	{
+		return false;
+	}
+	const auto requestGroup = m_authorityObjectRequests.find(actorEntityId);
+	if (requestGroup == m_authorityObjectRequests.end())
+		return false;
+	const auto request = requestGroup->second.find(requestIdentifier);
+	if (request == requestGroup->second.end())
+		return false;
+	return committedSequence == 0 ||
+		(request->second.Committed &&
+			request->second.CommittedSequence == committedSequence);
+}
+
 HostAuthorityMutationResult Room::AcceptHostStateEffect(
 	const HostAuthorityWorldContext& context,
 	PlayerId hostPlayerId,
@@ -1048,6 +1171,8 @@ void Room::ClearHostAuthorityMirrorLocked()
 	m_authorityEntities.clear();
 	m_authorityEffects.clear();
 	m_authorityReady.clear();
+	m_authorityObjectRequests.clear();
+	m_lastObjectCommitSequence = 0;
 	m_authorityContentHash = 0;
 	m_authorityRandomSeed = 0;
 	m_authoritySimulationStarted = false;

@@ -31,10 +31,10 @@ public:
 	inline static constexpr uint16 KnownCharacterStateFlags = 0x007F;
 	inline static constexpr uint16 KnownBodyStateFlags = 0x0007;
 	inline static constexpr uint16 ProtocolVersion = 3;
-	inline static constexpr uint16 SchemaVersion = 1;
+	inline static constexpr uint16 SchemaVersion = 2;
 	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 2500에서 비교합니다.
 	// 값이 다르면 게임을 시작하지 않으며, 부분 호환으로 억지 진행하지 않습니다.
-	inline static constexpr uint64 SchemaHash = 0x53534B4452370001ull;
+	inline static constexpr uint64 SchemaHash = 0x53534B4452370002ull;
 	inline static constexpr uint16 SimulationHz = 60;
 	inline static constexpr uint16 InputSendHz = 30;
 	inline static constexpr uint16 SnapshotHz = 30;
@@ -55,6 +55,30 @@ public:
 		None = 0,
 		Interact = 1,
 		Emote = 2
+	};
+
+	enum class ObjectAction : uint8
+	{
+		PickupWeapon = 0, EquipWeapon = 1, UnequipWeapon = 2, DropWeapon = 3,
+		BeginCarryPainting = 4, CancelCarryPainting = 5,
+		PickupDroppedPainting = 6, DropPainting = 7, PlacePainting = 8
+	};
+
+	enum class ObjectResultCode : uint16
+	{
+		Success = 0, Pending = 1, Rejected = 2, RevisionMismatch = 3,
+		SlotOccupied = 4, InvalidState = 5, Cancelled = 6, Expired = 7
+	};
+
+	enum class ObjectMode : uint8
+	{
+		WorldDynamic = 0, WorldStatic = 1, OwnedHidden = 2,
+		Equipped = 3, Carried = 4, Placed = 5
+	};
+
+	enum class ObjectChangeKind : uint16
+	{
+		ObjectState = 1, EquipmentState = 2, InventoryState = 3
 	};
 
 	enum class GamePhase : uint8
@@ -412,7 +436,73 @@ public:
 		MembershipState State;
 		uint64 IngressOrder;
 	};
-#pragma pack(pop)
+	struct C2SObjectInteractionRequestPacket
+	{
+		HostTCPPacketHeader Header; WorldContext Context; uint64 RequestIdentifier;
+		uint32 InputTick; ObjectAction Action; uint32 ObjectEntityIdentifier;
+		uint32 ExpectedObjectRevision; uint32 ExpectedEquipmentRevision;
+		uint32 TargetEntityIdentifier; uint32 PlacementSlotIdentifier; uint64 AttemptIdentifier;
+	};
+
+	struct S2CHostObjectInteractionNotificationPacket
+	{
+		HostTCPPacketHeader Header; WorldContext Context; uint64 RequestIdentifier;
+		uint32 InputTick; ObjectAction Action; uint32 ObjectEntityIdentifier;
+		uint32 ExpectedObjectRevision; uint32 ExpectedEquipmentRevision;
+		uint32 TargetEntityIdentifier; uint32 PlacementSlotIdentifier; uint64 AttemptIdentifier;
+		uint32 ActorEntityIdentifier; uint64 IngressOrder;
+	};
+
+	struct C2SHostObjectInteractionResultRequestPacket
+	{
+		HostTCPPacketHeader Header; WorldContext Context; uint64 RequestIdentifier;
+		uint32 ActorEntityIdentifier; ObjectResultCode Result; uint32 CommittedSequence;
+		uint64 AttemptIdentifier; uint32 HostTick;
+	};
+
+	struct S2CObjectInteractionResponsePacket
+	{
+		HostTCPPacketHeader Header; WorldContext Context; uint64 RequestIdentifier;
+		uint32 ActorEntityIdentifier; ObjectResultCode Result; uint32 CommittedSequence;
+		uint64 AttemptIdentifier; uint32 HostTick;
+	};
+
+	struct C2SHostObjectStateCommitRequestPrefix
+	{
+		HostTCPPacketHeader Header; WorldContext Context; uint32 CommitSequence;
+		uint32 HostTick; uint32 ActorEntityIdentifier; uint64 RequestIdentifier;
+		uint16 ChangeCount; uint16 PayloadBytes;
+	};
+
+	struct ObjectChangeHeader
+	{
+		ObjectChangeKind Kind; uint16 PayloadBytes; uint32 AudienceEntityIdentifier;
+	};
+
+	struct ObjectStateRecord
+	{
+		uint32 ObjectEntityIdentifier; uint32 ObjectRevision; uint32 DefinitionIdentifier;
+		uint8 ObjectKind; ObjectMode Mode; uint32 HolderEntityIdentifier;
+		uint16 AttachmentIdentifier; uint16 RoundIndex; uint32 PaintingIdentifier;
+		uint32 CanvasIdentifier; uint32 CanvasRevision;
+		float PositionX; float PositionY; float PositionZ;
+		float RotationX; float RotationY; float RotationZ; float RotationW;
+		float LinearVelocityX; float LinearVelocityY; float LinearVelocityZ;
+		float AngularVelocityX; float AngularVelocityY; float AngularVelocityZ;
+	};
+
+	struct EquipmentStateRecord
+	{
+		uint32 ActorEntityIdentifier; uint32 EquipmentRevision;
+		uint32 EquippedObjectEntityIdentifier; uint32 CarriedPaintingEntityIdentifier;
+	};
+
+	struct InventoryStateRecord
+	{
+		uint32 ActorEntityIdentifier; uint32 InventoryRevision;
+		uint32 OwnedWeaponEntityIdentifier; uint32 CooldownUntilTick;
+	};
+	#pragma pack(pop)
 
 private:
 	HostAuthorityPacket() = delete;
@@ -432,6 +522,15 @@ static_assert(sizeof(HostAuthorityPacket::HostClockReplyPacket) == 64);
 static_assert(sizeof(HostAuthorityPacket::C2SCharacterInteractionRequestPacket) == 14);
 static_assert(sizeof(HostAuthorityPacket::S2CCharacterInteractionResponsePacket) == 7);
 static_assert(sizeof(HostAuthorityPacket::S2CCharacterInteractionNotificationPacket) == 16);
+static_assert(sizeof(HostAuthorityPacket::C2SObjectInteractionRequestPacket) == 61);
+static_assert(sizeof(HostAuthorityPacket::S2CHostObjectInteractionNotificationPacket) == 73);
+static_assert(sizeof(HostAuthorityPacket::C2SHostObjectInteractionResultRequestPacket) == 50);
+static_assert(sizeof(HostAuthorityPacket::S2CObjectInteractionResponsePacket) == 50);
+static_assert(sizeof(HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix) == 44);
+static_assert(sizeof(HostAuthorityPacket::ObjectChangeHeader) == 8);
+static_assert(sizeof(HostAuthorityPacket::ObjectStateRecord) == 86);
+static_assert(sizeof(HostAuthorityPacket::EquipmentStateRecord) == 16);
+static_assert(sizeof(HostAuthorityPacket::InventoryStateRecord) == 16);
 static_assert(sizeof(HostAuthorityPacket::ObjectSpawnRecord) == 40);
 static_assert(sizeof(HostAuthorityPacket::HostObjectSpawnPacket) == 56);
 static_assert(sizeof(HostAuthorityPacket::ObjectDespawnRecord) == 12);

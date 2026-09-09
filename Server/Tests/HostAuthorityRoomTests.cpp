@@ -278,6 +278,60 @@ int main()
 		13) == HostAuthorityMutationResult::Rejected,
 		"reserved character range");
 
+	EntityId requestActor = InvalidEntityId;
+	uint64 requestIngress = 0;
+	Require(room->AcceptObjectInteractionRequest(
+		context,
+		GuestPlayerIdentifier,
+		9001,
+		101,
+		requestActor,
+		requestIngress) == HostAuthorityMutationResult::Accepted &&
+		requestActor == guestEntity && requestIngress != 0,
+		"object interaction ingress");
+	Require(room->AcceptObjectInteractionRequest(
+		context,
+		GuestPlayerIdentifier,
+		9001,
+		101,
+		requestActor,
+		requestIngress) == HostAuthorityMutationResult::Duplicate,
+		"object interaction retry idempotency");
+	Require(room->AcceptObjectInteractionRequest(
+		context,
+		GuestPlayerIdentifier,
+		9001,
+		102,
+		requestActor,
+		requestIngress) == HostAuthorityMutationResult::Rejected,
+		"object interaction retry conflict");
+	Require(room->AcceptHostObjectStateCommit(
+		context,
+		HostPlayerIdentifier,
+		guestEntity,
+		9001,
+		1,
+		dynamicEntity,
+		2,
+		201) == HostAuthorityMutationResult::Accepted,
+		"object commit acceptance");
+	Require(room->ValidateHostObjectInteractionResult(
+		context,
+		HostPlayerIdentifier,
+		guestEntity,
+		9001,
+		1), "object commit/result binding");
+	Require(room->AcceptHostObjectStateCommit(
+		context,
+		HostPlayerIdentifier,
+		guestEntity,
+		9001,
+		1,
+		dynamicEntity,
+		2,
+		202) == HostAuthorityMutationResult::Rejected,
+		"object commit replay conflict");
+
 	Require(room->AcceptHostStateEffect(
 		context, HostPlayerIdentifier, 1, dynamicEntity, hostEntity, 21) ==
 		HostAuthorityMutationResult::Accepted,

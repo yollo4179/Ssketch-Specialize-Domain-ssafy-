@@ -123,6 +123,28 @@ public:
 		EntityId entityId,
 		uint32 revision,
 		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptObjectInteractionRequest(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		uint64 requestIdentifier,
+		uint64 fingerprint,
+		EntityId& actorEntityId,
+		uint64& ingressOrder);
+	HostAuthorityMutationResult AcceptHostObjectStateCommit(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityId,
+		uint64 requestIdentifier,
+		uint32 commitSequence,
+		EntityId objectEntityId,
+		uint32 objectRevision,
+		uint64 fingerprint);
+	bool ValidateHostObjectInteractionResult(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityId,
+		uint64 requestIdentifier,
+		uint32 committedSequence);
 	HostAuthorityMutationResult AcceptHostStateEffect(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
@@ -214,6 +236,15 @@ private:
 		bool IsReady = false;
 	};
 
+	struct AuthorityObjectRequestMirror
+	{
+		uint64 Fingerprint = 0;
+		uint64 CommitFingerprint = 0;
+		uint64 IngressOrder = 0;
+		uint32 CommittedSequence = 0;
+		bool Committed = false;
+	};
+
 	RoomId m_roomId = InvalidRoomId;
 	std::wstring m_roomTitle;
 	uint32 m_maxPlayerCount = 0;
@@ -247,6 +278,9 @@ private:
 	std::unordered_map<EntityId, AuthorityEntityMirror> m_authorityEntities;
 	std::unordered_map<uint32, AuthorityEffectMirror> m_authorityEffects;
 	std::unordered_map<EntityId, AuthorityReadyMirror> m_authorityReady;
+	std::unordered_map<EntityId, std::unordered_map<uint64, AuthorityObjectRequestMirror>>
+		m_authorityObjectRequests;
+	uint32 m_lastObjectCommitSequence = 0;
 	uint64 m_authorityContentHash = 0;
 	uint32 m_authorityRandomSeed = 0;
 	bool m_authoritySimulationStarted = false;

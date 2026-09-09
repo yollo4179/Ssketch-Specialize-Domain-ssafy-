@@ -97,6 +97,12 @@ enum class PacketIdentifier : uint16
 	S2CObjectSpawnNotification =			2401,			// S2C Broad
 	C2SHostObjectDespawnRequest =			2402,			// C2S (Host only)
 	S2CObjectDespawnNotification =			2403,			// S2C Broad
+	C2SObjectInteractionRequest =			2404,			// C2S
+	S2CHostObjectInteractionNotification =	2405,			// S2C (Host only)
+	C2SHostObjectInteractionResultRequest =	2406,			// C2S (Host only)
+	S2CObjectInteractionResponse =			2407,			// S2C (requester only)
+	C2SHostObjectStateCommitRequest =			2408,			// C2S (Host only)
+	S2CObjectStateCommitNotification =			2409,			// S2C Broad / owner-filtered records
 
 	// 2500~2599: Host
 	C2SProtocolCapabilityRequest =			2500,			// C2S

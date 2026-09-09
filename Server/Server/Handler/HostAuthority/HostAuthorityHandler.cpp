@@ -13,10 +13,12 @@
 #include "Session/SessionManager.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace
 {
@@ -92,6 +94,144 @@ namespace
 			if (target != nullptr && target->IsConnected())
 				PacketUtils::SendFixed(*target, identifier, packet);
 		}
+	}
+
+	void SendObjectCommit(
+		ClientSession& target,
+		const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& sourcePrefix,
+		PacketBytes payload,
+		uint32 targetEntityIdentifier)
+	{
+		HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix prefix = sourcePrefix;
+		prefix.Header.packetId = static_cast<uint16>(
+			PacketIdentifier::S2CObjectStateCommitNotification);
+		prefix.ChangeCount = 0;
+		prefix.PayloadBytes = 0;
+
+		std::vector<BYTE> bytes(sizeof(prefix));
+		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
+		std::size_t offset = 0;
+		while (offset < payload.size())
+		{
+			HostAuthorityPacket::ObjectChangeHeader change{};
+			std::memcpy(&change, payload.data() + offset, sizeof(change));
+			const std::size_t changeSize = sizeof(change) + change.PayloadBytes;
+			if (change.AudienceEntityIdentifier == 0 ||
+				change.AudienceEntityIdentifier == targetEntityIdentifier)
+			{
+				bytes.insert(
+					bytes.end(),
+					payload.begin() + static_cast<std::ptrdiff_t>(offset),
+					payload.begin() + static_cast<std::ptrdiff_t>(offset + changeSize));
+				++prefix.ChangeCount;
+				prefix.PayloadBytes = static_cast<uint16>(
+					prefix.PayloadBytes + changeSize);
+			}
+			offset += changeSize;
+		}
+		prefix.Header.size = static_cast<uint16>(bytes.size());
+		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
+		PacketUtils::SendBytes(target, bytes);
+	}
+
+	bool ParseObjectCommit(
+		const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& prefix,
+		PacketBytes payload,
+		HostAuthorityPacket::ObjectStateRecord& objectState)
+	{
+		if (prefix.ChangeCount != 3 || prefix.PayloadBytes != payload.size())
+			return false;
+
+		bool hasObject = false;
+		bool hasEquipment = false;
+		bool hasInventory = false;
+		HostAuthorityPacket::EquipmentStateRecord equipment{};
+		HostAuthorityPacket::InventoryStateRecord inventory{};
+		std::size_t offset = 0;
+		while (offset < payload.size())
+		{
+			if (payload.size() - offset <
+				sizeof(HostAuthorityPacket::ObjectChangeHeader))
+			{
+				return false;
+			}
+			HostAuthorityPacket::ObjectChangeHeader change{};
+			std::memcpy(&change, payload.data() + offset, sizeof(change));
+			offset += sizeof(change);
+			if (change.PayloadBytes > payload.size() - offset)
+				return false;
+
+			switch (change.Kind)
+			{
+			case HostAuthorityPacket::ObjectChangeKind::ObjectState:
+				if (hasObject || change.AudienceEntityIdentifier != 0 ||
+					change.PayloadBytes != sizeof(objectState))
+					return false;
+				std::memcpy(&objectState, payload.data() + offset, sizeof(objectState));
+				hasObject = true;
+				break;
+			case HostAuthorityPacket::ObjectChangeKind::EquipmentState:
+				if (hasEquipment || change.AudienceEntityIdentifier != 0 ||
+					change.PayloadBytes != sizeof(equipment))
+					return false;
+				std::memcpy(&equipment, payload.data() + offset, sizeof(equipment));
+				hasEquipment = true;
+				break;
+			case HostAuthorityPacket::ObjectChangeKind::InventoryState:
+				if (hasInventory ||
+					change.AudienceEntityIdentifier != prefix.ActorEntityIdentifier ||
+					change.PayloadBytes != sizeof(inventory))
+					return false;
+				std::memcpy(&inventory, payload.data() + offset, sizeof(inventory));
+				hasInventory = true;
+				break;
+			default:
+				return false;
+			}
+			offset += change.PayloadBytes;
+		}
+		if (offset != payload.size() || hasObject == false ||
+			hasEquipment == false || hasInventory == false ||
+			objectState.ObjectEntityIdentifier == 0 || objectState.ObjectRevision == 0 ||
+			objectState.Mode > HostAuthorityPacket::ObjectMode::Placed ||
+			equipment.ActorEntityIdentifier != prefix.ActorEntityIdentifier ||
+			inventory.ActorEntityIdentifier != prefix.ActorEntityIdentifier)
+		{
+			return false;
+		}
+		const float values[] = {
+			objectState.PositionX, objectState.PositionY, objectState.PositionZ,
+			objectState.RotationX, objectState.RotationY, objectState.RotationZ,
+			objectState.RotationW, objectState.LinearVelocityX,
+			objectState.LinearVelocityY, objectState.LinearVelocityZ,
+			objectState.AngularVelocityX, objectState.AngularVelocityY,
+			objectState.AngularVelocityZ
+		};
+		for (const float value : values)
+		{
+			if (std::isfinite(value) == false)
+				return false;
+		}
+
+		const bool isEquipped =
+			objectState.Mode == HostAuthorityPacket::ObjectMode::Equipped;
+		const bool isWorld =
+			objectState.Mode == HostAuthorityPacket::ObjectMode::WorldDynamic;
+		if (isEquipped)
+		{
+			return objectState.HolderEntityIdentifier == prefix.ActorEntityIdentifier &&
+				(objectState.AttachmentIdentifier == 1 || objectState.AttachmentIdentifier == 2) &&
+				equipment.EquippedObjectEntityIdentifier == objectState.ObjectEntityIdentifier &&
+				inventory.OwnedWeaponEntityIdentifier == objectState.ObjectEntityIdentifier;
+		}
+		if (isWorld)
+		{
+			return objectState.HolderEntityIdentifier == 0 &&
+				objectState.AttachmentIdentifier == 0 &&
+				equipment.EquippedObjectEntityIdentifier == 0 &&
+				inventory.OwnedWeaponEntityIdentifier == 0;
+		}
+		return false;
 	}
 
 	bool IsFinite(float value)
@@ -313,6 +453,187 @@ bool HostAuthorityHandler::HandleCharacterInteraction(
 			InvalidPlayerId,
 			PacketIdentifier::S2CCharacterInteractionNotification,
 			notification);
+	});
+}
+
+bool HostAuthorityHandler::HandleObjectInteraction(
+	ClientSession& session,
+	const HostAuthorityPacket::C2SObjectInteractionRequestPacket& packet)
+{
+	const SessionRoom resolved = ResolveSessionRoom(session);
+	if (resolved.Room == nullptr || packet.RequestIdentifier == 0 ||
+		packet.ObjectEntityIdentifier == 0 ||
+		static_cast<uint8>(packet.Action) >
+			static_cast<uint8>(HostAuthorityPacket::ObjectAction::PlacePainting))
+	{
+		return false;
+	}
+
+	auto requestIdentity = packet;
+	requestIdentity.Header = {};
+	const uint64 fingerprint = Fingerprint(requestIdentity);
+	const auto sessionRef =
+		std::static_pointer_cast<ClientSession>(session.shared_from_this());
+	const auto room = resolved.Room;
+	const PlayerId playerId = resolved.PlayerIdentifier;
+	return room->PushJob([sessionRef, room, playerId, packet, fingerprint]()
+	{
+		EntityId actorEntityId = InvalidEntityId;
+		uint64 ingressOrder = 0;
+		const HostAuthorityMutationResult accepted =
+			room->AcceptObjectInteractionRequest(
+				ToDomain(packet.Context),
+				playerId,
+				packet.RequestIdentifier,
+				fingerprint,
+				actorEntityId,
+				ingressOrder);
+		if (accepted != HostAuthorityMutationResult::Accepted)
+			return;
+
+		const auto host = sessionRef->GetSessionManager().FindByPlayerId(
+			room->GetHostPlayerId());
+		if (host == nullptr || host->IsConnected() == false)
+			return;
+
+		HostAuthorityPacket::S2CHostObjectInteractionNotificationPacket notification{};
+		notification.Header.sequence = packet.Header.sequence;
+		notification.Context = packet.Context;
+		notification.RequestIdentifier = packet.RequestIdentifier;
+		notification.InputTick = packet.InputTick;
+		notification.Action = packet.Action;
+		notification.ObjectEntityIdentifier = packet.ObjectEntityIdentifier;
+		notification.ExpectedObjectRevision = packet.ExpectedObjectRevision;
+		notification.ExpectedEquipmentRevision = packet.ExpectedEquipmentRevision;
+		notification.TargetEntityIdentifier = packet.TargetEntityIdentifier;
+		notification.PlacementSlotIdentifier = packet.PlacementSlotIdentifier;
+		notification.AttemptIdentifier = packet.AttemptIdentifier;
+		notification.ActorEntityIdentifier = static_cast<uint32>(actorEntityId);
+		notification.IngressOrder = ingressOrder;
+		PacketUtils::SendFixed(
+			*host,
+			PacketIdentifier::S2CHostObjectInteractionNotification,
+			notification);
+	});
+}
+
+bool HostAuthorityHandler::HandleObjectInteractionResult(
+	ClientSession& session,
+	const HostAuthorityPacket::C2SHostObjectInteractionResultRequestPacket& packet)
+{
+	const SessionRoom resolved = ResolveSessionRoom(session);
+	if (resolved.Room == nullptr || packet.RequestIdentifier == 0 ||
+		packet.ActorEntityIdentifier == 0 ||
+		static_cast<uint16>(packet.Result) >
+			static_cast<uint16>(HostAuthorityPacket::ObjectResultCode::Expired))
+	{
+		return false;
+	}
+
+	const auto sessionRef =
+		std::static_pointer_cast<ClientSession>(session.shared_from_this());
+	const auto room = resolved.Room;
+	const PlayerId hostPlayerId = resolved.PlayerIdentifier;
+	return room->PushJob([sessionRef, room, hostPlayerId, packet]()
+	{
+		if (packet.ActorEntityIdentifier >
+			std::numeric_limits<uint16>::max())
+		{
+			return;
+		}
+		const EntityId actorEntityId = static_cast<EntityId>(
+			static_cast<uint16>(packet.ActorEntityIdentifier));
+		if (room->ValidateHostObjectInteractionResult(
+			ToDomain(packet.Context),
+			hostPlayerId,
+			actorEntityId,
+			packet.RequestIdentifier,
+			packet.CommittedSequence) == false)
+		{
+			return;
+		}
+
+		const PlayerId actorPlayerId = room->GetPlayerId(actorEntityId);
+		const auto actor = sessionRef->GetSessionManager().FindByPlayerId(actorPlayerId);
+		if (actor == nullptr || actor->IsConnected() == false)
+			return;
+
+		HostAuthorityPacket::S2CObjectInteractionResponsePacket response{};
+		response.Header.sequence = packet.Header.sequence;
+		response.Context = packet.Context;
+		response.RequestIdentifier = packet.RequestIdentifier;
+		response.ActorEntityIdentifier = packet.ActorEntityIdentifier;
+		response.Result = packet.Result;
+		response.CommittedSequence = packet.CommittedSequence;
+		response.AttemptIdentifier = packet.AttemptIdentifier;
+		response.HostTick = packet.HostTick;
+		PacketUtils::SendFixed(
+			*actor,
+			PacketIdentifier::S2CObjectInteractionResponse,
+			response);
+	});
+}
+
+bool HostAuthorityHandler::HandleObjectStateCommit(
+	ClientSession& session,
+	const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& prefix,
+	PacketBytes payload)
+{
+	HostAuthorityPacket::ObjectStateRecord objectState{};
+	if (prefix.CommitSequence == 0 || prefix.RequestIdentifier == 0 ||
+		prefix.ActorEntityIdentifier == 0 || payload.size() > 8 * 1024 ||
+		ParseObjectCommit(prefix, payload, objectState) == false)
+	{
+		return false;
+	}
+
+	const SessionRoom resolved = ResolveSessionRoom(session);
+	if (resolved.Room == nullptr)
+		return false;
+	const auto sessionRef =
+		std::static_pointer_cast<ClientSession>(session.shared_from_this());
+	const auto room = resolved.Room;
+	const PlayerId hostPlayerId = resolved.PlayerIdentifier;
+	const std::vector<BYTE> payloadCopy(payload.begin(), payload.end());
+	return room->PushJob([sessionRef, room, hostPlayerId, prefix, objectState,
+		payloadCopy]()
+	{
+		if (prefix.ActorEntityIdentifier > std::numeric_limits<uint16>::max() ||
+			objectState.ObjectEntityIdentifier > std::numeric_limits<uint16>::max())
+		{
+			return;
+		}
+		const EntityId actorEntityId = static_cast<EntityId>(
+			static_cast<uint16>(prefix.ActorEntityIdentifier));
+		const EntityId objectEntityId = static_cast<EntityId>(
+			static_cast<uint16>(objectState.ObjectEntityIdentifier));
+		const uint64 fingerprint = Fingerprint(objectState);
+		if (room->AcceptHostObjectStateCommit(
+			ToDomain(prefix.Context),
+			hostPlayerId,
+			actorEntityId,
+			prefix.RequestIdentifier,
+			prefix.CommitSequence,
+			objectEntityId,
+			objectState.ObjectRevision,
+			fingerprint) != HostAuthorityMutationResult::Accepted)
+		{
+			return;
+		}
+
+		const PacketBytes committedPayload{
+			payloadCopy.data(), payloadCopy.size() };
+		for (const PlayerId playerId : room->GetPlayerIds())
+		{
+			const auto target = sessionRef->GetSessionManager().FindByPlayerId(playerId);
+			if (target == nullptr || target->IsConnected() == false)
+				continue;
+			SendObjectCommit(
+				*target,
+				prefix,
+				committedPayload,
+				static_cast<uint32>(room->GetEntityId(playerId)));
+		}
 	});
 }
 
