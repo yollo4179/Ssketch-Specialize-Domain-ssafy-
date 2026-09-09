@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 
-// Explicit LE codecs below follow the v3 manifest. Drawing uses 2100~2105,
+// Explicit LE codecs below follow the v4.1 manifest. Drawing uses 2100~2105,
 // host control uses 2500~2504 and 2600~2601, while common world commands use 2707~2712.
 public static class HostDrawingProtocol
 {
     // 2500은 Drawing 전용이 아니라 서버 HostAuthority 계약 전체를 협상합니다.
-    public const ushort Version = 3, Schema = 2;
+    public const ushort Version = 4, Schema = 2;
     public const ulong SchemaHash = 0x53534B4452370002UL;
     public static int HeaderSize(PacketId id) =>
         ((ushort)id >= 2100 && (ushort)id <= 2105) ||

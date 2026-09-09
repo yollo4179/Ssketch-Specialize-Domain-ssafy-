@@ -96,8 +96,6 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.CanvasCommitNotification, new CanvasCommandCodec<CanvasCommitNotification>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CanvasCommandResponse, new CanvasResultCodec<CanvasCommandResponse>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostCanvasResultRequest, new CanvasResultCodec<HostCanvasResultRequest>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.WorldCommandRequest, new DrawingControlCodec<WorldCommandRequest>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.WorldCommandNotification, new DrawingControlCodec<WorldCommandNotification>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostWorldTransactionRequest, new DrawingControlCodec<HostWorldTransactionRequest>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.WorldCommandResponse, new DrawingControlCodec<WorldCommandResponse>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)
@@ -228,7 +226,13 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.HostObjectStateCommitRequest,
             new HostObjectStateCommitRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.ObjectStateCommitNotification,
-            new ObjectStateCommitNotificationCodec(), NetworkMessageTransport.Tcp);
+            new ObjectStateCommitNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // v4.1 공격 확정은 구형 WorldCommand(2707/2708)를 대체합니다.
+        .Register(PacketId.C2HAttackResultRequest,
+            new C2HAttackResultRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.AttackResultNotification,
+            new AttackResultNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

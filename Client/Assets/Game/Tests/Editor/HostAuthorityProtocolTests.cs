@@ -74,6 +74,8 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(2604, (ushort)PacketId.GameLifecycleReadyRequest);
         Assert.AreEqual(2605, (ushort)PacketId.GameLifecycleReadyNotification);
         Assert.AreEqual(2700, (ushort)PacketId.CharacterInteractionRequest);
+        Assert.AreEqual(2707, (ushort)PacketId.C2HAttackResultRequest);
+        Assert.AreEqual(2708, (ushort)PacketId.AttackResultNotification);
     }
 
     /// <summary>
@@ -166,18 +168,20 @@ public sealed class HostAuthorityProtocolTests
             heldButtons: HeldInputButtons.Sprint,
             pressedButtons: PressedInputButtons.Jump | PressedInputButtons.Fire,
             shotIdentifier: 42u,
-            viewTick: 96u);
+            viewTick: 96u,
+            equippedObjectEntityIdentifier: 1025u,
+            equipmentRevision: 7u);
 
     [Test]
-    public void _2000은_헤더8_고정부17_명령22바이트다()
+    public void _2000은_헤더8_고정부17_명령30바이트다()
     {
         Assert.AreEqual(17, HostAuthorityProtocol.InputBatchPrefixBodySize);
-        Assert.AreEqual(22, HostAuthorityProtocol.InputCommandSize);
+        Assert.AreEqual(30, HostAuthorityProtocol.InputCommandSize);
 
         PlayerInputBatchRequest request = new PlayerInputBatchRequest(
             SampleWorld, 2u, new[] { FixtureCommand() });
 
-        Assert.AreEqual(47, FrameUdp(request, 9u).Length);
+        Assert.AreEqual(55, FrameUdp(request, 9u).Length);
     }
 
     /// <summary>
@@ -191,7 +195,7 @@ public sealed class HostAuthorityProtocolTests
 
         byte[] expected =
         {
-            0x2F, 0x00,             // size 47
+            0x37, 0x00,             // size 55
             0xD0, 0x07,             // type 2000
             0x09, 0x00, 0x00, 0x00, // sequence 9
             0x07, 0x00, 0x00, 0x00, // roomId 7
@@ -207,7 +211,9 @@ public sealed class HostAuthorityProtocolTests
             0x01, 0x00,             // heldButtons Sprint
             0x03, 0x00,             // pressedButtons Jump|Fire
             0x2A, 0x00, 0x00, 0x00, // shotId 42
-            0x60, 0x00, 0x00, 0x00  // viewTick 96
+            0x60, 0x00, 0x00, 0x00, // viewTick 96
+            0x01, 0x04, 0x00, 0x00, // equippedObjectEntityId 1025
+            0x07, 0x00, 0x00, 0x00  // equipmentRevision 7
         };
 
         CollectionAssert.AreEqual(expected, FrameUdp(request, 9u));
@@ -231,9 +237,31 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(-1500, decoded.Commands[0].AimPitch);
         Assert.IsTrue(decoded.Commands[0].HasFire);
         Assert.AreEqual(42u, decoded.Commands[0].ShotIdentifier);
+        Assert.AreEqual(1025u, decoded.Commands[0].EquippedObjectEntityIdentifier);
+        Assert.AreEqual(7u, decoded.Commands[0].EquipmentRevision);
         Assert.AreEqual(-1, decoded.Commands[1].MoveX);
         Assert.AreEqual(9000, decoded.Commands[1].AimPitch);
         Assert.AreEqual(HeldInputButtons.InteractHold, decoded.Commands[1].HeldButtons);
+    }
+
+    [Test]
+    public void _2707은_36바이트_prefix와_72바이트_AttackResult를_보존한다()
+    {
+        HostAttackResultRecord result = new HostAttackResultRecord(
+            2u, 42u, 102u, 1025u, 605u,
+            HostAttackMode.Hitscan, HostAttackOutcome.Entity, HostObjectResultCode.Success,
+            3u, 1f, 2f, 3f, 4f, 5f, 6f, 0f, 1f, 0f, 7, 8, 99u);
+        C2HAttackResultRequest request = new C2HAttackResultRequest(
+            SampleWorld, 11u, 120u, 2u, result);
+
+        Assert.AreEqual(116, Body(request).Length);
+        C2HAttackResultRequest decoded = RoundTrip(request);
+        Assert.AreEqual(11u, decoded.CommitSequence);
+        Assert.AreEqual(42u, decoded.Result.ShotIdentifier);
+        Assert.AreEqual(1025u, decoded.Result.WeaponEntityIdentifier);
+        Assert.AreEqual(HostAttackOutcome.Entity, decoded.Result.Outcome);
+        Assert.AreEqual(3u, decoded.Result.TargetEntityIdentifier);
+        Assert.AreEqual(6f, decoded.Result.EndPointZ, 0.0001f);
     }
 
     /// <summary>표준안: batch에는 1~8개만 실립니다.</summary>

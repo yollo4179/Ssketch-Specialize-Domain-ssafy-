@@ -11,8 +11,8 @@ public sealed class NetworkDebugCategorizer
             case PacketId.CanvasCommandResponse:
             case PacketId.HostCanvasResultRequest:
                 return NetworkDebugDomain.Drawing;
-            case PacketId.WorldCommandRequest:
-            case PacketId.WorldCommandNotification:
+            case PacketId.C2HAttackResultRequest:
+            case PacketId.AttackResultNotification:
             case PacketId.HostWorldTransactionRequest:
             case PacketId.WorldCommandResponse:
             case PacketId.HostCommandResultRequest:

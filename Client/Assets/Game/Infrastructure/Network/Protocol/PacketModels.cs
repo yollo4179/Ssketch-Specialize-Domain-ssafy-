@@ -134,8 +134,8 @@ public enum PacketId : ushort
     StateEffectAppliedNotification = 2704,     // S2C Broad
     HostStateEffectRemoveRequest = 2705,       // C2S (Host only)
     StateEffectRemovedNotification = 2706,     // S2C Broad
-    WorldCommandRequest = 2707,               // C2H
-    WorldCommandNotification = 2708,          // C2H
+    C2HAttackResultRequest = 2707,             // C2H (현재 물리 Host만 송신)
+    AttackResultNotification = 2708,           // S2C Broad
     HostWorldTransactionRequest = 2709,       // H2C
     WorldTransactionNotification = 2710,      // H2C Broad
     WorldCommandResponse = 2711,              // H2C

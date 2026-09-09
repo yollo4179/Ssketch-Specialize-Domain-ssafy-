@@ -100,7 +100,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     private const ushort SubmitReviewRequestId = 2300;
     private const ushort ReviewConfirmedNotificationId = 2301;
     private const ushort PhaseChangeKind = 10;
-    private const int InputCommandSize = 22;
+    private const int InputCommandSize = 30;
     private const int CharacterRecordSize = 91;
 
     private TcpListener _listener;
@@ -904,6 +904,8 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
                 ushort pressed = ReadUInt16(datagram, ref offset);
                 uint shotIdentifier = ReadUInt32(datagram, ref offset);
                 offset += 4; // viewTick
+                offset += 4; // equippedObjectEntityId — 구형 loopback 전투는 사용하지 않습니다.
+                offset += 4; // equipmentRevision
 
                 // 이미 지나간 tick은 버립니다. 확정된 과거 입력을 다시 적용하지 않습니다.
                 if (unchecked((int)(inputTick - _hostTick)) <= 0) continue;

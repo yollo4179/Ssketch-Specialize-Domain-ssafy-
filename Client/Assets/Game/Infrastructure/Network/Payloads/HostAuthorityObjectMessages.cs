@@ -390,3 +390,226 @@ public sealed class ObjectStateCommitNotificationCodec : IPayloadCodec<ObjectSta
     public byte[] Encode(ObjectStateCommitNotification message) { if (message == null) throw new ArgumentNullException(nameof(message)); HostObjectStateCommitRequestCodec codec = new HostObjectStateCommitRequestCodec(); return codec.Encode(message.Commit); }
     public ObjectStateCommitNotification Decode(ReadOnlyMemory<byte> payload) { HostObjectStateCommitRequestCodec codec = new HostObjectStateCommitRequestCodec(); return new ObjectStateCommitNotification(codec.Decode(payload)); }
 }
+
+// ------------------------------------------------------------------ 2707/2708 공격 확정 (v4.1)
+
+public enum HostAttackOutcome : byte
+{
+    Rejected = 0,
+    Miss = 1,
+    World = 2,
+    Entity = 3
+}
+
+public static class HostAuthorityAttackProtocol
+{
+    public const int CommitPrefixSize = 36;
+    public const int ChangeHeaderSize = 8;
+    public const int AttackResultSize = 72;
+}
+
+/// <summary>v4.1의 고정 72바이트 AttackResultRecord입니다.</summary>
+public readonly struct HostAttackResultRecord
+{
+    public HostAttackResultRecord(
+        uint actorEntityIdentifier, uint shotIdentifier, uint inputTick,
+        uint weaponEntityIdentifier, uint weaponDefinitionIdentifier,
+        HostAttackMode attackMode, HostAttackOutcome outcome, HostObjectResultCode result,
+        uint targetEntityIdentifier, float originX, float originY, float originZ,
+        float endPointX, float endPointY, float endPointZ,
+        float hitNormalX, float hitNormalY, float hitNormalZ,
+        ushort surfaceIdentifier, ushort effectDefinitionIdentifier, uint effectSeed)
+    {
+        ActorEntityIdentifier = actorEntityIdentifier;
+        ShotIdentifier = shotIdentifier;
+        InputTick = inputTick;
+        WeaponEntityIdentifier = weaponEntityIdentifier;
+        WeaponDefinitionIdentifier = weaponDefinitionIdentifier;
+        AttackMode = attackMode;
+        Outcome = outcome;
+        Result = result;
+        TargetEntityIdentifier = targetEntityIdentifier;
+        OriginX = originX; OriginY = originY; OriginZ = originZ;
+        EndPointX = endPointX; EndPointY = endPointY; EndPointZ = endPointZ;
+        HitNormalX = hitNormalX; HitNormalY = hitNormalY; HitNormalZ = hitNormalZ;
+        SurfaceIdentifier = surfaceIdentifier;
+        EffectDefinitionIdentifier = effectDefinitionIdentifier;
+        EffectSeed = effectSeed;
+    }
+
+    public uint ActorEntityIdentifier { get; }
+    public uint ShotIdentifier { get; }
+    public uint InputTick { get; }
+    public uint WeaponEntityIdentifier { get; }
+    public uint WeaponDefinitionIdentifier { get; }
+    public HostAttackMode AttackMode { get; }
+    public HostAttackOutcome Outcome { get; }
+    public HostObjectResultCode Result { get; }
+    public uint TargetEntityIdentifier { get; }
+    public float OriginX { get; } public float OriginY { get; } public float OriginZ { get; }
+    public float EndPointX { get; } public float EndPointY { get; } public float EndPointZ { get; }
+    public float HitNormalX { get; } public float HitNormalY { get; } public float HitNormalZ { get; }
+    public ushort SurfaceIdentifier { get; }
+    public ushort EffectDefinitionIdentifier { get; }
+    public uint EffectSeed { get; }
+}
+
+public sealed class C2HAttackResultRequest : INetworkMessage
+{
+    public C2HAttackResultRequest(HostWorldContext world, uint commitSequence, uint hostTick,
+        uint actorEntityIdentifier, HostAttackResultRecord result, uint audienceEntityIdentifier = 0)
+    {
+        World = world;
+        CommitSequence = commitSequence;
+        HostTick = hostTick;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        Result = result;
+        AudienceEntityIdentifier = audienceEntityIdentifier;
+    }
+
+    public HostWorldContext World { get; }
+    public uint CommitSequence { get; }
+    public uint HostTick { get; }
+    public uint ActorEntityIdentifier { get; }
+    public ulong RequestIdentifier => 0;
+    public HostAttackResultRecord Result { get; }
+    public uint AudienceEntityIdentifier { get; }
+}
+
+public sealed class AttackResultNotification : INetworkMessage
+{
+    public AttackResultNotification(HostWorldContext world, uint commitSequence, uint hostTick,
+        uint actorEntityIdentifier, HostAttackResultRecord? result)
+    {
+        World = world;
+        CommitSequence = commitSequence;
+        HostTick = hostTick;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        Result = result;
+    }
+
+    public HostWorldContext World { get; }
+    public uint CommitSequence { get; }
+    public uint HostTick { get; }
+    public uint ActorEntityIdentifier { get; }
+    public HostAttackResultRecord? Result { get; }
+}
+
+internal static class HostAuthorityAttackCodec
+{
+    public static void WriteResult(PacketWriter writer, in HostAttackResultRecord result)
+    {
+        writer.WriteUInt32(result.ActorEntityIdentifier);
+        writer.WriteUInt32(result.ShotIdentifier);
+        writer.WriteUInt32(result.InputTick);
+        writer.WriteUInt32(result.WeaponEntityIdentifier);
+        writer.WriteUInt32(result.WeaponDefinitionIdentifier);
+        writer.WriteUInt8((byte)result.AttackMode);
+        writer.WriteUInt8((byte)result.Outcome);
+        writer.WriteUInt16((ushort)result.Result);
+        writer.WriteUInt32(result.TargetEntityIdentifier);
+        writer.WriteSingle(result.OriginX); writer.WriteSingle(result.OriginY); writer.WriteSingle(result.OriginZ);
+        writer.WriteSingle(result.EndPointX); writer.WriteSingle(result.EndPointY); writer.WriteSingle(result.EndPointZ);
+        writer.WriteSingle(result.HitNormalX); writer.WriteSingle(result.HitNormalY); writer.WriteSingle(result.HitNormalZ);
+        writer.WriteUInt16(result.SurfaceIdentifier);
+        writer.WriteUInt16(result.EffectDefinitionIdentifier);
+        writer.WriteUInt32(result.EffectSeed);
+    }
+
+    public static HostAttackResultRecord ReadResult(ref PacketReader reader)
+    {
+        return new HostAttackResultRecord(
+            reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32(),
+            reader.ReadUInt32(), (HostAttackMode)reader.ReadUInt8(),
+            (HostAttackOutcome)reader.ReadUInt8(), (HostObjectResultCode)reader.ReadUInt16(),
+            reader.ReadUInt32(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
+            reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
+            reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
+            reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadUInt32());
+    }
+
+    public static void WritePrefix(PacketWriter writer, HostWorldContext world, uint sequence,
+        uint hostTick, uint actor, ushort count, ushort payloadBytes)
+    {
+        HostAuthorityCodecUtility.WriteWorldContext(writer, world);
+        writer.WriteUInt32(sequence);
+        writer.WriteUInt32(hostTick);
+        writer.WriteUInt32(actor);
+        writer.WriteUInt64(0);
+        writer.WriteUInt16(count);
+        writer.WriteUInt16(payloadBytes);
+    }
+}
+
+public sealed class C2HAttackResultRequestCodec : IPayloadCodec<C2HAttackResultRequest>
+{
+    public byte[] Encode(C2HAttackResultRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        const ushort payloadBytes = HostAuthorityAttackProtocol.ChangeHeaderSize +
+            HostAuthorityAttackProtocol.AttackResultSize;
+        PacketWriter writer = new PacketWriter(HostAuthorityAttackProtocol.CommitPrefixSize + payloadBytes);
+        HostAuthorityAttackCodec.WritePrefix(writer, message.World, message.CommitSequence,
+            message.HostTick, message.ActorEntityIdentifier, 1, payloadBytes);
+        writer.WriteUInt16(1); // AttackResult
+        writer.WriteUInt16(HostAuthorityAttackProtocol.AttackResultSize);
+        writer.WriteUInt32(message.AudienceEntityIdentifier);
+        HostAttackResultRecord result = message.Result;
+        HostAuthorityAttackCodec.WriteResult(writer, result);
+        return writer.ToArray();
+    }
+
+    public C2HAttackResultRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        AttackResultNotification notification = new AttackResultNotificationCodec().Decode(payload);
+        if (!notification.Result.HasValue)
+            throw new ProtocolViolationException("2707에는 AttackResult 한 건이 필요합니다.");
+        return new C2HAttackResultRequest(notification.World, notification.CommitSequence,
+            notification.HostTick, notification.ActorEntityIdentifier, notification.Result.Value);
+    }
+}
+
+public sealed class AttackResultNotificationCodec : IPayloadCodec<AttackResultNotification>
+{
+    public byte[] Encode(AttackResultNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        if (!message.Result.HasValue)
+        {
+            PacketWriter empty = new PacketWriter(HostAuthorityAttackProtocol.CommitPrefixSize);
+            HostAuthorityAttackCodec.WritePrefix(empty, message.World, message.CommitSequence,
+                message.HostTick, message.ActorEntityIdentifier, 0, 0);
+            return empty.ToArray();
+        }
+        return new C2HAttackResultRequestCodec().Encode(new C2HAttackResultRequest(
+            message.World, message.CommitSequence, message.HostTick,
+            message.ActorEntityIdentifier, message.Result.Value));
+    }
+
+    public AttackResultNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint sequence = reader.ReadUInt32();
+        uint hostTick = reader.ReadUInt32();
+        uint actor = reader.ReadUInt32();
+        ulong request = reader.ReadUInt64();
+        int count = reader.ReadUInt16();
+        int payloadBytes = reader.ReadUInt16();
+        if (request != 0 || payloadBytes != reader.Remaining || count < 0 || count > 1)
+            throw new ProtocolViolationException("2708 공격 확정 prefix가 잘못되었습니다.");
+        if (count == 0)
+        {
+            reader.EnsureFullyConsumed(nameof(AttackResultNotification));
+            return new AttackResultNotification(world, sequence, hostTick, actor, null);
+        }
+        ushort kind = reader.ReadUInt16();
+        int recordBytes = reader.ReadUInt16();
+        reader.ReadUInt32(); // audience는 서버가 수신자별 필터링한 뒤 전달합니다.
+        if (kind != 1 || recordBytes != HostAuthorityAttackProtocol.AttackResultSize)
+            throw new ProtocolViolationException("2708 AttackResult 레코드가 잘못되었습니다.");
+        HostAttackResultRecord result = HostAuthorityAttackCodec.ReadResult(ref reader);
+        reader.EnsureFullyConsumed(nameof(AttackResultNotification));
+        return new AttackResultNotification(world, sequence, hostTick, actor, result);
+    }
+}
