@@ -293,10 +293,15 @@ public static class DrawingSliceBootstrap
             bool isOwned = i == localIndex;
             Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
-            // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
-            // 서 있는 스폰 지점)을 보도록 — 플레이어는 항상 중심 쪽에서 접근하므로, 링
-            // 바깥쪽을 보게 하면 안쪽에서 다가온 플레이어가 캔버스 뒷면과 마주치게 된다.
-            Quaternion rotation = Quaternion.LookRotation(-position.normalized, Vector3.up);
+            // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 링 바깥을
+            // 보도록 한다. 그리는 사람이 마을 안쪽이 아니라 바깥 풍경을 마주 보게 하려는
+            // 것이다 — 이 게임에서 그리는 대상이 풍경이므로 캔버스가 그 풍경을 등지면 안 된다.
+            //
+            // 대가가 있다. CanvasPainter는 표면의 +forward 쪽에서 온 레이만 받으므로
+            // (Plane.Raycast), 스폰 지점(중심)에서 곧장 다가온 플레이어는 캔버스 뒷면과
+            // 마주친다. 그릴 수 있으려면 이젤을 돌아 링 바깥쪽에 서야 한다. 접근 자체는
+            // PaintingEasel.CanInteract가 거리(2.5m)만 보므로 어느 쪽에서든 된다.
+            Quaternion rotation = Quaternion.LookRotation(position.normalized, Vector3.up);
 
             GameObject station = prefabs.Create(ePrefabId.PAINTING_STATION, position, rotation);
             station.name = "PaintingStation_" + (i + 1);

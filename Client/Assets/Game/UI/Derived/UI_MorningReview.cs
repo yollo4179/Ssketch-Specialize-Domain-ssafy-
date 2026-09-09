@@ -1,21 +1,25 @@
 ﻿using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// 아침(아침) 상호 평가 화면입니다. 그 라운드의 그림을 한 점씩 <b>익명으로</b> 보여주고
-/// 0~10점과 한줄평을 받습니다 (완전판 §3, 빌드 순서 밀레스톤 4).
+/// 아침(아침) 상호 평가 카드입니다. 마을 한가운데 <see cref="ReviewPillar"/>에 걸린 그림
+/// <b>한 점</b>에 0~10점과 한줄평을 받습니다 (완전판 §3, 빌드 순서 밀레스톤 4).
+///
+/// 예전에는 이 화면이 네 점을 차례로 넘기는 전체 화면 슬라이드쇼였습니다. 어느 그림을
+/// 볼지 사람이 고르는 편이 낫다고 보아, 고르는 일은 월드의 기둥이 맡고 이 화면은
+/// <b>고른 한 점을 받아 점수를 받는 일</b>만 합니다 — 순서와 진행은
+/// <see cref="MorningReviewStage"/>가 압니다.
 ///
 /// 원작자는 절대 표시하지 않습니다 — <see cref="PaintingReview.ArtistLabel"/>을 이 화면이
 /// 읽지 않는 것으로 그 규칙을 지킵니다. 자기가 그린 그림도 똑같이 평가 대상에 들어갑니다
 /// (완전판이 "지금 소유한 그림"으로 정리한 부분).
 ///
 /// 그림은 <see cref="PaintingSurface"/>가 스트로크를 다시 그려 만든 캔버스 텍스처를 그대로
-/// 띄웁니다. 예전에는 3D 그림을 전용 카메라로 RenderTexture에 찍었는데, 조명·후처리·컬링에
-/// 휘둘려 붓질이 미리보기에 안 잡히는 문제가 남아 있었습니다. 그림 원본이 벡터가 되면서
-/// 캔버스 텍스처를 직접 보여줄 수 있게 되어 카메라 경로 자체가 필요 없어졌습니다.
+/// 띄웁니다. 기둥에 실물이 걸려 있어도 카드가 그 앞을 가리므로, 점수를 매기는 동안 볼
+/// 그림은 카드 안에 있어야 합니다.
 /// </summary>
 public sealed class UI_MorningReview : UIWindow
 {
@@ -48,6 +52,9 @@ public sealed class UI_MorningReview : UIWindow
         CommentInput
     }
 
+    /// <summary>점수를 아직 안 낸 그림의 슬라이더 기본값입니다.</summary>
+    private const int DefaultScore = 5;
+
     private TextMeshProUGUI _titleLabel;
     private TextMeshProUGUI _progressLabel;
     private TextMeshProUGUI _scoreLabel;
@@ -58,23 +65,20 @@ public sealed class UI_MorningReview : UIWindow
     private Slider _scoreSlider;
     private TMP_InputField _commentInput;
 
-    private readonly List<PaintingReview> _queue = new List<PaintingReview>();
-    private int _index;
-
-
-    /// <summary>모든 그림 평가가 끝났을 때 발생합니다. 상위 흐름(PhaseController)이
-    /// 라운드 점수 확정과 화면 닫기를 처리합니다.</summary>
-    public event Action ReviewCompleted;
+    private PaintingReview _review;
 
     /// <summary>
-    /// 점수를 호스트로 보내는 통로입니다. 연결되지 않으면 비어 있고, 그때도 화면은
-    /// 로컬 점수만으로 정상 동작합니다.
+    /// 점수를 매겼습니다. 로컬 반영은 이 화면이 이미 했고, 구독자는 호스트로 보내는 일과
+    /// 화면을 닫는 일을 합니다.
     /// </summary>
     /// <remarks>
     /// 이 화면이 네트워크를 직접 잡지 않는 것은 <c>UI_DEVELOPMENT_RULES.md</c>의 원칙
     /// 때문입니다 — 화면은 게임 상태를 직접 뒤지지 않고 받아만 씁니다.
     /// </remarks>
-    public event Action<PaintingReview> Submit;
+    public event Action<PaintingReview> Submitted;
+
+    /// <summary>점수를 내지 않고 나가겠다고 했습니다(ESC).</summary>
+    public event Action CloseRequested;
 
     protected override void OnInitialize()
     {
@@ -114,10 +118,10 @@ public sealed class UI_MorningReview : UIWindow
         }
 
         _titleLabel.text = "아침 — 상호 평가";
-        _anonymityLabel.text = "누가 그렸는지는 공개되지 않습니다.";
+        _anonymityLabel.text = "누가 그렸는지는 공개되지 않습니다.   ·   ESC : 닫기";
 
         _scoreSlider.minValue = 0f;
-        _scoreSlider.maxValue = 10f;
+        _scoreSlider.maxValue = PaintingReview.MaximumScore;
         _scoreSlider.wholeNumbers = true;
 
         _submitButton.onClick.AddListener(OnSubmitClicked);
@@ -153,48 +157,49 @@ public sealed class UI_MorningReview : UIWindow
         }
     }
 
-    /// <summary>평가할 그림 목록을 받아 첫 번째 그림부터 시작합니다. 그림이 하나도 없으면
-    /// 즉시 <see cref="ReviewCompleted"/>를 발생시킵니다.
+    /// <summary>
+    /// 그림 한 점을 띄웁니다.
     ///
     /// <paramref name="prompt"/>는 그 라운드의 주제(완전판 §2.1)입니다. 무엇을 그리라고
-    /// 한 라운드였는지가 곧 평가 기준이므로 제목에 같이 띄웁니다. 이 화면은 주제를
-    /// 스스로 찾아오지 않고 받아만 씁니다 — 화면이 게임 상태를 직접 뒤지지 않는다는
-    /// UI_DEVELOPMENT_RULES.md의 원칙 때문입니다.</summary>
-    public void BeginReview(IReadOnlyList<PaintingReview> paintings, string prompt = null)
+    /// 한 라운드였는지가 곧 평가 기준이므로 제목에 같이 띄웁니다. 이 화면은 주제도
+    /// 자리 번호도 스스로 찾아오지 않고 받아만 씁니다 — 화면이 게임 상태를 직접 뒤지지
+    /// 않는다는 UI_DEVELOPMENT_RULES.md의 원칙 때문입니다.
+    ///
+    /// <paramref name="slotNumber"/>는 기둥에서 몇 번째 자리인지(1부터)이고,
+    /// <paramref name="slotCount"/>는 걸린 그림 수입니다. 둘 다 <b>익명</b>입니다 —
+    /// 원작자와 아무 관계가 없습니다.
+    /// </summary>
+    public void BeginReview(PaintingReview review, string prompt, int slotNumber, int slotCount)
     {
+        _review = review;
+
         _titleLabel.text = string.IsNullOrEmpty(prompt)
             ? "아침 — 상호 평가"
             : "아침 — 상호 평가   ·   주제: " + prompt;
 
-        _queue.Clear();
-        if (paintings != null)
-        {
-            foreach (PaintingReview review in paintings)
-            {
-                // 이미 파괴된 그림은 건너뛴다(라운드 경계에서 들어올 수 있음).
-                if (review != null && review.Painting != null)
-                {
-                    _queue.Add(review);
-                }
-            }
-        }
+        _progressLabel.text = "그림 " + slotNumber + " / " + slotCount;
 
-        _index = 0;
+        // 이미 점수를 낸 그림이면 낸 값을 그대로 되살립니다 — 고치러 다시 온 사람에게
+        // 기본값 5를 보여 주면 "내가 몇 점 줬더라"를 화면이 지워 버립니다.
+        int score = _review != null && _review.HasLocalReview
+            ? _review.LocalScore
+            : DefaultScore;
 
-        if (_queue.Count == 0)
-        {
-            ReviewCompleted?.Invoke();
-            return;
-        }
+        _scoreSlider.SetValueWithoutNotify(score);
+        _scoreLabel.text = score + " 점";
+        _commentInput.SetTextWithoutNotify(
+            _review != null ? _review.LocalComment : string.Empty);
 
-        ShowCurrent();
+        _submitLabel.text = _review != null && _review.HasLocalReview ? "평가 수정" : "평가 등록";
+
+        ShowPainting(_review != null ? _review.Painting : null);
     }
 
     protected override void OnOpened()
     {
         base.OnOpened();
 
-        // 전체 화면 UI라 마우스가 필요하다. 평소에는 좌클릭이 커서를 다시 잠근다.
+        // 점수 슬라이더와 한줄평에 마우스가 필요하다. 평소에는 좌클릭이 커서를 다시 잠근다.
         PlayerCameraController.SuppressCursorLock = true;
 
         // 평가 중에는 기본 공격도 아이템 사용도 상호작용도 막습니다. 버튼을 누르는
@@ -208,20 +213,29 @@ public sealed class UI_MorningReview : UIWindow
 
         PlayerCameraController.SuppressCursorLock = false;
         PlayerActionGate.IsUIBlocking = false;
+        _review = null;
         ClearPreview();
     }
 
-    private void ShowCurrent()
+    /// <summary>
+    /// ESC로 점수를 내지 않고 나갑니다.
+    /// </summary>
+    /// <remarks>
+    /// 닫기 버튼을 따로 두지 않은 것은 프리팹 구조를 건드리지 않기 위해서입니다. ESC는
+    /// 이 프로젝트에서 이미 "지금 하던 것 취소"입니다(<c>DoorLock</c>의 QTE 취소).
+    /// 카드가 닫히면 커서 잠금은 <see cref="OnClosed"/>가 되돌립니다.
+    /// </remarks>
+    private void Update()
     {
-        PaintingReview review = _queue[_index];
+        if (!IsOpen) return;
 
-        _progressLabel.text = (_index + 1) + " / " + _queue.Count;
-        _scoreSlider.SetValueWithoutNotify(5f);
-        _scoreLabel.text = "5 점";
-        _commentInput.SetTextWithoutNotify(string.Empty);
-        _submitLabel.text = _index == _queue.Count - 1 ? "평가 완료" : "다음 그림";
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return;
 
-        ShowPainting(review.Painting);
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            CloseRequested?.Invoke();
+        }
     }
 
     private void OnScoreChanged(float value)
@@ -231,31 +245,20 @@ public sealed class UI_MorningReview : UIWindow
 
     private void OnSubmitClicked()
     {
-        if (_index < 0 || _index >= _queue.Count)
-        {
-            return;
-        }
+        if (_review == null) return;
 
-        PaintingReview review = _queue[_index];
+        PaintingReview review = _review;
 
         // 로컬에 먼저 반영합니다. 호스트 확정을 기다리는 동안에도 자기가 낸 점수는
-        // 화면에 남아 있어야 하고, 서버가 2707을 아직 처리하지 않아(안건 2 미결)
+        // 화면에 남아 있어야 하고, 서버가 2300을 아직 처리하지 않아(안건 2 미결)
         // 확정이 영영 오지 않을 수도 있습니다.
         review.SubmitLocalReview(
             Mathf.RoundToInt(_scoreSlider.value), _commentInput.text);
 
-        // 제출을 호스트로 보냅니다. 연결돼 있지 않으면 아무 일도 하지 않습니다 —
-        // 방 없이 도는 단독 씬에서도 이 화면은 그대로 돌아가야 합니다.
-        Submit?.Invoke(review);
-
-        _index++;
-        if (_index >= _queue.Count)
-        {
-            ReviewCompleted?.Invoke();
-            return;
-        }
-
-        ShowCurrent();
+        // 제출을 호스트로 보내는 것과 카드를 닫는 것은 상위 흐름의 몫입니다. 연결돼
+        // 있지 않으면 로컬 점수만 남습니다 — 방 없이 도는 단독 씬에서도 이 화면은
+        // 그대로 돌아가야 합니다.
+        Submitted?.Invoke(review);
     }
 
     // -- 그림 미리보기 ---------------------------------------------------
@@ -313,8 +316,8 @@ public sealed class UI_MorningReview : UIWindow
             _scoreSlider.onValueChanged.RemoveListener(OnScoreChanged);
         }
 
-        ReviewCompleted = null;
-        Submit = null;
+        Submitted = null;
+        CloseRequested = null;
         ClearPreview();
     }
 }
