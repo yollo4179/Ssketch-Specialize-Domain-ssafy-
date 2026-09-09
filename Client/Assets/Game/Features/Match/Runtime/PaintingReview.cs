@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 한 라운드에서 그림 한 점이 평가되는 동안의 상태입니다. 밤이 끝날 때 소유권이 확정되고
@@ -17,7 +17,7 @@ using UnityEngine;
 ///   <item><b>자동 점수</b>(<see cref="AutoScore"/>) — 방 없이 도는 단독 테스트용 대체값.</item>
 /// </list>
 /// <para>
-/// 세 층으로 나눈 이유는 서버가 아직 <c>7011</c>을 처리하지 않기 때문입니다(안건 2 미결).
+/// 세 층으로 나눈 이유는 서버가 아직 <c>2707</c>을 처리하지 않기 때문입니다(안건 2 미결).
 /// 확정이 영영 오지 않아도 화면은 자기가 낸 점수를 보여줘야 하고, 확정이 오는 순간
 /// 조용히 그 값으로 바뀌어야 합니다.
 /// </para>
@@ -31,13 +31,14 @@ public sealed class PaintingReview
     public const int MaximumScore = 10;
 
     public PaintingReview(
-        Painting painting, string scoringLabel, int autoScore, uint paintingIdentifier = 0)
+        Painting painting, string scoringLabel, int autoScore,
+        ulong targetPlayerIdentifier = 0)
     {
         Painting = painting;
         ArtistLabel = painting != null ? painting.OwnerLabel : string.Empty;
         ScoringLabel = scoringLabel;
         AutoScore = autoScore;
-        PaintingIdentifier = paintingIdentifier;
+        TargetPlayerIdentifier = targetPlayerIdentifier;
         LocalScore = NotReviewed;
         LocalComment = string.Empty;
     }
@@ -45,14 +46,17 @@ public sealed class PaintingReview
     public Painting Painting { get; }
 
     /// <summary>
-    /// 호스트가 쓰는 논리 그림 ID입니다 (표준안 <c>PaintingChange.paintingId</c>).
+    /// 이 그림을 그린 사람의 PlayerId입니다. 서버가 평가를 이 값으로 식별합니다.
     /// </summary>
     /// <remarks>
-    /// 평가 제출과 확정이 이 값으로 짝지어집니다. 0이면 아직 네트워크에 등록되지 않은
-    /// 그림이라는 뜻이고, 그 경우 제출할 수 없습니다 — 호스트가 어느 그림인지 알 수
-    /// 없기 때문입니다.
+    /// 도둑질 때문에 "그린 사람"과 "밤이 끝난 시점의 집 주인"(<see cref="ScoringLabel"/>)이
+    /// 다를 수 있는데, 작품의 정체성은 그린 사람 쪽이 라운드 내내 고정되므로 그쪽을
+    /// 식별자로 씁니다. 점수를 누가 가져가는지는 소유권 확정이 따로 정합니다.
+    ///
+    /// 0이면 아직 네트워크 명단과 이어지지 않은 그림이라는 뜻이고, 그 경우 제출하지
+    /// 않습니다 — 서버가 어느 그림인지 알 수 없기 때문입니다.
     /// </remarks>
-    public uint PaintingIdentifier { get; }
+    public ulong TargetPlayerIdentifier { get; }
 
     /// <summary>이 그림을 실제로 그린 사람입니다. 아침 화면에는 절대 표시하지 않습니다.</summary>
     public string ArtistLabel { get; }
@@ -82,7 +86,10 @@ public sealed class PaintingReview
     /// <summary>이 클라이언트가 점수를 냈습니까.</summary>
     public bool HasLocalReview => LocalScore != NotReviewed;
 
-    /// <summary>로컬 제출이 호스트 확정으로 뒷받침됐습니까. 아니면 아직 확정 대기입니다.</summary>
+    /// <summary>제출을 서버로 보냈습니까. 집계 확정과는 별개입니다.</summary>
+    public bool IsLocalReviewSent { get; private set; }
+
+    /// <summary>로컬 제출이 서버 집계로 뒷받침됐습니까.</summary>
     public bool IsLocalReviewConfirmed { get; private set; }
 
     // ---- 호스트 확정 ----
@@ -143,22 +150,23 @@ public sealed class PaintingReview
     {
         LocalScore = Mathf.Clamp(score, 0, MaximumScore);
         LocalComment = comment ?? string.Empty;
+        IsLocalReviewSent = false;
         IsLocalReviewConfirmed = false;
     }
 
-    /// <summary>제출이 호스트에 닿았음을 기록합니다. 점수 자체는 바뀌지 않습니다.</summary>
-    public void MarkLocalReviewConfirmed()
+    /// <summary>제출을 서버로 보냈음을 기록합니다. 점수 자체는 바뀌지 않습니다.</summary>
+    public void MarkLocalReviewSent()
     {
-        if (HasLocalReview) IsLocalReviewConfirmed = true;
+        if (HasLocalReview) IsLocalReviewSent = true;
     }
 
     /// <summary>
     /// 호스트가 확정한 평가 결과를 반영합니다.
     /// </summary>
     /// <remarks>
-    /// 같은 그림의 확정이 여러 번 올 수 있습니다 — 누군가 늦게 제출하면 인원과 합이
+    /// 같은 그림의 집계가 여러 번 올 수 있습니다 — 누군가 늦게 제출하면 인원과 합이
     /// 함께 오릅니다. <paramref name="revision"/>이 뒤로 가는 것은 재전송이므로
-    /// 무시합니다. 이것을 걸러내지 않으면 늦게 도착한 옛 확정이 최신 점수를 덮어씁니다.
+    /// 무시합니다. 이것을 걸러내지 않으면 늦게 도착한 옛 집계가 최신 점수를 덮어씁니다.
     /// </remarks>
     /// <returns>반영했으면 true, 재전송이라 무시했으면 false입니다.</returns>
     public bool ApplyConfirmedScore(int reviewerCount, int scoreTotal, uint revision)

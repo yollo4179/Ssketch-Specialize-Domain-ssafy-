@@ -227,17 +227,26 @@ public readonly struct ConfirmedPhase
 public readonly struct ConfirmedReview
 {
     public ConfirmedReview(
-        uint paintingIdentifier, int roundIndex, int reviewerCount,
+        ulong targetPlayerIdentifier, int roundIndex, int reviewerCount,
         int scoreTotal, uint revision)
     {
-        PaintingIdentifier = paintingIdentifier;
+        TargetPlayerIdentifier = targetPlayerIdentifier;
         RoundIndex = roundIndex;
         ReviewerCount = reviewerCount;
         ScoreTotal = scoreTotal;
         Revision = revision;
     }
 
-    public uint PaintingIdentifier { get; }
+    /// <summary>
+    /// 평가 대상 그림을 그린 사람의 PlayerId입니다.
+    /// </summary>
+    /// <remarks>
+    /// 도둑질 때문에 "그린 사람"과 "밤이 끝난 시점의 집 주인"이 다를 수 있는데, 작품의
+    /// 정체성은 그린 사람 쪽이 라운드 내내 고정됩니다. 점수를 누가 가져가는지는 소유권
+    /// 확정이 따로 정합니다.
+    /// </remarks>
+    public ulong TargetPlayerIdentifier { get; }
+
     public int RoundIndex { get; }
 
     /// <summary>실제로 제출한 사람 수입니다 (팀 결정 d4: 미제출자는 분모에서 빠집니다).</summary>
@@ -285,7 +294,13 @@ public interface IWorldEventService : IDisposable
     /// </remarks>
     event Action<ConfirmedPhase> PhaseChanged;
 
-    /// <summary>그림 한 점의 평가 결과가 확정됐습니다.</summary>
+    /// <summary>
+    /// 그림 한 점의 평가 집계가 확정됐습니다 (전용 패킷 2301).
+    /// </summary>
+    /// <remarks>
+    /// 누군가 늦게 제출하면 같은 그림의 집계가 다시 옵니다. 그때 <c>Revision</c>이
+    /// 오르므로, 반영하는 쪽이 뒤로 가는 값을 재전송으로 보고 버려야 합니다.
+    /// </remarks>
     event Action<ConfirmedReview> ReviewConfirmed;
 }
 
@@ -310,6 +325,8 @@ public sealed class WorldEventService : IWorldEventService
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
 
         _subscriptions.Add(_tcp.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
+        _subscriptions.Add(
+            _tcp.Messages.Subscribe<ReviewConfirmedNotification>(OnReviewConfirmed));
         _session.WorldChanged += OnWorldChanged;
     }
 
@@ -386,9 +403,6 @@ public sealed class WorldEventService : IWorldEventService
                 break;
             case WorldChangeKind.Phase:
                 ApplyPhase(change);
-                break;
-            case WorldChangeKind.Review:
-                ApplyReview(change);
                 break;
 
             // 그 밖의 종류는 다른 담당의 몫입니다. 모른다고 트랜잭션 전체를 버리면
@@ -514,13 +528,22 @@ public sealed class WorldEventService : IWorldEventService
             SecondsUntil(phase.PhaseEndTick)));
     }
 
-    private void ApplyReview(WorldChangeRecord change)
+    /// <summary>
+    /// 전용 패킷 <c>ReviewConfirmedNotification</c>(2301)을 사건으로 바꿉니다.
+    /// </summary>
+    /// <remarks>
+    /// 다른 사건들과 달리 <b>7014 트랜잭션이 아니라 자기 패킷으로 옵니다.</b> 팀이
+    /// "평가는 2300번대 전용 패킷"으로 정했기 때문이고, 그래서 세대 검사도 트랜잭션의
+    /// <c>Accepts</c>를 거치지 않습니다 — 이 패킷에는 월드 세대가 실려 있지 않습니다.
+    /// 대신 라운드 번호가 어긋난 확정은 소비자(<c>MatchDirector</c>)가 버립니다.
+    /// </remarks>
+    private void OnReviewConfirmed(ReviewConfirmedNotification notification)
     {
-        if (!WorldChangePayloads.TryReadReview(change, out ReviewChange review)) return;
+        if (_disposed || notification == null) return;
 
         ReviewConfirmed?.Invoke(new ConfirmedReview(
-            review.PaintingIdentifier, review.RoundIndex, review.ReviewerCount,
-            review.ScoreTotal, review.Revision));
+            notification.TargetPlayerIdentifier, notification.RoundIndex,
+            notification.ReviewerCount, notification.ScoreTotal, notification.Revision));
     }
 
     /// <summary>

@@ -52,7 +52,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private System.Threading.CancellationTokenSource _drawingLifetime;
     private DrawingService _drawing;
     private AppServices _services;
-    private HostWorldCommandSender _worldCommands;
     private ReviewService _reviews;
     private double _drawingClockRemainder;
 
@@ -233,12 +232,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 services.WorldEvents.PhaseChanged += OnHostPhaseChanged;
                 services.WorldEvents.ReviewConfirmed += OnHostReviewConfirmed;
 
-                // 평가 제출 경로입니다. 서버에 7011 relay가 아직 없어(안건 2 미결) 지금은
-                // 타임아웃되지만, 붙는 순간 코드를 고치지 않고 동작합니다.
-                _worldCommands = new HostWorldCommandSender(services.Network, services.HostSession);
-                _reviews = new ReviewService(
-                    (kind, payload, timeout, token) =>
-                        _worldCommands.SendAsync(kind, payload, timeout, token));
+                // 평가 제출 경로입니다. 팀 결정에 따라 전용 패킷 2300으로 보내고,
+                // 집계는 서버가 2301로 방 전체에 돌려줍니다.
+                _reviews = new ReviewService(SendReviewAsync);
                 PhaseController.Instance.ReviewSubmitter = SubmitReview;
                 _drawingLifetime = new System.Threading.CancellationTokenSource();
                 _ = ConnectDrawingAsync(services, _drawingLifetime.Token);
@@ -321,8 +317,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             PhaseController.Current.ReviewSubmitter = null;
         }
 
-        _worldCommands?.Dispose();
-        _worldCommands = null;
         _reviews = null;
         if (_drawingLifetime != null)
         {
@@ -405,11 +399,40 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (controller == null || controller.Match == null) return;
 
         controller.Match.ApplyConfirmedReview(
-            review.PaintingIdentifier, review.RoundIndex, review.ReviewerCount,
+            review.TargetPlayerIdentifier, review.RoundIndex, review.ReviewerCount,
             review.ScoreTotal, review.Revision, controller.NetworkRoundIndex);
     }
 
-    /// <summary>평가 화면이 낸 점수를 호스트로 보냅니다.</summary>
+
+    /// <summary>
+    /// 평가 제출을 서버로 보냅니다 (전용 패킷 2300).
+    /// </summary>
+    /// <remarks>
+    /// 응답을 기다리지 않습니다 — 서버가 집계를 갱신하면 방 전체에 2301로 오고, 그
+    /// 경로가 점수를 반영합니다. 여기서는 <b>보냈는지</b>만 돌려줍니다.
+    /// </remarks>
+    private async System.Threading.Tasks.Task<bool> SendReviewAsync(
+        SubmitReviewRequest request, System.Threading.CancellationToken cancellationToken)
+    {
+        if (_services == null) return false;
+
+        try
+        {
+            await _services.Network.SendAsync(request, cancellationToken);
+            return true;
+        }
+        catch (System.OperationCanceledException)
+        {
+            return false;
+        }
+        catch (System.Exception)
+        {
+            // 연결이 끊긴 경우입니다. 부르는 쪽은 "닿지 않았다"만 알면 됩니다.
+            return false;
+        }
+    }
+
+    /// <summary>평가 화면이 낸 점수를 서버로 보냅니다.</summary>
     private void SubmitReview(PaintingReview review)
     {
         if (_reviews == null || review == null || !review.HasLocalReview) return;

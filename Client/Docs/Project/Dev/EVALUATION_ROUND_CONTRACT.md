@@ -20,7 +20,7 @@ grep -rn "잠정 적용" Client/Assets/Game
 |---|---|---|---|
 | 1 | 물리 판정은 Unity 호스트, 페이즈·점수도 호스트 권위 | 클라이언트는 수신·표시·제출만. `WorldEventService.PhaseChanged` / `ReviewConfirmed` | — |
 | 3 | 페이즈는 **매핑만** (`GamePhase` 교체 안 함) | `Features/Match/Runtime/MatchPhaseMap.cs` | `MatchPhaseMapTests` |
-| 4 | 미제출자는 **평균값에서 제외** | `PaintingReview.RoundScore`, `ReviewChange.reviewerCount` | `PaintingReviewTests.미제출자는_분모에서_빠진다` |
+| 4 | 미제출자는 **평균값에서 제외** | `PaintingReview.RoundScore`, `ReviewConfirmedNotification.reviewerCount` | `PaintingReviewTests.미제출자는_분모에서_빠진다` |
 | 5 | 자기 그림에 점수를 줄 수 있음 | 별도 코드 없음 — 리뷰 큐가 자기 그림을 걸러내지 않고, 호스트가 센 인원에 포함됨 | `PaintingReviewTests.자가_채점은_인원에_그대로_포함된다` |
 | 6 | 동점은 **데스매치**로 | `MatchDirector.RequiresDeathmatch` / `TopTied()` | `MatchWinnerTests` |
 | 7 | 3라운드, 나중에 선택 UI가 붙어도 수정 용이하게 | 라운드 수를 상수가 아니라 호스트 `roundIndex`에서 받음. 성적표는 실제로 돌린 라운드 수를 씀 | `MatchPhaseMapTests` |
@@ -51,39 +51,51 @@ grep -rn "잠정 적용" Client/Assets/Game
 
 ## 2. 정해지지 않아서 내가 고른 것 (3건)
 
-### 안건 2 — `WorldCommandRequest(7011)` 서버 구현 일정
+### 안건 2 — 서버 핸들러 일정 (여전히 미결)
 
 **잠정: 서버를 기다리지 않고 클라이언트 송신 경로를 완성했습니다.**
 
-서버 7000번대에 `7011~7016` relay가 없어 지금 보낸 명령은 **응답 없이 타임아웃됩니다.**
-그래도 만든 이유는 서버가 붙는 순간 코드를 고치지 않고 동작해야 하기 때문입니다.
+서버에 `2300`/`2301` 핸들러가 아직 없습니다. 그래도 만든 이유는 서버가 붙는 순간 코드를
+고치지 않고 동작해야 하기 때문입니다.
 
 그 사이의 동작을 이렇게 정했습니다.
 
 - 점수를 누르면 **로컬에 먼저 반영**하고 화면을 넘깁니다. 네트워크 왕복을 기다리지 않습니다.
-- 확정이 오지 않으면 자기가 낸 점수가 그대로 남습니다 (`PaintingReview.LocalScore`).
-- 확정이 오면 조용히 호스트 값으로 바뀝니다.
-- 실패해도 로컬 점수를 지우지 않습니다 — 지우면 사용자가 다시 내고, 그것이 진짜 중복 제출이 됩니다.
+- 집계가 오지 않으면 자기가 낸 점수가 그대로 남습니다 (`PaintingReview.LocalScore`).
+- 집계가 오면 조용히 서버 값으로 바뀝니다.
+- 보내지 못해도 로컬 점수를 지우지 않습니다 — 지우면 사용자가 다시 내고, 그것이 진짜 중복 제출이 됩니다.
 
-바꿀 곳: `Features/Match/Runtime/ReviewService.cs`, `HostWorldCommandSender.cs`
+응답 패킷이 없는 설계라 **요청·응답을 짝지을 필요가 없어졌습니다.** 그래서 옛
+`HostWorldCommandSender`(2707 봉투 송신기)는 지웠습니다.
 
-### 안건 9 — 새 변경/명령 종류 번호
+바꿀 곳: `Features/Match/Runtime/ReviewService.cs`
 
-**잠정: `ReviewChange` = 변경 17, `SubmitReview` = 명령 17.**
+### 안건 9 — 새 변경/명령 종류 번호 → **결정됨: 2300번대 전용 패킷**
 
-표준안 `SSketchHostWire.hpp`를 확인한 결과 **`WorldChangeKind`와 `WorldCommandKind`는
-완전히 별개의 번호 공간이고, 양쪽 모두 1~16이 차 있습니다.** 그래서 새 값은 각각 17입니다.
+처음에는 `ReviewChange` = 변경 17, `SubmitReview` = 명령 17로 만들었습니다. 팀이
+**"평가는 2300번대 전용 패킷"**으로 정해 그 설계를 버렸습니다 — 드로잉(2100/2101
+`C2SDrawStrokeChunk`)과 같은 관례입니다.
 
-> 같은 숫자가 양쪽에서 다른 뜻입니다 — **명령 10은 "캔버스 편집 시작"이고 변경 10은
-> "페이즈 전환"입니다.** 한쪽 표만 보고 빈 번호를 고르면 부딪힙니다.
+| | 옛 설계 | 지금 |
+|---|---|---|
+| 제출 | `2707` 봉투 + 명령 kind 17 | **`2300 SubmitReviewRequest`** |
+| 확정 | `2710` 트랜잭션 + 변경 kind 17 | **`2301 ReviewConfirmedNotification`** |
+| 집계 | Unity 호스트 | **C++ 서버** |
 
-번호 공간 전체를 `HostAuthorityMessages.cs`의 `WorldChangeKind` / `HostWorldCommandKind`에
-적어 두었습니다. 다음 사람이 빈 번호를 찾을 때 표준안 헤더를 열지 않아도 됩니다.
+**가장 큰 결과는 점수 집계 주체가 바뀌는 것입니다.** 드로잉 `DrawHandler`처럼 서버가
+필드를 검증하고 방 인원에게 중계하며, Unity 호스트는 개입하지 않습니다. 호스트 권위는
+물리와 페이즈에 남습니다. 그래서 "미제출자는 평균에서 제외"(d4)도 서버가 세는
+`reviewerCount`로 표현됩니다.
 
-바꿀 곳: `HostAuthorityMessages.cs` 두 열거형 + `PACKET_SPEC.md §10` — 두 군데뿐입니다.
+두 kind 공간은 **표준안 그대로 1~16으로 되돌렸습니다.** 새 kind가 필요한 사람은 17부터
+고르면 됩니다. 번호 공간 전체는 여전히 `HostAuthorityMessages.cs`에 적혀 있습니다.
 
-**드로잉·아이템 담당이 같은 트랜잭션(7014)에 종류를 추가할 수 있으므로 확인이 필요합니다.**
-이동 작업 때 `3101`과 `3200`이 부딪혀 서버·클라이언트를 다시 맞춘 일이 이미 있었습니다.
+바뀐 것도 기록해 둡니다 — 그림을 **그린 사람의 PlayerId**로 평가를 식별합니다. 도둑질
+때문에 그린 사람과 집 주인이 다를 수 있는데, 작품의 정체성은 그린 사람 쪽이 라운드 내내
+고정됩니다. 이를 위해 `MatchParticipant.PlayerIdentifier`를 추가했습니다 — 기존 `Label`은
+EntityId에서 파생된 로컬 문자열이라 서버와 주고받을 수 없습니다.
+
+배치표는 `PACKET_SPEC.md §10.2~10.3`에 있습니다.
 
 ### 안건 10 — `PhaseController` 소유권
 
@@ -115,17 +127,17 @@ grep -rn "잠정 적용" Client/Assets/Game
 
 `PACKET_SPEC.md §10`에 배치표가 있습니다. 요약:
 
-| 종류 | 번호 | 크기 | 필드 |
+| 종류 | 번호 | 본문 | 필드 |
 |---|---|---:|---|
-| `PhaseChange` | 변경 10 | 10 | `phase u8` `roundIndex u8` `phaseEndTick u32` `ruleRevision u32` — **표준안 그대로** |
-| `ReviewChange` | 변경 17 | 12 | `paintingId u32` `roundIndex u8` `reviewerCount u8` `scoreTotal u16` `revision u32` — **신규** |
-| `SubmitReview` | 명령 17 | 6 | `paintingId u32` `roundIndex u8` `score u8` — **신규** |
+| `PhaseChange` | 변경 10 (`2710` 안) | 10 | `phase u8` `roundIndex u8` `phaseEndTick u32` `ruleRevision u32` — **표준안 그대로** |
+| `SubmitReviewRequest` | **패킷 2300** (C2S) | 12 | `targetPlayerId u64` `roundIndex u8` `score u8` `reserved u16` — **신규** |
+| `ReviewConfirmedNotification` | **패킷 2301** (Broad) | 16 | `targetPlayerId u64` `roundIndex u8` `reviewerCount u8` `scoreTotal u16` `revision u32` — **신규** |
 
 ### 설계 근거 세 가지
 
-**점수를 가져갈 사람을 `ReviewChange`에 담지 않았습니다.** 표준안 `PaintingChange`(변경 4)가
-`lastSecuredHouseId`로 이미 싣고 있습니다. 두 번 보내면 어긋날 때 어느 쪽이 맞는지
-판단할 근거가 없어집니다.
+**점수를 가져갈 사람을 `2301`에 담지 않았습니다.** 소유권은 밤이 끝날 때 확정되는 별개의
+사실이고, 여기서 한 번 더 보내면 두 값이 어긋날 때 어느 쪽이 맞는지 판단할 근거가
+없어집니다.
 
 **평균을 반올림해 보내지 않고 합계와 인원을 따로 싣습니다.** 호스트와 클라이언트가
 반올림을 다르게 해서 점수가 어긋날 여지를 없애고, 화면에 "3명 평가 · 평균 7.3"처럼
@@ -148,8 +160,12 @@ RTT만큼의 오차가 라운드마다 누적됩니다. 뺄셈은 **부호 있�
 1. 페이즈가 바뀔 때 `PhaseChange`(변경 10). `roundIndex`는 0부터, `phaseEndTick`은 절대 tick.
 2. 마지막 라운드는 `roundresult`를 건너뛰고 `gameresult`로 가도 됩니다 — 클라이언트가
    그 경로에서도 라운드를 정산합니다.
-3. 평가가 끝날 때 그림별 `ReviewChange`(변경 17). `reviewerCount`는 **실제 제출자 수**입니다.
-4. `SubmitReview`(명령 17)를 받으면 같은 `requestId`로 두 번 와도 한 번만 반영.
+### 서버 담당에게 필요한 것
+
+3. `SubmitReviewRequest`(2300)를 받아 검증하고 집계에 넣습니다 — 같은 (제출자, 대상,
+   라운드)는 **덮어쓰기**입니다. 응답 패킷은 없습니다.
+4. 집계가 갱신되면 그림별 `ReviewConfirmedNotification`(2301)을 방 전체에 보냅니다.
+   `reviewerCount`는 **실제 제출자 수**이고, `revision`은 갱신마다 올립니다.
 
 ### 확인 방법 — 서버 없이
 

@@ -99,7 +99,8 @@ public sealed class MatchDirector
             participants.Add(new MatchParticipant(
                 MatchIdentity.LabelFor(player.EntityIdentifier),
                 string.IsNullOrWhiteSpace(player.Nickname) ? $"플레이어 {player.Id}" : player.Nickname,
-                isLocalPlayer: session.IsMe(player.Id)));
+                isLocalPlayer: session.IsMe(player.Id),
+                playerIdentifier: player.Id));
         }
 
         return new MatchDirector(participants);
@@ -221,30 +222,27 @@ public sealed class MatchDirector
             string scoringLabel = house != null ? house.OwnerLabel : null;
             _currentRound.Add(new PaintingReview(
                 painting, scoringLabel, ScorePainting(painting),
-                ResolvePaintingIdentifier(painting)));
+                ResolveArtistPlayerIdentifier(painting)));
         }
     }
 
     /// <summary>
-    /// 그림의 호스트 논리 ID를 찾습니다. 없으면 0입니다.
+    /// 그림을 그린 사람의 PlayerId를 찾습니다. 없으면 0입니다.
     /// </summary>
     /// <remarks>
-    /// 평가 제출과 확정이 이 값으로 짝지어집니다. 네트워크에 등록된 그림은
-    /// <c>NetworkCanvasBinding</c>이 붙어 있고 거기에 <c>PaintingId</c>가 있습니다 —
-    /// 방 없이 도는 단독 씬의 그림은 붙어 있지 않아 0이 되고, 그 경우 제출 경로가
-    /// 조용히 비활성화됩니다.
+    /// 서버가 평가를 이 값으로 식별합니다(전용 패킷 2300/2301). 방 없이 도는 단독 씬은
+    /// 참가자에게 PlayerId가 없어 0이 되고, 그 경우 제출 경로가 조용히 비활성화됩니다.
     /// </remarks>
-    private static uint ResolvePaintingIdentifier(Painting painting)
+    private ulong ResolveArtistPlayerIdentifier(Painting painting)
     {
         if (painting == null) return 0;
 
-        NetworkCanvasBinding binding =
-            painting.GetComponentInChildren<NetworkCanvasBinding>(true);
-        return binding != null ? binding.PaintingId : 0;
+        MatchParticipant artist = FindByLabel(painting.OwnerLabel);
+        return artist != null ? artist.PlayerIdentifier : 0;
     }
 
     /// <summary>
-    /// 호스트가 확정한 평가 결과를 이번 라운드 목록에 반영합니다.
+    /// 서버가 집계한 평가 결과를 이번 라운드 목록에 반영합니다.
     /// </summary>
     /// <remarks>
     /// 라운드 번호를 함께 보고 어긋나면 버립니다 — 라운드가 넘어간 뒤 도착한 확정을
@@ -252,14 +250,14 @@ public sealed class MatchDirector
     /// </remarks>
     /// <returns>반영했으면 true입니다.</returns>
     public bool ApplyConfirmedReview(
-        uint paintingIdentifier, int roundIndex, int reviewerCount, int scoreTotal,
+        ulong targetPlayerIdentifier, int roundIndex, int reviewerCount, int scoreTotal,
         uint revision, int currentRoundIndex)
     {
-        if (paintingIdentifier == 0 || roundIndex != currentRoundIndex) return false;
+        if (targetPlayerIdentifier == 0 || roundIndex != currentRoundIndex) return false;
 
         foreach (PaintingReview review in _currentRound)
         {
-            if (review.PaintingIdentifier != paintingIdentifier) continue;
+            if (review.TargetPlayerIdentifier != targetPlayerIdentifier) continue;
             return review.ApplyConfirmedScore(reviewerCount, scoreTotal, revision);
         }
 

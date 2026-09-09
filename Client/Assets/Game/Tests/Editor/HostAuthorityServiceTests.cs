@@ -1093,7 +1093,7 @@ public sealed class HostAuthorityServiceTests
     }
 
     [Test]
-    public void ReviewChange가_평균과_함께_나온다()
+    public void 평가_집계가_평균과_함께_나온다()
     {
         BeginSimulation(World);
         using WorldSnapshotService snapshots =
@@ -1103,13 +1103,11 @@ public sealed class HostAuthorityServiceTests
         List<ConfirmedReview> reviews = new List<ConfirmedReview>();
         events.ReviewConfirmed += review => reviews.Add(review);
 
-        // 세 명이 8·7·7 → 합 22, 평균 7.33.
-        _tcp.Receive(Transaction(World, 1u, 1000u,
-            WorldChangePayloads.Create(WorldChangeKind.Review,
-                WorldChangePayloads.WriteReview(new ReviewChange(77u, 1, 3, 22, 4u)))));
+        // 세 명이 8·7·7 → 합 22, 평균 7.33. 평가는 트랜잭션이 아니라 전용 패킷입니다.
+        _tcp.Receive(new ReviewConfirmedNotification(77u, 1, 3, 22, 4u));
 
         Assert.AreEqual(1, reviews.Count);
-        Assert.AreEqual(77u, reviews[0].PaintingIdentifier);
+        Assert.AreEqual(77u, reviews[0].TargetPlayerIdentifier);
         Assert.AreEqual(1, reviews[0].RoundIndex);
         Assert.AreEqual(3, reviews[0].ReviewerCount);
         Assert.AreEqual(22, reviews[0].ScoreTotal);
@@ -1130,9 +1128,7 @@ public sealed class HostAuthorityServiceTests
         ConfirmedReview last = default;
         events.ReviewConfirmed += review => last = review;
 
-        _tcp.Receive(Transaction(World, 1u, 1000u,
-            WorldChangePayloads.Create(WorldChangeKind.Review,
-                WorldChangePayloads.WriteReview(new ReviewChange(77u, 0, 0, 0, 1u)))));
+        _tcp.Receive(new ReviewConfirmedNotification(77u, 0, 0, 0, 1u));
 
         Assert.IsFalse(last.HasAnyReviewer);
         Assert.AreEqual(0f, last.AverageScore, 0.0001f);

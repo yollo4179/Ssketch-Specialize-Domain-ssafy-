@@ -10,56 +10,124 @@ using UnityEngine;
 /// 무엇이 남는가.
 /// </summary>
 /// <remarks>
-/// 서버에 <c>7011~7016</c> relay가 아직 없어(안건 2 미결) 실제 왕복은 확인할 수
-/// 없습니다. 그래서 <see cref="ReviewService"/>는 송신 함수를 주입받게 만들어 두었고,
-/// 여기서는 그 자리에 가짜를 넣어 <b>보내는 내용과 실패 처리</b>를 검사합니다.
+/// 팀 결정에 따라 전용 패킷 <c>SubmitReviewRequest</c>(2300)로 보냅니다. 서버 핸들러가
+/// 아직 없어 실제 왕복은 확인할 수 없으므로, <see cref="ReviewService"/>가 송신 함수를
+/// 주입받게 만들어 두고 여기서 가짜를 넣어 <b>보내는 내용과 실패 처리</b>를 검사합니다.
 /// 서버가 붙으면 같은 코드가 그대로 동작합니다.
+///
+/// 응답을 기다리지 않는 것이 이전 설계와 다른 점입니다 — 집계는 서버가 2301로 방
+/// 전체에 돌려주고, 그 경로가 점수를 반영합니다.
 /// </remarks>
 public sealed class ReviewSubmissionTests
 {
     private sealed class FakeSender
     {
-        public readonly List<(ushort Kind, byte[] Payload)> Sent =
-            new List<(ushort, byte[])>();
+        public readonly List<SubmitReviewRequest> Sent = new List<SubmitReviewRequest>();
 
         public bool Accept = true;
         public TaskCompletionSource<bool> Gate;
 
-        public async Task<bool> SendAsync(
-            ushort kind, byte[] payload, TimeSpan timeout, CancellationToken token)
+        public async Task<bool> SendAsync(SubmitReviewRequest request, CancellationToken token)
         {
-            Sent.Add((kind, payload));
+            Sent.Add(request);
             if (Gate != null) await Gate.Task;
             return Accept;
         }
     }
 
-    private static PaintingReview Review(uint paintingIdentifier = 100) =>
-        new PaintingReview(null, "Rival1", 0, paintingIdentifier);
+    private static PaintingReview Review(ulong targetPlayerIdentifier = 100) =>
+        new PaintingReview(null, "Rival1", 0, targetPlayerIdentifier);
 
     [Test]
-    public async Task 제출은_명령_17로_6바이트를_보낸다()
+    public async Task 제출은_대상_라운드_점수를_보낸다()
     {
         FakeSender sender = new FakeSender();
         ReviewService service = new ReviewService(sender.SendAsync);
 
-        PaintingReview review = Review(paintingIdentifier: 0x11223344);
+        PaintingReview review = Review(targetPlayerIdentifier: 0x11223344);
         review.SubmitLocalReview(7, string.Empty);
 
         Assert.IsTrue(await service.SubmitAsync(review, roundIndex: 2, score: 7));
 
         Assert.AreEqual(1, sender.Sent.Count);
-        Assert.AreEqual((ushort)HostWorldCommandKind.SubmitReview, sender.Sent[0].Kind);
-        CollectionAssert.AreEqual(
-            new byte[] { 0x44, 0x33, 0x22, 0x11, 0x02, 0x07 },
-            sender.Sent[0].Payload);
-        Assert.AreEqual(1, service.AcceptedCount);
-        Assert.IsTrue(review.IsLocalReviewConfirmed);
+        Assert.AreEqual(0x11223344UL, sender.Sent[0].TargetPlayerIdentifier);
+        Assert.AreEqual(2, sender.Sent[0].RoundIndex);
+        Assert.AreEqual(7, sender.Sent[0].Score);
+        Assert.AreEqual(1, service.SentCount);
+        Assert.IsTrue(review.IsLocalReviewSent);
     }
 
     /// <summary>
-    /// 네트워크에 등록되지 않은 그림(방 없이 도는 단독 씬)은 보내지 않습니다. 호스트가
-    /// 어느 그림인지 알 수 없기 때문입니다.
+    /// 2300 본문의 바이트 배치를 고정합니다. 서버가 이 구조체를 그대로 읽으므로
+    /// 여기가 어긋나면 점수가 엉뚱한 사람에게 붙습니다.
+    /// </summary>
+    [Test]
+    public void 제출_본문은_12바이트_고정_배치다()
+    {
+        byte[] payload = new SubmitReviewRequestCodec().Encode(
+            new SubmitReviewRequest(0x1122334455667788UL, roundIndex: 2, score: 9));
+
+        CollectionAssert.AreEqual(
+            new byte[]
+            {
+                0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,  // targetPlayerId
+                0x02,                                            // roundIndex
+                0x09,                                            // score
+                0x00, 0x00                                       // reserved
+            },
+            payload);
+        Assert.AreEqual(SubmitReviewRequest.BodySize, payload.Length);
+    }
+
+    /// <summary>
+    /// 2301 본문의 바이트 배치입니다. 앞뒤가 맞지 않는 조합은 프로토콜 위반으로
+    /// 거부합니다 — 그대로 받으면 평균이 10점을 넘거나 0으로 나누게 되고, 그 증상은
+    /// 점수판에서야 드러나 원인을 찾기 어렵습니다.
+    /// </summary>
+    [Test]
+    public void 집계_본문은_16바이트이고_모순값을_거부한다()
+    {
+        ReviewConfirmedNotificationCodec codec = new ReviewConfirmedNotificationCodec();
+
+        byte[] payload = codec.Encode(
+            new ReviewConfirmedNotification(0x1122334455667788UL, 1, 3, 22, 5u));
+
+        CollectionAssert.AreEqual(
+            new byte[]
+            {
+                0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,  // targetPlayerId
+                0x01,                                            // roundIndex
+                0x03,                                            // reviewerCount
+                0x16, 0x00,                                      // scoreTotal = 22
+                0x05, 0x00, 0x00, 0x00                           // revision
+            },
+            payload);
+        Assert.AreEqual(ReviewConfirmedNotification.BodySize, payload.Length);
+
+        ReviewConfirmedNotification decoded = codec.Decode(payload);
+        Assert.AreEqual(3, decoded.ReviewerCount);
+        Assert.AreEqual(22, decoded.ScoreTotal);
+
+        // 평가자가 없는데 점수 합이 있다.
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(
+            codec.Encode(new ReviewConfirmedNotification(1UL, 0, 0, 5, 1u))));
+
+        // 두 명이 만점을 줘도 20인데 합이 21이다.
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(
+            codec.Encode(new ReviewConfirmedNotification(1UL, 0, 2, 21, 1u))));
+
+        // 대상이 0이면 어느 그림인지 알 수 없다.
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(
+            codec.Encode(new ReviewConfirmedNotification(0UL, 0, 1, 5, 1u))));
+
+        // 경계값은 통과해야 한다 — 두 명이 둘 다 만점.
+        Assert.AreEqual(20, codec.Decode(
+            codec.Encode(new ReviewConfirmedNotification(1UL, 0, 2, 20, 1u))).ScoreTotal);
+    }
+
+    /// <summary>
+    /// 방 없이 도는 단독 씬의 그림은 그린 사람의 PlayerId가 0입니다. 서버가 어느
+    /// 그림인지 알 수 없으므로 보내지 않습니다.
     /// </summary>
     [Test]
     public async Task 등록되지_않은_그림은_보내지_않는다()
@@ -67,7 +135,7 @@ public sealed class ReviewSubmissionTests
         FakeSender sender = new FakeSender();
         ReviewService service = new ReviewService(sender.SendAsync);
 
-        PaintingReview review = Review(paintingIdentifier: 0);
+        PaintingReview review = Review(targetPlayerIdentifier: 0);
         review.SubmitLocalReview(5, null);
 
         Assert.IsFalse(await service.SubmitAsync(review, 0, 5));
@@ -90,7 +158,7 @@ public sealed class ReviewSubmissionTests
     }
 
     /// <summary>
-    /// 사람이 버튼을 두 번 누르면 두 요청이 경쟁하고, 어느 쪽이 마지막인지 호스트가
+    /// 사람이 버튼을 두 번 누르면 두 요청이 경쟁하고, 어느 쪽이 마지막인지 서버가
     /// 알 수 없습니다. 앞선 제출이 날아가 있는 동안에는 보내지 않습니다.
     /// </summary>
     [Test]
@@ -116,8 +184,8 @@ public sealed class ReviewSubmissionTests
     }
 
     /// <summary>
-    /// 호스트가 받아들이지 않아도(지금은 타임아웃) 로컬 점수는 남습니다. 화면이 자기가
-    /// 낸 점수를 잃으면 사용자는 두 번 내게 되고, 그것이 진짜 중복 제출이 됩니다.
+    /// 보내지 못해도 로컬 점수는 남습니다. 화면이 자기가 낸 점수를 잃으면 사용자는
+    /// 두 번 내게 되고, 그것이 진짜 중복 제출이 됩니다.
     /// </summary>
     [Test]
     public async Task 실패해도_로컬_점수는_남는다()
@@ -132,30 +200,8 @@ public sealed class ReviewSubmissionTests
 
         Assert.AreEqual(8, review.LocalScore);
         Assert.AreEqual(8, review.RoundScore);
-        Assert.IsFalse(review.IsLocalReviewConfirmed);
+        Assert.IsFalse(review.IsLocalReviewSent);
         Assert.AreEqual(1, service.FailedCount);
-    }
-
-    /// <summary>같은 그림은 늘 같은 requestId를 씁니다 — 재전송이 표를 두 번 세지 않게.</summary>
-    [Test]
-    public void requestId는_그림마다_고정된다()
-    {
-        ReviewService service = new ReviewService(
-            (kind, payload, timeout, token) => Task.FromResult(true));
-
-        ulong next = 10;
-        Func<ulong> allocate = () => next++;
-
-        ulong first = service.RequestIdentifierFor(100u, allocate);
-        ulong again = service.RequestIdentifierFor(100u, allocate);
-        ulong other = service.RequestIdentifierFor(200u, allocate);
-
-        Assert.AreEqual(first, again, "같은 그림에 새 ID를 발급했습니다.");
-        Assert.AreNotEqual(first, other);
-
-        service.Reset();
-        Assert.AreNotEqual(first, service.RequestIdentifierFor(100u, allocate),
-            "세계가 바뀐 뒤에도 옛 ID를 재사용했습니다.");
     }
 }
 

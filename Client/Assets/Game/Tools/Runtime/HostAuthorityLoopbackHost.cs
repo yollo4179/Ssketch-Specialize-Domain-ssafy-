@@ -81,8 +81,8 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     [Tooltip("라운드 결과 표시 길이(초)입니다.")]
     [SerializeField, Min(1f)] private float _roundResultSeconds = 5f;
 
-    [Tooltip("평가 제출(명령 17)을 받아 집계하고 ReviewChange(변경 17)로 확정합니다. "
-        + "서버에 2707 relay가 없어도 제출 경로를 인게임에서 확인하려는 용도입니다.")]
+    [Tooltip("평가 제출(2300)을 받아 집계하고 2301로 확정합니다. 서버 핸들러가 없어도 "
+        + "제출 경로를 인게임에서 확인하려는 용도입니다.")]
     [SerializeField] private bool _acceptReviews = true;
 
     // ---- wire 상수 (표준안). 클라이언트 상수를 참조하지 않는 것은 의도입니다.
@@ -95,12 +95,10 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     private const ushort WorldTransactionNotificationId = 2710;
     private const ushort HostClockProbeRequestId = 2505;
     private const ushort HostClockProbeResponseId = 2508;
-    private const ushort WorldCommandRequestId = 2707;
-    private const ushort WorldCommandResponseId = 2711;
-
-    // 변경·명령 종류는 패킷 본문 안의 번호라 위의 packet ID 재배치와 무관합니다.
-    private const ushort SubmitReviewCommandKind = 17;
-    private const ushort ReviewChangeKind = 17;
+    // 평가는 팀 결정에 따라 2300번대 전용 패킷입니다 — 트랜잭션 안의 변경 kind가
+    // 아닙니다. 페이즈는 여전히 트랜잭션 안의 변경 kind 10입니다.
+    private const ushort SubmitReviewRequestId = 2300;
+    private const ushort ReviewConfirmedNotificationId = 2301;
     private const ushort PhaseChangeKind = 10;
     private const int InputCommandSize = 22;
     private const int CharacterRecordSize = 91;
@@ -135,7 +133,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
 
     private sealed class ReviewTally
     {
-        public uint PaintingIdentifier;
+        public ulong TargetPlayerIdentifier;
         public byte RoundIndex;
         public uint Revision;
 
@@ -594,34 +592,45 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
 
     // ------------------------------------------------------------------ 평가
 
-    /// <summary>이번 라운드의 집계를 전부 확정해 보냅니다.</summary>
+    /// <summary>
+    /// 이번 라운드의 집계를 전부 확정해 보냅니다 (전용 패킷 2301).
+    /// </summary>
+    /// <remarks>
+    /// 트랜잭션이 아니라 자기 패킷으로 보냅니다 — 팀이 "평가는 2300번대 전용 패킷"으로
+    /// 정했기 때문입니다. 그림 하나당 한 통이고, 실제 서버는 제출이 들어올 때마다
+    /// 보내면 됩니다.
+    /// </remarks>
     private void BroadcastReviewResults()
     {
         if (!_acceptReviews) return;
 
-        List<byte[]> changes = new List<byte[]>();
+        List<ReviewTally> due = new List<ReviewTally>();
         lock (_gate)
         {
             foreach (ReviewTally tally in _reviews.Values)
             {
-                if (tally.RoundIndex != _roundIndex) continue;
-                changes.Add(BuildReviewChange(tally));
+                if (tally.RoundIndex == _roundIndex) due.Add(tally);
             }
         }
 
-        if (changes.Count > 0) BroadcastTransaction(0u, changes);
+        for (int i = 0; i < due.Count; i++) BroadcastReviewConfirmed(due[i]);
     }
 
-    private static byte[] BuildReviewChange(ReviewTally tally)
+    private void BroadcastReviewConfirmed(ReviewTally tally)
     {
-        byte[] payload = new byte[12];
+        byte[] body = new byte[16];
         int offset = 0;
-        WriteUInt32(payload, ref offset, tally.PaintingIdentifier);
-        payload[offset++] = tally.RoundIndex;
-        payload[offset++] = (byte)Mathf.Min(byte.MaxValue, tally.Scores.Count);
-        WriteUInt16(payload, ref offset, (ushort)Mathf.Min(ushort.MaxValue, tally.Total));
-        WriteUInt32(payload, ref offset, tally.Revision);
-        return WrapChange(ReviewChangeKind, payload);
+        WriteUInt64(body, ref offset, tally.TargetPlayerIdentifier);
+        body[offset++] = tally.RoundIndex;
+        body[offset++] = (byte)Mathf.Min(byte.MaxValue, tally.Scores.Count);
+        WriteUInt16(body, ref offset, (ushort)Mathf.Min(ushort.MaxValue, tally.Total));
+        WriteUInt32(body, ref offset, tally.Revision);
+
+        lock (_gate)
+        {
+            for (int i = 0; i < _peers.Count; i++)
+                SendTcp(_peers[i], ReviewConfirmedNotificationId, body);
+        }
     }
 
     /// <summary>
@@ -659,7 +668,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
                 byte[] body = new byte[bodySize];
                 if (bodySize > 0 && !ReadExactly(peer.Stream, body, bodySize)) return;
 
-                if (packetId == WorldCommandRequestId) HandleWorldCommand(peer, body);
+                if (packetId == SubmitReviewRequestId) HandleSubmitReview(peer, body);
             }
         }
         catch (Exception)
@@ -682,81 +691,48 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     }
 
     /// <summary>
-    /// WorldCommandRequest 본문을 읽고 평가 제출만 처리합니다.
+    /// <c>SubmitReviewRequest</c>(2300) 본문을 읽어 집계에 넣습니다.
     /// </summary>
     /// <remarks>
-    /// 본문 배치는 표준안 <c>WorldCommandPrefix</c>에서 헤더를 뺀 것입니다 —
-    /// world(12) · requestId(8) · inputTick(4) · actorId(4) · commandKind(2) ·
-    /// payloadBytes(2) 뒤에 payload가 옵니다.
+    /// 본문 배치는 targetPlayerId(8) · roundIndex(1) · score(1) · reserved(2)입니다.
+    /// 응답 패킷은 없습니다 — 서버의 <c>DrawHandler</c>와 같은 방식으로, 받아들이면
+    /// 집계를 갱신해 방 전체에 2301로 알립니다. 거절은 조용히 버립니다.
     /// </remarks>
-    private void HandleWorldCommand(Peer peer, byte[] body)
+    private void HandleSubmitReview(Peer peer, byte[] body)
     {
-        const int prefix = 12 + 8 + 4 + 4 + 2 + 2;
-        if (body.Length < prefix) return;
+        if (body.Length < 12) return;
 
-        ulong requestIdentifier = BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(12, 8));
-        ushort commandKind = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(28, 2));
-        int payloadBytes = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(30, 2));
+        ulong target = BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(0, 8));
+        byte roundIndex = body[8];
+        byte score = body[9];
 
-        HostReviewResult result = HostReviewResult.Unsupported;
-
-        if (commandKind == SubmitReviewCommandKind
-            && payloadBytes == 6 && body.Length >= prefix + 6)
-        {
-            uint painting = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(prefix, 4));
-            byte roundIndex = body[prefix + 4];
-            byte score = body[prefix + 5];
-
-            result = ApplyReviewSubmission(peer, painting, roundIndex, score);
-        }
-
-        SendCommandResponse(peer, requestIdentifier, result);
-    }
-
-    /// <summary>표준안 <c>HostResultCode</c>에서 이 호스트가 쓰는 값만 추린 것입니다.</summary>
-    private enum HostReviewResult : ushort
-    {
-        Success = 0,
-        InvalidPacket = 1,
-        DeniedByState = 9,
-        Unsupported = 16
-    }
-
-    private HostReviewResult ApplyReviewSubmission(
-        Peer peer, uint painting, byte roundIndex, byte score)
-    {
-        if (painting == 0 || score > 10) return HostReviewResult.InvalidPacket;
+        if (target == 0 || score > 10) return;
 
         // 평가 페이즈가 아니거나 라운드가 어긋난 제출은 받지 않습니다.
-        if (_phase != 3 || roundIndex != _roundIndex) return HostReviewResult.DeniedByState;
+        if (_phase != 3 || roundIndex != _roundIndex) return;
 
+        ReviewTally updated;
         lock (_gate)
         {
-            long key = ((long)painting << 8) | roundIndex;
+            long key = unchecked((long)(target << 8)) | roundIndex;
             if (!_reviews.TryGetValue(key, out ReviewTally tally))
             {
-                tally = new ReviewTally { PaintingIdentifier = painting, RoundIndex = roundIndex };
+                tally = new ReviewTally
+                {
+                    TargetPlayerIdentifier = target,
+                    RoundIndex = roundIndex
+                };
                 _reviews[key] = tally;
             }
 
             // 같은 사람이 다시 내면 덮어씁니다 — 표가 두 번 세어지지 않습니다.
             tally.Scores[peer.EntityIdentifier] = score;
             tally.Revision++;
+            updated = tally;
         }
 
-        return HostReviewResult.Success;
-    }
-
-    private void SendCommandResponse(Peer peer, ulong requestIdentifier, HostReviewResult result)
-    {
-        byte[] body = new byte[12 + 4 + 4 + 8 + 2];
-        int offset = WriteWorldContext(body, 0);
-        WriteUInt32(body, ref offset, peer.EntityIdentifier);  // actorId
-        WriteUInt32(body, ref offset, _eventSequence);         // eventSequence
-        WriteUInt64(body, ref offset, requestIdentifier);
-        WriteUInt16(body, ref offset, (ushort)result);
-
-        SendTcp(peer, WorldCommandResponseId, body);
+        // 실제 서버도 제출이 들어올 때마다 갱신된 집계를 알립니다.
+        BroadcastReviewConfirmed(updated);
     }
 
     private byte[] BuildSpawnChange(Peer peer)

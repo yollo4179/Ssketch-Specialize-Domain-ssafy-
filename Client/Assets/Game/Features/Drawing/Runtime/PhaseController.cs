@@ -72,7 +72,7 @@ public sealed class PhaseController : MonoBehaviour
     /// <c>phase</c>만 남기고 <c>roundIndex</c>·<c>phaseEndTick</c>을 버립니다. 라운드
     /// 번호를 모르는 경로에서 정산까지 하면 <see cref="MatchDirector.CommitRound"/>가
     /// 한 칸 밀린 라운드에 점수를 붙일 수 있으므로, <b>정산은 권위 있는 값을 들고 오는
-    /// 아래 경로에만</b> 맡깁니다. 두 경로는 같은 7014 트랜잭션에서 갈라져 나오므로
+    /// 아래 경로에만</b> 맡깁니다. 두 경로는 같은 2710 트랜잭션에서 갈라져 나오므로
     /// 이쪽이 먼저 와도 화면 페이즈만 앞서 바뀔 뿐입니다.
     /// </remarks>
     public void ApplyNetworkPhase(DrawingSessionPhase phase)
@@ -633,7 +633,7 @@ public sealed class PhaseController : MonoBehaviour
     /// </summary>
     /// <remarks>
     /// 비어 있으면 로컬 점수만 남습니다 — 방 없이 도는 단독 씬에서 정상적인 상태이고,
-    /// 서버가 <c>7011</c>을 처리하기 전(안건 2 미결)에도 화면은 그대로 돌아갑니다.
+    /// 서버가 <c>2707</c>을 처리하기 전(안건 2 미결)에도 화면은 그대로 돌아갑니다.
     /// </remarks>
     public System.Action<PaintingReview> ReviewSubmitter { get; set; }
 

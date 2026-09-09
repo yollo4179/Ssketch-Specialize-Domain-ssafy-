@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 /*
@@ -167,24 +167,11 @@ public enum WorldChangeKind : ushort
     Vehicle = 13,
     Projectile = 14,
     QteChallenge = 15,
-    ThiefConfirmed = 16,
-
-    /// <summary>
-    /// 그림 한 점의 라운드 평가 결과입니다. <b>표준안에 없는 새 종류입니다.</b>
-    /// </summary>
-    /// <remarks>
-    /// 잠정 적용 (안건 9 미결). 표준안 <c>WorldChangeKind</c>가 1~16을 모두 쓰고 있어
-    /// 새 종류는 17부터입니다. 드로잉·아이템 담당도 같은 트랜잭션(7014)에 종류를 추가할
-    /// 수 있으므로 이 번호는 팀 확인이 필요합니다 — 이동 작업 때 3101과 3200이 부딪혀
-    /// 서버·클라이언트를 다시 맞춘 일이 있었습니다.
-    ///
-    /// 바꾸려면 여기와 <c>PACKET_SPEC.md §10</c> 두 곳만 고치면 됩니다.
-    /// </remarks>
-    Review = 17
+    ThiefConfirmed = 16
 }
 
 /// <summary>
-/// <c>WorldCommandRequest</c>(7011)의 <c>commandKind</c>입니다 (표준안
+/// <c>WorldCommandRequest</c>(2707)의 <c>commandKind</c>입니다 (표준안
 /// <c>WorldCommandKind</c>).
 /// </summary>
 /// <remarks>
@@ -217,17 +204,7 @@ public enum HostWorldCommandKind : ushort
     BeginBreakIn = 13,
     QteInput = 14,
     CancelBreakIn = 15,
-    ReportThief = 16,
-
-    /// <summary>
-    /// 그림 한 점에 0~10점을 제출합니다. <b>표준안에 없는 새 명령입니다.</b>
-    /// </summary>
-    /// <remarks>
-    /// 잠정 적용 (안건 9 미결). 표준안이 1~16을 모두 쓰고 있어 17부터입니다.
-    /// <see cref="WorldChangeKind.Review"/>와 숫자를 맞춰 둔 것은 외우기 쉽게 하려는
-    /// 것이고, 두 공간이 독립적이므로 한쪽만 바꿔도 됩니다.
-    /// </remarks>
-    SubmitReview = 17
+    ReportThief = 16
 }
 
 /// <summary>표준안 <c>HostResultCode</c>입니다. 기존 <c>PacketResultCode</c>와 별개입니다.</summary>

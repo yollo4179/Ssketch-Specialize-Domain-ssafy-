@@ -239,7 +239,7 @@ public sealed class UI_MorningReview : UIWindow
         PaintingReview review = _queue[_index];
 
         // 로컬에 먼저 반영합니다. 호스트 확정을 기다리는 동안에도 자기가 낸 점수는
-        // 화면에 남아 있어야 하고, 서버가 7011을 아직 처리하지 않아(안건 2 미결)
+        // 화면에 남아 있어야 하고, 서버가 2707을 아직 처리하지 않아(안건 2 미결)
         // 확정이 영영 오지 않을 수도 있습니다.
         review.SubmitLocalReview(
             Mathf.RoundToInt(_scoreSlider.value), _commentInput.text);

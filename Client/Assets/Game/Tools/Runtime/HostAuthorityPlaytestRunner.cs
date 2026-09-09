@@ -145,10 +145,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         _services.WorldEvents.PhaseChanged += OnHostPhaseChanged;
         _services.WorldEvents.ReviewConfirmed += OnHostReviewConfirmed;
 
-        _worldCommands = new HostWorldCommandSender(_services.Network, _services.HostSession);
-        _reviews = new ReviewService(
-            (kind, payload, timeout, token) =>
-                _worldCommands.SendAsync(kind, payload, timeout, token));
+        _reviews = new ReviewService(SendReviewAsync);
         PhaseController.Instance.ReviewSubmitter = SubmitReview;
 
         _ownsRoundDriver = true;
@@ -167,8 +164,6 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
             PhaseController.Current.ReviewSubmitter = null;
         }
 
-        _worldCommands?.Dispose();
-        _worldCommands = null;
         _reviews = null;
         _ownsRoundDriver = false;
     }
@@ -188,7 +183,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         if (controller == null || controller.Match == null) return;
 
         controller.Match.ApplyConfirmedReview(
-            review.PaintingIdentifier, review.RoundIndex, review.ReviewerCount,
+            review.TargetPlayerIdentifier, review.RoundIndex, review.ReviewerCount,
             review.ScoreTotal, review.Revision, controller.NetworkRoundIndex);
     }
 
@@ -247,7 +242,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
             for (int i = 0; i < paintings.Count; i++)
             {
                 if (paintings[i].HasConfirmedScore) confirmed++;
-                if (paintings[i].PaintingIdentifier != 0) registered++;
+                if (paintings[i].TargetPlayerIdentifier != 0) registered++;
             }
 
             GUILayout.Label(
@@ -258,15 +253,8 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         if (_reviews != null)
         {
             GUILayout.Label(
-                $"평가 제출: 수락 {_reviews.AcceptedCount} / 실패 {_reviews.FailedCount}" +
+                $"평가 제출: 보냄 {_reviews.SentCount} / 실패 {_reviews.FailedCount}" +
                 $" / 대기 {_reviews.PendingCount}");
-        }
-
-        if (_worldCommands != null)
-        {
-            GUILayout.Label(
-                $"월드 명령: 보냄 {_worldCommands.SentCount}" +
-                $" / 타임아웃 {_worldCommands.TimedOutCount}");
         }
 
         if (phase.IsMatchOver && phase.Match != null)
@@ -278,7 +266,35 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         }
     }
 
-    private HostWorldCommandSender _worldCommands;
+
+    /// <summary>
+    /// 평가 제출을 서버로 보냅니다 (전용 패킷 2300).
+    /// </summary>
+    /// <remarks>
+    /// 응답을 기다리지 않습니다 — 서버가 집계를 갱신하면 방 전체에 2301로 오고, 그
+    /// 경로가 점수를 반영합니다. 여기서는 <b>보냈는지</b>만 돌려줍니다.
+    /// </remarks>
+    private async System.Threading.Tasks.Task<bool> SendReviewAsync(
+        SubmitReviewRequest request, System.Threading.CancellationToken cancellationToken)
+    {
+        if (_services == null) return false;
+
+        try
+        {
+            await _services.Network.SendAsync(request, cancellationToken);
+            return true;
+        }
+        catch (System.OperationCanceledException)
+        {
+            return false;
+        }
+        catch (System.Exception)
+        {
+            // 연결이 끊긴 경우입니다. 부르는 쪽은 "닿지 않았다"만 알면 됩니다.
+            return false;
+        }
+    }
+
     private ReviewService _reviews;
     private bool _ownsRoundDriver;
 

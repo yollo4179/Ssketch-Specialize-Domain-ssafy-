@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 /// <summary>
 /// 평가 점수가 확정되는 방식을 고정합니다 — 팀 결정 d4("제출하지 않을시 평균값에서
@@ -12,8 +12,8 @@ using NUnit.Framework;
 public sealed class PaintingReviewTests
 {
     /// <summary>씬 오브젝트 없이 만듭니다 — 점수 계산은 <c>Painting</c>을 보지 않습니다.</summary>
-    private static PaintingReview Review(int autoScore = 4, uint paintingIdentifier = 100) =>
-        new PaintingReview(null, "Rival1", autoScore, paintingIdentifier);
+    private static PaintingReview Review(int autoScore = 4, ulong targetPlayerIdentifier = 100) =>
+        new PaintingReview(null, "Rival1", autoScore, targetPlayerIdentifier);
 
     [Test]
     public void 확정_점수는_제출된_것들의_평균이다()
@@ -84,7 +84,7 @@ public sealed class PaintingReviewTests
 
         Assert.AreEqual(8, review.RoundScore);
         Assert.IsTrue(review.HasLocalReview);
-        Assert.IsFalse(review.IsLocalReviewConfirmed, "보내기 전인데 확정으로 표시됐습니다.");
+        Assert.IsFalse(review.IsLocalReviewSent, "보내기 전인데 전송으로 표시됐습니다.");
     }
 
     [Test]
@@ -133,13 +133,13 @@ public sealed class PaintingReviewTests
     }
 
     /// <summary>
-    /// 네트워크에 등록되지 않은 그림은 ID가 0입니다. 제출 경로가 그것으로 조용히
-    /// 비활성화되므로, 값 자체가 보존돼야 합니다.
+    /// 방 없이 도는 단독 씬의 그림은 그린 사람의 PlayerId가 0입니다. 제출 경로가
+    /// 그것으로 조용히 비활성화되므로, 값 자체가 보존돼야 합니다.
     /// </summary>
     [Test]
-    public void 등록되지_않은_그림은_ID가_0이다()
+    public void 등록되지_않은_그림은_PlayerId가_0이다()
     {
-        Assert.AreEqual(0u, new PaintingReview(null, "Player", 0).PaintingIdentifier);
-        Assert.AreEqual(77u, Review(paintingIdentifier: 77).PaintingIdentifier);
+        Assert.AreEqual(0UL, new PaintingReview(null, "Player", 0).TargetPlayerIdentifier);
+        Assert.AreEqual(77UL, Review(targetPlayerIdentifier: 77).TargetPlayerIdentifier);
     }
 }
