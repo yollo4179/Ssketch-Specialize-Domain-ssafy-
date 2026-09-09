@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Types.h"
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 
 #include<vector>
 
