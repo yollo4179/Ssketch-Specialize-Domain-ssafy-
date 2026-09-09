@@ -38,12 +38,12 @@
 
 ## 3. Hitscan·기절·공유 연출
 
-- [x] Host의 Hitscan 판정 경로를 구현/대조한다.
+- [o] Host의 Hitscan 판정 경로를 구현/대조한다.
   - 입력 tick, 장착 상태, cooldown, 운반/기절 상태를 검증한 뒤 muzzle 기준 Raycast를 수행한다.
   - 실제 Bullet/Projectile Entity는 이 범위에 포함하지 않는다.
 - [x] 적중 결과와 StunGauge, 강제 드롭을 원자 commit으로 연결한다.
   - 피격 대상에게만 상태효과를 적용하고, 이미 기절한 대상의 지속시간을 임의 연장하지 않는다.
-- [x] 발사자·피격자·관찰자용 VFX 결과를 `shotId` 기준으로 중복 없이 재생하도록 연결한다.
+- [o] 발사자·피격자·관찰자용 VFX 결과를 `shotId` 기준으로 중복 없이 재생하도록 연결한다.
 
 ## 4. 복구·회귀 검증
 
@@ -58,7 +58,7 @@
 1. [o] 실제 서버 enum·codec·dispatcher와 v4.1 명세를 대조해 변경 목록을 확정한다.
 2. [x] `WorldDynamic` 아이템 위치를 Host snapshot의 body 상태로 동기화한다.
 3. [o] 픽업/장착 상태를 확정하고 아이템 View가 플레이어 장착 지점을 따라가도록 수직 연결한다.
-4. [x] Hitscan 공격을 Host가 판정하고 공격자에게 명중/빗나감 결과가 돌아오는 경로를 연결한다.
+4. [o] Hitscan 공격을 Host가 판정하고 공격자에게 명중/빗나감 결과가 돌아오는 경로를 연결한다.
 5. [x] 2인 환경에서 위치 동기화, 장착 추종, 공격 결과 왕복을 실제로 검증하고 `docs/cHNAGElOGS/`에 기록한다.
 
 ## 현재 상황 — 2026-09-09 17:23 KST
@@ -112,3 +112,20 @@
 - [o] C# 헤더 선택 규칙에 `2404~2409`를 8바이트 헤더 구간으로 추가했다.
 - [x] 재실행 후 서버에서 `2404`의 총 크기가 61바이트로 처리되고 `tcp_packet_handling_failed`가 사라지는지 확인한다.
 - [x] 이후 `2405 → 2406/2407 → 2408/2409` 승인 및 상태 확정 전체 왕복을 확인한다.
+
+## 20:02 공격 확정 코드 반영
+
+- [o] 구형 `WorldCommandRequest/Notification(2707/2708)` runtime 등록을 v4.1의 `C2HAttackResultRequest(2707)`와 `S2CAttackResultNotification(2708)`으로 교체했다.
+- [o] 명세의 72바이트 `AttackResultRecord`와 44바이트 TCP commit prefix를 C++/C# 양쪽에 동일하게 구현했다.
+- [o] C++ 서버가 현재 Host, `WorldContext`, actor/weapon/target 참조, `(actor, shotId)` 중복, audience를 검증한 뒤 방 참가자별로 필터링해 2708을 중계하도록 구현했다.
+- [o] `InputCommand`를 30바이트로 확장하고 `equippedObjectEntityId`, `equipmentRevision`을 Fire와 함께 보내도록 구현했다.
+- [o] 권총의 로컬 Raycast와 방망이의 로컬 OverlapSphere는 권위 세션에서 실행하지 않으며, 물리 Host만 판정하도록 변경했다.
+- [o] Host가 확정한 권총/방망이 결과를 2708 수신 후 기존 무기 이펙트와 피격자 기절 표시에 연결했다.
+- [o] Host 피격 결과의 넉백을 `CharacterMotor`에 적용하고 state revision/2003 snapshot으로 전파하도록 연결했다.
+- [o] protocol capability를 v4/schema v2로 양쪽에서 맞췄다.
+- [o] C++ `Release|x64` 서버 빌드 통과.
+- [o] Unity `Assembly-CSharp.csproj` 빌드: 경고 0, 오류 0.
+- [o] Unity `Assembly-CSharp-Editor.csproj` 빌드: 오류 0. 기존 obsolete 테스트 경고 9개만 존재한다.
+- [x] Unity 2인 실행에서 권총 Miss/World/Entity와 방망이 Entity 결과를 실제 확인해야 한다.
+- [x] 피격 시 강제 드롭과 StatusEffect/Equipment/Object companion record의 원자 commit은 아직 구현하지 않았다.
+- [x] 월드 바닥 Dynamic Object의 지속 위치를 body snapshot으로 보내는 작업은 아직 남아 있다.
