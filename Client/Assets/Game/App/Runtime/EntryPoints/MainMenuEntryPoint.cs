@@ -557,9 +557,11 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         Debug.Log("Settings UI is not implemented yet.");
     }
 
-    private static void OnMakersRequested()
+    /// <summary>"제작진" 간판입니다. 만든 사람 목록은 StartScene 안에 있는 판이라
+    /// 화면 전환 없이 그 자리에서 덮어 띄웁니다.</summary>
+    private void OnMakersRequested()
     {
-        Debug.Log("Credits UI is not implemented yet.");
+        _startView.ShowCredits();
     }
 
     private async Task ShowRoomFailureAndDisconnectAsync(string message)

@@ -5,20 +5,33 @@ using UnityEngine.UI;
 
 public sealed class UI_StartBG : UIWindow
 {
-    private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, MakersButton, NicknameButton, ExitButton, ConnectButton, CancelButton }
+    private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, MakersButton, NicknameButton, ExitButton, ConnectButton, CancelButton, CreditsCloseButton }
     private enum eTexts { CreateRoomLabel, JoinRoomLabel, RandomJoinLabel, SettingsLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel }
     private enum eInputFields { NicknameInput }
-    private enum eObjects { MenuPanel, WelcomeBox, NicknamePanel }
+    private enum eObjects { MenuPanel, WelcomeBox, NicknamePanel, CreditsPanel }
     private enum eRectTransforms { WelcomeBox }
 
     [SerializeField] private UI_StartRoomFlow _roomFlow;
-    private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _makersButton, _nicknameButton, _exitButton, _connectButton, _cancelButton;
+    private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _makersButton, _nicknameButton, _exitButton, _connectButton, _cancelButton, _creditsCloseButton;
     private TMP_InputField _nickname;
     private TextMeshProUGUI _nicknameLabel, _randomJoinLabel, _connectLabel, _nicknameGuide, _status, _welcomeLabel;
     private GameObject _welcomeBox;
     private RectTransform _welcomeBoxRect;
-    private GameObject _menuPanel, _nicknamePanel;
+    private GameObject _menuPanel, _nicknamePanel, _creditsPanel;
     private string _profileNickname = string.Empty;
+
+    /// <summary>환영 상자에 평소 띄우는 문구입니다("OO님, 어서 오세요!").</summary>
+    private string _welcomeMessage = string.Empty;
+
+    /// <summary>메인 화면에서 지금 알려야 할 상태입니다(연결 중·랜덤 참가 중 등).
+    /// 비어 있으면 환영 문구로 돌아갑니다.</summary>
+    /// <remarks>
+    /// 간판에 그림이 깔린 뒤로 버튼 안의 라벨은 전부 꺼져 있습니다. 그래서 "랜덤 참가
+    /// 중..."을 버튼에 쓰면 아무 데도 보이지 않습니다 — 실제로 그렇게 묻혀 있었습니다.
+    /// 연결 상태를 적던 <c>StatusLabel</c>은 닉네임 카드 안이라 메인에서는 가려집니다.
+    /// 메인에서 늘 보이는 자리는 환영 상자뿐이라 그 자리를 상태 표시로 함께 씁니다.
+    /// </remarks>
+    private string _mainStatus = string.Empty;
 
     public event Action CreateRoomScreenRequested;
     public event Action JoinLobbyRequested;
@@ -49,6 +62,7 @@ public sealed class UI_StartBG : UIWindow
         _exitButton = GetButton((int)eButtons.ExitButton);
         _connectButton = GetButton((int)eButtons.ConnectButton);
         _cancelButton = GetButton((int)eButtons.CancelButton);
+        _creditsCloseButton = GetButton((int)eButtons.CreditsCloseButton);
         _nicknameLabel = Get<TextMeshProUGUI>((int)eTexts.NicknameLabel);
         _randomJoinLabel = Get<TextMeshProUGUI>((int)eTexts.RandomJoinLabel);
         _connectLabel = Get<TextMeshProUGUI>((int)eTexts.ConnectLabel);
@@ -59,6 +73,7 @@ public sealed class UI_StartBG : UIWindow
         _menuPanel = GetObject((int)eObjects.MenuPanel);
         _welcomeBox = GetObject((int)eObjects.WelcomeBox);
         _nicknamePanel = GetObject((int)eObjects.NicknamePanel);
+        _creditsPanel = GetObject((int)eObjects.CreditsPanel);
         _welcomeBoxRect = Get<RectTransform>((int)eRectTransforms.WelcomeBox);
         if (_roomFlow == null) throw new InvalidOperationException("StartScene의 UI_StartBG에 UI_StartRoomFlow 프리팹을 연결해 주세요.");
         ValidateFixedBindings();
@@ -79,6 +94,8 @@ public sealed class UI_StartBG : UIWindow
         _makersButton.onClick.AddListener(OnMakers);
         _nicknameButton.onClick.AddListener(ShowNicknameEditor); _exitButton.onClick.AddListener(OnExit);
         _connectButton.onClick.AddListener(SubmitNickname); _cancelButton.onClick.AddListener(CancelNicknameEditor);
+        _creditsCloseButton.onClick.AddListener(HideCredits);
+        _creditsPanel.SetActive(false);
         foreach (Button button in GetComponentsInChildren<Button>(true)) ConfigureHover(button);
         ApplyProfileNickname(string.Empty);
     }
@@ -90,6 +107,7 @@ public sealed class UI_StartBG : UIWindow
         if (_createButton == null || _joinButton == null || _randomJoinButton == null ||
             _settingsButton == null || _nicknameButton == null ||
             _makersButton == null || _exitButton == null || _connectButton == null || _cancelButton == null ||
+            _creditsCloseButton == null || _creditsPanel == null ||
             _nickname == null || _nicknameLabel == null || _randomJoinLabel == null ||
             _connectLabel == null ||
             _nicknameGuide == null || _status == null || _welcomeLabel == null ||
@@ -107,23 +125,43 @@ public sealed class UI_StartBG : UIWindow
             ? nickname.Trim()
             : string.Empty;
         _nicknameLabel.text = HasProfile ? "닉네임 변경" : "닉네임 생성";
-        string welcomeMessage = HasProfile ? $"{_profileNickname}님, 어서 오세요!" : string.Empty;
-        _welcomeLabel.text = welcomeMessage;
-        _welcomeBox.SetActive(HasProfile);
-        if (HasProfile)
-        {
-            Vector2 preferred = _welcomeLabel.GetPreferredValues(welcomeMessage);
-            _welcomeLabel.rectTransform.sizeDelta = new Vector2(
-                Mathf.Clamp(preferred.x, 230f, 390f), 62f);
-            _welcomeBoxRect.sizeDelta = new Vector2(
-                Mathf.Clamp(preferred.x + 80f, 350f, 510f), 112f);
-        }
+        _welcomeMessage = HasProfile ? $"{_profileNickname}님, 어서 오세요!" : string.Empty;
+        RenderWelcome();
         _createButton.interactable = HasProfile;
         _joinButton.interactable = HasProfile;
         _randomJoinButton.interactable = HasProfile;
         _settingsButton.interactable = HasProfile;
         ShowMain();
     }
+
+    /// <summary>환영 상자에 지금 보여야 할 문구를 그립니다. 상태가 있으면 상태를,
+    /// 없으면 환영 문구를 씁니다. 둘 다 없으면 상자를 숨깁니다.</summary>
+    private void RenderWelcome()
+    {
+        // 닉네임 카드나 제작진 판이 떠 있는 동안에는 상자를 건드리지 않습니다 —
+        // ShowMain 이 다시 부를 때 맞춰집니다.
+        if (_menuPanel == null || !_menuPanel.activeSelf)
+        {
+            _welcomeBox.SetActive(false);
+            return;
+        }
+
+        string message = string.IsNullOrEmpty(_mainStatus) ? _welcomeMessage : _mainStatus;
+        _welcomeLabel.text = message;
+        _welcomeBox.SetActive(!string.IsNullOrEmpty(message));
+        if (string.IsNullOrEmpty(message)) return;
+
+        Vector2 preferred = _welcomeLabel.GetPreferredValues(message);
+        _welcomeLabel.rectTransform.sizeDelta = new Vector2(
+            Mathf.Clamp(preferred.x, 230f, 390f), 62f);
+        _welcomeBoxRect.sizeDelta = new Vector2(
+            Mathf.Clamp(preferred.x + 80f, 350f, 510f), 112f);
+    }
+
+    /// <summary>제작진 판을 엽니다. 메뉴는 그대로 두고 위에 덮습니다.</summary>
+    public void ShowCredits() => _creditsPanel.SetActive(true);
+
+    private void HideCredits() => _creditsPanel.SetActive(false);
 
     public void ShowProfileSaveError(string message)
     {
@@ -139,13 +177,13 @@ public sealed class UI_StartBG : UIWindow
     public void ShowRandomJoinProgress()
     {
         ShowMain();
-        _randomJoinLabel.text = "랜덤 참가 중...";
+        SetStatus("랜덤 참가 중...");
         SetInteractable(false);
     }
 
     public void ShowMainMenu()
     {
-        _randomJoinLabel.text = "랜덤 참가";
+        SetStatus(string.Empty);
         SetInteractable(true);
         ShowMain();
     }
@@ -164,7 +202,7 @@ public sealed class UI_StartBG : UIWindow
     {
         _menuPanel.SetActive(true);
         _nicknamePanel.SetActive(false);
-        _welcomeBox.SetActive(HasProfile);
+        RenderWelcome();
     }
     private void CancelNicknameEditor() => ShowMain();
 
@@ -205,7 +243,15 @@ public sealed class UI_StartBG : UIWindow
         _connectButton.interactable = value;
         _cancelButton.interactable = value;
     }
-    private void SetStatus(string value) => _status.text = value ?? string.Empty;
+    private void SetStatus(string value)
+    {
+        _status.text = value ?? string.Empty;
+
+        // 같은 문구를 메인에서도 보여 줍니다. 닉네임 카드의 StatusLabel 은 카드가 떠 있을
+        // 때만 보이므로, 메인에서 연결을 기다리는 동안에는 아무 안내도 없었습니다.
+        _mainStatus = value ?? string.Empty;
+        RenderWelcome();
+    }
     private static void ConfigureHover(Button button)
     {
         if (button == null) return;
@@ -232,6 +278,7 @@ public sealed class UI_StartBG : UIWindow
         if (_exitButton != null) _exitButton.onClick.RemoveListener(OnExit);
         if (_connectButton != null) _connectButton.onClick.RemoveListener(SubmitNickname);
         if (_cancelButton != null) _cancelButton.onClick.RemoveListener(CancelNicknameEditor);
+        if (_creditsCloseButton != null) _creditsCloseButton.onClick.RemoveListener(HideCredits);
     }
 
     private static void Configure(TMP_InputField input, int limit, TMP_InputField.ContentType type) { input.characterLimit = limit; input.lineType = TMP_InputField.LineType.SingleLine; input.contentType = type; input.ForceLabelUpdate(); }

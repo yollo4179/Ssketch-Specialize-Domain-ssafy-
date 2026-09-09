@@ -179,4 +179,10 @@ public enum ePrefabId
     DECOR_ROCK_CLUSTER = 642,
     DECOR_ROCK_PILE = 643,
     DECOR_GROUND_MOUND_LARGE = 644,
+
+    // 아침 평가 기둥 — 그 라운드의 그림을 네 방향으로 걸어 두는 마을 한가운데 돌기둥
+    // (ReviewPillar). 경계 담장 기둥(BOUNDARY_WALL_PILLAR)과 같은 polyperfect 프리팹을
+    // 가리키지만 쓰임이 전혀 달라 ID를 따로 둡니다 — 담장 기둥을 다른 것으로 바꿀 때
+    // 평가 기둥까지 같이 바뀌면 안 됩니다.
+    REVIEW_PILLAR = 646,
 }

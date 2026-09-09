@@ -150,6 +150,44 @@ NetworkTest→`NetworkTestEntryPoint`.
   `MainMenuController`는 `StartScene`에서 직접 참조되지 않습니다. 미사용인지 작업 중인지
   미확인.
 
+#### 메인 화면(StartScene)의 낮·밤 스킨 — 2026-09-09 신규
+
+메인 화면은 **한 벌**이고 그림만 낮·밤으로 갈아 끼웁니다. **간판이 아닌 화면 아무 곳이나
+누르면** 바뀌고, 고른 값은 `PlayerPrefs("SSketch.MainPage.Night")`에 남습니다.
+
+- `UI/StartScene/Runtime/MainPageSkin.cs` — 이미지별 낮·밤 스프라이트 짝(+밤 그림이
+  없는 것에 걸 색)을 직렬화해 들고 있다가 한 번에 바꿉니다. 경로 문자열이 아니라 GUID
+  참조라 그림을 옮겨도 끊기지 않습니다.
+- 누르는 자리는 화면을 덮는 투명 버튼 `SkinToggleArea`입니다. **배경 바로 위(자식 1번)에
+  깔려 있어** 간판·닉네임 카드·제작진 판보다 아래입니다 — uGUI 는 맨 위 그래픽이 클릭을
+  먼저 먹으므로 그것들을 누르면 스킨은 바뀌지 않습니다.
+- 짝을 채우는 것은 `Tools/UI/Build Main Page V2`(`Tools/Editor/MainPageUIBuilder.cs`)
+  입니다. **배치의 주인은 여전히 이 도구 하나뿐**입니다.
+- 밤 그림은 `UI/StartScene/Textures/MainPage/Night/` 8장. 닉네임 간판과 환영 상자는
+  밤 그림이 없어 낮 그림을 어둡게 눌러 씁니다.
+- **로고만 낮·밤이 같은 그림입니다**(`Logo_dog_v2`). `night_logo.png` 는 낮 로고를 밤
+  스타일로 다시 칠한 것이 아니라 따로 그린 그림이라 글자 크기·자간·부제 크기가 모두
+  달라, 토글할 때 글자가 눈에 띄게 흔들렸습니다. 상자(750×250)는 3:1 이고
+  `preserveAspect` 는 피벗(좌상단) 기준으로 밀기 때문에 캔버스 비율을 맞춰도 종이만
+  맞고 글자는 안 맞습니다. **밤 전용 로고를 다시 그린다면** 캔버스가 3:1 이고 글자가
+  낮 로고와 같은 자리·같은 크기여야 하며, 그때 `MainPageUIBuilder.ConfigureSkin` 의
+  로고 항목에 `NightLogoPath` 를 넣으면 됩니다. `night_logo.png` 는 지금 **쓰이지
+  않습니다**(참조가 없어 빌드에도 안 들어갑니다).
+
+간판은 다섯 장에서 **일곱 장**이 됐습니다(위→아래): 게임 호스트(방 생성) · 게임
+참가(**랜덤 참가**) · 온라인 플레이(**방 목록**) · 설정 · 제작진 · 닉네임 · 종료.
+이전에 꺼져 있던 `RandomJoinButton`·`MakersButton`이 이제 켜져 있습니다.
+
+- **"게임 참가"가 랜덤 참가, "온라인 플레이"가 방 목록입니다.** 간판 글자와 동작이
+  헷갈릴 수 있어 적어 둡니다 — 바꾸려면 `ConfigureMenu`에서 두 줄의 스프라이트를
+  맞바꾸면 됩니다.
+- "제작진"은 씬 안의 `CreditsPanel`을 덮어 띄웁니다(`UI_StartBG.ShowCredits`).
+  이름 목록은 `MainPageUIBuilder.CreditNames` — **커밋 로그에서 뽑은 것이라 팀이
+  확인해야 합니다.**
+- 연결 상태("서버에 연결 중...", "랜덤 참가 중...")는 이제 **환영 상자**에 뜹니다.
+  간판에 그림이 깔린 뒤로 버튼 안 라벨이 전부 꺼져 있어 예전 문구가 어디에도 보이지
+  않았습니다.
+
 ### Drawing 기능 (`Features/Drawing/Runtime/`)
 
 존재하는 스크립트: `CanvasPainter`, `PaintStroke`, `PaintingSurface`, `StrokeRasterizer`,
@@ -196,10 +234,34 @@ NetworkTest→`NetworkTestEntryPoint`.
 
 ### Match 기능 (`Features/Match/Runtime/`)
 
-`MatchDirector`, `MatchParticipant`, `MatchResult`, `MatchResultBuilder`, `PaintingReview`.
+`MatchDirector`, `MatchParticipant`, `MatchResult`, `MatchResultBuilder`, `PaintingReview`,
+`MatchIdentity`, `MatchPhaseMap`, `ReviewService`,
+그리고 2026-09-09 신규 `ReviewPillar`, `ReviewStand`, `MorningReviewStage`.
 
 - `MatchResult` / `MatchResultBuilder`는 2026-09-07 기준 **작업 중인 신규 파일**입니다
   (엔딩 씬 결과 화면 관련).
+
+#### 아침 평가는 전체 화면이 아니라 마을의 기둥입니다 — 2026-09-09 변경
+
+아침(평가)이 시작되면 마을 한가운데(원점)에 **평가 기둥**이 서고 그 라운드의 그림이
+네 방향으로 걸립니다. 다가가 `E`를 누르면 그 그림 하나의 평가 카드가 열립니다.
+예전처럼 네 점을 강제로 넘기는 전체 화면 슬라이드쇼가 아닙니다.
+
+- `ReviewPillar` — 기둥을 세우고 그림을 겁니다. 프리팹은 `ePrefabId.REVIEW_PILLAR`(646,
+  polyperfect `Fence_Wall_Pillar_Empire`). 그림 자리는 걸 높이에서 **레이캐스트로 면까지
+  재서** 잡습니다(팔각 기둥이라 축마다 반너비가 다릅니다).
+- `ReviewStand` — 그림 한 점 앞의 `IInteractable`. 문구는 "그림 n"뿐이고 원작자는
+  드러내지 않습니다(완전판 §3). 이미 낸 점수는 문구에 남아 다시 눌러 **수정**할 수
+  있습니다 — 서버 계약이 같은 (제출자, 대상, 라운드)를 덮어쓰기로 정의합니다.
+- `MorningReviewStage` — 기둥과 카드의 조립·정리. `PhaseController`는 열고 닫기만 부릅니다.
+- 자리 순열은 `MatchPhaseMap.PromptSeed(ruleRevision, roundNumber)` 씨앗의 결정적
+  셔플입니다(xorshift32). **넷이 같은 순서를 보고, 라운드마다 순서가 바뀝니다** —
+  고정이면 방향만 보고 원작자를 맞출 수 있습니다.
+- 그림은 화면만 옮깁니다(`Painting.ApplyConfirmedPlacement`). 소유권은 밤이 끝날 때
+  `LockOwnership`이 이미 확정했고 원장은 건드리지 않습니다.
+- `UI_MorningReview`는 이제 **한 점짜리 카드**입니다. `BeginReview(review, prompt,
+  slotNumber, slotCount)`이고, 제출·닫기는 이벤트(`Submitted`/`CloseRequested`)로만
+  알립니다. ESC로 점수 없이 닫을 수 있습니다.
 
 ### 네트워크 (`Infrastructure/Network/`)
 
