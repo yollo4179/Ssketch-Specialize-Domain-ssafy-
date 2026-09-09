@@ -1,6 +1,6 @@
 #include "pch.h"
 
-#include "Model/Room/HostAuthorityRoomService.h"
+#include "Model/Room/Services/HostAuthorityRoomService.h"
 #include "Model/Room/Room.h"
 
 #include <algorithm>
@@ -283,7 +283,7 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectSpawn(
 	const auto found = _entities.find(entityId);
 	if (found != _entities.end())
 	{
-		const EntityMirror& mirror = found->second;
+		const HostAuthorityEntityMirror& mirror = found->second;
 		return mirror.Active && mirror.Revision == revision &&
 			mirror.Fingerprint == fingerprint
 			? HostAuthorityMutationResult::Duplicate
@@ -292,7 +292,7 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectSpawn(
 
 	_entities.emplace(
 		entityId,
-		EntityMirror{
+		HostAuthorityEntityMirror{
 			.Revision = revision,
 			.Fingerprint = fingerprint,
 			.Active = true
@@ -318,7 +318,7 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectDespawn(
 	if (found == _entities.end())
 		return HostAuthorityMutationResult::Rejected;
 
-	EntityMirror& mirror = found->second;
+	HostAuthorityEntityMirror& mirror = found->second;
 	if (mirror.Active == false)
 	{
 		return mirror.Revision == revision && mirror.Fingerprint == fingerprint
@@ -355,7 +355,7 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptStateEffect(
 	const auto found = _effects.find(effectInstanceId);
 	if (found != _effects.end())
 	{
-		const EffectMirror& mirror = found->second;
+		const HostAuthorityEffectMirror& mirror = found->second;
 		return mirror.Active && mirror.TargetEntityId == targetEntityId &&
 			mirror.Fingerprint == fingerprint
 			? HostAuthorityMutationResult::Duplicate
@@ -364,7 +364,7 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptStateEffect(
 
 	_effects.emplace(
 		effectInstanceId,
-		EffectMirror{
+		HostAuthorityEffectMirror{
 			.TargetEntityId = targetEntityId,
 			.Fingerprint = fingerprint,
 			.Active = true
@@ -393,7 +393,7 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptStateEffectRemoval(
 		return HostAuthorityMutationResult::Rejected;
 	}
 
-	EffectMirror& mirror = found->second;
+	HostAuthorityEffectMirror& mirror = found->second;
 	if (mirror.Active == false)
 	{
 		return mirror.Fingerprint == fingerprint

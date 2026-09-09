@@ -19,6 +19,18 @@
     <Filter Include="GameObjects\Room\Manager">
       <UniqueIdentifier>{cbfd0aa2-44b2-4c85-967c-bae1285537ea}</UniqueIdentifier>
     </Filter>
+    <Filter Include="GameObjects\Room\DerivedFeatures">
+      <UniqueIdentifier>{cc4193f9-bdd2-437f-a884-5aeb73ca7d1f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Room\Services">
+      <UniqueIdentifier>{16a0aa40-72b2-48bf-9a4a-1ecfb71d03e4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Room\Types">
+      <UniqueIdentifier>{7c2e8d81-65ea-46fc-9638-748daf5675ec}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="GameObjects\Room\Types\Host">
+      <UniqueIdentifier>{937873b3-a924-4511-ad35-5c8b09dd26de}</UniqueIdentifier>
+    </Filter>
     <Filter Include="GameObjects\Utils">
       <UniqueIdentifier>{3a6bf1a3-cd2b-4ea5-a8f8-c09d9c7d7e7a}</UniqueIdentifier>
     </Filter>
@@ -81,10 +93,13 @@
     <ClCompile Include="Model\Room\Room.cpp">
       <Filter>GameObjects\Room</Filter>
     </ClCompile>
-    <ClCompile Include="Model\Room\HostAuthorityRoomService.cpp">
-      <Filter>GameObjects\Room</Filter>
+    <ClCompile Include="Model\Room\RoomDerivedFeatures\RoomHostAuthority.cpp">
+      <Filter>GameObjects\Room\DerivedFeatures</Filter>
     </ClCompile>
-    <ClCompile Include="Model\Room\RoomManager.cpp">
+    <ClCompile Include="Model\Room\Services\HostAuthorityRoomService.cpp">
+      <Filter>GameObjects\Room\Services</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Room\Managers\RoomManager.cpp">
       <Filter>GameObjects\Room\Manager</Filter>
     </ClCompile>
     <ClCompile Include="Utils\UUIDUtils.cpp">
@@ -131,17 +146,23 @@
     <ClInclude Include="Model\Room\Room.h">
       <Filter>GameObjects\Room</Filter>
     </ClInclude>
-    <ClInclude Include="Model\Room\HostAuthorityRoomService.h">
-      <Filter>GameObjects\Room</Filter>
+    <ClInclude Include="Model\Room\Services\HostAuthorityRoomService.h">
+      <Filter>GameObjects\Room\Services</Filter>
     </ClInclude>
-    <ClInclude Include="Model\Room\ChatTypes.h">
-      <Filter>GameObjects\Room</Filter>
+    <ClInclude Include="Model\Room\Types\HostAuthorityRoomTypes.h">
+      <Filter>GameObjects\Room\Types</Filter>
     </ClInclude>
-    <ClInclude Include="Model\Room\RoomManager.h">
+    <ClInclude Include="Model\Room\Types\Host\HostAuthorityInputTypes.h">
+      <Filter>GameObjects\Room\Types\Host</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Room\Types\ChatTypes.h">
+      <Filter>GameObjects\Room\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Room\Managers\RoomManager.h">
       <Filter>GameObjects\Room\Manager</Filter>
     </ClInclude>
-    <ClInclude Include="Model\Room\RoomTypes.h">
-      <Filter>GameObjects\Room</Filter>
+    <ClInclude Include="Model\Room\Types\RoomTypes.h">
+      <Filter>GameObjects\Room\Types</Filter>
     </ClInclude>
     <ClInclude Include="Utils\UUIDUtils.h">
       <Filter>GameObjects\Utils</Filter>

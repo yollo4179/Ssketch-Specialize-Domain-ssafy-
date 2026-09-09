@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Model/Room/ChatTypes.h"
+#include "Model/Room/Types/ChatTypes.h"
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Types.h"
 

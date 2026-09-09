@@ -82,7 +82,8 @@
   <ItemGroup>
     <ClCompile Include="HostAuthorityRoomTests.cpp" />
     <ClCompile Include="..\Server\Model\Room\Room.cpp" />
-    <ClCompile Include="..\Server\Model\Room\HostAuthorityRoomService.cpp" />
+    <ClCompile Include="..\Server\Model\Room\RoomDerivedFeatures\RoomHostAuthority.cpp" />
+    <ClCompile Include="..\Server\Model\Room\Services\HostAuthorityRoomService.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ServerCore\ServerCore.vcxproj">
