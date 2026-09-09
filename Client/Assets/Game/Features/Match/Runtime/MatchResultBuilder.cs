@@ -1,0 +1,118 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 엔딩 화면이 읽을 <see cref="MatchResult"/>를 채웁니다.
+///
+/// 두 시점에 나뉘어 호출됩니다.
+/// 1. 라운드마다 아침이 끝날 때 — <see cref="CaptureRoundBest"/>로 그 라운드 최고작을
+///    사진으로 떠 둡니다. 완전판 §3대로 아침이 끝나면 그림 오브젝트가 전부 파괴되므로,
+///    <b>파괴 전에</b> 떠야 합니다.
+/// 2. 매치가 끝날 때 — <see cref="BuildRanking"/>으로 순위를 굳힙니다.
+///
+/// 그림을 3D로 촬영하지 않는 이유: 붓질이 벡터 스트로크로 바뀌면서
+/// <see cref="PaintingSurface.Texture"/>가 그려진 그림 그 자체입니다. 픽셀만 복사하면
+/// 되고, 카메라·조명·렌더 요청이 필요 없습니다.
+/// </summary>
+public static class MatchResultBuilder
+{
+    /// <summary>
+    /// 이번 라운드에서 가장 높은 점수를 받은 그림을 사진으로 떠 <see cref="MatchResult"/>에
+    /// 후보로 냅니다. 지금까지의 최고점보다 낮으면 버려집니다.
+    /// </summary>
+    public static void CaptureRoundBest(MatchDirector match)
+    {
+        if (match == null)
+        {
+            return;
+        }
+
+        PaintingReview best = null;
+        foreach (PaintingReview review in match.CurrentRoundPaintings)
+        {
+            if (review == null || review.Painting == null)
+            {
+                // 아침 사이에 파괴된 그림 — 뜰 수 있는 픽셀이 없습니다.
+                continue;
+            }
+
+            if (best == null || review.RoundScore > best.RoundScore)
+            {
+                best = review;
+            }
+        }
+
+        if (best == null)
+        {
+            return;
+        }
+
+        Texture2D snapshot = Snapshot(best.Painting);
+        MatchResult.OfferBestPainting(
+            snapshot, match.DisplayNameOf(best.ArtistLabel), best.RoundScore);
+    }
+
+    /// <summary>매치가 끝나는 순간 순위를 굳힙니다.</summary>
+    public static void BuildRanking(MatchDirector match, int totalRounds)
+    {
+        var ranking = new List<MatchResult.Entry>();
+
+        if (match != null)
+        {
+            foreach (MatchParticipant participant in match.Standings())
+            {
+                ranking.Add(new MatchResult.Entry
+                {
+                    Label = participant.DisplayName,
+                    Score = participant.TotalScore,
+                    IsLocalPlayer = participant.IsLocalPlayer,
+                });
+            }
+        }
+
+        // 동점 여부를 함께 싣습니다 (팀 결정 d6). 순위 목록만 넘기면 엔딩이 1위를
+        // 그대로 우승자로 발표하고, 최상위가 동점인 판이 조용히 끝납니다.
+        MatchResult.SetRanking(
+            ranking, totalRounds,
+            match != null && match.RequiresDeathmatch,
+            match != null ? match.TopTied().Count : 1);
+
+        // 성적표가 비어 있으면 엔딩이 안내 문구만 띄웁니다. 그 상태를 조용히 넘기지
+        // 않습니다 — 명단이 비었다는 뜻이고, 원인은 여기서만 알 수 있습니다.
+        if (ranking.Count == 0)
+        {
+            Debug.LogWarning(
+                "[Match] 성적표가 비었습니다. 참가자 명단이 비어 있습니다"
+                + (match == null ? " (match 가 null)" : $" (참가자 {match.Participants.Count}명)"));
+        }
+        else
+        {
+            Debug.Log($"[Match] 성적표 {ranking.Count}명 / {totalRounds}라운드 · "
+                + $"1위 {ranking[0].Label} {ranking[0].Score}점");
+        }
+    }
+
+    /// <summary>
+    /// 캔버스 텍스처를 복사해 씬 전환에도 살아남는 사진 한 장을 만듭니다.
+    /// 원본은 그림과 함께 파괴되므로 참조만 들고 가면 안 됩니다.
+    /// </summary>
+    private static Texture2D Snapshot(Painting painting)
+    {
+        PaintingSurface surface = painting.GetComponentInChildren<PaintingSurface>(true);
+        Texture2D source = surface != null ? surface.Texture : null;
+        if (source == null)
+        {
+            return null;
+        }
+
+        var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false)
+        {
+            filterMode = source.filterMode,
+            wrapMode = TextureWrapMode.Clamp,
+        };
+
+        copy.SetPixels32(source.GetPixels32());
+        copy.Apply(false, false);
+        return copy;
+    }
+}

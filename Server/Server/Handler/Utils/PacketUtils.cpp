@@ -2,15 +2,6 @@
 
 #include "Handler/Utils/PacketUtils.h"
 
-void PacketUtils::SetHeader(
-	TCPPacketHeader& header,
-	PacketIdentifier identifier,
-	std::size_t packetSize)
-{
-	header.size = static_cast<uint16>(packetSize);
-	header.packetId = static_cast<uint16>(identifier);
-}
-
 void PacketUtils::SendBytes(
 	ClientSession& session,
 	const std::vector<BYTE>& bytes)

@@ -18,24 +18,25 @@ public static class CombatSliceBootstrap
     public static void EnsureBuilt(PoolScope poolScope, PrefabFactory prefabs,
         MapLayoutConfig layout, WeaponCatalog weapons)
     {
-        Camera mainCamera = Camera.main;
-        if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
-        {
-            mainCamera.gameObject.AddComponent<CameraShake>();
-        }
-
-        RegisterPools(poolScope);
+        PrepareSharedCombat(poolScope);
 
         // 픽업 자리는 MapLayoutConfig가 정한다. 예전에는 스폰 바로 뒤(z = -2.5)에 네 개를
         // 일렬로 하드코딩해 두어 중앙이 꽉 찼고, 버튼·콘솔과의 간격도 검증되지 않았다.
         // 이제 버튼(180·225·300도)과 더미(45·135·315도)를 피한 링 위에 놓이고,
         // 간격이 좁아지면 설정 검증기가 인스펙터에서 경고한다.
-        SpawnWeaponPickups(poolScope, prefabs, layout, weapons);
+        SpawnWeaponPickups(poolScope, prefabs, layout, weapons, onlyPistolAndClub: false);
 
-        if (Object.FindFirstObjectByType<WanderDummyAI>() == null)
-        {
-            SpawnDummyTargets(prefabs, layout);
-        }
+        // 더미 표적(DUMMY_TARGET)은 더 이상 배치하지 않습니다.
+        //
+        // 호스트 권위로 넘어가면서 넉백·기절의 대상은 호스트가 확정한 <b>실제 플레이어
+        // Entity</b>가 되었습니다. 배회하는 로컬 더미는 아무에게도 동기화되지 않으므로
+        // 내 화면에서만 날아가고, 그 결과를 보고 "넉백이 된다"고 판단하면 실제 네트워크
+        // 경로의 문제를 놓칩니다.
+        //
+        // 인게임 검증은 <c>HostAuthorityLoopbackHost</c>로 합니다 — 실제 소켓으로 2000을
+        // 받고 2003·2710를 돌려주므로, 화면에서 움직이는 것이 곧 wire가 도는 증거입니다.
+        // 배치 각도(<c>MapLayoutConfig.DummyAnglesDeg</c>)는 무기 픽업 링이 그 자리를
+        // 피해 배치되도록 계속 참조하므로 남겨 둡니다.
 
         if (Object.FindFirstObjectByType<NukeButton>() == null)
         {
@@ -51,6 +52,31 @@ public static class CombatSliceBootstrap
     }
 
     /// <summary>
+    /// 실제 방 참가자끼리 권총·야구방망이만 확인하기 위한 제한된 인게임 구성입니다.
+    /// 일반 카탈로그 무기와 핵 버튼은 생성하지 않습니다.
+    /// </summary>
+    public static void EnsurePistolAndClubTestBuilt(
+        PoolScope poolScope,
+        PrefabFactory prefabs,
+        MapLayoutConfig layout,
+        WeaponCatalog weapons)
+    {
+        PrepareSharedCombat(poolScope);
+        SpawnWeaponPickups(poolScope, prefabs, layout, weapons, onlyPistolAndClub: true);
+    }
+
+    private static void PrepareSharedCombat(PoolScope poolScope)
+    {
+        Camera mainCamera = Camera.main;
+        if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
+        {
+            mainCamera.gameObject.AddComponent<CameraShake>();
+        }
+
+        RegisterPools(poolScope);
+    }
+
+    /// <summary>
     /// 카탈로그의 무기를 전부 링 위에 놓습니다.
     ///
     /// 전용 프리팹이 지정된 넷(테이저/클럽/권총/바주카)은 그 프리팹을 그대로 쓰고, 나머지는
@@ -60,8 +86,12 @@ public static class CombatSliceBootstrap
     /// 이미 무기가 배치돼 있으면(씬 재진입 등) 통째로 건너뜁니다. 하나씩 확인하면 플레이어가
     /// 주워서 다른 데 놓아둔 무기를 "없다"고 판단해 중복 생성하게 됩니다.
     /// </summary>
-    private static void SpawnWeaponPickups(PoolScope poolScope, PrefabFactory prefabs,
-        MapLayoutConfig layout, WeaponCatalog weapons)
+    private static void SpawnWeaponPickups(
+        PoolScope poolScope,
+        PrefabFactory prefabs,
+        MapLayoutConfig layout,
+        WeaponCatalog weapons,
+        bool onlyPistolAndClub)
     {
         if (Object.FindFirstObjectByType<PickupStunWeapon>() != null
             || Object.FindFirstObjectByType<CatalogWeapon>() != null)
@@ -80,6 +110,12 @@ public static class CombatSliceBootstrap
         {
             WeaponDefinition weapon = weapons.Get(i);
             if (weapon == null) continue;
+            if (onlyPistolAndClub &&
+                weapon.LegacyPickupId != ePrefabId.PICKUP_PISTOL &&
+                weapon.LegacyPickupId != ePrefabId.PICKUP_CLUB)
+            {
+                continue;
+            }
 
             Vector3 position = layout.ItemPickupPosition(i);
 
@@ -111,24 +147,6 @@ public static class CombatSliceBootstrap
 
         BazookaWeapon bazooka = pickup.GetComponent<BazookaWeapon>();
         if (bazooka != null) bazooka.Configure(poolScope);
-    }
-
-    /// <summary>맞으면 StunnableActor를 통해 기절/블라스트 넉백을 실제로 볼 수 있는
-    /// 배회형 표적입니다. ASSET_분류기준문서: 죽거나 다시 생성되지 않고 씬 내내 살아있는
-    /// 대상이라 몬스터 대역(400~499) ID를 쓰지만 Pool이 아니라 PrefabFactory.Create()로
-    /// 만듭니다 — COTTAGE/PAINTING_STATION과 같은 분류(한 번 생성).</summary>
-    private static void SpawnDummyTargets(PrefabFactory prefabs, MapLayoutConfig layout)
-    {
-        // 반경·각도는 MapLayoutConfig. y=0 — 더미는 플레이어(UnityChanPlayer)와 같은 발밑
-        // 원점 기준(CharacterController center=0.83 방식)이라 0.9가 아니라 0이 지면이다.
-        IReadOnlyList<float> angles = layout.DummyAnglesDeg;
-
-        for (int i = 0; i < angles.Count; i++)
-        {
-            Vector3 position = MapLayoutConfig.PositionOnRing(layout.DummyRadius, angles[i]);
-            GameObject dummy = prefabs.Create(ePrefabId.DUMMY_TARGET, position, Quaternion.identity);
-            dummy.name = "DummyTarget_" + (i + 1);
-        }
     }
 
     /// <summary>Pool.md: "총알/투사체/이펙트"는 반복 생성-제거 대상이라 Pool 대상입니다.

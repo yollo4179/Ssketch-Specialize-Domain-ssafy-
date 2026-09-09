@@ -67,6 +67,16 @@ void ClientSession::ResetVoiceState()
 	_voice = {};
 }
 
+void ClientSession::SetHostAuthorityCapability(bool supported)
+{
+	_hostAuthorityCapability.store(supported);
+}
+
+bool ClientSession::HasHostAuthorityCapability() const
+{
+	return _hostAuthorityCapability.load();
+}
+
 void ClientSession::OnConnected()
 {
 
@@ -86,6 +96,7 @@ void ClientSession::OnConnected()
 
 void ClientSession::OnDisconnected()
 {
+	SetHostAuthorityCapability(false);
 	ResetVoiceState();
 	_udpService.RemoveByPlayerId(_playerId);
 	RoomHandler::HandleDisconnect(*this);

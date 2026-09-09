@@ -91,11 +91,53 @@ Desktop.ini
 /Assets/ThirdParty/ARTnGAME.meta
 /Assets/ThirdParty/Epic Toon FX/
 /Assets/ThirdParty/Epic Toon FX.meta
+/Assets/ThirdParty/ithappy/
+/Assets/ThirdParty/ithappy.meta
+/Assets/ThirdParty/Town Music Pack Volume 2/
+/Assets/ThirdParty/Town Music Pack Volume 2.meta
+
+# 2026-09-07 임포트분. 다섯 팩 합쳐 약 622MB입니다.
+# key_lock은 Assets/asset_store/ 라는 껍데기 폴더 안에 임포트돼 있었고,
+# Tools > Third Party 메뉴로 ThirdParty/key_lock 으로 옮깁니다.
+# 주의: key_lock의 노멀맵 두 장이 각각 64MB/47MB PNG입니다. 이 팩에서 뭔가를
+# ThirdPartyUsed/로 승격할 때 .png는 LFS 대상이 아니므로(.gitattributes는
+# tga/fbx/psd/ai만) 텍스처를 줄이거나 LFS 규칙을 먼저 추가하세요.
+/Assets/ThirdParty/GameInputControllerIconsFree/
+/Assets/ThirdParty/GameInputControllerIconsFree.meta
+/Assets/ThirdParty/Kevin Iglesias/
+/Assets/ThirdParty/Kevin Iglesias.meta
+/Assets/ThirdParty/Raise Creation/
+/Assets/ThirdParty/Raise Creation.meta
+/Assets/ThirdParty/YummyGames/
+/Assets/ThirdParty/YummyGames.meta
+/Assets/ThirdParty/key_lock/
+/Assets/ThirdParty/key_lock.meta
+
+# 위 다섯 팩이 Asset Store 기본 경로(Assets/ 최상위)로 다시 임포트되는 경우 방어.
+/Assets/GameInputControllerIconsFree/
+/Assets/GameInputControllerIconsFree.meta
+/Assets/Kevin Iglesias/
+/Assets/Kevin Iglesias.meta
+/Assets/Raise Creation/
+/Assets/Raise Creation.meta
+/Assets/YummyGames/
+/Assets/YummyGames.meta
+/Assets/asset_store/
+/Assets/asset_store.meta
 
 # Epic Toon FX가 Assets 최상위로 임포트된 경우도 막습니다(임포트 기본 경로).
 # ThirdParty/ 아래로 옮기면 위 규칙이 대신 잡습니다.
 /Assets/Epic Toon FX/
 /Assets/Epic Toon FX.meta
+# 아래 세 팩은 2026-09-02에 Tools > Third Party 메뉴로 ThirdParty/ 아래에 옮겼고, 이제
+# 위 규칙이 잡습니다. 여기 남겨둔 건 Asset Store에서 다시 받으면 또 Assets/ 최상위로
+# 임포트되기 때문이며, Epic Toon FX와 같은 재임포트 방어용입니다.
+/Assets/Synty/
+/Assets/Synty.meta
+/Assets/ithappy/
+/Assets/ithappy.meta
+/Assets/Town Music Pack Volume 2/
+/Assets/Town Music Pack Volume 2.meta
 
 # Sky Master ULTIMATE이 자기 폴더 밖에 심는 대기 산란 룩업 테이블입니다.
 # 팩 자체가 gitignore 대상이라 이 파일들도 커밋하지 않습니다.
@@ -128,3 +170,15 @@ __pycache__/
 /json/userProfils.json
 # Vivox 에디터 자격 증명은 팀 보안 채널로 별도 공유합니다.
 /ProjectSettings/Packages/com.unity.services.vivox/Settings.json
+
+# 서드파티 팩 쇼케이스 씬 — 팩 원본이 gitignore 대상이라 이 씬을 커밋하면
+# 팩을 안 받은 사람 화면에서 참조가 전부 깨집니다. 로컬 전용입니다.
+# (생성 도구는 커밋 대상입니다 — Assets/Game/Tools/Editor/ 아래
+#  ThirdPartyShowcaseBuilder.cs = 팩 전체, BuildingGalleryBuilder.cs = 건물만)
+/Assets/_Showcase/
+/Assets/_Showcase.meta
+
+# 메인페이지 UI 작업 중 찍은 검토용 스크린샷. 코드도 씬도 참조하지 않고
+# Assets/ 안에 있으면 Unity 가 텍스처로 임포트해 빌드까지 따라갑니다.
+/Assets/Game/UI/StartScene/Previews/
+/Assets/Game/UI/StartScene/Previews.meta

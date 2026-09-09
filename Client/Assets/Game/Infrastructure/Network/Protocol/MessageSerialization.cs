@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 [Flags]
@@ -85,18 +85,32 @@ public sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
-    /// 서버 <c>PacketIdentifier.h</c>에 정의된 패킷 전체를 등록합니다.
+    /// 현재 서버 패킷과 클라이언트가 선행 정의한 host-authority 패킷을 등록합니다.
     /// C2S는 인코딩, S2C·Broad는 디코딩 경로로 쓰이지만 코덱은 양방향을 모두 구현하므로
     /// 바이트 고정 벡터로 왕복 검증할 수 있습니다.
     /// </summary>
     public static MessageRegistry CreateDefault() => new MessageRegistry()
-
+        .Register(PacketId.CanvasCommandRequest, new CanvasCommandCodec<CanvasCommandRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandNotification, new CanvasCommandCodec<CanvasCommandNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCanvasCommitRequest, new CanvasCommandCodec<HostCanvasCommitRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommitNotification, new CanvasCommandCodec<CanvasCommitNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.CanvasCommandResponse, new CanvasResultCodec<CanvasCommandResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCanvasResultRequest, new CanvasResultCodec<HostCanvasResultRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandRequest, new DrawingControlCodec<WorldCommandRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandNotification, new DrawingControlCodec<WorldCommandNotification>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostWorldTransactionRequest, new DrawingControlCodec<HostWorldTransactionRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldCommandResponse, new DrawingControlCodec<WorldCommandResponse>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ProtocolCapabilityRequest, new DrawingControlCodec<ProtocolCapabilityRequest>(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ProtocolCapabilityResponse, new DrawingControlCodec<ProtocolCapabilityResponse>(), NetworkMessageTransport.Tcp)
         // 연결 관리
         .Register(PacketId.HeartbeatRequest, new HeartbeatRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HeartbeatResponse, new HeartbeatResponseCodec(), NetworkMessageTransport.Tcp)
 
         .Register(PacketId.ChatRequest, new ChatRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceTokenRequest, new VoiceTokenRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceMemberListRequest,
+            new VoiceMemberListRequestCodec(), NetworkMessageTransport.Tcp)
 
         // C2S
         .Register(PacketId.LoginRequest, new LoginRequestCodec(), NetworkMessageTransport.Tcp)
@@ -120,6 +134,8 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.GameStartResponse, new GameStartResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceTokenResponse, new VoiceTokenResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceMemberListResponse,
+            new VoiceMemberListResponseCodec(), NetworkMessageTransport.Tcp)
 
         // Broad
         .Register(PacketId.RoomJoinNotification, new RoomJoinNotificationCodec(), NetworkMessageTransport.Tcp)
@@ -131,22 +147,78 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.HostChangedNotification, new HostChangedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeNotification, new PlayerSkinChangeNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.ChatNotification, new ChatNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.VoiceIdentityNotification,
+            new VoiceIdentityNotificationCodec(), NetworkMessageTransport.Tcp)
 
-        // Player / Movement — UDP 전용입니다. 이동 상태는 최신 값이 이전 값을 대체하고
-        // 일부 유실이 허용되므로 TCP로는 보내지 않습니다. Udp만 허용해 두면 실수로
-        // TCP 클라이언트에 태웠을 때 파이프라인이 송신 직전에 거부합니다.
-        .Register(PacketId.UpdateCharacterStateRequest,
-            new UpdateCharacterStateRequestCodec(), NetworkMessageTransport.Udp)
-        .Register(PacketId.RoomCharacterSnapshotNotification,
-            new RoomCharacterSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
-
+        // 구형 3003 좌표 업로드/3004 snapshot은 의도적으로 등록하지 않습니다.
+        // enum과 codec은 과거 캡처 회귀 테스트용일 뿐, 인게임 송수신은 2000~2003입니다.
         // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
+        .Register(PacketId.SubmitReviewRequest,
+            new SubmitReviewRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ReviewConfirmedNotification,
+            new ReviewConfirmedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionResponse,
             new CharacterInteractionResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionNotification,
-            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp);
+            new CharacterInteractionNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // ------------------------------------------------ 호스트 권위 (통신 설계 표준안 v3)
+        //
+        // Unity 한 실행 파일이 일반 참가자와 권위 호스트 역할을 모두 할 수 있으므로
+        // C2S(2000/2002), S2C(2001/2003)를 전부 등록합니다. 실제 역할
+        // 제한은 HostAuthorityWorldBridge와 서버의 세션/epoch 검증에서 적용합니다.
+
+        // 입력과 스냅샷은 최신 값이 이전 값을 대체하고 일부 유실이 허용되므로 UDP입니다.
+        .Register(PacketId.PlayerInputBatchRequest,
+            new PlayerInputBatchRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.PlayerInputBatchNotification,
+            new PlayerInputBatchNotificationCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostWorldSnapshotRequest,
+            new HostWorldSnapshotRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.WorldSnapshotNotification,
+            new WorldSnapshotNotificationCodec(), NetworkMessageTransport.Udp)
+
+        // 시계 왕복도 UDP입니다. TCP로 재면 재전송 대기가 그대로 측정 오차가 됩니다.
+        .Register(PacketId.HostClockProbeRequest,
+            new HostClockProbeRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockProbeNotification,
+            new HostClockProbeNotificationCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockReplyRequest,
+            new HostClockReplyRequestCodec(), NetworkMessageTransport.Udp)
+        .Register(PacketId.HostClockProbeResponse,
+            new HostClockProbeResponseCodec(), NetworkMessageTransport.Udp)
+
+        // 생명주기와 확정 트랜잭션은 한 건이라도 유실되면 상태가 어긋나므로 TCP입니다.
+        .Register(PacketId.AuthorityContextNotification,
+            new AuthorityContextNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationReadyRequest,
+            new SimulationReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationStartedNotification,
+            new SimulationStartedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.SimulationEndedNotification,
+            new SimulationEndedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostGameLifecycleRequest,
+            new HostGameLifecycleRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleNotification,
+            new GameLifecycleNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleReadyRequest,
+            new GameLifecycleReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLifecycleReadyNotification,
+            new GameLifecycleReadyNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldTransactionNotification,
+            new WorldTransactionNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // 공용 오브젝트 — 소유권과 위치는 유실되면 안 되는 공유 상태라 TCP 전용입니다.
+        .Register(PacketId.WorldObjectCommandRequest,
+            new WorldObjectCommandRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectCommandResponse,
+            new WorldObjectCommandResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectChangedNotification,
+            new WorldObjectChangedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.WorldObjectSnapshotNotification,
+            new WorldObjectSnapshotNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

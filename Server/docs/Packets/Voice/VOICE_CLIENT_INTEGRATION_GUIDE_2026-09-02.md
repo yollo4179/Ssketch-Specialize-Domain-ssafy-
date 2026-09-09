@@ -1,13 +1,13 @@
 # Vivox 클라이언트–C++ 서버 연동 가이드 (2026-09-02)
 
-기준 문서는 저장소 루트의 `SSketch_VoiceChat_Packet_Spec.docx`이며, 클라이언트 MVP는 10002/10003을 구현한다.
+기준 문서는 저장소 루트의 `SSketch_VoiceChat_Packet_Spec.docx`이며, 클라이언트 MVP는 802/803을 구현한다.
 
 ## 현재 클라이언트 구현
 
 | 상태 | 항목 |
 |:---:|---|
-| O(완료) | `VoiceTokenRequest` 10002 등록 및 Codec |
-| O(완료) | `VoiceTokenResponse` 10003 등록 및 Codec |
+| O(완료) | `VoiceTokenRequest` 802 등록 및 Codec |
+| O(완료) | `VoiceTokenResponse` 803 등록 및 Codec |
 | O(완료) | LOGIN/JOIN `VoiceTokenAction` |
 | O(완료) | Voice ResultCode 90~95 |
 | O(완료) | `requestId` 기반 동시 요청/역순 응답 매칭 |
@@ -25,7 +25,7 @@
 
 따라서 클라이언트는 기존 프로젝트와 호환되는 4바이트 헤더를 유지한다. Voice Codec은 공통 헤더를 포함하지 않고 Payload만 처리하며, `PacketEncoder`가 헤더를 붙인다. Voice의 비동기 상관관계는 TCP 헤더 sequence가 아니라 Body의 `requestId`로 처리한다. 서버 구현도 현재 저장소 기준 4바이트 헤더를 사용해야 한다.
 
-## 10002 요청 Payload
+## 802 요청 Payload
 
 ```text
 [requestId:uint32]
@@ -48,7 +48,7 @@
 - 서버는 Socket → ClientSession → PlayerId/Room 경로로 권한을 판정한다.
 - `action=0`은 LOGIN, `action=1`은 JOIN이다.
 
-## 10003 응답 Payload
+## 803 응답 Payload
 
 ```text
 [result:uint16]

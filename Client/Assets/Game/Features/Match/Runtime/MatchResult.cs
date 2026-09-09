@@ -1,0 +1,139 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 매치가 끝났을 때의 성적표입니다. 씬을 넘어가면 인게임 오브젝트가 전부 사라지므로,
+/// 엔딩 씬이 읽을 수 있도록 <b>정적</b>으로 들고 갑니다.
+///
+/// 순위는 <see cref="MatchDirector.Standings"/> 그대로입니다 — 아침 상호평가로 매겨진
+/// 누적 점수이고, 동점 판정(마지막 라운드 점수 → 도둑질 횟수)도 그쪽 규칙을 따릅니다.
+///
+/// 우승작은 <b>매치 전체에서 가장 높은 점수를 받은 그림 한 점</b>입니다. 순위 1등의
+/// 그림이 아닐 수 있습니다 — 누적 점수는 세 라운드의 합이라 한 점의 최고작과 갈릴 수
+/// 있고, 액자에 걸 그림으로는 최고작이 맞습니다.
+/// </summary>
+public static class MatchResult
+{
+    public sealed class Entry
+    {
+        public string Label;          // 화면에 보일 이름 (예: "나", "화가 2")
+        public int Score;             // 누적 점수
+        public bool IsLocalPlayer;
+    }
+
+    /// <summary>등수 순으로 정렬된 결과. 비어 있으면 엔딩 씬이 안내 문구만 띄웁니다.</summary>
+    public static List<Entry> Ranking { get; private set; } = new List<Entry>();
+
+    public static int TotalRounds { get; private set; }
+
+    /// <summary>매치 최고점 그림을 떠 둔 사진. 없으면 null입니다.</summary>
+    public static Texture2D BestPainting { get; private set; }
+
+    /// <summary>최고작을 그린 사람의 표시 이름. 사진이 없으면 비어 있습니다.</summary>
+    public static string BestPaintingArtist { get; private set; }
+
+    /// <summary>최고작이 받은 점수입니다. 참가자 4명이 각자 0~10점을 매긴 합이라
+    /// 0~10 범위입니다 — 팀 결정 d4에 따라 제출된 점수의 평균이기 때문입니다
+    /// (<see cref="PaintingReview.RoundScore"/>).</summary>
+    public static int BestPaintingScore { get; private set; }
+
+    /// <summary>
+    /// 표시용 1위입니다. <see cref="RequiresDeathmatch"/>가 true면 <b>이 값만 보고
+    /// 우승자를 발표해서는 안 됩니다.</b>
+    /// </summary>
+    public static Entry Winner => Ranking.Count > 0 ? Ranking[0] : null;
+
+    /// <summary>
+    /// 최상위가 누적 점수 동점입니까 (팀 결정 d6: 동점은 데스매치로 가립니다).
+    /// </summary>
+    /// <remarks>
+    /// 이것을 싣지 않았을 때 실제로 이런 화면이 나왔습니다 — 1·2·3위가 모두 5점인데
+    /// "우승 — 화가 2"로 선언. 조용히 잘못된 우승자를 발표하는 것이 d6이 막으려던
+    /// 바로 그 상황입니다.
+    /// </remarks>
+    public static bool RequiresDeathmatch { get; private set; }
+
+    /// <summary>최상위 동점자 수입니다. 동점이 아니면 1입니다.</summary>
+    public static int TiedAtTopCount { get; private set; }
+
+    /// <summary>
+    /// 라운드마다 최고작 후보를 갱신합니다 — 지금까지의 최고점보다 높을 때만 사진을
+    /// 새로 뜹니다. 아침이 끝나면 그림 오브젝트가 파괴되므로(완전판 §3) 그 전에
+    /// 불러야 합니다.
+    /// </summary>
+    public static void OfferBestPainting(Texture2D snapshot, string artist, int score)
+    {
+        if (snapshot == null)
+        {
+            return;
+        }
+
+        if (BestPainting != null && score <= BestPaintingScore)
+        {
+            Object.Destroy(snapshot);
+            return;
+        }
+
+        if (BestPainting != null)
+        {
+            Object.Destroy(BestPainting);
+        }
+
+        BestPainting = snapshot;
+        BestPaintingArtist = artist;
+        BestPaintingScore = score;
+    }
+
+    /// <summary>매치가 끝날 때 순위를 확정합니다. 최고작 사진은 그대로 둡니다.</summary>
+    public static void SetRanking(
+        List<Entry> ranking, int totalRounds,
+        bool requiresDeathmatch = false, int tiedAtTopCount = 1)
+    {
+        Ranking = ranking ?? new List<Entry>();
+        TotalRounds = totalRounds;
+        RequiresDeathmatch = requiresDeathmatch;
+        TiedAtTopCount = tiedAtTopCount;
+    }
+
+    /// <summary>
+    /// 다시 시작할 때 호출합니다. 떠 둔 사진도 함께 버립니다.
+    /// </summary>
+    /// <param name="reason">
+    /// 왜 비우는지입니다. <b>정당한 호출은 반드시 적어 주세요.</b>
+    /// </param>
+    /// <remarks>
+    /// 사유 없이 채워진 성적표를 비우면 경고와 호출 스택이 남습니다. 이 값은 씬을 건너기
+    /// 위해 정적이라, 엔딩이 읽기 전에 누가 비우면 화면에는 "결과가 없습니다"로만 보이고
+    /// 원인이 드러나지 않기 때문입니다.
+    ///
+    /// 실제로 그 일이 있었습니다 — <c>PhaseController.Instance</c>는 없으면 새로 만들고
+    /// 그 <c>Awake</c>가 이 메서드를 부르는데, 씬을 떠난 뒤 정리 코드가 <c>Instance</c>를
+    /// 건드려 방금 만든 성적표를 지웠습니다. 그래서
+    /// <see cref="PhaseController.Current"/>가 생겼습니다.
+    /// </remarks>
+    public static void Clear(string reason = null)
+    {
+        // 이미 만들어진 성적표를 지우는 것은 대개 실수입니다. 이 정적 값은 씬을 건너기
+        // 위한 것이라, 엔딩이 읽기 전에 누가 비우면 "결과가 없습니다"로만 보이고 원인이
+        // 드러나지 않습니다. 그래서 그 순간의 호출 경로를 남깁니다.
+        if (Ranking.Count > 0 && string.IsNullOrEmpty(reason))
+        {
+            Debug.LogWarning(
+                $"[Match] 사유 없이 성적표({Ranking.Count}명)를 비웁니다. 엔딩이 읽기 전이면 버그입니다."
+                + "\n" + StackTraceUtility.ExtractStackTrace());
+        }
+
+        if (BestPainting != null)
+        {
+            Object.Destroy(BestPainting);
+            BestPainting = null;
+        }
+
+        BestPaintingArtist = null;
+        BestPaintingScore = 0;
+        Ranking = new List<Entry>();
+        TotalRounds = 0;
+        RequiresDeathmatch = false;
+        TiedAtTopCount = 1;
+    }
+}

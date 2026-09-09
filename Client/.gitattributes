@@ -1,0 +1,27 @@
+# 저장소 루트 .gitattributes 는 *.tga / *.fbx / *.psd / *.ai 만 LFS 로 보냅니다.
+# 아래는 Client/ 에만 적용되는 추가 규칙입니다.
+
+# Blender 원본. 항상 큰 바이너리이고 diff 가 의미 없습니다.
+*.blend filter=lfs diff=lfs merge=lfs -text
+
+# Art/ 아래 이미지. 콘셉트 시트와 렌더 미리보기가 장당 수 MB 라 LFS 로 보냅니다.
+# *.png 를 저장소 전체에 걸지 않는 이유: Assets/ 아래 UI 스프라이트와 텍스처가
+# 전부 png 라 한꺼번에 LFS 로 넘어가면 팀 전체 작업 흐름이 바뀝니다.
+Art/**/*.png filter=lfs diff=lfs merge=lfs -text
+Art/*.png filter=lfs diff=lfs merge=lfs -text
+
+# UI 텍스처만 예외로 LFS 에 보냅니다. 메인페이지 배경·로고·메뉴가 장당 2MB 를 넘어
+# 일반 blob 으로 두면 히스토리에 영구히 쌓입니다. 위 주석의 우려대로 Assets/ 전체를
+# 걸지는 않고, 실제로 큰 파일이 모여 있는 UI 아래만 지정합니다.
+Assets/Game/UI/**/*.png filter=lfs diff=lfs merge=lfs -text
+
+# 반출한 서드파티 텍스처. 팩 텍스처는 2048 아틀라스가 많아 장당 0.3~1MB 이고, 에셋을
+# 하나 고를 때마다 몇 장씩 딸려 옵니다(현재 89장 29.6MB). 루트 .gitattributes 가
+# *.fbx / *.tga 는 이미 LFS 로 보내는데 png 만 새어 나가고 있었습니다.
+#
+# 주의: 이 규칙은 "앞으로 add 되는 파일"에만 적용됩니다. 이미 커밋된 29.6MB 는 일반
+# blob 으로 남습니다. 옮기려면 git lfs migrate 로 히스토리를 다시 써야 하는데, 공유
+# 브랜치를 통째로 갈아엎는 일이라 팀이 함께 정할 문제입니다.
+Assets/ThirdPartyUsed/**/*.png filter=lfs diff=lfs merge=lfs -text
+Assets/ThirdPartyUsed/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+Assets/ThirdPartyUsed/**/*.jpeg filter=lfs diff=lfs merge=lfs -text

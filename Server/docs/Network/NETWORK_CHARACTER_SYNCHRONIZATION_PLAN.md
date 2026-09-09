@@ -15,13 +15,9 @@
 
 | ID | 이름 | 방향 | 전송 | 현재 서버 처리 |
 |---:|---|---|---|---|
-| 3001 | `CreateGameSessionRequest` | C→S | 기존 정의 | ID만 유지, 새 본문이나 핸들러를 정의하지 않음 |
-| 3002 | `CreateGameSessionResponse` | S→C | 기존 정의 | ID만 유지, 새 본문이나 핸들러를 정의하지 않음 |
 | 3003 | `UpdateCharacterStateRequest` | C→S | UDP | 구현 |
 | 3004 | `RoomCharacterSnapshotNotification` | S→C | UDP | 구현 |
 | 3005~3099 | 이동/상태 확장 예약 | - | - | 사용하지 않음 |
-
-명세가 3001/3002에 대해 "기존 정의 유지"만 규정하고 본문을 제공하지 않으므로, 서버에서 임의의 token 또는 bind 패킷을 추가하지 않는다.
 
 ## 3. EntityId와 TCP 존재 관리
 
@@ -116,3 +112,8 @@ Waiting, Loading, Playing 상태를 전송 대상으로 보고 Finished Room만 
 - 1001/1005/1006에서 받은 캐릭터 EntityId로 GameObject registry를 먼저 구성한다.
 - 3004의 모르는 EntityId는 무시하며 UDP 수신만으로 Spawn하지 않는다.
 - 보간 시 render time을 server tick보다 늦게 두고 snapshot buffer의 두 상태 사이를 보간한다.
+> **2026-09-07 폐기 공지:** 이 문서는 과거 3003/3004 클라이언트 좌표 중계 설계를
+> 보존한 기록입니다. 현재 서버 UDP dispatch에서 3003/3004는 제거됐으며 실행 계약은
+> `PACKET_SPEC.md` §9의 호스트 권위 `2000 입력 → 2001 호스트 전달 → 2002 확정 상태 →
+> 2003 방 broadcast`입니다. 새 구현은 `Packets/HostAuthority/HostAuthorityPacket.h`와
+> `Network/UDP/UdpService.cpp`를 기준으로 보십시오.

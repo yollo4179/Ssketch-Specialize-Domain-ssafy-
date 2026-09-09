@@ -180,7 +180,15 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             ? sender.Nickname : $"Player {message.SenderPlayerId}";
         _chatView.AddMessage(name, message.Content, _session.IsMe(message.SenderPlayerId));
     }
-    private void OnGameStarted(GameStartInfo info) => _sceneFlow.Load(eSceneId.InGame);
+    /// <summary>
+    /// 서버가 준 시드를 받아 둡니다. 인게임의 숲·산 배치가 이 값으로 정해져야
+    /// 참가자 모두가 같은 풍경을 봅니다.
+    /// </summary>
+    private void OnGameStarted(GameStartInfo info)
+    {
+        WorldSeed.Bind(info.RandomSeed);
+        _sceneFlow.Load(eSceneId.InGame);
+    }
     private void OnRoomExited(RoomExitedInfo info) => _sceneFlow.Load(eSceneId.Start);
     private void Render()
     {

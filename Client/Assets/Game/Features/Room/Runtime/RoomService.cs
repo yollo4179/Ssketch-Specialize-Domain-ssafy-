@@ -26,6 +26,7 @@ public sealed class RoomService : IRoomService
     private readonly ILobbyService _lobby;
     private readonly CompositeSubscription _subscriptions = new CompositeSubscription();
     private readonly SemaphoreSlim _commands = new SemaphoreSlim(1, 1);
+    private readonly Dictionary<ulong, bool> _pendingReadyStates = new Dictionary<ulong, bool>();
     private bool _disposed;
 
     public RoomService(INetworkClient network, UserSessionManager session,
@@ -61,6 +62,7 @@ public sealed class RoomService : IRoomService
                 new RoomJoinRequest(roomId, password ?? string.Empty), timeout, cancellationToken);
             if (response.Result == PacketResultCode.Success)
             {
+                _pendingReadyStates.Clear();
                 Current = Map(response);
                 Raise(Changed, Current, new RoomJoined());
             }
@@ -97,6 +99,7 @@ public sealed class RoomService : IRoomService
             _lobby.RoomCreated -= OnRoomCreated;
         _subscriptions.Dispose();
         _commands.Dispose();
+        _pendingReadyStates.Clear();
         Current = null;
     }
 
@@ -126,9 +129,16 @@ public sealed class RoomService : IRoomService
         if (Current == null || m.PlayerIdentifier == 0 || m.EntityIdentifier == 0 ||
             Find(m.PlayerIdentifier) != null)
             return;
+        bool isReady = m.IsReady;
+        if (_pendingReadyStates.TryGetValue(m.PlayerIdentifier, out bool pendingReady))
+        {
+            isReady = pendingReady;
+            _pendingReadyStates.Remove(m.PlayerIdentifier);
+        }
+
         List<RoomPlayer> players = CopyPlayers();
         players.Add(new RoomPlayer(
-            m.PlayerIdentifier, m.EntityIdentifier, m.Nickname, m.IsReady, m.SkinIdentifier));
+            m.PlayerIdentifier, m.EntityIdentifier, m.Nickname, isReady, m.SkinIdentifier));
         Replace(players: players); Raise(Changed, Current, new PlayerJoined(m.PlayerIdentifier));
     }
     private void OnRoomCreated(CreatedRoomInfo info)
@@ -136,6 +146,7 @@ public sealed class RoomService : IRoomService
         if (info == null || info.RoomId == 0 || info.HostPlayerId == 0 ||
             info.HostEntityIdentifier == 0)
             return;
+        _pendingReadyStates.Clear();
         List<RoomPlayer> players = new List<RoomPlayer>
         {
             new RoomPlayer(
@@ -148,7 +159,25 @@ public sealed class RoomService : IRoomService
     }
     private void OnPlayerLeft(RoomLeaveNotification m) { if (Current == null) return; if (_session.IsMe(m.PlayerIdentifier)) { Exit(m.ReasonCode); return; } Remove(m.PlayerIdentifier, m.ReasonCode); }
     private void OnRoomDeleted(RoomDeletedNotification m) { if (Current != null && Current.RoomId == m.RoomIdentifier) Exit(m.ReasonCode); }
-    private void OnReadyChanged(GameReadyNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.EntityIdentifier, p.Nickname, m.IsReady, p.SkinId), new ReadyChanged(m.PlayerIdentifier, m.IsReady)); }
+    private void OnReadyChanged(GameReadyNotification m)
+    {
+        if (Current == null || m.PlayerIdentifier == 0) return;
+
+        // 참가와 준비 요청은 서로 다른 클라이언트에서 시작되므로 해당 TCP 전송이 매우
+        // 가까우면 준비 알림이 참가 알림보다 먼저 Pump될 수 있습니다. 아직 명단에 없는
+        // 플레이어의 값을 버리지 않고 참가 알림에 합쳐 상대 화면도 확정 상태로 만듭니다.
+        if (Find(m.PlayerIdentifier) == null)
+        {
+            _pendingReadyStates[m.PlayerIdentifier] = m.IsReady;
+            return;
+        }
+
+        _pendingReadyStates.Remove(m.PlayerIdentifier);
+        UpdatePlayer(m.PlayerIdentifier,
+            p => new RoomPlayer(
+                p.Id, p.EntityIdentifier, p.Nickname, m.IsReady, p.SkinId),
+            new ReadyChanged(m.PlayerIdentifier, m.IsReady));
+    }
     private void OnSkinChanged(PlayerSkinChangeNotification m) { UpdatePlayer(m.PlayerIdentifier, p => new RoomPlayer(p.Id, p.EntityIdentifier, p.Nickname, p.IsReady, m.SkinIdentifier), new SkinChanged(m.PlayerIdentifier, m.SkinIdentifier)); }
     private void OnHostChanged(HostChangedNotification m) { if (Current == null || Find(m.NewHostPlayerIdentifier) == null) return; Replace(hostId: m.NewHostPlayerIdentifier); Raise(Changed, Current, new HostChanged(m.NewHostPlayerIdentifier)); }
     private void OnPlayerKicked(PlayerKickNotification m)
@@ -176,13 +205,13 @@ public sealed class RoomService : IRoomService
     }
     private void OnNetworkStateChanged(NetworkConnectionState state) { if (Current != null && (state == NetworkConnectionState.Disconnected || state == NetworkConnectionState.Faulted)) Exit(LeaveReasonCode.Disconnected); }
 
-    private void Remove(ulong id, LeaveReasonCode reason) { if (Find(id) == null) return; List<RoomPlayer> players = CopyPlayers(); players.RemoveAll(p => p.Id == id); Replace(players: players); Raise(Changed, Current, new PlayerLeft(id, reason)); }
+    private void Remove(ulong id, LeaveReasonCode reason) { _pendingReadyStates.Remove(id); if (Find(id) == null) return; List<RoomPlayer> players = CopyPlayers(); players.RemoveAll(p => p.Id == id); Replace(players: players); Raise(Changed, Current, new PlayerLeft(id, reason)); }
     private void UpdatePlayer(ulong id, Func<RoomPlayer, RoomPlayer> update, RoomChange change) { RoomPlayer old = Find(id); if (old == null) return; List<RoomPlayer> players = CopyPlayers(); int index = players.FindIndex(p => p.Id == id); players[index] = update(old); Replace(players: players); Raise(Changed, Current, change); }
     private RoomPlayer Find(ulong id) { if (Current == null) return null; for (int i = 0; i < Current.Players.Count; i++) if (Current.Players[i].Id == id) return Current.Players[i]; return null; }
     private List<RoomPlayer> CopyPlayers() => new List<RoomPlayer>(Current.Players);
     private void Replace(List<RoomPlayer> players = null, ulong? hostId = null,
         RoomState? state = null) { RoomSnapshot c = Current; Current = new RoomSnapshot(c.RoomId, hostId ?? c.HostPlayerId, c.MaximumPlayers, state ?? c.State, c.GameModeId, c.IsPrivate, c.Title, (players ?? CopyPlayers()).AsReadOnly()); }
-    private void Exit(LeaveReasonCode reason) { if (Current == null) return; Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
+    private void Exit(LeaveReasonCode reason) { if (Current == null) return; _pendingReadyStates.Clear(); Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
     private static RoomSnapshot Map(RoomJoinResponse r) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.EntityIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.GameModeIdentifier, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly()); }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(RoomService)); }
     private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { Debug.LogException(e); } }

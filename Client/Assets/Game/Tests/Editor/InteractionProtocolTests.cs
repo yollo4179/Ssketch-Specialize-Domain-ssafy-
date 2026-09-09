@@ -2,10 +2,9 @@ using System;
 using NUnit.Framework;
 
 /// <summary>
-/// 상호작용 wire 계약(3100 / 3101 / 3102) 회귀 테스트입니다.
+/// 상호작용 wire 계약(2700 / 2701 / 2702) 회귀 테스트입니다.
 ///
-/// 이 세 패킷은 <b>클라이언트 쪽 제안</b>이고 아직 서버에 없습니다. 그래서 더욱
-/// 바이트를 고정해 둡니다 — 서버 담당자가 이 값을 보고 구현하게 됩니다.
+/// C++ 서버와 클라이언트가 같은 ID/본문을 쓰는지 바이트 단위로 고정합니다.
 /// </summary>
 public sealed class InteractionProtocolTests
 {
@@ -15,11 +14,12 @@ public sealed class InteractionProtocolTests
     public void SetUp() => _registry = MessageRegistry.CreateDefault();
 
     [Test]
-    public void 번호는_명세의_Player_Action_예약_구간이다()
+    public void 번호는_공통_상호작용_시작인_2700번대다()
     {
-        Assert.AreEqual(3100, (ushort)PacketId.CharacterInteractionRequest);
-        Assert.AreEqual(3101, (ushort)PacketId.CharacterInteractionResponse);
-        Assert.AreEqual(3102, (ushort)PacketId.CharacterInteractionNotification);
+        // InGame Common 소분류의 시작 번호를 사용합니다.
+        Assert.AreEqual(2700, (ushort)PacketId.CharacterInteractionRequest);
+        Assert.AreEqual(2701, (ushort)PacketId.CharacterInteractionResponse);
+        Assert.AreEqual(2702, (ushort)PacketId.CharacterInteractionNotification);
     }
 
     /// <summary>
@@ -38,7 +38,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _3100_골든벡터()
+    public void _2700_골든벡터()
     {
         byte[] body = new CharacterInteractionRequestCodec().Encode(
             new CharacterInteractionRequest(
@@ -55,7 +55,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _3101_골든벡터()
+    public void _2701_골든벡터()
     {
         byte[] body = new CharacterInteractionResponseCodec().Encode(
             new CharacterInteractionResponse(PacketResultCode.NotInRoom, CharacterActionState.Interact));
@@ -64,7 +64,7 @@ public sealed class InteractionProtocolTests
     }
 
     [Test]
-    public void _3102_골든벡터()
+    public void _2702_골든벡터()
     {
         byte[] body = new CharacterInteractionNotificationCodec().Encode(
             new CharacterInteractionNotification(

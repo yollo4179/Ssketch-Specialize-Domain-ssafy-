@@ -416,7 +416,7 @@ MonoBehaviour:
   priority: 0
   blendDistance: 0
   weight: 1
-  sharedProfile: {fileID: 11400000, guid: 10fc4df2da32a41aaa32d77bc913491c, type: 2}
+  sharedProfile: {fileID: 11400000, guid: 647f5236f776d144584198b3cfe04be3, type: 2}
 --- !u!4 &832575519
 Transform:
   m_ObjectHideFlags: 0
@@ -482,13 +482,15 @@ MonoBehaviour:
     _initialCount: 1
     _expandCount: 1
     _maxRetainedCount: 1
-  _playerCharacter: 102
+  _playerCharacter: 107
   _playerInputConfig: {fileID: 11400000, guid: d4a631c72e224a579f5a69a17550c693, type: 2}
   _playerMovementConfig: {fileID: 11400000, guid: 58caeeeb6c354658a3c8bfba154122e6, type: 2}
   _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
   _phaseConfig: {fileID: 11400000, guid: b3a471e94d671ee4b85eef1a4006091d, type: 2}
+  _playerNetworkConfig: {fileID: 0}
   _mapLayoutConfig: {fileID: 11400000, guid: ac059395484d4833806211a7df134b78, type: 2}
   _drawingConfig: {fileID: 11400000, guid: 757573985cddc8340a20bb633d4050c5, type: 2}
+  _promptConfig: {fileID: 11400000, guid: 5f557291241142042b54a8d20b386de6, type: 2}
   _weatherConfig: {fileID: 11400000, guid: 98bcc0fbd3cb4213bc9798dabd4a3df2, type: 2}
   _weaponCatalog: {fileID: 11400000, guid: e257a4b01ec3f2e44972074d6b22fc24, type: 2}
 --- !u!114 &9000000003
@@ -504,6 +506,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _prefabCatalog: {fileID: 11400000, guid: 703c9f783c384a3d83608532e22d2583, type: 2}
+  _projectConfig: {fileID: 11400000, guid: 6ea8230a48c445a394550b72510d18b5, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

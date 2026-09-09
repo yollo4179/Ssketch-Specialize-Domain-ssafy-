@@ -12,12 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0acdecb0e54cbce4eb428885f9b50887, type: 3}
   m_Name: ProjectConfig
   m_EditorClassIdentifier: 
-  _serverHost: 13.209.66.76
+  _serverHost: 127.0.0.1
   _serverPort: 10000
   _udpServerPort: 10001
   _connectTimeoutSeconds: 5
-  _heartbeatIntervalSeconds: 0
-  _heartbeatTimeoutSeconds: 15
   _requestTimeoutSeconds: 5
   _vivoxServer: https://unity.vivox.com/appconfig/14569-my_pr-20130
   _vivoxDomain: mtu1xp.vivox.com

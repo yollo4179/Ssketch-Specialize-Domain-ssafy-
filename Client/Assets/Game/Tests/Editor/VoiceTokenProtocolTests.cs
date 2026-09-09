@@ -55,6 +55,64 @@ public sealed class VoiceTokenProtocolTests
     }
 
     [Test]
+    public void VoicePresencePacketIds_MatchServerContract()
+    {
+        Assert.That((ushort)PacketId.VoiceIdentityNotification, Is.EqualTo(804));
+        Assert.That((ushort)PacketId.VoiceMemberListRequest, Is.EqualTo(805));
+        Assert.That((ushort)PacketId.VoiceMemberListResponse, Is.EqualTo(806));
+
+        MessageRegistry registry = MessageRegistry.CreateDefault();
+        Assert.That(registry.IsAllowed(PacketId.VoiceIdentityNotification,
+            NetworkMessageTransport.Tcp), Is.True);
+        Assert.That(registry.IsAllowed(PacketId.VoiceMemberListRequest,
+            NetworkMessageTransport.Tcp), Is.True);
+        Assert.That(registry.IsAllowed(PacketId.VoiceMemberListResponse,
+            NetworkMessageTransport.Tcp), Is.True);
+    }
+
+    [Test]
+    public void IdentityCodec_DecodesServerPayload()
+    {
+        const ulong playerIdentifier = 0x0102030405060708;
+        const string uri = "sip:.ssafy-player-4@example.vivox.com";
+        PacketWriter writer = new PacketWriter();
+        byte[] uriBytes = PacketWriter.Utf8Bytes(
+            uri, VoiceTokenProtocolLimits.MaximumUriBytes, nameof(uri));
+        writer.WriteUInt64(playerIdentifier);
+        writer.WriteUInt16((ushort)uriBytes.Length);
+        writer.WriteRaw(uriBytes);
+
+        VoiceIdentityNotification message =
+            new VoiceIdentityNotificationCodec().Decode(writer.ToArray());
+
+        Assert.That(message.PlayerIdentifier, Is.EqualTo(playerIdentifier));
+        Assert.That(message.VivoxUserUri, Is.EqualTo(uri));
+    }
+
+    [Test]
+    public void MemberListCodecs_MatchEmptyRequestAndRoundTripResponse()
+    {
+        var requestCodec = new VoiceMemberListRequestCodec();
+        Assert.That(requestCodec.Encode(new VoiceMemberListRequest()), Is.Empty);
+        Assert.DoesNotThrow(() => requestCodec.Decode(Array.Empty<byte>()));
+
+        var expected = new VoiceMemberListResponse(
+            PacketResultCode.Success,
+            new[]
+            {
+                new VoiceMemberSummary(1, "sip:player-1@example"),
+                new VoiceMemberSummary(2, "sip:player-2@example")
+            });
+        var codec = new VoiceMemberListResponseCodec();
+        VoiceMemberListResponse actual = codec.Decode(codec.Encode(expected));
+
+        Assert.That(actual.Result, Is.EqualTo(PacketResultCode.Success));
+        Assert.That(actual.Members.Count, Is.EqualTo(2));
+        Assert.That(actual.Members[1].PlayerIdentifier, Is.EqualTo(2));
+        Assert.That(actual.Members[1].VivoxUserUri, Is.EqualTo("sip:player-2@example"));
+    }
+
+    [Test]
     public void ChannelName_UsesServerSpecification()
     {
         Assert.That(VoiceChannelName.FromRoomId(42), Is.EqualTo("room_42"));

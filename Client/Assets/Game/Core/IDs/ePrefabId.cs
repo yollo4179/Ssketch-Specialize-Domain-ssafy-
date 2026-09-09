@@ -12,6 +12,13 @@ public enum ePrefabId
     // — Tools/Blender/bunny_prepare.py → bunny_build.py.
     LOCAL_PLAYER_BUNNY = 102,
 
+    // image (10)~(14) 콘셉트 시트로 신규 제작한 공통 Generic 리그 캐릭터 5종.
+    LOCAL_PLAYER_DOG = 103,
+    LOCAL_PLAYER_CAT = 104,
+    LOCAL_PLAYER_CHICK = 105,
+    LOCAL_PLAYER_BUNNY_CONCEPT = 106,
+    LOCAL_PLAYER_PIG = 107,
+
     MAIN_MENU_VIEW = 200,
     LOADING_VIEW = 201,
     INTERACTION_PROMPT = 202,
@@ -99,8 +106,10 @@ public enum ePrefabId
     DECOR_BUSH = 609,
     NUKE_BUTTON = 610,
 
-    // Low Poly Ultimate Pack(Assets/polyperfect) 실제 에셋으로 만든 맵 장식 — 절차적
-    // 프리미티브(DECOR_TREE/ROCK/BUSH)를 대체한다.
+    // 맵 장식(자연물). 절차적 프리미티브(DECOR_TREE/ROCK/BUSH) → polyperfect Nature_M →
+    // Synty PolygonNature 순으로 갈아 왔다. 자연물을 Synty 에서 고르는 이유는
+    // Docs/ASSET_SELECTION.md 0절. 이름은 polyperfect 시절 것이라 실제 프리팹과 종이
+    // 살짝 다르다(OAK = SM_Tree_TallRound_01). 카탈로그가 진실이다.
     DECOR_TREE_OAK = 611,
     DECOR_TREE_ROUND = 612,
     DECOR_TREE_CONIFER = 613,
@@ -125,4 +134,49 @@ public enum ePrefabId
     // WeaponCatalog의 데이터라, 프리팹을 20개로 늘릴 이유가 없습니다 — 늘리면 밸런스를
     // 고칠 때마다 프리팹 20개를 열어야 합니다.
     PICKUP_CATALOG_WEAPON = 625,
+
+    // 바닥에 까는 잔디·자갈·둔덕. 위의 DECOR_* 가 "서 있는 것"이라면 이쪽은 "깔리는
+    // 것"이라 밴드가 따로다(MapLayoutConfig.GroundDetailRing). 바닥 텍스처만으로는
+    // 눈높이에서 평평한 판으로 보여서, 지면에 붙는 덩어리를 흩뿌려 결을 만든다.
+    DECOR_GRASS_TUFT = 626,
+    DECOR_PEBBLES = 627,
+    DECOR_GROUND_MOUND = 628,
+
+    /// 풀밭을 구울 때 쓰는 풀 한 포기. 다른 DECOR_* 와 달리 이 프리팹은 씬에 그대로
+    /// 서지 않습니다 — GrassFieldBootstrap 이 메쉬만 꺼내 수천 개를 한 덩어리로 굽습니다.
+    DECOR_GRASS_FIELD = 629,
+    DECOR_GRASS_FIELD_MID = 634,
+    DECOR_GRASS_FIELD_TALL = 635,
+
+    // 색이 다른 나무. Synty 팩은 같은 나무에 잎 재질만 바꿔 가을·벚나무를 만듭니다
+    // (Leaves_01_Yellow/Brown, Leaves_Willow_01_Pink). 데모 씬이 그렇게 씁니다 —
+    // 초록만 심으면 같은 팩이라도 밋밋해 보입니다. 프리팹은 우리가 만든 파생본입니다.
+    DECOR_TREE_BIRCH_YELLOW = 636,
+    DECOR_TREE_BIRCH_BROWN = 637,
+    DECOR_TREE_WILLOW = 638,
+    DECOR_TREE_WILLOW_PINK = 639,
+
+    // 마을 랜드마크. 랜덤 스캐터로 뿌리는 장식(DECOR_*)과 달리 자리를 사람이
+    // 정합니다 — 모닥불은 광장 한가운데, 급수탑은 개울 쪽처럼 의미가 있는 위치라
+    // 매번 다른 곳에 나오면 마을로 안 읽힙니다. 좌표는 MapLayoutConfig.PlacedProps.
+    LANDMARK_CAMPFIRE = 630,
+    LANDMARK_WATER_TOWER = 631,
+    LANDMARK_WINDMILL = 632,
+    LANDMARK_WAGON = 633,
+
+    // 연못. 물판·바닥·갈대·수련에 바위 테두리를 두른 파생 프리팹입니다. 테두리 바위의
+    // 콜라이더가 살아 있어 플레이어가 물 위를 걸어 들어가지 못합니다 — 수영이 없는
+    // 프로젝트라 통과되는 물은 없는 것만 못합니다.
+    LANDMARK_POND = 645,
+
+    // 마을 집. 기존 COTTAGE(600)는 프리미티브 조합이라 통나무 오두막 에셋으로 교체합니다.
+    // 크기가 달라 두 종을 번갈아 씁니다(마을 네 채 = 큰 집 둘, 작은 집 둘).
+    COTTAGE_CABIN_SMALL = 640,
+    COTTAGE_CABIN_BIG = 641,
+
+    // 지형 굴곡을 만드는 큰 것들. 나무·덤불(DECOR_TREE_*)과 밴드를 나눈 이유는 크기입니다 —
+    // 바위 무리가 6m, 둔덕이 13m 라 스캐터 발자국 1.2m 로 뿌리면 길과 집을 덮습니다.
+    DECOR_ROCK_CLUSTER = 642,
+    DECOR_ROCK_PILE = 643,
+    DECOR_GROUND_MOUND_LARGE = 644,
 }

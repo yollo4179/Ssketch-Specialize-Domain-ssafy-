@@ -66,8 +66,13 @@ internal sealed class TcpTransport : INetworkTransport
     public async ValueTask SendAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
         if (_stream == null) throw new NetworkDisconnectedException("Transport is not connected.");
-        await _sendLock.WaitAsync(cancellationToken);
-        try { await _stream.WriteAsync(frame, cancellationToken); }
+
+        // ConfigureAwait(false)로 Unity SynchronizationContext를 잡지 않습니다. 잡으면
+        // finally의 Release()가 메인 스레드 큐에 실려, 메인 스레드가 블로킹된 동안
+        // 세마포어가 풀리지 않고 다음 send가 그 자리에서 멈춥니다
+        // (<see cref="UdpTransport"/>의 SendAsync에 자세한 설명이 있습니다).
+        await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { await _stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false); }
         catch (Exception exception) when (!(exception is OperationCanceledException))
         {
             RaiseClosed(new NetworkError(NetworkErrorKind.SendFailure, "TCP send failed.", exception));
@@ -106,7 +111,10 @@ internal sealed class TcpTransport : INetworkTransport
         {
             while (!token.IsCancellationRequested)
             {
-                int count = await stream.ReadAsync(buffer, 0, buffer.Length, token);
+                // 이 루프도 ConnectAsync에서 인라인으로 시작되므로 메인 스레드에
+                // 묶이지 않게 합니다 (UdpTransport의 receive loop와 같은 이유).
+                int count = await stream
+                    .ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false);
                 if (count == 0)
                 {
                     RaiseClosed(new NetworkError(NetworkErrorKind.RemoteClosed, "Remote endpoint closed the connection."));

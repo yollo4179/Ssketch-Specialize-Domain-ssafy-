@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -11,7 +11,8 @@ using UnityEngine;
 /// 자동으로 집으로 보냅니다.
 ///
 /// 매치 골격: 기본 3라운드를 돌고 나면 <see cref="IsMatchOver"/>가 되어 타이머가 멈추고
-/// 최종 순위를 표시합니다. 라운드 점수 정산은 밤이 끝나는 시점에
+/// 엔딩 씬으로 넘어갑니다 — 성적표는 <see cref="MatchResult"/>에 담아 전달합니다.
+/// 라운드 점수 정산은 밤이 끝나는 시점에
 /// <see cref="MatchDirector.ResolveRound"/>가 담당하고, 그 라운드의 그림들은 완전판 §3대로
 /// 아침이 끝나는 즉시 폐기됩니다.
 /// </summary>
@@ -33,7 +34,208 @@ public sealed class PhaseController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 이미 있는 페이즈 컨트롤러입니다. <b>없으면 만들지 않고 null을 돌려줍니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Instance"/>는 없으면 새로 만들고, 그 <c>Awake</c>가
+    /// <see cref="MatchResult.Clear"/>를 부릅니다 — 새 매치가 지난 판의 순위를 물려받지
+    /// 않게 하려는 것입니다. 그래서 <b>씬을 떠난 뒤 <see cref="Instance"/>를 건드리면
+    /// 방금 만든 성적표가 지워집니다.</b> 엔딩 화면이 "결과가 없습니다"로 뜨는 원인이
+    /// 그것이었습니다.
+    ///
+    /// 정리 경로·이벤트 핸들러·진단 HUD처럼 <b>없어도 되는 곳은 이쪽을 쓰세요.</b>
+    /// 만드는 것이 의도인 곳(씬 진입 시 설정)만 <see cref="Instance"/>를 씁니다.
+    /// </remarks>
+    public static PhaseController Current => _instance;
+
     public GamePhase CurrentPhase { get; private set; } = GamePhase.Day;
+
+    /// <summary>현재 페이즈의 전체 길이(초)입니다. <see cref="TimeRemaining"/>과 짝을
+    /// 이뤄 진행률이 됩니다 - 하늘이 이 진행률로 시각을 계산합니다.</summary>
+    public float CurrentPhaseDuration => DurationFor(CurrentPhase);
+    public bool NetworkControlled { get; set; }
+
+    // ---------------------------------------------------------------------
+    // 호스트 권위 라운드·페이즈
+    //
+    // 잠정 적용 (안건 10 미결): 이 파일은 드로잉 슬라이스에 있지만 라운드·매치 전체를
+    // 관장합니다. 근본 해결은 Match로 시계를 옮기고(MatchClock) 드로잉이 그것을
+    // 구독하는(DrawingPhaseReactor) 분리인데, 페이즈가 지금 동작하지 않는 상태에서
+    // 구조를 옮기면 구조 변경과 동작 수정을 구분할 수 없게 됩니다. 그래서 이번에는
+    // 아래 두 메서드에만 변경을 모아 두었습니다 — 드로잉 담당과 동시 수정이 나도
+    // 충돌 면적이 여기로 국한됩니다. 판단 규칙은 Features/Match 의 MatchPhaseMap에
+    // 있어, 규칙을 바꿀 때 이 파일을 열 필요가 없습니다.
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// 호스트 페이즈만 반영합니다. 라운드 정산은 하지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// <c>DrawingService.StateChanged</c>가 이 형태로 부릅니다 — 그쪽은 <c>PhaseChange</c>에서
+    /// <c>phase</c>만 남기고 <c>roundIndex</c>·<c>phaseEndTick</c>을 버립니다. 라운드
+    /// 번호를 모르는 경로에서 정산까지 하면 <see cref="MatchDirector.CommitRound"/>가
+    /// 한 칸 밀린 라운드에 점수를 붙일 수 있으므로, <b>정산은 권위 있는 값을 들고 오는
+    /// 아래 경로에만</b> 맡깁니다. 두 경로는 같은 2710 트랜잭션에서 갈라져 나오므로
+    /// 이쪽이 먼저 와도 화면 페이즈만 앞서 바뀔 뿐입니다.
+    /// </remarks>
+    public void ApplyNetworkPhase(DrawingSessionPhase phase)
+    {
+        if (!NetworkControlled) return;
+
+        ForceFinishEasels(phase);
+        CurrentPhase = MatchPhaseMap.ToGamePhase(phase);
+        SyncDayNightController();
+    }
+
+    /// <summary>
+    /// 호스트가 확정한 페이즈·라운드를 그대로 반영합니다. 네트워크 매치에서 라운드가
+    /// 넘어가고 우승자가 정해지는 <b>유일한 경로</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 확장 전에는 <see cref="CurrentPhase"/>와 <see cref="IsMatchOver"/>만 갱신했고,
+    /// 그래서 네트워크 매치는 <see cref="RoundNumber"/>가 영원히 1이고
+    /// <see cref="MatchDirector.CommitRound"/>·<see cref="FinishMatch"/>가 한 번도 돌지
+    /// 않았습니다 — 라운드가 넘어가지도, 성적표가 만들어지지도 않았습니다. 여기서
+    /// 오프라인 <see cref="AdvancePhase"/>가 하던 정산을 <b>호스트가 정한 경계에서</b>
+    /// 대신 실행합니다.
+    /// </para>
+    /// <para>
+    /// 경계 판단의 기준은 <see cref="CurrentPhase"/>가 아니라 따로 들고 있는
+    /// <c>_networkPhase</c>입니다. 여섯 단계가 셋으로 접히면서
+    /// <c>evaluation → roundresult</c>처럼 <see cref="GamePhase"/>가 그대로인 전환이
+    /// 생기고, 그 전환이 바로 라운드 정산 시점이기 때문입니다.
+    /// </para>
+    /// <para>
+    /// 같은 페이즈가 다시 와도(재전송·재접속) 정산은 한 번만 돕니다. 두 번 하면 그
+    /// 라운드 점수가 두 배가 됩니다.
+    /// </para>
+    /// </remarks>
+    /// <param name="roundIndex">0부터 세는 호스트 라운드 번호입니다.</param>
+    /// <param name="secondsRemaining">페이즈가 끝나기까지 남은 초입니다.</param>
+    /// <param name="ruleRevision">주제를 넷이 같게 뽑기 위한 씨앗의 한쪽입니다.</param>
+    public void ApplyNetworkPhase(
+        DrawingSessionPhase phase, int roundIndex, float secondsRemaining, uint ruleRevision)
+    {
+        if (!NetworkControlled) return;
+
+        DrawingSessionPhase previous = _hasNetworkPhase ? _networkPhase : phase;
+        bool changed = !_hasNetworkPhase || previous != phase;
+        _networkPhase = phase;
+        _hasNetworkPhase = true;
+
+        // 라운드 번호를 정산보다 먼저 확정합니다 — CommitRound가 "몇 라운드의 점수인가"를
+        // 이 값으로 판단하므로, 뒤로 옮기면 한 칸 밀린 라운드에 점수가 붙습니다.
+        if (roundIndex >= 0)
+        {
+            RoundNumber = roundIndex + 1;
+            NetworkRoundIndex = roundIndex;
+        }
+
+        _observedRounds = Mathf.Max(_observedRounds, RoundNumber);
+
+        // 남은 시간은 매번 갱신합니다. 페이즈가 그대로여도 호스트가 다시 알려 준 값이
+        // 우리 로컬 카운트다운보다 정확하고, 재접속한 사람의 타이머도 여기서 맞습니다.
+        if (secondsRemaining >= 0f) TimeRemaining = secondsRemaining;
+
+        ForceFinishEasels(phase);
+        CurrentPhase = MatchPhaseMap.ToGamePhase(phase);
+
+        if (changed) ApplyNetworkBoundary(previous, phase, ruleRevision);
+
+        SyncDayNightController();
+    }
+
+    /// <summary>페이즈 경계에서 오프라인 모드와 같은 정산을 실행합니다.</summary>
+    /// <remarks>
+    /// 순서가 규칙입니다. 정산(<see cref="MatchPhaseMap.CommitsRound"/>)이 종료 판정보다
+    /// 먼저여야 합니다 — 호스트가 <c>evaluation</c>에서 <c>gameresult</c>로 곧장 갈 수
+    /// 있고, 그때 순서가 뒤바뀌면 마지막 라운드 점수가 성적표에 빠집니다.
+    /// </remarks>
+    private void ApplyNetworkBoundary(
+        DrawingSessionPhase previous, DrawingSessionPhase phase, uint ruleRevision)
+    {
+        // 완전판 §3: 밤이 끝난 시점의 집 소유주가 그 그림의 점수를 가져갑니다.
+        if (MatchPhaseMap.LocksOwnership(previous, phase)) Match.LockOwnership();
+
+        if (MatchPhaseMap.CommitsRound(previous, phase))
+        {
+            // 그림이 파괴되기 전에 닫습니다 — 평가 화면이 그 그림들을 들고 있습니다.
+            // 평가에서 나가는 모든 경로가 이 분기를 지나므로(roundresult·gameresult·
+            // 호스트 초기화) 닫는 곳은 여기 한 군데면 충분합니다.
+            CloseMorningReview();
+            Match.CommitRound();
+
+            // 그림이 사라지기 전에 이번 라운드 최고작을 사진으로 떠 둡니다.
+            MatchResultBuilder.CaptureRoundBest(Match);
+
+            foreach (Painting painting in
+                UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
+            {
+                Destroy(painting.gameObject);
+            }
+        }
+
+        if (MatchPhaseMap.StartsRound(previous, phase))
+        {
+            // 씨앗을 호스트 값으로 맞춰 넷이 같은 주제를 봅니다 (팀 결정 d8).
+            _prompt.Roll(MatchPhaseMap.PromptSeed(ruleRevision, RoundNumber));
+
+            // 자리표시자를 대신 준비시키지 않습니다 — 실제 참가자가 각자 보내옵니다.
+            Match.ResetReady();
+        }
+
+        if (MatchPhaseMap.OpensReview(phase)) OpenMorningReview();
+
+        if (phase == DrawingSessionPhase.GameResult)
+        {
+            IsMatchOver = true;
+            FinishMatch();
+        }
+    }
+
+    /// <summary>그릴 수 없는 페이즈로 넘어갔으면 진행 중이던 그리기를 강제로 끝냅니다.</summary>
+    private static void ForceFinishEasels(DrawingSessionPhase phase)
+    {
+        if (MatchPhaseMap.AllowsPainting(phase)) return;
+
+        foreach (PaintingEasel easel in
+            UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
+        {
+            easel.ForceFinishIfPainting();
+        }
+    }
+
+    /// <summary>
+    /// 호스트가 알려 준 0부터 세는 라운드 번호입니다. 아직 못 받았으면 -1입니다.
+    /// </summary>
+    /// <remarks>
+    /// 평가 확정을 반영할 때 "지금이 몇 라운드인가"의 근거입니다. 화면용
+    /// <see cref="RoundNumber"/>와 값이 하나 차이나므로 따로 둡니다 — 둘을 하나로 합치면
+    /// 호스트 값과 화면 값을 헷갈려 확정이 한 라운드 밀립니다.
+    /// </remarks>
+    public int NetworkRoundIndex { get; private set; } = -1;
+
+    /// <summary>
+    /// 호스트가 알려 준 6단계 페이즈입니다. 아직 못 받았으면 <c>Waiting</c>입니다.
+    /// </summary>
+    /// <remarks>
+    /// 화면용 <see cref="CurrentPhase"/>는 3단계라 <c>evaluation</c>과 <c>roundresult</c>가
+    /// 구분되지 않습니다. 그 둘의 경계가 바로 라운드 정산 시점이므로, 검증할 때는 이
+    /// 값을 봐야 합니다.
+    /// </remarks>
+    public DrawingSessionPhase NetworkPhase => _networkPhase;
+
+    /// <summary>호스트 페이즈를 한 번이라도 받았습니까. false면 아무도 발행하지 않는 것입니다.</summary>
+    public bool HasNetworkPhase => _hasNetworkPhase;
+
+    private DrawingSessionPhase _networkPhase;
+    private bool _hasNetworkPhase;
+
+    /// <summary>호스트가 실제로 돌린 라운드 수입니다. 성적표가 이 값을 씁니다 — 호스트가
+    /// 5라운드를 돌렸는데 로컬 설정이 3이면 엔딩이 "3일이 지났습니다"로 거짓말합니다.</summary>
+    private int _observedRounds;
     public int RoundNumber { get; private set; } = 1;
     public float TimeRemaining { get; private set; }
 
@@ -43,7 +245,26 @@ public sealed class PhaseController : MonoBehaviour
 
     /// <summary>참가자 명단과 누적 점수입니다. 페이즈 컨트롤러가 소유해 씬과 수명을
     /// 함께합니다 — static으로 두면 플레이 모드를 다시 시작해도 점수가 남아버립니다.</summary>
-    public MatchDirector Match { get; } = new MatchDirector();
+    public MatchDirector Match { get; private set; } = MatchDirector.CreateOffline();
+
+    /// <summary>
+    /// 방 참가자로 만든 명단으로 갈아 끼웁니다. 라운드가 시작되기 전에만 유효합니다.
+    /// </summary>
+    /// <remarks>
+    /// 점수가 이미 쌓인 뒤에 바꾸면 그 기록이 사라지므로, 씬 진입 시점에 한 번만
+    /// 부르는 것을 전제로 합니다. 로컬 정체성도 여기서 함께 갱신해
+    /// <see cref="MatchIdentity"/>와 명단이 어긋나지 않게 합니다.
+    /// </remarks>
+    public void BindMatch(MatchDirector match)
+    {
+        if (match == null) throw new System.ArgumentNullException(nameof(match));
+
+        Match = match;
+
+        MatchParticipant local = match.LocalParticipant;
+        if (local != null) MatchIdentity.BindLocal(local.Label);
+        else MatchIdentity.ResetToOffline();
+    }
 
     public int TotalRounds => _totalRounds;
 
@@ -57,12 +278,31 @@ public sealed class PhaseController : MonoBehaviour
 
     private UI_MorningReview _reviewView;
 
+    private RoundPrompt _prompt;
+
+    /// <summary>라이벌 3명을 낮이 시작되자마자 준비 완료로 두는 프로토타입 임시 처리입니다.
+    /// 아무도 조작하지 않는 자리표시자라 스스로 준비할 방법이 없고, 그러면 완전판 §2.1의
+    /// "전원 준비 시 종료"를 확인할 수 없습니다. 멀티플레이가 붙으면 없어집니다.</summary>
+    private const bool RivalsAutoReady = true;
+
+    /// <summary>완전판 §2.1: 이번 라운드에 그릴 주제입니다("접두사 + 접미사"). 라운드가
+    /// 바뀔 때 새로 뽑히고, 그 라운드의 낮·밤·아침 내내 같은 문장이 유지됩니다.</summary>
+    public string CurrentPrompt => _prompt != null ? _prompt.Text : RoundPrompt.MissingPoolText;
+
     /// <summary>InGameEntryPoint가 씬에 연결된 <see cref="PhaseConfig"/>를 넘겨줍니다.
     /// null이면 위의 완전판 기본값을 그대로 씁니다 — 설정 에셋이 없는 테스트 씬에서도
     /// 페이즈 자체는 정상 동작해야 하기 때문입니다. 이미 진행 중인 페이즈의 남은 시간도
-    /// 새 길이에 맞춰 다시 계산합니다(보통 씬 시작 직후 한 번만 호출됨).</summary>
-    public void Configure(PhaseConfig config)
+    /// 새 길이에 맞춰 다시 계산합니다(보통 씬 시작 직후 한 번만 호출됨).
+    ///
+    /// <paramref name="promptConfig"/>는 주제 단어 목록입니다. 이것도 없으면 주제 자리에
+    /// 그 사실을 적어 두고 페이즈는 그대로 돌아갑니다.</summary>
+    public void Configure(PhaseConfig config, PromptConfig promptConfig = null)
     {
+        // 주제는 페이즈 설정과 별개 에셋이라 따로 받습니다. 첫 라운드 주제는 여기서
+        // 뽑힙니다 — Awake 시점에는 아직 단어 목록을 받기 전입니다.
+        _prompt = new RoundPrompt(promptConfig);
+        _prompt.Roll();
+
         if (config == null)
         {
             return;
@@ -81,10 +321,37 @@ public sealed class PhaseController : MonoBehaviour
     {
         _instance = this;
         TimeRemaining = DurationFor(CurrentPhase);
+
+        // 설정 에셋 없이 이 컴포넌트만 올린 테스트 씬에서도 주제 자리가 비지 않도록
+        // 빈 목록으로라도 만들어 둡니다. Configure가 오면 진짜 목록으로 교체됩니다.
+        _prompt = new RoundPrompt(null);
+
+        // 첫 라운드의 낮도 준비 상태에서 시작합니다.
+        Match.ResetReady(RivalsAutoReady);
+
+        // 성적표는 씬을 건너기 위해 static입니다 — 새 매치를 시작할 때 직접 비우지 않으면
+        // 지난 판의 순위와 사진이 그대로 남습니다.
+        MatchResult.Clear("새 매치 시작");
     }
 
     private void Update()
     {
+        if (NetworkControlled)
+        {
+            // 호스트가 알려 준 남은 시간을 로컬에서 이어 셉니다. 이것이 없으면 화면의
+            // 페이즈 타이머가 아예 멈춰 있습니다 — 다음 PhaseChange가 올 때마다 다시
+            // 맞춰지므로 오차는 누적되지 않습니다.
+            //
+            // 0이 되어도 페이즈를 넘기지 않습니다. 넘기는 것은 호스트의 PhaseChange
+            // 뿐입니다 — 넷이 각자 넘기면 라운드가 어긋납니다.
+            if (!IsMatchOver && TimeRemaining > 0f)
+            {
+                TimeRemaining = Mathf.Max(0f, TimeRemaining - Time.deltaTime);
+            }
+
+            return;
+        }
+
         if (IsMatchOver)
         {
             return;
@@ -97,10 +364,37 @@ public sealed class PhaseController : MonoBehaviour
         }
     }
 
+    /// <summary>완전판 §2.1의 "모든 플레이어가 준비된 상태이면 종료 가능"입니다. 로컬
+    /// 플레이어의 준비 상태를 뒤집고, 그 결과 전원이 준비됐으면 낮을 그 자리에서 끝냅니다.
+    ///
+    /// 낮에만 의미가 있습니다 — 준비는 "그리기를 마쳤다"는 신고이기 때문입니다.
+    /// 밤/아침에 부르면 아무 일도 하지 않습니다.</summary>
+    public void ToggleLocalReady()
+    {
+        if (IsMatchOver || CurrentPhase != GamePhase.Day)
+        {
+            return;
+        }
+
+        MatchParticipant local = Match.FindByLabel(MatchDirector.LocalPlayerLabel);
+        if (local == null)
+        {
+            return;
+        }
+
+        local.SetReady(!local.IsReady);
+
+        if (Match.AllReady)
+        {
+            AdvancePhase();
+        }
+    }
+
     /// <summary>현재 페이즈를 즉시 끝내고 다음 페이즈로 넘어갑니다. 타이머가 0이 되면
     /// 자동 호출되고, DayNightButton도 수동 스킵으로 직접 호출합니다.</summary>
     public void AdvancePhase()
     {
+        if (NetworkControlled) return;
         if (IsMatchOver)
         {
             return;
@@ -130,6 +424,13 @@ public sealed class PhaseController : MonoBehaviour
         if (CurrentPhase == GamePhase.Day)
         {
             RoundNumber++;
+
+            // 완전판 §2.1: 주제는 라운드마다 새로 정해집니다.
+            _prompt.Roll();
+
+            // 준비 상태도 라운드마다 초기화합니다 — 지난 낮에 누른 준비가 남아 있으면
+            // 새 라운드가 시작하자마자 끝나 버립니다.
+            Match.ResetReady(RivalsAutoReady);
         }
 
         TimeRemaining = DurationFor(CurrentPhase);
@@ -185,7 +486,7 @@ public sealed class PhaseController : MonoBehaviour
 
         // 아직 다른 플레이어가 없어 라이벌 3명은 그림을 그리지 않는다. 매 라운드 루프를
         // 끝까지 돌려보려면 훔칠 대상이 계속 있어야 하므로, 이 시점에 없는 만큼 채운다.
-        DrawingSliceBootstrap.EnsureRivalPaintings();
+        // Rival paintings are no longer synthesized; participants draw their own.
 
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
@@ -207,7 +508,7 @@ public sealed class PhaseController : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting.OwnerLabel == MatchDirector.LocalPlayerLabel)
+            if (MatchIdentity.IsLocal(painting.OwnerLabel))
             {
                 return;
             }
@@ -239,6 +540,10 @@ public sealed class PhaseController : MonoBehaviour
         CloseMorningReview();
         Match.CommitRound();
 
+        // 그림이 사라지기 전에 이번 라운드 최고작을 사진으로 떠 둡니다 — 엔딩 액자에
+        // 걸 그림이고, 아래 Destroy가 지나가면 뜰 수 있는 픽셀이 남지 않습니다.
+        MatchResultBuilder.CaptureRoundBest(Match);
+
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
@@ -248,7 +553,35 @@ public sealed class PhaseController : MonoBehaviour
         if (RoundNumber >= _totalRounds)
         {
             IsMatchOver = true;
+            FinishMatch();
         }
+    }
+
+    /// <summary>
+    /// 성적표를 굳히고 엔딩 씬으로 넘깁니다. 성적표는 <see cref="MatchResult"/>에 정적으로
+    /// 담아 두는데, 씬을 넘어가면 인게임 오브젝트가 전부 파괴되기 때문입니다.
+    /// </summary>
+    private void FinishMatch()
+    {
+        TimeRemaining = 0f;
+
+        // 라운드 수는 호스트가 정합니다 (팀 결정 d7: 지금은 3라운드지만 나중에 선택 UI가
+        // 붙어도 이 코드는 그대로여야 합니다). 로컬 설정값을 쓰면 호스트가 5라운드를
+        // 돌렸는데 엔딩이 "3일이 지났습니다"로 거짓말합니다.
+        MatchResultBuilder.BuildRanking(
+            Match, NetworkControlled ? Mathf.Max(_observedRounds, 1) : _totalRounds);
+
+        // 그리는 중이었다면 캔버스를 정리해 두고 넘어갑니다.
+        foreach (PaintingEasel easel in
+            UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
+        {
+            easel.ForceFinishIfPainting();
+        }
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        GameInstance.Instance.Services.SceneFlow.Load(eSceneId.Ending);
     }
 
     // ---------------------------------------------------------------------
@@ -279,10 +612,11 @@ public sealed class PhaseController : MonoBehaviour
 
             services.UI.RegisterAll(new List<UIBase> { _reviewView });
             _reviewView.ReviewCompleted += OnReviewCompleted;
+            _reviewView.Submit += OnReviewSubmitted;
         }
 
         services.UI.Open<UI_MorningReview>();
-        _reviewView.BeginReview(Match.CurrentRoundPaintings);
+        _reviewView.BeginReview(Match.CurrentRoundPaintings, CurrentPrompt);
     }
 
     private void CloseMorningReview()
@@ -298,6 +632,17 @@ public sealed class PhaseController : MonoBehaviour
 
     /// <summary>플레이어가 모든 그림 평가를 마쳤습니다. 아침 타이머가 끝나기를 기다리지 않고
     /// 바로 다음 페이즈로 넘어갑니다 — 평가가 아침의 유일한 할 일이기 때문입니다.</summary>
+    /// <summary>
+    /// 평가 점수를 호스트로 보내는 통로입니다. <c>InGameEntryPoint</c>가 연결합니다.
+    /// </summary>
+    /// <remarks>
+    /// 비어 있으면 로컬 점수만 남습니다 — 방 없이 도는 단독 씬에서 정상적인 상태이고,
+    /// 서버가 <c>2707</c>을 처리하기 전(안건 2 미결)에도 화면은 그대로 돌아갑니다.
+    /// </remarks>
+    public System.Action<PaintingReview> ReviewSubmitter { get; set; }
+
+    private void OnReviewSubmitted(PaintingReview review) => ReviewSubmitter?.Invoke(review);
+
     private void OnReviewCompleted()
     {
         if (CurrentPhase == GamePhase.Morning && !IsMatchOver)
@@ -311,6 +656,7 @@ public sealed class PhaseController : MonoBehaviour
         if (_reviewView != null)
         {
             _reviewView.ReviewCompleted -= OnReviewCompleted;
+            _reviewView.Submit -= OnReviewSubmitted;
             _reviewView = null;
         }
 
@@ -344,11 +690,57 @@ public sealed class PhaseController : MonoBehaviour
     {
         if (IsMatchOver)
         {
-            DrawFinalResults();
+            // 최종 순위는 엔딩 씬(EndingEntryPoint)이 그립니다.
             return;
         }
 
         DrawPhaseBar();
+        DrawPromptBar();
+
+        if (CurrentPhase == GamePhase.Day)
+        {
+            DrawReadyBar();
+        }
+    }
+
+    /// <summary>완전판 §2.1의 준비 현황입니다. 낮에만 띄웁니다 — 다른 페이즈에는 준비라는
+    /// 개념이 없습니다.</summary>
+    private void DrawReadyBar()
+    {
+        MatchParticipant local = Match.FindByLabel(MatchDirector.LocalPlayerLabel);
+        bool localReady = local != null && local.IsReady;
+
+        GUIStyle style = new GUIStyle(GUI.skin.box)
+        {
+            fontSize = 14,
+            alignment = TextAnchor.MiddleCenter,
+        };
+        style.normal.textColor = localReady
+            ? new Color(0.55f, 0.95f, 0.6f)
+            : new Color(0.88f, 0.88f, 0.9f);
+
+        string label = "준비 " + Match.ReadyCount + " / " + Match.Participants.Count +
+            (localReady ? "   ·   준비 완료 (콘솔에서 해제)" : "   ·   다 그렸으면 콘솔에서 준비");
+
+        GUI.Box(new Rect(Screen.width * 0.5f - 210f, 86f, 420f, 26f), label, style);
+    }
+
+    /// <summary>완전판 §2.1의 주제를 페이즈 바 바로 아래에 띄웁니다. 낮에만이 아니라
+    /// 라운드 내내 보여 줍니다 — 밤에 무엇을 훔칠지, 아침에 무엇을 기준으로 평가할지가
+    /// 같은 주제에서 나오기 때문입니다.</summary>
+    private void DrawPromptBar()
+    {
+        GUIStyle style = new GUIStyle(GUI.skin.box)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.MiddleCenter,
+        };
+        style.normal.textColor = new Color(0.95f, 0.92f, 0.75f);
+
+        GUI.Box(
+            new Rect(Screen.width * 0.5f - 210f, 54f, 420f, 30f),
+            "오늘의 주제 — " + CurrentPrompt,
+            style);
     }
 
     private void DrawPhaseBar()
@@ -367,56 +759,6 @@ public sealed class PhaseController : MonoBehaviour
             " · " + minutes.ToString("0") + ":" + seconds.ToString("00");
 
         GUI.Box(new Rect(Screen.width * 0.5f - 210f, 10f, 420f, 42f), label, style);
-    }
-
-    private void DrawFinalResults()
-    {
-        GUIStyle titleStyle = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 22,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        titleStyle.normal.textColor = new Color(1f, 0.85f, 0.4f);
-
-        GUIStyle bodyStyle = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 16,
-            alignment = TextAnchor.UpperLeft,
-            padding = new RectOffset(16, 16, 14, 14),
-        };
-        bodyStyle.normal.textColor = Color.white;
-
-        MatchParticipant winner = Match.Winner;
-        string title = winner != null
-            ? "매치 종료 — 우승: " + winner.DisplayName
-            : "매치 종료";
-
-        float width = 460f;
-        float left = Screen.width * 0.5f - width * 0.5f;
-        GUI.Box(new Rect(left, 80f, width, 52f), title, titleStyle);
-
-        System.Text.StringBuilder text = new System.Text.StringBuilder();
-        text.AppendLine("― 최종 순위 (" + _totalRounds + "라운드 누적) ―");
-        AppendStandings(text);
-        text.AppendLine();
-        text.AppendLine("동점 시: 마지막 라운드 점수 → 도둑질 횟수 순으로 판정");
-        text.AppendLine("(완전판의 데스매치 타이브레이크는 밀레스톤 6)");
-
-        GUI.Box(new Rect(left, 138f, width, 230f), text.ToString(), bodyStyle);
-    }
-
-    private void AppendStandings(System.Text.StringBuilder text)
-    {
-        List<MatchParticipant> standings = Match.Standings();
-        for (int i = 0; i < standings.Count; i++)
-        {
-            MatchParticipant participant = standings[i];
-            string you = participant.IsLocalPlayer ? "  ←" : string.Empty;
-            text.AppendLine(
-                (i + 1) + "위  " + participant.DisplayName +
-                "   " + participant.TotalScore + "점" +
-                "   (도둑질 " + participant.TheftCount + "회)" + you);
-        }
     }
 
     private string PhaseLabel()

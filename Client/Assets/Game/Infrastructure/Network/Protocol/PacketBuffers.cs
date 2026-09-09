@@ -37,6 +37,30 @@ public ref struct PacketReader
 
     public ushort ReadUInt16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
 
+    /// <summary>
+    /// 부호 있는 8비트입니다. 통신 설계 표준안의 <c>InputCommand.moveX/moveZ</c>가 씁니다.
+    /// </summary>
+    public sbyte ReadInt8() => unchecked((sbyte)ReadUInt8());
+
+    /// <summary>
+    /// 부호 있는 16비트입니다. 표준안의 <c>InputCommand.aimPitch</c>가 씁니다.
+    /// </summary>
+    public short ReadInt16() => unchecked((short)ReadUInt16());
+
+    /// <summary>
+    /// 길이만 알고 내용은 해석하지 않는 구간을 그대로 떠냅니다.
+    /// </summary>
+    /// <remarks>
+    /// 모르는 종류의 변경 레코드를 정확히 건너뛰거나, 해석을 아는 계층에 넘기기 위한
+    /// 것입니다. 길이 검증은 <see cref="Take"/>가 이미 하므로 잘린 payload는 여기서
+    /// 프로토콜 위반이 됩니다.
+    /// </remarks>
+    public byte[] ReadBytes(int count)
+    {
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        return count == 0 ? Array.Empty<byte>() : Take(count).ToArray();
+    }
+
     public uint ReadUInt32() => BinaryPrimitives.ReadUInt32LittleEndian(Take(4));
 
     public ulong ReadUInt64() => BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
@@ -149,6 +173,12 @@ public sealed class PacketWriter
     public void WriteBoolean(bool value) => WriteUInt8(value ? (byte)1 : (byte)0);
 
     public void WriteUInt16(ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(Advance(2), value);
+
+    /// <summary>부호 있는 8비트입니다 (표준안 <c>InputCommand.moveX/moveZ</c>).</summary>
+    public void WriteInt8(sbyte value) => WriteUInt8(unchecked((byte)value));
+
+    /// <summary>부호 있는 16비트입니다 (표준안 <c>InputCommand.aimPitch</c>).</summary>
+    public void WriteInt16(short value) => WriteUInt16(unchecked((ushort)value));
 
     public void WriteUInt32(uint value) => BinaryPrimitives.WriteUInt32LittleEndian(Advance(4), value);
 

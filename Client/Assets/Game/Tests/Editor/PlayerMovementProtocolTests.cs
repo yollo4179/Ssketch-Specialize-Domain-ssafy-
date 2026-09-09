@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using NUnit.Framework;
 
 /// <summary>
-/// Player / Movement wire 계약(3003 / 3004) 회귀 테스트입니다.
+/// 과거 Player / Movement wire 계약(3003 / 3004) 캡처를 읽는 codec 회귀 테스트입니다.
 ///
 /// <see cref="PacketGoldenTests"/>와 같은 원칙입니다 — 왕복만 검증하면 클라이언트가 혼자
 /// 틀린 규격으로 일관되게 동작해도 통과하므로, C++ 서버와 맞춰야 하는 값은
 /// <b>고정 바이트 배열</b>로 못박습니다. 이 파일의 기대값과 SSketch PlayerMovement UDP
 /// Packet Specification §4·§5는 항상 같아야 합니다.
 ///
-/// TCP와 달리 헤더가 8바이트(<see cref="UdpPacketHeader"/>)라는 점에 주의하십시오.
+/// 현재 인게임 registry에는 등록하지 않습니다. 실제 이동은 2000~2003 호스트 권위
+/// 경로만 사용하며, 이 fixture는 과거 패킷을 새 규격으로 오해하지 않게 보존합니다.
 /// </summary>
 public sealed class PlayerMovementProtocolTests
 {
@@ -26,10 +27,19 @@ public sealed class PlayerMovementProtocolTests
             UdpPacketHeader.RecommendedMaxDatagramSize));
     }
 
-    /// <summary>파이프라인이 하는 것과 같은 순서로 datagram 하나를 만듭니다.</summary>
-    private byte[] Frame(INetworkMessage message, uint sequence) =>
-        _encoder.Encode(new PacketEnvelope(
-            _registry.GetId(message.GetType()), _registry.Serialize(message), sequence));
+    /// <summary>비활성 legacy codec의 캡처 바이트만 직접 재현합니다.</summary>
+    private byte[] Frame(INetworkMessage message, uint sequence)
+    {
+        if (message is UpdateCharacterStateRequest update)
+            return _encoder.Encode(new PacketEnvelope(
+                PacketId.UpdateCharacterStateRequest,
+                new UpdateCharacterStateRequestCodec().Encode(update), sequence));
+        if (message is RoomCharacterSnapshotNotification snapshot)
+            return _encoder.Encode(new PacketEnvelope(
+                PacketId.RoomCharacterSnapshotNotification,
+                new RoomCharacterSnapshotNotificationCodec().Encode(snapshot), sequence));
+        throw new ArgumentException("legacy movement message가 아닙니다.", nameof(message));
+    }
 
     private static UpdateCharacterStateRequest SampleUpdate() =>
         new UpdateCharacterStateRequest(
@@ -273,11 +283,11 @@ public sealed class PlayerMovementProtocolTests
     // ------------------------------------------------------------- registry
 
     [Test]
-    public void 이동_패킷은_UDP에서만_허용된다()
+    public void 구형_좌표_패킷은_런타임_registry에서_비활성이다()
     {
-        Assert.IsTrue(_registry.IsAllowed(
+        Assert.IsFalse(_registry.IsAllowed(
             PacketId.UpdateCharacterStateRequest, NetworkMessageTransport.Udp));
-        Assert.IsTrue(_registry.IsAllowed(
+        Assert.IsFalse(_registry.IsAllowed(
             PacketId.RoomCharacterSnapshotNotification, NetworkMessageTransport.Udp));
 
         Assert.IsFalse(_registry.IsAllowed(

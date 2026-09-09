@@ -250,18 +250,50 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DayNightController
   _transitionDuration: 3
+  _skyboxFadeDuration: 2.5
+  _skyboxBlendMaterial: {fileID: 2100000, guid: 98e4a6b6a504e224f953eae086790107, type: 2}
   _daySkyTint: {r: 0.325, g: 0.639, b: 0.878, a: 1}
-  _nightSkyTint: {r: 0.04, g: 0.06, b: 0.14, a: 1}
+  _nightSkyTint: {r: 0.55, g: 0.6, b: 0.75, a: 1}
   _dayGroundColor: {r: 0.639, g: 0.78, b: 0.541, a: 1}
   _nightGroundColor: {r: 0.02, g: 0.03, b: 0.05, a: 1}
   _dayExposure: 1.35
-  _nightExposure: 0.2
+  _nightExposure: 1
   _dayAtmosphereThickness: 0.62
   _nightAtmosphereThickness: 0.9
-  _dayLightColor: {r: 1, g: 1, b: 1, a: 1}
+  _dayLightColor: {r: 1, g: 0.88, b: 0.72, a: 1}
   _nightLightColor: {r: 0.35, g: 0.42, b: 0.65, a: 1}
-  _dayLightIntensity: 2
-  _nightLightIntensity: 0.12
+  _dayLightIntensity: 1.7
+  _nightLightIntensity: 0.55
+  _sunAzimuthDeg: 150
+  _sunArcTiltDeg: 38
+  _horizonSoftness: 0.14
+  _freeRunHoursPerSecond: 0.4
+  _sunDiscMaterial: {fileID: 2100000, guid: 6dd291519990ed04c810c291db666f52, type: 2}
+  _moonDiscMaterial: {fileID: 2100000, guid: c45fb645402ac8e46ad064b12301607a, type: 2}
+  _sunDiscAngularSizeDeg: 11
+  _moonDiscAngularSizeDeg: 9
+  _sunDiscBrightness: 4
+  _sunDiscDimPower: 2
+  _moonDiscBrightness: 1.8
+  _discHorizonSoftness: 0.03
+  _moonDiscColor: {r: 0.92, g: 0.94, b: 1, a: 1}
+  _sunDiscHorizonDim: 0.5
+  _useFillLight: 1
+  _dayFillColor: {r: 0.599, g: 0.689, b: 0.904, a: 1}
+  _nightFillColor: {r: 0.25, g: 0.32, b: 0.55, a: 1}
+  _dayFillIntensity: 0.55
+  _nightFillIntensity: 0.15
+  _fillLightEulerAngles: {x: 49, y: 149, z: 0}
+  _useBaseFog: 1
+  _dayFogColor: {r: 0.925, g: 0.876, b: 0.782, a: 1}
+  _nightFogColor: {r: 0.1, g: 0.13, b: 0.22, a: 1}
+  _dayFogStart: 40
+  _dayFogEnd: 400
+  _nightFogStart: 25
+  _nightFogEnd: 260
+  _overrideAmbient: 1
+  _dayAmbient: {r: 0.46, g: 0.52, b: 0.62, a: 1}
+  _nightAmbient: {r: 0.3, g: 0.34, b: 0.44, a: 1}
 --- !u!114 &2043090177647546139
 MonoBehaviour:
   m_ObjectHideFlags: 0

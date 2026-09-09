@@ -1,0 +1,264 @@
+# Development Log
+
+이 저장소에서 일어난 **실질적 변경**을 시간순으로 짧게 남깁니다. 최신 항목이 위입니다.
+자세한 맥락과 검증 내역은 `HANDOFF.md`, 현재 상태는 `CURRENT_STATE.md`에 있습니다.
+
+한 줄 형식: `날짜 — 영역 — 무엇을 왜 (검증 여부)`
+
+> 프로토타입 시절(팀 저장소 이전)의 로그는 `Archive/Prototype/Dev/DEV_LOG.md`에
+> 보존돼 있습니다. 그 로그의 파일 경로는 이 저장소에 적용되지 않습니다.
+
+---
+
+- **2026-09-09 — 환경 — 밤하늘 행성을 완전히 제거.** 사용자 요청. 재질만 비우면 죽은
+  필드·메서드가 남으므로 `SkyBodies.ConfigurePlanet/SetPlanet`, `DayNightController` 의
+  `_planet*` 필드 5개와 호출부, 프리팹 5줄, 그리고 `Env_SkyBody_Planet.mat` ·
+  `Env_Planet_GasGiant.png` 에셋까지 지웠다. 달·별·성운은 그대로.
+  *(검증: 재컴파일·Console 0건, 리플렉션으로 필드/메서드 소멸 확인, Play 22시 캡처에서
+  원반 2개(해·달)만 남고 행성 자리가 빈 것을 확인.)*
+
+- **2026-09-09 — 검증 — 하늘 시스템을 실제 페이즈 진행과 빌드로 확인, 셰이더 스트립 버그 수정.**
+  시각을 박지 않고 12분간 실제로 돌려 Day→Night→Morning→Day 한 바퀴를 관측: 시각이
+  페이즈 진행률과 소수점까지 일치, 전환에서 끊김 없음, 크로스페이드가 진행 중인 순간
+  (blend 0.74/0.15)까지 포착, Console 에러 0건, 조명 갱신 0.012ms·GC 0B. Windows64 빌드
+  2회 모두 에러 0·우리 코드 경고 0. 그 과정에서 `SkyboxBlend` 가 `Shader.Find` 로만
+  참조돼 **빌드에서 스트립되던 것**을 발견(에디터만 정상, 빌드에선 컷으로 되돌아감) —
+  `Env_SkyboxBlend.mat` 을 만들어 프리팹에 물려 해결, 빌드 바이너리 대조로 확인.
+  *(검증: 실제 실행·빌드 2회. 빌드된 exe 실행과 네트워크 진행 경로는 미확인.)*
+
+- **2026-09-09 — 환경 — 해·달에 NASA 사진(LROC 달 지도·SDO 태양)을 입히고 행성·성운
+  밤하늘·스카이박스 크로스페이드를 넣음.** `SkyBody` 셰이더에 평면/구면 텍스처 매핑과
+  표면 게인, 사전곱 합성 추가(경계 링 제거). 절차적 가스 행성 지도를 만들어 밤에 띄움.
+  맑음/구름/폭풍 밤하늘을 성운·소용돌이로 교체(승격 424MB). 새 `SkyboxBlend` 셰이더로
+  사진 교체를 2.5초 크로스페이드해 아침 컷을 없앰. *(검증: Console 0건, Play 캡처 —
+  정오·지평선 해, 달, 행성, 블렌드 0/0.5/1. 실제 페이즈 진행·날씨 전환 조합·빌드 미확인.)*
+
+- **2026-09-09 — 환경 — 하늘 사진을 낮/밤 2단에서 낮/저녁/밤 3단으로 넓히고 AllSky를 승격.**
+  `SkyClock.eSkyPhase`와 `WeatherConfig.DuskSky` 신설, 날씨 10종 중 7종에 노을 하늘을
+  물리고 노을·황혼·우주는 비웠다(그 자체가 하나의 하늘). 사진 교체는 크로스페이드가
+  아니라 컷이라 두 사진이 가장 비슷한 지점으로 옮겼다 — 저녁 17.4→18.6시, 아침 7.8→6.2시.
+  그리고 `Assets/Allsky/`가 무시 폴더라 클론하면 하늘이 전부 Missing이던 것을 고쳤다:
+  참조 168파일 446MB를 `ThirdPartyUsed/AllSky/`로 MoveAsset(기존 LFS 규칙에 자동 적용).
+  *(검증: 재컴파일 3회·Console 0건, 경계값 확인, 승격 후 참조 27/27 정상, Play 모드 캡처.
+  실제 페이즈 진행과 날씨 10종 전수는 미확인. 테스트·빌드 미실행.)*
+
+- **2026-09-09 — 환경 — 하루 하늘 시스템의 밤·일몰을 실제 캡처와 대조해 보정.**
+  밤하늘이 검정이던 원인은 `_nightSkyTint`/`_nightExposure`가 절차적 하늘 시절 값이라
+  밤 사진에 곱해져 죽인 것 → (0.55,0.60,0.75)·1.0. 일몰에 하늘만 한밤중이던 원인은
+  밤 사진이 18.9시에 켜지는데 팔레트는 20.8시까지 일몰이라 별 사진에 주황이 곱해진 것
+  → 밤 열쇠 19.8시, `NightSkyStartHour` 19.9시. 노출 후보 4단계를 캡처해 골랐다.
+  *(검증: 재컴파일·Console 0건 + Play 모드에서 시각 8지점 고정 카메라 캡처 육안 대조.
+  페이즈를 실제로 흘려보낸 확인과 테스트·빌드는 미실행.)*
+
+## 2026-09
+
+- **2026-09-08 — 네트워크/프로토콜 — 패킷 ID를 1000/100 단위 분류와 C2H/H2C 표기로 통일.**
+  Chat/Voice `800~806`, InGame `2000~2712`로 서버·클라이언트·명세·테스트를 동기화하고,
+  서버 기준 Object/StateEffect 뒤에 클라이언트 전용 ID를 이어 붙여 payload 충돌을 없앴다.
+  *(검증: WireCheck 145 assertions, C++ Debug Server 빌드, HostAuthorityRoomTests 통과.
+  Unity Play Mode/E2E는 미실행.)*
+
+- **2026-09-08 — 통합 — develop 우선으로 UI·캐릭터·JobQueue 변경 병합.**
+  `GameInstance`의 필수 `ProjectConfig` 조립과 develop의 Room Job 단일 writer를 유지했다.
+  게임 시작 capability 검증·`StartHostAuthority`·UDP epoch 정리·9103 전송은 같은 Room Job
+  내부로 합쳐 호스트 권위 기능과 퇴장·준비 경합 방지를 함께 보존했다.
+  *(검증: 서버 Debug x64 빌드, HostAuthorityRoomTests, 클라이언트 런타임·에디터 컴파일,
+  호스트 권위 회귀 137 tests 통과. Unity 2클라이언트 E2E는 미실행.)*
+
+- **2026-09-08 — 호스트 권위/수명 — 게스트 퇴장 actor를 Runner에서도 즉시 등록 해제.**
+  TCP Room 명단에서 나간 Entity를 snapshot 목록만이 아니라 `HostWorldRunner`, 브리지 actor
+  표와 원격 GameObject에서도 같은 프레임에 제거한다. 나간 캐릭터가 3103에 계속 포함돼
+  `state_rejected → silent → stalled`로 이어지던 경로를 차단했다.
+  *(검증: C# 런타임 오류 0, 에디터 기존 경고 2·오류 0, 관련 회귀 137 tests 통과.
+  실제 Unity 2클라이언트 퇴장 E2E는 미실행.)*
+
+- **2026-09-08 — 문서 — CharacterController 접지 유실과 3000틱 동기화 중단 상세화.**
+  `CollisionFlags.Below`와 읽기 전용 `isGrounded`의 차이, 두 번의 Move 사이에서 접지가
+  사라지는 순서, 기존·수정 코드, 내부 Y 속도가 서버 `-1000` 제한에 걸리는 계산과 회귀
+  테스트, 방 생성·입장부터 `malformed → silent → stalled` 및 종료 후 context reject까지의
+  실제 로그 타임라인을 별도 트러블슈팅 문서에 정리했다.
+  *(문서 검증: 현재 `CharacterMotor`, `PredictiveCharacterMotor`, `UdpService` 및 테스트와 대조.)*
+
+- **2026-09-08 — 호스트 권위/물리 — 3000틱 수직 속도 발산과 snapshot stall 보정.**
+  수평 CharacterController Move 전 접지를 보존해 바닥 위 중력 누적을 막고, 실제 낙하는
+  50m/s 종단속도로 제한했다. 9106 이후 시계 probe를 중단하며 서버 malformed 로그에는
+  실패한 host tick·Entity·필드를 출력한다.
+  *(검증: C# 런타임 오류 0, 에디터 기존 경고 2·오류 0, 회귀 136 tests, C++ Debug 빌드와
+  HostAuthorityRoomTests 통과. Unity 2클라이언트 3000틱 이상 체감은 미실행.)*
+
+- **2026-09-08 — 네트워크/진단 — 서버 재시작 뒤 UDP 자동 복구와 호스트 권위 로그 추가.**
+  Windows UDP 10054를 연결 종료가 아닌 일시 datagram 유실로 처리해 같은 포트의 서버가
+  돌아오면 기존 소켓으로 입력·snapshot 송수신을 재개한다. 서버에는 전용 로그 채널과
+  패킷 거부·socket/relay 실패·input/snapshot silence 진단을 추가하고 트러블슈팅 문서를
+  새 폴더에 정리했다.
+  *(검증: C# 런타임 오류 0, 에디터 기존 경고 2·오류 0, 회귀 133 tests, C++ Debug 빌드,
+  Release-next HostAuthorityRoomTests 통과. 새 Release 서버 교체와 Unity 2클라이언트 체감은
+  미실행.)*
+
+- **2026-09-08 — 호스트 권위/UDP — 누락된 호스트 시계 relay와 미래 입력 포화 방지.**
+  서버와 클라이언트에 9111→9112→9113→9114 왕복을 연결해 게스트 tick을 실제 Unity 호스트의
+  완료 tick으로 재보정한다. 최근 3104 ACK보다 입력을 최대 12틱까지만 앞세워 응답 유실이나
+  호스트 프레임 지연이 256칸 입력 버퍼 포화와 이후 조작 거절로 이어지지 않게 했다.
+  *(검증: C# 런타임 오류 0, 에디터 기존 경고 2·오류 0, 회귀 132 tests, WireCheck 145개
+  단언, C++ Debug 전체 빌드와 HostAuthorityRoomTests 통과. 새 서버 바이너리의 실제 Unity
+  2클라이언트 UDP 왕복은 재시작 없이 미실행.)*
+
+- **2026-09-08 — 호스트 권위/방 상태 — 명단 epoch 재시작 예외와 준비 표시 유실 보정.**
+  같은 프레임에 `9103→9105`가 이어질 때 지연 파괴 중인 Runner를 다시 추가해 `null`이 되던
+  경로를 제거하고, Runner·로컬 actor를 epoch마다 재설정해 재사용한다. 명단보다 먼저 받은
+  준비 알림은 보류했다가 참가 알림에 병합해 상대 화면의 준비 상태가 남도록 했다.
+  *(검증: C# 런타임 경고/오류 0, 에디터 기존 경고 2·오류 0, 회귀 130 tests 통과.
+  Release `DummyClient2` 2소켓 준비 응답·상대 알림 E2E 통과. 실제 Unity 2클라이언트
+  Play Mode 재검증은 필요.)*
+
+- **2026-09-08 — 호스트 권위 — 로컬 이동 Animator의 지연·떨림 제거.**
+  로컬 Animator를 원격 상태·권위 tick writer에서 분리하고 매 렌더 프레임 입력을 단일
+  writer로 즉시 적용한다. 1인칭에서 Renderer를 숨겨도 로컬 뼈 갱신이 컬링되지 않게 했다.
+  예측/권위 모터의 수평→수직 충돌 순서를 맞추고 reconcile 직전 실제 VisualRoot 위치를
+  이어 그려 30Hz 확정마다 발생하던 로컬 위치 톱니 떨림도 막았다.
+  *(검증: C# 런타임 컴파일 경고/오류 0, 에디터 기존 경고 2·오류 0, 회귀 124 tests 통과.
+  실제 Play Mode 체감 검증은 필요.)*
+
+- **2026-09-08 — 문서 — 호스트 권위 이동·점프 동기화 트러블슈팅 작성.**
+  게스트 로컬 Animator 정지, yaw 불일치, 입력 edge 유실, 부족한 snapshot 버퍼, 접지 Y 외삽,
+  중복 충돌체를 원인별로 정리하고 수동 재현·완료 판정과 증상별 진단 순서를 남겼다.
+  *(문서 검증: 구현 커밋 `5b618c5`와 관련 회귀 테스트 124개 결과 대조.)*
+
+- **2026-09-08 — 호스트 권위 — 게스트 걷기·이동 방향 회전과 점프 입력·표시 동기화 보정.**
+  게스트 예측 캐릭터가 Animator를 직접 갱신하고, 카메라 고정 설정이 아니면 권위/예측 모터가
+  모두 이동 방향을 바라보게 했다. 같은 tick 뒤쪽에 들어온 점프 edge는 다음 명령까지 보존하며,
+  30Hz snapshot 버퍼 확장과 접지 Y 외삽 차단으로 점프 중 순간이동·Terrain 끼임 경로를 줄였다.
+  권위 전환 때 남던 표시 충돌체도 함께 제거한다.
+  *(검증: C# 런타임/에디터 컴파일 오류 0, 관련 회귀 124 tests 통과. 실제 2클라이언트
+  Play Mode 체감 검증은 미실행.)*
+
+- **2026-09-07 — 네트워크/인게임 — 미등록이던 7061 게임 생명주기 알림 수신 복구.**
+  서버의 기존 7060~7063 계약을 명세와 클라이언트 ID·DTO·codec·TCP registry에 반영하고,
+  현재 world의 새 lifecycle revision만 세션 상태로 적용하도록 했다. 이제 25바이트 7061을
+  `Unhandled packet`으로 건너뛰지 않는다.
+  *(검증: C# 런타임/에디터 MSBuild 성공, WireCheck 145 assertions, 호스트 회귀 110 tests,
+  C++ Release HostAuthorityRoomTests 통과. 실제 2클라이언트 Play Mode는 미실행.)*
+
+- **2026-09-07 — 호스트 권위 — 호스트 로컬 입력 지연과 게스트의 원격 플레이어 관통 보정.**
+  호스트 명령을 권위 Runner의 다음 tick에 즉시 넣고 서버 loopback은 기존 입력 버퍼에서
+  중복 제거합니다. 게스트는 원격 캐릭터의 최신 확정 위치에 충돌 캡슐을 두고 시각 모델만
+  보간해, 로컬 예측이 상대를 관통한 뒤 snapshot에서 되돌아오는 현상을 막습니다.
+  *(검증: C# 런타임/에디터 MSBuild 성공, 호스트 회귀 105 tests. 실제 2클라이언트
+  Play Mode 체감 검증은 미실행.)*
+
+- **2026-09-07 — 호스트 권위 — 같은 방 참가자의 웨이팅룸 이동과 인게임 전환 연결.**
+  서버가 Waiting 상태에서도 `9103/9105` 권위 세션을 열고 명단 변경마다 epoch를 갱신하며,
+  `DevWaitingRoomStage`가 3101 입력·Unity 호스트 물리·3104 확정 snapshot을 사용합니다.
+  GameStart는 웨이팅룸 UDP를 비운 뒤 새 인게임 context로 교체합니다.
+  *(검증: C# 런타임 MSBuild 경고/오류 0, 호스트 회귀 104 tests, C++ Release
+  HostAuthorityRoomTests 통과. 실제 2클라이언트 E2E는 미실행.)*
+
+- **2026-09-07 — 호스트 권위 — 인게임 이동을 3101 입력 relay와 Unity 호스트 물리로 연결.**
+  C++ 서버가 actor/host/WorldContext를 검증해 3101→3102, 3103→3104로 중계하고,
+  `HostAuthorityWorldBridge`가 방 참가자를 한 물리 월드에서 시뮬레이션해 확정 snapshot을
+  보냅니다. 구형 3003/3004 실행 경로는 registry·엔트리·서버 dispatch에서 제거했고,
+  capability를 연결 직후 협상하도록 바꿨습니다. 공통 상호작용 ID도 양쪽 `7000~7002`로
+  통일했으며 패킷/핸들러에 신뢰 경계와 epoch/중복 처리 주석을 추가했습니다.
+  *(검증: C# 런타임/에디터 MSBuild 성공, WireCheck 137 assertions, 호스트 회귀 104 tests,
+  C++ Debug x64 전체 빌드 및 HostAuthorityRoomTests 통과. Play Mode/E2E는 UPM IPC 실패로 미실행.)*
+
+- **2026-09-07 - 전투 - 기절을 한 방 판정에서 누적 게이지로 전환 (`feat/stun-gauge`).**
+  기획서 §4.1의 "일정 횟수 이상 공격 성공 시 기절"을 수치로 옮겼습니다. 가득 100,
+  기절 해제 후 50에서 재시작, 초당 1 감소, 맨손 10 / 방망이·권총 15 / 스턴건류 100.
+  `WeaponDefinition.StunImpact` 기본값이 100이라 기존 항목의 동작은 바뀌지 않습니다.
+  맨손 값은 명중 판정이 없어 아직 연결되지 않았습니다.
+  *(검증: Roslyn 컴파일 런타임 275 / 에디터 35 소스 경고 0, 게이지 규칙 단언 25개 통과.
+  **Unity Test Runner·Play Mode 미실행.**)*
+
+- **2026-09-07 - 아이템 - 시야 방해 효과(연막탄·섬광탄) 추가 (`feat/item-effects`).**
+  ITM-014 대응으로 `WeaponDefinition`에 시야 수치 3개(기본값 0)를 넣고, 섬광은 기존
+  피격 통로에, 연막은 폭발 처리에 연결했습니다. 회복 규칙은 UnityEngine 비의존
+  상태기계로 분리했습니다. 기획서 §4.2에 있으나 에셋에
+  누락돼 있던 연막탄(C)·섬광탄(C)을 카탈로그에 추가해 실제로 동작하게 했습니다
+  (수치는 초기값). 드래프트·러버밴딩(ITM-001/002/016)은 확률표 미정이라
+  착수하지 않았습니다.
+  *(검증: Roslyn 컴파일 런타임 274 / 에디터 34 소스 경고 0, 회복 규칙 단언 17개 통과.
+  **Unity Test Runner·Play Mode 미실행.**)*
+- **2026-09-07 — 네트워크/인게임 — 권위 제어 ID를 표준안 `9101~9107`로 원복하고
+  이동 더미를 엔트리 포인트에서 비활성화.** 월드 명령 `7011~7016`은 유지했으며,
+  8바이트 헤더 범위·루프백 호스트·테스트·`PACKET_SPEC.md`를 함께 변경했습니다.
+  `InGameEntryPoint`에서는 고래/고양이 생성 호출만 주석 처리하고 구현은 보존했습니다.
+  *(검증: WireCheck 전체 및 Host Authority 137개 단언 통과. Unity/서버 연동 미실행.)*
+
+- **2026-09-07 — 잠금장치·QTE — 문 해제 QTE와 Toast 큐 신규 구현
+  (`feat/door-lock-qte`).** `Features/Security/` 슬라이스를 새로 만들어 자물쇠(5초)·
+  도어락(3초)·탈옥(3초 x 3회) QTE를 한 상태기계로 처리하고, CLI-009 Toast 큐·병합을
+  붙여 다중 침입 경보 유실을 없앴습니다. 키 시퀀스 생성 주체는 호스트/서버로 합의해
+  교체 지점(`QteChallengeService`)만 열어 두고 임시 로컬 발급자를 씁니다. 문에 파괴
+  상태·내구도는 두지 않았습니다(기획 확정). 기존 `HouseDoor` 연출은 손대지 않았습니다.
+  상호작용 흐름은 기획 확정에 맞춰 접근 → 선택(QTE / 억지로 열기) → 결과이며,
+  QTE 실패는 선택 단계로 복귀하고 성공은 경보 없이 통과합니다. 억지로 열기는 잠금 종류별로 자물쇠 1초·도어락 2초입니다.
+  *(검증: Unity 비의존 로직을 dotnet으로 컴파일해 단언 85개 실행, 전부 통과.
+  **Unity 컴파일·Play Mode·Test Runner는 미실행** — UnityMCP 연결 불가.)*
+- **2026-09-07 - 그림 - 운반·절도·배치를 원장 기반으로 전환 (`feat/painting-ledger`).**
+  소유권과 집 배치의 진실을 씬 오브젝트 참조에서 `PaintingLedger`(uint ID)로 옮기고,
+  집기·놓기·절도 홀드를 요청/확정 구조로 분리했습니다(ITM-019). 점수 귀속은 현재
+  위치가 아니라 마지막 유효 집을 따르며(CHS-007), 경쟁 요청은 한 명에게만 성공합니다.
+  `Painting`의 기존 속성은 원장 파생값으로 남겨 호출부를 깨지 않았습니다.
+  운반 감속 수치는 기존 동작(30% 감소)을 유지했고 CHS-008과의 불일치는 기획 확인 대상입니다.
+  *(검증: Roslyn 컴파일 런타임 278 / 에디터 34 소스 경고 0, 원장 규칙 단언 44개 통과.
+  **Unity Test Runner·Play Mode 미실행.**)*
+
+- **2026-09-07 — 캐릭터 — 5종을 콘셉트 시트와 수치 대조해 형태·비율·색을 전면 보정.**
+  시트와 렌더를 같은 높이로 리사이즈해 목을 검출하고 머리·몸 비율을 재는 방식으로
+  네 가지를 고쳤다. (1) 5종이 같은 얼굴이던 문제 — 눈 좌표를 손으로 적지 않고
+  `FACE_LAYOUT` 비율에서 계산, 곡면 위에 눕히는 `head_point` 신설. (2) 주둥이가
+  "붙인 공"으로 보이던 문제 — `ellipsoid`가 셰이딩을 강제로 부드럽게 칠하던 것이 원인.
+  (3) 귀·모자 — Pig 귀가 머리 옆면 판이었고 Cat·Bunny 챙이 모자 안에 파묻혀 있었다.
+  (4) 두상·몸 비율 — 종별 `HEAD_EXPONENT`/`HEAD_SCALE`/`BODY_SCALE` 도입.
+  Dog 몸통 평균폭이 시트 .309 대비 .440 이었던 것이 .308 로 맞았다.
+  *(검증: 4방향 + Walk 렌더, FBX 5종 전수 통과. Unity Play Mode 는 미실행.)*
+- **2026-09-07 — 리깅 — 늘어진 귀 고정 방식을 좌표 박스에서 정점 그룹으로 교체.**
+  Dog 귀를 시트 길이(z 1.57~0.66)로 늘리자 `rigid_boxes` 범위가 팔과 겹쳐 어떤
+  임계값으로도 가를 수 없게 됐다. 만들 때 `__head_rigid` 정점 그룹으로 표시하고
+  `bind_weights(rigid_group=...)`가 그대로 읽는다. `rigid_boxes`·`HANGING_EARS` 제거.
+  `BODY_SCALE` 도입에 맞춰 `scaled_bones(lateral)`로 본 좌표도 함께 축소.
+  *(검증: 5종 Walk 프레임 렌더에서 전단·지연 없음.)*
+- **2026-09-07 — 아트 — 미리보기 렌더 설정 오류로 팔레트를 두 번 오진.**
+  Blender 4부터 기본 뷰 트랜스폼이 AgX 라 채도가 눌려 병아리 노랑이 카키로 보였다.
+  `Standard`로 바꾸고 노출(900/450 → 560/280)·스페큘러(0.5 → 0.10)를 잡은 뒤에야
+  비교가 가능해졌고, 실제로 틀린 값은 `orange`·`pink`·`teal`·`burgundy` 넷과
+  Dog 털에 옷 색(`cream2`)을 쓴 것 하나였다.
+
+- **2026-09-07 — 캐릭터 — 콘셉트 시트 5종을 실루엣 로프트 방식으로 재제작하고 Unity 반입.**
+  타원체 적층 방식이 측면에서 계속 무너져 `Tools/Blender/silhouette_loft.py`(정면·측면 외곽선
+  동시 입력)를 신설. 5종 정점 4.2k~5.9k / 18본 / 6클립. 프리팹·컨트롤러·마스크·카탈로그
+  등록까지 완료. 방법은 `Docs/CONCEPT_SHEET_MODELING.md`에 문서화.
+  *(검증: 4방향 렌더 + Play Mode 진입. 클립 전환·보폭·성능은 미검증 — HANDOFF 참고.)*
+- **2026-09-07 — 검증 — UnityMCP로 런타임 검증 수행, 문서 오류 2건 수정.**
+  EditMode 테스트 189개 실행(4개 실패 — 헤더 규격 2건, 이동 로직 2건),
+  Play Mode에서 Start→Lobby→WaitingRoom→InGame→Ending 전 구간 전이 성공(에러 0건),
+  Windows64 개발 빌드 실행. 문서의 "8바이트 헤더" 단정과 "AppFlowManager가 씬 전이를
+  담당"이 사실과 달라 수정. **`PACKET_SPEC.md`와 코드의 헤더 규격 불일치는 팀 결정 필요.**
+  *(검증: 실제 실행. 서버 미기동이라 사용자 흐름·동기화는 여전히 미확인.)*
+- **2026-09-07 — 캐릭터 아트 — 콘셉트 시트 기반 Dog/Cat/Chick/Bunny/Pig 5종의 신규
+  경량 메시·18본 리그·FBX 제작.** 기존 Bunny/BlackCat 메시 재사용 없음. 공통 체형
+  1차 시안은 폐기하고 Dog V2 기준의 종별 독립 실루엣과 부드러운 스킨 셰이딩으로 재제작.
+  각 FBX에 Walk/Idle/Carry/Draw/HoldItem/PickUp 6액션 포함.
+  *(검증: Blender 5.1 재임포트 및 정지/걷기 렌더. Unity Play Mode는 미실행.)*
+- **2026-09-07 — 에셋 — 신규 임포트 팩 5종(622MB)을 `ThirdParty/` 아래로 이동 완료.**
+  `Client/.gitignore`에 원본·목적지 양쪽 규칙 추가, `ThirdPartyPackRelocator` 이동
+  목록에 5건 등록(`asset_store` 껍데기 제거 포함) 후 Unity에서 실행.
+  Dry Run 성공 5/실패 0, 본 실행 후 Console 에러 0건, 고아 `.meta` 0건, GUID 유지.
+  *(검증: Unity Console + 파일시스템 + `git check-ignore`. 빌드·테스트는 미실행.)*
+- **2026-09-07 — 문서 — 루트에 있던 `AGENTS.md`/`CLAUDE.md`/`ProjectDocs/`를 `Client/`
+  아래로 이동.** `Client/AGENTS.md`, `Client/CLAUDE.md`, `Client/Docs/Project/`.
+  두 진입점 문서를 클라이언트 범위로 재작성(서버 규칙은 `Server/AGENTS.md` 포인터로 축소).
+  본문 경로와 상대 링크 전면 갱신, 저장소 루트는 무변경으로 복구.
+- **2026-09-07 — 문서 — 프로토타입 워크스페이스의 에이전트 지침과 `Client/Docs/Project/`를 이
+  저장소로 이관.** 루트 `AGENTS.md`/`CLAUDE.md` 신규 작성, `Client/Docs/Project/` 신설(Design·
+  Technical·Templates 이관, Dev 3종 신규 작성, 프로토타입 문서는 `Archive/Prototype/`에
+  배너 붙여 보존), `Client/Docs/PROJECT_STRUCTURE.md`를 실제 `Assets/Game/` 구조로 교체.
+  바이너리(.docx·이미지·SourceModels 98MB 중 대부분)는 이관하지 않음.
+  *(검증: 파일 시스템 확인만. Unity·서버 미실행.)*
+- **2026-09-07 — 문서 — 위 이관 결과 재검증 및 사실 오류 6건 수정.** 아카이브 무결성
+  (줄 수 대조), 원문 동일성(`cmp`), 상대 링크 전수 검사(깨짐 0건), 씬↔진입점 GUID 대조
+  (7/7)를 수행. 서드파티 커밋 정책(`ThirdPartyUsed/`), Fusion 파일 수(5→6),
+  `FusionSceneLoader` 성격, Unity 다운그레이드 미확인 주장, Start 씬 진입점,
+  빌드 등록 씬·테스트 개수를 수정. 상세는 `HANDOFF.md`.
+  *(검증: 정적 확인만. 여전히 Unity·서버 미실행.)*

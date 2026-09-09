@@ -1,69 +1,136 @@
 using System;
 
 /// <summary>
-/// 서버 <c>Packets/Common/PacketIdentifier.h</c>와 1:1 대응하는 패킷 번호입니다.
-/// 값을 바꾸면 Wire 계약이 깨지므로 서버 헤더와 함께 수정해야 합니다.
+/// 서버 <c>Packets/Common/PacketIdentifier.h</c>와 공유하는 패킷 번호입니다.
+/// Host-authority 번호는 클라이언트 선행 계약이며 서버 구현 전에 같은 값으로 추가해야
+/// 합니다. 값을 바꾸면 Wire 계약이 깨지므로 서버 헤더와 함께 수정해야 합니다.
+///
+/// Decimal 대역은 <c>SSketch_PlayerMovement_UDP_Packet_Specification.docx</c>의 기존 표와
+/// 현재 프로젝트의 확정 확장 대역을 함께 따릅니다.
+/// <list type="bullet">
+/// <item>0000~0999: Communication / Connection</item>
+/// <item>1000~1999: Room / Lobby</item>
+/// <item>2000~2999: InGame</item>
+/// <item>7000~7999: Object Interaction</item>
+/// </list>
 /// </summary>
 public enum PacketId : ushort
 {
+    // ------------------------------------- Communication / Connection (0000~0999)
+    ChatRequest = 800,                    // C2S
+    ChatNotification = 801,               // S2C Broad
+    VoiceTokenRequest = 802,              // C2S
+    VoiceTokenResponse = 803,             // S2C
+    VoiceIdentityNotification = 804,      // S2C
+    VoiceMemberListRequest = 805,         // C2S
+    VoiceMemberListResponse = 806,        // S2C
+
     /// <summary>로그인과 연결 제어 패킷입니다.</summary>
     LoginRequest = 900,                  // C2S
     LoginResponse = 901,                 // S2C
     HeartbeatRequest = 902,              // S2C
     HeartbeatResponse = 903,             // C2S
 
-    ChatRequest = 10000,                 // C2S
-    ChatNotification = 10001,            // S2C Broad
-    VoiceTokenRequest = 10002,           // C2S
-    VoiceTokenResponse = 10003,          // S2C
-
+    // ---------------------------------------------- Room / Lobby (1000~1999)
     RoomCreateRequest = 1000,            // C2S
     RoomCreateResponse = 1001,           // S2C
     RoomListRequest = 1002,              // C2S
     RoomListResponse = 1003,             // S2C
     RoomJoinRequest = 1004,              // C2S
     RoomJoinResponse = 1005,             // S2C
-    RoomJoinNotification = 1006,         // Broad
+    RoomJoinNotification = 1006,         // S2C Broad
     RoomLeaveRequest = 1007,             // C2S
-    RoomLeaveNotification = 1008,        // Broad
-    RoomDeletedNotification = 1009,      // Broad
+    RoomLeaveNotification = 1008,        // S2C Broad
+    RoomDeletedNotification = 1009,      // S2C Broad
     GameReadyRequest = 1010,             // C2S
     GameReadyResponse = 1011,            // S2C
-    GameReadyNotification = 1012,        // Broad
+    GameReadyNotification = 1012,        // S2C Broad
     PlayerKickRequest = 1013,            // C2S
     PlayerKickResponse = 1014,           // S2C
-    PlayerKickNotification = 1015,       // Broad
+    PlayerKickNotification = 1015,       // S2C Broad
     GameStartRequest = 1016,             // C2S
     GameStartResponse = 1017,            // S2C
-    GameStartNotification = 1018,        // Broad
+    GameStartNotification = 1018,        // S2C Broad
     PlayerSkinChangeRequest = 1019,      // C2S
     RoomLeaveResponse = 1020,            // S2C
-    HostChangedNotification = 1021,      // Broad
+    HostChangedNotification = 1021,      // S2C Broad
     PlayerSkinChangeResponse = 1022,     // S2C
-    PlayerSkinChangeNotification = 1023, // Broad
+    PlayerSkinChangeNotification = 1023, // S2C Broad
 
-    // ------------------------------------------------ Player / Movement (3000~3999)
+    // ----------------------------------------------------------- InGame (2000~2999)
+
+    // 2000~2099: Player State
+    PlayerInputBatchRequest = 2000,       // C2S UDP 30Hz, InputCommand 1~8개
+    PlayerInputBatchNotification = 2001,  // S2C UDP (Host only)
+    HostWorldSnapshotRequest = 2002,      // C2S UDP (Host only) 30Hz
+    WorldSnapshotNotification = 2003,     // S2C UDP Broad
+
+    // 2100~2199: Day Phase / Drawing
+    CanvasCommandRequest = 2100,          // C2H
+    CanvasCommandNotification = 2101,     // C2H
+    HostCanvasCommitRequest = 2102,       // H2C
+    CanvasCommitNotification = 2103,      // H2C Broad
+    CanvasCommandResponse = 2104,         // H2C
+    HostCanvasResultRequest = 2105,       // H2C
+
+    // 2200~2299: Night Phase
+
+    // 2300~2399: Dawn Phase / Evaluation
     //
-    // SSketch PlayerMovement UDP Packet Specification v1.0.
-    // 이 구간은 TCP가 아니라 UDP로만 오갑니다 — 헤더도 8바이트입니다
-    // (<see cref="UdpPacketHeader"/>).
-    //
-    // 3001 CreateGameSessionRequest / 3002 CreateGameSessionResponse는 명세가 "기존
-    // 예약"으로 적어 두었으나 클라이언트에도 서버에도 구현이 없어 비워 둡니다. 번호는
-    // 다른 용도로 재사용하지 않습니다.
+    // 아침 상호 평가입니다. 표준안에는 점수를 싣는 자리가 없어 처음에는 WorldCommand
+    // (2707)의 명령 kind 17과 WorldTransaction(2710)의 변경 kind 17로 만들었는데, 팀이
+    // "평가는 2300번대 전용 패킷"으로 정해 여기로 옮겼습니다 — 드로잉(2100/2101)과 같은
+    // 관례입니다. 그 결과 점수 집계 주체가 Unity 호스트에서 C++ 서버로 바뀝니다.
+    SubmitReviewRequest = 2300,               // C2S
+    ReviewConfirmedNotification = 2301,       // S2C Broad
 
-    UpdateCharacterStateRequest = 3003,       // C2S  UDP  약 30Hz
-    RoomCharacterSnapshotNotification = 3004, // S2C  UDP  약 30Hz Broad
+    // 2400~2499: Object
+    HostObjectSpawnRequest = 2400,           // C2S (Host only)
+    ObjectSpawnNotification = 2401,          // S2C Broad
+    HostObjectDespawnRequest = 2402,         // C2S (Host only)
+    ObjectDespawnNotification = 2403,        // S2C Broad
+    WorldObjectCommandRequest = 2404,        // C2S
+    WorldObjectCommandResponse = 2405,       // S2C
+    WorldObjectChangedNotification = 2406,   // S2C Broad
+    WorldObjectSnapshotNotification = 2407,  // S2C Broad
 
-    // 3005 ~ 3099 : Movement 보정 및 UDP session 등록 예약
+    // 2500~2599: Host
+    ProtocolCapabilityRequest = 2500,         // C2S
+    ProtocolCapabilityResponse = 2501,        // S2C
+    AuthorityContextNotification = 2502,      // S2C
+    SimulationReadyRequest = 2503,            // C2S
+    MembershipChangeNotification = 2504,      // S2C (Host only)
+    HostClockProbeRequest = 2505,              // C2S UDP
+    HostClockProbeNotification = 2506,         // S2C UDP (Host only)
+    HostClockReplyRequest = 2507,              // C2S UDP (Host only)
+    HostClockProbeResponse = 2508,             // S2C UDP
+    // 2600~2699: LifeCycle
+    SimulationStartedNotification = 2600,     // S2C Broad
+    SimulationEndedNotification = 2601,       // S2C Broad
+    HostGameLifecycleRequest = 2602,          // C2S (Host only)
+    GameLifecycleNotification = 2603,         // S2C Broad
+    GameLifecycleReadyRequest = 2604,         // C2S
+    GameLifecycleReadyNotification = 2605,    // S2C (Host only)
 
-    // 상호작용은 공유 상태를 바꾸므로 UDP가 아니라 TCP입니다. 연출(누가 무슨 동작을
-    // 하고 있는가)만 UDP CharacterState의 ActionState로 흐릅니다.
-    CharacterInteractionRequest = 3100,      // C2S  TCP
-    CharacterInteractionResponse = 3101,     // S2C  TCP
-    CharacterInteractionNotification = 3102, // Broad TCP
+    // 2700~2999: Common
+    CharacterInteractionRequest = 2700,       // C2S
+    CharacterInteractionResponse = 2701,      // S2C
+    CharacterInteractionNotification = 2702,  // S2C Broad
 
-    // 3103 ~ 3199 : Player Action / Emote 확장 예약
+    HostStateEffectApplyRequest = 2703,        // C2S (Host only)
+    StateEffectAppliedNotification = 2704,     // S2C Broad
+    HostStateEffectRemoveRequest = 2705,       // C2S (Host only)
+    StateEffectRemovedNotification = 2706,     // S2C Broad
+    WorldCommandRequest = 2707,               // C2H
+    WorldCommandNotification = 2708,          // C2H
+    HostWorldTransactionRequest = 2709,       // H2C
+    WorldTransactionNotification = 2710,      // H2C Broad
+    WorldCommandResponse = 2711,              // H2C
+    HostCommandResultRequest = 2712,          // H2C
+    // ------------------------------------------------ Legacy wire fixture (runtime 비활성)
+    UpdateCharacterStateRequest = 3003,
+    RoomCharacterSnapshotNotification = 3004,
+
 }
 
 public enum ChatChannel : byte
@@ -202,7 +269,8 @@ public sealed class PacketEnvelope
     public byte[] Payload { get; }
 
     /// <summary>
-    /// 현재 서버 TCP 헤더에는 sequence 필드가 없으므로 TCP 수신 패킷에서는 0입니다.
+    /// 기존 서버 TCP 헤더에는 sequence 필드가 없어 legacy TCP 수신에서는 0입니다.
+    /// 새 drawing/world v3 TCP 및 UDP에서는 수신한 sequence를 유지합니다.
     /// UDP 등 sequence를 지원하는 전송 계층과의 모델 호환을 위해 유지합니다.
     /// </summary>
     public uint Sequence { get; }
