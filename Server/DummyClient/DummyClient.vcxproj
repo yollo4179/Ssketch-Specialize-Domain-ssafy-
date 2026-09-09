@@ -184,6 +184,7 @@
     <ClCompile Include="Test\Connect\SessionManagerTest.cpp" />
     <ClCompile Include="Test\Draw\HandleDrawStrokeChunkNorification.cpp" />
     <ClCompile Include="Test\Draw\SendDrawStrokeChunkRequest.cpp" />
+    <ClCompile Include="Test\Draw\SendDrawStrokeStorageTest.cpp" />
     <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
     <ClCompile Include="Test\Packet\PacketParser.cpp" />
     <ClCompile Include="Test\Room\RoomCreateTest.cpp" />

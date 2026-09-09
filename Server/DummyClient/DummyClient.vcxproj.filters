@@ -34,6 +34,7 @@
     <ClCompile Include="Test\Draw\SendDrawStrokeChunkRequest.cpp" />
     <ClCompile Include="Test\Draw\HandleDrawStrokeChunkNorification.cpp" />
     <ClCompile Include="Test\Room\RoomJoin.cpp" />
+    <ClCompile Include="Test\Draw\SendDrawStrokeStorageTest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
