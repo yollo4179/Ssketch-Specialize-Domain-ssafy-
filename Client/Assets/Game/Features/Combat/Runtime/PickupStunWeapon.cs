@@ -30,8 +30,10 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     // 원기둥 기본 축(로컬 Y, 세로)이 소켓의 앞(Z)을 향하도록 90도 보정 — 안 그러면 세워진
     // 채로 고정되어 목표를 겨누지 못하는 것처럼 보인다.
     [SerializeField] private Vector3 _taserHoldEuler = new Vector3(90f, 0f, 0f);
-    [SerializeField] private Vector3 _clubHoldPosition = new Vector3(0f, 0f, -0.04f);
-    [SerializeField] private Vector3 _clubHoldEuler = new Vector3(-8f, 0f, -5f);
+    // 클럽의 장착 포즈는 CharacterModeCatalog의 MeleeWeaponSocket에서 관리한다.
+    // 네트워크 Replica가 장착 오브젝트를 소켓 기준 identity로 맞추므로 여기서는 중복 보정하지 않는다.
+    [SerializeField] private Vector3 _clubHoldPosition = Vector3.zero;
+    [SerializeField] private Vector3 _clubHoldEuler = Vector3.zero;
     [SerializeField] private float _clubPushStrength = 2.2f;
 
     private Transform _player;
@@ -197,10 +199,11 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
         transform.localPosition = _weaponKind == StunWeaponKind.Taser ? _taserHoldPosition : _clubHoldPosition;
 
-        if (!_swingInProgress)
+        // 클럽은 플레이 모드에서 손에 든 각도를 직접 조정해 기준값을 찾을 수 있도록
+        // 매 프레임 직렬화된 회전으로 되돌리지 않는다. 테이저만 기존 고정을 유지한다.
+        if (!_swingInProgress && _weaponKind == StunWeaponKind.Taser)
         {
-            transform.localRotation = Quaternion.Euler(
-                _weaponKind == StunWeaponKind.Taser ? _taserHoldEuler : _clubHoldEuler);
+            transform.localRotation = Quaternion.Euler(_taserHoldEuler);
         }
 
         transform.localScale = Vector3.one;
@@ -433,6 +436,12 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     private IEnumerator SwingAnimation()
     {
         _swingInProgress = true;
+        if (_weaponKind == StunWeaponKind.Club)
+        {
+            // 플레이 중 조정한 클럽 회전을 공격 애니메이션의 기준 자세로 사용한다.
+            _restingLocalRotation = transform.localRotation;
+        }
+
         Quaternion start = _restingLocalRotation;
         Quaternion backswing = start * Quaternion.Euler(-35f, -25f, 0f);
         Quaternion strike = start * Quaternion.Euler(55f, 30f, 0f);

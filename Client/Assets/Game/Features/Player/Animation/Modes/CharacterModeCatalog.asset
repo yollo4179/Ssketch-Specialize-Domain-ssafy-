@@ -29,8 +29,8 @@ MonoBehaviour:
     _basicAttackState: Base Layer.BasicAttack
     _triggerBasicAttack: 1
     _attachMeleeSocketToRightHand: 1
-    _meleeSocketLocalPosition: {x: 0, y: 0, z: 0}
-    _meleeSocketLocalEuler: {x: 0, y: 0, z: 0}
+    _meleeSocketLocalPosition: {x: 0, y: 0, z: -0.04}
+    _meleeSocketLocalEuler: {x: -112, y: -30, z: 0}
   - _itemPrefabId: 605
     _mode: 2
     _animatorVariants:

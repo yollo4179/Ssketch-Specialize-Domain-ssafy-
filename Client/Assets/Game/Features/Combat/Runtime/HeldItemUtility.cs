@@ -184,7 +184,7 @@ public static class HeldItemUtility
     // TEMP Sci-Fi 총의 축 보정은 모델 자식 대신 hand_R 아래 GunPoint에서만 관리한다.
     private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-90f, -30f, 0f);
     private static readonly Vector3 NetworkMeleeLocalPosition = new Vector3(0f, 0f, -0.04f);
-    private static readonly Quaternion NetworkMeleeLocalRotation = Quaternion.Euler(-8f, 0f, -5f);
+    private static readonly Quaternion NetworkMeleeLocalRotation = Quaternion.Euler(-112f, -30f, 0f);
 
     /// <summary>두 손으로 드는 것(그림·고양이·고래)의 자리입니다. 무기와 달리 한쪽 손이
     /// 아니라 몸 정중앙 가슴 높이에 옵니다. 예전에는 가슴에서 1.35m 앞에 떠 있어서
