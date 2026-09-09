@@ -14,7 +14,7 @@ using UnityEngine.InputSystem;
 /// 조작은 기존 무기와 같습니다: E 줍기 / G 내려놓기 / 좌클릭 사용.
 /// </summary>
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
-public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown
+public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IRangedWeapon
 {
     [Header("겨냥")]
     [Tooltip("근접 판정 구의 반지름(m)입니다. 사거리와 달리 얼마나 빗나가도 맞는가를 정합니다.")]
@@ -34,8 +34,12 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private Quaternion _restingLocalRotation;
     private PoolScope _poolScope;
 
-    /// <summary>양손 무기는 몸 앞으로, 근접은 손 쪽으로 잡습니다.</summary>
-    private bool IsRanged => _weapon != null && _weapon.Behavior != eWeaponBehavior.Melee;
+    /// <summary>양손 무기는 몸 앞으로, 근접은 손 쪽으로 잡습니다.
+    ///
+    /// 잡는 자세뿐 아니라 <see cref="IRangedWeapon"/>로서 조준 대상인지도 이 값이 정합니다.
+    /// 정의가 아직 주입되지 않았으면 false입니다 — 사거리도 동작도 모르는 상태로
+    /// 견착에 들어가면 근접무기를 들고 조준하는 일이 생깁니다.</summary>
+    public bool IsRanged => _weapon != null && _weapon.Behavior != eWeaponBehavior.Melee;
 
     public float InteractionRange => _pickupDistance;
 
@@ -96,7 +100,9 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
             && Mouse.current.leftButton.wasPressedThisFrame
             && Time.time >= _nextUseTime
             && !PaintingEasel.AnyPaintingActive
-            && !PlayerInteractor.IsCarryingPainting;
+            && !PlayerInteractor.IsCarryingPainting
+            // 근접은 조준 없이 바로 휘두르고, 원거리는 조준 중에만 나갑니다.
+            && (!IsRanged || PlayerActionGate.IsAiming);
 
         if (canUse) Use();
     }

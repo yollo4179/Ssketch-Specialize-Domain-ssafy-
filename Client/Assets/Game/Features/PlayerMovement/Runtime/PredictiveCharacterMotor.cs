@@ -144,7 +144,10 @@ public sealed class PredictiveCharacterMotor
         if (stunned) flags |= HostCharacterFlags.Stunned;
         if (previous.IsCarrying) flags |= HostCharacterFlags.Carrying;
 
-        Vector3 facing = _config.FaceCameraDirection
+        // 호스트의 CharacterMotor.MoveHorizontalAuthoritative와 <b>같은 식</b>이어야 합니다.
+        // 어긋나면 예측과 확정이 달라져 스냅샷을 받을 때마다 몸이 튀니다.
+        bool aiming = (command.HeldButtons & HeldInputButtons.Aiming) != 0;
+        Vector3 facing = aiming || _config.FaceCameraDirection
             ? Quaternion.Euler(
                 0f, HostAuthorityProtocol.DecodeAimYaw(command.AimYaw), 0f) * Vector3.forward
             : new Vector3(move.x, 0f, move.y);

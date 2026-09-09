@@ -75,8 +75,15 @@ public enum HeldInputButtons : ushort
     Sprint = 1 << 0,
     InteractHold = 1 << 1,
 
+    /// <summary>조준 중입니다. 이 비트가 서 있는 tick에서 호스트는 캐릭터가 이동 방향이
+    /// 아니라 <c>aimYaw</c> 방향을 보도록 확정합니다.
+    ///
+    /// 각도만으로는 부족합니다 — <c>aimYaw</c>는 조준 여부와 무관하게 늘 실려 오므로,
+    /// "지금 저 각도를 봐야 하는가"는 이 비트만 답합니다(PACKET_SPEC.md §9.4).</summary>
+    Aiming = 1 << 2,
+
     /// <summary>이 계약이 정의한 비트 전부입니다. 나머지는 예약이며 수신 시 버립니다.</summary>
-    Known = Sprint | InteractHold
+    Known = Sprint | InteractHold | Aiming
 }
 
 /// <summary>

@@ -251,7 +251,22 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             // 점프와 발사는 edge입니다. Pressing까지 포함하면 누르고 있는 동안 매 tick
             // 새 발사가 되고, shotId가 초당 수십 개씩 발급됩니다.
             jumpPressed: frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down,
-            firePressed: frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down);
+            firePressed: frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down,
+
+            // 조준 여부는 내 카메라만 아는 상태라 반드시 실어 보내야 합니다.
+            // aimYaw는 조준과 무관하게 늘 가므로, 각도만으로는 호스트가 구분할 수 없습니다.
+            isAiming: IsAimingNow());
+    }
+
+    /// <summary>로컬 카메라가 조준 상태인지입니다. 카메라 제어기가 없으면 false입니다 —
+    /// 조준을 모르면 서 있지 않다고 보내는 쪽이 안전합니다(기존 동작 유지).</summary>
+    private bool IsAimingNow()
+    {
+        PlayerCameraController controller =
+            _cameraTransform != null
+                ? _cameraTransform.GetComponent<PlayerCameraController>()
+                : null;
+        return controller != null && controller.IsAiming;
     }
 
     private void ApplyLocalAnimation(in PlayerInputFrame frame)

@@ -8,6 +8,17 @@ public enum HostHeldButtons : ushort
     None = 0,
     Sprint = 1 << 0,
     InteractHold = 1 << 1,
+
+    /// <summary>조준 중입니다. <see cref="HeldInputButtons"/>와 <b>비트값이 같아야</b>
+    /// 합니다 — 두 enum은 codec 경계에서 직접 캡스트로 변환됩니다.</summary>
+    Aiming = 1 << 2,
+
+    /// <summary>이 계약이 정의한 비트 전부입니다.
+    ///
+    /// <b>검증하는 쪽은 직접 나열하지 말고 이 값을 쓰십시오.</b> 예전에 같은 마스크가
+    /// 여러 곳에 손으로 복사돼 있어서, 버튼을 하나 추가했을 때 한 곳이 누락되어
+    /// 입력이 조용히 거부되는 버그가 났습니다.</summary>
+    Known = Sprint | InteractHold | Aiming,
 }
 
 /// <summary>정확히 한 tick에서만 소비해야 하는 입력 edge입니다.</summary>
@@ -70,6 +81,10 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
     public float AimPitchDegrees => AimPitch * 0.01f;
 
     public bool IsSprinting => (HeldButtons & HostHeldButtons.Sprint) != 0;
+
+    /// <summary>이 tick에 조준 중이었습니다. 호스트는 이 값이 true일 때만 캐릭터를
+    /// <see cref="AimYawDegrees"/> 쪽으로 돌립니다.</summary>
+    public bool IsAiming => (HeldButtons & HostHeldButtons.Aiming) != 0;
     public bool JumpPressed => (PressedButtons & HostPressedButtons.Jump) != 0;
     public bool FirePressed => (PressedButtons & HostPressedButtons.Fire) != 0;
 
