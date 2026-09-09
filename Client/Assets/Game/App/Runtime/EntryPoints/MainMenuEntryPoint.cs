@@ -163,16 +163,18 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         if (!_userProfile.HasNickname)
             return;
 
+        // 방 만들기 패널은 좌측 간판을 가리지 않고 오른쪽에 겹칩니다 - 시안과 디자인 킷
+        // §5가 로비를 그대로 두라고 합니다. 그래서 UI_StartBG를 닫지 않습니다.
         _createRoomView.Prepare();
-        _uiManager.Close<UI_StartBG>();
+        _startView.SetMenuInteractable(false);
         _uiManager.Open<UI_CreateRoom>();
     }
 
     private void OnCreateRoomBackRequested()
     {
+        // 메인 메뉴는 열린 채였으므로 다시 열지 않고 잠금만 풉니다.
         _uiManager.Close<UI_CreateRoom>();
-        _startView.ShowMainMenu();
-        _uiManager.Open<UI_StartBG>();
+        _startView.SetMenuInteractable(true);
     }
 
     private void OnJoinLobbyRequested()

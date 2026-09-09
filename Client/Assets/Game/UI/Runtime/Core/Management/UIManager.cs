@@ -41,6 +41,13 @@ public sealed class UIManager
     public int PopupCount => _popupStack.Count;
     public UIPopup TopPopup => _popupStack.Count > 0 ? _popupStack[_popupStack.Count - 1] : null;
 
+    /// <summary>가장 위에 열려 있는 모달입니다. 없으면 null입니다.</summary>
+    /// <remarks>
+    /// Esc처럼 "지금 맨 앞 모달 하나"에만 보내야 하는 입력의 수신자를 고르는 데 씁니다.
+    /// 입력을 읽는 쪽은 <see cref="GameInstance"/>입니다.
+    /// </remarks>
+    public UIModal TopModal => _modalStack.Count > 0 ? _modalStack[_modalStack.Count - 1] : null;
+
    
     /*For External Access 타입으로 접근 or open close*/
     public T Open<T>() where T : UIBase
