@@ -187,7 +187,9 @@ public:
 
 
 
-/*---------- 비동기 작업 ----------*/
+/*---------------------------
+			Draw
+-----------------------------*/
 public:
 	
 	bool AppendDrawChunk(
@@ -201,8 +203,11 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
+	bool ClearDrawingBoard(PlayerId targetPlayerId);
+
 public:
 	bool PushJob(JobQueue::Job job);
+
 
 private:
 	friend class RoomManager;

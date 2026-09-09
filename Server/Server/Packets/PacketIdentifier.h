@@ -10,27 +10,25 @@ enum class PacketIdentifier : uint16
 	// 0000~0999   : Communication / Connection
 	// 1000~1999   : Room / Lobby
 	// 2000~2999   : InGame
-	// 7000~7999  : 공통 InGame - 상호작용·오브젝트 수명·효과·게임 생명 주기(2500번대)
-	// 9000~9999  : Common / System - 권위 협상·시계·baseline·복구
-
+	
 	/*---------------------------------------------------
 					0000~0999: Communication / Connection
 	----------------------------------------------------*/
 
 	// 0800~0899: 채팅 / 음성
-	C2SChatRequest =					800,			// C2S
-	S2CChatNotification =				801,			// S2C Broad
-	C2SVoiceTokenRequest =				802,			// C2S
-	S2CVoiceTokenResponse =				803,			// S2C
-	S2CVoiceIdentityNotification =		804,			// S2C
-	C2SVoiceMemberListRequest =			805,			// C2S
-	S2CVoiceMemberListResponse =		806,			// S2C
+	C2SChatRequest =						800,			// C2S
+	S2CChatNotification =					801,			// S2C Broad
+	C2SVoiceTokenRequest =					802,			// C2S
+	S2CVoiceTokenResponse =					803,			// S2C
+	S2CVoiceIdentityNotification =			804,			// S2C
+	C2SVoiceMemberListRequest =				805,			// C2S
+	S2CVoiceMemberListResponse =			806,			// S2C
 
 	// 0900~0999: 연결 / Heartbeat
-	C2SConnectRequest =					900,			// C2S
-	S2CConnectResponse =				901,			// S2C
-	S2CHeartbeatRequest =				902,			// S2C
-	C2SHeartbeatResponse =				903,			// C2S
+	C2SConnectRequest =						900,			// C2S
+	S2CConnectResponse =					901,			// S2C
+	S2CHeartbeatRequest =					902,			// S2C
+	C2SHeartbeatResponse =					903,			// C2S
 	
 
 	/*---------------------------------------------------
@@ -38,64 +36,55 @@ enum class PacketIdentifier : uint16
 	----------------------------------------------------*/
 
 	// 1000~1099: 방 생성 / 조회 / 참가 / 준비 / 시작
-	C2SRoomCreateRequest =				1000,			// C2S
-	S2CRoomCreateResponse =				1001,			// S2C
-	C2SRoomListRequest =				1002,           // C2S
-	S2CRoomListResponse =				1003,           // S2C
-	C2SRoomJoinRequest =				1004,           // C2S
-	S2CRoomJoinResponse =				1005,           // S2C
-	S2CRoomJoinNotification =			1006,			// S2C Broad
-	C2SRoomLeaveRequest =				1007,           // C2S
-	S2CRoomLeaveNotification =			1008,			// S2C Broad
-	S2CRoomDeletedNotification =		1009,			// S2C Broad
-	C2SGameReadyRequest =				1010,           // C2S
-	S2CGameReadyResponse =				1011,           // S2C
-	S2CGameReadyNotification =			1012,			// S2C Broad
-	C2SPlayerKickRequest =				1013,           // C2S
-	S2CPlayerKickResponse =				1014,			// S2C
-	S2CPlayerKickNotification =			1015,			// S2C Broad
-	C2SGameStartRequest =				1016,           // C2S
-	S2CGameStartResponse =				1017,			// S2C
-	S2CGameStartNotification =			1018,			// S2C Broad
-	C2SPlayerSkinChangeRequest =		1019,			// C2S
-	S2CRoomLeaveResponse =				1020,			// S2C
-	S2CHostChangedNotification =		1021,			// S2C Broad
-	S2CPlayerSkinChangeResponse =		1022,			// S2C
-	S2CPlayerSkinChangeNotification =	1023,			// S2C Broad
+	C2SRoomCreateRequest =					1000,			// C2S
+	S2CRoomCreateResponse =					1001,			// S2C
+	C2SRoomListRequest =					1002,           // C2S
+	S2CRoomListResponse =					1003,           // S2C
+	C2SRoomJoinRequest =					1004,           // C2S
+	S2CRoomJoinResponse =					1005,           // S2C
+	S2CRoomJoinNotification =				1006,			// S2C Broad
+	C2SRoomLeaveRequest =					1007,           // C2S
+	S2CRoomLeaveNotification =				1008,			// S2C Broad
+	S2CRoomDeletedNotification =			1009,			// S2C Broad
+	C2SGameReadyRequest =					1010,           // C2S
+	S2CGameReadyResponse =					1011,           // S2C
+	S2CGameReadyNotification =				1012,			// S2C Broad
+	C2SPlayerKickRequest =					1013,           // C2S
+	S2CPlayerKickResponse =					1014,			// S2C
+	S2CPlayerKickNotification =				1015,			// S2C Broad
+	C2SGameStartRequest =					1016,           // C2S
+	S2CGameStartResponse =					1017,			// S2C
+	S2CGameStartNotification =				1018,			// S2C Broad
+	C2SPlayerSkinChangeRequest =			1019,			// C2S
+	S2CRoomLeaveResponse =					1020,			// S2C
+	S2CHostChangedNotification =			1021,			// S2C Broad
+	S2CPlayerSkinChangeResponse =			1022,			// S2C
+	S2CPlayerSkinChangeNotification =		1023,			// S2C Broad
 
 	/*---------------------------------------------------
 					2000~2999: InGame
 	----------------------------------------------------*/
 
 	// 2000~2099: Player State
-	C2SPlayerInputBatchRequest =		2000,			// C2S UDP
-	S2CPlayerInputBatchNotification =	2001,			// S2C UDP (Host only)
-	C2SHostWorldSnapshotRequest =		2002,			// C2S UDP (Host only)
-	S2CWorldSnapshotNotification =		2003,			// S2C UDP Broad
+	C2SPlayerInputBatchRequest =			2000,			// C2S UDP
+	S2CPlayerInputBatchNotification =		2001,			// S2H UDP (Host only)
+	C2SHostWorldSnapshotRequest =			2002,			// H2S UDP (Host only)
+	S2CWorldSnapshotNotification =			2003,			// S2C UDP Broad
 	// 2000-2099: Player Movement
 	
 	// 2100-2199: Day	 phase(Drawing)
-	C2SDrawStrokeChunkRequest=			2100,			//C2S
-	S2CDrawStrokeChunkNotification=		2101,			//Broad
-
+	C2SDrawStrokeChunkRequest=				2100,			//C2S
+	S2CDrawStrokeChunkNotification=			2101,			//Broad
+	C2SDrawClearRequest=					2102,			//C2S
+	S2CDrawClearNotification=				2103,			//Broad
 	// 2200-2299: Night  Phase
 	
 	// 2300-2399: Dawn	 Phase(evaluation)
-	
-	// 2400-2499: Object
-	
-	// 2500-2999: common 
-
-	// 2100~2199: Day Phase / Drawing
-
-	// 2200~2299: Night Phase
-
-	// 2300~2399: Dawn Phase / Evaluation
 
 	// 2400~2499: Object
-	C2SHostObjectSpawnRequest =				2400,			// C2S (Host only)
+	C2SHostObjectSpawnRequest =				2400,			// H2S (Host only)
 	S2CObjectSpawnNotification =			2401,			// S2C Broad
-	C2SHostObjectDespawnRequest =			2402,			// C2S (Host only)
+	C2SHostObjectDespawnRequest =			2402,			// H2S (Host only)
 	S2CObjectDespawnNotification =			2403,			// S2C Broad
 
 	// 2500~2599: Host
@@ -103,7 +92,7 @@ enum class PacketIdentifier : uint16
 	S2CProtocolCapabilityResponse =			2501,			// S2C
 	S2CAuthorityContextNotification =		2502,			// S2C
 	C2SSimulationReadyRequest =				2503,			// C2S
-	S2CMembershipChangeNotification =		2504,			// S2C (Host only)
+	S2CMembershipChangeNotification =		2504,			// S2 (Host only)
 	C2SHostClockProbeRequest =				2505,			// C2S UDP
 	S2CHostClockProbeNotification =			2506,			// S2C UDP (Host only)
 	C2SHostClockReplyRequest =				2507,			// C2S UDP (Host only)

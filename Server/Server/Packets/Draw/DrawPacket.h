@@ -55,6 +55,22 @@ public:
 
 		uint8				PointCount;
 	};
+
+	struct C2SDrawClearRequestPacket
+	{
+		TCPPacketHeader		Header;
+
+		PlayerId			TargetPlayerIdentifier;
+
+	};
+
+	struct S2CDrawClearNotificationPacket
+	{
+		TCPPacketHeader		Header;
+
+		PlayerId			ClearPlayerIdentifier;
+		PlayerId			TargetPlayerIdentifier;
+	};
 #pragma pack(pop)
 
 private:
@@ -64,3 +80,5 @@ static_assert(sizeof(DrawPacket::StrokeFlags) == 1);
 static_assert(sizeof(DrawPacket::DrawPoint) == 4);
 static_assert(sizeof(DrawPacket::C2SDrawStrokeChunkRequestPrefix) == 32);
 static_assert(sizeof(DrawPacket::S2CDrawStrokeChunkNotificationPrefix) == 40);
+static_assert(sizeof(DrawPacket::C2SDrawClearRequestPacket) == 12);
+static_assert(sizeof(DrawPacket::S2CDrawClearNotificationPacket) == 20);

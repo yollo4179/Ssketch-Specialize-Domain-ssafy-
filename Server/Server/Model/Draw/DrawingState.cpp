@@ -35,14 +35,19 @@ bool DrawingState::AppendChunk(
     );
 }
 
-void DrawingState::ClearBoard(PlayerId targetPlayerId)
+bool DrawingState::ClearBoard(PlayerId targetPlayerId)
 {
+    if (targetPlayerId == InvalidPlayerId)
+        return false;
+
     const auto iterator = m_boards.find(targetPlayerId);
 
     if (iterator == m_boards.end())
-        return;
+        return false;
 
     iterator->second.Clear();
+
+    return true;
 }
 
 void DrawingState::ClearAll()

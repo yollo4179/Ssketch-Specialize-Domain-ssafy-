@@ -14,6 +14,11 @@ public:
 		PacketBytes payload
 	);
 
+	static bool HandleDrawClear(
+		ClientSession& session,
+		const DrawPacket::C2SDrawClearRequestPacket& packet
+	);
+
 private:
 	DrawHandler() = delete;
 };
