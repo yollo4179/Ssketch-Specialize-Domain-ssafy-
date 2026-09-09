@@ -41,6 +41,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     /// 견착에 들어가면 근접무기를 들고 조준하는 일이 생깁니다.</summary>
     public bool IsRanged => _weapon != null && _weapon.Behavior != eWeaponBehavior.Melee;
 
+    public ePrefabId ItemPrefabId => _weapon != null
+        && _weapon.LegacyPickupId != ePrefabId.NONE
+            ? _weapon.LegacyPickupId
+            : ePrefabId.PICKUP_CATALOG_WEAPON;
+
     public float InteractionRange => _pickupDistance;
 
     public string InteractPromptText =>
@@ -231,6 +236,10 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     {
         _nextUseTime = Time.time + _weapon.CooldownSeconds;
 
+        bool characterAnimationStarted = _player != null
+            && _player.GetComponent<CharacterModeSelector>() is { } modeSelector
+            && modeSelector.TryUsePrimaryAction(ItemPrefabId);
+
         Vector3 origin = AimOrigin();
         Vector3 aim = AimDirection();
 
@@ -242,7 +251,10 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         switch (_weapon.Behavior)
         {
             case eWeaponBehavior.Melee:
-                StartCoroutine(SwingAnimation());
+                if (!characterAnimationStarted)
+                {
+                    StartCoroutine(SwingAnimation());
+                }
                 Melee(aim);
                 break;
 

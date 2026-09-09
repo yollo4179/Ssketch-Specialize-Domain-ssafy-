@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -8,6 +9,7 @@ public static class HeldItemUtility
 {
     public const string WeaponSocketName = "WeaponSocket";
     public const string MeleeWeaponSocketName = "MeleeWeaponSocket";
+    public const string GunPointName = "GunPoint";
 
     // ---- 현재 들고 있는 아이템 레지스트리 ----
     //
@@ -22,6 +24,9 @@ public static class HeldItemUtility
     private static GameObject _currentObject;
     private static bool _isHolstered;
 
+    /// <summary>실제 장착 아이템 번호가 바뀔 때 발생합니다. 맨손/홀스터 상태는 NONE입니다.</summary>
+    public static event Action<ePrefabId> ActiveItemChanged;
+
     /// <summary>지금 획득해 둔 아이템이 있으면 true입니다(맨손으로 넣어둔 상태 포함).</summary>
     public static bool HasItem => _currentItem != null && _currentObject != null;
 
@@ -30,6 +35,9 @@ public static class HeldItemUtility
 
     /// <summary>실제로 손에 들려 있으면 true입니다.</summary>
     public static bool IsEquipped => HasItem && !_isHolstered;
+
+    public static ePrefabId ActiveItemPrefabId =>
+        IsEquipped ? _currentItem.ItemPrefabId : ePrefabId.NONE;
 
     /// <summary>
     /// 지금 손에 들려 있는 무기의 쿨타임 정보입니다. 없거나(맨손) 넣어 둔 상태면 null입니다.
@@ -45,6 +53,13 @@ public static class HeldItemUtility
     /// 그 경우 HUD는 기존 쿨타임 표시를 그대로 씁니다.</summary>
     public static IWeaponAmmo EquippedAmmo =>
         IsEquipped ? _currentItem as IWeaponAmmo : null;
+
+    /// <summary>현재 장착 확정된 네트워크 Object입니다. 로컬 전용 레지스트리이므로
+    /// 입력 생성 시점의 장비 fence를 만드는 데만 사용합니다.</summary>
+    public static HostAuthorityObjectReplica EquippedNetworkReplica =>
+        IsEquipped && _currentObject != null
+            ? _currentObject.GetComponent<HostAuthorityObjectReplica>()
+            : null;
 
     /// <summary>
     /// 지금 손에 든 것이 조준해서 쏘는 무기면 true입니다(권총·바주카·비근접 카탈로그 무기).
@@ -64,6 +79,7 @@ public static class HeldItemUtility
         _currentItem = item;
         _currentObject = itemObject;
         _isHolstered = false;
+        PublishActiveItemChanged();
     }
 
     /// <summary>아이템이 Drop을 끝낸 직후 스스로 등록을 해제합니다.</summary>
@@ -77,6 +93,7 @@ public static class HeldItemUtility
         _currentItem = null;
         _currentObject = null;
         _isHolstered = false;
+        PublishActiveItemChanged();
     }
 
     /// <summary>들고 있는 아이템을 그 자리에 내려놓습니다. 맨손으로 넣어 둔 상태였다면
@@ -108,6 +125,7 @@ public static class HeldItemUtility
 
         _currentObject.SetActive(false);
         _isHolstered = true;
+        PublishActiveItemChanged();
         return true;
     }
 
@@ -121,6 +139,7 @@ public static class HeldItemUtility
 
         _currentObject.SetActive(true);
         _isHolstered = false;
+        PublishActiveItemChanged();
         return true;
     }
 
@@ -161,6 +180,11 @@ public static class HeldItemUtility
     private static readonly Vector3 WeaponThirdPersonOffset = new Vector3(0.25f, 1.0f, 0.25f);
     private static readonly Vector3 MeleeThirdPersonOffset = new Vector3(0.22f, 0.95f, 0.22f);
     private static readonly Vector3 FirstPersonSocketOffset = new Vector3(0.28f, -0.22f, 0.55f);
+    private static readonly Vector3 GunPointLocalPosition = Vector3.zero;
+    // TEMP Sci-Fi 총의 축 보정은 모델 자식 대신 hand_R 아래 GunPoint에서만 관리한다.
+    private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-90f, -30f, 0f);
+    private static readonly Vector3 NetworkMeleeLocalPosition = new Vector3(0f, 0f, -0.04f);
+    private static readonly Quaternion NetworkMeleeLocalRotation = Quaternion.Euler(-112f, -30f, 0f);
 
     /// <summary>두 손으로 드는 것(그림·고양이·고래)의 자리입니다. 무기와 달리 한쪽 손이
     /// 아니라 몸 정중앙 가슴 높이에 옵니다. 예전에는 가슴에서 1.35m 앞에 떠 있어서
@@ -206,14 +230,58 @@ public static class HeldItemUtility
         return socketObject.transform;
     }
 
-    public static void SyncWeaponSocketToCameraMode(Transform player, Transform socket)
+    /// <summary>
+    /// 네트워크로 복제된 권총을 캐릭터의 오른손 GunPoint에 붙입니다.
+    /// 로컬 카메라 모드에는 의존하지 않으므로 원격 캐릭터에도 그대로 사용할 수 있습니다.
+    /// </summary>
+    public static Transform GetOrCreateNetworkGunPoint(Transform character)
     {
-        SyncSocketToCameraMode(player, socket, WeaponThirdPersonOffset);
+        CharacterRig rig = character != null ? character.GetComponent<CharacterRig>() : null;
+        return rig != null && rig.RightHand != null ? GetOrCreateGunPoint(rig) : null;
+    }
+
+    /// <summary>
+    /// 네트워크로 복제된 근접무기를 원격 캐릭터의 오른손 본에 붙입니다.
+    /// 원격 캐릭터를 로컬 1인칭 카메라에 붙이지 않도록 카메라 모드 동기화는 하지 않습니다.
+    /// </summary>
+    public static Transform GetOrCreateNetworkMeleeSocket(Transform character)
+    {
+        if (character == null) return null;
+
+        Transform socket = GetOrCreateMeleeSocket(character);
+        CharacterRig rig = character.GetComponent<CharacterRig>();
+        Transform parent = rig != null && rig.RightHand != null ? rig.RightHand : character;
+        if (socket.parent != parent) socket.SetParent(parent, false);
+        socket.localPosition = NetworkMeleeLocalPosition;
+        socket.localRotation = NetworkMeleeLocalRotation;
+        return socket;
+    }
+
+    public static void SyncWeaponSocketToCameraMode(
+        Transform player,
+        Transform socket,
+        bool useHandGunPoint = false)
+    {
+        SyncSocketToCameraMode(
+            player,
+            socket,
+            WeaponThirdPersonOffset,
+            useHandGunPoint: useHandGunPoint);
     }
 
     public static void SyncMeleeSocketToCameraMode(Transform player, Transform socket)
     {
-        SyncSocketToCameraMode(player, socket, MeleeThirdPersonOffset);
+        SyncSocketToCameraMode(player, socket, MeleeThirdPersonOffset, useCharacterModePose: true);
+    }
+
+    /// <summary>모드가 바뀐 즉시 이미 존재하는 근접무기 소켓의 부모/포즈를 다시 적용합니다.</summary>
+    public static void RefreshMeleeSocket(Transform player)
+    {
+        Transform socket = FindSocket(player, MeleeWeaponSocketName);
+        if (socket != null)
+        {
+            SyncMeleeSocketToCameraMode(player, socket);
+        }
     }
 
     /// <summary>두 손으로 드는 것(그림·동물)의 소켓을 현재 시점에 맞춥니다. 무기와 같은
@@ -233,7 +301,9 @@ public static class HeldItemUtility
     /// 보이게 시점이 바뀔 때마다 부모를 전환합니다.
     /// </summary>
     private static void SyncSocketToCameraMode(Transform player, Transform socket,
-        Vector3 thirdPersonOffset, Vector3? firstPersonOffsetOverride = null)
+        Vector3 thirdPersonOffset, Vector3? firstPersonOffsetOverride = null,
+        bool useCharacterModePose = false,
+        bool useHandGunPoint = false)
     {
         if (socket == null)
         {
@@ -248,27 +318,90 @@ public static class HeldItemUtility
 
         Transform desiredParent;
         Vector3 desiredOffset;
+        Quaternion desiredRotation = Quaternion.identity;
 
         if (isFirstPerson && camera != null)
         {
             desiredParent = camera.transform;
             desiredOffset = firstPersonOffsetOverride ?? FirstPersonSocketOffset;
+            // 3인칭은 RightHand/GunPoint가 모델 축을 보정하지만 1인칭은 카메라에 바로
+            // 붙으므로 같은 회전을 소켓 자체에 적용해야 시점 전환 전후 방향이 같습니다.
+            if (useHandGunPoint) desiredRotation = GunPointLocalRotation;
         }
         else
         {
-            CharacterRig rig = player != null ? player.GetComponent<CharacterRig>() : null;
-            desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;
-            desiredOffset = thirdPersonOffset;
+            CharacterModeSelector modeSelector =
+                useCharacterModePose && player != null
+                    ? player.GetComponent<CharacterModeSelector>()
+                    : null;
+            if (modeSelector != null && modeSelector.TryGetMeleeSocketPose(
+                    out Transform modeParent,
+                    out Vector3 modePosition,
+                    out Quaternion modeRotation))
+            {
+                desiredParent = modeParent;
+                desiredOffset = modePosition;
+                desiredRotation = modeRotation;
+            }
+            else
+            {
+                CharacterRig rig = player != null ? player.GetComponent<CharacterRig>() : null;
+                if (useHandGunPoint && rig != null && rig.RightHand != null)
+                {
+                    desiredParent = GetOrCreateGunPoint(rig);
+                    desiredOffset = Vector3.zero;
+
+                    // GunPoint의 손 뼈 방향을 그대로 사용한다. 모델 축 보정은 런타임
+                    // 소켓이 아니라 프리팹 Visual의 로컬 Transform에서 처리한다.
+                    desiredRotation = Quaternion.identity;
+                }
+                else
+                {
+                    desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;
+                    desiredOffset = thirdPersonOffset;
+                }
+            }
         }
 
-        if (desiredParent == null || socket.parent == desiredParent)
+        if (desiredParent == null)
         {
             return;
         }
 
-        socket.SetParent(desiredParent, false);
+        if (socket.parent != desiredParent)
+        {
+            socket.SetParent(desiredParent, false);
+        }
+
         socket.localPosition = desiredOffset;
-        socket.localRotation = Quaternion.identity;
+        socket.localRotation = desiredRotation;
+    }
+
+    private static Transform GetOrCreateGunPoint(CharacterRig rig)
+    {
+        Transform existing = FindByName(rig.RightHand, GunPointName);
+        if (existing != null)
+        {
+            // 풀 재사용 또는 과거 코드가 남긴 pose를 그대로 믿지 않습니다. Replica와 무기
+            // Update 순서가 달라도 GunPoint의 본 기준 행렬은 항상 동일해야 합니다.
+            if (existing.parent != rig.RightHand)
+                existing.SetParent(rig.RightHand, false);
+            existing.localPosition = GunPointLocalPosition;
+            existing.localRotation = GunPointLocalRotation;
+            return existing;
+        }
+
+        GameObject point = new GameObject(GunPointName);
+        Transform pointTransform = point.transform;
+        pointTransform.SetParent(rig.RightHand, false);
+        pointTransform.localPosition = GunPointLocalPosition;
+        pointTransform.localRotation = GunPointLocalRotation;
+        return pointTransform;
+    }
+
+    private static void PublishActiveItemChanged()
+    {
+        ActiveItemChanged?.Invoke(ActiveItemPrefabId);
     }
 
     /// <summary>소켓은 시점에 따라 부모가 바뀝니다 — 3인칭에서는 플레이어(VisualRoot) 아래,

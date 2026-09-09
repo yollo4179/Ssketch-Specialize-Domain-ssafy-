@@ -50,10 +50,30 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
         _jumpHash = CreateHash(config.JumpParameter);
         _groundedHash = CreateHash(config.GroundedParameter);
         _basicAttackHash = CreateHash(config.BasicAttackParameter);
-        _basicAttackStateHash = CreateHash(config.BasicAttackState);
         _config = config;
+        RefreshAnimatorController();
+    }
+
+    /// <summary>
+    /// 모드 전략이 RuntimeAnimatorController를 교체한 뒤 상태 해시와 레이어를 다시 맞춥니다.
+    /// 모드 전용 공격 상태를 지정하지 않으면 원래 PlayerAnimationConfig 값을 사용합니다.
+    /// </summary>
+    public void RefreshAnimatorController(string basicAttackStateOverride = null)
+    {
+        ThrowIfNotConfigured();
+
+        string attackState = string.IsNullOrWhiteSpace(basicAttackStateOverride)
+            ? _config.BasicAttackState
+            : basicAttackStateOverride;
+        _basicAttackStateHash = CreateHash(attackState);
         _attackLayer = Mathf.Clamp(
-            config.BasicAttackLayerIndex, 0, Mathf.Max(0, _animator.layerCount - 1));
+            _config.BasicAttackLayerIndex, 0, Mathf.Max(0, _animator.layerCount - 1));
+        _attackLayerWeight = 0f;
+
+        if (_attackLayer > 0)
+        {
+            _animator.SetLayerWeight(_attackLayer, 0f);
+        }
     }
 
     public void SetMovement(Vector2 input, bool isRunning)

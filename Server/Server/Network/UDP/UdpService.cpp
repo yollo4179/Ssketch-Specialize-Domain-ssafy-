@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <mstcpip.h>
 #include <unordered_set>
 
 namespace
@@ -361,6 +362,27 @@ bool UdpService::Start(uint16 port)
 		WSA_FLAG_OVERLAPPED);
 	if (_socket == INVALID_SOCKET)
 		return false;
+
+	// Windows는 이전 UDP 송신 대상에서 ICMP Port Unreachable이 돌아오면 대기 중인
+	// WSARecvFrom을 ERROR_PORT_UNREACHABLE(1234)로 완료할 수 있습니다. UDP 서버는
+	// 여러 endpoint를 한 소켓에서 받으므로 이 알림이 32개 수신 슬롯을 연속 실패시키지
+	// 않도록 connection-reset 보고를 비활성화합니다.
+	BOOL reportPortUnreachable = FALSE;
+	DWORD controlBytes = 0;
+	if (WSAIoctl(
+		_socket,
+		SIO_UDP_CONNRESET,
+		&reportPortUnreachable,
+		sizeof(reportPortUnreachable),
+		nullptr,
+		0,
+		&controlBytes,
+		nullptr,
+		nullptr) == SOCKET_ERROR)
+	{
+		Stop();
+		return false;
+	}
 
 	sockaddr_in address{};
 	address.sin_family = AF_INET;

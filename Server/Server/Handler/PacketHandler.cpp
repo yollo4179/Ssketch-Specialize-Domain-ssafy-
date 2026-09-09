@@ -138,6 +138,26 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::C2SCharacterInteractionRequest,
 		HostAuthorityHandler::HandleCharacterInteraction);
 
+	RegisterFixed<HostAuthorityPacket::C2SObjectInteractionRequestPacket>(
+		PacketIdentifier::C2SObjectInteractionRequest,
+		HostAuthorityHandler::HandleObjectInteraction);
+
+	RegisterFixed<HostAuthorityPacket::C2SHostObjectInteractionResultRequestPacket>(
+		PacketIdentifier::C2SHostObjectInteractionResultRequest,
+		HostAuthorityHandler::HandleObjectInteractionResult);
+
+	RegisterVariable<HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix>(
+		PacketIdentifier::C2SHostObjectStateCommitRequest,
+		HostAuthorityHandler::HandleObjectStateCommit);
+
+	RegisterVariable<HostAuthorityPacket::C2HAttackResultRequestPrefix>(
+		PacketIdentifier::C2HAttackResultRequest,
+		HostAuthorityHandler::HandleAttackResult);
+
+	RegisterVariable<HostAuthorityPacket::C2HWorldTransactionRequestPrefix>(
+		PacketIdentifier::C2HWorldTransactionRequest,
+		HostAuthorityHandler::HandleWorldTransaction);
+
 	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
 		PacketIdentifier::C2SHostObjectSpawnRequest,
 		HostAuthorityHandler::HandleObjectSpawn);

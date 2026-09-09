@@ -293,17 +293,20 @@ public enum HostEntityKind : ushort
 public static class HostAuthorityProtocol
 {
     /// <summary>표준안이 제안한 protocol version입니다.</summary>
-    public const ushort ProtocolVersion = 3;
+    public const ushort ProtocolVersion = 4;
 
     /// <summary>표준안이 제안한 schema version입니다.</summary>
-    public const ushort SchemaVersion = 1;
+    public const ushort SchemaVersion = 2;
+
+    /// <summary>서버 <c>HostAuthorityPacket::SchemaHash</c>와 반드시 같아야 합니다.</summary>
+    public const ulong SchemaHash = 0x53534B4452370002UL;
 
     public const int WorldContextSize = 12;
     public const int Vector3Size = 12;
     public const int QuaternionSize = 16;
 
     /// <summary>표준안 <c>InputCommand</c> 한 건입니다.</summary>
-    public const int InputCommandSize = 22;
+    public const int InputCommandSize = 30;
 
     /// <summary>2000 payload의 고정부입니다 — world(12) + actorEntityId(4) + commandCount(1).</summary>
     public const int InputBatchPrefixBodySize = WorldContextSize + 4 + 1;
@@ -434,7 +437,7 @@ public static class HostAuthorityProtocol
 // ------------------------------------------------------------------ 2000 입력 batch
 
 /// <summary>
-/// 한 tick의 입력 명령입니다 (표준안 <c>InputCommand</c>, 22 bytes).
+/// 한 tick의 입력 명령입니다 (v4.1 <c>InputCommand</c>, 30 bytes).
 /// </summary>
 /// <remarks>
 /// <b>같은 tick의 명령 내용은 불변입니다.</b> 재전송할 때 값을 다시 만들면 호스트가 이미
@@ -452,7 +455,9 @@ public readonly struct PlayerInputCommand
         HeldInputButtons heldButtons,
         PressedInputButtons pressedButtons,
         uint shotIdentifier,
-        uint viewTick)
+        uint viewTick,
+        uint equippedObjectEntityIdentifier = 0,
+        uint equipmentRevision = 0)
     {
         InputTick = inputTick;
         MoveX = moveX;
@@ -463,6 +468,8 @@ public readonly struct PlayerInputCommand
         PressedButtons = pressedButtons;
         ShotIdentifier = shotIdentifier;
         ViewTick = viewTick;
+        EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
+        EquipmentRevision = equipmentRevision;
     }
 
     /// <summary>호스트 시간축에서 이 입력을 적용할 목표 tick입니다.</summary>
@@ -488,6 +495,12 @@ public readonly struct PlayerInputCommand
 
     /// <summary>발사 순간 원격 대상을 어느 시간축으로 보고 있었는지입니다.</summary>
     public uint ViewTick { get; }
+
+    /// <summary>Fire를 만든 순간 장착 중이던 동적 Object입니다.</summary>
+    public uint EquippedObjectEntityIdentifier { get; }
+
+    /// <summary>TCP 장비 확정과 UDP Fire의 재정렬을 막는 revision fence입니다.</summary>
+    public uint EquipmentRevision { get; }
 
     public bool HasFire => (PressedButtons & PressedInputButtons.Fire) != 0;
     public bool HasJump => (PressedButtons & PressedInputButtons.Jump) != 0;

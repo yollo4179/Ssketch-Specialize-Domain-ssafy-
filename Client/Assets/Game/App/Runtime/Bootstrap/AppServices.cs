@@ -28,6 +28,8 @@ public sealed class AppServices : IDisposable
         WorldEventService worldEvents,
         RoomInteractionService interaction,
         WorldObjectService worldObjects,
+        HostAuthorityObjectService hostObjects,
+        HostAuthorityWeaponObjectController hostWeaponObjects,
         ChatService chat,
         IVivoxSdkGateway vivox,
         VoiceChatService voiceChat,
@@ -67,6 +69,8 @@ public sealed class AppServices : IDisposable
         WorldEvents = worldEvents ?? throw new ArgumentNullException(nameof(worldEvents));
         Interaction = interaction ?? throw new ArgumentNullException(nameof(interaction));
         WorldObjects = worldObjects ?? throw new ArgumentNullException(nameof(worldObjects));
+        HostObjects = hostObjects ?? throw new ArgumentNullException(nameof(hostObjects));
+        HostWeaponObjects = hostWeaponObjects ?? throw new ArgumentNullException(nameof(hostWeaponObjects));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
         Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
         VoiceChat = voiceChat ?? throw new ArgumentNullException(nameof(voiceChat));
@@ -118,6 +122,10 @@ public sealed class AppServices : IDisposable
     /// <summary>그림처럼 여러 사람이 함께 쓰는 오브젝트의 상태와 명령입니다.</summary>
     public WorldObjectService WorldObjects { get; }
 
+    /// <summary>2404~2409 호스트 권위 오브젝트 요청·확정 경로입니다.</summary>
+    public HostAuthorityObjectService HostObjects { get; }
+    public HostAuthorityWeaponObjectController HostWeaponObjects { get; }
+
     public ChatService Chat { get; }
     public IVivoxSdkGateway Vivox { get; }
     public VoiceChatService VoiceChat { get; }
@@ -140,6 +148,8 @@ public sealed class AppServices : IDisposable
         VivoxTokens.Dispose();
         Vivox.Dispose();
         // Room의 이벤트를 구독하는 쪽부터 정리한다.
+        HostWeaponObjects.Dispose();
+        HostObjects.Dispose();
         WorldObjects.Dispose();
         Interaction.Dispose();
         Drawing.Dispose();

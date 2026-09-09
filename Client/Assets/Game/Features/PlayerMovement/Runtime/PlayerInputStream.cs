@@ -94,6 +94,8 @@ public readonly struct PlayerInputSample
         bool isInteractHeld,
         bool jumpPressed,
         bool firePressed,
+        uint equippedObjectEntityIdentifier = 0,
+        uint equipmentRevision = 0,
         bool isAiming = false)
     {
         WorldMove = worldMove;
@@ -103,6 +105,8 @@ public readonly struct PlayerInputSample
         IsInteractHeld = isInteractHeld;
         JumpPressed = jumpPressed;
         FirePressed = firePressed;
+        EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
+        EquipmentRevision = equipmentRevision;
         IsAiming = isAiming;
     }
 
@@ -119,6 +123,8 @@ public readonly struct PlayerInputSample
 
     /// <summary>이번 tick에 <b>새로</b> 눌린 발사입니다.</summary>
     public bool FirePressed { get; }
+    public uint EquippedObjectEntityIdentifier { get; }
+    public uint EquipmentRevision { get; }
 
     /// <summary>이번 tick에 조준 중입니다(1인칭 또는 우클릭 견착).
     /// 호스트가 캐릭터를 조준 방향으로 돌릴지 정하는 근거입니다.</summary>
@@ -368,7 +374,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
             // viewTick은 "발사 순간 원격 대상을 어느 시간축으로 보고 있었는가"입니다.
             // 지연 보상이 꺼져 있는 지금은 진단값이며, 추정 tick을 그대로 적습니다.
-            _session.EstimatedHostTick);
+            _session.EstimatedHostTick,
+            sample.EquippedObjectEntityIdentifier,
+            sample.EquipmentRevision);
         _history.Add(command);
 
         // 새 tick에 edge가 실제로 기록된 뒤에만 latch를 비웁니다. 같은 tick이라 Record가
@@ -390,13 +398,17 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
     private uint ConstrainGuestTick(uint estimatedTick)
     {
-        if (!_hasResolvedTick) return estimatedTick;
-
-        uint firstUnresolvedTick = unchecked(LastResolvedInputTick + 1u);
-        uint maximumTick = unchecked(LastResolvedInputTick + MaximumResolvedTickLead);
+        // 첫 2003 확정이 오기 전에도 시작 tick을 임시 기준선으로 씁니다. 이전에는 이
+        // 구간만 상한이 없어서 호스트 스냅샷이 거절되거나 에디터가 버벅이면 게스트의
+        // 예측 이동이 계속 앞서 나갔고, 화면에서는 비호스트 캐릭터만 매우 빨라 보였습니다.
+        uint baselineTick = _hasResolvedTick
+            ? LastResolvedInputTick
+            : _session.StartHostTick;
+        uint firstUnresolvedTick = unchecked(baselineTick + 1u);
+        uint maximumTick = unchecked(baselineTick + MaximumResolvedTickLead);
         uint constrained = estimatedTick;
 
-        if (!SequenceComparison.IsNewer(constrained, LastResolvedInputTick))
+        if (!SequenceComparison.IsNewer(constrained, baselineTick))
             constrained = firstUnresolvedTick;
         else if (SequenceComparison.IsNewer(constrained, maximumTick))
             constrained = maximumTick;

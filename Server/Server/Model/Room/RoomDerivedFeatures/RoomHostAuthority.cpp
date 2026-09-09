@@ -187,4 +187,64 @@ uint64 Room::NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderReques
 		GetHostAuthorityRoomAccessLocked(), request.Context, request.PlayerIdentifier);
 }
 
+HostAuthorityMutationResult Room::AcceptObjectInteractionRequest(
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	uint64 requestIdentifier,
+	uint64 fingerprint,
+	EntityId& actorEntityIdentifier,
+	uint64& ingressOrder)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptObjectInteractionRequest(
+		GetHostAuthorityRoomAccessLocked(), context, playerId, requestIdentifier,
+		fingerprint, actorEntityIdentifier, ingressOrder);
+}
+
+bool Room::ValidateHostObjectInteractionResult(
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId actorEntityIdentifier,
+	uint64 requestIdentifier,
+	uint32 committedSequence)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.ValidateObjectInteractionResult(
+		GetHostAuthorityRoomAccessLocked(), context, hostPlayerId,
+		actorEntityIdentifier, requestIdentifier, committedSequence);
+}
+
+HostAuthorityMutationResult Room::AcceptHostObjectStateCommit(
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId actorEntityIdentifier,
+	uint64 requestIdentifier,
+	uint32 committedSequence,
+	EntityId objectEntityIdentifier,
+	uint32 objectRevision,
+	uint64 fingerprint)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptObjectStateCommit(
+		GetHostAuthorityRoomAccessLocked(), context, hostPlayerId,
+		actorEntityIdentifier, requestIdentifier, committedSequence,
+		objectEntityIdentifier, objectRevision, fingerprint);
+}
+
+HostAuthorityMutationResult Room::AcceptHostAttackCommit(
+	const HostAuthorityAttackCommitRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptAttackCommit(
+		GetHostAuthorityRoomAccessLocked(), request);
+}
+
+HostAuthorityMutationResult Room::AcceptHostWorldTransaction(
+	const HostAuthorityWorldTransactionRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptWorldTransaction(
+		GetHostAuthorityRoomAccessLocked(), request);
+}
+
 

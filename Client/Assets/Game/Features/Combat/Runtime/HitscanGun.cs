@@ -11,6 +11,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
+    [SerializeField] private bool _useHandGunPoint;
 
     [Header("Ballistics")]
     [SerializeField] private float _range = 120f;
@@ -50,6 +51,9 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     private Material _tracerMaterial;
     private PoolScope _poolScope;
+    private HostAuthorityObjectReplica _networkReplica;
+
+    public ePrefabId ItemPrefabId => ePrefabId.PICKUP_PISTOL;
 
     public string WeaponDisplayName => "권총";
 
@@ -59,6 +63,10 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     public float CooldownDuration => _fireCooldown;
 
     public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
+    public float HostAttackRange => _range;
+    public float HostKnockbackSpeed => _knockbackSpeed;
+    public float HostHitStunDuration => _hitStunDuration;
+    public Vector3 HostMuzzlePosition => _muzzle != null ? _muzzle.position : transform.position;
 
     // ---- IWeaponAmmo ----
 
@@ -100,6 +108,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     private void Start()
     {
+        ResolveNetworkReplica();
         GameObject playerObject = GameObject.Find("LocalPlayer_UnityChan");
         if (playerObject != null)
         {
@@ -115,9 +124,39 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         _tracerMaterial = new Material(shader);
     }
 
-    public bool CanInteract(Vector3 interactorPosition) => !_held;
+    private void OnDestroy()
+    {
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+    }
 
-    public void Interact() => PickUp();
+    public bool CanInteract(Vector3 interactorPosition)
+    {
+        ResolveNetworkReplica();
+        return !_held &&
+            (!RequiresAuthorityReplica() || (_networkReplica != null && _networkReplica.IsConfigured));
+    }
+
+    public void Interact()
+    {
+        ResolveNetworkReplica();
+        Debug.Log($"[HostObject][권총 Interact] replica={_networkReplica != null} " +
+            $"configured={_networkReplica != null && _networkReplica.IsConfigured} simulating={RequiresAuthorityReplica()}");
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestPickup();
+            return;
+        }
+        if (RequiresAuthorityReplica())
+        {
+            Debug.LogWarning("[HostObject] 권총 스폰 확정(2401)을 기다리는 중입니다.");
+            return;
+        }
+        PickUp();
+    }
+
+    private static bool RequiresAuthorityReplica() =>
+        GameInstance.Instance != null && GameInstance.Instance.Services != null &&
+        GameInstance.Instance.Services.HostSession.IsSimulating;
 
     private void Update()
     {
@@ -126,7 +165,8 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
             return;
         }
 
-        HeldItemUtility.SyncWeaponSocketToCameraMode(_player, transform.parent);
+        HeldItemUtility.SyncWeaponSocketToCameraMode(
+            _player, transform.parent, _useHandGunPoint);
 
         if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
         {
@@ -146,7 +186,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     private void PickUp()
     {
         Transform socket = HeldItemUtility.GetOrCreateWeaponSocket(_player);
-        HeldItemUtility.SyncWeaponSocketToCameraMode(_player, socket);
+        HeldItemUtility.SyncWeaponSocketToCameraMode(_player, socket, _useHandGunPoint);
 
         HeldItemUtility.DropCurrentlyHeld(_player);
 
@@ -186,6 +226,17 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     public void Drop()
     {
+        ResolveNetworkReplica();
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestDrop();
+            return;
+        }
+        ApplyDrop();
+    }
+
+    private void ApplyDrop()
+    {
         _held = false;
         HeldItemUtility.NotifyDropped(this);
         transform.SetParent(null, true);
@@ -205,6 +256,47 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
             Rigidbody playerBody = _player.GetComponent<Rigidbody>();
             body.linearVelocity = playerBody != null ? playerBody.linearVelocity : Vector3.zero;
         }
+    }
+
+    private async void RequestPickup()
+    {
+        try
+        {
+            ObjectInteractionResponse response =
+                await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
+            Debug.Log($"[HostObject][권총 줍기 응답] result={response.Result.Result} " +
+                $"commit={response.Result.CommittedSequence}");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[HostObject][권총 줍기 실패] {exception}");
+        }
+    }
+
+    private async void RequestDrop()
+    {
+        try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
+        catch (System.Exception exception) { Debug.LogException(exception); }
+    }
+
+    private void OnAuthorityStateApplied(HostObjectStateRecord state)
+    {
+        if (_networkReplica.IsHeldByLocalPlayer)
+        {
+            if (!_held) PickUp();
+            return;
+        }
+        if (_held) ApplyDrop();
+    }
+
+    private void ResolveNetworkReplica()
+    {
+        HostAuthorityObjectReplica replica = GetComponent<HostAuthorityObjectReplica>();
+        if (replica == _networkReplica) return;
+
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+        _networkReplica = replica;
+        if (_networkReplica != null) _networkReplica.StateApplied += OnAuthorityStateApplied;
     }
 
     /// <summary>지금 발사 가능한지입니다 - 재장전 중이 아니고, 연사 간격이 지났고,
@@ -233,12 +325,23 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     {
         _nextFireTime = Time.time + _fireCooldown;
 
+        // 캐릭터의 공격 상태 진입은 Animator가 아니라 IAttackable 계약으로 요청합니다.
+        _player?.GetComponent<IAttackable>()?.TryAttack(ItemPrefabId);
+
         _roundsRemaining--;
         if (_roundsRemaining <= 0)
         {
             // 탄창을 비우면 자동으로 재장전에 들어갑니다. 수동 재장전 키는 두지 않습니다 -
             // R키는 이미 그림 던지기(ePlayerInputAction.Throw)에 물려 있습니다.
             BeginReload();
+        }
+
+        // 권위 세션에서는 이 프레임의 클릭이 2000 Fire edge로도 기록됩니다. 여기서
+        // Raycast/피격을 실행하면 각 클라이언트가 서로 다른 결과를 만들므로, 탄약·모션만
+        // 예측하고 실제 raycast와 impact 연출은 호스트의 2708 확정을 기다립니다.
+        if (RequiresAuthorityReplica())
+        {
+            return;
         }
 
         Vector3 origin = _muzzle != null ? _muzzle.position : transform.position;
@@ -274,6 +377,21 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         {
             playerBody.AddForce(-direction * _selfRecoil, ForceMode.VelocityChange);
         }
+    }
+
+    /// <summary>2708로 확정된 총격 연출만 재생합니다. 물리나 기절은 건드리지 않습니다.</summary>
+    public void PresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
+        HostAttackOutcome outcome)
+    {
+        Vector3 direction = (endPoint - origin).sqrMagnitude > 0.0001f
+            ? (endPoint - origin).normalized
+            : transform.forward;
+        SpawnTracer(origin, endPoint);
+        SpawnMuzzleFlash(origin, direction);
+        if (outcome == HostAttackOutcome.World || outcome == HostAttackOutcome.Entity)
+            SpawnImpact(endPoint, hitNormal.sqrMagnitude > 0.0001f ? hitNormal : -direction);
+        CameraShake.ShakeAt(origin, _cameraShake);
+        ExplosionAudio.Play(origin, 0.35f, 2.9f);
     }
 
     private Vector3 ResolveDirection(Vector3 origin)

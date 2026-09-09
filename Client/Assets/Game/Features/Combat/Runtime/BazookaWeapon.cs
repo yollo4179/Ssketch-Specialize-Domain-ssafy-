@@ -18,6 +18,8 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private float _nextFireTime;
     private PoolScope _poolScope;
 
+    public ePrefabId ItemPrefabId => ePrefabId.PICKUP_BAZOOKA;
+
     public string WeaponDisplayName => "로켓런처";
 
     /// <summary>항상 원거리입니다 — 조준(1인칭 또는 우클릭 견착) 중에만 발사됩니다.</summary>
