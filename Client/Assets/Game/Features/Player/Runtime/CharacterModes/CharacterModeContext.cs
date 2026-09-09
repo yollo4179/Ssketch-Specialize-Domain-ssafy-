@@ -60,4 +60,9 @@ public sealed class CharacterModeContext
     {
         _upperBodyAnimator.SetFullBodyWeaponMode(active);
     }
+
+    public void SetNetworkEquipment(bool equipped)
+    {
+        _upperBodyAnimator.SetNetworkEquipment(equipped);
+    }
 }

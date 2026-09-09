@@ -238,7 +238,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
             PlayerUpperBodyAnimator upperBody = instance.GetComponent<PlayerUpperBodyAnimator>();
             if (upperBody == null) upperBody = instance.AddComponent<PlayerUpperBodyAnimator>();
-            upperBody.Configure(rig.Animator);
+            upperBody.Configure(rig.Animator, observeLocalEquipment: false);
 
             CharacterModeSelector attackable = instance.GetComponent<CharacterModeSelector>();
             if (attackable == null) attackable = instance.AddComponent<CharacterModeSelector>();

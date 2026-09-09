@@ -88,6 +88,21 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
     }
 
     /// <summary>
+    /// 네트워크로 확정된 장착 무기를 캐릭터 모드에 반영합니다. 공격을 실행하지 않고
+    /// 대기/보행 자세와 손 소켓만 전환합니다.
+    /// </summary>
+    public void ApplyEquippedItem(ePrefabId itemPrefabId)
+    {
+        if (!_configured || itemPrefabId == _currentItemPrefabId)
+        {
+            return;
+        }
+
+        SelectForItem(itemPrefabId);
+        _context.SetNetworkEquipment(itemPrefabId != ePrefabId.NONE);
+    }
+
+    /// <summary>
     /// 로컬 예측 또는 2708 확정 알림이 지정한 무기의 공격 상태를 실행합니다.
     /// 원격 캐릭터는 장착 이벤트를 직접 받지 않으므로 여기서 무기 모드도 함께 맞춥니다.
     /// </summary>
@@ -102,6 +117,10 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
         {
             SelectForItem(weaponPrefabId);
         }
+
+        // 공격 확정이 장착 확정보다 먼저 표시되는 극단적인 순서에서도 상체 자세가
+        // 기본 보행으로 남지 않게 합니다. 로컬 Animator는 이 값을 읽지 않습니다.
+        _context.SetNetworkEquipment(true);
 
         return _currentStrategy != null &&
             _currentStrategy.TryUsePrimaryAction(_context);

@@ -7,9 +7,9 @@ using UnityEngine;
 /// 그대로 옮기는 역할이고, 이쪽은 <b>게임 상태</b>를 읽습니다. 한 클래스에 섞으면 입력이
 /// 없는 상황(가만히 서서 그림 그리는 중)을 표현할 수 없습니다.
 ///
-/// 세 상태 모두 이미 정적 게이트로 공개돼 있어 참조를 새로 배선할 필요가 없습니다 —
-/// 싱글 프로토타입이라 그렇고, 멀티가 붙으면 플레이어별 인스턴스로 바꿔야 합니다
-/// (<see cref="HeldItemUtility"/>와 같은 성격).
+/// 로컬 장착 상태는 <see cref="HeldItemUtility"/>를 읽고, 원격 캐릭터는 2409로 확정된
+/// 인스턴스별 장착 상태를 사용합니다. 상대 캐릭터가 로컬 플레이어의 장착 상태를 같이
+/// 읽으면 모든 참가자의 팔 자세가 동일해지는 문제가 생기므로 둘을 구분합니다.
 /// </summary>
 public sealed class PlayerUpperBodyAnimator : MonoBehaviour
 {
@@ -30,15 +30,28 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
     private bool _wasHolding;
     private float _pickUpRemaining;
     private bool _fullBodyWeaponMode;
+    private bool _observeLocalEquipment = true;
+    private bool _networkEquipment;
 
     /// <summary>InGameEntryPoint가 캐릭터의 Animator를 넘겨줍니다.</summary>
-    public void Configure(Animator animator)
+    public void Configure(Animator animator, bool observeLocalEquipment = true)
     {
         _animator = animator;
+        _observeLocalEquipment = observeLocalEquipment;
+        _networkEquipment = false;
         RefreshAnimatorController();
         _wasHolding = false;
         _pickUpRemaining = 0f;
         _fullBodyWeaponMode = false;
+    }
+
+    /// <summary>
+    /// 2409로 확정된 원격 캐릭터의 무기 장착 상태를 적용합니다. 로컬 인스턴스는
+    /// HeldItemUtility가 단일 진실이므로 이 값을 읽지 않습니다.
+    /// </summary>
+    public void SetNetworkEquipment(bool equipped)
+    {
+        _networkEquipment = equipped;
     }
 
     /// <summary>Animator Controller 교체 뒤 캐시된 UpperBody 레이어 번호를 무효화합니다.</summary>
@@ -74,7 +87,10 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
 
         bool drawing = PaintingEasel.AnyPaintingActive;
         bool carrying = PlayerInteractor.IsCarryingPainting;
-        bool holding = HeldItemUtility.IsEquipped && !_fullBodyWeaponMode;
+        bool hasEquipment = _observeLocalEquipment
+            ? HeldItemUtility.IsEquipped
+            : _networkEquipment;
+        bool holding = hasEquipment && !_fullBodyWeaponMode;
 
         // 우선순위: 그림 그리는 중 > 무언가 옮기는 중 > 아이템 든 상태.
         // 겹칠 수 있어서(그림을 든 채 이젤 앞에 서는 등) 여기서 한 번 정리해 두면

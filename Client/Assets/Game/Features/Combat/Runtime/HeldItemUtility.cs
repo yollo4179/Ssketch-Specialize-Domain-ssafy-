@@ -170,7 +170,9 @@ public static class HeldItemUtility
     private static readonly Vector3 FirstPersonSocketOffset = new Vector3(0.28f, -0.22f, 0.55f);
     private static readonly Vector3 GunPointLocalPosition = Vector3.zero;
     // TEMP Sci-Fi 총의 축 보정은 모델 자식 대신 hand_R 아래 GunPoint에서만 관리한다.
-    private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-96f, -30f, 0f);
+    private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-90f, -30f, 0f);
+    private static readonly Vector3 NetworkMeleeLocalPosition = new Vector3(0f, 0f, -0.04f);
+    private static readonly Quaternion NetworkMeleeLocalRotation = Quaternion.Euler(-8f, 0f, -5f);
 
     /// <summary>두 손으로 드는 것(그림·고양이·고래)의 자리입니다. 무기와 달리 한쪽 손이
     /// 아니라 몸 정중앙 가슴 높이에 옵니다. 예전에는 가슴에서 1.35m 앞에 떠 있어서
@@ -227,7 +229,7 @@ public static class HeldItemUtility
     }
 
     /// <summary>
-    /// 네트워크로 복제된 근접무기를 원격 캐릭터의 3인칭 소켓에 붙입니다.
+    /// 네트워크로 복제된 근접무기를 원격 캐릭터의 오른손 본에 붙입니다.
     /// 원격 캐릭터를 로컬 1인칭 카메라에 붙이지 않도록 카메라 모드 동기화는 하지 않습니다.
     /// </summary>
     public static Transform GetOrCreateNetworkMeleeSocket(Transform character)
@@ -236,10 +238,10 @@ public static class HeldItemUtility
 
         Transform socket = GetOrCreateMeleeSocket(character);
         CharacterRig rig = character.GetComponent<CharacterRig>();
-        Transform parent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : character;
+        Transform parent = rig != null && rig.RightHand != null ? rig.RightHand : character;
         if (socket.parent != parent) socket.SetParent(parent, false);
-        socket.localPosition = MeleeThirdPersonOffset;
-        socket.localRotation = Quaternion.identity;
+        socket.localPosition = NetworkMeleeLocalPosition;
+        socket.localRotation = NetworkMeleeLocalRotation;
         return socket;
     }
 
@@ -310,6 +312,9 @@ public static class HeldItemUtility
         {
             desiredParent = camera.transform;
             desiredOffset = firstPersonOffsetOverride ?? FirstPersonSocketOffset;
+            // 3인칭은 RightHand/GunPoint가 모델 축을 보정하지만 1인칭은 카메라에 바로
+            // 붙으므로 같은 회전을 소켓 자체에 적용해야 시점 전환 전후 방향이 같습니다.
+            if (useHandGunPoint) desiredRotation = GunPointLocalRotation;
         }
         else
         {
@@ -365,6 +370,12 @@ public static class HeldItemUtility
         Transform existing = FindByName(rig.RightHand, GunPointName);
         if (existing != null)
         {
+            // 풀 재사용 또는 과거 코드가 남긴 pose를 그대로 믿지 않습니다. Replica와 무기
+            // Update 순서가 달라도 GunPoint의 본 기준 행렬은 항상 동일해야 합니다.
+            if (existing.parent != rig.RightHand)
+                existing.SetParent(rig.RightHand, false);
+            existing.localPosition = GunPointLocalPosition;
+            existing.localRotation = GunPointLocalRotation;
             return existing;
         }
 

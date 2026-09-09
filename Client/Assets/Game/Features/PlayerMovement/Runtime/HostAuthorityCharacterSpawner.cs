@@ -162,7 +162,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 
         PlayerUpperBodyAnimator upperBody = instance.GetComponent<PlayerUpperBodyAnimator>();
         if (upperBody == null) upperBody = instance.AddComponent<PlayerUpperBodyAnimator>();
-        upperBody.Configure(animator);
+        upperBody.Configure(animator, observeLocalEquipment: false);
 
         // 원격 캐릭터는 로컬 HeldItem 정적 이벤트를 구독하지 않습니다. 2708에 실린 무기
         // ID를 IAttackable이 받을 때만 해당 모드로 전환하고 공격 상태를 재생합니다.
