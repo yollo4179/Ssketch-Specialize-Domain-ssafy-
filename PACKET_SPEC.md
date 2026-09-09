@@ -133,12 +133,18 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | `LoginPacket::S2CLoginResponsePacket` | 14 | **18** |
 | `RoomPacket::C2SRoomListRequestPacket` | 4 | **8** |
 | `RoomPacket::S2CRoomListResponsePrefix` | 8 | **12** |
-| `RoomPacket::RoomSummaryPrefix` | 14 | 14 (헤더 없음, 변경 없음) |
+| `RoomPacket::RoomSummaryPrefix` | 18 | 18 (헤더 없음, 변경 없음) |
 | `RoomPacket::C2SRoomCreateRequestPrefix` | 9 | **13** |
-| `RoomPacket::S2CRoomCreateResponsePacket` | 14 | **18** |
+| `RoomPacket::S2CRoomCreateResponsePacket` | 20 | **24** |
 | `RoomPacket::C2SRoomJoinRequestPrefix` | 13 | **17** |
 | `RoomPacket::S2CRoomJoinResponsePrefix` | 28 | **32** |
-| `RoomPacket::PlayerSummaryPrefix` | 14 | 14 (헤더 없음, 변경 없음) |
+| `RoomPacket::PlayerSummaryPrefix` | 16 | 16 (헤더 없음, 변경 없음) |
+
+> **2026-09-09 갱신.** 위 "현재" 열은 원래 세 구조체를 잘못 세고 있었다 —
+> `S2CRoomCreateResponsePacket`은 `creatorEntityIdentifier`(2)를,
+> `PlayerSummaryPrefix`는 `entityIdentifier`(2)를 빼고 센 값이었다(§4.1001, §4.1005).
+> 여기에 이번 `roomCode`(4)가 `RoomSummaryPrefix`와 `S2CRoomCreateResponsePacket`에
+> 더해졌다. 표는 두 가지를 모두 반영한 값이다.
 
 함께 정리할 것:
 
@@ -315,6 +321,22 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 - `Command`처럼 **행동을 지시하는 값**은 모르면 **거부한다.** 무슨 뜻인지 모르는 채로
   실행하면 상태가 어긋난다.
 
+### 3.4 방 코드 (`roomCode`) 번호 공간
+
+`roomCode`(`uint32`)는 사람이 입으로 불러 줄 수 있게 만든 **6자리 십진수**다.
+`roomIdentifier`(`uint64` UUID)는 화면에 띄우거나 받아 적기에 너무 크다.
+
+| 값 | 뜻 |
+|---:|---|
+| 0 | `Invalid` — 코드 없음. 실패 응답이 이 값을 쓴다 |
+| 100000 ~ 999999 | 유효한 방 코드 |
+
+- 서버가 방을 만들 때 발급하고, **같은 시점에 살아 있는 방들 사이에서만** 유일하다.
+- 방이 사라지면 코드를 회수하며, 나중에 다른 방에 다시 나갈 수 있다.
+  **영구 식별자가 아니다** — 방을 가리키는 영구 식별자는 `roomIdentifier`뿐이다.
+- 클라이언트는 이 범위를 벗어난 값을 "코드 없음"으로 취급한다.
+- 참가 요청은 지금도 `roomIdentifier`로 한다. 코드는 목록에서 방을 **찾는** 용도다.
+
 ---
 
 ## 4. 패킷별 payload 명세
@@ -371,6 +393,18 @@ payload 없음 (`size = 4`). 규칙은 §1.6.
 |---:|---:|---|---|
 | 0 | 2 | `uint16` | `result` |
 | 2 | 8 | `uint64` | `roomIdentifier` |
+| 10 | 2 | `uint16` | `creatorEntityIdentifier` |
+| 12 | 4 | `uint32` | `roomCode` |
+
+`creatorEntityIdentifier`는 방이 아니라 **생성과 동시에 spawn된 방장 캐릭터의
+EntityId**다. 실패 시 `0`으로 채운다.
+
+`roomCode`는 §3.4의 6자리 방 코드다. 방장이 코드를 남에게 알려 줄 수 있도록 생성
+응답에 함께 싣는다. 실패 시 `0`으로 채운다.
+
+> 2026-09-09 기록. 이 필드는 양쪽 코드에 이미 있었는데 이 표에만 빠져 있었다
+> (`RoomPacket.h`의 `S2CRoomCreateResponsePacket`, `LobbyRoomCodecs.cs`의
+> `RoomCreateResponseCodec`). 새 기능이 아니라 **돌고 있던 계약의 기록**이다.
 
 ### 1002 `RoomListRequest` (C2S)
 
@@ -384,21 +418,31 @@ payload 없음 (`size = 8`).
 | 2 | 2 | `uint16` | `roomCount` |
 | 4 | 반복 | — | `roomCount`개의 항목 |
 
-항목 하나(`RoomSummaryPrefix` 14 bytes + 제목):
+항목 하나(`RoomSummaryPrefix` 18 bytes + 제목):
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 8 | `uint64` | `roomIdentifier` |
-| 8 | 1 | `uint8` | `state` (`RoomState`) |
-| 9 | 1 | `uint8` | `playerCount` |
-| 10 | 1 | `uint8` | `maximumPlayers` |
-| 11 | 1 | `uint8` | `gameModeIdentifier` |
-| 12 | 1 | `uint8` | `isPrivateRoom` |
-| 13 | 1 | `uint8` | `roomTitleByteLength` |
-| 14 | 가변 | UTF-8 | `roomTitle` |
+| 8 | 4 | `uint32` | `roomCode` |
+| 12 | 1 | `uint8` | `state` (`RoomState`) |
+| 13 | 1 | `uint8` | `playerCount` |
+| 14 | 1 | `uint8` | `maximumPlayers` |
+| 15 | 1 | `uint8` | `gameModeIdentifier` |
+| 16 | 1 | `uint8` | `isPrivateRoom` |
+| 17 | 1 | `uint8` | `roomTitleByteLength` |
+| 18 | 가변 | UTF-8 | `roomTitle` |
+| — | 1 | `uint8` | `hostNicknameByteLength` |
+| — | 가변 | UTF-8 | `hostNicknameUtf8` |
 
 비밀번호 원문과 참가자 상세는 목록에 포함하지 않는다.
-제목이 최대 길이일 때 단일 패킷에 담을 수 있는 방은 **최대 885개**다.
+
+한 항목의 최대 크기는 `18 + 60 + 1 + 60 = 139`바이트이고, 목록 응답의 고정부가
+12바이트이므로 단일 패킷에 담을 수 있는 방은 **최대 471개**다.
+
+> 2026-09-09 기록. `hostNickname` 두 필드는 양쪽 코드에 이미 있었는데 이 표에만 빠져
+> 있었다 (`RoomHandler.cpp`의 목록 직렬화, `LobbyRoomCodecs.cs`의
+> `RoomListResponseCodec`). 새 기능이 아니라 **돌고 있던 계약의 기록**이다.
+> 종전에 적혀 있던 "최대 885개"는 닉네임 두 필드를 빼고 센 값이라 함께 고쳤다.
 
 ### 1004 `RoomJoinRequest` (C2S)
 
@@ -427,17 +471,24 @@ payload 없음 (`size = 8`).
 성공일 때만 이어지는 가변부:
 
 1. `roomTitleByteLength` bytes의 `roomTitle`
-2. `playerCount`개의 참가자 항목 (`PlayerSummaryPrefix` 14 bytes + 닉네임)
+2. `playerCount`개의 참가자 항목 (`PlayerSummaryPrefix` 16 bytes + 닉네임)
 
 참가자 항목:
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 8 | `uint64` | `playerIdentifier` |
-| 8 | 1 | `uint8` | `isReady` (0/1) |
-| 9 | 4 | `uint32` | `skinIdentifier` |
-| 13 | 1 | `uint8` | `nicknameByteLength` |
-| 14 | 가변 | UTF-8 | `nickname` |
+| 8 | 2 | `uint16` | `entityIdentifier` |
+| 10 | 1 | `uint8` | `isReady` (0/1) |
+| 11 | 4 | `uint32` | `skinIdentifier` |
+| 15 | 1 | `uint8` | `nicknameByteLength` |
+| 16 | 가변 | UTF-8 | `nickname` |
+
+> 2026-09-09 기록. `entityIdentifier`는 양쪽 코드에 이미 있었는데 이 표에만 빠져
+> 있었고, 그래서 뒤 offset이 전부 2씩 밀려 있었다 (`RoomPacket.h`의
+> `PlayerSummaryPrefix`는 `static_assert(... == 16)`, `LobbyRoomCodecs.cs`의
+> `RoomJoinResponseCodec`도 `ReadUInt16()`을 같은 자리에서 읽는다).
+> 새 기능이 아니라 **돌고 있던 계약의 기록**이다.
 
 **실패 시**: 고정부 24바이트만 보내고 `roomTitleByteLength = 0`, `playerCount = 0`으로 채운다(§1.6).
 
