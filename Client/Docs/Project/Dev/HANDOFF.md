@@ -1,10 +1,389 @@
 # AI Handoff
 
-Updated: 2026-09-08
-Agent/tool: Codex
+Updated: 2026-09-09
+Agent/tool: Claude Code
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-09 (5차) — 밤하늘 행성 제거
+
+> **베이스 정정.** 이 작업은 `feat/map-dressing` 위에서 했는데 그 브랜치는 이미
+> develop 에 병합돼 15 커밋 뒤처져 있었습니다. `feat/sky-day-cycle` 을 develop 에서
+> 새로 따 리베이스했고, 그 과정에서 제가 넣었던 `PhaseController.Existing` 을 버리고
+> develop 이 먼저 넣은 **`PhaseController.Current`** 를 쓰도록 바꿨습니다 — 같은
+> 개념이고 develop 쪽 문서가 더 낫습니다(`Instance` 를 건드리면 `MatchResult.Clear`
+> 가 불려 성적표가 지워진다는 경위까지 적혀 있습니다).
+
+### 요청
+
+"목성 없애줄 수 있어?" — 3차에서 넣은 가스 행성을 걷어낼 것.
+
+### 한 일
+
+절반만 끄지 않고 **완전히 제거**했습니다. 재질만 비우면 쓰이지 않는 필드와 메서드가
+남아 다음 사람이 "이건 왜 있지" 를 다시 묻게 됩니다.
+
+- `SkyBodies.cs` — `ConfigurePlanet` / `SetPlanet`, 행성 필드 4개, `LateUpdate` 의
+  `Place` 호출, `OnDestroy` 의 재질 해제 제거.
+- `DayNightController.cs` — `Planet` 헤더와 직렬화 필드 5개(`_planetDiscMaterial`,
+  `_planetAngularSizeDeg`, `_planetDirectionEuler`, `_planetDiscColor`,
+  `_planetDiscBrightness`), `EnsureSkyBodies` 의 `ConfigurePlanet` 호출,
+  `ApplySkyBodies` 의 `SetPlanet` 호출 제거. `EnsureSkyBodies` 의 조기 반환 조건도
+  해·달 두 개만 보도록 되돌림.
+- `PF_DayNightConsole.prefab` — 관련 직렬화 5줄 제거.
+- 에셋 삭제 — `Env_SkyBody_Planet.mat`, `Env_Planet_GasGiant.png` (`.meta` 포함,
+  `AssetDatabase.DeleteAsset` 으로 지워 고아 `.meta` 없음).
+
+### 검증
+
+- 재컴파일, Console 에러 0건. 리플렉션으로 `_planetDiscMaterial` 필드와
+  `SkyBodies.ConfigurePlanet` 메서드가 **둘 다 사라진 것**을 확인.
+- Play 모드 22시: 하늘 원반이 **2개**(SunDisc 비활성 / MoonDisc 활성)로 줄었고, 행성이
+  있던 방향(고도 30·방위 310)이 비어 있음을 캡처로 확인. 달·별·성운은 그대로.
+- `Assets/Game` 전체에서 남은 행성 참조 0건(무관한 `DoorPlaneTolerance`,
+  `BuildingGalleryBuilder` 의 키워드 목록 제외).
+
+### 캡처할 때 걸린 함정 (다음 사람을 위해)
+
+시각을 리플렉션으로 박고 `ApplyLighting` 을 한 번 부르면, 하늘 사진이 바뀌는 시각에서는
+**크로스페이드가 막 시작한 상태(`_skyboxBlend = 0`)** 라 A 쪽(이전 하늘)이 찍힙니다.
+밤을 찍었는데 낮 하늘이 나오면 이것입니다. 캡처 전에 `_blendSkybox` 의 `_Blend` 를 1로
+밀고 `_skyboxBlend` 도 1로 맞추십시오.
+
+### 되살리려면
+
+절차적 행성 지도 생성 코드는 이 저장소에 없습니다. 다시 넣으려면 지도를 새로 만들어야
+합니다(값 노이즈로 위도 띠 + 대적점을 그린 뒤 `SkyBody` 셰이더에 `_SphereMap = 1` 로
+물리는 방식이었습니다).
+
+---
+
+## 2026-09-09 (4차) — 실제 페이즈 진행과 빌드 검증, 셰이더 스트립 버그 발견·수정
+
+### 요청
+
+"실제 페이즈 진행, 빌드 확인해줘."
+
+### 1. 실제 페이즈 진행 (시각을 손으로 박지 않음)
+
+Play 모드를 켜고 게임이 스스로 도는 동안 2~3초 간격으로 상태를 찍었습니다. 105 + 30
+샘플, 총 약 12분. 시각·페이즈·하늘 사진·블렌드·해/달 세기를 한 줄로 기록했습니다.
+
+**시각 계산이 페이즈 진행률과 정확히 맞습니다.** 예: t=24.6초, 낮 남은 시간 95.3초 →
+진행률 20.6% → `Lerp(8, 17, 0.206)` = 9.85시, 로그 값과 소수점까지 일치.
+
+| 사건 | 관측 |
+|---|---|
+| Day → Night | t=122.8초(길이 120초), 시각 17.19시 — **끊김 없음**. 낮이 17시에 끝나고 밤이 17시에 시작하도록 구간을 붙여 둔 설계가 실제로 확인됨 |
+| 해 → 달 인계 | 18.34시 해 0.18/달 0.99 → 18.53시 해 0.03/달 0.97 → 18.72시 해 0.00/달 0.84. 그림자 방향이 튀지 않고 교대 |
+| 하늘 Day → Dusk | 18.72시(`DuskSkyStartHour` 18.6). **`blend=0.74` 로 크로스페이드 진행 중인 순간을 포착** — A=Day Sun Mid Clear, B=Day Sun Sunset Clear |
+| 하늘 Dusk → Night | 19.92시(`NightSkyStartHour` 19.9). `blend=0.15`, B=Space_Nebula_BlueRed |
+| Night → Morning → Day | 한 바퀴를 마저 돌아 t=631.1초에 Day 재시작, 시각 8.13시(`DayStartHour` 8) |
+
+- **Console 에러 0건** (전체 구간).
+- 성능: `ApplyCelestial+ApplyLighting` 1회 **0.012ms**, 200회 반복 **GC 증가 0B**, 82fps.
+- 하늘 원반은 3개(해·달·행성)이고 지평선 아래인 것은 `SetActive(false)` 로 꺼져 있음을
+  확인(정오에는 SunDisc 만 활성).
+
+이전 절들의 "실제 페이즈 진행 미확인" 항목은 이걸로 닫힙니다.
+
+**3차 절의 관찰 하나를 정정합니다.** 거기서 `PlayerInputReader:84` 등 NullReferenceException 이 "반복된다"고 적었는데, 콘솔을 비우고 12분을 통째로 돌린 이번 관측에서는 **한 건도 나오지 않았습니다.** 3차 때 본 것은 그 세션에서 Play 중에 도메인 리로드를 일으킨 뒤 남은 잔해였을 가능성이 큽니다. 상시 발생하는 문제로 취급하지 마십시오.
+
+### 2. 빌드 — 그리고 그 과정에서 찾은 진짜 버그
+
+Windows64 개발 빌드 2회. 둘 다 **에러 0**, 우리 코드(`Assets/Game/`) 경고 **0건**
+(52건은 전부 URP·Unity Services·ThirdParty).
+
+**`SkyboxBlend` 셰이더가 빌드에서 통째로 스트립되고 있었습니다.** 원인은 이 셰이더를
+런타임 `Shader.Find` 로만 찾았다는 것입니다 — 어떤 에셋도 셰이더를 가리키지 않으니
+Unity 가 빌드에서 뺐고, `Shader.Find` 가 null 을 돌려주면 `TryStartSkyboxBlend` 가
+false 를 반환해 **조용히 예전 컷 방식으로 되돌아갑니다.** 에디터에서는 멀쩡하고
+빌드에서만 크로스페이드가 사라지는, 눈으로는 못 잡는 종류입니다.
+
+빌드 산출물을 직접 뒤져 확인했습니다.
+
+| 셰이더 | 빌드 1 (수정 전) | 빌드 2 (수정 후) |
+|---|---|---|
+| `Game/Environment/SkyBody` | 포함 | 포함 |
+| `Game/Environment/SkyboxBlend` | **없음** | **포함** |
+
+수정: `Env_SkyboxBlend.mat` 를 만들고 `DayNightController._skyboxBlendMaterial` 에
+직렬화해 프리팹에 물렸습니다. 참조 사슬이 InGameScene → PrefabCatalog →
+PF_DayNightConsole → 재질 → 셰이더로 이어져 빌드에 포함됩니다. 필드가 비면 예전처럼
+`Shader.Find` 로 떨어지므로 에디터 동작은 유지됩니다.
+
+**해·달 원반(`SkyBody`)은 처음부터 안전했습니다** — 프리팹이 `Env_SkyBody_*.mat` 를
+직접 참조하고 있어서입니다. 같은 이유로 `Env_SkyBody_Planet.mat` 도 안전합니다.
+
+### 검증한 것 / 안 한 것
+
+**한 것:** 위 실시간 관측, 빌드 2회, 빌드 바이너리 문자열 대조, 콘솔 경고 분류,
+프리팹→카탈로그→씬 참조 사슬 추적.
+
+**안 한 것:** 빌드된 실행 파일을 **띄워 보지는 않았습니다.** 셰이더가 데이터에 들어간
+것은 확인했지만 빌드 실행 중 하늘이 실제로 크로스페이드하는지는 미확인입니다.
+서버 미기동이라 네트워크 진행(`NetworkControlled`) 경로도 여전히 미확인입니다.
+
+### 곁다리 관찰
+
+- 두 번째 낮이 약 30초 만에 끝났습니다. `PhaseController.ToggleLocalReady` /
+  `RivalsAutoReady` 로 "전원 준비"가 즉시 성립한 것으로 보입니다. 하늘과 무관한
+  기존 게임 로직이고 하늘은 그 짧은 낮도 정상적으로 따라갔습니다.
+- 빌드 산출물 `Build/SkyCheck`, `Build/SkyCheck2` 가 각 696MB 남아 있습니다.
+  `Build/` 는 `.gitignore` 대상이라 저장소에는 영향이 없습니다. 지우셔도 됩니다.
+
+---
+
+## 2026-09-09 (3차) — 해·달·행성 텍스처, 성운 밤하늘, 스카이박스 크로스페이드
+
+### 요청
+
+"남은 것들 진행 + 해·달을 실제보다 크게, 생생한 사진으로 + 밤에는 별만이 아니라 행성·
+(사건의) 지평선 같은 것도."
+
+### 한 일
+
+1. **해·달 원반에 실제 사진** — `SkyBody` 셰이더에 표면 텍스처를 넣었습니다. 평면
+   매핑(원반 사진)과 구면 매핑(등장방형 지도를 공에 감아 투영, `_Spin` 회전) 두 방식.
+   - 달: NASA SVS *CGI Moon Kit* LROC 색 지도 1k → 구면 매핑. 바다·크레이터가 보입니다.
+   - 해: NASA SDO/AIA 304Å 촬영본 → 평면 매핑. 파장별 가짜색이라 `_Saturation` 0.1 로
+     밝기 무늬만 남기고 색은 팔레트 태양색이 줍니다. 리니어로 읽으면 밝기가 0.08 밖에
+     안 돼 `_SurfaceGain` 7 로 끌어올렸습니다. `Blend SrcAlpha One` 이 원반 경계에
+     밝은 링을 만들어 `One One` 사전곱으로 바꿨습니다.
+   - 크기: 해 7→11도, 달 6→9도(원반은 그 0.72배). 지평선 근처 감광(`_sunDiscHorizonDim`
+     0.5)과 팔레트 세기 감광(`_sunDiscDimPower` 2) 추가.
+   - 텍스처는 `Assets/Game/Features/Environment/Textures/` (공공저작물, 출처는
+     `Docs/THIRD_PARTY_USED_LIST.md`).
+2. **행성** — 절차적으로 만든 가스 행성 띠무늬 지도(`Env_Planet_GasGiant.png`, 값 노이즈
+   +대적점)를 같은 셰이더로 구면 매핑. `SkyBodies.ConfigurePlanet/SetPlanet` 신설,
+   `DayNightController` 에 `_planetDisc*` 필드(고도 30·방위 310·16도). 해가 진 만큼
+   (`_nightBlend`) 나타납니다. 해·달보다 먼저 그리도록 renderQueue 2999.
+3. **밤하늘 교체** — 맑음 밤 `Night Moon Mid Clear` → **`Space_Nebula_BlueRed`**(성운+별),
+   구름 밤 → `Space_Nebula_NuminousGlow`, 폭풍 밤 → `Space_InTheVortex`(소용돌이 —
+   "사건의 지평선" 에 가장 가까운 것). 팩에 블랙홀 하늘은 없습니다. 10개 후보를 4방향
+   시트로 캡처해 골랐습니다. 안 쓰게 된 밤하늘 3장(24파일)은 `Allsky/` 로 되돌리고 새
+   3장(6파일)을 승격 — 승격 합계 424MB.
+4. **스카이박스 크로스페이드** — `Game/Environment/SkyboxBlend` 셰이더(큐브맵 A/B,
+   `_Blend`, 틴트·노출은 Skybox/Cubemap 과 같은 이름). `DayNightController.
+   TryStartSkyboxBlend` 가 사진 하늘끼리의 교체를 전부 이 재질 하나로 처리하고
+   `_skyboxFadeDuration`(2.5초)에 걸쳐 넘깁니다. 절차적 하늘 등 `_Tex` 가 없는 재질은
+   예전 복제 컷으로 떨어집니다. 이걸로 "아침 컷이 튄다" 항목이 닫혔습니다 — 날씨
+   전환의 중간 지점 교체도 같은 이득을 봅니다.
+
+### 확인한 파일
+
+`SkyBody.shader`, `SkyBodies.cs`, `DayNightController.cs`, `PF_DayNightConsole.prefab`,
+`WeatherConfig.asset`, `InGame_Volume`(Bloom·Tonemapping 값), `Client/.gitattributes`,
+AllSky 후보 10종.
+
+### 검증
+
+- 재컴파일 5회, 마지막 Console 에러 0건(셰이더 오류 `unity_ColorSpaceDouble` 은 URP
+  HLSL 에 없어 상수 4.5948 로 대체 후 해소).
+- Play 모드 캡처: 정오 해(흰 원반, 링 없음), 17.7시 지평선 해, 22시 달(크레이터),
+  22시 행성+성운, 새벽 컷 블렌드 0/0.5/1 세 장(부드럽게 넘어감), 정오 하늘 정상.
+- 픽셀 판독으로 정오 해 중심이 파이프라인 최대 백색(0.87 — LiftGammaGain 이 눌러 둔
+  값)에 닿는 것을 확인.
+
+**안 한 것:** 실제 페이즈 진행으로 크로스페이드가 2.5초 동안 흘러가는 것을 눈으로 본
+게 아니라 `_Blend` 를 손으로 박아 세 장을 찍었습니다. 날씨 전환 + 크로스페이드 조합
+미확인. 테스트·빌드 미실행.
+
+### 이번 세션의 실수 (재발 방지)
+
+- **Play 모드를 켠 채 셰이더를 재컴파일**해 도메인 리로드가 Play 중에 일어났고,
+  `_palette`·`WeatherController.Instance` 가 null 이 되어 화면이 검게 나왔습니다.
+  재질 저장도 같이 날아갔습니다. 컴파일 전에는 반드시 Play 를 끕니다.
+- `DeleteAsset` 직후 `SaveAssets` 를 부르니 직전 `SetFloat` 가 유실됐습니다. 재질
+  저장과 에셋 삭제는 따로 합니다.
+
+### 남은 문제
+
+1. 지평선의 해가 여전히 흰색입니다. `_sunDiscHorizonDim` 을 0.12 까지 내리면 뿌연 하늘에
+   묻혀 사라지고, 0.5 면 하얗게 탑니다. 주황 표면이 보이려면 지평선 부근 안개색을
+   더하지 않는 방식(원반을 안개 앞에 그리거나 별도 합성)이 필요합니다.
+2. Tonemapping 은 `None` 그대로입니다. 해가 어차피 백색으로 타는 게 맞아 두었습니다.
+3. Play 중 `PlayerInputReader.ReadFrame:84`, `HostAuthorityCharacterSpawner:105`,
+   `HostAuthorityLocalCharacter:175` 에서 NullReferenceException 이 반복됩니다.
+   하늘 작업과 무관하고 이전부터 있던 것으로 보이나 원인은 확인하지 않았습니다.
+4. 승격 424MB 중 268MB(Space Planet A·Epic Sunset B·Mammatus Day Dark)는 기존 선택.
+
+### 커밋 전에 갈라야 하는 곁다리
+
+- `StartFont SDF.asset`(TMP 아틀라스 자동 재생성), `Art/references/basic.png`.
+
+---
+
+## 2026-09-09 (이어서) — 시간대별 노을 하늘 도입과 AllSky 승격
+
+### 요청
+
+"보이는 결과를 더 손봄"의 후속. 남은 문제 1번(일출·황금빛 하늘이 탁함)을 시간대용
+`DuskSky` 칸을 더해 해결하고, 그 과정에서 발견한 AllSky 미추적 문제를 함께 처리할 것.
+
+### 앞선 판단을 하나 정정합니다
+
+앞 절에서 "황금빛·일출에 하늘이 탁한 회녹색"이라고 적었는데, **일부는 카메라 방향
+탓이었습니다.** 처음 캡처는 해를 등지고 찍은 것이고, 해를 등진 저녁 하늘은 실제로도
+회청색입니다. 해 쪽(방위 150도)을 보고 다시 찍으니 낮 사진에 따뜻한 틴트가 얹힌 화면도
+그런대로 봐줄 만했습니다. 그래도 노을 사진을 쓰는 쪽이 확실히 낫습니다.
+
+### 한 일 (1) — 하늘 사진을 낮/밤 2단에서 낮/저녁/밤 3단으로
+
+- `SkyClock.eSkyPhase{Day,Dusk,Night}` + `SkyPhaseOf(hour)` 신설. `UsesNightSky` 제거.
+- `WeatherConfig.WeatherEntry.DuskSky` 추가. `SkyOf(index, eSkyPhase)`로 교체하고,
+  비었으면 DaySky로 대체하도록 했습니다.
+- `DayNightController.UseNightSky` → `SkyPhase`. `WeatherController` 두 곳도 교체.
+- `WeatherConfig.asset` 10개 항목 전부 채움 — 7개는 자기 낮 하늘과 같은 결의 노을
+  하늘, **노을·황혼·우주 3개는 비움**. 그 셋은 그 자체가 하나의 하늘인 날씨라
+  시간대에 따라 바뀌면 안 됩니다.
+
+### 한 일 (2) — 사진 교체 시점을 "안 튀는 지점"으로 옮김
+
+사진 교체는 크로스페이드가 아니라 한 프레임 컷입니다. 그래서 두 사진이 가장 비슷해
+보이는 순간을 캡처로 찾았습니다.
+
+| | 처음 | 최종 | 왜 |
+|---|---|---|---|
+| 저녁 컷 | 17.4시 | **18.6시** | 17.4시는 땅이 아직 한낮이라 파란 하늘 → 호박색으로 확 튐. 18.6시는 둘 다 어둑해 거의 안 보임 |
+| 아침 컷 | 7.8 → 6.9시 | **6.2시** | 저녁과 대칭. 저녁은 해가 진 뒤 노을 사진으로 바꾸니, 아침은 해가 뜨기 전 낮 사진으로 돌아옴 |
+
+18.5시와 18.7시를 나란히 찍어 이음매가 밝기 변화 없이 색조만 도는 것을 확인했습니다.
+**아침 컷(6.1↔6.3시)은 아직 눈에 띕니다.** 다만 그 구간은 해가 지평선을 넘느라 팔레트
+자체가 급변하는 때고(실시간 약 4초), 사진 컷이 주된 원인이 아니라 여기서 멈췄습니다.
+
+### 한 일 (3) — AllSky 하늘 168개를 `ThirdPartyUsed/`로 승격
+
+`Assets/Allsky/`는 `.gitignore` 151~152줄로 무시되고 추적 파일이 0개였습니다. 즉
+**새로 클론하면 하늘이 전부 Missing**이었습니다.
+
+- `WeatherConfig`가 참조하는 머티리얼 24개 + 직접 텍스처 144개 = **168개 파일 446MB**를
+  `AssetDatabase.MoveAsset`으로 `Assets/ThirdPartyUsed/AllSky/`로 이동.
+  Dry Run 168/168 통과 후 실행, 실패 0건.
+- `Client/.gitattributes`에 이미 `assets/thirdpartyused/**/*.png` LFS 규칙이 있어
+  **`.gitattributes` 수정 없이 자동으로 LFS를 탑니다.** `git check-attr`로 확인했습니다.
+- 원본 팩 5.2GB는 `Assets/Allsky/`에 그대로 남고 계속 무시됩니다.
+
+**중간에 스스로 만든 문제 하나:** 처음 고른 노을 하늘이 Mammatus Sunset A(101MB),
+Cold Sunset(76MB), Deep Storm Sunset(62MB), Deep Dusk(48MB)라 승격 대상이 722MB로
+불어났습니다. 같은 결의 `Day Sun Sunset` 계열(3~12MB)로 바꿔 **제 추가분을 288MB에서
+22MB로** 줄였습니다. 룩 차이는 캡처로 확인했을 때 무시할 만합니다.
+
+### 검증
+
+- 재컴파일 3회, Console 에러 0건.
+- `SkyPhaseOf` 경계값 확인: 5.0 Night / 6.1 Dusk / 6.3 Day / 12 Day / 18.5 Day /
+  18.7 Dusk / 20 Night / 23 Night.
+- 승격 후: 하늘 27슬롯 전부 경로가 `ThirdPartyUsed/AllSky/`로 해석, Allsky 잔류 0,
+  참조 끊김 0, 텍스처 연결 27/27.
+- Play 모드에서 12·19·22시 캡처 — 분홍(머티리얼 유실) 없이 정상 렌더.
+
+**안 한 것:** 여전히 시각을 박아 넣고 봤을 뿐 실제 페이즈 진행으로 흘려보지 않았습니다.
+날씨 10종을 각각 세 시간대로 돌려 본 것도 아닙니다(맑음만 확인). 테스트·빌드 미실행.
+
+### 남은 문제
+
+1. **해·달 원반이 작고 밋밋합니다.** `InGame_Volume`의 Tonemapping이 `None`이라 HDR이
+   롤오프 없이 흰색으로 잘립니다. 게임 전체 룩이 바뀌는 변경이라 손대지 않았습니다.
+2. **승격 용량 446MB 중 268MB가 기존 하늘 3장입니다** — Space Planet A(99MB),
+   Epic Sunset B(86MB), Mammatus Day Dark(83MB). 각각 우주·노을·비 날씨의 하늘이라
+   교체하면 그 날씨의 룩이 바뀝니다. 팀 판단이 필요합니다.
+3. 밤 사진에 달이 이미 찍혀 있어 우리 달과 겹칠 수 있습니다.
+4. 아침 하늘 컷(6.2시)이 아직 눈에 띕니다. 제대로 없애려면 스카이박스 크로스페이드가
+   필요합니다.
+
+### 커밋 전에 갈라야 하는 곁다리
+
+- `Assets/Game/Shared/Fonts/Resources/Fonts/StartFont SDF.asset` — TMP 동적 아틀라스
+  자동 재생성. 하늘 작업과 무관합니다.
+- `Art/references/basic.png` — 무시 규칙 없이 `Assets/` 밖에 있습니다.
+
+---
+
+## 2026-09-09 — 하루 하늘 시스템의 밤·일몰을 실제 화면과 대조해 보정
+
+### 요청
+
+낮/밤 2단 보간을 24시간 하늘로 바꾸는 작업(워킹트리, 미커밋)을 이어받아
+**보이는 결과를 손볼 것.**
+
+### 이어받은 상태
+
+`feat/map-dressing`에 미커밋으로 올라와 있었습니다. 컴파일은 이미 통과한 상태였고
+(`Editor.log`에 `error CS` 0건), InGame 진입도 한 번 돌아 있었습니다.
+
+- 신규: `SkyClock.cs`(페이즈→시각·해 궤도), `SkyPalette.cs`(8열쇠 팔레트),
+  `SkyBodies.cs`(카메라 추종 해·달 원반), `Shaders/SkyBody.shader`,
+  `Materials/Env_SkyBody_{Sun,Moon}.mat`
+- 개편: `DayNightController.cs`, `PhaseController.{Current,CurrentPhaseDuration}`,
+  `WeatherController`가 `NightBlend >= 0.5` 대신 `UseNightSky`를 봄
+
+### 확인한 파일
+
+`SkyClock.cs`, `SkyPalette.cs`, `SkyBodies.cs`, `SkyBody.shader`,
+`DayNightController.cs`(전문), `PhaseController.cs`, `WeatherController.cs`,
+`WeatherConfig.cs`, `GamePhase.cs`, `PF_DayNightConsole.prefab`,
+씬 9개의 `m_Sun`, `Editor.log`.
+
+### 어떻게 봤는가
+
+UnityMCP가 세션 시작 시 `ConnectionRefused`로 잡혀 도구 목록에 없었습니다. 서버 자체는
+살아 있었으므로(`127.0.0.1:8080` LISTENING) HTTP JSON-RPC로 직접 붙어 `execute_code`로
+검사했습니다. Play 모드에서 리플렉션으로 `_hourOfDay`를 시각별로 박고
+`ApplyCelestial`/`ApplyLighting`/`SkyBodies.LateUpdate`를 부른 뒤 카메라를
+RenderTexture로 렌더해 PNG로 떨어뜨리는 방식입니다. **한 프레임 안에서 끝나므로
+`Update`가 시각을 되돌리기 전에 캡처됩니다.**
+
+### 찾은 것과 고친 것
+
+| # | 증상 | 원인 | 고침 |
+|---|---|---|---|
+| 1 | 밤하늘이 완전한 검정. 별이 하나도 안 보임 | `_nightSkyTint`(0.04,0.06,0.14)와 `_nightExposure` 0.2는 **절차적 하늘 시절 값**. 지금은 이미 어두운 밤 사진에 곱해져 사진을 통째로 죽임 | 틴트 (0.55,0.60,0.75) · 노출 1.0. `.cs` 기본값과 프리팹 양쪽 |
+| 2 | 일몰(19.2시)에 하늘만 한밤중, 산등성이만 주황 | 밤 사진이 18.9시에 켜지는데 팔레트는 20.8시까지 일몰(노출 0.55·주황 틴트). 별 사진에 그 값이 곱해짐 | 팔레트 밤 열쇠 20.8→19.8, `NightSkyStartHour` 18.9→19.9. 사진 교체가 팔레트가 밤에 닿은 **뒤에** 오도록 |
+
+1번은 0.2 / 0.6 / 1.0 / 1.4 네 단계를 실제로 캡처해 골랐습니다. 0.6은 여전히 탁한
+자주빛이고, 1.4는 하늘이 땅보다 밝아 한밤중이 초저녁으로 보입니다.
+
+### 검증
+
+`refresh_unity` 후 재컴파일 확인(`SkyClock.NightSkyStartHour`가 19.9로 살아 있음,
+`isCompiling=False`), Console 에러 0건. Play 모드에서 카메라를 `Euler(2,150,0)`으로
+고정하고 5.2·6.6·12·17.8·19.2·19.9·20.8·0시를 캡처해 눈으로 대조했습니다.
+
+- 19.2시 — 지평선 호박색에서 위로 남보라로 올라가는 제대로 된 일몰
+- 19.9시 — 사진이 바뀌는 시점. 노출 1.00으로 들어와 이음매가 크게 튀지 않음
+- 20.8시 — 남색 하늘 + 달빛 받은 지형. 예전의 검은 공백과 다름
+
+**안 한 것:** 실제 게임 진행으로 페이즈를 흘려보며 본 것이 아니라 시각을 박아 넣고
+봤습니다. 페이즈 스킵 시 따라잡기(`_transitionDuration`) 구간은 미확인입니다.
+테스트 미실행, 빌드 미실행, 서버 미기동.
+
+### 남은 문제 (안 고침 — 판단이 필요합니다)
+
+1. **황금빛(17.8)·일출(6.6)에 하늘이 회색으로 뜹니다.** 사진 하늘은
+   `Color.Lerp(Color.gray, skyTint, 0.5f)`로 틴트를 받는데, 파란 사진에 따뜻한 틴트를
+   곱하면 노을색이 아니라 탁한 회녹색이 됩니다. 사진을 시간대별로 더 두거나 지평선
+   그라디언트를 따로 얹어야 풀립니다 — **어느 쪽이든 에셋 결정이라 손대지 않았습니다.**
+2. **해·달 원반이 작고 밋밋합니다.** `InGame_Volume`의 Tonemapping 모드가 `None`이라
+   HDR 값이 롤오프 없이 흰색으로 잘립니다. 원반이 "빛나는 것"이 아니라 흰 점으로
+   보이는 주된 이유입니다. 톤매핑 변경은 게임 전체 룩이 바뀌므로 사용자 결정입니다.
+3. 밤 사진(`Night Moon Mid Clear`)에 **달이 이미 찍혀 있습니다.** 우리가 그리는 달과
+   방향이 어긋나면 달이 둘로 보일 수 있습니다.
+4. `SkyClock.MoonDirection`과 `DayNightController.NightBlend`는 이제 호출처가 없습니다.
+
+### 곁다리 — 커밋 전에 갈라야 합니다
+
+- `Assets/Game/Shared/Fonts/Resources/Fonts/StartFont SDF.asset` (±800줄) — TMP 동적
+  아틀라스가 자동 재생성된 것으로, 하늘 작업과 무관합니다.
+- `Art/references/basic.png` — 무시 규칙 없이 `Assets/` 밖에 있습니다.
+
+### 다음 할 일
+
+1. 위 "남은 문제" 1·2에 대해 방향을 정할 것.
+2. 곁다리 두 건을 뺀 채 하늘 시스템을 커밋하고 MR을 열 것 (`develop` 직접 푸시 금지).
 
 ---
 
