@@ -11,36 +11,59 @@
 
 bool SendDrawStrokeChunkRequest(
     SOCKET socket,
-    PlayerId targetPlayerId)
+    PlayerId targetPlayerId,
+    uint64 strokeIdentifier,
+    uint32 chunkSequence,
+    DrawPacket::StrokeFlags flags,
+    uint32 color,
+    uint16 brushSize,
+    const std::vector<DrawPacket::DrawPoint>& points)
 {
+    if (targetPlayerId == InvalidPlayerId)
+        return false;
+
+    if (strokeIdentifier == 0)
+        return false;
+
+    if (brushSize == 0)
+        return false;
+
+    if (points.empty() ||
+        points.size() > DrawPacket::MaximumPointCount)
+    {
+        return false;
+    }
+
     DrawPacket::C2SDrawStrokeChunkRequestPrefix packet{};
 
-    packet.TargetPlayerIdentifier = targetPlayerId;
+    packet.TargetPlayerIdentifier =
+        targetPlayerId;
 
-    packet.StrokeIdentifier = 1;
-    packet.ChunkSequence = 0;
+    packet.StrokeIdentifier =
+        strokeIdentifier;
+
+    packet.ChunkSequence =
+        chunkSequence;
 
     packet.Flags =
-        DrawPacket::StrokeFlags::Begin;
+        flags;
 
-    packet.Color = 0xFF0000FF; // RGBA: Red
-    packet.BrushSize = 10;
+    packet.Color =
+        color;
 
-    std::vector<DrawPacket::DrawPoint> points =
-    {
-        { 100, 100 },
-        { 200, 200 },
-        { 300, 300 }
-    };
+    packet.BrushSize =
+        brushSize;
 
     packet.PointCount =
         static_cast<uint8>(points.size());
+
 
     std::vector<BYTE> bytes;
 
     bytes.reserve(
         sizeof(packet) +
-        points.size() * sizeof(DrawPacket::DrawPoint));
+        points.size() *
+        sizeof(DrawPacket::DrawPoint));
 
     PacketUtils::Append(
         bytes,
@@ -53,6 +76,7 @@ bool SendDrawStrokeChunkRequest(
             point);
     }
 
+
     auto* prefix =
         reinterpret_cast<
         DrawPacket::C2SDrawStrokeChunkRequestPrefix*>(
@@ -63,8 +87,26 @@ bool SendDrawStrokeChunkRequest(
         PacketIdentifier::C2SDrawStrokeChunkRequest,
         bytes.size());
 
+
+    std::cout
+        << "[Draw Request]"
+        << " StrokeId: "
+        << strokeIdentifier
+        << " / Chunk: "
+        << chunkSequence
+        << " / Flags: "
+        << static_cast<uint32>(flags)
+        << " / Points: "
+        << points.size()
+        << " / PacketSize: "
+        << bytes.size()
+        << std::endl;
+
+
     return SendAll(
         socket,
-        reinterpret_cast<const char*>(bytes.data()),
-        static_cast<int32>(bytes.size()));
+        reinterpret_cast<const char*>(
+            bytes.data()),
+        static_cast<int32>(
+            bytes.size()));
 }

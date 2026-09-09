@@ -377,18 +377,9 @@ bool Room::AppendDrawChunk(
 	const std::vector<DrawingPoint>& points
 )
 {
-	if (Contains(drawerPlayerId) == false)
-		return false;
-
-	if (Contains(targetPlayerId) == false)
-		return false;
-
-	auto [iterator, inserted] = m_drawingBoards.try_emplace(targetPlayerId);
-
-	DrawingBoard& board = iterator->second;
-
-	return board.AppendChunk(
+	return m_drawingState.AppendChunk(
 		drawerPlayerId,
+		targetPlayerId,
 		strokeIdentifier,
 		isBegin,
 		isEnd,

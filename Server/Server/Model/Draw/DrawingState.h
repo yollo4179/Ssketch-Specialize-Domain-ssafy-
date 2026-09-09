@@ -5,7 +5,6 @@
 #include <unordered_map>
 #include <vector>
 
-
 class DrawingState final
 {
 public:
@@ -34,5 +33,6 @@ private:
 	std::unordered_map<
 		PlayerId,
 		DrawingBoard> m_boards;
+
 };
 

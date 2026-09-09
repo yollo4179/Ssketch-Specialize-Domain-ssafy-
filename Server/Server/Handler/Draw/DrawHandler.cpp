@@ -4,7 +4,9 @@
 
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
+
 #include "Model/Room/Managers/RoomManager.h"
+
 #include "Model/Draw/DrawingTypes.h"
 
 #include "Session/ClientSession.h"
