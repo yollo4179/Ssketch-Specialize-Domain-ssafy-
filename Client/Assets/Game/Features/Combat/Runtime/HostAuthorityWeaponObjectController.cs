@@ -8,12 +8,32 @@ using UnityEngine;
 /// </summary>
 public sealed class HostAuthorityWeaponObjectController : IDisposable
 {
+    public readonly struct Registration
+    {
+        internal Registration(HostAuthorityObjectReplica replica, Component component,
+            uint definitionIdentifier, byte kind, ushort attachmentIdentifier)
+        {
+            Replica = replica;
+            Component = component;
+            DefinitionIdentifier = definitionIdentifier;
+            Kind = kind;
+            AttachmentIdentifier = attachmentIdentifier;
+        }
+
+        public HostAuthorityObjectReplica Replica { get; }
+        public Component Component { get; }
+        public uint DefinitionIdentifier { get; }
+        public byte Kind { get; }
+        public ushort AttachmentIdentifier { get; }
+    }
+
     private sealed class Weapon
     {
         public HostAuthorityObjectReplica Replica;
         public uint DefinitionIdentifier;
         public byte Kind;
         public ushort AttachmentIdentifier;
+        public Component Component;
     }
 
     private readonly IHostAuthorityObjectService _objects;
@@ -31,8 +51,8 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
         _objects.HostInteractionReceived += OnInteraction;
     }
 
-    public void Register(HostAuthorityObjectReplica replica, uint definitionIdentifier, byte kind,
-        ushort attachmentIdentifier)
+    public void Register(HostAuthorityObjectReplica replica, Component component,
+        uint definitionIdentifier, byte kind, ushort attachmentIdentifier)
     {
         if (replica == null || !replica.IsConfigured) throw new ArgumentException("Configure된 Replica가 필요합니다.", nameof(replica));
         if (definitionIdentifier == 0) throw new ArgumentOutOfRangeException(nameof(definitionIdentifier));
@@ -41,11 +61,40 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
             Replica = replica,
             DefinitionIdentifier = definitionIdentifier,
             Kind = kind,
-            AttachmentIdentifier = attachmentIdentifier
+            AttachmentIdentifier = attachmentIdentifier,
+            Component = component
         };
         Debug.Log($"[HostObject][호스트 등록] entity={replica.EntityIdentifier} " +
             $"definition={definitionIdentifier} kind={kind} attachment={attachmentIdentifier}");
     }
+
+    public bool TryGet(uint entityIdentifier, out Registration registration)
+    {
+        if (_weapons.TryGetValue(entityIdentifier, out Weapon weapon))
+        {
+            registration = new Registration(weapon.Replica, weapon.Component,
+                weapon.DefinitionIdentifier, weapon.Kind, weapon.AttachmentIdentifier);
+            return true;
+        }
+        registration = default;
+        return false;
+    }
+
+    public bool TryGetEquipped(uint actorEntityIdentifier, uint weaponEntityIdentifier,
+        uint equipmentRevision, out Registration registration)
+    {
+        if (TryGet(weaponEntityIdentifier, out registration) &&
+            registration.Replica.HolderEntityIdentifier == actorEntityIdentifier &&
+            registration.Replica.Revision == equipmentRevision)
+        {
+            return true;
+        }
+        registration = default;
+        return false;
+    }
+
+    /// <summary>2408과 2707이 공유하는 reliable commit 순번입니다.</summary>
+    public uint NextCommitSequence() => NextSequence();
 
     public void Dispose()
     {

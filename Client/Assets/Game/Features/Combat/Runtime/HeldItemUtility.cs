@@ -54,6 +54,13 @@ public static class HeldItemUtility
     public static IWeaponAmmo EquippedAmmo =>
         IsEquipped ? _currentItem as IWeaponAmmo : null;
 
+    /// <summary>현재 장착 확정된 네트워크 Object입니다. 로컬 전용 레지스트리이므로
+    /// 입력 생성 시점의 장비 fence를 만드는 데만 사용합니다.</summary>
+    public static HostAuthorityObjectReplica EquippedNetworkReplica =>
+        IsEquipped && _currentObject != null
+            ? _currentObject.GetComponent<HostAuthorityObjectReplica>()
+            : null;
+
     /// <summary>아이템이 PickUp을 끝낸 직후 스스로 등록합니다.</summary>
     public static void NotifyPickedUp(IHeldItem item, GameObject itemObject)
     {

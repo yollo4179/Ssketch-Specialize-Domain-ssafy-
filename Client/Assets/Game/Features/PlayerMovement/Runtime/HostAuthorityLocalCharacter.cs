@@ -49,6 +49,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
     private PlayerAnimatorDriver _animator;
+    private StunnableActor _stunnable;
     private Func<bool> _isLocalAuthorityHost;
     private bool _wasAnimationGrounded = true;
 
@@ -109,6 +110,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         _inputReader = inputReader ? inputReader : throw new ArgumentNullException(nameof(inputReader));
         _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
         _animator = animator ? animator : throw new ArgumentNullException(nameof(animator));
+        _stunnable = GetComponent<StunnableActor>();
         _isLocalAuthorityHost = isLocalAuthorityHost ?? (() => false);
         _wasAnimationGrounded = true;
 
@@ -241,23 +243,35 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         float aimYaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
         float aimPitch = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
 
+        HostAuthorityObjectReplica equipped = HeldItemUtility.EquippedNetworkReplica;
+        bool incapacitated = _stunnable != null && _stunnable.IsIncapacitated;
         return new PlayerInputSample(
-            new Vector2(world.x, world.z),
+            incapacitated ? Vector2.zero : new Vector2(world.x, world.z),
             aimYaw,
             aimPitch,
-            isSprinting: frame.GetState(ePlayerInputAction.Run) != eKeyState.None,
+            isSprinting: !incapacitated &&
+                frame.GetState(ePlayerInputAction.Run) != eKeyState.None,
             isInteractHeld: frame.GetState(ePlayerInputAction.Interact) != eKeyState.None,
 
             // 점프와 발사는 edge입니다. Pressing까지 포함하면 누르고 있는 동안 매 tick
             // 새 발사가 되고, shotId가 초당 수십 개씩 발급됩니다.
-            jumpPressed: frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down,
-            firePressed: frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down);
+            jumpPressed: !incapacitated &&
+                frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down,
+            firePressed: !incapacitated &&
+                frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down,
+            equippedObjectEntityIdentifier: equipped != null && equipped.IsConfigured
+                ? equipped.EntityIdentifier : 0,
+            equipmentRevision: equipped != null && equipped.IsConfigured
+                ? equipped.Revision : 0);
     }
 
     private void ApplyLocalAnimation(in PlayerInputFrame frame)
     {
-        Vector2 movement = Vector2.ClampMagnitude(frame.Move, 1f);
-        bool isRunning = frame.GetState(ePlayerInputAction.Run) != eKeyState.None;
+        bool incapacitated = _stunnable != null && _stunnable.IsIncapacitated;
+        Vector2 movement = incapacitated
+            ? Vector2.zero : Vector2.ClampMagnitude(frame.Move, 1f);
+        bool isRunning = !incapacitated &&
+            frame.GetState(ePlayerInputAction.Run) != eKeyState.None;
         bool jumpPressed = frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down;
         bool grounded = _controller.isGrounded;
 

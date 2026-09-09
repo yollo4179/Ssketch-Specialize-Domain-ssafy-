@@ -55,6 +55,11 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         _weaponKind == StunWeaponKind.Taser ? _taserCooldown : _clubCooldown;
 
     public float CooldownRemaining => Mathf.Max(0f, _nextAttackTime - Time.time);
+    public float HostAttackRange => _attackRange;
+    public float HostHitRadius => _hitRadius;
+    public float HostStunDuration => _weaponKind == StunWeaponKind.Taser
+        ? _taserStunDuration : _clubHitStunDuration;
+    public float HostPushStrength => _clubPushStrength;
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : " + (_weaponKind == StunWeaponKind.Taser ? "테이저" : "클럽") + " 줍기";
@@ -340,11 +345,18 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         _nextAttackTime = Time.time + cooldown;
 
         bool characterAnimationStarted = _player != null
-            && _player.GetComponent<CharacterModeSelector>() is { } modeSelector
-            && modeSelector.TryUsePrimaryAction(ItemPrefabId);
+            && _player.GetComponent<IAttackable>() is { } attackable
+            && attackable.TryAttack(ItemPrefabId);
         if (!characterAnimationStarted)
         {
             StartCoroutine(SwingAnimation());
+        }
+
+        // 네트워크 세션의 피격 판정은 이 로컬 OverlapSphere가 아니라 물리 호스트가
+        // 같은 Fire 입력을 소비해 수행합니다. 2708이 오면 아래 확정 연출만 재생합니다.
+        if (RequiresAuthorityReplica())
+        {
+            return;
         }
 
         Vector3 forward = GetAttackDirection();
@@ -397,6 +409,11 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
             CreateHitFlash(bestTarget.transform.position + Vector3.up * 0.45f, false);
         }
+    }
+
+    public void PresentConfirmedAttack(Vector3 endPoint, bool hit)
+    {
+        if (hit) CreateHitFlash(endPoint, _weaponKind == StunWeaponKind.Taser);
     }
 
     private Vector3 GetAttackDirection()

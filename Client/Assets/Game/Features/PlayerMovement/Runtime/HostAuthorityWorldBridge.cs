@@ -45,6 +45,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _userSession != null &&
         _userSession.PlayerId == _session.HostPlayerIdentifier;
 
+    /// <summary>권위 actor가 한 tick의 입력을 물리에 반영한 직후 발생합니다.</summary>
+    public event Action<HostAuthoritativeCharacter, HostResolvedInput> AuthorityInputResolved;
+
     public void Configure(
         IHostAuthoritySession session,
         IUdpNetworkClient udp,
@@ -110,6 +113,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         actorTransform = null;
         return false;
     }
+
+    public bool TryGetActor(uint entityIdentifier, out HostAuthoritativeCharacter actor) =>
+        _actors.TryGetValue(entityIdentifier, out actor) && actor != null;
 
     private void OnDestroy()
     {
@@ -188,6 +194,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 갱신합니다. 권위 tick에서도 같은 Animator를 쓰면 이전 tick 명령이 최신 로컬
         // 입력을 덮어 Speed가 흔들리므로, 로컬 actor에는 Animator writer를 주지 않습니다.
         _localActor.Configure(_session.SelfEntityIdentifier, _localMotor);
+        _localActor.InputResolved += OnActorInputResolved;
         _runner.RegisterActor(_localActor);
         _actors.Add(_session.SelfEntityIdentifier, _localActor);
     }
@@ -228,11 +235,22 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             rig.ValidateConfiguration();
             rig.Animator.applyRootMotion = false;
             animator.Configure(rig.Animator, _animationConfig);
+
+            PlayerUpperBodyAnimator upperBody = instance.GetComponent<PlayerUpperBodyAnimator>();
+            if (upperBody == null) upperBody = instance.AddComponent<PlayerUpperBodyAnimator>();
+            upperBody.Configure(rig.Animator);
+
+            CharacterModeSelector attackable = instance.GetComponent<CharacterModeSelector>();
+            if (attackable == null) attackable = instance.AddComponent<CharacterModeSelector>();
+            attackable.Configure(rig, animator, upperBody,
+                _animationConfig.CharacterModeCatalog, observeLocalEquipment: false);
+
             motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
 
             HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
             if (actor == null) actor = instance.AddComponent<HostAuthoritativeCharacter>();
             actor.Configure(entityIdentifier, motor, animator);
+            actor.InputResolved += OnActorInputResolved;
             _runner.RegisterActor(actor);
             _actors.Add(entityIdentifier, actor);
             _remoteActors.Add(instance);
@@ -340,7 +358,13 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             (HostHeldButtons)input.HeldButtons,
             (HostPressedButtons)input.PressedButtons,
             input.ShotIdentifier,
-            input.ViewTick);
+            input.ViewTick,
+            input.EquippedObjectEntityIdentifier,
+            input.EquipmentRevision);
+
+    private void OnActorInputResolved(
+        HostAuthoritativeCharacter actor,
+        HostResolvedInput input) => AuthorityInputResolved?.Invoke(actor, input);
 
     private void OnSnapshotCaptured(HostWorldSnapshotFrame frame)
     {
@@ -355,6 +379,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             HostCharacterFlags flags = HostCharacterFlags.None;
             if (state.IsGrounded) flags |= HostCharacterFlags.Grounded;
             if (state.IsCarrying) flags |= HostCharacterFlags.Carrying;
+            uint stunUntilTick = 0;
+            if (_actors.TryGetValue(actor.EntityIdentifier, out HostAuthoritativeCharacter liveActor) &&
+                liveActor != null && liveActor.IsIncapacitated)
+            {
+                flags |= HostCharacterFlags.Stunned;
+                stunUntilTick = frame.HostTick + (uint)Mathf.Max(1,
+                    Mathf.CeilToInt(liveActor.StunRemaining * _session.SimulationHz));
+            }
             if (state.MotorVelocity.y > 0.01f) flags |= HostCharacterFlags.Jumping;
             else if (!state.IsGrounded && state.MotorVelocity.y < -0.01f)
                 flags |= HostCharacterFlags.Falling;
@@ -370,7 +402,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 flags,
                 HostMovementMode.Normal,
                 10_000,
-                0, 0, 0, 0,
+                stunUntilTick, 0, 0, 0,
                 0, 0, 0, 0, 0);
         }
 
@@ -457,6 +489,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor)) return;
         _actors.Remove(entityIdentifier);
+        if (actor != null) actor.InputResolved -= OnActorInputResolved;
 
         // 자기 Entity가 사라지는 경우에는 곧 권위 세션 전체가 종료됩니다. 다음 epoch에
         // 재사용하는 로컬 컴포넌트를 여기서 파괴하지 않습니다.
@@ -489,6 +522,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _runner.enabled = false;
         }
 
+        foreach (HostAuthoritativeCharacter actor in _actors.Values)
+            if (actor != null) actor.InputResolved -= OnActorInputResolved;
         foreach (GameObject actor in _remoteActors)
             if (actor != null) Destroy(actor);
         _remoteActors.Clear();

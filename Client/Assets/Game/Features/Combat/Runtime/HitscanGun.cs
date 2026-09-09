@@ -60,6 +60,10 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     public float CooldownDuration => _fireCooldown;
 
     public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
+    public float HostAttackRange => _range;
+    public float HostKnockbackSpeed => _knockbackSpeed;
+    public float HostHitStunDuration => _hitStunDuration;
+    public Vector3 HostMuzzlePosition => _muzzle != null ? _muzzle.position : transform.position;
 
     // ---- IWeaponAmmo ----
 
@@ -318,8 +322,8 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     {
         _nextFireTime = Time.time + _fireCooldown;
 
-        // 좌클릭 발사 판정과 같은 프레임에 Gun Mode의 전신 공격 모션을 재생합니다.
-        _player?.GetComponent<CharacterModeSelector>()?.TryUsePrimaryAction(ItemPrefabId);
+        // 캐릭터의 공격 상태 진입은 Animator가 아니라 IAttackable 계약으로 요청합니다.
+        _player?.GetComponent<IAttackable>()?.TryAttack(ItemPrefabId);
 
         _roundsRemaining--;
         if (_roundsRemaining <= 0)
@@ -327,6 +331,14 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
             // 탄창을 비우면 자동으로 재장전에 들어갑니다. 수동 재장전 키는 두지 않습니다 -
             // R키는 이미 그림 던지기(ePlayerInputAction.Throw)에 물려 있습니다.
             BeginReload();
+        }
+
+        // 권위 세션에서는 이 프레임의 클릭이 2000 Fire edge로도 기록됩니다. 여기서
+        // Raycast/피격을 실행하면 각 클라이언트가 서로 다른 결과를 만들므로, 탄약·모션만
+        // 예측하고 실제 raycast와 impact 연출은 호스트의 2708 확정을 기다립니다.
+        if (RequiresAuthorityReplica())
+        {
+            return;
         }
 
         Vector3 origin = _muzzle != null ? _muzzle.position : transform.position;
@@ -362,6 +374,21 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         {
             playerBody.AddForce(-direction * _selfRecoil, ForceMode.VelocityChange);
         }
+    }
+
+    /// <summary>2708로 확정된 총격 연출만 재생합니다. 물리나 기절은 건드리지 않습니다.</summary>
+    public void PresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
+        HostAttackOutcome outcome)
+    {
+        Vector3 direction = (endPoint - origin).sqrMagnitude > 0.0001f
+            ? (endPoint - origin).normalized
+            : transform.forward;
+        SpawnTracer(origin, endPoint);
+        SpawnMuzzleFlash(origin, direction);
+        if (outcome == HostAttackOutcome.World || outcome == HostAttackOutcome.Entity)
+            SpawnImpact(endPoint, hitNormal.sqrMagnitude > 0.0001f ? hitNormal : -direction);
+        CameraShake.ShakeAt(origin, _cameraShake);
+        ExplosionAudio.Play(origin, 0.35f, 2.9f);
     }
 
     private Vector3 ResolveDirection(Vector3 origin)

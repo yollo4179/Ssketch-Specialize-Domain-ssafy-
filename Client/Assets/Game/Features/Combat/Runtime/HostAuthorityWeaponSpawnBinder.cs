@@ -65,9 +65,10 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         replica.Configure(spawn.EntityIdentifier, _services.HostObjects, _services.HostSession,
             ResolveWeaponAttachment, spawn.SpawnRevision);
         Debug.Log($"[HostObject] 스폰 확정: definition={spawn.PrefabDefinitionIdentifier}, entity={spawn.EntityIdentifier}");
-        if (_services.UserSession.PlayerId == _services.HostSession.HostPlayerIdentifier)
-            _services.HostWeaponObjects.Register(replica, spawn.PrefabDefinitionIdentifier,
-                weaponKind, attachmentIdentifier);
+        // 게스트도 2708 연출에서 weaponEntityId를 실제 컴포넌트로 찾아야 하므로
+        // 동일한 레지스트리를 가집니다. 2405 자체는 서버가 호스트에게만 보냅니다.
+        _services.HostWeaponObjects.Register(replica, weapon,
+            spawn.PrefabDefinitionIdentifier, weaponKind, attachmentIdentifier);
     }
 
     private Transform ResolveWeaponAttachment(uint holderEntityIdentifier, ushort attachmentIdentifier)

@@ -150,22 +150,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
             }
             upperBody.Configure(animator);
 
-            // 아이템 번호에 따라 Animator와 공격/손 소켓 전략을 교체합니다. 로컬 플레이어에만
-            // 런타임으로 붙여 원격 캐릭터가 싱글 플레이용 HeldItem 레지스트리를 구독하지 않게 합니다.
-            if (SupportsSharedPigRigCharacterModes(_playerCharacter))
+            // 아이템 번호에 따라 Animator와 공격/손 소켓 전략을 교체합니다. 카탈로그에
+            // 현재 리그용 변형이 없으면 기본 공격 상태를 사용하는 IAttackable로 동작합니다.
+            CharacterModeSelector modeSelector =
+                _player.GetComponent<CharacterModeSelector>();
+            if (modeSelector == null)
             {
-                CharacterModeSelector modeSelector =
-                    _player.GetComponent<CharacterModeSelector>();
-                if (modeSelector == null)
-                {
-                    modeSelector = _player.AddComponent<CharacterModeSelector>();
-                }
-                modeSelector.Configure(
-                    rig,
-                    animatorDriver,
-                    upperBody,
-                    _playerAnimationConfig.CharacterModeCatalog);
+                modeSelector = _player.AddComponent<CharacterModeSelector>();
             }
+            modeSelector.Configure(
+                rig,
+                animatorDriver,
+                upperBody,
+                _playerAnimationConfig.CharacterModeCatalog);
 
             PlayerInputReader inputReader =
                 _player.GetComponent<PlayerInputReader>();
@@ -318,21 +315,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             ReleasePlayer();
             throw;
         }
-    }
-
-    /// <summary>
-    /// Dog/Cat/Chick/Bunny/Pig 콘셉트 모델은 같은 구조의 Generic 리그를 공유하고, 모드
-    /// 카탈로그가 각 모델의 본 이름에 맞는 변형을 선택합니다. UnityChan과 구형
-    /// BlackCat/Bunny는 리그 구조가 달라 이 모드를 적용하지 않습니다.
-    /// </summary>
-    private static bool SupportsSharedPigRigCharacterModes(ePrefabId characterId)
-    {
-        return characterId is
-            ePrefabId.LOCAL_PLAYER_DOG or
-            ePrefabId.LOCAL_PLAYER_CAT or
-            ePrefabId.LOCAL_PLAYER_CHICK or
-            ePrefabId.LOCAL_PLAYER_BUNNY_CONCEPT or
-            ePrefabId.LOCAL_PLAYER_PIG;
     }
 
     private void OnDestroy()
@@ -571,7 +553,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     }
 
     /// <summary>
-    /// 호스트 권위 이동·공격을 붙입니다 (통신 설계 표준안 v3).
+    /// 호스트 권위 이동·공격을 붙입니다 (통신 설계 표준안 v4.1).
     /// </summary>
     /// <remarks>
     /// 붙이기만 하고 켜지는 않습니다. 2502 권위 구성과 2600 시작 알림이 와야
@@ -579,8 +561,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// 로컬 예측 후 2003로 재조정합니다. 호스트 본인의 명령은 권위 Runner에 즉시
     /// 제출하면서 2000도 전송하고, 되돌아온 2001는 같은 입력 버퍼에서 중복 제거합니다.
     ///
-    /// 서버가 아직 없으면 <see cref="HostAuthorityLoopbackHost"/>를 씬에 올려
-    /// 인게임에서 그대로 검증할 수 있습니다.
+    /// 일반 인게임은 실제 C++ 서버와 <see cref="WorldEventService"/>를 사용합니다.
+    /// <see cref="HostAuthorityLoopbackHost"/>는 개발 전용 러너를 명시적으로 켠 경우에만
+    /// 사용하는 별도 검증 도구이며 이 진입점에서는 생성하지 않습니다.
     /// </remarks>
     private void AttachHostAuthority(
         AppServices services,
@@ -646,7 +629,16 @@ public sealed class InGameEntryPoint : MonoBehaviour
             services.HostSession,
             local,
             stunnable,
-            ResolveHostEntityTransform);
+            ResolveHostEntityTransform,
+            services.HostWeaponObjects);
+
+        HostAuthorityAttackController attack =
+            gameObject.AddComponent<HostAuthorityAttackController>();
+        attack.Configure(
+            services.WorldEvents,
+            services.HostSession,
+            _hostWorldBridge,
+            services.HostWeaponObjects);
     }
 
     /// <summary>

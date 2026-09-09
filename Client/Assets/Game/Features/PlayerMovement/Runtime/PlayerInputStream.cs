@@ -93,7 +93,9 @@ public readonly struct PlayerInputSample
         bool isSprinting,
         bool isInteractHeld,
         bool jumpPressed,
-        bool firePressed)
+        bool firePressed,
+        uint equippedObjectEntityIdentifier = 0,
+        uint equipmentRevision = 0)
     {
         WorldMove = worldMove;
         AimYawDegrees = aimYawDegrees;
@@ -102,6 +104,8 @@ public readonly struct PlayerInputSample
         IsInteractHeld = isInteractHeld;
         JumpPressed = jumpPressed;
         FirePressed = firePressed;
+        EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
+        EquipmentRevision = equipmentRevision;
     }
 
     /// <summary>월드 XZ 이동 입력입니다. 길이가 1을 넘으면 경계에서 잘립니다.</summary>
@@ -117,6 +121,8 @@ public readonly struct PlayerInputSample
 
     /// <summary>이번 tick에 <b>새로</b> 눌린 발사입니다.</summary>
     public bool FirePressed { get; }
+    public uint EquippedObjectEntityIdentifier { get; }
+    public uint EquipmentRevision { get; }
 
     public static PlayerInputSample Empty => new PlayerInputSample(
         Vector2.zero, 0f, 0f, false, false, false, false);
@@ -361,7 +367,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
             // viewTick은 "발사 순간 원격 대상을 어느 시간축으로 보고 있었는가"입니다.
             // 지연 보상이 꺼져 있는 지금은 진단값이며, 추정 tick을 그대로 적습니다.
-            _session.EstimatedHostTick);
+            _session.EstimatedHostTick,
+            sample.EquippedObjectEntityIdentifier,
+            sample.EquipmentRevision);
         _history.Add(command);
 
         // 새 tick에 edge가 실제로 기록된 뒤에만 latch를 비웁니다. 같은 tick이라 Record가

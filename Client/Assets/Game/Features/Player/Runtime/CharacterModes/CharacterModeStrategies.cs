@@ -19,7 +19,11 @@ public sealed class DefaultCharacterModeStrategy : ICharacterModeStrategy
     {
     }
 
-    public bool TryUsePrimaryAction(CharacterModeContext context) => false;
+    public bool TryUsePrimaryAction(CharacterModeContext context)
+    {
+        context.TriggerBasicAttack();
+        return true;
+    }
 
     public bool TryGetMeleeSocketPose(
         CharacterModeContext context,

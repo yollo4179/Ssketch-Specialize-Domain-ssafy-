@@ -38,7 +38,9 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         HostHeldButtons heldButtons,
         HostPressedButtons pressedButtons,
         uint shotIdentifier = 0,
-        uint viewTick = 0)
+        uint viewTick = 0,
+        uint equippedObjectEntityIdentifier = 0,
+        uint equipmentRevision = 0)
     {
         InputTick = inputTick;
         MoveX = moveX;
@@ -49,6 +51,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         PressedButtons = pressedButtons;
         ShotIdentifier = shotIdentifier;
         ViewTick = viewTick;
+        EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
+        EquipmentRevision = equipmentRevision;
     }
 
     public uint InputTick { get; }
@@ -60,6 +64,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
     public HostPressedButtons PressedButtons { get; }
     public uint ShotIdentifier { get; }
     public uint ViewTick { get; }
+    public uint EquippedObjectEntityIdentifier { get; }
+    public uint EquipmentRevision { get; }
 
     /// <summary>월드 XZ 입력을 -1..1로 복원하고 대각선 길이를 1로 제한합니다.</summary>
     public Vector2 Move => Vector2.ClampMagnitude(
@@ -86,6 +92,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         HeldButtons,
         HostPressedButtons.None,
         0,
+        0,
+        0,
         0);
 
     /// <summary>이동·버튼은 중립으로 만들되 마지막 조준 방향은 유지합니다.</summary>
@@ -97,6 +105,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         AimPitch,
         HostHeldButtons.None,
         HostPressedButtons.None,
+        0,
+        0,
         0,
         0);
 
@@ -114,7 +124,9 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         && HeldButtons == other.HeldButtons
         && PressedButtons == other.PressedButtons
         && ShotIdentifier == other.ShotIdentifier
-        && ViewTick == other.ViewTick;
+        && ViewTick == other.ViewTick
+        && EquippedObjectEntityIdentifier == other.EquippedObjectEntityIdentifier
+        && EquipmentRevision == other.EquipmentRevision;
 
     public override bool Equals(object obj) =>
         obj is HostInputCommand other && Equals(other);
@@ -132,6 +144,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
             hash = (hash * 397) ^ (ushort)PressedButtons;
             hash = (hash * 397) ^ (int)ShotIdentifier;
             hash = (hash * 397) ^ (int)ViewTick;
+            hash = (hash * 397) ^ (int)EquippedObjectEntityIdentifier;
+            hash = (hash * 397) ^ (int)EquipmentRevision;
             return hash;
         }
     }

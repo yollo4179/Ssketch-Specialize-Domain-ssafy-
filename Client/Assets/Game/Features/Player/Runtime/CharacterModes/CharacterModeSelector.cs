@@ -7,7 +7,7 @@ using UnityEngine;
 /// 각 전략은 기존 이동 코드와 같은 CharacterStateMachine의 Enter/Tick/Exit 생명주기를 씁니다.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class CharacterModeSelector : MonoBehaviour
+public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
 {
     private readonly Dictionary<ePrefabId, ICharacterModeStrategy> _itemStrategies = new();
 
@@ -18,6 +18,7 @@ public sealed class CharacterModeSelector : MonoBehaviour
     private ePrefabId _currentItemPrefabId = ePrefabId.NONE;
     private bool _subscribed;
     private bool _configured;
+    private bool _observeLocalEquipment;
 
     public eCharacterMode CurrentMode =>
         _currentStrategy != null ? _currentStrategy.Mode : eCharacterMode.Default;
@@ -28,7 +29,8 @@ public sealed class CharacterModeSelector : MonoBehaviour
         CharacterRig rig,
         PlayerAnimatorDriver animatorDriver,
         PlayerUpperBodyAnimator upperBodyAnimator,
-        CharacterModeCatalog catalog)
+        CharacterModeCatalog catalog,
+        bool observeLocalEquipment = true)
     {
         RestoreAndReset();
 
@@ -41,7 +43,8 @@ public sealed class CharacterModeSelector : MonoBehaviour
         {
             foreach (CharacterModeDefinition definition in catalog.Definitions)
             {
-                if (definition == null || definition.ItemPrefabId == ePrefabId.NONE)
+                if (definition == null || definition.ItemPrefabId == ePrefabId.NONE ||
+                    definition.ResolveController(_context.DefaultController) == null)
                 {
                     continue;
                 }
@@ -59,9 +62,13 @@ public sealed class CharacterModeSelector : MonoBehaviour
 
         _stateMachine.Start(_defaultStrategy);
         _currentStrategy = _defaultStrategy;
+        _observeLocalEquipment = observeLocalEquipment;
         _configured = true;
-        Subscribe();
-        SelectForItem(HeldItemUtility.ActiveItemPrefabId);
+        if (_observeLocalEquipment)
+        {
+            Subscribe();
+            SelectForItem(HeldItemUtility.ActiveItemPrefabId);
+        }
     }
 
     private void Update()
@@ -77,7 +84,27 @@ public sealed class CharacterModeSelector : MonoBehaviour
         return _configured
             && HeldItemUtility.IsEquipped
             && itemPrefabId == _currentItemPrefabId
-            && _currentStrategy.TryUsePrimaryAction(_context);
+            && TryAttack(itemPrefabId);
+    }
+
+    /// <summary>
+    /// 로컬 예측 또는 2708 확정 알림이 지정한 무기의 공격 상태를 실행합니다.
+    /// 원격 캐릭터는 장착 이벤트를 직접 받지 않으므로 여기서 무기 모드도 함께 맞춥니다.
+    /// </summary>
+    public bool TryAttack(ePrefabId weaponPrefabId)
+    {
+        if (!_configured || weaponPrefabId == ePrefabId.NONE)
+        {
+            return false;
+        }
+
+        if (weaponPrefabId != _currentItemPrefabId)
+        {
+            SelectForItem(weaponPrefabId);
+        }
+
+        return _currentStrategy != null &&
+            _currentStrategy.TryUsePrimaryAction(_context);
     }
 
     public bool TryGetMeleeSocketPose(
@@ -99,7 +126,7 @@ public sealed class CharacterModeSelector : MonoBehaviour
 
     private void OnEnable()
     {
-        if (_configured)
+        if (_configured && _observeLocalEquipment)
         {
             Subscribe();
         }
@@ -158,6 +185,7 @@ public sealed class CharacterModeSelector : MonoBehaviour
         }
 
         _configured = false;
+        _observeLocalEquipment = false;
         _currentItemPrefabId = ePrefabId.NONE;
     }
 }
