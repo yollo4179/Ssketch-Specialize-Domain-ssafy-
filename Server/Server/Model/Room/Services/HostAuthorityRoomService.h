@@ -1,0 +1,116 @@
+#pragma once
+
+#include "Model/Room/Types/HostAuthorityRoomTypes.h"
+
+#include <span>
+#include <unordered_map>
+#include <unordered_set>
+class HostAuthorityRoomService final
+{
+/*---------- 권한 세션 제어 ----------*/
+public:
+	bool Start(const HostAuthorityRoomAccess& room,
+		uint64 contentHash, uint32 randomSeed,
+		std::span<const PlayerId> expectedPlayerIds,
+		HostAuthorityWorldContext& context);
+	bool ConfigureWaitingRoom(const HostAuthorityRoomAccess& room,
+		uint64 contentHash, uint32 randomSeed,
+		std::span<const PlayerId> expectedPlayerIds, bool forceNewContext,
+		HostAuthorityWorldContext& context);
+	bool End(const HostAuthorityRoomAccess& room,
+		PlayerId expectedHostPlayerId, HostAuthorityEndedInfo& endedInfo);
+	bool EndIfStalled(const HostAuthorityRoomAccess& room,
+		uint32 serverTick, uint32 timeoutMilliseconds,
+		HostAuthorityEndedInfo& endedInfo);
+public:
+/*---------- 권한 상태 및 검증 ----------*/
+public:
+	bool IsActive() const;
+	bool IsActiveLocked() const noexcept;
+	bool BlocksNewPlayerLocked() const noexcept;
+	bool IsWaitingRoomActive() const;
+	HostAuthorityWorldContext GetContext() const;
+	bool ValidateInput(const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId, EntityId actorEntityId) const;
+	bool ValidateSource(const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId, bool requireHost) const;
+public:
+/*---------- 권한 동기화 처리 ----------*/
+public:
+	HostAuthorityMutationResult AcceptSnapshot(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
+		uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount,
+		std::span<const EntityId> characterEntityIds);
+	HostAuthorityMutationResult AcceptObjectSpawn(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
+		EntityId entityId, EntityId ownerEntityId, uint32 revision,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptObjectDespawn(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
+		EntityId entityId, uint32 revision, uint64 fingerprint);
+	HostAuthorityMutationResult AcceptStateEffect(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
+		uint32 effectInstanceId, EntityId targetEntityId, EntityId sourceEntityId,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptStateEffectRemoval(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
+		uint32 effectInstanceId, EntityId targetEntityId, uint64 fingerprint);
+	HostAuthorityMutationResult AcceptLifecycle(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
+		uint32 lifecycleRevision, uint8 phase, uint64 fingerprint);
+	bool AcceptLifecycleReady(const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId, uint32 lifecycleRevision, uint32 baselineRevision,
+		bool isReady, EntityId& actorEntityId);
+	bool AcceptSimulationReady(const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId, uint64 contentHash, bool& simulationStarted,
+		uint32& randomSeed);
+	uint64 NextIngressOrder(const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId);
+/*---------- 내부 구현 ----------*/
+private:
+	bool ValidateContextLocked(const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context) const;
+	bool IsKnownEntityLocked(const HostAuthorityRoomAccess& room,
+		EntityId entityId) const;
+	void ClearMirrorLocked();
+	void EndLocked(const HostAuthorityRoomAccess& room,
+		HostAuthorityEndedInfo& endedInfo);
+	static bool IsNewerSerial(uint32 candidate, uint32 current);
+private:
+/*---------- 권한 도메인 상태 ----------*/
+private:
+	HostAuthorityWorldContext _context{};
+	PlayerId _hostPlayerId = InvalidPlayerId;
+	bool _active = false;
+	bool _waitingRoomActive = false;
+	uint32 _nextWorldEpoch = 1;
+	uint32 _nextAuthorityEpoch = 1;
+	bool _hasSnapshot = false;
+	uint32 _latestHostTick = 0;
+	uint32 _latestSnapshotId = 0;
+	uint8 _latestSnapshotPartCount = 0;
+	uint32 _latestSnapshotPartMask = 0;
+	bool _hasLifecycle = false;
+	uint32 _lifecycleRevision = 0;
+	uint64 _lifecycleFingerprint = 0;
+	std::unordered_map<EntityId, HostAuthorityEntityMirror> _entities;
+	std::unordered_map<uint32, HostAuthorityEffectMirror> _effects;
+	std::unordered_map<EntityId, HostAuthorityReadyMirror> _ready;
+	uint64 _contentHash = 0;
+	uint32 _randomSeed = 0;
+	bool _simulationStarted = false;
+	std::unordered_set<PlayerId> _simulationReadyPlayers;
+	uint64 _nextIngressOrder = 1;
+	uint32 _lastSnapshotServerTick = 0;
+};

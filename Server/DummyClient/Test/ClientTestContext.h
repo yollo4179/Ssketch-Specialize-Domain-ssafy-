@@ -6,7 +6,7 @@
 #include <mutex>
 
 #include "Types.h"
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 
 
 class ClientTestContext

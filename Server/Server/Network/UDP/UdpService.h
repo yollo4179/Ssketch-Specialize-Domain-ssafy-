@@ -2,7 +2,7 @@
 
 #include <WinSock2.h>
 
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Network/Iocp/IocpEvent.h"
 #include "Network/Iocp/IocpObject.h"
 #include "Types.h"

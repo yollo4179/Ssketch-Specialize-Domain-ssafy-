@@ -3,7 +3,7 @@
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Packets/PacketIdentifier.h"
 #include "Packets/PacketResultCode.h"
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Types.h"
 
 class RoomPacket final

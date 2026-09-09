@@ -2,7 +2,7 @@
 
 #include "Utils/Logging/RoomChatLogger.h"
 #include "Model/Room/Room.h"
-#include "Model/Room/RoomManager.h"
+#include "Model/Room/Managers/RoomManager.h"
 #include "Utils/UUIDUtils.h"
 
 RoomManager::RoomManager() = default;

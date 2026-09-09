@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Types.h"
 
 // Room이 Entity별로 보관하고 3004 snapshot에 복사하는 최신 캐릭터 상태입니다.
