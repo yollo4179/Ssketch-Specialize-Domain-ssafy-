@@ -103,13 +103,27 @@ public static class DrawingSliceBootstrap
         }
     }
 
-    /// <summary>집 배치 순서에 대응하는 프리팹. 인덱스 = 집 각도 순서(0/90/180/270도).</summary>
+    /// <summary>
+    /// 집 배치 순서에 대응하는 프리팹. 인덱스 = 집 각도 순서(0/90/180/270도).
+    ///
+    /// <b>네 채 모두 Big 입니다(2026-09-09).</b> 전에는 Big/Small 을 번갈아 놓아 마을에
+    /// 변화를 주었는데, Play Mode 에서 재어 보니 <b>Small 오두막은 실제로 들어갈 수
+    /// 없었습니다.</b> 문 통과 폭이 캐릭터 지름 0.60m 에 대해 0.75~0.80m 뿐인데 그 자리에
+    /// 바닥보다 0.25m 높은 문턱이 겹쳐, <c>CharacterController.stepOffset</c> 을 0.50 으로
+    /// 올려도 경사 콜라이더를 대 줘도 넘지 못합니다. 집 안에 그림을 두고 밤에 남의 집에
+    /// 들어가는 것이 게임 규칙이므로(<c>DoorLock</c>, ITM-009 / CHS-016) 못 들어가는 집이
+    /// 절반이면 규칙이 성립하지 않습니다. Big 은 같은 검사에서 방 끝까지 걸어 들어가집니다.
+    ///
+    /// Small 을 되살리려면 <c>PF_CottageCabin_Small</c> 의 Body MeshCollider 를 끄고 벽·바닥을
+    /// BoxCollider 로 다시 짜서 문 자리를 비워야 합니다. 프리팹과 실내 가구는 그대로 있으므로
+    /// 충돌만 고치면 이 표를 되돌릴 수 있습니다.
+    /// </summary>
     private static readonly ePrefabId[] CottageVariants =
     {
         ePrefabId.COTTAGE_CABIN_BIG,
-        ePrefabId.COTTAGE_CABIN_SMALL,
         ePrefabId.COTTAGE_CABIN_BIG,
-        ePrefabId.COTTAGE_CABIN_SMALL,
+        ePrefabId.COTTAGE_CABIN_BIG,
+        ePrefabId.COTTAGE_CABIN_BIG,
     };
 
     private static void BuildVillage(
@@ -133,8 +147,8 @@ public static class DrawingSliceBootstrap
             // 중심을 등지고 있었다.)
             Quaternion rotation = Quaternion.LookRotation(position.normalized, Vector3.up);
 
-            // 네 채가 전부 같은 집이면 마을이 아니라 단지처럼 보인다. 세 종을 돌려 쓰되
-            // 마주 보는 두 채(0/180도)는 크기가 다르게, 90/270도는 같은 Medium 으로 맞춘다.
+            // 지금은 네 채 모두 같은 Big 이다. 크기를 섞으면 마을이 덜 단조롭지만,
+            // Small 은 문으로 들어갈 수 없어서 뺐다 — 이유는 CottageVariants 주석 참고.
             ePrefabId cottageId = CottageVariants[i % CottageVariants.Length];
             GameObject cottage = prefabs.Create(cottageId, position, rotation);
             cottage.name = "Cottage_" + DirectionNames[i];
@@ -293,10 +307,15 @@ public static class DrawingSliceBootstrap
             bool isOwned = i == localIndex;
             Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
 
-            // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 중심(플레이어가
-            // 서 있는 스폰 지점)을 보도록 — 플레이어는 항상 중심 쪽에서 접근하므로, 링
-            // 바깥쪽을 보게 하면 안쪽에서 다가온 플레이어가 캔버스 뒷면과 마주치게 된다.
-            Quaternion rotation = Quaternion.LookRotation(-position.normalized, Vector3.up);
+            // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 링 바깥을
+            // 보도록 한다. 그리는 사람이 마을 안쪽이 아니라 바깥 풍경을 마주 보게 하려는
+            // 것이다 — 이 게임에서 그리는 대상이 풍경이므로 캔버스가 그 풍경을 등지면 안 된다.
+            //
+            // 대가가 있다. CanvasPainter는 표면의 +forward 쪽에서 온 레이만 받으므로
+            // (Plane.Raycast), 스폰 지점(중심)에서 곧장 다가온 플레이어는 캔버스 뒷면과
+            // 마주친다. 그릴 수 있으려면 이젤을 돌아 링 바깥쪽에 서야 한다. 접근 자체는
+            // PaintingEasel.CanInteract가 거리(2.5m)만 보므로 어느 쪽에서든 된다.
+            Quaternion rotation = Quaternion.LookRotation(position.normalized, Vector3.up);
 
             GameObject station = prefabs.Create(ePrefabId.PAINTING_STATION, position, rotation);
             station.name = "PaintingStation_" + (i + 1);

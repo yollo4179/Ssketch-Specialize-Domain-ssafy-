@@ -5,7 +5,6 @@
 #include <unordered_map>
 #include <vector>
 
-
 class DrawingState final
 {
 public:
@@ -25,7 +24,7 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
-	void ClearBoard(PlayerId targetPlayerId);
+	bool ClearBoard(PlayerId targetPlayerId);
 
 	void ClearAll();
 
@@ -34,5 +33,6 @@ private:
 	std::unordered_map<
 		PlayerId,
 		DrawingBoard> m_boards;
+
 };
 

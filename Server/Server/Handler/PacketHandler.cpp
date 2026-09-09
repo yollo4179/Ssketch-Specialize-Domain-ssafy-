@@ -188,4 +188,9 @@ void PacketHandler::RegisterDraw()
 		PacketIdentifier::C2SDrawStrokeChunkRequest,
 		DrawHandler::HandleDrawStrokeChunk
 	);
+
+	RegisterFixed<DrawPacket::C2SDrawClearRequestPacket>(
+		PacketIdentifier::C2SDrawClearRequest,
+		DrawHandler::HandleDrawClear
+	);
 }

@@ -1,13 +1,15 @@
 #pragma once
 
 #include "pch.h"
+
 #include "Model/Movement/CharacterState.h"
 #include "Model/Room/Types/ChatTypes.h"
 #include "Model/Room/Services/HostAuthorityRoomService.h"
 #include "Model/Room/Types/Host/HostAuthorityInputTypes.h"
 #include "Model/Room/Types/RoomTypes.h"
-#include "Model/Draw/DrawingBoard.h"
+#include "Model/Draw/DrawingState.h"
 
+#include "Model/Draw/DrawingBoard.h"
 #include "Threading/JobQueue/JobQueue.h"
 
 #include <deque>
@@ -55,12 +57,15 @@ public:
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
 
+
 /*---------- 엔티티 및 상태 조회 ----------*/
 public:
+
 	// EntityId는 Room 범위에서만 유효하며 UDP snapshot의 조회 키로 사용합니다.
 	EntityId GetEntityId(PlayerId playerId) const;
 	PlayerId GetPlayerId(EntityId entityId) const;
 	std::vector<CharacterState> GetCharacterStates() const;
+
 public:
 /*---------- 일반 룸 기능 ----------*/
 public:
@@ -76,8 +81,7 @@ public:
 		EntityId entityId,
 		const CharacterState& state);
 	void SetState(RoomState state);
-public:
-/*---------- HostAuthority ----------*/
+
 public:
 	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
 	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
@@ -86,6 +90,7 @@ public:
 		uint32 randomSeed,
 		std::span<const PlayerId> expectedPlayerIds,
 		HostAuthorityWorldContext& context);
+
 	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
 	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
@@ -122,6 +127,7 @@ public:
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId,
 		bool requireHost) const;
+
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthoritySnapshotRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityObjectSpawnRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityObjectDespawnRequest& request);
@@ -129,6 +135,7 @@ public:
 	HostAuthorityMutationResult AcceptHostStateEffectRemoval(const HostAuthorityStateEffectRemovalRequest& request);
 	HostAuthorityMutationResult AcceptHostLifecycle(const HostAuthorityLifecycleRequest& request);
 	bool AcceptHostLifecycleReady(const HostAuthorityLifecycleReadyRequest& request);
+
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);
 	HostAuthorityMutationResult AcceptObjectInteractionRequest(
@@ -197,14 +204,18 @@ public:
 	}
 public:
 /*---------- 룸 입장 및 설정 ----------*/
-public:
+
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
 	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
 	LeaveRoomResult Leave(PlayerId playerId);
 	SettingRoomResult ChangeRoomTitle(const std::wstring& roomTitle);
 	SettingRoomResult ChangePassword(const std::wstring& password);
-public:
-/*---------- 비동기 작업 ----------*/
+
+
+
+/*---------------------------
+			Draw
+-----------------------------*/
 public:
 	
 	bool AppendDrawChunk(
@@ -218,9 +229,12 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
+	bool ClearDrawingBoard(PlayerId targetPlayerId);
+
 public:
 	bool PushJob(JobQueue::Job job);
-/*---------- 내부 구현 ----------*/
+
+
 private:
 	friend class RoomManager;
 	Room(
@@ -274,9 +288,12 @@ private:
 private:
 /*---------- 비동기 작업 큐 ----------*/
 
+
 private:
-/*---------- 드로잉 보드 ----------*/
-	std::unordered_map < PlayerId, DrawingBoard> m_drawingBoards;
+
+	DrawingState m_drawingState;
+
 private:
+
 	JobQueue _jobQueue;
 };

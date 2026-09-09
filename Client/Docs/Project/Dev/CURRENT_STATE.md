@@ -166,6 +166,44 @@ NetworkTest→`NetworkTestEntryPoint`.
   `MainMenuController`는 `StartScene`에서 직접 참조되지 않습니다. 미사용인지 작업 중인지
   미확인.
 
+#### 메인 화면(StartScene)의 낮·밤 스킨 — 2026-09-09 신규
+
+메인 화면은 **한 벌**이고 그림만 낮·밤으로 갈아 끼웁니다. **간판이 아닌 화면 아무 곳이나
+누르면** 바뀌고, 고른 값은 `PlayerPrefs("SSketch.MainPage.Night")`에 남습니다.
+
+- `UI/StartScene/Runtime/MainPageSkin.cs` — 이미지별 낮·밤 스프라이트 짝(+밤 그림이
+  없는 것에 걸 색)을 직렬화해 들고 있다가 한 번에 바꿉니다. 경로 문자열이 아니라 GUID
+  참조라 그림을 옮겨도 끊기지 않습니다.
+- 누르는 자리는 화면을 덮는 투명 버튼 `SkinToggleArea`입니다. **배경 바로 위(자식 1번)에
+  깔려 있어** 간판·닉네임 카드·제작진 판보다 아래입니다 — uGUI 는 맨 위 그래픽이 클릭을
+  먼저 먹으므로 그것들을 누르면 스킨은 바뀌지 않습니다.
+- 짝을 채우는 것은 `Tools/UI/Build Main Page V2`(`Tools/Editor/MainPageUIBuilder.cs`)
+  입니다. **배치의 주인은 여전히 이 도구 하나뿐**입니다.
+- 밤 그림은 `UI/StartScene/Textures/MainPage/Night/` 8장. 닉네임 간판과 환영 상자는
+  밤 그림이 없어 낮 그림을 어둡게 눌러 씁니다.
+- **로고만 낮·밤이 같은 그림입니다**(`Logo_dog_v2`). `night_logo.png` 는 낮 로고를 밤
+  스타일로 다시 칠한 것이 아니라 따로 그린 그림이라 글자 크기·자간·부제 크기가 모두
+  달라, 토글할 때 글자가 눈에 띄게 흔들렸습니다. 상자(750×250)는 3:1 이고
+  `preserveAspect` 는 피벗(좌상단) 기준으로 밀기 때문에 캔버스 비율을 맞춰도 종이만
+  맞고 글자는 안 맞습니다. **밤 전용 로고를 다시 그린다면** 캔버스가 3:1 이고 글자가
+  낮 로고와 같은 자리·같은 크기여야 하며, 그때 `MainPageUIBuilder.ConfigureSkin` 의
+  로고 항목에 `NightLogoPath` 를 넣으면 됩니다. `night_logo.png` 는 지금 **쓰이지
+  않습니다**(참조가 없어 빌드에도 안 들어갑니다).
+
+간판은 다섯 장에서 **일곱 장**이 됐습니다(위→아래): 게임 호스트(방 생성) · 게임
+참가(**랜덤 참가**) · 온라인 플레이(**방 목록**) · 설정 · 제작진 · 닉네임 · 종료.
+이전에 꺼져 있던 `RandomJoinButton`·`MakersButton`이 이제 켜져 있습니다.
+
+- **"게임 참가"가 랜덤 참가, "온라인 플레이"가 방 목록입니다.** 간판 글자와 동작이
+  헷갈릴 수 있어 적어 둡니다 — 바꾸려면 `ConfigureMenu`에서 두 줄의 스프라이트를
+  맞바꾸면 됩니다.
+- "제작진"은 씬 안의 `CreditsPanel`을 덮어 띄웁니다(`UI_StartBG.ShowCredits`).
+  이름 목록은 `MainPageUIBuilder.CreditNames` — **커밋 로그에서 뽑은 것이라 팀이
+  확인해야 합니다.**
+- 연결 상태("서버에 연결 중...", "랜덤 참가 중...")는 이제 **환영 상자**에 뜹니다.
+  간판에 그림이 깔린 뒤로 버튼 안 라벨이 전부 꺼져 있어 예전 문구가 어디에도 보이지
+  않았습니다.
+
 ### Drawing 기능 (`Features/Drawing/Runtime/`)
 
 존재하는 스크립트: `CanvasPainter`, `PaintStroke`, `PaintingSurface`, `StrokeRasterizer`,
@@ -180,6 +218,53 @@ NetworkTest→`NetworkTestEntryPoint`.
 - `Painting`은 더 이상 소유권·배치의 진실을 들고 있지 않습니다. 위 "그림 원장" 절 참고.
 - `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
   이전 `Painting.SetHouse`는 삭제됐습니다.
+
+#### 오두막은 들어갈 수 있고 안에 가구가 있습니다 — 2026-09-09 변경
+
+마을 오두막 2종(`PF_CottageCabin_Small` / `PF_CottageCabin_Big`)은 `HouseDoorSplitter` 의
+variant 표에서 `Enterable = true, HasFloor = true` 입니다. 문 구멍이 뚫려 있고, 벽 안쪽
+면(backface)이 추가돼 있고, 바닥과 계단은 벤더 메쉬에 이미 있습니다. **두 오두막 모두
+기둥 위에 올라앉아 있어 실내 바닥이 지면이 아닙니다** — Small 은 y=1.02, Big 은 y=1.20
+이고 문 앞에 0.17m 단차의 계단이 있습니다(플레이어 `stepOffset` 0.30m 로 오를 수 있음).
+
+실내 크기(실측): Small 3.6 x 3.8m·천장 4.67 / Big 7.8 x 8.2m·천장 6.88.
+문 구멍 폭은 Small 0.8m, Big 은 2짝 문입니다.
+
+2026-09-09 부터 `Interior/Furniture` 안에 가구가 들어 있습니다 — Small 10점, Big 23점,
+polyperfect `Fantasy_M` 목재 계열 + 이젤·물감(화가의 작업실 겸 살림). 배치는
+`Assets/Game/Tools/Editor/CottageInteriorBuilder.cs` 가 소유하며
+`Tools > Third Party > 7. 오두막 실내 가구 배치` 로 다시 만듭니다. **문 분리
+(`6. 오두막 문 분리`)를 다시 돌리면 `Interior` 가 지워지므로 이 메뉴를 이어서 눌러야
+합니다.** 보행 가능 면적은 Small 4.7m2, Big 29.6m2 (플레이어 캡슐 기준 측정).
+가구를 더 넣을 때는 이 수치가 줄어드는 것을 확인하십시오 — Small 은 가구 두 점만 더
+놓아도 문 앞에서 갇힙니다.
+
+**Play Mode 실측 (2026-09-09): Big 은 들어가지고 Small 은 못 들어갑니다.**
+`InGameSandbox` 에서 실제 `LocalPlayer_UnityChan`(CharacterController r 0.30 · h 1.65 ·
+stepOffset 0.30)을 문 밖에 놓고 걸려 보았습니다.
+
+- **Big(`Cottage_East`)**: 문 밖 z=-4.8 에서 방 끝 z=+4.2 까지 걸어 들어갔습니다.
+  좌우로도 막힘 없이 이동합니다. **정상 동작.**
+- **Small(`Cottage_North`)**: 계단은 오르는데(y 0 → 1.02) **문턱 z≈-0.6 에서 멈춥니다.**
+  원인은 문 구멍이 좁은 것과 문턱이 겹친 것입니다 — 통과 가능한 폭이 캐릭터 지름
+  0.60m 에 대해 **약 0.75~0.80m** 뿐이고, 그 자리에 바닥보다 **0.25m 높은 문턱**이 있습니다.
+  `stepOffset` 을 0.5 까지 올려도, 문턱에 27도 경사 콜라이더를 대 줘도 통과하지 못했습니다.
+
+  이것은 **이번 인테리어 작업과 무관한 기존 형상 문제**입니다(가구는 전부 문에서 떨어져
+  있고, 같은 방식으로 만든 Big 은 통과됩니다). `HouseDoorSplitter` 의 variant 표가
+  Small 을 `Enterable = true` 로 적어 두었지만 **실제로는 들어갈 수 없습니다.**
+
+  **대응(2026-09-09 결정·확인): 네 채 모두 Big 으로 바꿨고 Play Mode 로 확인했습니다.**
+  마을 4채가 모두 `Building_Cabin_Big_Body`(가구 23점)로 서고, 실제 캐릭터가 문 밖에서
+  방 안쪽까지 걸어 들어갑니다.
+  `DrawingSliceBootstrap.CottageVariants` 가 이제 `COTTAGE_CABIN_BIG` 넷입니다. 집 안에
+  그림을 두고 밤에 남의 집에 들어가는 것이 게임 규칙이라(`DoorLock`), 못 들어가는 집이
+  절반이면 규칙이 성립하지 않기 때문입니다. 배치 수치는 그대로 둬도 됩니다 —
+  `HouseFootprintRadius`(9.5m)가 이미 Big 기준이고, 집 외곽 54.9m < 산 안쪽 면 58m,
+  이웃 집 간 거리 67.9m 로 여유가 있습니다.
+
+  `PF_CottageCabin_Small` 과 그 실내 가구는 그대로 남아 있습니다. Body MeshCollider 를
+  끄고 벽·바닥을 BoxCollider 로 다시 짜 문 자리를 비우면 이 표를 되돌릴 수 있습니다.
 
 - `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
   2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
@@ -212,10 +297,34 @@ NetworkTest→`NetworkTestEntryPoint`.
 
 ### Match 기능 (`Features/Match/Runtime/`)
 
-`MatchDirector`, `MatchParticipant`, `MatchResult`, `MatchResultBuilder`, `PaintingReview`.
+`MatchDirector`, `MatchParticipant`, `MatchResult`, `MatchResultBuilder`, `PaintingReview`,
+`MatchIdentity`, `MatchPhaseMap`, `ReviewService`,
+그리고 2026-09-09 신규 `ReviewPillar`, `ReviewStand`, `MorningReviewStage`.
 
 - `MatchResult` / `MatchResultBuilder`는 2026-09-07 기준 **작업 중인 신규 파일**입니다
   (엔딩 씬 결과 화면 관련).
+
+#### 아침 평가는 전체 화면이 아니라 마을의 기둥입니다 — 2026-09-09 변경
+
+아침(평가)이 시작되면 마을 한가운데(원점)에 **평가 기둥**이 서고 그 라운드의 그림이
+네 방향으로 걸립니다. 다가가 `E`를 누르면 그 그림 하나의 평가 카드가 열립니다.
+예전처럼 네 점을 강제로 넘기는 전체 화면 슬라이드쇼가 아닙니다.
+
+- `ReviewPillar` — 기둥을 세우고 그림을 겁니다. 프리팹은 `ePrefabId.REVIEW_PILLAR`(646,
+  polyperfect `Fence_Wall_Pillar_Empire`). 그림 자리는 걸 높이에서 **레이캐스트로 면까지
+  재서** 잡습니다(팔각 기둥이라 축마다 반너비가 다릅니다).
+- `ReviewStand` — 그림 한 점 앞의 `IInteractable`. 문구는 "그림 n"뿐이고 원작자는
+  드러내지 않습니다(완전판 §3). 이미 낸 점수는 문구에 남아 다시 눌러 **수정**할 수
+  있습니다 — 서버 계약이 같은 (제출자, 대상, 라운드)를 덮어쓰기로 정의합니다.
+- `MorningReviewStage` — 기둥과 카드의 조립·정리. `PhaseController`는 열고 닫기만 부릅니다.
+- 자리 순열은 `MatchPhaseMap.PromptSeed(ruleRevision, roundNumber)` 씨앗의 결정적
+  셔플입니다(xorshift32). **넷이 같은 순서를 보고, 라운드마다 순서가 바뀝니다** —
+  고정이면 방향만 보고 원작자를 맞출 수 있습니다.
+- 그림은 화면만 옮깁니다(`Painting.ApplyConfirmedPlacement`). 소유권은 밤이 끝날 때
+  `LockOwnership`이 이미 확정했고 원장은 건드리지 않습니다.
+- `UI_MorningReview`는 이제 **한 점짜리 카드**입니다. `BeginReview(review, prompt,
+  slotNumber, slotCount)`이고, 제출·닫기는 이벤트(`Submitted`/`CloseRequested`)로만
+  알립니다. ESC로 점수 없이 닫을 수 있습니다.
 
 ### 네트워크 (`Infrastructure/Network/`)
 

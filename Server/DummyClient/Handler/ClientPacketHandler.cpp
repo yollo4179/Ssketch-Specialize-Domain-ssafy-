@@ -703,7 +703,49 @@ namespace
 
 		return true;
 	}
+	bool HandleDrawClearNotification(
+		const char* buffer,
+		uint32 size)
+	{
+		if (buffer == nullptr)
+			return false;
 
+		if (size !=
+			sizeof(
+				DrawPacket::
+				S2CDrawClearNotificationPacket))
+		{
+			std::cout
+				<< "[Draw Clear] Invalid Packet Size"
+				<< " / Expected: "
+				<< sizeof(
+					DrawPacket::
+					S2CDrawClearNotificationPacket)
+				<< " / Actual: "
+				<< size
+				<< std::endl;
+
+			return false;
+		}
+
+		DrawPacket::
+			S2CDrawClearNotificationPacket notification{};
+
+		std::memcpy(
+			&notification,
+			buffer,
+			sizeof(notification));
+
+		std::cout
+			<< "[Draw Clear Notification]"
+			<< " / ClearPlayerId: "
+			<< notification.ClearPlayerIdentifier
+			<< " / TargetPlayerId: "
+			<< notification.TargetPlayerIdentifier
+			<< std::endl;
+
+		return true;
+	}
 }
 bool ClientPacketHandler::Dispatch(
 	SOCKET socket,
@@ -770,6 +812,12 @@ bool ClientPacketHandler::Dispatch(
 			context,
 			buffer,
 			size);
+	case PacketIdentifier::S2CDrawClearNotification:
+	{
+		return HandleDrawClearNotification(
+			buffer,
+			size);
+	}
 	default:
 
 		std::cout

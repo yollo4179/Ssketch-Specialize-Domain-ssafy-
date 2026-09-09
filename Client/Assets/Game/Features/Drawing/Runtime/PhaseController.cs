@@ -1,6 +1,6 @@
-﻿using System;
+﻿using UnityEngine;
+
 using System.Collections.Generic;
-using UnityEngine;
 
 /// <summary>
 /// 낮(점심)-밤(저녁)-아침 페이즈 타이머 (완전판 §7.3: 절대 시간 = 비율 × 기준값, 기준값은
@@ -190,7 +190,12 @@ public sealed class PhaseController : MonoBehaviour
             Match.ResetReady();
         }
 
-        if (MatchPhaseMap.OpensReview(phase)) OpenMorningReview();
+        // 그림을 기둥에 거는 순서도 주제와 같은 씨앗을 씁니다 — 넷이 같은 자리에서
+        // 같은 그림을 봐야 "북쪽 그림"이라는 말이 통합니다.
+        if (MatchPhaseMap.OpensReview(phase))
+        {
+            OpenMorningReview(MatchPhaseMap.PromptSeed(ruleRevision, RoundNumber));
+        }
 
         if (phase == DrawingSessionPhase.GameResult)
         {
@@ -280,7 +285,7 @@ public sealed class PhaseController : MonoBehaviour
     private int _morningRatio = 1;
     private int _totalRounds = MatchDirector.DefaultTotalRounds;
 
-    private UI_MorningReview _reviewView;
+    private MorningReviewStage _reviewStage;
 
     private RoundPrompt _prompt;
 
@@ -532,7 +537,10 @@ public sealed class PhaseController : MonoBehaviour
     private void EndNightPhase()
     {
         Match.LockOwnership();
-        OpenMorningReview();
+
+        // 오프라인에는 호스트가 준 ruleRevision이 없습니다. 자리 순열은 라운드 번호만으로
+        // 정합니다 — 혼자 도는 씬이라 남과 맞출 상대가 없습니다.
+        OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
     }
 
     /// <summary>완전판 §3: 그 라운드의 그림은 아침 평가가 끝나는 즉시 전부 사라집니다
@@ -590,10 +598,11 @@ public sealed class PhaseController : MonoBehaviour
     // 아침 상호 평가 화면 (밀레스톤 4)
     // ---------------------------------------------------------------------
 
-    /// <summary>아침이 시작될 때 평가 화면을 띄웁니다. 아직 등록되지 않았으면 이때
-    /// 프리팹을 만들어 UIManager에 등록합니다 — InGameEntryPoint가 상호작용 프롬프트를
-    /// 다루는 것과 같은 절차(Prefab 생성 → RegisterAll → Open)입니다.</summary>
-    private void OpenMorningReview()
+    /// <summary>아침이 시작될 때 마을 한가운데 평가 기둥을 세웁니다. 그림을 거는 일과
+    /// 평가 카드를 여닫는 일은 <see cref="MorningReviewStage"/>가 합니다 — 여기는 언제
+    /// 시작하고 언제 치우는지만 압니다.</summary>
+    /// <param name="slotSeed">그림을 어느 방향에 걸지 정하는 씨앗입니다.</param>
+    private void OpenMorningReview(uint slotSeed)
     {
         AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
         if (services == null)
@@ -602,34 +611,19 @@ public sealed class PhaseController : MonoBehaviour
             return;
         }
 
-        if (_reviewView == null)
+        if (_reviewStage == null)
         {
-            GameObject viewObject = services.Prefabs.Create(ePrefabId.MORNING_REVIEW);
-            _reviewView = viewObject.GetComponent<UI_MorningReview>();
-            if (_reviewView == null)
-            {
-                throw new InvalidOperationException(
-                    "MORNING_REVIEW 프리팹에 UI_MorningReview 컴포넌트가 없습니다.");
-            }
-
-            services.UI.RegisterAll(new List<UIBase> { _reviewView });
-            _reviewView.ReviewCompleted += OnReviewCompleted;
-            _reviewView.Submit += OnReviewSubmitted;
+            _reviewStage = new MorningReviewStage(services);
+            _reviewStage.Completed += OnReviewCompleted;
+            _reviewStage.Submitted += OnReviewSubmitted;
         }
 
-        services.UI.Open<UI_MorningReview>();
-        _reviewView.BeginReview(Match.CurrentRoundPaintings, CurrentPrompt);
+        _reviewStage.Open(Match.CurrentRoundPaintings, CurrentPrompt, slotSeed);
     }
 
     private void CloseMorningReview()
     {
-        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
-        if (services == null || _reviewView == null || !_reviewView.IsOpen)
-        {
-            return;
-        }
-
-        services.UI.Close<UI_MorningReview>();
+        _reviewStage?.Close();
     }
 
     /// <summary>플레이어가 모든 그림 평가를 마쳤습니다. 아침 타이머가 끝나기를 기다리지 않고
@@ -655,11 +649,12 @@ public sealed class PhaseController : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (_reviewView != null)
+        if (_reviewStage != null)
         {
-            _reviewView.ReviewCompleted -= OnReviewCompleted;
-            _reviewView.Submit -= OnReviewSubmitted;
-            _reviewView = null;
+            _reviewStage.Completed -= OnReviewCompleted;
+            _reviewStage.Submitted -= OnReviewSubmitted;
+            _reviewStage.Dispose();
+            _reviewStage = null;
         }
 
         if (_instance == this)
@@ -703,6 +698,37 @@ public sealed class PhaseController : MonoBehaviour
         {
             DrawReadyBar();
         }
+        else if (CurrentPhase == GamePhase.Morning)
+        {
+            DrawReviewBar();
+        }
+    }
+
+    /// <summary>아침 평가 진행 현황입니다. 기둥에 몇 점이 걸렸고 그중 몇 점을 봤는지
+    /// 보여 줍니다 — 전체 화면 창이 아니라 마을을 돌아다니며 평가하므로, 남은 것이
+    /// 있는지를 화면 어딘가에서는 알 수 있어야 합니다.</summary>
+    private void DrawReviewBar()
+    {
+        if (_reviewStage == null || !_reviewStage.IsOpen)
+        {
+            return;
+        }
+
+        bool done = _reviewStage.ReviewedCount >= _reviewStage.SlotCount;
+
+        GUIStyle style = new GUIStyle(GUI.skin.box)
+        {
+            fontSize = 14,
+            alignment = TextAnchor.MiddleCenter,
+        };
+        style.normal.textColor = done
+            ? new Color(0.55f, 0.95f, 0.6f)
+            : new Color(0.88f, 0.88f, 0.9f);
+
+        string label = "평가 " + _reviewStage.ReviewedCount + " / " + _reviewStage.SlotCount +
+            (done ? "   ·   평가 완료" : "   ·   마을 한가운데 기둥의 그림에 다가가 E");
+
+        GUI.Box(new Rect(Screen.width * 0.5f - 210f, 86f, 420f, 26f), label, style);
     }
 
     /// <summary>완전판 §2.1의 준비 현황입니다. 낮에만 띄웁니다 — 다른 페이즈에는 준비라는

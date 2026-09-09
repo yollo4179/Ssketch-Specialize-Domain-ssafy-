@@ -187,20 +187,18 @@ int main()
 		 * 서버는 Host 자신을 제외하고 Guest에게
 		 * S2CDrawStrokeChunkNotification을 보냅니다.
 		 */
-		if (SendDrawStrokeChunkRequest(
+		if (SendDrawClearStorageTest(
 			socket,
 			context.GetPlayerId()) == false)
 		{
 			std::cout
-				<< "Draw Stroke Chunk Request Send Failed"
+				<< "Draw Clear Storage Test Send Failed"
 				<< std::endl;
 		}
 		else
 		{
 			std::cout
-				<< "[Draw Test] Request Sent"
-				<< " / TargetPlayerId: "
-				<< context.GetPlayerId()
+				<< "Draw Clear Storage Test Sent"
 				<< std::endl;
 		}
 	}

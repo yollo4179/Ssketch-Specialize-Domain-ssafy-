@@ -56,7 +56,8 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
             command.AimYawDegrees,
             !incapacitated && command.IsSprinting,
             !incapacitated && command.JumpPressed,
-            fixedDeltaTime);
+            fixedDeltaTime,
+            !incapacitated && command.IsAiming);
 
         if (_animator != null)
         {

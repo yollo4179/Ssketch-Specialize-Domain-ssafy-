@@ -62,6 +62,9 @@ public sealed class MinCanvasScaleGuard : MonoBehaviour
 
     private void Apply()
     {
+        // OnValidate 는 OnEnable 보다 먼저 돌 수 있습니다(플레이 모드 진입 시 역직렬화
+        // 직후). 그때 _rect 가 아직 비어 있어 아래 대입이 NullReferenceException 을
+        // 냈습니다 — 캔버스와 같은 방식으로 여기서도 늦게 채웁니다.
         if (_rect == null)
         {
             _rect = GetComponent<RectTransform>();

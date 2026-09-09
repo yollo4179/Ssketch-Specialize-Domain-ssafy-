@@ -1041,10 +1041,17 @@ payload = 고정부 17바이트 + `InputCommand` × `commandCount`.
 | 5 | 1 | `int8` | `moveZ` | 월드 Z, -127~127 |
 | 6 | 2 | `uint16` | `aimYaw` | 0~65535가 한 바퀴. `degrees = raw*360/65536` |
 | 8 | 2 | `int16` | `aimPitch` | 도×100, -9000~9000 |
-| 10 | 2 | `uint16` | `heldButtons` | bit0 `Sprint`, bit1 `InteractHold` |
+| 10 | 2 | `uint16` | `heldButtons` | bit0 `Sprint`, bit1 `InteractHold`, bit2 `Aiming` |
 | 12 | 2 | `uint16` | `pressedButtons` | bit0 `Jump`, bit1 `Fire` — 그 tick의 **edge** |
 | 14 | 4 | `uint32` | `shotId` | Fire edge일 때 actor별 단조 증가, 그 외 **0** |
 | 18 | 4 | `uint32` | `viewTick` | 발사 순간 원격 대상 표시 시간축(현재는 진단값) |
+
+`Aiming`(bit2)은 **조준 중**이라는 표시다. 이 비트가 서 있는 tick에서 호스트는 캐릭터가
+이동 방향이 아니라 `aimYaw` 방향을 보도록 확정한다. 비트가 없으면 이동 방향을 본다.
+
+이 비트가 필요한 이유: 조준 여부는 각 클라이언트의 **로컬 카메라 상태**라 호스트가 알 수
+없다. `aimYaw`는 조준 여부와 무관하게 늘 실려 오므로, 각도만으로는 "지금 저 각도를 봐야
+하는가"를 구분할 수 없다. 1인칭은 화면 중앙이 곧 조준선이므로 항상 이 비트를 세운다.
 
 **클라이언트가 지키는 규칙**
 

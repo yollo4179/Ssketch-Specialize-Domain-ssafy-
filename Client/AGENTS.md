@@ -94,6 +94,27 @@
   MR을 열면 파이프라인이 실패한다.
 - 커밋과 푸시는 사용자가 요청할 때만 한다.
 
+### MR을 API로 열 때
+
+- 원격은 GitLab `lab.ssafy.com`, 프로젝트 `s15-metaverse-game-sub1/S15P21D204`
+  (id `1443651`), API는 `https://lab.ssafy.com/api/v4`.
+- MR 생성용 Personal Access Token은 **관리자 PC에 이미 만들어져 있다.** 경로는 그 PC의
+  전역 에이전트 지침(`~/.claude/CLAUDE.md`)에 적혀 있으니 **거기서 읽어 쓰고, 새 토큰을
+  만들어 달라고 요청하지 않는다.** 토큰 값은 저장소에 커밋하지 말고 화면에도 찍지 않는다.
+  (Windows 자격 증명 관리자에 있는 것은 PAT가 아니라 계정 비밀번호라 API가 401을 준다.
+  `git push`는 되는데 API만 막히면 이것을 의심한다.)
+- 열기 전에 중복을 확인한다:
+  `GET /api/v4/projects/<id>/merge_requests?source_branch=<브랜치>&state=opened`
+- 만든 직후 `changes_count`나 커밋 목록이 0으로 보이는 것은 GitLab이 diff를 비동기로
+  계산하기 때문이다. 몇 초 뒤 다시 조회한다.
+
+### LFS — `.gitattributes`가 두 개다
+
+저장소 루트의 `.gitattributes`에는 `*.tga/*.fbx/*.psd/*.ai`뿐이지만
+**`Client/.gitattributes`가 `*.png`를 비롯한 텍스처 포맷을 포함한다.** 루트만 보고
+"png는 LFS를 안 탄다"고 판단하지 말 것 — 커밋 전에
+`git check-attr filter -- <경로>`로 확인한다.
+
 ## 엔지니어링 규칙
 
 - 하나의 큰 MonoBehaviour에 책임을 더하지 말고 역할이 좁은 컴포넌트로 나눈다.

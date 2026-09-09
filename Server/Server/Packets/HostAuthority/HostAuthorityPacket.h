@@ -25,7 +25,11 @@ public:
 	inline static constexpr uint8 MaximumInputCommandsPerBatch = 8;
 	inline static constexpr uint8 MaximumSnapshotParts = 32;
 	inline static constexpr uint8 MaximumCharactersPerRoom = 4;
-	inline static constexpr uint16 KnownHeldButtons = 0x0003;
+	// bit0 Sprint, bit1 InteractHold, bit2 Aiming(조준 중).
+	// Aiming이 서 있는 tick에서 호스트는 캐릭터가 이동 방향이 아니라 aimYaw를
+	// 보도록 확정합니다. 조준 여부는 클라이언트의 로컬 카메라 상태라 서버도 호스트도
+	// 독자적으로 알 수 없으므로 입력에 실려 옵니다(PACKET_SPEC.md §9.4).
+	inline static constexpr uint16 KnownHeldButtons = 0x0007;
 	inline static constexpr uint16 KnownPressedButtons = 0x0003;
 	inline static constexpr uint16 FirePressedButton = 0x0002;
 	inline static constexpr uint16 KnownCharacterStateFlags = 0x007F;
