@@ -117,6 +117,44 @@ public:
 	bool AcceptHostLifecycleReady(const HostAuthorityLifecycleReadyRequest& request);
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);
+
+	/*---------- HostAuthority 기존 호출 호환 ----------*/
+	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount, std::span<const EntityId> characterEntityIds)
+	{
+		return AcceptHostSnapshot({ context, hostPlayerId, snapshotId, hostTick, partIndex, partCount, characterEntityIds });
+	}
+	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, EntityId entityId, EntityId ownerEntityId, uint32 revision, uint64 fingerprint)
+	{
+		return AcceptHostObjectSpawn({ context, hostPlayerId, entityId, ownerEntityId, revision, fingerprint });
+	}
+	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, EntityId entityId, uint32 revision, uint64 fingerprint)
+	{
+		return AcceptHostObjectDespawn({ context, hostPlayerId, entityId, revision, fingerprint });
+	}
+	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 effectInstanceId, EntityId targetEntityId, EntityId sourceEntityId, uint64 fingerprint)
+	{
+		return AcceptHostStateEffect({ context, hostPlayerId, effectInstanceId, targetEntityId, sourceEntityId, fingerprint });
+	}
+	HostAuthorityMutationResult AcceptHostStateEffectRemoval(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 effectInstanceId, EntityId targetEntityId, uint64 fingerprint)
+	{
+		return AcceptHostStateEffectRemoval({ context, hostPlayerId, effectInstanceId, targetEntityId, fingerprint });
+	}
+	HostAuthorityMutationResult AcceptHostLifecycle(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 lifecycleRevision, uint8 phase, uint64 fingerprint)
+	{
+		return AcceptHostLifecycle({ context, hostPlayerId, lifecycleRevision, phase, fingerprint });
+	}
+	bool AcceptHostLifecycleReady(const HostAuthorityWorldContext& context, PlayerId playerId, uint32 lifecycleRevision, uint32 baselineRevision, bool isReady, EntityId& actorEntityId)
+	{
+		return AcceptHostLifecycleReady({ context, playerId, lifecycleRevision, baselineRevision, isReady, actorEntityId });
+	}
+	bool AcceptHostSimulationReady(const HostAuthorityWorldContext& context, PlayerId playerId, uint64 contentHash, bool& simulationStarted, uint32& randomSeed)
+	{
+		return AcceptHostSimulationReady({ context, playerId, contentHash, simulationStarted, randomSeed });
+	}
+	uint64 NextHostAuthorityIngressOrder(const HostAuthorityWorldContext& context, PlayerId playerId)
+	{
+		return NextHostAuthorityIngressOrder({ context, playerId });
+	}
 public:
 /*---------- 룸 입장 및 설정 ----------*/
 public:
