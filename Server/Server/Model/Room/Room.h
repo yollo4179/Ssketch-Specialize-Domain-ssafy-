@@ -131,6 +131,28 @@ public:
 	bool AcceptHostLifecycleReady(const HostAuthorityLifecycleReadyRequest& request);
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);
+	HostAuthorityMutationResult AcceptObjectInteractionRequest(
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		uint64 requestIdentifier,
+		uint64 fingerprint,
+		EntityId& actorEntityIdentifier,
+		uint64& ingressOrder);
+	bool ValidateHostObjectInteractionResult(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityIdentifier,
+		uint64 requestIdentifier,
+		uint32 committedSequence);
+	HostAuthorityMutationResult AcceptHostObjectStateCommit(
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityIdentifier,
+		uint64 requestIdentifier,
+		uint32 committedSequence,
+		EntityId objectEntityIdentifier,
+		uint32 objectRevision,
+		uint64 fingerprint);
 
 	/*---------- HostAuthority 기존 호출 호환 ----------*/
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount, std::span<const EntityId> characterEntityIds)

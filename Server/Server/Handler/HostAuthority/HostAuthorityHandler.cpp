@@ -495,6 +495,13 @@ bool HostAuthorityHandler::HandleObjectInteraction(
 			room->GetHostPlayerId());
 		if (host == nullptr || host->IsConnected() == false)
 			return;
+		LogManager::ChannelInfo(
+			"host_authority",
+			"object_interaction_accepted",
+			"player_id=" + std::to_string(playerId) +
+			" room_id=" + std::to_string(room->GetRoomId()) +
+			" object_id=" + std::to_string(packet.ObjectEntityIdentifier) +
+			" request_id=" + std::to_string(packet.RequestIdentifier));
 
 		HostAuthorityPacket::S2CHostObjectInteractionNotificationPacket notification{};
 		notification.Header.sequence = packet.Header.sequence;
@@ -514,6 +521,13 @@ bool HostAuthorityHandler::HandleObjectInteraction(
 			*host,
 			PacketIdentifier::S2CHostObjectInteractionNotification,
 			notification);
+		LogManager::ChannelInfo(
+			"host_authority",
+			"object_interaction_forwarded",
+			"host_player_id=" + std::to_string(room->GetHostPlayerId()) +
+			" room_id=" + std::to_string(room->GetRoomId()) +
+			" object_id=" + std::to_string(packet.ObjectEntityIdentifier) +
+			" request_id=" + std::to_string(packet.RequestIdentifier));
 	});
 }
 
@@ -550,8 +564,23 @@ bool HostAuthorityHandler::HandleObjectInteractionResult(
 			packet.RequestIdentifier,
 			packet.CommittedSequence) == false)
 		{
+			LogManager::ChannelWarn(
+				"host_authority",
+				"object_interaction_result_rejected",
+				"host_player_id=" + std::to_string(hostPlayerId) +
+				" room_id=" + std::to_string(room->GetRoomId()) +
+				" actor_entity_id=" + std::to_string(packet.ActorEntityIdentifier) +
+				" request_id=" + std::to_string(packet.RequestIdentifier) +
+				" commit_sequence=" + std::to_string(packet.CommittedSequence));
 			return;
 		}
+		LogManager::ChannelInfo(
+			"host_authority",
+			"object_interaction_result_accepted",
+			"host_player_id=" + std::to_string(hostPlayerId) +
+			" room_id=" + std::to_string(room->GetRoomId()) +
+			" request_id=" + std::to_string(packet.RequestIdentifier) +
+			" commit_sequence=" + std::to_string(packet.CommittedSequence));
 
 		const PlayerId actorPlayerId = room->GetPlayerId(actorEntityId);
 		const auto actor = sessionRef->GetSessionManager().FindByPlayerId(actorPlayerId);
@@ -608,7 +637,8 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 		const EntityId objectEntityId = static_cast<EntityId>(
 			static_cast<uint16>(objectState.ObjectEntityIdentifier));
 		const uint64 fingerprint = Fingerprint(objectState);
-		if (room->AcceptHostObjectStateCommit(
+		const HostAuthorityMutationResult accepted =
+			room->AcceptHostObjectStateCommit(
 			ToDomain(prefix.Context),
 			hostPlayerId,
 			actorEntityId,
@@ -616,10 +646,30 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 			prefix.CommitSequence,
 			objectEntityId,
 			objectState.ObjectRevision,
-			fingerprint) != HostAuthorityMutationResult::Accepted)
+			fingerprint);
+		if (accepted != HostAuthorityMutationResult::Accepted)
 		{
+			if (accepted == HostAuthorityMutationResult::Rejected)
+			{
+				LogManager::ChannelWarn(
+					"host_authority",
+					"object_state_commit_rejected",
+					"host_player_id=" + std::to_string(hostPlayerId) +
+					" room_id=" + std::to_string(room->GetRoomId()) +
+					" object_id=" + std::to_string(objectState.ObjectEntityIdentifier) +
+					" request_id=" + std::to_string(prefix.RequestIdentifier) +
+					" commit_sequence=" + std::to_string(prefix.CommitSequence));
+			}
 			return;
 		}
+		LogManager::ChannelInfo(
+			"host_authority",
+			"object_state_commit_accepted",
+			"host_player_id=" + std::to_string(hostPlayerId) +
+			" room_id=" + std::to_string(room->GetRoomId()) +
+			" object_id=" + std::to_string(objectState.ObjectEntityIdentifier) +
+			" request_id=" + std::to_string(prefix.RequestIdentifier) +
+			" commit_sequence=" + std::to_string(prefix.CommitSequence));
 
 		const PacketBytes committedPayload{
 			payloadCopy.data(), payloadCopy.size() };
@@ -667,12 +717,20 @@ bool HostAuthorityHandler::HandleObjectSpawn(
 		}
 		if (result == HostAuthorityMutationResult::Duplicate)
 			return;
+		LogManager::ChannelInfo(
+			"host_authority",
+			"object_spawn_accepted",
+			"host_player_id=" + std::to_string(playerId) +
+			" room_id=" + std::to_string(room->GetRoomId()) +
+			" object_id=" + std::to_string(
+				static_cast<uint16>(packet.Record.EntityIdentifier)) +
+			" definition_id=" + std::to_string(packet.Record.PrefabDefinitionIdentifier));
 
 		HostAuthorityPacket::HostObjectSpawnPacket notification = packet;
 		BroadcastFixed(
 			*sessionRef,
 			room,
-			playerId,
+			InvalidPlayerId,
 			PacketIdentifier::S2CObjectSpawnNotification,
 			notification);
 	});

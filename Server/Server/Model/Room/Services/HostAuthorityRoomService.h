@@ -77,6 +77,31 @@ public:
 	uint64 NextIngressOrder(const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId);
+	HostAuthorityMutationResult AcceptObjectInteractionRequest(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		uint64 requestIdentifier,
+		uint64 fingerprint,
+		EntityId& actorEntityIdentifier,
+		uint64& ingressOrder);
+	bool ValidateObjectInteractionResult(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityIdentifier,
+		uint64 requestIdentifier,
+		uint32 committedSequence);
+	HostAuthorityMutationResult AcceptObjectStateCommit(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityIdentifier,
+		uint64 requestIdentifier,
+		uint32 committedSequence,
+		EntityId objectEntityIdentifier,
+		uint32 objectRevision,
+		uint64 fingerprint);
 /*---------- 내부 구현 ----------*/
 private:
 	bool ValidateContextLocked(const HostAuthorityRoomAccess& room,
@@ -107,6 +132,8 @@ private:
 	std::unordered_map<EntityId, HostAuthorityEntityMirror> _entities;
 	std::unordered_map<uint32, HostAuthorityEffectMirror> _effects;
 	std::unordered_map<EntityId, HostAuthorityReadyMirror> _ready;
+	std::unordered_map<uint64, HostAuthorityObjectInteractionMirror> _objectInteractions;
+	std::unordered_map<EntityId, HostAuthorityObjectCommitMirror> _objectCommits;
 	uint64 _contentHash = 0;
 	uint32 _randomSeed = 0;
 	bool _simulationStarted = false;
