@@ -47,3 +47,10 @@ bool SendDrawStrokeStorageTest(
     SOCKET socket,
     PlayerId targetPlayerId);
 
+bool SendDrawClearRequest(
+    SOCKET socket,
+    PlayerId targetPlayerId);
+
+bool SendDrawClearStorageTest(
+    SOCKET socket,
+    PlayerId targetPlayerId);
