@@ -101,7 +101,10 @@ public sealed class PaintingLedger
             record.LastSecuredHouseId, record.PlacementSlotId, 10000);
     }
 
-    /// <summary>그림을 듭니다. 자기 그림이든 훔치는 것이든 같은 명령입니다.</summary>
+    /// <summary>
+    /// 그림을 듭니다. 소유권은 집기 허용 조건이 아니라 창작자·점수 귀속 정보이므로,
+    /// 현재 다른 사람이 들고 있지 않다면 누구나 즉시 들 수 있습니다.
+    /// </summary>
     public ePaintingCommitResult Carry(uint paintingId, uint actorId)
     {
         PaintingRecord record = Find(paintingId);
@@ -114,17 +117,9 @@ public sealed class PaintingLedger
             return ePaintingCommitResult.DeniedByState;
         }
 
-        // 남의 그림은 홀드를 끝낸 사람만 들 수 있습니다(CHS-006). 자기 그림은 바로 듭니다.
-        bool isTheft = record.CreatorActorId != actorId;
-        if (isTheft
-            && record.State != ePaintingState.TheftInProgress
-            && record.State != ePaintingState.Dropped)
-        {
-            return ePaintingCommitResult.DeniedByState;
-        }
-
-        if (isTheft
-            && record.State == ePaintingState.TheftInProgress
+        // 이전 홀드 요청이 남아 있더라도 그 시도를 시작한 사람 외에는 가져갈 수 없습니다.
+        // 새 UI에서는 홀드를 만들지 않지만 구버전 호출과의 호환을 위해 상태 자체는 유지합니다.
+        if (record.State == ePaintingState.TheftInProgress
             && record.CarrierActorId != actorId)
         {
             return ePaintingCommitResult.NotOwner;

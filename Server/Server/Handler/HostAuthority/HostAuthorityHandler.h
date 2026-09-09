@@ -35,6 +35,10 @@ public:
 		ClientSession& session,
 		const HostAuthorityPacket::C2HAttackResultRequestPrefix& prefix,
 		PacketBytes payload);
+	static bool HandleWorldTransaction(
+		ClientSession& session,
+		const HostAuthorityPacket::C2HWorldTransactionRequestPrefix& prefix,
+		PacketBytes payload);
 	static bool HandleObjectSpawn(
 		ClientSession& session,
 		const HostAuthorityPacket::HostObjectSpawnPacket& packet);

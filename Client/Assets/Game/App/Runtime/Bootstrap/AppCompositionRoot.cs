@@ -69,9 +69,9 @@ public static class AppCompositionRoot
             network, entityIds, room, userSession);
 
         // 공용 오브젝트(그림 등)도 공유 상태라 TCP다. 존재와 소유권 모두 서버가 정한다.
-        WorldObjectService worldObjects = new WorldObjectService(
-            network, entityIds, room, userSession, hostSession);
         HostAuthorityObjectService hostObjects = new HostAuthorityObjectService(network, hostSession);
+        WorldObjectService worldObjects = new WorldObjectService(
+            network, entityIds, room, userSession, hostSession, hostObjects);
         HostAuthorityWeaponObjectController hostWeaponObjects =
             new HostAuthorityWeaponObjectController(hostObjects, hostSession);
 

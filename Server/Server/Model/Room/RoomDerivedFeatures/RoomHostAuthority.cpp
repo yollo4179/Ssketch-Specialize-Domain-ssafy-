@@ -239,4 +239,12 @@ HostAuthorityMutationResult Room::AcceptHostAttackCommit(
 		GetHostAuthorityRoomAccessLocked(), request);
 }
 
+HostAuthorityMutationResult Room::AcceptHostWorldTransaction(
+	const HostAuthorityWorldTransactionRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptWorldTransaction(
+		GetHostAuthorityRoomAccessLocked(), request);
+}
+
 

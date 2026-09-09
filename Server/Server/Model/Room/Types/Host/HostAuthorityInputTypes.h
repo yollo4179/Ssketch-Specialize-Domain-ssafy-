@@ -101,3 +101,11 @@ struct HostAuthorityAttackCommitRequest
 	uint64 Fingerprint = 0;
 };
 
+struct HostAuthorityWorldTransactionRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId HostPlayerIdentifier = InvalidPlayerId;
+	uint32 EventSequence = 0;
+	uint64 Fingerprint = 0;
+};
+

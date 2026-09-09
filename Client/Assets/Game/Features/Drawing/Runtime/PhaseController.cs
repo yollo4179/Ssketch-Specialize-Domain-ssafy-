@@ -156,6 +156,10 @@ public sealed class PhaseController : MonoBehaviour
     private void ApplyNetworkBoundary(
         DrawingSessionPhase previous, DrawingSessionPhase phase, uint ruleRevision)
     {
+        // 네트워크 페이즈는 로컬 AdvancePhase를 호출하지 않으므로, 이 경계에서 직접
+        // 캔버스를 Painting으로 바꾸지 않으면 붓질만 끝나고 집을 오브젝트가 생기지 않습니다.
+        if (MatchPhaseMap.CompletesDrawing(previous, phase)) EndDayPhase();
+
         // 완전판 §3: 밤이 끝난 시점의 집 소유주가 그 그림의 점수를 가져갑니다.
         if (MatchPhaseMap.LocksOwnership(previous, phase)) Match.LockOwnership();
 
@@ -480,9 +484,11 @@ public sealed class PhaseController : MonoBehaviour
             easel.ForceFinishIfPainting();
         }
 
-        // 완전판 §6: '제출' 개념이 없고 백지 캔버스도 평가 대상이다. 한 번도 이젤을
-        // 건드리지 않았어도 그 라운드의 캔버스를 그림으로 만들어 평가 리스트에 올린다.
-        EnsureLocalPlayerPainting();
+        // 완전판 §6: '제출' 개념이 없고 백지 캔버스도 평가 대상이다. 각 클라이언트가
+        // 모든 참가자의 완성본 오브젝트를 만들어야 이후 같은 Object Entity에 연결해
+        // 운반 모습을 함께 볼 수 있다. 이는 편집 권한을 주는 동작이 아니라 이미 끝난
+        // 캔버스를 화면 오브젝트로 바꾸는 동작이다.
+        EnsureParticipantPaintings();
 
         // 아직 다른 플레이어가 없어 라이벌 3명은 그림을 그리지 않는다. 매 라운드 루프를
         // 끝까지 돌려보려면 훔칠 대상이 계속 있어야 하므로, 이 시점에 없는 만큼 채운다.
@@ -501,27 +507,23 @@ public sealed class PhaseController : MonoBehaviour
         }
     }
 
-    /// <summary>로컬 플레이어가 이번 라운드에 그림을 하나도 만들지 않았다면(이젤을 아예
-    /// 건드리지 않은 경우) 백지 캔버스를 그대로 그림으로 만들어 줍니다.</summary>
-    private static void EnsureLocalPlayerPainting()
+    /// <summary>
+    /// 각 참가자의 이번 라운드 캔버스를 완성 그림으로 한 번씩 만듭니다.
+    /// </summary>
+    private static void EnsureParticipantPaintings()
     {
+        HashSet<string> completedOwners = new HashSet<string>();
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (MatchIdentity.IsLocal(painting.OwnerLabel))
-            {
-                return;
-            }
+            if (painting != null) completedOwners.Add(painting.OwnerLabel);
         }
 
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            if (easel.IsOwnedByPlayer)
-            {
+            if (easel != null && !completedOwners.Contains(easel.OwnerLabel))
                 easel.ProducePainting();
-                return;
-            }
         }
     }
 

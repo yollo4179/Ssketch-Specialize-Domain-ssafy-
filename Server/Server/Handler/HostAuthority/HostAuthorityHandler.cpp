@@ -76,6 +76,17 @@ namespace
 		return hash;
 	}
 
+	uint64 FingerprintBytes(PacketBytes bytes)
+	{
+		uint64 hash = 14695981039346656037ull;
+		for (const BYTE value : bytes)
+		{
+			hash ^= value;
+			hash *= 1099511628211ull;
+		}
+		return hash;
+	}
+
 	template <typename Packet>
 	void BroadcastFixed(
 		ClientSession& source,
@@ -215,6 +226,8 @@ namespace
 
 		const bool isEquipped =
 			objectState.Mode == HostAuthorityPacket::ObjectMode::Equipped;
+		const bool isCarried =
+			objectState.Mode == HostAuthorityPacket::ObjectMode::Carried;
 		const bool isWorld =
 			objectState.Mode == HostAuthorityPacket::ObjectMode::WorldDynamic;
 		if (isEquipped)
@@ -224,11 +237,22 @@ namespace
 				equipment.EquippedObjectEntityIdentifier == objectState.ObjectEntityIdentifier &&
 				inventory.OwnedWeaponEntityIdentifier == objectState.ObjectEntityIdentifier;
 		}
+		if (isCarried)
+		{
+			return objectState.PaintingIdentifier != 0 &&
+				objectState.HolderEntityIdentifier == prefix.ActorEntityIdentifier &&
+				objectState.AttachmentIdentifier == 3 &&
+				equipment.EquippedObjectEntityIdentifier == 0 &&
+				equipment.CarriedPaintingEntityIdentifier ==
+					objectState.ObjectEntityIdentifier &&
+				inventory.OwnedWeaponEntityIdentifier == 0;
+		}
 		if (isWorld)
 		{
 			return objectState.HolderEntityIdentifier == 0 &&
 				objectState.AttachmentIdentifier == 0 &&
 				equipment.EquippedObjectEntityIdentifier == 0 &&
+				equipment.CarriedPaintingEntityIdentifier == 0 &&
 				inventory.OwnedWeaponEntityIdentifier == 0;
 		}
 		return false;
@@ -280,6 +304,62 @@ namespace
 		};
 		return std::all_of(std::begin(values), std::end(values),
 			[](float value) { return std::isfinite(value); });
+	}
+
+	bool ParseWorldTransaction(
+		const HostAuthorityPacket::C2HWorldTransactionRequestPrefix& prefix,
+		PacketBytes payload,
+		HostAuthorityPacket::PhaseChangeRecord& phase)
+	{
+		constexpr std::size_t ExpectedBytes =
+			sizeof(HostAuthorityPacket::WorldTransactionChangeHeader) +
+			sizeof(HostAuthorityPacket::PhaseChangeRecord);
+		if (prefix.EventSequence == 0 || prefix.ActorEntityIdentifier != 0 ||
+			prefix.RequestIdentifier != 0 || prefix.ChangeCount != 1 ||
+			payload.size() != ExpectedBytes)
+		{
+			return false;
+		}
+
+		HostAuthorityPacket::WorldTransactionChangeHeader change{};
+		std::memcpy(&change, payload.data(), sizeof(change));
+		std::memcpy(&phase, payload.data() + sizeof(change), sizeof(phase));
+		if (change.Kind != HostAuthorityPacket::WorldChangeKind::Phase ||
+			change.PayloadBytes != sizeof(phase) ||
+			change.AudienceEntityIdentifier != 0 ||
+			phase.Phase == 0 || phase.Phase > 5 ||
+			phase.RuleRevision == 0)
+		{
+			return false;
+		}
+
+		const bool finalPhase = phase.Phase == 5;
+		if (finalPhase)
+			return phase.PhaseEndTick == 0;
+		return phase.PhaseEndTick != 0 &&
+			static_cast<int32>(phase.PhaseEndTick - prefix.HostTick) > 0;
+	}
+
+	void BroadcastWorldTransaction(
+		ClientSession& source,
+		const std::shared_ptr<Room>& room,
+		const HostAuthorityPacket::C2HWorldTransactionRequestPrefix& sourcePrefix,
+		PacketBytes payload)
+	{
+		HostAuthorityPacket::C2HWorldTransactionRequestPrefix prefix = sourcePrefix;
+		prefix.Header.packetId = static_cast<uint16>(
+			PacketIdentifier::H2CWorldTransactionNotification);
+		prefix.Header.size = static_cast<uint16>(sizeof(prefix) + payload.size());
+
+		std::vector<BYTE> bytes(sizeof(prefix));
+		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
+		bytes.insert(bytes.end(), payload.begin(), payload.end());
+		for (const PlayerId playerId : room->GetPlayerIds())
+		{
+			const auto target = source.GetSessionManager().FindByPlayerId(playerId);
+			if (target != nullptr && target->IsConnected())
+				PacketUtils::SendBytes(*target, bytes);
+		}
 	}
 
 	void SendAttackCommit(
@@ -840,6 +920,71 @@ bool HostAuthorityHandler::HandleAttackResult(
 				committedPayload,
 				static_cast<uint32>(room->GetEntityId(playerId)));
 		}
+	});
+}
+
+// 2709는 현재 호스트가 제안한 월드 페이즈를 Room에서 검증한 뒤 2710으로 확정합니다.
+bool HostAuthorityHandler::HandleWorldTransaction(
+	ClientSession& session,
+	const HostAuthorityPacket::C2HWorldTransactionRequestPrefix& prefix,
+	PacketBytes payload)
+{
+	HostAuthorityPacket::PhaseChangeRecord phase{};
+	if (payload.size() > 8 * 1024 ||
+		ParseWorldTransaction(prefix, payload, phase) == false)
+	{
+		return false;
+	}
+
+	const SessionRoom resolved = ResolveSessionRoom(session);
+	if (resolved.Room == nullptr)
+		return false;
+	const auto sessionRef =
+		std::static_pointer_cast<ClientSession>(session.shared_from_this());
+	const auto room = resolved.Room;
+	const PlayerId hostPlayerId = resolved.PlayerIdentifier;
+	const std::vector<BYTE> payloadCopy(payload.begin(), payload.end());
+	return room->PushJob([sessionRef, room, hostPlayerId, prefix, phase,
+		payloadCopy]()
+	{
+		const PacketBytes committedPayload{
+			payloadCopy.data(), payloadCopy.size() };
+		HostAuthorityWorldTransactionRequest request{};
+		request.Context = ToDomain(prefix.Context);
+		request.HostPlayerIdentifier = hostPlayerId;
+		request.EventSequence = prefix.EventSequence;
+		request.Fingerprint = FingerprintBytes(committedPayload);
+
+		const HostAuthorityMutationResult accepted =
+			room->AcceptHostWorldTransaction(request);
+		if (accepted == HostAuthorityMutationResult::Rejected)
+		{
+			LogManager::ChannelWarn(
+				"host_authority",
+				"world_transaction_rejected",
+				"host_player_id=" + std::to_string(hostPlayerId) +
+				" room_id=" + std::to_string(room->GetRoomId()) +
+				" event_sequence=" + std::to_string(prefix.EventSequence) +
+				" phase=" + std::to_string(phase.Phase));
+			return;
+		}
+
+		if (accepted == HostAuthorityMutationResult::Accepted)
+		{
+			LogManager::ChannelInfo(
+				"host_authority",
+				"world_phase_accepted",
+				"host_player_id=" + std::to_string(hostPlayerId) +
+				" room_id=" + std::to_string(room->GetRoomId()) +
+				" event_sequence=" + std::to_string(prefix.EventSequence) +
+				" phase=" + std::to_string(phase.Phase) +
+				" round_index=" + std::to_string(phase.RoundIndex));
+		}
+
+		// 송신 완료가 아니라 방 전체가 받은 2710 확정이 페이즈 변경의 근거입니다.
+		// 호스트 자신도 포함해야 모든 참가자가 같은 경계를 적용합니다.
+		BroadcastWorldTransaction(
+			*sessionRef, room, prefix, committedPayload);
 	});
 }
 

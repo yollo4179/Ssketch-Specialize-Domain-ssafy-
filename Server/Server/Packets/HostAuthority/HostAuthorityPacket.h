@@ -96,6 +96,11 @@ public:
 		Rejected = 0, Miss = 1, World = 2, Entity = 3
 	};
 
+	enum class WorldChangeKind : uint16
+	{
+		Phase = 10
+	};
+
 	enum class GamePhase : uint8
 	{
 		Loading = 0,
@@ -570,6 +575,32 @@ public:
 		uint16 EffectDefinitionIdentifier;
 		uint32 EffectSeed;
 	};
+
+	struct C2HWorldTransactionRequestPrefix
+	{
+		HostTCPPacketHeader Header;
+		WorldContext Context;
+		uint32 EventSequence;
+		uint32 HostTick;
+		uint32 ActorEntityIdentifier;
+		uint64 RequestIdentifier;
+		uint16 ChangeCount;
+	};
+
+	struct WorldTransactionChangeHeader
+	{
+		WorldChangeKind Kind;
+		uint16 PayloadBytes;
+		uint32 AudienceEntityIdentifier;
+	};
+
+	struct PhaseChangeRecord
+	{
+		uint8 Phase;
+		uint8 RoundIndex;
+		uint32 PhaseEndTick;
+		uint32 RuleRevision;
+	};
 	#pragma pack(pop)
 
 private:
@@ -602,6 +633,9 @@ static_assert(sizeof(HostAuthorityPacket::InventoryStateRecord) == 16);
 static_assert(sizeof(HostAuthorityPacket::C2HAttackResultRequestPrefix) == 44);
 static_assert(sizeof(HostAuthorityPacket::AttackChangeHeader) == 8);
 static_assert(sizeof(HostAuthorityPacket::AttackResultRecord) == 72);
+static_assert(sizeof(HostAuthorityPacket::C2HWorldTransactionRequestPrefix) == 42);
+static_assert(sizeof(HostAuthorityPacket::WorldTransactionChangeHeader) == 8);
+static_assert(sizeof(HostAuthorityPacket::PhaseChangeRecord) == 10);
 static_assert(sizeof(HostAuthorityPacket::ObjectSpawnRecord) == 40);
 static_assert(sizeof(HostAuthorityPacket::HostObjectSpawnPacket) == 56);
 static_assert(sizeof(HostAuthorityPacket::ObjectDespawnRecord) == 12);

@@ -103,3 +103,40 @@
 `DummyClient2/Test/ObjectInteractionPacketTest`는 2404 fixed request와 pickup 2408 Object+Equipment+Inventory atomic payload의 헤더·크기·ID·metadata를 검증한다. Unity Host의 거리/시야/물리 판정이 필요한 2405→2408→2406 전체 흐름은 이 packet test의 범위가 아니다.
 
 수정: `ObjectStateRecord`의 packed wire 크기는 86 bytes다. 92 bytes assertion은 DummyClient2를 포함한 해당 header 의존 프로젝트의 컴파일 오류를 만들므로 86으로 교정했다.
+
+## 21:31 원격 그림 운반 자세 연동
+
+- 베이스 Animator에 이미 존재하는 `IsCarrying`, `OnPickUp`, `Carry` 상태를 재사용했다. 신규 애니메이션이나 별도 컨트롤러는 추가하지 않았다.
+- 로컬 캐릭터는 기존 `PlayerInteractor.IsCarryingPainting`을 계속 사용하고, 호스트/게스트 화면의 원격 캐릭터는 서버가 확정한 `WorldObjectState.HolderEntityIdentifier`를 `PlayerUpperBodyAnimator.SetNetworkCarrying`으로 받도록 분리했다.
+- 그림 상태보다 원격 캐릭터 생성이 늦는 경우를 위해 `PaintingNetworkBridge`가 현재 운반자 상태를 0.5초 재바인딩 주기에 다시 적용한다. 놓기·배치·방 이탈 시에는 이전 운반자의 상태를 해제한다.
+- 실제 방에서 `NetworkedCarryArbiter`가 바인딩된 동안 네트워크 Entity가 없는 물건은 로컬 즉시 처리로 우회하지 않는다. 기존 로컬 들기는 방이 없는 샌드박스 디버깅 경로에서만 유지한다.
+- `WorldSeedAndCarryTests`의 미등록 물건 기대값을 네트워크 모드 차단 기준으로 갱신했다.
+- `git diff --check`는 통과했다. `dotnet build Client/Assembly-CSharp.csproj`는 현재 생성 프로젝트가 참조하는 `ChatChannelSample.Editor.csproj`의 `GetTargetFrameworks` 단계에서 오류 메시지 없이 실패하여 완료하지 못했다. Unity Editor가 프로젝트를 열고 있어 Play Mode 2인 검증은 후속 확인이 필요하다.
+
+## 완성 그림 Host Object 운반 연결
+
+- 범위는 완성된 `Painting`의 등록·들기·놓기와 원격 운반 자세다. 캔버스 편집 및 Draw `2100/2101` 권한은 변경하지 않았다.
+- 낮 종료 때 각 참가자의 완성 캔버스를 씬 `Painting`으로 만들고, 호스트가 definition `646`, 동적 Entity base + 100부터 `2400`을 보낸다. 전 참가자는 `2401`의 최초 창작자와 생성 위치로 같은 그림에 EntityId를 연결한다.
+- `WorldObjectService`는 `2401`의 revision을 보관해 `2404.ExpectedObjectRevision`에 넣고, request-id 상관관계를 지원하는 `HostAuthorityObjectService.RequestAsync`로 `2407`을 기다린다.
+- `PaintingNetworkBridge`가 하나의 `HostAuthorityPaintingObjectController`를 소유한다. 컨트롤러는 그림 Entity에 대한 `2405`만 받아 `Carried`/`WorldDynamic` Object·Equipment·Inventory 3개 레코드를 원자적 `2408`로 보낸 뒤 `2406` 결과를 보낸다. 무기 컨트롤러는 자신이 모르는 그림 Entity를 거절하지 않는다.
+- 서버 `ParseObjectCommit`은 그림의 `Carried` 상태를 attachment `3`, actor holder, `CarriedPaintingEntityIdentifier` 일치 조건으로 검증한다. `WorldDynamic` 드롭은 holder와 carried painting이 모두 0이어야 한다.
+- 로컬 확정은 `NetworkedCarryArbiter`가 `PlayerInteractor.AttachFromArbiter`에 적용하며, 같은 그림 권한 요청을 다시 만들지 않는다. 원격 확정은 holder Entity의 `IsCarrying` 애니메이션과 손 anchor에 적용한다.
+- `2401.OwnerEntityIdentifier`는 그림을 찾는 최초 창작자로 취급한다. 창작자는 도난 뒤에도 불변이고, 밤 도난 성공 뒤의 점수 귀속 소유자는 배치가 확정된 집(`LastSecuredHouseId`)으로 별도 관리한다. 이번 범위에는 도난 홀드 판정과 `PlacePainting` 확정이 포함되지 않는다.
+- `Assembly-CSharp`은 경고 0/오류 0, `Assembly-CSharp-Editor`는 기존 deprecated/미사용 이벤트 경고 9/오류 0으로 빌드됐다. 실행 중인 `Binary/Release/Server.exe` 때문에 전체 링크는 할 수 없었지만, 서버 프로젝트 `ClCompile` target은 통과했다. `git diff --check`도 공백 오류 없이 통과했다.
+- [x] Unity 호스트·게스트 2개로 `2400 → 2401 → 2404 → 2405 → 2408 → 2406/2407 → 2409`와 양쪽 화면의 들기·이동·놓기를 확인한다.
+
+## 22:21 런타임 예외 및 컨텍스트 전환 확인
+
+- 현재 서버에 등록되지 않은 구버전 `WorldCommandRequest`가 그림 편집 진입에서 호출되고 있었다. 그림 편집은 이번 권한 범위가 아니므로 `DrawingSliceBootstrap`에 네트워크 편집 서비스를 주입하지 않는다. 기존 로컬 그리기는 유지하고 완성 그림 운반만 2400~2409를 사용한다.
+- 일부 캐릭터 Animator Controller에는 `IsDrawing`, `IsCarrying`, `HasItem`, `OnPickUp` 중 일부가 없다. `PlayerUpperBodyAnimator`가 실제 파라미터 목록을 Controller 교체 시 캐시하고 존재하는 Bool/Trigger만 기록하도록 변경했다. 따라서 없는 파라미터 예외가 매 프레임 반복되지 않는다.
+- 22:21 서버 로그의 2000/2002 거절은 두 번째 참가 직후 WaitingRoom 참가 명단 변경으로 새 `WorldContext`를 발급하는 동안 이전 epoch의 UDP가 도착한 구간이다. 이후 2400 오브젝트 스폰이 수락된 것으로 보아 wire의 `8B UDP header + 12B WorldContext` 배치 불일치가 지속된 상황은 아니다.
+- `Assembly-CSharp`을 다시 빌드했으며 경고 0개, 오류 0개다. Unity Play Mode를 완전히 재시작한 뒤 이동, 로컬 그림 편집 진입, 그림 운반을 다시 확인한다.
+
+## 2026-09-10 그림 즉시 집기 테스트 규칙
+
+- QTE는 집의 도어락에만 사용한다. 그림 집기에는 QTE나 1초 홀드를 적용하지 않고, 소유자와 관계없이 E 입력 한 번으로 `PickupDroppedPainting`을 요청한다.
+- 네트워크 방에서는 입력 즉시 화면에 붙이지 않는다. 호스트가 `2405`를 판정하고 `Carried` 상태를 `2408`로 확정한 뒤, 전 참가자가 받은 `2409`를 기준으로 손에 붙인다.
+- 테스트용으로 호스트가 그림을 `2400`에 등록할 때 현재 방 참가자의 실제 EntityId 중 하나를 무작위 `OwnerEntityIdentifier`로 넣는다. PlayerId를 임의 숫자로 생성하지 않으며, 서버가 발급한 PlayerId↔EntityId 표에 존재하는 값만 쓴다.
+- 비호스트 클라이언트는 임의 소유자를 다시 뽑지 않는다. `2401.OwnerEntityIdentifier`를 그대로 적용하며, 등록 전 로컬 라벨이 다를 수 있으므로 생성 위치를 보조 키로 사용해 같은 그림을 연결한다.
+- 로컬 샌드박스 원장도 같은 UX를 따르도록 타인 소유 그림의 선행 홀드 조건을 제거했다. 이미 다른 참가자가 들고 있는 그림을 거절하는 경쟁 규칙은 유지한다.
+- 검증: `Assembly-CSharp` 경고 0/오류 0, `Assembly-CSharp-Editor` 기존 경고 9/오류 0.

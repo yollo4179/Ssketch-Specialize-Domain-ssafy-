@@ -114,8 +114,8 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
             $"action={request.Action}");
         if (!_weapons.TryGetValue(request.ObjectEntityIdentifier, out Weapon weapon))
         {
-            Debug.LogWarning($"[HostObject][호스트 판정 거절] 등록되지 않은 object={request.ObjectEntityIdentifier}");
-            await SendResult(notification, HostObjectResultCode.Rejected, 0);
+            // 그림처럼 같은 2405 스트림을 사용하는 다른 오브젝트 컨트롤러가 판정합니다.
+            // 여기서 먼저 거절 응답을 보내면 해당 컨트롤러의 2408 확정과 경합합니다.
             return;
         }
 

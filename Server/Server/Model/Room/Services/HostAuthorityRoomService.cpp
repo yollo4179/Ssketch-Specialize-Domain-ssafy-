@@ -677,6 +677,42 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptAttackCommit(
 	return HostAuthorityMutationResult::Accepted;
 }
 
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptWorldTransaction(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldTransactionRequest& request)
+{
+	if (request.EventSequence == 0 || request.Fingerprint == 0 ||
+		ValidateContextLocked(room, request.Context) == false ||
+		request.HostPlayerIdentifier != _hostPlayerId)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	if (_hasWorldTransaction)
+	{
+		if (request.EventSequence == _lastWorldTransactionSequence)
+		{
+			return request.Fingerprint == _lastWorldTransactionFingerprint
+				? HostAuthorityMutationResult::Duplicate
+				: HostAuthorityMutationResult::Rejected;
+		}
+
+		if (request.EventSequence != _lastWorldTransactionSequence + 1u)
+		{
+			return HostAuthorityMutationResult::Rejected;
+		}
+	}
+	else if (request.EventSequence != 1)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	_hasWorldTransaction = true;
+	_lastWorldTransactionSequence = request.EventSequence;
+	_lastWorldTransactionFingerprint = request.Fingerprint;
+	return HostAuthorityMutationResult::Accepted;
+}
+
 bool HostAuthorityRoomService::ValidateContextLocked(
 	const HostAuthorityRoomAccess& room,
 	const HostAuthorityWorldContext& context) const
@@ -714,6 +750,9 @@ void HostAuthorityRoomService::ClearMirrorLocked()
 	_objectInteractions.clear();
 	_objectCommits.clear();
 	_attackCommits.clear();
+	_hasWorldTransaction = false;
+	_lastWorldTransactionSequence = 0;
+	_lastWorldTransactionFingerprint = 0;
 	_contentHash = 0;
 	_randomSeed = 0;
 	_simulationStarted = false;

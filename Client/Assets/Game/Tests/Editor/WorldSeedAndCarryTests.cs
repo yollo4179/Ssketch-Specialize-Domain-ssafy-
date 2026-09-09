@@ -236,13 +236,17 @@ public sealed class WorldSeedAndCarryTests
     }
 
     [Test]
-    public void 네트워크가_모르는_물건은_로컬로_넘긴다()
+    public void 네트워크가_모르는_물건은_로컬로_넘기지_않는다()
     {
         using Fixture fixture = new Fixture();
         fixture.Resolved = 0;
 
-        Assert.IsFalse(fixture.Arbiter.HandleGrabRequest(null));
-        Assert.IsFalse(fixture.Arbiter.HandleReleaseRequest(null));
+        Assert.IsTrue(fixture.Arbiter.HandleGrabRequest(null),
+            "네트워크 모드에서는 등록되지 않은 물건도 로컬 처리로 넘기지 않는다.");
+        Assert.IsTrue(fixture.Arbiter.HandleReleaseRequest(null),
+            "네트워크 모드에서는 등록되지 않은 물건을 로컬에서 놓지 않는다.");
+        Assert.AreEqual(2, fixture.Arbiter.CommandsRejected);
+        Assert.AreEqual(0, fixture.Network.Sent.Count);
     }
 
     [Test]

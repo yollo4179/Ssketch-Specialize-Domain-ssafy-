@@ -110,3 +110,77 @@ Get-Content -LiteralPath '.\Utils\logs\host-authority.log' -Wait -Tail 100
 - 정상 이동 중에는 입력·snapshot silence 이벤트가 발생하지 않는다.
 - 동기화가 다시 멈추면 서버 로그만으로 입력, snapshot, 바인딩, context, sequence,
   socket/relay 중 어느 단계에서 끊겼는지 구분할 수 있다.
+
+## 2026-09-09 사례: 참가자 입장 직후 컨텍스트 전환
+
+### 관찰된 로그
+
+- 두 번째 플레이어 입장 직후 `host_snapshot_state_rejected`가 발생했다.
+- 같은 UDP endpoint에서 `host_input_context_rejected`가 발생했다.
+- 이후 호스트의 `object_spawn_accepted`는 정상적으로 기록됐다.
+
+### 발생 흐름
+
+```text
+기존 WorldContext로 2000 입력·2002 스냅샷 송신 중
+                    ↓
+두 번째 플레이어 입장으로 권위 actor 집합 변경
+                    ↓
+서버가 ConfigureWaitingRoomAuthority(..., true) 실행
+                    ↓
+서버는 기존 UDP 세대를 즉시 폐기하고 새 epoch 활성화
+                    ↓
+새 2502 AuthorityContext와 2600 SimulationStarted를 TCP로 송신
+                    ↓
+Unity가 TCP 메시지를 Pump하기 전까지 구 epoch의 2000/2002가 일부 도착
+                    ↓
+서버 epoch fence가 해당 UDP 패킷을 context rejected로 폐기
+                    ↓
+Unity가 새 2502 → 2600을 적용하고 새 컨텍스트로 송신 재개
+```
+
+UDP 거절 때문에 TCP 컨텍스트 패킷이 도착하지 않는 것은 아니다. 2000/2002는 UDP이고
+2502/2600은 TCP이므로 서로 독립적이다. 거절 로그는 새 컨텍스트가 서버에서 먼저 활성화됐고
+클라이언트 적용이 아직 끝나지 않았다는 전환 결과다.
+
+Unity Editor의 프레임 저하나 메인 스레드 정체는 네트워크 Pump를 늦춰 이 전환 구간을 길게
+만들 수 있다. 그러나 PC 성능만의 문제로 보아서는 안 된다. 서버의 즉시 epoch 전환과
+클라이언트의 송신 중단 사이에 명시적인 handoff barrier가 없는 구조도 원인이다.
+
+### 정상과 오류의 경계
+
+- 정상: 참가 직후 소수의 `*_context_rejected`가 기록된 뒤 누적이 멈추고 이동이 재개된다.
+- 오류: 새 2502/2600 처리 뒤에도 거절 횟수가 계속 증가하거나 캐릭터가 계속 멈춰 있다.
+- 로컬 캐릭터도 계속 멈춘다면 UDP 거절만으로 설명할 수 없다. `IsSimulating`, 로컬 입력 잠금,
+  Host Runner 재시작 여부를 별도로 확인해야 한다.
+- 호스트 화면에서 게스트만 멈춘다면 2000 입력 경로를, 게스트 화면에서 호스트만 멈춘다면
+  2002/2003 스냅샷 경로를 우선 확인한다.
+
+### 기대 동작
+
+클라이언트가 새 2502와 2600을 적용한 뒤에는 반드시 다시 움직여야 한다. 전환 중 패킷은
+의도적으로 버릴 수 있지만, 지속적인 이동 중단은 정상 동작이 아니다. 근본 보완 시에는
+참가자 변경을 인지한 클라이언트가 구 epoch 송신을 멈추고 새 2502 → 2600 적용 후 송신을
+재개하도록 컨텍스트 handoff를 명시적으로 관리한다.
+
+## 2026-09-10 보완: 첫 확정 전 게스트 예측 폭주와 페이즈 정지
+
+게스트의 입력 tick 상한은 원래 첫 `2003` 확정을 받은 뒤에만 적용됐다. 따라서 호스트
+스냅샷이 계속 거절되면 게스트는 로컬 시계만 따라 예측을 계속 진행해, 비호스트 캐릭터가
+과도하게 빨리 움직이는 것처럼 보일 수 있었다. 이제 첫 확정 전에는 `StartHostTick`을 임시
+기준선으로 사용하며, 이후와 동일하게 기준선보다 최대 12 tick까지만 예측한다. 정상적인
+스냅샷이 오면 기존 `LastResolvedInputTick` 기준으로 자동 전환된다.
+
+Drawing에서 Chaos로 넘어가지 않던 문제는 UDP 이동과 별개였다. 네트워크 페이즈 컨트롤러는
+타이머가 0이어도 로컬에서 페이즈를 바꾸지 않는데, 실제 서버에 호스트 페이즈 확정 경로가
+없었다. 다음 경로를 추가했다.
+
+```text
+권위 호스트: C2HWorldTransactionRequest(2709, Phase change)
+    → Room: WorldContext + host player + eventSequence 검증
+    → 서버: H2CWorldTransactionNotification(2710)을 호스트 포함 방 전체에 방송
+    → 모든 클라이언트: 동일한 PhaseEndTick과 roundIndex 적용
+```
+
+정상 실행 시 서버 로그에는 첫 낮과 이후 경계마다 `world_phase_accepted`가 기록된다.
+Drawing의 `phase=1` 다음에는 설정된 낮 시간이 지난 뒤 Chaos의 `phase=2`가 와야 한다.

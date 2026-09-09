@@ -133,5 +133,7 @@ enum class PacketIdentifier : uint16
 	S2CStateEffectRemovedNotification =		2706,			// S2C Broad
 	C2HAttackResultRequest =				2707,			// C2H (현재 Host만 송신)
 	S2CAttackResultNotification =			2708,			// S2C Broad / audience-filtered
+	C2HWorldTransactionRequest =			2709,			// C2H (Host only)
+	H2CWorldTransactionNotification =	2710,			// H2C Broad
 
 };

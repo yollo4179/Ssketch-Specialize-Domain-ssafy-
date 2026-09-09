@@ -54,14 +54,31 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private AppServices _services;
     private ReviewService _reviews;
     private double _drawingClockRemainder;
+    private bool _hostPhaseSendPending;
+    private DrawingSessionPhase _confirmedHostPhase = DrawingSessionPhase.Waiting;
+    private byte _confirmedHostRoundIndex;
+    private uint _confirmedHostPhaseEndTick;
+    private uint _confirmedHostRuleRevision;
+    private float _nextHostPhaseSendAt;
 
     private void Update()
     {
         if (_drawing == null || !_drawing.SimulationRunning || _services.UserSession.PlayerId != _drawing.HostPlayerId) return;
+
+        // 개발용 페이즈 넘기기입니다. 실제 권위 호스트만 이 Update에 들어오므로
+        // 게스트의 F12는 요청을 만들지 않습니다. 로컬 페이즈를 직접 바꾸지 않고
+        // 2709를 보낸 뒤 서버가 확정한 2710에서만 화면을 갱신합니다.
+        if (UnityEngine.InputSystem.Keyboard.current?.f12Key.wasPressedThisFrame == true)
+        {
+            RequestDebugHostPhaseAdvance();
+        }
+
         _drawingClockRemainder += Time.unscaledDeltaTime * _drawing.SimulationHz;
         uint ticks = (uint)_drawingClockRemainder;
         _drawingClockRemainder -= ticks;
         if (ticks > 0) _drawing.AdvanceHostClock(checked(_drawing.HostTick + ticks));
+
+        DriveHostPhase();
     }
 
     private PlayerNetworkConfig _fallbackNetworkConfig;
@@ -256,7 +273,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
-                ResolvePromptConfig(), _drawing,
+                // 그림 편집 프로토콜은 현재 작업 범위가 아닙니다. 네트워크 서비스를 넘기면
+                // 폐기된 WorldCommandRequest를 사용하는 NetworkCanvasBinding이 설치됩니다.
+                // 로컬 그리기는 그대로 두고, 완성 그림의 운반만 2400~2409로 동기화합니다.
+                ResolvePromptConfig(), networkService: null,
                 installDoorLocks: false);
             if (_drawing != null)
             {
@@ -395,13 +415,176 @@ public sealed class InGameEntryPoint : MonoBehaviour
     }
 
     /// <summary>호스트가 확정한 라운드·페이즈를 페이즈 컨트롤러에 넘깁니다.</summary>
-    private static void OnHostPhaseChanged(ConfirmedPhase phase)
+    private void OnHostPhaseChanged(ConfirmedPhase phase)
     {
+        _confirmedHostPhase = phase.Phase;
+        _confirmedHostRoundIndex = checked((byte)Mathf.Max(0, phase.RoundIndex));
+        _confirmedHostPhaseEndTick = phase.PhaseEndTick;
+        _confirmedHostRuleRevision = phase.RuleRevision;
+
         PhaseController controller = PhaseController.Current;
         if (controller == null) return;
-
         controller.ApplyNetworkPhase(
             phase.Phase, phase.RoundIndex, phase.SecondsRemaining, phase.RuleRevision);
+    }
+
+    /// <summary>
+    /// 실제 권위 호스트만 절대 host tick 경계에서 다음 페이즈를 제안합니다.
+    /// 적용은 이 메서드가 직접 하지 않고 서버가 되돌려 준 2710에서만 수행합니다.
+    /// </summary>
+    private void DriveHostPhase()
+    {
+        if (_hostPhaseSendPending || Time.unscaledTime < _nextHostPhaseSendAt)
+            return;
+
+        PhaseController controller = PhaseController.Current;
+        if (controller == null || !controller.HasNetworkPhase)
+        {
+            _ = SendHostPhaseAsync(DrawingSessionPhase.Drawing, 0);
+            return;
+        }
+
+        if (_confirmedHostPhase == DrawingSessionPhase.GameResult ||
+            _confirmedHostPhaseEndTick == 0 ||
+            unchecked((int)(_confirmedHostPhaseEndTick - _drawing.HostTick)) > 0)
+        {
+            return;
+        }
+
+        ResolveNextHostPhase(out DrawingSessionPhase next, out byte roundIndex);
+
+        _ = SendHostPhaseAsync(next, roundIndex);
+    }
+
+    /// <summary>호스트가 F12로 다음 페이즈를 즉시 제안하는 개발용 진입점입니다.</summary>
+    private void RequestDebugHostPhaseAdvance()
+    {
+        if (_hostPhaseSendPending || Time.unscaledTime < _nextHostPhaseSendAt)
+            return;
+
+        PhaseController controller = PhaseController.Current;
+        if (controller == null || !controller.HasNetworkPhase)
+        {
+            Debug.Log("[HostAuthority][디버그 페이즈] F12: Drawing 시작 요청");
+            _ = SendHostPhaseAsync(DrawingSessionPhase.Drawing, 0);
+            return;
+        }
+
+        if (_confirmedHostPhase == DrawingSessionPhase.GameResult)
+        {
+            Debug.Log("[HostAuthority][디버그 페이즈] 게임 결과 이후에는 넘길 페이즈가 없습니다.");
+            return;
+        }
+
+        ResolveNextHostPhase(out DrawingSessionPhase next, out byte roundIndex);
+        Debug.Log($"[HostAuthority][디버그 페이즈] F12: {_confirmedHostPhase} -> {next} 요청");
+        _ = SendHostPhaseAsync(next, roundIndex);
+    }
+
+    private void ResolveNextHostPhase(
+        out DrawingSessionPhase next, out byte roundIndex)
+    {
+        roundIndex = _confirmedHostRoundIndex;
+        switch (_confirmedHostPhase)
+        {
+            case DrawingSessionPhase.Drawing:
+                next = DrawingSessionPhase.Chaos;
+                break;
+            case DrawingSessionPhase.Chaos:
+                next = DrawingSessionPhase.Evaluation;
+                break;
+            case DrawingSessionPhase.Evaluation:
+                int totalRounds = _phaseConfig != null
+                    ? _phaseConfig.TotalRounds
+                    : MatchDirector.DefaultTotalRounds;
+                next = roundIndex + 1 >= totalRounds
+                    ? DrawingSessionPhase.GameResult
+                    : DrawingSessionPhase.RoundResult;
+                break;
+            case DrawingSessionPhase.RoundResult:
+                roundIndex = checked((byte)(roundIndex + 1));
+                next = DrawingSessionPhase.Drawing;
+                break;
+            default:
+                next = DrawingSessionPhase.Drawing;
+                roundIndex = 0;
+                break;
+        }
+    }
+
+    private async System.Threading.Tasks.Task SendHostPhaseAsync(
+        DrawingSessionPhase phase, byte roundIndex)
+    {
+        if (_hostPhaseSendPending || _drawing == null || _services == null)
+            return;
+
+        _hostPhaseSendPending = true;
+        try
+        {
+            int simulationHz = Mathf.Max(1, _drawing.SimulationHz);
+            float seconds = ResolveHostPhaseSeconds(phase);
+            uint durationTicks = seconds <= 0f
+                ? 0u
+                : (uint)Math.Ceiling(seconds * simulationHz);
+            if (seconds > 0f && durationTicks == 0) durationTicks = 1;
+            uint phaseEndTick = durationTicks == 0
+                ? 0u
+                : unchecked(_drawing.HostTick + durationTicks);
+            uint ruleRevision = unchecked(_confirmedHostRuleRevision + 1u);
+            if (ruleRevision == 0) ruleRevision = 1;
+            uint eventSequence = unchecked(_drawing.EventSequence + 1u);
+            if (eventSequence == 0) eventSequence = 1;
+
+            PhaseChange change = new PhaseChange(
+                phase, roundIndex, phaseEndTick, ruleRevision);
+            await _services.Network.SendAsync(new HostWorldTransactionRequest
+            {
+                World = _drawing.World,
+                EventSequence = eventSequence,
+                HostTick = _drawing.HostTick,
+                ActorId = 0,
+                RequestId = 0,
+                Changes = new[]
+                {
+                    new DrawingWorldChange
+                    {
+                        Kind = (ushort)WorldChangeKind.Phase,
+                        Audience = 0,
+                        Payload = WorldChangePayloads.WritePhase(change)
+                    }
+                }
+            });
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[HostAuthority][페이즈 전송 실패] {exception.Message}");
+        }
+        finally
+        {
+            _hostPhaseSendPending = false;
+            // 2710이 아직 오지 않은 한 같은 프레임마다 요청하지 않습니다.
+            _nextHostPhaseSendAt = Time.unscaledTime + 1f;
+        }
+    }
+
+    private float ResolveHostPhaseSeconds(DrawingSessionPhase phase)
+    {
+        float unit = _phaseConfig != null
+            ? _phaseConfig.BaseSecondsPerRatioUnit
+            : 60f;
+        switch (phase)
+        {
+            case DrawingSessionPhase.Drawing:
+                return unit * (_phaseConfig != null ? _phaseConfig.DayRatio : 2);
+            case DrawingSessionPhase.Chaos:
+                return unit * (_phaseConfig != null ? _phaseConfig.NightRatio : 3);
+            case DrawingSessionPhase.Evaluation:
+                return unit * (_phaseConfig != null ? _phaseConfig.MorningRatio : 1);
+            case DrawingSessionPhase.RoundResult:
+                return 5f;
+            default:
+                return 0f;
+        }
     }
 
     /// <summary>
@@ -541,7 +724,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
         // (1) 서버가 정한 그림의 위치를 화면에 옮깁니다.
         _paintingBridge = gameObject.AddComponent<PaintingNetworkBridge>();
         _paintingBridge.Configure(
-            services.WorldObjects, services.EntityIds, ResolveHolderAnchor, ResolveHouse);
+            services.WorldObjects,
+            services.EntityIds,
+            services.HostObjects,
+            services.HostSession,
+            () => services.UserSession.PlayerId == services.HostSession.HostPlayerIdentifier,
+            ResolveHolderAnchor,
+            ResolveHouse,
+            ApplyNetworkCarrying);
 
         // (2) 집기·놓기를 서버 확정 경로로 돌립니다.
         _carryArbiter = new NetworkedCarryArbiter(
@@ -681,18 +871,42 @@ public sealed class InGameEntryPoint : MonoBehaviour
         Transform character = ResolveHostEntityTransform(entityIdentifier);
         if (character == null) return null;
 
-        Transform anchor = character.Find(RemoteCarryAnchorName);
+        // 원격 보간 캐릭터는 충돌용 root를 회전시키지 않고 VisualRoot만 회전합니다.
+        // root 밑에 그림을 달면 이동은 따라가도 방향은 월드 한쪽으로 고정됩니다.
+        CharacterRig rig = character.GetComponent<CharacterRig>();
+        Transform anchorParent = rig != null && rig.VisualRoot != null
+            ? rig.VisualRoot
+            : character;
+        Transform anchor = anchorParent.Find(RemoteCarryAnchorName);
+        if (anchor == null)
+        {
+            // 이전 실행 경로에서 root 밑에 만든 앵커가 있으면 새로 만들지 않고 옮깁니다.
+            anchor = character.Find(RemoteCarryAnchorName);
+        }
+
         if (anchor == null)
         {
             anchor = new GameObject(RemoteCarryAnchorName).transform;
-            anchor.SetParent(character, false);
-            anchor.localPosition = HeldItemUtility.RemoteCarryOffset;
         }
+
+        if (anchor.parent != anchorParent) anchor.SetParent(anchorParent, false);
+        anchor.localPosition = HeldItemUtility.RemoteCarryOffset;
+        anchor.localRotation = Quaternion.identity;
 
         return anchor;
     }
 
     private const string RemoteCarryAnchorName = "RemoteCarryAnchor";
+
+    /// <summary>서버에서 확정된 원격 플레이어의 그림 운반 자세를 적용합니다.</summary>
+    private void ApplyNetworkCarrying(ushort entityIdentifier, bool carrying)
+    {
+        Transform character = ResolveHostEntityTransform(entityIdentifier);
+        if (character == null) return;
+
+        PlayerUpperBodyAnimator upperBody = character.GetComponent<PlayerUpperBodyAnimator>();
+        if (upperBody != null) upperBody.SetNetworkCarrying(carrying);
+    }
 
     /// <summary>서버가 준 자리 번호를 오두막으로 바꿉니다.</summary>
     /// <remarks>
@@ -733,7 +947,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (painting == null) return;
 
         // Painting은 [RequireComponent(typeof(CarryableObject))]라 항상 있습니다.
-        interactor.Attach(painting.GetComponent<CarryableObject>());
+        interactor.AttachFromArbiter(painting.GetComponent<CarryableObject>());
     }
 
     /// <summary>연결된 맵 배치 에셋을 돌려줍니다. 없으면 기본값 인스턴스를 한 번 만들어

@@ -7,9 +7,10 @@ using UnityEngine;
 /// 그대로 옮기는 역할이고, 이쪽은 <b>게임 상태</b>를 읽습니다. 한 클래스에 섞으면 입력이
 /// 없는 상황(가만히 서서 그림 그리는 중)을 표현할 수 없습니다.
 ///
-/// 로컬 장착 상태는 <see cref="HeldItemUtility"/>를 읽고, 원격 캐릭터는 2409로 확정된
-/// 인스턴스별 장착 상태를 사용합니다. 상대 캐릭터가 로컬 플레이어의 장착 상태를 같이
-/// 읽으면 모든 참가자의 팔 자세가 동일해지는 문제가 생기므로 둘을 구분합니다.
+/// 로컬 장착·운반 상태는 <see cref="HeldItemUtility"/>와
+/// <see cref="PlayerInteractor.IsCarryingPainting"/>을 읽습니다. 원격 캐릭터는 서버에서
+/// 확정된 인스턴스별 장착·운반 상태를 사용합니다. 상대 캐릭터가 로컬 플레이어의 상태를
+/// 같이 읽으면 모든 참가자의 팔 자세가 동일해지는 문제가 생기므로 둘을 구분합니다.
 /// </summary>
 public sealed class PlayerUpperBodyAnimator : MonoBehaviour
 {
@@ -26,19 +27,31 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
     private const float PickUpSeconds = 0.55f;
 
     private Animator _animator;
+    private RuntimeAnimatorController _cachedAnimatorController;
     private int _upperBodyLayer = -1;
+    private bool _hasCarryingParameter;
+    private bool _hasDrawingParameter;
+    private bool _hasItemParameter;
+    private bool _hasPickUpParameter;
     private bool _wasHolding;
     private float _pickUpRemaining;
     private bool _fullBodyWeaponMode;
     private bool _observeLocalEquipment = true;
+    private bool _observeLocalCarrying = true;
     private bool _networkEquipment;
+    private bool _networkCarrying;
 
     /// <summary>InGameEntryPoint가 캐릭터의 Animator를 넘겨줍니다.</summary>
-    public void Configure(Animator animator, bool observeLocalEquipment = true)
+    public void Configure(
+        Animator animator,
+        bool observeLocalEquipment = true,
+        bool observeLocalCarrying = true)
     {
         _animator = animator;
         _observeLocalEquipment = observeLocalEquipment;
+        _observeLocalCarrying = observeLocalCarrying;
         _networkEquipment = false;
+        _networkCarrying = false;
         RefreshAnimatorController();
         _wasHolding = false;
         _pickUpRemaining = 0f;
@@ -54,10 +67,24 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
         _networkEquipment = equipped;
     }
 
+    /// <summary>
+    /// 서버가 확정한 원격 캐릭터의 그림 운반 상태를 적용합니다.
+    /// 로컬 캐릭터는 <see cref="PlayerInteractor.IsCarryingPainting"/>을 계속 사용합니다.
+    /// </summary>
+    public void SetNetworkCarrying(bool carrying)
+    {
+        _networkCarrying = carrying;
+    }
+
     /// <summary>Animator Controller 교체 뒤 캐시된 UpperBody 레이어 번호를 무효화합니다.</summary>
     public void RefreshAnimatorController()
     {
+        _cachedAnimatorController = null;
         _upperBodyLayer = -1;
+        _hasCarryingParameter = false;
+        _hasDrawingParameter = false;
+        _hasItemParameter = false;
+        _hasPickUpParameter = false;
     }
 
     /// <summary>
@@ -75,18 +102,21 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
 
     private void Update()
     {
-        if (_animator == null || _animator.runtimeAnimatorController == null)
+        if (_animator == null)
         {
             return;
         }
 
-        if (_upperBodyLayer < 0)
+        RefreshAnimatorControllerIfChanged();
+        if (_cachedAnimatorController == null)
         {
-            _upperBodyLayer = _animator.GetLayerIndex("UpperBody");
+            return;
         }
 
         bool drawing = PaintingEasel.AnyPaintingActive;
-        bool carrying = PlayerInteractor.IsCarryingPainting;
+        bool carrying = _observeLocalCarrying
+            ? PlayerInteractor.IsCarryingPainting
+            : _networkCarrying;
         bool hasEquipment = _observeLocalEquipment
             ? HeldItemUtility.IsEquipped
             : _networkEquipment;
@@ -95,14 +125,17 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
         // 우선순위: 그림 그리는 중 > 무언가 옮기는 중 > 아이템 든 상태.
         // 겹칠 수 있어서(그림을 든 채 이젤 앞에 서는 등) 여기서 한 번 정리해 두면
         // 애니메이터 전이가 서로를 밀어내며 떨리는 것을 막습니다.
-        _animator.SetBool(DrawingHash, drawing);
-        _animator.SetBool(CarryingHash, !drawing && carrying);
-        _animator.SetBool(HasItemHash, !drawing && !carrying && holding);
+        if (_hasDrawingParameter)
+            _animator.SetBool(DrawingHash, drawing);
+        if (_hasCarryingParameter)
+            _animator.SetBool(CarryingHash, !drawing && carrying);
+        if (_hasItemParameter)
+            _animator.SetBool(HasItemHash, !drawing && !carrying && holding);
 
         // 손에 없던 것이 생긴 <b>그 순간</b>이 "집었다"입니다. 다른 시스템에 이벤트를
         // 새로 뚫지 않고 여기서 변화를 봅니다.
         bool nowHolding = holding || carrying;
-        if (nowHolding && !_wasHolding)
+        if (nowHolding && !_wasHolding && _hasPickUpParameter)
         {
             _animator.SetTrigger(PickUpHash);
             _pickUpRemaining = PickUpSeconds;
@@ -110,7 +143,47 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
         _wasHolding = nowHolding;
         _pickUpRemaining = Mathf.Max(0f, _pickUpRemaining - Time.deltaTime);
 
-        UpdateLayerWeight(drawing || carrying || holding || _pickUpRemaining > 0f);
+        bool hasUpperBodyState =
+            (drawing && _hasDrawingParameter) ||
+            (carrying && _hasCarryingParameter) ||
+            (holding && _hasItemParameter) ||
+            (_pickUpRemaining > 0f && _hasPickUpParameter);
+        UpdateLayerWeight(hasUpperBodyState);
+    }
+
+    private void RefreshAnimatorControllerIfChanged()
+    {
+        RuntimeAnimatorController controller = _animator.runtimeAnimatorController;
+        if (ReferenceEquals(_cachedAnimatorController, controller))
+        {
+            return;
+        }
+
+        _cachedAnimatorController = controller;
+        _upperBodyLayer = controller != null ? _animator.GetLayerIndex("UpperBody") : -1;
+        _hasCarryingParameter = false;
+        _hasDrawingParameter = false;
+        _hasItemParameter = false;
+        _hasPickUpParameter = false;
+
+        if (controller == null)
+        {
+            return;
+        }
+
+        foreach (AnimatorControllerParameter parameter in _animator.parameters)
+        {
+            if (parameter.type == AnimatorControllerParameterType.Bool)
+            {
+                _hasCarryingParameter |= parameter.nameHash == CarryingHash;
+                _hasDrawingParameter |= parameter.nameHash == DrawingHash;
+                _hasItemParameter |= parameter.nameHash == HasItemHash;
+            }
+            else if (parameter.type == AnimatorControllerParameterType.Trigger)
+            {
+                _hasPickUpParameter |= parameter.nameHash == PickUpHash;
+            }
+        }
     }
 
     /// <summary>

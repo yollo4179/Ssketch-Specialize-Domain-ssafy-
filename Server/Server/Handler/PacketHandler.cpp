@@ -154,6 +154,10 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::C2HAttackResultRequest,
 		HostAuthorityHandler::HandleAttackResult);
 
+	RegisterVariable<HostAuthorityPacket::C2HWorldTransactionRequestPrefix>(
+		PacketIdentifier::C2HWorldTransactionRequest,
+		HostAuthorityHandler::HandleWorldTransaction);
+
 	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
 		PacketIdentifier::C2SHostObjectSpawnRequest,
 		HostAuthorityHandler::HandleObjectSpawn);

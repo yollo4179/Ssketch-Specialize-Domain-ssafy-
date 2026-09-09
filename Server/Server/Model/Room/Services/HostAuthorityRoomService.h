@@ -106,6 +106,9 @@ public:
 	HostAuthorityMutationResult AcceptAttackCommit(
 		const HostAuthorityRoomAccess& room,
 		const HostAuthorityAttackCommitRequest& request);
+	HostAuthorityMutationResult AcceptWorldTransaction(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldTransactionRequest& request);
 /*---------- 내부 구현 ----------*/
 private:
 	bool ValidateContextLocked(const HostAuthorityRoomAccess& room,
@@ -139,6 +142,9 @@ private:
 	std::unordered_map<uint64, HostAuthorityObjectInteractionMirror> _objectInteractions;
 	std::unordered_map<EntityId, HostAuthorityObjectCommitMirror> _objectCommits;
 	std::unordered_map<uint64, HostAuthorityAttackCommitMirror> _attackCommits;
+	bool _hasWorldTransaction = false;
+	uint32 _lastWorldTransactionSequence = 0;
+	uint64 _lastWorldTransactionFingerprint = 0;
 	uint64 _contentHash = 0;
 	uint32 _randomSeed = 0;
 	bool _simulationStarted = false;

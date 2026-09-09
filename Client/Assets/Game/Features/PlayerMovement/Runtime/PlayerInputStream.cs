@@ -391,13 +391,17 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
     private uint ConstrainGuestTick(uint estimatedTick)
     {
-        if (!_hasResolvedTick) return estimatedTick;
-
-        uint firstUnresolvedTick = unchecked(LastResolvedInputTick + 1u);
-        uint maximumTick = unchecked(LastResolvedInputTick + MaximumResolvedTickLead);
+        // 첫 2003 확정이 오기 전에도 시작 tick을 임시 기준선으로 씁니다. 이전에는 이
+        // 구간만 상한이 없어서 호스트 스냅샷이 거절되거나 에디터가 버벅이면 게스트의
+        // 예측 이동이 계속 앞서 나갔고, 화면에서는 비호스트 캐릭터만 매우 빨라 보였습니다.
+        uint baselineTick = _hasResolvedTick
+            ? LastResolvedInputTick
+            : _session.StartHostTick;
+        uint firstUnresolvedTick = unchecked(baselineTick + 1u);
+        uint maximumTick = unchecked(baselineTick + MaximumResolvedTickLead);
         uint constrained = estimatedTick;
 
-        if (!SequenceComparison.IsNewer(constrained, LastResolvedInputTick))
+        if (!SequenceComparison.IsNewer(constrained, baselineTick))
             constrained = firstUnresolvedTick;
         else if (SequenceComparison.IsNewer(constrained, maximumTick))
             constrained = maximumTick;

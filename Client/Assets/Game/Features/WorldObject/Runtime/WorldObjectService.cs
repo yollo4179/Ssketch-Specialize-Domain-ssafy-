@@ -52,10 +52,13 @@ public sealed class WorldObjectService : IWorldObjectService
     private readonly IRoomService _room;
     private readonly UserSessionManager _session;
     private readonly IHostAuthoritySession _hostSession;
+    private readonly IHostAuthorityObjectService _hostObjects;
     private readonly CompositeSubscription _subscriptions = new();
     private readonly SemaphoreSlim _commands = new SemaphoreSlim(1, 1);
 
     private readonly Dictionary<ushort, WorldObjectState> _objectsByEntity = new();
+    private readonly Dictionary<ushort, ushort> _ownersByEntity = new();
+    private readonly Dictionary<ushort, uint> _revisionsByEntity = new();
     private readonly List<WorldObjectState> _objects = new();
 
     private bool _disposed;
@@ -74,13 +77,15 @@ public sealed class WorldObjectService : IWorldObjectService
         IEntityIdRegistry entities,
         IRoomService room,
         UserSessionManager session,
-        IHostAuthoritySession hostSession)
+        IHostAuthoritySession hostSession,
+        IHostAuthorityObjectService hostObjects = null)
     {
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _entities = entities ?? throw new ArgumentNullException(nameof(entities));
         _room = room ?? throw new ArgumentNullException(nameof(room));
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _hostSession = hostSession;
+        _hostObjects = hostObjects;
 
         if (_hostSession == null)
         {
@@ -90,6 +95,7 @@ public sealed class WorldObjectService : IWorldObjectService
         }
         else
         {
+            _subscriptions.Add(_network.Messages.Subscribe<ObjectSpawnNotification>(OnObjectSpawn));
             _subscriptions.Add(_network.Messages.Subscribe<ObjectStateCommitNotification>(OnStateCommit));
         }
         _room.Exited += OnRoomExited;
@@ -186,12 +192,22 @@ public sealed class WorldObjectService : IWorldObjectService
                 return new WorldObjectCommandResult(PacketResultCode.InvalidState);
 
             ulong requestIdentifier = unchecked((ulong)DateTime.UtcNow.Ticks);
-            ObjectInteractionResponse response =
-                await _network.RequestAsync<ObjectInteractionRequest, ObjectInteractionResponse>(
-                    new ObjectInteractionRequest(_hostSession.World, requestIdentifier,
-                        _hostSession.EstimatedHostTick, command, entityIdentifier, 0, 0, 0,
-                        locationSlot == WorldObjectProtocol.NoLocationSlot ? 0u : locationSlot,
-                        requestIdentifier), timeout, cancellationToken);
+            _revisionsByEntity.TryGetValue(entityIdentifier, out uint expectedObjectRevision);
+            ObjectInteractionRequest request = new ObjectInteractionRequest(
+                _hostSession.World,
+                requestIdentifier,
+                _hostSession.EstimatedHostTick,
+                command,
+                entityIdentifier,
+                expectedObjectRevision,
+                0,
+                0,
+                locationSlot == WorldObjectProtocol.NoLocationSlot ? 0u : locationSlot,
+                requestIdentifier);
+            ObjectInteractionResponse response = _hostObjects != null
+                ? await _hostObjects.RequestAsync(request, timeout, cancellationToken)
+                : await _network.RequestAsync<ObjectInteractionRequest, ObjectInteractionResponse>(
+                    request, timeout, cancellationToken);
 
             // 성공해도 여기서 상태를 바꾸지 않습니다 — 확정 알림이 바꿉니다.
             return new WorldObjectCommandResult(
@@ -270,10 +286,14 @@ public sealed class WorldObjectService : IWorldObjectService
             if (state.ObjectEntityIdentifier > ushort.MaxValue ||
                 state.HolderEntityIdentifier > ushort.MaxValue) continue;
 
+            ushort objectEntityIdentifier = (ushort)state.ObjectEntityIdentifier;
+            _revisionsByEntity[objectEntityIdentifier] = state.ObjectRevision;
+            _ownersByEntity.TryGetValue(objectEntityIdentifier, out ushort ownerEntityIdentifier);
+
             WorldObjectRecord record = new WorldObjectRecord(
-                (ushort)state.ObjectEntityIdentifier,
+                objectEntityIdentifier,
                 state.PaintingIdentifier != 0 ? WorldObjectKind.Painting : WorldObjectKind.None,
-                0, (ushort)state.HolderEntityIdentifier,
+                ownerEntityIdentifier, (ushort)state.HolderEntityIdentifier,
                 state.Mode == HostObjectMode.Placed && state.CanvasIdentifier <= byte.MaxValue
                     ? (byte)state.CanvasIdentifier : WorldObjectProtocol.NoLocationSlot,
                 WorldObjectFlags.None);
@@ -284,6 +304,28 @@ public sealed class WorldObjectService : IWorldObjectService
             Store(current);
             RaiseChanged(new WorldObjectChange(previous, current));
         }
+    }
+
+    /// <summary>
+    /// 2401은 이후 2404의 기대 revision과 그림 소유자를 복원하는 기준입니다.
+    /// ObjectState는 2409에서만 생성하고, 여기서는 spawn 메타데이터만 보관합니다.
+    /// </summary>
+    private void OnObjectSpawn(ObjectSpawnNotification notification)
+    {
+        if (_disposed || _hostSession == null || notification == null ||
+            !_hostSession.Accepts(notification.Spawn.World) ||
+            notification.Spawn.EntityIdentifier > ushort.MaxValue ||
+            notification.Spawn.OwnerEntityIdentifier > ushort.MaxValue)
+        {
+            return;
+        }
+
+        ushort entityIdentifier = (ushort)notification.Spawn.EntityIdentifier;
+        if (!EntityIdRange.IsWorldObject(entityIdentifier)) return;
+
+        _revisionsByEntity[entityIdentifier] = notification.Spawn.SpawnRevision;
+        _ownersByEntity[entityIdentifier] =
+            (ushort)notification.Spawn.OwnerEntityIdentifier;
     }
 
     private static bool IsAcceptable(WorldObjectRecord record)
@@ -317,6 +359,8 @@ public sealed class WorldObjectService : IWorldObjectService
     private void Clear()
     {
         _objectsByEntity.Clear();
+        _ownersByEntity.Clear();
+        _revisionsByEntity.Clear();
         _objects.Clear();
     }
 

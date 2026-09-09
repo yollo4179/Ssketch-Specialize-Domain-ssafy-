@@ -341,6 +341,8 @@ public sealed class WorldEventService : IWorldEventService
     private readonly CompositeSubscription _subscriptions = new();
 
     private bool _hasEventSequence;
+    private bool _hasAttackCommitSequence;
+    private uint _lastAttackCommitSequence;
     private bool _disposed;
 
     public WorldEventService(
@@ -353,6 +355,8 @@ public sealed class WorldEventService : IWorldEventService
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
 
         _subscriptions.Add(_tcp.Messages.Subscribe<AttackResultNotification>(OnAttackResult));
+        _subscriptions.Add(
+            _tcp.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
         _subscriptions.Add(
             _tcp.Messages.Subscribe<ReviewConfirmedNotification>(OnReviewConfirmed));
         _session.WorldChanged += OnWorldChanged;
@@ -385,16 +389,18 @@ public sealed class WorldEventService : IWorldEventService
     private void OnAttackResult(AttackResultNotification notification)
     {
         if (_disposed || !_session.Accepts(notification.World)) return;
-        if (_hasEventSequence &&
-            !SequenceComparison.IsNewer(notification.CommitSequence, LastEventSequence))
+        if (_hasAttackCommitSequence &&
+            !SequenceComparison.IsNewer(
+                notification.CommitSequence, _lastAttackCommitSequence))
         {
             return;
         }
-        if (_hasEventSequence && notification.CommitSequence != LastEventSequence + 1)
+        if (_hasAttackCommitSequence &&
+            notification.CommitSequence != _lastAttackCommitSequence + 1)
             Diagnostics.TransactionGaps++;
 
-        LastEventSequence = notification.CommitSequence;
-        _hasEventSequence = true;
+        _lastAttackCommitSequence = notification.CommitSequence;
+        _hasAttackCommitSequence = true;
         Diagnostics.TransactionsApplied++;
 
         // audience 필터 결과가 비어 있어도 순번은 소비해야 다음 gap 판정이 맞습니다.
@@ -404,7 +410,8 @@ public sealed class WorldEventService : IWorldEventService
             result, result.ActorEntityIdentifier == _session.SelfEntityIdentifier));
     }
 
-    // 구형 2710 해석 코드는 캡처 회귀 테스트를 위해 남겨 두지만 runtime 구독은 하지 않습니다.
+    // 2710은 페이즈처럼 여러 기능이 함께 소비하는 호스트 확정 트랜잭션입니다.
+    // 2708 공격 commitSequence와는 번호 공간이 다르므로 순번도 따로 관리합니다.
     private void OnTransaction(WorldTransactionNotification transaction)
     {
         if (_disposed) return;
@@ -625,5 +632,7 @@ public sealed class WorldEventService : IWorldEventService
     {
         LastEventSequence = 0;
         _hasEventSequence = false;
+        _lastAttackCommitSequence = 0;
+        _hasAttackCommitSequence = false;
     }
 }
