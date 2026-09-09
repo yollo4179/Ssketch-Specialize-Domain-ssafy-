@@ -219,6 +219,7 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
         {
             RoomSummary room = rooms[i];
             writer.WriteUInt64(room.RoomIdentifier);
+            writer.WriteUInt32(room.RoomCode);
             writer.WriteUInt8((byte)room.State);
             writer.WriteUInt8(room.PlayerCount);
             writer.WriteUInt8(room.MaximumPlayers);
@@ -241,6 +242,7 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
         for (int i = 0; i < roomCount; i++)
         {
             ulong roomIdentifier = reader.ReadUInt64();
+            uint roomCode = reader.ReadUInt32();
             RoomState state = reader.ReadRoomState();
             byte playerCount = reader.ReadUInt8();
             byte maximumPlayers = reader.ReadUInt8();
@@ -249,7 +251,7 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
             string title = reader.ReadUtf8WithLength();
             string hostNickname = reader.ReadUtf8WithLength();
             rooms.Add(new RoomSummary(roomIdentifier, state, playerCount,
-                maximumPlayers, gameMode, isPrivate, title, hostNickname));
+                maximumPlayers, gameMode, isPrivate, title, hostNickname, roomCode));
         }
         reader.EnsureFullyConsumed(nameof(RoomListResponse));
         return new RoomListResponse(result, rooms);
@@ -261,10 +263,11 @@ public sealed class RoomCreateResponseCodec : IPayloadCodec<RoomCreateResponse>
     public byte[] Encode(RoomCreateResponse message)
     {
         if (message == null) throw new ArgumentNullException(nameof(message));
-        PacketWriter writer = new PacketWriter(12);
+        PacketWriter writer = new PacketWriter(16);
         writer.WriteUInt16((ushort)message.Result);
         writer.WriteUInt64(message.RoomIdentifier);
         writer.WriteUInt16(message.CreatorEntityIdentifier);
+        writer.WriteUInt32(message.RoomCode);
         return writer.ToArray();
     }
 
@@ -274,8 +277,10 @@ public sealed class RoomCreateResponseCodec : IPayloadCodec<RoomCreateResponse>
         PacketResultCode result = reader.ReadResultCode();
         ulong roomIdentifier = reader.ReadUInt64();
         ushort creatorEntityIdentifier = reader.ReadUInt16();
+        uint roomCode = reader.ReadUInt32();
         reader.EnsureFullyConsumed(nameof(RoomCreateResponse));
-        return new RoomCreateResponse(result, roomIdentifier, creatorEntityIdentifier);
+        return new RoomCreateResponse(
+            result, roomIdentifier, creatorEntityIdentifier, roomCode);
     }
 }
 

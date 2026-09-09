@@ -33,6 +33,8 @@ public:
 	struct RoomSummaryPrefix
 	{
 		uint64 RoomIdentifier;
+		// 사람이 부를 수 있는 6자리 코드입니다. PACKET_SPEC.md 3.4 를 봅니다.
+		uint32 RoomCode;
 		RoomState State;
 		uint8 PlayerCount;
 		uint8 MaximumPlayers;
@@ -68,6 +70,8 @@ public:
 		uint64 RoomIdentifier;
 		// Room 자체가 아니라 생성과 동시에 Spawn된 방장 캐릭터의 EntityId입니다.
 		EntityId CreatorEntityIdentifier;
+		// 방장이 남에게 알려 줄 수 있도록 생성 응답에도 코드를 싣습니다. 실패 시 0입니다.
+		uint32 RoomCode;
 	};
 
 	// PasswordByteLength bytes of PasswordUtf8 follow this prefix.
@@ -234,9 +238,9 @@ private:
 
 static_assert(sizeof(RoomPacket::C2SRoomListRequestPacket) == 4);
 static_assert(sizeof(RoomPacket::S2CRoomListResponsePrefix) == 8);
-static_assert(sizeof(RoomPacket::RoomSummaryPrefix) == 14);
+static_assert(sizeof(RoomPacket::RoomSummaryPrefix) == 18);
 static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 9);
-static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 16);
+static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 20);
 static_assert(sizeof(RoomPacket::C2SRoomJoinRequestPrefix) == 13);
 static_assert(sizeof(RoomPacket::S2CRoomJoinResponsePrefix) == 28);
 static_assert(sizeof(RoomPacket::PlayerSummaryPrefix) == 16);

@@ -20,6 +20,20 @@ inline constexpr uint32 MinRoomPlayerCount = 1;
 inline constexpr uint32 MaxRoomPlayerCount = 6;
 inline constexpr uint16 DynamicEntityIdBase = 1'024;
 
+/*---------- 방 코드 ----------*/
+// 사람이 불러 줄 수 있는 6자리 십진수입니다. RoomId(UUID)는 화면에 띄우기에 너무 큽니다.
+// 같은 시점에 살아 있는 방들 사이에서만 유일하며, 방이 사라지면 회수됩니다.
+// 영구 식별자가 아닙니다 - 방을 가리키는 영구 식별자는 RoomId 뿐입니다.
+// 자세한 규격은 저장소 루트 PACKET_SPEC.md 3.4 를 봅니다.
+inline constexpr uint32 InvalidRoomCode = 0;
+inline constexpr uint32 MinRoomCode = 100'000;
+inline constexpr uint32 MaxRoomCode = 999'999;
+
+inline constexpr bool IsValidRoomCode(uint32 roomCode)
+{
+	return roomCode >= MinRoomCode && roomCode <= MaxRoomCode;
+}
+
 inline constexpr bool IsCharacterEntityId(EntityId entityId)
 {
 	const uint16 value = static_cast<uint16>(entityId);
