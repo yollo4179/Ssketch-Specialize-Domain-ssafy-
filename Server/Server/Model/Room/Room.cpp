@@ -901,6 +901,38 @@ Room::SettingResult Room::ChangePassword(const std::wstring& password)
 	return SettingResult::Success;
 }
 
+bool Room::AppendDrawChunk(
+	PlayerId drawerPlayerId,
+	PlayerId targetPlayerId,
+	uint64 strokeIdentifier,
+	bool isBegin,
+	bool isEnd,
+	uint32 color,
+	uint16 brushSize,
+	const std::vector<DrawingPoint>& points
+)
+{
+	if (Contains(drawerPlayerId) == false)
+		return false;
+
+	if (Contains(targetPlayerId) == false)
+		return false;
+
+	auto [iterator, inserted] = m_drawingBoards.try_emplace(targetPlayerId);
+
+	DrawingBoard& board = iterator->second;
+
+	return board.AppendChunk(
+		drawerPlayerId,
+		strokeIdentifier,
+		isBegin,
+		isEnd,
+		color,
+		brushSize,
+		points
+	);
+}
+
 bool Room::PushJob(JobQueue::Job job)
 {
 	return _jobQueue.Push(std::move(job));

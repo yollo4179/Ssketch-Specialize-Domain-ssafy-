@@ -4,6 +4,7 @@
 #include "Model/Movement/CharacterState.h"
 #include "Model/Room/ChatTypes.h"
 #include "Model/Room/RoomTypes.h"
+#include "Model/Draw/DrawingBoard.h"
 
 #include "Threading/JobQueue/JobQueue.h"
 
@@ -49,6 +50,7 @@ public:
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
 
+public:
 	// EntityId는 Room 범위에서만 유효하며 UDP snapshot의 조회 키로 사용합니다.
 	EntityId GetEntityId(PlayerId playerId) const;
 	PlayerId GetPlayerId(EntityId entityId) const;
@@ -67,6 +69,7 @@ public:
 		const CharacterState& state);
 	void SetState(RoomState state);
 
+public:
 	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
 	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
 	bool StartHostAuthority(
@@ -74,6 +77,7 @@ public:
 		uint32 randomSeed,
 		std::span<const PlayerId> expectedPlayerIds,
 		HostAuthorityWorldContext& context);
+
 	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
 	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
@@ -83,25 +87,34 @@ public:
 		std::span<const PlayerId> expectedPlayerIds,
 		bool forceNewContext,
 		HostAuthorityWorldContext& context);
+
 	bool StartLegacyGame(std::span<const PlayerId> expectedPlayerIds);
+
 	bool EndHostAuthority(
 		PlayerId expectedHostPlayerId,
 		HostAuthorityEndedInfo& endedInfo);
+
 	bool EndHostAuthorityIfStalled(
 		uint32 serverTick,
 		uint32 timeoutMilliseconds,
 		HostAuthorityEndedInfo& endedInfo);
+
 	bool IsHostAuthorityActive() const;
+
 	bool IsWaitingRoomAuthorityActive() const;
+
 	HostAuthorityWorldContext GetHostAuthorityContext() const;
+
 	bool ValidateHostAuthorityInput(
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId,
 		EntityId actorEntityId) const;
+
 	bool ValidateHostAuthoritySource(
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId,
 		bool requireHost) const;
+
 	HostAuthorityMutationResult AcceptHostSnapshot(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
@@ -110,6 +123,7 @@ public:
 		uint8 partIndex,
 		uint8 partCount,
 		std::span<const EntityId> characterEntityIds);
+
 	HostAuthorityMutationResult AcceptHostObjectSpawn(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
@@ -117,12 +131,14 @@ public:
 		EntityId ownerEntityId,
 		uint32 revision,
 		uint64 fingerprint);
+
 	HostAuthorityMutationResult AcceptHostObjectDespawn(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
 		EntityId entityId,
 		uint32 revision,
 		uint64 fingerprint);
+
 	HostAuthorityMutationResult AcceptHostStateEffect(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
@@ -130,18 +146,21 @@ public:
 		EntityId targetEntityId,
 		EntityId sourceEntityId,
 		uint64 fingerprint);
+
 	HostAuthorityMutationResult AcceptHostStateEffectRemoval(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
 		uint32 effectInstanceId,
 		EntityId targetEntityId,
 		uint64 fingerprint);
+
 	HostAuthorityMutationResult AcceptHostLifecycle(
 		const HostAuthorityWorldContext& context,
 		PlayerId hostPlayerId,
 		uint32 lifecycleRevision,
 		uint8 phase,
 		uint64 fingerprint);
+
 	bool AcceptHostLifecycleReady(
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId,
@@ -149,15 +168,19 @@ public:
 		uint32 baselineRevision,
 		bool isReady,
 		EntityId& actorEntityId);
+
 	bool AcceptHostSimulationReady(
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId,
 		uint64 contentHash,
 		bool& simulationStarted,
 		uint32& randomSeed);
+
 	uint64 NextHostAuthorityIngressOrder(
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId);
+
+public:
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
 	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
@@ -166,7 +189,21 @@ public:
 	SettingRoomResult ChangePassword(const std::wstring& password);
 
 public:
+	
+	bool AppendDrawChunk(
+		PlayerId drawerPlayerId,
+		PlayerId targetPlayerId,
+		uint64 strokeIdentifier,
+		bool isBegin,
+		bool isEnd,
+		uint32 color,
+		uint16 brushSize,
+		const std::vector<DrawingPoint>& points
+	);
+
+public:
 	bool PushJob(JobQueue::Job job);
+
 
 private:
 	friend class RoomManager;
@@ -182,6 +219,8 @@ private:
 
 	Room(const Room&) = delete;
 	Room& operator=(const Room&) = delete;
+	
+private:
 
 	JoinRoomResult CanEnterLocked(PlayerId playerId, const std::wstring& password) const;
 	EntityId AllocateEntityIdLocked();
@@ -254,6 +293,10 @@ private:
 	uint64 m_nextAuthorityIngressOrder = 1;
 	uint32 m_lastHostSnapshotServerTick = 0;
 	mutable Mutex m_lock;
+
+
+private:
+	std::unordered_map < PlayerId, DrawingBoard> m_drawingBoards;
 
 private:
 	JobQueue _jobQueue;
