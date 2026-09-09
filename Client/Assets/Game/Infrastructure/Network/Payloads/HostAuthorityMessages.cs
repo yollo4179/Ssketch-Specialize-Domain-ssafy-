@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 /*
@@ -168,6 +168,43 @@ public enum WorldChangeKind : ushort
     Projectile = 14,
     QteChallenge = 15,
     ThiefConfirmed = 16
+}
+
+/// <summary>
+/// <c>WorldCommandRequest</c>(2707)의 <c>commandKind</c>입니다 (표준안
+/// <c>WorldCommandKind</c>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>변경 종류(<see cref="WorldChangeKind"/>)와 완전히 별개의 번호 공간입니다.</b>
+/// 같은 숫자가 양쪽에서 다른 뜻입니다 — 명령 10은 "캔버스 편집 시작"이고 변경 10은
+/// "페이즈 전환"입니다. 이것을 모르고 한쪽 표만 보면 번호가 비어 있다고 착각합니다.
+/// </para>
+/// <para>
+/// 드로잉 담당이 <c>DrawingService</c>에서 10·11을 숫자 그대로 씁니다. 이 열거형은
+/// 그 코드를 바꾸지 않고 <b>번호 공간 전체를 한곳에 적어 두기 위한</b> 것입니다 —
+/// 다음 사람이 빈 번호를 찾을 때 표준안 헤더를 열지 않아도 되게.
+/// </para>
+/// </remarks>
+public enum HostWorldCommandKind : ushort
+{
+    None = 0,
+    Interact = 1,
+    PickupItem = 2,
+    DropItem = 3,
+    UseNonFireItem = 4,
+    SelectItem = 5,
+    BeginTheft = 6,
+    CancelTheft = 7,
+    DropPainting = 8,
+    PlacePainting = 9,
+    BeginCanvasEdit = 10,
+    EndCanvasEdit = 11,
+    InstallDefense = 12,
+    BeginBreakIn = 13,
+    QteInput = 14,
+    CancelBreakIn = 15,
+    ReportThief = 16
 }
 
 /// <summary>표준안 <c>HostResultCode</c>입니다. 기존 <c>PacketResultCode</c>와 별개입니다.</summary>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 
@@ -853,4 +853,84 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(42u, projectile.ShotIdentifier);
         Assert.AreEqual(20f, projectile.InitialVelocityZ, 0.0001f);
     }
+
+    // =========================================================== 라운드·평가
+
+    /// <summary>
+    /// 표준안 PhaseChange(kind 10)의 10바이트 배치를 바이트로 고정합니다.
+    /// phase u8 · roundIndex u8 · phaseEndTick u32 · ruleRevision u32이고, pack(1)이라
+    /// u8 두 개 뒤에 정렬 패딩이 없습니다 — 여기가 어긋나면 라운드 번호와 타이머가
+    /// 통째로 밀립니다.
+    /// </summary>
+    [Test]
+    public void PhaseChange는_10바이트_고정_배치다()
+    {
+        byte[] payload = WorldChangePayloads.WritePhase(new PhaseChange(
+            DrawingSessionPhase.Evaluation, roundIndex: 2, phaseEndTick: 0x1234u,
+            ruleRevision: 7u));
+
+        CollectionAssert.AreEqual(
+            new byte[] { 0x03, 0x02, 0x34, 0x12, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00 },
+            payload);
+        Assert.AreEqual(PhaseChange.Size, payload.Length);
+    }
+
+    /// <summary>
+    /// 명령 종류와 변경 종류는 <b>별개 번호 공간</b>입니다. 같은 숫자가 양쪽에서
+    /// 다른 뜻이라(명령 10 = 캔버스 편집 시작, 변경 10 = 페이즈 전환) 한쪽 표만 보고
+    /// 빈 번호를 고르면 부딪힙니다.
+    /// </summary>
+    /// <remarks>
+    /// 한때 여기에 평가용 17번이 있었습니다. 팀이 "평가는 2300번대 전용 패킷"으로 정해
+    /// 그 설계를 버렸으므로, 두 공간은 표준안 그대로 1~16입니다. 새 종류를 넣을 사람이
+    /// 다시 17부터 고를 수 있습니다.
+    /// </remarks>
+    [Test]
+    public void 명령과_변경은_서로_다른_번호_공간이다()
+    {
+        Assert.AreEqual(16, (int)WorldChangeKind.ThiefConfirmed);
+        Assert.AreEqual(16, (int)HostWorldCommandKind.ReportThief);
+
+        // 변경 10은 페이즈, 명령 10은 캔버스 편집 시작입니다.
+        Assert.AreEqual(10, (int)WorldChangeKind.Phase);
+        Assert.AreEqual(10, (int)HostWorldCommandKind.BeginCanvasEdit);
+    }
+
+    [Test]
+    public void 페이즈_레코드는_트랜잭션을_왕복해도_같다()
+    {
+        WorldTransactionNotification decoded = RoundTrip(new WorldTransactionNotification(
+            SampleWorld, eventSequence: 41u, hostTick: 200u, actorEntityIdentifier: 0u,
+            requestIdentifier: 0UL,
+            new[]
+            {
+                WorldChangePayloads.Create(
+                    WorldChangeKind.Phase,
+                    WorldChangePayloads.WritePhase(new PhaseChange(
+                        DrawingSessionPhase.RoundResult, 4, 900u, 12u)))
+            }));
+
+        Assert.IsTrue(WorldChangePayloads.TryReadPhase(decoded.Changes[0], out PhaseChange phase));
+        Assert.AreEqual(DrawingSessionPhase.RoundResult, phase.Phase);
+        Assert.AreEqual(4, phase.RoundIndex);
+        Assert.AreEqual(900u, phase.PhaseEndTick);
+        Assert.AreEqual(12u, phase.RuleRevision);
+    }
+
+    /// <summary>
+    /// 모르는 phase 값은 예외도, 임의의 페이즈로의 강등도 아니라 false입니다. 던지면
+    /// 같은 트랜잭션에 실린 확정 사실이 함께 사라지고, Waiting 같은 값으로 깎으면
+    /// 진행 중인 평가 화면이 닫힙니다.
+    /// </summary>
+    [Test]
+    public void 모르는_페이즈는_false로_물러난다()
+    {
+        Assert.IsFalse(WorldChangePayloads.TryReadPhase(
+            WorldChangePayloads.Create(WorldChangeKind.Phase,
+                new byte[] { 9, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), out _));
+
+        Assert.IsFalse(WorldChangePayloads.TryReadPhase(
+            WorldChangePayloads.Create(WorldChangeKind.Phase, new byte[] { 1, 0, 0 }), out _));
+    }
+
 }

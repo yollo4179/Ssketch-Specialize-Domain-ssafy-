@@ -11,16 +11,29 @@ public sealed class MatchParticipant
 {
     private readonly List<int> _roundScores = new List<int>();
 
-    public MatchParticipant(string label, string displayName, bool isLocalPlayer)
+    public MatchParticipant(
+        string label, string displayName, bool isLocalPlayer,
+        ulong playerIdentifier = 0)
     {
         Label = label;
         DisplayName = displayName;
         IsLocalPlayer = isLocalPlayer;
+        PlayerIdentifier = playerIdentifier;
     }
 
     public string Label { get; }
 
     public string DisplayName { get; }
+
+    /// <summary>
+    /// 서버가 쓰는 PlayerId입니다. 방 없이 도는 단독 씬에서는 0입니다.
+    /// </summary>
+    /// <remarks>
+    /// 평가 제출·집계(전용 패킷 2300/2301)가 그림을 <b>그린 사람의 PlayerId</b>로
+    /// 식별하기 때문에 필요합니다. <see cref="Label"/>은 EntityId에서 파생된 로컬
+    /// 문자열이라 서버와 주고받을 수 없습니다.
+    /// </remarks>
+    public ulong PlayerIdentifier { get; }
 
     /// <summary>이 프로토타입에서 실제로 조작되는 플레이어인지 여부입니다. 나머지 3명은
     /// 아직 아무도 조작하지 않는 자리표시자(집과 테스트 그림만 존재)입니다.</summary>
