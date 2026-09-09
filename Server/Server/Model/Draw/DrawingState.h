@@ -24,7 +24,7 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
-	void ClearBoard(PlayerId targetPlayerId);
+	bool ClearBoard(PlayerId targetPlayerId);
 
 	void ClearAll();
 
