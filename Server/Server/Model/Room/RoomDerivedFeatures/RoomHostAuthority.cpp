@@ -231,4 +231,12 @@ HostAuthorityMutationResult Room::AcceptHostObjectStateCommit(
 		objectEntityIdentifier, objectRevision, fingerprint);
 }
 
+HostAuthorityMutationResult Room::AcceptHostAttackCommit(
+	const HostAuthorityAttackCommitRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptAttackCommit(
+		GetHostAuthorityRoomAccessLocked(), request);
+}
+
 

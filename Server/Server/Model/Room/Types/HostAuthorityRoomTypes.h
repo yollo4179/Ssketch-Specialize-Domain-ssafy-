@@ -53,3 +53,9 @@ struct HostAuthorityObjectCommitMirror
 	uint64 Fingerprint = 0;
 };
 
+struct HostAuthorityAttackCommitMirror
+{
+	uint32 CommitSequence = 0;
+	uint64 Fingerprint = 0;
+};
+

@@ -88,3 +88,16 @@ struct HostAuthorityIngressOrderRequest
 	PlayerId PlayerIdentifier = InvalidPlayerId;
 };
 
+struct HostAuthorityAttackCommitRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId HostPlayerIdentifier = InvalidPlayerId;
+	EntityId ActorEntityIdentifier = InvalidEntityId;
+	EntityId WeaponEntityIdentifier = InvalidEntityId;
+	EntityId TargetEntityIdentifier = InvalidEntityId;
+	uint32 ShotIdentifier = 0;
+	uint32 CommitSequence = 0;
+	uint8 Outcome = 0;
+	uint64 Fingerprint = 0;
+};
+

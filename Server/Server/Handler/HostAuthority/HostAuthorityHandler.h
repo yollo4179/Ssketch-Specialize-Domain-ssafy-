@@ -31,6 +31,10 @@ public:
 		ClientSession& session,
 		const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& prefix,
 		PacketBytes payload);
+	static bool HandleAttackResult(
+		ClientSession& session,
+		const HostAuthorityPacket::C2HAttackResultRequestPrefix& prefix,
+		PacketBytes payload);
 	static bool HandleObjectSpawn(
 		ClientSession& session,
 		const HostAuthorityPacket::HostObjectSpawnPacket& packet);

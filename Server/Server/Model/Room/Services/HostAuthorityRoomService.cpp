@@ -630,6 +630,53 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectStateCommit(
 	return HostAuthorityMutationResult::Accepted;
 }
 
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptAttackCommit(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityAttackCommitRequest& request)
+{
+	if (request.ShotIdentifier == 0 || request.CommitSequence == 0 ||
+		request.Fingerprint == 0 || request.Outcome > 3 ||
+		ValidateContextLocked(room, request.Context) == false ||
+		request.HostPlayerIdentifier != _hostPlayerId ||
+		room.PlayerIdsByEntity.contains(request.ActorEntityIdentifier) == false ||
+		IsKnownEntityLocked(room, request.WeaponEntityIdentifier) == false)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const bool hitEntity = request.Outcome == 3;
+	if (hitEntity)
+	{
+		if (request.TargetEntityIdentifier == request.ActorEntityIdentifier ||
+			room.PlayerIdsByEntity.contains(request.TargetEntityIdentifier) == false)
+		{
+			return HostAuthorityMutationResult::Rejected;
+		}
+	}
+	else if (request.TargetEntityIdentifier != InvalidEntityId)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const uint64 key =
+		(static_cast<uint64>(request.ActorEntityIdentifier) << 32) |
+		request.ShotIdentifier;
+	const auto existing = _attackCommits.find(key);
+	if (existing != _attackCommits.end())
+	{
+		return existing->second.CommitSequence == request.CommitSequence &&
+			existing->second.Fingerprint == request.Fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+
+	_attackCommits.emplace(key, HostAuthorityAttackCommitMirror{
+		.CommitSequence = request.CommitSequence,
+		.Fingerprint = request.Fingerprint
+	});
+	return HostAuthorityMutationResult::Accepted;
+}
+
 bool HostAuthorityRoomService::ValidateContextLocked(
 	const HostAuthorityRoomAccess& room,
 	const HostAuthorityWorldContext& context) const
@@ -666,6 +713,7 @@ void HostAuthorityRoomService::ClearMirrorLocked()
 	_ready.clear();
 	_objectInteractions.clear();
 	_objectCommits.clear();
+	_attackCommits.clear();
 	_contentHash = 0;
 	_randomSeed = 0;
 	_simulationStarted = false;

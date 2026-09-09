@@ -150,6 +150,10 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::C2SHostObjectStateCommitRequest,
 		HostAuthorityHandler::HandleObjectStateCommit);
 
+	RegisterVariable<HostAuthorityPacket::C2HAttackResultRequestPrefix>(
+		PacketIdentifier::C2HAttackResultRequest,
+		HostAuthorityHandler::HandleAttackResult);
+
 	RegisterFixed<HostAuthorityPacket::HostObjectSpawnPacket>(
 		PacketIdentifier::C2SHostObjectSpawnRequest,
 		HostAuthorityHandler::HandleObjectSpawn);

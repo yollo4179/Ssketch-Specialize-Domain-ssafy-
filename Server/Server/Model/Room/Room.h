@@ -153,6 +153,8 @@ public:
 		EntityId objectEntityIdentifier,
 		uint32 objectRevision,
 		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptHostAttackCommit(
+		const HostAuthorityAttackCommitRequest& request);
 
 	/*---------- HostAuthority 기존 호출 호환 ----------*/
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount, std::span<const EntityId> characterEntityIds)

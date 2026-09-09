@@ -30,7 +30,7 @@ public:
 	inline static constexpr uint16 FirePressedButton = 0x0002;
 	inline static constexpr uint16 KnownCharacterStateFlags = 0x007F;
 	inline static constexpr uint16 KnownBodyStateFlags = 0x0007;
-	inline static constexpr uint16 ProtocolVersion = 3;
+	inline static constexpr uint16 ProtocolVersion = 4;
 	inline static constexpr uint16 SchemaVersion = 2;
 	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 2500에서 비교합니다.
 	// 값이 다르면 게임을 시작하지 않으며, 부분 호환으로 억지 진행하지 않습니다.
@@ -79,6 +79,21 @@ public:
 	enum class ObjectChangeKind : uint16
 	{
 		ObjectState = 1, EquipmentState = 2, InventoryState = 3
+	};
+
+	enum class AttackChangeKind : uint16
+	{
+		AttackResult = 1
+	};
+
+	enum class AttackMode : uint8
+	{
+		Melee = 0, Hitscan = 1
+	};
+
+	enum class AttackOutcome : uint8
+	{
+		Rejected = 0, Miss = 1, World = 2, Entity = 3
 	};
 
 	enum class GamePhase : uint8
@@ -141,7 +156,11 @@ public:
 		uint16 HeldButtons;
 		uint16 PressedButtons;
 		uint32 ShotIdentifier;
-		uint32 ViewTick;     
+		uint32 ViewTick;
+		// TCP 장비 확정보다 UDP Fire가 먼저 도착해도 어떤 revision으로 쐈는지
+		// 검증할 수 있도록 발사 입력에 장비 fence를 함께 싣습니다.
+		uint32 EquippedObjectEntityIdentifier;
+		uint32 EquipmentRevision;
 	};
 	//ShotIdentifier: 의미있는 발사시에만 증가(유효한 클라의 발사를 식별)
 	//hostTick: 호스트가 권위 있게 부여하는 월드 시뮬레이션 시간축
@@ -520,6 +539,37 @@ public:
 		uint32 ActorEntityIdentifier; uint32 InventoryRevision;
 		uint32 OwnedWeaponEntityIdentifier; uint32 CooldownUntilTick;
 	};
+
+	struct C2HAttackResultRequestPrefix
+	{
+		HostTCPPacketHeader Header; WorldContext Context; uint32 CommitSequence;
+		uint32 HostTick; uint32 ActorEntityIdentifier; uint64 RequestIdentifier;
+		uint16 ChangeCount; uint16 PayloadBytes;
+	};
+
+	struct AttackChangeHeader
+	{
+		AttackChangeKind Kind; uint16 PayloadBytes; uint32 AudienceEntityIdentifier;
+	};
+
+	struct AttackResultRecord
+	{
+		uint32 ActorEntityIdentifier;
+		uint32 ShotIdentifier;
+		uint32 InputTick;
+		uint32 WeaponEntityIdentifier;
+		uint32 WeaponDefinitionIdentifier;
+		AttackMode Mode;
+		AttackOutcome Outcome;
+		ObjectResultCode Result;
+		uint32 TargetEntityIdentifier;
+		float OriginX; float OriginY; float OriginZ;
+		float EndPointX; float EndPointY; float EndPointZ;
+		float HitNormalX; float HitNormalY; float HitNormalZ;
+		uint16 SurfaceIdentifier;
+		uint16 EffectDefinitionIdentifier;
+		uint32 EffectSeed;
+	};
 	#pragma pack(pop)
 
 private:
@@ -530,7 +580,7 @@ static_assert(std::endian::native == std::endian::little);
 static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
 static_assert(sizeof(HostAuthorityPacket::WorldContext) == 12);
 static_assert(sizeof(HostAuthorityPacket::HostTCPPacketHeader) == 8);
-static_assert(sizeof(HostAuthorityPacket::InputCommand) == 22);
+static_assert(sizeof(HostAuthorityPacket::InputCommand) == 30);
 static_assert(sizeof(HostAuthorityPacket::C2SPlayerInputBatchPrefix) == 25);
 static_assert(sizeof(HostAuthorityPacket::CharacterStateRecord) == 91);
 static_assert(sizeof(HostAuthorityPacket::BodyStateRecord) == 62);
@@ -549,6 +599,9 @@ static_assert(sizeof(HostAuthorityPacket::ObjectChangeHeader) == 8);
 static_assert(sizeof(HostAuthorityPacket::ObjectStateRecord) == 86);
 static_assert(sizeof(HostAuthorityPacket::EquipmentStateRecord) == 16);
 static_assert(sizeof(HostAuthorityPacket::InventoryStateRecord) == 16);
+static_assert(sizeof(HostAuthorityPacket::C2HAttackResultRequestPrefix) == 44);
+static_assert(sizeof(HostAuthorityPacket::AttackChangeHeader) == 8);
+static_assert(sizeof(HostAuthorityPacket::AttackResultRecord) == 72);
 static_assert(sizeof(HostAuthorityPacket::ObjectSpawnRecord) == 40);
 static_assert(sizeof(HostAuthorityPacket::HostObjectSpawnPacket) == 56);
 static_assert(sizeof(HostAuthorityPacket::ObjectDespawnRecord) == 12);

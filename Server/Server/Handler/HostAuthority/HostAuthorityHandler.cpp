@@ -234,6 +234,77 @@ namespace
 		return false;
 	}
 
+	bool ParseAttackCommit(
+		const HostAuthorityPacket::C2HAttackResultRequestPrefix& prefix,
+		PacketBytes payload,
+		HostAuthorityPacket::AttackChangeHeader& change,
+		HostAuthorityPacket::AttackResultRecord& attack)
+	{
+		constexpr std::size_t ExpectedBytes =
+			sizeof(HostAuthorityPacket::AttackChangeHeader) +
+			sizeof(HostAuthorityPacket::AttackResultRecord);
+		if (prefix.RequestIdentifier != 0 || prefix.ChangeCount != 1 ||
+			prefix.PayloadBytes != payload.size() || payload.size() != ExpectedBytes)
+		{
+			return false;
+		}
+
+		std::memcpy(&change, payload.data(), sizeof(change));
+		std::memcpy(&attack, payload.data() + sizeof(change), sizeof(attack));
+		if (change.Kind != HostAuthorityPacket::AttackChangeKind::AttackResult ||
+			change.PayloadBytes != sizeof(attack) ||
+			attack.ActorEntityIdentifier != prefix.ActorEntityIdentifier ||
+			attack.ActorEntityIdentifier == 0 || attack.ShotIdentifier == 0 ||
+			attack.InputTick == 0 || attack.WeaponEntityIdentifier == 0 ||
+			attack.WeaponDefinitionIdentifier == 0 ||
+			attack.Mode > HostAuthorityPacket::AttackMode::Hitscan ||
+			attack.Outcome > HostAuthorityPacket::AttackOutcome::Entity ||
+			attack.Result > HostAuthorityPacket::ObjectResultCode::Expired)
+		{
+			return false;
+		}
+
+		const bool rejected =
+			attack.Outcome == HostAuthorityPacket::AttackOutcome::Rejected;
+		if ((rejected && change.AudienceEntityIdentifier != prefix.ActorEntityIdentifier) ||
+			(rejected == false && change.AudienceEntityIdentifier != 0) ||
+			(rejected == false && attack.Result != HostAuthorityPacket::ObjectResultCode::Success))
+		{
+			return false;
+		}
+
+		const float values[] = {
+			attack.OriginX, attack.OriginY, attack.OriginZ,
+			attack.EndPointX, attack.EndPointY, attack.EndPointZ,
+			attack.HitNormalX, attack.HitNormalY, attack.HitNormalZ
+		};
+		return std::all_of(std::begin(values), std::end(values),
+			[](float value) { return std::isfinite(value); });
+	}
+
+	void SendAttackCommit(
+		ClientSession& target,
+		const HostAuthorityPacket::C2HAttackResultRequestPrefix& sourcePrefix,
+		const HostAuthorityPacket::AttackChangeHeader& change,
+		PacketBytes payload,
+		uint32 targetEntityIdentifier)
+	{
+		HostAuthorityPacket::C2HAttackResultRequestPrefix prefix = sourcePrefix;
+		prefix.Header.packetId = static_cast<uint16>(
+			PacketIdentifier::S2CAttackResultNotification);
+		const bool visible = change.AudienceEntityIdentifier == 0 ||
+			change.AudienceEntityIdentifier == targetEntityIdentifier;
+		prefix.ChangeCount = visible ? 1 : 0;
+		prefix.PayloadBytes = visible ? static_cast<uint16>(payload.size()) : 0;
+
+		std::vector<BYTE> bytes(sizeof(prefix));
+		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
+		if (visible) bytes.insert(bytes.end(), payload.begin(), payload.end());
+		prefix.Header.size = static_cast<uint16>(bytes.size());
+		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
+		PacketUtils::SendBytes(target, bytes);
+	}
+
 	bool IsFinite(float value)
 	{
 		return std::isfinite(value);
@@ -681,6 +752,91 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 			SendObjectCommit(
 				*target,
 				prefix,
+				committedPayload,
+				static_cast<uint32>(room->GetEntityId(playerId)));
+		}
+	});
+}
+
+bool HostAuthorityHandler::HandleAttackResult(
+	ClientSession& session,
+	const HostAuthorityPacket::C2HAttackResultRequestPrefix& prefix,
+	PacketBytes payload)
+{
+	HostAuthorityPacket::AttackChangeHeader change{};
+	HostAuthorityPacket::AttackResultRecord attack{};
+	if (prefix.CommitSequence == 0 || payload.size() > 8 * 1024 ||
+		ParseAttackCommit(prefix, payload, change, attack) == false)
+	{
+		return false;
+	}
+
+	const SessionRoom resolved = ResolveSessionRoom(session);
+	if (resolved.Room == nullptr)
+		return false;
+	const auto sessionRef =
+		std::static_pointer_cast<ClientSession>(session.shared_from_this());
+	const auto room = resolved.Room;
+	const PlayerId hostPlayerId = resolved.PlayerIdentifier;
+	const std::vector<BYTE> payloadCopy(payload.begin(), payload.end());
+	return room->PushJob([sessionRef, room, hostPlayerId, prefix, change, attack,
+		payloadCopy]()
+	{
+		if (attack.ActorEntityIdentifier > std::numeric_limits<uint16>::max() ||
+			attack.WeaponEntityIdentifier > std::numeric_limits<uint16>::max() ||
+			attack.TargetEntityIdentifier > std::numeric_limits<uint16>::max())
+		{
+			return;
+		}
+
+		HostAuthorityAttackCommitRequest request{};
+		request.Context = ToDomain(prefix.Context);
+		request.HostPlayerIdentifier = hostPlayerId;
+		request.ActorEntityIdentifier = static_cast<EntityId>(attack.ActorEntityIdentifier);
+		request.WeaponEntityIdentifier = static_cast<EntityId>(attack.WeaponEntityIdentifier);
+		request.TargetEntityIdentifier = static_cast<EntityId>(attack.TargetEntityIdentifier);
+		request.ShotIdentifier = attack.ShotIdentifier;
+		request.CommitSequence = prefix.CommitSequence;
+		request.Outcome = static_cast<uint8>(attack.Outcome);
+		request.Fingerprint = Fingerprint(attack);
+
+		const HostAuthorityMutationResult accepted =
+			room->AcceptHostAttackCommit(request);
+		if (accepted != HostAuthorityMutationResult::Accepted)
+		{
+			if (accepted == HostAuthorityMutationResult::Rejected)
+			{
+				LogManager::ChannelWarn(
+					"host_authority",
+					"attack_result_rejected",
+					"host_player_id=" + std::to_string(hostPlayerId) +
+					" room_id=" + std::to_string(room->GetRoomId()) +
+					" actor_entity_id=" + std::to_string(attack.ActorEntityIdentifier) +
+					" shot_id=" + std::to_string(attack.ShotIdentifier) +
+					" commit_sequence=" + std::to_string(prefix.CommitSequence));
+			}
+			return;
+		}
+
+		LogManager::ChannelInfo(
+			"host_authority",
+			"attack_result_accepted",
+			"host_player_id=" + std::to_string(hostPlayerId) +
+			" room_id=" + std::to_string(room->GetRoomId()) +
+			" actor_entity_id=" + std::to_string(attack.ActorEntityIdentifier) +
+			" target_entity_id=" + std::to_string(attack.TargetEntityIdentifier) +
+			" shot_id=" + std::to_string(attack.ShotIdentifier));
+
+		const PacketBytes committedPayload{ payloadCopy.data(), payloadCopy.size() };
+		for (const PlayerId playerId : room->GetPlayerIds())
+		{
+			const auto target = sessionRef->GetSessionManager().FindByPlayerId(playerId);
+			if (target == nullptr || target->IsConnected() == false)
+				continue;
+			SendAttackCommit(
+				*target,
+				prefix,
+				change,
 				committedPayload,
 				static_cast<uint32>(room->GetEntityId(playerId)));
 		}
