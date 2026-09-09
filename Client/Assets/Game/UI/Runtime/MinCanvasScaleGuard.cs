@@ -62,6 +62,12 @@ public sealed class MinCanvasScaleGuard : MonoBehaviour
 
     private void Apply()
     {
+        if (_rect == null)
+        {
+            _rect = GetComponent<RectTransform>();
+            if (_rect == null) return;
+        }
+
         if (_canvas == null)
         {
             _canvas = GetComponentInParent<Canvas>();
