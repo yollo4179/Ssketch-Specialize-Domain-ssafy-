@@ -10,6 +10,19 @@
 
 ---
 
+- **2026-09-09 — UI·패킷·서버 — 방 만들기/방 목록 낮 테마 재구성과 6자리 방 코드 도입**
+  (`feat/room-create-list-ui`). 시안 3장과 낮 테마 컴포넌트 킷에 맞춰 `UI_CreateRoom`(라운드
+  3/5·공개 여부 선택기, 입력창 오류 상태), `UI_RoomJoin`(5열 목록, 방 코드 검색, 행 전체가
+  버튼), `UI_StartRoomRow`, `UI_RoomPasswordModal`을 다시 씀. 라운드는 와이어에 필드가 없어
+  `gameModeIdentifier`에 3/5를 싣기로 함 — 이 값이 `GameStartNotification.SceneIdentifier`로
+  나가고 3·5가 `WaitingRoom`·`Ending`과 겹치는 위험은 `ROOM_BROWSER_UI.md` §3.2에 기록.
+  방 코드는 서버 담당 허가를 받아 **서버까지 함께** 구현(`RoomSummaryPrefix` 14→18,
+  `S2CRoomCreateResponsePacket` 16→20). 그 과정에서 `PACKET_SPEC.md`에 원래 빠져 있던
+  `creatorEntityIdentifier`·`hostNickname`·`entityIdentifier` 세 필드를 기록. Esc 처리를 위해
+  `UIModal.OnEscape` 가상 훅과 `UIManager.TopModal`을 더하고 입력은 `GameInstance`가 한 곳에서
+  읽게 함. (검증: C++ Debug x64 전체 빌드 통과, 서버-DummyClient 실제 왕복으로 방 생성
+  `room_code=243098`과 목록 `PacketSize: 48` 확인. **Unity 쪽은 UnityMCP 미연결로 컴파일·
+  테스트·Play Mode 모두 미확인.**)
 - **2026-09-09 — UI — 로고를 낮·밤 공용으로 바꾸고 크기를 줄임.** 사용자 지적("로고
   크기가 낮 밤일때 계속 달라진다"). 처음에는 캔버스 비율 문제로 보고 `night_logo.png` 를
   2373×791(3:1)로 패딩해 종이 위치를 맞췄으나, 두 잉크를 같은 상자에 겹쳐 보니 **두 그림이

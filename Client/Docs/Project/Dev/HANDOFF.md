@@ -8,6 +8,74 @@ Agent/tool: Claude Code
 
 ---
 
+## 2026-09-09 (10차) — 방 만들기·방 목록 낮 테마와 6자리 방 코드
+
+브랜치: `feat/room-create-list-ui` (`origin/develop` `8984d7c` 위)
+
+### 요청
+
+시안 3장(`Client/Art/UI/Mockups/`)대로 방 생성·방 목록을 다시 만들 것. 명세를 먼저 쓰고
+열린 질문을 해소한 뒤 구현.
+
+### 명세
+
+`Client/Docs/UI/ROOM_BROWSER_UI.md` 를 이 세 화면의 소유 문서로 새로 만들었습니다.
+`MAIN_PAGE_UI.md` §4는 그쪽을 가리키는 한 문단으로 줄여 서로 경쟁하지 않게 했습니다.
+
+결정 사항: 게임 호스트→방 만들기 / 온라인 플레이→방 목록 / 게임 참가→랜덤 참가 유지,
+라운드는 `gameModeIdentifier`에 3·5, 최대 인원 4 고정, 방 코드는 서버 6자리 발급,
+Esc는 `UIModal` 가상 훅 + 바깥에서 호출.
+
+### 한 일
+
+- **UI 4종 재작성** — `UI_CreateRoom`, `UI_RoomJoin`, `UI_StartRoomRow`,
+  `UI_RoomPasswordModal`. 선택기(`UIOptionSelector`)와 검증기(`RoomTitleValidator`,
+  `RoomPasswordValidator`)를 새로 두고, 세 화면에 흩어져 있던 비밀번호 판정 복사본을
+  하나로 모았습니다.
+- **방 제목 문자 규칙을 클라이언트에 도입** — 서버 `Room::ValidateRoomTitle`이 한글·영문·
+  숫자·공백만 받는데 클라이언트가 검사하지 않아 느낌표 하나로 서버까지 갔다 왔습니다.
+- **Esc** — `UIModal.OnEscape` 가상 훅, `UIManager.TopModal`, 입력은 `GameInstance`가 한 곳에서
+  읽고 맨 위 모달에만 전달합니다. 모달마다 키를 읽으면 여러 개가 함께 닫힙니다.
+- **방 만들기가 메인 메뉴를 닫지 않게** 함(시안대로 우측에 겹침). 대신 뒤쪽 간판이
+  눌리지 않도록 `UI_StartBG.SetMenuInteractable`로 잠급니다.
+- **6자리 방 코드 (서버 포함)** — `RoomTypes.h`에 범위 상수, `Room`에 코드 보관,
+  `RoomManager`가 살아 있는 방 사이 유일성을 지켜 발급하고 방이 사라지면 회수합니다
+  (역인덱스 `m_roomIdsByCode`, 재시도 상한 10회). 와이어는 `RoomSummaryPrefix` 14→18,
+  `S2CRoomCreateResponsePacket` 16→20.
+- **`PACKET_SPEC.md`의 기존 누락 3건 기록** — `creatorEntityIdentifier`(§1001),
+  `hostNickname`(§1003), `entityIdentifier`(§1005). 셋 다 양쪽 코드에는 있는데 문서에만
+  없었고, §1005는 그 때문에 뒤 offset이 2씩 밀려 있었습니다.
+- DayTheme PNG 16장을 `Assets/Game/UI/RoomBrowser/Textures/`로 들이고
+  `RoomBrowserUIBuilder`(에디터 메뉴 `Tools/SSketch/Room Browser UI 재생성`)를 만들었습니다.
+
+### 검증 — 실제로 돌린 것
+
+- C++ **Debug x64 전체 빌드 통과**. `static_assert(RoomSummaryPrefix == 18)`,
+  `S2CRoomCreateResponsePacket == 20`이 컴파일 단계에서 레이아웃을 확인해 줍니다.
+  새 경고 없음(DummyClient `pch.h`의 C4067은 기존 것).
+- `Server.exe` + `DummyClient.exe`로 **실제 왕복**: 방 생성 성공, 서버 로그에
+  `room_code=243098`(6자리 범위 안). 방 목록 응답 `RoomCount: 1 / PacketSize: 48`로
+  18바이트 프리픽스 확인. 종료 시 `room_deleted`까지 확인.
+- 골든 바이트는 손으로 세지 않고 독립 스크립트로 재계산해 대조했습니다.
+
+### 검증 — 하지 못한 것
+
+- **Unity는 하나도 돌리지 못했습니다.** 이 세션 내내 UnityMCP가 ConnectionRefused였습니다.
+  컴파일, EditMode(`PacketGoldenTests` 포함), Play Mode, 프리팹 재생성 전부 미확인입니다.
+- 그래서 `RoomBrowserUIBuilder`는 **한 번도 실행되지 않은 스크립트**입니다. 프리팹의 자식
+  이름이 바인딩 enum과 맞는지도 아직 확인되지 않았습니다.
+
+### 다음 사람이 할 일
+
+1. Unity를 열어 컴파일 → `Tools/SSketch/Room Browser UI 재생성` 실행 → Console 확인.
+2. `PacketGoldenTests` EditMode 실행.
+3. StartScene Play Mode에서 서버를 띄우고 방 생성·목록·검색·비밀방 참가를 눌러 볼 것.
+4. **밤 스킨 미해결** — 메인 화면에는 낮/밤 전환이 있는데 방 창은 낮 한 벌뿐입니다.
+5. `gameModeIdentifier`를 라운드로 쓰는 건에 대해 서버 담당 확인을 받을 것
+   (`ROOM_BROWSER_UI.md` §3.2의 SceneIdentifier 겹침 위험).
+
+---
+
 ## 2026-09-09 (9차) — 로고를 낮·밤 공용으로, 그리고 크기 축소
 
 ### 요청
