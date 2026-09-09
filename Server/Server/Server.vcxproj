@@ -171,6 +171,8 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Model\Draw\DrawingState.cpp" />
+    <ClCompile Include="Model\Draw\DrawingBoard.cpp" />
     <ClCompile Include="Handler\Draw\DrawHandler.cpp" />
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
     <ClCompile Include="Handler\Chat\ChatHandler.cpp" />
@@ -194,12 +196,16 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Model\Room\Room.cpp" />
-    <ClCompile Include="Model\Room\RoomManager.cpp" />
+    <ClCompile Include="Model\Room\RoomDerivedFeatures\RoomHostAuthority.cpp" />
+    <ClCompile Include="Model\Room\Services\HostAuthorityRoomService.cpp" />
+    <ClCompile Include="Model\Room\Managers\RoomManager.cpp" />
     <ClCompile Include="Main\Server.cpp" />
     <ClCompile Include="Session\SessionManager.cpp" />
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Model\Draw\DrawingState.h" />
+    <ClInclude Include="Model\Draw\DrawingBoard.h" />
     <ClInclude Include="Handler\Draw\DrawHandler.h" />
     <ClInclude Include="Handler\Connect\ConnectHandler.h" />
     <ClInclude Include="Handler\Chat\ChatHandler.h" />
@@ -210,6 +216,7 @@
     <ClInclude Include="Handler\Voice\VoiceHandler.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
     <ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h" />
+    <ClInclude Include="Model\Draw\DrawingTypes.h" />
     <ClInclude Include="Packets\Draw\DrawPacket.h" />
     <ClInclude Include="Utils\Logging\RoomChatLogger.h" />
     <ClInclude Include="Model\Player\PlayerManager.h" />
@@ -226,9 +233,12 @@
     <ClInclude Include="Model\Voice\VoiceTypes.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Model\Room\Room.h" />
-    <ClInclude Include="Model\Room\ChatTypes.h" />
-    <ClInclude Include="Model\Room\RoomManager.h" />
-    <ClInclude Include="Model\Room\RoomTypes.h" />
+    <ClInclude Include="Model\Room\Services\HostAuthorityRoomService.h" />
+    <ClInclude Include="Model\Room\Types\HostAuthorityRoomTypes.h" />
+    <ClInclude Include="Model\Room\Types\Host\HostAuthorityInputTypes.h" />
+    <ClInclude Include="Model\Room\Types\ChatTypes.h" />
+    <ClInclude Include="Model\Room\Managers\RoomManager.h" />
+    <ClInclude Include="Model\Room\Types\RoomTypes.h" />
     <ClInclude Include="Packets\PacketIdentifier.h" />
     <ClInclude Include="Packets\Chat\ChatPacket.h" />
     <ClInclude Include="Packets\PacketResultCode.h" />

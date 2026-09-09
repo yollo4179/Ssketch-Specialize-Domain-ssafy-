@@ -1,6 +1,6 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
-> 최종 갱신: 2026-09-08
+> 최종 갱신: 2026-09-09
 > 정책·반출 절차는 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md),
 > 구매/보유한 팩 전체 목록은 [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 참고.
 
@@ -36,6 +36,7 @@
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
+| AllSky (rpgwhitelock) — 스카이박스 머티리얼 | 24 | — |
 | **합계** | **79** | **72** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
@@ -253,6 +254,54 @@ GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 
 
 머티리얼 82개는 Built-in RP → `Universal Render Pipeline/Particles/Unlit`로 변환 완료된
 상태다.
+
+---
+
+## AllSky (rpgwhitelock) — 스카이박스 (2026-09-09 반출)
+
+낮/저녁/밤 × 날씨 10종이 쓰는 Equirect(`Skybox/Cubemap`) 머티리얼과 그 텍스처만 골라 옮겼다.
+선정 기준과 시간대 규칙은 `Assets/Game/Features/Environment/Config/WeatherConfig.asset` 과
+`SkyClock.SkyPhaseOf` 가 원본이고, 이 표는 무엇이 저장소에 있는지의 기록이다.
+`.png` 는 `Client/.gitattributes` 의 `assets/thirdpartyused/**/*.png` 규칙으로 LFS 를 탄다.
+
+| 머티리얼 (하위 경로) | 용도 |
+|---|---|
+| `Day Sun Mid/Day Sun Mid Clear/Day Sun Mid Clear Equirect.mat` | 맑음 낮 |
+| `Day Sun Mid/Day Sun Mid FogHigh/Day Sun Mid FogHigh Equirect.mat` | 안개 낮 |
+| `Day Sun Mid/Day Sun Mid Overcast1/Day Sun Mid Overcast1 Equirect.mat` | 흐림 낮 |
+| `Day Sun Mid/Day Sun Mid SimpleCloudLayer/Day Sun Mid SimpleCloudLayer Equirect.mat` | 구름 낮 |
+| `Day Sun Mid/Day Sun Mid StormyCumulus/Day Sun Mid StormyCumulus Equirect.mat` | 폭풍 낮 |
+| `Day Sun Sunset/Day Sun Sunset Clear/Day Sun Sunset Clear Equirect.mat` | 맑음 저녁 · 노을(날씨) 낮 |
+| `Day Sun Sunset/Day Sun Sunset EpicHigh 3/Day Sun Sunset EpicHigh Equirect.mat` | 흐림·비 저녁 |
+| `Day Sun Sunset/Day Sun Sunset SimpleCloudLayer 2/Day Sun Sunset SimpleCloudLayer Equirect.mat` | 구름 저녁 |
+| `Day Sun Sunset/Day Sun Sunset Summersky/Day Sun Sunset Summersky Equirect.mat` | 안개 저녁 |
+| `Day Twilight/Day Sun Twilight Clear/Day Sun Twilight Clear Equirect.mat` | 눈 저녁 · 황혼(날씨) 낮 |
+| `Epic/Epic Sunset B/Epic Sunset B Equirect.mat` | 노을(날씨) 밤 |
+| `Epic/Epic_SunsetDark/Epic_SunsetDark Equirect.mat` | 폭풍 저녁 |
+| `Haze/Haze_ColdIncomingSnow/Haze_ColdIncomingSnow Equirect.mat` | 눈 낮 |
+| `Mammatus/Mammatus Day Dark/Mammatus Day Dark Equirect.mat` | 비 낮 |
+| `Night Moon Mid/Night Moon Mid BrewingStorm/Night Moon Mid BrewingStorm Equirect.mat` | 비 밤 |
+| `Night Moon Mid/Night Moon Mid FogHigh/Night Moon Mid FogHigh Equirect.mat` | 안개 밤 |
+| `Night Moon Mid/Night Moon Mid Heavy/Night Moon Mid Heavy Equirect.mat` | 눈 밤 |
+| `Night Moon Mid/Night Moon Mid Overcast 1/Night Moon Mid Overcast 1 Equirect.mat` | 흐림 밤 |
+| `Night Skyglow/Night Skyglow crepuscularstyle/Night Skyglow crepuscularstyle Equirect.mat` | 황혼(날씨) 밤 |
+| `Space/Space Planet A/Space Planet A Equirect.mat` | 우주(날씨) 밤 |
+| `Space/Space Starfield/Starfield Equirect.mat` | 우주(날씨) 낮 |
+| `Space/Space_InTheVortex/AllSky_Space_InTheVortex Equirect.mat` | 폭풍 밤 |
+| `Space/Space_Nebula_BlueRed/Space_Nebula_BlueRed Equirect.mat` | 맑음 밤 |
+| `Space/Space_Nebula_NuminousGlow/Space_Nebula_NuminousGlow Equirect.mat` | 구름 밤 |
+
+합계 머티리얼 24개 · 텍스처 약 144장 · 약 424MB (LFS).
+
+## NASA 공공저작물 — 해·달 원반 텍스처 (2026-09-09)
+
+`Assets/Game/Features/Environment/Textures/` 에 둔다. NASA 이미지는 저작권이 없는 공공저작물이다
+(출처 표기만 권장). `Game/Environment/SkyBody` 셰이더가 읽는다.
+
+| 파일 | 출처 | 쓰임 |
+|---|---|---|
+| `Env_Moon_LROC_Color_1k.jpg` | NASA SVS *CGI Moon Kit*, LRO/LROC 색 지도 1k (svs.gsfc.nasa.gov/4720) | 달 원반. 등장방형 지도를 구면으로 투영 |
+| `Env_Sun_SDO_AIA304.jpg` | NASA SDO/AIA 304Å 최신 이미지 (sdo.gsfc.nasa.gov) | 해 원반 표면 무늬. 파장별 가짜색이라 채도를 낮춰 씀 |
 
 ---
 

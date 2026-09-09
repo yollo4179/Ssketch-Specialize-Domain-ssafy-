@@ -1246,6 +1246,7 @@ payload = 고정부 34바이트 + (`ChangeHeader` 8 + payload) × `changeCount`.
 | `Spawn` | 48 | `entityId`(4) `entityKind`(uint16 — 1 player, 2 item, 3 painting, 4 projectile, 5 door, 6 vehicle, 7 effect) `definitionId`(4) `stateRevision`(4) `position`(Vec3) `rotation`(Quat) `parentEntityId`(4) `attachmentId`(uint16) |
 | `Despawn` | 10 | `entityId`(4) `stateRevision`(4) `reason`(uint16) |
 | `Projectile` | 32 | `entityId`(4) `actorEntityId`(4) `shotId`(4) `spawnTick`(4) `expireTick`(4) `initialVelocity`(Vec3) |
+| `Phase` | 10 | `phase`(uint8 — 0 waiting, 1 drawing, 2 chaos, 3 evaluation, 4 roundresult, 5 gameresult) `roundIndex`(uint8, 0부터) `phaseEndTick`(4, 0이면 시한 없음) `ruleRevision`(4) |
 
 **넉백을 두 번 더하지 않는 규칙 (표준안이 명시적으로 경고하는 지점)**
 
@@ -1270,3 +1271,114 @@ payload = 고정부 34바이트 + (`ChangeHeader` 8 + payload) × `changeCount`.
 
 `Tests/Editor/HostAuthorityProtocolTests.cs`(바이트)와
 `Tests/Editor/HostAuthorityServiceTests.cs`(행동)가 위 항목을 고정한다.
+
+## 10. 평가·라운드 (담당: 평가 로직 / 라운드 전환)
+
+페이즈는 표준안 `PhaseChange`(변경 10)를 그대로 쓴다. **평가 점수는 표준안에 자리가 없어**
+새로 팠고, 팀 결정에 따라 **2300번대 전용 패킷**이다 — 드로잉(2100/2101)과 같은 관례이며
+트랜잭션(2710) 안의 변경 kind가 아니다.
+
+> 처음에는 변경 kind 17 / 명령 kind 17로 만들었다. 그 설계는 버렸고, 두 kind 공간은
+> 표준안 그대로 1~16이다. 새 kind가 필요한 사람은 17부터 고르면 된다.
+
+### 10.1 점수 집계 주체
+
+**서버가 집계한다.** 드로잉 `DrawHandler`와 같은 방식으로 서버가 필드를 검증하고 방
+인원에게 중계하며, Unity 호스트는 개입하지 않는다. 호스트 권위는 물리와 페이즈에 남는다.
+
+그래서 "제출하지 않은 사람은 평균에서 제외"라는 팀 결정은 **서버가 세는 `reviewerCount`**로
+표현된다. 클라이언트는 그 값을 분모로 쓸 뿐 스스로 세지 않는다.
+
+### 10.2 `SubmitReviewRequest` — 2300 (C2S, 헤더 4 + 본문 12)
+
+| off | size | type | 필드 | 비고 |
+|---:|---:|---|---|---|
+| 0 | 8 | `uint64` | `targetPlayerId` | **그림을 그린 사람**의 PlayerId. 0은 거부 |
+| 8 | 1 | `uint8` | `roundIndex` | 0부터. 지금 라운드와 다르면 거부 |
+| 9 | 1 | `uint8` | `score` | 0~10. 벗어나면 거부 |
+| 10 | 2 | `uint16` | `reserved` | 4바이트 경계 맞춤. 0 |
+
+**대상을 "그린 사람"으로 지목하는 이유**: 도둑질 때문에 그린 사람과 밤이 끝난 시점의 집
+주인이 다를 수 있는데, 작품의 정체성은 그린 사람 쪽이 라운드 내내 고정된다. 점수를 누가
+가져가는지는 소유권 확정이 따로 정한다.
+
+**`roundIndex`를 싣는 이유**: 평가 시간이 끝나는 순간 누른 표는 서버에 도착했을 때 이미
+다음 라운드일 수 있다. 그대로 반영하면 다음 라운드 그림에 지난 표가 붙는다.
+
+**같은 (제출자, 대상, 라운드)로 두 번 오면 덮어쓴다.** 새 표로 세면 한 사람이 두 번
+세어져 평균이 흔들린다. 응답 패킷은 없다 — 거절은 조용히 버리고, 받아들이면 집계를
+갱신해 아래를 보낸다.
+
+### 10.3 `ReviewConfirmedNotification` — 2301 (Broad, 헤더 4 + 본문 16)
+
+| off | size | type | 필드 | 비고 |
+|---:|---:|---|---|---|
+| 0 | 8 | `uint64` | `targetPlayerId` | 그림을 그린 사람. 0은 거부 |
+| 8 | 1 | `uint8` | `roundIndex` | 0부터 |
+| 9 | 1 | `uint8` | `reviewerCount` | **실제 제출 인원.** 평균의 분모 |
+| 10 | 2 | `uint16` | `scoreTotal` | 제출된 0~10점의 합 |
+| 12 | 4 | `uint32` | `revision` | 갱신마다 증가. 재전송 판별 |
+
+**평균을 반올림해 보내지 않고 합계와 인원을 따로 싣는다.** 서버와 클라이언트가 반올림을
+다르게 해서 점수가 어긋날 여지를 없애고, 화면에 "3명 평가 · 평균 7.3"처럼 근거를 보여줄
+수 있고, 팀 결정이 `reviewerCount` 한 필드로 그대로 표현된다.
+
+**점수를 가져갈 사람은 담지 않는다.** 소유권은 밤이 끝날 때 확정되는 별개의 사실이고,
+여기서 한 번 더 보내면 두 값이 어긋날 때 판단 근거가 없어진다.
+
+받는 쪽은 **앞뒤가 맞지 않는 조합을 거부한다** — `reviewerCount == 0`인데 `scoreTotal`이
+있거나, `scoreTotal > reviewerCount * 10`인 경우다. 그대로 받으면 평균이 10점을 넘거나
+0으로 나누게 되고, 그 증상은 점수판에서야 드러나 원인을 찾기 어렵다.
+
+제출이 들어올 때마다 보내면 된다. `revision`이 오르므로 받는 쪽이 뒤로 가는 값을
+재전송으로 보고 버린다.
+
+### 10.4 `Phase`(변경 10)의 소유 관계
+
+한 레코드를 두 담당이 읽는 유일한 종류다.
+
+| 읽는 쪽 | 쓰는 필드 | 버리는 필드 |
+|---|---|---|
+| `DrawingService` (드로잉) | `phase` | `roundIndex` `phaseEndTick` `ruleRevision` |
+| `WorldEventService` → `PhaseChanged` (평가·라운드) | 전부 | — |
+
+라운드 번호와 타이머의 권위는 **후자뿐이다.** 전자는 화면 페이즈만 바꾸고 라운드 정산은
+하지 않는다 — `roundIndex`를 모르는 경로에서 정산하면 `CommitRound`가 한 칸 밀린 라운드에
+점수를 붙인다. 두 경로는 같은 트랜잭션에서 갈라지므로 도착 순서는 문제가 되지 않는다.
+
+`phaseEndTick`이 초가 아니라 tick인 이유: 수신 시각을 기준으로 남은 시간을 다시 재면
+RTT만큼의 오차가 라운드마다 누적된다. 받는 쪽이 자기 추정 tick과 비교해
+`(phaseEndTick - estimatedHostTick) / simulationHz`로 환산하고, 뺄셈은 **부호 있는 차이**로
+본다 — 크기를 그냥 비교하면 u32 경계에서 남은 시간이 49일로 튄다.
+
+`ruleRevision`은 라운드 주제(prompt)를 넷이 같게 뽑는 씨앗으로도 쓴다
+(`ruleRevision * 2654435761 + roundNumber`). 주제용 필드를 새로 파지 않기 위한 선택이며,
+호스트가 주제를 명시적으로 싣게 되면 그때 대체하면 된다.
+
+**총 라운드 수 필드는 없다.** 클라이언트는 "몇 라운드짜리 판인가"를 모르고 호스트가
+`gameresult`를 보낼 때까지 계속 받는다. 마지막 라운드는 `roundresult`를 건너뛰고
+`gameresult`로 직행해도 되며, 클라이언트가 그 경로에서도 라운드를 정산한다.
+
+### 10.5 검증 상태
+
+| 검사 | 결과 |
+|---|---|
+| 세 패킷의 바이트 배치·왕복·모순값 거부 | **통과** |
+| kind 공간이 표준안 그대로 1~16으로 돌아옴 | **통과** |
+| 페이즈 6단계 → 클라이언트 3단계 매핑과 경계 판단 | **통과** |
+| `phaseEndTick` → 남은 초 환산 (u32 경계 포함) | **통과** |
+| 평균 공식·미제출 제외·revision 순서 | **통과** |
+| 제출 바이트·중복 차단·실패 시 로컬 유지 | **통과** |
+| 주제 결정성 (4인 동일, 중간 접속 동일) | **통과** |
+| 인게임 3라운드 한 판 (루프백 호스트) | **통과** — 페이즈 전환·라운드 정산·주제 변경·엔딩 성적표·동점 신호 |
+| 서버 `2300`/`2301` 핸들러 왕복 | **미수행** — 서버에 핸들러 없음 |
+| 실제 2~4 클라이언트 E2E | **미수행** |
+
+`Tests/Editor/HostAuthorityProtocolTests.cs`(페이즈 바이트),
+`Tests/Editor/HostAuthorityServiceTests.cs`(사건 발행),
+`Tests/Editor/MatchPhaseMapTests.cs`(매핑),
+`Tests/Editor/PaintingReviewTests.cs`(점수),
+`Tests/Editor/MatchWinnerTests.cs`(우승자),
+`Tests/Editor/ReviewSubmissionTests.cs`(제출 바이트·주제)가 위 항목을 고정한다.
+
+결정 근거와 잠정 항목의 배경은 `Client/Docs/Project/Dev/EVALUATION_ROUND_CONTRACT.md`에 있다.

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Network/Packet/TCPPacketHeader.h"
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Model/Voice/VoiceTypes.h"
 #include "Packets/PacketResultCode.h"
 #include "Types.h"

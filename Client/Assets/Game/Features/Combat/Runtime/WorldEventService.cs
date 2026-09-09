@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -182,6 +182,87 @@ public readonly struct ConfirmedDespawn
     public ushort Reason { get; }
 }
 
+/// <summary>호스트가 확정한 라운드·페이즈 전환입니다.</summary>
+/// <remarks>
+/// 와이어의 <see cref="PhaseChange"/>를 그대로 넘기지 않고 <see cref="SecondsRemaining"/>를
+/// 함께 계산해 싣습니다. 페이즈를 소비하는 쪽은 게임 로직(타이머 UI, 라운드 정산)이고,
+/// 거기에 호스트 tick과 <c>SimulationHz</c>를 다시 들려주면 시계 환산 코드가 소비자마다
+/// 하나씩 복사됩니다.
+/// </remarks>
+public readonly struct ConfirmedPhase
+{
+    public ConfirmedPhase(
+        DrawingSessionPhase phase, int roundIndex, uint phaseEndTick,
+        uint ruleRevision, float secondsRemaining)
+    {
+        Phase = phase;
+        RoundIndex = roundIndex;
+        PhaseEndTick = phaseEndTick;
+        RuleRevision = ruleRevision;
+        SecondsRemaining = secondsRemaining;
+    }
+
+    public DrawingSessionPhase Phase { get; }
+
+    /// <summary>0부터 세는 라운드 번호입니다.</summary>
+    public int RoundIndex { get; }
+
+    public uint PhaseEndTick { get; }
+    public uint RuleRevision { get; }
+
+    /// <summary>이 페이즈가 끝나기까지 남은 초입니다. 시한이 없거나 이미 지났으면 0입니다.</summary>
+    public float SecondsRemaining { get; }
+
+    /// <summary>마지막 페이즈입니다 — 이 뒤로 라운드가 더 오지 않습니다.</summary>
+    public bool IsFinal => Phase == DrawingSessionPhase.GameResult;
+}
+
+/// <summary>호스트가 확정한 그림 한 점의 평가 결과입니다.</summary>
+/// <remarks>
+/// 평균을 여기서 계산해 주는 이유는 <see cref="ConfirmedPhase.SecondsRemaining"/>과
+/// 같습니다 — 나눗셈과 0 나누기 방어를 소비자마다 복사하지 않기 위해서입니다.
+/// 근거인 <see cref="ScoreTotal"/>·<see cref="ReviewerCount"/>도 그대로 함께 넘겨,
+/// 화면이 "3명 평가 · 평균 7.3"처럼 보여줄 수 있게 합니다.
+/// </remarks>
+public readonly struct ConfirmedReview
+{
+    public ConfirmedReview(
+        ulong targetPlayerIdentifier, int roundIndex, int reviewerCount,
+        int scoreTotal, uint revision)
+    {
+        TargetPlayerIdentifier = targetPlayerIdentifier;
+        RoundIndex = roundIndex;
+        ReviewerCount = reviewerCount;
+        ScoreTotal = scoreTotal;
+        Revision = revision;
+    }
+
+    /// <summary>
+    /// 평가 대상 그림을 그린 사람의 PlayerId입니다.
+    /// </summary>
+    /// <remarks>
+    /// 도둑질 때문에 "그린 사람"과 "밤이 끝난 시점의 집 주인"이 다를 수 있는데, 작품의
+    /// 정체성은 그린 사람 쪽이 라운드 내내 고정됩니다. 점수를 누가 가져가는지는 소유권
+    /// 확정이 따로 정합니다.
+    /// </remarks>
+    public ulong TargetPlayerIdentifier { get; }
+
+    public int RoundIndex { get; }
+
+    /// <summary>실제로 제출한 사람 수입니다 (팀 결정 d4: 미제출자는 분모에서 빠집니다).</summary>
+    public int ReviewerCount { get; }
+
+    public int ScoreTotal { get; }
+    public uint Revision { get; }
+
+    /// <summary>아무도 평가하지 않았습니까. 이 경우 평균은 0입니다.</summary>
+    public bool HasAnyReviewer => ReviewerCount > 0;
+
+    /// <summary>제출된 점수의 평균입니다 (0~10). 아무도 없으면 0입니다.</summary>
+    public float AverageScore =>
+        ReviewerCount > 0 ? ScoreTotal / (float)ReviewerCount : 0f;
+}
+
 /// <summary>
 /// 2710 트랜잭션을 이동·공격이 쓰는 사건으로 바꾸는 앱 수명 서비스입니다.
 /// </summary>
@@ -202,6 +283,25 @@ public interface IWorldEventService : IDisposable
     event Action<ConfirmedMotionEffect> MotionEffectConfirmed;
 
     event Action<ConfirmedStatusEffect> StatusEffectChanged;
+
+    /// <summary>
+    /// 라운드·페이즈가 넘어갔습니다. 같은 페이즈가 다시 와도(재전송·재접속) 발행합니다.
+    /// </summary>
+    /// <remarks>
+    /// 중복을 여기서 걸러내지 않는 이유는 남은 시간이 매번 갱신돼야 하기 때문입니다.
+    /// 같은 페이즈를 두 번 정산하면 안 되는 쪽(라운드 정산)은 스스로 판단합니다 —
+    /// 여기서 걸러 버리면 재접속한 사람의 타이머가 멈춥니다.
+    /// </remarks>
+    event Action<ConfirmedPhase> PhaseChanged;
+
+    /// <summary>
+    /// 그림 한 점의 평가 집계가 확정됐습니다 (전용 패킷 2301).
+    /// </summary>
+    /// <remarks>
+    /// 누군가 늦게 제출하면 같은 그림의 집계가 다시 옵니다. 그때 <c>Revision</c>이
+    /// 오르므로, 반영하는 쪽이 뒤로 가는 값을 재전송으로 보고 버려야 합니다.
+    /// </remarks>
+    event Action<ConfirmedReview> ReviewConfirmed;
 }
 
 /// <summary>2710 수신을 담당하는 <see cref="IWorldEventService"/> 구현입니다.</summary>
@@ -225,6 +325,8 @@ public sealed class WorldEventService : IWorldEventService
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
 
         _subscriptions.Add(_tcp.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
+        _subscriptions.Add(
+            _tcp.Messages.Subscribe<ReviewConfirmedNotification>(OnReviewConfirmed));
         _session.WorldChanged += OnWorldChanged;
     }
 
@@ -236,6 +338,8 @@ public sealed class WorldEventService : IWorldEventService
     public event Action<ConfirmedShot> ShotConfirmed;
     public event Action<ConfirmedMotionEffect> MotionEffectConfirmed;
     public event Action<ConfirmedStatusEffect> StatusEffectChanged;
+    public event Action<ConfirmedPhase> PhaseChanged;
+    public event Action<ConfirmedReview> ReviewConfirmed;
 
     public void Dispose()
     {
@@ -296,6 +400,9 @@ public sealed class WorldEventService : IWorldEventService
                 break;
             case WorldChangeKind.StatusEffect:
                 ApplyStatusEffect(change);
+                break;
+            case WorldChangeKind.Phase:
+                ApplyPhase(change);
                 break;
 
             // 그 밖의 종류는 다른 담당의 몫입니다. 모른다고 트랜잭션 전체를 버리면
@@ -410,6 +517,52 @@ public sealed class WorldEventService : IWorldEventService
             status.EndTick,
             status.IsActive,
             status.TargetEntityIdentifier == _session.SelfEntityIdentifier));
+    }
+
+    private void ApplyPhase(WorldChangeRecord change)
+    {
+        if (!WorldChangePayloads.TryReadPhase(change, out PhaseChange phase)) return;
+
+        PhaseChanged?.Invoke(new ConfirmedPhase(
+            phase.Phase, phase.RoundIndex, phase.PhaseEndTick, phase.RuleRevision,
+            SecondsUntil(phase.PhaseEndTick)));
+    }
+
+    /// <summary>
+    /// 전용 패킷 <c>ReviewConfirmedNotification</c>(2301)을 사건으로 바꿉니다.
+    /// </summary>
+    /// <remarks>
+    /// 다른 사건들과 달리 <b>7014 트랜잭션이 아니라 자기 패킷으로 옵니다.</b> 팀이
+    /// "평가는 2300번대 전용 패킷"으로 정했기 때문이고, 그래서 세대 검사도 트랜잭션의
+    /// <c>Accepts</c>를 거치지 않습니다 — 이 패킷에는 월드 세대가 실려 있지 않습니다.
+    /// 대신 라운드 번호가 어긋난 확정은 소비자(<c>MatchDirector</c>)가 버립니다.
+    /// </remarks>
+    private void OnReviewConfirmed(ReviewConfirmedNotification notification)
+    {
+        if (_disposed || notification == null) return;
+
+        ReviewConfirmed?.Invoke(new ConfirmedReview(
+            notification.TargetPlayerIdentifier, notification.RoundIndex,
+            notification.ReviewerCount, notification.ScoreTotal, notification.Revision));
+    }
+
+    /// <summary>
+    /// 절대 호스트 tick을 남은 초로 바꿉니다.
+    /// </summary>
+    /// <remarks>
+    /// tick은 u32이고 60Hz에서 828일마다 한 바퀴 돕니다. 한 판이 그만큼 가지는 않지만
+    /// 호스트가 0에서 시작하지 않을 수 있어, 뺄셈은 부호 있는 차이로 봅니다 — 그냥
+    /// 크기를 비교하면 경계를 넘는 순간 남은 시간이 49일로 튑니다.
+    /// </remarks>
+    private float SecondsUntil(uint endTick)
+    {
+        if (endTick == 0) return 0f;
+
+        int hz = _session.SimulationHz;
+        if (hz <= 0) return 0f;
+
+        int remaining = unchecked((int)(endTick - _session.EstimatedHostTick));
+        return remaining <= 0 ? 0f : remaining / (float)hz;
     }
 
     private void OnWorldChanged(HostWorldContext world)

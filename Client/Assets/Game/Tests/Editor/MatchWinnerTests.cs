@@ -1,0 +1,171 @@
+﻿using NUnit.Framework;
+
+/// <summary>
+/// 우승자가 정해지는 방식을 고정합니다 — 팀 결정 d6("데스매치로").
+/// </summary>
+/// <remarks>
+/// 이전 구현은 최상위 동점을 <c>마지막 라운드 점수 → 도둑질 횟수</c>로 <b>조용히</b>
+/// 가렸습니다. d6이 데스매치로 정해진 뒤로는 그 침묵이 버그입니다 — 데스매치를 해야
+/// 하는 판이 그냥 끝나 버리고 아무도 그 사실을 모릅니다. 데스매치 모드 자체는 완전판이
+/// 밀레스톤 6으로 미뤄 둔 범위라 여기서는 <b>필요를 드러내는 신호</b>까지만 검사합니다.
+/// </remarks>
+public sealed class MatchWinnerTests
+{
+    private static MatchDirector Offline() => MatchDirector.CreateOffline();
+
+    private static void Score(MatchDirector match, string label, params int[] rounds)
+    {
+        MatchParticipant participant = match.FindByLabel(label);
+        Assert.IsNotNull(participant, "명단에 없는 참가자입니다: " + label);
+        foreach (int round in rounds) participant.AddRoundScore(round);
+    }
+
+    [Test]
+    public void 점수가_다르면_1위가_정해진다()
+    {
+        MatchDirector match = Offline();
+        var labels = Labels(match);
+
+        Score(match, labels[0], 5, 5);   // 10
+        Score(match, labels[1], 9, 8);   // 17
+        Score(match, labels[2], 1, 1);   // 2
+        Score(match, labels[3], 0, 0);   // 0
+
+        Assert.AreEqual(labels[1], match.Winner.Label);
+        Assert.IsFalse(match.RequiresDeathmatch, "동점이 아닌데 데스매치가 필요하다고 합니다.");
+        Assert.AreEqual(1, match.TopTied().Count);
+    }
+
+    /// <summary>
+    /// 1위가 동점이면 데스매치가 필요합니다. 마지막 라운드 점수로 조용히 가리지
+    /// 않는 것이 핵심입니다.
+    /// </summary>
+    [Test]
+    public void 최상위_동점은_데스매치가_필요하다()
+    {
+        MatchDirector match = Offline();
+        var labels = Labels(match);
+
+        // 총점은 같고 마지막 라운드만 다릅니다 — 이전 규칙이라면 여기서 1등이 갈립니다.
+        Score(match, labels[0], 10, 4);  // 14, 마지막 4
+        Score(match, labels[1], 4, 10);  // 14, 마지막 10
+        Score(match, labels[2], 3, 3);   // 6
+        Score(match, labels[3], 0, 0);   // 0
+
+        Assert.IsTrue(match.RequiresDeathmatch,
+            "총점 동점인데 데스매치 필요를 알리지 않습니다.");
+
+        var tied = match.TopTied();
+        Assert.AreEqual(2, tied.Count);
+        CollectionAssert.AreEquivalent(
+            new[] { labels[0], labels[1] },
+            new[] { tied[0].Label, tied[1].Label });
+    }
+
+    /// <summary>넷이 모두 0점인 판도 동점입니다 — 아무도 그리지 않은 경우.</summary>
+    [Test]
+    public void 전원_0점도_동점이다()
+    {
+        MatchDirector match = Offline();
+
+        foreach (MatchParticipant participant in match.Participants)
+        {
+            participant.AddRoundScore(0);
+        }
+
+        Assert.IsTrue(match.RequiresDeathmatch);
+        Assert.AreEqual(match.Participants.Count, match.TopTied().Count);
+    }
+
+    /// <summary>
+    /// 표시 순서는 여전히 결정적이어야 합니다. 목록을 그려야 하고, 같은 상태에서
+    /// 매번 다른 순서가 나오면 화면이 흔들립니다.
+    /// </summary>
+    [Test]
+    public void 동점이어도_표시_순서는_결정적이다()
+    {
+        MatchDirector match = Offline();
+        var labels = Labels(match);
+
+        Score(match, labels[0], 7, 7);
+        Score(match, labels[1], 7, 7);
+        Score(match, labels[2], 1, 1);
+        Score(match, labels[3], 1, 1);
+
+        string first = string.Join(",", Order(match));
+        string second = string.Join(",", Order(match));
+
+        Assert.AreEqual(first, second);
+    }
+
+    /// <summary>
+    /// 동점 여부가 성적표를 타고 엔딩까지 전달돼야 합니다.
+    /// </summary>
+    /// <remarks>
+    /// 처음에는 <see cref="MatchDirector.RequiresDeathmatch"/>만 만들고 성적표에 싣지
+    /// 않았습니다. 그 결과 인게임에서 1·2·3위가 모두 5점인데 엔딩이 "우승 — 화가 2"로
+    /// 선언했습니다 — 조용히 잘못된 우승자를 발표하는 것이 팀 결정 d6이 막으려던 바로
+    /// 그 상황입니다.
+    /// </remarks>
+    [Test]
+    public void 동점_여부가_성적표에_실린다()
+    {
+        MatchDirector match = Offline();
+        var labels = Labels(match);
+
+        Score(match, labels[0], 5);
+        Score(match, labels[1], 5);
+        Score(match, labels[2], 5);
+        Score(match, labels[3], 0);
+
+        MatchResultBuilder.BuildRanking(match, totalRounds: 3);
+
+        Assert.IsTrue(MatchResult.RequiresDeathmatch,
+            "동점인데 성적표가 데스매치 필요를 싣지 않았습니다.");
+        Assert.AreEqual(3, MatchResult.TiedAtTopCount);
+        Assert.AreEqual(4, MatchResult.Ranking.Count);
+        Assert.AreEqual(3, MatchResult.TotalRounds);
+
+        MatchResult.Clear("테스트 정리");
+    }
+
+    [Test]
+    public void 동점이_아니면_데스매치를_요구하지_않는다()
+    {
+        MatchDirector match = Offline();
+        var labels = Labels(match);
+
+        Score(match, labels[0], 9);
+        Score(match, labels[1], 5);
+        Score(match, labels[2], 3);
+        Score(match, labels[3], 0);
+
+        MatchResultBuilder.BuildRanking(match, totalRounds: 3);
+
+        Assert.IsFalse(MatchResult.RequiresDeathmatch);
+        Assert.AreEqual(1, MatchResult.TiedAtTopCount);
+
+        // 성적표의 Label 은 화면에 보일 이름(DisplayName)입니다 — 참가자 식별용
+        // Label("Player")이 아니라 표시용 이름("나")이 들어갑니다.
+        Assert.AreEqual(match.DisplayNameOf(labels[0]), MatchResult.Winner.Label);
+        Assert.AreEqual(9, MatchResult.Winner.Score);
+
+        MatchResult.Clear("테스트 정리");
+    }
+
+    private static string[] Order(MatchDirector match)
+    {
+        var standings = match.Standings();
+        string[] order = new string[standings.Count];
+        for (int i = 0; i < standings.Count; i++) order[i] = standings[i].Label;
+        return order;
+    }
+
+    private static string[] Labels(MatchDirector match)
+    {
+        string[] labels = new string[match.Participants.Count];
+        for (int i = 0; i < labels.Length; i++) labels[i] = match.Participants[i].Label;
+        Assert.GreaterOrEqual(labels.Length, 4, "오프라인 명단이 4명보다 적습니다.");
+        return labels;
+    }
+}

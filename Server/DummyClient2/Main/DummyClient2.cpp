@@ -1,6 +1,6 @@
 #include "CorePch.h"
 
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Network/Packet/TCPPacketHeader.h"
 #include "Network/Socket/SocketUtils.h"
 #include "Packets/Chat/ChatPacket.h"

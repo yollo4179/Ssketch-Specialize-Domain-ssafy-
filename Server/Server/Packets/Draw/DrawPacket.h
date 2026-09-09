@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Network/Packet/TCPPacketHeader.h"
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Types.h"
 
 class DrawPacket final
@@ -44,7 +44,6 @@ public:
 		TCPPacketHeader		Header;
 
 		PlayerId			DrawerPlayerIdentifier;
-
 		PlayerId			TargetPlayerIdentifier;
 
 		uint64				StrokeIdentifier;

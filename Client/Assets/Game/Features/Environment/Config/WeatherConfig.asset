@@ -16,7 +16,8 @@ MonoBehaviour:
   _weathers:
   - Label: 맑음
     DaySky: {fileID: 2100000, guid: bb280d69c2d6e4d1cbed619126fd86be, type: 2}
-    NightSky: {fileID: 2100000, guid: e406ea21218664d7bb8f6965e0a39f78, type: 2}
+    DuskSky: {fileID: 2100000, guid: ff2a752515611499daf1063c7f7c118a, type: 2}
+    NightSky: {fileID: 2100000, guid: 31860561804734da194fb5d54a9e9492, type: 2}
     Saturation: 1.0
     ExposureScale: 1.0
     SunIntensityScale: 1.0
@@ -27,7 +28,8 @@ MonoBehaviour:
     PrecipitationRate: 0
   - Label: 구름
     DaySky: {fileID: 2100000, guid: 51cf30c974b684cd5bb139d3198051f4, type: 2}
-    NightSky: {fileID: 2100000, guid: cb3bd07cba1a34320a88d26d04eca09d, type: 2}
+    DuskSky: {fileID: 2100000, guid: 9dbabddb975114d85b2215ff256b5745, type: 2}
+    NightSky: {fileID: 2100000, guid: 237e2f923b35447debb80a21ffdacea6, type: 2}
     Saturation: 0.85
     ExposureScale: 0.92
     SunIntensityScale: 0.8
@@ -38,6 +40,7 @@ MonoBehaviour:
     PrecipitationRate: 0
   - Label: 흐림
     DaySky: {fileID: 2100000, guid: faec157bc2a1444fa91eb337628b7e4f, type: 2}
+    DuskSky: {fileID: 2100000, guid: d5af837f88e7642328ed639991fbe9ac, type: 2}
     NightSky: {fileID: 2100000, guid: cc9825b785074466dbe55cc5b1e43037, type: 2}
     Saturation: 0.55
     ExposureScale: 0.75
@@ -49,6 +52,7 @@ MonoBehaviour:
     PrecipitationRate: 0
   - Label: 비
     DaySky: {fileID: 2100000, guid: 7a9f2615ab225482dbd53de7253ddee7, type: 2}
+    DuskSky: {fileID: 2100000, guid: d5af837f88e7642328ed639991fbe9ac, type: 2}
     NightSky: {fileID: 2100000, guid: 94c7fa30da39c4be68d1a32c507275f8, type: 2}
     Saturation: 0.35
     ExposureScale: 0.55
@@ -60,7 +64,8 @@ MonoBehaviour:
     PrecipitationRate: 900
   - Label: 폭풍
     DaySky: {fileID: 2100000, guid: a0d05f071bc49456d98784612544420a, type: 2}
-    NightSky: {fileID: 2100000, guid: 973bdb4ea74bc4a2490365a0947d8b02, type: 2}
+    DuskSky: {fileID: 2100000, guid: 3bd27792d90704c84bee18e1430a90ed, type: 2}
+    NightSky: {fileID: 2100000, guid: e0594306cc15b4d2ebabdb1e0c9830e5, type: 2}
     Saturation: 0.25
     ExposureScale: 0.45
     SunIntensityScale: 0.15
@@ -71,6 +76,7 @@ MonoBehaviour:
     PrecipitationRate: 1600
   - Label: 안개
     DaySky: {fileID: 2100000, guid: a6cdaa160b4ad4e589f8e6fa71c25650, type: 2}
+    DuskSky: {fileID: 2100000, guid: e2f17a34582a24b92846a27b96ba93c5, type: 2}
     NightSky: {fileID: 2100000, guid: df346890defdf487d85a94b4ddb9b51d, type: 2}
     Saturation: 0.45
     ExposureScale: 0.7
@@ -82,6 +88,7 @@ MonoBehaviour:
     PrecipitationRate: 0
   - Label: 눈
     DaySky: {fileID: 2100000, guid: 4f06ceb97aeb94c499d605226aec313a, type: 2}
+    DuskSky: {fileID: 2100000, guid: 6b0fac7997de745639d1aab52d7020a1, type: 2}
     NightSky: {fileID: 2100000, guid: c317fdcba74ce4d0b98bcdda8f6567d4, type: 2}
     Saturation: 0.5
     ExposureScale: 0.8
@@ -93,6 +100,7 @@ MonoBehaviour:
     PrecipitationRate: 600
   - Label: 노을
     DaySky: {fileID: 2100000, guid: ff2a752515611499daf1063c7f7c118a, type: 2}
+    DuskSky: {fileID: 0}
     NightSky: {fileID: 2100000, guid: 914e96f83e06847f69ff4e37d7197bc2, type: 2}
     Saturation: 1.0
     ExposureScale: 0.95
@@ -104,6 +112,7 @@ MonoBehaviour:
     PrecipitationRate: 0
   - Label: 황혼
     DaySky: {fileID: 2100000, guid: 6b0fac7997de745639d1aab52d7020a1, type: 2}
+    DuskSky: {fileID: 0}
     NightSky: {fileID: 2100000, guid: fd6e64362300a486fb38420ff0ffe86b, type: 2}
     Saturation: 0.75
     ExposureScale: 0.65
@@ -115,6 +124,7 @@ MonoBehaviour:
     PrecipitationRate: 0
   - Label: 우주
     DaySky: {fileID: 2100000, guid: 602137309db114d1d86b101a0a18ad13, type: 2}
+    DuskSky: {fileID: 0}
     NightSky: {fileID: 2100000, guid: a79dedc728c0547ccb09429141cc9a34, type: 2}
     Saturation: 1.0
     ExposureScale: 1.0

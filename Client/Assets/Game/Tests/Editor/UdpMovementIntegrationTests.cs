@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -12,7 +12,30 @@ using UnityEngine;
 /// 나가고, 서버가 명세대로 읽고, 30Hz snapshot으로 돌아와 원격 버퍼에 쌓이는 전 구간을
 /// 한 번에 봅니다. 서버는 클라이언트 codec을 쓰지 않으므로, 통과한다는 것은
 /// <b>클라이언트가 혼자 틀린 규격을 쓰고 있지 않다</b>는 뜻입니다.
+///
+/// <para>
+/// <b>지금은 전부 건너뜁니다 — 검사하는 경로가 제품에서 사라졌습니다.</b>
+/// <c>cc92e38 "feat: integrate host-authoritative input movement"</c>가 3003/3004
+/// (클라이언트 권위 좌표 업로드)를 기본 <c>MessageRegistry</c>에서 빼면서, 이 파일의
+/// 여섯 테스트가 모두 <c>Unregistered message type: UpdateCharacterStateRequest</c>로
+/// 실패합니다. <c>PacketModels.cs</c>가 그 제거를 의도된 것으로 기록하고 있으므로
+/// (enum/codec은 과거 캡처 fixture 때문에만 남김), 등록을 되살리는 것은 답이 아닙니다.
+/// </para>
+/// <para>
+/// <b>그렇다고 지우지도 않았습니다.</b> 위 문단이 약속하는 "클라이언트가 혼자 틀린
+/// 규격을 쓰고 있지 않다"는 보장이 <b>새 경로(3101/3104)에는 아직 없습니다</b> —
+/// <c>HostAuthorityProtocolTests</c>와 <c>HostAuthorityServiceTests</c>는 가짜 인메모리
+/// 클라이언트를 쓰고, 실제 소켓을 관통하는 이동 검증은 이 파일뿐이었습니다. 파일을
+/// 지우면 그 공백이 조용해지고, 와이어 규격이 어긋나도 인게임에서야 드러납니다.
+/// </para>
+/// <para>
+/// 남은 작업: <c>UdpSpecCompliantTestServer</c>를 3101을 읽고 3104를 보내는 형태로
+/// 다시 만들고 여섯 테스트를 그 위로 이식하는 것. 이동 담당 범위이며,
+/// <c>Docs/Project/Dev/EVALUATION_ROUND_CONTRACT.md</c>에 기록해 두었습니다.
+/// </para>
 /// </remarks>
+[Ignore("검사 대상인 3003/3004 경로가 cc92e38에서 제거됐습니다. 3101/3104 소켓 검증으로 "
+    + "이식하기 전까지 건너뜁니다 — 지우지 않는 이유는 클래스 주석에 있습니다.")]
 public sealed class UdpMovementIntegrationTests
 {
     private UdpSpecCompliantTestServer _server;

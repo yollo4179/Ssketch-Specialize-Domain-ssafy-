@@ -4,7 +4,7 @@
 #include "NetworkTest.h"
 #include "Test/Connect/NetworkTestUtils.h"
 #include "Network/Socket/SocketUtils.h"
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Packets/Draw/DrawPacket.h"
 #include "Handler/Utils/PacketUtils.h"
 #include "Network/Packet/TCPPacketHeader.h"

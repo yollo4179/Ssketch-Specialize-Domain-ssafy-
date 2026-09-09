@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 /*
@@ -1127,6 +1127,44 @@ public readonly struct ProjectileChange
 }
 
 /// <summary>
+/// 라운드·페이즈 전환입니다 (표준안 <c>PhaseChange</c>, kind 10, 10 bytes).
+/// </summary>
+/// <remarks>
+/// 페이즈 타이머와 라운드 번호의 <b>유일한 권위</b>입니다. 클라이언트는 자기 시계로
+/// 페이즈를 넘기지 않습니다 — 넷이 각자 넘기면 라운드가 어긋나고, 그림이 폐기되는
+/// 시점이 사람마다 달라집니다.
+///
+/// <see cref="PhaseEndTick"/>은 초가 아니라 호스트 tick입니다. RTT만큼 밀린 수신 시각을
+/// 기준으로 남은 시간을 다시 재면 라운드마다 오차가 누적되므로, 표준안은 절대 tick으로
+/// 싣고 받는 쪽이 자기 추정 tick과 비교하게 합니다.
+/// </remarks>
+public readonly struct PhaseChange
+{
+    public PhaseChange(
+        DrawingSessionPhase phase, byte roundIndex, uint phaseEndTick, uint ruleRevision)
+    {
+        Phase = phase;
+        RoundIndex = roundIndex;
+        PhaseEndTick = phaseEndTick;
+        RuleRevision = ruleRevision;
+    }
+
+    public DrawingSessionPhase Phase { get; }
+
+    /// <summary>0부터 셉니다. 화면에 보이는 "Round 1"은 이 값 + 1입니다.</summary>
+    public byte RoundIndex { get; }
+
+    /// <summary>이 페이즈가 끝나는 호스트 tick입니다. 0이면 시한이 없습니다.</summary>
+    public uint PhaseEndTick { get; }
+
+    /// <summary>적용 게임 설정 revision입니다. 라운드 주제를 넷이 같게 뽑는 씨앗으로도
+    /// 씁니다 — 주제용 필드를 새로 파지 않기 위한 선택입니다.</summary>
+    public uint RuleRevision { get; }
+
+    public const int Size = 10;
+}
+
+/// <summary>
 /// 변경 레코드 본문을 읽고 씁니다.
 /// </summary>
 /// <remarks>
@@ -1375,6 +1413,49 @@ public static class WorldChangePayloads
         writer.WriteSingle(change.InitialVelocityX);
         writer.WriteSingle(change.InitialVelocityY);
         writer.WriteSingle(change.InitialVelocityZ);
+        return writer.ToArray();
+    }
+
+    /// <summary>
+    /// 페이즈 전환을 읽습니다.
+    /// </summary>
+    /// <remarks>
+    /// 모르는 <c>phase</c> 값은 <b>false로 물러납니다</b> — 예외를 던지지도, 임의의
+    /// 페이즈로 깎아내리지도 않습니다. 던지면 같은 트랜잭션에 실린 확정 사실까지 함께
+    /// 사라지고, <see cref="DrawingSessionPhase.Waiting"/> 같은 값으로 깎으면 진행 중인
+    /// 평가 화면이 닫혀 버립니다. 적용하지 않고 마지막으로 아는 페이즈를 유지하는 것이
+    /// 둘 중 어느 쪽보다 안전합니다.
+    /// </remarks>
+    public static bool TryReadPhase(WorldChangeRecord record, out PhaseChange change)
+    {
+        change = default;
+        if (record == null || record.Kind != WorldChangeKind.Phase) return false;
+        if (record.Payload.Length != PhaseChange.Size) return false;
+
+        try
+        {
+            PacketReader reader = new PacketReader(record.Payload);
+            byte phase = reader.ReadUInt8();
+            if (phase > (byte)DrawingSessionPhase.GameResult) return false;
+
+            change = new PhaseChange(
+                (DrawingSessionPhase)phase, reader.ReadUInt8(),
+                reader.ReadUInt32(), reader.ReadUInt32());
+            return true;
+        }
+        catch (ProtocolViolationException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] WritePhase(in PhaseChange change)
+    {
+        PacketWriter writer = new PacketWriter(PhaseChange.Size);
+        writer.WriteUInt8((byte)change.Phase);
+        writer.WriteUInt8(change.RoundIndex);
+        writer.WriteUInt32(change.PhaseEndTick);
+        writer.WriteUInt32(change.RuleRevision);
         return writer.ToArray();
     }
 

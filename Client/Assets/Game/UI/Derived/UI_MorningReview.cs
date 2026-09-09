@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -65,6 +65,16 @@ public sealed class UI_MorningReview : UIWindow
     /// <summary>모든 그림 평가가 끝났을 때 발생합니다. 상위 흐름(PhaseController)이
     /// 라운드 점수 확정과 화면 닫기를 처리합니다.</summary>
     public event Action ReviewCompleted;
+
+    /// <summary>
+    /// 점수를 호스트로 보내는 통로입니다. 연결되지 않으면 비어 있고, 그때도 화면은
+    /// 로컬 점수만으로 정상 동작합니다.
+    /// </summary>
+    /// <remarks>
+    /// 이 화면이 네트워크를 직접 잡지 않는 것은 <c>UI_DEVELOPMENT_RULES.md</c>의 원칙
+    /// 때문입니다 — 화면은 게임 상태를 직접 뒤지지 않고 받아만 씁니다.
+    /// </remarks>
+    public event Action<PaintingReview> Submit;
 
     protected override void OnInitialize()
     {
@@ -226,8 +236,17 @@ public sealed class UI_MorningReview : UIWindow
             return;
         }
 
-        _queue[_index].SubmitPlayerReview(
+        PaintingReview review = _queue[_index];
+
+        // 로컬에 먼저 반영합니다. 호스트 확정을 기다리는 동안에도 자기가 낸 점수는
+        // 화면에 남아 있어야 하고, 서버가 2707을 아직 처리하지 않아(안건 2 미결)
+        // 확정이 영영 오지 않을 수도 있습니다.
+        review.SubmitLocalReview(
             Mathf.RoundToInt(_scoreSlider.value), _commentInput.text);
+
+        // 제출을 호스트로 보냅니다. 연결돼 있지 않으면 아무 일도 하지 않습니다 —
+        // 방 없이 도는 단독 씬에서도 이 화면은 그대로 돌아가야 합니다.
+        Submit?.Invoke(review);
 
         _index++;
         if (_index >= _queue.Count)
@@ -295,6 +314,7 @@ public sealed class UI_MorningReview : UIWindow
         }
 
         ReviewCompleted = null;
+        Submit = null;
         ClearPreview();
     }
 }

@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+﻿#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -122,9 +122,181 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
 
     private void OnDestroy()
     {
+        DetachRoundDriver();
+
         _cancellation?.Cancel();
         _cancellation?.Dispose();
     }
+
+    /// <summary>
+    /// 방 없이 띄운 플레이테스트에서도 라운드와 평가가 돌아가게 합니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="InGameEntryPoint"/>는 <c>Room.Current</c>가 있을 때만 페이즈를 호스트에
+    /// 넘깁니다. 이 창은 방을 만들지 않고 소켓만 붙이므로, 그대로 두면 오프라인 타이머가
+    /// 돌아 <b>정작 검사하려는 경로가 실행되지 않습니다.</b> 방이 있으면 손대지 않습니다 —
+    /// 두 번 구독하면 라운드 정산이 두 번 일어납니다.
+    /// </remarks>
+    private void AttachRoundDriverIfUnowned()
+    {
+        if (_services.Room.Current != null) return;
+
+        PhaseController.Instance.NetworkControlled = true;
+        _services.WorldEvents.PhaseChanged += OnHostPhaseChanged;
+        _services.WorldEvents.ReviewConfirmed += OnHostReviewConfirmed;
+
+        _reviews = new ReviewService(SendReviewAsync);
+        PhaseController.Instance.ReviewSubmitter = SubmitReview;
+
+        _ownsRoundDriver = true;
+    }
+
+    private void DetachRoundDriver()
+    {
+        if (!_ownsRoundDriver || _services == null) return;
+
+        _services.WorldEvents.PhaseChanged -= OnHostPhaseChanged;
+        _services.WorldEvents.ReviewConfirmed -= OnHostReviewConfirmed;
+
+        // Instance 를 쓰면 이미 파괴된 컨트롤러를 새로 만들면서 성적표를 비웁니다.
+        if (PhaseController.Current != null)
+        {
+            PhaseController.Current.ReviewSubmitter = null;
+        }
+
+        _reviews = null;
+        _ownsRoundDriver = false;
+    }
+
+    private static void OnHostPhaseChanged(ConfirmedPhase phase)
+    {
+        PhaseController controller = PhaseController.Current;
+        if (controller == null) return;
+
+        controller.ApplyNetworkPhase(
+            phase.Phase, phase.RoundIndex, phase.SecondsRemaining, phase.RuleRevision);
+    }
+
+    private static void OnHostReviewConfirmed(ConfirmedReview review)
+    {
+        PhaseController controller = PhaseController.Current;
+        if (controller == null || controller.Match == null) return;
+
+        controller.Match.ApplyConfirmedReview(
+            review.TargetPlayerIdentifier, review.RoundIndex, review.ReviewerCount,
+            review.ScoreTotal, review.Revision, controller.NetworkRoundIndex);
+    }
+
+    private void SubmitReview(PaintingReview review)
+    {
+        if (_reviews == null || review == null || !review.HasLocalReview) return;
+
+        PhaseController controller = PhaseController.Current;
+        if (controller == null) return;
+
+        int roundIndex = controller.NetworkRoundIndex;
+        if (roundIndex < 0) return;
+
+        _ = _reviews.SubmitAsync(
+            review, roundIndex, review.LocalScore,
+            _cancellation != null ? _cancellation.Token : default);
+    }
+
+    /// <summary>
+    /// 라운드·평가가 실제로 동작하는지 볼 수 있는 줄들입니다.
+    /// </summary>
+    /// <remarks>
+    /// 게임 화면의 페이즈 바는 <c>GamePhase</c>가 3단계라 <c>evaluation</c>과
+    /// <c>roundresult</c>가 둘 다 "아침"으로 보입니다. <b>그 둘의 경계가 바로 라운드
+    /// 정산 시점</b>이라, 눈으로 확인하려면 호스트가 준 6단계 값을 봐야 합니다.
+    ///
+    /// "호스트 페이즈: 못 받음"이면 kind 10을 아무도 발행하지 않는 것이고, 그 상태에서는
+    /// 타이머가 로컬 값을 0까지 세고 멈춥니다 — 지금 실서버의 상태입니다.
+    /// </remarks>
+    private void DrawRoundDiagnostics()
+    {
+        // 이 러너는 DontDestroyOnLoad 라 엔딩 씬에서도 OnGUI 가 돕니다. Instance 로
+        // 받으면 매 프레임 파괴된 컨트롤러를 새로 만들고, 그 Awake 가 MatchResult 를
+        // 비워 엔딩이 "결과가 없습니다"로 뜹니다.
+        PhaseController phase = PhaseController.Current;
+        if (phase == null) return;
+
+        GUILayout.Space(6f);
+
+        if (!phase.HasNetworkPhase)
+        {
+            GUILayout.Label("호스트 페이즈: 못 받음 (kind 10 발행자 없음 — 타이머만 흐르고 멈춥니다)");
+        }
+        else
+        {
+            GUILayout.Label(
+                $"호스트 페이즈 {phase.NetworkPhase} / 라운드 {phase.RoundNumber}" +
+                $" (index {phase.NetworkRoundIndex}) / 남은 {phase.TimeRemaining:F1}초" +
+                $"{(phase.IsMatchOver ? " / 매치 종료" : string.Empty)}");
+        }
+
+        var paintings = phase.Match != null ? phase.Match.CurrentRoundPaintings : null;
+        if (paintings != null && paintings.Count > 0)
+        {
+            int confirmed = 0, registered = 0;
+            for (int i = 0; i < paintings.Count; i++)
+            {
+                if (paintings[i].HasConfirmedScore) confirmed++;
+                if (paintings[i].TargetPlayerIdentifier != 0) registered++;
+            }
+
+            GUILayout.Label(
+                $"이번 라운드 그림 {paintings.Count}점 / 네트워크 등록 {registered}" +
+                $" / 호스트 확정 {confirmed}");
+        }
+
+        if (_reviews != null)
+        {
+            GUILayout.Label(
+                $"평가 제출: 보냄 {_reviews.SentCount} / 실패 {_reviews.FailedCount}" +
+                $" / 대기 {_reviews.PendingCount}");
+        }
+
+        if (phase.IsMatchOver && phase.Match != null)
+        {
+            GUILayout.Label(
+                phase.Match.RequiresDeathmatch
+                    ? $"결과: 최상위 동점 {phase.Match.TopTied().Count}명 — 데스매치 필요"
+                    : $"결과: 1위 {(phase.Match.Winner != null ? phase.Match.Winner.Label : "없음")}");
+        }
+    }
+
+
+    /// <summary>
+    /// 평가 제출을 서버로 보냅니다 (전용 패킷 2300).
+    /// </summary>
+    /// <remarks>
+    /// 응답을 기다리지 않습니다 — 서버가 집계를 갱신하면 방 전체에 2301로 오고, 그
+    /// 경로가 점수를 반영합니다. 여기서는 <b>보냈는지</b>만 돌려줍니다.
+    /// </remarks>
+    private async System.Threading.Tasks.Task<bool> SendReviewAsync(
+        SubmitReviewRequest request, System.Threading.CancellationToken cancellationToken)
+    {
+        if (_services == null) return false;
+
+        try
+        {
+            await _services.Network.SendAsync(request, cancellationToken);
+            return true;
+        }
+        catch (System.OperationCanceledException)
+        {
+            return false;
+        }
+        catch (System.Exception)
+        {
+            // 연결이 끊긴 경우입니다. 부르는 쪽은 "닿지 않았다"만 알면 됩니다.
+            return false;
+        }
+    }
+
+    private ReviewService _reviews;
+    private bool _ownsRoundDriver;
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -147,6 +319,13 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
             }
 
             _services = instance.Services;
+
+            // 연결보다 먼저 구독합니다. 가짜 호스트는 TCP 접속을 받는 순간 PhaseChange를
+            // 보내고, 그 뒤 UDP 연결을 기다리는 사이에 프레임이 돌면서 TCP가 pump됩니다.
+            // 구독을 뒤로 두면 그 첫 PhaseChange가 구독자 없이 버려지고, 다음 것은 페이즈
+            // 경계(수십 초 뒤)까지 오지 않습니다 — HUD에 "호스트 페이즈: 못 받음"으로
+            // 보이던 원인입니다. 여기 쓰는 것은 전부 앱 수명 서비스라 연결이 필요 없습니다.
+            AttachRoundDriverIfUnowned();
 
             _status = "TCP 연결 중";
             await _services.Network.ConnectAsync(
@@ -217,6 +396,8 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         GUILayout.Label($"원격 캐릭터 {_services.WorldSnapshots.Remotes.Count}명");
 
         if (_host != null) GUILayout.Label($"가짜 호스트: 피어 {_host.PeerCount} / tick {_host.HostTick}");
+
+        DrawRoundDiagnostics();
 
         HostAuthorityLocalCharacter local = FindFirstObjectByType<HostAuthorityLocalCharacter>();
         if (local != null)

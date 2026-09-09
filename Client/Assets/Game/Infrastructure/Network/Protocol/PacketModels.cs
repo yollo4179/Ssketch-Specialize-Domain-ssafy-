@@ -76,6 +76,13 @@ public enum PacketId : ushort
     // 2200~2299: Night Phase
 
     // 2300~2399: Dawn Phase / Evaluation
+    //
+    // 아침 상호 평가입니다. 표준안에는 점수를 싣는 자리가 없어 처음에는 WorldCommand
+    // (2707)의 명령 kind 17과 WorldTransaction(2710)의 변경 kind 17로 만들었는데, 팀이
+    // "평가는 2300번대 전용 패킷"으로 정해 여기로 옮겼습니다 — 드로잉(2100/2101)과 같은
+    // 관례입니다. 그 결과 점수 집계 주체가 Unity 호스트에서 C++ 서버로 바뀝니다.
+    SubmitReviewRequest = 2300,               // C2S
+    ReviewConfirmedNotification = 2301,       // S2C Broad
 
     // 2400~2499: Object
     HostObjectSpawnRequest = 2400,           // C2S (Host only)

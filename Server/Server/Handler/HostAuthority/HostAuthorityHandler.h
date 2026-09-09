@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Model/Room/RoomTypes.h"
+#include "Model/Room/Types/RoomTypes.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
 #include "Packets/PacketTypes.h"
 

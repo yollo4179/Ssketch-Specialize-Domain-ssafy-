@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 날씨 상태입니다. <see cref="DayNightController"/>의 형제로, 낮/밤이 만든 기준
@@ -38,7 +38,7 @@ public sealed class WeatherController : MonoBehaviour
     private Transform _precipitationTransform;
     private WeatherConfig.ePrecipitation _activePrecipitation = WeatherConfig.ePrecipitation.None;
     private Camera _followCamera;
-    private bool _lastNightState;
+    private SkyClock.eSkyPhase _lastSkyPhase = SkyClock.eSkyPhase.Day;
 
     private WeatherConfig Config
     {
@@ -135,10 +135,10 @@ public sealed class WeatherController : MonoBehaviour
     {
         if (DayNightController.Instance == null) return;
 
-        bool isNight = DayNightController.Instance.NightBlend >= 0.5f;
-        if (isNight == _lastNightState) return;
+        SkyClock.eSkyPhase phase = DayNightController.Instance.SkyPhase;
+        if (phase == _lastSkyPhase) return;
 
-        _lastNightState = isNight;
+        _lastSkyPhase = phase;
         DayNightController.Instance.RefreshLighting();
     }
 
@@ -150,9 +150,10 @@ public sealed class WeatherController : MonoBehaviour
         // 하늘 사진은 섞을 수 없어 전환 중간(50%)에 한 번 갈아끼운다. 그 앞뒤로 색과
         // 노출이 보간되므로, 가장 어두워진 지점에서 바뀌어 이음매가 거의 안 보인다.
         int skyIndex = _transitionT >= 0.5f ? CurrentIndex : _previousIndex;
-        bool isNight = DayNightController.Instance != null
-                       && DayNightController.Instance.NightBlend >= 0.5f;
-        lighting.SkyboxMaterial = Config.SkyOf(skyIndex, isNight);
+        SkyClock.eSkyPhase phase = DayNightController.Instance != null
+            ? DayNightController.Instance.SkyPhase
+            : SkyClock.eSkyPhase.Day;
+        lighting.SkyboxMaterial = Config.SkyOf(skyIndex, phase);
 
         lighting.SkyTint = Desaturate(lighting.SkyTint, s.Saturation);
         lighting.GroundColor = Desaturate(lighting.GroundColor, s.Saturation);
