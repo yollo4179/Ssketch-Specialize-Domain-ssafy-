@@ -203,6 +203,53 @@ NetworkTest→`NetworkTestEntryPoint`.
 - `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
   이전 `Painting.SetHouse`는 삭제됐습니다.
 
+#### 오두막은 들어갈 수 있고 안에 가구가 있습니다 — 2026-09-09 변경
+
+마을 오두막 2종(`PF_CottageCabin_Small` / `PF_CottageCabin_Big`)은 `HouseDoorSplitter` 의
+variant 표에서 `Enterable = true, HasFloor = true` 입니다. 문 구멍이 뚫려 있고, 벽 안쪽
+면(backface)이 추가돼 있고, 바닥과 계단은 벤더 메쉬에 이미 있습니다. **두 오두막 모두
+기둥 위에 올라앉아 있어 실내 바닥이 지면이 아닙니다** — Small 은 y=1.02, Big 은 y=1.20
+이고 문 앞에 0.17m 단차의 계단이 있습니다(플레이어 `stepOffset` 0.30m 로 오를 수 있음).
+
+실내 크기(실측): Small 3.6 x 3.8m·천장 4.67 / Big 7.8 x 8.2m·천장 6.88.
+문 구멍 폭은 Small 0.8m, Big 은 2짝 문입니다.
+
+2026-09-09 부터 `Interior/Furniture` 안에 가구가 들어 있습니다 — Small 10점, Big 23점,
+polyperfect `Fantasy_M` 목재 계열 + 이젤·물감(화가의 작업실 겸 살림). 배치는
+`Assets/Game/Tools/Editor/CottageInteriorBuilder.cs` 가 소유하며
+`Tools > Third Party > 7. 오두막 실내 가구 배치` 로 다시 만듭니다. **문 분리
+(`6. 오두막 문 분리`)를 다시 돌리면 `Interior` 가 지워지므로 이 메뉴를 이어서 눌러야
+합니다.** 보행 가능 면적은 Small 4.7m2, Big 29.6m2 (플레이어 캡슐 기준 측정).
+가구를 더 넣을 때는 이 수치가 줄어드는 것을 확인하십시오 — Small 은 가구 두 점만 더
+놓아도 문 앞에서 갇힙니다.
+
+**Play Mode 실측 (2026-09-09): Big 은 들어가지고 Small 은 못 들어갑니다.**
+`InGameSandbox` 에서 실제 `LocalPlayer_UnityChan`(CharacterController r 0.30 · h 1.65 ·
+stepOffset 0.30)을 문 밖에 놓고 걸려 보았습니다.
+
+- **Big(`Cottage_East`)**: 문 밖 z=-4.8 에서 방 끝 z=+4.2 까지 걸어 들어갔습니다.
+  좌우로도 막힘 없이 이동합니다. **정상 동작.**
+- **Small(`Cottage_North`)**: 계단은 오르는데(y 0 → 1.02) **문턱 z≈-0.6 에서 멈춥니다.**
+  원인은 문 구멍이 좁은 것과 문턱이 겹친 것입니다 — 통과 가능한 폭이 캐릭터 지름
+  0.60m 에 대해 **약 0.75~0.80m** 뿐이고, 그 자리에 바닥보다 **0.25m 높은 문턱**이 있습니다.
+  `stepOffset` 을 0.5 까지 올려도, 문턱에 27도 경사 콜라이더를 대 줘도 통과하지 못했습니다.
+
+  이것은 **이번 인테리어 작업과 무관한 기존 형상 문제**입니다(가구는 전부 문에서 떨어져
+  있고, 같은 방식으로 만든 Big 은 통과됩니다). `HouseDoorSplitter` 의 variant 표가
+  Small 을 `Enterable = true` 로 적어 두었지만 **실제로는 들어갈 수 없습니다.**
+
+  **대응(2026-09-09 결정·확인): 네 채 모두 Big 으로 바꿨고 Play Mode 로 확인했습니다.**
+  마을 4채가 모두 `Building_Cabin_Big_Body`(가구 23점)로 서고, 실제 캐릭터가 문 밖에서
+  방 안쪽까지 걸어 들어갑니다.
+  `DrawingSliceBootstrap.CottageVariants` 가 이제 `COTTAGE_CABIN_BIG` 넷입니다. 집 안에
+  그림을 두고 밤에 남의 집에 들어가는 것이 게임 규칙이라(`DoorLock`), 못 들어가는 집이
+  절반이면 규칙이 성립하지 않기 때문입니다. 배치 수치는 그대로 둬도 됩니다 —
+  `HouseFootprintRadius`(9.5m)가 이미 Big 기준이고, 집 외곽 54.9m < 산 안쪽 면 58m,
+  이웃 집 간 거리 67.9m 로 여유가 있습니다.
+
+  `PF_CottageCabin_Small` 과 그 실내 가구는 그대로 남아 있습니다. Body MeshCollider 를
+  끄고 벽·바닥을 BoxCollider 로 다시 짜 문 자리를 비우면 이 표를 되돌릴 수 있습니다.
+
 - `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
   2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
 - 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
