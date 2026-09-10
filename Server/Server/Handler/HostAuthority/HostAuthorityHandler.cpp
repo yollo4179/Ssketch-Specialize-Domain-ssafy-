@@ -514,12 +514,15 @@ bool HostAuthorityHandler::HandleSimulationReady(
 	{
 		bool simulationStarted = false;
 		uint32 randomSeed = 0;
-		if (room->AcceptHostSimulationReady(
-			ToDomain(packet.Context),
-			playerId,
-			packet.ContentHash,
-			simulationStarted,
-			randomSeed) == false || simulationStarted == false)
+		const HostAuthoritySimulationReadyRequest request{
+			.Context = ToDomain(packet.Context),
+			.PlayerIdentifier = playerId,
+			.ContentHash = packet.ContentHash,
+			.SimulationStarted = simulationStarted,
+			.RandomSeed = randomSeed
+		};
+		if (room->AcceptHostSimulationReady(request) == false ||
+			simulationStarted == false)
 		{
 			return;
 		}
@@ -631,14 +634,16 @@ bool HostAuthorityHandler::HandleObjectInteraction(
 	{
 		EntityId actorEntityId = InvalidEntityId;
 		uint64 ingressOrder = 0;
+		const HostAuthorityObjectInteractionRequest request{
+			.Context = ToDomain(packet.Context),
+			.PlayerIdentifier = playerId,
+			.RequestIdentifier = packet.RequestIdentifier,
+			.Fingerprint = fingerprint,
+			.ActorEntityIdentifier = actorEntityId,
+			.IngressOrder = ingressOrder
+		};
 		const HostAuthorityMutationResult accepted =
-			room->AcceptObjectInteractionRequest(
-				ToDomain(packet.Context),
-				playerId,
-				packet.RequestIdentifier,
-				fingerprint,
-				actorEntityId,
-				ingressOrder);
+			room->AcceptObjectInteractionRequest(request);
 		if (accepted != HostAuthorityMutationResult::Accepted)
 			return;
 
@@ -708,12 +713,14 @@ bool HostAuthorityHandler::HandleObjectInteractionResult(
 		}
 		const EntityId actorEntityId = static_cast<EntityId>(
 			static_cast<uint16>(packet.ActorEntityIdentifier));
-		if (room->ValidateHostObjectInteractionResult(
-			ToDomain(packet.Context),
-			hostPlayerId,
-			actorEntityId,
-			packet.RequestIdentifier,
-			packet.CommittedSequence) == false)
+		const HostAuthorityObjectInteractionResultValidationRequest request{
+			.Context = ToDomain(packet.Context),
+			.HostPlayerIdentifier = hostPlayerId,
+			.ActorEntityIdentifier = actorEntityId,
+			.RequestIdentifier = packet.RequestIdentifier,
+			.CommittedSequence = packet.CommittedSequence
+		};
+		if (room->ValidateHostObjectInteractionResult(request) == false)
 		{
 			LogManager::ChannelWarn(
 				"host_authority",
@@ -788,16 +795,18 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 		const EntityId objectEntityId = static_cast<EntityId>(
 			static_cast<uint16>(objectState.ObjectEntityIdentifier));
 		const uint64 fingerprint = Fingerprint(objectState);
+		const HostAuthorityObjectStateCommitRequest request{
+			.Context = ToDomain(prefix.Context),
+			.HostPlayerIdentifier = hostPlayerId,
+			.ActorEntityIdentifier = actorEntityId,
+			.RequestIdentifier = prefix.RequestIdentifier,
+			.CommittedSequence = prefix.CommitSequence,
+			.ObjectEntityIdentifier = objectEntityId,
+			.ObjectRevision = objectState.ObjectRevision,
+			.Fingerprint = fingerprint
+		};
 		const HostAuthorityMutationResult accepted =
-			room->AcceptHostObjectStateCommit(
-			ToDomain(prefix.Context),
-			hostPlayerId,
-			actorEntityId,
-			prefix.RequestIdentifier,
-			prefix.CommitSequence,
-			objectEntityId,
-			objectState.ObjectRevision,
-			fingerprint);
+			room->AcceptHostObjectStateCommit(request);
 		if (accepted != HostAuthorityMutationResult::Accepted)
 		{
 			if (accepted == HostAuthorityMutationResult::Rejected)
@@ -1004,13 +1013,16 @@ bool HostAuthorityHandler::HandleObjectSpawn(
 	const PlayerId playerId = resolved.PlayerIdentifier;
 	return room->PushJob([sessionRef, room, playerId, packet]()
 	{
-		const HostAuthorityMutationResult result = room->AcceptHostObjectSpawn(
-			ToDomain(packet.Context),
-			playerId,
-			packet.Record.EntityIdentifier,
-			packet.Record.OwnerEntityIdentifier,
-			packet.Record.SpawnRevision,
-			Fingerprint(packet.Record));
+		const HostAuthorityObjectSpawnRequest request{
+			.Context = ToDomain(packet.Context),
+			.HostPlayerId = playerId,
+			.EntityIdentifier = packet.Record.EntityIdentifier,
+			.OwnerEntityIdentifier = packet.Record.OwnerEntityIdentifier,
+			.Revision = packet.Record.SpawnRevision,
+			.Fingerprint = Fingerprint(packet.Record)
+		};
+		const HostAuthorityMutationResult result =
+			room->AcceptHostObjectSpawn(request);
 		if (result == HostAuthorityMutationResult::Rejected)
 		{
 			LogRelayRejected("object_spawn_rejected", playerId, room->GetRoomId());
@@ -1053,12 +1065,15 @@ bool HostAuthorityHandler::HandleObjectDespawn(
 	const PlayerId playerId = resolved.PlayerIdentifier;
 	return room->PushJob([sessionRef, room, playerId, packet]()
 	{
-		const HostAuthorityMutationResult result = room->AcceptHostObjectDespawn(
-			ToDomain(packet.Context),
-			playerId,
-			packet.Record.EntityIdentifier,
-			packet.Record.StateRevision,
-			Fingerprint(packet.Record));
+		const HostAuthorityObjectDespawnRequest request{
+			.Context = ToDomain(packet.Context),
+			.HostPlayerId = playerId,
+			.EntityIdentifier = packet.Record.EntityIdentifier,
+			.Revision = packet.Record.StateRevision,
+			.Fingerprint = Fingerprint(packet.Record)
+		};
+		const HostAuthorityMutationResult result =
+			room->AcceptHostObjectDespawn(request);
 		if (result != HostAuthorityMutationResult::Accepted)
 			return;
 
@@ -1093,13 +1108,16 @@ bool HostAuthorityHandler::HandleStateEffectApply(
 	const PlayerId playerId = resolved.PlayerIdentifier;
 	return room->PushJob([sessionRef, room, playerId, packet]()
 	{
-		const HostAuthorityMutationResult result = room->AcceptHostStateEffect(
-			ToDomain(packet.Context),
-			playerId,
-			packet.Record.EffectInstanceIdentifier,
-			packet.Record.TargetEntityIdentifier,
-			packet.Record.SourceEntityIdentifier,
-			Fingerprint(packet.Record));
+		const HostAuthorityStateEffectRequest request{
+			.Context = ToDomain(packet.Context),
+			.HostPlayerId = playerId,
+			.EffectInstanceId = packet.Record.EffectInstanceIdentifier,
+			.TargetEntityIdentifier = packet.Record.TargetEntityIdentifier,
+			.SourceEntityIdentifier = packet.Record.SourceEntityIdentifier,
+			.Fingerprint = Fingerprint(packet.Record)
+		};
+		const HostAuthorityMutationResult result =
+			room->AcceptHostStateEffect(request);
 		if (result != HostAuthorityMutationResult::Accepted)
 			return;
 
@@ -1132,12 +1150,15 @@ bool HostAuthorityHandler::HandleStateEffectRemove(
 	const PlayerId playerId = resolved.PlayerIdentifier;
 	return room->PushJob([sessionRef, room, playerId, packet]()
 	{
-		const HostAuthorityMutationResult result = room->AcceptHostStateEffectRemoval(
-			ToDomain(packet.Context),
-			playerId,
-			packet.Record.EffectInstanceIdentifier,
-			packet.Record.TargetEntityIdentifier,
-			Fingerprint(packet.Record));
+		const HostAuthorityStateEffectRemovalRequest request{
+			.Context = ToDomain(packet.Context),
+			.HostPlayerId = playerId,
+			.EffectInstanceId = packet.Record.EffectInstanceIdentifier,
+			.TargetEntityIdentifier = packet.Record.TargetEntityIdentifier,
+			.Fingerprint = Fingerprint(packet.Record)
+		};
+		const HostAuthorityMutationResult result =
+			room->AcceptHostStateEffectRemoval(request);
 		if (result != HostAuthorityMutationResult::Accepted)
 			return;
 
@@ -1171,12 +1192,15 @@ bool HostAuthorityHandler::HandleGameLifecycle(
 	const PlayerId playerId = resolved.PlayerIdentifier;
 	return room->PushJob([sessionRef, room, playerId, packet]()
 	{
-		const HostAuthorityMutationResult result = room->AcceptHostLifecycle(
-			ToDomain(packet.Context),
-			playerId,
-			packet.Record.LifecycleRevision,
-			static_cast<uint8>(packet.Record.Phase),
-			Fingerprint(packet.Record));
+		const HostAuthorityLifecycleRequest request{
+			.Context = ToDomain(packet.Context),
+			.HostPlayerId = playerId,
+			.LifecycleRevision = packet.Record.LifecycleRevision,
+			.Phase = static_cast<uint8>(packet.Record.Phase),
+			.Fingerprint = Fingerprint(packet.Record)
+		};
+		const HostAuthorityMutationResult result =
+			room->AcceptHostLifecycle(request);
 		if (result != HostAuthorityMutationResult::Accepted)
 			return;
 
@@ -1222,13 +1246,15 @@ bool HostAuthorityHandler::HandleGameLifecycleReady(
 	return room->PushJob([sessionRef, room, playerId, packet]()
 	{
 		EntityId actorEntityId = InvalidEntityId;
-		if (room->AcceptHostLifecycleReady(
-			ToDomain(packet.Context),
-			playerId,
-			packet.LifecycleRevision,
-			packet.BaselineRevision,
-			packet.IsReady != 0,
-			actorEntityId) == false)
+		const HostAuthorityLifecycleReadyRequest request{
+			.Context = ToDomain(packet.Context),
+			.PlayerIdentifier = playerId,
+			.LifecycleRevision = packet.LifecycleRevision,
+			.BaselineRevision = packet.BaselineRevision,
+			.IsReady = packet.IsReady != 0,
+			.ActorEntityIdentifier = actorEntityId
+		};
+		if (room->AcceptHostLifecycleReady(request) == false)
 		{
 			return;
 		}
@@ -1296,10 +1322,12 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 	const RoomId roomIdentifier = room->GetRoomId();
 	const PlayerId hostPlayerIdentifier = room->GetHostPlayerId();
 	HostAuthorityEndedInfo ended{};
-	if (room->EndHostAuthorityIfStalled(
-		serverTick,
-		HostSnapshotStallTimeoutMilliseconds,
-		ended) == false)
+	const HostAuthorityStallCheckRequest request{
+		.ServerTick = serverTick,
+		.TimeoutMilliseconds = HostSnapshotStallTimeoutMilliseconds,
+		.EndedInfo = ended
+	};
+	if (room->EndHostAuthorityIfStalled(request) == false)
 	{
 		return false;
 	}
@@ -1426,12 +1454,14 @@ bool HostAuthorityHandler::ConfigureWaitingRoomAuthority(
 
 	HostAuthorityWorldContext context{};
 	const uint32 waitingRoomSeed = static_cast<uint32>(room->GetRoomId());
-	if (room->ConfigureWaitingRoomAuthority(
-		HostAuthorityPacket::ContentHash,
-		waitingRoomSeed,
-		playerIds,
-		forceNewContext,
-		context) == false)
+	const HostAuthorityWaitingRoomConfigurationRequest request{
+		.ContentHash = HostAuthorityPacket::ContentHash,
+		.RandomSeed = waitingRoomSeed,
+		.ExpectedPlayerIds = playerIds,
+		.ForceNewContext = forceNewContext,
+		.Context = context
+	};
+	if (room->ConfigureWaitingRoomAuthority(request) == false)
 	{
 		return false;
 	}
@@ -1458,9 +1488,11 @@ void HostAuthorityHandler::SendMembershipDeparture(
 	}
 	const HostAuthorityWorldContext context = room->GetHostAuthorityContext();
 	const EntityId actorEntityId = room->GetEntityId(departingPlayerId);
-	const uint64 ingressOrder = room->NextHostAuthorityIngressOrder(
-		context,
-		departingPlayerId);
+	const HostAuthorityIngressOrderRequest request{
+		.Context = context,
+		.PlayerIdentifier = departingPlayerId
+	};
+	const uint64 ingressOrder = room->NextHostAuthorityIngressOrder(request);
 	if (actorEntityId == InvalidEntityId || ingressOrder == 0)
 		return;
 

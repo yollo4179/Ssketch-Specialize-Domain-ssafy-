@@ -85,21 +85,13 @@ public:
 public:
 	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
 	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
-	bool StartHostAuthority(
-		uint64 contentHash,
-		uint32 randomSeed,
-		std::span<const PlayerId> expectedPlayerIds,
-		HostAuthorityWorldContext& context);
+	bool StartHostAuthority(const HostAuthorityStartRequest& request);
 
 	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
 	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
 	bool ConfigureWaitingRoomAuthority(
-		uint64 contentHash,
-		uint32 randomSeed,
-		std::span<const PlayerId> expectedPlayerIds,
-		bool forceNewContext,
-		HostAuthorityWorldContext& context);
+		const HostAuthorityWaitingRoomConfigurationRequest& request);
 
 	bool StartLegacyGame(std::span<const PlayerId> expectedPlayerIds);
 
@@ -108,9 +100,7 @@ public:
 		HostAuthorityEndedInfo& endedInfo);
 
 	bool EndHostAuthorityIfStalled(
-		uint32 serverTick,
-		uint32 timeoutMilliseconds,
-		HostAuthorityEndedInfo& endedInfo);
+		const HostAuthorityStallCheckRequest& request);
 
 	bool IsHostAuthorityActive() const;
 
@@ -119,14 +109,10 @@ public:
 	HostAuthorityWorldContext GetHostAuthorityContext() const;
 
 	bool ValidateHostAuthorityInput(
-		const HostAuthorityWorldContext& context,
-		PlayerId playerId,
-		EntityId actorEntityId) const;
+		const HostAuthorityInputValidationRequest& request) const;
 
 	bool ValidateHostAuthoritySource(
-		const HostAuthorityWorldContext& context,
-		PlayerId playerId,
-		bool requireHost) const;
+		const HostAuthoritySourceValidationRequest& request) const;
 
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthoritySnapshotRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityObjectSpawnRequest& request);
@@ -138,70 +124,11 @@ public:
 
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);
-	HostAuthorityMutationResult AcceptObjectInteractionRequest(
-		const HostAuthorityWorldContext& context,
-		PlayerId playerId,
-		uint64 requestIdentifier,
-		uint64 fingerprint,
-		EntityId& actorEntityIdentifier,
-		uint64& ingressOrder);
-	bool ValidateHostObjectInteractionResult(
-		const HostAuthorityWorldContext& context,
-		PlayerId hostPlayerId,
-		EntityId actorEntityIdentifier,
-		uint64 requestIdentifier,
-		uint32 committedSequence);
-	HostAuthorityMutationResult AcceptHostObjectStateCommit(
-		const HostAuthorityWorldContext& context,
-		PlayerId hostPlayerId,
-		EntityId actorEntityIdentifier,
-		uint64 requestIdentifier,
-		uint32 committedSequence,
-		EntityId objectEntityIdentifier,
-		uint32 objectRevision,
-		uint64 fingerprint);
-	HostAuthorityMutationResult AcceptHostAttackCommit(
-		const HostAuthorityAttackCommitRequest& request);
-	HostAuthorityMutationResult AcceptHostWorldTransaction(
-		const HostAuthorityWorldTransactionRequest& request);
-
-	/*---------- HostAuthority 기존 호출 호환 ----------*/
-	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount, std::span<const EntityId> characterEntityIds)
-	{
-		return AcceptHostSnapshot({ context, hostPlayerId, snapshotId, hostTick, partIndex, partCount, characterEntityIds });
-	}
-	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, EntityId entityId, EntityId ownerEntityId, uint32 revision, uint64 fingerprint)
-	{
-		return AcceptHostObjectSpawn({ context, hostPlayerId, entityId, ownerEntityId, revision, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, EntityId entityId, uint32 revision, uint64 fingerprint)
-	{
-		return AcceptHostObjectDespawn({ context, hostPlayerId, entityId, revision, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 effectInstanceId, EntityId targetEntityId, EntityId sourceEntityId, uint64 fingerprint)
-	{
-		return AcceptHostStateEffect({ context, hostPlayerId, effectInstanceId, targetEntityId, sourceEntityId, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostStateEffectRemoval(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 effectInstanceId, EntityId targetEntityId, uint64 fingerprint)
-	{
-		return AcceptHostStateEffectRemoval({ context, hostPlayerId, effectInstanceId, targetEntityId, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostLifecycle(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 lifecycleRevision, uint8 phase, uint64 fingerprint)
-	{
-		return AcceptHostLifecycle({ context, hostPlayerId, lifecycleRevision, phase, fingerprint });
-	}
-	bool AcceptHostLifecycleReady(const HostAuthorityWorldContext& context, PlayerId playerId, uint32 lifecycleRevision, uint32 baselineRevision, bool isReady, EntityId& actorEntityId)
-	{
-		return AcceptHostLifecycleReady({ context, playerId, lifecycleRevision, baselineRevision, isReady, actorEntityId });
-	}
-	bool AcceptHostSimulationReady(const HostAuthorityWorldContext& context, PlayerId playerId, uint64 contentHash, bool& simulationStarted, uint32& randomSeed)
-	{
-		return AcceptHostSimulationReady({ context, playerId, contentHash, simulationStarted, randomSeed });
-	}
-	uint64 NextHostAuthorityIngressOrder(const HostAuthorityWorldContext& context, PlayerId playerId)
-	{
-		return NextHostAuthorityIngressOrder({ context, playerId });
-	}
+	HostAuthorityMutationResult AcceptObjectInteractionRequest(const HostAuthorityObjectInteractionRequest& request);
+	bool ValidateHostObjectInteractionResult(const HostAuthorityObjectInteractionResultValidationRequest& request);
+	HostAuthorityMutationResult AcceptHostObjectStateCommit(const HostAuthorityObjectStateCommitRequest& request);
+	HostAuthorityMutationResult AcceptHostAttackCommit(const HostAuthorityAttackCommitRequest& request);
+	HostAuthorityMutationResult AcceptHostWorldTransaction(const HostAuthorityWorldTransactionRequest& request);
 public:
 /*---------- 룸 입장 및 설정 ----------*/
 

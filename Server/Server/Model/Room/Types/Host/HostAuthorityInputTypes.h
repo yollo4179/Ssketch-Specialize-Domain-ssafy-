@@ -5,6 +5,51 @@
 #include <span>
 
 /*---------- HostAuthority 입력 요청 ----------*/
+enum class HostAuthoritySourceRequirement : uint8
+{
+	RoomMember = 0,
+	CurrentHost = 1
+};
+
+struct HostAuthorityStartRequest
+{
+	uint64 ContentHash = 0;
+	uint32 RandomSeed = 0;
+	std::span<const PlayerId> ExpectedPlayerIds{};
+	HostAuthorityWorldContext& Context;
+};
+
+struct HostAuthorityWaitingRoomConfigurationRequest
+{
+	uint64 ContentHash = 0;
+	uint32 RandomSeed = 0;
+	std::span<const PlayerId> ExpectedPlayerIds{};
+	bool ForceNewContext = false;
+	HostAuthorityWorldContext& Context;
+};
+
+struct HostAuthorityStallCheckRequest
+{
+	uint32 ServerTick = 0;
+	uint32 TimeoutMilliseconds = 0;
+	HostAuthorityEndedInfo& EndedInfo;
+};
+
+struct HostAuthorityInputValidationRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId PlayerIdentifier = InvalidPlayerId;
+	EntityId ActorEntityIdentifier = InvalidEntityId;
+};
+
+struct HostAuthoritySourceValidationRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId PlayerIdentifier = InvalidPlayerId;
+	HostAuthoritySourceRequirement Requirement =
+		HostAuthoritySourceRequirement::RoomMember;
+};
+
 struct HostAuthoritySnapshotRequest
 {
 	HostAuthorityWorldContext Context{};
@@ -86,6 +131,37 @@ struct HostAuthorityIngressOrderRequest
 {
 	HostAuthorityWorldContext Context{};
 	PlayerId PlayerIdentifier = InvalidPlayerId;
+};
+
+struct HostAuthorityObjectInteractionRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId PlayerIdentifier = InvalidPlayerId;
+	uint64 RequestIdentifier = 0;
+	uint64 Fingerprint = 0;
+	EntityId& ActorEntityIdentifier;
+	uint64& IngressOrder;
+};
+
+struct HostAuthorityObjectInteractionResultValidationRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId HostPlayerIdentifier = InvalidPlayerId;
+	EntityId ActorEntityIdentifier = InvalidEntityId;
+	uint64 RequestIdentifier = 0;
+	uint32 CommittedSequence = 0;
+};
+
+struct HostAuthorityObjectStateCommitRequest
+{
+	HostAuthorityWorldContext Context{};
+	PlayerId HostPlayerIdentifier = InvalidPlayerId;
+	EntityId ActorEntityIdentifier = InvalidEntityId;
+	uint64 RequestIdentifier = 0;
+	uint32 CommittedSequence = 0;
+	EntityId ObjectEntityIdentifier = InvalidEntityId;
+	uint32 ObjectRevision = 0;
+	uint64 Fingerprint = 0;
 };
 
 struct HostAuthorityAttackCommitRequest
