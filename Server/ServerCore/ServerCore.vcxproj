@@ -187,6 +187,7 @@
     <ClInclude Include="Threading\Scheduler\Scheduler.h" />
     <ClInclude Include="Types.h" />
     <ClInclude Include="Utils\Macros.h" />
+    <ClInclude Include="Utils\TimeUtils.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Threading\JobQueue\JobQueue.cpp" />
@@ -202,6 +203,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Threading\Scheduler\Scheduler.cpp" />
+    <ClCompile Include="Utils\TimeUtils.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
