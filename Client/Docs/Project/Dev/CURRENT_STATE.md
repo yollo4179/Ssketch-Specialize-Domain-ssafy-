@@ -34,7 +34,7 @@ Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일�
 
 - 최종 목표 시안은 `Docs/UI/References/room-create-target.webp`,
   `room-list-target.webp`, `room-password-target.webp`이고 상세 계약은
-  `Docs/UI/ROOM_BROWSER_UI.md` §14가 소유한다.
+  `Docs/UI/ROOM_BROWSER_UI.md` §14~§18이 소유한다.
 - `UI_StartRoomFlow.prefab`과 `UI_StartRoomRow.prefab`은
   `Tools/SSketch/Room Browser UI 재생성`으로 만든다. 세 화면은 KCC 간판체 전용 TMP
   에셋을 쓰며 기본 상태에서는 서로 겹치지 않도록 모두 비활성이다.
@@ -46,11 +46,13 @@ Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일�
 - 생성·비밀방 입장 비밀번호는 입력 단계에서 ASCII 영문/숫자만 허용해 한글 완성형·자모가
   마스킹 문자열로 남지 않는다.
 - 목록은 5열×5행, 여섯 번째부터 세로 스크롤이다. 비밀번호 모달은 1920×1080 기준
-  829.44×570.24, 딤은 `rgba(74,70,64,0.60)`이고 배경 입력을 차단한다.
+  **960×648**, 딤은 `rgba(74,70,64,0.60)`이고 배경 입력을 차단한다. 내부 제목·안내·
+  입력칸·버튼의 상대 배치는 기존과 같다.
 - 목록의 작은 머리말은 `게임 참가`이며, 빈 목록 안내는 표 본문 중앙의 42px 굵은
   글씨로 표시한다. 정상 목록에서는 상태 라벨을 비운다.
 - 목록 표는 상단 검색 영역 가까이 올라가 있으며, 그 결과 생긴 표 아래 공간에
-  `뒤로 가기` 버튼이 게시판 안쪽으로 배치된다.
+  `뒤로 가기` 버튼이 게시판 왼쪽 안쪽으로 배치된다. 표와 버튼 사이 실측 간격은
+  38.2px다. 방 제목 열 머리말과 각 행 제목은 가운데 정렬한다.
 - 목록 초기 로딩 성공과 뒤로 가기 처리 모두 `UI_StartBG.ShowMainMenu()`로 메인 busy
   상태를 해제한다. 따라서 목록을 닫은 뒤 로딩 문구와 비활성 버튼이 남지 않는다.
 - Unity 6000.3.22f1 컴파일 오류 0, 최신 EditMode 회귀 테스트 3/3, 2560×1440 Game
@@ -59,6 +61,8 @@ Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일�
 - 17차 상하 정렬 수정도 Unity MCP로 프리팹을 재생성하고 EditMode 3/3
   (`4246947d7ebe4fa78f6d3eface621dbe`)과 생성·빈 목록 Game View를 다시 확인했다.
   재생 종료 후 Unity Console 오류는 0건이다.
+- 18차 목록 버튼·제목 정렬과 모달 확대도 EditMode 3/3
+  (`c176b7e7770746e08d8887911bd62fee`) 및 2560×1440 목록·모달 Game View를 확인했다.
 
 ### 호스트 권위 통신 ID와 웨이팅룸·인게임 이동
 

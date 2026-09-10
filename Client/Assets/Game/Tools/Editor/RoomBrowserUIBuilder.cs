@@ -271,7 +271,7 @@ public static class RoomBrowserUIBuilder
             CenterWithSize(lockIcon.rectTransform, 40f, 40f);
 
             TextMeshProUGUI title = MakeCellLabel(root, "TitleLabel", font, 1,
-                TextAlignmentOptions.Left, truncate: true);
+                TextAlignmentOptions.Center, truncate: true);
             TextMeshProUGUI round = MakeCellLabel(root, "RoundLabel", font, 2,
                 TextAlignmentOptions.Center);
             TextMeshProUGUI players = MakeCellLabel(root, "PlayersLabel", font, 3,
@@ -526,9 +526,7 @@ public static class RoomBrowserUIBuilder
         {
             TextMeshProUGUI label = GetOrCreateText(columnHeader.transform, headerNames[i], font);
             PlaceColumn(label.rectTransform, i);
-            ConfigureLabel(label, FieldFontSize,
-                i == 1 ? TextAlignmentOptions.Left : TextAlignmentOptions.Center, Ink,
-                bold: true);
+            ConfigureLabel(label, FieldFontSize, TextAlignmentOptions.Center, Ink, bold: true);
         }
 
         AddColumnGridLines(columnHeader.transform);
@@ -587,10 +585,10 @@ public static class RoomBrowserUIBuilder
         // 새로고침 중 기존 행이 남아 있어도 상태 문구가 행 위에 보이게 합니다.
         count.transform.SetAsLastSibling();
 
-        // 표를 위로 옮겨 확보한 하단 여백 안에 뒤로 가기를 넣습니다. 이제 버튼이
-        // 게시판 프레임 밖으로 튀어나오지 않고 목록 영역 바로 아래에 놓입니다.
-        Button back = CreateWoodButton(content, "BackButton", "BackLabel", font);
-        SetAnchors((RectTransform)back.transform, 0.760f, 0.01f, 0.965f, 0.11f);
+        // 목록과 충분히 떨어진 게시판 왼쪽 아래에 둡니다. Content 안의 작은 잔여 공간에
+        // 끼워 넣지 않고 창을 기준으로 배치해 표와의 간격·종이 하단 여백을 함께 보장합니다.
+        Button back = CreateWoodButton(panel, "BackButton", "BackLabel", font);
+        SetAnchors((RectTransform)back.transform, 0.09f, 0.09f, 0.28f, 0.19f);
         Image backIcon = GetOrCreateImage(back.transform, "BackIcon", back.transform);
         backIcon.sprite = LoadSprite(IconBackPath);
         backIcon.type = Image.Type.Simple;
@@ -609,11 +607,11 @@ public static class RoomBrowserUIBuilder
         dim.color = Dimmer;
         dim.raycastTarget = true;
 
-        // 명세 v3: 1920×1080 기준 약 830×570.
+        // 실행 피드백: 내부 배치와 글자 크기는 유지하고 창 비율만 960×648로 확대합니다.
         Image window = GetOrCreateImage(root, "PasswordWindow", root);
         window.sprite = LoadSprite(WindowPasswordPath);
         window.type = Image.Type.Sliced;
-        SetAnchors(window.rectTransform, 0.284f, 0.236f, 0.716f, 0.764f);
+        SetAnchors(window.rectTransform, 0.25f, 0.20f, 0.75f, 0.80f);
 
         ClearLegacyChildren(root, "PasswordWindow");
 

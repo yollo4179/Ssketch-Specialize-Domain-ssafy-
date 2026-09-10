@@ -103,9 +103,9 @@ public sealed class RoomBrowserUIPrefabTests
             RectTransform modalWindow =
                 (RectTransform)modal.Find("PasswordWindow");
             Assert.That(modalWindow.anchorMax.x - modalWindow.anchorMin.x,
-                Is.EqualTo(0.432f).Within(0.001f));
+                Is.EqualTo(0.50f).Within(0.001f));
             Assert.That(modalWindow.anchorMax.y - modalWindow.anchorMin.y,
-                Is.EqualTo(0.528f).Within(0.001f));
+                Is.EqualTo(0.60f).Within(0.001f));
 
             Transform tableHeader = list.Find("RoomListWindow/Content/ColumnHeader");
             Assert.That(tableHeader, Is.Not.Null);
@@ -131,12 +131,17 @@ public sealed class RoomBrowserUIPrefabTests
                 Is.EqualTo(0.708f).Within(0.0001f));
             Assert.That(tableHeader.GetComponent<RectTransform>().anchorMax.y,
                 Is.EqualTo(0.78f).Within(0.0001f));
+            Assert.That(tableHeader.Find("ColumnTitleLabel")
+                .GetComponent<TextMeshProUGUI>().alignment,
+                Is.EqualTo(TextAlignmentOptions.Center));
 
             RectTransform listBack = (RectTransform)list.Find(
-                "RoomListWindow/Content/BackButton");
+                "RoomListWindow/BackButton");
             Assert.That(listBack, Is.Not.Null);
-            Assert.That(listBack.anchorMin.y, Is.EqualTo(0.01f).Within(0.0001f));
-            Assert.That(listBack.anchorMax.y, Is.EqualTo(0.11f).Within(0.0001f));
+            Assert.That(listBack.anchorMin,
+                Is.EqualTo(new Vector2(0.09f, 0.09f)));
+            Assert.That(listBack.anchorMax,
+                Is.EqualTo(new Vector2(0.28f, 0.19f)));
         }
         finally
         {
@@ -176,6 +181,10 @@ public sealed class RoomBrowserUIPrefabTests
             RectTransform lockIcon = (RectTransform)lockCell.Find("LockIcon");
             Assert.That(lockIcon.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.5f)));
             Assert.That(lockIcon.anchorMax, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+
+            TextMeshProUGUI title = prefab.transform.Find("TitleLabel")
+                .GetComponent<TextMeshProUGUI>();
+            Assert.That(title.alignment, Is.EqualTo(TextAlignmentOptions.Center));
 
             RectTransform chip =
                 (RectTransform)prefab.transform.Find("StatusCell/StateChip");
