@@ -257,8 +257,12 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             // 새 발사가 되고, shotId가 초당 수십 개씩 발급됩니다.
             jumpPressed: !incapacitated &&
                 frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down,
+            // 무기가 실제로 나갈 수 있을 때만 Fire edge를 십니다. 이 조건을 빼면
+            // 무기 쪽 Update가 발사를 거절해도 호스트가 그것과 무관하게 쌀서,
+            // 3인칭 비조준·재장전 중에도 총이 나갑니다.
             firePressed: !incapacitated &&
-                frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down,
+                frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down &&
+                PlayerActionGate.CanAttackWithHeldItem,
             equippedObjectEntityIdentifier: equipped != null && equipped.IsConfigured
                 ? equipped.EntityIdentifier : 0,
             equipmentRevision: equipped != null && equipped.IsConfigured
@@ -266,7 +270,12 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
             // 조준 여부는 내 카메라만 아는 상태라 반드시 실어 보내야 합니다.
             // aimYaw는 조준과 무관하게 늘 가므로, 각도만으로는 호스트가 구분할 수 없습니다.
-            isAiming: !incapacitated && IsAimingNow());
+            isAiming: !incapacitated && IsAimingNow(),
+
+            // 조준선은 화면 중앙, 즉 카메라에서 나갑니다. 호스트는 내 카메라가 어디 있는지
+            // 모르므로 그 위치를 캐릭터 기준 오프셋으로 실어 보냅니다. 이것 없이 방향만
+            // 보내면 견착에서 탄착이 조준선 옆으로 일정하게 빗나갑니다.
+            viewOriginOffset: _cameraTransform.position - transform.position);
     }
 
     /// <summary>로컬 카메라가 조준 상태인지입니다. 카메라 제어기가 없으면 false입니다 —

@@ -296,17 +296,17 @@ public static class HostAuthorityProtocol
     public const ushort ProtocolVersion = 4;
 
     /// <summary>표준안이 제안한 schema version입니다.</summary>
-    public const ushort SchemaVersion = 2;
+    public const ushort SchemaVersion = 3;
 
     /// <summary>서버 <c>HostAuthorityPacket::SchemaHash</c>와 반드시 같아야 합니다.</summary>
-    public const ulong SchemaHash = 0x53534B4452370002UL;
+    public const ulong SchemaHash = 0x53534B4452370003UL;
 
     public const int WorldContextSize = 12;
     public const int Vector3Size = 12;
     public const int QuaternionSize = 16;
 
     /// <summary>표준안 <c>InputCommand</c> 한 건입니다.</summary>
-    public const int InputCommandSize = 30;
+    public const int InputCommandSize = 36;
 
     /// <summary>2000 payload의 고정부입니다 — world(12) + actorEntityId(4) + commandCount(1).</summary>
     public const int InputBatchPrefixBodySize = WorldContextSize + 4 + 1;
@@ -411,6 +411,22 @@ public static class HostAuthorityProtocol
     /// <summary><c>aimPitch</c>를 도로 되돌립니다.</summary>
     public static float DecodeAimPitch(short raw) => raw * 0.01f;
 
+    /// <summary><c>viewOrigin</c> 인코딩입니다 — m를 cm로 바꿔 int16에 담습니다(±327m).
+    /// 카메라는 캐릭터에서 몇 m 안에 있으므로 범위는 충분하고, cm 해상도면
+    /// 조준 오차가 사실상 보이지 않습니다.</summary>
+    public static short EncodeViewOrigin(float meters)
+    {
+        if (float.IsNaN(meters)) return 0;
+
+        double scaled = Math.Round(meters * 100.0);
+        if (scaled > short.MaxValue) scaled = short.MaxValue;
+        else if (scaled < short.MinValue) scaled = short.MinValue;
+        return (short)scaled;
+    }
+
+    /// <summary><c>viewOrigin</c>을 m로 되돌립니다.</summary>
+    public static float DecodeViewOrigin(short raw) => raw * 0.01f;
+
     /// <summary>
     /// <c>moveX</c>/<c>moveZ</c> 인코딩입니다 — -1~1을 -127~127로 옮깁니다.
     /// </summary>
@@ -457,7 +473,10 @@ public readonly struct PlayerInputCommand
         uint shotIdentifier,
         uint viewTick,
         uint equippedObjectEntityIdentifier = 0,
-        uint equipmentRevision = 0)
+        uint equipmentRevision = 0,
+        short viewOriginX = 0,
+        short viewOriginY = 0,
+        short viewOriginZ = 0)
     {
         InputTick = inputTick;
         MoveX = moveX;
@@ -470,6 +489,9 @@ public readonly struct PlayerInputCommand
         ViewTick = viewTick;
         EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
         EquipmentRevision = equipmentRevision;
+        ViewOriginX = viewOriginX;
+        ViewOriginY = viewOriginY;
+        ViewOriginZ = viewOriginZ;
     }
 
     /// <summary>호스트 시간축에서 이 입력을 적용할 목표 tick입니다.</summary>
@@ -486,6 +508,15 @@ public readonly struct PlayerInputCommand
 
     /// <summary>도 단위 ×100의 조준 pitch입니다 (-9000~9000).</summary>
     public short AimPitch { get; }
+
+    /// <summary>조준선이 나가는 원점의 캐릭터 기준 오프셋입니다(cm, 월드 축).
+    ///
+    /// aimYaw/aimPitch는 방향만 주므로 이 값이 없으면 호스트가 원점을 눈높이로 가정하게 되고,
+    /// 견착 카메라는 어깨 너머로 비껴 있어 두 시선이 평행해집니다. 평행선은 만나지
+    /// 않으므로 탄착이 조준선에서 일정하게 빗나갑니다(PACKET_SPEC.md §9.4).</summary>
+    public short ViewOriginX { get; }
+    public short ViewOriginY { get; }
+    public short ViewOriginZ { get; }
 
     public HeldInputButtons HeldButtons { get; }
     public PressedInputButtons PressedButtons { get; }

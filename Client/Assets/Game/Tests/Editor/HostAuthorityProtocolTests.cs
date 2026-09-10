@@ -195,7 +195,7 @@ public sealed class HostAuthorityProtocolTests
 
         byte[] expected =
         {
-            0x37, 0x00,             // size 55
+            0x3D, 0x00,             // size 61
             0xD0, 0x07,             // type 2000
             0x09, 0x00, 0x00, 0x00, // sequence 9
             0x07, 0x00, 0x00, 0x00, // roomId 7
@@ -213,7 +213,10 @@ public sealed class HostAuthorityProtocolTests
             0x2A, 0x00, 0x00, 0x00, // shotId 42
             0x60, 0x00, 0x00, 0x00, // viewTick 96
             0x01, 0x04, 0x00, 0x00, // equippedObjectEntityId 1025
-            0x07, 0x00, 0x00, 0x00  // equipmentRevision 7
+            0x07, 0x00, 0x00, 0x00, // equipmentRevision 7
+            0x00, 0x00,             // viewOriginX 0
+            0x00, 0x00,             // viewOriginY 0
+            0x00, 0x00              // viewOriginZ 0
         };
 
         CollectionAssert.AreEqual(expected, FrameUdp(request, 9u));
