@@ -1,6 +1,6 @@
 #if UNITY_EDITOR
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 방 만들기·방 목록·비밀번호 모달의 낮 테마 구성을 프리팹에 적용합니다.
-/// 명세는 `Client/Docs/UI/ROOM_BROWSER_UI.md`입니다.
+/// 명세는 `Client/Docs/UI/ROOM_BROWSER_UI.md`이고, 수치는 작업 명세서 v2를 따릅니다.
 /// </summary>
 /// <remarks>
 /// 프리팹 YAML을 손으로 고치지 않기 위한 스크립트입니다(`MainPageUIBuilder`와 같은 방식).
@@ -20,8 +20,8 @@ using UnityEngine.UI;
 /// (`UI_DEVELOPMENT_RULES.md` §5).
 ///
 /// 새 구성은 전부 창(<c>CreateWindow</c>/<c>RoomListWindow</c>/<c>PasswordWindow</c>) 아래에
-/// 둡니다. 화면 루트에 남아 있던 옛 자식은 <see cref="ClearLegacyChildren"/>가 지웁니다 —
-/// 이름이 겹치면 <c>Bind</c>가 재귀 탐색에서 <b>먼저 만난 옛 오브젝트</b>를 잡아 버립니다.
+/// 둡니다. 옛 자식은 <see cref="ClearLegacyChildren"/>가 지웁니다 — 이름이 겹치면
+/// <c>Bind</c>가 재귀 탐색에서 <b>먼저 만난 옛 오브젝트</b>를 잡아 버립니다.
 /// </remarks>
 public static class RoomBrowserUIBuilder
 {
@@ -31,7 +31,7 @@ public static class RoomBrowserUIBuilder
     private const string FontPath =
         "Assets/Game/Shared/Fonts/Resources/Fonts/StartFont SDF.asset";
 
-    /*---------- 스프라이트 ----------*/
+    /*---------- 프로젝트 스프라이트 ----------*/
     private const string WindowFramePath = TextureFolder + "window_frame_9slice.png";
     private const string WindowCreatePath = TextureFolder + "window_create_room_blank.png";
     private const string WindowPasswordPath = TextureFolder + "window_password_modal_blank.png";
@@ -49,10 +49,24 @@ public static class RoomBrowserUIBuilder
     private const string IconPlayPath = TextureFolder + "icon_play.png";
     private const string ScrollbarPath = TextureFolder + "scrollbar_vertical.png";
 
-    /*---------- 색 (디자인 킷 §1) ----------*/
+    /*---------- Unity 기본 스프라이트 ----------
+     * 명세 v2가 요구하는 "회색 filled 9-slice box"와 "작은 삼각형"에 해당하는 아트가
+     * 낮 테마 세트에 없습니다. 아트가 나오기 전까지 Unity 기본 UI 스프라이트로 형태를
+     * 맞춥니다. 전부 9-slice라 늘려도 모서리가 유지됩니다. */
+    private const string BuiltinInputPath = "UI/Skin/InputFieldBackground.psd";
+    private const string BuiltinRoundedPath = "UI/Skin/UISprite.psd";
+    private const string BuiltinTrianglePath = "UI/Skin/DropdownArrow.psd";
+
+    /*---------- 색 (디자인 킷 §1 · 명세 v2) ----------*/
     private static readonly Color Ink = Hex("3A2A1A");
     private static readonly Color Crayon = Hex("C8452F");
-    private static readonly Color ModalDim = new Color(74f / 255f, 70f / 255f, 64f / 255f, 0.60f);
+    private static readonly Color FieldFill = Hex("D8D3C9");
+    private static readonly Color WaitingChip = Hex("C8D8A9");
+    private static readonly Color WaitingChipText = Hex("3A2A1A");
+    private static readonly Color PlayingChip = Hex("E8B5AC");
+    private static readonly Color PlayingChipText = Hex("8C2F22");
+    private static readonly Color Dimmer = new Color(0f, 0f, 0f, 0.45f);
+    private static readonly Color PaperButton = Hex("F0E7D2");
 
     /*---------- 글자 크기 (1920×1080 기준) ----------*/
     private const float HeaderFontSize = 30f;
@@ -60,14 +74,17 @@ public static class RoomBrowserUIBuilder
     private const float FieldFontSize = 32f;
     private const float ValueFontSize = 32f;
     private const float StatusFontSize = 26f;
-    private const float ButtonFontSize = 36f;
+    private const float ButtonFontSize = 38f;
     private const float RowFontSize = 30f;
 
-    /// <summary>목록 열 폭 비율입니다. 헤더와 행이 같은 값을 씁니다.</summary>
-    private static readonly float[] ColumnWidths = { 0.07f, 0.43f, 0.13f, 0.13f, 0.24f };
+    /// <summary>
+    /// 목록 열 폭 비율입니다. 헤더와 행이 <b>같은 값</b>을 씁니다 (명세 v2 §3).
+    /// 자물쇠 · 제목 · 라운드 · 인원 · 상태.
+    /// </summary>
+    private static readonly float[] ColumnWidths = { 0.09f, 0.39f, 0.17f, 0.15f, 0.20f };
 
-    /// <summary>방 목록 행 하나의 높이입니다.</summary>
-    private const float RowHeight = 116f;
+    /// <summary>방 목록 행 하나의 높이입니다. 5행이 한 화면에 들어가는 값입니다.</summary>
+    private const float RowHeight = 82f;
 
     [MenuItem("Tools/SSketch/Room Browser UI 재생성")]
     public static void Build()
@@ -89,26 +106,23 @@ public static class RoomBrowserUIBuilder
 
     /*==================== 텍스처 임포트 ====================*/
 
-    /// <summary>
-    /// 아트 README의 공통 설정을 적용합니다. 9-slice 대상은 테두리를 남기도록
-    /// border를 함께 지정합니다 — 지정하지 않으면 Sliced로 깔아도 늘어납니다.
-    /// </summary>
     private static void ConfigureTextures()
     {
-        ConfigureSprite(WindowFramePath, new Vector4(96, 96, 96, 96));
+        // 테두리는 "잘라 낸 그림" 기준입니다. 투명 여백을 서브 스프라이트로 잘라 두었으므로
+        // 이제 테두리를 그림 안쪽에 제대로 잡을 수 있습니다. 여백이 남아 있던 시절에는
+        // 테두리를 키우면 여백만 고정돼 그림이 사라졌습니다.
+        ConfigureSprite(WindowFramePath, new Vector4(150, 150, 150, 150));
         ConfigureSprite(WindowCreatePath, new Vector4(64, 64, 64, 64));
         ConfigureSprite(WindowPasswordPath, new Vector4(64, 64, 64, 64));
 
-        // 이 스프라이트들은 세로 절반이 투명 여백이라, 테두리를 크게 잡으면 여백만
-        // 고정되고 그림이 사라집니다. 작게 잡아 가운데가 늘어나게 둡니다.
-        ConfigureSprite(ButtonBlankPath, new Vector4(32, 24, 32, 24));
-        ConfigureSprite(ButtonHoverPath, new Vector4(32, 24, 32, 24));
-        ConfigureSprite(ButtonPressedPath, new Vector4(32, 24, 32, 24));
-        ConfigureSprite(InputPaperPath, new Vector4(24, 20, 24, 20));
-        ConfigureSprite(SelectorPath, new Vector4(48, 20, 48, 20));
-        ConfigureSprite(RowPaperPath, new Vector4(24, 16, 24, 16));
-        ConfigureSprite(StatusChipPath, new Vector4(20, 16, 20, 16));
-        ConfigureSprite(ScrollbarPath, new Vector4(8, 16, 8, 16));
+        ConfigureSprite(ButtonBlankPath, new Vector4(190, 110, 190, 110));
+        ConfigureSprite(ButtonHoverPath, new Vector4(190, 110, 190, 110));
+        ConfigureSprite(ButtonPressedPath, new Vector4(190, 110, 190, 110));
+        ConfigureSprite(InputPaperPath, new Vector4(170, 120, 170, 120));
+        ConfigureSprite(SelectorPath, new Vector4(240, 110, 240, 110));
+        ConfigureSprite(RowPaperPath, new Vector4(200, 110, 200, 110));
+        ConfigureSprite(StatusChipPath, new Vector4(190, 110, 190, 110));
+        ConfigureSprite(ScrollbarPath, new Vector4(0, 200, 0, 200));
 
         // 아이콘은 Simple + Preserve Aspect로 쓰므로 border가 없습니다.
         ConfigureSprite(IconLockPath, Vector4.zero);
@@ -125,13 +139,15 @@ public static class RoomBrowserUIBuilder
 
         // 주의: ReadTextureSettings 는 "지금 값"의 스냅샷을 뜹니다. importer 프로퍼티를 먼저
         // 바꾸고 나중에 SetTextureSettings 를 부르면 그 스냅샷이 방금 바꾼 값을 덮어씁니다.
-        // 그래서 스냅샷 쪽을 고쳐서 되돌려 주고, 스냅샷에 없는 것만 importer 에 직접 씁니다.
         TextureImporterSettings settings = new TextureImporterSettings();
         importer.ReadTextureSettings(settings);
 
         bool changed =
             settings.textureType != TextureImporterType.Sprite ||
-            settings.spriteMode != (int)SpriteImportMode.Single ||
+            settings.spriteMode != (int)(importer.spritesheet != null &&
+                importer.spritesheet.Length > 0
+                    ? SpriteImportMode.Multiple
+                    : SpriteImportMode.Single) ||
             settings.spriteMeshType != SpriteMeshType.FullRect ||
             settings.alphaIsTransparency == false ||
             settings.mipmapEnabled ||
@@ -139,8 +155,14 @@ public static class RoomBrowserUIBuilder
             importer.textureCompression != TextureImporterCompression.CompressedHQ ||
             importer.spriteBorder != border;
 
+        // 투명 여백을 잘라 둔 서브 스프라이트가 이미 있으면 Single 로 되돌리지 않는다.
+        // 되돌리면 원본 전체(여백 포함)를 쓰게 되어 널판이 다시 얇아진다.
+        bool hasCroppedSprite = importer.spritesheet != null && importer.spritesheet.Length > 0;
+
         settings.textureType = TextureImporterType.Sprite;
-        settings.spriteMode = (int)SpriteImportMode.Single;
+        settings.spriteMode = (int)(hasCroppedSprite
+            ? SpriteImportMode.Multiple
+            : SpriteImportMode.Single);
         settings.spriteMeshType = SpriteMeshType.FullRect;
         settings.alphaIsTransparency = true;
         settings.mipmapEnabled = false;
@@ -149,7 +171,20 @@ public static class RoomBrowserUIBuilder
         settings.npotScale = TextureImporterNPOTScale.None;
         importer.SetTextureSettings(settings);
 
-        importer.spriteBorder = border;
+        if (hasCroppedSprite)
+        {
+            // Multiple 모드에서는 importer.spriteBorder 가 아니라 서브 스프라이트의
+            // border 를 봐야 한다.
+            SpriteMetaData[] sheet = importer.spritesheet;
+            for (int i = 0; i < sheet.Length; i++)
+                sheet[i].border = border;
+            importer.spritesheet = sheet;
+        }
+        else
+        {
+            importer.spriteBorder = border;
+        }
+
         importer.filterMode = FilterMode.Bilinear;
         importer.textureCompression = TextureImporterCompression.CompressedHQ;
         importer.maxTextureSize = 2048;
@@ -188,45 +223,48 @@ public static class RoomBrowserUIBuilder
             Image background = GetOrCreateImage(root, "RowBackground", root);
             background.sprite = LoadSprite(RowPaperPath);
             background.type = Image.Type.Sliced;
+            background.color = Color.white;
             StretchFull(background.rectTransform);
             background.transform.SetAsFirstSibling();
 
             Button rowButton = prefab.GetComponent<Button>() ?? prefab.AddComponent<Button>();
             ApplyWoodTransition(rowButton, background, RowPaperPath, RowPaperPath, RowPaperPath);
 
-            Image lockIcon = GetOrCreateImage(root, "LockIcon", root);
+            // 들어갈 수 없는 방이라고 행 배경까지 흐리게 만들지 않습니다. 방 정보는 계속
+            // 읽혀야 하고, 못 들어가는 이유는 상태 칩 색이 알립니다(명세 v2 AC-07).
+            ColorBlock rowColors = rowButton.colors;
+            rowColors.disabledColor = Color.white;
+            rowButton.colors = rowColors;
+
+            // 자물쇠는 행 왼쪽에 붙이지 않고 자기 열 안에 가운데로 둡니다(명세 v2 AC-05).
+            RectTransform lockCell = GetOrCreateRect(root, "LockCell");
+            PlaceColumn(lockCell, 0);
+            Image lockIcon = GetOrCreateImage(lockCell, "LockIcon", lockCell);
             lockIcon.sprite = LoadSprite(IconLockPath);
             lockIcon.type = Image.Type.Simple;
             lockIcon.preserveAspect = true;
-            PlaceColumn(lockIcon.rectTransform, 0);
+            CenterWithSize(lockIcon.rectTransform, 40f, 40f);
 
-            TextMeshProUGUI title = GetOrCreateText(root, "TitleLabel", font);
-            PlaceColumn(title.rectTransform, 1);
-            ConfigureLabel(title, RowFontSize, TextAlignmentOptions.Left, Ink, true);
+            TextMeshProUGUI title = MakeCellLabel(root, "TitleLabel", font, 1,
+                TextAlignmentOptions.Left, truncate: true);
+            TextMeshProUGUI round = MakeCellLabel(root, "RoundLabel", font, 2,
+                TextAlignmentOptions.Center);
+            TextMeshProUGUI players = MakeCellLabel(root, "PlayersLabel", font, 3,
+                TextAlignmentOptions.Center);
 
-            TextMeshProUGUI round = GetOrCreateText(root, "RoundLabel", font);
-            PlaceColumn(round.rectTransform, 2);
-            ConfigureLabel(round, RowFontSize, TextAlignmentOptions.Center, Ink);
-
-            TextMeshProUGUI players = GetOrCreateText(root, "PlayersLabel", font);
-            PlaceColumn(players.rectTransform, 3);
-            ConfigureLabel(players, RowFontSize, TextAlignmentOptions.Center, Ink);
-
-            Image chip = GetOrCreateImage(root, "StateChip", root);
-            chip.sprite = LoadSprite(StatusChipPath);
+            RectTransform statusCell = GetOrCreateRect(root, "StatusCell");
+            PlaceColumn(statusCell, 4);
+            Image chip = GetOrCreateImage(statusCell, "StateChip", statusCell);
+            chip.sprite = LoadBuiltinSprite(BuiltinRoundedPath);
             chip.type = Image.Type.Sliced;
-            PlaceColumn(chip.rectTransform, 4);
-            chip.rectTransform.offsetMin = new Vector2(12f, 14f);
-            chip.rectTransform.offsetMax = new Vector2(-12f, -14f);
+            CenterWithSize(chip.rectTransform, 265f, 56f);
 
             TextMeshProUGUI state = GetOrCreateText(chip.transform, "StateLabel", font);
             StretchFull(state.rectTransform);
-            ConfigureLabel(state, RowFontSize - 2f, TextAlignmentOptions.Center, Ink);
+            ConfigureLabel(state, RowFontSize, TextAlignmentOptions.Center, Ink, bold: true);
 
-            // 행 프리팹에도 옛 자식이 남습니다 - 지우지 않으면 회색 패널과 옛 라벨이
-            // 새 열 위에 겹쳐 보입니다.
-            ClearLegacyChildren(root, "RowBackground", "LockIcon", "TitleLabel",
-                "RoundLabel", "PlayersLabel", "StateChip");
+            ClearLegacyChildren(root, "RowBackground", "LockCell", "TitleLabel",
+                "RoundLabel", "PlayersLabel", "StatusCell");
 
             AssignSerialized(row,
                 ("_rowButton", rowButton),
@@ -245,6 +283,16 @@ public static class RoomBrowserUIBuilder
         }
     }
 
+    private static TextMeshProUGUI MakeCellLabel(
+        Transform root, string name, TMP_FontAsset font, int column,
+        TextAlignmentOptions alignment, bool truncate = false)
+    {
+        TextMeshProUGUI label = GetOrCreateText(root, name, font);
+        PlaceColumn(label.rectTransform, column);
+        ConfigureLabel(label, RowFontSize, alignment, Ink, truncate: truncate);
+        return label;
+    }
+
     /// <summary>열 하나를 <see cref="ColumnWidths"/> 비율대로 가로 배치합니다.</summary>
     private static void PlaceColumn(RectTransform rect, int columnIndex)
     {
@@ -255,8 +303,8 @@ public static class RoomBrowserUIBuilder
         rect.anchorMin = new Vector2(start, 0f);
         rect.anchorMax = new Vector2(start + ColumnWidths[columnIndex], 1f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.offsetMin = new Vector2(10f, 8f);
-        rect.offsetMax = new Vector2(-10f, -8f);
+        rect.offsetMin = new Vector2(10f, 6f);
+        rect.offsetMax = new Vector2(-10f, -6f);
     }
 
     /*==================== 세 화면 ====================*/
@@ -283,57 +331,59 @@ public static class RoomBrowserUIBuilder
     private static void BuildCreateRoom(Transform root, TMP_FontAsset font)
     {
         // 방 만들기는 모달이 아니라 오른쪽에 겹치는 패널입니다. 화면 전체를 덮는 배경을
-        // 두면 뒤쪽 간판이 가려집니다(디자인 킷 §5).
+        // 두면 좌측 로고와 간판이 가려집니다(명세 v2 AC-01).
         StretchFull((RectTransform)root);
         HideRootBackground(root);
 
+        // 명세 v2: 1920×1080 기준 약 780×700, 우측 여백 80~100px.
         Image window = GetOrCreateImage(root, "CreateWindow", root);
         window.sprite = LoadSprite(WindowCreatePath);
         window.type = Image.Type.Sliced;
-        SetAnchors(window.rectTransform, 0.49f, 0.13f, 0.99f, 0.88f);
+        SetAnchors(window.rectTransform, 0.547f, 0.176f, 0.953f, 0.824f);
 
         ClearLegacyChildren(root, "CreateWindow");
 
         Transform panel = window.transform;
+        // Content 를 통째로 지우고 새로 만듭니다. 이름만 남겨 재사용하면 그 안에
+        // 남은 옛 자식(예: ScrollbarArt)이 계속 살아남습니다.
+        ClearLegacyChildren(panel);
         RectTransform content = GetOrCreateRect(panel, "Content");
-        SetAnchors(content, 0.17f, 0.17f, 0.90f, 0.88f);
-        ClearLegacyChildren(panel, "Content");
+        SetAnchors(content, 0.19f, 0.15f, 0.86f, 0.87f);
 
         TextMeshProUGUI header = GetOrCreateText(content, "CreateHeaderLabel", font);
         SetAnchors(header.rectTransform, 0f, 0.92f, 1f, 1f);
         ConfigureLabel(header, HeaderFontSize, TextAlignmentOptions.Left, Ink);
 
         TextMeshProUGUI title = GetOrCreateText(content, "CreateTitleLabel", font);
-        SetAnchors(title.rectTransform, 0f, 0.79f, 1f, 0.92f);
-        ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink);
+        SetAnchors(title.rectTransform, 0f, 0.78f, 1f, 0.92f);
+        ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink, bold: true);
 
-        // 라벨 + 컨트롤 네 줄. 위에서부터 같은 간격으로 내려갑니다.
-        float[] rowTops = { 0.72f, 0.58f, 0.44f, 0.30f };
-        const float rowHeight = 0.14f;
+        // 라벨 + 컨트롤 네 줄. 줄 높이 0.11 ≈ 62px 로 명세의 58~66px 범위입니다.
+        float[] rowTops = { 0.70f, 0.56f, 0.42f, 0.28f };
+        const float rowHeight = 0.11f;
 
-        BuildFieldRow(content, "RoomNameFieldLabel", font, rowTops[0], rowHeight, out RectTransform nameSlot);
-        TMP_InputField roomTitleInput = CreateInput(nameSlot, "RoomTitleInput", font, out Image titleBackground);
+        BuildFieldRow(content, "RoomNameFieldLabel", font, rowTops[0], rowHeight,
+            out RectTransform nameSlot);
+        CreateInput(nameSlot, "RoomTitleInput", font, out Image titleBackground);
         StretchFull(titleBackground.rectTransform);
         CreateErrorBorder(titleBackground.transform, "RoomTitleErrorBorder");
 
-        BuildFieldRow(content, "RoundFieldLabel", font, rowTops[1], rowHeight, out RectTransform roundSlot);
+        BuildFieldRow(content, "RoundFieldLabel", font, rowTops[1], rowHeight,
+            out RectTransform roundSlot);
         CreateSelector(roundSlot, "RoundSelector", font);
 
-        BuildFieldRow(content, "VisibilityFieldLabel", font, rowTops[2], rowHeight, out RectTransform visibilitySlot);
+        BuildFieldRow(content, "VisibilityFieldLabel", font, rowTops[2], rowHeight,
+            out RectTransform visibilitySlot);
         CreateSelector(visibilitySlot, "VisibilitySelector", font);
 
-        BuildFieldRow(content, "PasswordFieldLabel", font, rowTops[3], rowHeight, out RectTransform passwordSlot);
-        // 입력 컴포넌트와 배경 이미지가 같은 오브젝트라 이름도 하나입니다(UI_CreateRoom.Images 주석).
-        CreateInput(passwordSlot, "CreatePasswordInput", font, out Image passwordBackground);
+        BuildFieldRow(content, "PasswordFieldLabel", font, rowTops[3], rowHeight,
+            out RectTransform passwordSlot);
+        // 입력 컴포넌트와 배경 이미지가 같은 오브젝트라 이름도 하나입니다
+        // (UI_CreateRoom.Images 주석 참조).
+        CreateInput(passwordSlot, "CreatePasswordInput", font, out Image passwordBackground,
+            withLock: true);
         StretchFull(passwordBackground.rectTransform);
         CreateErrorBorder(passwordBackground.transform, "PasswordErrorBorder");
-
-        Image lockIcon = GetOrCreateImage(passwordBackground.transform, "PasswordLockIcon",
-            passwordBackground.transform);
-        lockIcon.sprite = LoadSprite(IconLockPath);
-        lockIcon.type = Image.Type.Simple;
-        lockIcon.preserveAspect = true;
-        SetAnchors(lockIcon.rectTransform, 0.03f, 0.2f, 0.12f, 0.8f);
 
         // 닉네임은 프로필에서 옵니다. 바인딩 계약만 남기고 화면에서는 감춥니다.
         CreateInput(content, "CreateNicknameInput", font, out Image nicknameBackground);
@@ -341,22 +391,24 @@ public static class RoomBrowserUIBuilder
         nicknameBackground.gameObject.SetActive(false);
 
         TextMeshProUGUI status = GetOrCreateText(content, "CreateStatusLabel", font);
-        SetAnchors(status.rectTransform, 0f, 0.13f, 1f, 0.20f);
+        SetAnchors(status.rectTransform, 0f, 0.15f, 1f, 0.22f);
         ConfigureLabel(status, StatusFontSize, TextAlignmentOptions.Left, Crayon);
 
-        Button submit = CreateWoodButton(content, "CreateSubmitButton", "CreateSubmitLabel", font);
-        SetAnchors((RectTransform)submit.transform, 0.40f, 0f, 1f, 0.12f);
+        // 명세 v2: 약 340~370×72~84px, play icon + 텍스트 + 빨간 밑줄을 한 프리팹에.
+        Button submit = CreateWoodButton(content, "CreateSubmitButton", "CreateSubmitLabel",
+            font, withUnderline: true);
+        SetAnchors((RectTransform)submit.transform, 0.42f, 0.03f, 1f, 0.17f);
         Image playIcon = GetOrCreateImage(submit.transform, "SubmitIcon", submit.transform);
         playIcon.sprite = LoadSprite(IconPlayPath);
         playIcon.type = Image.Type.Simple;
         playIcon.preserveAspect = true;
-        SetAnchors(playIcon.rectTransform, 0.06f, 0.25f, 0.18f, 0.75f);
+        SetAnchors(playIcon.rectTransform, 0.08f, 0.28f, 0.20f, 0.72f);
 
-        // 시안에는 없지만 창을 닫을 길이 필요합니다. 패널이 열려 있는 동안 좌측 간판은
-        // 잠기므로(MainMenuEntryPoint), 이 버튼이 유일한 출구입니다.
+        // 와이어프레임에 없는 버튼입니다(명세 v2 AC-03). 바인딩 계약은 남기고 감춥니다 -
+        // 좌측 간판이 계속 눌리므로 이 버튼 없이도 화면을 빠져나갈 수 있습니다.
         Button back = CreateWoodButton(content, "CreateBackButton", "CreateBackLabel", font);
-        SetAnchors((RectTransform)back.transform, 0f, 0f, 0.26f, 0.12f);
-        GetOrCreateText(back.transform, "CreateBackLabel", font).text = "뒤로";
+        SetAnchors((RectTransform)back.transform, 0f, 0.01f, 0.26f, 0.14f);
+        back.gameObject.SetActive(false);
     }
 
     private static void BuildRoomJoin(Transform root, TMP_FontAsset font)
@@ -367,44 +419,55 @@ public static class RoomBrowserUIBuilder
         Image window = GetOrCreateImage(root, "RoomListWindow", root);
         window.sprite = LoadSprite(WindowFramePath);
         window.type = Image.Type.Sliced;
-        SetAnchors(window.rectTransform, 0.05f, 0.09f, 0.95f, 0.93f);
+        SetAnchors(window.rectTransform, 0.025f, 0.105f, 0.975f, 0.955f);
 
-        ClearLegacyChildren(root, "RoomListWindow");
+        ClearLegacyChildren(root, "RoomListWindow", "BackButton");
 
         Transform panel = window.transform;
+        // Content 를 통째로 지우고 새로 만듭니다. 이름만 남겨 재사용하면 그 안에
+        // 남은 옛 자식(예: ScrollbarArt)이 계속 살아남습니다.
+        ClearLegacyChildren(panel);
         RectTransform content = GetOrCreateRect(panel, "Content");
-        SetAnchors(content, 0.09f, 0.12f, 0.91f, 0.88f);
-        ClearLegacyChildren(panel, "Content");
+        SetAnchors(content, 0.09f, 0.13f, 0.91f, 0.89f);
 
         TextMeshProUGUI header = GetOrCreateText(content, "RoomListHeaderLabel", font);
-        SetAnchors(header.rectTransform, 0f, 0.91f, 0.30f, 0.99f);
+        SetAnchors(header.rectTransform, 0f, 0.92f, 0.30f, 1f);
         ConfigureLabel(header, HeaderFontSize, TextAlignmentOptions.Left, Ink);
 
         TextMeshProUGUI title = GetOrCreateText(content, "RoomListTitleLabel", font);
-        SetAnchors(title.rectTransform, 0f, 0.79f, 0.22f, 0.92f);
-        ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink);
+        SetAnchors(title.rectTransform, 0f, 0.80f, 0.22f, 0.92f);
+        ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink, bold: true);
 
-        CreateIconButton(content, "RefreshButton", IconRefreshPath);
-        SetAnchors((RectTransform)content.Find("RefreshButton"), 0.23f, 0.81f, 0.29f, 0.92f);
+        // 명세 v2: Refresh/Search 는 62~76px 정사각 종이 버튼. 아이콘만 떠 있지 않게 합니다.
+        Button refresh = CreatePaperIconButton(content, "RefreshButton", IconRefreshPath);
+        SetAnchors((RectTransform)refresh.transform, 0.235f, 0.81f, 0.285f, 0.92f);
 
         TextMeshProUGUI codeLabel = GetOrCreateText(content, "RoomCodeFieldLabel", font);
-        SetAnchors(codeLabel.rectTransform, 0.52f, 0.81f, 0.64f, 0.92f);
+        SetAnchors(codeLabel.rectTransform, 0.50f, 0.81f, 0.62f, 0.92f);
         ConfigureLabel(codeLabel, FieldFontSize, TextAlignmentOptions.Right, Ink);
 
         CreateInput(content, "RoomCodeInput", font, out Image codeBackground);
-        SetAnchors(codeBackground.rectTransform, 0.66f, 0.81f, 0.93f, 0.92f);
+        SetAnchors(codeBackground.rectTransform, 0.64f, 0.81f, 0.92f, 0.92f);
 
-        CreateIconButton(content, "SearchButton", IconSearchPath);
-        SetAnchors((RectTransform)content.Find("SearchButton"), 0.94f, 0.81f, 1f, 0.92f);
+        Button search = CreatePaperIconButton(content, "SearchButton", IconSearchPath);
+        SetAnchors((RectTransform)search.transform, 0.945f, 0.81f, 0.995f, 0.92f);
 
         TextMeshProUGUI count = GetOrCreateText(content, "RoomCountLabel", font);
-        SetAnchors(count.rectTransform, 0f, 0.72f, 0.55f, 0.78f);
+        SetAnchors(count.rectTransform, 0f, 0.74f, 0.45f, 0.79f);
         ConfigureLabel(count, StatusFontSize, TextAlignmentOptions.Left, Ink);
 
-        // 헤더 행과 목록 행은 같은 열 비율을 씁니다.
+        // 헤더 행과 목록 행은 같은 열 비율을 씁니다(명세 v2 AC-04).
         Image columnHeader = GetOrCreateImage(content, "ColumnHeader", content);
         columnHeader.color = new Color(1f, 1f, 1f, 0f);
-        SetAnchors(columnHeader.rectTransform, 0f, 0.63f, 1f, 0.71f);
+        SetAnchors(columnHeader.rectTransform, 0f, 0.66f, 1f, 0.73f);
+
+        RectTransform headerLockCell = GetOrCreateRect(columnHeader.transform, "HeaderLockCell");
+        PlaceColumn(headerLockCell, 0);
+        Image headerLock = GetOrCreateImage(headerLockCell, "HeaderLockIcon", headerLockCell);
+        headerLock.sprite = LoadSprite(IconLockPath);
+        headerLock.type = Image.Type.Simple;
+        headerLock.preserveAspect = true;
+        CenterWithSize(headerLock.rectTransform, 34f, 34f);
 
         string[] headerNames =
         {
@@ -416,12 +479,13 @@ public static class RoomBrowserUIBuilder
             TextMeshProUGUI label = GetOrCreateText(columnHeader.transform, headerNames[i], font);
             PlaceColumn(label.rectTransform, i);
             ConfigureLabel(label, FieldFontSize,
-                i == 1 ? TextAlignmentOptions.Left : TextAlignmentOptions.Center, Ink);
+                i == 1 ? TextAlignmentOptions.Left : TextAlignmentOptions.Center, Ink,
+                bold: true);
         }
 
         ScrollRect scroll = GetOrCreateScrollRect(content, "RoomScrollView");
         RectTransform scrollRect = (RectTransform)scroll.transform;
-        SetAnchors(scrollRect, 0f, 0.12f, 1f, 0.62f);
+        SetAnchors(scrollRect, 0f, 0.02f, 1f, 0.65f);   // 5행 × RowHeight + 간격이 들어가는 높이
 
         // 뷰포트를 따로 두지 않고 스크롤 사각형 자체를 뷰포트로 씁니다.
         // 넘치는 행을 잘라내려면 마스크가 필요합니다.
@@ -444,7 +508,7 @@ public static class RoomBrowserUIBuilder
 
         VerticalLayoutGroup layout = contentRect.GetComponent<VerticalLayoutGroup>()
             ?? contentRect.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 10f;
+        layout.spacing = 6f;
         layout.childAlignment = TextAnchor.UpperCenter;
         layout.childControlWidth = true;
         layout.childControlHeight = false;
@@ -456,67 +520,79 @@ public static class RoomBrowserUIBuilder
         fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        Button back = CreateWoodButton(content, "BackButton", "BackLabel", font);
-        SetAnchors((RectTransform)back.transform, 0.72f, 0f, 1f, 0.10f);
+        // 목록 오른쪽의 목재 스크롤 레일입니다. 기능이 아니라 장식이라 클릭을 막지 않습니다.
+        Image scrollbarArt = GetOrCreateImage(content, "ScrollbarArt", content);
+        scrollbarArt.sprite = LoadSprite(ScrollbarPath);
+        scrollbarArt.type = Image.Type.Sliced;
+        scrollbarArt.raycastTarget = false;
+        SetAnchors(scrollbarArt.rectTransform, 0.975f, 0.02f, 1f, 0.65f);
+
+        // 명세 v2: 약 285~320×70~82px, 좌측 화살표를 별도 자식으로.
+        // 게시판 안이 아니라 밖(우하단)에 둡니다 - 창 프레임에 겹치지 않습니다.
+        Button back = CreateWoodButton(root, "BackButton", "BackLabel", font);
+        SetAnchors((RectTransform)back.transform, 0.760f, 0.028f, 0.930f, 0.090f);
         Image backIcon = GetOrCreateImage(back.transform, "BackIcon", back.transform);
         backIcon.sprite = LoadSprite(IconBackPath);
         backIcon.type = Image.Type.Simple;
         backIcon.preserveAspect = true;
-        SetAnchors(backIcon.rectTransform, 0.05f, 0.25f, 0.18f, 0.75f);
+        SetAnchors(backIcon.rectTransform, 0.06f, 0.28f, 0.18f, 0.72f);
     }
 
     private static void BuildPasswordModal(Transform root, TMP_FontAsset font)
     {
         StretchFull((RectTransform)root);
 
-        // 모달만은 배경 딤을 씁니다(디자인 킷 §1).
+        // 모달만은 배경 딤을 씁니다. 명세 v2: 검정 alpha 0.42~0.52.
         Image dim = root.GetComponent<Image>() ?? root.gameObject.AddComponent<Image>();
         dim.enabled = true;
         dim.sprite = null;
-        dim.color = ModalDim;
+        dim.color = Dimmer;
         dim.raycastTarget = true;
 
+        // 명세 v2: 1920×1080 기준 약 830×570.
         Image window = GetOrCreateImage(root, "PasswordWindow", root);
         window.sprite = LoadSprite(WindowPasswordPath);
         window.type = Image.Type.Sliced;
-        SetAnchors(window.rectTransform, 0.27f, 0.26f, 0.73f, 0.74f);
+        SetAnchors(window.rectTransform, 0.284f, 0.236f, 0.716f, 0.764f);
 
         ClearLegacyChildren(root, "PasswordWindow");
 
         Transform panel = window.transform;
+        // Content 를 통째로 지우고 새로 만듭니다. 이름만 남겨 재사용하면 그 안에
+        // 남은 옛 자식(예: ScrollbarArt)이 계속 살아남습니다.
+        ClearLegacyChildren(panel);
         RectTransform content = GetOrCreateRect(panel, "Content");
-        SetAnchors(content, 0.13f, 0.20f, 0.87f, 0.86f);
-        ClearLegacyChildren(panel, "Content");
+        SetAnchors(content, 0.12f, 0.18f, 0.88f, 0.86f);
 
+        // 자물쇠는 종이 안쪽 상단 중앙에 둡니다. 나무 테두리에 걸치지 않게 합니다.
         Image lockIcon = GetOrCreateImage(content, "PasswordLockHeaderIcon", content);
         lockIcon.sprite = LoadSprite(IconLockPath);
         lockIcon.type = Image.Type.Simple;
         lockIcon.preserveAspect = true;
-        SetAnchors(lockIcon.rectTransform, 0.43f, 0.78f, 0.57f, 0.97f);
+        SetAnchors(lockIcon.rectTransform, 0.45f, 0.82f, 0.55f, 1f);
 
         TextMeshProUGUI roomLabel = GetOrCreateText(content, "PasswordRoomLabel", font);
-        SetAnchors(roomLabel.rectTransform, 0f, 0.62f, 1f, 0.76f);
-        ConfigureLabel(roomLabel, TitleFontSize - 10f, TextAlignmentOptions.Center, Ink);
+        SetAnchors(roomLabel.rectTransform, 0f, 0.63f, 1f, 0.80f);
+        ConfigureLabel(roomLabel, TitleFontSize - 8f, TextAlignmentOptions.Center, Ink,
+            bold: true);
 
         TextMeshProUGUI guide = GetOrCreateText(content, "PasswordGuideLabel", font);
-        SetAnchors(guide.rectTransform, 0f, 0.50f, 1f, 0.60f);
+        SetAnchors(guide.rectTransform, 0f, 0.52f, 1f, 0.62f);
         ConfigureLabel(guide, FieldFontSize, TextAlignmentOptions.Center, Ink);
 
-        CreateInput(content, "PasswordInput", font, out Image passwordBackground);
-        SetAnchors(passwordBackground.rectTransform, 0.04f, 0.31f, 0.96f, 0.45f);
+        // 명세 v2: 약 640~670×76~86px, 자물쇠는 필드 안쪽에.
+        CreateInput(content, "PasswordInput", font, out Image passwordBackground,
+            withLock: true);
+        SetAnchors(passwordBackground.rectTransform, 0.03f, 0.30f, 0.97f, 0.46f);
 
-        Image inputLock = GetOrCreateImage(passwordBackground.transform, "PasswordInputLockIcon",
-            passwordBackground.transform);
-        inputLock.sprite = LoadSprite(IconLockPath);
-        inputLock.type = Image.Type.Simple;
-        inputLock.preserveAspect = true;
-        SetAnchors(inputLock.rectTransform, 0.02f, 0.2f, 0.09f, 0.8f);
+        // 명세 v2: 각 약 285~310×72~82px, 35~45px 간격, 확인에 빨간 밑줄.
+        Button cancel = CreateWoodButton(content, "PasswordCancelButton",
+            "PasswordCancelLabel", font);
+        SetAnchors((RectTransform)cancel.transform, 0.04f, 0.04f, 0.47f, 0.21f);
 
-        Button cancel = CreateWoodButton(content, "PasswordCancelButton", "PasswordCancelLabel", font);
-        SetAnchors((RectTransform)cancel.transform, 0.06f, 0.04f, 0.46f, 0.20f);
-
-        Button submit = CreateWoodButton(content, "PasswordSubmitButton", "PasswordSubmitLabel", font);
-        SetAnchors((RectTransform)submit.transform, 0.54f, 0.04f, 0.94f, 0.20f);
+        Button submit = CreateWoodButton(content, "PasswordSubmitButton",
+            "PasswordSubmitLabel", font, withUnderline: true);
+        SetAnchors((RectTransform)submit.transform, 0.53f, 0.04f, 0.96f, 0.21f);
     }
 
     /*==================== 부품 ====================*/
@@ -536,21 +612,28 @@ public static class RoomBrowserUIBuilder
         SetAnchors(controlSlot, 0.32f, bottom, 1f, top);
     }
 
+    /// <summary>
+    /// 명세 v2가 요구하는 "회색 filled 9-slice 입력칸"입니다. 세 화면이 같은 모양을 씁니다.
+    /// </summary>
     private static TMP_InputField CreateInput(
-        Transform parent, string name, TMP_FontAsset font, out Image background)
+        Transform parent, string name, TMP_FontAsset font, out Image background,
+        bool withLock = false)
     {
         background = GetOrCreateImage(parent, name, parent);
-        background.sprite = LoadSprite(InputPaperPath);
+        background.sprite = LoadBuiltinSprite(BuiltinInputPath);
         background.type = Image.Type.Sliced;
-        background.color = Color.white;
+        background.color = FieldFill;
 
         TMP_InputField input = background.GetComponent<TMP_InputField>()
             ?? background.gameObject.AddComponent<TMP_InputField>();
 
+        // 자물쇠가 들어가는 칸은 글자 시작을 오른쪽으로 밀어 겹치지 않게 합니다.
+        float leftPadding = withLock ? 78f : 26f;
+
         RectTransform area = GetOrCreateRect(background.transform, "TextArea");
         StretchFull(area);
-        area.offsetMin = new Vector2(92f, 6f);
-        area.offsetMax = new Vector2(-20f, -6f);
+        area.offsetMin = new Vector2(leftPadding, 8f);
+        area.offsetMax = new Vector2(-26f, -8f);
 
         RectMask2D mask = area.GetComponent<RectMask2D>()
             ?? area.gameObject.AddComponent<RectMask2D>();
@@ -569,13 +652,28 @@ public static class RoomBrowserUIBuilder
         input.textComponent = text;
         input.placeholder = placeholder;
         input.targetGraphic = background;
+
+        if (withLock)
+        {
+            Image lockIcon = GetOrCreateImage(background.transform, "PasswordLockIcon",
+                background.transform);
+            lockIcon.sprite = LoadSprite(IconLockPath);
+            lockIcon.type = Image.Type.Simple;
+            lockIcon.preserveAspect = true;
+            lockIcon.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            lockIcon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            lockIcon.rectTransform.pivot = new Vector2(0f, 0.5f);
+            lockIcon.rectTransform.sizeDelta = new Vector2(38f, 38f);
+            lockIcon.rectTransform.anchoredPosition = new Vector2(22f, 0f);
+        }
+
         return input;
     }
 
     private static void CreateErrorBorder(Transform parent, string name)
     {
         Image border = GetOrCreateImage(parent, name, parent);
-        border.sprite = LoadSprite(InputPaperPath);
+        border.sprite = LoadBuiltinSprite(BuiltinInputPath);
         border.type = Image.Type.Sliced;
         border.color = Crayon;
         border.raycastTarget = false;
@@ -587,11 +685,13 @@ public static class RoomBrowserUIBuilder
         border.gameObject.SetActive(false);
     }
 
+    /// <summary>회색 박스 안에 작은 삼각형 두 개와 가운데 값을 둡니다(명세 v2).</summary>
     private static void CreateSelector(Transform parent, string name, TMP_FontAsset font)
     {
         Image background = GetOrCreateImage(parent, name, parent);
-        background.sprite = LoadSprite(SelectorPath);
+        background.sprite = LoadBuiltinSprite(BuiltinInputPath);
         background.type = Image.Type.Sliced;
+        background.color = FieldFill;
         StretchFull(background.rectTransform);
 
         UIOptionSelector selector = background.GetComponent<UIOptionSelector>()
@@ -599,13 +699,11 @@ public static class RoomBrowserUIBuilder
 
         Button previous = GetOrCreateButton(background.transform, "PreviousButton");
         Button next = GetOrCreateButton(background.transform, "NextButton");
-        SetAnchors((RectTransform)previous.transform, 0.02f, 0.15f, 0.14f, 0.85f);
-        SetAnchors((RectTransform)next.transform, 0.86f, 0.15f, 0.98f, 0.85f);
         MakeArrow(previous, true);
         MakeArrow(next, false);
 
         TextMeshProUGUI value = GetOrCreateText(background.transform, "ValueLabel", font);
-        SetAnchors(value.rectTransform, 0.16f, 0f, 0.84f, 1f);
+        SetAnchors(value.rectTransform, 0.18f, 0f, 0.82f, 1f);
         ConfigureLabel(value, ValueFontSize, TextAlignmentOptions.Center, Ink);
 
         AssignSerialized(selector,
@@ -615,25 +713,32 @@ public static class RoomBrowserUIBuilder
     }
 
     /// <summary>
-    /// 선택기 화살표입니다. 전용 스프라이트가 없어 재생 아이콘을 좌우로 뒤집어 씁니다.
+    /// 선택기 화살표입니다. 박스 밖으로 나오지 않도록 안쪽에 작게 붙입니다(명세 v2).
     /// </summary>
     private static void MakeArrow(Button button, bool pointsLeft)
     {
         Image image = button.GetComponent<Image>();
-        image.sprite = LoadSprite(IconPlayPath);
+        image.sprite = LoadBuiltinSprite(BuiltinTrianglePath);
         image.type = Image.Type.Simple;
         image.preserveAspect = true;
         image.color = Ink;
         button.targetGraphic = image;
         button.transition = Selectable.Transition.ColorTint;
 
-        Vector3 scale = button.transform.localScale;
-        scale.x = pointsLeft ? -Mathf.Abs(scale.x) : Mathf.Abs(scale.x);
-        button.transform.localScale = scale;
+        RectTransform rect = (RectTransform)button.transform;
+        rect.anchorMin = new Vector2(pointsLeft ? 0f : 1f, 0.5f);
+        rect.anchorMax = new Vector2(pointsLeft ? 0f : 1f, 0.5f);
+        rect.pivot = new Vector2(pointsLeft ? 0f : 1f, 0.5f);
+        rect.sizeDelta = new Vector2(26f, 26f);
+        rect.anchoredPosition = new Vector2(pointsLeft ? 18f : -18f, 0f);
+
+        // 기본 삼각형은 아래를 향합니다. 좌우로 돌려 씁니다.
+        rect.localRotation = Quaternion.Euler(0f, 0f, pointsLeft ? -90f : 90f);
     }
 
     private static Button CreateWoodButton(
-        Transform parent, string buttonName, string labelName, TMP_FontAsset font)
+        Transform parent, string buttonName, string labelName, TMP_FontAsset font,
+        bool withUnderline = false)
     {
         Button button = GetOrCreateButton(parent, buttonName);
         Image background = button.GetComponent<Image>();
@@ -643,21 +748,41 @@ public static class RoomBrowserUIBuilder
         ApplyWoodTransition(button, background, ButtonBlankPath, ButtonHoverPath, ButtonPressedPath);
 
         TextMeshProUGUI label = GetOrCreateText(button.transform, labelName, font);
-        StretchFull(label.rectTransform);
-        ConfigureLabel(label, ButtonFontSize, TextAlignmentOptions.Center, Ink);
+        SetAnchors(label.rectTransform, 0f, 0.18f, 1f, 0.86f);
+        ConfigureLabel(label, ButtonFontSize, TextAlignmentOptions.Center, Ink, bold: true);
+
+        // 빨간 크레용 밑줄은 배경에 굽지 않고 따로 둡니다. 그래야 눌림·비활성 상태에서
+        // 따로 제어할 수 있습니다(명세 v2).
+        Image underline = GetOrCreateImage(button.transform, labelName + "Underline",
+            button.transform);
+        underline.sprite = LoadBuiltinSprite(BuiltinRoundedPath);
+        underline.type = Image.Type.Sliced;
+        underline.color = Crayon;
+        underline.raycastTarget = false;
+        SetAnchors(underline.rectTransform, 0.34f, 0.14f, 0.66f, 0.20f);
+        underline.gameObject.SetActive(withUnderline);
+
         return button;
     }
 
-    private static void CreateIconButton(Transform parent, string name, string iconPath)
+    /// <summary>정사각 종이 배경 위에 아이콘을 올린 버튼입니다(명세 v2 AC-06).</summary>
+    private static Button CreatePaperIconButton(Transform parent, string name, string iconPath)
     {
         Button button = GetOrCreateButton(parent, name);
         Image background = button.GetComponent<Image>();
-        background.sprite = LoadSprite(iconPath);
-        background.type = Image.Type.Simple;
-        background.preserveAspect = true;
-        background.color = Color.white;
+        background.sprite = LoadBuiltinSprite(BuiltinRoundedPath);
+        background.type = Image.Type.Sliced;
+        background.color = PaperButton;
         button.targetGraphic = background;
         button.transition = Selectable.Transition.ColorTint;
+
+        Image icon = GetOrCreateImage(button.transform, name + "Icon", button.transform);
+        icon.sprite = LoadSprite(iconPath);
+        icon.type = Image.Type.Simple;
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+        SetAnchors(icon.rectTransform, 0.18f, 0.18f, 0.82f, 0.82f);
+        return button;
     }
 
     /// <summary>
@@ -690,8 +815,6 @@ public static class RoomBrowserUIBuilder
     /// 옛 자식을 지웁니다. 화면 루트에서는 창만, 창 안에서는 Content 만 남깁니다.
     /// 두 단계로 지우는 이유는, 이전 판이 라벨을 창 바로 아래에 만들었기 때문입니다 —
     /// 루트만 정리하면 창 안의 옛 라벨이 살아남아 다시 이름이 겹칩니다.
-    /// 이름이 겹친 채로 두면 <c>Bind</c>가 옛 오브젝트를 먼저 찾아 새 화면이 조용히
-    /// 엉뚱한 것에 묶입니다 — 눈으로는 잡기 어려운 종류입니다.
     /// </summary>
     private static void ClearLegacyChildren(Transform root, params string[] keepNames)
     {
@@ -725,12 +848,14 @@ public static class RoomBrowserUIBuilder
     /// </param>
     private static void ConfigureLabel(
         TextMeshProUGUI label, float fontSize, TextAlignmentOptions alignment, Color color,
-        bool truncate = false)
+        bool truncate = false, bool bold = false)
     {
         label.fontSize = fontSize;
+        // 명세 v2: Auto Size는 끕니다. 부모 Rect가 작을 때 글자가 작아져 목표보다 얇아집니다.
         label.enableAutoSizing = false;
         label.alignment = alignment;
         label.color = color;
+        label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
         label.raycastTarget = false;
         label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = truncate
@@ -738,9 +863,24 @@ public static class RoomBrowserUIBuilder
             : TextOverflowModes.Overflow;
     }
 
-    private static Sprite LoadSprite(string path) =>
-        AssetDatabase.LoadAssetAtPath<Sprite>(path)
-            ?? throw new InvalidOperationException($"Sprite 임포트에 실패했습니다: {path}");
+    /// <summary>
+    /// 스프라이트를 읽습니다. 투명 여백을 잘라 둔 것은 Multiple 모드라
+    /// <c>LoadAssetAtPath</c>가 null 을 돌려주므로 서브 에셋에서 찾습니다.
+    /// </summary>
+    private static Sprite LoadSprite(string path)
+    {
+        Sprite direct = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        if (direct != null)
+            return direct;
+
+        Sprite sub = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault();
+        return sub ?? throw new InvalidOperationException(
+            $"Sprite 임포트에 실패했습니다: {path}");
+    }
+
+    private static Sprite LoadBuiltinSprite(string path) =>
+        AssetDatabase.GetBuiltinExtraResource<Sprite>(path)
+            ?? throw new InvalidOperationException($"기본 UI 스프라이트를 찾지 못했습니다: {path}");
 
     private static Image GetOrCreateImage(Transform searchRoot, string name, Transform parent)
     {
@@ -823,8 +963,19 @@ public static class RoomBrowserUIBuilder
         rect.anchorMin = new Vector2(minX, minY);
         rect.anchorMax = new Vector2(maxX, maxY);
         rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.localRotation = Quaternion.identity;
         rect.offsetMin = Vector2.zero;
         rect.offsetMax = Vector2.zero;
+    }
+
+    /// <summary>부모 가운데에 고정 크기로 둡니다(아이콘·상태 pill처럼 크기가 정해진 것).</summary>
+    private static void CenterWithSize(RectTransform rect, float width, float height)
+    {
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(width, height);
     }
 
     /// <summary>

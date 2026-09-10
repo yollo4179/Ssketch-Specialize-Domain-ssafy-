@@ -231,12 +231,6 @@ public sealed class UI_StartBG : UIWindow
         RandomJoinRequested?.Invoke();
     }
 
-    /// <summary>
-    /// 방 만들기 패널처럼 메인 메뉴를 <b>닫지 않고 위에 겹치는</b> 화면이 열려 있는 동안
-    /// 뒤쪽 간판이 눌리지 않게 잠급니다. 패널이 닫히면 다시 풀어 주어야 합니다.
-    /// </summary>
-    public void SetMenuInteractable(bool value) => SetInteractable(value);
-
     private void SetInteractable(bool value)
     {
         _nicknameButton.interactable = value;

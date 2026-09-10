@@ -1,10 +1,47 @@
 # AI Handoff
 
-Updated: 2026-09-09
-Agent/tool: Claude Code
+Updated: 2026-09-10
+Agent/tool: Codex + Unity MCP
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-10 (11차) — 방 생성·목록·비밀번호 모달 시안 정합성 보정
+
+### 요청
+
+첨부 시안 3장과 같도록 엉성하게 남아 있던 방 생성, 비밀방 입장 비밀번호 입력,
+방 목록 화면을 Unity에 직접 연결해 수정.
+
+### 한 일
+
+- `RoomBrowserUIBuilder`가 기존 `Content` 자식을 재사용하며 옛 비밀번호 배경을 남기던
+  문제를 고쳤다. 이제 빌더가 소유하는 자식은 매번 지우고 재생성하며, 이름 탐색도
+  직계 자식/명시 경로만 사용한다.
+- 큰 투명 여백이 든 목록·행·버튼·입력·선택기·상태 칩·스크롤 PNG를 실제 아트 영역으로
+  잘라 Sprite 서브에셋으로 임포트한다. 선택기 원본에 이미 든 화살표와 별도 화살표가
+  겹치던 문제도 제거했다.
+- 방 목록을 5행 높이와 동일한 5열 비율로 재배치하고 잠금 아이콘, 대기/게임 중 칩,
+  우측 목재 스크롤 레일, 보드 밖 `뒤로 가기` 간판을 시안 위치로 옮겼다.
+- 비밀방 비밀번호 입력창과 방 생성 비밀번호 입력창에 잠금 아이콘용 왼쪽 패딩을 적용했다.
+  정상 목록이 표시될 때는 시안에 없는 방 개수 문구를 숨긴다.
+- Unity 메뉴 `Tools/SSketch/Room Browser UI 재생성`으로
+  `UI_StartRoomFlow.prefab`과 `UI_StartRoomRow.prefab`을 실제 갱신했다.
+
+### 검증
+
+- Unity 6000.3.22f1 / Unity MCP 연결 상태에서 스크립트 컴파일 성공, UI/컴파일 오류 0건.
+  테스트 종료 뒤 Vivox Editor 자격 증명 요청에서 HTTP 403이 4건 발생했으나 스택은
+  `com.unity.services.vivox/Editor/VivoxApiClient.cs`이며 이번 UI 코드와 무관하다.
+- EditMode `RandomJoinRoomSelectorTests`, `RoomServiceTests`: **9/9 통과**.
+- 프리팹 계층 82개 오브젝트 확인: 세 화면 루트 기본 비활성, 중복
+  `PasswordFieldBackground` 없음, `CreatePasswordInput`·`ScrollbarArt` 각 1개.
+- 1920×1080 Screen Space Camera로 세 프리팹을 Unity에서 오프스크린 렌더해 시안과 비교.
+  렌더 파일은 저장소 밖 Codex visualization 작업 폴더에 두었다.
+- 기존 캐릭터 애니메이터/프리팹, StartFont, URP/ProjectSettings 변경은 다른 작업의
+  dirty state로 판단해 수정하지 않았다.
 
 ---
 

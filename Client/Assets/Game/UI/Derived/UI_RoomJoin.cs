@@ -260,7 +260,9 @@ public sealed class UI_RoomJoin : UIWindow
         }
         else
         {
-            _roomCountLabel.text = $"방 {matched}개";
+            // 기준 시안은 정상 목록에서 별도 개수 문구를 두지 않습니다. 이 자리는
+            // 로딩·빈 목록·검색 실패·오류 안내에만 사용합니다.
+            _roomCountLabel.text = string.Empty;
         }
 
         SetInteractable(true);

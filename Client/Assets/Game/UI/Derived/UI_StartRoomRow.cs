@@ -9,18 +9,19 @@ using UnityEngine.UI;
 /// </summary>
 /// <remarks>
 /// 참가 버튼이 따로 없고 <b>행 전체가 버튼</b>입니다. 들어갈 수 없는 방(게임 중이거나
-/// 정원이 찬 방)은 눌리지 않게 하고 흐리게 두되, 상태 글자만은 원래 색을 지켜
-/// 왜 못 들어가는지 보이게 합니다.
+/// 정원이 찬 방)은 눌리지 않게 하되, <b>행 전체를 흐리게 만들지는 않습니다.</b>
+/// 방 정보는 계속 읽혀야 하므로, 못 들어가는 이유는 상태 칩의 색으로만 알립니다
+/// (작업 명세서 v2 AC-07).
 /// </remarks>
 public sealed class UI_StartRoomRow : MonoBehaviour
 {
     /// <summary>대기 중 칩 색입니다.</summary>
     private static readonly Color WaitingChipColor = new Color32(0xC8, 0xD8, 0xA9, 0xFF);
 
-    /// <summary>게임 중 칩 색입니다.</summary>
-    private static readonly Color PlayingChipColor = new Color32(0xD7, 0xA3, 0x97, 0xFF);
+    /// <summary>게임 중 칩 색입니다(연분홍).</summary>
+    private static readonly Color PlayingChipColor = new Color32(0xE8, 0xB5, 0xAC, 0xFF);
 
-    private static readonly Color WaitingTextColor = new Color32(0x3A, 0x2A, 0x1A, 0xFF);
+    private static readonly Color InkColor = new Color32(0x3A, 0x2A, 0x1A, 0xFF);
     private static readonly Color PlayingTextColor = new Color32(0x8C, 0x2F, 0x22, 0xFF);
 
     [SerializeField] private Button _rowButton;
@@ -68,30 +69,14 @@ public sealed class UI_StartRoomRow : MonoBehaviour
         bool isWaiting = room.State == RoomState.Waiting;
         _stateLabel.text = isWaiting ? "대기 중" : "게임 중";
         _stateChipImage.color = isWaiting ? WaitingChipColor : PlayingChipColor;
-        _stateLabel.color = isWaiting ? WaitingTextColor : PlayingTextColor;
+        _stateLabel.color = isWaiting ? InkColor : PlayingTextColor;
 
         _canJoin = isWaiting && room.PlayerCount < room.MaximumPlayers;
         _rowButton.interactable = _canJoin;
-        ApplyDim(!_canJoin);
     }
 
     public void SetInteractable(bool value) =>
         _rowButton.interactable = value && _canJoin;
-
-    /// <summary>
-    /// 들어갈 수 없는 행을 흐리게 만듭니다. 상태 글자는 건드리지 않습니다 —
-    /// 그 색이 "게임 중"이라는 이유를 말해 주기 때문입니다.
-    /// </summary>
-    private void ApplyDim(bool dimmed)
-    {
-        Color textColor = dimmed
-            ? new Color(WaitingTextColor.r, WaitingTextColor.g, WaitingTextColor.b, 0.6f)
-            : WaitingTextColor;
-
-        _titleLabel.color = textColor;
-        _roundLabel.color = textColor;
-        _playersLabel.color = textColor;
-    }
 
     private void OnRowClicked()
     {
