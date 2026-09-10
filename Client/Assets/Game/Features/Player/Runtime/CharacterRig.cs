@@ -32,6 +32,27 @@ public sealed class CharacterRig : MonoBehaviour
         return _animator.GetBoneTransform(bone);
     }
 
+    /// <summary>
+    /// 외형 계층을 통째로 갈아 끼운 뒤 참조를 다시 겁니다
+    /// (대기 마당의 <see cref="SkinMirror"/>가 씁니다).
+    ///
+    /// 인스펙터에서 연결하는 것이 원칙이고 이 메서드는 <b>런타임 교체 전용</b>입니다 —
+    /// 프리팹 원본이 아니라 씬 인스턴스에만 씁니다. 다섯 참조를 한 번에 받는 이유는
+    /// 하나만 바꾸면 머리·손이 옛 외형의 뼈를 가리킨 채 남아 무기가 허공에 붙기
+    /// 때문입니다.
+    /// </summary>
+    public void Rebind(
+        Transform visualRoot, Animator animator,
+        Transform head, Transform leftHand, Transform rightHand)
+    {
+        _visualRoot = visualRoot;
+        _animator = animator;
+        _head = head;
+        _leftHand = leftHand;
+        _rightHand = rightHand;
+        ValidateConfiguration();
+    }
+
     public void ValidateConfiguration()
     {
         if (_visualRoot == null || _animator == null

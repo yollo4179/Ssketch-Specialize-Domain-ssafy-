@@ -255,6 +255,40 @@ stepOffset 0.30)을 문 밖에 놓고 걸려 보았습니다.
 - 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
   존재하나 실제 타이밍·라운드 수가 기획서와 일치하는지는 미확인.
 
+### 대기 마당 (`Features/WaitingYard/`) — 2026-09-10 신규
+
+마을 **지하 y = -300** 에 있는 별도 공간입니다. 마을과 XZ 원점을 공유하되 y만 내려
+`MapLayoutConfig` 의 산·나무·길 계산과 서로 간섭하지 않습니다. 내려가는 방법은 승강장뿐입니다.
+
+- 형상은 프리팹 한 장 `PF_WaitingYard`(`ePrefabId.WAITING_YARD`) 입니다 — 바닥, 산 14개,
+  화판 4개, 거울 4개, 돌아가는 승강장. 조립은 `Tools > Waiting Yard > 대기 마당 프리팹
+  다시 만들기`(`WaitingYardBuilder`)가 `WaitingYardConfig` 를 읽어서 합니다. **설정을 바꾸면
+  이 메뉴를 다시 눌러야 프리팹이 따라옵니다.**
+- `WaitingYardBootstrap.EnsureBuilt` 가 `InGameEntryPoint` 에서 불려 마당을 놓고, 거울에
+  담당 캐릭터를, 승강장에 목적지를 넣습니다. `_buildWaitingYard` 를 끄면 만들지 않습니다.
+- 실측: 산 안쪽 면 24m(그 안이 돌아다니는 공간), 바닥 반지름 64m, 화판 링 7m,
+  거울 링 11m. 화판·거울 링은 모두 45도 오프셋이라 승강장에서 들어오는 180도 방향이
+  비어 있습니다.
+
+**화판**은 마을 이젤과 같은 `PAINTING_STATION` 이지만 `PaintingEasel._freeDraw` 가 켜져
+있어 페이즈·소유권 검사를 건너뜁니다. 마당에는 낮/밤도 라운드도 없기 때문입니다.
+마을 이젤은 이 값이 꺼져 있어 동작이 바뀌지 않았습니다.
+
+**거울**(`SkinMirror`)은 거울 하나가 캐릭터 한 종을 맡습니다(기본: 고양이·강아지·토끼·병아리).
+**서버의 `SkinId` 와는 무관하게 로컬 외형만 바꿉니다** — 스킨 번호와 캐릭터 프리팹을 잇는
+규약이 아직 없습니다. 캐릭터를 새로 만들지 않고 `CharacterRig.VisualRoot` 아래 외형 계층만
+교체한 뒤 `CharacterRig.Rebind`(2026-09-10 신규)로 외형·Animator·머리·양손 참조를 다시
+겁니다. 프리팹을 새로 만들면 `PlayerInteractor`·카메라 추적·호스트 권위 바인딩을 전부 다시
+걸어야 하기 때문입니다.
+
+**승강장**(`TeleportPad`)은 **임시 · 테스트용**입니다. 마을 (14, 0, 0) 과 마당 도착 지점에
+하나씩 서며, 정식 대기실 씬 흐름이 붙으면 `TeleportPad` ·
+`WaitingYardBootstrap.BuildVillagePad` · `InGameEntryPoint._buildWaitingYard` 를 지우면 됩니다.
+
+**Play Mode 실측(2026-09-10)**: 마을 승강장 → 마당 도착 → 20.8m 보행 → 산이 22.5m 에서
+막음 → 화판 4개 상호작용 가능 → 거울 4개 외형 교체 → 마을 복귀까지 확인했습니다.
+다만 키보드 E 가 아니라 코드에서 `Interact()` 를 호출한 검증입니다.
+
 ### 그림 원장 (`Features/Drawing/Runtime/`) — 2026-09-07 신규
 
 `ePaintingState`+`ePaintingCommitResult`, `PaintingRecord`, `PaintingLedger`,
