@@ -38,8 +38,8 @@ public sealed class RoomBrowserUIPrefabTests
 
             RectTransform createWindow =
                 (RectTransform)create.Find("CreateWindow");
-            Assert.That(createWindow.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.12f)));
-            Assert.That(createWindow.anchorMax, Is.EqualTo(new Vector2(0.965f, 0.88f)));
+            Assert.That(createWindow.anchorMin, Is.EqualTo(new Vector2(0.425f, 0.06f)));
+            Assert.That(createWindow.anchorMax, Is.EqualTo(new Vector2(0.975f, 0.94f)));
 
             Transform back = create.Find("CreateWindow/Content/CreateBackButton");
             Assert.That(back, Is.Not.Null);
@@ -57,6 +57,13 @@ public sealed class RoomBrowserUIPrefabTests
                 "CreateWindow/Content/RoundFieldLabelSlot/RoundSelector");
             AssertSelectorArrowsAreLargeAndAligned(create,
                 "CreateWindow/Content/VisibilityFieldLabelSlot/VisibilitySelector");
+
+            RectTransform roomTitleInput = (RectTransform)create.Find(
+                "CreateWindow/Content/RoomNameFieldLabelSlot/RoomTitleInput");
+            RectTransform passwordInput = (RectTransform)create.Find(
+                "CreateWindow/Content/PasswordFieldLabelSlot/CreatePasswordInput");
+            Assert.That(roomTitleInput.anchorMax.x, Is.EqualTo(0.94f));
+            Assert.That(passwordInput.anchorMax.x, Is.EqualTo(0.94f));
 
             Color dim = modal.GetComponent<Image>().color;
             Assert.That(dim.r, Is.EqualTo(74f / 255f).Within(0.001f));
@@ -80,11 +87,34 @@ public sealed class RoomBrowserUIPrefabTests
             TextMeshProUGUI count = list.Find("RoomListWindow/Content/RoomCountLabel")
                 .GetComponent<TextMeshProUGUI>();
             Assert.That(count.text, Is.Empty);
+            Assert.That(count.rectTransform.anchorMin,
+                Is.EqualTo(new Vector2(0f, 0.02f)));
+            Assert.That(count.rectTransform.anchorMax,
+                Is.EqualTo(new Vector2(0.965f, 0.608f)));
+            Assert.That(count.fontSize, Is.EqualTo(42f));
+            Assert.That(count.alignment, Is.EqualTo(TextAlignmentOptions.Center));
         }
         finally
         {
             PrefabUtility.UnloadPrefabContents(prefab);
         }
+    }
+
+    [Test]
+    public void PasswordInputValidation_AllowsOnlyAsciiLettersAndDigits()
+    {
+        Assert.That(RoomPasswordValidator.ValidateInputCharacter(string.Empty, 0, 'A'),
+            Is.EqualTo('A'));
+        Assert.That(RoomPasswordValidator.ValidateInputCharacter(string.Empty, 0, 'z'),
+            Is.EqualTo('z'));
+        Assert.That(RoomPasswordValidator.ValidateInputCharacter(string.Empty, 0, '7'),
+            Is.EqualTo('7'));
+        Assert.That(RoomPasswordValidator.ValidateInputCharacter(string.Empty, 0, '한'),
+            Is.EqualTo('\0'));
+        Assert.That(RoomPasswordValidator.ValidateInputCharacter(string.Empty, 0, 'ㅎ'),
+            Is.EqualTo('\0'));
+        Assert.That(RoomPasswordValidator.ValidateInputCharacter(string.Empty, 0, ' '),
+            Is.EqualTo('\0'));
     }
 
     [Test]

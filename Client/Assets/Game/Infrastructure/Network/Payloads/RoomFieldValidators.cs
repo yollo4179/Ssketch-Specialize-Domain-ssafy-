@@ -72,6 +72,14 @@ public static class RoomTitleValidator
 /// </summary>
 public static class RoomPasswordValidator
 {
+    /// <summary>
+    /// TMP 입력 단계에서 서버가 허용하는 ASCII 영문/숫자만 통과시킵니다.
+    /// 한글 IME 조합 결과를 비밀번호 필드에 넣지 않아 불필요한 마스킹 문자가
+    /// 남는 현상도 함께 막습니다.
+    /// </summary>
+    public static char ValidateInputCharacter(string text, int charIndex, char addedChar) =>
+        IsAsciiLetterOrDigit(addedChar) ? addedChar : '\0';
+
     public static bool IsValid(string password)
     {
         if (string.IsNullOrEmpty(password))
@@ -85,15 +93,15 @@ public static class RoomPasswordValidator
 
         foreach (char character in password)
         {
-            bool isAsciiLetterOrDigit =
-                (character >= '0' && character <= '9') ||
-                (character >= 'A' && character <= 'Z') ||
-                (character >= 'a' && character <= 'z');
-
-            if (!isAsciiLetterOrDigit)
+            if (!IsAsciiLetterOrDigit(character))
                 return false;
         }
 
         return true;
     }
+
+    private static bool IsAsciiLetterOrDigit(char character) =>
+        (character >= '0' && character <= '9') ||
+        (character >= 'A' && character <= 'Z') ||
+        (character >= 'a' && character <= 'z');
 }

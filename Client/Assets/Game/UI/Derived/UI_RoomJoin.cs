@@ -192,7 +192,7 @@ public sealed class UI_RoomJoin : UIWindow
         TextMeshProUGUI columnPlayers = Get<TextMeshProUGUI>((int)Texts.ColumnPlayersLabel);
         TextMeshProUGUI columnState = Get<TextMeshProUGUI>((int)Texts.ColumnStateLabel);
 
-        header.text = "온라인 플레이";
+        header.text = "게임 참가";
         title.text = "방 목록";
         roomCode.text = "방 코드";
         back.text = "뒤로 가기";

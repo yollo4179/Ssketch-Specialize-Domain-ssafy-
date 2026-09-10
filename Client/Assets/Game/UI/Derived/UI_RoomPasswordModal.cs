@@ -67,6 +67,7 @@ public sealed class UI_RoomPasswordModal : UIModal
         _passwordInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
         _passwordInput.lineType = TMP_InputField.LineType.SingleLine;
         _passwordInput.contentType = TMP_InputField.ContentType.Password;
+        _passwordInput.onValidateInput = RoomPasswordValidator.ValidateInputCharacter;
         _passwordInput.ForceLabelUpdate();
 
         _submitButton.onClick.AddListener(OnSubmitClicked);

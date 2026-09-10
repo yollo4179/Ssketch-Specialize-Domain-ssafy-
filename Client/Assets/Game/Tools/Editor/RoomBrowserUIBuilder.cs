@@ -369,12 +369,12 @@ public static class RoomBrowserUIBuilder
         StretchFull((RectTransform)root);
         HideRootBackground(root);
 
-        // 실행 피드백: 780×700은 네 줄과 버튼을 지나치게 압축해 보였습니다.
-        // 좌측 메뉴를 가리지 않는 범위에서 약 893×821로 넓힙니다.
+        // 실행 피드백: 약 893×821에서도 네 줄과 하단 버튼이 답답해 보였습니다.
+        // 글자 크기는 유지하고 좌측 메뉴를 가리지 않는 범위에서 약 1056×950으로 넓힙니다.
         Image window = GetOrCreateImage(root, "CreateWindow", root);
         window.sprite = LoadSprite(WindowCreatePath);
         window.type = Image.Type.Sliced;
-        SetAnchors(window.rectTransform, 0.500f, 0.120f, 0.965f, 0.880f);
+        SetAnchors(window.rectTransform, 0.425f, 0.060f, 0.975f, 0.940f);
 
         ClearLegacyChildren(root, "CreateWindow");
 
@@ -400,7 +400,8 @@ public static class RoomBrowserUIBuilder
         BuildFieldRow(content, "RoomNameFieldLabel", font, rowTops[0], rowHeight,
             out RectTransform nameSlot);
         CreateInput(nameSlot, "RoomTitleInput", font, out Image titleBackground);
-        StretchFull(titleBackground.rectTransform);
+        // 입력칸은 종이의 오른쪽 안전 여백을 침범하지 않도록 선택 컨트롤보다 짧게 둡니다.
+        SetAnchors(titleBackground.rectTransform, 0f, 0f, 0.94f, 1f);
         CreateErrorBorder(titleBackground.transform, "RoomTitleErrorBorder");
 
         BuildFieldRow(content, "RoundFieldLabel", font, rowTops[1], rowHeight,
@@ -417,7 +418,7 @@ public static class RoomBrowserUIBuilder
         // (UI_CreateRoom.Images 주석 참조).
         CreateInput(passwordSlot, "CreatePasswordInput", font, out Image passwordBackground,
             withLock: true);
-        StretchFull(passwordBackground.rectTransform);
+        SetAnchors(passwordBackground.rectTransform, 0f, 0f, 0.94f, 1f);
         CreateErrorBorder(passwordBackground.transform, "PasswordErrorBorder");
 
         // 닉네임은 프로필에서 옵니다. 바인딩 계약만 남기고 화면에서는 감춥니다.
@@ -470,6 +471,7 @@ public static class RoomBrowserUIBuilder
         TextMeshProUGUI header = GetOrCreateText(content, "RoomListHeaderLabel", font);
         SetAnchors(header.rectTransform, 0f, 0.92f, 0.30f, 1f);
         ConfigureLabel(header, HeaderFontSize, TextAlignmentOptions.Left, Ink);
+        header.text = "게임 참가";
 
         TextMeshProUGUI title = GetOrCreateText(content, "RoomListTitleLabel", font);
         SetAnchors(title.rectTransform, 0f, 0.80f, 0.22f, 0.92f);
@@ -490,8 +492,10 @@ public static class RoomBrowserUIBuilder
         SetAnchors((RectTransform)search.transform, 0.945f, 0.81f, 0.995f, 0.92f);
 
         TextMeshProUGUI count = GetOrCreateText(content, "RoomCountLabel", font);
-        SetAnchors(count.rectTransform, 0f, 0.74f, 0.45f, 0.79f);
-        ConfigureLabel(count, StatusFontSize, TextAlignmentOptions.Left, Ink);
+        // 빈 목록/검색 실패/오류 안내는 표 본문 한가운데에서 읽히게 합니다.
+        SetAnchors(count.rectTransform, 0f, 0.02f, 0.965f, 0.608f);
+        ConfigureLabel(count, 42f, TextAlignmentOptions.Center, Ink, bold: true);
+        count.raycastTarget = false;
 
         // 헤더 행과 목록 행은 같은 열 비율을 씁니다(명세 v3 AC-04).
         Image columnHeader = GetOrCreateImage(content, "ColumnHeader", content);
@@ -574,6 +578,8 @@ public static class RoomBrowserUIBuilder
         CreateVerticalGridLine(content, "GridBorderLeft", 0f, 0.02f, 0.68f);
         CreateVerticalGridLine(content, "GridBorderRight", 0.965f, 0.02f, 0.68f);
         CreateHorizontalGridLine(content, "GridBorderBottom", 0.02f);
+        // 새로고침 중 기존 행이 남아 있어도 상태 문구가 행 위에 보이게 합니다.
+        count.transform.SetAsLastSibling();
 
         // 명세 v3: 약 285~320×70~82px, 좌측 화살표를 별도 자식으로.
         // 게시판 안이 아니라 밖(우하단)에 둡니다 - 창 프레임에 겹치지 않습니다.

@@ -224,6 +224,7 @@ public sealed class UI_CreateRoom : UIWindow
             TMP_InputField.ContentType.Standard);
         Configure(_passwordInput, LobbyProtocolLimits.MaximumTextLength,
             TMP_InputField.ContentType.Password);
+        _passwordInput.onValidateInput = RoomPasswordValidator.ValidateInputCharacter;
 
         SetPlaceholder(_passwordInput, "비공개 선택 시 활성화");
         _passwordBackgroundNormal = _passwordBackground.color;
