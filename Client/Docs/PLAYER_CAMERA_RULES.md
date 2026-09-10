@@ -31,12 +31,14 @@ Assets/ThirdParty/UnityChan/
 PlayerCameraController
 └─ ICameraViewStrategy
    ├─ FirstPersonCameraStrategy
-   └─ ThirdPersonCameraStrategy
+   ├─ ThirdPersonCameraStrategy
+   └─ AimCameraStrategy
 ```
 
 - `PlayerCameraController`: 입력, yaw/pitch, 현재 전략과 전략 교체를 관리한다.
 - `FirstPersonCameraStrategy`: 카메라를 머리 위치에 배치하고 로컬 모델을 숨긴다.
 - `ThirdPersonCameraStrategy`: 플레이어 뒤에 카메라를 배치하고 SphereCast로 벽 관통을 방지한다.
+- `AimCameraStrategy`: 견착 조준 시점이다. 배치 규칙은 3인칭과 같고 수치만 다르므로 `ThirdPersonCameraStrategy`에 위임한다. 같은 SphereCast를 두 벌 두지 않는다.
 - `CameraStrategyContext`: 카메라 Transform, 추적 대상, 모델 표시 제어기를 전략에 전달한다.
 - `LocalFirstPersonVisibility`: 1인칭에서 자신의 모델이 시야를 가리지 않게 Renderer 표시 상태를 관리한다.
 
@@ -52,6 +54,7 @@ PlayerCameraController
 | `Left Shift` | 달리기 |
 | `Space` | 점프 |
 | `Left Click` | 맨손 공격 / 아이템 사용 (커서가 풀려 있으면 먼저 다시 잠금) |
+| `Right Click` (홀드) | **원거리 무기 견착 조준.** 3인칭에서만 의미가 있다 |
 | `E` | 아이템 줍기·내려놓기, 그림 들기·놓기, 일반 상호작용 |
 | `F` | 그리기(낮 이젤) / 보강(밤) |
 | `Q` | 밀기 |
@@ -70,6 +73,29 @@ PlayerCameraController
 이름(`Carry`/`Throw`)은 그대로 두고 의미만 바꾼다.
 
 입력은 `Update()`에서 읽고 카메라 Transform의 최종 배치는 `LateUpdate()`에서 수행한다.
+
+## 조준 상태
+
+조준선과 원거리 무기 발사는 **시점이 아니라 조준 여부**에 묶인다. 판단은
+`PlayerCameraController.IsAiming` 한 곳에서만 하고, 각자 시점을 다시 해석하지 않는다.
+
+| 상태 | 조준선 | 원거리 발사 | 근접 공격 |
+|---|:--:|:--:|:--:|
+| 1인칭 | O | O | O |
+| 3인칭 (그냥 들고 있음) | X | **X** | O |
+| 3인칭 + 우클릭 견착 | O | O | O |
+
+1인칭이 항상 조준 상태인 이유: 카메라가 곧 눈이라 화면 중앙이 언제나 조준선이다.
+3인칭에서 조준선을 숨기는 이유: 카메라가 어깨 뒤에 있어 화면 중앙과 총구 방향이
+어긋나므로, 조준선을 띄우면 실제 탄착점과 다른 곳을 가리킨다.
+
+조준 중에는 `CharacterMotor`가 캐릭터를 카메라 방향으로 돌린다. 정지 중에도 돌아가야
+하므로 이동 입력이 아니라 `facing`으로 처리한다 — 몸이 딴 곳을 보면 남이 볼 때
+총구와 탄도가 어긋난다.
+
+무기가 조준 대상인지는 무기 자신이 `IRangedWeapon`으로 답한다. 카메라가 무기 목록을
+들고 있지 않으므로, 새 원거리 무기는 그 인터페이스만 구현하면 별도 등록이 필요 없다.
+근접무기는 구현하지 않으며 조준 없이 3인칭에서 바로 휘두른다.
 
 ## 초기화와 예외
 

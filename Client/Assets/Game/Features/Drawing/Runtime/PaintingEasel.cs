@@ -18,6 +18,12 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     /// 사람 캔버스 훼손용). 그리기 자체는 낮 페이즈에서만 시작 가능.</summary>
     [SerializeField] private bool _isOwnedByPlayer;
 
+    /// <summary>페이즈와 소유권을 따지지 않고 누구나 언제나 그릴 수 있는 화판입니다.
+    /// 대기 마당(<see cref="WaitingYardBootstrap"/>)의 화판이 이 모드입니다 — 거기는
+    /// 낮/밤도 라운드도 없는 연습 공간이라, 마을 규칙을 그대로 적용하면 아무것도 못
+    /// 그립니다. 마을 이젤은 이 값을 켜지 않습니다(기본 false).</summary>
+    [SerializeField] private bool _freeDraw;
+
     public bool IsOwnedByPlayer => _isOwnedByPlayer;
 
     /// <summary>이 캔버스의 주인입니다. 붓질하는 사람과 다르면 그 붓질은 사보타주로
@@ -70,6 +76,12 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     public bool CanInteract(Vector3 interactorPosition)
     {
+        // 연습용 화판은 페이즈·소유권 검사를 건너뛰고 거리만 봅니다.
+        if (_freeDraw)
+        {
+            return Vector3.Distance(transform.position, interactorPosition) <= _interactionRange;
+        }
+
         bool online = _canvasPainter != null && _canvasPainter.NetworkBinding != null;
         if (PhaseController.Instance.CurrentPhase != GamePhase.Day && !(online && PhaseController.Instance.CurrentPhase == GamePhase.Night))
         {

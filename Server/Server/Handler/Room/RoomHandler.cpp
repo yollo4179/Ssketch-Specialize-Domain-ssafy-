@@ -1495,11 +1495,13 @@ bool RoomHandler::HandleGameStartRequest(
                 {
                     gameRandomSeed = static_cast<uint32>(UUIDUtils::FetchUUID());
                     HostAuthorityWorldContext authorityContext{};
-                    response.Result = room->StartHostAuthority(
-                        HostAuthorityPacket::ContentHash,
-                        gameRandomSeed,
-                        gamePlayerIds,
-                        authorityContext)
+                    const HostAuthorityStartRequest authorityRequest{
+                        .ContentHash = HostAuthorityPacket::ContentHash,
+                        .RandomSeed = gameRandomSeed,
+                        .ExpectedPlayerIds = gamePlayerIds,
+                        .Context = authorityContext
+                    };
+                    response.Result = room->StartHostAuthority(authorityRequest)
                         ? PacketResultCode::Success
                         : PacketResultCode::InvalidState;
                 }

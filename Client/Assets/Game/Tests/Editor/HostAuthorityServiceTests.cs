@@ -517,6 +517,21 @@ public sealed class HostAuthorityServiceTests
         Assert.IsTrue(command.HasJump, "tick 제한 중 점프 edge를 잃었다.");
     }
 
+    [Test]
+    public void 첫_스냅샷_전에도_게스트_입력은_시작_tick_앞_12틱으로_제한된다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        _now += 100f;
+        input.Publish(Sample());
+
+        Assert.AreEqual(
+            1000u + PlayerInputStream.MaximumResolvedTickLead,
+            input.LastRecordedTick);
+        Assert.GreaterOrEqual(_session.Diagnostics.InputTicksClamped, 1);
+    }
+
     /// <summary>
     /// 0이 아닌 shotId를 발사가 아닌 명령에 실으면 호스트가 같은 발사를 두 번
     /// 처리할 수 있습니다.

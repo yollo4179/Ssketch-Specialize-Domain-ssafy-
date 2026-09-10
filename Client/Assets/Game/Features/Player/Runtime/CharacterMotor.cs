@@ -173,9 +173,16 @@ public sealed class CharacterMotor : MonoBehaviour
         }
         else
         {
-            bool firstPerson = ResolveCameraController() != null
-                && _cameraController.CurrentMode == eCameraViewMode.FirstPerson;
-            facing = (firstPerson || _config.FaceCameraDirection)
+            // 조준 중에는 몸이 조준선과 같은 곳을 봐야 합니다 — 안 그러면 화면 중앙으로
+            // 쏘는데 캐릭터는 딴 데를 보고 있어, 남이 볼 때 총구와 탄도가 어긋납니다.
+            // 1인칭도 항상 조준 상태라 같은 조건에 들어갑니다(IsAiming).
+            //
+            // facing은 정지 중에도 길이가 1이므로, 입력이 없어도 MoveHorizontalWorld가
+            // 몸을 돌립니다. 조준에 들어가는 순간 제자리에서 화면 쪽으로 돌아서는 동작이
+            // 이것으로 성립합니다.
+            bool aiming = ResolveCameraController() != null
+                && _cameraController.IsAiming;
+            facing = (aiming || _config.FaceCameraDirection)
                 ? cameraForward
                 : direction;
         }
@@ -191,7 +198,8 @@ public sealed class CharacterMotor : MonoBehaviour
         Vector2 worldInput,
         float aimYawDegrees,
         bool isRunning,
-        float deltaTime)
+        float deltaTime,
+        bool isAiming = false)
     {
         ThrowIfNotConfigured();
         if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime))
@@ -199,7 +207,12 @@ public sealed class CharacterMotor : MonoBehaviour
 
         Vector2 clamped = Vector2.ClampMagnitude(worldInput, 1f);
         Vector3 direction = new Vector3(clamped.x, 0f, clamped.y);
-        Vector3 facing = _config.FaceCameraDirection
+        // 조준 중이면 이동 방향이 아니라 조준 방향을 봅니다. 오프라인 경로의
+        // MoveHorizontal과 같은 규칙입니다 — 다르면 혼자 할 때와 붙어서 할 때 자세가 달라집니다.
+        //
+        // isAiming을 로컬 카메라에서 직접 읽지 않고 인자로 받는 이유: 호스트는 남의
+        // 캐릭터도 이 모터로 시뮬레이션하는데, 남의 조준 여부는 입력 패킷에서만 옵니다.
+        Vector3 facing = isAiming || _config.FaceCameraDirection
             ? Quaternion.Euler(0f, aimYawDegrees, 0f) * Vector3.forward
             : direction;
         MoveHorizontalWorld(direction, facing, isRunning, deltaTime);
@@ -213,14 +226,15 @@ public sealed class CharacterMotor : MonoBehaviour
         float aimYawDegrees,
         bool isRunning,
         bool jumpPressed,
-        float fixedDeltaTime)
+        float fixedDeltaTime,
+        bool isAiming = false)
     {
         ThrowIfNotConfigured();
 
         // Restore 직후 접지 여부는 첫 Move 전에 읽어야 합니다.
         bool canJump = IsGrounded;
         MoveHorizontalAuthoritative(
-            worldInput, aimYawDegrees, isRunning, fixedDeltaTime);
+            worldInput, aimYawDegrees, isRunning, fixedDeltaTime, isAiming);
 
         if (jumpPressed && canJump)
             BeginJump();

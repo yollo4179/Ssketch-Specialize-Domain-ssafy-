@@ -4,6 +4,7 @@
 bool DrawingBoard::AppendChunk(
 	PlayerId drawerPlayerId,
 	uint64 strokeIdentifier,
+	uint32 chunkSequence,
 	bool isBegin,
 	bool isEnd,
 	uint32 color,
@@ -35,6 +36,9 @@ bool DrawingBoard::AppendChunk(
 	
 	if (isBegin)
 	{
+		if (chunkSequence != 0)
+			return false;
+
 		if (m_strokeIndices.contains(key))
 			return false;
 
@@ -44,6 +48,7 @@ bool DrawingBoard::AppendChunk(
 		stroke.StrokeIdentifier = strokeIdentifier;
 		stroke.Color = color;
 		stroke.BrushSize = brushSize;
+		stroke.NextChunkSequence = 0;
 		stroke.IsFinished = false;
 
 		const size_t strokeIndex = m_strokes.size();
@@ -66,6 +71,10 @@ bool DrawingBoard::AppendChunk(
 	if (stroke.IsFinished)
 		return false;
 
+
+	if (chunkSequence != stroke.NextChunkSequence)
+		return false;
+
 	if (stroke.Color != color || stroke.BrushSize != brushSize)
 		return false;
 
@@ -76,6 +85,8 @@ bool DrawingBoard::AppendChunk(
 		points.begin(),
 		points.end()
 	);
+
+	++stroke.NextChunkSequence;
 
 	if (isEnd)
 	{

@@ -31,13 +31,13 @@
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
 | PolygonNature (Synty) | 26 | 21 |
-| Low Poly Ultimate Pack (polyperfect) | 13 | 6 |
+| Low Poly Ultimate Pack (polyperfect) | 34 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
 | AllSky (rpgwhitelock) — 스카이박스 머티리얼 | 24 | — |
-| **합계** | **79** | **72** |
+| **합계** | **100** | **72** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -156,6 +156,27 @@ GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 
 | Stand_Easel_Canvas_Vertical_Nature | 소품·가구 | — | `Furniture_M/` |
 | Stand_Easel_Standing | 소품·가구 | (`PAINTING_STATION`에 내장) | `Furniture_M/` |
 | House_Medieval_Small | 구조물 | (`COTTAGE`에 내장) | `Medieval_M/` |
+| Bed_Wood | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Bed_Big_Wood | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Chair_Wood | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Table_Wood | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Library_Books | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Carpet | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Candlestick | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Chandelier | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Chest | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Crate_Box | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Books_Pile | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Kettle | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Jar_Big | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Picture_Frame | 소품·가구 | (오두막 실내에 내장) | `Fantasy_M/` |
+| Picture_Nature_Mountains | 소품·가구 | (오두막 실내에 내장) | `Furniture_M/` |
+| Sofa | 소품·가구 | (오두막 실내에 내장) | `Furniture_M/` |
+| Can_Paint | 소품·가구 | (오두막 실내에 내장) | `Construction_M/` |
+| Bucket_Paint_Medium | 소품·가구 | (오두막 실내에 내장) | `Construction_M/` |
+| Mirror_Tall | 소품·가구 | (`SKIN_MIRROR` 에 내장) | `Furniture_M/` |
+| Dungeon_Floor_Stone | 구조물 | (`TELEPORT_PAD` 에 내장) | `Fantasy_M/` |
+| Enter_Light | FX | (`TELEPORT_PAD` 에 내장) | `Fantasy_M/` |
 
 ### 이젤 4종 (2026-09-02 반출)
 
@@ -184,6 +205,59 @@ GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 
 벤더 캔버스판을 붙여두면 그리는 면과 겹치고, 그림을 떼어간 뒤에도 빈 판이 남는다.
 장식용(완성작 전시, 마을 소품)으로는 그대로 쓸 수 있고, 그때는 `ePrefabId` 추가 →
 카탈로그 등록 → 위 표의 ID 칸 채우기를 하면 된다.
+
+### 오두막 실내 가구 18종 (2026-09-09 반출)
+
+`PF_CottageCabin_Small`·`PF_CottageCabin_Big` 의 `Interior/Furniture` 안에 중첩 프리팹으로
+들어가 있다. 배치는 `Assets/Game/Tools/Editor/CottageInteriorBuilder.cs` 가 소유하며
+`Tools > Third Party > 7. 오두막 실내 가구 배치` 로 다시 만들 수 있다.
+
+**`Fantasy_M` 계열을 쓴 이유.** 처음에는 `Furniture_M`(현대 가구)에서 골랐는데 —
+`Closet_Wardrobe_Closed`, `Library_Modern_Books`, `Chair_Dining_Old`, `Rug_Checker` —
+렌더해 보니 **흰색 모던 가구가 통나무집 안에서 튀었다.** `Fantasy_M` 쪽은 같은 팩인데도
+따뜻한 목재 톤이라 오두막 벽·바닥과 그대로 맞는다. 소파만 `Furniture_M` 것을 남겼다
+(Fantasy 계열에 소파가 없고, 크림색이라 튀지 않는다).
+
+**벽난로는 넣지 않았다.** 이 팩의 `Fireplace`(Survival_M)·`Fireplace_Empire`(Empire_M)·
+`Fireplace_Nofire` 셋 다 **야외 모닥불(돌무더기 + 장작)** 이라 나무집 마루 한가운데
+놓으면 어색하다. 대신 `Candlestick`(촛대)과 `Chandelier`(샹들리에)로 불빛을 냈다.
+
+| 제목 | 크기 (W×H×D) | 쓰는 곳 |
+|---|---|---|
+| Bed_Wood | 1.08 × 1.10 × 2.00 m | Small |
+| Bed_Big_Wood | 1.90 × 1.10 × 2.00 m | Big |
+| Chair_Wood | 0.66 × 1.11 × 0.63 m | Small 1, Big 2 |
+| Table_Wood | 2.04 × 0.90 × 1.01 m | Big |
+| Library_Books | 2.00 × 2.50 × 0.50 m | Big 2 |
+| Carpet | 2.00 × 0.05 × 2.00 m | 둘 다 |
+| Candlestick | 0.64 × 2.16 × 0.40 m | Small 1, Big 2 |
+| Chandelier | 1.43 × 1.55 × 1.64 m | Big (천장) |
+| Chest / Crate_Box | 0.96 × 1.01 × 0.86 / 1.00³ m | Big |
+| Books_Pile | 0.48 × 0.81 × 0.49 m | 둘 다 |
+| Kettle | 0.98 × 0.90 × 0.98 m | Big |
+| Jar_Big | 0.69 × 1.14 × 0.69 m | Big |
+| Picture_Frame | 1.59 × 1.14 × 0.07 m | Big (벽) |
+| Picture_Nature_Mountains | 0.90 × 1.30 × 0.05 m | 둘 다 (벽) |
+| Sofa | 2.25 × 1.05 × 1.14 m | Big |
+| Can_Paint / Bucket_Paint_Medium | 0.18³ / 0.47 × 0.25 × 0.33 m | 둘 다 |
+
+**피벗을 확인하고 놓을 것.** `Kettle`은 피벗이 바닥보다 0.09m 아래에 있어서 y를 그냥
+바닥 높이로 두면 마루에 묻힌다. `Picture_*`·`Pinboard`·`Clock_Home`은 피벗이 중심이라
+벽에 걸 때 y가 그림 중심 높이가 된다.
+
+### 대기 마당 3종 (2026-09-10 반출)
+
+마을 아래 대기 마당(`PF_WaitingYard`)이 쓰는 것들이다. 마당의 산·화판은 이미 반출된
+Synty 산과 이젤을 그대로 쓰므로 새로 반출한 것은 셋뿐이다.
+
+| 제목 | 크기 (W×H×D) | 쓰는 곳 |
+|---|---|---|
+| Mirror_Tall | 0.45 × 1.66 × 0.35 m | `PF_SkinMirror` (마당에서 1.25배로 세운다) |
+| Dungeon_Floor_Stone | 4.00 × 0.04 × 4.00 m | `PF_TeleportPad` 바닥 |
+| Enter_Light | 4.00 × 8.00 × 4.00 m | `PF_TeleportPad` 빛기둥 (0.5배). 콜라이더가 없어 통과해 설 수 있고, 주황 발광이라 멀리서 승강장을 찾을 수 있다 |
+
+거울 후보로 `Mirror`(벽걸이)·`Mirror_Circle_Big`(원형)도 함께 보았고, 승강장 후보로
+`Altar` 도 보았지만 쓰지 않아 되돌렸다 — 반출 목록은 **실제로 쓰는 것만** 남긴다.
 
 ### 마을 오두막 (2026-09-02 반출·교체)
 

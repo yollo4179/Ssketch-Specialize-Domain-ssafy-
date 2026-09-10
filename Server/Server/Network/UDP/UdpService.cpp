@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <mstcpip.h>
 #include <unordered_set>
 
 namespace
@@ -362,6 +363,27 @@ bool UdpService::Start(uint16 port)
 	if (_socket == INVALID_SOCKET)
 		return false;
 
+	// Windows는 이전 UDP 송신 대상에서 ICMP Port Unreachable이 돌아오면 대기 중인
+	// WSARecvFrom을 ERROR_PORT_UNREACHABLE(1234)로 완료할 수 있습니다. UDP 서버는
+	// 여러 endpoint를 한 소켓에서 받으므로 이 알림이 32개 수신 슬롯을 연속 실패시키지
+	// 않도록 connection-reset 보고를 비활성화합니다.
+	BOOL reportPortUnreachable = FALSE;
+	DWORD controlBytes = 0;
+	if (WSAIoctl(
+		_socket,
+		SIO_UDP_CONNRESET,
+		&reportPortUnreachable,
+		sizeof(reportPortUnreachable),
+		nullptr,
+		0,
+		&controlBytes,
+		nullptr,
+		nullptr) == SOCKET_ERROR)
+	{
+		Stop();
+		return false;
+	}
+
 	sockaddr_in address{};
 	address.sin_family = AF_INET;
 	address.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -673,11 +695,13 @@ void UdpService::HandlePlayerInputBatch(
 	}
 
 	const auto room = RoomManager::GetInstance()->FindRoom(binding.RoomIdentifier);
+	const HostAuthorityInputValidationRequest validationRequest{
+		.Context = ToDomain(prefix.Context),
+		.PlayerIdentifier = binding.PlayerIdentifier,
+		.ActorEntityIdentifier = actorEntityIdentifier
+	};
 	if (room == nullptr ||
-		room->ValidateHostAuthorityInput(
-			ToDomain(prefix.Context),
-			binding.PlayerIdentifier,
-			actorEntityIdentifier) == false)
+		room->ValidateHostAuthorityInput(validationRequest) == false)
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputContextRejected,
@@ -885,14 +909,17 @@ void UdpService::HandleHostWorldSnapshot(
 		}
 	}
 
-	const HostAuthorityMutationResult accepted = room->AcceptHostSnapshot(
-		ToDomain(prefix.Context),
-		binding.PlayerIdentifier,
-		prefix.SnapshotIdentifier,
-		prefix.HostTick,
-		prefix.PartIndex,
-		prefix.PartCount,
-		characterEntityIds);
+	const HostAuthoritySnapshotRequest request{
+		.Context = ToDomain(prefix.Context),
+		.HostPlayerId = binding.PlayerIdentifier,
+		.SnapshotId = prefix.SnapshotIdentifier,
+		.HostTick = prefix.HostTick,
+		.PartIndex = prefix.PartIndex,
+		.PartCount = prefix.PartCount,
+		.CharacterEntityIds = characterEntityIds
+	};
+	const HostAuthorityMutationResult accepted =
+		room->AcceptHostSnapshot(request);
 	if (accepted != HostAuthorityMutationResult::Accepted)
 	{
 		if (accepted == HostAuthorityMutationResult::Rejected)
@@ -971,11 +998,13 @@ void UdpService::HandleHostClockProbe(
 	}
 
 	const auto room = RoomManager::GetInstance()->FindRoom(binding.RoomIdentifier);
+	const HostAuthorityInputValidationRequest validationRequest{
+		.Context = ToDomain(packet.Context),
+		.PlayerIdentifier = binding.PlayerIdentifier,
+		.ActorEntityIdentifier = actorEntityIdentifier
+	};
 	if (room == nullptr ||
-		room->ValidateHostAuthorityInput(
-			ToDomain(packet.Context),
-			binding.PlayerIdentifier,
-			actorEntityIdentifier) == false)
+		room->ValidateHostAuthorityInput(validationRequest) == false)
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockContextRejected,
@@ -1078,8 +1107,12 @@ void UdpService::HandleHostClockReply(
 			hostEntityIdentifier);
 		return;
 	}
-	if (room->ValidateHostAuthoritySource(
-		ToDomain(packet.Context), binding.PlayerIdentifier, true) == false)
+	const HostAuthoritySourceValidationRequest validationRequest{
+		.Context = ToDomain(packet.Context),
+		.PlayerIdentifier = binding.PlayerIdentifier,
+		.Requirement = HostAuthoritySourceRequirement::CurrentHost
+	};
+	if (room->ValidateHostAuthoritySource(validationRequest) == false)
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockContextRejected,

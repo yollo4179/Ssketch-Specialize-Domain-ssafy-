@@ -14,15 +14,17 @@ struct DrawingPoint
 
 struct DrawStroke
 {
-	PlayerId DrawerPlayerIdentifier = InvalidPlayerId;
+	PlayerId					DrawerPlayerIdentifier = InvalidPlayerId;
 
-	uint64 StrokeIdentifier = 0;
+	uint64						StrokeIdentifier = 0;
 
-	uint32 Color = 0;
-	uint16 BrushSize = 0;
+	uint32						Color = 0;
+	uint16						BrushSize = 0;
 
-	bool IsFinished = false;
+	uint32						NextChunkSequence = 0;
 
-	std::vector<DrawingPoint>			Points;
+	bool						IsFinished = false;
 
+	std::vector<DrawingPoint>	Points;
 };
+

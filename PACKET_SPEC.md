@@ -1083,7 +1083,7 @@ payload = 고정부 17바이트 + `InputCommand` × `commandCount`.
 | 12 | 4 | `uint32` | `actorEntityId` | C→R은 소유자 확인, R→H는 서버가 확정 |
 | 16 | 1 | `uint8` | `commandCount` | **1~8**. 벗어나면 프로토콜 위반 |
 
-`InputCommand` (22 bytes, `commandCount`개 반복):
+`InputCommand` (36 bytes, `commandCount`개 반복):
 
 | Offset | Size | Type | Field | 설명 |
 |---:|---:|---|---|---|
@@ -1092,10 +1092,31 @@ payload = 고정부 17바이트 + `InputCommand` × `commandCount`.
 | 5 | 1 | `int8` | `moveZ` | 월드 Z, -127~127 |
 | 6 | 2 | `uint16` | `aimYaw` | 0~65535가 한 바퀴. `degrees = raw*360/65536` |
 | 8 | 2 | `int16` | `aimPitch` | 도×100, -9000~9000 |
-| 10 | 2 | `uint16` | `heldButtons` | bit0 `Sprint`, bit1 `InteractHold` |
+| 10 | 2 | `uint16` | `heldButtons` | bit0 `Sprint`, bit1 `InteractHold`, bit2 `Aiming` |
 | 12 | 2 | `uint16` | `pressedButtons` | bit0 `Jump`, bit1 `Fire` — 그 tick의 **edge** |
 | 14 | 4 | `uint32` | `shotId` | Fire edge일 때 actor별 단조 증가, 그 외 **0** |
 | 18 | 4 | `uint32` | `viewTick` | 발사 순간 원격 대상 표시 시간축(현재는 진단값) |
+| 22 | 4 | `uint32` | `equippedObjectEntityId` | 이 입력을 낼 때 들고 있던 오브젝트. 0이면 맨손 |
+| 26 | 4 | `uint32` | `equipmentRevision` | 위 오브젝트의 revision fence |
+| 30 | 2 | `int16` | `viewOriginX` | 시선 원점의 캐릭터 기준 오프셋 X (**cm**) |
+| 32 | 2 | `int16` | `viewOriginY` | 시선 원점의 캐릭터 기준 오프셋 Y (**cm**) |
+| 34 | 2 | `int16` | `viewOriginZ` | 시선 원점의 캐릭터 기준 오프셋 Z (**cm**) |
+
+`Aiming`(bit2)은 **조준 중**이라는 표시다. 이 비트가 서 있는 tick에서 호스트는 캐릭터가
+이동 방향이 아니라 `aimYaw` 방향을 보도록 확정한다. 비트가 없으면 이동 방향을 본다.
+
+`viewOrigin`은 **조준선이 나가는 원점**이 캐릭터 위치에서 얼마나 떨어져 있는지다. 단위는
+cm이고 월드 축 기준이며, 캐릭터 `position`에 더하면 그 tick의 카메라 위치가 된다.
+
+이 값이 필요한 이유: `aimYaw`/`aimPitch`는 시선의 **방향**만 준다. 원점이 없으면 호스트는
+캐릭터 눈높이를 원점으로 가정할 수밖에 없는데, 견착(3인칭 조준) 카메라는 어깨 너머로
+0.55m 비껴 있어서 두 시선이 **평행**해진다. 평행선은 만나지 않으므로 탄착이 거리와
+무관하게 조준선에서 일정하게 빗나간다. 1인칭에서는 두 원점이 거의 같아 오차가 드러나지
+않는다. 카메라 배치는 클라이언트마다 다를 수 있으므로 상수로 박지 않고 실측값을 싣는다.
+
+이 비트가 필요한 이유: 조준 여부는 각 클라이언트의 **로컬 카메라 상태**라 호스트가 알 수
+없다. `aimYaw`는 조준 여부와 무관하게 늘 실려 오므로, 각도만으로는 "지금 저 각도를 봐야
+하는가"를 구분할 수 없다. 1인칭은 화면 중앙이 곧 조준선이므로 항상 이 비트를 세운다.
 
 **클라이언트가 지키는 규칙**
 

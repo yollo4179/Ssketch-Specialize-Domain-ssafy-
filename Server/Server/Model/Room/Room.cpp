@@ -383,6 +383,7 @@ bool Room::AppendDrawChunk(
 	PlayerId drawerPlayerId,
 	PlayerId targetPlayerId,
 	uint64 strokeIdentifier,
+	uint32 chunkSequence,
 	bool isBegin,
 	bool isEnd,
 	uint32 color,
@@ -394,12 +395,18 @@ bool Room::AppendDrawChunk(
 		drawerPlayerId,
 		targetPlayerId,
 		strokeIdentifier,
+		chunkSequence,
 		isBegin,
 		isEnd,
 		color,
 		brushSize,
 		points
 	);
+}
+
+bool Room::ClearDrawingBoard(PlayerId targetPlayerId)
+{
+	return m_drawingState.ClearBoard(targetPlayerId);
 }
 
 bool Room::PushJob(JobQueue::Job job)

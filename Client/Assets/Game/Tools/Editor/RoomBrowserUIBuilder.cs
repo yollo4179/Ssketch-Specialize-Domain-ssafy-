@@ -142,22 +142,28 @@ public static class RoomBrowserUIBuilder
         TextureImporterSettings settings = new TextureImporterSettings();
         importer.ReadTextureSettings(settings);
 
+        // 투명 여백을 잘라 둔 서브 스프라이트가 이미 있으면 Single 로 되돌리지 않는다.
+        // 되돌리면 원본 전체(여백 포함)를 쓰게 되어 널판이 다시 얇아진다.
+        //
+        // spritesheet 는 Unity 6에서 obsolete 이고 ISpriteEditorDataProvider 가 후계다.
+        // 여기서 필요한 것은 "잘라 둔 rect 가 있는가"와 "그 rect 의 border 지정" 둘뿐이라
+        // 데이터 프로바이더를 여는 것보다 이 API 가 훨씬 짧다. 동작은 그대로이므로
+        // 이 구간에서만 경고를 끈다 - 콘솔에 새 경고를 남기지 않기 위해서다.
+#pragma warning disable 618
+        bool hasCroppedSprite = importer.spritesheet != null && importer.spritesheet.Length > 0;
+
+
         bool changed =
             settings.textureType != TextureImporterType.Sprite ||
-            settings.spriteMode != (int)(importer.spritesheet != null &&
-                importer.spritesheet.Length > 0
-                    ? SpriteImportMode.Multiple
-                    : SpriteImportMode.Single) ||
+            settings.spriteMode != (int)(hasCroppedSprite
+                ? SpriteImportMode.Multiple
+                : SpriteImportMode.Single) ||
             settings.spriteMeshType != SpriteMeshType.FullRect ||
             settings.alphaIsTransparency == false ||
             settings.mipmapEnabled ||
             importer.filterMode != FilterMode.Bilinear ||
             importer.textureCompression != TextureImporterCompression.CompressedHQ ||
             importer.spriteBorder != border;
-
-        // 투명 여백을 잘라 둔 서브 스프라이트가 이미 있으면 Single 로 되돌리지 않는다.
-        // 되돌리면 원본 전체(여백 포함)를 쓰게 되어 널판이 다시 얇아진다.
-        bool hasCroppedSprite = importer.spritesheet != null && importer.spritesheet.Length > 0;
 
         settings.textureType = TextureImporterType.Sprite;
         settings.spriteMode = (int)(hasCroppedSprite
@@ -184,6 +190,7 @@ public static class RoomBrowserUIBuilder
         {
             importer.spriteBorder = border;
         }
+#pragma warning restore 618
 
         importer.filterMode = FilterMode.Bilinear;
         importer.textureCompression = TextureImporterCompression.CompressedHQ;

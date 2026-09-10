@@ -13,11 +13,14 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
 
     private CharacterMotor _motor;
     private PlayerAnimatorDriver _animator;
+    private StunnableActor _stunnable;
     private bool _configured;
 
     public uint EntityIdentifier => _entityIdentifier;
     public uint StateRevision { get; private set; }
     public HostResolvedInput LastResolvedInput { get; private set; }
+    public bool IsIncapacitated => _stunnable != null && _stunnable.IsIncapacitated;
+    public float StunRemaining => _stunnable != null ? _stunnable.StunRemaining : 0f;
 
     /// <summary>Fire/상호작용처럼 모터 밖의 호스트 규칙이 같은 tick 입력을 소비할 경계입니다.</summary>
     public event Action<HostAuthoritativeCharacter, HostResolvedInput> InputResolved;
@@ -35,6 +38,7 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
         if (!_motor.IsConfigured)
             throw new InvalidOperationException("Host actor를 등록하기 전에 CharacterMotor를 설정해야 합니다.");
         _animator = animator;
+        _stunnable = GetComponent<StunnableActor>();
         StateRevision = 0;
         LastResolvedInput = default;
         _configured = true;
@@ -46,12 +50,14 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
         HostInputCommand command = input.Command;
         bool wasGrounded = _motor.IsGrounded;
 
+        bool incapacitated = IsIncapacitated;
         _motor.SimulateAuthoritative(
-            command.Move,
+            incapacitated ? Vector2.zero : command.Move,
             command.AimYawDegrees,
-            command.IsSprinting,
-            command.JumpPressed,
-            fixedDeltaTime);
+            !incapacitated && command.IsSprinting,
+            !incapacitated && command.JumpPressed,
+            fixedDeltaTime,
+            !incapacitated && command.IsAiming);
 
         if (_animator != null)
         {

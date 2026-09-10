@@ -44,6 +44,7 @@ public static class MainPageUIBuilder
     // (MainPageSkin). 닉네임 간판은 밤 세트에 없어 낮 것을 어둡게 눌러 씁니다.
     private const string NightFolder = "Assets/Game/UI/StartScene/Textures/MainPage/Night/";
     private const string NightBackgroundPath = NightFolder + "night_background.png";
+    private const string NightLogoPath = NightFolder + "night_logo.png";
     private const string NightHostSignPath = NightFolder + "night_host.png";
     private const string NightEnterSignPath = NightFolder + "night_enter.png";
     private const string NightOnlineSignPath = NightFolder + "night_online.png";
@@ -65,13 +66,29 @@ public static class MainPageUIBuilder
     private const float MenuPanelX = 430f;
 
     /// <summary>간판 기둥의 세로 중심(화면 중앙 기준)입니다.
-    /// 다섯 장이던 시절의 -55 를 그대로 두고 일곱 장으로 늘렸더니 맨 위 간판이 로고의
-    /// "Sketch Together, Play Together" 줄을 덮었습니다. 아래쪽에는 환영 상자까지
-    /// 여유가 있어 기둥 전체를 내렸습니다.</summary>
-    private const float MenuPanelY = -85f;
+    /// 일곱 장이던 시절에는 맨 위 간판이 로고를 덮지 않도록 -85 까지 내려야 했습니다.
+    /// 다섯 장으로 줄면서 여유가 생겨 -60 으로 올렸습니다.</summary>
+    private const float MenuPanelY = -60f;
 
-    /// <summary>간판 사이 간격(px)입니다. 일곱 장이 로고와 환영 상자 사이에 들어가는 값.</summary>
-    private const float SignSpacing = 92f;
+    /// <summary>간판 사이 간격(px)입니다. 다섯 장이 로고와 환영 상자 사이에 넉넉히
+    /// 들어가는 값. 일곱 장일 때는 92 까지 좁혀야 했습니다.</summary>
+    private const float SignSpacing = 112f;
+
+    /// <summary>낮 로고 상자입니다. 낮 그림(2172×724)이 3:1 이라 그대로 채웁니다.</summary>
+    private static readonly Vector2 LogoDaySize = new Vector2(750f, 250f);
+    private static readonly Vector2 LogoDayPosition = new Vector2(30f, -20f);
+
+    /// <summary>
+    /// 밤 로고 상자입니다. 밤 그림(1991×789 = 2.523:1)은 낮 그림의 밤 버전이 아니라
+    /// 따로 그린 그림이라 종이 안 글자 위치가 다릅니다. 같은 상자에 넣으면 토글할 때
+    /// 글자가 튀므로, <b>대문자 "S" 가 낮과 같은 자리·같은 높이에 앉도록</b> 상자를
+    /// 따로 계산했습니다. 두 그림에서 잰 값은 이렇습니다(캔버스 비율):
+    /// 낮 S 왼쪽 0.1432 · 위 0.1837 · 높이 0.6740,
+    /// 밤 S 왼쪽 0.1261 · 위 0.1483 · 높이 0.6946.
+    /// 글자 간격까지 같아지지는 않습니다 — 원화가 다르므로 "ketch" 는 조금 어긋납니다.
+    /// </summary>
+    private static readonly Vector2 LogoNightSize = new Vector2(728f, 243f);
+    private static readonly Vector2 LogoNightPosition = new Vector2(60f, -30f);
 
     [MenuItem("Tools/UI/Build Main Page V2")]
     public static void Build()
@@ -94,6 +111,7 @@ public static class MainPageUIBuilder
         ConfigureTextureImporter(OnlineSignPath, true);
         ConfigureTextureImporter(MakersSignPath, true);
         ConfigureTextureImporter(NightBackgroundPath, false);
+        ConfigureTextureImporter(NightLogoPath, true);
         ConfigureTextureImporter(NightHostSignPath, true);
         ConfigureTextureImporter(NightEnterSignPath, true);
         ConfigureTextureImporter(NightOnlineSignPath, true);
@@ -215,6 +233,13 @@ public static class MainPageUIBuilder
         if (toggleArea == null)
             throw new InvalidOperationException("SkinToggleArea 를 찾지 못했습니다.");
         toggleArea.SetSiblingIndex(1);
+
+        // 페이드 판은 거꾸로 맨 위다. 닉네임 카드·제작진 판보다 위에 있어야 전환할 때
+        // 화면 전체가 함께 어두워진다.
+        Transform fade = root.Find("SkinFadeOverlay");
+        if (fade == null)
+            throw new InvalidOperationException("SkinFadeOverlay 를 찾지 못했습니다.");
+        fade.SetAsLastSibling();
     }
 
     private static void ConfigureTitle(Transform root)
@@ -237,7 +262,7 @@ public static class MainPageUIBuilder
         // 250 이면 그 틈이 53px 이 된다. (간판 원본은 위쪽 15.2% 가 투명이라 박스
         // 상단보다 아래에서 보이기 시작한다.)
         SetRect(logo.rectTransform, new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(0, 1), new Vector2(30, -20), new Vector2(750, 250));
+            new Vector2(0, 1), LogoDayPosition, LogoDaySize);
         logo.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(LogoDogPath)
             ?? throw new InvalidOperationException("Logo_dog.png Sprite 임포트에 실패했습니다.");
         logo.type = Image.Type.Simple;
@@ -267,7 +292,7 @@ public static class MainPageUIBuilder
     {
         RectTransform menu = FindRequired(root, "MenuPanel").GetComponent<RectTransform>();
         SetRect(menu, new Vector2(0, 0.5f), new Vector2(0, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(MenuPanelX, MenuPanelY), new Vector2(520, 740));
+            new Vector2(0.5f, 0.5f), new Vector2(MenuPanelX, MenuPanelY), new Vector2(520, 660));
         Image menuImage = menu.GetComponent<Image>();
         menuImage.sprite = null;
         menuImage.color = Color.clear;
@@ -292,7 +317,7 @@ public static class MainPageUIBuilder
 
         Image postShadow = GetOrCreateImage(menu, "MenuPostShadow");
         SetRect(postShadow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), new Vector2(10f, -5f), new Vector2(68f, 640f));
+            new Vector2(0.5f, 0.5f), new Vector2(10f, -5f), new Vector2(68f, 480f));
         postShadow.sprite = null;
         postShadow.color = new Color(0.20f, 0.10f, 0.045f, 0.42f);
         postShadow.raycastTarget = false;
@@ -300,7 +325,7 @@ public static class MainPageUIBuilder
 
         Image post = GetOrCreateImage(menu, "MenuPost");
         SetRect(post.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(62f, 630f));
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(62f, 470f));
         post.sprite = null;
         post.color = Wood;
         post.raycastTarget = false;
@@ -319,30 +344,30 @@ public static class MainPageUIBuilder
         Transform nickname = FindRequired(root, "NicknameButton");
         nickname.SetParent(menu, false);
 
+        // 온라인 플레이(JoinRoomButton)와 제작진(MakersButton)은 화면에서 뺐습니다.
+        // 지우지 않고 꺼 두는 이유는 UI_StartBG 가 이름으로 바인딩하기 때문입니다 —
+        // 오브젝트가 없으면 시작할 때 예외가 납니다. 되살리려면 여기서 켜고 아래
+        // 배치에 한 줄 넣으면 됩니다(간판 그림 select_online/select_maker 는 그대로
+        // 남아 있습니다).
         Button makers = GetOrCreateButton(menu, "MakersButton");
-        Transform randomJoin = FindRequired(menu, "RandomJoinButton");
+        makers.gameObject.SetActive(false);
+        FindRequired(menu, "JoinRoomButton").gameObject.SetActive(false);
 
-        // 간판 일곱 장을 SignSpacing 간격으로 겁니다. 다섯 장이던 시절의 106 을 그대로
-        // 쓰면 맨 아래 간판이 환영 상자와 겹치고, 더 좁히면 널판끼리 붙어 한 덩어리로
-        // 읽힙니다. 간판 원본은 위아래가 투명이라 실제로 보이는 높이는 상자(176)의
-        // 절반쯤입니다.
+        // 간판 다섯 장을 SignSpacing 간격으로 겁니다. 간판 원본은 위아래가 투명이라
+        // 실제로 보이는 높이는 상자(176)의 절반쯤입니다.
         ConfigureSignButton(FindRequired(menu, "CreateRoomButton"), HostSignPath,
-            new Vector2(4f, SignSpacing * 3f), 0.8f);
+            new Vector2(4f, SignSpacing * 2f), 0.8f);
 
         // "게임 참가" 간판이 랜덤 참가입니다 — 방을 고르지 않고 바로 들어갑니다.
-        // 방을 골라 들어가는 쪽은 아래 "온라인 플레이"(방 목록)입니다.
-        ConfigureSignButton(randomJoin, EnterSignPath,
-            new Vector2(-7f, SignSpacing * 2f), -0.7f);
-        ConfigureSignButton(FindRequired(menu, "JoinRoomButton"), OnlineSignPath,
-            new Vector2(3f, SignSpacing), 0.65f);
+        // 방 목록으로 들어가던 "온라인 플레이"를 뺐으므로 이제 참가 경로는 이것뿐입니다.
+        ConfigureSignButton(FindRequired(menu, "RandomJoinButton"), EnterSignPath,
+            new Vector2(-7f, SignSpacing), -0.7f);
         ConfigureSignButton(FindRequired(menu, "SettingsButton"), ConfigSignPath,
-            new Vector2(-6f, 0f), -0.6f);
-        ConfigureSignButton(makers.transform, MakersSignPath,
-            new Vector2(2f, -SignSpacing), 0.55f);
+            new Vector2(3f, 0f), 0.65f);
         ConfigureSignButton(nickname, NicknameSignPath,
-            new Vector2(-5f, -SignSpacing * 2f), -0.5f);
+            new Vector2(-6f, -SignSpacing), -0.6f);
         ConfigureSignButton(FindRequired(menu, "ExitButton"), ExitSignPath,
-            new Vector2(3f, -SignSpacing * 3f), 0.45f);
+            new Vector2(2f, -SignSpacing * 2f), 0.55f);
 
         Transform oldNicknamePatch = nickname.Find("NicknamePaperLabel");
         if (oldNicknamePatch != null) oldNicknamePatch.gameObject.SetActive(false);
@@ -769,38 +794,49 @@ public static class MainPageUIBuilder
             ?? view.gameObject.AddComponent<MainPageSkin>();
 
         Transform menu = FindRequired(root, "MenuPanel");
-        var swaps = new (Image Target, string Day, string Night, Color DayTint, Color NightTint)[]
+        var swaps = new (Image Target, string Day, string Night, Color DayTint, Color NightTint,
+            bool MoveRect, Vector2 DaySize, Vector2 DayPosition,
+            Vector2 NightSize, Vector2 NightPosition)[]
         {
             (FindRequired(root, "MainPageBackdrop").GetComponent<Image>(),
-                BackgroundPath, NightBackgroundPath, Color.white, Color.white),
-            // 로고만 밤 그림을 쓰지 않는다. night_logo.png 는 낮 로고를 밤 스타일로
-            // 다시 칠한 그림이 아니라 <b>따로 그린 그림</b>이라, 글자 크기·자간·부제 크기가
-            // 전부 다르다. 상자나 캔버스 여백을 어떻게 맞춰도 토글할 때 글자가 흔들린다
-            // (두 잉크를 겹쳐 확인했다). 흔들리는 것보다 한 벌을 쓰는 편이 낫다.
-            // 밤 전용 로고를 다시 그리면 여기에 NightLogoPath 를 넣으면 된다 —
-            // 조건은 캔버스 3:1 과 낮 로고와 같은 글자 위치다.
+                BackgroundPath, NightBackgroundPath, Color.white, Color.white,
+                false, default, default, default, default),
+
+            // 로고만 상자를 스킨마다 바꾼다. 밤 그림은 낮 로고를 밤 스타일로 다시 칠한
+            // 것이 아니라 따로 그린 그림이라, 같은 상자에 넣으면 글자가 튄다. 자세한
+            // 계산 근거는 LogoNightSize 주석에 있다.
             (FindRequired(root, "MainPageLogoDog").GetComponent<Image>(),
-                LogoDogPath, null, Color.white, Color.white),
+                LogoDogPath, NightLogoPath, Color.white, Color.white,
+                true, LogoDaySize, LogoDayPosition, LogoNightSize, LogoNightPosition),
             (FindRequired(menu, "CreateRoomButton").GetComponent<Image>(),
-                HostSignPath, NightHostSignPath, Color.white, Color.white),
+                HostSignPath, NightHostSignPath, Color.white, Color.white,
+                false, default, default, default, default),
             (FindRequired(menu, "RandomJoinButton").GetComponent<Image>(),
-                EnterSignPath, NightEnterSignPath, Color.white, Color.white),
+                EnterSignPath, NightEnterSignPath, Color.white, Color.white,
+                false, default, default, default, default),
             (FindRequired(menu, "JoinRoomButton").GetComponent<Image>(),
-                OnlineSignPath, NightOnlineSignPath, Color.white, Color.white),
+                OnlineSignPath, NightOnlineSignPath, Color.white, Color.white,
+                false, default, default, default, default),
             (FindRequired(menu, "SettingsButton").GetComponent<Image>(),
-                ConfigSignPath, NightConfigSignPath, Color.white, Color.white),
+                ConfigSignPath, NightConfigSignPath, Color.white, Color.white,
+                false, default, default, default, default),
             (FindRequired(menu, "MakersButton").GetComponent<Image>(),
-                MakersSignPath, NightMakersSignPath, Color.white, Color.white),
+                MakersSignPath, NightMakersSignPath, Color.white, Color.white,
+                false, default, default, default, default),
             (FindRequired(menu, "ExitButton").GetComponent<Image>(),
-                ExitSignPath, NightExitSignPath, Color.white, Color.white),
+                ExitSignPath, NightExitSignPath, Color.white, Color.white,
+                false, default, default, default, default),
 
             // 아래 셋은 밤 그림이 없습니다. 낮 그림을 눌러 밤 배경에서 혼자 뜨지 않게 합니다.
             (FindRequired(menu, "NicknameButton").GetComponent<Image>(),
-                NicknameSignPath, null, Color.white, NightPaperTint),
+                NicknameSignPath, null, Color.white, NightPaperTint,
+                false, default, default, default, default),
             (FindRequired(root, "WelcomeBox").GetComponent<Image>(),
-                WelcomeSignPath, null, Color.white, NightPaperTint),
+                WelcomeSignPath, null, Color.white, NightPaperTint,
+                false, default, default, default, default),
             (FindRequired(menu, "MenuPost").GetComponent<Image>(),
-                null, null, Wood, Hex("4A3222")),
+                null, null, Wood, Hex("4A3222"),
+                false, default, default, default, default),
         };
 
         SerializedObject skinObject = new SerializedObject(skin);
@@ -814,9 +850,26 @@ public static class MainPageUIBuilder
             element.FindPropertyRelative("Night").objectReferenceValue = LoadSprite(swaps[i].Night);
             element.FindPropertyRelative("DayTint").colorValue = swaps[i].DayTint;
             element.FindPropertyRelative("NightTint").colorValue = swaps[i].NightTint;
+            element.FindPropertyRelative("MoveRect").boolValue = swaps[i].MoveRect;
+            element.FindPropertyRelative("DaySize").vector2Value = swaps[i].DaySize;
+            element.FindPropertyRelative("DayPosition").vector2Value = swaps[i].DayPosition;
+            element.FindPropertyRelative("NightSize").vector2Value = swaps[i].NightSize;
+            element.FindPropertyRelative("NightPosition").vector2Value = swaps[i].NightPosition;
         }
 
+        // 전환할 때 화면을 덮는 검은 판. 순서는 SendBackdropToBack 가 맨 위로 확정한다 —
+        // 닉네임 카드·제작진 판까지 함께 어두워져야 한다.
+        Image fade = GetOrCreateImage(root, "SkinFadeOverlay");
+        Stretch(fade.rectTransform, 0f, 0f);
+        fade.sprite = null;
+        fade.color = new Color(0f, 0f, 0f, 0f);
+        fade.raycastTarget = false;
+        // 완전히 투명한 동안에는 그리지 않는다. 화면 전체를 덮는 판이라 켜 두면 매
+        // 프레임 헛되이 그려진다. 켜고 끄는 것은 MainPageSkin 이 한다.
+        fade.enabled = false;
+
         skinObject.FindProperty("_toggleArea").objectReferenceValue = toggle;
+        skinObject.FindProperty("_fadeOverlay").objectReferenceValue = fade;
         skinObject.ApplyModifiedPropertiesWithoutUndo();
 
         // 에디터에서도 낮 상태로 보이게 맞춰 둡니다 — 저장된 씬이 밤 그림을 물고 있으면

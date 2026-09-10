@@ -17,6 +17,8 @@ public sealed class PlayerAnimationConfig : ScriptableObject
     [SerializeField] private string _groundedParameter;
     [SerializeField] private string _basicAttackParameter;
     [SerializeField] private string _basicAttackState;
+    [Tooltip("아이템 번호별 Animator/공격/손 소켓 전략입니다. 비어 있으면 기본 모드만 사용합니다.")]
+    [SerializeField] private CharacterModeCatalog _characterModeCatalog;
     [SerializeField, Range(0f, 1f)] private float _attackExitNormalizedTime;
     [SerializeField, Min(0f)] private float _attackEnterTimeout;
 
@@ -38,6 +40,7 @@ public sealed class PlayerAnimationConfig : ScriptableObject
     public string GroundedParameter => _groundedParameter;
     public string BasicAttackParameter => _basicAttackParameter;
     public string BasicAttackState => _basicAttackState;
+    public CharacterModeCatalog CharacterModeCatalog => _characterModeCatalog;
     public float AttackExitNormalizedTime => _attackExitNormalizedTime;
     public float AttackEnterTimeout => _attackEnterTimeout;
     public int BasicAttackLayerIndex => _basicAttackLayerIndex;

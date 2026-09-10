@@ -105,8 +105,8 @@ MonoBehaviour:
   _clubCooldown: 0.5
   _taserHoldPosition: {x: 0, y: 0, z: -0.05}
   _taserHoldEuler: {x: 90, y: 0, z: 0}
-  _clubHoldPosition: {x: 0, y: 0, z: -0.04}
-  _clubHoldEuler: {x: -8, y: 0, z: -5}
+  _clubHoldPosition: {x: 0, y: 0, z: 0}
+  _clubHoldEuler: {x: 0, y: 0, z: 0}
   _clubPushStrength: 2.2
 --- !u!1 &6302718603430085745
 GameObject:

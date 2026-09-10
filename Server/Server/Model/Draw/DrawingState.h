@@ -15,6 +15,8 @@ public:
 
 		uint64		strokeIdentifier,
 
+		uint32		chunkSequence,
+
 		bool		isBegin,
 		bool		isEnd,
 
@@ -24,7 +26,7 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
-	void ClearBoard(PlayerId targetPlayerId);
+	bool ClearBoard(PlayerId targetPlayerId);
 
 	void ClearAll();
 

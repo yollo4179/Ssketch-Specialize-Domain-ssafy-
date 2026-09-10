@@ -118,6 +118,22 @@ Reviewed by: Codex (패킷 ID 1000/100 단위 재분류 및 C2H/H2C 표기 동�
 - 현재 2002에는 캐릭터 레코드만 실리고 동적 Rigidbody body 목록은 비어 있다. 권총/방망이
   입력의 호스트 명중 판정과 `2709/2710` 확정 트랜잭션도 아직 이 브리지에 연결되지 않았다.
   따라서 이번 완료 범위는 **참가자 이동/캐릭터 충돌의 권위 경로**이며 무기 E2E 완료가 아니다.
+- 로컬 `Dog/Cat/Chick/Bunny/Pig` 콘셉트 캐릭터(ID 103~107)는 공통 PigRig 계열 아이템
+  캐릭터 모드를 사용한다. `CharacterModeSelector`가 `HeldItemUtility`의 장착 번호 이벤트를
+  받아 `604(PICKUP_CLUB) → Bat`, `605(PICKUP_PISTOL) → Gun`, 그 외/홀스터 → Default
+  상태로 전환한다. 모드도 이동과 같은 `CharacterStateMachine<TContext>`의
+  `Enter/Tick/Exit` 생명주기를 사용하며, 이동 상태 머신은 그대로 병행한다.
+  모델별 기본 Animator Controller 참조를 키로 해당 Generic 본 이름에 맞춘 모드 변형을
+  선택한다(`DogRig/CatRig/ChickRig/BunnyRig/PigRig`).
+  - Bat: UnityChanRPG의 `battle stance`와 `PlayerCombo1@Player`를 각 Generic 계층으로
+    베이크한 IDLE/공격을 `Animation/Modes/Bat/animator_motion_bat*`에서 사용한다. 3인칭 클럽 소켓은
+    `CharacterRig.RightHand`에 붙고 좌클릭 공격 시 손을 따라간다.
+  - Gun: 각 모델 기본 컨트롤러의 이동·IDLE·상체 상태를 유지한 `animator_motion_gun*`에
+    `Gunplay.fbx`의 `mixamo` 테이크로 만든 `GunplayAttack`만 `BasicAttack`으로 추가했다.
+    권총 좌클릭 발사와 같은 프레임에 공격 트리거가 발생한다.
+  - UnityChan 및 구형 BlackCat/Bunny(ID 100~102)는 Generic 리그가 달라 이 모드의 적용
+    대상이 아니다. 장착 모드는 아직 로컬 전용이며 원격 무기/공격 애니메이션 네트워크
+    동기화는 위의 미완료 범위에 남아 있다.
 - 검증: UDP 시계 relay·입력 상한까지 C# 런타임 컴파일 오류 0, 에디터 컴파일 오류 0
   (기존 미사용 이벤트 경고 2), 호스트 권위·방 상태·이동 프로토콜 회귀 **132 tests 통과**.
   WireCheck 145개 단언, C++ Debug 전체 빌드와 Debug `HostAuthorityRoomTests`도 통과했다.
@@ -203,10 +219,91 @@ NetworkTest→`NetworkTestEntryPoint`.
 - `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
   이전 `Painting.SetHouse`는 삭제됐습니다.
 
+#### 오두막은 들어갈 수 있고 안에 가구가 있습니다 — 2026-09-09 변경
+
+마을 오두막 2종(`PF_CottageCabin_Small` / `PF_CottageCabin_Big`)은 `HouseDoorSplitter` 의
+variant 표에서 `Enterable = true, HasFloor = true` 입니다. 문 구멍이 뚫려 있고, 벽 안쪽
+면(backface)이 추가돼 있고, 바닥과 계단은 벤더 메쉬에 이미 있습니다. **두 오두막 모두
+기둥 위에 올라앉아 있어 실내 바닥이 지면이 아닙니다** — Small 은 y=1.02, Big 은 y=1.20
+이고 문 앞에 0.17m 단차의 계단이 있습니다(플레이어 `stepOffset` 0.30m 로 오를 수 있음).
+
+실내 크기(실측): Small 3.6 x 3.8m·천장 4.67 / Big 7.8 x 8.2m·천장 6.88.
+문 구멍 폭은 Small 0.8m, Big 은 2짝 문입니다.
+
+2026-09-09 부터 `Interior/Furniture` 안에 가구가 들어 있습니다 — Small 10점, Big 23점,
+polyperfect `Fantasy_M` 목재 계열 + 이젤·물감(화가의 작업실 겸 살림). 배치는
+`Assets/Game/Tools/Editor/CottageInteriorBuilder.cs` 가 소유하며
+`Tools > Third Party > 7. 오두막 실내 가구 배치` 로 다시 만듭니다. **문 분리
+(`6. 오두막 문 분리`)를 다시 돌리면 `Interior` 가 지워지므로 이 메뉴를 이어서 눌러야
+합니다.** 보행 가능 면적은 Small 4.7m2, Big 29.6m2 (플레이어 캡슐 기준 측정).
+가구를 더 넣을 때는 이 수치가 줄어드는 것을 확인하십시오 — Small 은 가구 두 점만 더
+놓아도 문 앞에서 갇힙니다.
+
+**Play Mode 실측 (2026-09-09): Big 은 들어가지고 Small 은 못 들어갑니다.**
+`InGameSandbox` 에서 실제 `LocalPlayer_UnityChan`(CharacterController r 0.30 · h 1.65 ·
+stepOffset 0.30)을 문 밖에 놓고 걸려 보았습니다.
+
+- **Big(`Cottage_East`)**: 문 밖 z=-4.8 에서 방 끝 z=+4.2 까지 걸어 들어갔습니다.
+  좌우로도 막힘 없이 이동합니다. **정상 동작.**
+- **Small(`Cottage_North`)**: 계단은 오르는데(y 0 → 1.02) **문턱 z≈-0.6 에서 멈춥니다.**
+  원인은 문 구멍이 좁은 것과 문턱이 겹친 것입니다 — 통과 가능한 폭이 캐릭터 지름
+  0.60m 에 대해 **약 0.75~0.80m** 뿐이고, 그 자리에 바닥보다 **0.25m 높은 문턱**이 있습니다.
+  `stepOffset` 을 0.5 까지 올려도, 문턱에 27도 경사 콜라이더를 대 줘도 통과하지 못했습니다.
+
+  이것은 **이번 인테리어 작업과 무관한 기존 형상 문제**입니다(가구는 전부 문에서 떨어져
+  있고, 같은 방식으로 만든 Big 은 통과됩니다). `HouseDoorSplitter` 의 variant 표가
+  Small 을 `Enterable = true` 로 적어 두었지만 **실제로는 들어갈 수 없습니다.**
+
+  **대응(2026-09-09 결정·확인): 네 채 모두 Big 으로 바꿨고 Play Mode 로 확인했습니다.**
+  마을 4채가 모두 `Building_Cabin_Big_Body`(가구 23점)로 서고, 실제 캐릭터가 문 밖에서
+  방 안쪽까지 걸어 들어갑니다.
+  `DrawingSliceBootstrap.CottageVariants` 가 이제 `COTTAGE_CABIN_BIG` 넷입니다. 집 안에
+  그림을 두고 밤에 남의 집에 들어가는 것이 게임 규칙이라(`DoorLock`), 못 들어가는 집이
+  절반이면 규칙이 성립하지 않기 때문입니다. 배치 수치는 그대로 둬도 됩니다 —
+  `HouseFootprintRadius`(9.5m)가 이미 Big 기준이고, 집 외곽 54.9m < 산 안쪽 면 58m,
+  이웃 집 간 거리 67.9m 로 여유가 있습니다.
+
+  `PF_CottageCabin_Small` 과 그 실내 가구는 그대로 남아 있습니다. Body MeshCollider 를
+  끄고 벽·바닥을 BoxCollider 로 다시 짜 문 자리를 비우면 이 표를 되돌릴 수 있습니다.
+
 - `Config/PromptConfig.cs` + `PromptConfig.asset` — 라운드 프롬프트 설정. 이 두 파일은
   2026-09-07 기준 **아직 커밋되지 않은 신규 파일**입니다.
 - 낮/밤 페이즈 전환의 골격(`PhaseController`, `DayNightController`, `GamePhase`)은
   존재하나 실제 타이밍·라운드 수가 기획서와 일치하는지는 미확인.
+
+### 대기 마당 (`Features/WaitingYard/`) — 2026-09-10 신규
+
+마을 **지하 y = -300** 에 있는 별도 공간입니다. 마을과 XZ 원점을 공유하되 y만 내려
+`MapLayoutConfig` 의 산·나무·길 계산과 서로 간섭하지 않습니다. 내려가는 방법은 승강장뿐입니다.
+
+- 형상은 프리팹 한 장 `PF_WaitingYard`(`ePrefabId.WAITING_YARD`) 입니다 — 바닥, 산 14개,
+  화판 4개, 거울 4개, 돌아가는 승강장. 조립은 `Tools > Waiting Yard > 대기 마당 프리팹
+  다시 만들기`(`WaitingYardBuilder`)가 `WaitingYardConfig` 를 읽어서 합니다. **설정을 바꾸면
+  이 메뉴를 다시 눌러야 프리팹이 따라옵니다.**
+- `WaitingYardBootstrap.EnsureBuilt` 가 `InGameEntryPoint` 에서 불려 마당을 놓고, 거울에
+  담당 캐릭터를, 승강장에 목적지를 넣습니다. `_buildWaitingYard` 를 끄면 만들지 않습니다.
+- 실측: 산 안쪽 면 24m(그 안이 돌아다니는 공간), 바닥 반지름 64m, 화판 링 7m,
+  거울 링 11m. 화판·거울 링은 모두 45도 오프셋이라 승강장에서 들어오는 180도 방향이
+  비어 있습니다.
+
+**화판**은 마을 이젤과 같은 `PAINTING_STATION` 이지만 `PaintingEasel._freeDraw` 가 켜져
+있어 페이즈·소유권 검사를 건너뜁니다. 마당에는 낮/밤도 라운드도 없기 때문입니다.
+마을 이젤은 이 값이 꺼져 있어 동작이 바뀌지 않았습니다.
+
+**거울**(`SkinMirror`)은 거울 하나가 캐릭터 한 종을 맡습니다(기본: 고양이·강아지·토끼·병아리).
+**서버의 `SkinId` 와는 무관하게 로컬 외형만 바꿉니다** — 스킨 번호와 캐릭터 프리팹을 잇는
+규약이 아직 없습니다. 캐릭터를 새로 만들지 않고 `CharacterRig.VisualRoot` 아래 외형 계층만
+교체한 뒤 `CharacterRig.Rebind`(2026-09-10 신규)로 외형·Animator·머리·양손 참조를 다시
+겁니다. 프리팹을 새로 만들면 `PlayerInteractor`·카메라 추적·호스트 권위 바인딩을 전부 다시
+걸어야 하기 때문입니다.
+
+**승강장**(`TeleportPad`)은 **임시 · 테스트용**입니다. 마을 (14, 0, 0) 과 마당 도착 지점에
+하나씩 서며, 정식 대기실 씬 흐름이 붙으면 `TeleportPad` ·
+`WaitingYardBootstrap.BuildVillagePad` · `InGameEntryPoint._buildWaitingYard` 를 지우면 됩니다.
+
+**Play Mode 실측(2026-09-10)**: 마을 승강장 → 마당 도착 → 20.8m 보행 → 산이 22.5m 에서
+막음 → 화판 4개 상호작용 가능 → 거울 4개 외형 교체 → 마을 복귀까지 확인했습니다.
+다만 키보드 E 가 아니라 코드에서 `Interact()` 를 호출한 검증입니다.
 
 ### 그림 원장 (`Features/Drawing/Runtime/`) — 2026-09-07 신규
 

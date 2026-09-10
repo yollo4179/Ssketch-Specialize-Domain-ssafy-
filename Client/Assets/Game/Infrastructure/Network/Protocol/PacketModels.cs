@@ -89,10 +89,23 @@ public enum PacketId : ushort
     ObjectSpawnNotification = 2401,          // S2C Broad
     HostObjectDespawnRequest = 2402,         // C2S (Host only)
     ObjectDespawnNotification = 2403,        // S2C Broad
-    WorldObjectCommandRequest = 2404,        // C2S
-    WorldObjectCommandResponse = 2405,       // S2C
-    WorldObjectChangedNotification = 2406,   // S2C Broad
-    WorldObjectSnapshotNotification = 2407,  // S2C Broad
+    ObjectInteractionRequest = 2404,         // C2S
+    HostObjectInteractionNotification = 2405,// S2C (Host only)
+    HostObjectInteractionResultRequest = 2406, // C2S (Host only)
+    ObjectInteractionResponse = 2407,        // S2C (requester only)
+    HostObjectStateCommitRequest = 2408,     // C2S (Host only)
+    ObjectStateCommitNotification = 2409,    // S2C Broad / owner-filtered records
+
+    // 구형 클라이언트 제안 DTO를 참조하는 에디터 테스트의 컴파일 호환용 별칭입니다.
+    // 새 송수신 경로에서는 절대 사용하지 말고 위의 2404~2409 이름을 사용합니다.
+    [Obsolete("Use ObjectInteractionRequest.")]
+    WorldObjectCommandRequest = ObjectInteractionRequest,
+    [Obsolete("Use HostObjectInteractionNotification.")]
+    WorldObjectCommandResponse = HostObjectInteractionNotification,
+    [Obsolete("Use HostObjectInteractionResultRequest.")]
+    WorldObjectChangedNotification = HostObjectInteractionResultRequest,
+    [Obsolete("Use ObjectInteractionResponse.")]
+    WorldObjectSnapshotNotification = ObjectInteractionResponse,
 
     // 2500~2599: Host
     ProtocolCapabilityRequest = 2500,         // C2S
@@ -121,8 +134,8 @@ public enum PacketId : ushort
     StateEffectAppliedNotification = 2704,     // S2C Broad
     HostStateEffectRemoveRequest = 2705,       // C2S (Host only)
     StateEffectRemovedNotification = 2706,     // S2C Broad
-    WorldCommandRequest = 2707,               // C2H
-    WorldCommandNotification = 2708,          // C2H
+    C2HAttackResultRequest = 2707,             // C2H (현재 물리 Host만 송신)
+    AttackResultNotification = 2708,           // S2C Broad
     HostWorldTransactionRequest = 2709,       // H2C
     WorldTransactionNotification = 2710,      // H2C Broad
     WorldCommandResponse = 2711,              // H2C

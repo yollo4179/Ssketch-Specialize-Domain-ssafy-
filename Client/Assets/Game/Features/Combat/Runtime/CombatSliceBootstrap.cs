@@ -62,7 +62,27 @@ public static class CombatSliceBootstrap
         WeaponCatalog weapons)
     {
         PrepareSharedCombat(poolScope);
-        SpawnWeaponPickups(poolScope, prefabs, layout, weapons, onlyPistolAndClub: true);
+        SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_CLUB,
+            layout.ItemPickupPosition(2));
+        SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_PISTOL,
+            layout.ItemPickupPosition(3));
+    }
+
+    private static void SpawnTestPickupIfMissing(PoolScope poolScope, PrefabFactory prefabs,
+        ePrefabId id, Vector3 position)
+    {
+        if (id == ePrefabId.PICKUP_PISTOL && Object.FindFirstObjectByType<HitscanGun>() != null)
+            return;
+
+        if (id == ePrefabId.PICKUP_CLUB)
+        {
+            PickupStunWeapon[] meleeWeapons =
+                Object.FindObjectsByType<PickupStunWeapon>(FindObjectsSortMode.None);
+            for (int i = 0; i < meleeWeapons.Length; i++)
+                if (meleeWeapons[i].ItemPrefabId == ePrefabId.PICKUP_CLUB) return;
+        }
+
+        SpawnLegacyPickup(poolScope, prefabs, id, position);
     }
 
     private static void PrepareSharedCombat(PoolScope poolScope)

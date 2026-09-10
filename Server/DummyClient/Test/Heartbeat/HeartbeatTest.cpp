@@ -109,10 +109,10 @@
 					break;
 				}
 
-				std::cout
+				/*std::cout
 					<< "[Heartbeat] Request Received"
 					<< " -> Response Sent"
-					<< std::endl;
+					<< std::endl;*/
 
 				continue;
 			}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Model/Room/Types/HostAuthorityRoomTypes.h"
+#include "Model/Room/Types/Host/HostAuthorityInputTypes.h"
 
 #include <span>
 #include <unordered_map>
@@ -77,6 +78,37 @@ public:
 	uint64 NextIngressOrder(const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId);
+	HostAuthorityMutationResult AcceptObjectInteractionRequest(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId playerId,
+		uint64 requestIdentifier,
+		uint64 fingerprint,
+		EntityId& actorEntityIdentifier,
+		uint64& ingressOrder);
+	bool ValidateObjectInteractionResult(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityIdentifier,
+		uint64 requestIdentifier,
+		uint32 committedSequence);
+	HostAuthorityMutationResult AcceptObjectStateCommit(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldContext& context,
+		PlayerId hostPlayerId,
+		EntityId actorEntityIdentifier,
+		uint64 requestIdentifier,
+		uint32 committedSequence,
+		EntityId objectEntityIdentifier,
+		uint32 objectRevision,
+		uint64 fingerprint);
+	HostAuthorityMutationResult AcceptAttackCommit(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityAttackCommitRequest& request);
+	HostAuthorityMutationResult AcceptWorldTransaction(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityWorldTransactionRequest& request);
 /*---------- 내부 구현 ----------*/
 private:
 	bool ValidateContextLocked(const HostAuthorityRoomAccess& room,
@@ -107,6 +139,12 @@ private:
 	std::unordered_map<EntityId, HostAuthorityEntityMirror> _entities;
 	std::unordered_map<uint32, HostAuthorityEffectMirror> _effects;
 	std::unordered_map<EntityId, HostAuthorityReadyMirror> _ready;
+	std::unordered_map<uint64, HostAuthorityObjectInteractionMirror> _objectInteractions;
+	std::unordered_map<EntityId, HostAuthorityObjectCommitMirror> _objectCommits;
+	std::unordered_map<uint64, HostAuthorityAttackCommitMirror> _attackCommits;
+	bool _hasWorldTransaction = false;
+	uint32 _lastWorldTransactionSequence = 0;
+	uint64 _lastWorldTransactionFingerprint = 0;
 	uint64 _contentHash = 0;
 	uint32 _randomSeed = 0;
 	bool _simulationStarted = false;

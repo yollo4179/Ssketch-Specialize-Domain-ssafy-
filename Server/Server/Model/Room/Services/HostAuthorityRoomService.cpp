@@ -513,6 +513,206 @@ uint64 HostAuthorityRoomService::NextIngressOrder(
 	return order;
 }
 
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectInteractionRequest(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId playerId,
+	uint64 requestIdentifier,
+	uint64 fingerprint,
+	EntityId& actorEntityIdentifier,
+	uint64& ingressOrder)
+{
+	actorEntityIdentifier = InvalidEntityId;
+	ingressOrder = 0;
+	if (requestIdentifier == 0 || fingerprint == 0 ||
+		ValidateContextLocked(room, context) == false)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const auto actor = room.EntityIdsByPlayer.find(playerId);
+	if (actor == room.EntityIdsByPlayer.end())
+		return HostAuthorityMutationResult::Rejected;
+
+	actorEntityIdentifier = actor->second;
+	const auto existing = _objectInteractions.find(requestIdentifier);
+	if (existing != _objectInteractions.end())
+	{
+		return existing->second.ActorEntityIdentifier == actorEntityIdentifier &&
+			existing->second.Fingerprint == fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+
+	ingressOrder = _nextIngressOrder++;
+	if (_nextIngressOrder == 0)
+		_nextIngressOrder = 1;
+	_objectInteractions.emplace(requestIdentifier, HostAuthorityObjectInteractionMirror{
+		.ActorEntityIdentifier = actorEntityIdentifier,
+		.Fingerprint = fingerprint
+	});
+	return HostAuthorityMutationResult::Accepted;
+}
+
+bool HostAuthorityRoomService::ValidateObjectInteractionResult(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId actorEntityIdentifier,
+	uint64 requestIdentifier,
+	uint32 committedSequence)
+{
+	if (ValidateContextLocked(room, context) == false ||
+		hostPlayerId != _hostPlayerId)
+	{
+		return false;
+	}
+
+	const auto interaction = _objectInteractions.find(requestIdentifier);
+	if (interaction == _objectInteractions.end() ||
+		interaction->second.ActorEntityIdentifier != actorEntityIdentifier)
+	{
+		return false;
+	}
+
+	// 상태를 바꾸는 성공 결과는 먼저 승인된 2408 commit을 가리켜야 합니다.
+	// 실패·Pending·상태 무변경 결과는 명세대로 sequence 0을 허용합니다.
+	return interaction->second.CommittedSequence == committedSequence;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectStateCommit(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldContext& context,
+	PlayerId hostPlayerId,
+	EntityId actorEntityIdentifier,
+	uint64 requestIdentifier,
+	uint32 committedSequence,
+	EntityId objectEntityIdentifier,
+	uint32 objectRevision,
+	uint64 fingerprint)
+{
+	if (committedSequence == 0 || objectRevision == 0 || fingerprint == 0 ||
+		ValidateContextLocked(room, context) == false || hostPlayerId != _hostPlayerId ||
+		IsKnownEntityLocked(room, objectEntityIdentifier) == false)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	auto interaction = _objectInteractions.find(requestIdentifier);
+	if (interaction == _objectInteractions.end() ||
+		interaction->second.ActorEntityIdentifier != actorEntityIdentifier)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+	uint32& recordedSequence = interaction->second.CommittedSequence;
+	if (recordedSequence != 0 && recordedSequence != committedSequence)
+		return HostAuthorityMutationResult::Rejected;
+
+	const auto existing = _objectCommits.find(objectEntityIdentifier);
+	if (existing != _objectCommits.end())
+	{
+		const HostAuthorityObjectCommitMirror& mirror = existing->second;
+		if (mirror.Revision == objectRevision)
+		{
+			return mirror.Fingerprint == fingerprint
+				? HostAuthorityMutationResult::Duplicate
+				: HostAuthorityMutationResult::Rejected;
+		}
+		if (IsNewerSerial(objectRevision, mirror.Revision) == false)
+			return HostAuthorityMutationResult::Rejected;
+	}
+
+	_objectCommits[objectEntityIdentifier] = {
+		.Revision = objectRevision,
+		.Fingerprint = fingerprint
+	};
+	recordedSequence = committedSequence;
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptAttackCommit(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityAttackCommitRequest& request)
+{
+	if (request.ShotIdentifier == 0 || request.CommitSequence == 0 ||
+		request.Fingerprint == 0 || request.Outcome > 3 ||
+		ValidateContextLocked(room, request.Context) == false ||
+		request.HostPlayerIdentifier != _hostPlayerId ||
+		room.PlayerIdsByEntity.contains(request.ActorEntityIdentifier) == false ||
+		IsKnownEntityLocked(room, request.WeaponEntityIdentifier) == false)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const bool hitEntity = request.Outcome == 3;
+	if (hitEntity)
+	{
+		if (request.TargetEntityIdentifier == request.ActorEntityIdentifier ||
+			room.PlayerIdsByEntity.contains(request.TargetEntityIdentifier) == false)
+		{
+			return HostAuthorityMutationResult::Rejected;
+		}
+	}
+	else if (request.TargetEntityIdentifier != InvalidEntityId)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	const uint64 key =
+		(static_cast<uint64>(request.ActorEntityIdentifier) << 32) |
+		request.ShotIdentifier;
+	const auto existing = _attackCommits.find(key);
+	if (existing != _attackCommits.end())
+	{
+		return existing->second.CommitSequence == request.CommitSequence &&
+			existing->second.Fingerprint == request.Fingerprint
+			? HostAuthorityMutationResult::Duplicate
+			: HostAuthorityMutationResult::Rejected;
+	}
+
+	_attackCommits.emplace(key, HostAuthorityAttackCommitMirror{
+		.CommitSequence = request.CommitSequence,
+		.Fingerprint = request.Fingerprint
+	});
+	return HostAuthorityMutationResult::Accepted;
+}
+
+HostAuthorityMutationResult HostAuthorityRoomService::AcceptWorldTransaction(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityWorldTransactionRequest& request)
+{
+	if (request.EventSequence == 0 || request.Fingerprint == 0 ||
+		ValidateContextLocked(room, request.Context) == false ||
+		request.HostPlayerIdentifier != _hostPlayerId)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	if (_hasWorldTransaction)
+	{
+		if (request.EventSequence == _lastWorldTransactionSequence)
+		{
+			return request.Fingerprint == _lastWorldTransactionFingerprint
+				? HostAuthorityMutationResult::Duplicate
+				: HostAuthorityMutationResult::Rejected;
+		}
+
+		if (request.EventSequence != _lastWorldTransactionSequence + 1u)
+		{
+			return HostAuthorityMutationResult::Rejected;
+		}
+	}
+	else if (request.EventSequence != 1)
+	{
+		return HostAuthorityMutationResult::Rejected;
+	}
+
+	_hasWorldTransaction = true;
+	_lastWorldTransactionSequence = request.EventSequence;
+	_lastWorldTransactionFingerprint = request.Fingerprint;
+	return HostAuthorityMutationResult::Accepted;
+}
+
 bool HostAuthorityRoomService::ValidateContextLocked(
 	const HostAuthorityRoomAccess& room,
 	const HostAuthorityWorldContext& context) const
@@ -547,6 +747,12 @@ void HostAuthorityRoomService::ClearMirrorLocked()
 	_entities.clear();
 	_effects.clear();
 	_ready.clear();
+	_objectInteractions.clear();
+	_objectCommits.clear();
+	_attackCommits.clear();
+	_hasWorldTransaction = false;
+	_lastWorldTransactionSequence = 0;
+	_lastWorldTransactionFingerprint = 0;
 	_contentHash = 0;
 	_randomSeed = 0;
 	_simulationStarted = false;

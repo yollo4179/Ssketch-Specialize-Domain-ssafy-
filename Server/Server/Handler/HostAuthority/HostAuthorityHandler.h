@@ -2,6 +2,7 @@
 
 #include "Model/Room/Types/RoomTypes.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
+#include "Packets/PacketTypes.h"
 
 #include <memory>
 
@@ -20,6 +21,24 @@ public:
 	static bool HandleCharacterInteraction(
 		ClientSession& session,
 		const HostAuthorityPacket::C2SCharacterInteractionRequestPacket& packet);
+	static bool HandleObjectInteraction(
+		ClientSession& session,
+		const HostAuthorityPacket::C2SObjectInteractionRequestPacket& packet);
+	static bool HandleObjectInteractionResult(
+		ClientSession& session,
+		const HostAuthorityPacket::C2SHostObjectInteractionResultRequestPacket& packet);
+	static bool HandleObjectStateCommit(
+		ClientSession& session,
+		const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& prefix,
+		PacketBytes payload);
+	static bool HandleAttackResult(
+		ClientSession& session,
+		const HostAuthorityPacket::C2HAttackResultRequestPrefix& prefix,
+		PacketBytes payload);
+	static bool HandleWorldTransaction(
+		ClientSession& session,
+		const HostAuthorityPacket::C2HWorldTransactionRequestPrefix& prefix,
+		PacketBytes payload);
 	static bool HandleObjectSpawn(
 		ClientSession& session,
 		const HostAuthorityPacket::HostObjectSpawnPacket& packet);

@@ -18,7 +18,7 @@
 
 class Room
 {
-/*---------- 생성 및 유효성 검증 ----------*/
+	/*---------- 생성 및 유효성 검증 ----------*/
 public:
 	using JoinResult = ::JoinRoomResult;
 	using JoinRoomResult = ::JoinRoomResult;
@@ -46,7 +46,7 @@ public:
 
 	~Room();
 public:
-/*---------- 룸 정보 조회 ----------*/
+	/*---------- 룸 정보 조회 ----------*/
 public:
 	RoomId GetRoomId() const;
 
@@ -62,7 +62,7 @@ public:
 	std::vector<RoomChatLog> GetChatLogs() const;
 
 
-/*---------- 엔티티 및 상태 조회 ----------*/
+	/*---------- 엔티티 및 상태 조회 ----------*/
 public:
 
 	// EntityId는 Room 범위에서만 유효하며 UDP snapshot의 조회 키로 사용합니다.
@@ -71,7 +71,7 @@ public:
 	std::vector<CharacterState> GetCharacterStates() const;
 
 public:
-/*---------- 일반 룸 기능 ----------*/
+	/*---------- 일반 룸 기능 ----------*/
 public:
 	bool IsPrivate() const;
 	bool IsEmpty() const;
@@ -89,21 +89,13 @@ public:
 public:
 	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
 	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
-	bool StartHostAuthority(
-		uint64 contentHash,
-		uint32 randomSeed,
-		std::span<const PlayerId> expectedPlayerIds,
-		HostAuthorityWorldContext& context);
+	bool StartHostAuthority(const HostAuthorityStartRequest& request);
 
 	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
 	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
 	bool ConfigureWaitingRoomAuthority(
-		uint64 contentHash,
-		uint32 randomSeed,
-		std::span<const PlayerId> expectedPlayerIds,
-		bool forceNewContext,
-		HostAuthorityWorldContext& context);
+		const HostAuthorityWaitingRoomConfigurationRequest& request);
 
 	bool StartLegacyGame(std::span<const PlayerId> expectedPlayerIds);
 
@@ -112,9 +104,7 @@ public:
 		HostAuthorityEndedInfo& endedInfo);
 
 	bool EndHostAuthorityIfStalled(
-		uint32 serverTick,
-		uint32 timeoutMilliseconds,
-		HostAuthorityEndedInfo& endedInfo);
+		const HostAuthorityStallCheckRequest& request);
 
 	bool IsHostAuthorityActive() const;
 
@@ -123,14 +113,10 @@ public:
 	HostAuthorityWorldContext GetHostAuthorityContext() const;
 
 	bool ValidateHostAuthorityInput(
-		const HostAuthorityWorldContext& context,
-		PlayerId playerId,
-		EntityId actorEntityId) const;
+		const HostAuthorityInputValidationRequest& request) const;
 
 	bool ValidateHostAuthoritySource(
-		const HostAuthorityWorldContext& context,
-		PlayerId playerId,
-		bool requireHost) const;
+		const HostAuthoritySourceValidationRequest& request) const;
 
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthoritySnapshotRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityObjectSpawnRequest& request);
@@ -142,46 +128,13 @@ public:
 
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);
-
-	/*---------- HostAuthority 기존 호출 호환 ----------*/
-	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount, std::span<const EntityId> characterEntityIds)
-	{
-		return AcceptHostSnapshot({ context, hostPlayerId, snapshotId, hostTick, partIndex, partCount, characterEntityIds });
-	}
-	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, EntityId entityId, EntityId ownerEntityId, uint32 revision, uint64 fingerprint)
-	{
-		return AcceptHostObjectSpawn({ context, hostPlayerId, entityId, ownerEntityId, revision, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, EntityId entityId, uint32 revision, uint64 fingerprint)
-	{
-		return AcceptHostObjectDespawn({ context, hostPlayerId, entityId, revision, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 effectInstanceId, EntityId targetEntityId, EntityId sourceEntityId, uint64 fingerprint)
-	{
-		return AcceptHostStateEffect({ context, hostPlayerId, effectInstanceId, targetEntityId, sourceEntityId, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostStateEffectRemoval(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 effectInstanceId, EntityId targetEntityId, uint64 fingerprint)
-	{
-		return AcceptHostStateEffectRemoval({ context, hostPlayerId, effectInstanceId, targetEntityId, fingerprint });
-	}
-	HostAuthorityMutationResult AcceptHostLifecycle(const HostAuthorityWorldContext& context, PlayerId hostPlayerId, uint32 lifecycleRevision, uint8 phase, uint64 fingerprint)
-	{
-		return AcceptHostLifecycle({ context, hostPlayerId, lifecycleRevision, phase, fingerprint });
-	}
-	bool AcceptHostLifecycleReady(const HostAuthorityWorldContext& context, PlayerId playerId, uint32 lifecycleRevision, uint32 baselineRevision, bool isReady, EntityId& actorEntityId)
-	{
-		return AcceptHostLifecycleReady({ context, playerId, lifecycleRevision, baselineRevision, isReady, actorEntityId });
-	}
-	bool AcceptHostSimulationReady(const HostAuthorityWorldContext& context, PlayerId playerId, uint64 contentHash, bool& simulationStarted, uint32& randomSeed)
-	{
-		return AcceptHostSimulationReady({ context, playerId, contentHash, simulationStarted, randomSeed });
-	}
-	uint64 NextHostAuthorityIngressOrder(const HostAuthorityWorldContext& context, PlayerId playerId)
-	{
-		return NextHostAuthorityIngressOrder({ context, playerId });
-	}
+	HostAuthorityMutationResult AcceptObjectInteractionRequest(const HostAuthorityObjectInteractionRequest& request);
+	bool ValidateHostObjectInteractionResult(const HostAuthorityObjectInteractionResultValidationRequest& request);
+	HostAuthorityMutationResult AcceptHostObjectStateCommit(const HostAuthorityObjectStateCommitRequest& request);
+	HostAuthorityMutationResult AcceptHostAttackCommit(const HostAuthorityAttackCommitRequest& request);
+	HostAuthorityMutationResult AcceptHostWorldTransaction(const HostAuthorityWorldTransactionRequest& request);
 public:
-/*---------- 룸 입장 및 설정 ----------*/
+	/*---------- 룸 입장 및 설정 ----------*/
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
 	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
@@ -191,13 +144,16 @@ public:
 
 
 
-/*---------- 비동기 작업 ----------*/
+	/*---------------------------
+				Draw
+	-----------------------------*/
 public:
-	
+
 	bool AppendDrawChunk(
 		PlayerId drawerPlayerId,
 		PlayerId targetPlayerId,
 		uint64 strokeIdentifier,
+		uint32 chunkSequence,
 		bool isBegin,
 		bool isEnd,
 		uint32 color,
@@ -205,8 +161,11 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
+	bool ClearDrawingBoard(PlayerId targetPlayerId);
+
 public:
 	bool PushJob(JobQueue::Job job);
+
 
 private:
 	friend class RoomManager;
@@ -222,7 +181,7 @@ private:
 
 	Room(const Room&) = delete;
 	Room& operator=(const Room&) = delete;
-	
+
 private:
 
 	JoinRoomResult CanEnterLocked(PlayerId playerId, const std::wstring& password) const;
@@ -230,7 +189,7 @@ private:
 	EntityId AllocateEntityIdLocked();
 	bool TryCloseIfEmpty();
 private:
-/*---------- 룸 기본 상태 ----------*/
+	/*---------- 룸 기본 상태 ----------*/
 private:
 	RoomId m_roomId = InvalidRoomId;
 	uint32 m_roomCode = InvalidRoomCode;
@@ -241,7 +200,7 @@ private:
 	bool m_isPrivate = false;
 	std::wstring m_password;
 private:
-/*---------- 플레이어 및 엔티티 상태 ----------*/
+	/*---------- 플레이어 및 엔티티 상태 ----------*/
 private:
 	PlayerId m_hostPlayerId = InvalidPlayerId;
 	std::vector<PlayerId> m_playerIds;
@@ -250,18 +209,18 @@ private:
 	std::unordered_map<EntityId, PlayerId> m_playerIdsByEntity;
 	std::unordered_map<EntityId, CharacterState> m_characterStates;
 private:
-/*---------- 채팅 및 종료 상태 ----------*/
+	/*---------- 채팅 및 종료 상태 ----------*/
 private:
 	std::deque<RoomChatLog> m_chatLogs;
 	EntityId m_nextEntityId = EntityId::TestCahracter;
 	bool m_isClosing = false;
 private:
-/*---------- HostAuthority 구성 ----------*/
+	/*---------- HostAuthority 구성 ----------*/
 private:
 	HostAuthorityRoomService m_hostAuthorityService;
 	mutable Mutex m_lock;
 private:
-/*---------- 비동기 작업 큐 ----------*/
+	/*---------- 비동기 작업 큐 ----------*/
 
 
 private:

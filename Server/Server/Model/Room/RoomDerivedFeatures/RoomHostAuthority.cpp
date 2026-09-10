@@ -4,29 +4,23 @@
 
 #include <algorithm>
 
-bool Room::StartHostAuthority(
-	uint64 contentHash,
-	uint32 randomSeed,
-	std::span<const PlayerId> expectedPlayerIds,
-	HostAuthorityWorldContext& context)
+bool Room::StartHostAuthority(const HostAuthorityStartRequest& request)
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.Start(
 		GetHostAuthorityRoomAccessLocked(),
-		contentHash, randomSeed, expectedPlayerIds, context);
+		request.ContentHash, request.RandomSeed, request.ExpectedPlayerIds,
+		request.Context);
 }
 
 bool Room::ConfigureWaitingRoomAuthority(
-	uint64 contentHash,
-	uint32 randomSeed,
-	std::span<const PlayerId> expectedPlayerIds,
-	bool forceNewContext,
-	HostAuthorityWorldContext& context)
+	const HostAuthorityWaitingRoomConfigurationRequest& request)
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.ConfigureWaitingRoom(
 		GetHostAuthorityRoomAccessLocked(),
-		contentHash, randomSeed, expectedPlayerIds, forceNewContext, context);
+		request.ContentHash, request.RandomSeed, request.ExpectedPlayerIds,
+		request.ForceNewContext, request.Context);
 }
 
 bool Room::StartLegacyGame(std::span<const PlayerId> expectedPlayerIds)
@@ -64,14 +58,12 @@ bool Room::EndHostAuthority(
 }
 
 bool Room::EndHostAuthorityIfStalled(
-	uint32 serverTick,
-	uint32 timeoutMilliseconds,
-	HostAuthorityEndedInfo& endedInfo)
+	const HostAuthorityStallCheckRequest& request)
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.EndIfStalled(
 		GetHostAuthorityRoomAccessLocked(),
-		serverTick, timeoutMilliseconds, endedInfo);
+		request.ServerTick, request.TimeoutMilliseconds, request.EndedInfo);
 }
 
 bool Room::IsHostAuthorityActive() const
@@ -93,23 +85,22 @@ HostAuthorityWorldContext Room::GetHostAuthorityContext() const
 }
 
 bool Room::ValidateHostAuthorityInput(
-	const HostAuthorityWorldContext& context,
-	PlayerId playerId,
-	EntityId actorEntityId) const
+	const HostAuthorityInputValidationRequest& request) const
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.ValidateInput(
-		GetHostAuthorityRoomAccessLocked(), context, playerId, actorEntityId);
+		GetHostAuthorityRoomAccessLocked(), request.Context,
+		request.PlayerIdentifier, request.ActorEntityIdentifier);
 }
 
 bool Room::ValidateHostAuthoritySource(
-	const HostAuthorityWorldContext& context,
-	PlayerId playerId,
-	bool requireHost) const
+	const HostAuthoritySourceValidationRequest& request) const
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.ValidateSource(
-		GetHostAuthorityRoomAccessLocked(), context, playerId, requireHost);
+		GetHostAuthorityRoomAccessLocked(), request.Context,
+		request.PlayerIdentifier,
+		request.Requirement == HostAuthoritySourceRequirement::CurrentHost);
 }
 
 HostAuthorityMutationResult Room::AcceptHostSnapshot(const HostAuthoritySnapshotRequest& request)
@@ -185,6 +176,54 @@ uint64 Room::NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderReques
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.NextIngressOrder(
 		GetHostAuthorityRoomAccessLocked(), request.Context, request.PlayerIdentifier);
+}
+
+HostAuthorityMutationResult Room::AcceptObjectInteractionRequest(
+	const HostAuthorityObjectInteractionRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptObjectInteractionRequest(
+		GetHostAuthorityRoomAccessLocked(), request.Context,
+		request.PlayerIdentifier, request.RequestIdentifier, request.Fingerprint,
+		request.ActorEntityIdentifier, request.IngressOrder);
+}
+
+bool Room::ValidateHostObjectInteractionResult(
+	const HostAuthorityObjectInteractionResultValidationRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.ValidateObjectInteractionResult(
+		GetHostAuthorityRoomAccessLocked(), request.Context,
+		request.HostPlayerIdentifier, request.ActorEntityIdentifier,
+		request.RequestIdentifier, request.CommittedSequence);
+}
+
+HostAuthorityMutationResult Room::AcceptHostObjectStateCommit(
+	const HostAuthorityObjectStateCommitRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptObjectStateCommit(
+		GetHostAuthorityRoomAccessLocked(), request.Context,
+		request.HostPlayerIdentifier, request.ActorEntityIdentifier,
+		request.RequestIdentifier, request.CommittedSequence,
+		request.ObjectEntityIdentifier, request.ObjectRevision,
+		request.Fingerprint);
+}
+
+HostAuthorityMutationResult Room::AcceptHostAttackCommit(
+	const HostAuthorityAttackCommitRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptAttackCommit(
+		GetHostAuthorityRoomAccessLocked(), request);
+}
+
+HostAuthorityMutationResult Room::AcceptHostWorldTransaction(
+	const HostAuthorityWorldTransactionRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptWorldTransaction(
+		GetHostAuthorityRoomAccessLocked(), request);
 }
 
 

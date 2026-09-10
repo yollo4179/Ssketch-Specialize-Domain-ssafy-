@@ -3,49 +3,56 @@
 #include "Model/Draw/DrawingState.h"
 
 bool DrawingState::AppendChunk(
-    PlayerId drawerPlayerId,
-    PlayerId targetPlayerId,
-    uint64 strokeIdentifier,
-    bool isBegin,
-    bool isEnd,
-    uint32 color,
-    uint16 brushSize,
-    const std::vector<DrawingPoint>& points
+	PlayerId drawerPlayerId,
+	PlayerId targetPlayerId,
+	uint64 strokeIdentifier,
+	uint32 chunkSequence,
+	bool isBegin,
+	bool isEnd,
+	uint32 color,
+	uint16 brushSize,
+	const std::vector<DrawingPoint>& points
 )
 {
 
-    if (drawerPlayerId == InvalidPlayerId)
-        return false;
-    
-    if (targetPlayerId == InvalidPlayerId)
-        return false;
+	if (drawerPlayerId == InvalidPlayerId)
+		return false;
 
-    auto [iterator, inserted] = m_boards.try_emplace(targetPlayerId);
+	if (targetPlayerId == InvalidPlayerId)
+		return false;
 
-    DrawingBoard& board = iterator->second;
+	auto [iterator, inserted] = m_boards.try_emplace(targetPlayerId);
 
-    return board.AppendChunk(
-        drawerPlayerId,
-        strokeIdentifier,
-        isBegin,
-        isEnd,
-        color,
-        brushSize,
-        points
-    );
+	DrawingBoard& board = iterator->second;
+
+	return board.AppendChunk(
+		drawerPlayerId,
+		strokeIdentifier,
+		chunkSequence,
+		isBegin,
+		isEnd,
+		color,
+		brushSize,
+		points
+	);
 }
 
-void DrawingState::ClearBoard(PlayerId targetPlayerId)
+bool DrawingState::ClearBoard(PlayerId targetPlayerId)
 {
-    const auto iterator = m_boards.find(targetPlayerId);
+	if (targetPlayerId == InvalidPlayerId)
+		return false;
 
-    if (iterator == m_boards.end())
-        return;
+	const auto iterator = m_boards.find(targetPlayerId);
 
-    iterator->second.Clear();
+	if (iterator == m_boards.end())
+		return false;
+
+	iterator->second.Clear();
+
+	return true;
 }
 
 void DrawingState::ClearAll()
 {
-    m_boards.clear();
+	m_boards.clear();
 }

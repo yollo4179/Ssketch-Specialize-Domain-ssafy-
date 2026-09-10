@@ -75,8 +75,15 @@ public enum HeldInputButtons : ushort
     Sprint = 1 << 0,
     InteractHold = 1 << 1,
 
+    /// <summary>조준 중입니다. 이 비트가 서 있는 tick에서 호스트는 캐릭터가 이동 방향이
+    /// 아니라 <c>aimYaw</c> 방향을 보도록 확정합니다.
+    ///
+    /// 각도만으로는 부족합니다 — <c>aimYaw</c>는 조준 여부와 무관하게 늘 실려 오므로,
+    /// "지금 저 각도를 봐야 하는가"는 이 비트만 답합니다(PACKET_SPEC.md §9.4).</summary>
+    Aiming = 1 << 2,
+
     /// <summary>이 계약이 정의한 비트 전부입니다. 나머지는 예약이며 수신 시 버립니다.</summary>
-    Known = Sprint | InteractHold
+    Known = Sprint | InteractHold | Aiming
 }
 
 /// <summary>
@@ -286,17 +293,20 @@ public enum HostEntityKind : ushort
 public static class HostAuthorityProtocol
 {
     /// <summary>표준안이 제안한 protocol version입니다.</summary>
-    public const ushort ProtocolVersion = 3;
+    public const ushort ProtocolVersion = 4;
 
     /// <summary>표준안이 제안한 schema version입니다.</summary>
-    public const ushort SchemaVersion = 1;
+    public const ushort SchemaVersion = 3;
+
+    /// <summary>서버 <c>HostAuthorityPacket::SchemaHash</c>와 반드시 같아야 합니다.</summary>
+    public const ulong SchemaHash = 0x53534B4452370003UL;
 
     public const int WorldContextSize = 12;
     public const int Vector3Size = 12;
     public const int QuaternionSize = 16;
 
     /// <summary>표준안 <c>InputCommand</c> 한 건입니다.</summary>
-    public const int InputCommandSize = 22;
+    public const int InputCommandSize = 36;
 
     /// <summary>2000 payload의 고정부입니다 — world(12) + actorEntityId(4) + commandCount(1).</summary>
     public const int InputBatchPrefixBodySize = WorldContextSize + 4 + 1;
@@ -401,6 +411,22 @@ public static class HostAuthorityProtocol
     /// <summary><c>aimPitch</c>를 도로 되돌립니다.</summary>
     public static float DecodeAimPitch(short raw) => raw * 0.01f;
 
+    /// <summary><c>viewOrigin</c> 인코딩입니다 — m를 cm로 바꿔 int16에 담습니다(±327m).
+    /// 카메라는 캐릭터에서 몇 m 안에 있으므로 범위는 충분하고, cm 해상도면
+    /// 조준 오차가 사실상 보이지 않습니다.</summary>
+    public static short EncodeViewOrigin(float meters)
+    {
+        if (float.IsNaN(meters)) return 0;
+
+        double scaled = Math.Round(meters * 100.0);
+        if (scaled > short.MaxValue) scaled = short.MaxValue;
+        else if (scaled < short.MinValue) scaled = short.MinValue;
+        return (short)scaled;
+    }
+
+    /// <summary><c>viewOrigin</c>을 m로 되돌립니다.</summary>
+    public static float DecodeViewOrigin(short raw) => raw * 0.01f;
+
     /// <summary>
     /// <c>moveX</c>/<c>moveZ</c> 인코딩입니다 — -1~1을 -127~127로 옮깁니다.
     /// </summary>
@@ -427,7 +453,7 @@ public static class HostAuthorityProtocol
 // ------------------------------------------------------------------ 2000 입력 batch
 
 /// <summary>
-/// 한 tick의 입력 명령입니다 (표준안 <c>InputCommand</c>, 22 bytes).
+/// 한 tick의 입력 명령입니다 (v4.1 <c>InputCommand</c>, 30 bytes).
 /// </summary>
 /// <remarks>
 /// <b>같은 tick의 명령 내용은 불변입니다.</b> 재전송할 때 값을 다시 만들면 호스트가 이미
@@ -445,7 +471,12 @@ public readonly struct PlayerInputCommand
         HeldInputButtons heldButtons,
         PressedInputButtons pressedButtons,
         uint shotIdentifier,
-        uint viewTick)
+        uint viewTick,
+        uint equippedObjectEntityIdentifier = 0,
+        uint equipmentRevision = 0,
+        short viewOriginX = 0,
+        short viewOriginY = 0,
+        short viewOriginZ = 0)
     {
         InputTick = inputTick;
         MoveX = moveX;
@@ -456,6 +487,11 @@ public readonly struct PlayerInputCommand
         PressedButtons = pressedButtons;
         ShotIdentifier = shotIdentifier;
         ViewTick = viewTick;
+        EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
+        EquipmentRevision = equipmentRevision;
+        ViewOriginX = viewOriginX;
+        ViewOriginY = viewOriginY;
+        ViewOriginZ = viewOriginZ;
     }
 
     /// <summary>호스트 시간축에서 이 입력을 적용할 목표 tick입니다.</summary>
@@ -473,6 +509,15 @@ public readonly struct PlayerInputCommand
     /// <summary>도 단위 ×100의 조준 pitch입니다 (-9000~9000).</summary>
     public short AimPitch { get; }
 
+    /// <summary>조준선이 나가는 원점의 캐릭터 기준 오프셋입니다(cm, 월드 축).
+    ///
+    /// aimYaw/aimPitch는 방향만 주므로 이 값이 없으면 호스트가 원점을 눈높이로 가정하게 되고,
+    /// 견착 카메라는 어깨 너머로 비껴 있어 두 시선이 평행해집니다. 평행선은 만나지
+    /// 않으므로 탄착이 조준선에서 일정하게 빗나갑니다(PACKET_SPEC.md §9.4).</summary>
+    public short ViewOriginX { get; }
+    public short ViewOriginY { get; }
+    public short ViewOriginZ { get; }
+
     public HeldInputButtons HeldButtons { get; }
     public PressedInputButtons PressedButtons { get; }
 
@@ -481,6 +526,12 @@ public readonly struct PlayerInputCommand
 
     /// <summary>발사 순간 원격 대상을 어느 시간축으로 보고 있었는지입니다.</summary>
     public uint ViewTick { get; }
+
+    /// <summary>Fire를 만든 순간 장착 중이던 동적 Object입니다.</summary>
+    public uint EquippedObjectEntityIdentifier { get; }
+
+    /// <summary>TCP 장비 확정과 UDP Fire의 재정렬을 막는 revision fence입니다.</summary>
+    public uint EquipmentRevision { get; }
 
     public bool HasFire => (PressedButtons & PressedInputButtons.Fire) != 0;
     public bool HasJump => (PressedButtons & PressedInputButtons.Jump) != 0;
