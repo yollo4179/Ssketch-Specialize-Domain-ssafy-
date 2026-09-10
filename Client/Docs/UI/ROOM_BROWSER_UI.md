@@ -86,23 +86,14 @@
 ### 2.1 방 만들기는 메인 메뉴를 닫지 않는다
 
 킷 §5는 "방 만들기는 원본 로비를 축소하지 않고 오른쪽에 패널을 겹친다"고 하고 시안에도
-좌측 메뉴와 패널이 함께 보인다. 그런데 현재 코드는 메뉴를 **닫는다**.
-
-```csharp
-// MainMenuEntryPoint.cs:167 — 이 줄을 지운다
-_uiManager.Close<UI_StartBG>();
-_uiManager.Open<UI_CreateRoom>();
-```
-
-`OnCreateRoomBackRequested`의 `ShowMainMenu()` + `Open<UI_StartBG>()`도 짝을 맞춰
-정리한다.
+좌측 메뉴와 패널이 함께 보인다. 현재 구현은 `UI_StartBG`를 닫지 않고
+`UI_CreateRoom`만 위에 연다. 닫을 때도 메인 창을 다시 열 필요가 없다.
 
 **방 목록도 같다(2026-09-10 확정).** 처음에는 게시판이 화면을 거의 덮으니 닫아도 된다고
 적었는데, 실제로 띄워 보니 메인 화면이 사라져 허공에 게시판만 뜬 것처럼 보였다.
-방 목록도 메인 화면 위에 겹치고 뒤쪽 간판만 잠근다.
-
-두 화면 모두 `UI_StartBG.SetMenuInteractable(false)`로 잠그고, 닫을 때 `true`로 되돌린다.
-메인 화면을 닫지 않으므로 다시 열 필요도 없다.
+방 목록도 메인 화면 위에 겹친다. 네트워크 요청 중에는 메인 버튼이 잠기지만 목록 로딩
+성공 시 즉시 `ShowMainMenu()`로 잠금을 해제한다. 목록을 닫을 때도 같은 복구를 반복해
+로딩 문구와 비활성 상태가 뒤에 남지 않게 한다.
 
 `MainMenuEntryPoint`의 **연결 구조는 그대로 두고 이 표시 동작만** 고친다.
 
@@ -201,8 +192,11 @@ Ending(5)`이라 **라운드 값 3과 5가 `WaitingRoom`·`Ending`과 정확히 
 | 라운드 선택 | 좌우 화살표 선택기 (`3라운드` / `5라운드`) | `selector_paper_arrows_blank.png` (Sliced) |
 | 공개 여부 | 좌우 화살표 선택기 (`공개` / `비공개`) | 같음 |
 | 비밀번호 | `TMP_InputField` (`ContentType.Password`) | `input_paper_blank.png` |
-| 제출 | `방 만들기` 버튼 + `icon_play.png` | `button_wood_*.png` |
+| 하단 버튼 | `뒤로 가기` / `방 만들기`를 나란히 배치. 생성 버튼에 `icon_play.png` | `button_wood_*.png` |
 | 상태 | 에러·진행 문구 라벨 | 없음 |
+
+- 1920×1080 Canvas 기준 창은 약 **893×821**이다. 네 줄 입력과 하단 버튼을 억지로
+  압축하지 않으면서 좌측 메뉴는 가리지 않는다.
 
 ### 4.2 바인딩 enum
 
@@ -215,18 +209,18 @@ private enum Buttons     { CreateSubmitButton, CreateBackButton,
 private enum Texts       { CreateHeaderLabel, CreateTitleLabel,
                            RoomNameFieldLabel, RoundFieldLabel,
                            VisibilityFieldLabel, PasswordFieldLabel,
-                           RoundValueLabel, VisibilityValueLabel,
-                           CreateSubmitLabel, CreateStatusLabel }
+                           CreateSubmitLabel, CreateBackLabel,
+                           CreateStatusLabel }
 private enum InputFields { CreateNicknameInput, RoomTitleInput, CreatePasswordInput }
-private enum Images      { PasswordFieldBackground, PasswordLockIcon,
+private enum Images      { CreatePasswordInput, PasswordLockIcon,
                            RoomTitleErrorBorder, PasswordErrorBorder }
 ```
 
 - 기존 `MaximumPlayersInput`, `GameModeInput`, `PrivateRoomToggle`, `PrivateRoomLabel`은
   **제거**한다. 최대 인원은 4 고정, 라운드와 공개 여부는 선택기가 대체한다.
 - `CreateNicknameInput`은 지금처럼 비활성 상태로 남긴다 (프로필 닉네임 경로 유지).
-- `CreateBackButton`은 시안에 없지만 `BackRequested` 계약을 유지하기 위해 남기고,
-  좌측 메뉴 클릭으로 창을 닫는 경우 비표시로 둘 수 있다.
+- `CreateBackButton`은 실행 피드백에 따라 표시한다. `방 만들기` 버튼 왼쪽에 나란히 두고
+  `BackRequested`를 발생시킨다. 서버 요청 중에도 취소할 수 있도록 계속 활성이다.
 
 ### 4.3 선택기 컴포넌트
 
@@ -244,6 +238,8 @@ public sealed class UIOptionSelector : MonoBehaviour
 
 - **두 값을 순환한다** (킷 §3 선택기). 항목이 2개뿐이므로 `◀`와 `▶`는 같은 결과를
   내고, 양쪽 화살표 모두 항상 활성이다.
+- 화살표는 42×42px, 중심 pivot으로 회전하고 양쪽 끝에서 34px 안쪽에 둔다. 가장자리
+  pivot을 회전해 위아래 시각 중심이 어긋나는 배치는 금지한다.
 - 라운드 선택기 라벨은 `{ "3라운드", "5라운드" }`, 값은 `{ 3, 5 }`. 초기값 `3라운드`.
 - 공개 여부 선택기 라벨은 `{ "공개", "비공개" }`. 초기값 `공개`.
 - 두 화면 이상에서 쓰이므로 `UI/Derived`가 아니라 공통 `UI/Runtime`에 둔다.
@@ -827,7 +823,7 @@ v2가 요구하는 **회색 filled 박스**와 **작은 삼각형**은 낮 테�
 
 | v3 인수 조건 | 최종 구현 |
 |---|---|
-| AC-01 생성 화면 | 좌측 메뉴를 유지한 채 우측 패널, 회색 filled 입력·선택기, 작은 삼각형, 강한 단일 `방 만들기` 버튼. `CreateBackButton`은 바인딩을 보존하고 숨김 |
+| AC-01 생성 화면 | 좌측 메뉴를 유지한 채 우측 패널, 회색 filled 입력·선택기, 작은 삼각형, 강한 단일 `방 만들기` 버튼. 이 단계에서는 `CreateBackButton`을 숨겼으며 §15에서 사용자 피드백으로 다시 표시 |
 | AC-02 목록 골격 | 헤더와 행이 같은 5열 비율을 쓰고, 표 선을 명시적으로 표시. 자물쇠는 `LockCell` 중앙 |
 | AC-03 5행·스크롤 | 한 화면에 정확히 5행. 여섯 번째부터 `ScrollRect`로 이동하며 첫 프레임에도 최상단 행부터 보임 |
 | AC-04 상태 pill | 상태 셀 대부분을 차지하는 큰 pill. 게임 중 행 전체를 흐리지 않음 |
@@ -850,10 +846,33 @@ v2가 요구하는 **회색 filled 박스**와 **작은 삼각형**은 낮 테�
 ### 14.2 검증 결과
 
 - Unity 6000.3.22f1에서 스크립트 컴파일 오류 0건.
-- EditMode `RoomBrowserUIPrefabTests`: **2/2 통과**. KCC 폰트, 기본 비활성 루트,
-  숨겨진 뒤로 버튼, 딤 색/입력 차단, 모달 크기, 표 선, 5열 행, 상태 pill을 검사한다.
+- 당시 EditMode `RoomBrowserUIPrefabTests`: **2/2 통과**. KCC 폰트, 기본 비활성 루트,
+  당시 숨겨진 뒤로 버튼, 딤 색/입력 차단, 모달 크기, 표 선, 5열 행, 상태 pill을 검사했다.
 - `StartScene` Play Mode Game View에서 생성·5행 목록·6행 스크롤·비밀번호 모달을 직접
   표시해 확인했다. 실제 Game View는 2560×1440이고 Canvas Scaler 기준은 1920×1080이다.
 - 1920×1080 기준 모달 Rect는 829.44×570.24로 확인했다.
 - 최소 지원 해상도는 프로젝트 문서에 정의돼 있지 않아 별도 합격 판정을 만들지 않았다.
 - 이번 v3 작업은 UI 전용이며 패킷·서버·기존 roomIdentifier 왕복 계약을 변경하지 않았다.
+
+## 15. 실행 피드백 반영 (2026-09-10)
+
+- 방 생성 창을 1920×1080 Canvas 기준 780×700에서 **892.8×820.8**로 확대했다.
+- `CreateBackButton`을 생성 버튼 왼쪽에 표시하고, `UI_CreateRoom.OnEscape()`도 같은
+  `BackRequested`를 발생시킨다. 요청 중 뒤로 가면 진행 중인 cancellation token을
+  취소한 뒤 창을 닫는다.
+- `UIManager.TopWindow`와 `UIWindow.OnEscape()`를 추가했다. `GameInstance`는 Esc를 한
+  곳에서 읽어 모달이 있으면 모달, 없으면 가장 위 창 하나에만 전달한다.
+- 선택기 화살표를 26×26에서 42×42로 키우고 중심 pivot/대칭 위치로 정렬했다.
+- 방 목록 초기 로딩 성공 시 메인 화면의 busy 상태를 즉시 해제한다. 목록 뒤로 가기
+  처리에서도 `ShowMainMenu()`를 호출하므로 `방 목록을 불러오는 중...` 문구와 비활성
+  버튼이 다시 드러나지 않는다.
+
+### 15.1 검증
+
+- Unity Play Mode에서 생성 창 Rect 892.8×820.8, 뒤로 버튼 표시·활성, 화살표
+  42×42/대칭 배치를 확인했다.
+- `UIManager.TopWindow.OnEscape()` 호출 전후로 `UI_CreateRoom.IsOpen`이
+  `true → false`, 최상단 창이 `UI_StartBG`로 복귀함을 확인했다.
+- 메인 화면을 강제로 목록 로딩 상태로 만든 뒤 실제 `BackButton.onClick`을 실행했다.
+  `MakersButton`·`ExitButton`이 `false → true`, 목록은 닫힘, 환영 문구는
+  `방 목록을 불러오는 중`을 포함하지 않는 것을 확인했다.

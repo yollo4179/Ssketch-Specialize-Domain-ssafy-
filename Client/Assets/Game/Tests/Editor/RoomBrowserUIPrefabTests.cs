@@ -32,12 +32,31 @@ public sealed class RoomBrowserUIPrefabTests
             Assert.That(list.gameObject.activeSelf, Is.False);
             Assert.That(modal.gameObject.activeSelf, Is.False);
 
-            Assert.That(prefab.GetComponentsInChildren<TMP_Text>(true)
-                .All(text => text.font == font), Is.True);
+            TMP_Text[] texts = prefab.GetComponentsInChildren<TMP_Text>(true);
+            Assert.That(texts.All(text => text.font == font), Is.True);
+            Assert.That(texts.All(text => text.fontSharedMaterial == font.material), Is.True);
 
-            Transform hiddenBack = create.Find("CreateWindow/Content/CreateBackButton");
-            Assert.That(hiddenBack, Is.Not.Null);
-            Assert.That(hiddenBack.gameObject.activeSelf, Is.False);
+            RectTransform createWindow =
+                (RectTransform)create.Find("CreateWindow");
+            Assert.That(createWindow.anchorMin, Is.EqualTo(new Vector2(0.5f, 0.12f)));
+            Assert.That(createWindow.anchorMax, Is.EqualTo(new Vector2(0.965f, 0.88f)));
+
+            Transform back = create.Find("CreateWindow/Content/CreateBackButton");
+            Assert.That(back, Is.Not.Null);
+            Assert.That(back.gameObject.activeSelf, Is.True);
+            Assert.That(back.Find("CreateBackLabel").GetComponent<TMP_Text>().text,
+                Is.EqualTo("뒤로 가기"));
+
+            UI_CreateRoom createView = create.GetComponent<UI_CreateRoom>();
+            bool escapeRequestedBack = false;
+            createView.BackRequested += () => escapeRequestedBack = true;
+            createView.OnEscape();
+            Assert.That(escapeRequestedBack, Is.True);
+
+            AssertSelectorArrowsAreLargeAndAligned(create,
+                "CreateWindow/Content/RoundFieldLabelSlot/RoundSelector");
+            AssertSelectorArrowsAreLargeAndAligned(create,
+                "CreateWindow/Content/VisibilityFieldLabelSlot/VisibilitySelector");
 
             Color dim = modal.GetComponent<Image>().color;
             Assert.That(dim.r, Is.EqualTo(74f / 255f).Within(0.001f));
@@ -93,5 +112,24 @@ public sealed class RoomBrowserUIPrefabTests
         {
             PrefabUtility.UnloadPrefabContents(prefab);
         }
+    }
+
+    private static void AssertSelectorArrowsAreLargeAndAligned(
+        Transform create, string selectorPath)
+    {
+        Transform selector = create.Find(selectorPath);
+        Assert.That(selector, Is.Not.Null, selectorPath);
+
+        RectTransform previous =
+            (RectTransform)selector.Find("PreviousButton");
+        RectTransform next =
+            (RectTransform)selector.Find("NextButton");
+
+        Assert.That(previous.sizeDelta, Is.EqualTo(new Vector2(42f, 42f)));
+        Assert.That(next.sizeDelta, Is.EqualTo(new Vector2(42f, 42f)));
+        Assert.That(previous.pivot, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+        Assert.That(next.pivot, Is.EqualTo(new Vector2(0.5f, 0.5f)));
+        Assert.That(previous.anchoredPosition, Is.EqualTo(new Vector2(34f, 0f)));
+        Assert.That(next.anchoredPosition, Is.EqualTo(new Vector2(-34f, 0f)));
     }
 }

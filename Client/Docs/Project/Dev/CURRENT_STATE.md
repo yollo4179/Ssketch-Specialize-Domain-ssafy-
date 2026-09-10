@@ -38,8 +38,13 @@ Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일�
 - `UI_StartRoomFlow.prefab`과 `UI_StartRoomRow.prefab`은
   `Tools/SSketch/Room Browser UI 재생성`으로 만든다. 세 화면은 KCC 간판체 전용 TMP
   에셋을 쓰며 기본 상태에서는 서로 겹치지 않도록 모두 비활성이다.
+- 방 생성 창은 1920×1080 기준 892.8×820.8이며 하단에 `뒤로 가기`와 `방 만들기`가
+  나란히 있다. Esc는 모달 우선, 그다음 `UIManager.TopWindow` 하나에 전달되며 생성
+  화면에서는 `BackRequested`와 같다.
 - 목록은 5열×5행, 여섯 번째부터 세로 스크롤이다. 비밀번호 모달은 1920×1080 기준
   829.44×570.24, 딤은 `rgba(74,70,64,0.60)`이고 배경 입력을 차단한다.
+- 목록 초기 로딩 성공과 뒤로 가기 처리 모두 `UI_StartBG.ShowMainMenu()`로 메인 busy
+  상태를 해제한다. 따라서 목록을 닫은 뒤 로딩 문구와 비활성 버튼이 남지 않는다.
 - Unity 6000.3.22f1 컴파일 오류 0, EditMode 회귀 테스트 2/2, 2560×1440 Game View에서
   생성·5/6행 목록·비밀번호 모달을 확인했다. 이번 작업은 서버·패킷 계약을 바꾸지 않았다.
 

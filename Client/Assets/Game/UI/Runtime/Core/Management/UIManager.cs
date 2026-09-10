@@ -41,6 +41,10 @@ public sealed class UIManager
     public int PopupCount => _popupStack.Count;
     public UIPopup TopPopup => _popupStack.Count > 0 ? _popupStack[_popupStack.Count - 1] : null;
 
+    /// <summary>가장 위에 열려 있는 일반 창입니다. 없으면 null입니다.</summary>
+    public UIWindow TopWindow =>
+        _windowOrder.Count > 0 ? _windowOrder[_windowOrder.Count - 1] : null;
+
     /// <summary>가장 위에 열려 있는 모달입니다. 없으면 null입니다.</summary>
     /// <remarks>
     /// Esc처럼 "지금 맨 앞 모달 하나"에만 보내야 하는 입력의 수신자를 고르는 데 씁니다.

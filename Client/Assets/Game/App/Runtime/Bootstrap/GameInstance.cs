@@ -173,25 +173,29 @@ public class GameInstance : MonoBehaviour
 
         Services?.Input.Update();
 
-        PumpModalEscape();
+        PumpEscape();
     }
 
     /// <summary>
-    /// Esc를 맨 위 모달 하나에만 전달합니다. 모달이 각자 키를 읽으면 여러 개가 열렸을 때
-    /// 전부 닫히므로, 입력은 여기 한 곳에서만 읽습니다.
+    /// Esc를 맨 위 UI 하나에만 전달합니다. 모달이 있으면 일반 창보다 우선하며, 각 UI가
+    /// 키를 직접 읽지 않도록 입력은 여기 한 곳에서만 읽습니다.
     /// </summary>
-    private void PumpModalEscape()
+    private void PumpEscape()
     {
-        UIModal topModal = Services?.UI?.TopModal;
-        if (topModal == null || !topModal.IsOpen)
-            return;
-
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null)
+        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
             return;
 
-        if (keyboard.escapeKey.wasPressedThisFrame)
+        UIModal topModal = Services?.UI?.TopModal;
+        if (topModal != null && topModal.IsOpen)
+        {
             topModal.OnEscape();
+            return;
+        }
+
+        UIWindow topWindow = Services?.UI?.TopWindow;
+        if (topWindow != null && topWindow.IsOpen)
+            topWindow.OnEscape();
     }
 
     private void OnDestroy()

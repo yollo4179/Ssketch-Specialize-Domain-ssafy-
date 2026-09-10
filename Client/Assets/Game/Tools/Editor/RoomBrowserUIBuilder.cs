@@ -369,11 +369,12 @@ public static class RoomBrowserUIBuilder
         StretchFull((RectTransform)root);
         HideRootBackground(root);
 
-        // 명세 v3: 1920×1080 기준 약 780×700, 우측 여백 80~100px.
+        // 실행 피드백: 780×700은 네 줄과 버튼을 지나치게 압축해 보였습니다.
+        // 좌측 메뉴를 가리지 않는 범위에서 약 893×821로 넓힙니다.
         Image window = GetOrCreateImage(root, "CreateWindow", root);
         window.sprite = LoadSprite(WindowCreatePath);
         window.type = Image.Type.Sliced;
-        SetAnchors(window.rectTransform, 0.547f, 0.176f, 0.953f, 0.824f);
+        SetAnchors(window.rectTransform, 0.500f, 0.120f, 0.965f, 0.880f);
 
         ClearLegacyChildren(root, "CreateWindow");
 
@@ -382,7 +383,7 @@ public static class RoomBrowserUIBuilder
         // 남은 옛 자식(예: ScrollbarArt)이 계속 살아남습니다.
         ClearLegacyChildren(panel);
         RectTransform content = GetOrCreateRect(panel, "Content");
-        SetAnchors(content, 0.19f, 0.15f, 0.86f, 0.87f);
+        SetAnchors(content, 0.17f, 0.13f, 0.88f, 0.89f);
 
         TextMeshProUGUI header = GetOrCreateText(content, "CreateHeaderLabel", font);
         SetAnchors(header.rectTransform, 0f, 0.92f, 1f, 1f);
@@ -431,18 +432,20 @@ public static class RoomBrowserUIBuilder
         // 명세 v3: 약 340~370×72~84px, play icon + 텍스트 + 빨간 밑줄을 한 프리팹에.
         Button submit = CreateWoodButton(content, "CreateSubmitButton", "CreateSubmitLabel",
             font, withUnderline: true);
-        SetAnchors((RectTransform)submit.transform, 0.42f, 0.03f, 1f, 0.17f);
+        SetAnchors((RectTransform)submit.transform, 0.52f, 0.03f, 1f, 0.17f);
         Image playIcon = GetOrCreateImage(submit.transform, "SubmitIcon", submit.transform);
         playIcon.sprite = LoadSprite(IconPlayPath);
         playIcon.type = Image.Type.Simple;
         playIcon.preserveAspect = true;
         SetAnchors(playIcon.rectTransform, 0.08f, 0.28f, 0.20f, 0.72f);
 
-        // 와이어프레임에 없는 버튼입니다(명세 v3 AC-03). 바인딩 계약은 남기고 감춥니다 -
-        // 좌측 간판이 계속 눌리므로 이 버튼 없이도 화면을 빠져나갈 수 있습니다.
+        // 실행 피드백에 따라 생성 버튼 옆에 명시적인 퇴로를 둡니다. Esc도 같은 이벤트를
+        // 발생시키므로 마우스와 키보드 어느 쪽으로도 닫을 수 있습니다.
         Button back = CreateWoodButton(content, "CreateBackButton", "CreateBackLabel", font);
-        SetAnchors((RectTransform)back.transform, 0f, 0.01f, 0.26f, 0.14f);
-        back.gameObject.SetActive(false);
+        SetAnchors((RectTransform)back.transform, 0f, 0.03f, 0.45f, 0.17f);
+        TextMeshProUGUI backLabel = GetOrCreateText(back.transform, "CreateBackLabel", font);
+        backLabel.text = "뒤로 가기";
+        back.gameObject.SetActive(true);
     }
 
     private static void BuildRoomJoin(Transform root, TMP_FontAsset font)
@@ -773,9 +776,10 @@ public static class RoomBrowserUIBuilder
         RectTransform rect = (RectTransform)button.transform;
         rect.anchorMin = new Vector2(pointsLeft ? 0f : 1f, 0.5f);
         rect.anchorMax = new Vector2(pointsLeft ? 0f : 1f, 0.5f);
-        rect.pivot = new Vector2(pointsLeft ? 0f : 1f, 0.5f);
-        rect.sizeDelta = new Vector2(26f, 26f);
-        rect.anchoredPosition = new Vector2(pointsLeft ? 18f : -18f, 0f);
+        // 가장자리 pivot으로 회전하면 삼각형의 시각 중심이 위아래로 어긋납니다.
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(42f, 42f);
+        rect.anchoredPosition = new Vector2(pointsLeft ? 34f : -34f, 0f);
 
         // 기본 삼각형은 아래를 향합니다. 좌우로 돌려 씁니다.
         rect.localRotation = Quaternion.Euler(0f, 0f, pointsLeft ? -90f : 90f);

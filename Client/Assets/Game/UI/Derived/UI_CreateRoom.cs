@@ -54,6 +54,7 @@ public sealed class UI_CreateRoom : UIWindow
         VisibilityFieldLabel,
         PasswordFieldLabel,
         CreateSubmitLabel,
+        CreateBackLabel,
         CreateStatusLabel
     }
 
@@ -190,6 +191,7 @@ public sealed class UI_CreateRoom : UIWindow
         TextMeshProUGUI visibility = Get<TextMeshProUGUI>((int)Texts.VisibilityFieldLabel);
         TextMeshProUGUI password = Get<TextMeshProUGUI>((int)Texts.PasswordFieldLabel);
         TextMeshProUGUI submit = Get<TextMeshProUGUI>((int)Texts.CreateSubmitLabel);
+        TextMeshProUGUI back = Get<TextMeshProUGUI>((int)Texts.CreateBackLabel);
 
         header.text = "게임 호스트";
         title.text = "방 만들기";
@@ -198,6 +200,7 @@ public sealed class UI_CreateRoom : UIWindow
         visibility.text = "공개 여부";
         password.text = "비밀번호";
         submit.text = "방 만들기";
+        back.text = "뒤로 가기";
 
         RoomBrowserFonts.TryApply(header);
         RoomBrowserFonts.TryApply(title);
@@ -206,6 +209,7 @@ public sealed class UI_CreateRoom : UIWindow
         RoomBrowserFonts.TryApply(visibility);
         RoomBrowserFonts.TryApply(password);
         RoomBrowserFonts.TryApply(submit);
+        RoomBrowserFonts.TryApply(back);
         RoomBrowserFonts.TryApply(_statusLabel);
 
         _roundSelector.Configure(RoundLabels, 0);
@@ -310,6 +314,9 @@ public sealed class UI_CreateRoom : UIWindow
 
     private void OnBackClicked() => BackRequested?.Invoke();
 
+    /// <summary>방 생성 창에서는 Esc가 화면의 뒤로 가기 버튼과 같은 동작을 합니다.</summary>
+    public override void OnEscape() => OnBackClicked();
+
     private void ShowFieldError(Image border, string message)
     {
         SetImageActive(border, true);
@@ -325,7 +332,8 @@ public sealed class UI_CreateRoom : UIWindow
     private void SetInteractable(bool value)
     {
         _submitButton.interactable = value;
-        _backButton.interactable = value;
+        // 서버 요청 중에도 사용자가 창을 닫고 요청을 취소할 수 있어야 합니다.
+        _backButton.interactable = true;
         _roomTitleInput.interactable = value;
         _roundSelector.SetInteractable(value);
         _visibilitySelector.SetInteractable(value);

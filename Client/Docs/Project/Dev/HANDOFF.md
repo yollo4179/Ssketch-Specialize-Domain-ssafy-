@@ -8,6 +8,43 @@ Agent/tool: Codex + Unity MCP
 
 ---
 
+## 2026-09-10 (15차) — Room Browser 실행 피드백 보정
+
+### 요청
+
+14차 결과를 먼저 커밋한 뒤, 실제 실행에서 확인한 생성 창의 압축감·퇴로 부재·선택기
+화살표 정렬과 방 목록 뒤로 가기 후 메인 화면이 영구 비활성화되는 문제를 수정.
+
+### 기준 커밋
+
+- 14차 v3 UI: `2989270` (`feat(ui): 방 브라우저 화면을 v3 시안에 맞춘다`)
+
+### 한 일
+
+- 생성 창을 1920×1080 기준 780×700에서 **892.8×820.8**로 확대했다.
+- 숨겼던 `CreateBackButton`을 `방 만들기` 버튼 왼쪽에 표시했다. 요청 중에도 뒤로 갈 수
+  있고, 이 경우 `_loginCancellation`을 취소한 뒤 화면을 닫는다.
+- `UIWindow.OnEscape`, `UIManager.TopWindow`를 추가하고 `GameInstance`의 중앙 Esc 처리를
+  모달 우선 → 최상단 창 순서로 확장했다. `UI_CreateRoom`은 Esc를 `BackRequested`로 보낸다.
+- 라운드/공개 선택기의 삼각형을 26×26에서 42×42로 키우고 pivot을 중심으로 바꿔
+  양쪽을 같은 높이와 간격으로 정렬했다.
+- 목록 초기 로딩 성공 시 `_startView.ShowMainMenu()`로 busy 상태를 해제한다. 뒤로 가기
+  처리에도 같은 복구를 넣어 로딩 문구와 모든 버튼 비활성 상태가 남지 않게 했다.
+
+### 검증
+
+- Unity 6000.3.22f1 컴파일 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests` **2/2 통과**
+  (`e1fb37173aeb41dc9b26eacb38e948db`, 최종 재검증).
+- Play Mode 실측: 생성 창 892.8×820.8, 뒤로 버튼 활성, 화살표 42×42와 대칭 위치 확인.
+- 최상단 창에 Esc 전달: `UI_CreateRoom.IsOpen true → false`, 이후 TopWindow는
+  `UI_StartBG`.
+- 목록 로딩 busy를 강제로 재현한 뒤 실제 `BackButton.onClick` 실행:
+  `MakersButton`·`ExitButton false → true`, `UI_RoomJoin.IsOpen=false`, 환영 문구에
+  `불러오는 중`이 남지 않음을 확인.
+
+---
+
 ## 2026-09-10 (14차) — 최신 develop 기준 Room Browser UI v3 정정
 
 ### 요청
