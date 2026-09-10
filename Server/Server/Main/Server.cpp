@@ -12,6 +12,7 @@
 #include "Network/UDP/UdpService.h"
 #include "Model/Player/PlayerManager.h"
 #include "Threading/Scheduler/Scheduler.h"
+#include "Model/Room/Managers/RoomManager.h"
 
 #include "Handler/Heartbeat/HeartbeatHandler.h"
 
@@ -93,6 +94,8 @@ int main()
     Scheduler scheduler;
 
     scheduler.Start();
+
+    RoomManager::GetInstance()->SetScheduler(scheduler);
 
     scheduler.ScheduleEvery(
         std::chrono::seconds(5),

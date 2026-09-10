@@ -15,11 +15,18 @@
 #include <deque>
 #include <span>
 #include <unordered_set>
+#include <memory>
+#include<chrono>
 
-class Room
+class Scheduler;
+
+class Room final :public std::enable_shared_from_this<Room>
 {
+	
 	/*---------- 생성 및 유효성 검증 ----------*/
 public:
+
+
 	using JoinResult = ::JoinRoomResult;
 	using JoinRoomResult = ::JoinRoomResult;
 	using LeaveResult = ::LeaveRoomResult;
@@ -41,7 +48,9 @@ public:
 		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
-		PlayerId hostPlayerId);
+		PlayerId hostPlayerId,
+		Scheduler& scheduler
+	);
 
 	~Room();
 /*------------------------------------
@@ -208,7 +217,9 @@ private:
 		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
-		PlayerId hostPlayerId);
+		PlayerId hostPlayerId,
+		Scheduler& scheduler
+	);
 
 	Room(const Room&) = delete;
 	Room& operator=(const Room&) = delete;
@@ -267,5 +278,6 @@ private:
 
 	JobQueue _jobQueue;
 
-
+private:
+	Scheduler& m_scheduler;
 };

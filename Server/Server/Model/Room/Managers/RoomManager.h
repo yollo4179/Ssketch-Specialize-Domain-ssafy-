@@ -3,8 +3,9 @@
 #include "pch.h"
 #include "Model/Room/Types/RoomTypes.h"
 
-class Room;
+class Scheduler;
 
+class Room;
 class RoomManager
 {
 	DECLARE_SHARED_SINGLETON(RoomManager);
@@ -12,6 +13,8 @@ class RoomManager
 public:
 	HRESULT Initialize();
 	HRESULT OnDestroy();
+
+	void SetScheduler(class Scheduler& scheduler);
 
 	std::shared_ptr<Room> CreateRoom(
 		const std::wstring& roomTitle,
@@ -36,4 +39,6 @@ private:
 
 	mutable Mutex m_lock;
 	std::unordered_map<RoomId, std::shared_ptr<Room>> m_rooms;
+	Scheduler* m_scheduler = nullptr;
+
 };

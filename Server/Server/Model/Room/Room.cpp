@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "Utils/TimeUtils.h"
+#include "Threading/Scheduler/Scheduler.h"
 
 #include "Model/Room/Room.h"
 
@@ -13,7 +14,9 @@ std::shared_ptr<Room> Room::CreateRoom(
 	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
-	PlayerId hostPlayerId)
+	PlayerId hostPlayerId,
+	Scheduler& scheduler
+)
 {
 	if (roomId == InvalidRoomId || hostPlayerId == InvalidPlayerId)
 		return nullptr;
@@ -41,7 +44,8 @@ std::shared_ptr<Room> Room::CreateRoom(
 		gameModeIdentifier,
 		isPrivate,
 		password,
-		hostPlayerId)
+		hostPlayerId,
+		scheduler)
 	);
 
 	if (room->GetEntityId(hostPlayerId) == InvalidEntityId)
@@ -64,7 +68,7 @@ void Room::StartPhase(
 	std::chrono::milliseconds duration
 )
 {
-	if (SetGamePhase(phase))
+	if (SetGamePhase(phase)==false)
 		return;
 
 	++m_phaseSequence;
@@ -77,11 +81,71 @@ void Room::StartPhase(
 
 	const uint32 expectedSequence= m_phaseSequence;
 
+	
+	const std::weak_ptr<Room> weakRoom = shared_from_this();
 
+	m_scheduler.ScheduleAfter(
+		duration,
+		[
+			weakRoom,
+			expectedPhase,
+			expectedSequence
+		]()
+		{
+			const auto room = weakRoom.lock();
 
-	/*---------
-	Scheduler
-	----------*/
+			if (room == nullptr)
+				return;
+
+			room->PushJob(
+				[
+					room,
+					expectedPhase,
+					expectedSequence
+				]()
+				{
+					room->NextPhase(
+						expectedPhase,
+						expectedSequence
+					);
+				}
+			);
+		}
+	);
+}
+
+void Room::NextPhase(
+	GamePhase expectedPhase,
+	uint32 expectedSequence
+)
+{
+	if (m_gamePhase != expectedPhase)
+		return;
+
+	if (m_phaseSequence != expectedSequence)
+		return;
+
+	switch (m_gamePhase)
+	{
+	case GamePhase::Phase1 :
+		StartPhase(
+			GamePhase::Phase2,
+			std::chrono::seconds(30)//TODO
+		);
+		break;
+	case GamePhase::Phase2:
+		StartPhase(
+			GamePhase::Phase3,
+			std::chrono::seconds(30)//TODO
+		);
+		break;
+	case GamePhase::Phase3:
+		//TODO: 게임종료or phase1로 가기
+		break;
+	default:
+		break;
+
+	}
 }
 
 bool Room::SetGamePhase(GamePhase gamePhase)
@@ -188,7 +252,8 @@ Room::Room(
 	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
-	PlayerId hostPlayerId)
+	PlayerId hostPlayerId,
+	Scheduler& scheduler)
 	: m_roomId(roomId),
 	  m_roomTitle(roomTitle),
 	  m_maxPlayerCount(maxPlayerCount),
@@ -197,7 +262,8 @@ Room::Room(
 	  m_password(password),
 	  m_hostPlayerId(hostPlayerId),
 	  m_playerIds{ hostPlayerId },
-	  m_readyStates{ { hostPlayerId, false } }
+	  m_readyStates{ { hostPlayerId, false } },
+	  m_scheduler(scheduler)
 {
 	const EntityId hostEntityId = AllocateEntityIdLocked();
 	if (hostEntityId != InvalidEntityId)
