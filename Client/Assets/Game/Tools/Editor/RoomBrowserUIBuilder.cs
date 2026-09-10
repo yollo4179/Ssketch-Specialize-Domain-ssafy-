@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 방 만들기·방 목록·비밀번호 모달의 낮 테마 구성을 프리팹에 적용합니다.
-/// 명세는 `Client/Docs/UI/ROOM_BROWSER_UI.md`이고, 수치는 작업 명세서 v2를 따릅니다.
+/// 명세는 `Client/Docs/UI/ROOM_BROWSER_UI.md`이고, 수치는 작업 명세서 v3를 따릅니다.
 /// </summary>
 /// <remarks>
 /// 프리팹 YAML을 손으로 고치지 않기 위한 스크립트입니다(`MainPageUIBuilder`와 같은 방식).
@@ -29,7 +29,7 @@ public static class RoomBrowserUIBuilder
     private const string FlowPrefabPath = "Assets/Game/UI/Prefabs/UI_StartRoomFlow.prefab";
     private const string RowPrefabPath = "Assets/Game/UI/Prefabs/UI_StartRoomRow.prefab";
     private const string FontPath =
-        "Assets/Game/Shared/Fonts/Resources/Fonts/StartFont SDF.asset";
+        "Assets/Game/Shared/Fonts/Resources/Fonts/KCC-Ganpan SDF.asset";
 
     /*---------- 프로젝트 스프라이트 ----------*/
     private const string WindowFramePath = TextureFolder + "window_frame_9slice.png";
@@ -50,14 +50,14 @@ public static class RoomBrowserUIBuilder
     private const string ScrollbarPath = TextureFolder + "scrollbar_vertical.png";
 
     /*---------- Unity 기본 스프라이트 ----------
-     * 명세 v2가 요구하는 "회색 filled 9-slice box"와 "작은 삼각형"에 해당하는 아트가
+     * 명세 v3가 요구하는 "회색 filled 9-slice box"와 "작은 삼각형"에 해당하는 아트가
      * 낮 테마 세트에 없습니다. 아트가 나오기 전까지 Unity 기본 UI 스프라이트로 형태를
      * 맞춥니다. 전부 9-slice라 늘려도 모서리가 유지됩니다. */
     private const string BuiltinInputPath = "UI/Skin/InputFieldBackground.psd";
     private const string BuiltinRoundedPath = "UI/Skin/UISprite.psd";
     private const string BuiltinTrianglePath = "UI/Skin/DropdownArrow.psd";
 
-    /*---------- 색 (디자인 킷 §1 · 명세 v2) ----------*/
+    /*---------- 색 (디자인 킷 §1 · 명세 v3) ----------*/
     private static readonly Color Ink = Hex("3A2A1A");
     private static readonly Color Crayon = Hex("C8452F");
     private static readonly Color FieldFill = Hex("D8D3C9");
@@ -65,8 +65,9 @@ public static class RoomBrowserUIBuilder
     private static readonly Color WaitingChipText = Hex("3A2A1A");
     private static readonly Color PlayingChip = Hex("E8B5AC");
     private static readonly Color PlayingChipText = Hex("8C2F22");
-    private static readonly Color Dimmer = new Color(0f, 0f, 0f, 0.45f);
+    private static readonly Color Dimmer = new Color32(74, 70, 64, 153);
     private static readonly Color PaperButton = Hex("F0E7D2");
+    private static readonly Color GridLine = new Color32(88, 75, 60, 86);
 
     /*---------- 글자 크기 (1920×1080 기준) ----------*/
     private const float HeaderFontSize = 30f;
@@ -74,11 +75,11 @@ public static class RoomBrowserUIBuilder
     private const float FieldFontSize = 32f;
     private const float ValueFontSize = 32f;
     private const float StatusFontSize = 26f;
-    private const float ButtonFontSize = 38f;
+    private const float ButtonFontSize = 34f;
     private const float RowFontSize = 30f;
 
     /// <summary>
-    /// 목록 열 폭 비율입니다. 헤더와 행이 <b>같은 값</b>을 씁니다 (명세 v2 §3).
+    /// 목록 열 폭 비율입니다. 헤더와 행이 <b>같은 값</b>을 씁니다 (명세 v3 §3).
     /// 자물쇠 · 제목 · 라운드 · 인원 · 상태.
     /// </summary>
     private static readonly float[] ColumnWidths = { 0.09f, 0.39f, 0.17f, 0.15f, 0.20f };
@@ -89,6 +90,7 @@ public static class RoomBrowserUIBuilder
     [MenuItem("Tools/SSketch/Room Browser UI 재생성")]
     public static void Build()
     {
+        RoomBrowserTmpFontAssetGenerator.EnsureFontAsset();
         ConfigureTextures();
 
         // 재임포트가 끝난 뒤에 스프라이트를 읽어야 합니다. 그 전에는 LoadSprite 가 null 입니다.
@@ -115,12 +117,14 @@ public static class RoomBrowserUIBuilder
         ConfigureSprite(WindowCreatePath, new Vector4(64, 64, 64, 64));
         ConfigureSprite(WindowPasswordPath, new Vector4(64, 64, 64, 64));
 
-        ConfigureSprite(ButtonBlankPath, new Vector4(190, 110, 190, 110));
-        ConfigureSprite(ButtonHoverPath, new Vector4(190, 110, 190, 110));
-        ConfigureSprite(ButtonPressedPath, new Vector4(190, 110, 190, 110));
+        // 작은 버튼에서 좌우/상하 border 합이 Rect보다 커지면 양 끝이 겹쳐 X자처럼
+        // 보입니다. 실제 최소 버튼(약 270×66)에 들어가는 값으로 제한합니다.
+        ConfigureSprite(ButtonBlankPath, new Vector4(64, 24, 64, 24));
+        ConfigureSprite(ButtonHoverPath, new Vector4(64, 24, 64, 24));
+        ConfigureSprite(ButtonPressedPath, new Vector4(64, 24, 64, 24));
         ConfigureSprite(InputPaperPath, new Vector4(170, 120, 170, 120));
         ConfigureSprite(SelectorPath, new Vector4(240, 110, 240, 110));
-        ConfigureSprite(RowPaperPath, new Vector4(200, 110, 200, 110));
+        ConfigureSprite(RowPaperPath, new Vector4(96, 24, 96, 24));
         ConfigureSprite(StatusChipPath, new Vector4(190, 110, 190, 110));
         ConfigureSprite(ScrollbarPath, new Vector4(0, 200, 0, 200));
 
@@ -228,22 +232,32 @@ public static class RoomBrowserUIBuilder
             HideRootBackground(root);
 
             Image background = GetOrCreateImage(root, "RowBackground", root);
-            background.sprite = LoadSprite(RowPaperPath);
-            background.type = Image.Type.Sliced;
-            background.color = Color.white;
+            // 목표 시안의 행은 별도 종이 띠가 아니라 게시판 종이 위의 표 셀입니다.
+            // 아주 낮은 알파는 클릭 판정만 유지하고 격자선과 본문을 선명하게 보이게 합니다.
+            background.sprite = null;
+            background.type = Image.Type.Simple;
+            background.color = new Color(1f, 1f, 1f, 0.01f);
             StretchFull(background.rectTransform);
             background.transform.SetAsFirstSibling();
 
             Button rowButton = prefab.GetComponent<Button>() ?? prefab.AddComponent<Button>();
-            ApplyWoodTransition(rowButton, background, RowPaperPath, RowPaperPath, RowPaperPath);
+            rowButton.targetGraphic = background;
+            rowButton.transition = Selectable.Transition.ColorTint;
+            ColorBlock interaction = rowButton.colors;
+            interaction.normalColor = Color.white;
+            interaction.highlightedColor = new Color(0.96f, 0.91f, 0.80f, 1f);
+            interaction.selectedColor = interaction.highlightedColor;
+            interaction.pressedColor = new Color(0.88f, 0.80f, 0.66f, 1f);
+            interaction.fadeDuration = 0.08f;
+            rowButton.colors = interaction;
 
             // 들어갈 수 없는 방이라고 행 배경까지 흐리게 만들지 않습니다. 방 정보는 계속
-            // 읽혀야 하고, 못 들어가는 이유는 상태 칩 색이 알립니다(명세 v2 AC-07).
+            // 읽혀야 하고, 못 들어가는 이유는 상태 칩 색이 알립니다(명세 v3 AC-07).
             ColorBlock rowColors = rowButton.colors;
             rowColors.disabledColor = Color.white;
             rowButton.colors = rowColors;
 
-            // 자물쇠는 행 왼쪽에 붙이지 않고 자기 열 안에 가운데로 둡니다(명세 v2 AC-05).
+            // 자물쇠는 행 왼쪽에 붙이지 않고 자기 열 안에 가운데로 둡니다(명세 v3 AC-05).
             RectTransform lockCell = GetOrCreateRect(root, "LockCell");
             PlaceColumn(lockCell, 0);
             Image lockIcon = GetOrCreateImage(lockCell, "LockIcon", lockCell);
@@ -264,14 +278,18 @@ public static class RoomBrowserUIBuilder
             Image chip = GetOrCreateImage(statusCell, "StateChip", statusCell);
             chip.sprite = LoadBuiltinSprite(BuiltinRoundedPath);
             chip.type = Image.Type.Sliced;
-            CenterWithSize(chip.rectTransform, 265f, 56f);
+            SetAnchors(chip.rectTransform, 0.05f, 0.14f, 0.95f, 0.86f);
 
             TextMeshProUGUI state = GetOrCreateText(chip.transform, "StateLabel", font);
             StretchFull(state.rectTransform);
             ConfigureLabel(state, RowFontSize, TextAlignmentOptions.Center, Ink, bold: true);
 
+            AddColumnGridLines(root);
+            CreateHorizontalGridLine(root, "GridLineBottom", 0f);
+
             ClearLegacyChildren(root, "RowBackground", "LockCell", "TitleLabel",
-                "RoundLabel", "PlayersLabel", "StatusCell");
+                "RoundLabel", "PlayersLabel", "StatusCell", "GridLineV1",
+                "GridLineV2", "GridLineV3", "GridLineV4", "GridLineBottom");
 
             AssignSerialized(row,
                 ("_rowButton", rowButton),
@@ -323,9 +341,18 @@ public static class RoomBrowserUIBuilder
         {
             Transform root = prefab.transform;
 
-            BuildCreateRoom(FindRequired(root, "UI_CreateRoom"), font);
-            BuildRoomJoin(FindRequired(root, "UI_RoomJoin"), font);
-            BuildPasswordModal(FindRequired(root, "UI_RoomPasswordModal"), font);
+            Transform createRoot = FindRequired(root, "UI_CreateRoom");
+            Transform listRoot = FindRequired(root, "UI_RoomJoin");
+            Transform modalRoot = FindRequired(root, "UI_RoomPasswordModal");
+
+            BuildCreateRoom(createRoot, font);
+            BuildRoomJoin(listRoot, font);
+            BuildPasswordModal(modalRoot, font);
+
+            // 에디터에서 재생성한 직후 화면이 겹쳐 보이지 않게 초기 상태를 고정합니다.
+            createRoot.gameObject.SetActive(false);
+            listRoot.gameObject.SetActive(false);
+            modalRoot.gameObject.SetActive(false);
 
             PrefabUtility.SaveAsPrefabAsset(prefab, FlowPrefabPath);
         }
@@ -338,11 +365,11 @@ public static class RoomBrowserUIBuilder
     private static void BuildCreateRoom(Transform root, TMP_FontAsset font)
     {
         // 방 만들기는 모달이 아니라 오른쪽에 겹치는 패널입니다. 화면 전체를 덮는 배경을
-        // 두면 좌측 로고와 간판이 가려집니다(명세 v2 AC-01).
+        // 두면 좌측 로고와 간판이 가려집니다(명세 v3 AC-01).
         StretchFull((RectTransform)root);
         HideRootBackground(root);
 
-        // 명세 v2: 1920×1080 기준 약 780×700, 우측 여백 80~100px.
+        // 명세 v3: 1920×1080 기준 약 780×700, 우측 여백 80~100px.
         Image window = GetOrCreateImage(root, "CreateWindow", root);
         window.sprite = LoadSprite(WindowCreatePath);
         window.type = Image.Type.Sliced;
@@ -401,7 +428,7 @@ public static class RoomBrowserUIBuilder
         SetAnchors(status.rectTransform, 0f, 0.15f, 1f, 0.22f);
         ConfigureLabel(status, StatusFontSize, TextAlignmentOptions.Left, Crayon);
 
-        // 명세 v2: 약 340~370×72~84px, play icon + 텍스트 + 빨간 밑줄을 한 프리팹에.
+        // 명세 v3: 약 340~370×72~84px, play icon + 텍스트 + 빨간 밑줄을 한 프리팹에.
         Button submit = CreateWoodButton(content, "CreateSubmitButton", "CreateSubmitLabel",
             font, withUnderline: true);
         SetAnchors((RectTransform)submit.transform, 0.42f, 0.03f, 1f, 0.17f);
@@ -411,7 +438,7 @@ public static class RoomBrowserUIBuilder
         playIcon.preserveAspect = true;
         SetAnchors(playIcon.rectTransform, 0.08f, 0.28f, 0.20f, 0.72f);
 
-        // 와이어프레임에 없는 버튼입니다(명세 v2 AC-03). 바인딩 계약은 남기고 감춥니다 -
+        // 와이어프레임에 없는 버튼입니다(명세 v3 AC-03). 바인딩 계약은 남기고 감춥니다 -
         // 좌측 간판이 계속 눌리므로 이 버튼 없이도 화면을 빠져나갈 수 있습니다.
         Button back = CreateWoodButton(content, "CreateBackButton", "CreateBackLabel", font);
         SetAnchors((RectTransform)back.transform, 0f, 0.01f, 0.26f, 0.14f);
@@ -445,7 +472,7 @@ public static class RoomBrowserUIBuilder
         SetAnchors(title.rectTransform, 0f, 0.80f, 0.22f, 0.92f);
         ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink, bold: true);
 
-        // 명세 v2: Refresh/Search 는 62~76px 정사각 종이 버튼. 아이콘만 떠 있지 않게 합니다.
+        // 명세 v3: Refresh/Search 는 62~76px 정사각 종이 버튼. 아이콘만 떠 있지 않게 합니다.
         Button refresh = CreatePaperIconButton(content, "RefreshButton", IconRefreshPath);
         SetAnchors((RectTransform)refresh.transform, 0.235f, 0.81f, 0.285f, 0.92f);
 
@@ -463,10 +490,11 @@ public static class RoomBrowserUIBuilder
         SetAnchors(count.rectTransform, 0f, 0.74f, 0.45f, 0.79f);
         ConfigureLabel(count, StatusFontSize, TextAlignmentOptions.Left, Ink);
 
-        // 헤더 행과 목록 행은 같은 열 비율을 씁니다(명세 v2 AC-04).
+        // 헤더 행과 목록 행은 같은 열 비율을 씁니다(명세 v3 AC-04).
         Image columnHeader = GetOrCreateImage(content, "ColumnHeader", content);
-        columnHeader.color = new Color(1f, 1f, 1f, 0f);
-        SetAnchors(columnHeader.rectTransform, 0f, 0.66f, 1f, 0.73f);
+        columnHeader.color = new Color(FieldFill.r, FieldFill.g, FieldFill.b, 0.42f);
+        columnHeader.raycastTarget = false;
+        SetAnchors(columnHeader.rectTransform, 0f, 0.608f, 0.965f, 0.68f);
 
         RectTransform headerLockCell = GetOrCreateRect(columnHeader.transform, "HeaderLockCell");
         PlaceColumn(headerLockCell, 0);
@@ -490,9 +518,14 @@ public static class RoomBrowserUIBuilder
                 bold: true);
         }
 
+        AddColumnGridLines(columnHeader.transform);
+        CreateHorizontalGridLine(columnHeader.transform, "GridLineTop", 1f);
+        CreateHorizontalGridLine(columnHeader.transform, "GridLineBottom", 0f);
+
         ScrollRect scroll = GetOrCreateScrollRect(content, "RoomScrollView");
         RectTransform scrollRect = (RectTransform)scroll.transform;
-        SetAnchors(scrollRect, 0f, 0.02f, 1f, 0.65f);   // 5행 × RowHeight + 간격이 들어가는 높이
+        // 1920×1080 기준 정확히 5 × 82px만 보입니다. 여섯 번째 행은 스크롤 뒤에서 시작합니다.
+        SetAnchors(scrollRect, 0f, 0.02f, 0.965f, 0.608f);
 
         // 뷰포트를 따로 두지 않고 스크롤 사각형 자체를 뷰포트로 씁니다.
         // 넘치는 행을 잘라내려면 마스크가 필요합니다.
@@ -515,7 +548,7 @@ public static class RoomBrowserUIBuilder
 
         VerticalLayoutGroup layout = contentRect.GetComponent<VerticalLayoutGroup>()
             ?? contentRect.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 6f;
+        layout.spacing = 0f;
         layout.childAlignment = TextAnchor.UpperCenter;
         layout.childControlWidth = true;
         layout.childControlHeight = false;
@@ -532,9 +565,14 @@ public static class RoomBrowserUIBuilder
         scrollbarArt.sprite = LoadSprite(ScrollbarPath);
         scrollbarArt.type = Image.Type.Sliced;
         scrollbarArt.raycastTarget = false;
-        SetAnchors(scrollbarArt.rectTransform, 0.975f, 0.02f, 1f, 0.65f);
+        SetAnchors(scrollbarArt.rectTransform, 0.975f, 0.02f, 1f, 0.608f);
 
-        // 명세 v2: 약 285~320×70~82px, 좌측 화살표를 별도 자식으로.
+        // 헤더와 다섯 행을 하나의 표로 읽을 수 있게 외곽선까지 닫습니다.
+        CreateVerticalGridLine(content, "GridBorderLeft", 0f, 0.02f, 0.68f);
+        CreateVerticalGridLine(content, "GridBorderRight", 0.965f, 0.02f, 0.68f);
+        CreateHorizontalGridLine(content, "GridBorderBottom", 0.02f);
+
+        // 명세 v3: 약 285~320×70~82px, 좌측 화살표를 별도 자식으로.
         // 게시판 안이 아니라 밖(우하단)에 둡니다 - 창 프레임에 겹치지 않습니다.
         Button back = CreateWoodButton(root, "BackButton", "BackLabel", font);
         SetAnchors((RectTransform)back.transform, 0.760f, 0.028f, 0.930f, 0.090f);
@@ -549,14 +587,14 @@ public static class RoomBrowserUIBuilder
     {
         StretchFull((RectTransform)root);
 
-        // 모달만은 배경 딤을 씁니다. 명세 v2: 검정 alpha 0.42~0.52.
+        // 모달만은 배경 딤을 씁니다. 명세 v3: rgba(74,70,64,0.60).
         Image dim = root.GetComponent<Image>() ?? root.gameObject.AddComponent<Image>();
         dim.enabled = true;
         dim.sprite = null;
         dim.color = Dimmer;
         dim.raycastTarget = true;
 
-        // 명세 v2: 1920×1080 기준 약 830×570.
+        // 명세 v3: 1920×1080 기준 약 830×570.
         Image window = GetOrCreateImage(root, "PasswordWindow", root);
         window.sprite = LoadSprite(WindowPasswordPath);
         window.type = Image.Type.Sliced;
@@ -576,7 +614,7 @@ public static class RoomBrowserUIBuilder
         lockIcon.sprite = LoadSprite(IconLockPath);
         lockIcon.type = Image.Type.Simple;
         lockIcon.preserveAspect = true;
-        SetAnchors(lockIcon.rectTransform, 0.45f, 0.82f, 0.55f, 1f);
+        SetAnchors(lockIcon.rectTransform, 0.43f, 0.81f, 0.57f, 1f);
 
         TextMeshProUGUI roomLabel = GetOrCreateText(content, "PasswordRoomLabel", font);
         SetAnchors(roomLabel.rectTransform, 0f, 0.63f, 1f, 0.80f);
@@ -587,12 +625,12 @@ public static class RoomBrowserUIBuilder
         SetAnchors(guide.rectTransform, 0f, 0.52f, 1f, 0.62f);
         ConfigureLabel(guide, FieldFontSize, TextAlignmentOptions.Center, Ink);
 
-        // 명세 v2: 약 640~670×76~86px, 자물쇠는 필드 안쪽에.
+        // 명세 v3: 약 640~670×76~86px, 자물쇠는 필드 안쪽에.
         CreateInput(content, "PasswordInput", font, out Image passwordBackground,
             withLock: true);
         SetAnchors(passwordBackground.rectTransform, 0.03f, 0.30f, 0.97f, 0.46f);
 
-        // 명세 v2: 각 약 285~310×72~82px, 35~45px 간격, 확인에 빨간 밑줄.
+        // 명세 v3: 각 약 285~310×72~82px, 35~45px 간격, 확인에 빨간 밑줄.
         Button cancel = CreateWoodButton(content, "PasswordCancelButton",
             "PasswordCancelLabel", font);
         SetAnchors((RectTransform)cancel.transform, 0.04f, 0.04f, 0.47f, 0.21f);
@@ -620,7 +658,7 @@ public static class RoomBrowserUIBuilder
     }
 
     /// <summary>
-    /// 명세 v2가 요구하는 "회색 filled 9-slice 입력칸"입니다. 세 화면이 같은 모양을 씁니다.
+    /// 명세 v3가 요구하는 "회색 filled 9-slice 입력칸"입니다. 세 화면이 같은 모양을 씁니다.
     /// </summary>
     private static TMP_InputField CreateInput(
         Transform parent, string name, TMP_FontAsset font, out Image background,
@@ -692,7 +730,7 @@ public static class RoomBrowserUIBuilder
         border.gameObject.SetActive(false);
     }
 
-    /// <summary>회색 박스 안에 작은 삼각형 두 개와 가운데 값을 둡니다(명세 v2).</summary>
+    /// <summary>회색 박스 안에 작은 삼각형 두 개와 가운데 값을 둡니다(명세 v3).</summary>
     private static void CreateSelector(Transform parent, string name, TMP_FontAsset font)
     {
         Image background = GetOrCreateImage(parent, name, parent);
@@ -720,7 +758,7 @@ public static class RoomBrowserUIBuilder
     }
 
     /// <summary>
-    /// 선택기 화살표입니다. 박스 밖으로 나오지 않도록 안쪽에 작게 붙입니다(명세 v2).
+    /// 선택기 화살표입니다. 박스 밖으로 나오지 않도록 안쪽에 작게 붙입니다(명세 v3).
     /// </summary>
     private static void MakeArrow(Button button, bool pointsLeft)
     {
@@ -750,16 +788,17 @@ public static class RoomBrowserUIBuilder
         Button button = GetOrCreateButton(parent, buttonName);
         Image background = button.GetComponent<Image>();
         background.sprite = LoadSprite(ButtonBlankPath);
-        background.type = Image.Type.Sliced;
+        background.type = Image.Type.Simple;
+        background.preserveAspect = false;
         background.color = Color.white;
         ApplyWoodTransition(button, background, ButtonBlankPath, ButtonHoverPath, ButtonPressedPath);
 
         TextMeshProUGUI label = GetOrCreateText(button.transform, labelName, font);
-        SetAnchors(label.rectTransform, 0f, 0.18f, 1f, 0.86f);
+        SetAnchors(label.rectTransform, 0.04f, 0.05f, 0.96f, 0.95f);
         ConfigureLabel(label, ButtonFontSize, TextAlignmentOptions.Center, Ink, bold: true);
 
         // 빨간 크레용 밑줄은 배경에 굽지 않고 따로 둡니다. 그래야 눌림·비활성 상태에서
-        // 따로 제어할 수 있습니다(명세 v2).
+        // 따로 제어할 수 있습니다(명세 v3).
         Image underline = GetOrCreateImage(button.transform, labelName + "Underline",
             button.transform);
         underline.sprite = LoadBuiltinSprite(BuiltinRoundedPath);
@@ -772,7 +811,7 @@ public static class RoomBrowserUIBuilder
         return button;
     }
 
-    /// <summary>정사각 종이 배경 위에 아이콘을 올린 버튼입니다(명세 v2 AC-06).</summary>
+    /// <summary>정사각 종이 배경 위에 아이콘을 올린 버튼입니다(명세 v3 AC-06).</summary>
     private static Button CreatePaperIconButton(Transform parent, string name, string iconPath)
     {
         Button button = GetOrCreateButton(parent, name);
@@ -814,6 +853,47 @@ public static class RoomBrowserUIBuilder
         colors.disabledColor = new Color(0.75f, 0.75f, 0.75f, 0.6f);
         colors.fadeDuration = 0.08f;
         button.colors = colors;
+    }
+
+    private static void AddColumnGridLines(Transform parent)
+    {
+        float x = 0f;
+        for (int i = 0; i < ColumnWidths.Length - 1; i++)
+        {
+            x += ColumnWidths[i];
+            CreateVerticalGridLine(parent, $"GridLineV{i + 1}", x, 0f, 1f);
+        }
+    }
+
+    private static void CreateVerticalGridLine(
+        Transform parent, string name, float x, float minY, float maxY)
+    {
+        Image line = GetOrCreateImage(parent, name, parent);
+        line.sprite = null;
+        line.color = GridLine;
+        line.raycastTarget = false;
+
+        RectTransform rect = line.rectTransform;
+        rect.anchorMin = new Vector2(x, minY);
+        rect.anchorMax = new Vector2(x, maxY);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(2f, 0f);
+    }
+
+    private static void CreateHorizontalGridLine(Transform parent, string name, float y)
+    {
+        Image line = GetOrCreateImage(parent, name, parent);
+        line.sprite = null;
+        line.color = GridLine;
+        line.raycastTarget = false;
+
+        RectTransform rect = line.rectTransform;
+        rect.anchorMin = new Vector2(0f, y);
+        rect.anchorMax = new Vector2(1f, y);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(0f, 2f);
     }
 
     /*==================== 정리와 헬퍼 ====================*/
@@ -858,7 +938,7 @@ public static class RoomBrowserUIBuilder
         bool truncate = false, bool bold = false)
     {
         label.fontSize = fontSize;
-        // 명세 v2: Auto Size는 끕니다. 부모 Rect가 작을 때 글자가 작아져 목표보다 얇아집니다.
+        // 명세 v3: Auto Size는 끕니다. 부모 Rect가 작을 때 글자가 작아져 목표보다 얇아집니다.
         label.enableAutoSizing = false;
         label.alignment = alignment;
         label.color = color;
@@ -946,9 +1026,17 @@ public static class RoomBrowserUIBuilder
         return rect.GetComponent<ScrollRect>() ?? rect.gameObject.AddComponent<ScrollRect>();
     }
 
-    private static Transform FindOptional(Transform root, string name) =>
-        root.GetComponentsInChildren<Transform>(true)
-            .FirstOrDefault(child => child.name == name);
+    private static Transform FindOptional(Transform root, string name)
+    {
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform child = root.GetChild(i);
+            if (child.name == name)
+                return child;
+        }
+
+        return null;
+    }
 
     private static Transform FindRequired(Transform root, string name) =>
         FindOptional(root, name)

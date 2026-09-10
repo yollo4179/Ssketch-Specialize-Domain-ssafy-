@@ -40,7 +40,7 @@ public sealed class UIOptionSelector : MonoBehaviour
                 "UIOptionSelector의 좌우 버튼과 값 라벨 연결을 확인해 주세요.");
         }
 
-        UIFonts.TryApplyDefault(_valueLabel);
+        RoomBrowserFonts.TryApply(_valueLabel);
         RegisterListeners();
     }
 

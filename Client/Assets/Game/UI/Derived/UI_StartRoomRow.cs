@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// 참가 버튼이 따로 없고 <b>행 전체가 버튼</b>입니다. 들어갈 수 없는 방(게임 중이거나
 /// 정원이 찬 방)은 눌리지 않게 하되, <b>행 전체를 흐리게 만들지는 않습니다.</b>
 /// 방 정보는 계속 읽혀야 하므로, 못 들어가는 이유는 상태 칩의 색으로만 알립니다
-/// (작업 명세서 v2 AC-07).
+/// (작업 명세서 v3 AC-07).
 /// </remarks>
 public sealed class UI_StartRoomRow : MonoBehaviour
 {
@@ -47,10 +47,10 @@ public sealed class UI_StartRoomRow : MonoBehaviour
                 "UI_StartRoomRow의 열 라벨과 행 버튼 연결을 확인해 주세요.");
         }
 
-        UIFonts.TryApplyDefault(_titleLabel);
-        UIFonts.TryApplyDefault(_roundLabel);
-        UIFonts.TryApplyDefault(_playersLabel);
-        UIFonts.TryApplyDefault(_stateLabel);
+        RoomBrowserFonts.TryApply(_titleLabel);
+        RoomBrowserFonts.TryApply(_roundLabel);
+        RoomBrowserFonts.TryApply(_playersLabel);
+        RoomBrowserFonts.TryApply(_stateLabel);
         _rowButton.onClick.AddListener(OnRowClicked);
     }
 

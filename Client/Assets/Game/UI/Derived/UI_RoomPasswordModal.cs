@@ -59,10 +59,10 @@ public sealed class UI_RoomPasswordModal : UIModal
         submitLabel.text = "확인";
         cancelLabel.text = "취소";
         _guideLabel.text = DefaultGuide;
-        UIFonts.TryApplyDefault(_roomLabel);
-        UIFonts.TryApplyDefault(_guideLabel);
-        UIFonts.TryApplyDefault(submitLabel);
-        UIFonts.TryApplyDefault(cancelLabel);
+        RoomBrowserFonts.TryApply(_roomLabel);
+        RoomBrowserFonts.TryApply(_guideLabel);
+        RoomBrowserFonts.TryApply(submitLabel);
+        RoomBrowserFonts.TryApply(cancelLabel);
 
         _passwordInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
         _passwordInput.lineType = TMP_InputField.LineType.SingleLine;

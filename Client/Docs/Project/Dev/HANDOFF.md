@@ -8,6 +8,48 @@ Agent/tool: Codex + Unity MCP
 
 ---
 
+## 2026-09-10 (14차) — 최신 develop 기준 Room Browser UI v3 정정
+
+### 요청
+
+최신 develop을 반영한 작업트리에서 `SSketch_Room_Browser_UI_Work_Spec_v3_1.docx`와
+첨부 원본 시안 3장을 최종 지시로 삼아 방 생성, 방 목록, 비밀방 비밀번호 입력 화면을
+Unity에 연결해 다시 보정.
+
+### 한 일
+
+- 문서가 수정 전 화면으로 명시한 v10/rb_* 이미지를 목표에서 제외하고,
+  `Docs/UI/References/room-*-target.webp` 3장을 최종 기준으로 저장했다.
+- `KCC-Ganpan.ttf`와 동적 TMP 에셋 생성기, 런타임 적용 헬퍼를 추가했다. 세 화면의 모든
+  TMP 텍스트는 `KCC-Ganpan SDF`를 사용하며 기존 `StartFont`는 사용하지 않는다.
+- `RoomBrowserUIBuilder`를 v3 레이아웃으로 고쳤고 같은 메뉴로
+  `UI_StartRoomFlow.prefab`, `UI_StartRoomRow.prefab`을 재생성했다. 생성 화면은 회색
+  filled 컨트롤과 작은 삼각형, 강한 단일 생성 버튼을 사용한다.
+- 목록을 장식 행이 아닌 선이 보이는 5열×5행 표로 바꾸고 자물쇠를 셀 중앙에, 상태 pill을
+  셀 대부분 크기로 배치했다. `ScrollbarArt`는 표 밖 우측에 놓고 입력을 받지 않는다.
+- 6개 fixture에서 `ContentSizeFitter`가 다음 프레임에 위치를 바꾸던 문제를 고쳐 목록을
+  연 직후 항상 1~5행부터 보이게 했다.
+- 비밀번호 모달을 1920×1080 기준 829.44×570.24로 맞추고 딤을
+  `rgba(74,70,64,0.60)`, 큰 자물쇠·입력칸·단일 실루엣 버튼으로 보정했다. 기존
+  Esc/Enter와 이벤트/직렬화/roomIdentifier 계약은 유지했다.
+- `RoomBrowserUIPrefabTests`를 추가해 폰트, 기본 비활성 루트, 숨겨진 생성 뒤로 버튼,
+  딤 입력 차단, 모달 크기, 표 선·열·pill 구조를 회귀 검사한다.
+
+### 검증
+
+- Unity 6000.3.22f1 / Unity MCP에서 스크립트 컴파일 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests`: **2/2 통과**
+  (`6c329a9b1065491cac28131612d792fa`, 최종 재검증).
+- `StartScene` Play Mode Game View에서 생성 화면, 5행 목록, 6행 목록의 첫 5행과 스크롤,
+  비밀번호 모달·실제 배경 딤을 직접 확인했다. Game View는 2560×1440, Canvas Scaler는
+  1920×1080 기준이다.
+- 최소 지원 해상도는 프로젝트에 정의되지 않아 별도 검증하지 않았다. 서버/패킷 왕복은
+  변경하지 않았고 이번 UI 수정으로 재실행하지 않았다.
+- 기존 캐릭터 컨트롤러·프리팹, `StartFont SDF.asset`, URP/ProjectSettings 등 범위 밖
+  dirty state는 보존했다.
+
+---
+
 ## 2026-09-10 (13차) — 방 생성·목록·비밀번호 모달 시안 정합성 보정
 
 ### 요청

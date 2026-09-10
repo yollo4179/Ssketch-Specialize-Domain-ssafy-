@@ -10,8 +10,9 @@
 - 아트 원본: `Client/Art/UI/Export/DayTheme/` (같은 폴더 `README.md`에 임포트 규칙)
 - **디자인 킷: `Client/Art/UI/Mockups/daytime-ui-component-kit-v11.md`** — 색, 컴포넌트
   상태, 화면 동작의 기준. 이 문서와 킷이 어긋나면 킷을 따르고 이 문서를 고친다.
-- 기준 시안: `Art/UI/Mockups/`의 `create-room-day-v10-no-connected-users.png`,
-  `room-list-day-v10-no-connected-users.png`, `private-room-password-modal-day-v10.png`
+- **최종 기준 시안(v3 정정본):** `Docs/UI/References/room-create-target.webp`,
+  `room-list-target.webp`, `room-password-target.webp`. `Art/UI/Mockups/`의 v10 PNG 3장은
+  **수정 전 현재 상태 참고용**이며 목표 시안으로 사용하지 않는다.
 
 킷의 `현재 접속자` 제외 규정을 따라 접속 인원 표시는 이 작업 범위에 넣지 않는다.
 
@@ -328,17 +329,18 @@ private enum ScrollRects    { RoomScrollView }
 
 시안에는 행마다 `참가` 버튼이 없다. **행 전체가 버튼**이다.
 
-- 루트에 `Button` + `room_row_paper_blank.png`(Sliced).
+- 루트 `Button`은 투명한 클릭 영역이고, 표의 행 배경은 종이 프레임 안쪽 바탕을 그대로
+  쓴다. 열 경계와 행 경계는 별도의 `GridLine` 이미지로 명확하게 표시한다.
 - 열 5개는 `HorizontalLayoutGroup`이 아니라 고정 폭 앵커로 배치해 헤더와 정확히 맞춘다.
-  권장 폭 비율: 자물쇠 `0.07` / 제목 `0.43` / 라운드 `0.13` / 인원 `0.13` / 상태 `0.24`.
+  폭 비율: 자물쇠 `0.09` / 제목 `0.39` / 라운드 `0.17` / 인원 `0.15` / 상태 `0.20`.
 - 자물쇠: `isPrivateRoom`이면 `icon_lock.png` 표시, 아니면 `GameObject.SetActive(false)`.
 - 라운드: `{gameModeIdentifier}R`. 값이 3·5가 아니면 그대로 숫자를 붙여 표시한다.
 - 인원: `{playerCount}/{maximumPlayers}`.
 - 상태 칩: `status_chip_tintable.png` 한 장에 색만 입힌다.
   대기 중 `#C8D8A9` + 어두운 갈색 글자, 게임 중 `#D7A397` + 짙은 붉은색 글자.
 - 참가 가능 판정은 지금과 같다 — `state == Waiting && playerCount < maximumPlayers`.
-  불가한 행(게임 중 또는 4/4)은 `interactable = false`이고 RGB 75% / Alpha 60%로
-  흐리게 두되, **상태 글자는 붉은색을 유지**해 이유가 보이게 한다 (킷 §3).
+  불가한 행(게임 중 또는 4/4)은 `interactable = false`로 두되, **행 전체를 흐리게 하지
+  않는다.** 상태 pill의 색과 글자로 참가 불가 이유를 전달한다.
 - `SerializeField` 목록: `_rowButton`, `_lockIcon`, `_titleLabel`, `_roundLabel`,
   `_playersLabel`, `_stateChipImage`, `_stateLabel`.
   기존 `_infoLabel` / `_joinButton` / `_joinButtonLabel`은 제거한다.
@@ -521,8 +523,10 @@ Alpha 60%). 호버의 붉은 크레용 밑줄은 별도 `Image`를 두고 `Event
 
 ### 7.3 폰트와 색
 
-- 폰트는 `Assets/Game/Shared/Fonts/Resources/Fonts/StartFont SDF.asset`을
-  `UIFonts.TryApplyDefault()`로 계속 적용한다. 새 라벨도 빠짐없이 적용한다.
+- 이 세 화면은 `Assets/Game/Shared/Fonts/Resources/Fonts/KCC-Ganpan SDF.asset`을
+  `RoomBrowserFonts.TryApply()`로 적용한다. 원본은 `KCC-Ganpan.ttf`이며 동적 TMP 폰트
+  에셋은 `RoomBrowserTmpFontAssetGenerator`가 생성한다. `StartFont SDF.asset`은 이 세
+  화면에 사용하지 않는다.
 - 본문 잉크색과 강조색은 `MAIN_PAGE_UI.md` §2 팔레트를 따른다.
 - 상태 칩과 비활성 표현 색은 §5.3, §4.4에 적은 값을 쓴다.
 
@@ -729,9 +733,10 @@ fast-forward를 막았다. 이 작업과 무관한 미커밋 변경이라 **버�
 - 서버 구현 메모는 `Server/AGENTS.md` 규칙대로 **`Server/docs/` 아래에만** 만든다.
   이 문서(클라이언트 UI 소유)에 서버 내부 설계를 더 적지 않는다.
 
-## 13. 작업 명세서 v2 반영 (2026-09-10)
+## 13. 작업 명세서 v2 반영 기록 (2026-09-10)
 
-`SSketch_UI_Work_Spec_v2.docx`의 지시를 반영했다. 이 문서와 어긋나는 부분은 v2를 따랐다.
+`SSketch_UI_Work_Spec_v2.docx`를 반영했던 당시 기록이다. 현재 구현과 충돌하는 항목은
+아래 §14의 **v3 정정본**을 최종 기준으로 삼는다.
 
 | v2 항목 | 반영 내용 |
 |---|---|
@@ -767,7 +772,7 @@ v2가 요구하는 **회색 filled 박스**와 **작은 삼각형**은 낮 테�
 `DropdownArrow`)로 형태만 맞췄다. 전용 아트가 나오면 `RoomBrowserUIBuilder`의
 `Builtin*Path` 상수만 바꾸면 된다.
 
-### 13.2 아직 확인하지 못한 것
+### 13.2 당시 확인하지 못한 것 (현재 §14.2에서 해소)
 
 - **모달 배경 딤이 스크린샷에 잡히지 않는다.** 검정 alpha 0.45로 설정돼 있고 같은
   이미지를 alpha 1.0 빨강으로 바꾸면 화면 전체를 덮는 것까지 확인했으므로 오브젝트와
@@ -801,7 +806,7 @@ v2가 요구하는 **회색 filled 박스**와 **작은 삼각형**은 낮 테�
 6. 클라이언트 필터를 코드 일치로 교체
 7. 실제 왕복 확인 (서버 기동 필요, §10)
 
-## 13. 프리팹 재생성 및 레이아웃 무결성 (2026-09-10)
+## 13.3 프리팹 재생성 및 레이아웃 무결성 (2026-09-10)
 
 - `Tools/SSketch/Room Browser UI 재생성`은 각 화면의 `Content` 이하와 방 목록 행 계층을
   매번 새로 만든다. 옛 자식을 재사용하면 enum 이름 탐색이 같은 이름의 오래된 오브젝트를
@@ -812,3 +817,43 @@ v2가 요구하는 **회색 filled 박스**와 **작은 삼각형**은 낮 테�
   휠/드래그로 이동하고, `ScrollbarArt`는 시안의 목재 레일을 재현하는 비입력 장식이다.
 - 목록을 정상 수신했을 때 `RoomCountLabel`은 비운다. 로딩·오류·검색 결과 없음일 때만
   상태 문구 영역으로 사용한다.
+
+## 14. 작업 명세서 v3 정정본 반영 (2026-09-10)
+
+`SSketch_Room_Browser_UI_Work_Spec_v3_1.docx`와 첨부 원본 시안 3장을 최신 develop
+상태에 다시 적용했다. v3는 이전 문서에 포함된 `rb_create10`, `rb_list6`, password
+스크린샷을 목표 시안이 아니라 **수정 전 현재 상태**로 명시한다. 목표는 이 문서 맨 위에
+등록한 `Docs/UI/References/`의 세 이미지다.
+
+| v3 인수 조건 | 최종 구현 |
+|---|---|
+| AC-01 생성 화면 | 좌측 메뉴를 유지한 채 우측 패널, 회색 filled 입력·선택기, 작은 삼각형, 강한 단일 `방 만들기` 버튼. `CreateBackButton`은 바인딩을 보존하고 숨김 |
+| AC-02 목록 골격 | 헤더와 행이 같은 5열 비율을 쓰고, 표 선을 명시적으로 표시. 자물쇠는 `LockCell` 중앙 |
+| AC-03 5행·스크롤 | 한 화면에 정확히 5행. 여섯 번째부터 `ScrollRect`로 이동하며 첫 프레임에도 최상단 행부터 보임 |
+| AC-04 상태 pill | 상태 셀 대부분을 차지하는 큰 pill. 게임 중 행 전체를 흐리지 않음 |
+| AC-05 장식 레일 | `ScrollbarArt`를 표 밖 우측에 두고 `raycastTarget=false`로 실제 스크롤을 막지 않음 |
+| AC-06 비밀번호 모달 | 1920×1080 기준 약 830×570, 큰 자물쇠·입력칸·두 개의 단일 버튼 실루엣 |
+| AC-07 딤·입력 차단 | `rgba(74,70,64,0.60)` 화면 딤과 raycast 차단. `Esc` 취소·`Enter` 확인 계약 유지 |
+| AC-08 타이포그래피 | 세 화면 전체에 KCC 간판체 전용 TMP 에셋 적용. `StartFont` 혼용 없음 |
+| AC-09 동작 계약 | `CreateRequested`, `BackRequested`, `JoinRequested`, `RefreshRequested`, `CancelRequested`와 `MainMenuEntryPoint` 직렬화 참조 유지 |
+| AC-10 방 코드 | 검색과 참가 모두 기존 `roomIdentifier` 계약 유지 |
+| AC-11 프리팹 | 기존 경로와 GUID를 유지한 채 `UI_StartRoomFlow.prefab`, `UI_StartRoomRow.prefab` 재생성 |
+
+### 14.1 목록 fixture 규칙
+
+- 5개 fixture는 다섯 행을 모두 표시하고 스크롤 없이 목표 시안과 같은 밀도를 유지한다.
+- 6개 fixture는 처음 열 때 1~5행이 보이고, 스크롤하면 여섯 번째 행이 나타난다.
+- `ContentSizeFitter`가 다음 프레임에 높이를 확정하므로 `UI_RoomJoin`은 즉시 한 번,
+  다음 프레임에 한 번 더 스크롤을 최상단으로 맞춘다.
+- 장식용 `ScrollbarArt`는 실제 `ScrollRect.verticalScrollbar`가 아니며 입력을 받지 않는다.
+
+### 14.2 검증 결과
+
+- Unity 6000.3.22f1에서 스크립트 컴파일 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests`: **2/2 통과**. KCC 폰트, 기본 비활성 루트,
+  숨겨진 뒤로 버튼, 딤 색/입력 차단, 모달 크기, 표 선, 5열 행, 상태 pill을 검사한다.
+- `StartScene` Play Mode Game View에서 생성·5행 목록·6행 스크롤·비밀번호 모달을 직접
+  표시해 확인했다. 실제 Game View는 2560×1440이고 Canvas Scaler 기준은 1920×1080이다.
+- 1920×1080 기준 모달 Rect는 829.44×570.24로 확인했다.
+- 최소 지원 해상도는 프로젝트 문서에 정의돼 있지 않아 별도 합격 판정을 만들지 않았다.
+- 이번 v3 작업은 UI 전용이며 패킷·서버·기존 roomIdentifier 왕복 계약을 변경하지 않았다.

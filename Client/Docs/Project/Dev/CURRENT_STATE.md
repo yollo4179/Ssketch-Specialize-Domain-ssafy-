@@ -1,7 +1,7 @@
 # Current Implementation State
 
-Last reviewed: 2026-09-08
-Reviewed by: Codex (패킷 ID 1000/100 단위 재분류 및 C2H/H2C 표기 동기화)
+Last reviewed: 2026-09-10
+Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일은 기존 기록 기준)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -29,6 +29,19 @@ Reviewed by: Codex (패킷 ID 1000/100 단위 재분류 및 C2H/H2C 표기 동�
   자세한 내용은 `Docs/Project/Design/GAMEPLAY_SPEC.md`의 "Rank-inverted offer odds".
 
 ## 클라이언트 — 확인된 구조
+
+### 방 생성·목록·비밀번호 모달 (2026-09-10 실측)
+
+- 최종 목표 시안은 `Docs/UI/References/room-create-target.webp`,
+  `room-list-target.webp`, `room-password-target.webp`이고 상세 계약은
+  `Docs/UI/ROOM_BROWSER_UI.md` §14가 소유한다.
+- `UI_StartRoomFlow.prefab`과 `UI_StartRoomRow.prefab`은
+  `Tools/SSketch/Room Browser UI 재생성`으로 만든다. 세 화면은 KCC 간판체 전용 TMP
+  에셋을 쓰며 기본 상태에서는 서로 겹치지 않도록 모두 비활성이다.
+- 목록은 5열×5행, 여섯 번째부터 세로 스크롤이다. 비밀번호 모달은 1920×1080 기준
+  829.44×570.24, 딤은 `rgba(74,70,64,0.60)`이고 배경 입력을 차단한다.
+- Unity 6000.3.22f1 컴파일 오류 0, EditMode 회귀 테스트 2/2, 2560×1440 Game View에서
+  생성·5/6행 목록·비밀번호 모달을 확인했다. 이번 작업은 서버·패킷 계약을 바꾸지 않았다.
 
 ### 호스트 권위 통신 ID와 웨이팅룸·인게임 이동
 

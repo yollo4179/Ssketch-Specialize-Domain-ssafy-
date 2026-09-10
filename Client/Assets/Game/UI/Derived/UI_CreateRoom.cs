@@ -199,14 +199,14 @@ public sealed class UI_CreateRoom : UIWindow
         password.text = "비밀번호";
         submit.text = "방 만들기";
 
-        UIFonts.TryApplyDefault(header);
-        UIFonts.TryApplyDefault(title);
-        UIFonts.TryApplyDefault(roomName);
-        UIFonts.TryApplyDefault(round);
-        UIFonts.TryApplyDefault(visibility);
-        UIFonts.TryApplyDefault(password);
-        UIFonts.TryApplyDefault(submit);
-        UIFonts.TryApplyDefault(_statusLabel);
+        RoomBrowserFonts.TryApply(header);
+        RoomBrowserFonts.TryApply(title);
+        RoomBrowserFonts.TryApply(roomName);
+        RoomBrowserFonts.TryApply(round);
+        RoomBrowserFonts.TryApply(visibility);
+        RoomBrowserFonts.TryApply(password);
+        RoomBrowserFonts.TryApply(submit);
+        RoomBrowserFonts.TryApply(_statusLabel);
 
         _roundSelector.Configure(RoundLabels, 0);
         _visibilitySelector.Configure(VisibilityLabels, PublicIndex);
@@ -347,7 +347,7 @@ public sealed class UI_CreateRoom : UIWindow
         if (input.placeholder is TextMeshProUGUI placeholder)
         {
             placeholder.text = text;
-            UIFonts.TryApplyDefault(placeholder);
+            RoomBrowserFonts.TryApply(placeholder);
         }
     }
 

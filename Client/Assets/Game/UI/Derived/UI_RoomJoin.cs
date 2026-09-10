@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -78,6 +79,7 @@ public sealed class UI_RoomJoin : UIWindow
     private TMP_InputField _roomCodeInput;
     private RectTransform _roomContent;
     private ScrollRect _roomScrollView;
+    private Coroutine _scrollResetRoutine;
 
     public event Action RefreshRequested;
     public event Action BackRequested;
@@ -108,6 +110,11 @@ public sealed class UI_RoomJoin : UIWindow
     protected override void OnClosed()
     {
         base.OnClosed();
+        if (_scrollResetRoutine != null)
+        {
+            StopCoroutine(_scrollResetRoutine);
+            _scrollResetRoutine = null;
+        }
         ClearRows();
         _allRooms.Clear();
         _roomCodeInput.text = string.Empty;
@@ -194,15 +201,15 @@ public sealed class UI_RoomJoin : UIWindow
         columnPlayers.text = "인원";
         columnState.text = "방 상태";
 
-        UIFonts.TryApplyDefault(header);
-        UIFonts.TryApplyDefault(title);
-        UIFonts.TryApplyDefault(roomCode);
-        UIFonts.TryApplyDefault(back);
-        UIFonts.TryApplyDefault(columnTitle);
-        UIFonts.TryApplyDefault(columnRound);
-        UIFonts.TryApplyDefault(columnPlayers);
-        UIFonts.TryApplyDefault(columnState);
-        UIFonts.TryApplyDefault(_roomCountLabel);
+        RoomBrowserFonts.TryApply(header);
+        RoomBrowserFonts.TryApply(title);
+        RoomBrowserFonts.TryApply(roomCode);
+        RoomBrowserFonts.TryApply(back);
+        RoomBrowserFonts.TryApply(columnTitle);
+        RoomBrowserFonts.TryApply(columnRound);
+        RoomBrowserFonts.TryApply(columnPlayers);
+        RoomBrowserFonts.TryApply(columnState);
+        RoomBrowserFonts.TryApply(_roomCountLabel);
 
         _roomCodeInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
         _roomCodeInput.lineType = TMP_InputField.LineType.SingleLine;
@@ -270,6 +277,27 @@ public sealed class UI_RoomJoin : UIWindow
     }
 
     private void ResetScrollToTop()
+    {
+        ApplyScrollTop();
+
+        // ContentSizeFitter와 VerticalLayoutGroup은 행 생성 다음 프레임에 최종 높이를
+        // 확정합니다. 즉시 한 번만 맞추면 6개 fixture에서 맨 아래 5행으로 튈 수 있습니다.
+        if (isActiveAndEnabled)
+        {
+            if (_scrollResetRoutine != null)
+                StopCoroutine(_scrollResetRoutine);
+            _scrollResetRoutine = StartCoroutine(ResetScrollToTopNextFrame());
+        }
+    }
+
+    private IEnumerator ResetScrollToTopNextFrame()
+    {
+        yield return null;
+        ApplyScrollTop();
+        _scrollResetRoutine = null;
+    }
+
+    private void ApplyScrollTop()
     {
         Canvas.ForceUpdateCanvases();
         LayoutRebuilder.ForceRebuildLayoutImmediate(_roomContent);
