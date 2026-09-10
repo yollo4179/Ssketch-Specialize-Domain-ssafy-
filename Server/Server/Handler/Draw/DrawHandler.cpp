@@ -103,13 +103,13 @@ bool DrawHandler::HandleDrawStrokeChunk(
 				return;
 			
 
-			/*-------------------------------------
-			
-							Phase 검증
-				평가 페이즈만 막으면 될것같음
-				0:Day,Night, 1:Dawn
-			
-			--------------------------------------*/
+			if (room->CanDraw(
+				drawerPlayerId,
+				targetPlayerId) == false
+				)
+			{
+				return;
+			}
 
 			/*-------------------------------------
 						Packet->Model
@@ -260,11 +260,13 @@ bool DrawHandler::HandleDrawClear(
 			if (room->Contains(targetPlayerId) == false)
 				return;
 
-			/*------------------------
-
-					Phase 제약
-
-			-------------------------*/
+			if (room->CanClear(
+				clearPlayerId,
+				targetPlayerId) == false
+				)
+			{
+				return;
+			}
 
 
 			/*----------------------
@@ -348,14 +350,17 @@ bool DrawHandler::HandleDrawUndo(
 			if (player->GetNowRoomId() != roomId || room->Contains(undoPlayerId) == false)
 				return;
 
-			if (room->Contains((targetPlayerId) == false))
+			if (room->Contains(targetPlayerId) == false)
 				return;
 
 
-			/*----------------------------
-					Phase
-					전환 규칙
-			----------------------------*/
+			if (room->CanUndo(
+				undoPlayerId,
+				targetPlayerId) == false
+				)
+			{
+				return;
+			}
 
 			/*------------------------------
 						Undo

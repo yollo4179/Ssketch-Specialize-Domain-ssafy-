@@ -65,23 +65,26 @@ enum class PacketIdentifier : uint16
 					2000~2999: InGame
 	----------------------------------------------------*/
 
-	// 2000~2099: Player State
+	// 2000-2099: Player Movement
 	C2SPlayerInputBatchRequest =			2000,			// C2S UDP
 	S2CPlayerInputBatchNotification =		2001,			// S2H UDP (Host only)
 	C2SHostWorldSnapshotRequest =			2002,			// H2S UDP (Host only)
 	S2CWorldSnapshotNotification =			2003,			// S2C UDP Broad
-	// 2000-2099: Player Movement
 	
-	// 2100-2199: Day	 phase(Drawing)
+	// 2100-2199: Day  phase(Drawing)
 	C2SDrawStrokeChunkRequest=				2100,			//C2S
 	S2CDrawStrokeChunkNotification=			2101,			//Broad
 	C2SDrawClearRequest=					2102,			//C2S
 	S2CDrawClearNotification=				2103,			//Broad
 	C2SDrawUndoRequest=						2104,			//C2S
 	S2CDrawUndoNotification=				2105,			//Broad
-	// 2200-2299: Night  Phase
 	
-	// 2300-2399: Dawn	 Phase(evaluation)
+	// 2200-2299: Night Phase
+	//guilty
+	
+
+	// 2300-2399: Dawn Phase(evaluation)
+
 
 	// 2400~2499: Object
 	C2SHostObjectSpawnRequest =				2400,			// H2S (Host only)
@@ -92,8 +95,8 @@ enum class PacketIdentifier : uint16
 	S2CHostObjectInteractionNotification =	2405,			// S2C (Host only)
 	C2SHostObjectInteractionResultRequest =	2406,			// C2S (Host only)
 	S2CObjectInteractionResponse =			2407,			// S2C (requester only)
-	C2SHostObjectStateCommitRequest =			2408,			// C2S (Host only)
-	S2CObjectStateCommitNotification =			2409,			// S2C Broad / owner-filtered records
+	C2SHostObjectStateCommitRequest =		2408,			// C2S (Host only)
+	S2CObjectStateCommitNotification =		2409,			// S2C Broad / owner-filtered records
 
 	// 2500~2599: Host
 	C2SProtocolCapabilityRequest =			2500,			// C2S
@@ -105,14 +108,14 @@ enum class PacketIdentifier : uint16
 	S2CHostClockProbeNotification =			2506,			// S2C UDP (Host only)
 	C2SHostClockReplyRequest =				2507,			// C2S UDP (Host only)
 	S2CHostClockProbeResponse =				2508,			// S2C UDP
-	// 2600~2699: LifeCycle
+	// 2600~2699:
 	S2CSimulationStartedNotification =		2600,			// S2C Broad
 	S2CSimulationEndedNotification =		2601,			// S2C Broad
 	C2SHostGameLifecycleRequest =			2602,			// C2S (Host only)
 	S2CGameLifecycleNotification =			2603,			// S2C Broad
 	C2SGameLifecycleReadyRequest =			2604,			// C2S
 	S2CGameLifecycleReadyNotification =		2605,			// S2C (Host only)
-
+	
 	// 2700~2999: Common
 	C2SCharacterInteractionRequest =		2700,			// C2S
 	S2CCharacterInteractionResponse =		2701,			// S2C
@@ -125,6 +128,6 @@ enum class PacketIdentifier : uint16
 	C2HAttackResultRequest =				2707,			// C2H (현재 Host만 송신)
 	S2CAttackResultNotification =			2708,			// S2C Broad / audience-filtered
 	C2HWorldTransactionRequest =			2709,			// C2H (Host only)
-	H2CWorldTransactionNotification =	2710,			// H2C Broad
+	H2CWorldTransactionNotification =		2710,			// H2C Broad
 
 };
