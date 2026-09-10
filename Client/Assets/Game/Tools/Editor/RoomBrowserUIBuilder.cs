@@ -56,6 +56,9 @@ public static class RoomBrowserUIBuilder
     {
         ConfigureTextures();
 
+        // 재임포트가 끝난 뒤에 스프라이트를 읽어야 합니다. 그 전에는 LoadSprite 가 null 입니다.
+        AssetDatabase.Refresh();
+
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath)
             ?? throw new InvalidOperationException($"폰트를 찾지 못했습니다: {FontPath}");
 
@@ -101,30 +104,36 @@ public static class RoomBrowserUIBuilder
         TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter
             ?? throw new InvalidOperationException($"UI 이미지를 찾지 못했습니다: {path}");
 
+        // 주의: ReadTextureSettings 는 "지금 값"의 스냅샷을 뜹니다. importer 프로퍼티를 먼저
+        // 바꾸고 나중에 SetTextureSettings 를 부르면 그 스냅샷이 방금 바꾼 값을 덮어씁니다.
+        // 그래서 스냅샷 쪽을 고쳐서 되돌려 주고, 스냅샷에 없는 것만 importer 에 직접 씁니다.
         TextureImporterSettings settings = new TextureImporterSettings();
         importer.ReadTextureSettings(settings);
 
         bool changed =
-            importer.textureType != TextureImporterType.Sprite ||
-            importer.spriteImportMode != SpriteImportMode.Single ||
-            importer.alphaIsTransparency == false ||
-            importer.mipmapEnabled ||
+            settings.textureType != TextureImporterType.Sprite ||
+            settings.spriteMode != (int)SpriteImportMode.Single ||
+            settings.spriteMeshType != SpriteMeshType.FullRect ||
+            settings.alphaIsTransparency == false ||
+            settings.mipmapEnabled ||
             importer.filterMode != FilterMode.Bilinear ||
             importer.textureCompression != TextureImporterCompression.CompressedHQ ||
-            settings.spriteMeshType != SpriteMeshType.FullRect ||
             importer.spriteBorder != border;
 
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
-        importer.alphaIsTransparency = true;
-        importer.mipmapEnabled = false;
+        settings.textureType = TextureImporterType.Sprite;
+        settings.spriteMode = (int)SpriteImportMode.Single;
+        settings.spriteMeshType = SpriteMeshType.FullRect;
+        settings.alphaIsTransparency = true;
+        settings.mipmapEnabled = false;
+        // Sprite 타입은 ToNearest 를 받지 않습니다. 스냅샷에 남아 있으면 임포트할 때마다
+        // "npotScale 을 None 으로 되돌렸다"는 경고가 텍스처 수만큼 찍힙니다.
+        settings.npotScale = TextureImporterNPOTScale.None;
+        importer.SetTextureSettings(settings);
+
+        importer.spriteBorder = border;
         importer.filterMode = FilterMode.Bilinear;
         importer.textureCompression = TextureImporterCompression.CompressedHQ;
         importer.maxTextureSize = 2048;
-
-        settings.spriteMeshType = SpriteMeshType.FullRect;
-        importer.SetTextureSettings(settings);
-        importer.spriteBorder = border;
 
         if (changed)
             importer.SaveAndReimport();
