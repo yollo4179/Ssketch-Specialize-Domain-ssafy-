@@ -391,6 +391,15 @@ bool Room::AppendDrawChunk(
 	);
 }
 
+bool Room::UndoLastDrawStroke(PlayerId drawerPlayerId, PlayerId targetPlayerId, uint64& removedStrokeIdentifier)
+{
+	return m_drawingState.UndoLastStroke(
+		drawerPlayerId,
+		targetPlayerId,
+		removedStrokeIdentifier
+	);
+}
+
 bool Room::ClearDrawingBoard(PlayerId targetPlayerId)
 {
 	return m_drawingState.ClearBoard(targetPlayerId);

@@ -19,6 +19,11 @@ public:
 		const DrawPacket::C2SDrawClearRequestPacket& packet
 	);
 
+	static bool HandleDrawUndo(
+		ClientSession& session,
+		const DrawPacket::C2SDrawUndoRequestPacket& packet
+	);
+
 private:
 	DrawHandler() = delete;
 };

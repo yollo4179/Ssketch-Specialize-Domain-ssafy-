@@ -187,6 +187,8 @@
     <ClCompile Include="Test\Draw\SendDrawClearStorageTest.cpp" />
     <ClCompile Include="Test\Draw\SendDrawStrokeChunkRequest.cpp" />
     <ClCompile Include="Test\Draw\SendDrawStrokeStorageTest.cpp" />
+    <ClCompile Include="Test\Draw\SendUndo.cpp" />
+    <ClCompile Include="Test\Draw\SendUndoTest.cpp" />
     <ClCompile Include="Test\Draw\SequenceTest.cpp" />
     <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
     <ClCompile Include="Test\Packet\PacketParser.cpp" />

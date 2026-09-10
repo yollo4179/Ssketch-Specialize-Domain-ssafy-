@@ -21,9 +21,10 @@ struct DrawStroke
 	uint32						Color = 0;
 	uint16						BrushSize = 0;
 
-	uint32						NextChunkSequence = 0;
-
 	bool						IsFinished = false;
+	bool						IsRemoved = false;
+
+	uint32						NextChunkSequence = 0;
 
 	std::vector<DrawingPoint>	Points;
 };

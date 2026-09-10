@@ -746,6 +746,37 @@ namespace
 
 		return true;
 	}
+
+	bool HandleDrawUndoNotification(
+		const char* buffer,
+		uint32 size)
+	{
+		if (size !=
+			sizeof(
+				DrawPacket::
+				S2CDrawUndoNotificationPacket))
+		{
+			return false;
+		}
+
+		const auto* packet =
+			reinterpret_cast<
+			const DrawPacket::
+			S2CDrawUndoNotificationPacket*>(
+				buffer);
+
+		std::cout
+			<< "[Draw Undo Notification]"
+			<< " UndoPlayerId="
+			<< packet->UndoPlayerIdentifier
+			<< " TargetPlayerId="
+			<< packet->TargetPlayerIdentifier
+			<< " StrokeId="
+			<< packet->StrokeIdentifier
+			<< std::endl;
+
+		return true;
+	}
 }
 bool ClientPacketHandler::Dispatch(
 	SOCKET socket,
@@ -815,6 +846,13 @@ bool ClientPacketHandler::Dispatch(
 	case PacketIdentifier::S2CDrawClearNotification:
 	{
 		return HandleDrawClearNotification(
+			buffer,
+			size);
+	}
+	case PacketIdentifier::
+	S2CDrawUndoNotification:
+	{
+		return HandleDrawUndoNotification(
 			buffer,
 			size);
 	}
