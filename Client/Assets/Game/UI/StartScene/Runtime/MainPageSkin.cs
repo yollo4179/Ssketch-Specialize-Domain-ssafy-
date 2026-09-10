@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -48,6 +49,15 @@ public sealed class MainPageSkin : MonoBehaviour
         [Tooltip("밤에 곱할 색입니다. 알파가 0이면 흰색으로 봅니다. 밤 전용 그림이 "
             + "있으면 무시합니다 — 그림 자체가 이미 밤입니다.")]
         public Color NightTint;
+
+        [Tooltip("낮·밤 그림의 내부 구도가 달라 같은 상자에 넣으면 그림이 어긋나는 것만 "
+            + "켭니다. 켜면 아래 네 값으로 상자를 스킨마다 바꿉니다.")]
+        public bool MoveRect;
+
+        public Vector2 DaySize;
+        public Vector2 DayPosition;
+        public Vector2 NightSize;
+        public Vector2 NightPosition;
     }
 
     /// <summary>선택을 기억하는 키입니다. 취향이라 다시 켰을 때 그대로여야 합니다.</summary>
@@ -58,6 +68,17 @@ public sealed class MainPageSkin : MonoBehaviour
     [Tooltip("누르면 낮·밤이 바뀌는 영역입니다. 화면을 덮는 투명 버튼이며 "
         + "간판들보다 아래에 깔려 있습니다.")]
     [SerializeField] private Button _toggleArea;
+
+    [Header("전환 연출")]
+    [Tooltip("전환 중 화면을 덮는 검은 판입니다. 모든 것 위(맨 마지막 자식)에 있어야 "
+        + "닉네임 카드·제작진 판까지 함께 어두워집니다.")]
+    [SerializeField] private Image _fadeOverlay;
+
+    [SerializeField] private float _fadeOutSeconds = 0.16f;
+    [SerializeField] private float _fadeInSeconds = 0.22f;
+
+    /// <summary>페이드가 도는 중입니다. 도는 동안 토글을 다시 받지 않습니다.</summary>
+    private Coroutine _fade;
 
     /// <summary>지금 밤 스킨입니까.</summary>
     public bool IsNight { get; private set; }
@@ -79,9 +100,81 @@ public sealed class MainPageSkin : MonoBehaviour
     private void OnDisable()
     {
         if (_toggleArea != null) _toggleArea.onClick.RemoveListener(Toggle);
+
+        // 방 목록·방 생성으로 넘어갈 때 UI_StartBG 가 통째로 꺼집니다. 페이드 도중이면
+        // 코루틴이 거기서 멈춰 검은 판이 남고, 돌아왔을 때 화면이 새까맣습니다.
+        if (_fade != null)
+        {
+            StopCoroutine(_fade);
+            _fade = null;
+        }
+        if (_fadeOverlay != null)
+        {
+            SetFade(0f);
+            _fadeOverlay.raycastTarget = false;
+        }
     }
 
-    public void Toggle() => Apply(!IsNight, remember: true);
+    /// <summary>
+    /// 낮↔밤을 뒤집습니다. 화면을 검게 덮었다가 그림을 갈아 끼우고 다시 밝힙니다.
+    /// </summary>
+    /// <remarks>
+    /// 그림 여러 장이 같은 프레임에 한꺼번에 바뀌면 배경·로고·간판이 제각각 튀어
+    /// 보입니다. 검은 화면 뒤에서 바꾸면 그 순간이 가려집니다.
+    /// </remarks>
+    public void Toggle()
+    {
+        if (_fade != null) return;
+
+        // 판이 없거나 화면이 꺼져 있으면 코루틴이 돌지 않습니다 — 그냥 바꿉니다.
+        if (_fadeOverlay == null || !isActiveAndEnabled)
+        {
+            Apply(!IsNight, remember: true);
+            return;
+        }
+
+        _fade = StartCoroutine(SwitchWithFade(!IsNight));
+    }
+
+    private IEnumerator SwitchWithFade(bool night)
+    {
+        // 검은 동안의 클릭은 판이 먹습니다. 안 그러면 어두워지는 사이에 한 번 더 눌려
+        // 곧바로 되돌아갑니다.
+        _fadeOverlay.raycastTarget = true;
+
+        yield return FadeTo(1f, _fadeOutSeconds);
+        Apply(night, remember: true);
+        yield return FadeTo(0f, _fadeInSeconds);
+
+        _fadeOverlay.raycastTarget = false;
+        _fade = null;
+    }
+
+    private IEnumerator FadeTo(float target, float seconds)
+    {
+        float from = _fadeOverlay.color.a;
+        if (seconds > 0f)
+        {
+            // 메뉴는 timeScale 에 매이면 안 됩니다.
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                SetFade(Mathf.Lerp(from, target, t / seconds));
+                yield return null;
+            }
+        }
+        SetFade(target);
+    }
+
+    private void SetFade(float alpha)
+    {
+        Color color = _fadeOverlay.color;
+        color.a = alpha;
+        _fadeOverlay.color = color;
+
+        // 완전히 투명하면 그릴 것이 없습니다. 화면 전체를 덮는 판이라 켜 두면
+        // 매 프레임 헛되이 그려집니다.
+        _fadeOverlay.enabled = alpha > 0.001f;
+    }
 
     /// <summary>스킨을 적용합니다.</summary>
     /// <param name="remember">사용자가 직접 고른 것이면 true — 다음 실행에도 유지됩니다.</param>
@@ -99,6 +192,13 @@ public sealed class MainPageSkin : MonoBehaviour
             swap.Target.color = night
                 ? (swap.Night != null ? Color.white : Resolve(swap.NightTint))
                 : Resolve(swap.DayTint);
+
+            if (swap.MoveRect)
+            {
+                RectTransform rect = swap.Target.rectTransform;
+                rect.sizeDelta = night ? swap.NightSize : swap.DaySize;
+                rect.anchoredPosition = night ? swap.NightPosition : swap.DayPosition;
+            }
 
             SyncAspect(swap.Target);
         }
