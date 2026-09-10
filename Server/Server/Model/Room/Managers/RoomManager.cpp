@@ -3,6 +3,7 @@
 #include "Utils/Logging/RoomChatLogger.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/Managers/RoomManager.h"
+#include "Threading/Scheduler/Scheduler.h"
 #include "Utils/UUIDUtils.h"
 
 RoomManager::RoomManager() = default;
@@ -10,6 +11,12 @@ RoomManager::RoomManager() = default;
 RoomManager::~RoomManager()
 {
 	OnDestroy();
+}
+
+void RoomManager::SetScheduler(Scheduler& scheduler)
+{
+	LockGuard lock(m_lock);
+	m_scheduler = &scheduler;
 }
 
 HRESULT RoomManager::Initialize()
@@ -83,6 +90,9 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 	if (roomId == 0)
 		return nullptr;
 
+	if (m_scheduler == nullptr)
+		return nullptr;
+
 	std::shared_ptr<Room> room = Room::CreateRoom(
 		roomId,
 		roomTitle,
@@ -90,7 +100,8 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 		gameModeIdentifier,
 		isPrivate,
 		password,
-		hostPlayerId);
+		hostPlayerId,
+		*m_scheduler);
 
 	if (room == nullptr)
 		return nullptr;
