@@ -6,8 +6,14 @@ using System.Collections.Generic;
 public static class HostDrawingProtocol
 {
     // 2500은 Drawing 전용이 아니라 서버 HostAuthority 계약 전체를 협상합니다.
-    public const ushort Version = 4, Schema = 2;
-    public const ulong SchemaHash = 0x53534B4452370002UL;
+    //
+    // 그래서 값을 직접 적지 않고 <see cref="HostAuthorityProtocol"/>를 따릅니다. 예전에는
+    // 같은 숫자를 두 곳에 손으로 적어 넣었는데, 계약이 바뀔 때 한쪽만 고쳐지면
+    // 2500 협상이 조용히 실패하고, 그 결과는 "준비는 다 됐는데 게임만 안 시작되는"
+    // InvalidState로 나타납니다 — 원인을 찾기 어려운 증상입니다.
+    public const ushort Version = HostAuthorityProtocol.ProtocolVersion;
+    public const ushort Schema = HostAuthorityProtocol.SchemaVersion;
+    public const ulong SchemaHash = HostAuthorityProtocol.SchemaHash;
     public static int HeaderSize(PacketId id) =>
         ((ushort)id >= 2100 && (ushort)id <= 2105) ||
         ((ushort)id >= 2404 && (ushort)id <= 2409) ||

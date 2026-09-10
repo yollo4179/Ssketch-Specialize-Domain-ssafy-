@@ -251,6 +251,18 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
 [DisallowMultipleComponent]
 public sealed class HostAuthorityAttackController : MonoBehaviour
 {
+    /// <summary>총구가 캐릭터에서 이보다 멀면(m², 3m) 무기 복제본이 아직 소켓에
+    /// 붙지 않은 것으로 보고 기준점을 몸으로 되돌립니다.</summary>
+    private const float MaximumMuzzleOffsetSquared = 9f;
+
+    /// <summary>캐릭터 발밑에서 시선이 나가는 높이(m)입니다. 조준선이 가리키는
+    /// 지점을 잡는 기준으로 씁니다.</summary>
+    private const float EyeHeight = 1.25f;
+
+    /// <summary>시선 원점이 캐릭터에서 이보다 멀면(m², 10m) 믿지 않습니다.
+    /// 3인칭 카메라도 몇 m 안이므로, 그보다 멀면 손상된 값입니다.</summary>
+    private const float MaximumViewOriginOffsetSquared = 100f;
+
     private readonly HashSet<ulong> _resolvedShots = new();
     private readonly Dictionary<uint, uint> _cooldownUntilTickByWeapon = new();
 
@@ -313,6 +325,22 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         }
 
         uint hostTick = _session.EstimatedHostTick;
+
+        // 발사자 클라이언트도 같은 조건을 보고 Fire edge를 십지만, 확정하는 쪽은
+        // 호스트이므로 여기서 다시 봅니다. 원거리 무기는 조준 중에만 나가고,
+        // 재장전 중이거나 탄이 없으면 어느 무기도 나가지 않습니다.
+        //
+        // 주의: 재장전·탄약은 무기 컬포넌트의 로컬 상태라 호스트 자신의 무기에서만
+        // 정확합니다. 게스트의 재장전까지 호스트가 판단하려면 그 상태가 입력에 실려야 하며,
+        // 그건 wire 변경이므로 여기에서는 하지 않습니다.
+        if (IsAttackBlocked(weapon.Component, input))
+        {
+            await SendResult(actor, input, weapon, hostTick, HostAttackOutcome.Rejected,
+                HostObjectResultCode.Rejected, actor.transform.position, actor.transform.position,
+                Vector3.zero, 0, actor.EntityIdentifier);
+            return;
+        }
+
         uint cooldownTicks = ResolveCooldownTicks(weapon.Component);
         if (_cooldownUntilTickByWeapon.TryGetValue(weapon.Replica.EntityIdentifier, out uint until) &&
             SequenceComparison.IsNewer(until, hostTick))
@@ -333,7 +361,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
 
         if (weapon.Component is HitscanGun gun)
         {
-            ResolveHitscan(actor, weapon.Replica.transform, gun.HostAttackRange, direction,
+            ResolveHitscan(actor, weapon.Replica.transform, gun.HostMuzzlePosition,
+                ResolveViewOrigin(actor, input), gun.HostAttackRange, direction,
                 out outcome, out origin, out endPoint, out hitNormal, out targetEntity);
             if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
                 ApplyHostImpact(target, direction, gun.HostKnockbackSpeed, gun.HostHitStunDuration);
@@ -390,6 +419,23 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 호스트가 이 공격을 막아야 하는지입니다.
+    ///
+    /// 조준 여부만 봅니다. 그 값은 입력 패킷으로 오므로 발사자가 누구든 호스트가
+    /// 확인할 수 있습니다.
+    ///
+    /// <b>재장전·탄약은 여기서 보지 않습니다.</b> 그건 무기 컬포넌트의 로컬 상태라
+    /// 게스트의 것은 호스트에 없고, 호스트 자신의 무기라도 확정은 다음 tick에 일어나서
+    /// "마지막 탄을 쓰면서 시작된 재장전"을 그 발사와 구분할 수 없기 때문입니다.
+    /// 재장전 차단은 <see cref="PlayerActionGate.CanAttackWithHeldItem"/>이 발사자 쪽에서 맡습니다.
+    /// </summary>
+    private static bool IsAttackBlocked(Component component, in HostInputCommand input)
+    {
+        // 원거리 무기는 조준 중에만 나갑니다. 근접은 조준과 무관하게 휘두릅니다.
+        return component is IRangedWeapon ranged && ranged.IsRanged && !input.IsAiming;
+    }
+
     private static uint ResolveCooldownTicks(Component component)
     {
         float seconds = component is HitscanGun gun ? gun.CooldownDuration
@@ -406,36 +452,96 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
             Mathf.Cos(yaw) * horizontal).normalized;
     }
 
+    /// <summary>
+    /// 호스트가 사격 한 발을 확정합니다. <paramref name="muzzle"/>가 탄도의 시작점입니다.
+    ///
+    /// 예전에는 캐릭터 위치에서 1.25m 위를 썼는데, 그러면 총구가 아니라 <b>머리</b>에서
+    /// 탄이 나갑니다. 오프라인 <see cref="HitscanGun"/>은 원래 총구에서 쏘므로, 둘을 맞춰
+    /// 혼자 할 때와 접속했을 때의 탄도가 같게 합니다.
+    /// </summary>
     private static void ResolveHitscan(HostAuthoritativeCharacter actor, Transform weapon,
-        float range, Vector3 direction, out HostAttackOutcome outcome, out Vector3 origin,
+        Vector3 muzzle, Vector3 viewOrigin, float range, Vector3 direction,
+        out HostAttackOutcome outcome,
+        out Vector3 origin,
         out Vector3 endPoint, out Vector3 hitNormal, out uint targetEntity)
     {
-        origin = actor.transform.position + Vector3.up * 1.25f + direction * 0.25f;
-        endPoint = origin + direction * range;
+        // 무기 복제본이 아직 제자리를 잡지 못했으면 총구가 엉뚱한 곳에 있을 수 있습니다.
+        // 그때는 예전 기준점으로 되돌려, 월드 원점에서 탄이 날아오는 일을 막습니다.
+        origin = (muzzle - actor.transform.position).sqrMagnitude <= MaximumMuzzleOffsetSquared
+            ? muzzle
+            : viewOrigin + direction * 0.25f;
+
+        // 총구는 카메라보다 아래에 있습니다. 거기서 시선과 <b>평행하게</b> 쌀다면 두 선이
+        // 영영 만나지 않아, 거리와 무관하게 탄착이 조준선보다 늘 아래로 잡힙니다.
+        // 그래서 먼저 눈높이 시선으로 조준선이 가리키는 지점을 구하고, 총구에서 그
+        // 지점으로 <b>수렴하는</b> 방향을 탄도로 씁니다 — 오프라인 <see cref="WeaponAiming"/>과
+        // 같은 보정입니다.
+        Vector3 aimPoint =
+            TryFirstHit(actor, weapon, viewOrigin, direction, range, out RaycastHit viewHit)
+                ? viewHit.point
+                : viewOrigin + direction * range;
+        Vector3 launch = WeaponAiming.ResolveLaunchDirection(origin, aimPoint, direction);
+
+        endPoint = origin + launch * range;
         hitNormal = Vector3.zero;
         targetEntity = 0;
         outcome = HostAttackOutcome.Miss;
-        RaycastHit[] hits = Physics.RaycastAll(origin, direction, range, ~0,
+        if (!TryFirstHit(actor, weapon, origin, launch, range, out RaycastHit hit))
+        {
+            return;
+        }
+
+        endPoint = hit.point;
+        hitNormal = hit.normal;
+        HostAuthoritativeCharacter target =
+            hit.collider.GetComponentInParent<HostAuthoritativeCharacter>();
+        if (target != null && target.EntityIdentifier != actor.EntityIdentifier)
+        {
+            outcome = HostAttackOutcome.Entity;
+            targetEntity = target.EntityIdentifier;
+        }
+        else
+        {
+            outcome = HostAttackOutcome.World;
+        }
+    }
+
+    /// <summary>
+    /// 그 tick에 조준선이 나가던 원점입니다. 발사자가 자기 카메라 위치를 실어 보냅니다.
+    ///
+    /// 값이 비어 있거나(구 클라이언트) 턴무니하게 멀면 눈높이로 되돌립니다 — 1인칭은
+    /// 그 근사로도 오차가 거의 없고, 적어도 월드 원점에서 쌀는 일은 막습니다.
+    /// </summary>
+    private static Vector3 ResolveViewOrigin(
+        HostAuthoritativeCharacter actor, in HostInputCommand input)
+    {
+        Vector3 offset = input.ViewOriginOffset;
+        if (offset.sqrMagnitude <= 0.0001f ||
+            offset.sqrMagnitude > MaximumViewOriginOffsetSquared)
+        {
+            return actor.transform.position + Vector3.up * EyeHeight;
+        }
+
+        return actor.transform.position + offset;
+    }
+
+    /// <summary>자기 자신과 든 무기를 건너뛰고 가장 가까운 충돌을 찾습니다.</summary>
+    private static bool TryFirstHit(HostAuthoritativeCharacter actor, Transform weapon,
+        Vector3 from, Vector3 direction, float range, out RaycastHit best)
+    {
+        best = default;
+        RaycastHit[] hits = Physics.RaycastAll(from, direction, range, ~0,
             QueryTriggerInteraction.Ignore);
         Array.Sort(hits, (left, right) => left.distance.CompareTo(right.distance));
         foreach (RaycastHit hit in hits)
         {
             if (hit.transform.IsChildOf(actor.transform) ||
                 (weapon != null && hit.transform.IsChildOf(weapon))) continue;
-            endPoint = hit.point;
-            hitNormal = hit.normal;
-            HostAuthoritativeCharacter target = hit.collider.GetComponentInParent<HostAuthoritativeCharacter>();
-            if (target != null && target.EntityIdentifier != actor.EntityIdentifier)
-            {
-                outcome = HostAttackOutcome.Entity;
-                targetEntity = target.EntityIdentifier;
-            }
-            else
-            {
-                outcome = HostAttackOutcome.World;
-            }
-            break;
+            best = hit;
+            return true;
         }
+
+        return false;
     }
 
     private static void ResolveMelee(HostAuthoritativeCharacter actor, Transform weapon,

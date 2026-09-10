@@ -363,7 +363,10 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             input.ShotIdentifier,
             input.ViewTick,
             input.EquippedObjectEntityIdentifier,
-            input.EquipmentRevision);
+            input.EquipmentRevision,
+            input.ViewOriginX,
+            input.ViewOriginY,
+            input.ViewOriginZ);
 
     private void OnActorInputResolved(
         HostAuthoritativeCharacter actor,

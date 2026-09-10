@@ -51,7 +51,10 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         uint shotIdentifier = 0,
         uint viewTick = 0,
         uint equippedObjectEntityIdentifier = 0,
-        uint equipmentRevision = 0)
+        uint equipmentRevision = 0,
+        short viewOriginX = 0,
+        short viewOriginY = 0,
+        short viewOriginZ = 0)
     {
         InputTick = inputTick;
         MoveX = moveX;
@@ -64,6 +67,9 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         ViewTick = viewTick;
         EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
         EquipmentRevision = equipmentRevision;
+        ViewOriginX = viewOriginX;
+        ViewOriginY = viewOriginY;
+        ViewOriginZ = viewOriginZ;
     }
 
     public uint InputTick { get; }
@@ -91,6 +97,17 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
     /// <summary>이 tick에 조준 중이었습니다. 호스트는 이 값이 true일 때만 캐릭터를
     /// <see cref="AimYawDegrees"/> 쪽으로 돌립니다.</summary>
     public bool IsAiming => (HeldButtons & HostHeldButtons.Aiming) != 0;
+
+    public short ViewOriginX { get; }
+    public short ViewOriginY { get; }
+    public short ViewOriginZ { get; }
+
+    /// <summary>조준선이 나가는 원점의 캐릭터 기준 오프셋(m)입니다.
+    /// 캐릭터 position에 더하면 그 tick의 카메라 위치가 됩니다.</summary>
+    public Vector3 ViewOriginOffset => new Vector3(
+        HostAuthorityProtocol.DecodeViewOrigin(ViewOriginX),
+        HostAuthorityProtocol.DecodeViewOrigin(ViewOriginY),
+        HostAuthorityProtocol.DecodeViewOrigin(ViewOriginZ));
     public bool JumpPressed => (PressedButtons & HostPressedButtons.Jump) != 0;
     public bool FirePressed => (PressedButtons & HostPressedButtons.Fire) != 0;
 

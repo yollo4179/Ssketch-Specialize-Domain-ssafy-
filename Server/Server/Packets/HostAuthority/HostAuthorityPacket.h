@@ -35,10 +35,10 @@ public:
 	inline static constexpr uint16 KnownCharacterStateFlags = 0x007F;
 	inline static constexpr uint16 KnownBodyStateFlags = 0x0007;
 	inline static constexpr uint16 ProtocolVersion = 4;
-	inline static constexpr uint16 SchemaVersion = 2;
+	inline static constexpr uint16 SchemaVersion = 3;
 	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 2500에서 비교합니다.
 	// 값이 다르면 게임을 시작하지 않으며, 부분 호환으로 억지 진행하지 않습니다.
-	inline static constexpr uint64 SchemaHash = 0x53534B4452370002ull;
+	inline static constexpr uint64 SchemaHash = 0x53534B4452370003ull;
 	inline static constexpr uint16 SimulationHz = 60;
 	inline static constexpr uint16 InputSendHz = 30;
 	inline static constexpr uint16 SnapshotHz = 30;
@@ -170,6 +170,13 @@ public:
 		// 검증할 수 있도록 발사 입력에 장비 fence를 함께 싣습니다.
 		uint32 EquippedObjectEntityIdentifier;
 		uint32 EquipmentRevision;
+		// 조준선이 나가는 원점의 캐릭터 기준 오프셋(cm, 월드 축).
+		// aimYaw/aimPitch는 방향만 주므로 이것이 없으면 호스트가 원점을 눈높이로
+		// 가정해야 합니다. 견착 카메라는 어깨 너머로 비껴 있어 두 시선이 평행해지고,
+		// 평행선은 만나지 않으므로 탄착이 조준선에서 일정하게 빗나갑니다.
+		int16 ViewOriginX;
+		int16 ViewOriginY;
+		int16 ViewOriginZ;
 	};
 	//ShotIdentifier: 의미있는 발사시에만 증가(유효한 클라의 발사를 식별)
 	//hostTick: 호스트가 권위 있게 부여하는 월드 시뮬레이션 시간축
@@ -615,7 +622,7 @@ static_assert(std::endian::native == std::endian::little);
 static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
 static_assert(sizeof(HostAuthorityPacket::WorldContext) == 12);
 static_assert(sizeof(HostAuthorityPacket::HostTCPPacketHeader) == 8);
-static_assert(sizeof(HostAuthorityPacket::InputCommand) == 30);
+static_assert(sizeof(HostAuthorityPacket::InputCommand) == 36);
 static_assert(sizeof(HostAuthorityPacket::C2SPlayerInputBatchPrefix) == 25);
 static_assert(sizeof(HostAuthorityPacket::CharacterStateRecord) == 91);
 static_assert(sizeof(HostAuthorityPacket::BodyStateRecord) == 62);

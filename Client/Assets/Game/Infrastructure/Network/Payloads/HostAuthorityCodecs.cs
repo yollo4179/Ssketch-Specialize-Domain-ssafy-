@@ -122,6 +122,9 @@ public sealed class PlayerInputBatchRequestCodec : IPayloadCodec<PlayerInputBatc
             writer.WriteUInt32(command.ViewTick);
             writer.WriteUInt32(command.EquippedObjectEntityIdentifier);
             writer.WriteUInt32(command.EquipmentRevision);
+            writer.WriteInt16(command.ViewOriginX);
+            writer.WriteInt16(command.ViewOriginY);
+            writer.WriteInt16(command.ViewOriginZ);
         }
 
         return writer.ToArray();
@@ -160,10 +163,14 @@ public sealed class PlayerInputBatchRequestCodec : IPayloadCodec<PlayerInputBatc
             uint viewTick = reader.ReadUInt32();
             uint equippedObjectEntityIdentifier = reader.ReadUInt32();
             uint equipmentRevision = reader.ReadUInt32();
+            short viewOriginX = reader.ReadInt16();
+            short viewOriginY = reader.ReadInt16();
+            short viewOriginZ = reader.ReadInt16();
 
             commands[i] = new PlayerInputCommand(
                 inputTick, moveX, moveZ, aimYaw, aimPitch, held, pressed, shotIdentifier, viewTick,
-                equippedObjectEntityIdentifier, equipmentRevision);
+                equippedObjectEntityIdentifier, equipmentRevision,
+                viewOriginX, viewOriginY, viewOriginZ);
         }
 
         reader.EnsureFullyConsumed(nameof(PlayerInputBatchRequest));
