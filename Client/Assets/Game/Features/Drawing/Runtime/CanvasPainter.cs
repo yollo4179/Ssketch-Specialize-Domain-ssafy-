@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -25,6 +26,85 @@ public sealed class CanvasPainter : MonoBehaviour
     private PaintingEasel _easel;
     private PaintingSurface _surface;
     public NetworkCanvasBinding NetworkBinding { get; private set; }
+
+    // -- 도구 UI 창구 ------------------------------------------------------
+    //
+    // DrawingHud 가 팔레트와 붓 상태를 그리려면 이 값들이 필요합니다. 상태 자체는
+    // 예전부터 여기 private 으로 있었고, 읽고 쓰는 창구만 냅니다 — 상태를 HUD 로
+    // 옮기면 키보드 단축키(숫자·B·X·Ctrl+Z)와 UI 가 서로 다른 값을 보게 됩니다.
+
+    /// <summary>팔레트 색 목록입니다. 설정(<see cref="DrawingConfig"/>)이 주인입니다.</summary>
+    public IReadOnlyList<Color> PaletteColors
+    {
+        get
+        {
+            if (_config == null) return System.Array.Empty<Color>();
+            if (_paletteCache == null || _paletteCache.Length != _config.PaletteCount)
+            {
+                _paletteCache = new Color[_config.PaletteCount];
+                for (int i = 0; i < _paletteCache.Length; i++) _paletteCache[i] = _config.GetPaletteColor(i);
+            }
+
+            return _paletteCache;
+        }
+    }
+
+    /// <summary>지금 고른 팔레트 칸입니다.</summary>
+    /// <remarks>
+    /// 프로토타입의 HUD 는 RGB 슬라이더로 <b>임의의 색</b>을 만들 수 있었고 그래서 색 자체를
+    /// 들고 있었습니다. 지금은 못 씁니다 — 네트워크가 색을 팔레트 <b>인덱스(byte)</b>로만
+    /// 보내기 때문입니다(<c>NetworkCanvasBinding.Begin</c> 의 <c>Palette</c>, 복원은
+    /// <c>ColorIndex = stroke.Palette</c>). 자유 색은 그린 사람에게만 보이고 남에게는
+    /// 엉뚱한 색으로 갑니다. 그래서 인덱스만 씁니다.
+    /// </remarks>
+    public int SelectedColorIndex => _selectedColorIndex;
+
+    /// <summary>지금 붓에 묻은 색입니다.</summary>
+    public Color CurrentColor =>
+        _config != null ? _config.GetPaletteColor(_selectedColorIndex) : Color.black;
+
+    /// <summary>팔레트 칸을 눌렀을 때 호출합니다. 숫자키와 같은 일을 합니다.</summary>
+    public void SelectColor(int index)
+    {
+        if (_config == null || _config.PaletteCount == 0) return;
+
+        _selectedColorIndex = Mathf.Clamp(index, 0, _config.PaletteCount - 1);
+        _isEraserActive = false;
+    }
+
+    /// <summary>지우개 모드입니다. X 키와 같은 값을 봅니다.</summary>
+    public bool EraserActive
+    {
+        get => _isEraserActive;
+        set => _isEraserActive = value;
+    }
+
+    /// <summary>지금 붓 종류입니다(일반·스프레이·스테디 펜).</summary>
+    public eBrushType Brush => _brush;
+
+    /// <summary>붓을 다음 종류로 넘깁니다. B 키와 같은 일을 합니다.</summary>
+    public void CycleBrush() => _brush = (eBrushType)(((int)_brush + 1) % 3);
+
+    /// <summary>내가 그린 마지막 스트로크를 무릅니다. Ctrl+Z 와 같은 일을 합니다.</summary>
+    /// <remarks>
+    /// 프로토타입 HUD 에는 "전체 지우기" 버튼이 있었지만 여기서는 무르기로 대신합니다 —
+    /// 지금 프로토콜에 캔버스를 통째로 비우는 연산이 없고, 남의 스트로크까지 지우는 것은
+    /// 사보타주 규칙과도 어긋납니다.
+    /// </remarks>
+    public void UndoLastStroke()
+    {
+        if (NetworkBinding != null) NetworkBinding.Undo();
+        else if (_surface != null) _surface.UndoLastStrokeBy(ArtistLabel);
+    }
+
+    /// <summary>붓 커서를 그릴 화면 좌표입니다. 캔버스를 겨누고 있지 않으면 false.</summary>
+    public bool TryGetBrushScreenPoint(out Vector2 screenPoint)
+    {
+        screenPoint = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        return _surface != null && TryGetCursorUv(out _);
+    }
+
+    private Color[] _paletteCache;
 
     public void BindNetwork(DrawingService service, uint paintingId, uint canvasId)
     {
@@ -75,6 +155,9 @@ public sealed class CanvasPainter : MonoBehaviour
     /// 그리기 면을 만들 수 있으므로 여기서 캔버스를 준비합니다.</summary>
     public void Configure(DrawingConfig config)
     {
+        // 팔레트·붓 커서 UI. 프리팹마다 달 필요가 없도록 여기서 붙입니다.
+        if (GetComponent<DrawingHud>() == null) gameObject.AddComponent<DrawingHud>();
+
         _config = config;
         _pendingWidth = config != null ? config.DefaultStrokeWidth : 0.03f;
         EnsureSurface();
