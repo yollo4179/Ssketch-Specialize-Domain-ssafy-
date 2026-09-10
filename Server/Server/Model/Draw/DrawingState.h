@@ -15,6 +15,8 @@ public:
 
 		uint64		strokeIdentifier,
 
+		uint32		chunkSequence,
+
 		bool		isBegin,
 		bool		isEnd,
 

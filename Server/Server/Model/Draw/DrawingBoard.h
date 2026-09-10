@@ -38,6 +38,7 @@ public:
 	bool AppendChunk(
 		PlayerId							drawerPlayerId,
 		uint64								strokeIdentifier,
+		uint32								chunkSequence,
 		bool								isBegin,
 		bool								isEnd,
 		uint32								color,

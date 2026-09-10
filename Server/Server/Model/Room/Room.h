@@ -18,7 +18,7 @@
 
 class Room
 {
-/*---------- 생성 및 유효성 검증 ----------*/
+	/*---------- 생성 및 유효성 검증 ----------*/
 public:
 	using JoinResult = ::JoinRoomResult;
 	using JoinRoomResult = ::JoinRoomResult;
@@ -45,7 +45,7 @@ public:
 
 	~Room();
 public:
-/*---------- 룸 정보 조회 ----------*/
+	/*---------- 룸 정보 조회 ----------*/
 public:
 	RoomId GetRoomId() const;
 	std::wstring GetRoomTitle() const;
@@ -58,7 +58,7 @@ public:
 	std::vector<RoomChatLog> GetChatLogs() const;
 
 
-/*---------- 엔티티 및 상태 조회 ----------*/
+	/*---------- 엔티티 및 상태 조회 ----------*/
 public:
 
 	// EntityId는 Room 범위에서만 유효하며 UDP snapshot의 조회 키로 사용합니다.
@@ -67,7 +67,7 @@ public:
 	std::vector<CharacterState> GetCharacterStates() const;
 
 public:
-/*---------- 일반 룸 기능 ----------*/
+	/*---------- 일반 룸 기능 ----------*/
 public:
 	bool IsPrivate() const;
 	bool IsEmpty() const;
@@ -130,7 +130,7 @@ public:
 	HostAuthorityMutationResult AcceptHostAttackCommit(const HostAuthorityAttackCommitRequest& request);
 	HostAuthorityMutationResult AcceptHostWorldTransaction(const HostAuthorityWorldTransactionRequest& request);
 public:
-/*---------- 룸 입장 및 설정 ----------*/
+	/*---------- 룸 입장 및 설정 ----------*/
 
 	JoinRoomResult CanEnter(PlayerId playerId, const std::wstring& password) const;
 	JoinRoomResult Enter(PlayerId playerId, const std::wstring& password);
@@ -140,15 +140,16 @@ public:
 
 
 
-/*---------------------------
-			Draw
------------------------------*/
+	/*---------------------------
+				Draw
+	-----------------------------*/
 public:
-	
+
 	bool AppendDrawChunk(
 		PlayerId drawerPlayerId,
 		PlayerId targetPlayerId,
 		uint64 strokeIdentifier,
+		uint32 chunkSequence,
 		bool isBegin,
 		bool isEnd,
 		uint32 color,
@@ -175,7 +176,7 @@ private:
 
 	Room(const Room&) = delete;
 	Room& operator=(const Room&) = delete;
-	
+
 private:
 
 	JoinRoomResult CanEnterLocked(PlayerId playerId, const std::wstring& password) const;
@@ -183,7 +184,7 @@ private:
 	EntityId AllocateEntityIdLocked();
 	bool TryCloseIfEmpty();
 private:
-/*---------- 룸 기본 상태 ----------*/
+	/*---------- 룸 기본 상태 ----------*/
 private:
 	RoomId m_roomId = InvalidRoomId;
 	std::wstring m_roomTitle;
@@ -193,7 +194,7 @@ private:
 	bool m_isPrivate = false;
 	std::wstring m_password;
 private:
-/*---------- 플레이어 및 엔티티 상태 ----------*/
+	/*---------- 플레이어 및 엔티티 상태 ----------*/
 private:
 	PlayerId m_hostPlayerId = InvalidPlayerId;
 	std::vector<PlayerId> m_playerIds;
@@ -202,18 +203,18 @@ private:
 	std::unordered_map<EntityId, PlayerId> m_playerIdsByEntity;
 	std::unordered_map<EntityId, CharacterState> m_characterStates;
 private:
-/*---------- 채팅 및 종료 상태 ----------*/
+	/*---------- 채팅 및 종료 상태 ----------*/
 private:
 	std::deque<RoomChatLog> m_chatLogs;
 	EntityId m_nextEntityId = EntityId::TestCahracter;
 	bool m_isClosing = false;
 private:
-/*---------- HostAuthority 구성 ----------*/
+	/*---------- HostAuthority 구성 ----------*/
 private:
 	HostAuthorityRoomService m_hostAuthorityService;
 	mutable Mutex m_lock;
 private:
-/*---------- 비동기 작업 큐 ----------*/
+	/*---------- 비동기 작업 큐 ----------*/
 
 
 private:
