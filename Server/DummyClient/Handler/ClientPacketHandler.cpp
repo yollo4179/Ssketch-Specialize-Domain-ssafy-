@@ -6,7 +6,7 @@
 
 #include "Packets/PacketIdentifier.h"
 #include "Packets/PacketResultCode.h"
-
+#include "Packets/HostAuthority/HostAuthorityPacket.h"
 #include "Packets/Connect/ConnectPacket.h"
 #include "Packets/Room/RoomPacket.h"
 #include "Packets/Heartbeat/HeartbeatPacket.h"
@@ -14,8 +14,8 @@
 #include "Test/ClientTestContext.h"
 #include "Test/Connect/NetworkTestUtils.h"
 
-#include "Packets/Room/RoomPacket.h"
 #include "Packets/Draw/DrawPacket.h"
+#include "Packets/InGame/Phase/GamePhasePacket.h"
 
 #include <cstring>
 #include <iostream>
@@ -23,6 +23,177 @@
 
 namespace
 {
+	
+	bool SendSimulationReadyRequest(
+		SOCKET socket,
+		const HostAuthorityPacket::WorldContext& context,
+		uint64 contentHash)
+	{
+		HostAuthorityPacket::
+			C2SSimulationReadyRequestPacket
+			request{};
+
+		request.Header.size =
+			static_cast<uint16>(
+				sizeof(request));
+
+		request.Header.packetId =
+			static_cast<uint16>(
+				PacketIdentifier::
+				C2SSimulationReadyRequest);
+
+		request.Context =
+			context;
+
+		request.ContentHash =
+			contentHash;
+
+		if (SendAll(
+			socket,
+			reinterpret_cast<const char*>(
+				&request),
+			sizeof(request)) == false)
+		{
+			std::cout
+				<< "[SimulationReady] Send Failed"
+				<< std::endl;
+
+			return false;
+		}
+
+		std::cout
+			<< "[SimulationReady] Sent"
+			<< " / RoomId: "
+			<< context.RoomIdentifier
+			<< " / WorldEpoch: "
+			<< context.WorldEpoch
+			<< " / AuthorityEpoch: "
+			<< context.AuthorityEpoch
+			<< std::endl;
+
+		return true;
+	}
+	bool HandleAuthorityContextNotification(
+		SOCKET socket,
+		const char* buffer,
+		uint32 size)
+	{
+		using Packet =
+			HostAuthorityPacket::
+			S2CAuthorityContextNotificationPacket;
+
+		if (buffer == nullptr ||
+			size != sizeof(Packet))
+		{
+			return false;
+		}
+
+		Packet notification{};
+
+		std::memcpy(
+			&notification,
+			buffer,
+			sizeof(notification));
+
+		std::cout
+			<< "[Authority Context]"
+			<< " RoomId: "
+			<< notification.Context.RoomIdentifier
+			<< " / WorldEpoch: "
+			<< notification.Context.WorldEpoch
+			<< " / AuthorityEpoch: "
+			<< notification.Context.AuthorityEpoch
+			<< " / HostPlayerId: "
+			<< notification.HostPlayerIdentifier
+			<< std::endl;
+
+		return SendSimulationReadyRequest(
+			socket,
+			notification.Context,
+			notification.ContentHash);
+	}
+
+	bool HandleProtocolCapabilityResponse(
+		const char* buffer,
+		uint32 size)
+	{
+		using Packet =
+			HostAuthorityPacket::
+			S2CProtocolCapabilityResponsePacket;
+
+		if (buffer == nullptr ||
+			size != sizeof(Packet))
+		{
+			return false;
+		}
+
+		Packet response{};
+
+		std::memcpy(
+			&response,
+			buffer,
+			sizeof(response));
+
+		std::cout
+			<< "[Capability Response]"
+			<< " Result: "
+			<< response.Result
+			<< " / ProtocolVersion: "
+			<< response.NegotiatedProtocolVersion
+			<< " / SchemaVersion: "
+			<< response.NegotiatedSchemaVersion
+			<< std::endl;
+
+		return true;
+	}
+
+	bool HandleGamePhaseUpdateNotification(
+		const char* buffer,
+		uint32 size)
+	{
+		if (buffer == nullptr)
+			return false;
+
+		if (size !=
+			sizeof(
+				GamePhasePacket::
+				S2CGamePhaseUpdateNotificationPacket))
+		{
+			std::cout
+				<< "[GamePhase] Invalid Packet Size"
+				<< " / Size: "
+				<< size
+				<< " / Expected: "
+				<< sizeof(
+					GamePhasePacket::
+					S2CGamePhaseUpdateNotificationPacket)
+				<< std::endl;
+
+			return false;
+		}
+
+		GamePhasePacket::
+			S2CGamePhaseUpdateNotificationPacket
+			notification{};
+
+		std::memcpy(
+			&notification,
+			buffer,
+			sizeof(notification));
+
+		std::cout
+			<< "[GamePhase Update]"
+			<< " Phase: "
+			<< static_cast<uint32>(
+				notification.Phase)
+			<< " / Sequence: "
+			<< notification.PhaseSequence
+			<< " / EndServerTimeMs: "
+			<< notification.PhaseEndServerTimeMs
+			<< std::endl;
+
+		return true;
+	}
 	bool HandleHeartbeatRequest(
 		SOCKET socket)
 	{
@@ -831,6 +1002,11 @@ bool ClientPacketHandler::Dispatch(
 			context,
 			buffer,
 			size);
+	case PacketIdentifier::S2CGamePhaseUpdateNotification:
+
+		return HandleGamePhaseUpdateNotification(
+			buffer,
+			size);
 	case PacketIdentifier::S2CDrawStrokeChunkNotification:
 	{
 		return HandleDrawStrokeChunkNotification(
@@ -856,6 +1032,19 @@ bool ClientPacketHandler::Dispatch(
 			buffer,
 			size);
 	}
+	case PacketIdentifier::
+	S2CProtocolCapabilityResponse:
+
+		return HandleProtocolCapabilityResponse(
+			buffer,
+			size);
+	case PacketIdentifier::
+	S2CAuthorityContextNotification:
+
+		return HandleAuthorityContextNotification(
+			socket,
+			buffer,
+			size);
 	default:
 
 		std::cout

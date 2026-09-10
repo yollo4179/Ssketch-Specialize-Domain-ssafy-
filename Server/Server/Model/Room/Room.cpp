@@ -81,6 +81,15 @@ void Room::StartPhase(
 
 	const uint32 expectedSequence= m_phaseSequence;
 
+	if (m_phaseUpdateCallback)
+	{
+		m_phaseUpdateCallback(
+			m_roomId,
+			m_gamePhase,
+			m_phaseSequence,
+			m_phaseEndServerTimeMs
+		);
+	}
 	
 	const std::weak_ptr<Room> weakRoom = shared_from_this();
 
@@ -130,13 +139,13 @@ void Room::NextPhase(
 	case GamePhase::Phase1 :
 		StartPhase(
 			GamePhase::Phase2,
-			std::chrono::seconds(30)//TODO
+			std::chrono::seconds(3)//TODO
 		);
 		break;
 	case GamePhase::Phase2:
 		StartPhase(
 			GamePhase::Phase3,
-			std::chrono::seconds(30)//TODO
+			std::chrono::seconds(3)//TODO
 		);
 		break;
 	case GamePhase::Phase3:
@@ -729,3 +738,9 @@ bool Room::TryCloseIfEmpty()
 	return true;
 }
 
+void Room::SetPhaseUpdateCallback(
+	PhaseUpdateCallback callback
+)
+{
+	m_phaseUpdateCallback = std::move(callback);
+}
