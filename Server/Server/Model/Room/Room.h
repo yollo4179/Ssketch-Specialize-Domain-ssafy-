@@ -16,7 +16,8 @@
 #include <span>
 #include <unordered_set>
 #include <memory>
-#include<chrono>
+#include <chrono>
+#include <functional>
 
 class Scheduler;
 
@@ -25,14 +26,22 @@ class Room final :public std::enable_shared_from_this<Room>
 	
 	/*---------- 생성 및 유효성 검증 ----------*/
 public:
+	using PhaseUpdateCallback =
+		std::function<void(
+			RoomId,
+			GamePhase,
+			uint32,
+			uint64)>;
 
+	void SetPhaseUpdateCallback(PhaseUpdateCallback callback);
+
+public:
 
 	using JoinResult = ::JoinRoomResult;
-	using JoinRoomResult = ::JoinRoomResult;
+
 	using LeaveResult = ::LeaveRoomResult;
-	using LeaveRoomResult = ::LeaveRoomResult;
+	
 	using SettingResult = ::SettingRoomResult;
-	using SettingRoomResult = ::SettingRoomResult;
 
 	static constexpr uint32 MaxRoomTitleLength = 20;
 	static constexpr uint32 MaxPasswordLength = 20;
@@ -271,6 +280,8 @@ private:
 	
 	uint64 m_phaseEndServerTimeMs = 0;
 
+	PhaseUpdateCallback m_phaseUpdateCallback;
+
 private:
 	DrawingState m_drawingState;
 
@@ -280,4 +291,5 @@ private:
 
 private:
 	Scheduler& m_scheduler;
+
 };

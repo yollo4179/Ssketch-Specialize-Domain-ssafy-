@@ -116,7 +116,7 @@ enum class PacketIdentifier : uint16
 	C2SGameLifecycleReadyRequest =			2604,			// C2S
 	S2CGameLifecycleReadyNotification =		2605,			// S2C (Host only)
 	
-	// 2700~2999: Common
+	// 2700~2799: Common
 	C2SCharacterInteractionRequest =		2700,			// C2S
 	S2CCharacterInteractionResponse =		2701,			// S2C
 	S2CCharacterInteractionNotification =	2702,			// S2C Broad
@@ -129,5 +129,8 @@ enum class PacketIdentifier : uint16
 	S2CAttackResultNotification =			2708,			// S2C Broad / audience-filtered
 	C2HWorldTransactionRequest =			2709,			// C2H (Host only)
 	H2CWorldTransactionNotification =		2710,			// H2C Broad
+
+	//2800~2899: Phase
+	S2CGamePhaseUpdateNotification =	2800,			// Broad	
 
 };

@@ -71,3 +71,15 @@ bool SendDrawUndoTest(
 bool SendDrawChunkSequenceTest(
     SOCKET socket,
     PlayerId targetPlayerId);
+
+
+
+
+bool SendProtocolCapabilityTest(
+	SOCKET socket);
+bool SendGameReadyTest(
+	SOCKET socket,
+	bool isReady);
+
+bool SendGameStartTest(
+	SOCKET socket);

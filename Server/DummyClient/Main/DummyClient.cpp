@@ -94,7 +94,27 @@ int main()
 		<< " / PlayerId: "
 		<< context.GetPlayerId()
 		<< std::endl;
+	/*-----------------------------
+		Host Authority Capability
+-----------------------------*/
 
+	if (SendProtocolCapabilityTest(
+		socket) == false)
+	{
+		std::cout
+			<< "Protocol Capability Request Send Failed"
+			<< std::endl;
+
+		::shutdown(socket, SD_BOTH);
+		::closesocket(socket);
+
+		if (recvThread.joinable())
+			recvThread.join();
+
+		SocketUtils::Clear();
+
+		return 1;
+	}
 	/*-----------------------------
 			Test Mode
 	-----------------------------*/
@@ -173,7 +193,23 @@ int main()
 			<< std::endl;
 
 		std::cin.get();
+		/*-----------------------------
+		Game Start
+-----------------------------*/
 
+		if (SendGameStartTest(
+			socket) == false)
+		{
+			std::cout
+				<< "Game Start Request Send Failed"
+				<< std::endl;
+
+			return 1;
+		}
+
+		std::cout
+			<< "Game Start 요청 완료."
+			<< std::endl;
 		/*-----------------------------
 				Draw Test
 		-----------------------------*/
@@ -187,14 +223,14 @@ int main()
 		 * 서버는 Host 자신을 제외하고 Guest에게
 		 * S2CDrawStrokeChunkNotification을 보냅니다.
 		 */
-		if (SendDrawUndoTest(
+		/*if (SendDrawUndoTest(
 			socket,
 			context.GetPlayerId()) == false)
 		{
 			std::cout
 				<< "[Draw Undo Test] Failed"
 				<< std::endl;
-		}
+		}*/
 	}
 
 	/*-----------------------------
@@ -268,7 +304,24 @@ int main()
 			<< " / RoomId: "
 			<< context.GetRoomId()
 			<< std::endl;
+		/*-----------------------------
+		Game Ready
+-----------------------------*/
 
+		if (SendGameReadyTest(
+			socket,
+			true) == false)
+		{
+			std::cout
+				<< "Game Ready Send Failed"
+				<< std::endl;
+
+			return 1;
+		}
+
+		std::cout
+			<< "Guest Ready 완료. Host GameStart 대기..."
+			<< std::endl;
 		std::cout
 			<< std::endl
 			<< "Host가 Draw 패킷을 보낼 때까지 대기합니다."

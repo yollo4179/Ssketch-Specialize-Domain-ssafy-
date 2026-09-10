@@ -218,6 +218,7 @@
     <ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h" />
     <ClInclude Include="Model\Draw\DrawingTypes.h" />
     <ClInclude Include="Packets\Draw\DrawPacket.h" />
+    <ClInclude Include="Packets\InGame\Phase\GamePhasePacket.h" />
     <ClInclude Include="Utils\Logging\RoomChatLogger.h" />
     <ClInclude Include="Model\Player\PlayerManager.h" />
     <ClInclude Include="Model\Movement\CharacterState.h" />

@@ -40,6 +40,9 @@
     <ClCompile Include="Test\Draw\SendUndo.cpp" />
     <ClCompile Include="Test\Draw\SendUndoTest.cpp" />
     <ClCompile Include="Test\Draw\SequenceTest.cpp" />
+    <ClCompile Include="Test\HostAuthority\SendProtocolCapabilityTest.cpp" />
+    <ClCompile Include="Test\Room\SendGameReady.cpp" />
+    <ClCompile Include="Test\Room\SendGameStart.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
