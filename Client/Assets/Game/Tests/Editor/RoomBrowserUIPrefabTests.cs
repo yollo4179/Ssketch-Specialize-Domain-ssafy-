@@ -107,6 +107,19 @@ public sealed class RoomBrowserUIPrefabTests
             Assert.That(modalWindow.anchorMax.y - modalWindow.anchorMin.y,
                 Is.EqualTo(0.60f).Within(0.001f));
 
+            RectTransform modalContent = (RectTransform)modalWindow.Find("Content");
+            Assert.That(modalContent.anchorMin,
+                Is.EqualTo(new Vector2(0.17168f, 0.2208f)));
+            Assert.That(modalContent.anchorMax,
+                Is.EqualTo(new Vector2(0.82832f, 0.8192f)));
+
+            RectTransform modalHeaderLock = (RectTransform)modalContent.Find(
+                "PasswordLockHeaderIcon");
+            Assert.That(modalHeaderLock.anchorMin.y,
+                Is.EqualTo(0.81f).Within(0.0001f));
+            Assert.That(modalHeaderLock.anchorMax.y,
+                Is.EqualTo(0.94f).Within(0.0001f));
+
             Transform tableHeader = list.Find("RoomListWindow/Content/ColumnHeader");
             Assert.That(tableHeader, Is.Not.Null);
             Assert.That(tableHeader.Cast<Transform>().Count(t =>

@@ -620,14 +620,19 @@ public static class RoomBrowserUIBuilder
         // 남은 옛 자식(예: ScrollbarArt)이 계속 살아남습니다.
         ClearLegacyChildren(panel);
         RectTransform content = GetOrCreateRect(panel, "Content");
-        SetAnchors(content, 0.12f, 0.18f, 0.88f, 0.86f);
+        // 창만 확대하고 내부 레이아웃은 확대 전 실제 크기(약 630×388)를 유지합니다.
+        // 이전처럼 0.12~0.88 / 0.18~0.86을 그대로 쓰면 Content까지 함께 커져서
+        // 프레임과 내용 사이 여백 비율이 달라지지 않습니다.
+        SetAnchors(content, 0.17168f, 0.2208f, 0.82832f, 0.8192f);
 
         // 자물쇠는 종이 안쪽 상단 중앙에 둡니다. 나무 테두리에 걸치지 않게 합니다.
         Image lockIcon = GetOrCreateImage(content, "PasswordLockHeaderIcon", content);
         lockIcon.sprite = LoadSprite(IconLockPath);
         lockIcon.type = Image.Type.Simple;
         lockIcon.preserveAspect = true;
-        SetAnchors(lockIcon.rectTransform, 0.43f, 0.81f, 0.57f, 1f);
+        // 투명 여백이 작은 자물쇠 원본이 Content 끝까지 차면 찢어진 종이를 넘어 나무
+        // 프레임에 걸립니다. 아래쪽 기준은 유지하고 위쪽만 줄여 양피지 안에 가둡니다.
+        SetAnchors(lockIcon.rectTransform, 0.43f, 0.81f, 0.57f, 0.94f);
 
         TextMeshProUGUI roomLabel = GetOrCreateText(content, "PasswordRoomLabel", font);
         SetAnchors(roomLabel.rectTransform, 0f, 0.63f, 1f, 0.80f);
