@@ -31,8 +31,6 @@ public static class WaitingYardBuilder
     private const string UsedPrefabs =
         "Assets/ThirdPartyUsed/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/";
     private const string MirrorMeshPath = UsedPrefabs + "Furniture_M/Mirror_Tall.prefab";
-    private const string PadFloorPath = UsedPrefabs + "Fantasy_M/Dungeon_Floor_Stone.prefab";
-    private const string PadBeamPath = UsedPrefabs + "Fantasy_M/Enter_Light.prefab";
 
     [MenuItem("Tools/Waiting Yard/대기 마당 프리팹 다시 만들기")]
     private static void BuildAll()
@@ -82,22 +80,97 @@ public static class WaitingYardBuilder
 
     // ---------------------------------------------------------------- 승강장
 
-    /// <summary>돌바닥 + 빛기둥. 빛기둥(<c>Enter_Light</c>)에는 콜라이더가 없어서
-    /// 통과해 들어가 설 수 있고, 8m 높이라 멀리서도 승강장을 찾을 수 있습니다.</summary>
+    // 승강장 치수(m). 원점은 바닥판 한가운데입니다.
+    private const float PadPlatformWidth = 2.40f;
+
+    /// <summary>바닥판 두께입니다. 얇게 유지해야 합니다 — 도착한 사람이 승강장 한가운데로
+    /// 순간이동하므로, 두꺼우면 판 속에서 솟아오릅니다(예전 돌바닥은 0.04m).</summary>
+    private const float PadPlatformThickness = 0.06f;
+
+    private const float PadPostInset = 1.05f;
+    private const float PadPostHeight = 4.00f;
+    private const float PadRailHeight = 0.95f;
+
+    /// <summary>
+    /// 광산 리프트. 나무 데릭 프레임에 도르래와 사슬이 걸리고 한쪽 기둥에 등이 답니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 예전에는 <c>Dungeon_Floor_Stone</c> + <c>Enter_Light</c>(주황 발광 기둥)였습니다.
+    /// 던전용 에셋이라 파스텔 로우폴리 마을 한복판에서 <b>혼자 채도 높은 주황으로
+    /// 튀었습니다</b>. 지하로 내려가는 장치라는 설정에는 광산 리프트가 더 맞고,
+    /// 나무·철은 마을 목재와 같은 계열입니다.
+    /// </para>
+    /// <para>
+    /// <b>높이를 4m 로 잡은 이유</b>는 빛기둥이 하던 일을 대신해야 하기 때문입니다.
+    /// 8m 빛기둥은 멀리서도 승강장을 찾게 해 줬는데 낮은 발판만 남기면 그 기능이
+    /// 사라집니다. 데릭 프레임은 광산 권양기의 실제 모습이면서 실루엣이 멀리서 읽히고,
+    /// 밤에는 등이 그 역할을 이어받습니다.
+    /// </para>
+    /// <para>
+    /// <b>콜라이더는 바닥판과 기둥 넷에만</b> 답니다. 도착한 사람은 승강장
+    /// <b>한가운데</b>로 순간이동하므로(<c>WaitingYardConfig.YardArrivalPosition</c>),
+    /// 난간·보·사슬·도르래에 콜라이더를 달면 그 안에 갇히거나 밀려 나갑니다. 기둥
+    /// 사이가 1.96m 라 반지름 0.3m 캡슐이 어느 방향으로도 걸어 나올 수 있습니다.
+    /// 예전 빛기둥도 같은 이유로 콜라이더가 없었습니다.
+    /// </para>
+    /// </remarks>
     private static GameObject BuildPadPrefab()
     {
         var root = new GameObject("PF_TeleportPad");
         try
         {
-            GameObject floor = InstantiateVendor(PadFloorPath, root.transform);
-            if (floor != null) floor.name = "PadFloor";
+            Material timber = EnsureLiftTimberMaterial();
+            Material iron = EnsureLiftIronMaterial();
 
-            GameObject beam = InstantiateVendor(PadBeamPath, root.transform);
-            if (beam != null)
+            PadBox(root.transform, "PadFloor", timber,
+                new Vector3(0f, PadPlatformThickness * 0.5f, 0f),
+                new Vector3(PadPlatformWidth, PadPlatformThickness, PadPlatformWidth),
+                collider: true);
+
+            var frame = new GameObject("Frame");
+            frame.transform.SetParent(root.transform, false);
+
+            for (int i = 0; i < 4; i++)
             {
-                beam.name = "PadBeam";
-                beam.transform.localScale = new Vector3(0.5f, 0.55f, 0.5f);
+                float sx = (i == 0 || i == 1) ? 1f : -1f;
+                float sz = (i == 0 || i == 3) ? 1f : -1f;
+                PadBox(frame.transform, "Post_" + i, timber,
+                    new Vector3(sx * PadPostInset, PadPostHeight * 0.5f, sz * PadPostInset),
+                    new Vector3(0.14f, PadPostHeight, 0.14f), collider: true);
             }
+
+            float headY = PadPostHeight + 0.08f;
+            float span = PadPostInset * 2f + 0.14f;
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? 1f : -1f;
+                PadBox(frame.transform, "HeadBeam_X_" + i, timber,
+                    new Vector3(0f, headY, side * PadPostInset),
+                    new Vector3(span, 0.16f, 0.16f), collider: false);
+                PadBox(frame.transform, "HeadBeam_Z_" + i, timber,
+                    new Vector3(side * PadPostInset, headY, 0f),
+                    new Vector3(0.16f, 0.16f, span), collider: false);
+            }
+
+            // 난간은 세 면만 답니다. 네 면을 다 두르면 들어가는 입구가 안 읽힙니다.
+            for (int side = 0; side < 3; side++)
+            {
+                var rail = new GameObject("Rail_" + side);
+                rail.transform.SetParent(frame.transform, false);
+                rail.transform.localRotation = Quaternion.Euler(0f, side * 90f, 0f);
+
+                PadBox(rail.transform, "Top", iron,
+                    new Vector3(0f, PadRailHeight, PadPostInset),
+                    new Vector3(span, 0.06f, 0.06f), collider: false);
+                PadBox(rail.transform, "Mid", iron,
+                    new Vector3(0f, PadRailHeight * 0.55f, PadPostInset),
+                    new Vector3(span, 0.05f, 0.05f), collider: false);
+            }
+
+            BuildPadBraces(frame.transform, timber, headY);
+            BuildPadHoist(frame.transform, iron, headY);
+            BuildPadLantern(frame.transform);
 
             root.AddComponent<TeleportPad>();
             return SaveAndReturn(root, PadPrefabPath);
@@ -106,6 +179,136 @@ public static class WaitingYardBuilder
         {
             Object.DestroyImmediate(root);
         }
+    }
+
+    /// <summary>
+    /// 권양기. 도르래와 그 아래로 내려온 사슬·고리입니다.
+    /// </summary>
+    /// <remarks>
+    /// 처음에는 사슬 두 줄을 0.05m 굵기로 바닥까지 내렸는데, 렌더해 보니 두 줄이 한
+    /// 덩어리로 뭉쳐 <b>가운데 굵은 기둥</b>처럼 보였습니다 — 매달린 느낌이 전혀 나지
+    /// 않았습니다. 그래서 한 줄로 줄이고 굵기를 0.035m 로 낮추고, 바닥에 닿지 않게
+    /// 가슴 높이에서 고리로 끝냅니다. 케이블이 내려와 걸린 것처럼 읽힙니다.
+    /// </remarks>
+    private static void BuildPadHoist(Transform frame, Material iron, float headY)
+    {
+        float wheelY = headY + 0.26f;
+
+        var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        wheel.name = "Pulley";
+        wheel.transform.SetParent(frame, false);
+        wheel.transform.localPosition = new Vector3(0f, wheelY, 0f);
+        // 실린더 축은 로컬 +Y 입니다. Z 로 90도 눕혀 바퀴가 서게 합니다.
+        wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        wheel.transform.localScale = new Vector3(0.58f, 0.07f, 0.58f);
+        wheel.GetComponent<MeshRenderer>().sharedMaterial = iron;
+        Object.DestroyImmediate(wheel.GetComponent<Collider>());
+
+        // 도르래를 얹는 받침대. 없으면 바퀴가 공중에 뜬 것처럼 보입니다.
+        PadBox(frame, "PulleyMount", iron,
+            new Vector3(0f, headY + 0.13f, 0f), new Vector3(0.10f, 0.26f, 0.10f), collider: false);
+
+        const float HookY = 1.40f;
+        PadBox(frame, "Chain", iron,
+            new Vector3(0f, (wheelY + HookY) * 0.5f, 0f),
+            new Vector3(0.035f, wheelY - HookY, 0.035f), collider: false);
+        PadBox(frame, "Hook", iron,
+            new Vector3(0f, HookY - 0.06f, 0f), new Vector3(0.12f, 0.12f, 0.05f), collider: false);
+    }
+
+    /// <summary>
+    /// 기둥과 머리보가 만나는 네 모서리의 짧은 45도 보강재입니다.
+    /// </summary>
+    /// <remarks>
+    /// 이것 하나로 "짜 맞춘 목조 구조물"로 읽힙니다. 없으면 기둥 넷과 보 넷이
+    /// 그냥 맞닿아 있어 정자(gazebo) 프레임처럼 보입니다 — 실제로 첫 렌더가 그랬습니다.
+    /// </remarks>
+    private static void BuildPadBraces(Transform frame, Material timber, float headY)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            float sx = (i == 0 || i == 1) ? 1f : -1f;
+            float sz = (i == 0 || i == 3) ? 1f : -1f;
+
+            var brace = new GameObject("Brace_" + i);
+            brace.transform.SetParent(frame, false);
+            brace.transform.localPosition = new Vector3(
+                sx * (PadPostInset - 0.24f), headY - 0.24f, sz * (PadPostInset - 0.24f));
+            // 기둥에서 보로 비스듬히 걸칩니다. 방향은 모서리마다 바꿉니다.
+            brace.transform.localRotation = Quaternion.Euler(0f, sx * sz > 0f ? 45f : -45f, 45f);
+
+            PadBox(brace.transform, "Timber", timber,
+                Vector3.zero, new Vector3(0.10f, 0.68f, 0.10f), collider: false);
+        }
+    }
+
+    /// <summary>
+    /// 등입니다. 8m 빛기둥이 하던 "멀리서 승강장을 찾게 해 주는" 일을 이어받습니다.
+    /// 점광원 하나만 씁니다 — URP 의 오브젝트별 추가 광원 한도가 4라 승강장 하나가
+    /// 예산을 다 쓰면 근처 조명이 튑니다.
+    /// </summary>
+    private static void BuildPadLantern(Transform frame)
+    {
+        var lantern = new GameObject("Lantern");
+        lantern.transform.SetParent(frame, false);
+        // 사슬과 겹쳐 보이지 않게 모서리 기둥 위쪽에 답니다. 처음 (1.05, 3.10) 에 뒀더니
+        // 카메라 각도에 따라 가운데 사슬에 붙은 것처럼 보였습니다.
+        lantern.transform.localPosition = new Vector3(PadPostInset, 3.62f, -PadPostInset);
+
+        PadBox(lantern.transform, "Housing", EnsureLiftLampMaterial(),
+            Vector3.zero, new Vector3(0.20f, 0.26f, 0.20f), collider: false);
+
+        var glow = lantern.AddComponent<Light>();
+        glow.type = LightType.Point;
+        glow.range = 9f;
+        glow.intensity = 2.4f;
+        glow.color = new Color(1f, 0.86f, 0.62f);
+        glow.shadows = LightShadows.None;
+    }
+
+    private static void PadBox(
+        Transform parent, string name, Material material,
+        Vector3 localPosition, Vector3 size, bool collider)
+    {
+        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = name;
+        box.transform.SetParent(parent, false);
+        box.transform.localPosition = localPosition;
+        box.transform.localScale = size;
+        box.GetComponent<MeshRenderer>().sharedMaterial = material;
+        if (!collider) Object.DestroyImmediate(box.GetComponent<Collider>());
+    }
+
+    private static Material EnsureLiftTimberMaterial() =>
+        EnsureLiftMaterial("M_MineLift_Timber", new Color(0.478f, 0.329f, 0.200f), 0.15f, 0f, null);
+
+    private static Material EnsureLiftIronMaterial() =>
+        EnsureLiftMaterial("M_MineLift_Iron", new Color(0.235f, 0.235f, 0.255f), 0.45f, 0.55f, null);
+
+    private static Material EnsureLiftLampMaterial() =>
+        EnsureLiftMaterial("M_MineLift_Lamp", new Color(0.165f, 0.149f, 0.133f), 0.5f, 0f,
+            new Color(1f, 0.86f, 0.62f) * 1.1f);
+
+    private static Material EnsureLiftMaterial(
+        string name, Color color, float smoothness, float metallic, Color? emission)
+    {
+        string path = MaterialFolder + "/" + name + ".mat";
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null) return existing;
+
+        var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+        material.SetColor("_BaseColor", color);
+        material.SetFloat("_Smoothness", smoothness);
+        material.SetFloat("_Metallic", metallic);
+        if (emission.HasValue)
+        {
+            material.EnableKeyword("_EMISSION");
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            material.SetColor("_EmissionColor", emission.Value);
+        }
+
+        AssetDatabase.CreateAsset(material, path);
+        return material;
     }
 
     // ------------------------------------------------------------------ 마당
