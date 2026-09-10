@@ -78,6 +78,10 @@ public static class RoomBrowserUIBuilder
     private const float ButtonFontSize = 34f;
     private const float RowFontSize = 30f;
 
+    /*---------- 방 생성 폼 공통 레이아웃 ----------*/
+    private const float CreateControlLeft = 0.32f;
+    private const float CreateControlRight = 0.96f;
+
     /// <summary>
     /// 목록 열 폭 비율입니다. 헤더와 행이 <b>같은 값</b>을 씁니다 (명세 v3 §3).
     /// 자물쇠 · 제목 · 라운드 · 인원 · 상태.
@@ -386,22 +390,23 @@ public static class RoomBrowserUIBuilder
         SetAnchors(content, 0.17f, 0.13f, 0.88f, 0.89f);
 
         TextMeshProUGUI header = GetOrCreateText(content, "CreateHeaderLabel", font);
-        SetAnchors(header.rectTransform, 0f, 0.92f, 1f, 1f);
+        // 작은 머리말을 제목 쪽으로 내려 두 줄이 하나의 제목 묶음으로 보이게 합니다.
+        SetAnchors(header.rectTransform, 0f, 0.88f, 1f, 0.96f);
         ConfigureLabel(header, HeaderFontSize, TextAlignmentOptions.Left, Ink);
 
         TextMeshProUGUI title = GetOrCreateText(content, "CreateTitleLabel", font);
         SetAnchors(title.rectTransform, 0f, 0.78f, 1f, 0.92f);
         ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink, bold: true);
 
-        // 라벨 + 컨트롤 네 줄. 줄 높이 0.11 ≈ 62px 로 명세의 58~66px 범위입니다.
-        float[] rowTops = { 0.70f, 0.56f, 0.42f, 0.28f };
-        const float rowHeight = 0.11f;
+        // 제목과 버튼 사이에 네 줄을 균등하게 배치합니다. 첫 줄 위와 마지막 줄 아래에도
+        // 충분한 숨 쉴 공간을 두어 폼이 아래로 쏠리지 않게 합니다.
+        float[] rowTops = { 0.745f, 0.610f, 0.475f, 0.340f };
+        const float rowHeight = 0.105f;
 
         BuildFieldRow(content, "RoomNameFieldLabel", font, rowTops[0], rowHeight,
             out RectTransform nameSlot);
         CreateInput(nameSlot, "RoomTitleInput", font, out Image titleBackground);
-        // 입력칸은 종이의 오른쪽 안전 여백을 침범하지 않도록 선택 컨트롤보다 짧게 둡니다.
-        SetAnchors(titleBackground.rectTransform, 0f, 0f, 0.94f, 1f);
+        StretchFull(titleBackground.rectTransform);
         CreateErrorBorder(titleBackground.transform, "RoomTitleErrorBorder");
 
         BuildFieldRow(content, "RoundFieldLabel", font, rowTops[1], rowHeight,
@@ -418,7 +423,7 @@ public static class RoomBrowserUIBuilder
         // (UI_CreateRoom.Images 주석 참조).
         CreateInput(passwordSlot, "CreatePasswordInput", font, out Image passwordBackground,
             withLock: true);
-        SetAnchors(passwordBackground.rectTransform, 0f, 0f, 0.94f, 1f);
+        StretchFull(passwordBackground.rectTransform);
         CreateErrorBorder(passwordBackground.transform, "PasswordErrorBorder");
 
         // 닉네임은 프로필에서 옵니다. 바인딩 계약만 남기고 화면에서는 감춥니다.
@@ -427,13 +432,13 @@ public static class RoomBrowserUIBuilder
         nicknameBackground.gameObject.SetActive(false);
 
         TextMeshProUGUI status = GetOrCreateText(content, "CreateStatusLabel", font);
-        SetAnchors(status.rectTransform, 0f, 0.15f, 1f, 0.22f);
+        SetAnchors(status.rectTransform, 0f, 0.19f, 1f, 0.235f);
         ConfigureLabel(status, StatusFontSize, TextAlignmentOptions.Left, Crayon);
 
         // 명세 v3: 약 340~370×72~84px, play icon + 텍스트 + 빨간 밑줄을 한 프리팹에.
         Button submit = CreateWoodButton(content, "CreateSubmitButton", "CreateSubmitLabel",
             font, withUnderline: true);
-        SetAnchors((RectTransform)submit.transform, 0.52f, 0.03f, 1f, 0.17f);
+        SetAnchors((RectTransform)submit.transform, 0.52f, 0.06f, 1f, 0.19f);
         Image playIcon = GetOrCreateImage(submit.transform, "SubmitIcon", submit.transform);
         playIcon.sprite = LoadSprite(IconPlayPath);
         playIcon.type = Image.Type.Simple;
@@ -443,7 +448,7 @@ public static class RoomBrowserUIBuilder
         // 실행 피드백에 따라 생성 버튼 옆에 명시적인 퇴로를 둡니다. Esc도 같은 이벤트를
         // 발생시키므로 마우스와 키보드 어느 쪽으로도 닫을 수 있습니다.
         Button back = CreateWoodButton(content, "CreateBackButton", "CreateBackLabel", font);
-        SetAnchors((RectTransform)back.transform, 0f, 0.03f, 0.45f, 0.17f);
+        SetAnchors((RectTransform)back.transform, 0f, 0.06f, 0.45f, 0.19f);
         TextMeshProUGUI backLabel = GetOrCreateText(back.transform, "CreateBackLabel", font);
         backLabel.text = "뒤로 가기";
         back.gameObject.SetActive(true);
@@ -459,7 +464,7 @@ public static class RoomBrowserUIBuilder
         window.type = Image.Type.Sliced;
         SetAnchors(window.rectTransform, 0.025f, 0.105f, 0.975f, 0.955f);
 
-        ClearLegacyChildren(root, "RoomListWindow", "BackButton");
+        ClearLegacyChildren(root, "RoomListWindow");
 
         Transform panel = window.transform;
         // Content 를 통째로 지우고 새로 만듭니다. 이름만 남겨 재사용하면 그 안에
@@ -469,7 +474,8 @@ public static class RoomBrowserUIBuilder
         SetAnchors(content, 0.09f, 0.13f, 0.91f, 0.89f);
 
         TextMeshProUGUI header = GetOrCreateText(content, "RoomListHeaderLabel", font);
-        SetAnchors(header.rectTransform, 0f, 0.92f, 0.30f, 1f);
+        // 생성 화면과 같은 제목 간격을 사용합니다.
+        SetAnchors(header.rectTransform, 0f, 0.88f, 0.30f, 0.96f);
         ConfigureLabel(header, HeaderFontSize, TextAlignmentOptions.Left, Ink);
         header.text = "게임 참가";
 
@@ -493,7 +499,7 @@ public static class RoomBrowserUIBuilder
 
         TextMeshProUGUI count = GetOrCreateText(content, "RoomCountLabel", font);
         // 빈 목록/검색 실패/오류 안내는 표 본문 한가운데에서 읽히게 합니다.
-        SetAnchors(count.rectTransform, 0f, 0.02f, 0.965f, 0.608f);
+        SetAnchors(count.rectTransform, 0f, 0.12f, 0.965f, 0.708f);
         ConfigureLabel(count, 42f, TextAlignmentOptions.Center, Ink, bold: true);
         count.raycastTarget = false;
 
@@ -501,7 +507,7 @@ public static class RoomBrowserUIBuilder
         Image columnHeader = GetOrCreateImage(content, "ColumnHeader", content);
         columnHeader.color = new Color(FieldFill.r, FieldFill.g, FieldFill.b, 0.42f);
         columnHeader.raycastTarget = false;
-        SetAnchors(columnHeader.rectTransform, 0f, 0.608f, 0.965f, 0.68f);
+        SetAnchors(columnHeader.rectTransform, 0f, 0.708f, 0.965f, 0.78f);
 
         RectTransform headerLockCell = GetOrCreateRect(columnHeader.transform, "HeaderLockCell");
         PlaceColumn(headerLockCell, 0);
@@ -532,7 +538,7 @@ public static class RoomBrowserUIBuilder
         ScrollRect scroll = GetOrCreateScrollRect(content, "RoomScrollView");
         RectTransform scrollRect = (RectTransform)scroll.transform;
         // 1920×1080 기준 정확히 5 × 82px만 보입니다. 여섯 번째 행은 스크롤 뒤에서 시작합니다.
-        SetAnchors(scrollRect, 0f, 0.02f, 0.965f, 0.608f);
+        SetAnchors(scrollRect, 0f, 0.12f, 0.965f, 0.708f);
 
         // 뷰포트를 따로 두지 않고 스크롤 사각형 자체를 뷰포트로 씁니다.
         // 넘치는 행을 잘라내려면 마스크가 필요합니다.
@@ -572,19 +578,19 @@ public static class RoomBrowserUIBuilder
         scrollbarArt.sprite = LoadSprite(ScrollbarPath);
         scrollbarArt.type = Image.Type.Sliced;
         scrollbarArt.raycastTarget = false;
-        SetAnchors(scrollbarArt.rectTransform, 0.975f, 0.02f, 1f, 0.608f);
+        SetAnchors(scrollbarArt.rectTransform, 0.975f, 0.12f, 1f, 0.708f);
 
         // 헤더와 다섯 행을 하나의 표로 읽을 수 있게 외곽선까지 닫습니다.
-        CreateVerticalGridLine(content, "GridBorderLeft", 0f, 0.02f, 0.68f);
-        CreateVerticalGridLine(content, "GridBorderRight", 0.965f, 0.02f, 0.68f);
-        CreateHorizontalGridLine(content, "GridBorderBottom", 0.02f);
+        CreateVerticalGridLine(content, "GridBorderLeft", 0f, 0.12f, 0.78f);
+        CreateVerticalGridLine(content, "GridBorderRight", 0.965f, 0.12f, 0.78f);
+        CreateHorizontalGridLine(content, "GridBorderBottom", 0.12f);
         // 새로고침 중 기존 행이 남아 있어도 상태 문구가 행 위에 보이게 합니다.
         count.transform.SetAsLastSibling();
 
-        // 명세 v3: 약 285~320×70~82px, 좌측 화살표를 별도 자식으로.
-        // 게시판 안이 아니라 밖(우하단)에 둡니다 - 창 프레임에 겹치지 않습니다.
-        Button back = CreateWoodButton(root, "BackButton", "BackLabel", font);
-        SetAnchors((RectTransform)back.transform, 0.760f, 0.028f, 0.930f, 0.090f);
+        // 표를 위로 옮겨 확보한 하단 여백 안에 뒤로 가기를 넣습니다. 이제 버튼이
+        // 게시판 프레임 밖으로 튀어나오지 않고 목록 영역 바로 아래에 놓입니다.
+        Button back = CreateWoodButton(content, "BackButton", "BackLabel", font);
+        SetAnchors((RectTransform)back.transform, 0.760f, 0.01f, 0.965f, 0.11f);
         Image backIcon = GetOrCreateImage(back.transform, "BackIcon", back.transform);
         backIcon.sprite = LoadSprite(IconBackPath);
         backIcon.type = Image.Type.Simple;
@@ -663,7 +669,9 @@ public static class RoomBrowserUIBuilder
         ConfigureLabel(label, FieldFontSize, TextAlignmentOptions.Left, Ink);
 
         controlSlot = GetOrCreateRect(content, labelName + "Slot");
-        SetAnchors(controlSlot, 0.32f, bottom, 1f, top);
+        // 네 설정 컨트롤이 모두 같은 슬롯 경계를 사용합니다. 입력칸만 자식 폭을 따로
+        // 줄이는 이중 계산을 없애 선택기와 입력칸의 오른쪽 끝을 정확히 맞춥니다.
+        SetAnchors(controlSlot, CreateControlLeft, bottom, CreateControlRight, top);
     }
 
     /// <summary>

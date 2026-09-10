@@ -62,8 +62,36 @@ public sealed class RoomBrowserUIPrefabTests
                 "CreateWindow/Content/RoomNameFieldLabelSlot/RoomTitleInput");
             RectTransform passwordInput = (RectTransform)create.Find(
                 "CreateWindow/Content/PasswordFieldLabelSlot/CreatePasswordInput");
-            Assert.That(roomTitleInput.anchorMax.x, Is.EqualTo(0.94f));
-            Assert.That(passwordInput.anchorMax.x, Is.EqualTo(0.94f));
+            Assert.That(roomTitleInput.anchorMax.x, Is.EqualTo(1f));
+            Assert.That(passwordInput.anchorMax.x, Is.EqualTo(1f));
+
+            string[] fieldSlots =
+            {
+                "RoomNameFieldLabelSlot", "RoundFieldLabelSlot",
+                "VisibilityFieldLabelSlot", "PasswordFieldLabelSlot"
+            };
+            foreach (string fieldSlot in fieldSlots)
+            {
+                RectTransform slot = (RectTransform)create.Find(
+                    $"CreateWindow/Content/{fieldSlot}");
+                Assert.That(slot.anchorMin.x, Is.EqualTo(0.32f).Within(0.0001f));
+                Assert.That(slot.anchorMax.x, Is.EqualTo(0.96f).Within(0.0001f));
+            }
+
+            RectTransform createHeader = (RectTransform)create.Find(
+                "CreateWindow/Content/CreateHeaderLabel");
+            Assert.That(createHeader.anchorMin.y, Is.EqualTo(0.88f).Within(0.0001f));
+            Assert.That(createHeader.anchorMax.y, Is.EqualTo(0.96f).Within(0.0001f));
+
+            RectTransform firstField = (RectTransform)create.Find(
+                "CreateWindow/Content/RoomNameFieldLabelSlot");
+            RectTransform lastField = (RectTransform)create.Find(
+                "CreateWindow/Content/PasswordFieldLabelSlot");
+            RectTransform createBack = (RectTransform)back;
+            Assert.That(firstField.anchorMax.y, Is.EqualTo(0.745f).Within(0.0001f));
+            Assert.That(lastField.anchorMin.y, Is.EqualTo(0.235f).Within(0.0001f));
+            Assert.That(createBack.anchorMin.y, Is.EqualTo(0.06f).Within(0.0001f));
+            Assert.That(createBack.anchorMax.y, Is.EqualTo(0.19f).Within(0.0001f));
 
             Color dim = modal.GetComponent<Image>().color;
             Assert.That(dim.r, Is.EqualTo(74f / 255f).Within(0.001f));
@@ -88,11 +116,27 @@ public sealed class RoomBrowserUIPrefabTests
                 .GetComponent<TextMeshProUGUI>();
             Assert.That(count.text, Is.Empty);
             Assert.That(count.rectTransform.anchorMin,
-                Is.EqualTo(new Vector2(0f, 0.02f)));
+                Is.EqualTo(new Vector2(0f, 0.12f)));
             Assert.That(count.rectTransform.anchorMax,
-                Is.EqualTo(new Vector2(0.965f, 0.608f)));
+                Is.EqualTo(new Vector2(0.965f, 0.708f)));
             Assert.That(count.fontSize, Is.EqualTo(42f));
             Assert.That(count.alignment, Is.EqualTo(TextAlignmentOptions.Center));
+
+            RectTransform listHeader = (RectTransform)list.Find(
+                "RoomListWindow/Content/RoomListHeaderLabel");
+            Assert.That(listHeader.anchorMin.y, Is.EqualTo(0.88f).Within(0.0001f));
+            Assert.That(listHeader.anchorMax.y, Is.EqualTo(0.96f).Within(0.0001f));
+
+            Assert.That(tableHeader.GetComponent<RectTransform>().anchorMin.y,
+                Is.EqualTo(0.708f).Within(0.0001f));
+            Assert.That(tableHeader.GetComponent<RectTransform>().anchorMax.y,
+                Is.EqualTo(0.78f).Within(0.0001f));
+
+            RectTransform listBack = (RectTransform)list.Find(
+                "RoomListWindow/Content/BackButton");
+            Assert.That(listBack, Is.Not.Null);
+            Assert.That(listBack.anchorMin.y, Is.EqualTo(0.01f).Within(0.0001f));
+            Assert.That(listBack.anchorMax.y, Is.EqualTo(0.11f).Within(0.0001f));
         }
         finally
         {
