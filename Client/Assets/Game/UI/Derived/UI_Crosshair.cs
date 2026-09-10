@@ -4,9 +4,13 @@ using UnityEngine.UI;
 /// <summary>
 /// 아이템을 손에 든 동안 화면 중앙에 띄우는 십자 조준선입니다.
 ///
-/// 표시 조건을 무기 타입이 아니라 <see cref="HeldItemUtility.IsEquipped"/>에 연결하기 때문에,
-/// 앞으로 추가될 아이템도 획득 시 <c>NotifyPickedUp</c>만 부르면(홀스터·놓기·행동 게이트가
-/// 동작하려면 어차피 필수입니다) 별도 작업 없이 조준선이 따라옵니다.
+/// 표시 조건을 무기 타입이 아니라 <see cref="PlayerActionGate.CanShowCrosshair"/>에 연결하기
+/// 때문에, 앞으로 추가될 아이템도 획득 시 <c>NotifyPickedUp</c>만 부르면(홀스터·놓기·행동
+/// 게이트가 동작하려면 어차피 필수입니다) 별도 작업 없이 조준선이 따라옵니다.
+///
+/// <b>조준 중에만 보입니다.</b> 1인칭은 화면 중앙이 곧 조준선이라 항상 조준 상태이고,
+/// 3인칭에서는 우클릭 견착에 들어갔을 때만 뜹니다. 3인칭에서 그냥 들고 있을 때 조준선을
+/// 띄우면, 카메라가 어깨 뒤에 있어 표시 위치와 실제 탄착점이 어긋나 보입니다.
 ///
 /// 조준 기준점은 <see cref="WeaponAiming.GetAimScreenPoint"/>와 같은 화면 중앙이라,
 /// 표시 위치와 실제 탄착점이 구조적으로 어긋나지 않습니다.
@@ -45,8 +49,8 @@ public sealed class UI_Crosshair : UIFixed
 
         // 커서 잠금 상태는 조건에 넣지 않습니다. 에디터에서는 Game 뷰 포커스에 따라
         // 수시로 풀려서, 아이템을 들고 있어도 조준선이 안 뜨는 원인이었습니다.
-        // 전체 화면 UI나 붓질 중 숨기는 것은 PlayerActionGate가 이미 처리합니다.
-        SetVisible(HeldItemUtility.IsEquipped && PlayerActionGate.CanUseHeldItem);
+        // 전체 화면 UI나 붓질 중 숨기는 것, 그리고 시점 조건은 PlayerActionGate가 처리합니다.
+        SetVisible(PlayerActionGate.CanShowCrosshair);
         ApplyScaleCompensation();
     }
 

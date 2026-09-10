@@ -3,29 +3,42 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 서버가 확정한 오브젝트 상태를 실제 <see cref="Painting"/> 오브젝트에 반영합니다.
+/// 완성된 그림을 Host Object Entity에 연결하고 서버 확정 상태를 화면에 반영합니다.
 /// </summary>
 /// <remarks>
-/// <b>읽기 방향만 담당합니다.</b> 입력을 받아 서버에 요청하는 것은 상호작용 쪽 일이고,
-/// 여기는 "서버가 이렇게 됐다고 한다"를 화면으로 옮기기만 합니다. 둘을 한 곳에 두면
-/// 내가 한 행동과 서버가 확정한 결과가 뒤섞여 무엇이 원인인지 분간이 안 됩니다.
+/// 호스트는 새 <see cref="Painting"/>을 2400으로 등록하고, 이 컴포넌트가 소유한
+/// <see cref="HostAuthorityPaintingObjectController"/>가 2405를 판정합니다. 모든 참가자는
+/// 2401로 그림과 EntityId를 잇고 2409 확정만 화면에 적용합니다.
 ///
-/// <b>그림과 EntityId를 잇는 규칙</b>은 주인입니다. 서버가 "오브젝트 1001의 주인은 E2"라고
-/// 하면, 클라이언트는 <see cref="Painting.OwnerLabel"/>이 <c>"E2"</c>인 그림에 그 번호를
-/// 붙입니다. 참가자마다 그림이 한 장이라는 지금 규칙에서만 성립하며, 한 사람이 여러 장을
-/// 갖게 되면 서버가 생성 시점에 번호를 알려주는 방식이 필요합니다.
+/// <b>그림과 EntityId를 잇는 규칙</b>은 2401의 최초 창작자와 생성 위치입니다. 같은 창작자의 그림이
+/// 여러 장이면 아직 연결되지 않은 그림 중 spawn 위치와 가장 가까운 것을 선택합니다.
 ///
-/// 캔버스 이미지는 다루지 않습니다(1차 범위 제외). 소유권과 위치만 맞춥니다.
+/// 캔버스 이미지는 다루지 않습니다(1차 범위 제외). 최초 창작자는 그림 식별용 불변값이고,
+/// 밤 도난 뒤의 점수 귀속 소유자는 배치된 집으로 따로 판정합니다.
 /// </remarks>
 [DisallowMultipleComponent]
 public sealed class PaintingNetworkBridge : MonoBehaviour
 {
+    private const uint PaintingDefinitionIdentifier = 646;
+    private const uint FirstPaintingEntityOffset = 100;
+
     private IWorldObjectService _objects;
     private IEntityIdRegistry _entities;
+    private IHostAuthorityObjectService _hostObjects;
+    private IHostAuthoritySession _hostSession;
+    private Func<bool> _isLocalAuthorityHost;
     private Func<ushort, Transform> _resolveHolderAnchor;
     private Func<int, House> _resolveHouse;
+    private Action<ushort, bool> _applyHolderCarrying;
+    private HostAuthorityPaintingObjectController _hostController;
 
     private readonly Dictionary<ushort, Painting> _paintingsByEntity = new();
+    private readonly Dictionary<ushort, HostObjectSpawnRequest> _spawnsByEntity = new();
+    private readonly HashSet<Painting> _spawnRequestedPaintings = new();
+    private readonly HashSet<ushort> _networkCarriers = new();
+    private readonly HashSet<ushort> _carrierScratch = new();
+    private readonly System.Random _testOwnerRandom = new System.Random();
+    private uint _nextPaintingEntityIdentifier;
     private bool _configured;
 
     /// <summary>모르는 오브젝트라 반영하지 못한 알림 수입니다. 진단용입니다.</summary>
@@ -45,12 +58,16 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         {
             if (!_configured) return 0;
 
-            int paintings = 0;
+            int pending = 0;
+            foreach (KeyValuePair<ushort, HostObjectSpawnRequest> pair in _spawnsByEntity)
+                if (!_paintingsByEntity.ContainsKey(pair.Key)) pending++;
+
             IReadOnlyList<WorldObjectState> objects = _objects.Objects;
             for (int i = 0; i < objects.Count; i++)
-                if (objects[i].Kind == WorldObjectKind.Painting) paintings++;
+                if (objects[i].Kind == WorldObjectKind.Painting &&
+                    !_paintingsByEntity.ContainsKey(objects[i].EntityIdentifier)) pending++;
 
-            return paintings - _paintingsByEntity.Count;
+            return pending;
         }
     }
 
@@ -72,17 +89,32 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     public void Configure(
         IWorldObjectService objects,
         IEntityIdRegistry entities,
+        IHostAuthorityObjectService hostObjects,
+        IHostAuthoritySession hostSession,
+        Func<bool> isLocalAuthorityHost,
         Func<ushort, Transform> resolveHolderAnchor,
-        Func<int, House> resolveHouse)
+        Func<int, House> resolveHouse,
+        Action<ushort, bool> applyHolderCarrying)
     {
         _objects = objects ?? throw new ArgumentNullException(nameof(objects));
         _entities = entities ?? throw new ArgumentNullException(nameof(entities));
+        _hostObjects = hostObjects ?? throw new ArgumentNullException(nameof(hostObjects));
+        _hostSession = hostSession ?? throw new ArgumentNullException(nameof(hostSession));
+        _isLocalAuthorityHost = isLocalAuthorityHost
+            ?? throw new ArgumentNullException(nameof(isLocalAuthorityHost));
         _resolveHolderAnchor = resolveHolderAnchor
             ?? throw new ArgumentNullException(nameof(resolveHolderAnchor));
         _resolveHouse = resolveHouse ?? throw new ArgumentNullException(nameof(resolveHouse));
+        _applyHolderCarrying = applyHolderCarrying
+            ?? throw new ArgumentNullException(nameof(applyHolderCarrying));
 
         _objects.Changed += OnObjectChanged;
         _objects.Resynchronized += OnResynchronized;
+        _hostObjects.ObjectSpawned += OnObjectSpawned;
+        _hostController = new HostAuthorityPaintingObjectController(
+            _hostObjects, _hostSession);
+        _nextPaintingEntityIdentifier = _hostSession.DynamicEntityBase +
+            FirstPaintingEntityOffset;
         _configured = true;
 
         ApplyAll();
@@ -108,10 +140,18 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         if (Time.time < _nextRebindTime) return;
 
         _nextRebindTime = Time.time + RebindInterval;
-        if (PendingBindings <= 0) return;
+        BindPendingSpawns();
+        RequestNewPaintingSpawns();
+        if (PendingBindings > 0)
+        {
+            RebindAttempts++;
+            ApplyAll();
+            return;
+        }
 
-        RebindAttempts++;
-        ApplyAll();
+        // 캐릭터가 그림 상태보다 늦게 생성될 수 있으므로 현재 운반자를 주기적으로
+        // 다시 적용합니다. bool 상태 적용은 멱등이므로 중복 호출해도 안전합니다.
+        SyncCarryingPresentation();
     }
 
     private void OnDestroy()
@@ -119,6 +159,13 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         if (_objects == null) return;
         _objects.Changed -= OnObjectChanged;
         _objects.Resynchronized -= OnResynchronized;
+        if (_hostObjects != null) _hostObjects.ObjectSpawned -= OnObjectSpawned;
+        _hostController?.Dispose();
+        foreach (ushort carrier in _networkCarriers)
+            _applyHolderCarrying?.Invoke(carrier, false);
+        _networkCarriers.Clear();
+        _spawnsByEntity.Clear();
+        _spawnRequestedPaintings.Clear();
     }
 
     /// <summary>EntityId로 그림을 찾습니다. 상호작용 쪽이 대상을 지목할 때 씁니다.</summary>
@@ -141,9 +188,204 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         return false;
     }
 
+    private void OnObjectSpawned(ObjectSpawnNotification notification)
+    {
+        HostObjectSpawnRequest spawn = notification?.Spawn;
+        if (spawn == null || spawn.PrefabDefinitionIdentifier != PaintingDefinitionIdentifier ||
+            spawn.EntityIdentifier > ushort.MaxValue ||
+            spawn.OwnerEntityIdentifier > ushort.MaxValue)
+        {
+            return;
+        }
+
+        ushort entityIdentifier = (ushort)spawn.EntityIdentifier;
+        if (!EntityIdRange.IsWorldObject(entityIdentifier)) return;
+
+        _spawnsByEntity[entityIdentifier] = spawn;
+        TryBindSpawn(entityIdentifier, spawn);
+        Debug.Log($"[HostObject][그림 2401 수신] entity={entityIdentifier} " +
+            $"owner={spawn.OwnerEntityIdentifier} revision={spawn.SpawnRevision}");
+    }
+
+    /// <summary>호스트에서 새로 완성된 그림마다 동적 Entity를 한 번 발급합니다.</summary>
+    private void RequestNewPaintingSpawns()
+    {
+        if (_hostSession == null || !_hostSession.IsSimulating ||
+            _isLocalAuthorityHost == null || !_isLocalAuthorityHost())
+        {
+            return;
+        }
+
+        foreach (Painting painting in
+            UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
+        {
+            if (painting == null || IsBound(painting) ||
+                _spawnRequestedPaintings.Contains(painting) ||
+                !TrySelectRandomOwnerEntity(out ushort ownerEntityIdentifier))
+            {
+                continue;
+            }
+
+            if (!TryAllocatePaintingEntity(out ushort entityIdentifier)) return;
+
+            // 임시 게임 규칙: 그림을 만든 로컬 라벨 대신 현재 방 참가자 중 한 명을
+            // 무작위 창작자로 지정합니다. 2400의 Owner는 PlayerId가 아니라 서버가 발급한
+            // Room-local EntityId이며, 2401을 통해 모든 클라이언트가 같은 값을 받습니다.
+            painting.SetOwnerLabel(MatchIdentity.LabelFor(ownerEntityIdentifier));
+            _spawnRequestedPaintings.Add(painting);
+            SendPaintingSpawn(painting, entityIdentifier, ownerEntityIdentifier);
+        }
+    }
+
+    private async void SendPaintingSpawn(
+        Painting painting,
+        ushort entityIdentifier,
+        ushort ownerEntityIdentifier)
+    {
+        Transform target = painting.transform;
+        try
+        {
+            await _hostObjects.SendHostSpawnAsync(new HostObjectSpawnRequest(
+                _hostSession.World,
+                entityIdentifier,
+                PaintingDefinitionIdentifier,
+                1,
+                target.position.x,
+                target.position.y,
+                target.position.z,
+                target.rotation.x,
+                target.rotation.y,
+                target.rotation.z,
+                target.rotation.w,
+                ownerEntityIdentifier));
+            Debug.Log($"[HostObject][그림 2400 전송] entity={entityIdentifier} " +
+                $"owner={ownerEntityIdentifier}");
+        }
+        catch (Exception exception)
+        {
+            _spawnRequestedPaintings.Remove(painting);
+            Debug.LogException(exception);
+        }
+    }
+
+    private bool TryAllocatePaintingEntity(out ushort entityIdentifier)
+    {
+        while (_nextPaintingEntityIdentifier <= EntityIdRange.WorldObjectEnd)
+        {
+            uint candidate = _nextPaintingEntityIdentifier++;
+            if (_spawnsByEntity.ContainsKey((ushort)candidate)) continue;
+            entityIdentifier = (ushort)candidate;
+            return true;
+        }
+
+        entityIdentifier = 0;
+        Debug.LogError("[HostObject][그림 등록 실패] 동적 Entity 구간을 모두 사용했습니다.");
+        return false;
+    }
+
+    private void BindPendingSpawns()
+    {
+        foreach (KeyValuePair<ushort, HostObjectSpawnRequest> pair in _spawnsByEntity)
+        {
+            if (!_paintingsByEntity.ContainsKey(pair.Key))
+                TryBindSpawn(pair.Key, pair.Value);
+        }
+    }
+
+    private void TryBindSpawn(ushort entityIdentifier, HostObjectSpawnRequest spawn)
+    {
+        if (_paintingsByEntity.TryGetValue(entityIdentifier, out Painting existing) &&
+            existing != null)
+        {
+            return;
+        }
+
+        string ownerLabel = MatchIdentity.LabelFor((ushort)spawn.OwnerEntityIdentifier);
+        Vector3 spawnPosition = new Vector3(spawn.PositionX, spawn.PositionY, spawn.PositionZ);
+        Painting closest = FindClosestUnboundPainting(spawnPosition, ownerLabel);
+
+        // 무작위 소유자는 호스트만 정합니다. 다른 클라이언트의 씬 오브젝트는 2401을
+        // 받기 전까지 원래 라벨을 가지고 있으므로, 라벨로 못 찾으면 spawn 위치로 묶습니다.
+        if (closest == null)
+            closest = FindClosestUnboundPainting(spawnPosition, null);
+
+        if (closest == null) return;
+
+        closest.SetOwnerLabel(ownerLabel);
+        closest.EnsureRegistered();
+        _paintingsByEntity[entityIdentifier] = closest;
+        _hostController.Register(
+            entityIdentifier,
+            closest,
+            (ushort)spawn.OwnerEntityIdentifier,
+            spawn.SpawnRevision,
+            spawn.PrefabDefinitionIdentifier);
+    }
+
+    private bool IsBound(Painting painting)
+    {
+        foreach (Painting bound in _paintingsByEntity.Values)
+            if (bound == painting) return true;
+        return false;
+    }
+
+    private Painting FindClosestUnboundPainting(Vector3 spawnPosition, string ownerLabel)
+    {
+        Painting closest = null;
+        float closestDistance = float.PositiveInfinity;
+
+        foreach (Painting painting in
+            UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
+        {
+            if (painting == null || IsBound(painting) ||
+                (ownerLabel != null && painting.OwnerLabel != ownerLabel))
+            {
+                continue;
+            }
+
+            float distance = (painting.transform.position - spawnPosition).sqrMagnitude;
+            if (distance >= closestDistance) continue;
+            closest = painting;
+            closestDistance = distance;
+        }
+
+        return closest;
+    }
+
+    private bool TrySelectRandomOwnerEntity(out ushort entityIdentifier)
+    {
+        IReadOnlyList<ushort> candidates = _entities.EntityIdentifiers;
+        if (candidates == null || candidates.Count == 0)
+        {
+            entityIdentifier = 0;
+            return false;
+        }
+
+        int start = _testOwnerRandom.Next(candidates.Count);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            ushort candidate = candidates[(start + i) % candidates.Count];
+            if (!EntityIdRange.IsCharacter(candidate) ||
+                !_entities.TryGetPlayerIdentifier(candidate, out _))
+            {
+                continue;
+            }
+
+            entityIdentifier = candidate;
+            return true;
+        }
+
+        entityIdentifier = 0;
+        return false;
+    }
+
     private void OnResynchronized() => ApplyAll();
 
-    private void OnObjectChanged(WorldObjectChange change) => Apply(change.Current);
+    private void OnObjectChanged(WorldObjectChange change)
+    {
+        Apply(change.Current);
+        SyncCarryingPresentation();
+    }
 
     /// <summary>
     /// 전체 목록을 다시 받았을 때 화면을 통째로 맞춥니다.
@@ -156,10 +398,49 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     {
         if (!_configured) return;
 
-        _paintingsByEntity.Clear();
+        BindPendingSpawns();
         IReadOnlyList<WorldObjectState> objects = _objects.Objects;
 
         for (int i = 0; i < objects.Count; i++) Apply(objects[i]);
+        SyncCarryingPresentation();
+    }
+
+    /// <summary>
+    /// 서버가 확정한 그림 Holder를 원격 캐릭터의 운반 애니메이션 상태로 반영합니다.
+    /// 로컬 캐릭터의 자세는 PlayerInteractor가 직접 관리합니다.
+    /// </summary>
+    private void SyncCarryingPresentation()
+    {
+        if (!_configured) return;
+
+        _carrierScratch.Clear();
+        IReadOnlyList<WorldObjectState> objects = _objects.Objects;
+        ushort localEntityIdentifier = _objects.LocalEntityIdentifier;
+
+        for (int i = 0; i < objects.Count; i++)
+        {
+            WorldObjectState state = objects[i];
+            if (state.Kind != WorldObjectKind.Painting || !state.IsHeld ||
+                state.HolderEntityIdentifier == localEntityIdentifier)
+            {
+                continue;
+            }
+
+            _carrierScratch.Add(state.HolderEntityIdentifier);
+        }
+
+        foreach (ushort previousCarrier in _networkCarriers)
+        {
+            if (!_carrierScratch.Contains(previousCarrier))
+                _applyHolderCarrying(previousCarrier, false);
+        }
+
+        foreach (ushort currentCarrier in _carrierScratch)
+            _applyHolderCarrying(currentCarrier, true);
+
+        _networkCarriers.Clear();
+        foreach (ushort currentCarrier in _carrierScratch)
+            _networkCarriers.Add(currentCarrier);
     }
 
     private void Apply(WorldObjectState state)
@@ -189,9 +470,10 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             known != null)
             return known;
 
-        if (state.OwnerEntityIdentifier == 0) return null;
+        ushort creatorEntityIdentifier = ResolveCreatorEntityIdentifier(state);
+        if (creatorEntityIdentifier == 0) return null;
 
-        string ownerLabel = MatchIdentity.LabelFor(state.OwnerEntityIdentifier);
+        string ownerLabel = MatchIdentity.LabelFor(creatorEntityIdentifier);
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
@@ -211,8 +493,9 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     /// </remarks>
     private void ApplyPlacement(Painting painting, WorldObjectState state)
     {
-        string ownerLabel = MatchIdentity.LabelFor(state.OwnerEntityIdentifier);
-        painting.SetOwnerLabel(ownerLabel);
+        ushort creatorEntityIdentifier = ResolveCreatorEntityIdentifier(state);
+        if (creatorEntityIdentifier != 0)
+            painting.SetOwnerLabel(MatchIdentity.LabelFor(creatorEntityIdentifier));
         painting.EnsureRegistered();
 
         PaintingRecord record = painting.Record;
@@ -269,10 +552,26 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         Detach(painting);
     }
 
+    /// <summary>
+    /// 그림을 만든 사람은 2401 spawn 값으로 고정합니다. 훔쳐서 다른 집에 배치되더라도
+    /// 창작자는 바뀌지 않고, 현재 점수 귀속 소유자는 LastSecuredHouseId로 따로 관리됩니다.
+    /// </summary>
+    private ushort ResolveCreatorEntityIdentifier(WorldObjectState state)
+    {
+        if (_spawnsByEntity.TryGetValue(state.EntityIdentifier, out HostObjectSpawnRequest spawn) &&
+            spawn.OwnerEntityIdentifier <= ushort.MaxValue
+            && spawn.OwnerEntityIdentifier != 0)
+        {
+            return (ushort)spawn.OwnerEntityIdentifier;
+        }
+
+        // 2401을 받기 전에 legacy 전체 상태가 먼저 들어온 경우에만 쓰는 복구 경로입니다.
+        return state.OwnerEntityIdentifier;
+    }
+
     private static void AttachTo(Painting painting, Transform anchor)
     {
         Transform target = painting.transform;
-        if (target.parent == anchor) return;
 
         Rigidbody body = painting.GetComponent<Rigidbody>();
         if (body != null)
@@ -290,7 +589,9 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         Collider collider = painting.GetComponent<Collider>();
         if (collider != null) collider.enabled = false;
 
-        target.SetParent(anchor, false);
+        if (target.parent != anchor) target.SetParent(anchor, false);
+        // 같은 부모여도 물리나 다른 표현 코드가 로컬 포즈를 건드릴 수 있습니다.
+        // 확정 상태를 적용할 때마다 소켓 정면으로 되돌립니다.
         target.localPosition = Vector3.zero;
         target.localRotation = Quaternion.identity;
     }
@@ -298,9 +599,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     private static void Detach(Painting painting)
     {
         Transform target = painting.transform;
-        if (target.parent == null) return;
-
-        target.SetParent(null, true);
+        if (target.parent != null) target.SetParent(null, true);
 
         Collider collider = painting.GetComponent<Collider>();
         if (collider != null) collider.enabled = true;
@@ -312,4 +611,238 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             body.detectCollisions = true;
         }
     }
+}
+
+/// <summary>
+/// 그림 Entity들을 한 번에 관리하며 호스트에게 전달된 2405를 2408/2406으로 확정합니다.
+/// 개별 그림마다 네트워크 서비스를 만들지 않고 방의 다리가 이 컨트롤러 하나를 소유합니다.
+/// </summary>
+internal sealed class HostAuthorityPaintingObjectController : IDisposable
+{
+    private sealed class PaintingObject
+    {
+        public Painting Painting;
+        public uint CreatorEntityIdentifier;
+        public uint DefinitionIdentifier;
+        public uint Revision;
+        public uint HolderEntityIdentifier;
+    }
+
+    private const ushort CarryAttachmentIdentifier = 3;
+
+    private readonly IHostAuthorityObjectService _objects;
+    private readonly IHostAuthoritySession _session;
+    private readonly Dictionary<uint, PaintingObject> _paintings = new();
+    private readonly HashSet<uint> _processingObjectEntities = new();
+    private uint _commitSequence;
+    private bool _disposed;
+
+    public HostAuthorityPaintingObjectController(
+        IHostAuthorityObjectService objects,
+        IHostAuthoritySession session)
+    {
+        _objects = objects ?? throw new ArgumentNullException(nameof(objects));
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _objects.HostInteractionReceived += OnInteraction;
+        _objects.StateCommitted += OnStateCommitted;
+    }
+
+    public void Register(
+        uint entityIdentifier,
+        Painting painting,
+        uint creatorEntityIdentifier,
+        uint revision,
+        uint definitionIdentifier)
+    {
+        if (_disposed || painting == null || entityIdentifier == 0 ||
+            creatorEntityIdentifier == 0 || revision == 0 || definitionIdentifier == 0)
+        {
+            return;
+        }
+
+        _paintings[entityIdentifier] = new PaintingObject
+        {
+            Painting = painting,
+            CreatorEntityIdentifier = creatorEntityIdentifier,
+            DefinitionIdentifier = definitionIdentifier,
+            Revision = revision,
+            HolderEntityIdentifier = 0
+        };
+        Debug.Log($"[HostObject][그림 등록] entity={entityIdentifier} " +
+            $"creator={creatorEntityIdentifier} revision={revision}");
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _objects.HostInteractionReceived -= OnInteraction;
+        _objects.StateCommitted -= OnStateCommitted;
+        _paintings.Clear();
+        _processingObjectEntities.Clear();
+    }
+
+    private void OnStateCommitted(ObjectStateCommitNotification notification)
+    {
+        if (_disposed || notification == null ||
+            !_session.Accepts(notification.Commit.World))
+        {
+            return;
+        }
+
+        for (int i = 0; i < notification.Commit.Changes.Count; i++)
+        {
+            HostObjectChangeRecord change = notification.Commit.Changes[i];
+            if (change.Kind != HostObjectChangeKind.ObjectState) continue;
+
+            HostObjectStateRecord state = HostAuthorityObjectCodec.ReadObjectState(change);
+            if (!_paintings.TryGetValue(state.ObjectEntityIdentifier, out PaintingObject painting))
+                continue;
+
+            painting.Revision = state.ObjectRevision;
+            painting.HolderEntityIdentifier = state.Mode == HostObjectMode.Carried
+                ? state.HolderEntityIdentifier
+                : 0;
+        }
+    }
+
+    private async void OnInteraction(HostObjectInteractionNotification notification)
+    {
+        if (_disposed || notification == null ||
+            !_session.Accepts(notification.Request.World))
+        {
+            return;
+        }
+
+        ObjectInteractionRequest request = notification.Request;
+        if (!_paintings.TryGetValue(request.ObjectEntityIdentifier, out PaintingObject painting))
+        {
+            // 무기 등 다른 Object 컨트롤러가 담당합니다.
+            return;
+        }
+
+        if (!_processingObjectEntities.Add(request.ObjectEntityIdentifier))
+        {
+            await SendResult(notification, HostObjectResultCode.Rejected, 0);
+            return;
+        }
+
+        try
+        {
+            if (painting.Painting == null)
+            {
+                await SendResult(notification, HostObjectResultCode.InvalidState, 0);
+                return;
+            }
+
+            if (request.ExpectedObjectRevision != 0 &&
+                request.ExpectedObjectRevision != painting.Revision)
+            {
+                await SendResult(notification, HostObjectResultCode.RevisionMismatch, 0);
+                return;
+            }
+
+            bool pickup = request.Action == HostObjectAction.BeginCarryPainting ||
+                request.Action == HostObjectAction.PickupDroppedPainting;
+            bool drop = request.Action == HostObjectAction.DropPainting;
+            uint actorEntityIdentifier = notification.ActorEntityIdentifier;
+
+            if ((!pickup && !drop) ||
+                (pickup && painting.HolderEntityIdentifier != 0) ||
+                (drop && painting.HolderEntityIdentifier != actorEntityIdentifier))
+            {
+                await SendResult(notification, HostObjectResultCode.InvalidState, 0);
+                return;
+            }
+
+            uint sequence = NextSequence();
+            uint revision = painting.Revision + 1;
+            if (revision == 0) revision = 1;
+
+            Transform transform = painting.Painting.transform;
+            HostObjectStateRecord objectState = new HostObjectStateRecord(
+                request.ObjectEntityIdentifier,
+                revision,
+                painting.DefinitionIdentifier,
+                (byte)WorldObjectKind.Painting,
+                pickup ? HostObjectMode.Carried : HostObjectMode.WorldDynamic,
+                pickup ? actorEntityIdentifier : 0,
+                pickup ? CarryAttachmentIdentifier : (ushort)0,
+                0,
+                request.ObjectEntityIdentifier,
+                0,
+                0,
+                transform.position.x,
+                transform.position.y,
+                transform.position.z,
+                transform.rotation.x,
+                transform.rotation.y,
+                transform.rotation.z,
+                transform.rotation.w,
+                0, 0, 0, 0, 0, 0);
+            HostEquipmentStateRecord equipment = new HostEquipmentStateRecord(
+                actorEntityIdentifier,
+                revision,
+                0,
+                pickup ? request.ObjectEntityIdentifier : 0);
+            HostInventoryStateRecord inventory = new HostInventoryStateRecord(
+                actorEntityIdentifier,
+                revision,
+                0,
+                0);
+
+            await _objects.SendHostCommitAsync(new HostObjectStateCommitRequest(
+                request.World,
+                sequence,
+                _session.EstimatedHostTick,
+                actorEntityIdentifier,
+                request.RequestIdentifier,
+                new[]
+                {
+                    HostAuthorityObjectCodec.CreateObjectState(objectState),
+                    HostAuthorityObjectCodec.CreateEquipmentState(equipment),
+                    HostAuthorityObjectCodec.CreateInventoryState(inventory)
+                }));
+            Debug.Log($"[HostObject][그림 2408 전송] request={request.RequestIdentifier} " +
+                $"object={request.ObjectEntityIdentifier} revision={revision} mode={objectState.Mode}");
+            await SendResult(notification, HostObjectResultCode.Success, sequence);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            await SendResult(notification, HostObjectResultCode.Rejected, 0);
+        }
+        finally
+        {
+            _processingObjectEntities.Remove(request.ObjectEntityIdentifier);
+        }
+    }
+
+    private async System.Threading.Tasks.Task SendResult(
+        HostObjectInteractionNotification notification,
+        HostObjectResultCode result,
+        uint committedSequence)
+    {
+        try
+        {
+            await _objects.SendHostResultAsync(new HostObjectInteractionResultRequest(
+                notification.Request.World,
+                notification.Request.RequestIdentifier,
+                notification.ActorEntityIdentifier,
+                result,
+                committedSequence,
+                notification.Request.AttemptIdentifier,
+                _session.EstimatedHostTick));
+            Debug.Log($"[HostObject][그림 2406 전송] request=" +
+                $"{notification.Request.RequestIdentifier} result={result} " +
+                $"commit={committedSequence}");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+    }
+
+    private uint NextSequence() =>
+        ++_commitSequence == 0 ? ++_commitSequence : _commitSequence;
 }

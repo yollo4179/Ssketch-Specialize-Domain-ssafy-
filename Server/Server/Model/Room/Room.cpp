@@ -389,6 +389,11 @@ bool Room::AppendDrawChunk(
 	);
 }
 
+bool Room::ClearDrawingBoard(PlayerId targetPlayerId)
+{
+	return m_drawingState.ClearBoard(targetPlayerId);
+}
+
 bool Room::PushJob(JobQueue::Job job)
 {
 	return _jobQueue.Push(std::move(job));

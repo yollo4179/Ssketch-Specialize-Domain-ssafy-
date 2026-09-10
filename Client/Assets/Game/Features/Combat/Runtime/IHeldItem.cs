@@ -5,5 +5,11 @@
 /// </summary>
 public interface IHeldItem
 {
+    /// <summary>
+    /// 획득한 아이템에 맞는 캐릭터 모드를 고를 때 사용하는 안정적인 번호입니다.
+    /// 프리팹 이름이나 구체 컴포넌트 타입을 비교하지 않도록 ePrefabId를 그대로 노출합니다.
+    /// </summary>
+    ePrefabId ItemPrefabId { get; }
+
     void Drop();
 }

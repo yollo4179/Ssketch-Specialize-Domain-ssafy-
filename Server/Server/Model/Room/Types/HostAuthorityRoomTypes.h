@@ -40,3 +40,22 @@ struct HostAuthorityReadyMirror
 	bool IsReady = false;
 };
 
+struct HostAuthorityObjectInteractionMirror
+{
+	EntityId ActorEntityIdentifier = InvalidEntityId;
+	uint64 Fingerprint = 0;
+	uint32 CommittedSequence = 0;
+};
+
+struct HostAuthorityObjectCommitMirror
+{
+	uint32 Revision = 0;
+	uint64 Fingerprint = 0;
+};
+
+struct HostAuthorityAttackCommitMirror
+{
+	uint32 CommitSequence = 0;
+	uint64 Fingerprint = 0;
+};
+

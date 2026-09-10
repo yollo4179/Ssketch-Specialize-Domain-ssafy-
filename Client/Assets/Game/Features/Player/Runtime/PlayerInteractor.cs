@@ -4,11 +4,10 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 로컬 플레이어의 상호작용 진입점입니다. E는 IInteractable(그림 이젤 등) 시작/종료를,
-/// F/Q/R은 CarryableObject 잡기·훔치기·밀기·던지기를 담당합니다 — 원본 DummyInteraction의
-/// 두 키 체계(E=이젤, F=잡기)를 그대로 유지합니다. 그림을 훔치는 것(소유자가 아닌
-/// Painting을 F로 잡는 것)은 <see cref="stealHoldDuration"/>초 동안 홀드해야 하며, 성공
-/// 시 AlarmToast로 침입 경보가 뜹니다. 기절/블라스트 넘어짐 중엔 들고 있던 그림을 항상
-/// 놓치고, 충분히 오래 들고 있던 도둑질이었다면 검거 경보가 뜹니다.
+/// F/Q/R은 CarryableObject 잡기·밀기·던지기를 담당합니다 — 원본 DummyInteraction의
+/// 두 키 체계(E=이젤, F=잡기)를 그대로 유지합니다. 그림은 소유자와 관계없이 E 한 번으로
+/// 집기 요청을 보내며, 네트워크 방에서는 호스트 확정 뒤에만 실제로 손에 붙습니다.
+/// 기절/블라스트 넘어짐 중엔 들고 있던 그림을 항상 놓칩니다.
 /// </summary>
 public sealed class PlayerInteractor : MonoBehaviour
 {
@@ -22,9 +21,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     [SerializeField] private float _throwStrength = 7f;
     [SerializeField] private float _throwUpwardStrength = 1.5f;
 
-    [Header("Theft")]
-    [Tooltip("소유자가 아닌 Painting을 훔치기 전 F를 홀드해야 하는 시간(초).")]
-    [SerializeField] private float _stealHoldDuration = 1f;
+    [Header("Theft Detection")]
     [Tooltip("도둑질 판정 최소 누적 시간(초) — Painting.StolenHoldSeconds와 비교.")]
     [SerializeField] private float _theftDetectionSeconds = 2f;
 
@@ -47,12 +44,9 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// <summary>소켓에 매달면 부모 스케일이 곱해지므로 원래 크기를 기억해 둡니다.</summary>
     private Vector3 _heldOriginalScale = Vector3.one;
     private Collider _heldCollider;
-    private float _stealHoldTimer;
-
-    /// <summary>지금 훔치려고 홀드 중인 그림의 원장 ID입니다. 0이면 홀드 중이 아닙니다.</summary>
-    private uint _theftPaintingId;
-
     private bool _wasDisruptedLastFrame;
+    private Vector3 _pendingNetworkReleaseVelocity;
+    private bool _hasPendingNetworkReleaseVelocity;
 
     public void Configure(
         PlayerInputReader inputReader,
@@ -111,9 +105,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 버튼을 누르다 E가 눌려 아이템을 줍는 일이 없어야 합니다.
         if (!PlayerActionGate.CanInteract)
         {
-            // 원장에도 알려야 그림이 "훔치는 중"으로 묶인 채 남지 않습니다.
-            CancelTheftHold();
-
             if (_promptUI != null)
             {
                 _promptUI.HidePrompt();
@@ -233,10 +224,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             return "E : " + carryable.DisplayName + " 집기";
         }
 
-        bool isTheft = !MatchIdentity.IsLocal(painting.OwnerLabel);
-        return isTheft
-            ? "E : 길게 누르기 - " + painting.OwnerLabel + "의 그림 훔치기"
-            : "E : 내 그림 들기";
+        return "E : 그림 들기";
     }
 
     /// <summary>
@@ -299,17 +287,11 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         eKeyState interactState = frame.GetState(ePlayerInputAction.Interact);
         bool interactDown = interactState == eKeyState.Down;
-        bool interactHeld = interactDown || interactState == eKeyState.Pressing;
 
         // 그림을 들고 있으면 E로 내려놓습니다.
         if (_heldCarryable != null)
         {
-            // 기절·비활성으로 놓치는 경로는 그대로 로컬 처리입니다. 사람이 누른
-            // 것만 서버 확정을 거칩니다.
-            if (interactDown && !CarryArbiter.HandleRelease(_heldCarryable))
-            {
-                Drop();
-            }
+            if (interactDown) Drop();
 
             return;
         }
@@ -331,15 +313,15 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        // 남의 그림은 홀드 판정이 있으므로 눌린 상태도 함께 넘깁니다.
         CarryableObject nearestCarryable = FindNearestCarryable();
         if (nearestCarryable != null)
         {
-            HandleNotHolding(nearestCarryable, interactHeld, interactDown);
+            if (interactDown)
+            {
+                TryGrab();
+            }
             return;
         }
-
-        CancelTheftHold();
 
         // 마지막으로, 손에 아이템이 있으면 그 자리에 내려놓습니다. 맨손 상태(1번으로
         // 넣어 둔 상태)에서는 내려놓지 않습니다 - 2번으로 꺼낸 뒤 놓아야 일관됩니다.
@@ -478,89 +460,6 @@ public sealed class PlayerInteractor : MonoBehaviour
                 }
             }
         }
-    }
-
-    private void HandleNotHolding(
-        CarryableObject nearest, bool carryHeld, bool carryPressedThisFrame)
-    {
-        Painting nearestPainting = nearest.GetComponent<Painting>();
-        // 안내(ResolveInteractHint)와 같은 기준을 써야 "훔치기"라고 떠 놓고 그냥 집히는
-        // 식의 어긋남이 생기지 않습니다.
-        bool isTheft = nearestPainting != null
-            && !MatchIdentity.IsLocal(nearestPainting.OwnerLabel);
-
-        if (isTheft)
-        {
-            if (carryHeld)
-            {
-                // 홀드가 시작되는 순간 원장에 알립니다. 두 사람이 같은 그림을 동시에
-                // 노리면 먼저 시작한 쪽만 진행되고, 늦은 쪽은 홀드가 아예 시작되지
-                // 않습니다 — 예전에는 둘 다 각자 타이머를 돌리다 먼저 채운 쪽이 가져가
-                // 화면상 진행률이 무의미했습니다.
-                if (_theftPaintingId == 0)
-                {
-                    nearestPainting.EnsureRegistered();
-                    uint candidateId = nearestPainting.PaintingId;
-
-                    PaintingAuthorityService.Authority.RequestBeginTheft(
-                        candidateId,
-                        PaintingActors.LocalId,
-                        result =>
-                        {
-                            if (result.IsSuccess)
-                            {
-                                _theftPaintingId = candidateId;
-                            }
-                        });
-                }
-
-                if (_theftPaintingId == 0)
-                {
-                    return;
-                }
-
-                _stealHoldTimer += Time.deltaTime;
-                if (_stealHoldTimer >= _stealHoldDuration)
-                {
-                    TryGrab();
-                    // 같은 집에 대한 침입은 한 줄로 합칩니다 — 밤에 절도가 연달아
-                    // 일어나면 예전에는 뒤엣것이 앞엣것을 덮어써 경보가 유실됐습니다(CLI-009).
-                    AlarmToast.Show(
-                        "intrusion:" + nearestPainting.OwnerLabel,
-                        "누군가 " + nearestPainting.OwnerLabel + "의 집에 침입했습니다.");
-                    _stealHoldTimer = 0f;
-                    _theftPaintingId = 0;
-                }
-            }
-            else
-            {
-                CancelTheftHold();
-            }
-        }
-        else
-        {
-            CancelTheftHold();
-            if (carryPressedThisFrame)
-            {
-                TryGrab();
-            }
-        }
-    }
-
-    /// <summary>홀드를 도중에 놓았습니다. 원장에도 알려야 그림이 계속 "훔치는 중"으로
-    /// 묶여 남이 손대지 못하는 상태가 되지 않습니다.</summary>
-    private void CancelTheftHold()
-    {
-        _stealHoldTimer = 0f;
-
-        if (_theftPaintingId == 0)
-        {
-            return;
-        }
-
-        PaintingAuthorityService.Authority.RequestCancelTheft(
-            _theftPaintingId, PaintingActors.LocalId, null);
-        _theftPaintingId = 0;
     }
 
     /// <summary>기절/블라스트 넘어짐이 시작되는 순간(엣지 트리거) 들고 있던 그림을
@@ -722,7 +621,16 @@ public sealed class PlayerInteractor : MonoBehaviour
             });
     }
 
-    /// <summary>확정된 집기를 화면에 반영합니다. 상태는 이미 원장이 정했습니다.</summary>
+    /// <summary>
+    /// 서버가 운반자를 확정한 뒤 그림을 손에 붙입니다. 로컬 그림 권한에 같은 요청을
+    /// 다시 보내지 않으므로 2409 적용과 로컬 장착이 서로 거절되는 일을 막습니다.
+    /// </summary>
+    public void AttachFromArbiter(CarryableObject candidate)
+    {
+        if (candidate == null || _heldCarryable == candidate) return;
+        AttachCarryable(candidate);
+    }
+
     private void AttachCarryable(CarryableObject candidate)
     {
         // 그림은 두 손으로 들어야 하므로 아이템은 자동으로 넣어 둡니다. 바닥에 버리지
@@ -763,7 +671,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Drop()
     {
-        ReleaseHeldCarryable(Vector3.zero);
+        RequestRelease(Vector3.zero);
     }
 
     /// <summary>서버가 확정한 놓기를 반영합니다. 중재자가 부릅니다.</summary>
@@ -772,7 +680,12 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 서버가 이미 놓기를 확정했고 PaintingNetworkBridge가 원장도 맞췄습니다.
         // 여기서 다시 RequestDrop을 보내면 Dropped 상태에 대한 중복 요청이 거절되어
         // _heldCarryable만 손에 남습니다. 표현만 분리합니다.
-        DetachCarryable(Vector3.zero);
+        Vector3 releaseVelocity = _hasPendingNetworkReleaseVelocity
+            ? _pendingNetworkReleaseVelocity
+            : Vector3.zero;
+        _pendingNetworkReleaseVelocity = Vector3.zero;
+        _hasPendingNetworkReleaseVelocity = false;
+        DetachCarryable(releaseVelocity);
     }
 
     /// <summary>지금 들고 있는 것입니다. 중재자가 대상을 확인할 때 씁니다.</summary>
@@ -784,6 +697,23 @@ public sealed class PlayerInteractor : MonoBehaviour
         Vector3 direction = activeCamera != null ? activeCamera.transform.forward : transform.forward;
 
         Vector3 launchVelocity = direction.normalized * _throwStrength + Vector3.up * _throwUpwardStrength;
+        RequestRelease(launchVelocity);
+    }
+
+    /// <summary>
+    /// 네트워크 방에서는 서버 드롭 확정을 요청하고, 샌드박스에서는 로컬 원장을 사용합니다.
+    /// 던지기 속도는 확정이 돌아올 때까지 보관했다가 실제 분리 프레임에 적용합니다.
+    /// </summary>
+    private void RequestRelease(Vector3 launchVelocity)
+    {
+        if (_heldCarryable == null) return;
+
+        _pendingNetworkReleaseVelocity = launchVelocity;
+        _hasPendingNetworkReleaseVelocity = true;
+        if (CarryArbiter.HandleRelease(_heldCarryable)) return;
+
+        _pendingNetworkReleaseVelocity = Vector3.zero;
+        _hasPendingNetworkReleaseVelocity = false;
         ReleaseHeldCarryable(launchVelocity);
     }
 
@@ -850,6 +780,8 @@ public sealed class PlayerInteractor : MonoBehaviour
         _heldCarryable = null;
         _heldBody = null;
         _heldCollider = null;
+        _pendingNetworkReleaseVelocity = Vector3.zero;
+        _hasPendingNetworkReleaseVelocity = false;
     }
 
     private void PushNearest()

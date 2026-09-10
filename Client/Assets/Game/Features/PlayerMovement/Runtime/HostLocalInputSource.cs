@@ -98,7 +98,7 @@ public sealed class HostLocalInputSource : MonoBehaviour
             QuantizeAxis(worldMove.y),
             QuantizeYaw(ResolveAimYaw()),
             QuantizePitch(_cameraTransform.eulerAngles.x),
-            _sprintHeld ? HostHeldButtons.Sprint : HostHeldButtons.None,
+            ResolveHeldButtons(),
             pressed,
             shotIdentifier,
             inputTick);
@@ -135,6 +135,22 @@ public sealed class HostLocalInputSource : MonoBehaviour
         Vector3 world = forward * input.y + right * input.x;
         Vector2 horizontal = new Vector2(world.x, world.z);
         return Vector2.ClampMagnitude(horizontal, 1f);
+    }
+
+    /// <summary>이 tick에 유지되는 입력 비트입니다.
+    ///
+    /// 조준 비트를 여기서 실어야 로컬이 호스트일 때도 게스트와 같은 규칙으로
+    /// 확정됩니다 — 한쪽에만 넣으면 방장이 호스트인지 아닌지에 따라 자세가 달라집니다.</summary>
+    private HostHeldButtons ResolveHeldButtons()
+    {
+        HostHeldButtons held = HostHeldButtons.None;
+        if (_sprintHeld) held |= HostHeldButtons.Sprint;
+
+        PlayerCameraController controller =
+            _cameraTransform.GetComponent<PlayerCameraController>();
+        if (controller != null && controller.IsAiming) held |= HostHeldButtons.Aiming;
+
+        return held;
     }
 
     private float ResolveAimYaw()

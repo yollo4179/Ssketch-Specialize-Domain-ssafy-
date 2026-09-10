@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 
 /*
- * 2710 확정 트랜잭션을 게임 용어의 사건으로 바꾸는 계층입니다.
+ * v4.1의 2708 공격 확정을 게임 용어의 사건으로 바꾸는 계층입니다.
  *
  * 이동과 달리 이쪽은 이벤트가 맞습니다. 발사와 피격은 초당 수백 번이 아니라 사람이
  * 행동할 때만 일어나고, 소비자(연출·사운드·넉백 적용)는 "지금 상태가 무엇인가"가 아니라
@@ -35,6 +37,28 @@ public readonly struct ConfirmedShot
         EndPoint = endPoint;
         HitEntityIdentifier = hitEntityIdentifier;
         IsLocalActor = isLocalActor;
+        WeaponEntityIdentifier = 0;
+        Outcome = hitEntityIdentifier != 0 ? HostAttackOutcome.Entity : HostAttackOutcome.Miss;
+        HitNormal = Vector3.zero;
+        Result = HostObjectResultCode.Success;
+    }
+
+    public ConfirmedShot(in HostAttackResultRecord result, bool isLocalActor)
+    {
+        ActorEntityIdentifier = result.ActorEntityIdentifier;
+        ShotIdentifier = result.ShotIdentifier;
+        InputTick = result.InputTick;
+        WeaponEntityIdentifier = result.WeaponEntityIdentifier;
+        WeaponDefinitionIdentifier = result.WeaponDefinitionIdentifier;
+        AttackMode = result.AttackMode;
+        ProjectileEntityIdentifier = 0;
+        Origin = new Vector3(result.OriginX, result.OriginY, result.OriginZ);
+        EndPoint = new Vector3(result.EndPointX, result.EndPointY, result.EndPointZ);
+        HitNormal = new Vector3(result.HitNormalX, result.HitNormalY, result.HitNormalZ);
+        HitEntityIdentifier = result.TargetEntityIdentifier;
+        Outcome = result.Outcome;
+        Result = result.Result;
+        IsLocalActor = isLocalActor;
     }
 
     public uint ActorEntityIdentifier { get; }
@@ -49,8 +73,11 @@ public readonly struct ConfirmedShot
     public uint ShotIdentifier { get; }
 
     public uint InputTick { get; }
+    public uint WeaponEntityIdentifier { get; }
     public uint WeaponDefinitionIdentifier { get; }
     public HostAttackMode AttackMode { get; }
+    public HostAttackOutcome Outcome { get; }
+    public HostObjectResultCode Result { get; }
 
     /// <summary>hitscan/근접은 0입니다.</summary>
     public uint ProjectileEntityIdentifier { get; }
@@ -59,6 +86,7 @@ public readonly struct ConfirmedShot
 
     /// <summary>확정된 조준/접촉점입니다. 연출용이며 물리에 다시 넣지 않습니다.</summary>
     public Vector3 EndPoint { get; }
+    public Vector3 HitNormal { get; }
 
     /// <summary>맞은 대상입니다. 없으면 0입니다.</summary>
     public uint HitEntityIdentifier { get; }
@@ -264,7 +292,7 @@ public readonly struct ConfirmedReview
 }
 
 /// <summary>
-/// 2710 트랜잭션을 이동·공격이 쓰는 사건으로 바꾸는 앱 수명 서비스입니다.
+/// 공격 확정 알림(2708)을 게임 내 전투 사건으로 바꾸는 앱 수명 서비스입니다.
 /// </summary>
 public interface IWorldEventService : IDisposable
 {
@@ -304,7 +332,7 @@ public interface IWorldEventService : IDisposable
     event Action<ConfirmedReview> ReviewConfirmed;
 }
 
-/// <summary>2710 수신을 담당하는 <see cref="IWorldEventService"/> 구현입니다.</summary>
+/// <summary>신형 공격 확정 알림(2708)을 수신하는 <see cref="IWorldEventService"/> 구현입니다.</summary>
 public sealed class WorldEventService : IWorldEventService
 {
     private readonly INetworkClient _tcp;
@@ -313,6 +341,8 @@ public sealed class WorldEventService : IWorldEventService
     private readonly CompositeSubscription _subscriptions = new();
 
     private bool _hasEventSequence;
+    private bool _hasAttackCommitSequence;
+    private uint _lastAttackCommitSequence;
     private bool _disposed;
 
     public WorldEventService(
@@ -324,7 +354,9 @@ public sealed class WorldEventService : IWorldEventService
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
 
-        _subscriptions.Add(_tcp.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
+        _subscriptions.Add(_tcp.Messages.Subscribe<AttackResultNotification>(OnAttackResult));
+        _subscriptions.Add(
+            _tcp.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
         _subscriptions.Add(
             _tcp.Messages.Subscribe<ReviewConfirmedNotification>(OnReviewConfirmed));
         _session.WorldChanged += OnWorldChanged;
@@ -341,6 +373,11 @@ public sealed class WorldEventService : IWorldEventService
     public event Action<ConfirmedPhase> PhaseChanged;
     public event Action<ConfirmedReview> ReviewConfirmed;
 
+    public ValueTask SendHostAttackResultAsync(
+        C2HAttackResultRequest request,
+        CancellationToken cancellationToken = default) =>
+        _tcp.SendAsync(request, cancellationToken);
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -349,6 +386,32 @@ public sealed class WorldEventService : IWorldEventService
         _session.WorldChanged -= OnWorldChanged;
     }
 
+    private void OnAttackResult(AttackResultNotification notification)
+    {
+        if (_disposed || !_session.Accepts(notification.World)) return;
+        if (_hasAttackCommitSequence &&
+            !SequenceComparison.IsNewer(
+                notification.CommitSequence, _lastAttackCommitSequence))
+        {
+            return;
+        }
+        if (_hasAttackCommitSequence &&
+            notification.CommitSequence != _lastAttackCommitSequence + 1)
+            Diagnostics.TransactionGaps++;
+
+        _lastAttackCommitSequence = notification.CommitSequence;
+        _hasAttackCommitSequence = true;
+        Diagnostics.TransactionsApplied++;
+
+        // audience 필터 결과가 비어 있어도 순번은 소비해야 다음 gap 판정이 맞습니다.
+        if (!notification.Result.HasValue) return;
+        HostAttackResultRecord result = notification.Result.Value;
+        ShotConfirmed?.Invoke(new ConfirmedShot(
+            result, result.ActorEntityIdentifier == _session.SelfEntityIdentifier));
+    }
+
+    // 2710은 페이즈처럼 여러 기능이 함께 소비하는 호스트 확정 트랜잭션입니다.
+    // 2708 공격 commitSequence와는 번호 공간이 다르므로 순번도 따로 관리합니다.
     private void OnTransaction(WorldTransactionNotification transaction)
     {
         if (_disposed) return;
@@ -569,5 +632,7 @@ public sealed class WorldEventService : IWorldEventService
     {
         LastEventSequence = 0;
         _hasEventSequence = false;
+        _lastAttackCommitSequence = 0;
+        _hasAttackCommitSequence = false;
     }
 }

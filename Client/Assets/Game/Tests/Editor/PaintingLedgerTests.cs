@@ -62,13 +62,13 @@ public sealed class PaintingLedgerTests
     }
 
     [Test]
-    public void 남의_그림은_홀드를_거치지_않으면_들_수_없다()
+    public void 남의_그림도_홀드_없이_바로_들_수_있다()
     {
         PaintingLedger ledger = LedgerWithAlicePainting(out uint id);
 
-        // CHS-006: 남의 그림은 1초 홀드가 선행되어야 합니다.
-        Assert.AreEqual(ePaintingCommitResult.DeniedByState, ledger.Carry(id, Bob));
-        Assert.AreEqual(ePaintingState.InHome, ledger.Find(id).State);
+        Assert.AreEqual(ePaintingCommitResult.Success, ledger.Carry(id, Bob));
+        Assert.AreEqual(ePaintingState.Carried, ledger.Find(id).State);
+        Assert.AreEqual(Bob, ledger.Find(id).CarrierActorId);
     }
 
     [Test]

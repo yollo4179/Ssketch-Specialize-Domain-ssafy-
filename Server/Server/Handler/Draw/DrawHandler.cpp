@@ -213,3 +213,97 @@ bool DrawHandler::HandleDrawStrokeChunk(
 
 	return true;
 }
+
+bool DrawHandler::HandleDrawClear(
+	ClientSession& session,
+	const DrawPacket::C2SDrawClearRequestPacket& packet
+)
+{
+	if (packet.TargetPlayerIdentifier == InvalidPlayerId)
+		return false;
+
+	const auto player = session.GetPlayer();
+
+	if (player == nullptr || player->IsInRoom() == false)
+		return true;
+
+	const PlayerId clearPlayerId = player->GetPlayerId();
+	const PlayerId targetPlayerId = packet.TargetPlayerIdentifier;
+	const RoomId roomId = player->GetNowRoomId();
+	const auto room = RoomManager::GetInstance()->FindRoom(roomId);
+
+	if (room == nullptr)
+		return true;
+
+	auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
+
+	room->PushJob(
+		[
+			room,
+			sessionRef,
+			player,
+			clearPlayerId,
+			targetPlayerId,
+			roomId
+		]()
+		{
+
+
+			/*------------------------------
+						validation
+			-----------------------------*/
+
+			if (player->GetNowRoomId() != roomId || room->Contains(clearPlayerId) == false)
+				return;
+
+			if (room->Contains(targetPlayerId) == false)
+				return;
+
+			/*------------------------
+
+					Phase 제약
+
+			-------------------------*/
+
+
+			/*----------------------
+					Model
+			--------------------*/
+			if (room->ClearDrawingBoard(targetPlayerId) == false)
+				return;
+
+			/*----------------------------
+						Notification
+			---------------------------*/
+
+			DrawPacket::S2CDrawClearNotificationPacket notification{};
+
+			notification.ClearPlayerIdentifier = clearPlayerId;
+			notification.TargetPlayerIdentifier = targetPlayerId;
+
+			/*-------------------------
+					Broadcast
+			--------------------------*/
+
+			SessionManager& sessionManager = sessionRef->GetSessionManager();
+
+			for (const PlayerId roomPlayerId : room->GetPlayerIds())
+			{
+				if (roomPlayerId == clearPlayerId)
+					continue;
+
+				const auto targetSession = sessionManager.FindByPlayerId(roomPlayerId);
+
+				if (targetSession == nullptr)
+					continue;
+
+				PacketUtils::SendFixed(
+					*targetSession,
+					PacketIdentifier::S2CDrawClearNotification,
+					notification
+				);
+			}
+		}
+	);
+	return true;
+}

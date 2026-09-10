@@ -75,6 +75,14 @@ public static class MatchPhaseMap
         from == DrawingSessionPhase.Chaos && to != DrawingSessionPhase.Chaos;
 
     /// <summary>
+    /// 낮의 캔버스를 운반 가능한 완성 그림으로 바꿔야 하는 경계입니다.
+    /// Chaos에서도 그림 보강은 가능하지만 이젤 원본 편집은 끝났으므로, Drawing을
+    /// 벗어나는 순간 한 번만 완성해야 합니다.
+    /// </summary>
+    public static bool CompletesDrawing(DrawingSessionPhase from, DrawingSessionPhase to) =>
+        from == DrawingSessionPhase.Drawing && to != DrawingSessionPhase.Drawing;
+
+    /// <summary>
     /// <paramref name="from"/>에서 <paramref name="to"/>로 넘어갈 때 라운드 점수를
     /// 정산해야 합니까.
     /// </summary>

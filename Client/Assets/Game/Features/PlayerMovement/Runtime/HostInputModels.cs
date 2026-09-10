@@ -8,6 +8,17 @@ public enum HostHeldButtons : ushort
     None = 0,
     Sprint = 1 << 0,
     InteractHold = 1 << 1,
+
+    /// <summary>조준 중입니다. <see cref="HeldInputButtons"/>와 <b>비트값이 같아야</b>
+    /// 합니다 — 두 enum은 codec 경계에서 직접 캡스트로 변환됩니다.</summary>
+    Aiming = 1 << 2,
+
+    /// <summary>이 계약이 정의한 비트 전부입니다.
+    ///
+    /// <b>검증하는 쪽은 직접 나열하지 말고 이 값을 쓰십시오.</b> 예전에 같은 마스크가
+    /// 여러 곳에 손으로 복사돼 있어서, 버튼을 하나 추가했을 때 한 곳이 누락되어
+    /// 입력이 조용히 거부되는 버그가 났습니다.</summary>
+    Known = Sprint | InteractHold | Aiming,
 }
 
 /// <summary>정확히 한 tick에서만 소비해야 하는 입력 edge입니다.</summary>
@@ -38,7 +49,12 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         HostHeldButtons heldButtons,
         HostPressedButtons pressedButtons,
         uint shotIdentifier = 0,
-        uint viewTick = 0)
+        uint viewTick = 0,
+        uint equippedObjectEntityIdentifier = 0,
+        uint equipmentRevision = 0,
+        short viewOriginX = 0,
+        short viewOriginY = 0,
+        short viewOriginZ = 0)
     {
         InputTick = inputTick;
         MoveX = moveX;
@@ -49,6 +65,11 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         PressedButtons = pressedButtons;
         ShotIdentifier = shotIdentifier;
         ViewTick = viewTick;
+        EquippedObjectEntityIdentifier = equippedObjectEntityIdentifier;
+        EquipmentRevision = equipmentRevision;
+        ViewOriginX = viewOriginX;
+        ViewOriginY = viewOriginY;
+        ViewOriginZ = viewOriginZ;
     }
 
     public uint InputTick { get; }
@@ -60,6 +81,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
     public HostPressedButtons PressedButtons { get; }
     public uint ShotIdentifier { get; }
     public uint ViewTick { get; }
+    public uint EquippedObjectEntityIdentifier { get; }
+    public uint EquipmentRevision { get; }
 
     /// <summary>월드 XZ 입력을 -1..1로 복원하고 대각선 길이를 1로 제한합니다.</summary>
     public Vector2 Move => Vector2.ClampMagnitude(
@@ -70,6 +93,21 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
     public float AimPitchDegrees => AimPitch * 0.01f;
 
     public bool IsSprinting => (HeldButtons & HostHeldButtons.Sprint) != 0;
+
+    /// <summary>이 tick에 조준 중이었습니다. 호스트는 이 값이 true일 때만 캐릭터를
+    /// <see cref="AimYawDegrees"/> 쪽으로 돌립니다.</summary>
+    public bool IsAiming => (HeldButtons & HostHeldButtons.Aiming) != 0;
+
+    public short ViewOriginX { get; }
+    public short ViewOriginY { get; }
+    public short ViewOriginZ { get; }
+
+    /// <summary>조준선이 나가는 원점의 캐릭터 기준 오프셋(m)입니다.
+    /// 캐릭터 position에 더하면 그 tick의 카메라 위치가 됩니다.</summary>
+    public Vector3 ViewOriginOffset => new Vector3(
+        HostAuthorityProtocol.DecodeViewOrigin(ViewOriginX),
+        HostAuthorityProtocol.DecodeViewOrigin(ViewOriginY),
+        HostAuthorityProtocol.DecodeViewOrigin(ViewOriginZ));
     public bool JumpPressed => (PressedButtons & HostPressedButtons.Jump) != 0;
     public bool FirePressed => (PressedButtons & HostPressedButtons.Fire) != 0;
 
@@ -86,6 +124,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         HeldButtons,
         HostPressedButtons.None,
         0,
+        0,
+        0,
         0);
 
     /// <summary>이동·버튼은 중립으로 만들되 마지막 조준 방향은 유지합니다.</summary>
@@ -97,6 +137,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         AimPitch,
         HostHeldButtons.None,
         HostPressedButtons.None,
+        0,
+        0,
         0,
         0);
 
@@ -114,7 +156,9 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
         && HeldButtons == other.HeldButtons
         && PressedButtons == other.PressedButtons
         && ShotIdentifier == other.ShotIdentifier
-        && ViewTick == other.ViewTick;
+        && ViewTick == other.ViewTick
+        && EquippedObjectEntityIdentifier == other.EquippedObjectEntityIdentifier
+        && EquipmentRevision == other.EquipmentRevision;
 
     public override bool Equals(object obj) =>
         obj is HostInputCommand other && Equals(other);
@@ -132,6 +176,8 @@ public readonly struct HostInputCommand : IEquatable<HostInputCommand>
             hash = (hash * 397) ^ (ushort)PressedButtons;
             hash = (hash * 397) ^ (int)ShotIdentifier;
             hash = (hash * 397) ^ (int)ViewTick;
+            hash = (hash * 397) ^ (int)EquippedObjectEntityIdentifier;
+            hash = (hash * 397) ^ (int)EquipmentRevision;
             return hash;
         }
     }

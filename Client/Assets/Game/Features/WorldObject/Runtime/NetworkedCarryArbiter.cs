@@ -36,12 +36,13 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
     /// <summary>보낸 명령 수입니다. 진단용입니다.</summary>
     public int CommandsSent { get; private set; }
 
-    /// <summary>서버가 거절한 명령 수입니다.</summary>
+    /// <summary>서버가 거절했거나 네트워크 대상이 없어 차단한 명령 수입니다.</summary>
     public int CommandsRejected { get; private set; }
 
     /// <param name="resolveEntityIdentifier">
     /// 눈앞의 물건이 어떤 오브젝트인지 알려줍니다. 네트워크가 모르는 물건이면 0을
-    /// 돌려주면 되고, 그때는 중재하지 않고 예전처럼 로컬에서 처리됩니다.
+    /// 돌려줍니다. 중재자가 바인딩된 네트워크 모드에서는 해당 요청을 차단하며,
+    /// 로컬 즉시 처리는 중재자가 없는 샌드박스에서만 사용합니다.
     /// </param>
     /// <param name="grantToLocal">서버가 "네가 들었다"고 확정했을 때 부릅니다.</param>
     /// <param name="revokeFromLocal">내 손에서 떠났다고 확정됐을 때 부릅니다.</param>
@@ -68,7 +69,13 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
         if (_disposed) return false;
 
         ushort entityIdentifier = _resolveEntityIdentifier(candidate);
-        if (entityIdentifier == 0) return false; // 네트워크가 모르는 물건 — 로컬 처리
+        if (entityIdentifier == 0)
+        {
+            // 중재자가 바인딩된 실제 방에서는 로컬 확정으로 우회하지 않습니다.
+            // 네트워크 Entity가 없는 물건은 샌드박스에서만 들 수 있습니다.
+            CommandsRejected++;
+            return true;
+        }
 
         // 이미 누가 들고 있으면 보내지 않습니다. 서버도 거절할 요청이라 왕복만 낭비입니다.
         if (_objects.TryGet(entityIdentifier, out WorldObjectState state) && state.IsHeld)
@@ -84,7 +91,11 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
         if (_disposed) return false;
 
         ushort entityIdentifier = _resolveEntityIdentifier(held);
-        if (entityIdentifier == 0) return false;
+        if (entityIdentifier == 0)
+        {
+            CommandsRejected++;
+            return true;
+        }
 
         CommandsSent++;
         Observe(_objects.DropAsync(entityIdentifier, _timeout()));

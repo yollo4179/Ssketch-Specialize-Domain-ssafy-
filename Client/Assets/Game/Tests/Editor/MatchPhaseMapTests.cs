@@ -69,6 +69,17 @@ public sealed class MatchPhaseMapTests
     }
 
     [Test]
+    public void 낮을_벗어날_때_완성_그림을_한_번_만든다()
+    {
+        Assert.IsTrue(MatchPhaseMap.CompletesDrawing(
+            DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos));
+        Assert.IsFalse(MatchPhaseMap.CompletesDrawing(
+            DrawingSessionPhase.Drawing, DrawingSessionPhase.Drawing));
+        Assert.IsFalse(MatchPhaseMap.CompletesDrawing(
+            DrawingSessionPhase.Chaos, DrawingSessionPhase.Evaluation));
+    }
+
+    [Test]
     public void 라운드_정산은_평가가_끝날_때_한_번이다()
     {
         Assert.IsTrue(MatchPhaseMap.CommitsRound(
