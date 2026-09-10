@@ -89,8 +89,14 @@ _uiManager.Open<UI_CreateRoom>();
 ```
 
 `OnCreateRoomBackRequested`의 `ShowMainMenu()` + `Open<UI_StartBG>()`도 짝을 맞춰
-정리한다. 방 목록(`MainMenuEntryPoint.cs:472`)은 시안에서 게시판이 화면을 거의 덮으므로
-지금처럼 닫아도 된다.
+정리한다.
+
+**방 목록도 같다(2026-09-10 확정).** 처음에는 게시판이 화면을 거의 덮으니 닫아도 된다고
+적었는데, 실제로 띄워 보니 메인 화면이 사라져 허공에 게시판만 뜬 것처럼 보였다.
+방 목록도 메인 화면 위에 겹치고 뒤쪽 간판만 잠근다.
+
+두 화면 모두 `UI_StartBG.SetMenuInteractable(false)`로 잠그고, 닫을 때 `true`로 되돌린다.
+메인 화면을 닫지 않으므로 다시 열 필요도 없다.
 
 `MainMenuEntryPoint`의 **연결 구조는 그대로 두고 이 표시 동작만** 고친다.
 

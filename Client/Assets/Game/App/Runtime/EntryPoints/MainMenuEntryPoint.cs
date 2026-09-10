@@ -214,10 +214,10 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private void OnRoomJoinBackRequested()
     {
+        // 메인 화면은 열린 채였으므로 다시 열지 않고 잠금만 풉니다.
         _uiManager.Close<UI_RoomPasswordModal>();
         _uiManager.Close<UI_RoomJoin>();
-        _startView.ShowMainMenu();
-        _uiManager.Open<UI_StartBG>();
+        _startView.SetMenuInteractable(true);
         DisconnectRoomFlow();
     }
 
@@ -471,7 +471,8 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _roomJoinView.ShowRooms(listResult.Value);
         if (isInitialLoad)
         {
-            _uiManager.Close<UI_StartBG>();
+            // 방 목록도 방 만들기처럼 메인 화면 위에 겹칩니다. 뒤쪽 간판은 잠가 둡니다.
+            _startView.SetMenuInteractable(false);
             _uiManager.Open<UI_RoomJoin>();
         }
     }

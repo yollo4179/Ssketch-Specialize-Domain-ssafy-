@@ -64,9 +64,14 @@ public sealed class UI_CreateRoom : UIWindow
         CreatePasswordInput
     }
 
+    /// <remarks>
+    /// <c>CreatePasswordInput</c>이 <see cref="InputFields"/>에도 있는 것은 오타가 아닙니다.
+    /// 입력칸의 배경 이미지와 입력 컴포넌트는 <b>같은 GameObject</b>에 붙어 있어서, 같은
+    /// 이름으로 타입만 달리 바인딩합니다. 이름을 나누면 오브젝트를 둘로 쪼개야 합니다.
+    /// </remarks>
     private enum Images
     {
-        PasswordFieldBackground,
+        CreatePasswordInput,
         PasswordLockIcon,
         RoomTitleErrorBorder,
         PasswordErrorBorder
@@ -154,7 +159,7 @@ public sealed class UI_CreateRoom : UIWindow
         _roomTitleInput = Get<TMP_InputField>((int)InputFields.RoomTitleInput);
         _passwordInput = Get<TMP_InputField>((int)InputFields.CreatePasswordInput);
         _statusLabel = Get<TextMeshProUGUI>((int)Texts.CreateStatusLabel);
-        _passwordBackground = Get<Image>((int)Images.PasswordFieldBackground);
+        _passwordBackground = Get<Image>((int)Images.CreatePasswordInput);
         _passwordLockIcon = Get<Image>((int)Images.PasswordLockIcon);
         _roomTitleErrorBorder = Get<Image>((int)Images.RoomTitleErrorBorder);
         _passwordErrorBorder = Get<Image>((int)Images.PasswordErrorBorder);
