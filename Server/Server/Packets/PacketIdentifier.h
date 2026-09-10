@@ -77,6 +77,8 @@ enum class PacketIdentifier : uint16
 	S2CDrawStrokeChunkNotification=			2101,			//Broad
 	C2SDrawClearRequest=					2102,			//C2S
 	S2CDrawClearNotification=				2103,			//Broad
+	C2SDrawUndoRequest=						2104,			//C2S
+	S2CDrawUndoNotification=				2105,			//Broad
 	// 2200-2299: Night  Phase
 	
 	// 2300-2399: Dawn	 Phase(evaluation)

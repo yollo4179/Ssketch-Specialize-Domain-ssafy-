@@ -308,3 +308,93 @@ bool DrawHandler::HandleDrawClear(
 	);
 	return true;
 }
+
+bool DrawHandler::HandleDrawUndo(
+	ClientSession& session,
+	const DrawPacket::C2SDrawUndoRequestPacket& packet
+)
+{
+	if (packet.TargetPlayerIdentifier == InvalidPlayerId)
+		return false;
+
+	const auto player = session.GetPlayer();
+
+	if (player == nullptr || player->IsInRoom() == false)
+		return true;
+
+	const PlayerId undoPlayerId = player->GetPlayerId();
+	const PlayerId targetPlayerId = packet.TargetPlayerIdentifier;
+	const RoomId roomId = player->GetNowRoomId();
+	const auto room = RoomManager::GetInstance()->FindRoom(roomId);
+
+	if (room == nullptr)
+		return true;
+
+	auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
+
+	room->PushJob(
+		[
+			room,
+			sessionRef,
+			player,
+			undoPlayerId,
+			targetPlayerId,
+			roomId
+		]() {
+
+			/*----------------------------
+					Validation
+			----------------------------*/
+			if (player->GetNowRoomId() != roomId || room->Contains(undoPlayerId) == false)
+				return;
+
+			if (room->Contains((targetPlayerId) == false))
+				return;
+
+
+			/*----------------------------
+					Phase
+					전환 규칙
+			----------------------------*/
+
+			/*------------------------------
+						Undo
+			-------------------------------*/
+
+			uint64 removedStrokeIdentifier = 0;
+
+			if (room->UndoLastDrawStroke(
+				undoPlayerId,
+				targetPlayerId,
+				removedStrokeIdentifier) == false
+				)
+			{
+				return;
+			}
+
+			DrawPacket::S2CDrawUndoNotificationPacket notification{};
+
+			notification.UndoPlayerIdentifier = undoPlayerId;
+			notification.TargetPlayerIdentifier = targetPlayerId;
+			notification.StrokeIdentifier = removedStrokeIdentifier;
+
+			SessionManager& sessionManager = sessionRef->GetSessionManager();
+
+			for (const PlayerId roomPlayerId : room->GetPlayerIds())
+			{
+				const auto targetSession = sessionManager.FindByPlayerId(roomPlayerId);
+
+				if (targetSession == nullptr)
+					continue;
+
+				PacketUtils::SendFixed(
+					*targetSession,
+					PacketIdentifier::S2CDrawUndoNotification,
+					notification
+				);
+			}
+
+		}
+	);
+	return true;
+}

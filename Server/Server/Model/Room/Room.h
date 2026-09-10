@@ -157,6 +157,12 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
+	bool UndoLastDrawStroke(
+		PlayerId drawerPlayerId,
+		PlayerId targetPlayerId,
+		uint64& removedStrokeIdentifier
+	);
+
 	bool ClearDrawingBoard(PlayerId targetPlayerId);
 
 public:
@@ -224,4 +230,5 @@ private:
 private:
 
 	JobQueue _jobQueue;
+
 };
