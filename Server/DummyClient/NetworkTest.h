@@ -54,3 +54,7 @@ bool SendDrawClearRequest(
 bool SendDrawClearStorageTest(
     SOCKET socket,
     PlayerId targetPlayerId);
+
+bool SendDrawChunkSequenceTest(
+    SOCKET socket,
+    PlayerId targetPlayerId);

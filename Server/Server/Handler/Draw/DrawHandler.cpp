@@ -139,6 +139,7 @@ bool DrawHandler::HandleDrawStrokeChunk(
 				drawerPlayerId,
 				targetPlayerId,
 				strokeIdentifier,
+				chunkSequence,
 				isBegin,
 				isEnd,
 				color,
