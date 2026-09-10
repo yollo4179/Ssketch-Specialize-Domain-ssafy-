@@ -38,8 +38,11 @@ public sealed class ReviewPillar : MonoBehaviour
     /// 첫 층 그림의 중심 높이(m)입니다.
     /// </summary>
     /// <remarks>
-    /// 눈높이(약 1.6m)보다 조금 낮게 잡습니다. 기둥 프리팹은 위로 갈수록 좁아지는데,
-    /// 처음 1.75로 잡았더니 그림 윗변이 좁아지는 목 부분까지 올라가 뒤가 비어 보였습니다.
+    /// 눈높이(약 1.6m)보다 조금 낮게 잡습니다. 예전 담장 기둥은 위로 갈수록 좁아져서
+    /// 1.75로 잡으면 그림 윗변이 목 부분까지 올라가 뒤가 비어 보였습니다. 지금 쓰는
+    /// PF_ReviewPillar 는 곧은 사각기둥이라 그 제약은 없지만, 조명이 이 높이를 겨냥해
+    /// 만들어져 있으므로 바꾸면 <c>ReviewPillarBuilder.PaintingHeight</c> 도 함께 고쳐야
+    /// 합니다.
     /// </remarks>
     private const float FirstTierHeight = 1.35f;
 
@@ -54,9 +57,6 @@ public sealed class ReviewPillar : MonoBehaviour
 
     /// <summary>그림을 기둥 면에서 얼마나 띄울지(m)입니다.</summary>
     private const float FaceClearance = 0.06f;
-
-    /// <summary>그림 한 층이 편안히 들어가는 기본 배율입니다(원본 높이 약 2m).</summary>
-    private const float BaseScale = 1.6f;
 
     /// <summary>기둥이 서면서 사람을 밀어내는 반경(m)입니다.</summary>
     private const float OccupantClearance = 1.6f;
@@ -279,7 +279,10 @@ public sealed class ReviewPillar : MonoBehaviour
             return new Vector3(0.7f, neededHeight * 0.5f, 0.7f);
         }
 
-        float scale = Mathf.Max(BaseScale, neededHeight / bounds.size.y);
+        // 프리팹이 이미 충분히 높으면 그대로 씁니다. 예전에는 담장 기둥(약 2m)을 쓰느라
+        // 최소 1.6배로 키웠는데, 전용 프리팹(PF_ReviewPillar)은 걸 높이에 맞춰 만들어져
+        // 있어 배율을 걸면 조명 팔과 갓까지 함께 커집니다.
+        float scale = bounds.size.y >= neededHeight ? 1f : neededHeight / bounds.size.y;
         prop.transform.localScale = Vector3.one * scale;
 
         return bounds.extents * scale;
