@@ -695,11 +695,13 @@ void UdpService::HandlePlayerInputBatch(
 	}
 
 	const auto room = RoomManager::GetInstance()->FindRoom(binding.RoomIdentifier);
+	const HostAuthorityInputValidationRequest validationRequest{
+		.Context = ToDomain(prefix.Context),
+		.PlayerIdentifier = binding.PlayerIdentifier,
+		.ActorEntityIdentifier = actorEntityIdentifier
+	};
 	if (room == nullptr ||
-		room->ValidateHostAuthorityInput(
-			ToDomain(prefix.Context),
-			binding.PlayerIdentifier,
-			actorEntityIdentifier) == false)
+		room->ValidateHostAuthorityInput(validationRequest) == false)
 	{
 		ReportDiagnostic(
 			DiagnosticKind::InputContextRejected,
@@ -907,14 +909,17 @@ void UdpService::HandleHostWorldSnapshot(
 		}
 	}
 
-	const HostAuthorityMutationResult accepted = room->AcceptHostSnapshot(
-		ToDomain(prefix.Context),
-		binding.PlayerIdentifier,
-		prefix.SnapshotIdentifier,
-		prefix.HostTick,
-		prefix.PartIndex,
-		prefix.PartCount,
-		characterEntityIds);
+	const HostAuthoritySnapshotRequest request{
+		.Context = ToDomain(prefix.Context),
+		.HostPlayerId = binding.PlayerIdentifier,
+		.SnapshotId = prefix.SnapshotIdentifier,
+		.HostTick = prefix.HostTick,
+		.PartIndex = prefix.PartIndex,
+		.PartCount = prefix.PartCount,
+		.CharacterEntityIds = characterEntityIds
+	};
+	const HostAuthorityMutationResult accepted =
+		room->AcceptHostSnapshot(request);
 	if (accepted != HostAuthorityMutationResult::Accepted)
 	{
 		if (accepted == HostAuthorityMutationResult::Rejected)
@@ -993,11 +998,13 @@ void UdpService::HandleHostClockProbe(
 	}
 
 	const auto room = RoomManager::GetInstance()->FindRoom(binding.RoomIdentifier);
+	const HostAuthorityInputValidationRequest validationRequest{
+		.Context = ToDomain(packet.Context),
+		.PlayerIdentifier = binding.PlayerIdentifier,
+		.ActorEntityIdentifier = actorEntityIdentifier
+	};
 	if (room == nullptr ||
-		room->ValidateHostAuthorityInput(
-			ToDomain(packet.Context),
-			binding.PlayerIdentifier,
-			actorEntityIdentifier) == false)
+		room->ValidateHostAuthorityInput(validationRequest) == false)
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockContextRejected,
@@ -1100,8 +1107,12 @@ void UdpService::HandleHostClockReply(
 			hostEntityIdentifier);
 		return;
 	}
-	if (room->ValidateHostAuthoritySource(
-		ToDomain(packet.Context), binding.PlayerIdentifier, true) == false)
+	const HostAuthoritySourceValidationRequest validationRequest{
+		.Context = ToDomain(packet.Context),
+		.PlayerIdentifier = binding.PlayerIdentifier,
+		.Requirement = HostAuthoritySourceRequirement::CurrentHost
+	};
+	if (room->ValidateHostAuthoritySource(validationRequest) == false)
 	{
 		ReportDiagnostic(
 			DiagnosticKind::ClockContextRejected,
