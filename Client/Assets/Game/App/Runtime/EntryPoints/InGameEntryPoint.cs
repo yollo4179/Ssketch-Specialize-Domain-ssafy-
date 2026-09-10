@@ -23,6 +23,15 @@ public sealed class InGameEntryPoint : MonoBehaviour
         + "조정하려면 Project 창에서 Create > Game > Map > Map Layout Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private MapLayoutConfig _mapLayoutConfig;
 
+    [Tooltip("맵 아래 대기 마당의 배치 수치입니다. 비워 두면 코드 기본값으로 마당을 세웁니다 — "
+        + "Create > Game > Map > Waiting Yard Config. 마당을 아예 만들지 않으려면 "
+        + "_buildWaitingYard 를 끄세요.")]
+    [SerializeField] private WaitingYardConfig _waitingYardConfig;
+
+    [Tooltip("맵 아래 대기 마당과 마을 승강장을 만들지 여부입니다. **임시 · 테스트용**이라 "
+        + "정식 대기실 씬 흐름이 붙으면 이 옵션과 관련 코드를 지웁니다.")]
+    [SerializeField] private bool _buildWaitingYard = true;
+
     [Tooltip("드로잉 도구 수치입니다(팔레트·굵기·브러쉬). 비워 두면 코드의 기본값으로 돕니다 — "
         + "Create > Game > Drawing > Drawing Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private DrawingConfig _drawingConfig;
@@ -318,6 +327,17 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 // CatBootstrap.EnsureBuilt(services.Prefabs, mapLayout);
             });
             WeatherBootstrap.EnsureBuilt(mapLayout, _weatherConfig);
+
+            // 맵 아래 대기 마당 — 화판·거울을 혼자 확인하기 위한 임시 공간입니다.
+            // 마을 배치(WorldSeed)와 무관하게 y만 내려간 자리에 서므로 시드 밖에 둡니다.
+            if (_buildWaitingYard)
+            {
+                WaitingYardBootstrap.EnsureBuilt(
+                    services.Prefabs,
+                    _waitingYardConfig,
+                    _playerAnimationConfig,
+                    _playerMovementConfig);
+            }
 
             // 마을과 그림이 다 선 뒤에 붙입니다 - 다리가 붙는 순간 서버 상태를
             // 반영하려 하는데, 그때 오두막이 없으면 걸 곳을 못 찾습니다.
