@@ -148,6 +148,9 @@ public enum PacketId : ushort
     WorldCommandResponse = 2711,              // H2C
     HostCommandResultRequest = 2712,          // H2C
 
+    // 구형 서버 호환. 2900 GameLoop를 관측한 뒤에는 런타임 Phase 근거로 사용하지 않습니다.
+    GamePhaseUpdateNotification = 2800,       // S2C Broad
+
     // 2900~2999: Server Authoritative GameLoop
     GameLoopStartNotification = 2900,         // S2C Broad
     GameLoopEndNotification = 2901,           // S2C Broad
