@@ -197,6 +197,7 @@
     <ClCompile Include="Test\Room\RoomJoin.cpp" />
     <ClCompile Include="Test\Room\SendGameReady.cpp" />
     <ClCompile Include="Test\Room\SendGameStart.cpp" />
+    <ClCompile Include="Test\Room\SendRoomByCode.cpp" />
     <ClCompile Include="Test\Room\SendRoomListRequest.cpp" />
   </ItemGroup>
   <ItemGroup>

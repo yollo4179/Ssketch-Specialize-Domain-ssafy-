@@ -55,11 +55,14 @@ enum class PacketIdentifier : uint16
 	C2SGameStartRequest =					1016,           // C2S
 	S2CGameStartResponse =					1017,			// S2C
 	S2CGameStartNotification =				1018,			// S2C Broad
-	C2SPlayerSkinChangeRequest =			1019,			// C2S
-	S2CRoomLeaveResponse =					1020,			// S2C
-	S2CHostChangedNotification =			1021,			// S2C Broad
+	S2CRoomLeaveResponse =					1019,			// S2C
+	S2CHostChangedNotification =			1020,			// S2C Broad
+	C2SPlayerSkinChangeRequest =			1021,			// C2S
 	S2CPlayerSkinChangeResponse =			1022,			// S2C
 	S2CPlayerSkinChangeNotification =		1023,			// S2C Broad
+	C2SRoomFindByCodeRequest=				1024,			// C2S
+	S2CRoomFindByCodeResponse=				1025,			// S2C
+
 
 	/*---------------------------------------------------
 					2000~2999: InGame

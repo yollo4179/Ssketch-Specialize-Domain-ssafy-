@@ -528,6 +528,53 @@ namespace
 
 		return true;
 	}
+	
+	bool HandleRoomFindByCodeResponse(
+		ClientTestContext& context,
+		const char* buffer,
+		uint32 size)
+	{
+		if (buffer == nullptr ||
+			size != sizeof(
+				RoomPacket::
+				S2CRoomFindByCodeResponsePacket))
+		{
+			context.SetRoomFindByCodeResult(
+				false,
+				InvalidRoomId);
+
+			return false;
+		}
+
+		RoomPacket::
+			S2CRoomFindByCodeResponsePacket
+			response{};
+
+		std::memcpy(
+			&response,
+			buffer,
+			sizeof(response));
+
+		const bool success =
+			response.Result == PacketResultCode::Success &&
+			response.RoomIdentifier != InvalidRoomId;
+
+		std::cout
+			<< "[Room Find By Code Response]"
+			<< " Result: "
+			<< static_cast<uint16>(response.Result)
+			<< " / RoomId: "
+			<< response.RoomIdentifier
+			<< std::endl;
+
+		context.SetRoomFindByCodeResult(
+			success,
+			success
+			? response.RoomIdentifier
+			: InvalidRoomId);
+
+		return true;
+	}
 	bool HandleDrawStrokeChunkNotification(
 		const char* buffer,
 		uint32 size)
@@ -981,7 +1028,12 @@ bool ClientPacketHandler::Dispatch(
 
 		return HandleHeartbeatRequest(
 			socket);
+	case PacketIdentifier::S2CRoomFindByCodeResponse:
 
+		return HandleRoomFindByCodeResponse(
+			context,
+			buffer,
+			size);
 	case PacketIdentifier::S2CConnectResponse:
 
 		return HandleConnectResponse(

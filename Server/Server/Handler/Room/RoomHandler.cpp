@@ -1091,6 +1091,36 @@ bool RoomHandler::HandleRoomJoinRequest(
         return true;
 }
 
+bool RoomHandler::HandleRoomFindByCodeRequest(
+    ClientSession& session,
+    const RoomPacket::C2SRoomFindByCodeRequestPacket& packet
+)
+{
+    RoomPacket::S2CRoomFindByCodeResponsePacket response{};
+
+     
+    const auto room = RoomManager::GetInstance()->FindRoomByCode(packet.RoomCode);
+
+    if (room == nullptr)
+    {
+        response.Result = PacketResultCode::RoomNotFound;
+        response.RoomIdentifier = InvalidRoomId;
+   }
+    else
+    {
+        response.Result = PacketResultCode::Success;
+        response.RoomIdentifier = room->GetRoomId();
+    }
+
+    PacketUtils::SendFixed(
+        session,
+        PacketIdentifier::S2CRoomFindByCodeResponse,
+        response
+    );
+
+    return true;
+}
+
 //방 퇴장 요청을 처리하고 남은 참가자들에게 결과를 알립니다.
 bool RoomHandler::HandleRoomLeaveRequest(
     ClientSession& session,
