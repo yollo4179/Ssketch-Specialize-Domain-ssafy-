@@ -205,7 +205,7 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
     {
         Report($"방 생성 중... ({_roomTitle})");
         LobbyResult<ulong> created = await services.Lobby.CreateRoomAsync(
-            new CreateRoomCommand((byte)_maximumPlayers, 1, _roomTitle, isPrivate: false),
+            new CreateRoomCommand((byte)_maximumPlayers, 3, _roomTitle, isPrivate: false),
             timeout, cancellationToken);
 
         if (!created.IsSuccess)

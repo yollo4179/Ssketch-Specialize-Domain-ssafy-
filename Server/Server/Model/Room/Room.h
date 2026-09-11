@@ -54,6 +54,7 @@ public:
 
 	static std::shared_ptr<Room> CreateRoom(
 		RoomId roomId,
+		uint32 roomCode,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
 		uint8 totalRounds,
@@ -69,6 +70,9 @@ public:
 -------------------------------------*/
 public:
 	RoomId GetRoomId() const;
+
+	// 방을 만들 때 RoomManager 가 발급한 6자리 코드입니다. 생성 후 바뀌지 않습니다.
+	uint32 GetRoomCode() const;
 	std::wstring GetRoomTitle() const;
 	uint32 GetMaxPlayerCount() const;
 	uint32 GetPlayerCount() const;
@@ -244,6 +248,7 @@ private:
 	friend class RoomManager;
 	Room(
 		RoomId roomId,
+		uint32 roomCode,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
 		uint8 totalRounds,
@@ -269,6 +274,7 @@ private:
 
 private:
 	RoomId m_roomId = InvalidRoomId;
+	uint32 m_roomCode = InvalidRoomCode;
 	std::wstring m_roomTitle;
 	uint32 m_maxPlayerCount = 0;
 	RoomState m_state = RoomState::Waiting;

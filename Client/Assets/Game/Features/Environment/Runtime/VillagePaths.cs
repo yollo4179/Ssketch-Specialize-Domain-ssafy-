@@ -24,8 +24,14 @@ public static class VillagePaths
     /// <summary>길이 시작하는 반경. 마을 코어 안쪽까지 들어가면 설치물 밑을 지납니다.</summary>
     private const float StartRadiusMargin = 2f;
 
-    /// <summary>집 중심에서 이만큼 앞에서 멈춥니다. 집 밑으로 파고들지 않게 합니다.</summary>
-    private const float HouseStopDistance = 7f;
+    /// <summary>
+    /// 집 중심에서 이만큼 앞에서 멈춥니다. 집 밑으로 파고들지 않게 합니다.
+    ///
+    /// 귀가(<see cref="HomecomingDirector"/>)도 같은 값을 씁니다. 마을 길이 멈추는 자리가
+    /// 곧 "집 앞"이고, 그보다 가까이 두면 집 콜라이더 안에 들어갑니다. 두 곳이 각자
+    /// 숫자를 들고 있으면 한쪽만 고쳐졌을 때 캐릭터가 집 안에 박힙니다.
+    /// </summary>
+    public const float HouseStopDistance = 7f;
 
     /// <summary>집 각도마다 하나씩, 중심에서 집 앞까지의 폴리라인을 만듭니다.</summary>
     public static List<Vector3[]> Build(MapLayoutConfig layout)

@@ -25,6 +25,9 @@ public sealed class CanvasPainter : MonoBehaviour
     private DrawingConfig _config;
     private PaintingEasel _easel;
     private PaintingSurface _surface;
+
+    /// <summary>캔버스를 떼어낸 뒤 다시 세울 자리입니다. <see cref="FinishPainting"/> 참고.</summary>
+    private Transform _canvasPivot;
     public NetworkCanvasBinding NetworkBinding { get; private set; }
 
     // -- 도구 UI 창구 ------------------------------------------------------
@@ -106,11 +109,15 @@ public sealed class CanvasPainter : MonoBehaviour
 
     private Color[] _paletteCache;
 
-    public void BindNetwork(DrawingService service, uint paintingId, uint canvasId)
+    /// <summary>
+    /// 이 캔버스를 서버 그리기(2100~2105)에 잇습니다. 그림은 <b>주인의 PlayerId</b> 로
+    /// 식별합니다 — 예전의 이젤 순번(canvasId)이 아닙니다.
+    /// </summary>
+    public void BindNetwork(DrawingService service, ulong ownerPlayerId)
     {
         EnsureSurface();
         NetworkBinding = _surface.gameObject.AddComponent<NetworkCanvasBinding>();
-        NetworkBinding.Configure(service, _surface, paintingId, canvasId);
+        NetworkBinding.Configure(service, _surface, ownerPlayerId);
     }
 
     private int _selectedColorIndex;
@@ -319,8 +326,15 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        if (NetworkBinding != null) NetworkBinding.Append(ResolveToolUv(cursorUv));
-        else _surface.AppendPoint(ResolveToolUv(cursorUv));
+        Vector2 toolUv = ResolveToolUv(cursorUv);
+        if (NetworkBinding != null)
+        {
+            NetworkBinding.Append(toolUv);
+        }
+        else
+        {
+            _surface.AppendPoint(toolUv);
+        }
     }
 
     private void BeginStroke(Vector2 cursorUv)
@@ -332,7 +346,8 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
         // 남의 캔버스에 그리면 사보타주 붓질 — Undo 대상에서 빠진다(완전판 §2.1).
-        bool isSabotage = ResolveCanvasOwner() != ArtistLabel;
+        string canvasOwner = ResolveCanvasOwner();
+        bool isSabotage = canvasOwner != ArtistLabel;
 
         if (!_surface.BeginStroke(
                 ArtistLabel, _brush, _selectedColorIndex, _pendingWidth, _isEraserActive, isSabotage))
@@ -364,8 +379,14 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        if (NetworkBinding != null) NetworkBinding.End();
-        else _surface.EndStroke();
+        if (NetworkBinding != null)
+        {
+            NetworkBinding.End();
+        }
+        else
+        {
+            _surface.EndStroke();
+        }
         _isStrokeActive = false;
     }
 
@@ -433,18 +454,40 @@ public sealed class CanvasPainter : MonoBehaviour
 
         Painting painting = Painting.CreateFromCanvas(canvasFrame, _canvas, ownerLabel);
 
-        // CreateFromCanvas가 CanvasFrame도 함께 Painting 쪽으로 떼어가므로, 캔버스뿐 아니라
-        // 프레임도 다시 세워주지 않으면 이 이젤은 한 번 쓰고 나면 액자 없이 텅 비어버리고
-        // (CanvasPivot에 "CanvasFrame"이 없어져) 이후 FinishPainting 호출은 그 즉시
-        // canvasFrame == null로 조용히 아무것도 만들지 않게 된다.
-        RebuildBlankFrame(canvasPivot);
-        _canvas = RebuildBlankCanvas(canvasPivot);
+        // CreateFromCanvas가 CanvasFrame도 함께 Painting 쪽으로 떼어가므로 이젤은 지금
+        // 액자 없이 비어 있다. 다시 세우는 일은 <b>다음 낮이 시작할 때</b>
+        // (PrepareBlankCanvas) 한다 — 여기서 바로 세우면 그림을 집으로 보낸 직후부터
+        // 밤·아침 내내 이젤에 백지가 걸려 있어, 방금 그린 그림이 사라진 것처럼 보인다.
+        //
+        // 다시 세우는 자리를 기억해 둔다. _canvas 를 비우고 나면 부모를 찾을 길이 없다.
+        _canvasPivot = canvasPivot;
+        _canvas = null;
+        _surface = null;
+
+        return painting;
+    }
+
+    /// <summary>
+    /// 다음 낮을 위해 빈 캔버스를 세웁니다. 이미 있으면 아무것도 하지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="FinishPainting"/>이 캔버스와 액자를 그림 쪽으로 넘기고 이젤을 비워 두므로,
+    /// 새 낮이 시작할 때 이젤을 다시 쓸 수 있게 하려면 누군가는 이것을 불러야 합니다.
+    /// <see cref="PhaseController"/>가 페이즈를 반영할 때 낮이면 이젤마다 부릅니다.
+    /// </remarks>
+    public void PrepareBlankCanvas()
+    {
+        if (_canvas != null) return;
+
+        Transform pivot = _canvasPivot != null ? _canvasPivot : transform.Find("CanvasPivot");
+        if (pivot == null) return;
+
+        RebuildBlankFrame(pivot);
+        _canvas = RebuildBlankCanvas(pivot);
 
         // 새 캔버스는 아직 그리기 면이 없다 — 다음 붓질 전에 다시 만들어 준다.
         _surface = null;
         EnsureSurface();
-
-        return painting;
     }
 
     private static Transform RebuildBlankFrame(Transform canvasPivot)

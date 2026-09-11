@@ -51,11 +51,13 @@ public sealed class AppServices : IDisposable
         UserProfileManager = userProfileManager ?? throw new ArgumentNullException(nameof(userProfileManager));
         UserProfile = userProfileManager;
         Network = network ?? throw new ArgumentNullException(nameof(network));
-        Drawing = new DrawingService(network, UnityEngine.Debug.LogException, () => Room?.Current?.RoomId ?? 0);
+        // PlayerId 는 지연 평가입니다 — UserSession 이 아래에서야 대입되고, 그리기는
+        // 방에 들어간 뒤에나 이 값을 봅니다. 사보타주 판정(내 그림인가)이 여기 달립니다.
+        Drawing = new DrawingService(network, UnityEngine.Debug.LogException,
+            () => Room?.Current?.RoomId ?? 0, () => UserSession?.PlayerId ?? 0);
         UdpNetwork = udpNetwork ?? throw new ArgumentNullException(nameof(udpNetwork));
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));
         UserSession = userSession ?? throw new ArgumentNullException(nameof(userSession));
-        HostCanvas = new HostCanvasAuthority(network, Drawing, () => UserSession.PlayerId, UnityEngine.Debug.LogException);
         Login = login ?? throw new ArgumentNullException(nameof(login));
         Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         Room = room ?? throw new ArgumentNullException(nameof(room));
@@ -88,7 +90,6 @@ public sealed class AppServices : IDisposable
     public UserProfileManager UserProfileManager { get; }
     public INetworkClient Network { get; }
     public DrawingService Drawing { get; }
-    public HostCanvasAuthority HostCanvas { get; }
     public IUdpNetworkClient UdpNetwork { get; }
     public INetworkDebugStream NetworkDebug { get; }
     public UserSessionManager UserSession { get; }
@@ -153,7 +154,6 @@ public sealed class AppServices : IDisposable
         WorldObjects.Dispose();
         Interaction.Dispose();
         Drawing.Dispose();
-        HostCanvas.Dispose();
 
         // 호스트 권위 경로는 만든 순서의 역순으로 정리한다. 세션이 먼저 사라지면
         // 나머지가 WorldChanged 구독을 해제할 상대를 잃는다.

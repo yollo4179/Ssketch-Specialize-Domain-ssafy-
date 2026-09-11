@@ -83,6 +83,7 @@ public sealed class RoomServiceTests
     [Test]
     public void SnapshotDerivedValues_ReflectPlayersAndGuestReadiness()
     {
+        Assert.AreEqual(3, _service.Current.MaxDay);
         Assert.AreEqual(2, _service.Current.PlayerCount);
         Assert.IsTrue(_service.Current.IsFull);
         Assert.IsFalse(_service.Current.AreAllGuestsReady);

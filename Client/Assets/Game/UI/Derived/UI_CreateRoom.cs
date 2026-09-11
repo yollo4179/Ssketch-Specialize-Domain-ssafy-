@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,24 +6,39 @@ using UnityEngine.UI;
 public sealed class StartCreateRoomRequest
 {
     public StartCreateRoomRequest(string title, byte maximumPlayers,
-        byte gameModeId, bool isPrivate, string password)
+        byte maxDay, bool isPrivate, string password)
     {
         Title = title;
         MaximumPlayers = maximumPlayers;
-        GameModeId = gameModeId;
+        MaxDay = maxDay;
         IsPrivate = isPrivate;
         Password = password;
     }
 
     public string Title { get; }
     public byte MaximumPlayers { get; }
-    public byte GameModeId { get; }
+
+    /// <summary>
+    /// 이 게임에서는 <b>라운드 수</b>(3 또는 5)를 싣습니다. 와이어에 라운드 필드가 따로
+    /// 서버 패킷의 <c>MaxDay</c>에 그대로 전달합니다 —
+    /// `Client/Docs/UI/ROOM_BROWSER_UI.md` §3을 봅니다.
+    /// </summary>
+    public byte MaxDay { get; }
     public bool IsPrivate { get; }
     public string Password { get; }
 }
 
 public sealed class UI_CreateRoom : UIWindow
 {
+    /// <summary>4인 세션 고정입니다 (`GAMEPLAY_SPEC.md`). 서버는 1~6을 받습니다.</summary>
+    private const byte FixedMaximumPlayers = 4;
+
+    private static readonly string[] RoundLabels = { "3라운드", "5라운드" };
+    private static readonly byte[] RoundValues = { 3, 5 };
+    private static readonly string[] VisibilityLabels = { "공개", "비공개" };
+    private const int PublicIndex = 0;
+    private const int PrivateIndex = 1;
+
     private enum Buttons
     {
         CreateSubmitButton,
@@ -33,39 +47,63 @@ public sealed class UI_CreateRoom : UIWindow
 
     private enum Texts
     {
+        CreateHeaderLabel,
         CreateTitleLabel,
-        PrivateRoomLabel,
-        CreateStatusLabel,
+        RoomNameFieldLabel,
+        RoundFieldLabel,
+        VisibilityFieldLabel,
+        PasswordFieldLabel,
         CreateSubmitLabel,
-        CreateBackLabel
+        CreateBackLabel,
+        CreateStatusLabel
     }
 
     private enum InputFields
     {
         CreateNicknameInput,
         RoomTitleInput,
-        MaximumPlayersInput,
-        GameModeInput,
         CreatePasswordInput
     }
 
-    private enum Toggles
+    /// <remarks>
+    /// <c>CreatePasswordInput</c>이 <see cref="InputFields"/>에도 있는 것은 오타가 아닙니다.
+    /// 입력칸의 배경 이미지와 입력 컴포넌트는 <b>같은 GameObject</b>에 붙어 있어서, 같은
+    /// 이름으로 타입만 달리 바인딩합니다. 이름을 나누면 오브젝트를 둘로 쪼개야 합니다.
+    /// </remarks>
+    private enum Images
     {
-        PrivateRoomToggle
+        CreatePasswordInput,
+        PasswordLockIcon,
+        RoomTitleErrorBorder,
+        PasswordErrorBorder
+    }
+
+    private enum Selectors
+    {
+        RoundSelector,
+        VisibilitySelector
     }
 
     private Button _submitButton;
     private Button _backButton;
     private TMP_InputField _createNicknameInput;
     private TMP_InputField _roomTitleInput;
-    private TMP_InputField _maximumPlayersInput;
-    private TMP_InputField _gameModeInput;
     private TMP_InputField _passwordInput;
-    private Toggle _privateRoomToggle;
     private TextMeshProUGUI _statusLabel;
+    private Image _passwordBackground;
+    private Image _passwordLockIcon;
+    private Image _roomTitleErrorBorder;
+    private Image _passwordErrorBorder;
+    private UIOptionSelector _roundSelector;
+    private UIOptionSelector _visibilitySelector;
+
+    private Color _passwordBackgroundNormal;
+    private Color _passwordLockNormal;
 
     public event Action<StartCreateRoomRequest> CreateRequested;
     public event Action BackRequested;
+
+    private bool IsPrivateSelected => _visibilitySelector.Index == PrivateIndex;
 
     protected override void OnInitialize()
     {
@@ -74,20 +112,10 @@ public sealed class UI_CreateRoom : UIWindow
         Bind<Button>(typeof(Buttons));
         Bind<TextMeshProUGUI>(typeof(Texts));
         Bind<TMP_InputField>(typeof(InputFields));
-        Bind<Toggle>(typeof(Toggles));
+        Bind<Image>(typeof(Images));
+        Bind<UIOptionSelector>(typeof(Selectors));
 
-        _submitButton = GetButton((int)Buttons.CreateSubmitButton);
-        _backButton = GetButton((int)Buttons.CreateBackButton);
-        _createNicknameInput =
-            Get<TMP_InputField>((int)InputFields.CreateNicknameInput);
-        _roomTitleInput = Get<TMP_InputField>((int)InputFields.RoomTitleInput);
-        _maximumPlayersInput =
-            Get<TMP_InputField>((int)InputFields.MaximumPlayersInput);
-        _gameModeInput = Get<TMP_InputField>((int)InputFields.GameModeInput);
-        _passwordInput = Get<TMP_InputField>((int)InputFields.CreatePasswordInput);
-        _privateRoomToggle = Get<Toggle>((int)Toggles.PrivateRoomToggle);
-        _statusLabel = Get<TextMeshProUGUI>((int)Texts.CreateStatusLabel);
-
+        CacheBindings();
         ValidateConfiguration();
         ApplyPresentation();
         RegisterListeners();
@@ -99,12 +127,15 @@ public sealed class UI_CreateRoom : UIWindow
         _roomTitleInput.ActivateInputField();
     }
 
+    /// <summary>창을 열 때마다 초기 상태(3라운드·공개·빈 입력)로 되돌립니다.</summary>
     public void Prepare()
     {
         _roomTitleInput.text = string.Empty;
-        _privateRoomToggle.isOn = false;
         _passwordInput.text = string.Empty;
-        _passwordInput.gameObject.SetActive(false);
+        _roundSelector.SetIndexSilently(0);
+        _visibilitySelector.SetIndexSilently(PublicIndex);
+        ApplyVisibility(PublicIndex);
+        ClearErrors();
         _statusLabel.text = string.Empty;
         SetInteractable(true);
     }
@@ -121,132 +152,212 @@ public sealed class UI_CreateRoom : UIWindow
         SetInteractable(true);
     }
 
+    private void CacheBindings()
+    {
+        _submitButton = GetButton((int)Buttons.CreateSubmitButton);
+        _backButton = GetButton((int)Buttons.CreateBackButton);
+        _createNicknameInput = Get<TMP_InputField>((int)InputFields.CreateNicknameInput);
+        _roomTitleInput = Get<TMP_InputField>((int)InputFields.RoomTitleInput);
+        _passwordInput = Get<TMP_InputField>((int)InputFields.CreatePasswordInput);
+        _statusLabel = Get<TextMeshProUGUI>((int)Texts.CreateStatusLabel);
+        _passwordBackground = Get<Image>((int)Images.CreatePasswordInput);
+        _passwordLockIcon = Get<Image>((int)Images.PasswordLockIcon);
+        _roomTitleErrorBorder = Get<Image>((int)Images.RoomTitleErrorBorder);
+        _passwordErrorBorder = Get<Image>((int)Images.PasswordErrorBorder);
+        _roundSelector = Get<UIOptionSelector>((int)Selectors.RoundSelector);
+        _visibilitySelector = Get<UIOptionSelector>((int)Selectors.VisibilitySelector);
+    }
+
     private void ValidateConfiguration()
     {
         if (_submitButton == null || _backButton == null ||
             _createNicknameInput == null || _roomTitleInput == null ||
-            _maximumPlayersInput == null || _gameModeInput == null ||
-            _passwordInput == null || _privateRoomToggle == null ||
-            _statusLabel == null)
+            _passwordInput == null || _statusLabel == null ||
+            _passwordBackground == null || _passwordLockIcon == null ||
+            _roomTitleErrorBorder == null || _passwordErrorBorder == null ||
+            _roundSelector == null || _visibilitySelector == null)
         {
             throw new InvalidOperationException(
-                "방 생성 UI의 고정 자식 이름과 enum 바인딩을 확인해 주세요.");
+                "방 만들기 UI의 고정 자식 이름과 enum 바인딩을 확인해 주세요.");
         }
     }
 
     private void ApplyPresentation()
     {
+        TextMeshProUGUI header = Get<TextMeshProUGUI>((int)Texts.CreateHeaderLabel);
         TextMeshProUGUI title = Get<TextMeshProUGUI>((int)Texts.CreateTitleLabel);
-        TextMeshProUGUI privateRoom =
-            Get<TextMeshProUGUI>((int)Texts.PrivateRoomLabel);
-        TextMeshProUGUI submit =
-            Get<TextMeshProUGUI>((int)Texts.CreateSubmitLabel);
+        TextMeshProUGUI roomName = Get<TextMeshProUGUI>((int)Texts.RoomNameFieldLabel);
+        TextMeshProUGUI round = Get<TextMeshProUGUI>((int)Texts.RoundFieldLabel);
+        TextMeshProUGUI visibility = Get<TextMeshProUGUI>((int)Texts.VisibilityFieldLabel);
+        TextMeshProUGUI password = Get<TextMeshProUGUI>((int)Texts.PasswordFieldLabel);
+        TextMeshProUGUI submit = Get<TextMeshProUGUI>((int)Texts.CreateSubmitLabel);
         TextMeshProUGUI back = Get<TextMeshProUGUI>((int)Texts.CreateBackLabel);
 
-        title.text = "방 생성";
-        privateRoom.text = "비공개 방";
-        submit.text = "생성";
-        back.text = "뒤로";
-        UIFonts.TryApplyDefault(title);
-        UIFonts.TryApplyDefault(privateRoom);
-        UIFonts.TryApplyDefault(_statusLabel);
-        UIFonts.TryApplyDefault(submit);
-        UIFonts.TryApplyDefault(back);
+        header.text = "게임 호스트";
+        title.text = "방 만들기";
+        roomName.text = "방 이름";
+        round.text = "라운드 선택";
+        visibility.text = "공개 여부";
+        password.text = "비밀번호";
+        submit.text = "방 만들기";
+        back.text = "뒤로 가기";
+
+        RoomBrowserFonts.TryApply(header);
+        RoomBrowserFonts.TryApply(title);
+        RoomBrowserFonts.TryApply(roomName);
+        RoomBrowserFonts.TryApply(round);
+        RoomBrowserFonts.TryApply(visibility);
+        RoomBrowserFonts.TryApply(password);
+        RoomBrowserFonts.TryApply(submit);
+        RoomBrowserFonts.TryApply(back);
+        RoomBrowserFonts.TryApply(_statusLabel);
+
+        _roundSelector.Configure(RoundLabels, 0);
+        _visibilitySelector.Configure(VisibilityLabels, PublicIndex);
 
         Configure(_createNicknameInput, LobbyProtocolLimits.MaximumTextLength,
             TMP_InputField.ContentType.Standard);
+        // 닉네임은 프로필에서 오므로 이 창에서는 쓰지 않습니다. 바인딩 계약만 남깁니다.
         _createNicknameInput.gameObject.SetActive(false);
+
         Configure(_roomTitleInput, LobbyProtocolLimits.MaximumTextLength,
             TMP_InputField.ContentType.Standard);
-        Configure(_maximumPlayersInput, 1, TMP_InputField.ContentType.IntegerNumber);
-        Configure(_gameModeInput, 3, TMP_InputField.ContentType.IntegerNumber);
-        Configure(_passwordInput, LobbyProtocolLimits.MaximumPasswordBytes,
+        Configure(_passwordInput, LobbyProtocolLimits.MaximumTextLength,
             TMP_InputField.ContentType.Password);
-        _maximumPlayersInput.text = "6";
-        _gameModeInput.text = "0";
-        _passwordInput.gameObject.SetActive(false);
+        _passwordInput.onValidateInput = RoomPasswordValidator.ValidateInputCharacter;
+
+        SetPlaceholder(_passwordInput, "비공개 선택 시 활성화");
+        _passwordBackgroundNormal = _passwordBackground.color;
+        _passwordLockNormal = _passwordLockIcon.color;
         _statusLabel.richText = false;
-        ConfigureHover(_submitButton);
-        ConfigureHover(_backButton);
+
+        ClearErrors();
+        ApplyVisibility(PublicIndex);
     }
 
     private void RegisterListeners()
     {
         _submitButton.onClick.AddListener(OnSubmitClicked);
         _backButton.onClick.AddListener(OnBackClicked);
-        _privateRoomToggle.onValueChanged.AddListener(OnPrivateRoomChanged);
+        _visibilitySelector.ValueChanged += ApplyVisibility;
+        _roomTitleInput.onValueChanged.AddListener(OnRoomTitleChanged);
+        _passwordInput.onValueChanged.AddListener(OnPasswordChanged);
     }
+
+    /// <summary>공개면 비밀번호 칸을 숨기지 않고 비활성으로 흐리게 둡니다.</summary>
+    private void ApplyVisibility(int index)
+    {
+        bool isPrivate = index == PrivateIndex;
+
+        _passwordInput.interactable = isPrivate;
+        if (!isPrivate)
+        {
+            _passwordInput.text = string.Empty;
+            SetImageActive(_passwordErrorBorder, false);
+        }
+
+        _passwordBackground.color = isPrivate
+            ? _passwordBackgroundNormal
+            : Dimmed(_passwordBackgroundNormal);
+        _passwordLockIcon.color = isPrivate
+            ? _passwordLockNormal
+            : Dimmed(_passwordLockNormal);
+    }
+
+    private void OnRoomTitleChanged(string _) => SetImageActive(_roomTitleErrorBorder, false);
+    private void OnPasswordChanged(string _) => SetImageActive(_passwordErrorBorder, false);
 
     private void OnSubmitClicked()
     {
+        ClearErrors();
+
         string title = _roomTitleInput.text.Trim();
+        switch (RoomTitleValidator.Validate(title))
+        {
+            case RoomTitleValidator.Result.Empty:
+                ShowFieldError(_roomTitleErrorBorder, "방 이름을 입력해 주세요.");
+                return;
+            case RoomTitleValidator.Result.TooLong:
+                ShowFieldError(_roomTitleErrorBorder, "방 이름은 20자 이하여야 합니다.");
+                return;
+            case RoomTitleValidator.Result.InvalidCharacter:
+                ShowFieldError(_roomTitleErrorBorder,
+                    "방 이름은 한글, 영문, 숫자, 띄어쓰기만 쓸 수 있습니다.");
+                return;
+        }
+
+        bool isPrivate = IsPrivateSelected;
         string password = _passwordInput.text ?? string.Empty;
 
-        if (string.IsNullOrWhiteSpace(title))
+        if (isPrivate)
         {
-            ShowError("방 제목을 입력해 주세요.");
-            return;
-        }
+            if (string.IsNullOrEmpty(password))
+            {
+                ShowFieldError(_passwordErrorBorder, "비공개 방은 비밀번호가 필요합니다.");
+                return;
+            }
 
-        if (Encoding.UTF8.GetByteCount(title) >
-            LobbyProtocolLimits.MaximumRoomTitleBytes)
-        {
-            ShowError("방 제목은 UTF-8 60바이트 이하여야 합니다.");
-            return;
-        }
-
-        if (!byte.TryParse(_maximumPlayersInput.text, out byte maximumPlayers) ||
-            maximumPlayers < 1 || maximumPlayers > 6)
-        {
-            ShowError("최대 인원은 1~6명이어야 합니다.");
-            return;
-        }
-
-        if (!byte.TryParse(_gameModeInput.text, out byte gameMode))
-        {
-            ShowError("게임 모드 ID는 0~255 숫자여야 합니다.");
-            return;
-        }
-
-        if (_privateRoomToggle.isOn && string.IsNullOrEmpty(password))
-        {
-            ShowError("비공개 방은 비밀번호가 필요합니다.");
-            return;
-        }
-
-        if (Encoding.UTF8.GetByteCount(password) >
-            LobbyProtocolLimits.MaximumPasswordBytes)
-        {
-            ShowError("비밀번호는 UTF-8 20바이트 이하여야 합니다.");
-            return;
+            if (!RoomPasswordValidator.IsValid(password))
+            {
+                ShowFieldError(_passwordErrorBorder,
+                    "비밀번호는 영문과 숫자 1~20자여야 합니다.");
+                return;
+            }
         }
 
         CreateRequested?.Invoke(new StartCreateRoomRequest(
             title,
-            maximumPlayers,
-            gameMode,
-            _privateRoomToggle.isOn,
-            _privateRoomToggle.isOn ? password : string.Empty));
-    }
-
-    private void OnPrivateRoomChanged(bool value)
-    {
-        _passwordInput.gameObject.SetActive(value);
-        if (!value)
-            _passwordInput.text = string.Empty;
+            FixedMaximumPlayers,
+            RoundValues[_roundSelector.Index],
+            isPrivate,
+            isPrivate ? password : string.Empty));
     }
 
     private void OnBackClicked() => BackRequested?.Invoke();
 
+    /// <summary>방 생성 창에서는 Esc가 화면의 뒤로 가기 버튼과 같은 동작을 합니다.</summary>
+    public override void OnEscape() => OnBackClicked();
+
+    private void ShowFieldError(Image border, string message)
+    {
+        SetImageActive(border, true);
+        _statusLabel.text = message;
+    }
+
+    private void ClearErrors()
+    {
+        SetImageActive(_roomTitleErrorBorder, false);
+        SetImageActive(_passwordErrorBorder, false);
+    }
+
     private void SetInteractable(bool value)
     {
         _submitButton.interactable = value;
-        _backButton.interactable = value;
+        // 서버 요청 중에도 사용자가 창을 닫고 요청을 취소할 수 있어야 합니다.
+        _backButton.interactable = true;
         _roomTitleInput.interactable = value;
-        _maximumPlayersInput.interactable = value;
-        _gameModeInput.interactable = value;
-        _privateRoomToggle.interactable = value;
-        _passwordInput.interactable = value;
+        _roundSelector.SetInteractable(value);
+        _visibilitySelector.SetInteractable(value);
+        _passwordInput.interactable = value && IsPrivateSelected;
+    }
+
+    private static void SetImageActive(Image image, bool value)
+    {
+        if (image != null && image.gameObject.activeSelf != value)
+            image.gameObject.SetActive(value);
+    }
+
+    /// <summary>비활성 표현입니다. 아트 규칙의 RGB 75% / Alpha 60%.</summary>
+    private static Color Dimmed(Color color) =>
+        new Color(color.r * 0.75f, color.g * 0.75f, color.b * 0.75f, color.a * 0.6f);
+
+    private static void SetPlaceholder(TMP_InputField input, string text)
+    {
+        if (input.placeholder is TextMeshProUGUI placeholder)
+        {
+            placeholder.text = text;
+            RoomBrowserFonts.TryApply(placeholder);
+        }
     }
 
     private static void Configure(
@@ -260,24 +371,17 @@ public sealed class UI_CreateRoom : UIWindow
         input.ForceLabelUpdate();
     }
 
-    private static void ConfigureHover(Button button)
-    {
-        ColorBlock colors = button.colors;
-        colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-        colors.selectedColor = new Color(1.1f, 1.1f, 1.1f, 1f);
-        colors.pressedColor = new Color(0.75f, 0.85f, 1f, 1f);
-        colors.fadeDuration = 0.08f;
-        button.colors = colors;
-    }
-
     private void OnDestroy()
     {
         if (_submitButton != null)
             _submitButton.onClick.RemoveListener(OnSubmitClicked);
         if (_backButton != null)
             _backButton.onClick.RemoveListener(OnBackClicked);
-        if (_privateRoomToggle != null)
-            _privateRoomToggle.onValueChanged.RemoveListener(OnPrivateRoomChanged);
+        if (_visibilitySelector != null)
+            _visibilitySelector.ValueChanged -= ApplyVisibility;
+        if (_roomTitleInput != null)
+            _roomTitleInput.onValueChanged.RemoveListener(OnRoomTitleChanged);
+        if (_passwordInput != null)
+            _passwordInput.onValueChanged.RemoveListener(OnPasswordChanged);
     }
 }

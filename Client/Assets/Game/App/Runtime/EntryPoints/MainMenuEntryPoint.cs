@@ -163,16 +163,19 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         if (!_userProfile.HasNickname)
             return;
 
+        // 방 만들기 패널은 좌측 로고와 간판을 가리지 않고 오른쪽에 겹칩니다.
+        // 간판은 계속 보이고 계속 눌립니다 - 다른 메뉴로 넘어가는 유일한 출구입니다.
+        _uiManager.Close<UI_RoomJoin>();
         _createRoomView.Prepare();
-        _uiManager.Close<UI_StartBG>();
         _uiManager.Open<UI_CreateRoom>();
     }
 
     private void OnCreateRoomBackRequested()
     {
+        // 메인 메뉴는 열린 채였으므로 다시 열지 않습니다.
+        _loginCancellation?.Cancel();
         _uiManager.Close<UI_CreateRoom>();
         _startView.ShowMainMenu();
-        _uiManager.Open<UI_StartBG>();
     }
 
     private void OnJoinLobbyRequested()
@@ -212,10 +215,11 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private void OnRoomJoinBackRequested()
     {
+        // 메인 화면은 열린 채였으므로 다시 열지 않습니다.
         _uiManager.Close<UI_RoomPasswordModal>();
         _uiManager.Close<UI_RoomJoin>();
+        // 초기 목록 로딩 때 메인 화면에 걸어 둔 busy 문구와 버튼 잠금을 반드시 해제합니다.
         _startView.ShowMainMenu();
-        _uiManager.Open<UI_StartBG>();
         DisconnectRoomFlow();
     }
 
@@ -429,7 +433,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _createRoomView.SetBusy("방을 생성 중...");
         CreateRoomCommand command = new CreateRoomCommand(
             request.MaximumPlayers,
-            request.GameModeId,
+            request.MaxDay,
             request.Title,
             request.IsPrivate,
             request.Password);
@@ -469,7 +473,10 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _roomJoinView.ShowRooms(listResult.Value);
         if (isInitialLoad)
         {
-            _uiManager.Close<UI_StartBG>();
+            // 방 목록도 방 만들기처럼 메인 화면 위에 겹칩니다. 간판은 계속 눌립니다.
+            // 목록 뒤의 메인 화면에는 초기 로딩 busy 상태를 남기지 않습니다.
+            _startView.ShowMainMenu();
+            _uiManager.Close<UI_CreateRoom>();
             _uiManager.Open<UI_RoomJoin>();
         }
     }

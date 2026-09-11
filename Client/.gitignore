@@ -182,3 +182,8 @@ __pycache__/
 # Assets/ 안에 있으면 Unity 가 텍스처로 임포트해 빌드까지 따라갑니다.
 /Assets/Game/UI/StartScene/Previews/
 /Assets/Game/UI/StartScene/Previews.meta
+
+# 낮·밤·라운드 통합 v5 역할 B 로컬 작업 문서(계획표·트러블슈팅·CHANGELOG·성능 기록).
+# 진행 상태와 개인 측정값이라 팀 공유 대상이 아니다. 공유가 필요해지면 추적으로 바꾼다.
+# 원본 기획은 저장소 밖(바탕화면 SSketch_DayNight_v5)에 있다.
+/Docs/Project/Dev/DayNightV5/

@@ -7,6 +7,7 @@ public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
     private readonly float _collisionRadius;
     private readonly LayerMask _collisionMask;
     private Vector3 _positionVelocity;
+    private bool _snapNextTick;
 
     public ThirdPersonCameraStrategy(
         float distance,
@@ -53,6 +54,18 @@ public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
 
         Vector3 desiredPosition = pivot + backward * cameraDistance;
         Transform cameraTransform = context.CameraTransform;
+
+        // 순간이동 직후입니다. SphereCast까지 끝난 뒤에 바꿔치므로 벽 속에
+        // 박히지 않고, 보간 속도도 함께 비웁니다.
+        if (_snapNextTick)
+        {
+            _snapNextTick = false;
+            _positionVelocity = Vector3.zero;
+            cameraTransform.position = desiredPosition;
+            cameraTransform.rotation = lookRotation;
+            return;
+        }
+
         cameraTransform.position = Vector3.SmoothDamp(
             cameraTransform.position,
             desiredPosition,
@@ -66,4 +79,6 @@ public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
     public void Exit(CameraStrategyContext context)
     {
     }
+
+    public void Snap() => _snapNextTick = true;
 }

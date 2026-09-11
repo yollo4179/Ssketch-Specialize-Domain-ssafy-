@@ -58,7 +58,7 @@ public sealed class RoomCreateRequestCodec : IPayloadCodec<RoomCreateRequest>
 
         PacketWriter writer = new PacketWriter();
         writer.WriteUInt8(message.MaximumPlayers);
-        writer.WriteUInt8(message.GameModeIdentifier);
+        writer.WriteUInt8(message.MaxDay);
         writer.WriteBoolean(message.IsPrivateRoom);
         writer.WriteUInt8((byte)title.Length);
         writer.WriteUInt8((byte)password.Length);
@@ -71,14 +71,14 @@ public sealed class RoomCreateRequestCodec : IPayloadCodec<RoomCreateRequest>
     {
         PacketReader reader = new PacketReader(payload.Span);
         byte maximumPlayers = reader.ReadUInt8();
-        byte gameMode = reader.ReadUInt8();
+        byte maxDay = reader.ReadUInt8();
         bool isPrivate = reader.ReadBoolean();
         int titleLength = reader.ReadUInt8();
         int passwordLength = reader.ReadUInt8();
         string title = reader.ReadUtf8(titleLength);
         string password = reader.ReadUtf8(passwordLength);
         reader.EnsureFullyConsumed(nameof(RoomCreateRequest));
-        return new RoomCreateRequest(maximumPlayers, gameMode, isPrivate, title, password);
+        return new RoomCreateRequest(maximumPlayers, maxDay, isPrivate, title, password);
     }
 }
 
@@ -219,10 +219,11 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
         {
             RoomSummary room = rooms[i];
             writer.WriteUInt64(room.RoomIdentifier);
+            writer.WriteUInt32(room.RoomCode);
             writer.WriteUInt8((byte)room.State);
             writer.WriteUInt8(room.PlayerCount);
             writer.WriteUInt8(room.MaximumPlayers);
-            writer.WriteUInt8(room.GameModeIdentifier);
+            writer.WriteUInt8(room.MaxDay);
             writer.WriteBoolean(room.IsPrivateRoom);
             writer.WriteUtf8WithLength(room.RoomTitle,
                 LobbyProtocolLimits.MaximumRoomTitleBytes, nameof(room.RoomTitle));
@@ -241,15 +242,16 @@ public sealed class RoomListResponseCodec : IPayloadCodec<RoomListResponse>
         for (int i = 0; i < roomCount; i++)
         {
             ulong roomIdentifier = reader.ReadUInt64();
+            uint roomCode = reader.ReadUInt32();
             RoomState state = reader.ReadRoomState();
             byte playerCount = reader.ReadUInt8();
             byte maximumPlayers = reader.ReadUInt8();
-            byte gameMode = reader.ReadUInt8();
+            byte maxDay = reader.ReadUInt8();
             bool isPrivate = reader.ReadBoolean();
             string title = reader.ReadUtf8WithLength();
             string hostNickname = reader.ReadUtf8WithLength();
             rooms.Add(new RoomSummary(roomIdentifier, state, playerCount,
-                maximumPlayers, gameMode, isPrivate, title, hostNickname));
+                maximumPlayers, maxDay, isPrivate, title, hostNickname, roomCode));
         }
         reader.EnsureFullyConsumed(nameof(RoomListResponse));
         return new RoomListResponse(result, rooms);
@@ -261,10 +263,11 @@ public sealed class RoomCreateResponseCodec : IPayloadCodec<RoomCreateResponse>
     public byte[] Encode(RoomCreateResponse message)
     {
         if (message == null) throw new ArgumentNullException(nameof(message));
-        PacketWriter writer = new PacketWriter(12);
+        PacketWriter writer = new PacketWriter(16);
         writer.WriteUInt16((ushort)message.Result);
         writer.WriteUInt64(message.RoomIdentifier);
         writer.WriteUInt16(message.CreatorEntityIdentifier);
+        writer.WriteUInt32(message.RoomCode);
         return writer.ToArray();
     }
 
@@ -274,8 +277,10 @@ public sealed class RoomCreateResponseCodec : IPayloadCodec<RoomCreateResponse>
         PacketResultCode result = reader.ReadResultCode();
         ulong roomIdentifier = reader.ReadUInt64();
         ushort creatorEntityIdentifier = reader.ReadUInt16();
+        uint roomCode = reader.ReadUInt32();
         reader.EnsureFullyConsumed(nameof(RoomCreateResponse));
-        return new RoomCreateResponse(result, roomIdentifier, creatorEntityIdentifier);
+        return new RoomCreateResponse(
+            result, roomIdentifier, creatorEntityIdentifier, roomCode);
     }
 }
 
@@ -295,7 +300,7 @@ public sealed class RoomJoinResponseCodec : IPayloadCodec<RoomJoinResponse>
         writer.WriteUInt8(message.MaximumPlayers);
         writer.WriteUInt8(message.PlayerCount);
         writer.WriteUInt8((byte)message.State);
-        writer.WriteUInt8(message.GameModeIdentifier);
+        writer.WriteUInt8(message.MaxDay);
         writer.WriteBoolean(message.IsPrivateRoom);
         writer.WriteUInt8((byte)title.Length);
         writer.WriteRaw(title);
@@ -321,7 +326,7 @@ public sealed class RoomJoinResponseCodec : IPayloadCodec<RoomJoinResponse>
         byte maximumPlayers = reader.ReadUInt8();
         byte playerCount = reader.ReadUInt8();
         RoomState state = reader.ReadRoomState();
-        byte gameMode = reader.ReadUInt8();
+        byte maxDay = reader.ReadUInt8();
         bool isPrivate = reader.ReadBoolean();
         int titleLength = reader.ReadUInt8();
 
@@ -330,7 +335,7 @@ public sealed class RoomJoinResponseCodec : IPayloadCodec<RoomJoinResponse>
         {
             reader.EnsureFullyConsumed(nameof(RoomJoinResponse));
             return new RoomJoinResponse(result, roomIdentifier, hostPlayerIdentifier,
-                maximumPlayers, playerCount, state, gameMode, isPrivate,
+                maximumPlayers, playerCount, state, maxDay, isPrivate,
                 string.Empty, Array.Empty<PlayerSummary>());
         }
 
@@ -348,7 +353,7 @@ public sealed class RoomJoinResponseCodec : IPayloadCodec<RoomJoinResponse>
         }
         reader.EnsureFullyConsumed(nameof(RoomJoinResponse));
         return new RoomJoinResponse(result, roomIdentifier, hostPlayerIdentifier,
-            maximumPlayers, playerCount, state, gameMode, isPrivate, title, players);
+            maximumPlayers, playerCount, state, maxDay, isPrivate, title, players);
     }
 }
 

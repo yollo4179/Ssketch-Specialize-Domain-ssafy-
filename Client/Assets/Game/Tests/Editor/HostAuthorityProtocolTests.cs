@@ -173,15 +173,15 @@ public sealed class HostAuthorityProtocolTests
             equipmentRevision: 7u);
 
     [Test]
-    public void _2000은_헤더8_고정부17_명령30바이트다()
+    public void _2000은_헤더8_고정부17_명령36바이트다()
     {
         Assert.AreEqual(17, HostAuthorityProtocol.InputBatchPrefixBodySize);
-        Assert.AreEqual(30, HostAuthorityProtocol.InputCommandSize);
+        Assert.AreEqual(36, HostAuthorityProtocol.InputCommandSize);
 
         PlayerInputBatchRequest request = new PlayerInputBatchRequest(
             SampleWorld, 2u, new[] { FixtureCommand() });
 
-        Assert.AreEqual(55, FrameUdp(request, 9u).Length);
+        Assert.AreEqual(61, FrameUdp(request, 9u).Length);
     }
 
     /// <summary>

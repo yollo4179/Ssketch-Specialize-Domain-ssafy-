@@ -66,12 +66,19 @@ public enum PacketId : ushort
     WorldSnapshotNotification = 2003,     // S2C UDP Broad
 
     // 2100~2199: Day Phase / Drawing
-    CanvasCommandRequest = 2100,          // C2H
-    CanvasCommandNotification = 2101,     // C2H
-    HostCanvasCommitRequest = 2102,       // H2C
-    CanvasCommitNotification = 2103,      // H2C Broad
-    CanvasCommandResponse = 2104,         // H2C
-    HostCanvasResultRequest = 2105,       // H2C
+    //
+    // 서버(`Packets/Draw/DrawPacket.h`)와 같은 뜻입니다. 예전에는 같은 번호를 호스트 권위
+    // 캔버스 명령(C2H/H2C, 리스·리비전)으로 썼는데, 서버가 C2S 중계로 구현해 병합하면서
+    // 번호는 같고 뜻만 다른 상태가 됐습니다. 팀 관례가 서버 쪽이라 클라이언트를 맞췄고,
+    // 그 결과 그림의 권위가 Unity 호스트에서 C++ 서버로 옮겨갑니다.
+    //
+    // 헤더도 8바이트가 아니라 4바이트입니다 — HostDrawingProtocol.HeaderSize 참고.
+    DrawStrokeChunkRequest = 2100,        // C2S
+    DrawStrokeChunkNotification = 2101,   // S2C Broad
+    DrawClearRequest = 2102,              // C2S
+    DrawClearNotification = 2103,         // S2C Broad
+    DrawUndoRequest = 2104,               // C2S
+    DrawUndoNotification = 2105,          // S2C Broad
 
     // 2200~2299: Night Phase
 

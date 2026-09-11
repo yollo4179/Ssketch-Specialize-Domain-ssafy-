@@ -5,3 +5,6 @@
 !.gitlab/ci/.env.deploy
 !.gitlab/ci/.env.deploy.example
 
+
+# 낮 테마 UI 원본 묶음 - 같은 PNG 가 Client/Art/UI/Export/DayTheme 에 이미 커밋되어 있습니다.
+Client/Art/UI/Export/*.zip

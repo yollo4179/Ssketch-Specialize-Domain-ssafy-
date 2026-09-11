@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 
 [DisallowMultipleComponent]
@@ -171,6 +172,30 @@ public class GameInstance : MonoBehaviour
         Services?.HostSession.Tick();
 
         Services?.Input.Update();
+
+        PumpEscape();
+    }
+
+    /// <summary>
+    /// Esc를 맨 위 UI 하나에만 전달합니다. 모달이 있으면 일반 창보다 우선하며, 각 UI가
+    /// 키를 직접 읽지 않도록 입력은 여기 한 곳에서만 읽습니다.
+    /// </summary>
+    private void PumpEscape()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
+            return;
+
+        UIModal topModal = Services?.UI?.TopModal;
+        if (topModal != null && topModal.IsOpen)
+        {
+            topModal.OnEscape();
+            return;
+        }
+
+        UIWindow topWindow = Services?.UI?.TopWindow;
+        if (topWindow != null && topWindow.IsOpen)
+            topWindow.OnEscape();
     }
 
     private void OnDestroy()

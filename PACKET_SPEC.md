@@ -133,12 +133,18 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | `LoginPacket::S2CLoginResponsePacket` | 14 | **18** |
 | `RoomPacket::C2SRoomListRequestPacket` | 4 | **8** |
 | `RoomPacket::S2CRoomListResponsePrefix` | 8 | **12** |
-| `RoomPacket::RoomSummaryPrefix` | 14 | 14 (헤더 없음, 변경 없음) |
+| `RoomPacket::RoomSummaryPrefix` | 18 | 18 (헤더 없음, 변경 없음) |
 | `RoomPacket::C2SRoomCreateRequestPrefix` | 9 | **13** |
-| `RoomPacket::S2CRoomCreateResponsePacket` | 14 | **18** |
+| `RoomPacket::S2CRoomCreateResponsePacket` | 20 | **24** |
 | `RoomPacket::C2SRoomJoinRequestPrefix` | 13 | **17** |
 | `RoomPacket::S2CRoomJoinResponsePrefix` | 28 | **32** |
-| `RoomPacket::PlayerSummaryPrefix` | 14 | 14 (헤더 없음, 변경 없음) |
+| `RoomPacket::PlayerSummaryPrefix` | 16 | 16 (헤더 없음, 변경 없음) |
+
+> **2026-09-09 갱신.** 위 "현재" 열은 원래 세 구조체를 잘못 세고 있었다 —
+> `S2CRoomCreateResponsePacket`은 `creatorEntityIdentifier`(2)를,
+> `PlayerSummaryPrefix`는 `entityIdentifier`(2)를 빼고 센 값이었다(§4.1001, §4.1005).
+> 여기에 이번 `roomCode`(4)가 `RoomSummaryPrefix`와 `S2CRoomCreateResponsePacket`에
+> 더해졌다. 표는 두 가지를 모두 반영한 값이다.
 
 함께 정리할 것:
 
@@ -212,12 +218,12 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 2001 | `PlayerInputBatchNotification` | S2C **UDP** (Host only) | — | 1 이상 |
 | 2002 | `HostWorldSnapshotRequest` | C2S **UDP** (Host only) | — | 1 이상 |
 | 2003 | `WorldSnapshotNotification` | S2C **UDP** Broad | — | 1 이상 |
-| 2100 | `CanvasCommandRequest` | C2H | 2104 또는 2101 | 1 이상 |
-| 2101 | `CanvasCommandNotification` | C2H | — | 요청 sequence |
-| 2102 | `HostCanvasCommitRequest` | H2C | — | 1 이상 |
-| 2103 | `CanvasCommitNotification` | H2C Broad | — | 0 |
-| 2104 | `CanvasCommandResponse` | H2C | — | 요청과 동일 |
-| 2105 | `HostCanvasResultRequest` | H2C | — | 1 이상 |
+| 2100 | `C2SDrawStrokeChunkRequest` | C2S | 없음 | 1 이상 |
+| 2101 | `S2CDrawStrokeChunkNotification` | S2C Broad | — | 0 |
+| 2102 | `C2SDrawClearRequest` | C2S | 없음 | 1 이상 |
+| 2103 | `S2CDrawClearNotification` | S2C Broad | — | 0 |
+| 2104 | `C2SDrawUndoRequest` | C2S | 없음 | 1 이상 |
+| 2105 | `S2CDrawUndoNotification` | S2C Broad | — | 0 |
 | 2400 | `HostObjectSpawnRequest` | C2S (Host only) | — | 1 이상 |
 | 2401 | `ObjectSpawnNotification` | S2C Broad | — | 0 |
 | 2402 | `HostObjectDespawnRequest` | C2S (Host only) | — | 1 이상 |
@@ -315,6 +321,22 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 - `Command`처럼 **행동을 지시하는 값**은 모르면 **거부한다.** 무슨 뜻인지 모르는 채로
   실행하면 상태가 어긋난다.
 
+### 3.4 방 코드 (`roomCode`) 번호 공간
+
+`roomCode`(`uint32`)는 사람이 입으로 불러 줄 수 있게 만든 **6자리 십진수**다.
+`roomIdentifier`(`uint64` UUID)는 화면에 띄우거나 받아 적기에 너무 크다.
+
+| 값 | 뜻 |
+|---:|---|
+| 0 | `Invalid` — 코드 없음. 실패 응답이 이 값을 쓴다 |
+| 100000 ~ 999999 | 유효한 방 코드 |
+
+- 서버가 방을 만들 때 발급하고, **같은 시점에 살아 있는 방들 사이에서만** 유일하다.
+- 방이 사라지면 코드를 회수하며, 나중에 다른 방에 다시 나갈 수 있다.
+  **영구 식별자가 아니다** — 방을 가리키는 영구 식별자는 `roomIdentifier`뿐이다.
+- 클라이언트는 이 범위를 벗어난 값을 "코드 없음"으로 취급한다.
+- 참가 요청은 지금도 `roomIdentifier`로 한다. 코드는 목록에서 방을 **찾는** 용도다.
+
 ---
 
 ## 4. 패킷별 payload 명세
@@ -356,7 +378,7 @@ payload 없음 (`size = 4`). 규칙은 §1.6.
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 1 | `uint8` | `maximumPlayers` |
-| 1 | 1 | `uint8` | `gameModeIdentifier` |
+| 1 | 1 | `uint8` | `maxDay` (게임 라운드 수, 1 이상) |
 | 2 | 1 | `uint8` | `isPrivateRoom` (0/1) |
 | 3 | 1 | `uint8` | `roomTitleByteLength` |
 | 4 | 1 | `uint8` | `passwordByteLength` (공개방이면 0) |
@@ -371,6 +393,18 @@ payload 없음 (`size = 4`). 규칙은 §1.6.
 |---:|---:|---|---|
 | 0 | 2 | `uint16` | `result` |
 | 2 | 8 | `uint64` | `roomIdentifier` |
+| 10 | 2 | `uint16` | `creatorEntityIdentifier` |
+| 12 | 4 | `uint32` | `roomCode` |
+
+`creatorEntityIdentifier`는 방이 아니라 **생성과 동시에 spawn된 방장 캐릭터의
+EntityId**다. 실패 시 `0`으로 채운다.
+
+`roomCode`는 §3.4의 6자리 방 코드다. 방장이 코드를 남에게 알려 줄 수 있도록 생성
+응답에 함께 싣는다. 실패 시 `0`으로 채운다.
+
+> 2026-09-09 기록. 이 필드는 양쪽 코드에 이미 있었는데 이 표에만 빠져 있었다
+> (`RoomPacket.h`의 `S2CRoomCreateResponsePacket`, `LobbyRoomCodecs.cs`의
+> `RoomCreateResponseCodec`). 새 기능이 아니라 **돌고 있던 계약의 기록**이다.
 
 ### 1002 `RoomListRequest` (C2S)
 
@@ -384,21 +418,31 @@ payload 없음 (`size = 8`).
 | 2 | 2 | `uint16` | `roomCount` |
 | 4 | 반복 | — | `roomCount`개의 항목 |
 
-항목 하나(`RoomSummaryPrefix` 14 bytes + 제목):
+항목 하나(`RoomSummaryPrefix` 18 bytes + 제목):
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 8 | `uint64` | `roomIdentifier` |
-| 8 | 1 | `uint8` | `state` (`RoomState`) |
-| 9 | 1 | `uint8` | `playerCount` |
-| 10 | 1 | `uint8` | `maximumPlayers` |
-| 11 | 1 | `uint8` | `gameModeIdentifier` |
-| 12 | 1 | `uint8` | `isPrivateRoom` |
-| 13 | 1 | `uint8` | `roomTitleByteLength` |
-| 14 | 가변 | UTF-8 | `roomTitle` |
+| 8 | 4 | `uint32` | `roomCode` |
+| 12 | 1 | `uint8` | `state` (`RoomState`) |
+| 13 | 1 | `uint8` | `playerCount` |
+| 14 | 1 | `uint8` | `maximumPlayers` |
+| 15 | 1 | `uint8` | `maxDay` (게임 라운드 수) |
+| 16 | 1 | `uint8` | `isPrivateRoom` |
+| 17 | 1 | `uint8` | `roomTitleByteLength` |
+| 18 | 가변 | UTF-8 | `roomTitle` |
+| — | 1 | `uint8` | `hostNicknameByteLength` |
+| — | 가변 | UTF-8 | `hostNicknameUtf8` |
 
 비밀번호 원문과 참가자 상세는 목록에 포함하지 않는다.
-제목이 최대 길이일 때 단일 패킷에 담을 수 있는 방은 **최대 885개**다.
+
+한 항목의 최대 크기는 `18 + 60 + 1 + 60 = 139`바이트이고, 목록 응답의 고정부가
+12바이트이므로 단일 패킷에 담을 수 있는 방은 **최대 471개**다.
+
+> 2026-09-09 기록. `hostNickname` 두 필드는 양쪽 코드에 이미 있었는데 이 표에만 빠져
+> 있었다 (`RoomHandler.cpp`의 목록 직렬화, `LobbyRoomCodecs.cs`의
+> `RoomListResponseCodec`). 새 기능이 아니라 **돌고 있던 계약의 기록**이다.
+> 종전에 적혀 있던 "최대 885개"는 닉네임 두 필드를 빼고 센 값이라 함께 고쳤다.
 
 ### 1004 `RoomJoinRequest` (C2S)
 
@@ -420,24 +464,31 @@ payload 없음 (`size = 8`).
 | 18 | 1 | `uint8` | `maximumPlayers` |
 | 19 | 1 | `uint8` | `playerCount` |
 | 20 | 1 | `uint8` | `state` |
-| 21 | 1 | `uint8` | `gameModeIdentifier` |
+| 21 | 1 | `uint8` | `maxDay` (게임 라운드 수) |
 | 22 | 1 | `uint8` | `isPrivateRoom` |
 | 23 | 1 | `uint8` | `roomTitleByteLength` |
 
 성공일 때만 이어지는 가변부:
 
 1. `roomTitleByteLength` bytes의 `roomTitle`
-2. `playerCount`개의 참가자 항목 (`PlayerSummaryPrefix` 14 bytes + 닉네임)
+2. `playerCount`개의 참가자 항목 (`PlayerSummaryPrefix` 16 bytes + 닉네임)
 
 참가자 항목:
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 8 | `uint64` | `playerIdentifier` |
-| 8 | 1 | `uint8` | `isReady` (0/1) |
-| 9 | 4 | `uint32` | `skinIdentifier` |
-| 13 | 1 | `uint8` | `nicknameByteLength` |
-| 14 | 가변 | UTF-8 | `nickname` |
+| 8 | 2 | `uint16` | `entityIdentifier` |
+| 10 | 1 | `uint8` | `isReady` (0/1) |
+| 11 | 4 | `uint32` | `skinIdentifier` |
+| 15 | 1 | `uint8` | `nicknameByteLength` |
+| 16 | 가변 | UTF-8 | `nickname` |
+
+> 2026-09-09 기록. `entityIdentifier`는 양쪽 코드에 이미 있었는데 이 표에만 빠져
+> 있었고, 그래서 뒤 offset이 전부 2씩 밀려 있었다 (`RoomPacket.h`의
+> `PlayerSummaryPrefix`는 `static_assert(... == 16)`, `LobbyRoomCodecs.cs`의
+> `RoomJoinResponseCodec`도 `ReadUInt16()`을 같은 자리에서 읽는다).
+> 새 기능이 아니라 **돌고 있던 계약의 기록**이다.
 
 **실패 시**: 고정부 24바이트만 보내고 `roomTitleByteLength = 0`, `playerCount = 0`으로 채운다(§1.6).
 
@@ -623,6 +674,65 @@ record (39 bytes) — 3003에서 `clientTick`만 뺀 것과 같다.
 
 ---
 
+### 그리기 (2100~2105) — 권위 규칙
+
+**서버가 권위다.** 예전 초안은 이 번호대를 Unity 호스트가 커밋하는 캔버스 명령
+(C2H/H2C, 편집 리스와 리비전)으로 적었으나, 서버가 C2S 중계로 구현해 병합했고
+클라이언트를 그쪽에 맞췄다. 지금 유효한 것은 아래다.
+
+- 허가는 서버의 `Room::CanDraw(그린 사람, 대상)`이 낸다. 편집 리스는 **없다.**
+- 순서는 서버가 중계한 순서가 진실이다. 리비전 번호는 **없다.**
+- **응답 패킷이 없다.** 요청과 응답을 짝지을 일이 없고, 실패는 조용히 버려진다.
+- 서버는 중계에서 **그린 사람을 제외한다.** 보낸 쪽은 자기 붓질을 돌려받지 않으므로
+  로컬 미리보기가 그대로 확정본이 된다.
+- 그림은 **주인의 PlayerId**로 지목한다(`TargetPlayerIdentifier`). 캔버스 번호가 아니다.
+
+좌표는 정규화 `uint16` 두 개다(0~65535가 UV 0~1에 대응). 색은 `RGBA8888`
+(`0xRRGGBBAA`)로 **풀어서** 보낸다 — 팔레트 인덱스 자리가 없다.
+
+> **와이어에 없는 것.** 브러시 종류와 스프레이 시드를 담을 자리가 없다. 그래서 남의
+> 화면에서 스프레이는 같은 색·같은 굵기의 실선으로 보인다. `StrokeFlags`의 남는 6비트도
+> 서버가 `Begin|End` 밖의 값을 거부하므로 빌려 쓸 수 없다. 고치려면 프리픽스에 필드를
+> 늘려야 한다. 지우개는 별도 필드 없이 **캔버스 바탕색 붓질**로 보낸다.
+
+### 2100 `C2SDrawStrokeChunkRequest` (C2S)
+
+프리픽스 28바이트(헤더 제외) + `DrawPoint` × `pointCount`.
+
+| offset | size | 형 | 이름 | 설명 |
+|---:|---:|---|---|---|
+| 0 | 8 | `uint64` | `targetPlayerIdentifier` | 그림 주인. 0이면 거부 |
+| 8 | 8 | `uint64` | `strokeIdentifier` | 붓질 번호. 0이면 거부 |
+| 16 | 4 | `uint32` | `chunkSequence` | 같은 붓질 안에서 0부터 1씩 |
+| 20 | 1 | `uint8` | `flags` | 1 = Begin, 2 = End. 그 밖의 비트는 거부 |
+| 21 | 4 | `uint32` | `color` | `0xRRGGBBAA` |
+| 25 | 2 | `uint16` | `brushSize` | UV 굵기 / 65535. 0이면 거부 |
+| 27 | 1 | `uint8` | `pointCount` | 1~64. 벗어나면 거부 |
+
+`DrawPoint`는 4바이트다 — `uint16 x`, `uint16 y`.
+
+### 2101 `S2CDrawStrokeChunkNotification` (Broad)
+
+프리픽스 36바이트 + `DrawPoint` × `pointCount`. 2100 앞에 `uint64
+drawerPlayerIdentifier`(붓질을 한 사람)가 붙고 나머지는 같다.
+
+### 2102 `C2SDrawClearRequest` (C2S) / 2103 `S2CDrawClearNotification` (Broad)
+
+| | 본문 |
+|---|---|
+| 2102 | `uint64 targetPlayerIdentifier` (8바이트) |
+| 2103 | `uint64 clearPlayerIdentifier` + `uint64 targetPlayerIdentifier` (16바이트) |
+
+### 2104 `C2SDrawUndoRequest` (C2S) / 2105 `S2CDrawUndoNotification` (Broad)
+
+되돌릴 붓질을 **클라이언트가 지목하지 않는다.** 서버가 자기 장부에서 고르고 그 번호를
+2105로 알린다 — 아직 도착하지 않은 붓질을 지목해 엇갈릴 일이 없다.
+
+| | 본문 |
+|---|---|
+| 2104 | `uint64 targetPlayerIdentifier` (8바이트) |
+| 2105 | `uint64 undoPlayerIdentifier` + `uint64 targetPlayerIdentifier` + `uint64 strokeIdentifier` (24바이트) |
+
 ### 공용 오브젝트 (2404~2407) — 권위 규칙
 
 **서버가 소유권을 정한다.** 클라이언트는 요청만 하고, 자기 요청이라도 2406/2407을 받기
@@ -763,14 +873,14 @@ EC 8A A5 ...             "슥캐칭" (UTF-8 9 bytes)
 2A 00 00 00 00 00 00 00  playerIdentifier = 42
 ```
 
-### 6.4 `RoomCreateRequest` — id 1000, seq 3, 4인/모드 0/비공개/"테스트 방"/"abc123"
+### 6.4 `RoomCreateRequest` — id 1000, seq 3, 4인/3라운드/비공개/"테스트 방"/"abc123"
 
 ```
-20 00 E8 03 03 00 00 00 04 00 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 EB B0 A9
+20 00 E8 03 03 00 00 00 04 03 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 EB B0 A9
 61 62 63 31 32 33
 
 04                       maximumPlayers = 4
-00                       gameModeIdentifier = 0
+03                       maxDay = 3
 01                       isPrivateRoom = true
 0D                       roomTitleByteLength = 13
 06                       passwordByteLength = 6

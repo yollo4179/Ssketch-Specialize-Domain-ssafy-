@@ -85,7 +85,7 @@ public sealed class PhaseController : MonoBehaviour
 
         ForceFinishEasels(phase);
         CurrentPhase = MatchPhaseMap.ToGamePhase(phase);
-        SyncDayNightController();
+        ApplyPhaseToWorld();
     }
 
     /// <summary>
@@ -144,7 +144,7 @@ public sealed class PhaseController : MonoBehaviour
 
         if (changed) ApplyNetworkBoundary(previous, phase, ruleRevision);
 
-        SyncDayNightController();
+        ApplyPhaseToWorld();
     }
 
     /// <summary>페이즈 경계에서 오프라인 모드와 같은 정산을 실행합니다.</summary>
@@ -304,24 +304,28 @@ public sealed class PhaseController : MonoBehaviour
     /// 새 길이에 맞춰 다시 계산합니다(보통 씬 시작 직후 한 번만 호출됨).
     ///
     /// <paramref name="promptConfig"/>는 주제 단어 목록입니다. 이것도 없으면 주제 자리에
-    /// 그 사실을 적어 두고 페이즈는 그대로 돌아갑니다.</summary>
-    public void Configure(PhaseConfig config, PromptConfig promptConfig = null)
+    /// 그 사실을 적어 두고 페이즈는 그대로 돌아갑니다.
+    /// <paramref name="totalRounds"/>는 방의 MaxDay이며, 있으면 에셋 기본값보다 우선합니다.</summary>
+    public void Configure(PhaseConfig config, PromptConfig promptConfig = null,
+        int? totalRounds = null)
     {
         // 주제는 페이즈 설정과 별개 에셋이라 따로 받습니다. 첫 라운드 주제는 여기서
         // 뽑힙니다 — Awake 시점에는 아직 단어 목록을 받기 전입니다.
         _prompt = new RoundPrompt(promptConfig);
         _prompt.Roll();
 
-        if (config == null)
+        if (config != null)
         {
-            return;
+            _baseSecondsPerRatioUnit = config.BaseSecondsPerRatioUnit;
+            _dayRatio = config.DayRatio;
+            _nightRatio = config.NightRatio;
+            _morningRatio = config.MorningRatio;
         }
 
-        _baseSecondsPerRatioUnit = config.BaseSecondsPerRatioUnit;
-        _dayRatio = config.DayRatio;
-        _nightRatio = config.NightRatio;
-        _morningRatio = config.MorningRatio;
-        _totalRounds = config.TotalRounds;
+        _totalRounds = totalRounds.GetValueOrDefault(
+            config != null ? config.TotalRounds : MatchDirector.DefaultTotalRounds);
+        if (_totalRounds < 1)
+            _totalRounds = MatchDirector.DefaultTotalRounds;
 
         TimeRemaining = DurationFor(CurrentPhase);
     }
@@ -443,7 +447,7 @@ public sealed class PhaseController : MonoBehaviour
         }
 
         TimeRemaining = DurationFor(CurrentPhase);
-        SyncDayNightController();
+        ApplyPhaseToWorld();
     }
 
     private static GamePhase Next(GamePhase phase)
@@ -662,6 +666,43 @@ public sealed class PhaseController : MonoBehaviour
             _instance = null;
         }
     }
+
+    /// <summary>
+    /// 페이즈가 바뀐 결과를 월드에 반영합니다.
+    ///
+    /// 오프라인 진행과 네트워크 반영(둘) 세 경로가 모두 여기를 지납니다. 페이즈에 따라
+    /// 달라지는 연출을 각 경로에 흩어 놓으면 한쪽만 갱신되어 어긋납니다.
+    /// </summary>
+    private void ApplyPhaseToWorld()
+    {
+        SyncDayNightController();
+        SyncStationEasels();
+    }
+
+    /// <summary>
+    /// 낮이면 그림 스테이션 이젤에 빈 캔버스를 세웁니다.
+    /// </summary>
+    /// <remarks>
+    /// 낮이 끝날 때 <see cref="PaintingEasel.ProducePainting"/>이 캔버스를 그림 쪽으로
+    /// 넘기고 이젤을 비워 둡니다. 예전에는 그 자리에서 바로 빈 캔버스를 다시 세웠는데,
+    /// 그러면 <b>밤·아침 내내 이젤에 백지가 걸려</b> 방금 그린 그림이 사라진 것처럼
+    /// 보였습니다. 다시 세우는 일을 다음 낮으로 미루고 그 시점을 여기로 모읍니다.
+    /// </remarks>
+    private void SyncStationEasels()
+    {
+        if (CurrentPhase != GamePhase.Day) return;
+
+        foreach (PaintingEasel easel in
+            UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
+        {
+            if (easel != null) easel.PrepareBlankCanvas();
+        }
+
+        // 솔로 테스트에서만 도는 픽스처입니다. 빈 캔버스를 세운 <b>뒤</b>여야 그 위에
+        // 칠할 수 있습니다.
+        DrawingSliceBootstrap.FillRivalEaselsIfSolo();
+    }
+
 
     private void SyncDayNightController()
     {

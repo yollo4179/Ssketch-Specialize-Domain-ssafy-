@@ -21,18 +21,18 @@ public sealed class LobbyResult<T>
 
 public sealed class CreateRoomCommand
 {
-    public CreateRoomCommand(byte maximumPlayers, byte gameModeId, string title,
+    public CreateRoomCommand(byte maximumPlayers, byte maxDay, string title,
         bool isPrivate, string password = "")
     {
         MaximumPlayers = maximumPlayers;
-        GameModeId = gameModeId;
+        MaxDay = maxDay;
         Title = title;
         IsPrivate = isPrivate;
         Password = password;
     }
 
     public byte MaximumPlayers { get; }
-    public byte GameModeId { get; }
+    public byte MaxDay { get; }
     public string Title { get; }
     public bool IsPrivate { get; }
     public string Password { get; }
@@ -77,7 +77,7 @@ public sealed class LobbyService : ILobbyService
     {
         Validate(command);
         RoomCreateResponse response = await _network.RequestAsync<RoomCreateRequest, RoomCreateResponse>(
-            new RoomCreateRequest(command.MaximumPlayers, command.GameModeId,
+            new RoomCreateRequest(command.MaximumPlayers, command.MaxDay,
                 command.IsPrivate, command.Title.Trim(), command.IsPrivate ? command.Password : string.Empty),
             timeout, cancellationToken);
         if (response.Result != PacketResultCode.Success)
@@ -87,7 +87,7 @@ public sealed class LobbyService : ILobbyService
         // 응답의 RoomId와 서버가 할당한 EntityId로 초기 snapshot을 만든다.
         RaiseRoomCreated(new CreatedRoomInfo(response.RoomIdentifier,
             _session.PlayerId, response.CreatorEntityIdentifier, _session.Nickname, command.MaximumPlayers,
-            command.GameModeId, command.IsPrivate, command.Title.Trim()));
+            command.MaxDay, command.IsPrivate, command.Title.Trim()));
         return LobbyResult<ulong>.Success(response.RoomIdentifier);
     }
 
@@ -95,6 +95,7 @@ public sealed class LobbyService : ILobbyService
     {
         if (command == null) throw new ArgumentNullException(nameof(command));
         if (command.MaximumPlayers == 0) throw new ArgumentOutOfRangeException(nameof(command.MaximumPlayers));
+        if (command.MaxDay == 0) throw new ArgumentOutOfRangeException(nameof(command.MaxDay));
         if (string.IsNullOrWhiteSpace(command.Title)) throw new ArgumentException("방 제목이 비어 있습니다.", nameof(command));
         if (Encoding.UTF8.GetByteCount(command.Title.Trim()) > LobbyProtocolLimits.MaximumRoomTitleBytes)
             throw new ArgumentException("방 제목이 서버 제한을 넘습니다.", nameof(command));

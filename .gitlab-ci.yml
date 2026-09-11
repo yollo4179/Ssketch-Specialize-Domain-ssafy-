@@ -43,10 +43,9 @@ server:build:
       - artifacts/server.zip
     expire_in: 7 days
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
       <<: *server_changes
-    - if: '$CI_COMMIT_BRANCH'
-      <<: *server_changes
+    - when: never
 
 server:deploy:
   extends: .windows_job

@@ -485,10 +485,15 @@ public sealed class HostAuthorityServiceTests
         BeginSimulation(World);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
 
+        // 0.02초(=1.2 tick)씩 올립니다. 0.04초로 올리면 첫 확정(2003) 전의
+        // 선행 상한(ConstrainGuestTick, baseline+12)에 다섯 번째 publish에서 벌써 닿아,
+        // 이후는 전부 같은 tick이 돼 중복 거부되고 6개밖에 쌓이지 않습니다.
+        // 상한은 의도된 동작이므로 단정을 느슨하게 바꾸지 않고,
+        // 상한 안에서 8개를 채울 수 있는 간격을 씁니다.
         for (int i = 0; i < 20; i++)
         {
             input.Publish(Sample());
-            _now += 0.04f;
+            _now += 0.02f;
         }
 
         PlayerInputBatchRequest latest = (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];

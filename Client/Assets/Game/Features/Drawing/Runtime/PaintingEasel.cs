@@ -118,6 +118,13 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
         return _canvasPainter != null ? _canvasPainter.FinishPainting(_ownerLabel) : null;
     }
 
+    /// <summary>새 낮을 위해 빈 캔버스를 세웁니다. 이미 있으면 아무것도 하지 않습니다.
+    /// <see cref="ProducePainting"/>이 이젤을 비워 두므로 낮마다 한 번 필요합니다.</summary>
+    public void PrepareBlankCanvas()
+    {
+        if (_canvasPainter != null) _canvasPainter.PrepareBlankCanvas();
+    }
+
     public void Interact()
     {
         if (IsPainting)

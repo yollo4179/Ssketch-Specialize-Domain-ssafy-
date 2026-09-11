@@ -11,6 +11,15 @@ public class UIWindow : UIBase, IPointerDownHandler
 
     public sealed override eUILayer Layer => eUILayer.Window;
 
+    /// <summary>
+    /// 이 창이 가장 위에 있을 때 Esc 입력을 처리합니다. 입력은 GameInstance가 한 곳에서
+    /// 읽으므로 닫을 수 있는 창만 이 메서드를 재정의합니다.
+    /// </summary>
+    public virtual void OnEscape()
+    {
+        // 기본 창은 Esc 동작이 없습니다.
+    }
+
     public void OnPointerDown(PointerEventData eventData)
     {
         FocusRequested?.Invoke(this);
