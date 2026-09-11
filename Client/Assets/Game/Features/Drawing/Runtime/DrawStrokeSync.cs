@@ -71,6 +71,7 @@ public static class DrawStrokeSync
             CompositeSubscription subscriptions = new CompositeSubscription();
             subscriptions.Add(_network.Messages.Subscribe<DrawStrokeChunkNotification>(OnChunk));
             subscriptions.Add(_network.Messages.Subscribe<DrawClearNotification>(OnClear));
+            subscriptions.Add(_network.Messages.Subscribe<DrawUndoNotification>(OnUndo));
             _subscription = subscriptions;
         }
     }
@@ -293,6 +294,63 @@ public static class DrawStrokeSync
         if (painter == null) return;
 
         painter.ClearRemote();
+    }
+
+    /// <summary>
+    /// 누군가 붓질 하나를 물렀습니다(2105). 그 사람이 그린 마지막 붓질을 지웁니다.
+    ///
+    /// <b>요청자에게도 옵니다.</b> 그래서 여기가 무르기가 실제로 적용되는 <b>유일한</b>
+    /// 자리입니다 — 보낸 쪽이 로컬에서 먼저 지워 두면 이 통보로 한 번 더 지워져
+    /// 붓질 두 개가 사라집니다.
+    ///
+    /// <see cref="DrawUndoNotification.StrokeIdentifier"/>를 직접 쓰지 않고 작성자 라벨로
+    /// 지웁니다. <see cref="PaintingSurface"/>는 붓질을 서버 번호가 아니라 작성자별
+    /// 순서로 들고 있고, 서버도 같은 규칙(그 사람의 마지막 붓질)으로 지우기 때문에
+    /// 결과가 같습니다.
+    /// </summary>
+    private static void OnUndo(DrawUndoNotification message)
+    {
+        if (message == null) return;
+        if (message.UndoPlayerIdentifier == 0 || message.TargetPlayerIdentifier == 0) return;
+
+        CanvasPainter painter = FindPainterFor(message.TargetPlayerIdentifier);
+        if (painter == null) return;
+
+        string artist = ResolveLabel(message.UndoPlayerIdentifier);
+        if (string.IsNullOrEmpty(artist)) return;
+
+        painter.UndoRemoteStroke(artist);
+    }
+
+    /// <summary>
+    /// 이 캔버스에 그린 내 마지막 붓질을 물러 달라고 서버에 알립니다(2104).
+    ///
+    /// <b>로컬에서 먼저 지우면 안 됩니다.</b> 서버는 무르기를 요청자에게도 중계하므로
+    /// (<see cref="DrawUndoNotification"/>), 적용은 그 통보 한 곳에서만 합니다.
+    /// 서버가 거절하면(내 붓질이 없거나 페이즈가 아니면) 아무 일도 일어나지 않습니다.
+    /// </summary>
+    /// <returns>요청을 보냈으면 true입니다. false면 부른 쪽이 로컬 무르기를 해야 합니다.</returns>
+    public static bool RequestUndo(string canvasOwnerLabel)
+    {
+        if (!IsActive) return false;
+
+        ulong target = ResolvePlayerId(canvasOwnerLabel);
+        if (target == 0) return false;
+
+        _ = ObserveUndoSend(new DrawUndoRequest(target));
+        return true;
+    }
+
+    private static async System.Threading.Tasks.ValueTask ObserveUndoSend(DrawUndoRequest request)
+    {
+        try
+        {
+            await _network.SendAsync(request);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[Draw] 무르기 송신 실패: {exception.Message}");
+        }
     }
 
     /// <summary>

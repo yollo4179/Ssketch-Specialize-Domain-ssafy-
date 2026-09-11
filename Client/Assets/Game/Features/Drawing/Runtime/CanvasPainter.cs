@@ -94,7 +94,7 @@ public sealed class CanvasPainter : MonoBehaviour
     public void UndoLastStroke()
     {
         if (NetworkBinding != null) NetworkBinding.Undo();
-        else if (_surface != null) _surface.UndoLastStrokeBy(ArtistLabel);
+        else if (_surface != null) UndoThroughServerOrLocally();
     }
 
     /// <summary>붓 커서를 그릴 화면 좌표입니다. 캔버스를 겨누고 있지 않으면 false.</summary>
@@ -248,7 +248,7 @@ public sealed class CanvasPainter : MonoBehaviour
             {
                 // 완전판 §2.1: 내가 그린 스트로크만, 사보타주는 제외.
                 if (NetworkBinding != null) NetworkBinding.Undo();
-                else _surface.UndoLastStrokeBy(ArtistLabel);
+                else UndoThroughServerOrLocally();
             }
         }
 
@@ -393,6 +393,33 @@ public sealed class CanvasPainter : MonoBehaviour
 
         for (int i = 0; i < points.Count; i++) _surface.AppendPoint(points[i]);
         _surface.EndStroke();
+    }
+
+    /// <summary>
+    /// 무르기를 서버에 맡기고, 네트워크가 없으면 그 자리에서 처리합니다.
+    ///
+    /// 네트워크 방에서는 <b>여기서 지우지 않습니다</b>. 서버가 무르기를 요청자에게도
+    /// 중계하므로(<see cref="DrawUndoNotification"/>), 로컬에서 먼저 지우면 그 통보로
+    /// 한 번 더 지워져 붓질 두 개가 사라집니다. 적용은 2105 수신 한 곳뿐입니다.
+    /// </summary>
+    private void UndoThroughServerOrLocally()
+    {
+        if (DrawStrokeSync.RequestUndo(ResolveCanvasOwner())) return;
+
+        _surface.UndoLastStrokeBy(ArtistLabel);
+    }
+
+    /// <summary>
+    /// 남이(또는 내가) 무른 붓질을 이 캔버스에서 지웁니다(2105 수신 경로).
+    /// </summary>
+    public void UndoRemoteStroke(string artistLabel)
+    {
+        EnsureSurface();
+        if (_surface == null || string.IsNullOrEmpty(artistLabel)) return;
+
+        // 사보타주까지 포함해 지웁니다 — 이유는 UndoLastStrokeByAuthor 주석을 보세요.
+        // 서버가 이미 "무엇을 지웠는지" 정했고 여기서는 따라 적을 뿐입니다.
+        _surface.UndoLastStrokeByAuthor(artistLabel);
     }
 
     /// <summary>

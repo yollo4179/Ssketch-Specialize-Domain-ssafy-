@@ -46,6 +46,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private PlayerInputReader _inputReader;
     private CharacterController _controller;
     private Transform _visualRoot;
+    private CharacterRig _rig;
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
     private PlayerAnimatorDriver _animator;
@@ -218,6 +219,32 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         ApplyLocalAnimation(frame);
     }
 
+    /// <summary>
+    /// 이 캐릭터의 시각 루트입니다. <b>파괴되었으면 다시 찾습니다.</b>
+    ///
+    /// 외형을 갈아끼우는 곳이 있습니다 — 대기 마당의 스킨 거울은 옛 외형을
+    /// <c>Destroy</c>하고 <c>CharacterRig.Rebind</c>로 새 것을 겁니다. 그때 이 컴포넌트가
+    /// <c>Configure</c> 때 받아 둔 Transform은 파괴된 것을 가리키게 되고,
+    /// <see cref="LateUpdate"/>가 매 프레임 <c>MissingReferenceException</c>을 토합니다.
+    ///
+    /// 교체하는 쪽의 "다시 걸 부품 목록"에 우리를 더하는 대신 여기서 스스로
+    /// 되찾는 이유는, 그 목록이 바로 이 저장소가 반복해서 사고를 낸 형태이기
+    /// 때문입니다(같은 사실을 여러 곳에 적어 두면 한쪽만 갱신됩니다).
+    /// <see cref="CharacterRig"/>가 항상 현재 외형을 알고 있으므로 그것을 묻습니다.
+    /// </summary>
+    private Transform VisualRoot
+    {
+        get
+        {
+            if (_visualRoot != null) return _visualRoot;
+
+            if (_rig == null) _rig = GetComponent<CharacterRig>();
+            if (_rig != null && _rig.VisualRoot != null) _visualRoot = _rig.VisualRoot;
+
+            return _visualRoot;
+        }
+    }
+
     private void LateUpdate()
     {
         if (!_configured) return;
@@ -237,7 +264,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             }
         }
 
-        _visualRoot.position = transform.position + _visualOffset;
+        Transform visualRoot = VisualRoot;
+        if (visualRoot == null) return;
+
+        visualRoot.position = transform.position + _visualOffset;
     }
 
     /// <summary>호스트가 정한 고정 dt입니다.</summary>
@@ -333,8 +363,13 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         _wasAnimationGrounded = grounded;
     }
 
-    private void ApplyYaw(float yaw) =>
-        _visualRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
+    private void ApplyYaw(float yaw)
+    {
+        Transform visualRoot = VisualRoot;
+        if (visualRoot == null) return;
+
+        visualRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
+    }
 
     // ------------------------------------------------------------------ 재조정
 
@@ -352,7 +387,12 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         if (_isLocalAuthorityHost()) return;
 
         Vector3 predictedBefore = transform.position;
-        Vector3 visualBefore = _visualRoot.position;
+        // 외형이 없는 한 순간에는 물리 위치를 그대로 씁니다 — 보정 offset은
+        // "화면이 어디에 있었는가"에서 나오는데, 그 화면이 없었으면 뜼게 할 것도 없습니다.
+        Transform visualRootForReconcile = VisualRoot;
+        Vector3 visualBefore = visualRootForReconcile != null
+            ? visualRootForReconcile.position
+            : transform.position;
 
         IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
         bool hasInputAfterConfirmed = false;

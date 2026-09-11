@@ -26,6 +26,43 @@ public static class DrawingSliceBootstrap
         _drawingConfig = drawingConfig;
         _networkService = networkService;
 
+        // 재시도용으로 기억해 둡니다 — 아래 EntityId 대기에 걸리면 같은 인자로 다시 옵니다.
+        _pendingPrefabs = prefabs;
+        _pendingLayout = layout;
+        _pendingPhaseConfig = phaseConfig;
+        _pendingPromptConfig = promptConfig;
+        _pendingInstallDoorLocks = installDoorLocks;
+        _hasPendingArgs = true;
+
+        if (!_buildPending)
+        {
+            _buildPending = true;
+            _buildPendingSince = Time.unscaledTime;
+        }
+
+        // EntityId가 아직 없는 참가자가 있으면 <b>아무것도 짓지 않고 기다립니다</b>.
+        //
+        // MatchDirector.CreateFromRoom은 EntityId가 0인 사람을 명단에서 빼고, 그 명단으로
+        // 만든 배치는 WorldLayoutPresenter에 그대로 고정됩니다. 즉 한 프레임 늦게 도착한
+        // EntityId 하나 때문에 그 사람이 <b>매치 내내</b> 집도 이젤도 갖지 못합니다.
+        // 지어 놓고 나중에 고치는 것보다 잠깐 기다리는 편이 훨씬 안전합니다 — 이미 세운
+        // 마을을 다시 세우려면 캔버스에 그려진 그림까지 함께 버려야 합니다.
+        if (!IsRosterReady(out string notReadyReason))
+        {
+            if (Time.unscaledTime - _buildPendingSince < EntityWaitTimeoutSeconds)
+            {
+                return;
+            }
+
+            // 영영 오지 않을 수도 있습니다. 그때는 마을이 아예 없는 것보다 한 명이
+            // 빠진 마을이 낫습니다 — 다만 조용히 넘어가지는 않습니다.
+            Debug.LogError(
+                $"[Match] EntityId를 {EntityWaitTimeoutSeconds:F0}초 기다렸지만 {notReadyReason} " +
+                "그대로 마을을 세웁니다. 그 참가자는 집과 이젤을 갖지 못합니다.");
+        }
+
+        _buildPending = false;
+
         // 마을을 세우기 전에 명단을 확정해야 한다 — 집과 이젤이 명단 순서대로 배정된다.
         BindRoomParticipantsIfAvailable();
 
@@ -99,6 +136,58 @@ public static class DrawingSliceBootstrap
     /// 많으면 뒷사람은 자기 집을 갖지 못합니다. 조용히 넘어가면 "왜 내 집이 없지"로
     /// 나타나므로 경고를 남깁니다.
     /// </remarks>
+    /// <summary>EntityId가 늦게 오는 참가자를 이만큼 기다립니다.</summary>
+    private const float EntityWaitTimeoutSeconds = 5f;
+
+    private static bool _buildPending;
+    private static float _buildPendingSince;
+    private static bool _hasPendingArgs;
+    private static PrefabFactory _pendingPrefabs;
+    private static MapLayoutConfig _pendingLayout;
+    private static PhaseConfig _pendingPhaseConfig;
+    private static PromptConfig _pendingPromptConfig;
+    private static bool _pendingInstallDoorLocks;
+
+    /// <summary>
+    /// EntityId를 기다리느라 미뤄 둔 마을 세우기를 다시 시도합니다. 프레임마다 불러도
+    /// 됩니다 — 기다리는 중이 아니면 곧바로 돌아옵니다.
+    /// </summary>
+    public static void RetryPendingBuild()
+    {
+        if (!_buildPending || !_hasPendingArgs) return;
+
+        EnsureBuilt(
+            _pendingPrefabs,
+            _pendingLayout,
+            _pendingPhaseConfig,
+            _drawingConfig,
+            _pendingPromptConfig,
+            _networkService,
+            _pendingInstallDoorLocks);
+    }
+
+    /// <summary>
+    /// 방 명단의 모두가 EntityId를 받았습니까. 방이 없으면(오프라인·샌드박스) 항상 참입니다.
+    /// </summary>
+    private static bool IsRosterReady(out string reason)
+    {
+        reason = null;
+
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        RoomSnapshot room = services?.Room?.Current;
+        if (room == null || room.Players.Count == 0) return true;
+
+        for (int i = 0; i < room.Players.Count; i++)
+        {
+            if (room.Players[i].EntityIdentifier != 0) continue;
+
+            reason = $"PlayerId {room.Players[i].Id}에게 아직 EntityId가 없습니다.";
+            return false;
+        }
+
+        return true;
+    }
+
     private static void BindRoomParticipantsIfAvailable()
     {
         AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;

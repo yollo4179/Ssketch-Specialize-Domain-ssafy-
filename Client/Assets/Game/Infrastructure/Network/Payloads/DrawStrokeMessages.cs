@@ -363,3 +363,97 @@ public sealed class DrawClearNotificationCodec : IPayloadCodec<DrawClearNotifica
         return new DrawClearNotification(clearer, target);
     }
 }
+
+// ------------------------------------------------------- Undo (2104 / 2105)
+
+/// <summary>
+/// 내가 이 캐버스에 그린 마지막 붓질을 무릅니다. 서버
+/// <c>C2SDrawUndoRequestPacket</c>(12B = 헤더 4 + PlayerId 8)과 같습니다.
+/// </summary>
+public sealed class DrawUndoRequest : INetworkMessage
+{
+    public DrawUndoRequest(ulong targetPlayerIdentifier) =>
+        TargetPlayerIdentifier = targetPlayerIdentifier;
+
+    /// <summary>무를 붓질이 올라있는 캐버스의 주인입니다.</summary>
+    public ulong TargetPlayerIdentifier { get; }
+
+    public const int BodySize = 8;
+}
+
+/// <summary>
+/// 누군가가 붓질을 무름습니다.
+///
+/// <b>요청한 사람에게도 옵니다</b> — 붓질(2101)은 작성자를 중계에서 뺀다는 점과
+/// 다릅니다(<c>DrawHandler::HandleDrawUndo</c>에는 요청자 제외가 없습니다).
+/// 그래서 무르기는 <b>서버가 확정해 돌려줄 때 한 번만</b> 적용해야 합니다.
+/// 로컬에서 먼저 지우고 이것까지 적용하면 두 번 지워집니다.
+/// </summary>
+public sealed class DrawUndoNotification : INetworkMessage
+{
+    public DrawUndoNotification(
+        ulong undoPlayerIdentifier, ulong targetPlayerIdentifier, ulong strokeIdentifier)
+    {
+        UndoPlayerIdentifier = undoPlayerIdentifier;
+        TargetPlayerIdentifier = targetPlayerIdentifier;
+        StrokeIdentifier = strokeIdentifier;
+    }
+
+    /// <summary>무른 사람입니다. 그 사람이 그린 붓질만 지워집니다.</summary>
+    public ulong UndoPlayerIdentifier { get; }
+
+    /// <summary>붓질이 올라있던 캐버스의 주인입니다.</summary>
+    public ulong TargetPlayerIdentifier { get; }
+
+    /// <summary>서버가 실제로 지운 붓질의 번호입니다.</summary>
+    public ulong StrokeIdentifier { get; }
+
+    /// <summary>헤더를 뷄 크기입니다. 서버 구조체 28 = 헤더 4 + 24.</summary>
+    public const int BodySize = 8 + 8 + 8;
+}
+
+public sealed class DrawUndoRequestCodec : IPayloadCodec<DrawUndoRequest>
+{
+    public byte[] Encode(DrawUndoRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(DrawUndoRequest.BodySize);
+        writer.WriteUInt64(message.TargetPlayerIdentifier);
+        return writer.ToArray();
+    }
+
+    public DrawUndoRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        ulong target = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(DrawUndoRequest));
+        return new DrawUndoRequest(target);
+    }
+}
+
+public sealed class DrawUndoNotificationCodec : IPayloadCodec<DrawUndoNotification>
+{
+    public byte[] Encode(DrawUndoNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(DrawUndoNotification.BodySize);
+        writer.WriteUInt64(message.UndoPlayerIdentifier);
+        writer.WriteUInt64(message.TargetPlayerIdentifier);
+        writer.WriteUInt64(message.StrokeIdentifier);
+        return writer.ToArray();
+    }
+
+    // 값 검사로 예외를 던지지 않는 이유는 위
+    // DrawStrokeChunkNotificationCodec의 주석과 같습니다.
+    public DrawUndoNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        ulong undoPlayer = reader.ReadUInt64();
+        ulong target = reader.ReadUInt64();
+        ulong stroke = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(DrawUndoNotification));
+        return new DrawUndoNotification(undoPlayer, target, stroke);
+    }
+}

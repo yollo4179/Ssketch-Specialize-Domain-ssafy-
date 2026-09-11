@@ -140,6 +140,13 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         if (animatorDriver != null && _animationConfig != null)
             animatorDriver.Configure(animator, _animationConfig);
 
+        // 상체 레이어(운반·그리기·아이템)도 Animator를 따로 들고 있습니다. 빠뜨리면
+        // 파괴된 Animator를 계속 가리키는데, Update가 null을 검사해 예외 없이 조용히
+        // 멈춥니다 — 스킨을 바꾼 뒤 상체 모션만 안 나오는 형태로 나타납니다.
+        // 인자는 InGameEntryPoint가 로컬 플레이어에 거는 것과 같습니다(기본값).
+        var upperBody = player.GetComponent<PlayerUpperBodyAnimator>();
+        if (upperBody != null) upperBody.Configure(animator);
+
         var visibility = player.GetComponent<LocalFirstPersonVisibility>();
         if (visibility != null) visibility.Configure(rig.VisualRoot);
 

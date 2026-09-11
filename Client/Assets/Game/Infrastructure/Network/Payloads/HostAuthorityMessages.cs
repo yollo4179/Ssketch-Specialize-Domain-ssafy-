@@ -1214,3 +1214,80 @@ public sealed class WorldTransactionNotification : INetworkMessage
 
     public IReadOnlyList<WorldChangeRecord> Changes { get; }
 }
+
+// ------------------------------------------- 방 인원 변동 (2504, Host only)
+
+/// <summary>서버 <c>HostAuthorityPacket::MembershipState</c>와 값이 같아야 합니다.</summary>
+public enum HostMembershipState : byte
+{
+    Joined = 0,
+    Disconnected = 1,
+    Resumed = 2,
+}
+
+/// <summary>
+/// 시뮬레이션 중 방 인원이 바뀌었습니다. 권위 호스트만 받습니다.
+///
+/// <b>쓰는 곳이 없어도 등록은 해야 합니다.</b> 등록되지 않은 번호는
+/// <c>TcpNetworkClient.Pump</c>가 "Unhandled packet"으로 세고, 한 연결에 64번 쌓이면
+/// 프로토콜 불일치로 판단해 <b>연결을 끗습니다</b>. 재접속이 쟦아지면 닿습니다.
+/// </summary>
+public sealed class MembershipChangeNotification : INetworkMessage
+{
+    public MembershipChangeNotification(
+        HostWorldContext world,
+        uint actorEntityIdentifier,
+        uint playerIdentifier,
+        HostMembershipState state,
+        ulong ingressOrder)
+    {
+        World = world;
+        ActorEntityIdentifier = actorEntityIdentifier;
+        PlayerIdentifier = playerIdentifier;
+        State = state;
+        IngressOrder = ingressOrder;
+    }
+
+    public HostWorldContext World { get; }
+    public uint ActorEntityIdentifier { get; }
+    public uint PlayerIdentifier { get; }
+    public HostMembershipState State { get; }
+
+    /// <summary>호스트가 순서를 되살리는 근거입니다.</summary>
+    public ulong IngressOrder { get; }
+
+    /// <summary>헤더를 뷄 크기입니다. 서버 구조체 37 = 8바이트 헤더 + 29.</summary>
+    public const int BodySize = 12 + 4 + 4 + 1 + 8;
+}
+
+public sealed class MembershipChangeNotificationCodec : IPayloadCodec<MembershipChangeNotification>
+{
+    public byte[] Encode(MembershipChangeNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+
+        PacketWriter writer = new PacketWriter(MembershipChangeNotification.BodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt32(message.ActorEntityIdentifier);
+        writer.WriteUInt32(message.PlayerIdentifier);
+        writer.WriteUInt8((byte)message.State);
+        writer.WriteUInt64(message.IngressOrder);
+        return writer.ToArray();
+    }
+
+    // 모르는 State 값이어도 던지지 않습니다 — 역직렬화 예외는 이 파이프라인에서
+    // 세션 종료로 이어집니다. 서버가 상태를 더 늘려도 받는 쪽이 조용히 무시하면 됩니다.
+    public MembershipChangeNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        uint actor = reader.ReadUInt32();
+        uint player = reader.ReadUInt32();
+        byte state = reader.ReadUInt8();
+        ulong ingressOrder = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(MembershipChangeNotification));
+
+        return new MembershipChangeNotification(
+            world, actor, player, (HostMembershipState)state, ingressOrder);
+    }
+}

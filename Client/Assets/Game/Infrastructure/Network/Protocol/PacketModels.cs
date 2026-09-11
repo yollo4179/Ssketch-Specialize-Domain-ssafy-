@@ -76,6 +76,12 @@ public enum PacketId : ushort
     DrawClearRequest = 2102,              // C2S
     DrawClearNotification = 2103,         // S2C Broad
 
+    // 2104/2105는 v5 제안서가 FullSync/FlushAck로 잡아 둔 번호였지만, 서버가 먼저
+    // Undo로 가져갔습니다(2026-09-11 pull). 정본은 서버이므로 그대로 따릅니다.
+    // FullSync·Seal 번호는 Role A와 다시 맞춰야 합니다.
+    DrawUndoRequest = 2104,               // C2S
+    DrawUndoNotification = 2105,          // S2C Broad (요청자에게도 옵니다)
+
     // 2200~2299: Night Phase
 
     // 2300~2399: Dawn Phase / Evaluation
@@ -143,6 +149,15 @@ public enum PacketId : ushort
     WorldTransactionNotification = 2710,      // H2C Broad
     WorldCommandResponse = 2711,              // H2C
     HostCommandResultRequest = 2712,          // H2C
+
+    // 2800~2899: Phase
+    //
+    // 서버가 자기 스케줄러로 낮→저녁→아침을 돌리고 방 전체에 알립니다
+    // (`Room::StartPhase`/`NextPhase`, 2026-09-11 pull). 예전에는 Unity 호스트가
+    // 2709로 제안하고 2710으로 확정받는 것이 유일한 경로였는데, 이제 페이즈의
+    // 시계는 서버에 있습니다.
+    GamePhaseUpdateNotification = 2800,       // S2C Broad
+
     // ------------------------------------------------ Legacy wire fixture (runtime 비활성)
     UpdateCharacterStateRequest = 3003,
     RoomCharacterSnapshotNotification = 3004,
