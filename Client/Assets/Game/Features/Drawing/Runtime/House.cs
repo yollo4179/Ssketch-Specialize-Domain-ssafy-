@@ -11,11 +11,22 @@ public sealed class House : MonoBehaviour
     [SerializeField] private Transform _displaySlot;
     [SerializeField] private float _deliveryRadius = 4f;
 
-    // 아래 셋은 집 크기에 따라 달라진다. 예전엔 Small 오두막(5.4 x 7.1) 값이 코드에 박혀
-    // 있어서, 큰 집으로 바꾸면 깃발이 지붕에 묻히고 전시 슬롯이 집 안에 들어갔다.
-    // 기본값은 그 Small 값 그대로다. HouseDoorSplitter 가 집마다 채운다.
-    [Tooltip("그림 전시 슬롯. 문 앞(로컬 -Z)이어야 다가온 사람이 정면을 본다.")]
+    // 아래 값들은 집 크기에 따라 달라진다. 예전엔 Small 오두막(5.4 x 7.1) 값이 코드에 박혀
+    // 있어서, 큰 집으로 바꾸면 깃발이 지붕에 묻히고 전시 슬롯이 어긋났다. 기본값은 그 Small
+    // 값 그대로이고 HouseDoorSplitter 가 집마다 채운다.
+    //
+    // 전시 슬롯만은 이제 숫자로 두지 않는다. 오두막에 실내가 생긴 뒤로 이 좌표(문 앞 바깥)가
+    // 그림을 집 밖 공중에 걸었다 — 집 치수는 프리팹에 있는데 좌표만 스크립트에 남은 탓이다.
+    // 지금은 실내 이젤을 재서 쓰고(TryPlaceSlotOnInteriorEasel), 아래 값은 이젤을 못 찾았을
+    // 때만 쓰는 예비다.
+    [Tooltip("실내 이젤을 못 찾았을 때 쓰는 예비 슬롯. 문 앞(로컬 -Z)이다.")]
     [SerializeField] private Vector3 _displaySlotLocal = new Vector3(0f, 1.4f, -3.1f);
+
+    [Tooltip("그림을 걸 실내 이젤의 경로(집 루트 기준). 비우면 예비 슬롯을 쓴다.")]
+    [SerializeField] private string _interiorEaselPath = "Interior/Furniture/Stand_Easel_Standing";
+
+    [Tooltip("이젤에 걸 때의 미세 조정. 슬롯 기준으로 x=오른쪽, y=위, z=그림이 보는 쪽.")]
+    [SerializeField] private Vector3 _easelSlotOffset = Vector3.zero;
 
     [Tooltip("배달 존(SphereCollider 트리거)의 중심. 보통 전시 슬롯과 같은 자리다.")]
     [SerializeField] private Vector3 _deliveryZoneCenter = new Vector3(0f, 1.4f, -3.1f);
@@ -67,14 +78,21 @@ public sealed class House : MonoBehaviour
             GameObject slotObject = new GameObject("PaintingDisplaySlot");
             _displaySlot = slotObject.transform;
             _displaySlot.SetParent(transform, false);
-            _displaySlot.localPosition = _displaySlotLocal;
 
-            // 오두막 정면(문)은 로컬 -Z입니다(DrawingSliceBootstrap.BuildVillage가 문이
-            // 마을 중심을 보도록 배치). 슬롯도 문 앞(-Z 3.1m)에 두는데, 그림의 그려진
-            // 면은 그림 로컬 +Z라서 슬롯을 그대로 쓰면 그림이 집 안쪽을 보게 됩니다 —
-            // 문 앞에서 다가온 사람에게는 뒷면만 보입니다. 180도 돌려 정면을 바깥으로
-            // 향하게 합니다.
-            _displaySlot.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            if (!TryPlaceSlotOnInteriorEasel(_displaySlot))
+            {
+                Debug.LogWarning(
+                    $"[House] '{_interiorEaselPath}' 를 찾지 못해 그림을 집 밖 예비 자리에 겁니다. " +
+                    "오두막 프리팹에 실내 가구가 없거나 경로가 바뀐 것입니다.", this);
+
+                _displaySlot.localPosition = _displaySlotLocal;
+
+                // 오두막 정면(문)은 로컬 -Z입니다(DrawingSliceBootstrap.BuildVillage가 문이
+                // 마을 중심을 보도록 배치). 예비 슬롯은 문 앞에 있는데, 그림의 그려진 면은
+                // 그림 로컬 +Z라서 그대로 두면 그림이 집 안쪽을 보게 됩니다 — 다가온
+                // 사람에게는 뒷면만 보입니다. 180도 돌려 정면을 바깥으로 향하게 합니다.
+                _displaySlot.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            }
         }
 
         BuildFlag();
@@ -109,6 +127,71 @@ public sealed class House : MonoBehaviour
         }
 
         ReceivePainting(painting);
+    }
+
+    /// <summary>
+    /// 실내 이젤 위에 전시 슬롯을 놓습니다. 이젤이 없으면 false입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>좌표를 적지 않고 잽니다.</b> 이 파일이 이미 한 번 같은 문제로 틀렸습니다 —
+    /// 집 치수는 프리팹에 있는데 슬롯 좌표는 스크립트 상수라, 오두막을 큰 것으로 바꿨을 때
+    /// 슬롯만 제자리에 남아 그림이 집 밖 공중에 걸렸습니다. 이젤의 <see cref="Renderer"/>
+    /// 경계를 재서 쓰면 이젤을 옮기거나 다른 프리팹으로 바꿔도 그림이 따라갑니다.
+    /// </para>
+    /// <para>
+    /// 경계의 <b>중심</b>에 놓는 이유는 그림 루트의 피벗이 액자 중심이기 때문입니다
+    /// (<see cref="Painting.CreateFromCanvas"/>가 <c>collider.center = Vector3.zero</c>로 맞춰 둡니다).
+    /// 이젤 중심과 액자 중심이 만나면 캔버스가 이젤에 얹힌 높이가 됩니다.
+    /// </para>
+    /// <para>
+    /// 그림은 <b>방 안쪽</b>을 봅니다. 이젤은 벽에 붙어 있으므로 집 중심 쪽이 곧 방
+    /// 안쪽입니다 — 이젤 프리팹의 어느 축이 정면인지 몰라도 됩니다. 그림의 그려진 면은
+    /// 로컬 +Z라서 <see cref="Quaternion.LookRotation"/>이 그대로 맞습니다.
+    /// </para>
+    /// </remarks>
+    private bool TryPlaceSlotOnInteriorEasel(Transform slot)
+    {
+        if (string.IsNullOrEmpty(_interiorEaselPath)) return false;
+
+        Transform easel = transform.Find(_interiorEaselPath);
+        if (easel == null) return false;
+
+        if (!TryGetRendererBounds(easel, out Bounds bounds)) return false;
+
+        Vector3 towardRoom = transform.position - bounds.center;
+        towardRoom.y = 0f;
+
+        // 이젤이 집 중심축 위에 있는 드문 경우입니다. 그때는 문 쪽(로컬 -Z)을 봅니다.
+        if (towardRoom.sqrMagnitude < 0.0001f) towardRoom = -transform.forward;
+
+        Quaternion rotation = Quaternion.LookRotation(towardRoom.normalized, Vector3.up);
+        slot.SetPositionAndRotation(bounds.center + rotation * _easelSlotOffset, rotation);
+        return true;
+    }
+
+    /// <summary>자식까지 포함한 Renderer 경계입니다. 하나도 없으면 false입니다.</summary>
+    private static bool TryGetRendererBounds(Transform root, out Bounds bounds)
+    {
+        bounds = default;
+
+        Renderer[] renderers = root.GetComponentsInChildren<Renderer>();
+        bool has = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] == null) continue;
+
+            if (!has)
+            {
+                bounds = renderers[i].bounds;
+                has = true;
+                continue;
+            }
+
+            bounds.Encapsulate(renderers[i].bounds);
+        }
+
+        return has;
     }
 
     /// <summary>이 집의 원장 ID입니다. 주인이 없으면 0입니다.</summary>
