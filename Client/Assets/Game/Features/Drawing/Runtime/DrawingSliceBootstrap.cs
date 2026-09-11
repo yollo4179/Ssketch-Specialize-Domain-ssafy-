@@ -234,8 +234,8 @@ public static class DrawingSliceBootstrap
             _pendingPhaseConfig,
             _drawingConfig,
             _pendingPromptConfig,
-            _networkService,
-            _pendingInstallDoorLocks);
+            networkService: _networkService,
+            installDoorLocks: _pendingInstallDoorLocks);
     }
 
     /// <summary>

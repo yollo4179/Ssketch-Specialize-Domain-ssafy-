@@ -18,6 +18,16 @@ public sealed class NetworkDebugCategorizer
             case PacketId.HostCommandResultRequest:
             case PacketId.ProtocolCapabilityRequest:
             case PacketId.ProtocolCapabilityResponse:
+            case PacketId.GamePhaseUpdateNotification:
+            case PacketId.GameLoopStartNotification:
+            case PacketId.GameLoopEndNotification:
+            case PacketId.GameRoundStartNotification:
+            case PacketId.GameRoundEndNotification:
+            case PacketId.GamePhaseStartNotification:
+            case PacketId.GamePhaseEndNotification:
+            case PacketId.GamePhaseTransitionNotification:
+            case PacketId.GamePhaseTransitionReadyRequest:
+            case PacketId.GamePhaseTransitionReadyNotification:
                 return NetworkDebugDomain.GameFlow;
             case PacketId.HeartbeatRequest:
             case PacketId.HeartbeatResponse:
