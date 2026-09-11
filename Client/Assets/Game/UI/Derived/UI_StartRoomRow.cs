@@ -61,9 +61,9 @@ public sealed class UI_StartRoomRow : MonoBehaviour
         _lockIcon.gameObject.SetActive(room.IsPrivateRoom);
         _titleLabel.text = room.RoomTitle;
 
-        // gameModeIdentifier에 라운드 수를 싣습니다(ROOM_BROWSER_UI.md §3).
+        // MaxDay는 방 생성 시 선택한 라운드 수입니다.
         // 3·5가 아닌 값이 와도 숨기지 않고 그대로 보여 주어 이상함이 드러나게 합니다.
-        _roundLabel.text = $"{room.GameModeIdentifier}R";
+        _roundLabel.text = $"{room.MaxDay}R";
         _playersLabel.text = $"{room.PlayerCount}/{room.MaximumPlayers}";
 
         bool isWaiting = room.State == RoomState.Waiting;

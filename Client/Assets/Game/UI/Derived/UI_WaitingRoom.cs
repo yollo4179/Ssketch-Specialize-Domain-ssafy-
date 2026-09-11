@@ -58,7 +58,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         RoomPlayer me = Find(room, localPlayerId);
         _title.text = string.IsNullOrWhiteSpace(room.Title) ? "제목 없는 방" : room.Title;
         _details.text = $"방 ID  {room.RoomId}     인원  {room.PlayerCount}/{room.MaximumPlayers}     " +
-            $"모드  {room.GameModeId}     공개  {(room.IsPrivate ? "비공개" : "공개")}     상태  {StateText(room.State)}";
+            $"라운드  {room.MaxDay}     공개  {(room.IsPrivate ? "비공개" : "공개")}     상태  {StateText(room.State)}";
 
         LayoutElement playersLayout = _playersRoot.GetComponent<LayoutElement>();
         if (playersLayout != null)

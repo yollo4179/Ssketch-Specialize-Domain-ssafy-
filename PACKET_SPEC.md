@@ -378,7 +378,7 @@ payload 없음 (`size = 4`). 규칙은 §1.6.
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 1 | `uint8` | `maximumPlayers` |
-| 1 | 1 | `uint8` | `gameModeIdentifier` |
+| 1 | 1 | `uint8` | `maxDay` (게임 라운드 수, 1 이상) |
 | 2 | 1 | `uint8` | `isPrivateRoom` (0/1) |
 | 3 | 1 | `uint8` | `roomTitleByteLength` |
 | 4 | 1 | `uint8` | `passwordByteLength` (공개방이면 0) |
@@ -427,7 +427,7 @@ payload 없음 (`size = 8`).
 | 12 | 1 | `uint8` | `state` (`RoomState`) |
 | 13 | 1 | `uint8` | `playerCount` |
 | 14 | 1 | `uint8` | `maximumPlayers` |
-| 15 | 1 | `uint8` | `gameModeIdentifier` |
+| 15 | 1 | `uint8` | `maxDay` (게임 라운드 수) |
 | 16 | 1 | `uint8` | `isPrivateRoom` |
 | 17 | 1 | `uint8` | `roomTitleByteLength` |
 | 18 | 가변 | UTF-8 | `roomTitle` |
@@ -464,7 +464,7 @@ payload 없음 (`size = 8`).
 | 18 | 1 | `uint8` | `maximumPlayers` |
 | 19 | 1 | `uint8` | `playerCount` |
 | 20 | 1 | `uint8` | `state` |
-| 21 | 1 | `uint8` | `gameModeIdentifier` |
+| 21 | 1 | `uint8` | `maxDay` (게임 라운드 수) |
 | 22 | 1 | `uint8` | `isPrivateRoom` |
 | 23 | 1 | `uint8` | `roomTitleByteLength` |
 
@@ -873,14 +873,14 @@ EC 8A A5 ...             "슥캐칭" (UTF-8 9 bytes)
 2A 00 00 00 00 00 00 00  playerIdentifier = 42
 ```
 
-### 6.4 `RoomCreateRequest` — id 1000, seq 3, 4인/모드 0/비공개/"테스트 방"/"abc123"
+### 6.4 `RoomCreateRequest` — id 1000, seq 3, 4인/3라운드/비공개/"테스트 방"/"abc123"
 
 ```
-20 00 E8 03 03 00 00 00 04 00 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 EB B0 A9
+20 00 E8 03 03 00 00 00 04 03 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 EB B0 A9
 61 62 63 31 32 33
 
 04                       maximumPlayers = 4
-00                       gameModeIdentifier = 0
+03                       maxDay = 3
 01                       isPrivateRoom = true
 0D                       roomTitleByteLength = 13
 06                       passwordByteLength = 6

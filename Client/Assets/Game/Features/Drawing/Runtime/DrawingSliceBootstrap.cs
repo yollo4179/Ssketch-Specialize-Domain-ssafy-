@@ -20,6 +20,7 @@ public static class DrawingSliceBootstrap
         PhaseConfig phaseConfig = null,
         DrawingConfig drawingConfig = null,
         PromptConfig promptConfig = null,
+        int? totalRounds = null,
         DrawingService networkService = null,
         bool installDoorLocks = true)
     {
@@ -86,7 +87,7 @@ public static class DrawingSliceBootstrap
 
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
         // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
-        PhaseController.Instance.Configure(phaseConfig, promptConfig);
+        PhaseController.Instance.Configure(phaseConfig, promptConfig, totalRounds);
 
         // 마을을 세우기 전에 배치를 확정합니다. 실패하면 <b>아무것도 짓지 않습니다</b> —
         // 일부만 지으면 자리를 못 받은 참가자가 집 없이 시작하고, 그 상태가 화면상

@@ -22,18 +22,18 @@ public sealed class RoomPlayer
 public sealed class RoomSnapshot
 {
     public RoomSnapshot(ulong roomId, ulong hostPlayerId, byte maximumPlayers,
-        RoomState state, byte gameModeId, bool isPrivate, string title,
+        RoomState state, byte maxDay, bool isPrivate, string title,
         IReadOnlyList<RoomPlayer> players)
     {
         RoomId = roomId; HostPlayerId = hostPlayerId; MaximumPlayers = maximumPlayers;
-        State = state; GameModeId = gameModeId; IsPrivate = isPrivate; Title = title;
+        State = state; MaxDay = maxDay; IsPrivate = isPrivate; Title = title;
         Players = players ?? throw new ArgumentNullException(nameof(players));
     }
     public ulong RoomId { get; }
     public ulong HostPlayerId { get; }
     public byte MaximumPlayers { get; }
     public RoomState State { get; }
-    public byte GameModeId { get; }
+    public byte MaxDay { get; }
     public bool IsPrivate { get; }
     public string Title { get; }
     public IReadOnlyList<RoomPlayer> Players { get; }
@@ -101,14 +101,14 @@ public sealed class CreatedRoomInfo
 {
     public CreatedRoomInfo(ulong roomId, ulong hostPlayerId, ushort hostEntityIdentifier,
         string hostNickname,
-        byte maximumPlayers, byte gameModeId, bool isPrivate, string title)
+        byte maximumPlayers, byte maxDay, bool isPrivate, string title)
     {
         RoomId = roomId;
         HostPlayerId = hostPlayerId;
         HostEntityIdentifier = hostEntityIdentifier;
         HostNickname = hostNickname;
         MaximumPlayers = maximumPlayers;
-        GameModeId = gameModeId;
+        MaxDay = maxDay;
         IsPrivate = isPrivate;
         Title = title;
     }
@@ -118,7 +118,7 @@ public sealed class CreatedRoomInfo
     public ushort HostEntityIdentifier { get; }
     public string HostNickname { get; }
     public byte MaximumPlayers { get; }
-    public byte GameModeId { get; }
+    public byte MaxDay { get; }
     public bool IsPrivate { get; }
     public string Title { get; }
 }

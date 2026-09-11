@@ -318,11 +318,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
-                // 붓질이 이제 서버를 건넙니다(2100~2105). 예전에는 여기에 null 을 넘겨
-                // 그리기를 로컬 전용으로 두었는데, 그때 설치되던 NetworkCanvasBinding 이
-                // 폐기된 호스트 권위 캔버스 명령을 쓰고 있었기 때문입니다. 그 층을 서버
-                // 중계로 갈아치우면서 다시 이었습니다.
+                // 그림 편집 프로토콜은 현재 작업 범위가 아닙니다. 네트워크 서비스를 넘기면
+                // 폐기된 WorldCommandRequest를 사용하는 NetworkCanvasBinding이 설치됩니다.
+                // 로컬 그리기는 그대로 두고, 완성 그림의 운반만 2400~2409로 동기화합니다.
                 ResolvePromptConfig(), networkService: _drawing,
+                totalRounds: services.Room.Current?.MaxDay,
                 installDoorLocks: false);
             if (_drawing != null)
             {
@@ -712,9 +712,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 next = DrawingSessionPhase.Evaluation;
                 break;
             case DrawingSessionPhase.Evaluation:
-                int totalRounds = _phaseConfig != null
-                    ? _phaseConfig.TotalRounds
-                    : MatchDirector.DefaultTotalRounds;
+                int totalRounds = PhaseController.Instance.TotalRounds;
                 next = roundIndex + 1 >= totalRounds
                     ? DrawingSessionPhase.GameResult
                     : DrawingSessionPhase.RoundResult;
