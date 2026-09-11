@@ -19,11 +19,11 @@ internal static class Program
         Frame("HeartbeatResponse", new HeartbeatResponse(), 4);
         Frame("RoomListRequest", new RoomListRequest(), 4);
         Frame("RoomListResponse(0 rooms)", new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>()), 8);
-        Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 0, false, string.Empty, string.Empty), 9);
+        Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 3, false, string.Empty, string.Empty), 9);
         Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL, 1), 16);
         Frame("RoomJoinRequest(empty pw)", new RoomJoinRequest(3UL, string.Empty), 13);
         Frame("RoomJoinResponse(0 players)", new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 0,
-            RoomState.Waiting, 0, false, string.Empty, new List<PlayerSummary>()), 28);
+            RoomState.Waiting, 3, false, string.Empty, new List<PlayerSummary>()), 28);
         Frame("RoomJoinNotification(empty nick)",
             new RoomJoinNotification(7UL, 1, false, 0u, string.Empty), 20);
         Frame("RoomLeaveRequest", new RoomLeaveRequest(), 4);
@@ -49,9 +49,9 @@ internal static class Program
         // HostNicknameByteLength(1)가 항상 붙는다. 두 문자열이 비어도 길이 1 byte는 남는다.
         Frame("RoomListResponse(1 room, empty title)",
             new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>
-                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 0, false, string.Empty) }), 8 + 14 + 1);
+                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 3, false, string.Empty) }), 8 + 14 + 1);
         Frame("RoomJoinResponse(1 player, empty nick)",
-            new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 1, RoomState.Waiting, 0, false,
+            new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 1, RoomState.Waiting, 3, false,
                 string.Empty,
                 new List<PlayerSummary> { new PlayerSummary(7UL, 1, false, 0u, string.Empty) }),
             28 + 16);
@@ -69,7 +69,7 @@ internal static class Program
 
         // ---- 한글 왕복 (방 제목 20자 = UTF-8 60바이트 상한)
         string koreanTitle = new string('가', 20);
-        RoomCreateRequest korean = new RoomCreateRequest(6, 0, true, koreanTitle, "pw12");
+        RoomCreateRequest korean = new RoomCreateRequest(6, 3, true, koreanTitle, "pw12");
         byte[] koreanFrame = Encoder.Encode(new PacketEnvelope(
             PacketId.RoomCreateRequest, Registry.Serialize(korean), 1u));
         Expect("korean room title frame size", koreanFrame.Length.ToString(), (9 + 60 + 4).ToString());
@@ -89,7 +89,7 @@ internal static class Program
                 }));
         Expect("join.RoomIdentifier", join.RoomIdentifier.ToString("X"), "1122334455667788");
         Expect("join.State", join.State.ToString(), "Playing");
-        Expect("join.GameModeIdentifier", join.GameModeIdentifier.ToString(), "3");
+        Expect("join.MaxDay", join.MaxDay.ToString(), "3");
         Expect("join.IsPrivateRoom", join.IsPrivateRoom.ToString(), "True");
         Expect("join.RoomTitle", join.RoomTitle, "Lobby A");
         Expect("join.Players[0].Nickname", join.Players[0].Nickname, "가나다");

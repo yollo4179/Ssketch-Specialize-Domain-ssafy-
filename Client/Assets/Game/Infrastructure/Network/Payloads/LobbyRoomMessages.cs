@@ -41,7 +41,7 @@ public static class RoomCodes
 public sealed class RoomSummary
 {
     public RoomSummary(ulong roomIdentifier, RoomState state, byte playerCount,
-        byte maximumPlayers, byte gameModeIdentifier, bool isPrivateRoom,
+        byte maximumPlayers, byte maxDay, bool isPrivateRoom,
         string roomTitle, string hostNickname = "", uint roomCode = RoomCodes.Invalid)
     {
         RoomIdentifier = roomIdentifier;
@@ -49,7 +49,7 @@ public sealed class RoomSummary
         State = state;
         PlayerCount = playerCount;
         MaximumPlayers = maximumPlayers;
-        GameModeIdentifier = gameModeIdentifier;
+        MaxDay = maxDay;
         IsPrivateRoom = isPrivateRoom;
         RoomTitle = roomTitle;
         HostNickname = hostNickname;
@@ -62,7 +62,7 @@ public sealed class RoomSummary
     public RoomState State { get; }
     public byte PlayerCount { get; }
     public byte MaximumPlayers { get; }
-    public byte GameModeIdentifier { get; }
+    public byte MaxDay { get; }
     public bool IsPrivateRoom { get; }
     public string RoomTitle { get; }
     public string HostNickname { get; }
@@ -100,18 +100,18 @@ public sealed class RoomListRequest : INetworkMessage { }
 
 public sealed class RoomCreateRequest : INetworkMessage
 {
-    public RoomCreateRequest(byte maximumPlayers, byte gameModeIdentifier,
+    public RoomCreateRequest(byte maximumPlayers, byte maxDay,
         bool isPrivateRoom, string roomTitle, string password)
     {
         MaximumPlayers = maximumPlayers;
-        GameModeIdentifier = gameModeIdentifier;
+        MaxDay = maxDay;
         IsPrivateRoom = isPrivateRoom;
         RoomTitle = roomTitle;
         Password = password;
     }
 
     public byte MaximumPlayers { get; }
-    public byte GameModeIdentifier { get; }
+    public byte MaxDay { get; }
     public bool IsPrivateRoom { get; }
     public string RoomTitle { get; }
 
@@ -206,7 +206,7 @@ public sealed class RoomJoinResponse : INetworkMessage
 {
     public RoomJoinResponse(PacketResultCode result, ulong roomIdentifier,
         ulong hostPlayerIdentifier, byte maximumPlayers, byte playerCount, RoomState state,
-        byte gameModeIdentifier, bool isPrivateRoom, string roomTitle,
+        byte maxDay, bool isPrivateRoom, string roomTitle,
         IReadOnlyList<PlayerSummary> players)
     {
         Result = result;
@@ -215,7 +215,7 @@ public sealed class RoomJoinResponse : INetworkMessage
         MaximumPlayers = maximumPlayers;
         PlayerCount = playerCount;
         State = state;
-        GameModeIdentifier = gameModeIdentifier;
+        MaxDay = maxDay;
         IsPrivateRoom = isPrivateRoom;
         RoomTitle = roomTitle;
         Players = players;
@@ -227,7 +227,7 @@ public sealed class RoomJoinResponse : INetworkMessage
     public byte MaximumPlayers { get; }
     public byte PlayerCount { get; }
     public RoomState State { get; }
-    public byte GameModeIdentifier { get; }
+    public byte MaxDay { get; }
     public bool IsPrivateRoom { get; }
     public string RoomTitle { get; }
     public IReadOnlyList<PlayerSummary> Players { get; }

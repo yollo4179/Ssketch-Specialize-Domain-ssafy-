@@ -304,24 +304,28 @@ public sealed class PhaseController : MonoBehaviour
     /// 새 길이에 맞춰 다시 계산합니다(보통 씬 시작 직후 한 번만 호출됨).
     ///
     /// <paramref name="promptConfig"/>는 주제 단어 목록입니다. 이것도 없으면 주제 자리에
-    /// 그 사실을 적어 두고 페이즈는 그대로 돌아갑니다.</summary>
-    public void Configure(PhaseConfig config, PromptConfig promptConfig = null)
+    /// 그 사실을 적어 두고 페이즈는 그대로 돌아갑니다.
+    /// <paramref name="totalRounds"/>는 방의 MaxDay이며, 있으면 에셋 기본값보다 우선합니다.</summary>
+    public void Configure(PhaseConfig config, PromptConfig promptConfig = null,
+        int? totalRounds = null)
     {
         // 주제는 페이즈 설정과 별개 에셋이라 따로 받습니다. 첫 라운드 주제는 여기서
         // 뽑힙니다 — Awake 시점에는 아직 단어 목록을 받기 전입니다.
         _prompt = new RoundPrompt(promptConfig);
         _prompt.Roll();
 
-        if (config == null)
+        if (config != null)
         {
-            return;
+            _baseSecondsPerRatioUnit = config.BaseSecondsPerRatioUnit;
+            _dayRatio = config.DayRatio;
+            _nightRatio = config.NightRatio;
+            _morningRatio = config.MorningRatio;
         }
 
-        _baseSecondsPerRatioUnit = config.BaseSecondsPerRatioUnit;
-        _dayRatio = config.DayRatio;
-        _nightRatio = config.NightRatio;
-        _morningRatio = config.MorningRatio;
-        _totalRounds = config.TotalRounds;
+        _totalRounds = totalRounds.GetValueOrDefault(
+            config != null ? config.TotalRounds : MatchDirector.DefaultTotalRounds);
+        if (_totalRounds < 1)
+            _totalRounds = MatchDirector.DefaultTotalRounds;
 
         TimeRemaining = DurationFor(CurrentPhase);
     }

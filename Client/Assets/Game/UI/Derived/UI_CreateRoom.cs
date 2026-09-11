@@ -6,11 +6,11 @@ using UnityEngine.UI;
 public sealed class StartCreateRoomRequest
 {
     public StartCreateRoomRequest(string title, byte maximumPlayers,
-        byte gameModeId, bool isPrivate, string password)
+        byte maxDay, bool isPrivate, string password)
     {
         Title = title;
         MaximumPlayers = maximumPlayers;
-        GameModeId = gameModeId;
+        MaxDay = maxDay;
         IsPrivate = isPrivate;
         Password = password;
     }
@@ -20,10 +20,10 @@ public sealed class StartCreateRoomRequest
 
     /// <summary>
     /// 이 게임에서는 <b>라운드 수</b>(3 또는 5)를 싣습니다. 와이어에 라운드 필드가 따로
-    /// 없어 기존 <c>gameModeIdentifier</c>를 그렇게 쓰기로 했습니다 —
+    /// 서버 패킷의 <c>MaxDay</c>에 그대로 전달합니다 —
     /// `Client/Docs/UI/ROOM_BROWSER_UI.md` §3을 봅니다.
     /// </summary>
-    public byte GameModeId { get; }
+    public byte MaxDay { get; }
     public bool IsPrivate { get; }
     public string Password { get; }
 }

@@ -98,9 +98,9 @@ public sealed class PacketGoldenTests
     public void Golden_RoomCreateRequest()
     {
         AssertBytes(
-            "1C 00 E8 03 04 00 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 " +
+            "1C 00 E8 03 04 03 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 " +
             "EB B0 A9 61 62 63 31 32 33",
-            new RoomCreateRequest(4, 0, true, "테스트 방", "abc123"), 3u);
+            new RoomCreateRequest(4, 3, true, "테스트 방", "abc123"), 3u);
     }
 
     [Test]
@@ -145,9 +145,9 @@ public sealed class PacketGoldenTests
     {
         List<RoomSummary> rooms = new List<RoomSummary>
         {
-            new RoomSummary(1UL, RoomState.Waiting, 2, 4, 0, false, "AB", "호스트",
+            new RoomSummary(1UL, RoomState.Waiting, 2, 4, 3, false, "AB", "호스트",
                 123456u),
-            new RoomSummary(2UL, RoomState.Playing, 4, 4, 0, true, "가", "H",
+            new RoomSummary(2UL, RoomState.Playing, 4, 4, 5, true, "가", "H",
                 987654u),
         };
 
@@ -155,9 +155,9 @@ public sealed class PacketGoldenTests
         // 123456 = 0x0001E240 → 40 E2 01 00 / 987654 = 0x000F1206 → 06 12 0F 00
         AssertBytes(
             "3D 00 EB 03 00 00 02 00 " +
-            "01 00 00 00 00 00 00 00 40 E2 01 00 00 02 04 00 " +
+            "01 00 00 00 00 00 00 00 40 E2 01 00 00 02 04 03 " +
             "00 02 41 42 09 ED 98 B8 EC 8A A4 ED 8A B8 " +
-            "02 00 00 00 00 00 00 00 06 12 0F 00 02 04 04 00 01 03 EA B0 80 01 48",
+            "02 00 00 00 00 00 00 00 06 12 0F 00 02 04 04 05 01 03 EA B0 80 01 48",
             new RoomListResponse(PacketResultCode.Success, rooms), 1u);
     }
 
@@ -168,7 +168,7 @@ public sealed class PacketGoldenTests
             PacketResultCode.Success,
             new List<RoomSummary>
             {
-                new RoomSummary(7UL, RoomState.Waiting, 1, 6, 0, true,
+                new RoomSummary(7UL, RoomState.Waiting, 1, 6, 5, true,
                     "비밀방", "방장닉네임")
             });
 
@@ -191,10 +191,10 @@ public sealed class PacketGoldenTests
 
         AssertBytes(
             "42 00 ED 03 00 00 01 00 00 00 00 00 00 00 2A 00 00 00 00 00 " +
-            "00 00 04 02 00 00 00 02 41 42 2A 00 00 00 00 00 00 00 01 00 01 07 00 00 00 03 " +
+            "00 00 04 02 00 03 00 02 41 42 2A 00 00 00 00 00 00 00 01 00 01 07 00 00 00 03 " +
             "EA B0 80 2B 00 00 00 00 00 00 00 02 00 00 00 00 00 00 01 42",
             new RoomJoinResponse(PacketResultCode.Success, 1UL, 42UL, 4, 2,
-                RoomState.Waiting, 0, false, "AB", players), 4u);
+                RoomState.Waiting, 3, false, "AB", players), 4u);
     }
 
     [Test]

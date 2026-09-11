@@ -433,7 +433,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _createRoomView.SetBusy("방을 생성 중...");
         CreateRoomCommand command = new CreateRoomCommand(
             request.MaximumPlayers,
-            request.GameModeId,
+            request.MaxDay,
             request.Title,
             request.IsPrivate,
             request.Password);
