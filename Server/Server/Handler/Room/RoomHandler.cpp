@@ -174,13 +174,15 @@ namespace
         ClientSession& session,
         PacketResultCode result, //방 생성 처리 결과입니다.
         RoomId roomId = InvalidRoomId,
-        EntityId entityId = InvalidEntityId)
+        EntityId entityId = InvalidEntityId,
+        uint32 roomCode = InvalidRoomCode)
     {
-        //방 생성 결과와 생성된 방·캐릭터 Entity 번호를 응답 패킷에 설정합니다.
+        //방 생성 결과와 생성된 방·캐릭터 Entity 번호, 방 코드를 응답 패킷에 설정합니다.
         RoomPacket::S2CRoomCreateResponsePacket response{};
         response.Result = result;
         response.RoomIdentifier = roomId;
         response.CreatorEntityIdentifier = entityId;
+        response.RoomCode = roomCode;
 
         //완성된 고정 크기 응답 패킷을 보냅니다.
         PacketUtils::SendFixed(
@@ -783,12 +785,14 @@ bool RoomHandler::HandleRoomCreateRequest(
         MakePlayerActionMessage(player, "방을 생성했습니다.") +
         " maximum_players=" + std::to_string(packet.MaximumPlayers) +
         " game_mode=" + std::to_string(packet.GameModeIdentifier) +
-        " is_private=" + std::to_string(packet.IsPrivateRoom));
+        " is_private=" + std::to_string(packet.IsPrivateRoom) +
+        " room_code=" + std::to_string(room->GetRoomCode()));
     SendCreateResponse(
         session,
         PacketResultCode::Success,
         room->GetRoomId(),
-        entityId);
+        entityId,
+        room->GetRoomCode());
 
     // 생성 직후부터 WaitingRoom도 2000 입력 → Unity 방장 물리 → 2003 확정 위치를
     // 사용합니다. 씬 로딩 barrier는 필요 없으므로 2502과 2600를 연속 전송합니다.
@@ -846,6 +850,7 @@ bool RoomHandler::HandleRoomListRequest(
         //방 번호, 상태, 인원, 게임 모드와 공개 여부를 요약 정보에 설정합니다.
         RoomPacket::RoomSummaryPrefix summary{};
         summary.RoomIdentifier = room->GetRoomId();
+        summary.RoomCode = room->GetRoomCode();
         summary.State = room->GetState();
         summary.PlayerCount = static_cast<uint8>(room->GetPlayerCount());
         summary.MaximumPlayers = static_cast<uint8>(room->GetMaxPlayerCount());

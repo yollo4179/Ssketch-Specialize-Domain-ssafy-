@@ -310,39 +310,6 @@ public sealed class PaintingSurface : MonoBehaviour
         return false;
     }
 
-    /// <summary>
-    /// 그 사람이 그린 마지막 붓질을 <b>사보타주 여부와 무관하게</b> 지웁니다.
-    /// 서버가 확정한 무르기(2105)를 반영하는 경로 전용입니다.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="UndoLastStrokeBy"/>와 규칙이 다른 것은 의도한 것입니다. 그쪽은
-    /// "내가 무엇을 무를 수 있는가"라는 <b>권한</b> 규칙이고(완전판 §2.1: 사보타주 제외),
-    /// 이쪽은 "서버가 무엇을 지웠는가"를 <b>따라 적는</b> 일입니다.
-    ///
-    /// 두 규칙이 실제로 다릅니다. 서버 <c>Room::CanUndo</c>는 저녁(Phase2)에 남의
-    /// 캔버스에 한 사보타주 붓질도 무를 수 있게 허용하고, <c>UndoLastDrawStroke</c>는
-    /// 사보타주인지 보지 않고 그 사람의 마지막 붓질을 지웁니다. 여기서 권한 규칙을
-    /// 그대로 쓰면 클라이언트는 <b>다른 붓질</b>을 지워 서버·다른 참가자와 그림이
-    /// 어긋납니다.
-    /// </remarks>
-    public bool UndoLastStrokeByAuthor(string ownerLabel)
-    {
-        if (string.IsNullOrEmpty(ownerLabel)) return false;
-
-        EndStroke();
-
-        for (int i = _strokes.Count - 1; i >= 0; i--)
-        {
-            if (_strokes[i].OwnerLabel != ownerLabel) continue;
-
-            _strokes.RemoveAt(i);
-            Rebuild();
-            return true;
-        }
-
-        return false;
-    }
-
     /// <summary>그림 원본을 통째로 갈아끼웁니다. 네트워크 동기화와 재접속 복구가
     /// 들어올 자리입니다 — 스트로크 리스트만 받으면 어느 클라이언트에서든 같은 그림이
     /// 다시 그려집니다.</summary>

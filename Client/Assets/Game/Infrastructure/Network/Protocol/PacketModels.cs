@@ -67,20 +67,18 @@ public enum PacketId : ushort
 
     // 2100~2199: Day Phase / Drawing
     //
-    // 정본은 C++ 서버의 DrawPacket.h입니다. 예전에는 이 번호들이 리스(lease)·캔버스
-    // 커밋 계약을 가리켰는데, 서버에는 그 개념이 없고(‘Lease’ 문자열 0건) v5 패키지도
-    // 2100~2103을 "existing"으로 인정한 뒤 2104~2111을 얹습니다. 같은 번호가 양쪽에서
-    // 다른 패킷이면 서로의 메시지를 오독하므로 서버 의미로 맞춥니다.
+    // 서버(`Packets/Draw/DrawPacket.h`)와 같은 뜻입니다. 예전에는 같은 번호를 호스트 권위
+    // 캔버스 명령(C2H/H2C, 리스·리비전)으로 썼는데, 서버가 C2S 중계로 구현해 병합하면서
+    // 번호는 같고 뜻만 다른 상태가 됐습니다. 팀 관례가 서버 쪽이라 클라이언트를 맞췄고,
+    // 그 결과 그림의 권위가 Unity 호스트에서 C++ 서버로 옮겨갑니다.
+    //
+    // 헤더도 8바이트가 아니라 4바이트입니다 — HostDrawingProtocol.HeaderSize 참고.
     DrawStrokeChunkRequest = 2100,        // C2S
     DrawStrokeChunkNotification = 2101,   // S2C Broad
     DrawClearRequest = 2102,              // C2S
     DrawClearNotification = 2103,         // S2C Broad
-
-    // 2104/2105는 v5 제안서가 FullSync/FlushAck로 잡아 둔 번호였지만, 서버가 먼저
-    // Undo로 가져갔습니다(2026-09-11 pull). 정본은 서버이므로 그대로 따릅니다.
-    // FullSync·Seal 번호는 Role A와 다시 맞춰야 합니다.
     DrawUndoRequest = 2104,               // C2S
-    DrawUndoNotification = 2105,          // S2C Broad (요청자에게도 옵니다)
+    DrawUndoNotification = 2105,          // S2C Broad
 
     // 2200~2299: Night Phase
 

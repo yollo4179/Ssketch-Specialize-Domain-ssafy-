@@ -104,11 +104,12 @@ public sealed class PacketGoldenTests
     }
 
     [Test]
-    public void Golden_RoomCreateResponse_생성자Entity포함()
+    public void Golden_RoomCreateResponse_생성자Entity와방코드포함()
     {
+        // 방 코드 123456 = 0x0001E240 → little endian 40 E2 01 00
         AssertBytes(
-            "10 00 E9 03 00 00 01 00 00 00 00 00 00 00 01 00",
-            new RoomCreateResponse(PacketResultCode.Success, 1UL, 1), 3u);
+            "14 00 E9 03 00 00 01 00 00 00 00 00 00 00 01 00 40 E2 01 00",
+            new RoomCreateResponse(PacketResultCode.Success, 1UL, 1, 123456u), 3u);
     }
 
     [Test]
@@ -144,14 +145,19 @@ public sealed class PacketGoldenTests
     {
         List<RoomSummary> rooms = new List<RoomSummary>
         {
-            new RoomSummary(1UL, RoomState.Waiting, 2, 4, 0, false, "AB", "호스트"),
-            new RoomSummary(2UL, RoomState.Playing, 4, 4, 0, true, "가", "H"),
+            new RoomSummary(1UL, RoomState.Waiting, 2, 4, 0, false, "AB", "호스트",
+                123456u),
+            new RoomSummary(2UL, RoomState.Playing, 4, 4, 0, true, "가", "H",
+                987654u),
         };
 
+        // 방 코드는 roomIdentifier 바로 뒤 4바이트다 (PACKET_SPEC.md §1003).
+        // 123456 = 0x0001E240 → 40 E2 01 00 / 987654 = 0x000F1206 → 06 12 0F 00
         AssertBytes(
-            "35 00 EB 03 00 00 02 00 01 00 00 00 00 00 00 00 00 02 04 00 " +
+            "3D 00 EB 03 00 00 02 00 " +
+            "01 00 00 00 00 00 00 00 40 E2 01 00 00 02 04 00 " +
             "00 02 41 42 09 ED 98 B8 EC 8A A4 ED 8A B8 " +
-            "02 00 00 00 00 00 00 00 02 04 04 00 01 03 EA B0 80 01 48",
+            "02 00 00 00 00 00 00 00 06 12 0F 00 02 04 04 00 01 03 EA B0 80 01 48",
             new RoomListResponse(PacketResultCode.Success, rooms), 1u);
     }
 

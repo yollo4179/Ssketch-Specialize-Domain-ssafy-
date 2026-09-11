@@ -8,6 +8,8 @@ public sealed class NetworkDebugCategorizer
             case PacketId.DrawStrokeChunkNotification:
             case PacketId.DrawClearRequest:
             case PacketId.DrawClearNotification:
+            case PacketId.DrawUndoRequest:
+            case PacketId.DrawUndoNotification:
                 return NetworkDebugDomain.Drawing;
             case PacketId.C2HAttackResultRequest:
             case PacketId.AttackResultNotification:

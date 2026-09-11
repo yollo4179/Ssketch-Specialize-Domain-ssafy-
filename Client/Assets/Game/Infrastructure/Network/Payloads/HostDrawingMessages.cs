@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 
-// Explicit LE codecs below follow the v4.1 manifest. Drawing uses 2100~2105,
-// host control uses 2500~2504 and 2600~2601, while common world commands use 2707~2712.
+// Explicit LE codecs below follow the v4.1 manifest. Host control uses 2500~2504 and
+// 2600~2601, while common world commands use 2707~2712.
+//
+// 그리기(2100~2105)는 더 이상 여기 있지 않습니다. 서버가 그 번호를 C2S 중계로 구현했고
+// 클라이언트를 거기 맞추면서 `Payloads/DrawingMessages.cs` 로 옮겼습니다. 헤더도 이쪽의
+// 8바이트가 아니라 4바이트입니다.
 public static class HostDrawingProtocol
 {
     // 2500은 Drawing 전용이 아니라 서버 HostAuthority 계약 전체를 협상합니다.
@@ -14,14 +18,8 @@ public static class HostDrawingProtocol
     public const ushort Version = HostAuthorityProtocol.ProtocolVersion;
     public const ushort Schema = HostAuthorityProtocol.SchemaVersion;
     public const ulong SchemaHash = HostAuthorityProtocol.SchemaHash;
-    /// <summary>
-    /// 이 패킷이 8바이트 헤더를 쓰는지 4바이트를 쓰는지 정합니다.
-    ///
-    /// <b>2100~2105는 뺐습니다.</b> 그 범위를 8바이트로 잡은 것은 폐기된 리스
-    /// 프로토콜의 규칙인데, 정본인 서버 <c>DrawPacket.h</c>는 4바이트 헤더를 씁니다
-    /// (<c>C2SDrawClearRequestPacket</c> = 12 = 헤더 4 + PlayerId 8). 8바이트로
-    /// 프레이밍하면 서버가 4바이트만큼 밀려 읽어 붓질이 조용히 버려집니다.
-    /// </summary>
+    // 2100~2105는 서버 DrawPacket 계약이라 4바이트 헤더입니다. 여기 목록에 넣으면
+    // 프리픽스가 4바이트 밀려 PointCount 자리에 엉뚱한 값이 읽힙니다.
     public static int HeaderSize(PacketId id) =>
         ((ushort)id >= 2404 && (ushort)id <= 2409) ||
         ((ushort)id >= 2500 && (ushort)id <= 2504) ||
@@ -29,26 +27,6 @@ public static class HostDrawingProtocol
         ((ushort)id >= 2707 && (ushort)id <= 2712) ? 8 : 4;
 }
 
-public abstract class CanvasCommandMessage : INetworkMessage
-{
-    public HostWorldContext World;
-    public ulong RequestId, LeaseId;
-    public uint CanvasId, Revision, EditorId;
-    public CanvasOperationData Operation;
-}
-public sealed class CanvasCommandRequest : CanvasCommandMessage { }
-public sealed class CanvasCommandNotification : CanvasCommandMessage { }
-public sealed class HostCanvasCommitRequest : CanvasCommandMessage { }
-public sealed class CanvasCommitNotification : CanvasCommandMessage { }
-public abstract class CanvasResultMessage : INetworkMessage
-{
-    public HostWorldContext World;
-    public uint EditorId, CanvasId, Revision;
-    public ulong RequestId;
-    public DrawingError Result;
-}
-public sealed class CanvasCommandResponse : CanvasResultMessage { }
-public sealed class HostCanvasResultRequest : CanvasResultMessage { }
 
 public abstract class DrawingWorldCommand : INetworkMessage
 {
@@ -104,100 +82,8 @@ public static class DrawingWire
         for (int i = 0; i < size; i++) bytes[i] = r.ReadUInt8();
         return bytes;
     }
-    public static byte[] EncodeOperation(CanvasOperationData op)
-    {
-        if (op == null || op.StrokeId == 0) throw new ProtocolViolationException("Missing stroke identity.");
-        var w = new PacketWriter(); w.WriteUInt32(op.StrokeId);
-        switch (op.Kind)
-        {
-            case CanvasOperation.Begin:
-                if (op.Brush > 3 || !(op.Width > 0 && op.Width <= 1) || op.Points.Length != 1)
-                    throw new ProtocolViolationException("Invalid stroke begin.");
-                w.WriteUInt8(op.Brush); w.WriteUInt8(op.Palette); w.WriteSingle(op.Width);
-                WritePoint(w, op.Points[0]); w.WriteUInt32(op.SpraySeed); break;
-            case CanvasOperation.Points:
-                if (op.Points.Length < 1 || op.Points.Length > 64 || op.PointIndex < 1)
-                    throw new ProtocolViolationException("Invalid stroke batch.");
-                w.WriteUInt32(op.PointIndex); w.WriteUInt16((ushort)op.Points.Length);
-                foreach (var p in op.Points) WritePoint(w, p); break;
-            case CanvasOperation.End:
-                if (op.FinalPointCount < 1) throw new ProtocolViolationException("Empty stroke end.");
-                w.WriteUInt32(op.FinalPointCount); break;
-            case CanvasOperation.Undo: break;
-            default: throw new ProtocolViolationException("Unknown canvas operation.");
-        }
-        return w.ToArray();
-    }
-    private static void WritePoint(PacketWriter w, CanvasPoint p)
-    {
-        if (!(p.U >= 0 && p.U <= 1 && p.V >= 0 && p.V <= 1))
-            throw new ProtocolViolationException("Point outside canvas.");
-        w.WriteSingle(p.U); w.WriteSingle(p.V); w.WriteUInt16(p.Pressure);
-    }
-    private static CanvasPoint ReadPoint(ref PacketReader r) => new CanvasPoint(r.ReadSingle(), r.ReadSingle(), r.ReadUInt16());
-    public static CanvasOperationData DecodeOperation(CanvasOperation kind, byte[] bytes)
-    {
-        var r = new PacketReader(bytes); var op = new CanvasOperationData { Kind = kind, StrokeId = r.ReadUInt32() };
-        switch (kind)
-        {
-            case CanvasOperation.Begin:
-                op.Brush = r.ReadUInt8(); op.Palette = r.ReadUInt8(); op.Width = r.ReadSingle();
-                op.Points = new[] { ReadPoint(ref r) }; op.SpraySeed = r.ReadUInt32(); break;
-            case CanvasOperation.Points:
-                op.PointIndex = r.ReadUInt32(); int count = r.ReadUInt16();
-                if (count < 1 || count > 64 || r.Remaining != count * 10) throw new ProtocolViolationException("Invalid point count.");
-                op.Points = new CanvasPoint[count];
-                for (int i = 0; i < count; i++) op.Points[i] = ReadPoint(ref r); break;
-            case CanvasOperation.End: op.FinalPointCount = r.ReadUInt32(); break;
-            case CanvasOperation.Undo: break;
-            default: throw new ProtocolViolationException("Unknown canvas operation.");
-        }
-        r.EnsureFullyConsumed("Canvas operation"); EncodeOperation(op); return op;
-    }
 }
 
-public sealed class CanvasCommandCodec<T> : IPayloadCodec<T> where T : CanvasCommandMessage, new()
-{
-    private static bool Commit => typeof(T) == typeof(HostCanvasCommitRequest) || typeof(T) == typeof(CanvasCommitNotification);
-    private static bool Routed => typeof(T) == typeof(CanvasCommandNotification);
-    public byte[] Encode(T m)
-    {
-        var tail = DrawingWire.EncodeOperation(m.Operation); var w = new PacketWriter();
-        DrawingWire.WriteWorld(w, m.World); w.WriteUInt64(m.RequestId); w.WriteUInt64(m.LeaseId);
-        if (Commit) w.WriteUInt32(m.EditorId);
-        w.WriteUInt32(m.CanvasId); w.WriteUInt32(m.Revision);
-        w.WriteUInt16((ushort)m.Operation.Kind); w.WriteUInt16((ushort)tail.Length);
-        if (Routed) w.WriteUInt32(m.EditorId);
-        w.WriteRaw(tail); return w.ToArray();
-    }
-    public T Decode(ReadOnlyMemory<byte> payload)
-    {
-        var r = new PacketReader(payload.Span);
-        var m = new T { World = DrawingWire.ReadWorld(ref r), RequestId = r.ReadUInt64(), LeaseId = r.ReadUInt64() };
-        if (Commit) m.EditorId = r.ReadUInt32();
-        m.CanvasId = r.ReadUInt32(); m.Revision = r.ReadUInt32();
-        var kind = (CanvasOperation)r.ReadUInt16(); int size = r.ReadUInt16();
-        if (Routed) m.EditorId = r.ReadUInt32();
-        m.Operation = DrawingWire.DecodeOperation(kind, DrawingWire.ReadBytes(ref r, size));
-        r.EnsureFullyConsumed(typeof(T).Name); return m;
-    }
-}
-public sealed class CanvasResultCodec<T> : IPayloadCodec<T> where T : CanvasResultMessage, new()
-{
-    public byte[] Encode(T m)
-    {
-        var w = new PacketWriter(); DrawingWire.WriteWorld(w, m.World); w.WriteUInt32(m.EditorId);
-        w.WriteUInt64(m.RequestId); w.WriteUInt32(m.CanvasId); w.WriteUInt32(m.Revision);
-        w.WriteUInt16((ushort)m.Result); return w.ToArray();
-    }
-    public T Decode(ReadOnlyMemory<byte> payload)
-    {
-        var r = new PacketReader(payload.Span);
-        var m = new T { World = DrawingWire.ReadWorld(ref r), EditorId = r.ReadUInt32(), RequestId = r.ReadUInt64(),
-            CanvasId = r.ReadUInt32(), Revision = r.ReadUInt32(), Result = (DrawingError)r.ReadUInt16() };
-        r.EnsureFullyConsumed(typeof(T).Name); return m;
-    }
-}
 public sealed class DrawingControlCodec<T> : IPayloadCodec<T> where T : class, INetworkMessage, new()
 {
     public byte[] Encode(T message)

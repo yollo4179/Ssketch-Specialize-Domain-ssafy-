@@ -72,9 +72,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void Update()
     {
-        // 아래의 early-return보다 앞입니다. 붓질 수신은 게스트에게도 필요한데 그 조기
-        // 반환은 권위 호스트만 통과시킵니다.
-        DrawStrokeSync.Tick(Time.unscaledDeltaTime);
 
         // EntityId가 늦게 오는 참가자를 기다리느라 마을을 못 세웠으면 여기서 다시
         // 시도합니다. 기다리는 중이 아니면 곧바로 돌아옵니다.
@@ -297,16 +294,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _drawing = services.Drawing;
                 PhaseController.Instance.NetworkControlled = true;
 
-                // 낮 붓질 동기화(2100/2101). 로컬 그리기는 그대로 두고 같은 붓질을
-                // 방 인원에게도 올립니다 — 이것이 없으면 남이 그린 그림이 보이지 않습니다.
-                DrawStrokeSync.Configure(
-                    services.Network,
-                    () => services.UserSession.PlayerId,
-                    ResolveDrawingConfig());
-
-                // 라운드·타이머의 권위는 7014의 PhaseChange(kind 10)입니다. DrawingService는
-                // 같은 레코드에서 phase만 남기고 roundIndex·phaseEndTick을 버리므로,
-                // 라운드가 넘어가고 성적표가 만들어지는 경로는 이쪽뿐입니다.
                 // 서버가 확정하는 페이즈입니다(2800). 2026-09-11 pull로 서버가 자기
                 // 스케줄러로 낮→저녁→아침을 돌리게 되면서, 페이즈의 시계가 이쪽으로
                 // 옮겨졌습니다. 아래 2710 구독은 서버가 아직 표현하지 못하는
@@ -315,6 +302,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     services.Network.Messages.Subscribe<GamePhaseUpdateNotification>(
                         OnServerPhaseChanged);
 
+                // 라운드·타이머의 권위는 7014의 PhaseChange(kind 10)입니다. DrawingService는
+                // 같은 레코드에서 phase만 남기고 roundIndex·phaseEndTick을 버리므로,
+                // 라운드가 넘어가고 성적표가 만들어지는 경로는 이쪽뿐입니다.
                 services.WorldEvents.PhaseChanged += OnHostPhaseChanged;
                 services.WorldEvents.ReviewConfirmed += OnHostReviewConfirmed;
 
@@ -328,18 +318,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
-                // 그림 편집 프로토콜은 현재 작업 범위가 아닙니다. 네트워크 서비스를 넘기면
-                // 폐기된 WorldCommandRequest를 사용하는 NetworkCanvasBinding이 설치됩니다.
-                // 로컬 그리기는 그대로 두고, 완성 그림의 운반만 2400~2409로 동기화합니다.
-                ResolvePromptConfig(), networkService: null,
+                // 붓질이 이제 서버를 건넙니다(2100~2105). 예전에는 여기에 null 을 넘겨
+                // 그리기를 로컬 전용으로 두었는데, 그때 설치되던 NetworkCanvasBinding 이
+                // 폐기된 호스트 권위 캔버스 명령을 쓰고 있었기 때문입니다. 그 층을 서버
+                // 중계로 갈아치우면서 다시 이었습니다.
+                ResolvePromptConfig(), networkService: _drawing,
                 installDoorLocks: false);
             if (_drawing != null)
             {
-                services.HostCanvas.CanBeginEdit = ValidateCanvasEdit;
-                services.HostCanvas.ResolveCanvas = ResolveCanvasId;
-                services.HostCanvas.PaletteCount = (byte)ResolveDrawingConfig().PaletteCount;
-                services.HostCanvas.MinimumWidth = ResolveDrawingConfig().MinStrokeWidth;
-                services.HostCanvas.MaximumWidth = ResolveDrawingConfig().MaxStrokeWidth * ResolveDrawingConfig().EraserWidthMultiplier;
                 _drawing.StateChanged += OnDrawingStateChanged;
                 // 현재 C++ 통합 서버는 manifest가 확정되기 전이라 contentHash=0을
                 // 광고합니다. 이 엔트리만 개발 sentinel을 명시적으로 허용하며, 서버가
@@ -406,12 +392,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private void OnDestroy()
     {
         // 구독이 남으면 다음 매치에서 이전 씬의 이젤을 찾으려 합니다.
-        DrawStrokeSync.Reset();
 
         if (_services != null)
         {
-            _services.HostCanvas.CanBeginEdit = null;
-            _services.HostCanvas.ResolveCanvas = null;
             if (_drawing != null) _drawing.StateChanged -= OnDrawingStateChanged;
             _services.WorldEvents.PhaseChanged -= OnHostPhaseChanged;
             _services.WorldEvents.ReviewConfirmed -= OnHostReviewConfirmed;
@@ -469,13 +452,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             Destroy(_fallbackPromptConfig);
             _fallbackPromptConfig = null;
         }
-    }
-
-    private uint ResolveCanvasId(uint painting)
-    {
-        foreach (var binding in FindObjectsByType<NetworkCanvasBinding>(FindObjectsSortMode.None))
-            if (binding.PaintingId == painting) return binding.CanvasId;
-        return 0;
     }
 
     private void OnDrawingStateChanged()
@@ -902,29 +878,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             return System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(hash.ComputeHash(bytes));
     }
 
-    private bool ValidateCanvasEdit(uint actor, uint painting, CanvasEditMode mode)
-    {
-        if (_services.Room.Current == null || !_drawing.CanEdit) return false;
-        RoomPlayer player = null;
-        foreach (var candidate in _services.Room.Current.Players)
-            if (candidate.EntityIdentifier == actor) { player = candidate; break; }
-        if (player == null) return false;
-        Transform actorTransform = null;
-        if (player.Id == _services.UserSession.PlayerId) actorTransform = _player.transform;
-        else actorTransform = ResolveHostEntityTransform(actor);
-        if (actorTransform == null) return false;
-        foreach (var easel in FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
-        {
-            var binding = easel.GetComponent<CanvasPainter>().NetworkBinding;
-            if (binding == null || binding.PaintingId != painting) continue;
-            bool owns = easel.OwnerLabel == "Player:" + player.Id;
-            bool night = _drawing.Phase == DrawingSessionPhase.Chaos;
-            return Vector3.Distance(actorTransform.position, easel.transform.position) <= easel.InteractionRange &&
-                ((owns && !night && mode == CanvasEditMode.Original) || (owns && night && mode == CanvasEditMode.Reinforce) ||
-                 (!owns && night && mode == CanvasEditMode.Sabotage));
-        }
-        return false;
-    }
 
     private async System.Threading.Tasks.Task ConnectDrawingAsync(AppServices services, System.Threading.CancellationToken token)
     {

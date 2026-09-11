@@ -462,18 +462,10 @@ public static class DrawingSliceBootstrap
             // 드로잉 도구 수치를 넘겨야 캔버스에 그리기 면(PaintingSurface)이 만들어진다.
             var painter = station.GetComponent<CanvasPainter>();
             painter.Configure(_drawingConfig);
-
-            // CanvasId는 <b>자리 번호가 아니라 주인의 행위자 ID</b>입니다. 자리 번호를 쓰면
-            // 명단 순서가 클라이언트마다 달라질 때 같은 캔버스를 서로 다른 사람 것으로
-            // 보게 되어, 내 그림만 보이고 남의 그림은 백지가 됩니다.
-            //
-            // 주인 없는 자리는 아무도 그리지 않으므로 붙이지 않습니다 — 0은 "없음"이라
-            // 그대로 넘기면 모든 빈 이젤이 같은 캔버스를 공유하게 됩니다.
-            uint actorId = PaintingActors.IdOf(binding.OwnerLabel);
-            if (_networkService != null && actorId != PaintingActors.None)
-            {
-                painter.BindNetwork(_networkService, actorId, actorId);
-            }
+            // 그림은 주인의 PlayerId 로 식별합니다(서버 TargetPlayerIdentifier). 명단에
+            // 없는 자리는 잇지 않습니다 — 0을 넘기면 서버가 패킷을 통째로 거부합니다.
+            if (_networkService != null && i < participants.Count && participants[i].PlayerIdentifier != 0)
+                painter.BindNetwork(_networkService, participants[i].PlayerIdentifier);
         }
     }
 

@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,6 +14,7 @@ public sealed class UI_RoomPasswordModal : UIModal
     private enum Texts
     {
         PasswordRoomLabel,
+        PasswordGuideLabel,
         PasswordSubmitLabel,
         PasswordCancelLabel
     }
@@ -27,8 +27,11 @@ public sealed class UI_RoomPasswordModal : UIModal
     private Button _submitButton;
     private Button _cancelButton;
     private TextMeshProUGUI _roomLabel;
+    private TextMeshProUGUI _guideLabel;
     private TMP_InputField _passwordInput;
     private RoomSummary _room;
+
+    private const string DefaultGuide = "비밀번호를 입력하세요";
 
     public event Action<RoomSummary, string> JoinRequested;
     public event Action CancelRequested;
@@ -44,6 +47,7 @@ public sealed class UI_RoomPasswordModal : UIModal
         _submitButton = GetButton((int)Buttons.PasswordSubmitButton);
         _cancelButton = GetButton((int)Buttons.PasswordCancelButton);
         _roomLabel = Get<TextMeshProUGUI>((int)Texts.PasswordRoomLabel);
+        _guideLabel = Get<TextMeshProUGUI>((int)Texts.PasswordGuideLabel);
         _passwordInput = Get<TMP_InputField>((int)InputFields.PasswordInput);
 
         ValidateConfiguration();
@@ -52,19 +56,25 @@ public sealed class UI_RoomPasswordModal : UIModal
             Get<TextMeshProUGUI>((int)Texts.PasswordSubmitLabel);
         TextMeshProUGUI cancelLabel =
             Get<TextMeshProUGUI>((int)Texts.PasswordCancelLabel);
-        submitLabel.text = "참가";
+        submitLabel.text = "확인";
         cancelLabel.text = "취소";
-        UIFonts.TryApplyDefault(_roomLabel);
-        UIFonts.TryApplyDefault(submitLabel);
-        UIFonts.TryApplyDefault(cancelLabel);
+        _guideLabel.text = DefaultGuide;
+        RoomBrowserFonts.TryApply(_roomLabel);
+        RoomBrowserFonts.TryApply(_guideLabel);
+        RoomBrowserFonts.TryApply(submitLabel);
+        RoomBrowserFonts.TryApply(cancelLabel);
 
         _passwordInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
         _passwordInput.lineType = TMP_InputField.LineType.SingleLine;
         _passwordInput.contentType = TMP_InputField.ContentType.Password;
+        _passwordInput.onValidateInput = RoomPasswordValidator.ValidateInputCharacter;
         _passwordInput.ForceLabelUpdate();
 
         _submitButton.onClick.AddListener(OnSubmitClicked);
         _cancelButton.onClick.AddListener(OnCancelClicked);
+
+        // Enter로도 확인합니다(디자인 킷 §4). Esc는 UIModal.OnEscape가 받습니다.
+        _passwordInput.onSubmit.AddListener(OnPasswordSubmitted);
         ConfigureHover(_submitButton);
         ConfigureHover(_cancelButton);
     }
@@ -86,14 +96,19 @@ public sealed class UI_RoomPasswordModal : UIModal
     {
         _room = room ?? throw new ArgumentNullException(nameof(room));
         _passwordInput.text = string.Empty;
-        _roomLabel.text = $"'{room.RoomTitle}' 방의 비밀번호를 입력해 주세요.";
+
+        // 제목 줄은 어떤 방인지만 말합니다. 오류와 진행 문구는 안내 줄이 맡습니다 -
+        // 제목을 덮어쓰면 사용자가 어느 방에 들어가는 중인지 잃어버립니다.
+        _roomLabel.text = room.RoomTitle;
+        _guideLabel.text = DefaultGuide;
         SetInteractable(true);
     }
 
     public void ShowError(string message)
     {
-        string title = _room != null ? $"'{_room.RoomTitle}'" : "선택한 방";
-        _roomLabel.text = $"{title}\n{message}";
+        _guideLabel.text = string.IsNullOrWhiteSpace(message)
+            ? "비밀번호가 맞지 않습니다"
+            : message;
         SetInteractable(true);
         _passwordInput.Select();
         _passwordInput.ActivateInputField();
@@ -102,14 +117,17 @@ public sealed class UI_RoomPasswordModal : UIModal
     public void SetBusy(string message)
     {
         if (!string.IsNullOrWhiteSpace(message))
-            _roomLabel.text = message;
+            _guideLabel.text = message;
         SetInteractable(false);
     }
+
+    /// <summary>Esc는 취소와 같습니다(디자인 킷 §4). 입력은 GameInstance가 읽습니다.</summary>
+    public override void OnEscape() => OnCancelClicked();
 
     private void ValidateConfiguration()
     {
         if (_submitButton == null || _cancelButton == null ||
-            _roomLabel == null || _passwordInput == null)
+            _roomLabel == null || _guideLabel == null || _passwordInput == null)
         {
             throw new InvalidOperationException(
                 "비밀방 비밀번호 모달의 enum 이름 바인딩을 확인해 주세요.");
@@ -122,7 +140,7 @@ public sealed class UI_RoomPasswordModal : UIModal
             return;
 
         string password = _passwordInput.text ?? string.Empty;
-        if (!IsValidPassword(password))
+        if (!RoomPasswordValidator.IsValid(password))
         {
             ShowError("비밀번호는 영문과 숫자 1~20자여야 합니다.");
             return;
@@ -131,27 +149,7 @@ public sealed class UI_RoomPasswordModal : UIModal
         JoinRequested?.Invoke(_room, password);
     }
 
-    private static bool IsValidPassword(string password)
-    {
-        if (string.IsNullOrEmpty(password) ||
-            password.Length > LobbyProtocolLimits.MaximumTextLength ||
-            Encoding.UTF8.GetByteCount(password) > LobbyProtocolLimits.MaximumPasswordBytes)
-        {
-            return false;
-        }
-
-        foreach (char character in password)
-        {
-            bool isAsciiLetterOrDigit =
-                character >= '0' && character <= '9' ||
-                character >= 'A' && character <= 'Z' ||
-                character >= 'a' && character <= 'z';
-            if (!isAsciiLetterOrDigit)
-                return false;
-        }
-
-        return true;
-    }
+    private void OnPasswordSubmitted(string _) => OnSubmitClicked();
 
     private void OnCancelClicked() => CancelRequested?.Invoke();
 
@@ -179,5 +177,7 @@ public sealed class UI_RoomPasswordModal : UIModal
             _submitButton.onClick.RemoveListener(OnSubmitClicked);
         if (_cancelButton != null)
             _cancelButton.onClick.RemoveListener(OnCancelClicked);
+        if (_passwordInput != null)
+            _passwordInput.onSubmit.RemoveListener(OnPasswordSubmitted);
     }
 }

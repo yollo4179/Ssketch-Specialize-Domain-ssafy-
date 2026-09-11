@@ -1,10 +1,314 @@
 # AI Handoff
 
-Updated: 2026-09-09
-Agent/tool: Claude Code
+Updated: 2026-09-10
+Agent/tool: Codex + Unity MCP
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-10 (19차) — 비밀번호 모달 외곽만 확대하도록 정정
+
+### 정정 사유
+
+18차에는 `PasswordWindow`를 키운 뒤 `Content`의 상대 앵커를 그대로 두어 내부 입력창과
+버튼까지 함께 커졌다. 사용자가 요청한 것은 내부 레이아웃 확대가 아니라, 기존 레이아웃을
+담는 외곽 창과 여백의 확대였다.
+
+### 한 일
+
+- `PasswordWindow`는 960×648로 유지했다.
+- `Content`를 `x=0.17168~0.82832`, `y=0.2208~0.8192`로 조정해 실제 크기를 확대 전
+  약 630×388로 복원했다. 제목·안내·입력창·버튼의 실제 크기는 유지되고 외곽 여백만
+  늘어난다.
+- 상단 자물쇠의 위쪽 앵커를 `1.00`에서 `0.94`로 내려 찢어진 양피지 경계와 나무
+  프레임을 침범하지 않게 했다.
+- 프리팹 테스트에 외곽 창과 내부 Content 앵커를 함께 고정했다.
+
+### 검증
+
+- Unity MCP로 빌더를 명시적으로 재가져온 뒤 프리팹을 재생성했다.
+- EditMode `RoomBrowserUIPrefabTests` **3/3 통과**
+  (`ae8ecb4d578045849074200e33dedd55`).
+- 2560×1440 Game View 실측: 창 960×648, Content 630.4×387.8, 입력칸
+  592.6×62.0. 자물쇠가 양피지 안쪽에 들어오고 제목과 분리된 것을 확인했다.
+- 재생 종료 후 Unity Console 오류 0건.
+
+---
+
+## 2026-09-10 (18차) — 목록 하단 동선·비밀번호 모달 크기 보정
+
+### 요청
+
+방 목록의 뒤로 가기 버튼을 왼쪽으로 옮기고 표와 간격을 넓히며, 방 제목 열을 가운데
+정렬한다. 비밀방 비밀번호 입력 모달은 내부 배치를 바꾸지 않고 창을 확대한다.
+
+### 한 일
+
+- 목록 뒤로 가기 버튼을 `RoomListWindow` 기준 좌하단 `x=0.09~0.28`,
+  `y=0.09~0.19`에 배치했다. 표와 버튼 사이 실측 간격은 38.2px다.
+- 열 머리말 `방 제목`과 각 행의 방 제목을 모두 가운데 정렬했다.
+- 비밀번호 창을 1920×1080 Canvas 기준 829.44×570.24에서 **960×648**로 확대했다.
+  내부 텍스트·입력창·버튼의 상대 배치는 유지했다.
+- 프리팹 회귀 테스트에 버튼의 부모/앵커, 두 제목 정렬과 모달 크기 계약을 추가했다.
+
+### 검증
+
+- Unity MCP로 프리팹 재생성, Unity 6000.3.22f1 컴파일·Console 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests` **3/3 통과**
+  (`c176b7e7770746e08d8887911bd62fee`).
+- 2560×1440 Game View에서 3행 목록과 비밀번호 모달을 직접 표시했다. 버튼 좌측 배치,
+  38.2px 간격, 헤더·행 제목 가운데 정렬, 960×648 모달을 확인했다.
+- 범위 밖 폰트·메인 화면 텍스처 importer dirty state는 보존했다.
+
+---
+
+## 2026-09-10 (17차) — 생성 폼·목록 상하 정렬 보정
+
+### 요청
+
+생성 폼의 위아래 쏠림과 하단 여백 부족, 입력칸/선택기의 서로 다른 폭, 생성·목록 화면
+좌상단 제목 간격, 검색 영역과 목록 표 사이의 과도한 여백을 수정.
+
+### 한 일
+
+- 생성 화면의 작은 머리말을 아래로 옮기고, 네 필드를 제목과 버튼 사이에 균등 재배치했다.
+- 하단 버튼을 위로 올려 종이의 찢어진 경계와 간격을 확보했다.
+- 네 컨트롤의 공통 슬롯을 `x=0.32~0.96`으로 정의했다. 입력칸 자식만 94%로 줄이던 계산을
+  제거해 방 이름·라운드·공개 여부·비밀번호의 폭과 오른쪽 끝을 통일했다.
+- 목록 화면의 작은 머리말을 아래로 옮기고 표 전체를 높이 변화 없이 위로 이동했다.
+- 생긴 하단 공간이 버튼 높이를 수용하므로 `뒤로 가기`를 게시판 밖에서 표 아래 안쪽으로
+  옮겼다.
+- 프리팹 테스트에 위 앵커 계약을 추가했다.
+
+### 검증 상태
+
+- 수정 소스 `git diff --check` 통과.
+- Unity MCP로 `Tools/SSketch/Room Browser UI 재생성`을 실행해 프리팹을 갱신했다.
+- Unity 6000.3.22f1 컴파일 오류 0건, EditMode `RoomBrowserUIPrefabTests` **3/3 통과**
+  (`4246947d7ebe4fa78f6d3eface621dbe`).
+- 2560×1440 Game View에서 생성 화면과 빈 목록을 직접 표시해 확인했다. 생성 화면의 네
+  컨트롤은 모두 479.8px로 같았고, 목록 표는 검색 영역 가까이 올라가며 뒤로 버튼은
+  게시판 안쪽 하단에 겹침 없이 배치됐다.
+- 재생 종료 후 Unity Console 오류 0건을 확인했다.
+- 기존 폰트·메인 화면 텍스처 importer 등 범위 밖 dirty state는 보존했다.
+
+---
+
+## 2026-09-10 (16차) — Room Browser 실행 피드백 2차 보정
+
+### 요청
+
+15차 결과를 먼저 커밋한 뒤, 생성 창의 압축감과 입력칸 침범, 한글 비밀번호 마스킹,
+방 목록 머리말과 빈 목록 안내 배치를 수정.
+
+### 기준 커밋
+
+- 15차 실행 피드백: `3a51ad9` (`fix(ui): 방 브라우저 뒤로 가기와 생성 레이아웃을 보정한다`)
+
+### 한 일
+
+- 생성 창을 1920×1080 기준 **1056×950.4**로 확대하고 글자 크기는 유지했다.
+- 방 이름·비밀번호 입력칸만 선택 컨트롤보다 6% 짧게 만들어 오른쪽 종이 여백을 확보했다.
+- `RoomPasswordValidator.ValidateInputCharacter`를 추가해 생성·비밀방 입장 입력칸 모두
+  ASCII 영문/숫자만 받도록 했다. 기존 제출 검증은 그대로 남겼다.
+- 방 목록 머리말을 `게임 참가`로 바꾸고, 빈 목록 안내를 표 본문 중앙의 42px 굵은
+  상태 라벨로 확대했다.
+
+### 검증
+
+- Unity 6000.3.22f1 컴파일 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests` **3/3 통과**
+  (`ecd33436497d4467b0d5b9cd7212b6fb`).
+- Play Mode 실측: 생성 창 1056×950.4, 입력칸 479.25px, 선택기 509.84px.
+- 생성·입장 비밀번호 입력 콜백에서 한글은 `\0`, ASCII는 원문자 반환을 확인.
+- 빈 목록 화면에서 `게임 참가`, 42px 중앙 안내를 Game View로 확인.
+- 기존 캐릭터·폰트·렌더링 설정 등 범위 밖 dirty state는 보존했다.
+
+---
+
+## 2026-09-10 (15차) — Room Browser 실행 피드백 보정
+
+### 요청
+
+14차 결과를 먼저 커밋한 뒤, 실제 실행에서 확인한 생성 창의 압축감·퇴로 부재·선택기
+화살표 정렬과 방 목록 뒤로 가기 후 메인 화면이 영구 비활성화되는 문제를 수정.
+
+### 기준 커밋
+
+- 14차 v3 UI: `2989270` (`feat(ui): 방 브라우저 화면을 v3 시안에 맞춘다`)
+
+### 한 일
+
+- 생성 창을 1920×1080 기준 780×700에서 **892.8×820.8**로 확대했다.
+- 숨겼던 `CreateBackButton`을 `방 만들기` 버튼 왼쪽에 표시했다. 요청 중에도 뒤로 갈 수
+  있고, 이 경우 `_loginCancellation`을 취소한 뒤 화면을 닫는다.
+- `UIWindow.OnEscape`, `UIManager.TopWindow`를 추가하고 `GameInstance`의 중앙 Esc 처리를
+  모달 우선 → 최상단 창 순서로 확장했다. `UI_CreateRoom`은 Esc를 `BackRequested`로 보낸다.
+- 라운드/공개 선택기의 삼각형을 26×26에서 42×42로 키우고 pivot을 중심으로 바꿔
+  양쪽을 같은 높이와 간격으로 정렬했다.
+- 목록 초기 로딩 성공 시 `_startView.ShowMainMenu()`로 busy 상태를 해제한다. 뒤로 가기
+  처리에도 같은 복구를 넣어 로딩 문구와 모든 버튼 비활성 상태가 남지 않게 했다.
+
+### 검증
+
+- Unity 6000.3.22f1 컴파일 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests` **2/2 통과**
+  (`e1fb37173aeb41dc9b26eacb38e948db`, 최종 재검증).
+- Play Mode 실측: 생성 창 892.8×820.8, 뒤로 버튼 활성, 화살표 42×42와 대칭 위치 확인.
+- 최상단 창에 Esc 전달: `UI_CreateRoom.IsOpen true → false`, 이후 TopWindow는
+  `UI_StartBG`.
+- 목록 로딩 busy를 강제로 재현한 뒤 실제 `BackButton.onClick` 실행:
+  `MakersButton`·`ExitButton false → true`, `UI_RoomJoin.IsOpen=false`, 환영 문구에
+  `불러오는 중`이 남지 않음을 확인.
+
+---
+
+## 2026-09-10 (14차) — 최신 develop 기준 Room Browser UI v3 정정
+
+### 요청
+
+최신 develop을 반영한 작업트리에서 `SSketch_Room_Browser_UI_Work_Spec_v3_1.docx`와
+첨부 원본 시안 3장을 최종 지시로 삼아 방 생성, 방 목록, 비밀방 비밀번호 입력 화면을
+Unity에 연결해 다시 보정.
+
+### 한 일
+
+- 문서가 수정 전 화면으로 명시한 v10/rb_* 이미지를 목표에서 제외하고,
+  `Docs/UI/References/room-*-target.webp` 3장을 최종 기준으로 저장했다.
+- `KCC-Ganpan.ttf`와 동적 TMP 에셋 생성기, 런타임 적용 헬퍼를 추가했다. 세 화면의 모든
+  TMP 텍스트는 `KCC-Ganpan SDF`를 사용하며 기존 `StartFont`는 사용하지 않는다.
+- `RoomBrowserUIBuilder`를 v3 레이아웃으로 고쳤고 같은 메뉴로
+  `UI_StartRoomFlow.prefab`, `UI_StartRoomRow.prefab`을 재생성했다. 생성 화면은 회색
+  filled 컨트롤과 작은 삼각형, 강한 단일 생성 버튼을 사용한다.
+- 목록을 장식 행이 아닌 선이 보이는 5열×5행 표로 바꾸고 자물쇠를 셀 중앙에, 상태 pill을
+  셀 대부분 크기로 배치했다. `ScrollbarArt`는 표 밖 우측에 놓고 입력을 받지 않는다.
+- 6개 fixture에서 `ContentSizeFitter`가 다음 프레임에 위치를 바꾸던 문제를 고쳐 목록을
+  연 직후 항상 1~5행부터 보이게 했다.
+- 비밀번호 모달을 1920×1080 기준 829.44×570.24로 맞추고 딤을
+  `rgba(74,70,64,0.60)`, 큰 자물쇠·입력칸·단일 실루엣 버튼으로 보정했다. 기존
+  Esc/Enter와 이벤트/직렬화/roomIdentifier 계약은 유지했다.
+- `RoomBrowserUIPrefabTests`를 추가해 폰트, 기본 비활성 루트, 숨겨진 생성 뒤로 버튼,
+  딤 입력 차단, 모달 크기, 표 선·열·pill 구조를 회귀 검사한다.
+
+### 검증
+
+- Unity 6000.3.22f1 / Unity MCP에서 스크립트 컴파일 오류 0건.
+- EditMode `RoomBrowserUIPrefabTests`: **2/2 통과**
+  (`6c329a9b1065491cac28131612d792fa`, 최종 재검증).
+- `StartScene` Play Mode Game View에서 생성 화면, 5행 목록, 6행 목록의 첫 5행과 스크롤,
+  비밀번호 모달·실제 배경 딤을 직접 확인했다. Game View는 2560×1440, Canvas Scaler는
+  1920×1080 기준이다.
+- 최소 지원 해상도는 프로젝트에 정의되지 않아 별도 검증하지 않았다. 서버/패킷 왕복은
+  변경하지 않았고 이번 UI 수정으로 재실행하지 않았다.
+- 기존 캐릭터 컨트롤러·프리팹, `StartFont SDF.asset`, URP/ProjectSettings 등 범위 밖
+  dirty state는 보존했다.
+
+---
+
+## 2026-09-10 (13차) — 방 생성·목록·비밀번호 모달 시안 정합성 보정
+
+### 요청
+
+첨부 시안 3장과 같도록 엉성하게 남아 있던 방 생성, 비밀방 입장 비밀번호 입력,
+방 목록 화면을 Unity에 직접 연결해 수정.
+
+### 한 일
+
+- `RoomBrowserUIBuilder`가 기존 `Content` 자식을 재사용하며 옛 비밀번호 배경을 남기던
+  문제를 고쳤다. 이제 빌더가 소유하는 자식은 매번 지우고 재생성하며, 이름 탐색도
+  직계 자식/명시 경로만 사용한다.
+- 큰 투명 여백이 든 목록·행·버튼·입력·선택기·상태 칩·스크롤 PNG를 실제 아트 영역으로
+  잘라 Sprite 서브에셋으로 임포트한다. 선택기 원본에 이미 든 화살표와 별도 화살표가
+  겹치던 문제도 제거했다.
+- 방 목록을 5행 높이와 동일한 5열 비율로 재배치하고 잠금 아이콘, 대기/게임 중 칩,
+  우측 목재 스크롤 레일, 보드 밖 `뒤로 가기` 간판을 시안 위치로 옮겼다.
+- 비밀방 비밀번호 입력창과 방 생성 비밀번호 입력창에 잠금 아이콘용 왼쪽 패딩을 적용했다.
+  정상 목록이 표시될 때는 시안에 없는 방 개수 문구를 숨긴다.
+- Unity 메뉴 `Tools/SSketch/Room Browser UI 재생성`으로
+  `UI_StartRoomFlow.prefab`과 `UI_StartRoomRow.prefab`을 실제 갱신했다.
+
+### 검증
+
+- Unity 6000.3.22f1 / Unity MCP 연결 상태에서 스크립트 컴파일 성공, UI/컴파일 오류 0건.
+  테스트 종료 뒤 Vivox Editor 자격 증명 요청에서 HTTP 403이 4건 발생했으나 스택은
+  `com.unity.services.vivox/Editor/VivoxApiClient.cs`이며 이번 UI 코드와 무관하다.
+- EditMode `RandomJoinRoomSelectorTests`, `RoomServiceTests`: **9/9 통과**.
+- 프리팹 계층 82개 오브젝트 확인: 세 화면 루트 기본 비활성, 중복
+  `PasswordFieldBackground` 없음, `CreatePasswordInput`·`ScrollbarArt` 각 1개.
+- 1920×1080 Screen Space Camera로 세 프리팹을 Unity에서 오프스크린 렌더해 시안과 비교.
+  렌더 파일은 저장소 밖 Codex visualization 작업 폴더에 두었다.
+- 기존 캐릭터 애니메이터/프리팹, StartFont, URP/ProjectSettings 변경은 다른 작업의
+  dirty state로 판단해 수정하지 않았다.
+
+---
+
+## 2026-09-09 (12차) — 방 만들기·방 목록 낮 테마와 6자리 방 코드
+
+브랜치: `feat/room-create-list-ui` (`origin/develop` `8984d7c` 위)
+
+### 요청
+
+시안 3장(`Client/Art/UI/Mockups/`)대로 방 생성·방 목록을 다시 만들 것. 명세를 먼저 쓰고
+열린 질문을 해소한 뒤 구현.
+
+### 명세
+
+`Client/Docs/UI/ROOM_BROWSER_UI.md` 를 이 세 화면의 소유 문서로 새로 만들었습니다.
+`MAIN_PAGE_UI.md` §4는 그쪽을 가리키는 한 문단으로 줄여 서로 경쟁하지 않게 했습니다.
+
+결정 사항: 게임 호스트→방 만들기 / 온라인 플레이→방 목록 / 게임 참가→랜덤 참가 유지,
+라운드는 `gameModeIdentifier`에 3·5, 최대 인원 4 고정, 방 코드는 서버 6자리 발급,
+Esc는 `UIModal` 가상 훅 + 바깥에서 호출.
+
+### 한 일
+
+- **UI 4종 재작성** — `UI_CreateRoom`, `UI_RoomJoin`, `UI_StartRoomRow`,
+  `UI_RoomPasswordModal`. 선택기(`UIOptionSelector`)와 검증기(`RoomTitleValidator`,
+  `RoomPasswordValidator`)를 새로 두고, 세 화면에 흩어져 있던 비밀번호 판정 복사본을
+  하나로 모았습니다.
+- **방 제목 문자 규칙을 클라이언트에 도입** — 서버 `Room::ValidateRoomTitle`이 한글·영문·
+  숫자·공백만 받는데 클라이언트가 검사하지 않아 느낌표 하나로 서버까지 갔다 왔습니다.
+- **Esc** — `UIModal.OnEscape` 가상 훅, `UIManager.TopModal`, 입력은 `GameInstance`가 한 곳에서
+  읽고 맨 위 모달에만 전달합니다. 모달마다 키를 읽으면 여러 개가 함께 닫힙니다.
+- **방 만들기가 메인 메뉴를 닫지 않게** 함(시안대로 우측에 겹침). 대신 뒤쪽 간판이
+  눌리지 않도록 `UI_StartBG.SetMenuInteractable`로 잠급니다.
+- **6자리 방 코드 (서버 포함)** — `RoomTypes.h`에 범위 상수, `Room`에 코드 보관,
+  `RoomManager`가 살아 있는 방 사이 유일성을 지켜 발급하고 방이 사라지면 회수합니다
+  (역인덱스 `m_roomIdsByCode`, 재시도 상한 10회). 와이어는 `RoomSummaryPrefix` 14→18,
+  `S2CRoomCreateResponsePacket` 16→20.
+- **`PACKET_SPEC.md`의 기존 누락 3건 기록** — `creatorEntityIdentifier`(§1001),
+  `hostNickname`(§1003), `entityIdentifier`(§1005). 셋 다 양쪽 코드에는 있는데 문서에만
+  없었고, §1005는 그 때문에 뒤 offset이 2씩 밀려 있었습니다.
+- DayTheme PNG 16장을 `Assets/Game/UI/RoomBrowser/Textures/`로 들이고
+  `RoomBrowserUIBuilder`(에디터 메뉴 `Tools/SSketch/Room Browser UI 재생성`)를 만들었습니다.
+
+### 검증 — 실제로 돌린 것
+
+- C++ **Debug x64 전체 빌드 통과**. `static_assert(RoomSummaryPrefix == 18)`,
+  `S2CRoomCreateResponsePacket == 20`이 컴파일 단계에서 레이아웃을 확인해 줍니다.
+  새 경고 없음(DummyClient `pch.h`의 C4067은 기존 것).
+- `Server.exe` + `DummyClient.exe`로 **실제 왕복**: 방 생성 성공, 서버 로그에
+  `room_code=243098`(6자리 범위 안). 방 목록 응답 `RoomCount: 1 / PacketSize: 48`로
+  18바이트 프리픽스 확인. 종료 시 `room_deleted`까지 확인.
+- 골든 바이트는 손으로 세지 않고 독립 스크립트로 재계산해 대조했습니다.
+
+### 검증 — 하지 못한 것
+
+- **Unity는 하나도 돌리지 못했습니다.** 이 세션 내내 UnityMCP가 ConnectionRefused였습니다.
+  컴파일, EditMode(`PacketGoldenTests` 포함), Play Mode, 프리팹 재생성 전부 미확인입니다.
+- 그래서 `RoomBrowserUIBuilder`는 **한 번도 실행되지 않은 스크립트**입니다. 프리팹의 자식
+  이름이 바인딩 enum과 맞는지도 아직 확인되지 않았습니다.
+
+### 다음 사람이 할 일
+
+1. Unity를 열어 컴파일 → `Tools/SSketch/Room Browser UI 재생성` 실행 → Console 확인.
+2. `PacketGoldenTests` EditMode 실행.
+3. StartScene Play Mode에서 서버를 띄우고 방 생성·목록·검색·비밀방 참가를 눌러 볼 것.
+4. **밤 스킨 미해결** — 메인 화면에는 낮/밤 전환이 있는데 방 창은 낮 한 벌뿐입니다.
+5. `gameModeIdentifier`를 라운드로 쓰는 건에 대해 서버 담당 확인을 받을 것
+   (`ROOM_BROWSER_UI.md` §3.2의 SceneIdentifier 겹침 위험).
 
 ---
 

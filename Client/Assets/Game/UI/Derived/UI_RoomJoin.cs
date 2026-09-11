@@ -1,23 +1,58 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+
+/// <summary>
+/// 방 코드 검색 판정입니다. 서버가 6자리 코드를 내려 주므로 코드는 <b>정확히 일치</b>할
+/// 때만 맞다고 봅니다. 숫자가 아닌 입력은 방 제목에서 찾습니다.
+/// </summary>
+public static class RoomCodeFilter
+{
+    public static bool Match(RoomSummary room, string query)
+    {
+        if (room == null)
+            return false;
+
+        string trimmed = (query ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+            return true;
+
+        if (uint.TryParse(trimmed, out uint code) && RoomCodes.IsValid(code))
+            return room.RoomCode == code;
+
+        return !string.IsNullOrEmpty(room.RoomTitle) &&
+            room.RoomTitle.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+}
 
 public sealed class UI_RoomJoin : UIWindow
 {
     private enum Buttons
     {
         RefreshButton,
+        SearchButton,
         BackButton
     }
 
     private enum Texts
     {
+        RoomListHeaderLabel,
         RoomListTitleLabel,
+        RoomCodeFieldLabel,
         RoomCountLabel,
-        RefreshLabel,
-        BackLabel
+        BackLabel,
+        ColumnTitleLabel,
+        ColumnRoundLabel,
+        ColumnPlayersLabel,
+        ColumnStateLabel
+    }
+
+    private enum InputFields
+    {
+        RoomCodeInput
     }
 
     private enum RectTransforms
@@ -33,11 +68,18 @@ public sealed class UI_RoomJoin : UIWindow
     [SerializeField] private UI_StartRoomRow _roomRowPrefab;
 
     private readonly List<UI_StartRoomRow> _rows = new List<UI_StartRoomRow>();
+
+    /// <summary>마지막으로 서버에서 받은 목록입니다. 검색은 이것을 걸러서 합니다.</summary>
+    private readonly List<RoomSummary> _allRooms = new List<RoomSummary>();
+
     private Button _refreshButton;
+    private Button _searchButton;
     private Button _backButton;
     private TextMeshProUGUI _roomCountLabel;
+    private TMP_InputField _roomCodeInput;
     private RectTransform _roomContent;
     private ScrollRect _roomScrollView;
+    private Coroutine _scrollResetRoutine;
 
     public event Action RefreshRequested;
     public event Action BackRequested;
@@ -49,35 +91,14 @@ public sealed class UI_RoomJoin : UIWindow
 
         Bind<Button>(typeof(Buttons));
         Bind<TextMeshProUGUI>(typeof(Texts));
+        Bind<TMP_InputField>(typeof(InputFields));
         Bind<RectTransform>(typeof(RectTransforms));
         Bind<ScrollRect>(typeof(ScrollRects));
 
-        _refreshButton = GetButton((int)Buttons.RefreshButton);
-        _backButton = GetButton((int)Buttons.BackButton);
-        _roomCountLabel = Get<TextMeshProUGUI>((int)Texts.RoomCountLabel);
-        _roomContent = Get<RectTransform>((int)RectTransforms.RoomContent);
-        _roomScrollView = Get<ScrollRect>((int)ScrollRects.RoomScrollView);
-
+        CacheBindings();
         ValidateConfiguration();
-
-        TextMeshProUGUI title = Get<TextMeshProUGUI>((int)Texts.RoomListTitleLabel);
-        TextMeshProUGUI refresh = Get<TextMeshProUGUI>((int)Texts.RefreshLabel);
-        TextMeshProUGUI back = Get<TextMeshProUGUI>((int)Texts.BackLabel);
-        title.text = "방 참가";
-        refresh.text = "새로고침";
-        back.text = "뒤로";
-        UIFonts.TryApplyDefault(title);
-        UIFonts.TryApplyDefault(_roomCountLabel);
-        UIFonts.TryApplyDefault(refresh);
-        UIFonts.TryApplyDefault(back);
-
-        _roomScrollView.movementType = ScrollRect.MovementType.Clamped;
-        _roomScrollView.horizontal = false;
-        _roomScrollView.vertical = true;
-        _refreshButton.onClick.AddListener(OnRefreshClicked);
-        _backButton.onClick.AddListener(OnBackClicked);
-        ConfigureHover(_refreshButton);
-        ConfigureHover(_backButton);
+        ApplyPresentation();
+        RegisterListeners();
     }
 
     protected override void OnOpened()
@@ -89,32 +110,27 @@ public sealed class UI_RoomJoin : UIWindow
     protected override void OnClosed()
     {
         base.OnClosed();
+        if (_scrollResetRoutine != null)
+        {
+            StopCoroutine(_scrollResetRoutine);
+            _scrollResetRoutine = null;
+        }
         ClearRows();
+        _allRooms.Clear();
+        _roomCodeInput.text = string.Empty;
     }
 
+    /// <summary>서버에서 받은 목록을 보관하고, 지금 검색어에 맞는 것만 그립니다.</summary>
     public void ShowRooms(IReadOnlyList<RoomSummary> rooms)
     {
-        ClearRows();
-
-        int count = rooms?.Count ?? 0;
-        _roomCountLabel.text = count == 0
-            ? "현재 참가 가능한 방이 없습니다."
-            : $"방 {count}개";
-
+        _allRooms.Clear();
         if (rooms != null)
         {
-            foreach (RoomSummary room in rooms)
-            {
-                UI_StartRoomRow row = Instantiate(_roomRowPrefab, _roomContent, false);
-                row.gameObject.SetActive(true);
-                row.SetRoom(room);
-                row.JoinRequested += OnRowJoinRequested;
-                _rows.Add(row);
-            }
+            for (int i = 0; i < rooms.Count; i++)
+                _allRooms.Add(rooms[i]);
         }
 
-        SetInteractable(true);
-        ResetScrollToTop();
+        RenderFiltered();
     }
 
     public void ShowLoading(string message)
@@ -132,7 +148,10 @@ public sealed class UI_RoomJoin : UIWindow
     public void SetInteractable(bool value)
     {
         _refreshButton.interactable = value;
+        _searchButton.interactable = value;
         _backButton.interactable = value;
+        _roomCodeInput.interactable = value;
+
         foreach (UI_StartRoomRow row in _rows)
         {
             if (row != null)
@@ -140,18 +159,145 @@ public sealed class UI_RoomJoin : UIWindow
         }
     }
 
+    private void CacheBindings()
+    {
+        _refreshButton = GetButton((int)Buttons.RefreshButton);
+        _searchButton = GetButton((int)Buttons.SearchButton);
+        _backButton = GetButton((int)Buttons.BackButton);
+        _roomCountLabel = Get<TextMeshProUGUI>((int)Texts.RoomCountLabel);
+        _roomCodeInput = Get<TMP_InputField>((int)InputFields.RoomCodeInput);
+        _roomContent = Get<RectTransform>((int)RectTransforms.RoomContent);
+        _roomScrollView = Get<ScrollRect>((int)ScrollRects.RoomScrollView);
+    }
+
     private void ValidateConfiguration()
     {
-        if (_refreshButton == null || _backButton == null ||
-            _roomCountLabel == null || _roomContent == null ||
-            _roomScrollView == null || _roomRowPrefab == null)
+        if (_refreshButton == null || _searchButton == null || _backButton == null ||
+            _roomCountLabel == null || _roomCodeInput == null ||
+            _roomContent == null || _roomScrollView == null || _roomRowPrefab == null)
         {
             throw new InvalidOperationException(
-                "방 참가 UI의 고정 자식 이름 또는 방 목록 행 프리팹 연결을 확인해 주세요.");
+                "방 목록 UI의 고정 자식 이름 또는 방 목록 행 프리팹 연결을 확인해 주세요.");
         }
     }
 
+    private void ApplyPresentation()
+    {
+        TextMeshProUGUI header = Get<TextMeshProUGUI>((int)Texts.RoomListHeaderLabel);
+        TextMeshProUGUI title = Get<TextMeshProUGUI>((int)Texts.RoomListTitleLabel);
+        TextMeshProUGUI roomCode = Get<TextMeshProUGUI>((int)Texts.RoomCodeFieldLabel);
+        TextMeshProUGUI back = Get<TextMeshProUGUI>((int)Texts.BackLabel);
+        TextMeshProUGUI columnTitle = Get<TextMeshProUGUI>((int)Texts.ColumnTitleLabel);
+        TextMeshProUGUI columnRound = Get<TextMeshProUGUI>((int)Texts.ColumnRoundLabel);
+        TextMeshProUGUI columnPlayers = Get<TextMeshProUGUI>((int)Texts.ColumnPlayersLabel);
+        TextMeshProUGUI columnState = Get<TextMeshProUGUI>((int)Texts.ColumnStateLabel);
+
+        header.text = "게임 참가";
+        title.text = "방 목록";
+        roomCode.text = "방 코드";
+        back.text = "뒤로 가기";
+        columnTitle.text = "방 제목";
+        columnRound.text = "라운드";
+        columnPlayers.text = "인원";
+        columnState.text = "방 상태";
+
+        RoomBrowserFonts.TryApply(header);
+        RoomBrowserFonts.TryApply(title);
+        RoomBrowserFonts.TryApply(roomCode);
+        RoomBrowserFonts.TryApply(back);
+        RoomBrowserFonts.TryApply(columnTitle);
+        RoomBrowserFonts.TryApply(columnRound);
+        RoomBrowserFonts.TryApply(columnPlayers);
+        RoomBrowserFonts.TryApply(columnState);
+        RoomBrowserFonts.TryApply(_roomCountLabel);
+
+        _roomCodeInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
+        _roomCodeInput.lineType = TMP_InputField.LineType.SingleLine;
+        _roomCodeInput.contentType = TMP_InputField.ContentType.IntegerNumber;
+        _roomCodeInput.ForceLabelUpdate();
+
+        _roomScrollView.movementType = ScrollRect.MovementType.Clamped;
+        _roomScrollView.horizontal = false;
+        _roomScrollView.vertical = true;
+        _roomCountLabel.richText = false;
+    }
+
+    private void RegisterListeners()
+    {
+        _refreshButton.onClick.AddListener(OnRefreshClicked);
+        _searchButton.onClick.AddListener(RenderFiltered);
+        _backButton.onClick.AddListener(OnBackClicked);
+
+        // Enter로도 검색합니다(디자인 킷 §4).
+        _roomCodeInput.onSubmit.AddListener(OnRoomCodeSubmitted);
+    }
+
+    /// <summary>새로고침은 검색어를 지우지 않습니다. 목록만 다시 받습니다.</summary>
+    private void OnRefreshClicked() => RefreshRequested?.Invoke();
+    private void OnBackClicked() => BackRequested?.Invoke();
+    private void OnRoomCodeSubmitted(string _) => RenderFiltered();
+    private void OnRowJoinRequested(RoomSummary room) => JoinRequested?.Invoke(room);
+
+    private void RenderFiltered()
+    {
+        ClearRows();
+
+        string query = _roomCodeInput.text;
+        bool hasQuery = !string.IsNullOrWhiteSpace(query);
+        int matched = 0;
+
+        foreach (RoomSummary room in _allRooms)
+        {
+            if (!RoomCodeFilter.Match(room, query))
+                continue;
+
+            UI_StartRoomRow row = Instantiate(_roomRowPrefab, _roomContent, false);
+            row.gameObject.SetActive(true);
+            row.SetRoom(room);
+            row.JoinRequested += OnRowJoinRequested;
+            _rows.Add(row);
+            ++matched;
+        }
+
+        if (matched == 0)
+        {
+            _roomCountLabel.text = hasQuery
+                ? "해당 방 코드를 찾지 못했습니다."
+                : "현재 참가 가능한 방이 없습니다.";
+        }
+        else
+        {
+            // 기준 시안은 정상 목록에서 별도 개수 문구를 두지 않습니다. 이 자리는
+            // 로딩·빈 목록·검색 실패·오류 안내에만 사용합니다.
+            _roomCountLabel.text = string.Empty;
+        }
+
+        SetInteractable(true);
+        ResetScrollToTop();
+    }
+
     private void ResetScrollToTop()
+    {
+        ApplyScrollTop();
+
+        // ContentSizeFitter와 VerticalLayoutGroup은 행 생성 다음 프레임에 최종 높이를
+        // 확정합니다. 즉시 한 번만 맞추면 6개 fixture에서 맨 아래 5행으로 튈 수 있습니다.
+        if (isActiveAndEnabled)
+        {
+            if (_scrollResetRoutine != null)
+                StopCoroutine(_scrollResetRoutine);
+            _scrollResetRoutine = StartCoroutine(ResetScrollToTopNextFrame());
+        }
+    }
+
+    private IEnumerator ResetScrollToTopNextFrame()
+    {
+        yield return null;
+        ApplyScrollTop();
+        _scrollResetRoutine = null;
+    }
+
+    private void ApplyScrollTop()
     {
         Canvas.ForceUpdateCanvases();
         LayoutRebuilder.ForceRebuildLayoutImmediate(_roomContent);
@@ -159,10 +305,6 @@ public sealed class UI_RoomJoin : UIWindow
         _roomScrollView.StopMovement();
         _roomScrollView.verticalNormalizedPosition = 1f;
     }
-
-    private void OnRowJoinRequested(RoomSummary room) => JoinRequested?.Invoke(room);
-    private void OnRefreshClicked() => RefreshRequested?.Invoke();
-    private void OnBackClicked() => BackRequested?.Invoke();
 
     private void ClearRows()
     {
@@ -178,23 +320,17 @@ public sealed class UI_RoomJoin : UIWindow
         _rows.Clear();
     }
 
-    private static void ConfigureHover(Button button)
-    {
-        ColorBlock colors = button.colors;
-        colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-        colors.selectedColor = new Color(1.1f, 1.1f, 1.1f, 1f);
-        colors.pressedColor = new Color(0.75f, 0.85f, 1f, 1f);
-        colors.fadeDuration = 0.08f;
-        button.colors = colors;
-    }
-
     private void OnDestroy()
     {
         if (_refreshButton != null)
             _refreshButton.onClick.RemoveListener(OnRefreshClicked);
+        if (_searchButton != null)
+            _searchButton.onClick.RemoveListener(RenderFiltered);
         if (_backButton != null)
             _backButton.onClick.RemoveListener(OnBackClicked);
+        if (_roomCodeInput != null)
+            _roomCodeInput.onSubmit.RemoveListener(OnRoomCodeSubmitted);
+
         ClearRows();
     }
 }
