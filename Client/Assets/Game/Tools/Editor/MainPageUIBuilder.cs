@@ -344,23 +344,27 @@ public static class MainPageUIBuilder
         Transform nickname = FindRequired(root, "NicknameButton");
         nickname.SetParent(menu, false);
 
-        // 온라인 플레이(JoinRoomButton)와 제작진(MakersButton)은 화면에서 뺐습니다.
+        // 랜덤 참가(RandomJoinButton)와 제작진(MakersButton)은 화면에서 뺐습니다.
         // 지우지 않고 꺼 두는 이유는 UI_StartBG 가 이름으로 바인딩하기 때문입니다 —
         // 오브젝트가 없으면 시작할 때 예외가 납니다. 되살리려면 여기서 켜고 아래
         // 배치에 한 줄 넣으면 됩니다(간판 그림 select_online/select_maker 는 그대로
         // 남아 있습니다).
         Button makers = GetOrCreateButton(menu, "MakersButton");
         makers.gameObject.SetActive(false);
-        FindRequired(menu, "JoinRoomButton").gameObject.SetActive(false);
+        FindRequired(menu, "RandomJoinButton").gameObject.SetActive(false);
+        FindRequired(menu, "JoinRoomButton").gameObject.SetActive(true);
 
         // 간판 다섯 장을 SignSpacing 간격으로 겁니다. 간판 원본은 위아래가 투명이라
         // 실제로 보이는 높이는 상자(176)의 절반쯤입니다.
         ConfigureSignButton(FindRequired(menu, "CreateRoomButton"), HostSignPath,
             new Vector2(4f, SignSpacing * 2f), 0.8f);
 
-        // "게임 참가" 간판이 랜덤 참가입니다 — 방을 고르지 않고 바로 들어갑니다.
-        // 방 목록으로 들어가던 "온라인 플레이"를 뺐으므로 이제 참가 경로는 이것뿐입니다.
-        ConfigureSignButton(FindRequired(menu, "RandomJoinButton"), EnterSignPath,
+        // "게임 참가" 간판은 방 목록(JoinRoomButton)을 엽니다. 간판을 다섯 장으로 줄이면서
+        // "온라인 플레이"를 뺐는데, 그러면 시안의 방 목록 화면에 들어갈 길이 없어집니다.
+        // 그래서 남은 참가 간판에 방 목록을 붙였습니다 — 목록에서 고르는 쪽이
+        // 방을 안 보고 바로 들어가는 랜덤 참가보다 시안에 맞습니다.
+        // 랜덤 참가는 지금 화면에 없습니다(RandomJoinButton 은 꺼 둔 상태).
+        ConfigureSignButton(FindRequired(menu, "JoinRoomButton"), EnterSignPath,
             new Vector2(-7f, SignSpacing), -0.7f);
         ConfigureSignButton(FindRequired(menu, "SettingsButton"), ConfigSignPath,
             new Vector2(3f, 0f), 0.65f);
@@ -811,11 +815,9 @@ public static class MainPageUIBuilder
             (FindRequired(menu, "CreateRoomButton").GetComponent<Image>(),
                 HostSignPath, NightHostSignPath, Color.white, Color.white,
                 false, default, default, default, default),
-            (FindRequired(menu, "RandomJoinButton").GetComponent<Image>(),
-                EnterSignPath, NightEnterSignPath, Color.white, Color.white,
-                false, default, default, default, default),
+            // "게임 참가" 간판은 JoinRoomButton 에 붙어 있습니다(위 ConfigureMenu 주석).
             (FindRequired(menu, "JoinRoomButton").GetComponent<Image>(),
-                OnlineSignPath, NightOnlineSignPath, Color.white, Color.white,
+                EnterSignPath, NightEnterSignPath, Color.white, Color.white,
                 false, default, default, default, default),
             (FindRequired(menu, "SettingsButton").GetComponent<Image>(),
                 ConfigSignPath, NightConfigSignPath, Color.white, Color.white,

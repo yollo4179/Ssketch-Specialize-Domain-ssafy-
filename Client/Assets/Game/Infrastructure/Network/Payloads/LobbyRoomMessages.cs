@@ -14,6 +14,27 @@ public static class LobbyProtocolLimits
     public const int MaximumTextLength = 20;
 }
 
+/// <summary>
+/// 사람이 불러 줄 수 있는 6자리 방 코드입니다. 서버 <c>RoomTypes.h</c>의
+/// <c>MinRoomCode</c>·<c>MaxRoomCode</c>와 같은 값이며 규격은 `PACKET_SPEC.md` §3.4입니다.
+/// 같은 시점에 살아 있는 방 사이에서만 유일하고 방이 사라지면 회수되므로
+/// <b>영구 식별자가 아닙니다</b> — 방을 가리키는 영구 식별자는 RoomIdentifier뿐입니다.
+/// </summary>
+public static class RoomCodes
+{
+    public const uint Invalid = 0;
+    public const uint Minimum = 100_000;
+    public const uint Maximum = 999_999;
+
+    /// <summary>6자리 범위를 벗어난 값은 "코드 없음"으로 취급합니다.</summary>
+    public static bool IsValid(uint roomCode) =>
+        roomCode >= Minimum && roomCode <= Maximum;
+
+    /// <summary>표시용 문자열입니다. 코드가 없으면 빈 문자열입니다.</summary>
+    public static string ToDisplayString(uint roomCode) =>
+        IsValid(roomCode) ? roomCode.ToString() : string.Empty;
+}
+
 // ---------------------------------------------------------------- 값 타입
 
 /// <summary>RoomList 응답의 방 1건입니다. 비밀번호와 참가자 상세는 포함되지 않습니다.</summary>
@@ -21,9 +42,10 @@ public sealed class RoomSummary
 {
     public RoomSummary(ulong roomIdentifier, RoomState state, byte playerCount,
         byte maximumPlayers, byte gameModeIdentifier, bool isPrivateRoom,
-        string roomTitle, string hostNickname = "")
+        string roomTitle, string hostNickname = "", uint roomCode = RoomCodes.Invalid)
     {
         RoomIdentifier = roomIdentifier;
+        RoomCode = roomCode;
         State = state;
         PlayerCount = playerCount;
         MaximumPlayers = maximumPlayers;
@@ -34,6 +56,9 @@ public sealed class RoomSummary
     }
 
     public ulong RoomIdentifier { get; }
+
+    /// <summary>6자리 방 코드입니다. <see cref="RoomCodes"/> 참조.</summary>
+    public uint RoomCode { get; }
     public RoomState State { get; }
     public byte PlayerCount { get; }
     public byte MaximumPlayers { get; }
@@ -160,17 +185,21 @@ public sealed class RoomListResponse : INetworkMessage
 public sealed class RoomCreateResponse : INetworkMessage
 {
     public RoomCreateResponse(PacketResultCode result, ulong roomIdentifier,
-        ushort creatorEntityIdentifier)
+        ushort creatorEntityIdentifier, uint roomCode = RoomCodes.Invalid)
     {
         Result = result;
         RoomIdentifier = roomIdentifier;
         CreatorEntityIdentifier = creatorEntityIdentifier;
+        RoomCode = roomCode;
     }
 
     public PacketResultCode Result { get; }
     public ulong RoomIdentifier { get; }
     /// <summary>Room 자체가 아니라 생성과 동시에 Spawn된 방장 캐릭터 EntityId입니다.</summary>
     public ushort CreatorEntityIdentifier { get; }
+
+    /// <summary>방장이 남에게 알려 줄 수 있는 6자리 코드입니다. 실패 시 0입니다.</summary>
+    public uint RoomCode { get; }
 }
 
 public sealed class RoomJoinResponse : INetworkMessage

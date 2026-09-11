@@ -9,6 +9,7 @@
 
 std::shared_ptr<Room> Room::CreateRoom(
 	RoomId roomId,
+	uint32 roomCode,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
 	uint8 gameModeIdentifier,
@@ -19,6 +20,9 @@ std::shared_ptr<Room> Room::CreateRoom(
 )
 {
 	if (roomId == InvalidRoomId || hostPlayerId == InvalidPlayerId)
+		return nullptr;
+
+	if (IsValidRoomCode(roomCode) == false)
 		return nullptr;
 
 	if (maxPlayerCount < MinRoomPlayerCount || maxPlayerCount > MaxRoomPlayerCount)
@@ -39,6 +43,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 
 	auto room= std::shared_ptr<Room>(new Room(
 		roomId,
+		roomCode,
 		roomTitle,
 		maxPlayerCount,
 		gameModeIdentifier,
@@ -256,6 +261,7 @@ bool Room::CanClear(
 
 Room::Room(
 	RoomId roomId,
+	uint32 roomCode,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
 	uint8 gameModeIdentifier,
@@ -264,6 +270,7 @@ Room::Room(
 	PlayerId hostPlayerId,
 	Scheduler& scheduler)
 	: m_roomId(roomId),
+	  m_roomCode(roomCode),
 	  m_roomTitle(roomTitle),
 	  m_maxPlayerCount(maxPlayerCount),
 	  m_gameModeIdentifier(gameModeIdentifier),
@@ -293,6 +300,12 @@ Room::~Room()
 RoomId Room::GetRoomId() const
 {
 	return m_roomId;
+}
+
+// 생성 시에만 정해지고 이후 바뀌지 않으므로 m_roomId 와 같이 락을 잡지 않습니다.
+uint32 Room::GetRoomCode() const
+{
+	return m_roomCode;
 }
 
 std::wstring Room::GetRoomTitle() const
