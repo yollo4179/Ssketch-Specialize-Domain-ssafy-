@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -236,8 +237,16 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        if (NetworkBinding != null) NetworkBinding.Append(ResolveToolUv(cursorUv));
-        else _surface.AppendPoint(ResolveToolUv(cursorUv));
+        Vector2 toolUv = ResolveToolUv(cursorUv);
+        if (NetworkBinding != null)
+        {
+            NetworkBinding.Append(toolUv);
+        }
+        else
+        {
+            _surface.AppendPoint(toolUv);
+            DrawStrokeSync.NotifyAppendPoint(toolUv);
+        }
     }
 
     private void BeginStroke(Vector2 cursorUv)
@@ -249,13 +258,19 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
         // 남의 캔버스에 그리면 사보타주 붓질 — Undo 대상에서 빠진다(완전판 §2.1).
-        bool isSabotage = ResolveCanvasOwner() != ArtistLabel;
+        string canvasOwner = ResolveCanvasOwner();
+        bool isSabotage = canvasOwner != ArtistLabel;
 
         if (!_surface.BeginStroke(
                 ArtistLabel, _brush, _selectedColorIndex, _pendingWidth, _isEraserActive, isSabotage))
         {
             return;
         }
+
+        // 로컬에 그린 것과 같은 붓질을 방 인원에게도 올립니다(2100). 네트워크가 없으면
+        // 아무 일도 하지 않으므로 오프라인 경로는 그대로입니다.
+        DrawStrokeSync.NotifyBeginStroke(
+            canvasOwner, _selectedColorIndex, _pendingWidth, ResolveToolUv(cursorUv));
 
         _isStrokeActive = true;
 
@@ -266,6 +281,54 @@ public sealed class CanvasPainter : MonoBehaviour
 
     /// <summary>이 캔버스의 주인입니다. 이젤 위면 이젤의 주인, 밤 보강처럼 이젤이 없으면
     /// 그림 자체의 주인입니다. 주인이 아닌 사람의 붓질은 사보타주로 기록됩니다.</summary>
+    /// <summary>
+    /// 남이 그린 붓질을 이 캔버스에 재생합니다(2101 수신 경로).
+    ///
+    /// 붓질 전체를 <b>한 번에</b> 받습니다 — <see cref="PaintingSurface"/>는 활성 붓질을
+    /// 하나만 들고 있어서, 조각마다 그리면 내가 그리는 중인 붓질이 중간에 끊깁니다.
+    ///
+    /// 브러시 종류와 지우개는 서버 계약(2101)에 자리가 없어 전달되지 않습니다. 기본
+    /// 브러시로 그립니다 — 자세한 경위는 <see cref="DrawStrokeSync"/> 머리말.
+    /// </summary>
+    public void ReplayRemoteStroke(
+        string artistLabel,
+        int colorIndex,
+        float widthUv,
+        bool isSabotage,
+        IReadOnlyList<Vector2> points)
+    {
+        if (points == null || points.Count == 0) return;
+
+        EnsureSurface();
+        if (_surface == null) return;
+
+        if (!_surface.BeginStroke(
+                artistLabel, eBrushType.Normal, colorIndex, widthUv,
+                isEraser: false, isSabotage))
+        {
+            return;
+        }
+
+        for (int i = 0; i < points.Count; i++) _surface.AppendPoint(points[i]);
+        _surface.EndStroke();
+    }
+
+    /// <summary>
+    /// 남이 이 캔버스를 비웠습니다(2103 수신 경로). 스트로크를 전부 버립니다.
+    ///
+    /// <see cref="PaintingSurface.ApplyStrokes"/>에 빈 목록을 주는 것으로 처리합니다 —
+    /// 그 메서드가 진행 중인 붓질을 먼저 끝내므로, 내가 이 캔버스에 그리는 중이었어도
+    /// 반쯤 그려진 선이 남지 않습니다.
+    /// </summary>
+    public void ClearRemote()
+    {
+        EnsureSurface();
+        if (_surface == null) return;
+
+        _isStrokeActive = false;
+        _surface.ApplyStrokes(null);
+    }
+
     private string ResolveCanvasOwner()
     {
         if (_easel != null) return _easel.OwnerLabel;
@@ -281,8 +344,15 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        if (NetworkBinding != null) NetworkBinding.End();
-        else _surface.EndStroke();
+        if (NetworkBinding != null)
+        {
+            NetworkBinding.End();
+        }
+        else
+        {
+            _surface.EndStroke();
+            DrawStrokeSync.NotifyEndStroke();
+        }
         _isStrokeActive = false;
     }
 

@@ -24,6 +24,10 @@ public sealed class PredictiveCharacterMotor
     private readonly Transform _transform;
     private readonly PlayerMovementConfig _config;
 
+    /// <summary>직전 tick의 조준 여부입니다. 호스트 <see cref="CharacterMotor"/>와 같은
+    /// 입력 순서를 보므로 같은 tick을 조준 진입으로 잡습니다(S15P21D204-425).</summary>
+    private bool _wasAiming;
+
     public PredictiveCharacterMotor(CharacterController controller, PlayerMovementConfig config)
     {
         _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
@@ -147,16 +151,23 @@ public sealed class PredictiveCharacterMotor
         // 호스트의 CharacterMotor.MoveHorizontalAuthoritative와 <b>같은 식</b>이어야 합니다.
         // 어긋나면 예측과 확정이 달라져 스냅샷을 받을 때마다 몸이 튀니다.
         bool aiming = (command.HeldButtons & HeldInputButtons.Aiming) != 0;
+        bool aimEntered = aiming && !_wasAiming;
+        _wasAiming = aiming;
         Vector3 facing = aiming || _config.FaceCameraDirection
             ? Quaternion.Euler(
                 0f, HostAuthorityProtocol.DecodeAimYaw(command.AimYaw), 0f) * Vector3.forward
             : new Vector3(move.x, 0f, move.y);
-        float yaw = CharacterMotor.CalculateFacingYaw(
-            previous.Yaw,
-            facing,
-            _config.MovementThreshold,
-            _config.RotationSpeed,
-            deltaTime);
+
+        // 조준 진입 tick은 보간 없이 즉시 정렬합니다. 호스트도 같은 규칙이므로
+        // 예측과 확정이 갈라지지 않습니다.
+        float yaw = aimEntered && facing.sqrMagnitude > _config.MovementThreshold
+            ? Mathf.Repeat(Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg, 360f)
+            : CharacterMotor.CalculateFacingYaw(
+                previous.Yaw,
+                facing,
+                _config.MovementThreshold,
+                _config.RotationSpeed,
+                deltaTime);
 
         State = new HostCharacterState(
             _transform.position,

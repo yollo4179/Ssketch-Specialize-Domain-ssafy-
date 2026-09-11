@@ -70,6 +70,23 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private Behaviour[] _suspendedWhileSimulating = Array.Empty<Behaviour>();
     private bool _suspended;
 
+    /// <summary>상호작용 잠금(이젤 그리기 등)으로 이동을 막아 둔 상태입니다.</summary>
+    private bool _movementEnabled = true;
+
+    /// <summary>
+    /// 호스트 권위 세션이라 <c>OfflinePlayerController</c>를 꺼 둔 상태인지입니다.
+    ///
+    /// 이 동안에는 그 컨트롤러의 <c>enabled</c>를 밖에서 만지면 안 됩니다. 켜는 순간
+    /// 권위 경로와 <b>동시에</b> 캐릭터를 움직여 이동속도가 두 배가 됩니다.
+    /// </summary>
+    public bool IsSuspendingLocalControl => _suspended;
+
+    /// <summary>
+    /// 이동 잠금을 겁니다. 컨트롤러를 끄지 않고 입력만 중립으로 만듭니다 — 잠긴 동안에도
+    /// 호스트에는 tick이 계속 올라가야 예측이 어긋나지 않습니다.
+    /// </summary>
+    public void SetMovementEnabled(bool enabled) => _movementEnabled = enabled;
+
     /// <summary>마지막으로 예측한 상태입니다. 진단 HUD가 읽습니다.</summary>
     public HostCharacterState PredictedState => _motor?.State ?? default;
 
@@ -244,7 +261,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         float aimPitch = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         HostAuthorityObjectReplica equipped = HeldItemUtility.EquippedNetworkReplica;
-        bool incapacitated = _stunnable != null && _stunnable.IsIncapacitated;
+
+        // 이동 잠금은 기절과 같은 자리에서 처리합니다 — 둘 다 "입력은 계속 올리되
+        // 움직이지 않는다"이고, 컨트롤러를 끄는 방식이 아닙니다.
+        bool incapacitated =
+            (_stunnable != null && _stunnable.IsIncapacitated) || !_movementEnabled;
         return new PlayerInputSample(
             incapacitated ? Vector2.zero : new Vector2(world.x, world.z),
             aimYaw,
@@ -291,7 +312,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
     private void ApplyLocalAnimation(in PlayerInputFrame frame)
     {
-        bool incapacitated = _stunnable != null && _stunnable.IsIncapacitated;
+        // 이동 잠금도 여기에 포함해야 합니다. 애니메이션은 입력 프레임을 직접 보므로,
+        // 잠금을 CreateSample에만 걸면 제자리에서 걷는 모션만 계속 재생됩니다.
+        bool incapacitated =
+            (_stunnable != null && _stunnable.IsIncapacitated) || !_movementEnabled;
         Vector2 movement = incapacitated
             ? Vector2.zero : Vector2.ClampMagnitude(frame.Move, 1f);
         bool isRunning = !incapacitated &&
@@ -381,6 +405,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         {
             _visualOffset = Vector3.zero;
             _visualOffsetRemaining = 0f;
+
+            // 카메라도 함께 끊어 줍니다. 3인칭 카메라는 SmoothDamp로 따라오므로, 여기서
+            // 끊지 않으면 옛 자리에서 새 자리까지 마을을 가로질러 날아가며 그 사이 지형을
+            // 통과합니다. 게스트가 귀가 snapshot을 받는 경로도 여기입니다.
+            PlayerCameraController.Local?.SnapToTarget();
             return;
         }
 

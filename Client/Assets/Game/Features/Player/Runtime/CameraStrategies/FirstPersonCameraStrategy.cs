@@ -31,4 +31,9 @@ public sealed class FirstPersonCameraStrategy : ICameraViewStrategy
     {
         context.Visibility.SetFirstPerson(false);
     }
+
+    /// <summary>1인칭은 머리에 붙어 보간이 없으므로 할 일이 없습니다.</summary>
+    public void Snap()
+    {
+    }
 }

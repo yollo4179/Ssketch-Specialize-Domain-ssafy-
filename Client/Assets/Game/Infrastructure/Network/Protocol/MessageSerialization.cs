@@ -90,12 +90,20 @@ public sealed class MessageRegistry : IMessageRegistry
     /// 바이트 고정 벡터로 왕복 검증할 수 있습니다.
     /// </summary>
     public static MessageRegistry CreateDefault() => new MessageRegistry()
-        .Register(PacketId.CanvasCommandRequest, new CanvasCommandCodec<CanvasCommandRequest>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.CanvasCommandNotification, new CanvasCommandCodec<CanvasCommandNotification>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostCanvasCommitRequest, new CanvasCommandCodec<HostCanvasCommitRequest>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.CanvasCommitNotification, new CanvasCommandCodec<CanvasCommitNotification>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.CanvasCommandResponse, new CanvasResultCodec<CanvasCommandResponse>(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostCanvasResultRequest, new CanvasResultCodec<HostCanvasResultRequest>(), NetworkMessageTransport.Tcp)
+        // 낮 붓질 동기화 — 정본은 서버 DrawPacket.h입니다. 예전에 이 번호를 쓰던 리스·
+        // 캔버스 커밋 코덱은 서버에 대응물이 없어 등록에서 뺐습니다(자세한 경위는
+        // DrawStrokeMessages.cs 머리말). 메시지 타입 자체는 남겨 두어 회귀 테스트가 깨지지
+        // 않게 했고, 등록되지 않으므로 송수신되지 않습니다.
+        .Register(PacketId.DrawStrokeChunkRequest,
+            new DrawStrokeChunkRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.DrawStrokeChunkNotification,
+            new DrawStrokeChunkNotificationCodec(), NetworkMessageTransport.Tcp)
+        // 2103은 등록해 두지 않으면 Pump가 "Unhandled packet"으로 세고, 한 연결에서
+        // 64번 쌓이면 프로토콜 불일치로 판단해 연결을 끊습니다.
+        .Register(PacketId.DrawClearRequest,
+            new DrawClearRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.DrawClearNotification,
+            new DrawClearNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostWorldTransactionRequest, new DrawingControlCodec<HostWorldTransactionRequest>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.WorldCommandResponse, new DrawingControlCodec<WorldCommandResponse>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)

@@ -32,6 +32,50 @@
    - 게임 규칙·기획 의도 → `Docs/Project/Design/GAMEPLAY_SPEC.md`
 5. 다른 사람 작업을 이어받을 때 `Docs/Project/Dev/HANDOFF.md`
 
+## 진행 중인 작업 — 낮·밤·라운드 통합 v5 (역할 B)
+
+**지금 이 저장소에서 진행 중인 작업입니다. 무기·그림·페이즈·방 관련 코드를 건드리기
+전에 반드시 아래를 먼저 읽으십시오.**
+
+우리 팀이 맡은 역할은 **B — Unity 호스트·클라이언트**입니다. C++ 서버·공용
+`PacketIdentifier`·프로토콜 manifest는 **역할 A 소유**이므로 임의로 바꾸지 않습니다.
+C# DTO·씬·Prefab·Presenter가 B 소유입니다.
+
+| 문서 | 역할 |
+|---|---|
+| `Docs/Project/Dev/DayNightV5/PLAN_ROLE_B.md` | **작업 순서와 완료 상태.** 단계마다 갱신 |
+| `Docs/Project/Dev/DayNightV5/TROUBLESHOOTING.md` | 증상→원인→처리. 이미 겪은 함정 6종 |
+| `Docs/Project/Dev/DayNightV5/CHANGELOG.md` | 무엇을 왜 바꿨는지 |
+| `Docs/Project/Dev/DayNightV5/PERF_LOG.md` | 성능·캐시 측정값 (사용자가 채움) |
+
+원본 기획은 저장소 **밖**에 있습니다 — `C:\Users\SSAFY\Desktop\SSketch_DayNight_v5\`
+(`Role_B_Unity_Plan.md`, `Implementation_Plan_v5.md`, `Packet_API_Spec_v5.md`).
+
+> 위 `DayNightV5/` 문서들은 `.gitignore` 대상인 **로컬 작업 문서**입니다. 저장소를
+> 새로 clone한 사람에게는 없습니다. 팀 공유가 필요해지면 그때 추적으로 바꾸십시오.
+
+### 작업 규칙
+
+1. **작업 순서를 지킵니다:** 416 → 425 → 424 → 422 → 418 → 414 → 420.
+   합류 게이트(G0~G5)를 건너뛰지 않습니다.
+2. **1단계를 완성할 때마다** `PLAN_ROLE_B.md`의 세부항목과 상위 항목을
+   `[O]완료 / [X]미완`으로 갱신하고, `CHANGELOG.md`에 항목을 추가합니다.
+3. **완료한 기능을 다시 만들지 않습니다.** 이동·장착·공격·밀림·VFX·F12·
+   `DrawState`·`QteSession`·`MatchDirector`는 재사용 대상입니다. 새 manager를 만들기
+   전에 기존 서비스·원장의 동등 기능을 찾아 adapter로 연결하십시오.
+4. **기존 패킷 번호 79개와 이름을 유지합니다.** 새 번호는 기능 영역 안에서 +1.
+   `RoomId`/`PlayerId`는 64비트, `Entity`는 16비트입니다. 구형 문서의 32비트 가정으로
+   되돌리지 마십시오.
+5. **컴파일된 것을 완료로 보고하지 않습니다.** 계약 테스트 결과와 실제 Unity Play
+   Mode 결과를 분리해 적습니다.
+6. **`Server/` 변경이 포함된 pull 이후에는 서버를 재빌드**합니다. 안 하면 2500 협상이
+   실패해 게임 시작이 `InvalidState`로 막힙니다(`TROUBLESHOOTING.md` 유형 2).
+7. `PLAN_ROLE_B.md` §5에 **미해결 결정 사항**이 있습니다. 특히 **§5.1(425 정면 공격이
+   기존 조준 정확도 작업과 충돌)** 은 결정 전에 착수하지 않습니다.
+8. Jira는 Atlassian 연동으로 **조회는 가능**합니다(2026-09-10 확인). 단, 상태 전환·
+   댓글·필드 변경은 팀 전원에게 보이는, 밖으로 나가는 행위이므로 사용자 동의 후에만
+   합니다. 특히 **311은 김시후 담당·진행 중**이므로 425 작업 시 조율이 필요합니다.
+
 ## 문서 소유권 — 같은 내용을 두 곳에 쓰지 마십시오
 
 | 주제 | 소유 문서 |

@@ -66,12 +66,15 @@ public enum PacketId : ushort
     WorldSnapshotNotification = 2003,     // S2C UDP Broad
 
     // 2100~2199: Day Phase / Drawing
-    CanvasCommandRequest = 2100,          // C2H
-    CanvasCommandNotification = 2101,     // C2H
-    HostCanvasCommitRequest = 2102,       // H2C
-    CanvasCommitNotification = 2103,      // H2C Broad
-    CanvasCommandResponse = 2104,         // H2C
-    HostCanvasResultRequest = 2105,       // H2C
+    //
+    // 정본은 C++ 서버의 DrawPacket.h입니다. 예전에는 이 번호들이 리스(lease)·캔버스
+    // 커밋 계약을 가리켰는데, 서버에는 그 개념이 없고(‘Lease’ 문자열 0건) v5 패키지도
+    // 2100~2103을 "existing"으로 인정한 뒤 2104~2111을 얹습니다. 같은 번호가 양쪽에서
+    // 다른 패킷이면 서로의 메시지를 오독하므로 서버 의미로 맞춥니다.
+    DrawStrokeChunkRequest = 2100,        // C2S
+    DrawStrokeChunkNotification = 2101,   // S2C Broad
+    DrawClearRequest = 2102,              // C2S
+    DrawClearNotification = 2103,         // S2C Broad
 
     // 2200~2299: Night Phase
 

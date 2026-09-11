@@ -109,6 +109,24 @@ public sealed class PlayerCameraController : MonoBehaviour
     /// OfflinePlayerController.SuppressBasicAttack과 같은 성격의 정적 게이트입니다.</summary>
     public static bool SuppressCursorLock { get; set; }
 
+    /// <summary>
+    /// 캐릭터가 순간이동한 직후 부릅니다. 다음 프레임에 카메라가 <b>보간 없이</b> 제자리를
+    /// 잡습니다 (S15P21D204-422 귀가).
+    ///
+    /// 부르지 않으면 3인칭 카메라가 옛 자리에서 새 자리까지 SmoothDamp로 날아갑니다.
+    /// 마을을 가로지르는 그 몇 프레임 동안 지형과 남의 집을 통과해 보이고, 도착 직후에도
+    /// 관성이 남아 흔들립니다.
+    ///
+    /// 세 전략 모두에 걸어 둡니다. 지금 어떤 시점인지와 무관하게, 순간이동 뒤 처음
+    /// 들어가는 전략이 제자리에서 시작해야 하기 때문입니다.
+    /// </summary>
+    public void SnapToTarget()
+    {
+        _firstPersonStrategy?.Snap();
+        _thirdPersonStrategy?.Snap();
+        _aimStrategy?.Snap();
+    }
+
     private void Awake()
     {
         if (_camera != null && _target != null && _visibility != null)

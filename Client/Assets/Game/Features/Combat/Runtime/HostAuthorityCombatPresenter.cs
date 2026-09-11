@@ -259,6 +259,23 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     /// 지점을 잡는 기준으로 씁니다.</summary>
     private const float EyeHeight = 1.25f;
 
+    /// <summary>
+    /// 상하 조준을 허용합니다. 켜면 공격 pitch를 카메라에서 가져오고, 끄면
+    /// 425 초기안대로 평면 yaw만 씁니다.
+    ///
+    /// 425는 "상하 aim이 필요하면 별도 기획 설정으로 명시한다"고 적었으므로 이름 있는
+    /// 상수로 남깁니다. 켜는 근거: 현재 맵은 지형·집 위로 올라갈 수 있어 위아래 조준이
+    /// 없으면 위쪽 대상을 전혀 맞힐 수 없습니다. 캐릭터는 위아래로 돌지 않으므로
+    /// 모션과 탄도가 어긋나는 것은 알고 감수한 결정입니다.
+    /// </summary>
+    private const bool AllowVerticalAim = true;
+
+    /// <summary>조준선 수렴 보정이 몸 방향에서 벗어날 수 있는 한계각(도)입니다.
+    ///
+    /// 이보다 벌어지면 수렴을 포기하고 <b>몸 방향 그대로</b> 쌀니다. 카메라만 돌렸을 때
+    /// 탄이 카메라를 따라가지 않게 막는 장치입니다(425 완료 조건 "카메라만 180도 회전").</summary>
+    private const float MaximumAimAssistDegrees = 20f;
+
     /// <summary>시선 원점이 캐릭터에서 이보다 멀면(m², 10m) 믿지 않습니다.
     /// 3인칭 카메라도 몇 m 안이므로, 그보다 멀면 손상된 값입니다.</summary>
     private const float MaximumViewOriginOffsetSquared = 100f;
@@ -352,7 +369,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         }
         _cooldownUntilTickByWeapon[weapon.Replica.EntityIdentifier] = hostTick + cooldownTicks;
 
-        Vector3 direction = ResolveAimDirection(input);
+        Vector3 direction = ResolveAttackDirection(actor, input);
         HostAttackOutcome outcome;
         Vector3 origin;
         Vector3 endPoint;
@@ -362,7 +379,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         if (weapon.Component is HitscanGun gun)
         {
             ResolveHitscan(actor, weapon.Replica.transform, gun.HostMuzzlePosition,
-                ResolveViewOrigin(actor, input), gun.HostAttackRange, direction,
+                ResolveViewOrigin(actor, input), ResolveViewDirection(input),
+                gun.HostAttackRange, direction,
                 out outcome, out origin, out endPoint, out hitNormal, out targetEntity);
             if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
                 ApplyHostImpact(target, direction, gun.HostKnockbackSpeed, gun.HostHitStunDuration);
@@ -443,7 +461,30 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         return (uint)Mathf.Max(1, Mathf.CeilToInt(seconds * 60f));
     }
 
-    private static Vector3 ResolveAimDirection(in HostInputCommand input)
+    /// <summary>
+    /// 공격 방향입니다. <b>yaw는 권위 모터의 몸 방향</b>, pitch는 카메라에서 가져옵니다.
+    ///
+    /// 예전에는 yaw도 카메라에서 가져왔는데, 그러면 프리룬처럼 몸을 두고 화면만 돌렸을 때도
+    /// 탄이 화면을 따라갑니다. 425는 그것을 금지합니다 — "카메라를 돌리기만 해서는 몸이
+    /// 회전한 것으로 간주하지 않는다."
+    ///
+    /// 조준 중에는 모터가 몸을 조준 yaw로 돌리고 진입 tick에 즉시 정렬하므로, 두 값은
+    /// 평상시 거의 같습니다. 달라지는 것은 몸이 아직 돌고 있거나 프리룩으로 고정된
+    /// 순간이고, 그때는 몸 쪽이 정답입니다.
+    /// </summary>
+    private static Vector3 ResolveAttackDirection(
+        HostAuthoritativeCharacter actor, in HostInputCommand input)
+    {
+        float yaw = actor.VisualYaw * Mathf.Deg2Rad;
+        float pitch = AllowVerticalAim ? input.AimPitchDegrees * Mathf.Deg2Rad : 0f;
+        float horizontal = Mathf.Cos(pitch);
+        return new Vector3(Mathf.Sin(yaw) * horizontal, -Mathf.Sin(pitch),
+            Mathf.Cos(yaw) * horizontal).normalized;
+    }
+
+    /// <summary>조준선이 가리키는 지점을 찾기 위한 카메라 시선 방향입니다.
+    /// 공격 방향과 달리 권위 값이 아니며, 총구 오프셋 보정의 목표점을 잡는 데만 씁니다.</summary>
+    private static Vector3 ResolveViewDirection(in HostInputCommand input)
     {
         float yaw = input.AimYawDegrees * Mathf.Deg2Rad;
         float pitch = input.AimPitchDegrees * Mathf.Deg2Rad;
@@ -460,7 +501,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     /// 혼자 할 때와 접속했을 때의 탄도가 같게 합니다.
     /// </summary>
     private static void ResolveHitscan(HostAuthoritativeCharacter actor, Transform weapon,
-        Vector3 muzzle, Vector3 viewOrigin, float range, Vector3 direction,
+        Vector3 muzzle, Vector3 viewOrigin, Vector3 viewDirection,
+        float range, Vector3 direction,
         out HostAttackOutcome outcome,
         out Vector3 origin,
         out Vector3 endPoint, out Vector3 hitNormal, out uint targetEntity)
@@ -477,10 +519,15 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         // 지점으로 <b>수렴하는</b> 방향을 탄도로 씁니다 — 오프라인 <see cref="WeaponAiming"/>과
         // 같은 보정입니다.
         Vector3 aimPoint =
-            TryFirstHit(actor, weapon, viewOrigin, direction, range, out RaycastHit viewHit)
+            TryFirstHit(actor, weapon, viewOrigin, viewDirection, range, out RaycastHit viewHit)
                 ? viewHit.point
-                : viewOrigin + direction * range;
-        Vector3 launch = WeaponAiming.ResolveLaunchDirection(origin, aimPoint, direction);
+                : viewOrigin + viewDirection * range;
+
+        // 몸 방향을 기준으로 두고, 그곳에서 MaximumAimAssistDegrees 안에 있을 때만 조준선
+        // 지점으로 수렴합니다. 총구가 카메라에서 옆으로 비껴 있어 생기는 오차를
+        // 없애면서도, 카메라만 크게 돌렸을 때는 수렴을 포기하고 몸 방향을 따릅니다.
+        Vector3 launch = WeaponAiming.ResolveLaunchDirection(
+            origin, aimPoint, direction, MaximumAimAssistDegrees);
 
         endPoint = origin + launch * range;
         hitNormal = Vector3.zero;

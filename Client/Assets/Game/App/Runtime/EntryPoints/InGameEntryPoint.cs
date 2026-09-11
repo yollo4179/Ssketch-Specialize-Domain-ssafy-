@@ -63,6 +63,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void Update()
     {
+        // 아래의 early-return보다 앞입니다. 붓질 수신은 게스트에게도 필요한데 그 조기
+        // 반환은 권위 호스트만 통과시킵니다.
+        DrawStrokeSync.Tick(Time.unscaledDeltaTime);
+
         if (_drawing == null || !_drawing.SimulationRunning || _services.UserSession.PlayerId != _drawing.HostPlayerId) return;
 
         // 개발용 페이즈 넘기기입니다. 실제 권위 호스트만 이 Update에 들어오므로
@@ -83,7 +87,25 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private PlayerNetworkConfig _fallbackNetworkConfig;
     private HostAuthorityCharacterSpawner _hostSpawner;
+
+    /// <summary>상호작용 잠금이 부르는 이동 on/off입니다.
+    ///
+    /// 호스트 권위가 로컬 조작기를 정지시킨 동안에는 그 컨트롤러를 건드리지 않고
+    /// 입력만 중립으로 만듭니다. 그 외(오프라인/샌드박스)에는 예전처럼 컨트롤러를
+    /// 끄고 켭니다.</summary>
+    private void SetLocalMovementEnabled(bool enabled)
+    {
+        if (_hostLocalCharacter != null && _hostLocalCharacter.IsSuspendingLocalControl)
+        {
+            _hostLocalCharacter.SetMovementEnabled(enabled);
+            return;
+        }
+
+        if (_offlinePlayerController != null) _offlinePlayerController.enabled = enabled;
+    }
     private HostAuthorityWorldBridge _hostWorldBridge;
+    private HostAuthorityLocalCharacter _hostLocalCharacter;
+    private OfflinePlayerController _offlinePlayerController;
     private PaintingNetworkBridge _paintingBridge;
     private NetworkedCarryArbiter _carryArbiter;
 
@@ -206,6 +228,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             OfflinePlayerController playerController =
                 _player.GetComponent<OfflinePlayerController>();
+            _offlinePlayerController = playerController;
             playerController.Configure(
                 inputReader,
                 characterMotor,
@@ -246,7 +269,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
             CreateWeaponCooldownUI(services);
-            interactor.Configure(inputReader, playerController, promptUI);
+            // 이동 잠금을 OfflinePlayerController.enabled로 처리하면 안 됩니다.
+            // 호스트 권위 세션에서는 그 컨트롤러가 이미 꺼져 있어서, 그리기를 끝낼 때
+            // 잠금 해제가 그것을 <b>켜 버리고</b> 권위 경로와 동시에 캐릭터를 움직여
+            // 이동속도가 두 배가 됩니다. 정지 중일 때는 입력만 중립으로 만듭니다.
+            interactor.Configure(inputReader, SetLocalMovementEnabled, promptUI);
 
             CreateCrosshairUI(services);
 
@@ -256,6 +283,13 @@ public sealed class InGameEntryPoint : MonoBehaviour
             {
                 _drawing = services.Drawing;
                 PhaseController.Instance.NetworkControlled = true;
+
+                // 낮 붓질 동기화(2100/2101). 로컬 그리기는 그대로 두고 같은 붓질을
+                // 방 인원에게도 올립니다 — 이것이 없으면 남이 그린 그림이 보이지 않습니다.
+                DrawStrokeSync.Configure(
+                    services.Network,
+                    () => services.UserSession.PlayerId,
+                    ResolveDrawingConfig());
 
                 // 라운드·타이머의 권위는 7014의 PhaseChange(kind 10)입니다. DrawingService는
                 // 같은 레코드에서 phase만 남기고 roundIndex·phaseEndTick을 버리므로,
@@ -339,6 +373,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void OnDestroy()
     {
+        // 구독이 남으면 다음 매치에서 이전 씬의 이젤을 찾으려 합니다.
+        DrawStrokeSync.Reset();
+
         if (_services != null)
         {
             _services.HostCanvas.CanBeginEdit = null;
@@ -417,10 +454,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// <summary>호스트가 확정한 라운드·페이즈를 페이즈 컨트롤러에 넘깁니다.</summary>
     private void OnHostPhaseChanged(ConfirmedPhase phase)
     {
+        DrawingSessionPhase previous = _confirmedHostPhase;
+        bool phaseChanged = _hasConfirmedHostPhase && previous != phase.Phase;
+        _hasConfirmedHostPhase = true;
+
         _confirmedHostPhase = phase.Phase;
         _confirmedHostRoundIndex = checked((byte)Mathf.Max(0, phase.RoundIndex));
         _confirmedHostPhaseEndTick = phase.PhaseEndTick;
         _confirmedHostRuleRevision = phase.RuleRevision;
+
+        // 귀가는 페이즈를 반영하기 <b>전에</b> 합니다. ApplyNetworkPhase가 이젤을 강제로
+        // 끝내고 밤 연출을 켜는데, 그 뒤에 캐릭터를 옮기면 한 프레임 동안 옛 자리에서
+        // 밤이 시작되는 것이 보입니다.
+        if (phaseChanged) ApplyHomecoming(previous, phase.Phase);
 
         PhaseController controller = PhaseController.Current;
         if (controller == null) return;
@@ -429,55 +475,105 @@ public sealed class InGameEntryPoint : MonoBehaviour
     }
 
     /// <summary>
+    /// 확정된 낮→밤 전환에서 전원을 각자의 집 앞으로 돌려보냅니다 (S15P21D204-422).
+    ///
+    /// <b>호스트만 옮깁니다.</b> 위치는 호스트 권위라, 각자 자기를 옮기면 다음 snapshot이
+    /// 그것을 오차로 보고 되돌립니다. 게스트는 <c>Teleport</c>로 표시된 snapshot을 받아
+    /// 기존 경로대로 스냅합니다.
+    ///
+    /// 카메라는 옮긴 쪽·받는 쪽 모두 스냅해야 합니다. 3인칭 카메라가 SmoothDamp로
+    /// 따라오기 때문에, 스냅하지 않으면 지도를 가로질러 날아가며 그 사이 지형을 뚫습니다.
+    ///
+    /// <b>Seal(2107)은 아직 없습니다.</b> 계획서는 "서버 Seal 이후"를 조건으로 두지만
+    /// 그 패킷은 Role A 선행이라, 지금은 확정된 페이즈 전환을 트리거로 씁니다. Seal이
+    /// 나오면 이 조건만 바꿉니다.
+    /// </summary>
+    private void ApplyHomecoming(DrawingSessionPhase previous, DrawingSessionPhase next)
+    {
+        if (previous != DrawingSessionPhase.Drawing || next != DrawingSessionPhase.Chaos)
+            return;
+
+        if (_hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost)
+        {
+            int moved = HomecomingDirector.SendEveryoneHome(_hostWorldBridge);
+            Debug.Log($"[귀가] 밤 전환에서 {moved}명을 집 앞으로 돌려보냈습니다.");
+        }
+
+        PlayerCameraController.Local?.SnapToTarget();
+    }
+
+    /// <summary>확정 페이즈를 한 번이라도 받았는지입니다. 첫 수신을 전환으로 오인하지
+    /// 않게 합니다 — 첫 확정이 Chaos면 귀가가 잘못 돌 수 있습니다.</summary>
+    private bool _hasConfirmedHostPhase;
+
+    /// <summary>
     /// 실제 권위 호스트만 절대 host tick 경계에서 다음 페이즈를 제안합니다.
     /// 적용은 이 메서드가 직접 하지 않고 서버가 되돌려 준 2710에서만 수행합니다.
     /// </summary>
-    private void DriveHostPhase()
-    {
-        if (_hostPhaseSendPending || Time.unscaledTime < _nextHostPhaseSendAt)
-            return;
-
-        PhaseController controller = PhaseController.Current;
-        if (controller == null || !controller.HasNetworkPhase)
-        {
-            _ = SendHostPhaseAsync(DrawingSessionPhase.Drawing, 0);
-            return;
-        }
-
-        if (_confirmedHostPhase == DrawingSessionPhase.GameResult ||
-            _confirmedHostPhaseEndTick == 0 ||
-            unchecked((int)(_confirmedHostPhaseEndTick - _drawing.HostTick)) > 0)
-        {
-            return;
-        }
-
-        ResolveNextHostPhase(out DrawingSessionPhase next, out byte roundIndex);
-
-        _ = SendHostPhaseAsync(next, roundIndex);
-    }
+    private void DriveHostPhase() =>
+        TryRequestPhaseTransition(PhaseTransitionTrigger.PhaseTimer);
 
     /// <summary>호스트가 F12로 다음 페이즈를 즉시 제안하는 개발용 진입점입니다.</summary>
-    private void RequestDebugHostPhaseAdvance()
+    private void RequestDebugHostPhaseAdvance() =>
+        TryRequestPhaseTransition(PhaseTransitionTrigger.DebugKey);
+
+    /// <summary>페이즈 전환을 요청한 쪽입니다. 로그와 <b>시간 조건</b>만 다릅니다.</summary>
+    private enum PhaseTransitionTrigger
     {
+        /// <summary>페이즈 종료 tick에 도달해 자동으로 넘깁니다.</summary>
+        PhaseTimer,
+
+        /// <summary>개발용 F12입니다. 남은 시간을 무시하고 즉시 넘깁니다.</summary>
+        DebugKey,
+    }
+
+    /// <summary>
+    /// 페이즈 전환 제안의 <b>유일한 경로</b>입니다 (S15P21D204-422).
+    ///
+    /// 예전에는 타이머 구동과 F12가 재진입 가드·전환 결정·"넘길 페이즈가 있는가" 판단을
+    /// 각자 복사해 갖고 있었습니다. 이 저장소에서 가장 자주 사고를 낸 형태입니다
+    /// (같은 규칙이 여러 곳에 복사되어 한쪽만 갱신됨). 한쪽만 고치면 F12로는 넘어가는데
+    /// 타이머로는 안 넘어가는, 재현이 까다로운 어긋남이 생깁니다.
+    ///
+    /// 적용은 여기서 하지 않습니다. 서버가 되돌려 준 확정 전환(2710)에서만 반영합니다 —
+    /// 제안한 쪽이 먼저 적용해 버리면 호스트만 다른 페이즈를 보게 됩니다.
+    /// </summary>
+    private void TryRequestPhaseTransition(PhaseTransitionTrigger trigger)
+    {
+        // 연타·중복 전송 가드입니다. F12를 연달아 눌러도, 타이머와 F12가 같은 프레임에
+        // 겹쳐도 제안은 한 번만 나갑니다.
         if (_hostPhaseSendPending || Time.unscaledTime < _nextHostPhaseSendAt)
             return;
 
         PhaseController controller = PhaseController.Current;
         if (controller == null || !controller.HasNetworkPhase)
         {
-            Debug.Log("[HostAuthority][디버그 페이즈] F12: Drawing 시작 요청");
+            if (trigger == PhaseTransitionTrigger.DebugKey)
+                Debug.Log("[HostAuthority][페이즈] F12: Drawing 시작 요청");
             _ = SendHostPhaseAsync(DrawingSessionPhase.Drawing, 0);
             return;
         }
 
         if (_confirmedHostPhase == DrawingSessionPhase.GameResult)
         {
-            Debug.Log("[HostAuthority][디버그 페이즈] 게임 결과 이후에는 넘길 페이즈가 없습니다.");
+            if (trigger == PhaseTransitionTrigger.DebugKey)
+                Debug.Log("[HostAuthority][페이즈] 게임 결과 이후에는 넘길 페이즈가 없습니다.");
+            return;
+        }
+
+        // 남은 시간 검사는 타이머 구동에만 겁니다. F12는 "지금 넘겨라"라는 뜻입니다.
+        if (trigger == PhaseTransitionTrigger.PhaseTimer &&
+            (_confirmedHostPhaseEndTick == 0 ||
+             unchecked((int)(_confirmedHostPhaseEndTick - _drawing.HostTick)) > 0))
+        {
             return;
         }
 
         ResolveNextHostPhase(out DrawingSessionPhase next, out byte roundIndex);
-        Debug.Log($"[HostAuthority][디버그 페이즈] F12: {_confirmedHostPhase} -> {next} 요청");
+
+        if (trigger == PhaseTransitionTrigger.DebugKey)
+            Debug.Log($"[HostAuthority][페이즈] F12: {_confirmedHostPhase} -> {next} 요청");
+
         _ = SendHostPhaseAsync(next, roundIndex);
     }
 
@@ -768,6 +864,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     {
         HostAuthorityLocalCharacter local =
             _player.AddComponent<HostAuthorityLocalCharacter>();
+        _hostLocalCharacter = local;
 
         local.Configure(
             services.HostSession,

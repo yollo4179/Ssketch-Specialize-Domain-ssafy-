@@ -14,8 +14,15 @@ public static class HostDrawingProtocol
     public const ushort Version = HostAuthorityProtocol.ProtocolVersion;
     public const ushort Schema = HostAuthorityProtocol.SchemaVersion;
     public const ulong SchemaHash = HostAuthorityProtocol.SchemaHash;
+    /// <summary>
+    /// 이 패킷이 8바이트 헤더를 쓰는지 4바이트를 쓰는지 정합니다.
+    ///
+    /// <b>2100~2105는 뺐습니다.</b> 그 범위를 8바이트로 잡은 것은 폐기된 리스
+    /// 프로토콜의 규칙인데, 정본인 서버 <c>DrawPacket.h</c>는 4바이트 헤더를 씁니다
+    /// (<c>C2SDrawClearRequestPacket</c> = 12 = 헤더 4 + PlayerId 8). 8바이트로
+    /// 프레이밍하면 서버가 4바이트만큼 밀려 읽어 붓질이 조용히 버려집니다.
+    /// </summary>
     public static int HeaderSize(PacketId id) =>
-        ((ushort)id >= 2100 && (ushort)id <= 2105) ||
         ((ushort)id >= 2404 && (ushort)id <= 2409) ||
         ((ushort)id >= 2500 && (ushort)id <= 2504) ||
         ((ushort)id >= 2600 && (ushort)id <= 2601) ||
