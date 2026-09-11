@@ -38,11 +38,17 @@ public:
 	bool AppendChunk(
 		PlayerId							drawerPlayerId,
 		uint64								strokeIdentifier,
+		uint32								chunkSequence,
 		bool								isBegin,
 		bool								isEnd,
 		uint32								color,
 		uint16								brushSize,
 		const std::vector<DrawingPoint>&	points
+	);
+
+	bool UndoLastStroke(
+		PlayerId							drawerPlayerId,
+		uint64&								removedStrokeIdentifier
 	);
 
 	void Clear();
@@ -53,5 +59,7 @@ private:
 	std::vector<DrawStroke> m_strokes;
 
 	std::unordered_map<StrokeKey, size_t, StrokeKeyHash> m_strokeIndices;
+
+	std::unordered_map<PlayerId, std::vector<size_t>> m_completedStrokeIndices;
 };
 

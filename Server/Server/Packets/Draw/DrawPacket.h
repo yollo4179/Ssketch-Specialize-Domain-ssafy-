@@ -56,6 +56,7 @@ public:
 		uint8				PointCount;
 	};
 
+public:
 	struct C2SDrawClearRequestPacket
 	{
 		TCPPacketHeader		Header;
@@ -71,14 +72,37 @@ public:
 		PlayerId			ClearPlayerIdentifier;
 		PlayerId			TargetPlayerIdentifier;
 	};
+public:
+	struct C2SDrawUndoRequestPacket
+	{
+		TCPPacketHeader Header;
+
+		PlayerId TargetPlayerIdentifier;
+	};
+
+	struct S2CDrawUndoNotificationPacket
+	{
+		TCPPacketHeader Header;
+
+		PlayerId UndoPlayerIdentifier;
+		PlayerId TargetPlayerIdentifier;
+
+		uint64 StrokeIdentifier;
+	};
+
+
 #pragma pack(pop)
 
 private:
 	DrawPacket() = delete;
 };
+
+
 static_assert(sizeof(DrawPacket::StrokeFlags) == 1);
 static_assert(sizeof(DrawPacket::DrawPoint) == 4);
 static_assert(sizeof(DrawPacket::C2SDrawStrokeChunkRequestPrefix) == 32);
 static_assert(sizeof(DrawPacket::S2CDrawStrokeChunkNotificationPrefix) == 40);
 static_assert(sizeof(DrawPacket::C2SDrawClearRequestPacket) == 12);
 static_assert(sizeof(DrawPacket::S2CDrawClearNotificationPacket) == 20);
+static_assert(sizeof(DrawPacket::C2SDrawUndoRequestPacket) == 12);
+static_assert(sizeof(DrawPacket::S2CDrawUndoNotificationPacket) == 28);

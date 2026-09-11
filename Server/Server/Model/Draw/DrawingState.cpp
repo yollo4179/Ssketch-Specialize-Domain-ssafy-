@@ -3,54 +3,78 @@
 #include "Model/Draw/DrawingState.h"
 
 bool DrawingState::AppendChunk(
-    PlayerId drawerPlayerId,
-    PlayerId targetPlayerId,
-    uint64 strokeIdentifier,
-    bool isBegin,
-    bool isEnd,
-    uint32 color,
-    uint16 brushSize,
-    const std::vector<DrawingPoint>& points
+	PlayerId drawerPlayerId,
+	PlayerId targetPlayerId,
+	uint64 strokeIdentifier,
+	uint32 chunkSequence,
+	bool isBegin,
+	bool isEnd,
+	uint32 color,
+	uint16 brushSize,
+	const std::vector<DrawingPoint>& points
 )
 {
 
-    if (drawerPlayerId == InvalidPlayerId)
-        return false;
-    
-    if (targetPlayerId == InvalidPlayerId)
-        return false;
+	if (drawerPlayerId == InvalidPlayerId)
+		return false;
 
-    auto [iterator, inserted] = m_boards.try_emplace(targetPlayerId);
+	if (targetPlayerId == InvalidPlayerId)
+		return false;
 
-    DrawingBoard& board = iterator->second;
+	auto [iterator, inserted] = m_boards.try_emplace(targetPlayerId);
 
-    return board.AppendChunk(
-        drawerPlayerId,
-        strokeIdentifier,
-        isBegin,
-        isEnd,
-        color,
-        brushSize,
-        points
-    );
+	DrawingBoard& board = iterator->second;
+
+	return board.AppendChunk(
+		drawerPlayerId,
+		strokeIdentifier,
+		chunkSequence,
+		isBegin,
+		isEnd,
+		color,
+		brushSize,
+		points
+	);
 }
 
-bool DrawingState::ClearBoard(PlayerId targetPlayerId)
+bool DrawingState::UndoLastStroke(
+    PlayerId drawerPlayerId,
+    PlayerId targetPlayerId,
+    uint64& removedStrokeIdentifier
+)
 {
-    if (targetPlayerId == InvalidPlayerId)
+    removedStrokeIdentifier = 0;
+
+    if (drawerPlayerId == InvalidPlayerId)
         return false;
 
+    if (targetPlayerId == InvalidPlayerId)
+        return false;
+    
     const auto iterator = m_boards.find(targetPlayerId);
 
     if (iterator == m_boards.end())
         return false;
 
-    iterator->second.Clear();
+    return iterator->second.UndoLastStroke(drawerPlayerId,removedStrokeIdentifier);
+}
 
-    return true;
+bool DrawingState::ClearBoard(PlayerId targetPlayerId)
+{
+	if (targetPlayerId == InvalidPlayerId)
+		return false;
+
+	const auto iterator = m_boards.find(targetPlayerId);
+
+	if (iterator == m_boards.end())
+		return false;
+
+	iterator->second.Clear();
+
+	return true;
 }
 
 void DrawingState::ClearAll()
 {
-    m_boards.clear();
+	m_boards.clear();
 }

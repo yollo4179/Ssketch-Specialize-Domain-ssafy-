@@ -8,6 +8,91 @@ Agent/tool: Claude Code
 
 ---
 
+## 2026-09-10 (11차) — 마을 아래에 대기 마당을 만들고 텔레포트로 연결
+
+### 요청
+
+"지금 맵 아래에 대기방을 만들어 줄 수 있어? 누구나 그림 그릴 수 있는 화판 4개가 있고,
+사방이 산으로 높게 막혀 있으며, 스킨을 바꿀 수 있는 거울이 4개. 에셋이 있으면 활용하고.
+텔레포트 장치를 만들어서 테스트하기 좋게 임시로." → 이어서 "이거 프리팹으로 만들어야
+하는 건 알지?"
+
+### 먼저 확인한 것
+
+- **대기실 자체는 이미 있습니다** — `WaitingRoomScene` + `DevWaitingRoomStage`(지형·캐릭터
+  조립) + `UI_WaitingRoom`(스킨 변경 요청). 그래서 "맵 아래 + 텔레포트"로 만들지, 기존
+  씬을 꾸밀지 물어 **맵 아래**로 정했습니다.
+- **`SkinId` 는 서버로 보내는 숫자일 뿐 캐릭터 외형과 연결된 코드가 없습니다.**
+  `LOCAL_PLAYER_CAT/DOG/BUNNY/CHICK/PIG/BLACKCAT` 프리팹은 카탈로그(101~107)에 있는데
+  스킨 번호로 고르는 곳이 없습니다. 거울은 그 연결을 처음 만드는 셈이라, **로컬 외형만**
+  바꾸고 서버에는 알리지 않습니다(규약이 생기면 거기서 함께 보내면 됩니다).
+
+### 만든 것
+
+| 파일 | 역할 |
+|---|---|
+| `Features/WaitingYard/Config/WaitingYardConfig.cs` + `.asset` | 배치 수치. `MapLayoutConfig` 처럼 파생값은 프로퍼티, 어긋난 값은 `OnValidate` 가 경고 |
+| `Features/WaitingYard/Runtime/WaitingYardBootstrap.cs` | 마당 프리팹을 지하에 놓고 거울·승강장에 값 주입 |
+| `Features/WaitingYard/Runtime/SkinMirror.cs` | 거울 하나 = 캐릭터 한 종 |
+| `Features/WaitingYard/Runtime/TeleportPad.cs` | 승강장 (**임시**) |
+| `Features/WaitingYard/Prefabs/PF_WaitingYard / PF_SkinMirror / PF_TeleportPad` | 형상 |
+| `Tools/Editor/WaitingYardBuilder.cs` | 위 프리팹 3장을 설정값대로 조립 + 카탈로그 등록 |
+
+`ePrefabId` 650/651/652 추가, `PrefabCatalog` 등록, `InGameEntryPoint` 에
+`_waitingYardConfig` · `_buildWaitingYard` 추가 후 `InGameScene` · `InGameSandbox` 에 연결.
+
+### 왜 이렇게 했는가 (되짚을 만한 판단 셋)
+
+1. **마당은 프리팹 한 장.** 절차적으로 조립하면 Project 창 썸네일로 확인할 수 없습니다
+   (PREFAB_AUTHORING_RULES 2-1). 대신 **좌표는 설정이 진실**이어야 하므로 조립을
+   에디터 도구가 설정을 읽어서 합니다 — 반경을 바꾸고 메뉴를 다시 누르면 프리팹이
+   따라옵니다. 산 스케일은 마을과 같이 실측해서 맞추므로 산 프리팹을 갈아도
+   "산 폭 > 이웃 간격" 보장이 유지됩니다.
+2. **거울은 캐릭터를 다시 만들지 않습니다.** 로컬 플레이어에는 EntryPoint 가 붙인
+   `PlayerInteractor`, 카메라 추적 대상, 호스트 권위 바인딩이 걸려 있어 프리팹을 새로
+   만들면 그 연결을 전부 다시 걸어야 합니다. 그래서 루트는 두고 `CharacterRig.VisualRoot`
+   아래만 교체하고, 새로 만든 `CharacterRig.Rebind` 로 외형·Animator·머리·양손을 한 번에
+   다시 겁니다(하나만 바꾸면 무기가 옛 뼈에 붙습니다).
+3. **화판은 `_freeDraw` 플래그.** 마을 이젤은 페이즈(낮/밤)와 소유권을 봅니다. 마당에는
+   낮도 밤도 라운드도 없어 그 규칙을 그대로 두면 아무것도 못 그립니다. 별도 클래스를
+   만드는 대신 `PaintingEasel` 에 기본값 false 인 플래그를 하나 두었습니다.
+
+### 걸렸던 것 — 도착 지점 정면이 두 번 막혔다
+
+처음에는 승강장에서 내리면 **이젤 뒷판**이 정면을 가렸고(링 0도에 이젤), 이젤 링을 45도
+돌리자 이번엔 **거울**이 같은 자리를 막았습니다(거울 링이 0도). 두 링을 모두 45도로
+맞춰 180도 방향(들어오는 길)을 비웠습니다. Play Mode 에서 앞으로 밀어 보기 전까지는
+드러나지 않는 종류의 문제라, 배치를 바꾸면 **걸어서 들어와 보는 것**을 권합니다.
+
+### 검증 — 실제로 돌린 것과 안 돌린 것
+
+**돌린 것**
+
+- 컴파일 0건. 빈 씬에 `PF_WaitingYard` 인스턴스화 → 누락 스크립트 0 · 누락 머티리얼 0,
+  구성(바닥·산 14·화판 4·거울 4·승강장 1) 확인.
+- `InGameSandbox` Play Mode 전 구간: 마을 승강장(14,0,0) → 마당 도착(0,-300,-15) →
+  중심 쪽으로 20.8m 보행 → 계속 밀어 중심 22.5m 에서 산이 막음(안쪽 면 24m) →
+  화판 4개 전부 `CanInteract=true` → 거울 4개로 고양이·강아지·토끼·병아리 교체(외형
+  계층이 실제로 바뀌는 것을 `CharacterRig.VisualRoot` 이름으로 확인) → 돌아가는
+  승강장으로 마을(16.5,0,0) 복귀.
+- 마을 승강장 자리가 장식 바위에 막히지 않는지 캡슐로 확인(겹침 0, 사방 접근 가능).
+
+**안 돌린 것**
+
+- **키보드 E 로 직접 눌러 보지는 않았습니다.** 코드에서 `Interact()` 를 호출해
+  검증했습니다. `PlayerInteractor` 의 탐색 반경·프롬프트 표시까지는 확인하지 않았습니다.
+- 화판에서 실제로 붓질해 그림을 그려 보지 않았습니다(상호작용 가능까지만 확인).
+- 멀티플레이·호스트 권위 상태에서의 거울 동작은 확인하지 않았습니다. 원격 캐릭터의
+  외형은 바뀌지 않습니다 — 로컬 전용입니다.
+
+### 다음 사람이 할 것
+
+1. 키보드로 한 바퀴 돌아 볼 것(E 프롬프트가 제대로 뜨는지).
+2. 스킨을 서버와 잇는다면 `SkinMirror.Interact` 에서 `IRoomInteractionService.ChangeSkinAsync`
+   를 함께 호출하고, `SkinId ↔ ePrefabId` 표를 어디에 둘지 정할 것.
+3. 정식 대기실 흐름이 붙으면 `TeleportPad` 와 `WaitingYardBootstrap.BuildVillagePad`,
+   `InGameEntryPoint._buildWaitingYard` 를 지울 것.
+
 ## 2026-09-09 (10차) — 오두막 4채에 실내 가구를 넣음
 
 ### 요청

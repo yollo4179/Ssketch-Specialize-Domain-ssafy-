@@ -903,7 +903,10 @@ MonoBehaviour:
   _playerMovementConfig: {fileID: 11400000, guid: 58caeeeb6c354658a3c8bfba154122e6, type: 2}
   _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
   _phaseConfig: {fileID: 11400000, guid: b3a471e94d671ee4b85eef1a4006091d, type: 2}
+  _playerNetworkConfig: {fileID: 0}
   _mapLayoutConfig: {fileID: 11400000, guid: ac059395484d4833806211a7df134b78, type: 2}
+  _waitingYardConfig: {fileID: 0}
+  _buildWaitingYard: 1
   _drawingConfig: {fileID: 11400000, guid: 757573985cddc8340a20bb633d4050c5, type: 2}
   _promptConfig: {fileID: 0}
   _weatherConfig: {fileID: 11400000, guid: 98bcc0fbd3cb4213bc9798dabd4a3df2, type: 2}

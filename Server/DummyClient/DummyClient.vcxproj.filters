@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Main">
@@ -37,6 +37,12 @@
     <ClCompile Include="Test\Draw\SendDrawStrokeStorageTest.cpp" />
     <ClCompile Include="Test\Draw\SendDrawClearRequest.cpp" />
     <ClCompile Include="Test\Draw\SendDrawClearStorageTest.cpp" />
+    <ClCompile Include="Test\Draw\SendUndo.cpp" />
+    <ClCompile Include="Test\Draw\SendUndoTest.cpp" />
+    <ClCompile Include="Test\Draw\SequenceTest.cpp" />
+    <ClCompile Include="Test\HostAuthority\SendProtocolCapabilityTest.cpp" />
+    <ClCompile Include="Test\Room\SendGameReady.cpp" />
+    <ClCompile Include="Test\Room\SendGameStart.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">

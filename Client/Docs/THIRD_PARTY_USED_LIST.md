@@ -31,13 +31,13 @@
 | 팩 | 프리팹 | 카탈로그 등록 |
 |---|---:|---:|
 | PolygonNature (Synty) | 26 | 21 |
-| Low Poly Ultimate Pack (polyperfect) | 31 | 6 |
+| Low Poly Ultimate Pack (polyperfect) | 34 | 6 |
 | Suriyun — Whale | 25 | 25 |
 | Suriyun — Pspsps Cat | 10 | 10 |
 | Hovl Studio — Toon Projectiles | 3 | 3 |
 | VFX Impact 무료판 (Wallcoeur) | 2 | 2 |
 | AllSky (rpgwhitelock) — 스카이박스 머티리얼 | 24 | — |
-| **합계** | **97** | **72** |
+| **합계** | **100** | **72** |
 
 polyperfect 쪽 13개 중 카탈로그에 없는 7개는 오두막 원본(`House_Medieval_Small`)과
 이젤·펜스처럼 씬/프리팹이 직접 참조하는 것들이다.
@@ -174,6 +174,9 @@ GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 
 | Sofa | 소품·가구 | (오두막 실내에 내장) | `Furniture_M/` |
 | Can_Paint | 소품·가구 | (오두막 실내에 내장) | `Construction_M/` |
 | Bucket_Paint_Medium | 소품·가구 | (오두막 실내에 내장) | `Construction_M/` |
+| Mirror_Tall | 소품·가구 | (`SKIN_MIRROR` 에 내장) | `Furniture_M/` |
+| Dungeon_Floor_Stone | 구조물 | (`TELEPORT_PAD` 에 내장) | `Fantasy_M/` |
+| Enter_Light | FX | (`TELEPORT_PAD` 에 내장) | `Fantasy_M/` |
 
 ### 이젤 4종 (2026-09-02 반출)
 
@@ -241,6 +244,20 @@ GroundPathBootstrap 이 바닥 위 0.03m 에 띠 메쉬로 깐다 — 지면을 
 **피벗을 확인하고 놓을 것.** `Kettle`은 피벗이 바닥보다 0.09m 아래에 있어서 y를 그냥
 바닥 높이로 두면 마루에 묻힌다. `Picture_*`·`Pinboard`·`Clock_Home`은 피벗이 중심이라
 벽에 걸 때 y가 그림 중심 높이가 된다.
+
+### 대기 마당 3종 (2026-09-10 반출)
+
+마을 아래 대기 마당(`PF_WaitingYard`)이 쓰는 것들이다. 마당의 산·화판은 이미 반출된
+Synty 산과 이젤을 그대로 쓰므로 새로 반출한 것은 셋뿐이다.
+
+| 제목 | 크기 (W×H×D) | 쓰는 곳 |
+|---|---|---|
+| Mirror_Tall | 0.45 × 1.66 × 0.35 m | `PF_SkinMirror` (마당에서 1.25배로 세운다) |
+| Dungeon_Floor_Stone | 4.00 × 0.04 × 4.00 m | `PF_TeleportPad` 바닥 |
+| Enter_Light | 4.00 × 8.00 × 4.00 m | `PF_TeleportPad` 빛기둥 (0.5배). 콜라이더가 없어 통과해 설 수 있고, 주황 발광이라 멀리서 승강장을 찾을 수 있다 |
+
+거울 후보로 `Mirror`(벽걸이)·`Mirror_Circle_Big`(원형)도 함께 보았고, 승강장 후보로
+`Altar` 도 보았지만 쓰지 않아 되돌렸다 — 반출 목록은 **실제로 쓰는 것만** 남긴다.
 
 ### 마을 오두막 (2026-09-02 반출·교체)
 

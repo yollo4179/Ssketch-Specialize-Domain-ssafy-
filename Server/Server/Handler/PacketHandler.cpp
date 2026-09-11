@@ -193,4 +193,9 @@ void PacketHandler::RegisterDraw()
 		PacketIdentifier::C2SDrawClearRequest,
 		DrawHandler::HandleDrawClear
 	);
+
+	RegisterFixed<DrawPacket::C2SDrawUndoRequestPacket>(
+		PacketIdentifier::C2SDrawUndoRequest,
+		DrawHandler::HandleDrawUndo
+	);
 }
