@@ -159,7 +159,7 @@ int main()
 
 			SocketUtils::Clear();
 
-			return 1;
+			return 10;
 		}
 
 		if (context.WaitRoomCreate() == false)
@@ -176,7 +176,7 @@ int main()
 
 			SocketUtils::Clear();
 
-			return 1;
+			return 20;
 		}
 
 		std::cout
