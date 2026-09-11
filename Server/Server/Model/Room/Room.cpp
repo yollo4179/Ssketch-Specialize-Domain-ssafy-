@@ -85,16 +85,6 @@ void Room::StartPhase(
 	const GamePhase expectedPhase = m_gamePhase;
 	const uint32 expectedSequence= m_phaseSequence;
 
-	if (m_phaseUpdateCallback)
-	{
-		m_phaseUpdateCallback(
-			m_roomId,
-			m_gamePhase,
-			m_phaseSequence,
-			m_phaseEndServerTimeMs
-		);
-	}
-
 	const std::weak_ptr<Room> weakRoom = shared_from_this();
 
 	m_scheduler.ScheduleAfter(
@@ -810,12 +800,5 @@ bool Room::TryCloseIfEmpty()
 
 	m_isClosing = true;
 	return true;
-}
-
-void Room::SetPhaseUpdateCallback(
-	PhaseUpdateCallback callback
-)
-{
-	m_phaseUpdateCallback = std::move(callback);
 }
 

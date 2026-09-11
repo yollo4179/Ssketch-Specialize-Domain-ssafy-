@@ -130,11 +130,6 @@ enum class PacketIdentifier : uint16
 	C2HWorldTransactionRequest =			2709,			// C2H (Host only)
 	H2CWorldTransactionNotification =		2710,			// H2C Broad
 
-	//2800~2899: Phase
-	S2CGamePhaseUpdateNotification =		2800,		// S2C Broad
-
-
-
 	//2900~2999: Server Authoritative GameLoop
 	S2CGameLoopStartNotification =		2900,			// S2C Broad
 	S2CGameLoopEndNotification =		2901,			// S2C Broad

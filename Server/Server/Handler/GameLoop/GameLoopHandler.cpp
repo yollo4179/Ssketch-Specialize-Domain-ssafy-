@@ -5,7 +5,6 @@
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/Managers/RoomManager.h"
-#include "Packets/InGame/Phase/GamePhasePacket.h"
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
 
@@ -110,16 +109,6 @@ void GameLoopHandler::BroadcastGamePhaseStart(SessionManager& sessions, const Ro
 
 	// 2800은 기존 클라이언트와의 호환용이다. 기존 Room::StartPhase 타이머를
 	// 다시 시작하지 않고, 현재 authoritative GameLoop의 동일한 phase를 전달한다.
-	GamePhasePacket::S2CGamePhaseUpdateNotificationPacket legacyPacket{};
-	legacyPacket.Phase = static_cast<GamePhase>(state.Phase);
-	legacyPacket.PhaseSequence = state.Revision;
-	legacyPacket.PhaseEndServerTimeMs = state.PhaseEndServerTimeMs;
-	BroadcastFixed(
-		sessions,
-		room,
-		PacketIdentifier::S2CGamePhaseUpdateNotification,
-		&legacyPacket,
-		sizeof(legacyPacket));
 }
 
 void GameLoopHandler::BroadcastGamePhaseEnd(SessionManager& sessions, const Room& room, const GameLoopState& state, GameLoopPhaseEndReason reason)

@@ -18,7 +18,6 @@
 #include <unordered_set>
 #include <memory>
 #include <chrono>
-#include <functional>
 
 class Scheduler;
 class SessionManager;
@@ -27,16 +26,6 @@ class Room final :public std::enable_shared_from_this<Room>
 {
 	
 	/*---------- 생성 및 유효성 검증 ----------*/
-public:
-	using PhaseUpdateCallback =
-		std::function<void(
-			RoomId,
-			GamePhase,
-			uint32,
-			uint64)>;
-
-	void SetPhaseUpdateCallback(PhaseUpdateCallback callback);
-
 public:
 
 	using JoinResult = ::JoinRoomResult;
@@ -309,8 +298,6 @@ private:
 	uint32 m_phaseSequence = 0;
 	
 	uint64 m_phaseEndServerTimeMs = 0;
-
-	PhaseUpdateCallback m_phaseUpdateCallback;
 
 private:
 	DrawingState m_drawingState;
