@@ -36,7 +36,7 @@ public:
 		RoomState State;
 		uint8 PlayerCount;
 		uint8 MaximumPlayers;
-		uint8 GameModeIdentifier;
+		uint8 TotalRounds;
 		uint8 IsPrivateRoom;
 		uint8 RoomTitleByteLength;
 	};
@@ -55,7 +55,7 @@ public:
 	{
 		TCPPacketHeader Header;
 		uint8 MaximumPlayers;
-		uint8 GameModeIdentifier;
+		uint8 TotalRounds;
 		uint8 IsPrivateRoom;
 		uint8 RoomTitleByteLength;
 		uint8 PasswordByteLength;
@@ -90,7 +90,7 @@ public:
 		uint8 MaximumPlayers;
 		uint8 PlayerCount;
 		RoomState State;
-		uint8 GameModeIdentifier;
+		uint8 TotalRounds;
 		uint8 IsPrivateRoom;
 		uint8 RoomTitleByteLength;
 	};
@@ -192,7 +192,7 @@ public:
 		TCPPacketHeader Header;
 		uint32 StartServerTick;
 		uint32 RandomSeed;
-		uint16 SceneIdentifier;
+		uint16 TotalRounds;
 	};
 
 	struct C2SPlayerSkinChangeRequestPacket

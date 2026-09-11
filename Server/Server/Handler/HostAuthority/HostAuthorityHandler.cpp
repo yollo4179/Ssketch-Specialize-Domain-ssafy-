@@ -548,54 +548,37 @@ bool HostAuthorityHandler::HandleSimulationReady(
 
 		SessionManager* sessionManager = &sessionRef->GetSessionManager();
 
+		/*
+		 * Legacy GamePhase timer/broadcast path is intentionally kept but disabled.
+		 * GameLoopService now owns server-time Phase/Round transitions and packets.
+		 */
+#if 0
 		const std::weak_ptr<Room> weakRoom = room;
-
 		room->SetPhaseUpdateCallback(
-			[
-				sessionManager,
-				weakRoom
-			](
-				RoomId roomId,
-				GamePhase phase,
-				uint32 phaseSequence,
-				uint64 phaseEndServerTimeMs
-				)
+			[sessionManager, weakRoom](
+				RoomId roomId, GamePhase phase, uint32 phaseSequence,
+				uint64 phaseEndServerTimeMs)
 			{
-				const auto room = weakRoom.lock();
-
-				if (room == nullptr)
+				const auto legacyRoom = weakRoom.lock();
+				if (legacyRoom == nullptr || legacyRoom->GetRoomId() != roomId)
 					return;
-
-				if (room->GetRoomId() != roomId)
-					return;
-
 				GamePhasePacket::S2CGamePhaseUpdateNotificationPacket phaseNotification{};
-
 				phaseNotification.Phase = phase;
 				phaseNotification.PhaseSequence = phaseSequence;
 				phaseNotification.PhaseEndServerTimeMs = phaseEndServerTimeMs;
-
-				for (const PlayerId targetPlayerId : room->GetPlayerIds())
+				for (const PlayerId targetPlayerId : legacyRoom->GetPlayerIds())
 				{
 					const auto targetSession = sessionManager->FindByPlayerId(targetPlayerId);
-
-					if (targetSession == nullptr || targetSession->IsConnected() == false)
-						continue;
-
-					PacketUtils::SendFixed(
-						*targetSession,
-						PacketIdentifier::S2CGamePhaseUpdateNotification,
-						phaseNotification
-					);
+					if (targetSession != nullptr && targetSession->IsConnected())
+						PacketUtils::SendFixed(*targetSession,
+							PacketIdentifier::S2CGamePhaseUpdateNotification,
+							phaseNotification);
 				}
+			});
+		room->StartPhase(GamePhase::Phase1, std::chrono::seconds(3));
+#endif
 
-			}
-		);
-		//TODO Test
-		room->StartPhase(
-			GamePhase::Phase1,
-			std::chrono::seconds(3)
-		);
+		room->StartGameLoop(*sessionManager);
 	});
 }
 

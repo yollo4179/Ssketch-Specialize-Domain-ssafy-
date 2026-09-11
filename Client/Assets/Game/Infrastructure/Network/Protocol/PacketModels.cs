@@ -140,6 +140,17 @@ public enum PacketId : ushort
     WorldTransactionNotification = 2710,      // H2C Broad
     WorldCommandResponse = 2711,              // H2C
     HostCommandResultRequest = 2712,          // H2C
+
+    // 2900~2999: Server Authoritative GameLoop
+    GameLoopStartNotification = 2900,         // S2C Broad
+    GameLoopEndNotification = 2901,           // S2C Broad
+    GameRoundStartNotification = 2902,        // S2C Broad
+    GameRoundEndNotification = 2903,          // S2C Broad
+    GamePhaseStartNotification = 2904,        // S2C Broad
+    GamePhaseEndNotification = 2905,          // S2C Broad
+    GamePhaseTransitionNotification = 2906,   // S2C Broad
+    GamePhaseTransitionReadyRequest = 2907,   // C2S
+    GamePhaseTransitionReadyNotification = 2908, // S2C Broad
     // ------------------------------------------------ Legacy wire fixture (runtime 비활성)
     UpdateCharacterStateRequest = 3003,
     RoomCharacterSnapshotNotification = 3004,

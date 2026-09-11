@@ -212,3 +212,10 @@ void Scheduler::Run()
 		}
 	}
 }
+
+uint32 Scheduler::NowMilliseconds() const noexcept
+{
+	const auto now = Clock::now().time_since_epoch();
+	return static_cast<uint32>(
+		std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+}

@@ -108,7 +108,7 @@ enum class PacketIdentifier : uint16
 	S2CHostClockProbeNotification =			2506,			// S2C UDP (Host only)
 	C2SHostClockReplyRequest =				2507,			// C2S UDP (Host only)
 	S2CHostClockProbeResponse =				2508,			// S2C UDP
-	// 2600~2699:
+	// 2600~2699: Lifecycle(Editing don't touch)
 	S2CSimulationStartedNotification =		2600,			// S2C Broad
 	S2CSimulationEndedNotification =		2601,			// S2C Broad
 	C2SHostGameLifecycleRequest =			2602,			// C2S (Host only)
@@ -131,6 +131,19 @@ enum class PacketIdentifier : uint16
 	H2CWorldTransactionNotification =		2710,			// H2C Broad
 
 	//2800~2899: Phase
-	S2CGamePhaseUpdateNotification =	2800,			// Broad	
+	S2CGamePhaseUpdateNotification =		2800,		// S2C Broad
+
+
+
+	//2900~2999: Server Authoritative GameLoop
+	S2CGameLoopStartNotification =		2900,			// S2C Broad
+	S2CGameLoopEndNotification =		2901,			// S2C Broad
+	S2CGameRoundStartNotification =		2902,			// S2C Broad
+	S2CGameRoundEndNotification =		2903,			// S2C Broad
+	S2CGamePhaseStartNotification =		2904,			// S2C Broad
+	S2CGamePhaseEndNotification =		2905,			// S2C Broad
+	S2CGamePhaseTransitionNotification = 2906,			// S2C Broad
+	C2SGamePhaseTransitionReadyRequest = 2907,			// C2S
+	S2CGamePhaseTransitionReadyNotification = 2908,		// S2C Broad
 
 };

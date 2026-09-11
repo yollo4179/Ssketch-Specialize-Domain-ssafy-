@@ -4,6 +4,7 @@
 #include "Threading/Scheduler/Scheduler.h"
 
 #include "Model/Room/Room.h"
+#include "Session/SessionManager.h"
 
 #include <algorithm>
 
@@ -11,7 +12,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 	RoomId roomId,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
-	uint8 gameModeIdentifier,
+	uint8 totalRounds,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId,
@@ -41,7 +42,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 		roomId,
 		roomTitle,
 		maxPlayerCount,
-		gameModeIdentifier,
+		totalRounds,
 		isPrivate,
 		password,
 		hostPlayerId,
@@ -73,12 +74,10 @@ void Room::StartPhase(
 
 	++m_phaseSequence;
 
-
 	m_phaseEndServerTimeMs =
 		TimeUtils::GetUnixTimeMs() + static_cast<uint64> (duration.count());
 
 	const GamePhase expectedPhase = m_gamePhase;
-
 	const uint32 expectedSequence= m_phaseSequence;
 
 	if (m_phaseUpdateCallback)
@@ -90,7 +89,7 @@ void Room::StartPhase(
 			m_phaseEndServerTimeMs
 		);
 	}
-	
+
 	const std::weak_ptr<Room> weakRoom = shared_from_this();
 
 	m_scheduler.ScheduleAfter(
@@ -130,7 +129,6 @@ void Room::NextPhase(
 {
 	if (m_gamePhase != expectedPhase)
 		return;
-
 	if (m_phaseSequence != expectedSequence)
 		return;
 
@@ -153,7 +151,6 @@ void Room::NextPhase(
 		break;
 	default:
 		break;
-
 	}
 }
 
@@ -165,13 +162,11 @@ bool Room::SetGamePhase(GamePhase gamePhase)
 	case GamePhase::Phase2:
 	case GamePhase::Phase3:
 		break;
-
 	default:
 		return false;
 	}
 
 	m_gamePhase = gamePhase;
-	
 	return true;
 }
 
@@ -258,7 +253,7 @@ Room::Room(
 	RoomId roomId,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
-	uint8 gameModeIdentifier,
+	uint8 totalRounds,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId,
@@ -266,12 +261,13 @@ Room::Room(
 	: m_roomId(roomId),
 	  m_roomTitle(roomTitle),
 	  m_maxPlayerCount(maxPlayerCount),
-	  m_gameModeIdentifier(gameModeIdentifier),
+	  m_totalRounds(totalRounds),
 	  m_isPrivate(isPrivate),
 	  m_password(password),
 	  m_hostPlayerId(hostPlayerId),
 	  m_playerIds{ hostPlayerId },
 	  m_readyStates{ { hostPlayerId, false } },
+	  m_gameLoopService(scheduler, totalRounds),
 	  m_scheduler(scheduler)
 {
 	const EntityId hostEntityId = AllocateEntityIdLocked();
@@ -287,7 +283,72 @@ Room::Room(
 
 Room::~Room()
 {
+	m_gameLoopService.Stop();
 	_jobQueue.Shutdown();
+}
+
+void Room::StartGameLoop(uint32 startServerTick)
+{
+	m_gameLoopService.Start(startServerTick);
+}
+
+void Room::StartGameLoop(SessionManager& sessionManager, uint32 startServerTick)
+{
+	static_cast<void>(startServerTick);
+	StartGameLoop(sessionManager);
+}
+
+void Room::StartGameLoop(SessionManager& sessionManager)
+{
+	m_gameLoopService.SetBroadcastContext(*this, sessionManager);
+	m_gameLoopService.Start();
+}
+
+void Room::StopGameLoop()
+{
+	m_gameLoopService.Stop();
+}
+
+bool Room::SetGameLoopTotalRound(uint32 totalRound)
+{
+	return m_gameLoopService.SetTotalRound(totalRound);
+}
+
+bool Room::IsGameLoopRunning() const
+{
+	return m_gameLoopService.IsRunning();
+}
+
+GameLoopState Room::GetGameLoopState() const
+{
+	return m_gameLoopService.GetState();
+}
+
+void Room::SyncLegacyGamePhase(GameLoopPhase phase)
+{
+	switch (phase)
+	{
+	case GameLoopPhase::Daytime:
+		SetGamePhase(GamePhase::Phase1);
+		break;
+	case GameLoopPhase::Night:
+		SetGamePhase(GamePhase::Phase2);
+		break;
+	case GameLoopPhase::Dawn:
+		SetGamePhase(GamePhase::Phase3);
+		break;
+	}
+}
+
+bool Room::AcceptGameLoopTransitionReady(
+	PlayerId playerId,
+	uint32 gameLoopId,
+	uint32 transitionId,
+	uint32 revision,
+	bool isReady)
+{
+	return m_gameLoopService.AcceptTransitionReady(
+		playerId, gameLoopId, transitionId, revision, isReady);
 }
 
 RoomId Room::GetRoomId() const
@@ -318,9 +379,9 @@ RoomState Room::GetState() const
 	return m_state;
 }
 
-uint8 Room::GetGameModeIdentifier() const
+uint8 Room::GetTotalRounds() const
 {
-	return m_gameModeIdentifier;
+	return m_totalRounds;
 }
 
 PlayerId Room::GetHostPlayerId() const
@@ -744,3 +805,4 @@ void Room::SetPhaseUpdateCallback(
 {
 	m_phaseUpdateCallback = std::move(callback);
 }
+

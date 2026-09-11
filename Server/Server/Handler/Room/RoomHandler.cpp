@@ -224,7 +224,7 @@ namespace
             response.MaximumPlayers = static_cast<uint8>(room->GetMaxPlayerCount());
             response.PlayerCount = static_cast<uint8>(playerIds.size());
             response.State = room->GetState();
-            response.GameModeIdentifier = room->GetGameModeIdentifier();
+            response.TotalRounds = room->GetTotalRounds();
             response.IsPrivateRoom = room->IsPrivate() ? 1 : 0;
             response.RoomTitleByteLength = static_cast<uint8>(roomTitle.size());
 
@@ -731,7 +731,7 @@ bool RoomHandler::HandleRoomCreateRequest(
     const auto room = RoomManager::GetInstance()->CreateRoom(
         roomTitle,
         packet.MaximumPlayers,
-        packet.GameModeIdentifier,
+        packet.TotalRounds,
         isPrivate,
         password,
         player->GetPlayerId());
@@ -782,7 +782,7 @@ bool RoomHandler::HandleRoomCreateRequest(
         room->GetRoomId(),
         MakePlayerActionMessage(player, "방을 생성했습니다.") +
         " maximum_players=" + std::to_string(packet.MaximumPlayers) +
-        " game_mode=" + std::to_string(packet.GameModeIdentifier) +
+        " total_rounds=" + std::to_string(packet.TotalRounds) +
         " is_private=" + std::to_string(packet.IsPrivateRoom));
     SendCreateResponse(
         session,
@@ -849,7 +849,7 @@ bool RoomHandler::HandleRoomListRequest(
         summary.State = room->GetState();
         summary.PlayerCount = static_cast<uint8>(room->GetPlayerCount());
         summary.MaximumPlayers = static_cast<uint8>(room->GetMaxPlayerCount());
-        summary.GameModeIdentifier = room->GetGameModeIdentifier();
+            summary.TotalRounds = room->GetTotalRounds();
         summary.IsPrivateRoom = room->IsPrivate() ? 1 : 0;
         summary.RoomTitleByteLength = static_cast<uint8>(title.size());
         PacketUtils::Append(bytes, summary);
@@ -1533,7 +1533,7 @@ bool RoomHandler::HandleGameStartRequest(
 
             notification.RandomSeed = gameRandomSeed;
 
-            notification.SceneIdentifier = room->GetGameModeIdentifier();
+			notification.TotalRounds = room->GetTotalRounds();
 
             BroadcastFixed(
                 *sessionRef,

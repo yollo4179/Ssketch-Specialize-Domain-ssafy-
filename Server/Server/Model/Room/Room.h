@@ -5,6 +5,7 @@
 #include "Model/Movement/CharacterState.h"
 #include "Model/Room/Types/ChatTypes.h"
 #include "Model/Room/Services/HostAuthorityRoomService.h"
+#include "Model/Room/Services/GameLoop/GameLoopService.h"
 #include "Model/Room/Types/Host/HostAuthorityInputTypes.h"
 #include "Model/Room/Types/RoomTypes.h"
 #include "Model/Draw/DrawingState.h"
@@ -20,6 +21,7 @@
 #include <functional>
 
 class Scheduler;
+class SessionManager;
 
 class Room final :public std::enable_shared_from_this<Room>
 {
@@ -54,7 +56,7 @@ public:
 		RoomId roomId,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
-		uint8 gameModeIdentifier,
+		uint8 totalRounds,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId,
@@ -71,7 +73,7 @@ public:
 	uint32 GetMaxPlayerCount() const;
 	uint32 GetPlayerCount() const;
 	RoomState GetState() const;
-	uint8 GetGameModeIdentifier() const;
+	uint8 GetTotalRounds() const;
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
@@ -104,6 +106,27 @@ public:
 	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
 	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
 	bool StartHostAuthority(const HostAuthorityStartRequest& request);
+	/*------------------------------
+			Game Loop
+	-----------------------------*/
+	void StartGameLoop(uint32 startServerTick);
+	void StartGameLoop(SessionManager& sessionManager);
+	void StartGameLoop(SessionManager& sessionManager, uint32 startServerTick);
+	void StopGameLoop();
+	bool SetGameLoopTotalRound(uint32 totalRound);
+	bool IsGameLoopRunning() const;
+	GameLoopState GetGameLoopState() const;
+	void SyncLegacyGamePhase(GameLoopPhase phase);
+	bool AcceptGameLoopTransitionReady(
+		PlayerId playerId,
+		uint32 gameLoopId,
+		uint32 transitionId,
+		uint32 revision,
+		bool isReady);
+	/*------------------------------
+			Game Loop
+	-----------------------------*/
+
 
 	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
@@ -223,7 +246,7 @@ private:
 		RoomId roomId,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
-		uint8 gameModeIdentifier,
+		uint8 totalRounds,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId,
@@ -249,7 +272,7 @@ private:
 	std::wstring m_roomTitle;
 	uint32 m_maxPlayerCount = 0;
 	RoomState m_state = RoomState::Waiting;
-	uint8 m_gameModeIdentifier = 0;
+	uint8 m_totalRounds = 3;
 	bool m_isPrivate = false;
 	std::wstring m_password;
 
@@ -270,6 +293,7 @@ private:
 
 private:
 	HostAuthorityRoomService m_hostAuthorityService;
+	GameLoopService m_gameLoopService;
 	mutable Mutex m_lock;
 
 

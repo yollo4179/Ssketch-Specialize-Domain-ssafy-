@@ -1,0 +1,90 @@
+using System;
+
+internal static class GameLoopWire
+{
+    public static ServerGameLoopPhase Phase(PacketReader reader)
+    {
+        byte value = reader.ReadUInt8();
+        if (value > (byte)ServerGameLoopPhase.Dawn)
+            throw new ProtocolViolationException($"Unknown GameLoop phase: {value}.");
+        return (ServerGameLoopPhase)value;
+    }
+
+    public static GameLoopPhaseEndReason PhaseEndReason(PacketReader reader)
+    {
+        byte value = reader.ReadUInt8();
+        if (value > (byte)GameLoopPhaseEndReason.MatchAborted)
+            throw new ProtocolViolationException($"Unknown GameLoop phase end reason: {value}.");
+        return (GameLoopPhaseEndReason)value;
+    }
+
+    public static GameLoopEndReason EndReason(PacketReader reader)
+    {
+        byte value = reader.ReadUInt8();
+        if (value > (byte)GameLoopEndReason.Aborted)
+            throw new ProtocolViolationException($"Unknown GameLoop end reason: {value}.");
+        return (GameLoopEndReason)value;
+    }
+
+    public static GameLoopTransitionStep TransitionStep(PacketReader reader)
+    {
+        byte value = reader.ReadUInt8();
+        if (value > (byte)GameLoopTransitionStep.Completed)
+            throw new ProtocolViolationException($"Unknown GameLoop transition step: {value}.");
+        return (GameLoopTransitionStep)value;
+    }
+}
+
+public sealed class GameLoopStartNotificationCodec : IPayloadCodec<GameLoopStartNotification>
+{
+    public byte[] Encode(GameLoopStartNotification m) { PacketWriter w = new PacketWriter(19); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8(m.TotalRounds); w.WriteUInt8(m.CurrentRound); w.WriteUInt8((byte)m.Phase); w.WriteUInt32(m.PhaseStartServerTimeMs); w.WriteUInt32(m.PhaseEndServerTimeMs); return w.ToArray(); }
+    public GameLoopStartNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GameLoopStartNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt8(), r.ReadUInt8(), GameLoopWire.Phase(r), r.ReadUInt32(), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GameLoopStartNotification)); return m; }
+}
+
+public sealed class GameLoopEndNotificationCodec : IPayloadCodec<GameLoopEndNotification>
+{
+    public byte[] Encode(GameLoopEndNotification m) { PacketWriter w = new PacketWriter(14); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8((byte)m.Reason); w.WriteUInt8(m.CompletedRounds); w.WriteUInt32(m.EndServerTimeMs); return w.ToArray(); }
+    public GameLoopEndNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GameLoopEndNotification(r.ReadUInt32(), r.ReadUInt32(), GameLoopWire.EndReason(r), r.ReadUInt8(), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GameLoopEndNotification)); return m; }
+}
+
+public sealed class GameRoundStartNotificationCodec : IPayloadCodec<GameRoundStartNotification>
+{
+    public byte[] Encode(GameRoundStartNotification m) { PacketWriter w = new PacketWriter(14); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8(m.CurrentRound); w.WriteUInt8(m.TotalRounds); w.WriteUInt32(m.RoundStartServerTimeMs); return w.ToArray(); }
+    public GameRoundStartNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GameRoundStartNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt8(), r.ReadUInt8(), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GameRoundStartNotification)); return m; }
+}
+
+public sealed class GameRoundEndNotificationCodec : IPayloadCodec<GameRoundEndNotification>
+{
+    public byte[] Encode(GameRoundEndNotification m) { PacketWriter w = new PacketWriter(14); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8(m.EndedRound); w.WriteUInt8(m.TotalRounds); w.WriteUInt32(m.RoundEndServerTimeMs); return w.ToArray(); }
+    public GameRoundEndNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GameRoundEndNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt8(), r.ReadUInt8(), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GameRoundEndNotification)); return m; }
+}
+
+public sealed class GamePhaseStartNotificationCodec : IPayloadCodec<GamePhaseStartNotification>
+{
+    public byte[] Encode(GamePhaseStartNotification m) { PacketWriter w = new PacketWriter(18); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8(m.CurrentRound); w.WriteUInt8((byte)m.Phase); w.WriteUInt32(m.PhaseStartServerTimeMs); w.WriteUInt32(m.PhaseEndServerTimeMs); return w.ToArray(); }
+    public GamePhaseStartNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GamePhaseStartNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt8(), GameLoopWire.Phase(r), r.ReadUInt32(), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GamePhaseStartNotification)); return m; }
+}
+
+public sealed class GamePhaseEndNotificationCodec : IPayloadCodec<GamePhaseEndNotification>
+{
+    public byte[] Encode(GamePhaseEndNotification m) { PacketWriter w = new PacketWriter(15); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8(m.CurrentRound); w.WriteUInt8((byte)m.Phase); w.WriteUInt8((byte)m.Reason); w.WriteUInt32(m.PhaseEndServerTimeMs); return w.ToArray(); }
+    public GamePhaseEndNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GamePhaseEndNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt8(), GameLoopWire.Phase(r), GameLoopWire.PhaseEndReason(r), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GamePhaseEndNotification)); return m; }
+}
+
+public sealed class GamePhaseTransitionNotificationCodec : IPayloadCodec<GamePhaseTransitionNotification>
+{
+    public byte[] Encode(GamePhaseTransitionNotification m) { PacketWriter w = new PacketWriter(16); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt8(m.CurrentRound); w.WriteUInt8((byte)m.EndingPhase); w.WriteUInt8((byte)m.NextPhase); w.WriteUInt8((byte)m.Step); w.WriteUInt32(m.TransitionId); return w.ToArray(); }
+    public GamePhaseTransitionNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GamePhaseTransitionNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt8(), GameLoopWire.Phase(r), GameLoopWire.Phase(r), GameLoopWire.TransitionStep(r), r.ReadUInt32()); r.EnsureFullyConsumed(nameof(GamePhaseTransitionNotification)); return m; }
+}
+
+public sealed class GamePhaseTransitionReadyRequestCodec : IPayloadCodec<GamePhaseTransitionReadyRequest>
+{
+    public byte[] Encode(GamePhaseTransitionReadyRequest m) { PacketWriter w = new PacketWriter(13); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.TransitionId); w.WriteUInt32(m.Revision); w.WriteBoolean(m.IsReady); return w.ToArray(); }
+    public GamePhaseTransitionReadyRequest Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GamePhaseTransitionReadyRequest(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadBoolean()); r.EnsureFullyConsumed(nameof(GamePhaseTransitionReadyRequest)); return m; }
+}
+
+public sealed class GamePhaseTransitionReadyNotificationCodec : IPayloadCodec<GamePhaseTransitionReadyNotification>
+{
+    public byte[] Encode(GamePhaseTransitionReadyNotification m) { PacketWriter w = new PacketWriter(21); w.WriteUInt32(m.GameLoopId); w.WriteUInt32(m.Revision); w.WriteUInt32(m.TransitionId); w.WriteUInt64(m.PlayerIdentifier); w.WriteUInt8(m.ReadyPlayerCount); return w.ToArray(); }
+    public GamePhaseTransitionReadyNotification Decode(ReadOnlyMemory<byte> p) { PacketReader r = new PacketReader(p.Span); var m = new GamePhaseTransitionReadyNotification(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt64(), r.ReadUInt8()); r.EnsureFullyConsumed(nameof(GamePhaseTransitionReadyNotification)); return m; }
+}

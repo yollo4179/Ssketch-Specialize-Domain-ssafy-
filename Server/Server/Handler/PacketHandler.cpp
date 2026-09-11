@@ -9,6 +9,7 @@
 #include "Handler/Heartbeat/HeartbeatHandler.h"
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
 #include "Handler/Draw/DrawHandler.h"
+#include "Handler/GameLoop/GameLoopHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 
@@ -19,6 +20,7 @@
 #include "Packets/Heartbeat/HeartbeatPacket.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
 #include "Packets/Draw/DrawPacket.h"
+#include "Packets/InGame/GameLoop/GameLoopPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -57,6 +59,7 @@ void PacketHandler::Register()
 	RegisterHeartbeat();
 	RegisterHostAuthority();
 	RegisterDraw();
+	RegisterGameLoop();
 }
 
 void PacketHandler::RegisterConnect()
@@ -198,4 +201,11 @@ void PacketHandler::RegisterDraw()
 		PacketIdentifier::C2SDrawUndoRequest,
 		DrawHandler::HandleDrawUndo
 	);
+}
+
+void PacketHandler::RegisterGameLoop()
+{
+	RegisterFixed<GameLoopPacket::C2SGamePhaseTransitionReadyRequestPacket>(
+		PacketIdentifier::C2SGamePhaseTransitionReadyRequest,
+		GameLoopHandler::HandleTransitionReady);
 }
