@@ -46,6 +46,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private PlayerInputReader _inputReader;
     private CharacterController _controller;
     private Transform _visualRoot;
+    private CharacterRig _rig;
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
     private PlayerAnimatorDriver _animator;
@@ -69,6 +70,23 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// </remarks>
     private Behaviour[] _suspendedWhileSimulating = Array.Empty<Behaviour>();
     private bool _suspended;
+
+    /// <summary>상호작용 잠금(이젤 그리기 등)으로 이동을 막아 둔 상태입니다.</summary>
+    private bool _movementEnabled = true;
+
+    /// <summary>
+    /// 호스트 권위 세션이라 <c>OfflinePlayerController</c>를 꺼 둔 상태인지입니다.
+    ///
+    /// 이 동안에는 그 컨트롤러의 <c>enabled</c>를 밖에서 만지면 안 됩니다. 켜는 순간
+    /// 권위 경로와 <b>동시에</b> 캐릭터를 움직여 이동속도가 두 배가 됩니다.
+    /// </summary>
+    public bool IsSuspendingLocalControl => _suspended;
+
+    /// <summary>
+    /// 이동 잠금을 겁니다. 컨트롤러를 끄지 않고 입력만 중립으로 만듭니다 — 잠긴 동안에도
+    /// 호스트에는 tick이 계속 올라가야 예측이 어긋나지 않습니다.
+    /// </summary>
+    public void SetMovementEnabled(bool enabled) => _movementEnabled = enabled;
 
     /// <summary>마지막으로 예측한 상태입니다. 진단 HUD가 읽습니다.</summary>
     public HostCharacterState PredictedState => _motor?.State ?? default;
@@ -201,6 +219,32 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         ApplyLocalAnimation(frame);
     }
 
+    /// <summary>
+    /// 이 캐릭터의 시각 루트입니다. <b>파괴되었으면 다시 찾습니다.</b>
+    ///
+    /// 외형을 갈아끼우는 곳이 있습니다 — 대기 마당의 스킨 거울은 옛 외형을
+    /// <c>Destroy</c>하고 <c>CharacterRig.Rebind</c>로 새 것을 겁니다. 그때 이 컴포넌트가
+    /// <c>Configure</c> 때 받아 둔 Transform은 파괴된 것을 가리키게 되고,
+    /// <see cref="LateUpdate"/>가 매 프레임 <c>MissingReferenceException</c>을 토합니다.
+    ///
+    /// 교체하는 쪽의 "다시 걸 부품 목록"에 우리를 더하는 대신 여기서 스스로
+    /// 되찾는 이유는, 그 목록이 바로 이 저장소가 반복해서 사고를 낸 형태이기
+    /// 때문입니다(같은 사실을 여러 곳에 적어 두면 한쪽만 갱신됩니다).
+    /// <see cref="CharacterRig"/>가 항상 현재 외형을 알고 있으므로 그것을 묻습니다.
+    /// </summary>
+    private Transform VisualRoot
+    {
+        get
+        {
+            if (_visualRoot != null) return _visualRoot;
+
+            if (_rig == null) _rig = GetComponent<CharacterRig>();
+            if (_rig != null && _rig.VisualRoot != null) _visualRoot = _rig.VisualRoot;
+
+            return _visualRoot;
+        }
+    }
+
     private void LateUpdate()
     {
         if (!_configured) return;
@@ -220,7 +264,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             }
         }
 
-        _visualRoot.position = transform.position + _visualOffset;
+        Transform visualRoot = VisualRoot;
+        if (visualRoot == null) return;
+
+        visualRoot.position = transform.position + _visualOffset;
     }
 
     /// <summary>호스트가 정한 고정 dt입니다.</summary>
@@ -244,7 +291,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         float aimPitch = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         HostAuthorityObjectReplica equipped = HeldItemUtility.EquippedNetworkReplica;
-        bool incapacitated = _stunnable != null && _stunnable.IsIncapacitated;
+
+        // 이동 잠금은 기절과 같은 자리에서 처리합니다 — 둘 다 "입력은 계속 올리되
+        // 움직이지 않는다"이고, 컨트롤러를 끄는 방식이 아닙니다.
+        bool incapacitated =
+            (_stunnable != null && _stunnable.IsIncapacitated) || !_movementEnabled;
         return new PlayerInputSample(
             incapacitated ? Vector2.zero : new Vector2(world.x, world.z),
             aimYaw,
@@ -291,7 +342,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
     private void ApplyLocalAnimation(in PlayerInputFrame frame)
     {
-        bool incapacitated = _stunnable != null && _stunnable.IsIncapacitated;
+        // 이동 잠금도 여기에 포함해야 합니다. 애니메이션은 입력 프레임을 직접 보므로,
+        // 잠금을 CreateSample에만 걸면 제자리에서 걷는 모션만 계속 재생됩니다.
+        bool incapacitated =
+            (_stunnable != null && _stunnable.IsIncapacitated) || !_movementEnabled;
         Vector2 movement = incapacitated
             ? Vector2.zero : Vector2.ClampMagnitude(frame.Move, 1f);
         bool isRunning = !incapacitated &&
@@ -309,8 +363,13 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         _wasAnimationGrounded = grounded;
     }
 
-    private void ApplyYaw(float yaw) =>
-        _visualRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
+    private void ApplyYaw(float yaw)
+    {
+        Transform visualRoot = VisualRoot;
+        if (visualRoot == null) return;
+
+        visualRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
+    }
 
     // ------------------------------------------------------------------ 재조정
 
@@ -328,7 +387,12 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         if (_isLocalAuthorityHost()) return;
 
         Vector3 predictedBefore = transform.position;
-        Vector3 visualBefore = _visualRoot.position;
+        // 외형이 없는 한 순간에는 물리 위치를 그대로 씁니다 — 보정 offset은
+        // "화면이 어디에 있었는가"에서 나오는데, 그 화면이 없었으면 뜼게 할 것도 없습니다.
+        Transform visualRootForReconcile = VisualRoot;
+        Vector3 visualBefore = visualRootForReconcile != null
+            ? visualRootForReconcile.position
+            : transform.position;
 
         IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
         bool hasInputAfterConfirmed = false;
@@ -381,6 +445,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         {
             _visualOffset = Vector3.zero;
             _visualOffsetRemaining = 0f;
+
+            // 카메라도 함께 끊어 줍니다. 3인칭 카메라는 SmoothDamp로 따라오므로, 여기서
+            // 끊지 않으면 옛 자리에서 새 자리까지 마을을 가로질러 날아가며 그 사이 지형을
+            // 통과합니다. 게스트가 귀가 snapshot을 받는 경로도 여기입니다.
+            PlayerCameraController.Local?.SnapToTarget();
             return;
         }
 

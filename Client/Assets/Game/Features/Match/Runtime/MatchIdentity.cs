@@ -67,4 +67,24 @@ public static class MatchIdentity
     /// 예정이라 소유자와 오브젝트가 같은 체계 위에 놓입니다.
     /// </remarks>
     public static string LabelFor(ushort entityIdentifier) => "E" + entityIdentifier;
+
+    /// <summary>
+    /// <see cref="LabelFor"/>가 만든 라벨에서 EntityId를 되돌립니다.
+    ///
+    /// 라벨 형식을 아는 곳이 여기뿐이므로 파싱도 여기에 둡니다. 이 값이 있어야
+    /// 원장·캔버스 식별자를 <b>명단 순서가 아니라 EntityId</b>로 잡을 수 있습니다 —
+    /// 순서는 클라이언트마다 다를 수 있어서(EntityId가 아직 없는 참가자는 명단에서
+    /// 빠집니다) 같은 캔버스를 서로 다른 사람 것으로 보게 됩니다.
+    /// </summary>
+    public static bool TryParseEntityId(string label, out ushort entityIdentifier)
+    {
+        entityIdentifier = 0;
+        if (string.IsNullOrEmpty(label) || label[0] != 'E') return false;
+
+        return ushort.TryParse(
+            label.Substring(1),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out entityIdentifier) && entityIdentifier != 0;
+    }
 }

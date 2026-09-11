@@ -147,6 +147,15 @@ public enum PacketId : ushort
     WorldTransactionNotification = 2710,      // H2C Broad
     WorldCommandResponse = 2711,              // H2C
     HostCommandResultRequest = 2712,          // H2C
+
+    // 2800~2899: Phase
+    //
+    // 서버가 자기 스케줄러로 낮→저녁→아침을 돌리고 방 전체에 알립니다
+    // (`Room::StartPhase`/`NextPhase`, 2026-09-11 pull). 예전에는 Unity 호스트가
+    // 2709로 제안하고 2710으로 확정받는 것이 유일한 경로였는데, 이제 페이즈의
+    // 시계는 서버에 있습니다.
+    GamePhaseUpdateNotification = 2800,       // S2C Broad
+
     // ------------------------------------------------ Legacy wire fixture (runtime 비활성)
     UpdateCharacterStateRequest = 3003,
     RoomCharacterSnapshotNotification = 3004,

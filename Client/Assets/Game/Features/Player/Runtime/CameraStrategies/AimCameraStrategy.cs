@@ -51,4 +51,6 @@ public sealed class AimCameraStrategy : ICameraViewStrategy
     {
         _placement.Exit(context);
     }
+
+    public void Snap() => _placement.Snap();
 }

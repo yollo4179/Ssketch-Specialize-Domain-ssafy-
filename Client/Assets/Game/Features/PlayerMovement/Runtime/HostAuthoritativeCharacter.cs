@@ -20,6 +20,10 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
     public uint StateRevision { get; private set; }
     public HostResolvedInput LastResolvedInput { get; private set; }
     public bool IsIncapacitated => _stunnable != null && _stunnable.IsIncapacitated;
+
+    /// <summary>모터가 확정한 몸의 yaw(도)입니다. 공격 방향은 카메라가 아니라 이 값을
+    /// 기준으로 삼습니다(S15P21D204-425).</summary>
+    public float VisualYaw => _motor != null ? _motor.VisualYaw : transform.eulerAngles.y;
     public float StunRemaining => _stunnable != null ? _stunnable.StunRemaining : 0f;
 
     /// <summary>Fire/상호작용처럼 모터 밖의 호스트 규칙이 같은 tick 입력을 소비할 경계입니다.</summary>
@@ -76,6 +80,53 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
     {
         ThrowIfNotConfigured();
         return _motor.CaptureState();
+    }
+
+    /// <summary>
+    /// 다음 snapshot 한 번이 <c>Teleport</c>로 표시돼야 하는지입니다.
+    ///
+    /// 표시하지 않으면 받는 쪽이 이 이동을 <b>정상 이동으로 착각</b>합니다. 로컬은 보정
+    /// offset을 걸어 캐릭터를 원래 자리로 끌고 가려 하고, 원격은 옛 위치와 새 위치를
+    /// 보간해 지도를 가로질러 미끄러집니다.
+    /// </summary>
+    public bool HasPendingTeleport { get; private set; }
+
+    /// <summary>
+    /// 이 액터를 지정한 자리로 옮깁니다. <b>호스트에서만</b> 부릅니다 — 권위 위치를
+    /// 직접 바꾸는 조작입니다.
+    ///
+    /// 속도를 모두 0으로 지웁니다. 남겨 두면 도착하자마자 직전 뜀박질 속도로 미끄러지고,
+    /// 외력(넉백)이 남아 있으면 집 밖으로 밀려납니다.
+    /// </summary>
+    public void TeleportTo(Vector3 position, float yawDegrees)
+    {
+        ThrowIfNotConfigured();
+
+        CharacterMotorState before = _motor.CaptureState();
+        _motor.RestoreState(new CharacterMotorState(
+            position,
+            yawDegrees,
+            Vector3.zero,
+            Vector3.zero,
+            isGrounded: true,
+            isCarrying: before.IsCarrying));
+
+        HasPendingTeleport = true;
+        AdvanceStateRevision();
+    }
+
+    /// <summary>
+    /// teleport 표시를 <b>실제로 전송되는 snapshot에서만</b> 소비합니다.
+    ///
+    /// 호스트는 tick마다 snapshot을 만들지만 stride마다 하나씩만 보냅니다. 만들 때마다
+    /// 지우면 보내지 않는 frame에서 표시가 사라져, 정작 전송되는 snapshot은 순간이동을
+    /// 알리지 못합니다.
+    /// </summary>
+    public bool ConsumePendingTeleport()
+    {
+        if (!HasPendingTeleport) return false;
+        HasPendingTeleport = false;
+        return true;
     }
 
     /// <summary>운반·기절·teleport처럼 구조적 상태가 바뀌었음을 snapshot에 표시합니다.</summary>

@@ -26,6 +26,43 @@ public static class DrawingSliceBootstrap
         _drawingConfig = drawingConfig;
         _networkService = networkService;
 
+        // 재시도용으로 기억해 둡니다 — 아래 EntityId 대기에 걸리면 같은 인자로 다시 옵니다.
+        _pendingPrefabs = prefabs;
+        _pendingLayout = layout;
+        _pendingPhaseConfig = phaseConfig;
+        _pendingPromptConfig = promptConfig;
+        _pendingInstallDoorLocks = installDoorLocks;
+        _hasPendingArgs = true;
+
+        if (!_buildPending)
+        {
+            _buildPending = true;
+            _buildPendingSince = Time.unscaledTime;
+        }
+
+        // EntityId가 아직 없는 참가자가 있으면 <b>아무것도 짓지 않고 기다립니다</b>.
+        //
+        // MatchDirector.CreateFromRoom은 EntityId가 0인 사람을 명단에서 빼고, 그 명단으로
+        // 만든 배치는 WorldLayoutPresenter에 그대로 고정됩니다. 즉 한 프레임 늦게 도착한
+        // EntityId 하나 때문에 그 사람이 <b>매치 내내</b> 집도 이젤도 갖지 못합니다.
+        // 지어 놓고 나중에 고치는 것보다 잠깐 기다리는 편이 훨씬 안전합니다 — 이미 세운
+        // 마을을 다시 세우려면 캔버스에 그려진 그림까지 함께 버려야 합니다.
+        if (!IsRosterReady(out string notReadyReason))
+        {
+            if (Time.unscaledTime - _buildPendingSince < EntityWaitTimeoutSeconds)
+            {
+                return;
+            }
+
+            // 영영 오지 않을 수도 있습니다. 그때는 마을이 아예 없는 것보다 한 명이
+            // 빠진 마을이 낫습니다 — 다만 조용히 넘어가지는 않습니다.
+            Debug.LogError(
+                $"[Match] EntityId를 {EntityWaitTimeoutSeconds:F0}초 기다렸지만 {notReadyReason} " +
+                "그대로 마을을 세웁니다. 그 참가자는 집과 이젤을 갖지 못합니다.");
+        }
+
+        _buildPending = false;
+
         // 마을을 세우기 전에 명단을 확정해야 한다 — 집과 이젤이 명단 순서대로 배정된다.
         BindRoomParticipantsIfAvailable();
 
@@ -34,6 +71,10 @@ public static class DrawingSliceBootstrap
         if (Object.FindFirstObjectByType<House>() == null)
         {
             PaintingAuthorityService.Reset();
+
+            // 배치도 함께 비웁니다. static이라 씬을 다시 들어와도 남는데, 이전
+            // 매치의 주인 라벨이 그대로 붙은 마을이 다시 서게 됩니다.
+            WorldLayoutPresenter.Reset();
         }
 
         // 씬을 다시 들어올 때 이전 매치의 그림 원장이 남아 있으면 안 됩니다 — ID가 계속
@@ -47,14 +88,22 @@ public static class DrawingSliceBootstrap
         // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
         PhaseController.Instance.Configure(phaseConfig, promptConfig);
 
+        // 마을을 세우기 전에 배치를 확정합니다. 실패하면 <b>아무것도 짓지 않습니다</b> —
+        // 일부만 지으면 자리를 못 받은 참가자가 집 없이 시작하고, 그 상태가 화면상
+        // 정상으로 보입니다.
+        if (!EnsureWorldLayout(layout))
+        {
+            return;
+        }
+
         if (Object.FindFirstObjectByType<House>() == null)
         {
-            BuildVillage(prefabs, layout, installDoorLocks);
+            BuildVillage(prefabs, installDoorLocks);
         }
 
         if (Object.FindFirstObjectByType<PaintingEasel>() == null)
         {
-            BuildPaintingRing(prefabs, layout);
+            BuildPaintingRing(prefabs);
         }
 
         if (Object.FindFirstObjectByType<DayNightController>() == null)
@@ -87,6 +136,58 @@ public static class DrawingSliceBootstrap
     /// 많으면 뒷사람은 자기 집을 갖지 못합니다. 조용히 넘어가면 "왜 내 집이 없지"로
     /// 나타나므로 경고를 남깁니다.
     /// </remarks>
+    /// <summary>EntityId가 늦게 오는 참가자를 이만큼 기다립니다.</summary>
+    private const float EntityWaitTimeoutSeconds = 5f;
+
+    private static bool _buildPending;
+    private static float _buildPendingSince;
+    private static bool _hasPendingArgs;
+    private static PrefabFactory _pendingPrefabs;
+    private static MapLayoutConfig _pendingLayout;
+    private static PhaseConfig _pendingPhaseConfig;
+    private static PromptConfig _pendingPromptConfig;
+    private static bool _pendingInstallDoorLocks;
+
+    /// <summary>
+    /// EntityId를 기다리느라 미뤄 둔 마을 세우기를 다시 시도합니다. 프레임마다 불러도
+    /// 됩니다 — 기다리는 중이 아니면 곧바로 돌아옵니다.
+    /// </summary>
+    public static void RetryPendingBuild()
+    {
+        if (!_buildPending || !_hasPendingArgs) return;
+
+        EnsureBuilt(
+            _pendingPrefabs,
+            _pendingLayout,
+            _pendingPhaseConfig,
+            _drawingConfig,
+            _pendingPromptConfig,
+            _networkService,
+            _pendingInstallDoorLocks);
+    }
+
+    /// <summary>
+    /// 방 명단의 모두가 EntityId를 받았습니까. 방이 없으면(오프라인·샌드박스) 항상 참입니다.
+    /// </summary>
+    private static bool IsRosterReady(out string reason)
+    {
+        reason = null;
+
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        RoomSnapshot room = services?.Room?.Current;
+        if (room == null || room.Players.Count == 0) return true;
+
+        for (int i = 0; i < room.Players.Count; i++)
+        {
+            if (room.Players[i].EntityIdentifier != 0) continue;
+
+            reason = $"PlayerId {room.Players[i].Id}에게 아직 EntityId가 없습니다.";
+            return false;
+        }
+
+        return true;
+    }
+
     private static void BindRoomParticipantsIfAvailable()
     {
         AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
@@ -101,6 +202,58 @@ public static class DrawingSliceBootstrap
             Debug.LogWarning(
                 "[Match] 방 명단에서 내 참가자를 찾지 못했습니다. EntityId가 아직 없을 수 있습니다.");
         }
+    }
+
+    /// <summary>
+    /// 이번 매치의 배치를 확정해 <see cref="WorldLayoutPresenter"/>에 넣습니다.
+    ///
+    /// 지금은 호스트·게스트 구분 없이 로컬에서 같은 값을 계산합니다. 계산이 결정론적이라
+    /// 전원이 같은 마을을 보지만, 이것은 v5 계약(호스트가 고르고 전송)이 아니라 그 자리를
+    /// 채워 둔 것입니다. Role A의 Layout 패킷이 나오면 수신부가 같은 Presenter에 넣도록
+    /// 바꾸면 되고, 아래 소비 코드는 그대로 둘 수 있습니다.
+    /// </summary>
+    private static bool EnsureWorldLayout(MapLayoutConfig layout)
+    {
+        if (WorldLayoutPresenter.IsApplied) return true;
+
+        IReadOnlyList<MatchParticipant> participants =
+            PhaseController.Instance.Match.Participants;
+
+        List<string> ownerLabels = new List<string>(participants.Count);
+        for (int i = 0; i < participants.Count; i++) ownerLabels.Add(participants[i].Label);
+
+        // 자리 배정도 명단 순서에 기대면 안 됩니다. 같은 사람이 클라이언트마다 다른 집을
+        // 받으면 남의 집이 내 집으로 보입니다. 라벨에 든 EntityId로 정렬해 순서를 고정합니다.
+        // (오프라인 라벨은 EntityId가 없어 0으로 묶이므로 원래 순서가 유지됩니다.)
+        ownerLabels.Sort(CompareByEntityId);
+
+        if (!WorldLayoutBuilder.TryBuild(
+                layout, ownerLabels, revision: 1u, out WorldLayout built, out string error))
+        {
+            // 예전에는 경고만 남기고 있는 만큼만 지었습니다. 그러면 자리를 못 받은
+            // 참가자가 집도 이젤도 없이 게임을 시작합니다.
+            Debug.LogError($"[Match] 마을 배치를 만들 수 없습니다 — {error}");
+            return false;
+        }
+
+        if (!WorldLayoutPresenter.TryApply(
+                built, WorldLayoutBuilder.ComputeMapHash(layout), out string applyError))
+        {
+            Debug.LogError($"[Match] 마을 배치를 적용할 수 없습니다 — {applyError}");
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>라벨에 든 EntityId로 비교합니다. 같은 참가자 집합이면 어느 클라이언트에서든
+    /// 같은 순서가 나오므로, 같은 사람이 같은 집을 받습니다.</summary>
+    private static int CompareByEntityId(string left, string right)
+    {
+        MatchIdentity.TryParseEntityId(left, out ushort leftId);
+        MatchIdentity.TryParseEntityId(right, out ushort rightId);
+        int byId = leftId.CompareTo(rightId);
+        return byId != 0 ? byId : string.CompareOrdinal(left, right);
     }
 
     /// <summary>
@@ -126,48 +279,32 @@ public static class DrawingSliceBootstrap
         ePrefabId.COTTAGE_CABIN_BIG,
     };
 
-    private static void BuildVillage(
-        PrefabFactory prefabs,
-        MapLayoutConfig layout,
-        bool installDoorLocks)
+    /// <summary>
+    /// 확정된 배치대로 집을 세웁니다. 좌표·회전·주인을 여기서 다시 계산하지 않습니다 —
+    /// 계산이 두 곳에 있으면 한쪽만 고쳐져 "내 집이 남의 집"이 됩니다.
+    /// </summary>
+    private static void BuildVillage(PrefabFactory prefabs, bool installDoorLocks)
     {
-        IReadOnlyList<MatchParticipant> participants =
-            PhaseController.Instance.Match.Participants;
+        WorldLayout layout = WorldLayoutPresenter.Current;
 
-        float[] houseAngles = layout.HouseAnglesDeg;
-
-        for (int i = 0; i < houseAngles.Length; i++)
+        for (int i = 0; i < layout.Count; i++)
         {
-            Vector3 position = MapLayoutConfig.PositionOnRing(
-                layout.HouseRingRadius, houseAngles[i]);
-
-            // 오두막 정면(Door, 로컬 -Z)이 중심을 보도록 회전 — LookRotation은 로컬 +Z를
-            // 인자 방향으로 돌리므로, -Z(Door)가 중심(원점)을 보게 하려면 +Z는 중심의
-            // 반대 방향(position.normalized)을 봐야 한다. (이전엔 부호가 반대라 문이
-            // 중심을 등지고 있었다.)
-            Quaternion rotation = Quaternion.LookRotation(position.normalized, Vector3.up);
+            HomeBinding binding = layout.Bindings[i];
 
             // 지금은 네 채 모두 같은 Big 이다. 크기를 섞으면 마을이 덜 단조롭지만,
             // Small 은 문으로 들어갈 수 없어서 뺐다 — 이유는 CottageVariants 주석 참고.
             ePrefabId cottageId = CottageVariants[i % CottageVariants.Length];
-            GameObject cottage = prefabs.Create(cottageId, position, rotation);
-            cottage.name = "Cottage_" + DirectionNames[i];
+            GameObject cottage = prefabs.Create(
+                cottageId, binding.HousePosition, binding.HouseRotation);
+            cottage.name = "Cottage_" + DirectionNames[i % DirectionNames.Length];
 
             House house = cottage.GetComponent<House>();
-            string ownerLabel = i < participants.Count ? participants[i].Label : string.Empty;
-            house.SetOwner(ownerLabel);
+            house.SetOwner(binding.OwnerLabel);
 
             if (installDoorLocks)
             {
-                InstallDoorLock(cottage, ownerLabel, i);
+                InstallDoorLock(cottage, binding.OwnerLabel, i);
             }
-        }
-
-        if (participants.Count > houseAngles.Length)
-        {
-            Debug.LogWarning(
-                $"[Match] 참가자 {participants.Count}명인데 집은 {houseAngles.Length}채뿐입니다. " +
-                "MapLayoutConfig.HouseAnglesDeg를 늘려야 합니다.");
         }
     }
 
@@ -287,25 +424,24 @@ public static class DrawingSliceBootstrap
         return false;
     }
 
-    private static void BuildPaintingRing(PrefabFactory prefabs, MapLayoutConfig layout)
+    private static void BuildPaintingRing(PrefabFactory prefabs)
     {
-        // 스테이션은 집과 같은 개수·같은 각도에 선다 — 위 BuildVillage 주석의
-        // "내 스테이션과 같은 방향의 집이 내 집" 규칙이 성립하려면 어긋나면 안 된다.
-        float[] angles = layout.HouseAnglesDeg;
+        // 스테이션은 집과 같은 자리에 선다 — "내 스테이션과 같은 방향의 집이 내 집"
+        // 규칙이 성립하려면 어긋나면 안 되므로, 같은 Layout에서 두 pose를 함께 읽는다.
+        WorldLayout layout = WorldLayoutPresenter.Current;
 
         // 싱글에서는 로컬 플레이어가 언제나 0번이었지만, 방에서는 사람마다 자기 자리가
         // 다르다. 명단에서 내가 몇 번째인지를 보고 그 방향을 내 것으로 잡는다.
-        IReadOnlyList<MatchParticipant> participants =
-            PhaseController.Instance.Match.Participants;
         int localIndex = PhaseController.Instance.Match.LocalParticipantIndex;
 
-        for (int i = 0; i < angles.Length; i++)
+        for (int i = 0; i < layout.Count; i++)
         {
+            HomeBinding binding = layout.Bindings[i];
             // 예전에는 내 캔버스만 스폰 바로 앞(0,0,1.6)에 두어 링에서 빼냈지만, 그러면
             // 시작하자마자 캔버스에 파묻히고 중앙이 꽉 찬다. 이제 넷 다 같은 링에 서고
             // 중앙(스폰 지점)은 비워 둔다 — 내 것은 깃발 색이 같은 방향의 집으로 찾는다.
             bool isOwned = i == localIndex;
-            Vector3 position = MapLayoutConfig.PositionOnRing(layout.StationRingRadius, angles[i]);
+            Vector3 position = binding.EaselPosition;
 
             // 캔버스 정면(로컬 +Z, CanvasPainter가 조준 레이를 받는 쪽)이 링 바깥을
             // 보도록 한다. 그리는 사람이 마을 안쪽이 아니라 바깥 풍경을 마주 보게 하려는
@@ -315,15 +451,13 @@ public static class DrawingSliceBootstrap
             // (Plane.Raycast), 스폰 지점(중심)에서 곧장 다가온 플레이어는 캔버스 뒷면과
             // 마주친다. 그릴 수 있으려면 이젤을 돌아 링 바깥쪽에 서야 한다. 접근 자체는
             // PaintingEasel.CanInteract가 거리(2.5m)만 보므로 어느 쪽에서든 된다.
-            Quaternion rotation = Quaternion.LookRotation(position.normalized, Vector3.up);
+            Quaternion rotation = binding.EaselRotation;
 
             GameObject station = prefabs.Create(ePrefabId.PAINTING_STATION, position, rotation);
             station.name = "PaintingStation_" + (i + 1);
 
             PaintingEasel easel = station.GetComponent<PaintingEasel>();
-            easel.Configure(
-                i < participants.Count ? participants[i].Label : string.Empty,
-                isOwnedByPlayer: isOwned);
+            easel.Configure(binding.OwnerLabel, isOwnedByPlayer: isOwned);
 
             // 드로잉 도구 수치를 넘겨야 캔버스에 그리기 면(PaintingSurface)이 만들어진다.
             var painter = station.GetComponent<CanvasPainter>();

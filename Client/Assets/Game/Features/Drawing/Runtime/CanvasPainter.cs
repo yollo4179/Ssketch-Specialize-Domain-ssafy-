@@ -323,8 +323,15 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        if (NetworkBinding != null) NetworkBinding.Append(ResolveToolUv(cursorUv));
-        else _surface.AppendPoint(ResolveToolUv(cursorUv));
+        Vector2 toolUv = ResolveToolUv(cursorUv);
+        if (NetworkBinding != null)
+        {
+            NetworkBinding.Append(toolUv);
+        }
+        else
+        {
+            _surface.AppendPoint(toolUv);
+        }
     }
 
     private void BeginStroke(Vector2 cursorUv)
@@ -336,7 +343,8 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
         // 남의 캔버스에 그리면 사보타주 붓질 — Undo 대상에서 빠진다(완전판 §2.1).
-        bool isSabotage = ResolveCanvasOwner() != ArtistLabel;
+        string canvasOwner = ResolveCanvasOwner();
+        bool isSabotage = canvasOwner != ArtistLabel;
 
         if (!_surface.BeginStroke(
                 ArtistLabel, _brush, _selectedColorIndex, _pendingWidth, _isEraserActive, isSabotage))
@@ -368,8 +376,14 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        if (NetworkBinding != null) NetworkBinding.End();
-        else _surface.EndStroke();
+        if (NetworkBinding != null)
+        {
+            NetworkBinding.End();
+        }
+        else
+        {
+            _surface.EndStroke();
+        }
         _isStrokeActive = false;
     }
 

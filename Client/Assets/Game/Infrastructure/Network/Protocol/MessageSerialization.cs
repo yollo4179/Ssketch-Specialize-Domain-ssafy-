@@ -96,6 +96,9 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.DrawClearNotification, new DrawClearNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.DrawUndoRequest, new DrawUndoRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.DrawUndoNotification, new DrawUndoNotificationCodec(), NetworkMessageTransport.Tcp)
+        // 서버가 자기 스케줄러로 페이즈를 돌리고 알립니다(2026-09-11 pull).
+        .Register(PacketId.GamePhaseUpdateNotification,
+            new GamePhaseUpdateNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostWorldTransactionRequest, new DrawingControlCodec<HostWorldTransactionRequest>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.WorldCommandResponse, new DrawingControlCodec<WorldCommandResponse>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)
@@ -193,6 +196,10 @@ public sealed class MessageRegistry : IMessageRegistry
             new AuthorityContextNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationReadyRequest,
             new SimulationReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        // 구독자가 아직 없어도 등록은 필요합니다 — 등록되지 않은 번호는 Pump가
+        // "Unhandled packet"으로 세고, 한 연결에 64번 쌓이면 연결을 끊습니다.
+        .Register(PacketId.MembershipChangeNotification,
+            new MembershipChangeNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationStartedNotification,
             new SimulationStartedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationEndedNotification,

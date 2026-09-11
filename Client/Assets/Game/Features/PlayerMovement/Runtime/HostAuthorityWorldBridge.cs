@@ -387,11 +387,20 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (state.IsCarrying) flags |= HostCharacterFlags.Carrying;
             uint stunUntilTick = 0;
             if (_actors.TryGetValue(actor.EntityIdentifier, out HostAuthoritativeCharacter liveActor) &&
-                liveActor != null && liveActor.IsIncapacitated)
+                liveActor != null)
             {
-                flags |= HostCharacterFlags.Stunned;
-                stunUntilTick = frame.HostTick + (uint)Mathf.Max(1,
-                    Mathf.CeilToInt(liveActor.StunRemaining * _session.SimulationHz));
+                if (liveActor.IsIncapacitated)
+                {
+                    flags |= HostCharacterFlags.Stunned;
+                    stunUntilTick = frame.HostTick + (uint)Mathf.Max(1,
+                        Mathf.CeilToInt(liveActor.StunRemaining * _session.SimulationHz));
+                }
+
+                // 귀가(422)가 이 비트의 첫 사용처입니다. 여기서 소비하는 이유는
+                // ConsumePendingTeleport의 주석을 보세요 — 이 지점이 "실제로 보내는
+                // snapshot"이며, 위의 stride 검사를 이미 통과한 뒤입니다.
+                if (liveActor.ConsumePendingTeleport())
+                    flags |= HostCharacterFlags.Teleport;
             }
             if (state.MotorVelocity.y > 0.01f) flags |= HostCharacterFlags.Jumping;
             else if (!state.IsGrounded && state.MotorVelocity.y < -0.01f)

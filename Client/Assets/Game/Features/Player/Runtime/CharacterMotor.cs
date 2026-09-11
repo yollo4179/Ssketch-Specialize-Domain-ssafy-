@@ -44,6 +44,15 @@ public sealed class CharacterMotor : MonoBehaviour
     public bool IsConfigured =>
         _controller != null && _visualRoot != null && _config != null;
 
+    /// <summary>모터가 확정한 몸의 yaw(도)입니다. 공격 방향의 근거가 되는 값이며,
+    /// 애니메이션으로 흔들리는 보간 pose가 아니라 이 모터가 직접 쓰는 값입니다
+    /// (S15P21D204-425).</summary>
+    public float VisualYaw => _visualRoot != null ? _visualRoot.eulerAngles.y : 0f;
+
+    /// <summary>직전 tick에 조준 중이었는지입니다. false→true가 되는 tick이 조준 진입이고,
+    /// 그때만 몸을 보간 없이 조준 방향으로 즐시 정렬합니다.</summary>
+    private bool _wasAiming;
+
     /// <summary>
     /// 충돌체, 화면에 보이는 모델, 카메라 기준축과 이동 설정을 연결합니다.
     /// CharacterMotor는 입력 장치를 모르며 전달받은 이동 벡터만 처리합니다.
@@ -104,6 +113,7 @@ public sealed class CharacterMotor : MonoBehaviour
         _hasRestoredGrounded = false;
         _restoredGrounded = false;
         _groundedBeforeHorizontalMove = false;
+        _wasAiming = false;
     }
 
     /// <summary>
@@ -166,9 +176,13 @@ public sealed class CharacterMotor : MonoBehaviour
             Vector3.up).normalized;
         Vector3 direction = cameraForward * input.y + cameraRight * input.x;
         Vector3 facing;
+        bool snapFacing = false;
 
         if (freeLook)
         {
+            // 프리룩 중에는 몸을 돌리지 않지만, 조준 상태는 계속 추적해야
+            // 프리룩을 뗄 때 진입으로 오인해 몸이 튀는 일이 없습니다.
+            ConsumeAimEntry(ResolveCameraController() != null && _cameraController.IsAiming);
             facing = Vector3.zero;
         }
         else
@@ -185,9 +199,10 @@ public sealed class CharacterMotor : MonoBehaviour
             facing = (aiming || _config.FaceCameraDirection)
                 ? cameraForward
                 : direction;
+            snapFacing = ConsumeAimEntry(aiming);
         }
 
-        MoveHorizontalWorld(direction, facing, isRunning, deltaTime);
+        MoveHorizontalWorld(direction, facing, isRunning, deltaTime, snapFacing);
     }
 
     /// <summary>
@@ -215,7 +230,8 @@ public sealed class CharacterMotor : MonoBehaviour
         Vector3 facing = isAiming || _config.FaceCameraDirection
             ? Quaternion.Euler(0f, aimYawDegrees, 0f) * Vector3.forward
             : direction;
-        MoveHorizontalWorld(direction, facing, isRunning, deltaTime);
+        MoveHorizontalWorld(
+            direction, facing, isRunning, deltaTime, ConsumeAimEntry(isAiming));
     }
 
     /// <summary>
@@ -246,7 +262,8 @@ public sealed class CharacterMotor : MonoBehaviour
         Vector3 direction,
         Vector3 facing,
         bool isRunning,
-        float deltaTime)
+        float deltaTime,
+        bool snapFacing = false)
     {
         _groundedBeforeHorizontalMove = IsGrounded;
         float speed = isRunning ? _config.RunSpeed : _config.WalkSpeed;
@@ -276,13 +293,28 @@ public sealed class CharacterMotor : MonoBehaviour
             return;
         }
 
-        float nextYaw = CalculateFacingYaw(
-            _visualRoot.eulerAngles.y,
-            facing,
-            _config.MovementThreshold,
-            _config.RotationSpeed,
-            deltaTime);
+        // 조준 진입 tick은 보간하지 않고 즐시 맞춥니다. 뒤돌아서 달리다 견착에 들어가면
+        // 몸이 따라오는 동안 탄도가 조준선과 크게 어긋나기 때문입니다(S15P21D204-425).
+        float nextYaw = snapFacing
+            ? Mathf.Repeat(Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg, 360f)
+            : CalculateFacingYaw(
+                _visualRoot.eulerAngles.y,
+                facing,
+                _config.MovementThreshold,
+                _config.RotationSpeed,
+                deltaTime);
         _visualRoot.rotation = Quaternion.Euler(0f, nextYaw, 0f);
+    }
+
+    /// <summary>이번 tick이 조준 <b>진입</b>인지 돌려주고 상태를 갱신합니다.
+    ///
+    /// 호스트와 게스트 예측이 같은 입력 순서를 보므로 둘 다 같은 tick을 진입으로 잡습니다.
+    /// 스냅은 상태를 복제하지 않고 입력에서 유도하므로 wire 변경이 필요 없습니다.</summary>
+    private bool ConsumeAimEntry(bool isAiming)
+    {
+        bool entered = isAiming && !_wasAiming;
+        _wasAiming = isAiming;
+        return entered;
     }
 
     /// <summary>
