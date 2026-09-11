@@ -182,7 +182,47 @@ public:
 			_roomListResult == Result::Success;
 	}
 
+	/*-----------------------------
+		Room Find By Code
+-----------------------------*/
 
+	void SetRoomFindByCodeResult(
+		bool success,
+		RoomId roomId)
+	{
+		{
+			std::lock_guard<std::mutex> lock(_mutex);
+
+			_roomFindByCodeResult =
+				success
+				? Result::Success
+				: Result::Failed;
+
+			_roomId =
+				success
+				? roomId
+				: InvalidRoomId;
+		}
+
+		_conditionVariable.notify_all();
+	}
+
+	bool WaitRoomFindByCode()
+	{
+		std::unique_lock<std::mutex> lock(_mutex);
+
+		_conditionVariable.wait(
+			lock,
+			[this]()
+			{
+				return
+					_roomFindByCodeResult != Result::Pending ||
+					_disconnected;
+			});
+
+		return
+			_roomFindByCodeResult == Result::Success;
+	}
 	/*-----------------------------
 			Disconnected
 	-----------------------------*/
@@ -235,4 +275,5 @@ private:
 
 	PlayerId _playerId = InvalidPlayerId;
 	RoomId _roomId = InvalidRoomId;
+	Result _roomFindByCodeResult = Result::Pending;
 };

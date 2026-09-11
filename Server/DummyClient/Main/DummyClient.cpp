@@ -239,12 +239,51 @@ int main()
 
 	else if (mode == 2)
 	{
-		RoomId roomId = InvalidRoomId;
+		/*-----------------------------
+				Room Find By Code
+		-----------------------------*/
+
+		uint32 roomCode = InvalidRoomCode;
 
 		std::cout
-			<< "Join RoomId: ";
+			<< "Room Code: ";
 
-		std::cin >> roomId;
+		std::cin >> roomCode;
+
+		if (SendRoomFindByCodeRequest(
+			socket,
+			roomCode) == false)
+		{
+			std::cout
+				<< "Room Find By Code Request Send Failed"
+				<< std::endl;
+
+			return 1;
+		}
+
+		if (context.WaitRoomFindByCode() == false)
+		{
+			std::cout
+				<< "Room Find By Code Failed"
+				<< std::endl;
+
+			return 1;
+		}
+
+		const RoomId roomId =
+			context.GetRoomId();
+
+		std::cout
+			<< "Room Find By Code Success"
+			<< " / RoomCode: "
+			<< roomCode
+			<< " / RoomId: "
+			<< roomId
+			<< std::endl;
+
+		/*-----------------------------
+				Password
+		-----------------------------*/
 
 		std::string password;
 
@@ -304,9 +343,10 @@ int main()
 			<< " / RoomId: "
 			<< context.GetRoomId()
 			<< std::endl;
+
 		/*-----------------------------
-		Game Ready
------------------------------*/
+				Game Ready
+		-----------------------------*/
 
 		if (SendGameReadyTest(
 			socket,
@@ -322,6 +362,7 @@ int main()
 		std::cout
 			<< "Guest Ready 완료. Host GameStart 대기..."
 			<< std::endl;
+
 		std::cout
 			<< std::endl
 			<< "Host가 Draw 패킷을 보낼 때까지 대기합니다."
