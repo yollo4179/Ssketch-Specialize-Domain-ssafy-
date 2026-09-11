@@ -4,12 +4,12 @@ public sealed class NetworkDebugCategorizer
     {
         switch (packetId)
         {
-            case PacketId.CanvasCommandRequest:
-            case PacketId.CanvasCommandNotification:
-            case PacketId.HostCanvasCommitRequest:
-            case PacketId.CanvasCommitNotification:
-            case PacketId.CanvasCommandResponse:
-            case PacketId.HostCanvasResultRequest:
+            case PacketId.DrawStrokeChunkRequest:
+            case PacketId.DrawStrokeChunkNotification:
+            case PacketId.DrawClearRequest:
+            case PacketId.DrawClearNotification:
+            case PacketId.DrawUndoRequest:
+            case PacketId.DrawUndoNotification:
                 return NetworkDebugDomain.Drawing;
             case PacketId.C2HAttackResultRequest:
             case PacketId.AttackResultNotification:

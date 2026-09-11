@@ -106,11 +106,15 @@ public sealed class CanvasPainter : MonoBehaviour
 
     private Color[] _paletteCache;
 
-    public void BindNetwork(DrawingService service, uint paintingId, uint canvasId)
+    /// <summary>
+    /// 이 캔버스를 서버 그리기(2100~2105)에 잇습니다. 그림은 <b>주인의 PlayerId</b> 로
+    /// 식별합니다 — 예전의 이젤 순번(canvasId)이 아닙니다.
+    /// </summary>
+    public void BindNetwork(DrawingService service, ulong ownerPlayerId)
     {
         EnsureSurface();
         NetworkBinding = _surface.gameObject.AddComponent<NetworkCanvasBinding>();
-        NetworkBinding.Configure(service, _surface, paintingId, canvasId);
+        NetworkBinding.Configure(service, _surface, ownerPlayerId);
     }
 
     private int _selectedColorIndex;

@@ -4,68 +4,93 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+/// <summary>
+/// 확정된 붓질 하나입니다. 색과 굵기는 <b>와이어 그대로</b> 들고 있습니다 — 팔레트 인덱스로
+/// 되돌리는 일은 화면을 그리는 쪽(<see cref="NetworkCanvasBinding"/>)이 합니다.
+/// </summary>
 public sealed class DrawingStrokeSnapshot
 {
-    internal DrawingStrokeSnapshot(uint id, uint author, CanvasEditMode mode, CanvasOperationData begin)
-    { Id = id; Author = author; Mode = mode; Brush = begin.Brush; Palette = begin.Palette;
-      Width = begin.Width; SpraySeed = begin.SpraySeed; Samples.AddRange(begin.Points); }
-    public uint Id { get; }
-    public uint Author { get; }
-    public CanvasEditMode Mode { get; }
-    public byte Brush { get; }
-    public byte Palette { get; }
-    public float Width { get; }
-    public uint SpraySeed { get; }
+    internal DrawingStrokeSnapshot(ulong id, ulong drawer, uint color, ushort brushSize)
+    { Id = id; Drawer = drawer; Color = color; BrushSize = brushSize; }
+
+    public ulong Id { get; }
+
+    /// <summary>붓질을 한 사람의 PlayerId 입니다.</summary>
+    public ulong Drawer { get; }
+
+    /// <summary>RGBA8888 (0xRRGGBBAA) 입니다.</summary>
+    public uint Color { get; }
+
+    /// <summary>UV 굵기를 65535 눈금으로 정규화한 값입니다.</summary>
+    public ushort BrushSize { get; }
+
     public bool Ended { get; internal set; }
     public bool Undone { get; internal set; }
+
+    /// <summary>다음에 받아야 할 조각 번호입니다. 건너뛴 조각을 알아채는 근거입니다.</summary>
+    internal uint NextChunk;
+
     internal readonly List<CanvasPoint> Samples = new List<CanvasPoint>();
     public IReadOnlyList<CanvasPoint> Points => Samples.AsReadOnly();
 }
 
+/// <summary>그림 한 점입니다. 주인의 PlayerId 로 식별합니다.</summary>
 public sealed class DrawingCanvasSnapshot
 {
-    internal DrawingCanvasSnapshot(uint id) { Id = id; }
-    public uint Id { get; }
-    public uint Revision { get; internal set; }
-    public bool NeedsResync { get; internal set; }
+    internal DrawingCanvasSnapshot(ulong ownerPlayerId) { OwnerPlayerId = ownerPlayerId; }
+
+    /// <summary>그림 주인의 PlayerId 입니다. 서버 <c>TargetPlayerIdentifier</c> 와 같습니다.</summary>
+    public ulong OwnerPlayerId { get; }
+
     internal readonly List<DrawingStrokeSnapshot> Ledger = new List<DrawingStrokeSnapshot>();
     public IReadOnlyList<DrawingStrokeSnapshot> Strokes => Ledger.AsReadOnly();
 }
 
-public sealed class DrawingLease
-{
-    public ulong Id { get; internal set; }
-    public uint EditorId { get; internal set; }
-    public uint CanvasId { get; internal set; }
-    public uint ExpiresAtTick { get; internal set; }
-    public CanvasEditMode Mode { get; internal set; }
-    public bool Active { get; internal set; }
-}
-
-/// <summary>Main-thread feature boundary. Request IDs correlate results; only commits mutate vectors.</summary>
+/// <summary>
+/// 그리기의 클라이언트 쪽 경계입니다. 보내고, 서버가 중계한 것을 장부에 쌓습니다.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>서버가 권위입니다.</b> 예전에는 이 클래스가 리스(lease)를 받아 리비전을 맞추고
+/// Unity 호스트의 커밋을 기다렸는데, 서버가 2100~2105 를 C2S 중계로 구현하면서 그 층이
+/// 통째로 사라졌습니다. 허가는 서버의 <c>Room::CanDraw(그린사람, 대상)</c> 가 내리고,
+/// 순서는 서버가 중계한 순서가 진실입니다.
+/// </para>
+/// <para>
+/// <b>응답을 기다리지 않습니다.</b> 서버에 응답 패킷이 없습니다. 그래서 요청과 응답을
+/// 짝지을 일이 없고, 내 붓질은 로컬 미리보기가 그대로 확정본이 됩니다 — 서버가 중계에서
+/// 그린 사람을 빼기 때문에 내 것은 돌아오지 않습니다.
+/// </para>
+/// <para>
+/// <b>사보타주는 캔버스 주인으로 갈립니다.</b> 리스에 모드를 실어 보내던 것을 대신해
+/// "내 그림인가 남의 그림인가"로 판정합니다. 서버의 <c>CanDraw</c> 도 같은 두 값을 봅니다.
+/// </para>
+/// </remarks>
 public sealed class DrawingService : IDisposable
 {
     private readonly INetworkClient _network;
     private readonly List<IDisposable> _subscriptions = new List<IDisposable>();
-    private readonly Dictionary<uint, DrawingCanvasSnapshot> _canvases = new Dictionary<uint, DrawingCanvasSnapshot>();
-    private readonly Dictionary<ulong, DrawingLease> _leases = new Dictionary<ulong, DrawingLease>();
-    private readonly Dictionary<ulong, Pending> _pending = new Dictionary<ulong, Pending>();
-    private ulong _nextRequest;
+    private readonly Dictionary<ulong, DrawingCanvasSnapshot> _canvases = new Dictionary<ulong, DrawingCanvasSnapshot>();
     private bool _disposed, _negotiated;
     private Task<DrawingError> _negotiationTask;
     private uint _eventSequence;
     private ulong _expectedContentHash, _contentHash;
+    private ulong _nextStroke;
     private bool _scenePrepared, _readySent, _allowDevelopmentContentHash;
     private readonly Action<Exception> _log;
     private readonly Func<ulong> _roomId;
-    public DrawingService(INetworkClient network, Action<Exception> log = null, Func<ulong> roomId = null)
+    private readonly Func<ulong> _localPlayerId;
+
+    public DrawingService(INetworkClient network, Action<Exception> log = null,
+        Func<ulong> roomId = null, Func<ulong> localPlayerId = null)
     {
         _network = network ?? throw new ArgumentNullException(nameof(network)); _log = log;
         _roomId = roomId;
-        _subscriptions.Add(network.Messages.Subscribe<CanvasCommitNotification>(OnCommit));
-        _subscriptions.Add(network.Messages.Subscribe<CanvasCommandResponse>(OnResult));
+        _localPlayerId = localPlayerId;
+        _subscriptions.Add(network.Messages.Subscribe<DrawStrokeChunkNotification>(OnStrokeChunk));
+        _subscriptions.Add(network.Messages.Subscribe<DrawClearNotification>(OnClear));
+        _subscriptions.Add(network.Messages.Subscribe<DrawUndoNotification>(OnUndo));
         _subscriptions.Add(network.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
-        _subscriptions.Add(network.Messages.Subscribe<WorldCommandResponse>(OnWorldResult));
         _subscriptions.Add(network.Messages.Subscribe<AuthorityContextNotification>(OnAuthority));
         _subscriptions.Add(network.Messages.Subscribe<SimulationEndedNotification>(m => { if (m.World.Equals(World)) Reset(); }));
         _subscriptions.Add(network.Messages.Subscribe<SimulationStartedNotification>(m => {
@@ -75,6 +100,7 @@ public sealed class DrawingService : IDisposable
         if (network.State == NetworkConnectionState.Connected)
             _ = NegotiateAsync(TimeSpan.FromSeconds(5));
     }
+
     public HostWorldContext World { get; private set; }
     public uint SelfEntityId { get; private set; }
     public uint HostPlayerId { get; private set; }
@@ -83,17 +109,26 @@ public sealed class DrawingService : IDisposable
     public ushort SimulationHz { get; private set; }
     public bool SimulationRunning { get; private set; }
     public DrawingSessionPhase Phase { get; private set; }
+
+    /// <summary>내 PlayerId 입니다. 사보타주 판정과 되돌리기 권한의 기준입니다.</summary>
+    public ulong LocalPlayerId => _localPlayerId?.Invoke() ?? 0;
+
     public bool CanEdit => IsReady && SimulationRunning && (Phase == DrawingSessionPhase.Drawing || Phase == DrawingSessionPhase.Chaos);
     public bool IsReady => !_disposed && _negotiated && SelfEntityId != 0 &&
         (!_scenePrepared || _contentHash == _expectedContentHash ||
             (_allowDevelopmentContentHash && _contentHash == 0)) &&
         _network.State == NetworkConnectionState.Connected;
-    public event Action<uint> CanvasChanged;
+
+    public event Action<ulong> CanvasChanged;
     public event Action StateChanged;
-    public event Action<uint> ResyncRequired;
-    public DrawingCanvasSnapshot GetCanvas(uint id) => _canvases.TryGetValue(id, out var value) ? value : null;
-    public DrawingLease GetLease(uint canvas) => _leases.Values.FirstOrDefault(l => l.Active && l.CanvasId == canvas && l.EditorId == SelfEntityId);
-    internal DrawingLease FindLease(ulong id) => _leases.TryGetValue(id, out var lease) ? lease : null;
+
+    public DrawingCanvasSnapshot GetCanvas(ulong ownerPlayerId) =>
+        _canvases.TryGetValue(ownerPlayerId, out var value) ? value : null;
+
+    /// <summary>남의 그림에 그리는 중이면 사보타주입니다.</summary>
+    public CanvasEditMode ModeFor(ulong ownerPlayerId) =>
+        ownerPlayerId != 0 && ownerPlayerId == LocalPlayerId ? CanvasEditMode.Original : CanvasEditMode.Sabotage;
+
     public void AdvanceHostClock(uint tick) { if (tick > HostTick) HostTick = tick; }
 
     public Task<DrawingError> NegotiateAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -125,6 +160,7 @@ public sealed class DrawingService : IDisposable
         catch (Exception ex) { _log?.Invoke(ex); return DrawingError.NotAvailable; }
         finally { _negotiationTask = null; }
     }
+
     private void OnAuthority(AuthorityContextNotification m)
     {
         if (_roomId != null && _roomId() != m.World.RoomIdentifier) return;
@@ -140,6 +176,7 @@ public sealed class DrawingService : IDisposable
         TrySendReady();
         Raise(StateChanged);
     }
+
     public void PrepareScene(ulong contentHash, bool allowDevelopmentContentHash = false)
     {
         // contentHash 0은 manifest가 아직 고정되지 않은 개발 서버에서만 쓰는 sentinel입니다.
@@ -150,11 +187,13 @@ public sealed class DrawingService : IDisposable
         TrySendReady();
         Raise(StateChanged);
     }
+
     private void TrySendReady()
     {
         if (!IsReady || !_scenePrepared || _readySent) return;
         _readySent = true; _ = SendReadyAsync();
     }
+
     private async Task SendReadyAsync()
     {
         // 서버가 9103에서 광고한 값을 그대로 반향합니다. 개발 sentinel(0)인데 로컬 계산값을
@@ -163,177 +202,183 @@ public sealed class DrawingService : IDisposable
         try { await _network.SendAsync(new SimulationReadyRequest(World, _contentHash)); }
         catch (Exception ex) { _log?.Invoke(ex); Reset(); }
     }
-    // Used by scene composition for known static canvas IDs; UDP never creates canvases.
-    public void RegisterCanvas(uint id)
+
+    /// <summary>씬 조립이 아는 그림 주인을 미리 등록합니다.</summary>
+    public void RegisterCanvas(ulong ownerPlayerId)
     {
-        if (_disposed || id == 0) throw new ArgumentOutOfRangeException(nameof(id));
-        if (!_canvases.ContainsKey(id)) _canvases.Add(id, new DrawingCanvasSnapshot(id));
+        if (_disposed || ownerPlayerId == 0) throw new ArgumentOutOfRangeException(nameof(ownerPlayerId));
+        if (!_canvases.ContainsKey(ownerPlayerId)) _canvases.Add(ownerPlayerId, new DrawingCanvasSnapshot(ownerPlayerId));
     }
-    public Task<DrawingError> BeginEditingAsync(uint paintingId, CanvasEditMode mode, TimeSpan timeout, CancellationToken token = default)
-    {
-        if (!CanEdit) return Task.FromResult(DrawingError.NotAvailable);
-        var w = new PacketWriter(); w.WriteUInt32(paintingId); w.WriteUInt8((byte)mode);
-        return SendWorldAsync(10, w.ToArray(), timeout, token);
-    }
-    public Task<DrawingError> EndEditingAsync(ulong leaseId, TimeSpan timeout, CancellationToken token = default)
-    {
-        var w = new PacketWriter(); w.WriteUInt64(leaseId);
-        return SendWorldAsync(11, w.ToArray(), timeout, token);
-    }
-    private async Task<DrawingError> SendWorldAsync(ushort kind, byte[] payload, TimeSpan timeout, CancellationToken token)
-    {
-        if (!IsReady) return DrawingError.NotAvailable;
-        ulong id = NextRequest(); var pending = new Pending(); _pending.Add(id, pending);
-        try
-        {
-            await _network.SendAsync(new WorldCommandRequest { World = World, RequestId = id, InputTick = HostTick, Kind = kind, Payload = payload }, token);
-            return await WaitAsync(pending, timeout, token);
-        }
-        catch (OperationCanceledException) { return DrawingError.Cancelled; }
-        catch (Exception ex) { _log?.Invoke(ex); return DrawingError.Disconnected; }
-        finally { _pending.Remove(id); }
-    }
-    public Task<DrawingError> BeginStrokeAsync(uint canvasId, uint strokeId, byte brush, byte palette, float width,
-        uint spraySeed, CanvasPoint firstPoint, TimeSpan timeout, CancellationToken token = default) =>
-        ApplyAsync(canvasId, new CanvasOperationData { Kind = CanvasOperation.Begin, StrokeId = strokeId, Brush = brush,
-            Palette = palette, Width = width, SpraySeed = spraySeed, Points = new[] { firstPoint } }, timeout, token);
-    public Task<DrawingError> AppendStrokePointsAsync(uint canvasId, uint strokeId, uint firstIndex, IReadOnlyList<CanvasPoint> points,
-        TimeSpan timeout, CancellationToken token = default) =>
-        ApplyAsync(canvasId, new CanvasOperationData { Kind = CanvasOperation.Points, StrokeId = strokeId,
-            PointIndex = firstIndex, Points = points.ToArray() }, timeout, token);
-    public Task<DrawingError> EndStrokeAsync(uint canvasId, uint strokeId, uint pointCount, TimeSpan timeout, CancellationToken token = default) =>
-        ApplyAsync(canvasId, new CanvasOperationData { Kind = CanvasOperation.End, StrokeId = strokeId, FinalPointCount = pointCount }, timeout, token);
-    public Task<DrawingError> UndoStrokeAsync(uint canvasId, uint strokeId, TimeSpan timeout, CancellationToken token = default) =>
-        ApplyAsync(canvasId, new CanvasOperationData { Kind = CanvasOperation.Undo, StrokeId = strokeId }, timeout, token);
-    internal async Task<DrawingError> ApplyAsync(uint canvasId, CanvasOperationData operation, TimeSpan timeout, CancellationToken token = default)
+
+    /// <summary>새 붓질 번호를 발급합니다. 서버는 0을 거부합니다.</summary>
+    public ulong NextStrokeId() { if (++_nextStroke == 0) ++_nextStroke; return _nextStroke; }
+
+    // ------------------------------------------------------------------ 송신
+
+    /// <summary>
+    /// 붓질 한 조각을 보냅니다. 점이 64개를 넘으면 부르는 쪽이 나눠서 부릅니다.
+    /// </summary>
+    /// <remarks>
+    /// 보낸 것을 내 장부에 쌓지 <b>않습니다</b>. 내 화면은 미리보기가 담당하고, 남의
+    /// 화면은 서버 중계가 담당합니다. 양쪽에 쌓으면 내 붓질만 두 번 그려집니다.
+    /// </remarks>
+    public async Task<DrawingError> SendStrokeChunkAsync(
+        ulong ownerPlayerId, ulong strokeId, uint chunkSequence, DrawStrokeFlags flags,
+        uint color, ushort brushSize, IReadOnlyList<DrawWirePoint> points,
+        CancellationToken token = default)
     {
         if (!CanEdit) return DrawingError.NotAvailable;
-        var canvas = GetCanvas(canvasId); var lease = GetLease(canvasId);
-        if (canvas == null || canvas.NeedsResync) return DrawingError.ResyncRequired;
-        if (lease == null || (lease.ExpiresAtTick != 0 && HostTick >= lease.ExpiresAtTick)) return DrawingError.Expired;
-        if (_pending.Values.Any(p => p.Canvas == canvasId)) return DrawingError.Pending;
-        if (lease.Mode == CanvasEditMode.Sabotage && (operation.Kind == CanvasOperation.Undo || operation.Brush == 3)) return DrawingError.DeniedByState;
-        DrawingWire.EncodeOperation(operation);
-        ulong id = NextRequest(); var pending = new Pending { Canvas = canvasId }; _pending.Add(id, pending);
-        DrawingError result;
         try
         {
-            await _network.SendAsync(new CanvasCommandRequest { World = World, RequestId = id, LeaseId = lease.Id,
-                CanvasId = canvasId, Revision = canvas.Revision, Operation = operation.Copy() }, token);
-            result = await WaitAsync(pending, timeout, token);
+            await _network.SendAsync(new DrawStrokeChunkRequest(
+                ownerPlayerId, strokeId, chunkSequence, flags, color, brushSize, points), token);
+            return DrawingError.None;
         }
-        catch (OperationCanceledException) { result = DrawingError.Cancelled; }
-        catch (Exception ex) { _log?.Invoke(ex); result = DrawingError.Disconnected; }
-        finally { _pending.Remove(id); }
-        // An uncertain send cannot safely advance a predicted revision or invent a rollback.
-        if (result != DrawingError.None) MarkResync(canvasId);
-        return result;
+        catch (OperationCanceledException) { return DrawingError.Cancelled; }
+        catch (ProtocolViolationException ex) { _log?.Invoke(ex); return DrawingError.InvalidPacket; }
+        catch (Exception ex) { _log?.Invoke(ex); return DrawingError.Disconnected; }
     }
-    private static async Task<DrawingError> WaitAsync(Pending pending, TimeSpan timeout, CancellationToken token)
+
+    /// <summary>
+    /// 내가 끝낸 붓질을 장부에 넣습니다. 서버가 중계에서 그린 사람을 빼기 때문에
+    /// (<c>DrawHandler.cpp</c>) 이것을 하지 않으면 <b>내 붓질만 화면에서 사라집니다</b> —
+    /// 미리보기가 걷히는 순간 장부에도 없는 상태가 됩니다.
+    /// </summary>
+    public void RecordLocalStroke(
+        ulong ownerPlayerId, ulong strokeId, uint color, ushort brushSize, IReadOnlyList<CanvasPoint> points)
     {
-        if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
-        using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+        if (_disposed || ownerPlayerId == 0 || strokeId == 0 || points == null || points.Count == 0) return;
+        DrawingCanvasSnapshot canvas = GetCanvas(ownerPlayerId);
+        if (canvas == null)
         {
-            var delay = Task.Delay(timeout, deadline.Token);
-            var completed = await Task.WhenAny(pending.Completion.Task, delay);
-            if (completed == pending.Completion.Task) { deadline.Cancel(); return await pending.Completion.Task; }
-            return token.IsCancellationRequested ? DrawingError.Cancelled : DrawingError.Timeout;
+            canvas = new DrawingCanvasSnapshot(ownerPlayerId);
+            _canvases.Add(ownerPlayerId, canvas);
         }
+
+        ulong drawer = LocalPlayerId;
+        if (canvas.Ledger.Any(s => s.Id == strokeId && s.Drawer == drawer)) return;
+
+        var stroke = new DrawingStrokeSnapshot(strokeId, drawer, color, brushSize) { Ended = true };
+        stroke.Samples.AddRange(points);
+        canvas.Ledger.Add(stroke);
+        Raise(CanvasChanged, ownerPlayerId);
     }
-    private void OnResult(CanvasCommandResponse m)
+
+    /// <summary>
+    /// 그림을 통째로 지웁니다. 서버가 지운 사람을 중계에서 빼므로 로컬 장부도 함께 비웁니다.
+    /// </summary>
+    public async Task<DrawingError> SendClearAsync(ulong ownerPlayerId, CancellationToken token = default)
     {
-        if (!m.World.Equals(World) || m.EditorId != SelfEntityId || !_pending.TryGetValue(m.RequestId, out var p) || p.Canvas != m.CanvasId) return;
-        if (m.Result != DrawingError.None) p.Completion.TrySetResult(m.Result);
-        // Success receipt alone never completes a draw; the matching commit must arrive.
+        DrawingError result = await SendSimpleAsync(new DrawClearRequest(ownerPlayerId), token);
+        if (result != DrawingError.None) return result;
+        DrawingCanvasSnapshot canvas = GetCanvas(ownerPlayerId);
+        if (canvas != null) { canvas.Ledger.Clear(); Raise(CanvasChanged, ownerPlayerId); }
+        return DrawingError.None;
     }
-    private void OnWorldResult(WorldCommandResponse m)
+
+    /// <summary>
+    /// 마지막 붓질을 되돌립니다. 어느 것인지는 서버가 고릅니다.
+    /// </summary>
+    /// <remarks>
+    /// 붓질·지우기와 달리 <b>로컬에 미리 반영하지 않습니다.</b> 2105는 요청한 사람에게도
+    /// 돌아오므로(`DrawHandler.cpp` 의 undo 중계에는 제외 분기가 없습니다) 여기서 먼저
+    /// 지우면 서버 알림이 도착할 때 두 번 지우게 됩니다.
+    /// </remarks>
+    public Task<DrawingError> SendUndoAsync(ulong ownerPlayerId, CancellationToken token = default) =>
+        SendSimpleAsync(new DrawUndoRequest(ownerPlayerId), token);
+
+    private async Task<DrawingError> SendSimpleAsync(INetworkMessage message, CancellationToken token)
     {
-        if (!m.World.Equals(World) || m.ActorId != SelfEntityId || !_pending.TryGetValue(m.RequestId, out var p) || p.Canvas != 0) return;
-        if (m.Result != DrawingError.None) p.Completion.TrySetResult(m.Result);
-        // Only the transaction with this requestId can complete a successful world command.
+        if (!CanEdit) return DrawingError.NotAvailable;
+        try { await _network.SendAsync(message, token); return DrawingError.None; }
+        catch (OperationCanceledException) { return DrawingError.Cancelled; }
+        catch (ProtocolViolationException ex) { _log?.Invoke(ex); return DrawingError.InvalidPacket; }
+        catch (Exception ex) { _log?.Invoke(ex); return DrawingError.Disconnected; }
     }
-    private void OnCommit(CanvasCommitNotification m)
+
+    // ------------------------------------------------------------------ 수신
+
+    /// <remarks>
+    /// 조각 번호가 건너뛰면 <b>그 붓질만 버리고</b> 캔버스 전체를 버리지 않습니다. 서버가
+    /// 이미 순서를 검증해 버린 뒤라(`Room::AppendDrawChunk`) 여기 도달한 구멍은 이 붓질에
+    /// 국한되고, 다른 사람 붓질까지 지우면 멀쩡한 그림이 사라집니다.
+    /// </remarks>
+    private void OnStrokeChunk(DrawStrokeChunkNotification m)
     {
-        if (_disposed || !m.World.Equals(World)) return;
-        var canvas = GetCanvas(m.CanvasId);
-        if (canvas == null) { MarkResync(m.CanvasId); return; }
-        if (m.Revision <= canvas.Revision) return;
-        if (canvas.NeedsResync || m.Revision != canvas.Revision + 1 ||
-            !_leases.TryGetValue(m.LeaseId, out var lease) || lease.CanvasId != m.CanvasId || lease.EditorId != m.EditorId)
-        { MarkResync(m.CanvasId); return; }
-        DrawingError error = ApplyOperation(canvas, m.EditorId, lease.Mode, m.Operation);
-        if (error != DrawingError.None) { MarkResync(m.CanvasId); return; }
-        canvas.Revision = m.Revision;
-        if (m.EditorId == SelfEntityId && _pending.TryGetValue(m.RequestId, out var p) && p.Canvas == m.CanvasId)
-            p.Completion.TrySetResult(DrawingError.None);
-        Raise(CanvasChanged, m.CanvasId);
-    }
-    internal static DrawingError ApplyOperation(DrawingCanvasSnapshot canvas, uint author, CanvasEditMode mode, CanvasOperationData op)
-    {
-        var stroke = canvas.Ledger.FirstOrDefault(s => s.Id == op.StrokeId);
-        switch (op.Kind)
+        if (_disposed) return;
+        DrawingCanvasSnapshot canvas = GetCanvas(m.TargetPlayerIdentifier);
+        if (canvas == null)
         {
-            case CanvasOperation.Begin:
-                if (stroke != null || canvas.Ledger.Count >= 4096 || canvas.Ledger.Any(s => !s.Ended && !s.Undone) ||
-                    (mode == CanvasEditMode.Sabotage && op.Brush == 3)) return DrawingError.DeniedByState;
-                canvas.Ledger.Add(new DrawingStrokeSnapshot(op.StrokeId, author, mode, op)); return DrawingError.None;
-            case CanvasOperation.Points:
-                if (stroke == null || stroke.Author != author || stroke.Ended || stroke.Undone || op.PointIndex != stroke.Samples.Count ||
-                    stroke.Samples.Count + op.Points.Length > 65536) return DrawingError.RevisionMismatch;
-                stroke.Samples.AddRange(op.Points); return DrawingError.None;
-            case CanvasOperation.End:
-                if (stroke == null || stroke.Author != author || stroke.Ended || stroke.Undone || op.FinalPointCount != stroke.Samples.Count) return DrawingError.RevisionMismatch;
-                stroke.Ended = true; return DrawingError.None;
-            case CanvasOperation.Undo:
-                if (stroke == null || stroke.Author != author || !stroke.Ended || stroke.Undone || stroke.Mode == CanvasEditMode.Sabotage || mode == CanvasEditMode.Sabotage)
-                    return DrawingError.NotOwner;
-                stroke.Undone = true; return DrawingError.None;
-            default: return DrawingError.Unsupported;
+            canvas = new DrawingCanvasSnapshot(m.TargetPlayerIdentifier);
+            _canvases.Add(m.TargetPlayerIdentifier, canvas);
         }
+
+        DrawingStrokeSnapshot stroke = canvas.Ledger.FirstOrDefault(s => s.Id == m.StrokeIdentifier && s.Drawer == m.DrawerPlayerIdentifier);
+        bool isBegin = (m.Flags & DrawStrokeFlags.Begin) != 0;
+
+        if (isBegin)
+        {
+            if (stroke != null) return;                       // 재전송으로 보고 버립니다.
+            if (canvas.Ledger.Count >= 4096) return;
+            stroke = new DrawingStrokeSnapshot(m.StrokeIdentifier, m.DrawerPlayerIdentifier, m.Color, m.BrushSize);
+            canvas.Ledger.Add(stroke);
+        }
+        else if (stroke == null || stroke.Ended || stroke.Undone)
+        {
+            return;
+        }
+
+        if (m.ChunkSequence != stroke.NextChunk) return;       // 구멍 난 붓질입니다.
+        stroke.NextChunk = m.ChunkSequence + 1;
+
+        for (int index = 0; index < m.Points.Count; index++)
+            stroke.Samples.Add(new CanvasPoint(m.Points[index].U, m.Points[index].V));
+
+        if ((m.Flags & DrawStrokeFlags.End) != 0) stroke.Ended = true;
+        Raise(CanvasChanged, m.TargetPlayerIdentifier);
     }
+
+    private void OnClear(DrawClearNotification m)
+    {
+        if (_disposed) return;
+        DrawingCanvasSnapshot canvas = GetCanvas(m.TargetPlayerIdentifier);
+        if (canvas == null) return;
+        canvas.Ledger.Clear();
+        Raise(CanvasChanged, m.TargetPlayerIdentifier);
+    }
+
+    private void OnUndo(DrawUndoNotification m)
+    {
+        if (_disposed) return;
+        DrawingCanvasSnapshot canvas = GetCanvas(m.TargetPlayerIdentifier);
+        DrawingStrokeSnapshot stroke = canvas?.Ledger.FirstOrDefault(s => s.Id == m.StrokeIdentifier && s.Drawer == m.UndoPlayerIdentifier);
+        if (stroke == null || stroke.Undone) return;
+        stroke.Undone = true;
+        Raise(CanvasChanged, m.TargetPlayerIdentifier);
+    }
+
+    /// <remarks>
+    /// 이제 여기서 보는 것은 페이즈(변경 10)뿐입니다. 편집 리스(변경 9)는 서버 권위로
+    /// 옮겨가며 사라졌습니다.
+    /// </remarks>
     private void OnTransaction(WorldTransactionNotification m)
     {
         if (_disposed || !m.World.Equals(World) || m.EventSequence <= _eventSequence) return;
-        if (m.EventSequence != _eventSequence + 1) { foreach (uint id in _canvases.Keys.ToArray()) MarkResync(id); return; }
-        var staged = new List<DrawingLease>();
+        if (m.EventSequence != _eventSequence + 1) return;
         var phase = Phase;
-        // Validate every relevant change before applying any. Other world features own other kinds.
         foreach (var change in m.Changes)
         {
-            if ((ushort)change.Kind == 10)
-            {
-                var phaseReader = new PacketReader(change.Payload);
-                phase = (DrawingSessionPhase)phaseReader.ReadUInt8(); phaseReader.ReadUInt8();
-                phaseReader.ReadUInt32(); phaseReader.ReadUInt32(); phaseReader.EnsureFullyConsumed("PhaseChange");
-                if ((byte)phase > 5) throw new ProtocolViolationException("Unknown phase.");
-            }
-            if ((ushort)change.Kind != 9) continue;
-            var r = new PacketReader(change.Payload);
-            var lease = new DrawingLease { Id = r.ReadUInt64(), EditorId = r.ReadUInt32(), CanvasId = r.ReadUInt32() };
-            uint revision = r.ReadUInt32(); lease.ExpiresAtTick = r.ReadUInt32();
-            lease.Mode = (CanvasEditMode)r.ReadUInt8(); lease.Active = r.ReadBoolean(); r.EnsureFullyConsumed("EditLease");
-            if (lease.Id == 0 || lease.CanvasId == 0 || lease.EditorId == 0 || (byte)lease.Mode > 2 ||
-                (GetCanvas(lease.CanvasId) != null && GetCanvas(lease.CanvasId).Revision != revision))
-            { MarkResync(lease.CanvasId); return; }
-            staged.Add(lease);
-        }
-        foreach (var lease in staged)
-        {
-            RegisterCanvas(lease.CanvasId); _leases[lease.Id] = lease;
+            if ((ushort)change.Kind != 10) continue;
+            var phaseReader = new PacketReader(change.Payload);
+            phase = (DrawingSessionPhase)phaseReader.ReadUInt8(); phaseReader.ReadUInt8();
+            phaseReader.ReadUInt32(); phaseReader.ReadUInt32(); phaseReader.EnsureFullyConsumed("PhaseChange");
+            if ((byte)phase > 5) throw new ProtocolViolationException("Unknown phase.");
         }
         _eventSequence = m.EventSequence; HostTick = m.HostTick;
         Phase = phase;
-        if (m.ActorEntityIdentifier == SelfEntityId
-            && _pending.TryGetValue(m.RequestIdentifier, out var pending) && pending.Canvas == 0)
-            pending.Completion.TrySetResult(DrawingError.None);
         Raise(StateChanged);
     }
-    private void MarkResync(uint canvas)
-    {
-        if (_canvases.TryGetValue(canvas, out var value)) value.NeedsResync = true;
-        Raise(ResyncRequired, canvas);
-    }
-    private ulong NextRequest() { if (++_nextRequest == 0) ++_nextRequest; return _nextRequest; }
+
     private void OnConnection(NetworkConnectionState state)
     {
         if (state == NetworkConnectionState.Connected)
@@ -345,6 +390,7 @@ public sealed class DrawingService : IDisposable
         }
         Reset();
     }
+
     public void Reset()
     {
         ClearWorld();
@@ -353,27 +399,24 @@ public sealed class DrawingService : IDisposable
         _allowDevelopmentContentHash = false;
         Raise(StateChanged);
     }
+
     private void ClearWorld()
     {
-        foreach (var p in _pending.Values) p.Completion.TrySetResult(DrawingError.Disconnected);
-        _pending.Clear(); _canvases.Clear(); _leases.Clear(); _eventSequence = 0;
+        _canvases.Clear(); _eventSequence = 0;
         World = default; SelfEntityId = HostPlayerId = HostTick = 0;
         SimulationRunning = false;
         Phase = DrawingSessionPhase.Waiting; _readySent = false;
     }
+
     private void Raise(Action callback)
     { if (callback != null) foreach (Action handler in callback.GetInvocationList()) try { handler(); } catch (Exception e) { _log?.Invoke(e); } }
-    private void Raise(Action<uint> callback, uint id)
-    { if (callback != null) foreach (Action<uint> handler in callback.GetInvocationList()) try { handler(id); } catch (Exception e) { _log?.Invoke(e); } }
+    private void Raise(Action<ulong> callback, ulong id)
+    { if (callback != null) foreach (Action<ulong> handler in callback.GetInvocationList()) try { handler(id); } catch (Exception e) { _log?.Invoke(e); } }
+
     public void Dispose()
     {
         if (_disposed) return; _disposed = true; Reset(); _network.StateChanged -= OnConnection;
         foreach (var subscription in _subscriptions) subscription.Dispose();
         _subscriptions.Clear();
-    }
-    private sealed class Pending
-    {
-        public uint Canvas;
-        public readonly TaskCompletionSource<DrawingError> Completion = new TaskCompletionSource<DrawingError>(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }
