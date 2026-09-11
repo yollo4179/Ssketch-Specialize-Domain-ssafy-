@@ -55,7 +55,7 @@ public:
 		uint32 roomCode,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
-		uint8 gameModeIdentifier,
+		uint8 maxDay,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId,
@@ -75,7 +75,7 @@ public:
 	uint32 GetMaxPlayerCount() const;
 	uint32 GetPlayerCount() const;
 	RoomState GetState() const;
-	uint8 GetGameModeIdentifier() const;
+	uint8 GetMaxDay() const;
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
@@ -218,7 +218,15 @@ public:
 		uint32 expectedSequence
 	);
 
+public:
+	static constexpr uint8 MinimumGameDayCount = 3;
+	static constexpr uint8 MaximumGameDayCount = 5;
+
+
+	uint8 GetCurrentDay() const;
+
 private:
+
 	bool SetGamePhase(GamePhase gamePhase);
 	
 private:
@@ -228,7 +236,7 @@ private:
 		uint32 roomCode,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
-		uint8 gameModeIdentifier,
+		uint8 maxDay,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId,
@@ -255,7 +263,7 @@ private:
 	std::wstring m_roomTitle;
 	uint32 m_maxPlayerCount = 0;
 	RoomState m_state = RoomState::Waiting;
-	uint8 m_gameModeIdentifier = 0;
+	uint8 m_maxDay = MinimumGameDayCount;
 	bool m_isPrivate = false;
 	std::wstring m_password;
 
@@ -281,6 +289,9 @@ private:
 
 private:
 	GamePhase m_gamePhase = GamePhase::Phase1;
+
+
+	uint8 m_currentDay = 1;
 
 	uint32 m_phaseSequence = 0;
 	

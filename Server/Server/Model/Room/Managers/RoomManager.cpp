@@ -66,19 +66,45 @@ HRESULT RoomManager::OnDestroy()
 std::shared_ptr<Room> RoomManager::CreateRoom(
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
-	uint8 gameModeIdentifier,
+	uint8 maxDay,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId)
 {
 	if (hostPlayerId == InvalidPlayerId)
-		return nullptr;
+	{
+		LogManager::Warn(
+			"room_create_debug",
+			"reason=invalid_host_player_id");
 
-	if (maxPlayerCount < MinRoomPlayerCount || maxPlayerCount > MaxRoomPlayerCount)
 		return nullptr;
+	}
+
+	if (maxPlayerCount < MinRoomPlayerCount ||
+		maxPlayerCount > MaxRoomPlayerCount)
+	{
+		LogManager::Warn(
+			"room_create_debug",
+			"reason=invalid_max_player_count"
+			" value=" + std::to_string(maxPlayerCount));
+
+		return nullptr;
+	}
+
+	if (maxDay < Room::MinimumGameDayCount ||
+		maxDay > Room::MaximumGameDayCount)
+	{
+		return nullptr;
+	}
 
 	if (Room::ValidateRoomTitle(roomTitle) != Room::SettingResult::Success)
+	{
+		LogManager::Warn(
+			"room_create_debug",
+			"reason=invalid_room_title");
+
 		return nullptr;
+	}
 
 	if (isPrivate)
 	{
@@ -92,9 +118,20 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 
 	const RoomId roomId = UUIDUtils::FetchUUID();
 	if (roomId == 0)
+	{
+		LogManager::Warn(
+			"room_create_debug",
+			"reason=invalid_room_id");
+
 		return nullptr;
+	}
+
+	
 
 	std::shared_ptr<Room> room;
+
+
+
 	{
 		// 코드 발급부터 두 map 등록까지를 한 락 안에서 끝냅니다. 발급과 등록을 나누면
 		// 그 사이에 다른 스레드가 같은 코드를 발급받을 수 있습니다.
@@ -103,7 +140,13 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 		// Scheduler 는 SetScheduler 가 같은 락 아래에서 심어 둡니다. 방을 만들기 전에
 		// 확인해야 Scheduler 없이 만들어진 방이 두 map 에 남지 않습니다.
 		if (m_scheduler == nullptr)
+		{
+			LogManager::Warn(
+				"room_create_debug",
+				"reason=scheduler_null");
+
 			return nullptr;
+		}
 
 		const uint32 roomCode = AllocateRoomCodeLocked();
 		if (roomCode == InvalidRoomCode)
@@ -119,7 +162,7 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 			roomCode,
 			roomTitle,
 			maxPlayerCount,
-			gameModeIdentifier,
+			maxDay,
 			isPrivate,
 			password,
 			hostPlayerId,
@@ -128,11 +171,26 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 		if (room == nullptr)
 			return nullptr;
 
-		const auto [iterator, inserted] = m_rooms.emplace(roomId, room);
-		if (inserted == false)
-			return nullptr;
+		const auto [roomIterator, roomInserted] = m_rooms.emplace(roomId, room);
+	
+		if (room == nullptr)
+		{
+			LogManager::Warn(
+				"room_create_debug",
+				"reason=Room::CreateRoom_returned_null");
 
-		m_roomIdsByCode.emplace(roomCode, roomId);
+			return nullptr;
+		}
+
+		const auto [codeIterator, codeInserted] = m_roomIdsByCode.emplace(roomCode, roomId);
+
+		if(codeInserted==false)
+		{
+			m_rooms.erase(roomIterator);
+			return nullptr;
+		}
+
+
 	}
 
 	if (RoomChatLogger::RegisterRoom(roomId) == false)

@@ -12,7 +12,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 	uint32 roomCode,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
-	uint8 gameModeIdentifier,
+	uint8 maxDay,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId,
@@ -26,6 +26,9 @@ std::shared_ptr<Room> Room::CreateRoom(
 		return nullptr;
 
 	if (maxPlayerCount < MinRoomPlayerCount || maxPlayerCount > MaxRoomPlayerCount)
+		return nullptr;
+
+	if (maxDay<MinimumGameDayCount || maxDay>MaximumGameDayCount)
 		return nullptr;
 
 	if (ValidateRoomTitle(roomTitle) != SettingResult::Success)
@@ -46,7 +49,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 		roomCode,
 		roomTitle,
 		maxPlayerCount,
-		gameModeIdentifier,
+		maxDay,
 		isPrivate,
 		password,
 		hostPlayerId,
@@ -162,6 +165,13 @@ void Room::NextPhase(
 	}
 }
 
+
+
+uint8 Room::GetCurrentDay() const
+{
+	return m_currentDay;
+}
+
 bool Room::SetGamePhase(GamePhase gamePhase)
 {
 	switch (gamePhase)
@@ -264,7 +274,7 @@ Room::Room(
 	uint32 roomCode,
 	const std::wstring& roomTitle,
 	uint32 maxPlayerCount,
-	uint8 gameModeIdentifier,
+	uint8 maxDay,
 	bool isPrivate,
 	const std::wstring& password,
 	PlayerId hostPlayerId,
@@ -273,7 +283,7 @@ Room::Room(
 	  m_roomCode(roomCode),
 	  m_roomTitle(roomTitle),
 	  m_maxPlayerCount(maxPlayerCount),
-	  m_gameModeIdentifier(gameModeIdentifier),
+	  m_maxDay(maxDay),
 	  m_isPrivate(isPrivate),
 	  m_password(password),
 	  m_hostPlayerId(hostPlayerId),
@@ -331,9 +341,9 @@ RoomState Room::GetState() const
 	return m_state;
 }
 
-uint8 Room::GetGameModeIdentifier() const
+uint8 Room::GetMaxDay() const
 {
-	return m_gameModeIdentifier;
+	return m_maxDay;
 }
 
 PlayerId Room::GetHostPlayerId() const
