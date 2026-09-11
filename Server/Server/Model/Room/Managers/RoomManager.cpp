@@ -119,7 +119,7 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 			roomCode,
 			roomTitle,
 			maxPlayerCount,
-			gameModeIdentifier,
+			totalRounds,
 			isPrivate,
 			password,
 			hostPlayerId,

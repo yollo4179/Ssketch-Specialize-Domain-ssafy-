@@ -2,6 +2,7 @@
 
 #include "Types.h"
 #include "Threading/Scheduler/Scheduler.h"
+#include "Model/Room/Types/RoomTypes.h"
 
 #include <mutex>
 #include <unordered_set>
