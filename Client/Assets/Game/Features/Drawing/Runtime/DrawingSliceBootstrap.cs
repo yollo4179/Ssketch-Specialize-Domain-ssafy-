@@ -328,8 +328,10 @@ public static class DrawingSliceBootstrap
             // 드로잉 도구 수치를 넘겨야 캔버스에 그리기 면(PaintingSurface)이 만들어진다.
             var painter = station.GetComponent<CanvasPainter>();
             painter.Configure(_drawingConfig);
-            if (_networkService != null)
-                painter.BindNetwork(_networkService, (uint)(i + 1), (uint)(i + 1));
+            // 그림은 주인의 PlayerId 로 식별합니다(서버 TargetPlayerIdentifier). 명단에
+            // 없는 자리는 잇지 않습니다 — 0을 넘기면 서버가 패킷을 통째로 거부합니다.
+            if (_networkService != null && i < participants.Count && participants[i].PlayerIdentifier != 0)
+                painter.BindNetwork(_networkService, participants[i].PlayerIdentifier);
         }
     }
 
