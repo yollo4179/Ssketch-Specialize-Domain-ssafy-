@@ -37,6 +37,28 @@ bool DrawingState::AppendChunk(
 	);
 }
 
+bool DrawingState::UndoLastStroke(
+    PlayerId drawerPlayerId,
+    PlayerId targetPlayerId,
+    uint64& removedStrokeIdentifier
+)
+{
+    removedStrokeIdentifier = 0;
+
+    if (drawerPlayerId == InvalidPlayerId)
+        return false;
+
+    if (targetPlayerId == InvalidPlayerId)
+        return false;
+    
+    const auto iterator = m_boards.find(targetPlayerId);
+
+    if (iterator == m_boards.end())
+        return false;
+
+    return iterator->second.UndoLastStroke(drawerPlayerId,removedStrokeIdentifier);
+}
+
 bool DrawingState::ClearBoard(PlayerId targetPlayerId)
 {
 	if (targetPlayerId == InvalidPlayerId)

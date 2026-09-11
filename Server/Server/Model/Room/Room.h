@@ -15,17 +15,33 @@
 #include <deque>
 #include <span>
 #include <unordered_set>
+#include <memory>
+#include <chrono>
+#include <functional>
 
-class Room
+class Scheduler;
+
+class Room final :public std::enable_shared_from_this<Room>
 {
+	
 	/*---------- 생성 및 유효성 검증 ----------*/
 public:
+	using PhaseUpdateCallback =
+		std::function<void(
+			RoomId,
+			GamePhase,
+			uint32,
+			uint64)>;
+
+	void SetPhaseUpdateCallback(PhaseUpdateCallback callback);
+
+public:
+
 	using JoinResult = ::JoinRoomResult;
-	using JoinRoomResult = ::JoinRoomResult;
+
 	using LeaveResult = ::LeaveRoomResult;
-	using LeaveRoomResult = ::LeaveRoomResult;
+	
 	using SettingResult = ::SettingRoomResult;
-	using SettingRoomResult = ::SettingRoomResult;
 
 	static constexpr uint32 MaxRoomTitleLength = 20;
 	static constexpr uint32 MaxPasswordLength = 20;
@@ -42,11 +58,14 @@ public:
 		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
-		PlayerId hostPlayerId);
+		PlayerId hostPlayerId,
+		Scheduler& scheduler
+	);
 
 	~Room();
-public:
-	/*---------- 룸 정보 조회 ----------*/
+/*------------------------------------
+				Room
+-------------------------------------*/
 public:
 	RoomId GetRoomId() const;
 
@@ -70,8 +89,7 @@ public:
 	PlayerId GetPlayerId(EntityId entityId) const;
 	std::vector<CharacterState> GetCharacterStates() const;
 
-public:
-	/*---------- 일반 룸 기능 ----------*/
+
 public:
 	bool IsPrivate() const;
 	bool IsEmpty() const;
@@ -161,12 +179,48 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
+	bool UndoLastDrawStroke(
+		PlayerId drawerPlayerId,
+		PlayerId targetPlayerId,
+		uint64& removedStrokeIdentifier
+	);
+	bool CanDraw(
+		PlayerId drawerPlayerId,
+		PlayerId targetPlayerId
+	)	const;
+
+	bool CanUndo(
+		PlayerId undoPlayerId,
+		PlayerId targetPlayerId
+	)	const;
+
+	bool CanClear(
+		PlayerId clearPlayerId,
+		PlayerId targetPlayerId
+	)	const;
+
+
 	bool ClearDrawingBoard(PlayerId targetPlayerId);
 
+/*------------------------------
+			Phase	
+-----------------------------*/
 public:
-	bool PushJob(JobQueue::Job job);
+	GamePhase GetGamePhase() const;
 
+	void StartPhase(
+		GamePhase phase,
+		std::chrono::milliseconds duration
+	);
 
+	void NextPhase(
+		GamePhase expectedPhase,
+		uint32 expectedSequence
+	);
+
+private:
+	bool SetGamePhase(GamePhase gamePhase);
+	
 private:
 	friend class RoomManager;
 	Room(
@@ -177,10 +231,16 @@ private:
 		uint8 gameModeIdentifier,
 		bool isPrivate,
 		const std::wstring& password,
-		PlayerId hostPlayerId);
+		PlayerId hostPlayerId,
+		Scheduler& scheduler
+	);
 
 	Room(const Room&) = delete;
 	Room& operator=(const Room&) = delete;
+
+public:
+		bool PushJob(JobQueue::Job job);
+
 
 private:
 
@@ -188,8 +248,7 @@ private:
 	HostAuthorityRoomAccess GetHostAuthorityRoomAccessLocked() const;
 	EntityId AllocateEntityIdLocked();
 	bool TryCloseIfEmpty();
-private:
-	/*---------- 룸 기본 상태 ----------*/
+
 private:
 	RoomId m_roomId = InvalidRoomId;
 	uint32 m_roomCode = InvalidRoomCode;
@@ -199,8 +258,7 @@ private:
 	uint8 m_gameModeIdentifier = 0;
 	bool m_isPrivate = false;
 	std::wstring m_password;
-private:
-	/*---------- 플레이어 및 엔티티 상태 ----------*/
+
 private:
 	PlayerId m_hostPlayerId = InvalidPlayerId;
 	std::vector<PlayerId> m_playerIds;
@@ -208,26 +266,36 @@ private:
 	std::unordered_map<PlayerId, EntityId> m_entityIdsByPlayer;
 	std::unordered_map<EntityId, PlayerId> m_playerIdsByEntity;
 	std::unordered_map<EntityId, CharacterState> m_characterStates;
+
 private:
 	/*---------- 채팅 및 종료 상태 ----------*/
-private:
 	std::deque<RoomChatLog> m_chatLogs;
 	EntityId m_nextEntityId = EntityId::TestCahracter;
 	bool m_isClosing = false;
-private:
-	/*---------- HostAuthority 구성 ----------*/
+
+
 private:
 	HostAuthorityRoomService m_hostAuthorityService;
 	mutable Mutex m_lock;
-private:
-	/*---------- 비동기 작업 큐 ----------*/
 
 
 private:
+	GamePhase m_gamePhase = GamePhase::Phase1;
 
+	uint32 m_phaseSequence = 0;
+	
+	uint64 m_phaseEndServerTimeMs = 0;
+
+	PhaseUpdateCallback m_phaseUpdateCallback;
+
+private:
 	DrawingState m_drawingState;
 
 private:
 
 	JobQueue _jobQueue;
+
+private:
+	Scheduler& m_scheduler;
+
 };

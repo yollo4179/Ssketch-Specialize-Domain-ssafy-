@@ -26,9 +26,18 @@ public:
 		const std::vector<DrawingPoint>& points
 	);
 
+	bool UndoLastStroke(
+		PlayerId drawerPlayerId,
+		PlayerId targetPlayerId,
+		uint64& removedStrokeIdentifier
+	);
+
+public:
+
 	bool ClearBoard(PlayerId targetPlayerId);
 
 	void ClearAll();
+
 
 private:
 

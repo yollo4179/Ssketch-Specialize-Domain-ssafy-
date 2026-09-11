@@ -1,16 +1,21 @@
 #include "pch.h"
 
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
-
 #include "Handler/Utils/PacketUtils.h"
+
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/Managers/RoomManager.h"
+
 #include "Network/UDP/UdpService.h"
+
 #include "Packets/PacketIdentifier.h"
 #include "Packets/PacketResultCode.h"
+#include "Packets/InGame/Phase/GamePhasePacket.h"
+
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
+
 
 #include <cmath>
 #include <cstddef>
@@ -528,9 +533,11 @@ bool HostAuthorityHandler::HandleSimulationReady(
 		}
 
 		HostAuthorityPacket::S2CSimulationStartedNotificationPacket notification{};
+
 		notification.Context = packet.Context;
 		notification.StartHostTick = 1;
 		notification.RandomSeed = randomSeed;
+
 		BroadcastFixed(
 			*sessionRef,
 			room,
@@ -538,6 +545,57 @@ bool HostAuthorityHandler::HandleSimulationReady(
 			PacketIdentifier::S2CSimulationStartedNotification,
 			notification);
 		room->SetState(RoomState::Playing);
+
+		SessionManager* sessionManager = &sessionRef->GetSessionManager();
+
+		const std::weak_ptr<Room> weakRoom = room;
+
+		room->SetPhaseUpdateCallback(
+			[
+				sessionManager,
+				weakRoom
+			](
+				RoomId roomId,
+				GamePhase phase,
+				uint32 phaseSequence,
+				uint64 phaseEndServerTimeMs
+				)
+			{
+				const auto room = weakRoom.lock();
+
+				if (room == nullptr)
+					return;
+
+				if (room->GetRoomId() != roomId)
+					return;
+
+				GamePhasePacket::S2CGamePhaseUpdateNotificationPacket phaseNotification{};
+
+				phaseNotification.Phase = phase;
+				phaseNotification.PhaseSequence = phaseSequence;
+				phaseNotification.PhaseEndServerTimeMs = phaseEndServerTimeMs;
+
+				for (const PlayerId targetPlayerId : room->GetPlayerIds())
+				{
+					const auto targetSession = sessionManager->FindByPlayerId(targetPlayerId);
+
+					if (targetSession == nullptr || targetSession->IsConnected() == false)
+						continue;
+
+					PacketUtils::SendFixed(
+						*targetSession,
+						PacketIdentifier::S2CGamePhaseUpdateNotification,
+						phaseNotification
+					);
+				}
+
+			}
+		);
+		//TODO Test
+		room->StartPhase(
+			GamePhase::Phase1,
+			std::chrono::seconds(3)
+		);
 	});
 }
 

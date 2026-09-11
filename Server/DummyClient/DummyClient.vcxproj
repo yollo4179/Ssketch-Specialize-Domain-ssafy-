@@ -187,11 +187,16 @@
     <ClCompile Include="Test\Draw\SendDrawClearStorageTest.cpp" />
     <ClCompile Include="Test\Draw\SendDrawStrokeChunkRequest.cpp" />
     <ClCompile Include="Test\Draw\SendDrawStrokeStorageTest.cpp" />
+    <ClCompile Include="Test\Draw\SendUndo.cpp" />
+    <ClCompile Include="Test\Draw\SendUndoTest.cpp" />
     <ClCompile Include="Test\Draw\SequenceTest.cpp" />
     <ClCompile Include="Test\Heartbeat\HeartbeatTest.cpp" />
+    <ClCompile Include="Test\HostAuthority\SendProtocolCapabilityTest.cpp" />
     <ClCompile Include="Test\Packet\PacketParser.cpp" />
     <ClCompile Include="Test\Room\RoomCreateTest.cpp" />
     <ClCompile Include="Test\Room\RoomJoin.cpp" />
+    <ClCompile Include="Test\Room\SendGameReady.cpp" />
+    <ClCompile Include="Test\Room\SendGameStart.cpp" />
     <ClCompile Include="Test\Room\SendRoomListRequest.cpp" />
   </ItemGroup>
   <ItemGroup>

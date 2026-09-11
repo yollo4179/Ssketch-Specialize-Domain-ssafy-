@@ -1,5 +1,8 @@
 #include "pch.h"
 
+#include "Utils/TimeUtils.h"
+#include "Threading/Scheduler/Scheduler.h"
+
 #include "Model/Room/Room.h"
 
 #include <algorithm>
@@ -12,7 +15,9 @@ std::shared_ptr<Room> Room::CreateRoom(
 	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
-	PlayerId hostPlayerId)
+	PlayerId hostPlayerId,
+	Scheduler& scheduler
+)
 {
 	if (roomId == InvalidRoomId || hostPlayerId == InvalidPlayerId)
 		return nullptr;
@@ -44,7 +49,8 @@ std::shared_ptr<Room> Room::CreateRoom(
 		gameModeIdentifier,
 		isPrivate,
 		password,
-		hostPlayerId)
+		hostPlayerId,
+		scheduler)
 	);
 
 	if (room->GetEntityId(hostPlayerId) == InvalidEntityId)
@@ -52,6 +58,205 @@ std::shared_ptr<Room> Room::CreateRoom(
 
 	return room;
 
+}
+
+/*--------------------------------
+				Phase
+------------------------------*/
+GamePhase Room::GetGamePhase() const
+{
+	return m_gamePhase;
+}
+
+void Room::StartPhase(
+	GamePhase phase,
+	std::chrono::milliseconds duration
+)
+{
+	if (SetGamePhase(phase)==false)
+		return;
+
+	++m_phaseSequence;
+
+
+	m_phaseEndServerTimeMs =
+		TimeUtils::GetUnixTimeMs() + static_cast<uint64> (duration.count());
+
+	const GamePhase expectedPhase = m_gamePhase;
+
+	const uint32 expectedSequence= m_phaseSequence;
+
+	if (m_phaseUpdateCallback)
+	{
+		m_phaseUpdateCallback(
+			m_roomId,
+			m_gamePhase,
+			m_phaseSequence,
+			m_phaseEndServerTimeMs
+		);
+	}
+	
+	const std::weak_ptr<Room> weakRoom = shared_from_this();
+
+	m_scheduler.ScheduleAfter(
+		duration,
+		[
+			weakRoom,
+			expectedPhase,
+			expectedSequence
+		]()
+		{
+			const auto room = weakRoom.lock();
+
+			if (room == nullptr)
+				return;
+
+			room->PushJob(
+				[
+					room,
+					expectedPhase,
+					expectedSequence
+				]()
+				{
+					room->NextPhase(
+						expectedPhase,
+						expectedSequence
+					);
+				}
+			);
+		}
+	);
+}
+
+void Room::NextPhase(
+	GamePhase expectedPhase,
+	uint32 expectedSequence
+)
+{
+	if (m_gamePhase != expectedPhase)
+		return;
+
+	if (m_phaseSequence != expectedSequence)
+		return;
+
+	switch (m_gamePhase)
+	{
+	case GamePhase::Phase1 :
+		StartPhase(
+			GamePhase::Phase2,
+			std::chrono::seconds(3)//TODO
+		);
+		break;
+	case GamePhase::Phase2:
+		StartPhase(
+			GamePhase::Phase3,
+			std::chrono::seconds(3)//TODO
+		);
+		break;
+	case GamePhase::Phase3:
+		//TODO: 게임종료or phase1로 가기
+		break;
+	default:
+		break;
+
+	}
+}
+
+bool Room::SetGamePhase(GamePhase gamePhase)
+{
+	switch (gamePhase)
+	{
+	case GamePhase::Phase1:
+	case GamePhase::Phase2:
+	case GamePhase::Phase3:
+		break;
+
+	default:
+		return false;
+	}
+
+	m_gamePhase = gamePhase;
+	
+	return true;
+}
+
+
+/*------------------------------
+			Draw
+----------------------------*/
+bool Room::CanDraw(
+	PlayerId drawerPlayerId,
+	PlayerId targetPlayerId
+) const
+{
+	if (drawerPlayerId == InvalidPlayerId || targetPlayerId == InvalidPlayerId)
+		return false;
+
+	switch (m_gamePhase)
+	{
+	case GamePhase::Phase1:
+		return drawerPlayerId == targetPlayerId;
+
+	case GamePhase::Phase2:
+		return true;
+
+	case GamePhase::Phase3:
+		return false;
+		
+	default:
+		return false;
+
+	}
+}
+
+bool Room::CanUndo(
+	PlayerId undoPlayerId,
+	PlayerId targetPlayerId
+) const
+{
+	if (undoPlayerId == InvalidPlayerId || targetPlayerId == InvalidPlayerId)
+		return false;
+
+	switch (m_gamePhase)
+	{
+	case GamePhase::Phase1:
+		return undoPlayerId == targetPlayerId;
+
+	case GamePhase::Phase2:
+		return true;
+
+	case GamePhase::Phase3:
+		return false;
+
+	default:
+		return false;
+
+	}
+}
+
+bool Room::CanClear(
+	PlayerId clearPlayerId,
+	PlayerId targetPlayerId
+) const
+{
+	if (clearPlayerId == InvalidPlayerId || targetPlayerId == InvalidPlayerId)
+		return false;
+
+	switch (m_gamePhase)
+	{
+	case GamePhase::Phase1:
+		return clearPlayerId == targetPlayerId;
+
+	case GamePhase::Phase2:
+		return clearPlayerId == targetPlayerId;
+
+	case GamePhase::Phase3:
+		return false;
+
+	default:
+		return false;
+
+	}
 }
 
 Room::Room(
@@ -62,7 +267,8 @@ Room::Room(
 	uint8 gameModeIdentifier,
 	bool isPrivate,
 	const std::wstring& password,
-	PlayerId hostPlayerId)
+	PlayerId hostPlayerId,
+	Scheduler& scheduler)
 	: m_roomId(roomId),
 	  m_roomCode(roomCode),
 	  m_roomTitle(roomTitle),
@@ -72,7 +278,8 @@ Room::Room(
 	  m_password(password),
 	  m_hostPlayerId(hostPlayerId),
 	  m_playerIds{ hostPlayerId },
-	  m_readyStates{ { hostPlayerId, false } }
+	  m_readyStates{ { hostPlayerId, false } },
+	  m_scheduler(scheduler)
 {
 	const EntityId hostEntityId = AllocateEntityIdLocked();
 	if (hostEntityId != InvalidEntityId)
@@ -404,6 +611,15 @@ bool Room::AppendDrawChunk(
 	);
 }
 
+bool Room::UndoLastDrawStroke(PlayerId drawerPlayerId, PlayerId targetPlayerId, uint64& removedStrokeIdentifier)
+{
+	return m_drawingState.UndoLastStroke(
+		drawerPlayerId,
+		targetPlayerId,
+		removedStrokeIdentifier
+	);
+}
+
 bool Room::ClearDrawingBoard(PlayerId targetPlayerId)
 {
 	return m_drawingState.ClearBoard(targetPlayerId);
@@ -533,4 +749,11 @@ bool Room::TryCloseIfEmpty()
 
 	m_isClosing = true;
 	return true;
+}
+
+void Room::SetPhaseUpdateCallback(
+	PhaseUpdateCallback callback
+)
+{
+	m_phaseUpdateCallback = std::move(callback);
 }

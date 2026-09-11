@@ -3,6 +3,7 @@
 #include "Utils/Logging/RoomChatLogger.h"
 #include "Model/Room/Room.h"
 #include "Model/Room/Managers/RoomManager.h"
+#include "Threading/Scheduler/Scheduler.h"
 #include "Utils/UUIDUtils.h"
 
 #include <random>
@@ -12,6 +13,12 @@ RoomManager::RoomManager() = default;
 RoomManager::~RoomManager()
 {
 	OnDestroy();
+}
+
+void RoomManager::SetScheduler(Scheduler& scheduler)
+{
+	LockGuard lock(m_lock);
+	m_scheduler = &scheduler;
 }
 
 HRESULT RoomManager::Initialize()
@@ -93,6 +100,11 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 		// 그 사이에 다른 스레드가 같은 코드를 발급받을 수 있습니다.
 		LockGuard lock(m_lock);
 
+		// Scheduler 는 SetScheduler 가 같은 락 아래에서 심어 둡니다. 방을 만들기 전에
+		// 확인해야 Scheduler 없이 만들어진 방이 두 map 에 남지 않습니다.
+		if (m_scheduler == nullptr)
+			return nullptr;
+
 		const uint32 roomCode = AllocateRoomCodeLocked();
 		if (roomCode == InvalidRoomCode)
 		{
@@ -110,7 +122,8 @@ std::shared_ptr<Room> RoomManager::CreateRoom(
 			gameModeIdentifier,
 			isPrivate,
 			password,
-			hostPlayerId);
+			hostPlayerId,
+			*m_scheduler);
 
 		if (room == nullptr)
 			return nullptr;

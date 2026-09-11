@@ -1,9 +1,9 @@
 #pragma once
 
-
 #include <WinSock2.h>
 #include <vector>
 
+#include "Model/Player/Player.h"
 #include "Model/Room/Types/RoomTypes.h"
 #include "Packets/Draw/DrawPacket.h"
 
@@ -25,36 +25,61 @@ bool SendRoomJoinRequest(
 	const std::string& password);
 
 
-
-
+/*------------------------
+		Heartbeat
+--------------------------*/
 void HeartbeatLoop(SOCKET socket);
 
+
 /*------------------------
-            Draw
+			Draw
 --------------------------*/
 bool SendDrawStrokeChunkRequest(
-
-    SOCKET socket,
-    PlayerId targetPlayerId,
-    uint64 strokeIdentifier,
-    uint32 chunkSequence,
-    DrawPacket::StrokeFlags flags,
-    uint32 color,
-    uint16 brushSize,
-    const std::vector<DrawPacket::DrawPoint>& points);
+	SOCKET socket,
+	PlayerId targetPlayerId,
+	uint64 strokeIdentifier,
+	uint32 chunkSequence,
+	DrawPacket::StrokeFlags flags,
+	uint32 color,
+	uint16 brushSize,
+	const std::vector<DrawPacket::DrawPoint>& points);
 
 bool SendDrawStrokeStorageTest(
-    SOCKET socket,
-    PlayerId targetPlayerId);
+	SOCKET socket,
+	PlayerId targetPlayerId);
 
 bool SendDrawClearRequest(
-    SOCKET socket,
-    PlayerId targetPlayerId);
+	SOCKET socket,
+	PlayerId targetPlayerId);
 
 bool SendDrawClearStorageTest(
-    SOCKET socket,
-    PlayerId targetPlayerId);
+	SOCKET socket,
+	PlayerId targetPlayerId);
+
+
+/*------------------------
+			Undo
+--------------------------*/
+bool SendDrawUndoRequest(
+	SOCKET socket,
+	PlayerId targetPlayerId);
+
+bool SendDrawUndoTest(
+	SOCKET socket,
+	PlayerId targetPlayerId);
 
 bool SendDrawChunkSequenceTest(
     SOCKET socket,
     PlayerId targetPlayerId);
+
+
+
+
+bool SendProtocolCapabilityTest(
+	SOCKET socket);
+bool SendGameReadyTest(
+	SOCKET socket,
+	bool isReady);
+
+bool SendGameStartTest(
+	SOCKET socket);

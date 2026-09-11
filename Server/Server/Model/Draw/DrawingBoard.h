@@ -46,6 +46,11 @@ public:
 		const std::vector<DrawingPoint>&	points
 	);
 
+	bool UndoLastStroke(
+		PlayerId							drawerPlayerId,
+		uint64&								removedStrokeIdentifier
+	);
+
 	void Clear();
 
 	const std::vector<DrawStroke>& GetStrokes() const;
@@ -54,5 +59,7 @@ private:
 	std::vector<DrawStroke> m_strokes;
 
 	std::unordered_map<StrokeKey, size_t, StrokeKeyHash> m_strokeIndices;
+
+	std::unordered_map<PlayerId, std::vector<size_t>> m_completedStrokeIndices;
 };
 

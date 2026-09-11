@@ -3,8 +3,9 @@
 #include "pch.h"
 #include "Model/Room/Types/RoomTypes.h"
 
-class Room;
+class Scheduler;
 
+class Room;
 class RoomManager
 {
 	DECLARE_SHARED_SINGLETON(RoomManager);
@@ -12,6 +13,8 @@ class RoomManager
 public:
 	HRESULT Initialize();
 	HRESULT OnDestroy();
+
+	void SetScheduler(class Scheduler& scheduler);
 
 	std::shared_ptr<Room> CreateRoom(
 		const std::wstring& roomTitle,
@@ -50,4 +53,6 @@ private:
 	// 코드 -> 방. 발급 시 유일성 검사와 코드 조회에 함께 씁니다.
 	// m_rooms 와 반드시 같이 갱신합니다 - 여기 남으면 코드가 새어 다시 발급되지 않습니다.
 	std::unordered_map<uint32, RoomId> m_roomIdsByCode;
+
+	Scheduler* m_scheduler = nullptr;
 };

@@ -5,6 +5,14 @@
 using RoomId = uint64;
 using PlayerId = uint64;
 
+
+enum class GamePhase : uint8
+{
+	Phase1 = 0,//낮
+	Phase2=  1,//저녁
+	Phase3=  2,//아침
+};
+
 /*---------- 엔티티 식별자 ----------*/
 enum class EntityId : uint16
 {
