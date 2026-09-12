@@ -80,7 +80,6 @@ enum class HostAuthorityMutationResult : uint8
 struct HostAuthorityEndedInfo
 {
 	HostAuthorityWorldContext Context{};
-	uint32 LifecycleRevision = 0;
 	uint32 LastHostTick = 0;
 };
 

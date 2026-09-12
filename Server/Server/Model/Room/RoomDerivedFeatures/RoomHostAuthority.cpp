@@ -146,23 +146,6 @@ HostAuthorityMutationResult Room::AcceptHostStateEffectRemoval(const HostAuthori
 		request.EffectInstanceId, request.TargetEntityIdentifier, request.Fingerprint);
 }
 
-HostAuthorityMutationResult Room::AcceptHostLifecycle(const HostAuthorityLifecycleRequest& request)
-{
-	LockGuard lock(m_lock);
-	return m_hostAuthorityService.AcceptLifecycle(
-		GetHostAuthorityRoomAccessLocked(), request.Context, request.HostPlayerId,
-		request.LifecycleRevision, request.Phase, request.Fingerprint);
-}
-
-bool Room::AcceptHostLifecycleReady(const HostAuthorityLifecycleReadyRequest& request)
-{
-	LockGuard lock(m_lock);
-	return m_hostAuthorityService.AcceptLifecycleReady(
-		GetHostAuthorityRoomAccessLocked(), request.Context, request.PlayerIdentifier,
-		request.LifecycleRevision, request.BaselineRevision, request.IsReady,
-		request.ActorEntityIdentifier);
-}
-
 bool Room::AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request)
 {
 	LockGuard lock(m_lock);

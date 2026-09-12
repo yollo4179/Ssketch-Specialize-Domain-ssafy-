@@ -153,8 +153,6 @@ public:
 	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityObjectDespawnRequest& request);
 	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityStateEffectRequest& request);
 	HostAuthorityMutationResult AcceptHostStateEffectRemoval(const HostAuthorityStateEffectRemovalRequest& request);
-	HostAuthorityMutationResult AcceptHostLifecycle(const HostAuthorityLifecycleRequest& request);
-	bool AcceptHostLifecycleReady(const HostAuthorityLifecycleReadyRequest& request);
 
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);

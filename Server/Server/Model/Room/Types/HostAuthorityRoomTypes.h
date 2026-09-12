@@ -33,13 +33,6 @@ struct HostAuthorityEffectMirror
 	bool Active = false;
 };
 
-struct HostAuthorityReadyMirror
-{
-	uint32 LifecycleRevision = 0;
-	uint32 BaselineRevision = 0;
-	bool IsReady = false;
-};
-
 struct HostAuthorityObjectInteractionMirror
 {
 	EntityId ActorEntityIdentifier = InvalidEntityId;

@@ -405,67 +405,6 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptStateEffectRemoval(
 	return HostAuthorityMutationResult::Accepted;
 }
 
-HostAuthorityMutationResult HostAuthorityRoomService::AcceptLifecycle(
-	const HostAuthorityRoomAccess& room,
-	const HostAuthorityWorldContext& context,
-	PlayerId hostPlayerId,
-	uint32 lifecycleRevision,
-	uint8 phase,
-	uint64 fingerprint)
-{
-	if (ValidateContextLocked(room, context) == false ||
-		hostPlayerId != _hostPlayerId || phase > 5)
-	{
-		return HostAuthorityMutationResult::Rejected;
-	}
-
-	if (_hasLifecycle)
-	{
-		if (lifecycleRevision == _lifecycleRevision)
-		{
-			return fingerprint == _lifecycleFingerprint
-				? HostAuthorityMutationResult::Duplicate
-				: HostAuthorityMutationResult::Rejected;
-		}
-		if (IsNewerSerial(lifecycleRevision, _lifecycleRevision) == false)
-			return HostAuthorityMutationResult::Rejected;
-	}
-
-	_hasLifecycle = true;
-	_lifecycleRevision = lifecycleRevision;
-	_lifecycleFingerprint = fingerprint;
-	return HostAuthorityMutationResult::Accepted;
-}
-
-bool HostAuthorityRoomService::AcceptLifecycleReady(
-	const HostAuthorityRoomAccess& room,
-	const HostAuthorityWorldContext& context,
-	PlayerId playerId,
-	uint32 lifecycleRevision,
-	uint32 baselineRevision,
-	bool isReady,
-	EntityId& actorEntityId)
-{
-	actorEntityId = InvalidEntityId;
-	if (ValidateContextLocked(room, context) == false ||
-		playerId == InvalidPlayerId ||
-		(_hasLifecycle && lifecycleRevision != _lifecycleRevision))
-	{
-		return false;
-	}
-
-	const auto actor = room.EntityIdsByPlayer.find(playerId);
-	if (actor == room.EntityIdsByPlayer.end())
-		return false;
-	actorEntityId = actor->second;
-	_ready[actorEntityId] = {
-		.LifecycleRevision = lifecycleRevision,
-		.BaselineRevision = baselineRevision,
-		.IsReady = isReady
-	};
-	return true;
-}
-
 bool HostAuthorityRoomService::AcceptSimulationReady(
 	const HostAuthorityRoomAccess& room,
 	const HostAuthorityWorldContext& context,
@@ -741,12 +680,8 @@ void HostAuthorityRoomService::ClearMirrorLocked()
 	_latestSnapshotId = 0;
 	_latestSnapshotPartCount = 0;
 	_latestSnapshotPartMask = 0;
-	_hasLifecycle = false;
-	_lifecycleRevision = 0;
-	_lifecycleFingerprint = 0;
 	_entities.clear();
 	_effects.clear();
-	_ready.clear();
 	_objectInteractions.clear();
 	_objectCommits.clear();
 	_attackCommits.clear();
@@ -766,11 +701,6 @@ void HostAuthorityRoomService::EndLocked(
 	HostAuthorityEndedInfo& endedInfo)
 {
 	endedInfo.Context = _context;
-	endedInfo.LifecycleRevision = _hasLifecycle
-		? _lifecycleRevision + 1
-		: 1;
-	if (endedInfo.LifecycleRevision == 0)
-		endedInfo.LifecycleRevision = 1;
 	endedInfo.LastHostTick = _latestHostTick;
 
 	_active = false;

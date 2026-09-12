@@ -99,25 +99,6 @@ struct HostAuthorityStateEffectRemovalRequest
 	uint64 Fingerprint = 0;
 };
 
-struct HostAuthorityLifecycleRequest
-{
-	HostAuthorityWorldContext Context{};
-	PlayerId HostPlayerId = InvalidPlayerId;
-	uint32 LifecycleRevision = 0;
-	uint8 Phase = 0;
-	uint64 Fingerprint = 0;
-};
-
-struct HostAuthorityLifecycleReadyRequest
-{
-	HostAuthorityWorldContext Context{};
-	PlayerId PlayerIdentifier = InvalidPlayerId;
-	uint32 LifecycleRevision = 0;
-	uint32 BaselineRevision = 0;
-	bool IsReady = false;
-	EntityId& ActorEntityIdentifier;
-};
-
 struct HostAuthoritySimulationReadyRequest
 {
 	HostAuthorityWorldContext Context{};

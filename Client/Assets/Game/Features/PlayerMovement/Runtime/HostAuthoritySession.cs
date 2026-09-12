@@ -331,49 +331,9 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         Ended?.Invoke(notification.Reason);
     }
 
-    #if false // Removed unused 2603 lifecycle notification handling.
-    private void OnGameLifecycle(GameLifecycleNotification notification)
-    {
-        if (_disposed || !Accepts(notification.World))
-        {
-            Diagnostics.GameLifecycleNotificationsDropped++;
-            return;
-        }
-
-        AuthorityGameLifecycleRecord next = notification.Record;
-        if (HasGameLifecycle)
-        {
-            if (next.LifecycleRevision == GameLifecycleRevision)
-            {
                 // 서버는 같은 revision·같은 내용을 멱등 재전송할 수 있습니다. 내용이
                 // 다르면 서버 검증이 깨진 것이므로 기존 확정을 보존하고 버립니다.
-                bool duplicate = next.Phase == GamePhase &&
-                    next.EffectiveTick == GamePhaseEffectiveTick &&
-                    next.RandomSeed == GamePhaseRandomSeed;
-                if (!duplicate) Diagnostics.GameLifecycleNotificationsDropped++;
-                return;
-            }
-
-            if (!SequenceComparison.IsNewer(
-                    next.LifecycleRevision, GameLifecycleRevision))
-            {
-                Diagnostics.GameLifecycleNotificationsDropped++;
-                return;
-            }
-        }
-
-        HasGameLifecycle = true;
-        GameLifecycleRevision = next.LifecycleRevision;
-        GamePhase = next.Phase;
-        GamePhaseEffectiveTick = next.EffectiveTick;
-        GamePhaseRandomSeed = next.RandomSeed;
-        Diagnostics.GameLifecycleNotificationsApplied++;
-        GameLifecycleChanged?.Invoke(notification);
-    }
-
     // ------------------------------------------------------------------ 시계
-
-    #endif
 
     private void SendClockProbe(float now)
     {

@@ -350,16 +350,6 @@ public static class HostAuthorityProtocol
     /// <summary>2601 payload입니다.</summary>
     public const int SimulationEndedBodySize = WorldContextSize + 2;
 
-    /// <summary>2602/2603 payload입니다 — world + revision + phase + tick + seed.</summary>
-    public const int GameLifecycleBodySize = WorldContextSize + 4 + 1 + 4 + 4;
-
-    /// <summary>2604 payload입니다 — world + lifecycleRevision + baselineRevision + ready.</summary>
-    public const int GameLifecycleReadyRequestBodySize = WorldContextSize + 4 + 4 + 1;
-
-    /// <summary>2605 payload입니다 — 2604에 actorEntityId(uint16)를 더합니다.</summary>
-    public const int GameLifecycleReadyNotificationBodySize =
-        WorldContextSize + 2 + 4 + 4 + 1;
-
     /// <summary>
     /// 한 datagram에 담을 수 있는 CharacterStateRecord 수의 <b>구조적</b> 상한입니다.
     /// </summary>
@@ -945,102 +935,6 @@ public sealed class HostClockProbeResponse : INetworkMessage
 
     /// <summary><see cref="HostTick"/>이 끝난 순간의 단조 시각입니다.</summary>
     public ulong HostTickEndMicroseconds { get; }
-}
-
-// ------------------------------------------------------------------ 2602~2605 인게임 생명주기
-
-/// <summary>게임 단계와 그 단계가 효력을 갖는 호스트 tick입니다.</summary>
-public readonly struct AuthorityGameLifecycleRecord
-{
-    public AuthorityGameLifecycleRecord(
-        uint lifecycleRevision,
-        AuthorityGamePhase phase,
-        uint effectiveTick,
-        uint randomSeed)
-    {
-        LifecycleRevision = lifecycleRevision;
-        Phase = phase;
-        EffectiveTick = effectiveTick;
-        RandomSeed = randomSeed;
-    }
-
-    public uint LifecycleRevision { get; }
-    public AuthorityGamePhase Phase { get; }
-    public uint EffectiveTick { get; }
-    public uint RandomSeed { get; }
-}
-
-/// <summary>2602 — 권위 호스트가 중계 서버에 게임 단계 확정을 요청합니다.</summary>
-public sealed class HostGameLifecycleRequest : INetworkMessage
-{
-    public HostGameLifecycleRequest(
-        HostWorldContext world, AuthorityGameLifecycleRecord record)
-    {
-        World = world;
-        Record = record;
-    }
-
-    public HostWorldContext World { get; }
-    public AuthorityGameLifecycleRecord Record { get; }
-}
-
-/// <summary>2603 — 서버가 검증한 게임 단계를 모든 클라이언트에 알립니다.</summary>
-public sealed class GameLifecycleNotification : INetworkMessage
-{
-    public GameLifecycleNotification(
-        HostWorldContext world, AuthorityGameLifecycleRecord record)
-    {
-        World = world;
-        Record = record;
-    }
-
-    public HostWorldContext World { get; }
-    public AuthorityGameLifecycleRecord Record { get; }
-}
-
-/// <summary>2604 — 클라이언트가 해당 단계의 baseline 적용 완료를 알립니다.</summary>
-public sealed class GameLifecycleReadyRequest : INetworkMessage
-{
-    public GameLifecycleReadyRequest(
-        HostWorldContext world,
-        uint lifecycleRevision,
-        uint baselineRevision,
-        bool isReady)
-    {
-        World = world;
-        LifecycleRevision = lifecycleRevision;
-        BaselineRevision = baselineRevision;
-        IsReady = isReady;
-    }
-
-    public HostWorldContext World { get; }
-    public uint LifecycleRevision { get; }
-    public uint BaselineRevision { get; }
-    public bool IsReady { get; }
-}
-
-/// <summary>2605 — 서버가 참가자의 단계 준비 상태를 권위 호스트에 전달합니다.</summary>
-public sealed class GameLifecycleReadyNotification : INetworkMessage
-{
-    public GameLifecycleReadyNotification(
-        HostWorldContext world,
-        ushort actorEntityIdentifier,
-        uint lifecycleRevision,
-        uint baselineRevision,
-        bool isReady)
-    {
-        World = world;
-        ActorEntityIdentifier = actorEntityIdentifier;
-        LifecycleRevision = lifecycleRevision;
-        BaselineRevision = baselineRevision;
-        IsReady = isReady;
-    }
-
-    public HostWorldContext World { get; }
-    public ushort ActorEntityIdentifier { get; }
-    public uint LifecycleRevision { get; }
-    public uint BaselineRevision { get; }
-    public bool IsReady { get; }
 }
 
 // ------------------------------------------------------------------ 2502~2601 권위 제어/생명주기
