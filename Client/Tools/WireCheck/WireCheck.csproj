@@ -40,8 +40,13 @@
     <Compile Include="$(GameRoot)\Core\Contracts\Network\INetworkClient.cs" />
     <Compile Include="$(GameRoot)\Core\Contracts\Network\IMessageDispatcher.cs" />
     <Compile Include="$(GameRoot)\Features\Drawing\Runtime\DrawingService.cs" />
-    <Compile Include="$(GameRoot)\Features\Drawing\Runtime\HostCanvasAuthority.cs" />
     <Compile Include="Program.cs" /><Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\HostDrawingMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\DrawingMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\GamePhaseMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\GameLoopMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\GameLoopCodecs.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\ReviewMessages.cs" />
+    <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\HostAuthorityObjectMessages.cs" />
     <Compile Include="$(GameRoot)\Core\Contracts\Network\NetworkModels.cs" />
     <Compile Include="$(GameRoot)\Core\Contracts\Network\INetworkMessage.cs" />
     <Compile Include="$(GameRoot)\Infrastructure\Network\Payloads\IPayloadCodec.cs" />

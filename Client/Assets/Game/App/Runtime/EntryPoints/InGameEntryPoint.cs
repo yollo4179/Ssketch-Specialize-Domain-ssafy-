@@ -311,9 +311,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             DrawingSliceBootstrap.EnsureBuilt(
                 services.Prefabs, mapLayout, _phaseConfig, ResolveDrawingConfig(),
-                // 그림 편집 프로토콜은 현재 작업 범위가 아닙니다. 네트워크 서비스를 넘기면
-                // 폐기된 WorldCommandRequest를 사용하는 NetworkCanvasBinding이 설치됩니다.
-                // 로컬 그리기는 그대로 두고, 완성 그림의 운반만 2400~2409로 동기화합니다.
+                // 2100~2105 중계형 드로잉 서비스를 넘겨 각 참가자의 이젤을 서버 원장에
+                // 연결합니다. 완성된 그림의 운반은 별도 2400~2409 경로가 담당합니다.
                 ResolvePromptConfig(), networkService: _drawing,
                 totalRounds: services.Room.Current?.MaxDay,
                 installDoorLocks: false);
@@ -388,7 +387,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     PhaseController.Instance,
                     SetLocalMovementEnabled,
                     () => ApplyHomecoming(
-                        DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos));
+                        DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos),
+                    phase => _drawing?.ApplyServerPhase(phase));
             }
         }
         catch

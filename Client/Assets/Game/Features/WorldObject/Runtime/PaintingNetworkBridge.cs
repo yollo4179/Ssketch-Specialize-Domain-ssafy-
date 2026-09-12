@@ -13,8 +13,9 @@ using UnityEngine;
 /// <b>그림과 EntityId를 잇는 규칙</b>은 2401의 최초 창작자와 생성 위치입니다. 같은 창작자의 그림이
 /// 여러 장이면 아직 연결되지 않은 그림 중 spawn 위치와 가장 가까운 것을 선택합니다.
 ///
-/// 캔버스 이미지는 다루지 않습니다(1차 범위 제외). 최초 창작자는 그림 식별용 불변값이고,
-/// 밤 도난 뒤의 점수 귀속 소유자는 배치된 집으로 따로 판정합니다.
+/// 캔버스 이미지는 Day 종료 때 각 클라이언트가 같은 authoritative Drawing 원장으로
+/// 재구성합니다. 최초 창작자는 그림 식별용 불변값이고, 밤 도난 뒤의 점수 귀속 소유자는
+/// 배치된 집으로 따로 판정합니다.
 /// </remarks>
 [DisallowMultipleComponent]
 public sealed class PaintingNetworkBridge : MonoBehaviour
@@ -37,7 +38,6 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     private readonly HashSet<Painting> _spawnRequestedPaintings = new();
     private readonly HashSet<ushort> _networkCarriers = new();
     private readonly HashSet<ushort> _carrierScratch = new();
-    private readonly System.Random _testOwnerRandom = new System.Random();
     private uint _nextPaintingEntityIdentifier;
     private bool _configured;
 
@@ -221,17 +221,15 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         {
             if (painting == null || IsBound(painting) ||
                 _spawnRequestedPaintings.Contains(painting) ||
-                !TrySelectRandomOwnerEntity(out ushort ownerEntityIdentifier))
+                !TryResolveOwnerEntity(painting, out ushort ownerEntityIdentifier))
             {
                 continue;
             }
 
             if (!TryAllocatePaintingEntity(out ushort entityIdentifier)) return;
 
-            // 임시 게임 규칙: 그림을 만든 로컬 라벨 대신 현재 방 참가자 중 한 명을
-            // 무작위 창작자로 지정합니다. 2400의 Owner는 PlayerId가 아니라 서버가 발급한
-            // Room-local EntityId이며, 2401을 통해 모든 클라이언트가 같은 값을 받습니다.
-            painting.SetOwnerLabel(MatchIdentity.LabelFor(ownerEntityIdentifier));
+            // 2400의 Owner는 PlayerId가 아니라 서버가 발급한 Room-local EntityId입니다.
+            // 이젤 owner label과 같은 참가자 Entity를 찾아 창작자 매핑을 보존합니다.
             _spawnRequestedPaintings.Add(painting);
             SendPaintingSpawn(painting, entityIdentifier, ownerEntityIdentifier);
         }
@@ -352,21 +350,21 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         return closest;
     }
 
-    private bool TrySelectRandomOwnerEntity(out ushort entityIdentifier)
+    private bool TryResolveOwnerEntity(Painting painting, out ushort entityIdentifier)
     {
         IReadOnlyList<ushort> candidates = _entities.EntityIdentifiers;
-        if (candidates == null || candidates.Count == 0)
+        if (painting == null || candidates == null || candidates.Count == 0)
         {
             entityIdentifier = 0;
             return false;
         }
 
-        int start = _testOwnerRandom.Next(candidates.Count);
         for (int i = 0; i < candidates.Count; i++)
         {
-            ushort candidate = candidates[(start + i) % candidates.Count];
+            ushort candidate = candidates[i];
             if (!EntityIdRange.IsCharacter(candidate) ||
-                !_entities.TryGetPlayerIdentifier(candidate, out _))
+                !_entities.TryGetPlayerIdentifier(candidate, out _) ||
+                MatchIdentity.LabelFor(candidate) != painting.OwnerLabel)
             {
                 continue;
             }

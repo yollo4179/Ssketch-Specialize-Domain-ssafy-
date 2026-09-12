@@ -388,7 +388,8 @@ public sealed class Painting : MonoBehaviour
     public static Painting CreateFromCanvas(
         Transform canvasFrame,
         Transform canvas,
-        string ownerLabel)
+        string ownerLabel,
+        bool enableLocalTouchUp = true)
     {
         GameObject root = new GameObject($"Painting ({ownerLabel})");
         root.transform.SetPositionAndRotation(canvasFrame.position, canvasFrame.rotation);
@@ -430,9 +431,12 @@ public sealed class Painting : MonoBehaviour
 
         // 밤 보강(PaintingTouchUp)이 낮의 이젤과 같은 붓질을 그대로 재사용하도록,
         // 떼어낸 캔버스를 가리키는 CanvasPainter를 그림 자체에 붙여 둡니다.
-        CanvasPainter canvasPainter = root.AddComponent<CanvasPainter>();
-        canvasPainter.SetCanvas(canvas);
-        root.AddComponent<PaintingTouchUp>();
+        if (enableLocalTouchUp)
+        {
+            CanvasPainter canvasPainter = root.AddComponent<CanvasPainter>();
+            canvasPainter.SetCanvas(canvas);
+            root.AddComponent<PaintingTouchUp>();
+        }
 
         // AddForce(ForceMode.VelocityChange)는 같은 프레임에 AddComponent된 Rigidbody에는
         // 조용히 적용되지 않는다(네이티브 physics body가 아직 등록 전) — 그 결과 이젤에서

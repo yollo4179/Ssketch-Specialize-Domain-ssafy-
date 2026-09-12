@@ -1,10 +1,40 @@
 # AI Handoff
 
-Updated: 2026-09-10
-Agent/tool: Codex + Unity MCP
+Updated: 2026-09-12
+Agent/tool: Codex
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-12 — 기존 Drawing 서버 계약에 맞춘 클라이언트 연동
+
+### 한 일
+
+- 서버 코드는 변경하지 않았다. 기존 서버가 stroke/clear 송신자를 notification에서 제외하는
+  계약에 맞춰 로컬 stroke/clear는 송신 성공 뒤 직접 반영하고, 원격 알림과 undo는 중계로 반영한다.
+- 2800을 `DrawingService.ApplyServerPhase`로 직접 전달해 2600/2710과 갈라져 있던 편집
+  권한을 서버의 Day/Night/Morning 세 phase에 맞췄다.
+- Day 종료 때 online canvas의 현재 원장을 별도 `PaintingSurface`에 복제한다. live binding은
+  이젤에 남고, 완성 snapshot은 local touch-up 없이 2400/2401 Object Entity에 연결된다.
+- `PaintingNetworkBridge`의 임시 무작위 creator를 제거하고 이젤 owner label과 Room Entity를
+  일치시켰다.
+- 삭제된 `HostCanvasAuthority.cs`를 참조하던 WireCheck를 현재 2100~2105 계약 검사로 교체했다.
+
+### 검증
+
+- `dotnet run --project Tools/WireCheck/WireCheck.csproj --no-restore`: **ALL CHECKS PASSED**.
+- Unity 6000.3.22f1 batch mode 프로젝트 로드/C# 컴파일: **성공**, exit code 0.
+- Unity Editor Play Mode 및 실제 2-client E2E는 이 환경에서 실행하지 않았다.
+
+### 남은 범위
+
+- 서버가 draw/clear 요청자에게 결과나 echo를 보내지 않으므로 서버가 조용히 거부한 요청을
+  클라이언트가 판별할 수 없다. 현재 구현은 기존 계약에 맞춘 optimistic local 반영이다.
+- 진행 중 방 재접속 Drawing snapshot/replay는 기존 서버 계약에 없다.
+- wire에는 brush kind/spray seed가 없어 원격 spray가 실선으로 보인다. 이는 양쪽 패킷과
+  `PACKET_SPEC.md`를 함께 바꾸는 기획 결정이 필요하다.
 
 ---
 
