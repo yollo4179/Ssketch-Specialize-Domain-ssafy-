@@ -1002,11 +1002,9 @@ bool ClientPacketHandler::Dispatch(
 			context,
 			buffer,
 			size);
-	case PacketIdentifier::S2CGamePhaseUpdateNotification:
-
-		return HandleGamePhaseUpdateNotification(
-			buffer,
-			size);
+	// 2800 구형 GamePhase 패킷은 현재 2900 GameLoop가 권위 경로이므로 수신하지 않는다.
+	// case PacketIdentifier::S2CGamePhaseUpdateNotification:
+	//	return HandleGamePhaseUpdateNotification(buffer, size);
 	case PacketIdentifier::S2CDrawStrokeChunkNotification:
 	{
 		return HandleDrawStrokeChunkNotification(
