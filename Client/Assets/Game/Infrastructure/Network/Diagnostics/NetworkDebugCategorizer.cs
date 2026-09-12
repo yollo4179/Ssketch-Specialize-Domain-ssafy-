@@ -77,10 +77,6 @@ public sealed class NetworkDebugCategorizer
             case PacketId.SimulationReadyRequest:
             case PacketId.SimulationStartedNotification:
             case PacketId.SimulationEndedNotification:
-            case PacketId.HostGameLifecycleRequest:
-            case PacketId.GameLifecycleNotification:
-            case PacketId.GameLifecycleReadyRequest:
-            case PacketId.GameLifecycleReadyNotification:
                 return NetworkDebugDomain.System;
             // 확정 트랜잭션에는 발사·넉백·상태 효과가 실립니다.
             case PacketId.WorldTransactionNotification:

@@ -530,6 +530,11 @@ bool HostAuthorityHandler::HandleSimulationReady(
 		{
 			return;
 		}
+		LogManager::ChannelInfo(
+			"host_authority",
+			"simulation_ready_barrier_passed",
+			"room_id=" + std::to_string(room->GetRoomId()) +
+			" player_id=" + std::to_string(playerId));
 
 		HostAuthorityPacket::S2CSimulationStartedNotificationPacket notification{};
 
@@ -1184,109 +1189,6 @@ bool HostAuthorityHandler::HandleStateEffectRemove(
 
 // 게임 phase 역시 호스트가 제안하지만 Room의 단일 writer가 revision/epoch를 확정합니다.
 // Teardown은 권위 세대를 닫아 이후 도착하는 UDP snapshot도 즉시 무효화합니다.
-bool HostAuthorityHandler::HandleGameLifecycle(
-	ClientSession& session,
-	const HostAuthorityPacket::HostGameLifecyclePacket& packet)
-{
-	const SessionRoom resolved = ResolveSessionRoom(session);
-	if (resolved.Room == nullptr ||
-		static_cast<uint8>(packet.Record.Phase) >
-			static_cast<uint8>(HostAuthorityPacket::GamePhase::Teardown))
-	{
-		return false;
-	}
-
-	const auto sessionRef =
-		std::static_pointer_cast<ClientSession>(session.shared_from_this());
-	const auto room = resolved.Room;
-	const PlayerId playerId = resolved.PlayerIdentifier;
-	return room->PushJob([sessionRef, room, playerId, packet]()
-	{
-		const HostAuthorityLifecycleRequest request{
-			.Context = ToDomain(packet.Context),
-			.HostPlayerId = playerId,
-			.LifecycleRevision = packet.Record.LifecycleRevision,
-			.Phase = static_cast<uint8>(packet.Record.Phase),
-			.Fingerprint = Fingerprint(packet.Record)
-		};
-		const HostAuthorityMutationResult result =
-			room->AcceptHostLifecycle(request);
-		if (result != HostAuthorityMutationResult::Accepted)
-			return;
-
-		HostAuthorityPacket::HostGameLifecyclePacket notification = packet;
-		BroadcastFixed(
-			*sessionRef,
-			room,
-			playerId,
-			PacketIdentifier::S2CGameLifecycleNotification,
-			notification);
-
-		if (packet.Record.Phase == HostAuthorityPacket::GamePhase::Playing)
-			room->SetState(RoomState::Playing);
-		else if (packet.Record.Phase == HostAuthorityPacket::GamePhase::Teardown)
-		{
-			HostAuthorityEndedInfo ended{};
-			if (room->EndHostAuthority(playerId, ended))
-			{
-				BroadcastSimulationEnded(
-					*sessionRef,
-					room,
-					ended.Context,
-					HostAuthorityPacket::SimulationEndReason::Normal,
-					InvalidPlayerId);
-				sessionRef->GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
-			}
-		}
-	});
-}
-
-bool HostAuthorityHandler::HandleGameLifecycleReady(
-	ClientSession& session,
-	const HostAuthorityPacket::C2SGameLifecycleReadyPacket& packet)
-{
-	const SessionRoom resolved = ResolveSessionRoom(session);
-	if (resolved.Room == nullptr || packet.IsReady > 1)
-		return false;
-
-	const auto sessionRef =
-		std::static_pointer_cast<ClientSession>(session.shared_from_this());
-	const auto room = resolved.Room;
-	const PlayerId playerId = resolved.PlayerIdentifier;
-	return room->PushJob([sessionRef, room, playerId, packet]()
-	{
-		EntityId actorEntityId = InvalidEntityId;
-		const HostAuthorityLifecycleReadyRequest request{
-			.Context = ToDomain(packet.Context),
-			.PlayerIdentifier = playerId,
-			.LifecycleRevision = packet.LifecycleRevision,
-			.BaselineRevision = packet.BaselineRevision,
-			.IsReady = packet.IsReady != 0,
-			.ActorEntityIdentifier = actorEntityId
-		};
-		if (room->AcceptHostLifecycleReady(request) == false)
-		{
-			return;
-		}
-
-		const auto host = sessionRef->GetSessionManager().FindByPlayerId(
-			room->GetHostPlayerId());
-		if (host == nullptr || host->IsConnected() == false)
-			return;
-
-		HostAuthorityPacket::S2CGameLifecycleReadyNotificationPacket notification{};
-		notification.Context = packet.Context;
-		notification.ActorEntityIdentifier = actorEntityId;
-		notification.LifecycleRevision = packet.LifecycleRevision;
-		notification.BaselineRevision = packet.BaselineRevision;
-		notification.IsReady = packet.IsReady;
-		PacketUtils::SendFixed(
-			*host,
-			PacketIdentifier::S2CGameLifecycleReadyNotification,
-			notification);
-	});
-}
-
 void HostAuthorityHandler::HandleAuthorityHostDeparture(
 	ClientSession& sourceSession,
 	const std::shared_ptr<Room>& room,
@@ -1299,18 +1201,6 @@ void HostAuthorityHandler::HandleAuthorityHostDeparture(
 	if (room->EndHostAuthority(departingPlayerId, ended) == false)
 		return;
 
-	HostAuthorityPacket::HostGameLifecyclePacket notification{};
-	notification.Context = ToWire(ended.Context);
-	notification.Record.LifecycleRevision = ended.LifecycleRevision;
-	notification.Record.Phase = HostAuthorityPacket::GamePhase::Teardown;
-	notification.Record.EffectiveTick = ended.LastHostTick;
-	notification.Record.RandomSeed = 0;
-	BroadcastFixed(
-		sourceSession,
-		room,
-		departingPlayerId,
-		PacketIdentifier::S2CGameLifecycleNotification,
-		notification);
 	BroadcastSimulationEnded(
 		sourceSession,
 		room,
@@ -1353,17 +1243,6 @@ bool HostAuthorityHandler::HandleAuthorityHostStall(
 		" timeout_ms=" +
 			std::to_string(HostSnapshotStallTimeoutMilliseconds));
 
-	HostAuthorityPacket::HostGameLifecyclePacket lifecycle{};
-	lifecycle.Context = ToWire(ended.Context);
-	lifecycle.Record.LifecycleRevision = ended.LifecycleRevision;
-	lifecycle.Record.Phase = HostAuthorityPacket::GamePhase::Teardown;
-	lifecycle.Record.EffectiveTick = ended.LastHostTick;
-	BroadcastFixed(
-		sourceSession,
-		room,
-		InvalidPlayerId,
-		PacketIdentifier::S2CGameLifecycleNotification,
-		lifecycle);
 	BroadcastSimulationEnded(
 		sourceSession,
 		room,

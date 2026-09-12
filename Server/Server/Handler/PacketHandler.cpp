@@ -177,13 +177,6 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::C2SHostStateEffectRemoveRequest,
 		HostAuthorityHandler::HandleStateEffectRemove);
 
-	RegisterFixed<HostAuthorityPacket::HostGameLifecyclePacket>(
-		PacketIdentifier::C2SHostGameLifecycleRequest,
-		HostAuthorityHandler::HandleGameLifecycle);
-
-	RegisterFixed<HostAuthorityPacket::C2SGameLifecycleReadyPacket>(
-		PacketIdentifier::C2SGameLifecycleReadyRequest,
-		HostAuthorityHandler::HandleGameLifecycleReady);
 }
 void PacketHandler::RegisterDraw()
 {

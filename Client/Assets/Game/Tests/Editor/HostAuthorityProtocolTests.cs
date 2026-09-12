@@ -69,10 +69,6 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(2504, (ushort)PacketId.MembershipChangeNotification);
 
         Assert.AreEqual(2710, (ushort)PacketId.WorldTransactionNotification);
-        Assert.AreEqual(2602, (ushort)PacketId.HostGameLifecycleRequest);
-        Assert.AreEqual(2603, (ushort)PacketId.GameLifecycleNotification);
-        Assert.AreEqual(2604, (ushort)PacketId.GameLifecycleReadyRequest);
-        Assert.AreEqual(2605, (ushort)PacketId.GameLifecycleReadyNotification);
         Assert.AreEqual(2700, (ushort)PacketId.CharacterInteractionRequest);
         Assert.AreEqual(2707, (ushort)PacketId.C2HAttackResultRequest);
         Assert.AreEqual(2708, (ushort)PacketId.AttackResultNotification);
@@ -118,10 +114,6 @@ public sealed class HostAuthorityProtocolTests
         Assert.IsFalse(_registry.IsAllowed(
             PacketId.AuthorityContextNotification, NetworkMessageTransport.Udp));
 
-        Assert.IsTrue(_registry.IsAllowed(
-            PacketId.GameLifecycleNotification, NetworkMessageTransport.Tcp));
-        Assert.IsFalse(_registry.IsAllowed(
-            PacketId.GameLifecycleNotification, NetworkMessageTransport.Udp));
     }
 
     /// <summary>
@@ -568,6 +560,7 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(123456850UL, decoded.HostTickEndMicroseconds);
     }
 
+    #if false // Removed obsolete 2602~2605 lifecycle protocol tests.
     // ------------------------------------------------------- 2602~2605 LifeCycle
 
     [Test]
@@ -641,6 +634,8 @@ public sealed class HostAuthorityProtocolTests
         Array.Copy(body, truncated, truncated.Length);
         Assert.Throws<ProtocolViolationException>(() => codec.Decode(truncated));
     }
+
+    #endif
 
     // ------------------------------------------------------- 2502~2601
 

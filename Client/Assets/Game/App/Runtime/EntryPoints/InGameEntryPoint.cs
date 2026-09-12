@@ -70,6 +70,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private uint _confirmedHostRuleRevision;
     private float _nextHostPhaseSendAt;
     private InGamePhaseCoordinator _phaseCoordinator;
+    private bool _simulationReadySent;
 
     private void Update()
     {
@@ -121,7 +122,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void Start()
     {
-        if (FindFirstObjectByType<OfflinePlayerController>() != null)
+        AppServices services = GameInstance.Instance.Services;
+        if (FindFirstObjectByType<OfflinePlayerController>() != null &&
+            (services == null || services.Room.Current == null))
         {
             return;
         }
@@ -132,7 +135,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             throw new InvalidOperationException("InGameScene에 MainCamera가 없습니다.");
         }
 
-        AppServices services = GameInstance.Instance.Services;
         _services = services;
 
         _poolScope = services.Pools.CreateScope(eSceneId.InGame);
@@ -373,6 +375,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 services, characterController, characterMotor, rig, animatorDriver,
                 inputReader, playerCamera, stunnable, playerController);
 
+            // GameStart 뒤 서버가 보낸 2502 권위 구성을 적용한 다음 ready barrier를
+            // 통과해야 서버가 2600과 GameLoop(2900)를 시작합니다.
+            TrySendSimulationReady(services);
+
             if (services.Room.Current != null)
             {
                 // 월드와 host bridge가 모두 준비된 뒤 붙여야, 씬보다 먼저 수신한 2906을
@@ -401,6 +407,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         if (_services != null)
         {
+            _services.HostSession.WorldChanged -= OnHostAuthorityWorldChanged;
             if (_drawing != null) _drawing.StateChanged -= OnDrawingStateChanged;
             _services.WorldEvents.PhaseChanged -= OnHostPhaseChanged;
             _services.WorldEvents.ReviewConfirmed -= OnHostReviewConfirmed;
@@ -455,6 +462,26 @@ public sealed class InGameEntryPoint : MonoBehaviour
             Destroy(_fallbackPromptConfig);
             _fallbackPromptConfig = null;
         }
+    }
+
+    private void TrySendSimulationReady(AppServices services)
+    {
+        if (_simulationReadySent) return;
+        if (services.HostSession.HasWorld)
+        {
+            _simulationReadySent = true;
+            Debug.Log("[HostAuthority] SimulationReady 전송");
+            _ = services.HostSession.MarkReadyAsync(0);
+            return;
+        }
+
+        _services = services;
+        services.HostSession.WorldChanged += OnHostAuthorityWorldChanged;
+    }
+
+    private void OnHostAuthorityWorldChanged(HostWorldContext world)
+    {
+        if (_services != null) TrySendSimulationReady(_services);
     }
 
     private void OnDrawingStateChanged()

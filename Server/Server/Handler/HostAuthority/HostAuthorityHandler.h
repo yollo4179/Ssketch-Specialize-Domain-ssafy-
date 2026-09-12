@@ -51,12 +51,6 @@ public:
 	static bool HandleStateEffectRemove(
 		ClientSession& session,
 		const HostAuthorityPacket::HostStateEffectRemovePacket& packet);
-	static bool HandleGameLifecycle(
-		ClientSession& session,
-		const HostAuthorityPacket::HostGameLifecyclePacket& packet);
-	static bool HandleGameLifecycleReady(
-		ClientSession& session,
-		const HostAuthorityPacket::C2SGameLifecycleReadyPacket& packet);
 	// 같은 코드의 참가자 전원이 v3 capability를 협상한 WaitingRoom에 입력 기반
 	// 권위 세션을 열거나, 명단 변경 뒤 새 epoch로 갱신합니다.
 	static bool ConfigureWaitingRoomAuthority(

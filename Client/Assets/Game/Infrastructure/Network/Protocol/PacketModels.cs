@@ -127,10 +127,6 @@ public enum PacketId : ushort
     // 2600~2699: LifeCycle
     SimulationStartedNotification = 2600,     // S2C Broad
     SimulationEndedNotification = 2601,       // S2C Broad
-    HostGameLifecycleRequest = 2602,          // C2S (Host only)
-    GameLifecycleNotification = 2603,         // S2C Broad
-    GameLifecycleReadyRequest = 2604,         // C2S
-    GameLifecycleReadyNotification = 2605,    // S2C (Host only)
 
     // 2700~2999: Common
     CharacterInteractionRequest = 2700,       // C2S

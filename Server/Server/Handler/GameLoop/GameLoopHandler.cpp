@@ -71,6 +71,11 @@ void GameLoopHandler::BroadcastGameLoopEnd(SessionManager& sessions, const Room&
 	packet.Reason = reason;
 	packet.CompletedRounds = state.CurrentRound;
 	packet.EndServerTimeMs = state.PhaseEndServerTimeMs;
+	LogManager::ChannelInfo("game_loop", "loop_end_2901",
+		"loop=" + std::to_string(state.GameLoopId) +
+		" revision=" + std::to_string(state.Revision) +
+		" round=" + std::to_string(state.CurrentRound) +
+		" reason=" + std::to_string(static_cast<uint8>(reason)));
 	BroadcastFixed(sessions, room, PacketIdentifier::S2CGameLoopEndNotification, &packet, sizeof(packet));
 }
 
@@ -105,6 +110,13 @@ void GameLoopHandler::BroadcastGamePhaseStart(SessionManager& sessions, const Ro
 	packet.Phase = state.Phase;
 	packet.PhaseStartServerTimeMs = state.PhaseStartServerTimeMs;
 	packet.PhaseEndServerTimeMs = state.PhaseEndServerTimeMs;
+	LogManager::ChannelInfo("game_loop", "phase_start_2904",
+		"loop=" + std::to_string(state.GameLoopId) +
+		" revision=" + std::to_string(state.Revision) +
+		" phase=" + std::to_string(static_cast<uint8>(state.Phase)) +
+		" round=" + std::to_string(state.CurrentRound) +
+		" start_ms=" + std::to_string(state.PhaseStartServerTimeMs) +
+		" end_ms=" + std::to_string(state.PhaseEndServerTimeMs));
 	BroadcastFixed(sessions, room, PacketIdentifier::S2CGamePhaseStartNotification, &packet, sizeof(packet));
 
 	// 2800은 기존 클라이언트와의 호환용이다. 기존 Room::StartPhase 타이머를
@@ -120,6 +132,13 @@ void GameLoopHandler::BroadcastGamePhaseEnd(SessionManager& sessions, const Room
 	packet.Phase = state.Phase;
 	packet.Reason = reason;
 	packet.PhaseEndServerTimeMs = state.PhaseEndServerTimeMs;
+	LogManager::ChannelInfo("game_loop", "phase_end_2905",
+		"loop=" + std::to_string(state.GameLoopId) +
+		" revision=" + std::to_string(state.Revision) +
+		" phase=" + std::to_string(static_cast<uint8>(state.Phase)) +
+		" round=" + std::to_string(state.CurrentRound) +
+		" reason=" + std::to_string(static_cast<uint8>(reason)) +
+		" end_ms=" + std::to_string(state.PhaseEndServerTimeMs));
 	BroadcastFixed(sessions, room, PacketIdentifier::S2CGamePhaseEndNotification, &packet, sizeof(packet));
 }
 
@@ -133,6 +152,13 @@ void GameLoopHandler::BroadcastGamePhaseTransition(SessionManager& sessions, con
 	packet.NextPhase = nextPhase;
 	packet.Step = step;
 	packet.TransitionId = transitionId;
+	LogManager::ChannelInfo("game_loop", "phase_transition_2906",
+		"loop=" + std::to_string(state.GameLoopId) +
+		" revision=" + std::to_string(state.Revision) +
+		" ending_phase=" + std::to_string(static_cast<uint8>(state.Phase)) +
+		" next_phase=" + std::to_string(static_cast<uint8>(nextPhase)) +
+		" transition_id=" + std::to_string(transitionId) +
+		" step=" + std::to_string(static_cast<uint8>(step)));
 	BroadcastFixed(sessions, room, PacketIdentifier::S2CGamePhaseTransitionNotification, &packet, sizeof(packet));
 }
 
@@ -144,5 +170,11 @@ void GameLoopHandler::BroadcastGamePhaseTransitionReady(SessionManager& sessions
 	packet.TransitionId = transitionId;
 	packet.PlayerIdentifier = playerId;
 	packet.ReadyPlayerCount = readyCount;
+	LogManager::ChannelInfo("game_loop", "phase_transition_ready_2908",
+		"loop=" + std::to_string(state.GameLoopId) +
+		" revision=" + std::to_string(state.Revision) +
+		" transition_id=" + std::to_string(transitionId) +
+		" player_id=" + std::to_string(playerId) +
+		" ready_count=" + std::to_string(readyCount));
 	BroadcastFixed(sessions, room, PacketIdentifier::S2CGamePhaseTransitionReadyNotification, &packet, sizeof(packet));
 }
