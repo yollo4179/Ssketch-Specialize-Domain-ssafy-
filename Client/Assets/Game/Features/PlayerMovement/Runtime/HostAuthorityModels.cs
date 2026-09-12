@@ -391,11 +391,6 @@ public sealed class HostAuthorityDiagnostics
     /// <summary>짝이 맞지 않아 버린 시계 응답 수입니다.</summary>
     public int ClockRepliesDropped { get; internal set; }
 
-    /// <summary>현재 세대에서 반영한 2603 게임 단계 알림 수입니다.</summary>
-    public int GameLifecycleNotificationsApplied { get; internal set; }
-
-    /// <summary>세대·revision·내용 충돌로 버린 2603 게임 단계 알림 수입니다.</summary>
-    public int GameLifecycleNotificationsDropped { get; internal set; }
 
     internal void Reset()
     {
@@ -417,7 +412,5 @@ public sealed class HostAuthorityDiagnostics
         ClockProbesSent = 0;
         ClockRepliesApplied = 0;
         ClockRepliesDropped = 0;
-        GameLifecycleNotificationsApplied = 0;
-        GameLifecycleNotificationsDropped = 0;
     }
 }

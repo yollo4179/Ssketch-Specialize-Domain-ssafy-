@@ -11,6 +11,7 @@ enum class GamePhase : uint8
 	Phase1 = 0,//낮
 	Phase2=  1,//저녁
 	Phase3=  2,//아침
+	PhaseEnd,
 };
 
 /*---------- 엔티티 식별자 ----------*/
@@ -79,7 +80,6 @@ enum class HostAuthorityMutationResult : uint8
 struct HostAuthorityEndedInfo
 {
 	HostAuthorityWorldContext Context{};
-	uint32 LifecycleRevision = 0;
 	uint32 LastHostTick = 0;
 };
 

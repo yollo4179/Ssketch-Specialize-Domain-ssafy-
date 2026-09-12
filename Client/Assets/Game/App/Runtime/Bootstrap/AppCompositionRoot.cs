@@ -43,6 +43,8 @@ public static class AppCompositionRoot
         LoginService login = new LoginService(network, udpNetwork, projectConfig, userSession);
         LobbyService lobby = new LobbyService(network, userSession);
         RoomService room = new RoomService(network, userSession, lobby);
+        GameLoopClientService gameLoop = new GameLoopClientService(
+            network, room, userSession);
 
         // 이동 동기화. EntityId 표는 TCP 방 상태에서 나오고(명세 §8), 상태 송수신은 UDP다.
         // 표를 서비스보다 먼저 만들어야 서비스가 생성 시점의 방 명단을 그대로 읽는다.
@@ -110,6 +112,7 @@ public static class AppCompositionRoot
             login,
             lobby,
             room,
+            gameLoop,
             entityIds,
             playerMovement,
             hostSession,

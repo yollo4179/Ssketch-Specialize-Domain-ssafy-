@@ -70,6 +70,7 @@ private:
 	void RegisterHeartbeat();
 	void RegisterHostAuthority();
 	void RegisterDraw();
+	void RegisterGameLoop();
 
 
 	struct PacketIdentifierHash

@@ -49,12 +49,7 @@ public interface IHostAuthoritySession : IDisposable
     uint RandomSeed { get; }
 
     /// <summary>현재 월드에서 2603 게임 단계 확정을 하나라도 받았으면 true입니다.</summary>
-    bool HasGameLifecycle { get; }
 
-    uint GameLifecycleRevision { get; }
-    AuthorityGamePhase GamePhase { get; }
-    uint GamePhaseEffectiveTick { get; }
-    uint GamePhaseRandomSeed { get; }
 
     /// <summary>시계 왕복을 한 번이라도 성공했으면 true입니다.</summary>
     bool HasClock { get; }
@@ -86,7 +81,6 @@ public interface IHostAuthoritySession : IDisposable
     event Action<SimulationEndReason> Ended;
 
     /// <summary>서버가 검증한 새 인게임 단계를 받았습니다.</summary>
-    event Action<GameLifecycleNotification> GameLifecycleChanged;
 
     /// <summary>
     /// 받은 패킷이 현재 세대의 것인지 확인합니다. 상태를 바꾸기 전에 반드시 부릅니다.
@@ -178,7 +172,6 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         _subscriptions.Add(_tcp.Messages.Subscribe<AuthorityContextNotification>(OnAuthorityContext));
         _subscriptions.Add(_tcp.Messages.Subscribe<SimulationStartedNotification>(OnSimulationStarted));
         _subscriptions.Add(_tcp.Messages.Subscribe<SimulationEndedNotification>(OnSimulationEnded));
-        _subscriptions.Add(_tcp.Messages.Subscribe<GameLifecycleNotification>(OnGameLifecycle));
         _subscriptions.Add(_udp.Messages.Subscribe<HostClockProbeResponse>(OnClockReply));
     }
 
@@ -194,11 +187,6 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
     public bool IsSimulating { get; private set; }
     public uint StartHostTick { get; private set; }
     public uint RandomSeed { get; private set; }
-    public bool HasGameLifecycle { get; private set; }
-    public uint GameLifecycleRevision { get; private set; }
-    public AuthorityGamePhase GamePhase { get; private set; } = AuthorityGamePhase.Loading;
-    public uint GamePhaseEffectiveTick { get; private set; }
-    public uint GamePhaseRandomSeed { get; private set; }
     public bool HasClock { get; private set; }
     public float RoundTripSeconds { get; private set; } = -1f;
     public HostAuthorityDiagnostics Diagnostics { get; } = new HostAuthorityDiagnostics();
@@ -206,7 +194,6 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
     public event Action<HostWorldContext> WorldChanged;
     public event Action Started;
     public event Action<SimulationEndReason> Ended;
-    public event Action<GameLifecycleNotification> GameLifecycleChanged;
 
     public uint EstimatedHostTick
     {
@@ -308,11 +295,6 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
             _hasPendingProbe = false;
             IsSimulating = false;
             StartHostTick = 0;
-            HasGameLifecycle = false;
-            GameLifecycleRevision = 0;
-            GamePhase = AuthorityGamePhase.Loading;
-            GamePhaseEffectiveTick = 0;
-            GamePhaseRandomSeed = 0;
 
             // 다음 프레임에 바로 재보정합니다.
             _nextProbeAt = 0f;
@@ -349,45 +331,8 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         Ended?.Invoke(notification.Reason);
     }
 
-    private void OnGameLifecycle(GameLifecycleNotification notification)
-    {
-        if (_disposed || !Accepts(notification.World))
-        {
-            Diagnostics.GameLifecycleNotificationsDropped++;
-            return;
-        }
-
-        AuthorityGameLifecycleRecord next = notification.Record;
-        if (HasGameLifecycle)
-        {
-            if (next.LifecycleRevision == GameLifecycleRevision)
-            {
                 // 서버는 같은 revision·같은 내용을 멱등 재전송할 수 있습니다. 내용이
                 // 다르면 서버 검증이 깨진 것이므로 기존 확정을 보존하고 버립니다.
-                bool duplicate = next.Phase == GamePhase &&
-                    next.EffectiveTick == GamePhaseEffectiveTick &&
-                    next.RandomSeed == GamePhaseRandomSeed;
-                if (!duplicate) Diagnostics.GameLifecycleNotificationsDropped++;
-                return;
-            }
-
-            if (!SequenceComparison.IsNewer(
-                    next.LifecycleRevision, GameLifecycleRevision))
-            {
-                Diagnostics.GameLifecycleNotificationsDropped++;
-                return;
-            }
-        }
-
-        HasGameLifecycle = true;
-        GameLifecycleRevision = next.LifecycleRevision;
-        GamePhase = next.Phase;
-        GamePhaseEffectiveTick = next.EffectiveTick;
-        GamePhaseRandomSeed = next.RandomSeed;
-        Diagnostics.GameLifecycleNotificationsApplied++;
-        GameLifecycleChanged?.Invoke(notification);
-    }
-
     // ------------------------------------------------------------------ 시계
 
     private void SendClockProbe(float now)

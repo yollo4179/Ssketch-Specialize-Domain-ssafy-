@@ -69,6 +69,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private uint _confirmedHostPhaseEndTick;
     private uint _confirmedHostRuleRevision;
     private float _nextHostPhaseSendAt;
+    private InGamePhaseCoordinator _phaseCoordinator;
+    private bool _simulationReadySent;
 
     private void Update()
     {
@@ -79,18 +81,17 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         if (_drawing == null || !_drawing.SimulationRunning || _services.UserSession.PlayerId != _drawing.HostPlayerId) return;
 
-        // 개발용 페이즈 넘기기입니다. 실제 권위 호스트만 이 Update에 들어오므로
-        // 게스트의 F12는 요청을 만들지 않습니다. 로컬 페이즈를 직접 바꾸지 않고
-        // 2709를 보낸 뒤 서버가 확정한 2710에서만 화면을 갱신합니다.
-        if (UnityEngine.InputSystem.Keyboard.current?.f12Key.wasPressedThisFrame == true)
-        {
-            RequestDebugHostPhaseAdvance();
-        }
-
         _drawingClockRemainder += Time.unscaledDeltaTime * _drawing.SimulationHz;
         uint ticks = (uint)_drawingClockRemainder;
         _drawingClockRemainder -= ticks;
         if (ticks > 0) _drawing.AdvanceHostClock(checked(_drawing.HostTick + ticks));
+
+        // 2900 세대에서는 서버 GameLoop만 Phase를 바꿀 수 있습니다. 공식 Debug Skip
+        // 요청이 아직 없으므로 F12와 2710 기반 host timer는 구형 서버 fallback에서만 둡니다.
+        if (_services.GameLoop.HasState) return;
+
+        if (UnityEngine.InputSystem.Keyboard.current?.f12Key.wasPressedThisFrame == true)
+            RequestDebugHostPhaseAdvance();
 
         DriveHostPhase();
     }
@@ -121,7 +122,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void Start()
     {
-        if (FindFirstObjectByType<OfflinePlayerController>() != null)
+        AppServices services = GameInstance.Instance.Services;
+        if (FindFirstObjectByType<OfflinePlayerController>() != null &&
+            (services == null || services.Room.Current == null))
         {
             return;
         }
@@ -132,7 +135,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             throw new InvalidOperationException("InGameScene에 MainCamera가 없습니다.");
         }
 
-        AppServices services = GameInstance.Instance.Services;
         _services = services;
 
         _poolScope = services.Pools.CreateScope(eSceneId.InGame);
@@ -294,17 +296,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _drawing = services.Drawing;
                 PhaseController.Instance.NetworkControlled = true;
 
-                // 서버가 확정하는 페이즈입니다(2800). 2026-09-11 pull로 서버가 자기
-                // 스케줄러로 낮→저녁→아침을 돌리게 되면서, 페이즈의 시계가 이쪽으로
-                // 옮겨졌습니다. 아래 2710 구독은 서버가 아직 표현하지 못하는
-                // RoundResult/GameResult 때문에 함께 남겨 둡니다.
-                _serverPhaseSubscription =
-                    services.Network.Messages.Subscribe<GamePhaseUpdateNotification>(
-                        OnServerPhaseChanged);
-
-                // 라운드·타이머의 권위는 7014의 PhaseChange(kind 10)입니다. DrawingService는
-                // 같은 레코드에서 phase만 남기고 roundIndex·phaseEndTick을 버리므로,
-                // 라운드가 넘어가고 성적표가 만들어지는 경로는 이쪽뿐입니다.
+                // 2710은 2900 세대를 지원하지 않는 구형 서버 fallback으로만 소비합니다.
+                // 신규 서버의 Phase/Round 권위는 앱 수명 GameLoopClientService가 가집니다.
                 services.WorldEvents.PhaseChanged += OnHostPhaseChanged;
                 services.WorldEvents.ReviewConfirmed += OnHostReviewConfirmed;
 
@@ -381,6 +374,22 @@ public sealed class InGameEntryPoint : MonoBehaviour
             AttachHostAuthority(
                 services, characterController, characterMotor, rig, animatorDriver,
                 inputReader, playerCamera, stunnable, playerController);
+
+            // GameStart 뒤 서버가 보낸 2502 권위 구성을 적용한 다음 ready barrier를
+            // 통과해야 서버가 2600과 GameLoop(2900)를 시작합니다.
+            TrySendSimulationReady(services);
+
+            if (services.Room.Current != null)
+            {
+                // 월드와 host bridge가 모두 준비된 뒤 붙여야, 씬보다 먼저 수신한 2906을
+                // 재생할 때 귀가/그림 정리가 빈 월드를 대상으로 실행되지 않습니다.
+                _phaseCoordinator = new InGamePhaseCoordinator(
+                    services.GameLoop,
+                    PhaseController.Instance,
+                    SetLocalMovementEnabled,
+                    () => ApplyHomecoming(
+                        DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos));
+            }
         }
         catch
         {
@@ -393,15 +402,16 @@ public sealed class InGameEntryPoint : MonoBehaviour
     {
         // 구독이 남으면 다음 매치에서 이전 씬의 이젤을 찾으려 합니다.
 
+        _phaseCoordinator?.Dispose();
+        _phaseCoordinator = null;
+
         if (_services != null)
         {
+            _services.HostSession.WorldChanged -= OnHostAuthorityWorldChanged;
             if (_drawing != null) _drawing.StateChanged -= OnDrawingStateChanged;
             _services.WorldEvents.PhaseChanged -= OnHostPhaseChanged;
             _services.WorldEvents.ReviewConfirmed -= OnHostReviewConfirmed;
         }
-
-        _serverPhaseSubscription?.Dispose();
-        _serverPhaseSubscription = null;
 
         // Current 를 쓰는 것이 중요합니다. 이 시점에는 씬이 언로드되어 페이즈
         // 컨트롤러가 이미 파괴됐고, Instance 는 없으면 새로 만들면서 그 Awake 가
@@ -454,8 +464,29 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
     }
 
+    private void TrySendSimulationReady(AppServices services)
+    {
+        if (_simulationReadySent) return;
+        if (services.HostSession.HasWorld)
+        {
+            _simulationReadySent = true;
+            Debug.Log("[HostAuthority] SimulationReady 전송");
+            _ = services.HostSession.MarkReadyAsync(0);
+            return;
+        }
+
+        _services = services;
+        services.HostSession.WorldChanged += OnHostAuthorityWorldChanged;
+    }
+
+    private void OnHostAuthorityWorldChanged(HostWorldContext world)
+    {
+        if (_services != null) TrySendSimulationReady(_services);
+    }
+
     private void OnDrawingStateChanged()
     {
+        if (_services != null && _services.GameLoop.HasState) return;
         // 씬을 떠나는 중에도 이 알림이 올 수 있습니다. Instance 로 받으면 파괴된
         // 컨트롤러를 새로 만들면서 성적표를 지웁니다.
         PhaseController controller = PhaseController.Current;
@@ -465,100 +496,15 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// <summary>호스트가 확정한 라운드·페이즈를 페이즈 컨트롤러에 넘깁니다.</summary>
     private void OnHostPhaseChanged(ConfirmedPhase phase)
     {
+        if (_services != null && _services.GameLoop.HasState) return;
         _confirmedHostPhaseEndTick = phase.PhaseEndTick;
         ApplyConfirmedPhase(
             phase.Phase, phase.RoundIndex, phase.SecondsRemaining, phase.RuleRevision);
     }
 
     /// <summary>
-    /// 서버가 확정한 페이즈입니다 (2800, 2026-09-11 pull).
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 이제 <b>페이즈의 시계는 서버</b>에 있습니다. <c>Room::StartPhase</c>/<c>NextPhase</c>가
-    /// 낮→저녁→아침을 스스로 돌리고 방 전체에 알립니다. 예전에는 Unity 호스트가 2709로
-    /// 제안하고 2710으로 확정받는 것이 유일한 경로였습니다.
-    /// </para>
-    /// <para>
-    /// 남은 시간은 서버의 Unix 시각에서 <b>로컬 Unix 시각</b>을 뺀 값입니다. 두 시계가
-    /// 어긋난 만큼 오차가 납니다 — 정확히 맞추려면 이미 있는 2505/2506 <c>HostClockProbe</c>
-    /// 왕복을 써야 하는데, 그건 아직 페이즈에 연결돼 있지 않습니다. 페이즈 길이가 초 단위라
-    /// 같은 LAN에서는 실용상 충분하고, 값이 음수로 나오면 0으로 자릅니다.
-    /// </para>
-    /// </remarks>
-    private void OnServerPhaseChanged(GamePhaseUpdateNotification message)
-    {
-        if (message == null) return;
-
-        // 늦게 도착한 통보를 버립니다. 순환에 안전하도록 뺄셈의 부호로 비교합니다.
-        if (_hasServerPhaseSequence &&
-            unchecked((int)(message.PhaseSequence - _serverPhaseSequence)) <= 0)
-        {
-            return;
-        }
-
-        _serverPhaseSequence = message.PhaseSequence;
-        _hasServerPhaseSequence = true;
-
-        if (!GamePhaseTranslation.TryToSessionPhase(
-                message.Phase, out DrawingSessionPhase next))
-        {
-            Debug.LogWarning(
-                $"[Phase] 모르는 서버 페이즈 {(byte)message.Phase}라 무시합니다.");
-            return;
-        }
-
-        // 서버가 페이즈를 몰기 시작하면 호스트의 타이머 제안을 멈춥니다. 두 시계가 같이
-        // 돌면 서로 다른 경계에서 라운드를 넘겨 정산이 어긋납니다. F12는 남겨 둡니다 —
-        // 서버가 아직 표현하지 못하는 RoundResult/GameResult로 넘기는 수단이 그것뿐입니다.
-        _serverDrivesPhase = true;
-
-        // 서버는 라운드 번호를 싣지 않습니다. 낮이 다시 시작되는 것이 곧 새 라운드입니다
-        // (MatchPhaseMap.StartsRound와 같은 규칙). 지금 서버는 아침에서 멈추므로 이
-        // 증가는 Role A가 순환을 닫은 뒤에 일어납니다.
-        if (next == DrawingSessionPhase.Drawing &&
-            _hasConfirmedHostPhase &&
-            _confirmedHostPhase != DrawingSessionPhase.Drawing &&
-            _confirmedHostPhase != DrawingSessionPhase.Waiting)
-        {
-            _confirmedHostRoundIndex = checked((byte)(_confirmedHostRoundIndex + 1));
-        }
-
-        long remainingMs =
-            (long)message.PhaseEndServerTimeMs - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        float secondsRemaining = Mathf.Max(0f, remainingMs / 1000f);
-
-        // 말이 안 되는 값은 잘라 내고 경고합니다.
-        //
-        // 서버 `TimeUtils::GetUnixTimeMs`가 이름과 달리 microseconds를 돌려주던 때
-        // (1000배), 남은 시간이 1조 초가 되어 화면 타이머의 `Mathf.CeilToInt`가 int
-        // 범위를 넘겨 뒤집혔고, 그 뒤 `Mathf.Max(0, ...)`가 그것을 0으로 만들어
-        // **"0:00"으로 조용히** 보였습니다. 원인이 시간 단위라는 단서가 화면에 전혀
-        // 남지 않았습니다. 다시 어긋나면 이번에는 로그로 드러나게 합니다.
-        if (secondsRemaining > MaximumPlausiblePhaseSeconds)
-        {
-            Debug.LogWarning(
-                $"[Phase] 남은 시간이 {secondsRemaining:F0}초로 계산됐습니다. " +
-                $"서버 PhaseEndServerTimeMs({message.PhaseEndServerTimeMs})와 로컬 시각의 " +
-                "단위 또는 시계가 어긋났습니다. 표시용으로 잘라 냅니다.");
-            secondsRemaining = MaximumPlausiblePhaseSeconds;
-        }
-
-        // 서버가 몰 때는 tick 기반 종료 판정을 쓰지 않습니다. 0은 "끝 tick 모름"입니다.
-        _confirmedHostPhaseEndTick = 0;
-
-        Debug.Log(
-            $"[Phase] 서버 확정: {message.Phase} -> {next} " +
-            $"seq={message.PhaseSequence} 남은={secondsRemaining:F1}s");
-
-        ApplyConfirmedPhase(
-            next, _confirmedHostRoundIndex, secondsRemaining, _confirmedHostRuleRevision);
-    }
-
-    /// <summary>
-    /// 확정된 페이즈를 실제로 반영하는 <b>유일한 자리</b>입니다. 호스트 제안(2710)과
-    /// 서버 스케줄러(2800) 둘 다 여기로 들어옵니다 — 경계에서 일어나는 일(귀가·라운드
-    /// 정산)이 어느 경로로 왔는지에 따라 달라지면 안 됩니다.
+    /// 구형 2710 호스트 Phase를 반영하는 fallback 진입점입니다. 2900 세대는
+    /// <see cref="InGamePhaseCoordinator"/>가 별도로 처리합니다.
     /// </summary>
     private void ApplyConfirmedPhase(
         DrawingSessionPhase phase, int roundIndex, float secondsRemaining, uint ruleRevision)
@@ -580,15 +526,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (controller == null) return;
         controller.ApplyNetworkPhase(phase, roundIndex, secondsRemaining, ruleRevision);
     }
-
-    /// <summary>페이즈 하나가 이보다 길 수는 없다고 보는 값입니다(1시간).</summary>
-    private const float MaximumPlausiblePhaseSeconds = 3600f;
-
-    /// <summary>서버가 2800으로 페이즈를 몰고 있습니까. 첫 통보에서 켜집니다.</summary>
-    private bool _serverDrivesPhase;
-    private uint _serverPhaseSequence;
-    private bool _hasServerPhaseSequence;
-    private IDisposable _serverPhaseSubscription;
 
     /// <summary>
     /// 확정된 낮→밤 전환에서 전원을 각자의 집 앞으로 돌려보냅니다 (S15P21D204-422).
@@ -659,12 +596,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
         // 연타·중복 전송 가드입니다. F12를 연달아 눌러도, 타이머와 F12가 같은 프레임에
         // 겹쳐도 제안은 한 번만 나갑니다.
         if (_hostPhaseSendPending || Time.unscaledTime < _nextHostPhaseSendAt)
-            return;
-
-        // 서버가 2800으로 페이즈를 몰기 시작하면 타이머 제안을 멈춥니다. 두 시계가 함께
-        // 돌면 서로 다른 경계에서 라운드를 넘겨 정산이 어긋납니다. F12는 통과시킵니다 —
-        // 서버가 아직 RoundResult/GameResult를 표현하지 못해 그 경로가 유일한 수단입니다.
-        if (_serverDrivesPhase && trigger == PhaseTransitionTrigger.PhaseTimer)
             return;
 
         PhaseController controller = PhaseController.Current;

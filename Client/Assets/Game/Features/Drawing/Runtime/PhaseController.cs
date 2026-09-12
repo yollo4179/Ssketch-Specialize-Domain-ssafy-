@@ -56,6 +56,130 @@ public sealed class PhaseController : MonoBehaviour
     public float CurrentPhaseDuration => DurationFor(CurrentPhase);
     public bool NetworkControlled { get; set; }
 
+    /// <summary>서버 Transition에서 현재까지 준비 완료한 인원입니다.</summary>
+    public byte ServerTransitionReadyCount { get; private set; }
+
+    /// <summary>2900 수신 시 서버 매치의 라운드 범위를 적용합니다.</summary>
+    public void BeginServerGameLoop(byte currentRound, byte totalRounds)
+    {
+        if (!NetworkControlled || currentRound < 1 || totalRounds < currentRound) return;
+        _totalRounds = totalRounds;
+        RoundNumber = currentRound;
+        NetworkRoundIndex = currentRound - 1;
+        _observedRounds = Mathf.Max(_observedRounds, currentRound);
+        IsMatchOver = false;
+        ServerTransitionReadyCount = 0;
+    }
+
+    /// <summary>2902를 반영합니다. Phase 표현은 2904가 올 때까지 바꾸지 않습니다.</summary>
+    public void ApplyServerRoundStarted(byte currentRound, byte totalRounds) =>
+        BeginServerGameLoop(currentRound, totalRounds);
+
+    /// <summary>
+    /// 2904에서만 호출하는 서버 Phase 진입점입니다. 이전 Phase 정리는 2906에서 이미
+    /// 끝났으므로 여기서는 새 Phase의 표현과 진입 작업만 수행합니다.
+    /// </summary>
+    public void ApplyServerPhaseStarted(
+        ServerGameLoopPhase phase, byte currentRound,
+        float secondsRemaining, uint revision)
+    {
+        if (!NetworkControlled || currentRound < 1) return;
+
+        DrawingSessionPhase next = ToDrawingSessionPhase(phase);
+        DrawingSessionPhase previous = _hasNetworkPhase ? _networkPhase : next;
+        bool startsRound = next == DrawingSessionPhase.Drawing &&
+            (!_hasNetworkPhase || previous != DrawingSessionPhase.Drawing);
+
+        _networkPhase = next;
+        _hasNetworkPhase = true;
+        RoundNumber = currentRound;
+        NetworkRoundIndex = currentRound - 1;
+        _observedRounds = Mathf.Max(_observedRounds, currentRound);
+        TimeRemaining = Mathf.Max(0f, secondsRemaining);
+        CurrentPhase = MatchPhaseMap.ToGamePhase(next);
+        ServerTransitionReadyCount = 0;
+
+        if (startsRound)
+        {
+            _prompt.Roll(MatchPhaseMap.PromptSeed(revision, RoundNumber));
+            Match.ResetReady();
+        }
+        if (next == DrawingSessionPhase.Evaluation)
+            OpenMorningReview(MatchPhaseMap.PromptSeed(revision, RoundNumber));
+
+        ApplyPhaseToWorld();
+    }
+
+    /// <summary>2905에서 표시 타이머를 멈춥니다. 다음 Phase는 적용하지 않습니다.</summary>
+    public void ApplyServerPhaseEnded()
+    {
+        if (!NetworkControlled) return;
+        TimeRemaining = 0f;
+    }
+
+    /// <summary>2906에 해당하는 로컬 정리를 실행합니다. 호출자는 transition별 1회를 보장합니다.</summary>
+    public void CompleteServerTransition(
+        ServerGameLoopPhase endingPhase, ServerGameLoopPhase nextPhase,
+        byte currentRound, uint revision)
+    {
+        if (!NetworkControlled) return;
+        if (endingPhase == ServerGameLoopPhase.Daytime &&
+            nextPhase == ServerGameLoopPhase.Night)
+        {
+            EndDayPhase();
+        }
+        else if (endingPhase == ServerGameLoopPhase.Night &&
+                 nextPhase == ServerGameLoopPhase.Dawn)
+        {
+            Match.LockOwnership();
+        }
+        else if (endingPhase == ServerGameLoopPhase.Dawn &&
+                 nextPhase == ServerGameLoopPhase.Daytime)
+        {
+            CloseMorningReview();
+            Match.CommitRound();
+            MatchResultBuilder.CaptureRoundBest(Match);
+            foreach (Painting painting in
+                UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
+                Destroy(painting.gameObject);
+        }
+        else
+        {
+            throw new System.InvalidOperationException(
+                $"허용되지 않은 서버 Phase 전환입니다: {endingPhase} -> {nextPhase}");
+        }
+    }
+
+    public void SetServerTransitionReadyCount(byte count) =>
+        ServerTransitionReadyCount = count;
+
+    /// <summary>2903은 정리 보정용입니다. 실제 정산은 Dawn Transition에서 정확히 한 번 수행합니다.</summary>
+    public void ApplyServerRoundEnded(byte endedRound)
+    {
+        if (!NetworkControlled || endedRound < 1) return;
+        _observedRounds = Mathf.Max(_observedRounds, endedRound);
+    }
+
+    /// <summary>2901을 최종 결과와 Ending 흐름에 반영합니다.</summary>
+    public void ApplyServerGameLoopEnded(byte completedRounds, GameLoopEndReason reason)
+    {
+        if (!NetworkControlled || IsMatchOver) return;
+        _observedRounds = Mathf.Max(_observedRounds, completedRounds);
+        IsMatchOver = true;
+        FinishMatch();
+    }
+
+    private static DrawingSessionPhase ToDrawingSessionPhase(ServerGameLoopPhase phase)
+    {
+        switch (phase)
+        {
+            case ServerGameLoopPhase.Daytime: return DrawingSessionPhase.Drawing;
+            case ServerGameLoopPhase.Night: return DrawingSessionPhase.Chaos;
+            case ServerGameLoopPhase.Dawn: return DrawingSessionPhase.Evaluation;
+            default: throw new System.ArgumentOutOfRangeException(nameof(phase));
+        }
+    }
+
     // ---------------------------------------------------------------------
     // 호스트 권위 라운드·페이즈
     //
@@ -359,7 +483,7 @@ public sealed class PhaseController : MonoBehaviour
             // 뿐입니다 — 넷이 각자 넘기면 라운드가 어긋납니다.
             if (!IsMatchOver && TimeRemaining > 0f)
             {
-                TimeRemaining = Mathf.Max(0f, TimeRemaining - Time.deltaTime);
+                TimeRemaining = Mathf.Max(0f, TimeRemaining - Time.unscaledDeltaTime);
             }
 
             return;

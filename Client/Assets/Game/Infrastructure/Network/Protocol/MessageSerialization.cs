@@ -204,14 +204,6 @@ public sealed class MessageRegistry : IMessageRegistry
             new SimulationStartedNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationEndedNotification,
             new SimulationEndedNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.HostGameLifecycleRequest,
-            new HostGameLifecycleRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.GameLifecycleNotification,
-            new GameLifecycleNotificationCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.GameLifecycleReadyRequest,
-            new GameLifecycleReadyRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.GameLifecycleReadyNotification,
-            new GameLifecycleReadyNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.WorldTransactionNotification,
             new WorldTransactionNotificationCodec(), NetworkMessageTransport.Tcp)
 
@@ -239,7 +231,27 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.C2HAttackResultRequest,
             new C2HAttackResultRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.AttackResultNotification,
-            new AttackResultNotificationCodec(), NetworkMessageTransport.Tcp);
+            new AttackResultNotificationCodec(), NetworkMessageTransport.Tcp)
+
+        // Server authoritative GameLoop (2900~2999)
+        .Register(PacketId.GameLoopStartNotification,
+            new GameLoopStartNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameLoopEndNotification,
+            new GameLoopEndNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameRoundStartNotification,
+            new GameRoundStartNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GameRoundEndNotification,
+            new GameRoundEndNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GamePhaseStartNotification,
+            new GamePhaseStartNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GamePhaseEndNotification,
+            new GamePhaseEndNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GamePhaseTransitionNotification,
+            new GamePhaseTransitionNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GamePhaseTransitionReadyRequest,
+            new GamePhaseTransitionReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.GamePhaseTransitionReadyNotification,
+            new GamePhaseTransitionReadyNotificationCodec(), NetworkMessageTransport.Tcp);
 }
 
 public interface IMessageSerializer

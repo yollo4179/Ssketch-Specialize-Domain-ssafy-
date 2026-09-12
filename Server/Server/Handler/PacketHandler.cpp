@@ -9,6 +9,7 @@
 #include "Handler/Heartbeat/HeartbeatHandler.h"
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
 #include "Handler/Draw/DrawHandler.h"
+#include "Handler/GameLoop/GameLoopHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 
@@ -19,6 +20,7 @@
 #include "Packets/Heartbeat/HeartbeatPacket.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
 #include "Packets/Draw/DrawPacket.h"
+#include "Packets/InGame/GameLoop/GameLoopPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -57,6 +59,7 @@ void PacketHandler::Register()
 	RegisterHeartbeat();
 	RegisterHostAuthority();
 	RegisterDraw();
+	RegisterGameLoop();
 }
 
 void PacketHandler::RegisterConnect()
@@ -80,10 +83,6 @@ void PacketHandler::RegisterRoom()
 	RegisterFixed<RoomPacket::C2SRoomListRequestPacket>(
 		PacketIdentifier::C2SRoomListRequest,
 		RoomHandler::HandleRoomListRequest);
-
-	RegisterFixed<RoomPacket::C2SRoomFindByCodeRequestPacket>(
-		PacketIdentifier::C2SRoomFindByCodeRequest,
-		RoomHandler::HandleRoomFindByCodeRequest);
 
 	RegisterVariable<RoomPacket::C2SRoomJoinRequestPrefix>(
 		PacketIdentifier::C2SRoomJoinRequest,
@@ -178,13 +177,6 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::C2SHostStateEffectRemoveRequest,
 		HostAuthorityHandler::HandleStateEffectRemove);
 
-	RegisterFixed<HostAuthorityPacket::HostGameLifecyclePacket>(
-		PacketIdentifier::C2SHostGameLifecycleRequest,
-		HostAuthorityHandler::HandleGameLifecycle);
-
-	RegisterFixed<HostAuthorityPacket::C2SGameLifecycleReadyPacket>(
-		PacketIdentifier::C2SGameLifecycleReadyRequest,
-		HostAuthorityHandler::HandleGameLifecycleReady);
 }
 void PacketHandler::RegisterDraw()
 {
@@ -202,4 +194,11 @@ void PacketHandler::RegisterDraw()
 		PacketIdentifier::C2SDrawUndoRequest,
 		DrawHandler::HandleDrawUndo
 	);
+}
+
+void PacketHandler::RegisterGameLoop()
+{
+	RegisterFixed<GameLoopPacket::C2SGamePhaseTransitionReadyRequestPacket>(
+		PacketIdentifier::C2SGamePhaseTransitionReadyRequest,
+		GameLoopHandler::HandleTransitionReady);
 }

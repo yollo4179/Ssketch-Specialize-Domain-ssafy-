@@ -63,14 +63,6 @@ public:
 		const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
 		uint32 effectInstanceId, EntityId targetEntityId, uint64 fingerprint);
-	HostAuthorityMutationResult AcceptLifecycle(
-		const HostAuthorityRoomAccess& room,
-		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
-		uint32 lifecycleRevision, uint8 phase, uint64 fingerprint);
-	bool AcceptLifecycleReady(const HostAuthorityRoomAccess& room,
-		const HostAuthorityWorldContext& context,
-		PlayerId playerId, uint32 lifecycleRevision, uint32 baselineRevision,
-		bool isReady, EntityId& actorEntityId);
 	bool AcceptSimulationReady(const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId, uint64 contentHash, bool& simulationStarted,
@@ -133,12 +125,8 @@ private:
 	uint32 _latestSnapshotId = 0;
 	uint8 _latestSnapshotPartCount = 0;
 	uint32 _latestSnapshotPartMask = 0;
-	bool _hasLifecycle = false;
-	uint32 _lifecycleRevision = 0;
-	uint64 _lifecycleFingerprint = 0;
 	std::unordered_map<EntityId, HostAuthorityEntityMirror> _entities;
 	std::unordered_map<uint32, HostAuthorityEffectMirror> _effects;
-	std::unordered_map<EntityId, HostAuthorityReadyMirror> _ready;
 	std::unordered_map<uint64, HostAuthorityObjectInteractionMirror> _objectInteractions;
 	std::unordered_map<EntityId, HostAuthorityObjectCommitMirror> _objectCommits;
 	std::unordered_map<uint64, HostAuthorityAttackCommitMirror> _attackCommits;

@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+
+public sealed class GameLoopClientServiceTests
+{
+    private FakeNetworkClient _network;
+    private RoomService _room;
+    private UserSessionManager _session;
+    private GameLoopClientService _service;
+    private double _now;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _network = new FakeNetworkClient();
+        _room = new RoomService(_network, new UserSessionManager());
+        _session = new UserSessionManager();
+        _session.SetLoggedIn(42UL, "Tester");
+        _service = new GameLoopClientService(
+            _network, _room, _session, () => _now, _ => { });
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _service.Dispose();
+        _room.Dispose();
+    }
+
+    [Test]
+    public void SameRevisionBundle_AppliesEveryDistinctEvent()
+    {
+        var kinds = new List<GameLoopChangeKind>();
+        _service.Changed += change => kinds.Add(change.Kind);
+
+        _network.Publish(new GameLoopStartNotification(
+            10, 7, 3, 1, ServerGameLoopPhase.Daytime, 1000, 31000));
+        _network.Publish(new GameRoundStartNotification(10, 7, 1, 3, 1000));
+        _network.Publish(new GamePhaseStartNotification(
+            10, 7, 1, ServerGameLoopPhase.Daytime, 1000, 31000));
+        _network.Publish(new GamePhaseEndNotification(
+            10, 8, 1, ServerGameLoopPhase.Daytime,
+            GameLoopPhaseEndReason.TimerExpired, 31000));
+        _network.Publish(new GamePhaseTransitionNotification(
+            10, 8, 1, ServerGameLoopPhase.Daytime, ServerGameLoopPhase.Night,
+            GameLoopTransitionStep.WaitingClients, 99));
+        _network.Publish(new GamePhaseTransitionReadyNotification(10, 8, 99, 11, 1));
+        _network.Publish(new GamePhaseTransitionReadyNotification(10, 8, 99, 12, 2));
+
+        CollectionAssert.AreEqual(new[]
+        {
+            GameLoopChangeKind.LoopStarted,
+            GameLoopChangeKind.RoundStarted,
+            GameLoopChangeKind.PhaseStarted,
+            GameLoopChangeKind.PhaseEnded,
+            GameLoopChangeKind.TransitionChanged,
+            GameLoopChangeKind.TransitionReadyChanged,
+            GameLoopChangeKind.TransitionReadyChanged,
+        }, kinds);
+        Assert.AreEqual(GameLoopClientStatus.Transition, _service.Current.Status);
+        Assert.AreEqual(2, _service.Current.ReadyPlayerCount);
+    }
+
+    [Test]
+    public void DuplicateTransition_IsAppliedOnce_AndOlderRevisionIsIgnored()
+    {
+        StartDaytime();
+        int transitions = 0;
+        _service.Changed += change =>
+        {
+            if (change.Kind == GameLoopChangeKind.TransitionChanged) transitions++;
+        };
+        var transition = new GamePhaseTransitionNotification(
+            10, 8, 1, ServerGameLoopPhase.Daytime, ServerGameLoopPhase.Night,
+            GameLoopTransitionStep.WaitingClients, 99);
+
+        _network.Publish(transition);
+        _network.Publish(transition);
+        _network.Publish(new GamePhaseStartNotification(
+            10, 6, 1, ServerGameLoopPhase.Night, 31000, 211000));
+
+        Assert.AreEqual(1, transitions);
+        Assert.AreEqual(GameLoopClientStatus.Transition, _service.Current.Status);
+        Assert.AreEqual(ServerGameLoopPhase.Daytime, _service.Current.Phase);
+    }
+
+    [Test]
+    public void DisplayCountdown_UsesLocalMonotonicDuration_AndDoesNotAdvancePhase()
+    {
+        _now = 5;
+        StartDaytime();
+        Assert.AreEqual(30f, _service.Current.DisplaySecondsRemaining, 0.001f);
+
+        _now = 40;
+
+        Assert.AreEqual(0f, _service.Current.DisplaySecondsRemaining);
+        Assert.AreEqual(GameLoopClientStatus.Running, _service.Current.Status);
+        Assert.AreEqual(ServerGameLoopPhase.Daytime, _service.Current.Phase);
+    }
+
+    [Test]
+    public async Task Ready_IsSentAfterTransition_AndAckStopsRetry()
+    {
+        StartDaytime();
+        _network.Publish(new GamePhaseTransitionNotification(
+            10, 8, 1, ServerGameLoopPhase.Daytime, ServerGameLoopPhase.Night,
+            GameLoopTransitionStep.WaitingClients, 99));
+
+        Task ready = _service.MarkTransitionReadyAsync(99).AsTask();
+        Assert.AreEqual(1, _network.Sent.Count);
+        var request = (GamePhaseTransitionReadyRequest)_network.Sent[0];
+        Assert.AreEqual(10u, request.GameLoopId);
+        Assert.AreEqual(99u, request.TransitionId);
+        Assert.IsTrue(request.IsReady);
+
+        _network.Publish(new GamePhaseTransitionReadyNotification(10, 8, 99, 42, 1));
+        await ready;
+        Assert.AreEqual(1, _network.Sent.Count);
+    }
+
+    [Test]
+    public void NewLoop_ReplacesPreviousGeneration()
+    {
+        StartDaytime();
+        _network.Publish(new GameLoopStartNotification(
+            20, 1, 5, 1, ServerGameLoopPhase.Daytime, 50, 10050));
+
+        Assert.AreEqual(20u, _service.Current.GameLoopId);
+        Assert.AreEqual(5, _service.Current.TotalRounds);
+        Assert.IsFalse(_service.Current.HasStartedPhase,
+            "새 세대의 2904가 오기 전에는 이전 PhaseStart를 재생하면 안 됩니다.");
+    }
+
+    private void StartDaytime()
+    {
+        _network.Publish(new GameLoopStartNotification(
+            10, 7, 3, 1, ServerGameLoopPhase.Daytime, 1000, 31000));
+        _network.Publish(new GamePhaseStartNotification(
+            10, 7, 1, ServerGameLoopPhase.Daytime, 1000, 31000));
+    }
+
+    private sealed class FakeNetworkClient : INetworkClient
+    {
+        private readonly FakeMessageDispatcher _messages = new FakeMessageDispatcher();
+        public readonly List<INetworkMessage> Sent = new List<INetworkMessage>();
+        public NetworkConnectionState State => NetworkConnectionState.Connected;
+        public IMessageDispatcher Messages => _messages;
+        public event Action<NetworkConnectionState> StateChanged;
+        public event Action<NetworkError> Faulted;
+        public Task ConnectAsync(NetworkEndpoint endpoint, CancellationToken token = default) =>
+            Task.CompletedTask;
+        public Task DisconnectAsync(DisconnectReason reason = DisconnectReason.UserRequested) =>
+            Task.CompletedTask;
+        public ValueTask SendAsync<TMessage>(TMessage message, CancellationToken token = default)
+            where TMessage : class, INetworkMessage
+        {
+            Sent.Add(message);
+            return default;
+        }
+        public Task<TResponse> RequestAsync<TRequest, TResponse>(
+            TRequest request, TimeSpan timeout, CancellationToken token = default)
+            where TRequest : class, INetworkMessage
+            where TResponse : class, INetworkMessage =>
+            throw new NotSupportedException();
+        public void Pump(int maxMessagesPerFrame = 200) { }
+        public ValueTask DisposeAsync() => default;
+        public void Publish<TMessage>(TMessage message)
+            where TMessage : class, INetworkMessage => _messages.Publish(message);
+    }
+
+    private sealed class FakeMessageDispatcher : IMessageDispatcher
+    {
+        private readonly Dictionary<Type, List<Delegate>> _handlers =
+            new Dictionary<Type, List<Delegate>>();
+        public IDisposable Subscribe<TMessage>(Action<TMessage> handler)
+            where TMessage : class, INetworkMessage => Subscribe(null, handler);
+        public IDisposable Subscribe<TMessage>(object owner, Action<TMessage> handler)
+            where TMessage : class, INetworkMessage
+        {
+            Type type = typeof(TMessage);
+            if (!_handlers.TryGetValue(type, out List<Delegate> handlers))
+            {
+                handlers = new List<Delegate>();
+                _handlers.Add(type, handlers);
+            }
+            handlers.Add(handler);
+            return new Subscription(() => handlers.Remove(handler));
+        }
+        public void Publish<TMessage>(TMessage message)
+            where TMessage : class, INetworkMessage
+        {
+            if (!_handlers.TryGetValue(typeof(TMessage), out List<Delegate> handlers)) return;
+            foreach (Delegate handler in handlers.ToArray())
+                ((Action<TMessage>)handler)(message);
+        }
+    }
+
+    private sealed class Subscription : IDisposable
+    {
+        private Action _dispose;
+        public Subscription(Action dispose) => _dispose = dispose;
+        public void Dispose() => Interlocked.Exchange(ref _dispose, null)?.Invoke();
+    }
+}

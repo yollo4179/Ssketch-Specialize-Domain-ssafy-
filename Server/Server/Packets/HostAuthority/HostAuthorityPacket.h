@@ -389,40 +389,6 @@ public:
 		StateEffectRemovalRecord Record;
 	};
 
-	struct GameLifecycleRecord
-	{
-		uint32 LifecycleRevision;
-		GamePhase Phase;
-		uint32 EffectiveTick;
-		uint32 RandomSeed;
-	};
-
-	struct HostGameLifecyclePacket
-	{
-		TCPPacketHeader Header;
-		WorldContext Context;
-		GameLifecycleRecord Record;
-	};
-
-	struct C2SGameLifecycleReadyPacket
-	{
-		TCPPacketHeader Header;
-		WorldContext Context;
-		uint32 LifecycleRevision;
-		uint32 BaselineRevision;
-		uint8 IsReady;
-	};
-
-	struct S2CGameLifecycleReadyNotificationPacket
-	{
-		TCPPacketHeader Header;
-		WorldContext Context;
-		EntityId ActorEntityIdentifier;
-		uint32 LifecycleRevision;
-		uint32 BaselineRevision;
-		uint8 IsReady;
-	};
-
 	struct C2SProtocolCapabilityRequestPacket
 	{
 		// 2500 C2S: 방 입장 후가 아니라 TCP 연결 직후 협상합니다. 그래야 GameStart가
@@ -655,10 +621,6 @@ static_assert(sizeof(HostAuthorityPacket::StateEffectRecord) == 18);
 static_assert(sizeof(HostAuthorityPacket::HostStateEffectApplyPacket) == 34);
 static_assert(sizeof(HostAuthorityPacket::StateEffectRemovalRecord) == 12);
 static_assert(sizeof(HostAuthorityPacket::HostStateEffectRemovePacket) == 28);
-static_assert(sizeof(HostAuthorityPacket::GameLifecycleRecord) == 13);
-static_assert(sizeof(HostAuthorityPacket::HostGameLifecyclePacket) == 29);
-static_assert(sizeof(HostAuthorityPacket::C2SGameLifecycleReadyPacket) == 25);
-static_assert(sizeof(HostAuthorityPacket::S2CGameLifecycleReadyNotificationPacket) == 27);
 static_assert(sizeof(HostAuthorityPacket::C2SProtocolCapabilityRequestPacket) == 20);
 static_assert(sizeof(HostAuthorityPacket::S2CProtocolCapabilityResponsePacket) == 22);
 static_assert(sizeof(HostAuthorityPacket::S2CAuthorityContextNotificationPacket) == 47);

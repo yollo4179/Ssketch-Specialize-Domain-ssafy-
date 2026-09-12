@@ -55,14 +55,11 @@ enum class PacketIdentifier : uint16
 	C2SGameStartRequest =					1016,           // C2S
 	S2CGameStartResponse =					1017,			// S2C
 	S2CGameStartNotification =				1018,			// S2C Broad
-	S2CRoomLeaveResponse =					1019,			// S2C
-	S2CHostChangedNotification =			1020,			// S2C Broad
-	C2SPlayerSkinChangeRequest =			1021,			// C2S
+	C2SPlayerSkinChangeRequest =			1019,			// C2S
+	S2CRoomLeaveResponse =					1020,			// S2C
+	S2CHostChangedNotification =			1021,			// S2C Broad
 	S2CPlayerSkinChangeResponse =			1022,			// S2C
 	S2CPlayerSkinChangeNotification =		1023,			// S2C Broad
-	C2SRoomFindByCodeRequest=				1024,			// C2S
-	S2CRoomFindByCodeResponse=				1025,			// S2C
-
 
 	/*---------------------------------------------------
 					2000~2999: InGame
@@ -111,13 +108,9 @@ enum class PacketIdentifier : uint16
 	S2CHostClockProbeNotification =			2506,			// S2C UDP (Host only)
 	C2SHostClockReplyRequest =				2507,			// C2S UDP (Host only)
 	S2CHostClockProbeResponse =				2508,			// S2C UDP
-	// 2600~2699:
+	// 2600~2699: Simulation lifecycle
 	S2CSimulationStartedNotification =		2600,			// S2C Broad
 	S2CSimulationEndedNotification =		2601,			// S2C Broad
-	C2SHostGameLifecycleRequest =			2602,			// C2S (Host only)
-	S2CGameLifecycleNotification =			2603,			// S2C Broad
-	C2SGameLifecycleReadyRequest =			2604,			// C2S
-	S2CGameLifecycleReadyNotification =		2605,			// S2C (Host only)
 	
 	// 2700~2799: Common
 	C2SCharacterInteractionRequest =		2700,			// C2S
@@ -133,7 +126,15 @@ enum class PacketIdentifier : uint16
 	C2HWorldTransactionRequest =			2709,			// C2H (Host only)
 	H2CWorldTransactionNotification =		2710,			// H2C Broad
 
-	//2800~2899: Phase
-	S2CGamePhaseUpdateNotification =	2800,			// Broad	
+	//2900~2999: Server Authoritative GameLoop
+	S2CGameLoopStartNotification =		2900,			// S2C Broad
+	S2CGameLoopEndNotification =		2901,			// S2C Broad
+	S2CGameRoundStartNotification =		2902,			// S2C Broad
+	S2CGameRoundEndNotification =		2903,			// S2C Broad
+	S2CGamePhaseStartNotification =		2904,			// S2C Broad
+	S2CGamePhaseEndNotification =		2905,			// S2C Broad
+	S2CGamePhaseTransitionNotification = 2906,			// S2C Broad
+	C2SGamePhaseTransitionReadyRequest = 2907,			// C2S
+	S2CGamePhaseTransitionReadyNotification = 2908,		// S2C Broad
 
 };

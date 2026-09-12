@@ -20,6 +20,7 @@ public sealed class AppServices : IDisposable
         LoginService login,
         LobbyService lobby,
         RoomService room,
+        GameLoopClientService gameLoop,
         RoomEntityIdRegistry entityIds,
         PlayerMovementService playerMovement,
         HostAuthoritySession hostSession,
@@ -61,6 +62,7 @@ public sealed class AppServices : IDisposable
         Login = login ?? throw new ArgumentNullException(nameof(login));
         Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         Room = room ?? throw new ArgumentNullException(nameof(room));
+        GameLoop = gameLoop ?? throw new ArgumentNullException(nameof(gameLoop));
         Room.Exited += OnDrawingRoomExited;
         Room.Changed += OnDrawingRoomChanged;
         EntityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
@@ -96,6 +98,8 @@ public sealed class AppServices : IDisposable
     public LoginService Login { get; }
     public LobbyService Lobby { get; }
     public RoomService Room { get; }
+    /// <summary>서버 권위 2900~2908 GameLoop의 앱 수명 스냅샷입니다.</summary>
+    public GameLoopClientService GameLoop { get; }
 
     /// <summary>Room 내부 EntityId ↔ PlayerId 대응표입니다. 원격 캐릭터 조회에 씁니다.</summary>
     public RoomEntityIdRegistry EntityIds { get; }
@@ -165,6 +169,7 @@ public sealed class AppServices : IDisposable
         PlayerMovement.Dispose();
         EntityIds.Dispose();
         Chat.Dispose();
+        GameLoop.Dispose();
         Room.Dispose();
         Login.Dispose();
         _ = Network.DisposeAsync();

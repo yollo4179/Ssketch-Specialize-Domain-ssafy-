@@ -183,6 +183,7 @@
     <ClCompile Include="Handler\Voice\VoiceHandler.cpp" />
     <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
     <ClCompile Include="Handler\HostAuthority\HostAuthorityHandler.cpp" />
+    <ClCompile Include="Handler\GameLoop\GameLoopHandler.cpp" />
     <ClCompile Include="Network\UDP\UdpService.cpp" />
     <ClCompile Include="Utils\Logging\RoomChatLogger.cpp" />
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
@@ -198,12 +199,14 @@
     <ClCompile Include="Model\Room\Room.cpp" />
     <ClCompile Include="Model\Room\RoomDerivedFeatures\RoomHostAuthority.cpp" />
     <ClCompile Include="Model\Room\Services\HostAuthorityRoomService.cpp" />
+    <ClCompile Include="Model\Room\Services\GameLoop\GameLoopService.cpp" />
     <ClCompile Include="Model\Room\Managers\RoomManager.cpp" />
     <ClCompile Include="Main\Server.cpp" />
     <ClCompile Include="Session\SessionManager.cpp" />
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Model\Room\Services\GameLoop\GameLoopService.h" />
     <ClInclude Include="Model\Draw\DrawingState.h" />
     <ClInclude Include="Model\Draw\DrawingBoard.h" />
     <ClInclude Include="Handler\Draw\DrawHandler.h" />
@@ -216,6 +219,7 @@
     <ClInclude Include="Handler\Voice\VoiceHandler.h" />
     <ClInclude Include="Handler\Heartbeat\HeartbeatHandler.h" />
     <ClInclude Include="Handler\HostAuthority\HostAuthorityHandler.h" />
+    <ClInclude Include="Handler\GameLoop\GameLoopHandler.h" />
     <ClInclude Include="Model\Draw\DrawingTypes.h" />
     <ClInclude Include="Packets\Draw\DrawPacket.h" />
     <ClInclude Include="Packets\InGame\Phase\GamePhasePacket.h" />
@@ -226,6 +230,7 @@
     <ClInclude Include="Packets\Heartbeat\HeartbeatPacket.h" />
     <ClInclude Include="Packets\Movement\MovementPacket.h" />
     <ClInclude Include="Packets\HostAuthority\HostAuthorityPacket.h" />
+    <ClInclude Include="Packets\InGame\GameLoop\GameLoopPacket.h" />
     <ClInclude Include="Network\UDP\UdpService.h" />
     <ClInclude Include="Session\ClientSession.h" />
     <ClInclude Include="Model\Player\Player.h" />

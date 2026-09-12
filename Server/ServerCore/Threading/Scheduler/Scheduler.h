@@ -40,6 +40,7 @@ public:
 public:
 	void Start();
 	void Stop();
+	uint32 NowMilliseconds() const noexcept;
 
 	TaskId ScheduleAfter(
 		std::chrono::milliseconds delay,

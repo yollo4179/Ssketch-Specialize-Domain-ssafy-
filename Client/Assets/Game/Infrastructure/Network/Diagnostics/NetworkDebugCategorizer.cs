@@ -18,6 +18,16 @@ public sealed class NetworkDebugCategorizer
             case PacketId.HostCommandResultRequest:
             case PacketId.ProtocolCapabilityRequest:
             case PacketId.ProtocolCapabilityResponse:
+            case PacketId.GamePhaseUpdateNotification:
+            case PacketId.GameLoopStartNotification:
+            case PacketId.GameLoopEndNotification:
+            case PacketId.GameRoundStartNotification:
+            case PacketId.GameRoundEndNotification:
+            case PacketId.GamePhaseStartNotification:
+            case PacketId.GamePhaseEndNotification:
+            case PacketId.GamePhaseTransitionNotification:
+            case PacketId.GamePhaseTransitionReadyRequest:
+            case PacketId.GamePhaseTransitionReadyNotification:
                 return NetworkDebugDomain.GameFlow;
             case PacketId.HeartbeatRequest:
             case PacketId.HeartbeatResponse:
@@ -67,10 +77,6 @@ public sealed class NetworkDebugCategorizer
             case PacketId.SimulationReadyRequest:
             case PacketId.SimulationStartedNotification:
             case PacketId.SimulationEndedNotification:
-            case PacketId.HostGameLifecycleRequest:
-            case PacketId.GameLifecycleNotification:
-            case PacketId.GameLifecycleReadyRequest:
-            case PacketId.GameLifecycleReadyNotification:
                 return NetworkDebugDomain.System;
             // 확정 트랜잭션에는 발사·넉백·상태 효과가 실립니다.
             case PacketId.WorldTransactionNotification:

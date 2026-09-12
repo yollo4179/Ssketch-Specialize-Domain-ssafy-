@@ -127,10 +127,6 @@ public enum PacketId : ushort
     // 2600~2699: LifeCycle
     SimulationStartedNotification = 2600,     // S2C Broad
     SimulationEndedNotification = 2601,       // S2C Broad
-    HostGameLifecycleRequest = 2602,          // C2S (Host only)
-    GameLifecycleNotification = 2603,         // S2C Broad
-    GameLifecycleReadyRequest = 2604,         // C2S
-    GameLifecycleReadyNotification = 2605,    // S2C (Host only)
 
     // 2700~2999: Common
     CharacterInteractionRequest = 2700,       // C2S
@@ -148,14 +144,19 @@ public enum PacketId : ushort
     WorldCommandResponse = 2711,              // H2C
     HostCommandResultRequest = 2712,          // H2C
 
-    // 2800~2899: Phase
-    //
-    // 서버가 자기 스케줄러로 낮→저녁→아침을 돌리고 방 전체에 알립니다
-    // (`Room::StartPhase`/`NextPhase`, 2026-09-11 pull). 예전에는 Unity 호스트가
-    // 2709로 제안하고 2710으로 확정받는 것이 유일한 경로였는데, 이제 페이즈의
-    // 시계는 서버에 있습니다.
+    // 구형 서버 호환. 2900 GameLoop를 관측한 뒤에는 런타임 Phase 근거로 사용하지 않습니다.
     GamePhaseUpdateNotification = 2800,       // S2C Broad
 
+    // 2900~2999: Server Authoritative GameLoop
+    GameLoopStartNotification = 2900,         // S2C Broad
+    GameLoopEndNotification = 2901,           // S2C Broad
+    GameRoundStartNotification = 2902,        // S2C Broad
+    GameRoundEndNotification = 2903,          // S2C Broad
+    GamePhaseStartNotification = 2904,        // S2C Broad
+    GamePhaseEndNotification = 2905,          // S2C Broad
+    GamePhaseTransitionNotification = 2906,   // S2C Broad
+    GamePhaseTransitionReadyRequest = 2907,   // C2S
+    GamePhaseTransitionReadyNotification = 2908, // S2C Broad
     // ------------------------------------------------ Legacy wire fixture (runtime 비활성)
     UpdateCharacterStateRequest = 3003,
     RoomCharacterSnapshotNotification = 3004,
