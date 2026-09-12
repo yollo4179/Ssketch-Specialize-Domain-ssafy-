@@ -39,10 +39,11 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
 
     public string Status { get; private set; } = "그리기 서버 준비 중";
 
-    /// <summary>
-    /// 허가는 서버가 냅니다(<c>Room::CanDraw</c>). 여기서는 지금 그릴 수 있는 페이즈인지만 봅니다.
-    /// </summary>
-    public bool CanDraw => _service != null && _service.CanEdit && _ownerPlayerId != 0;
+    /// <summary>서버 <c>Room::CanDraw</c>와 같은 규칙입니다: 낮에는 자기 그림만,
+    /// 밤에는 어느 참가자의 그림이든 그릴 수 있습니다.</summary>
+    public bool CanDraw => _service != null && _service.CanEdit && _ownerPlayerId != 0 &&
+        (_service.Phase == DrawingSessionPhase.Chaos ||
+            (_service.Phase == DrawingSessionPhase.Drawing && _ownerPlayerId == _service.LocalPlayerId));
 
     public bool IsBusy => _busy;
 
@@ -166,7 +167,7 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
     /// </remarks>
     public async void Undo()
     {
-        if (!CanDraw || _busy || _mode == CanvasEditMode.Sabotage) return;
+        if (!CanDraw || _busy) return;
         _busy = true;
         try { await _service.SendUndoAsync(_ownerPlayerId, _lifetime.Token); }
         catch (OperationCanceledException) { }
@@ -186,13 +187,24 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
 
     private void OnStateChanged()
     {
-        if (!CanDraw) End();
+        if (!CanDraw)
+        {
+            End();
+        }
         _dirty = true;
     }
 
     private void LateUpdate()
     {
         if (!_dirty || _surface == null) return; _dirty = false;
+        List<PaintStroke> display = CaptureConfirmedStrokes();
+        if (_preview != null) display.Add(_preview.Clone());
+        _surface.ApplyStrokes(display);
+    }
+
+    /// <summary>완성 Painting을 만들 때 사용할 현재 네트워크 원장 사본입니다.</summary>
+    public List<PaintStroke> CaptureConfirmedStrokes()
+    {
         var display = new List<PaintStroke>();
         DrawingCanvasSnapshot canvas = _service.GetCanvas(_ownerPlayerId);
         if (canvas != null) foreach (DrawingStrokeSnapshot stroke in canvas.Strokes)
@@ -212,8 +224,7 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
                 Points = stroke.Points.Select(p => new Vector2(p.U, p.V)).ToList(),
             });
         }
-        if (_preview != null) display.Add(_preview.Clone());
-        _surface.ApplyStrokes(display);
+        return display;
     }
 
     private void OnDestroy()

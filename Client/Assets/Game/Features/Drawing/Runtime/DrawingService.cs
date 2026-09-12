@@ -77,6 +77,7 @@ public sealed class DrawingService : IDisposable
     private ulong _expectedContentHash, _contentHash;
     private ulong _nextStroke;
     private bool _scenePrepared, _readySent, _allowDevelopmentContentHash;
+    private bool _hasAuthoritativeServerPhase;
     private readonly Action<Exception> _log;
     private readonly Func<ulong> _roomId;
     private readonly Func<ulong> _localPlayerId;
@@ -95,7 +96,8 @@ public sealed class DrawingService : IDisposable
         _subscriptions.Add(network.Messages.Subscribe<SimulationEndedNotification>(m => { if (m.World.Equals(World)) Reset(); }));
         _subscriptions.Add(network.Messages.Subscribe<SimulationStartedNotification>(m => {
             if (!m.World.Equals(World)) return; HostTick = m.StartHostTick; SimulationRunning = true;
-            Phase = DrawingSessionPhase.Drawing; Raise(StateChanged); }));
+            // 2600은 시뮬레이션 시작만 뜻합니다. 편집 가능 페이즈는 2800이 정합니다.
+            Raise(StateChanged); }));
         network.StateChanged += OnConnection;
         if (network.State == NetworkConnectionState.Connected)
             _ = NegotiateAsync(TimeSpan.FromSeconds(5));
@@ -130,6 +132,21 @@ public sealed class DrawingService : IDisposable
         ownerPlayerId != 0 && ownerPlayerId == LocalPlayerId ? CanvasEditMode.Original : CanvasEditMode.Sabotage;
 
     public void AdvanceHostClock(uint tick) { if (tick > HostTick) HostTick = tick; }
+
+    /// <summary>
+    /// 서버 2800의 페이즈를 그리기 권한의 단일 기준으로 적용합니다.
+    /// 2600/2710의 추정 상태 대신 서버가 직접 통지한 Day/Night/Morning을 사용합니다.
+    /// </summary>
+    public void ApplyServerPhase(DrawingSessionPhase phase)
+    {
+        if (_disposed || (phase != DrawingSessionPhase.Drawing &&
+            phase != DrawingSessionPhase.Chaos &&
+            phase != DrawingSessionPhase.Evaluation)) return;
+
+        _hasAuthoritativeServerPhase = true;
+        Phase = phase;
+        Raise(StateChanged);
+    }
 
     public Task<DrawingError> NegotiateAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
@@ -370,9 +387,10 @@ public sealed class DrawingService : IDisposable
         {
             if ((ushort)change.Kind != 10) continue;
             var phaseReader = new PacketReader(change.Payload);
-            phase = (DrawingSessionPhase)phaseReader.ReadUInt8(); phaseReader.ReadUInt8();
+            DrawingSessionPhase transactionPhase = (DrawingSessionPhase)phaseReader.ReadUInt8(); phaseReader.ReadUInt8();
             phaseReader.ReadUInt32(); phaseReader.ReadUInt32(); phaseReader.EnsureFullyConsumed("PhaseChange");
-            if ((byte)phase > 5) throw new ProtocolViolationException("Unknown phase.");
+            if ((byte)transactionPhase > 5) throw new ProtocolViolationException("Unknown phase.");
+            if (!_hasAuthoritativeServerPhase) phase = transactionPhase;
         }
         _eventSequence = m.EventSequence; HostTick = m.HostTick;
         Phase = phase;
@@ -404,7 +422,7 @@ public sealed class DrawingService : IDisposable
     {
         _canvases.Clear(); _eventSequence = 0;
         World = default; SelfEntityId = HostPlayerId = HostTick = 0;
-        SimulationRunning = false;
+        SimulationRunning = false; _hasAuthoritativeServerPhase = false;
         Phase = DrawingSessionPhase.Waiting; _readySent = false;
     }
 

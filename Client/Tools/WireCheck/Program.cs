@@ -20,7 +20,7 @@ internal static class Program
         Frame("RoomListRequest", new RoomListRequest(), 4);
         Frame("RoomListResponse(0 rooms)", new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>()), 8);
         Frame("RoomCreateRequest(empty)", new RoomCreateRequest(6, 3, false, string.Empty, string.Empty), 9);
-        Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL, 1), 16);
+        Frame("RoomCreateResponse", new RoomCreateResponse(PacketResultCode.Success, 3UL, 1), 20);
         Frame("RoomJoinRequest(empty pw)", new RoomJoinRequest(3UL, string.Empty), 13);
         Frame("RoomJoinResponse(0 players)", new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 0,
             RoomState.Waiting, 3, false, string.Empty, new List<PlayerSummary>()), 28);
@@ -45,11 +45,11 @@ internal static class Program
         Frame("HostChangedNotification", new HostChangedNotification(7UL), 12);
 
         // ---- 인라인 엔트리 크기
-        // RoomList 항목에는 RoomSummaryPrefix(14) 뒤에 방 제목과
+        // RoomList 항목에는 RoomSummaryPrefix(18) 뒤에 방 제목과
         // HostNicknameByteLength(1)가 항상 붙는다. 두 문자열이 비어도 길이 1 byte는 남는다.
         Frame("RoomListResponse(1 room, empty title)",
             new RoomListResponse(PacketResultCode.Success, new List<RoomSummary>
-                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 3, false, string.Empty) }), 8 + 14 + 1);
+                { new RoomSummary(1UL, RoomState.Waiting, 1, 6, 3, false, string.Empty) }), 8 + 18 + 1);
         Frame("RoomJoinResponse(1 player, empty nick)",
             new RoomJoinResponse(PacketResultCode.Success, 3UL, 7UL, 6, 1, RoomState.Waiting, 3, false,
                 string.Empty,

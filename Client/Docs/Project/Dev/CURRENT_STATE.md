@@ -1,7 +1,7 @@
 # Current Implementation State
 
-Last reviewed: 2026-09-10
-Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일은 기존 기록 기준)
+Last reviewed: 2026-09-12
+Reviewed by: Codex (기존 Drawing 서버 계약에 맞춘 클라이언트 연동 범위 갱신)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 이번 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -71,8 +71,8 @@ Reviewed by: Codex (Room Browser UI v3 범위 갱신; 그 외 절의 검토일�
 
 - Host 권위 제어는 `2500~2508`, LifeCycle은 `2600~2605`를 사용한다.
   월드 명령/트랜잭션은 InGame/Common의 `2707~2712`를 사용한다.
-- 새 v3 TCP 8바이트 헤더 대상은 `2100~2105`, `2500~2504`, `2600~2601`,
-  `2707~2712`다.
+- TCP 패킷 헤더는 모두 4바이트다. `2100~2105` Drawing도 4바이트 헤더를 사용하며,
+  Host 권위 패킷의 correlation 값은 payload 안의 request/sequence 필드가 담당한다.
 - 서버가 이미 송신하던 인게임 생명주기 `2602~2605`을 클라이언트 packet ID, DTO,
   codec, registry에 등록했다. `2603`은 25바이트 payload를 기존 4바이트 TCP 헤더로 받고,
   현재 `WorldContext`의 새 `lifecycleRevision`만 `HostAuthoritySession`에 반영한다. 따라서
@@ -255,6 +255,15 @@ NetworkTest→`NetworkTestEntryPoint`.
 - `Painting`은 더 이상 소유권·배치의 진실을 들고 있지 않습니다. 위 "그림 원장" 절 참고.
 - `House.ReceivePainting`은 배치를 **요청**하고 확정된 경우에만 화면을 옮깁니다.
   이전 `Painting.SetHouse`는 삭제됐습니다.
+- 온라인 Drawing은 2100/2102/2104 요청을 보낸다. 기존 서버는 stroke/clear 송신자를
+  2101/2103 broadcast에서 제외하므로 해당 로컬 결과는 송신 성공 뒤 직접 원장에 반영하고,
+  다른 참가자의 notification과 2105 undo는 서버 중계로 반영한다.
+- 서버 2800 phase가 `DrawingService.CanEdit`의 단일 기준이다. 2600 simulation start는
+  더 이상 임의로 Drawing phase를 열지 않으며 Morning에서는 진행 중 stroke를 닫고 이후
+  송신을 막는다.
+- Day 종료 시 online live 캔버스를 떼지 않고 현재 네트워크 원장을 새 `PaintingSurface`에
+  복제해 불변 `Painting`을 만든다. 창작자는 이젤 owner label과 Room Entity를 정확히
+  매핑하며 무작위 owner fallback은 제거했다.
 
 #### 오두막은 들어갈 수 있고 안에 가구가 있습니다 — 2026-09-09 변경
 

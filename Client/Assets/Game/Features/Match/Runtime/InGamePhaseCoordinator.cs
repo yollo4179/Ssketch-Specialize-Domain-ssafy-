@@ -12,6 +12,7 @@ public sealed class InGamePhaseCoordinator : IDisposable
     private readonly PhaseController _phaseController;
     private readonly Action<bool> _setMovementEnabled;
     private readonly Action _applyDayToNightHomecoming;
+    private readonly Action<DrawingSessionPhase> _applyDrawingPhase;
     private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
     private bool _disposed;
     private uint _handledGameLoopId;
@@ -21,12 +22,14 @@ public sealed class InGamePhaseCoordinator : IDisposable
         IGameLoopClientService gameLoop,
         PhaseController phaseController,
         Action<bool> setMovementEnabled,
-        Action applyDayToNightHomecoming)
+        Action applyDayToNightHomecoming,
+        Action<DrawingSessionPhase> applyDrawingPhase)
     {
         _gameLoop = gameLoop ?? throw new ArgumentNullException(nameof(gameLoop));
         _phaseController = phaseController ?? throw new ArgumentNullException(nameof(phaseController));
         _setMovementEnabled = setMovementEnabled;
         _applyDayToNightHomecoming = applyDayToNightHomecoming;
+        _applyDrawingPhase = applyDrawingPhase;
 
         _gameLoop.Changed += OnChanged;
         Replay(_gameLoop.Current);
@@ -59,6 +62,7 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 break;
             case GameLoopChangeKind.PhaseStarted:
                 _handledTransitionId = 0;
+                _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
                 _phaseController.ApplyServerPhaseStarted(
                     state.Phase, state.CurrentRound,
                     state.DisplaySecondsRemaining, state.Revision);
@@ -113,10 +117,26 @@ public sealed class InGamePhaseCoordinator : IDisposable
 
         if (state.HasStartedPhase)
         {
+            _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
             _phaseController.ApplyServerPhaseStarted(
                 state.Phase, state.CurrentRound,
                 state.DisplaySecondsRemaining, state.Revision);
             _setMovementEnabled?.Invoke(true);
+        }
+    }
+
+    private static DrawingSessionPhase ToDrawingSessionPhase(ServerGameLoopPhase phase)
+    {
+        switch (phase)
+        {
+            case ServerGameLoopPhase.Daytime:
+                return DrawingSessionPhase.Drawing;
+            case ServerGameLoopPhase.Night:
+                return DrawingSessionPhase.Chaos;
+            case ServerGameLoopPhase.Dawn:
+                return DrawingSessionPhase.Evaluation;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(phase), phase, null);
         }
     }
 

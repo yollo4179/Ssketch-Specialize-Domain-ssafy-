@@ -436,8 +436,6 @@ public sealed class CanvasPainter : MonoBehaviour
     /// Painting으로 떼어내고, 이 이젤에는 새 빈 캔버스를 세웁니다.</summary>
     public Painting FinishPainting(string ownerLabel)
     {
-        // Online creation/placement is owned by the world authority transaction.
-        if (NetworkBinding != null) return null;
         if (_canvas == null)
         {
             return null;
@@ -450,6 +448,37 @@ public sealed class CanvasPainter : MonoBehaviour
         if (canvasPivot == null || canvasFrame == null)
         {
             return null;
+        }
+
+        if (NetworkBinding != null)
+        {
+            // live 캔버스는 다음 라운드에도 같은 이젤/바인딩이 사용합니다. 확정 원장만
+            // 별도 면에 재구성해 불변 Painting으로 만들고 원본 계층은 건드리지 않습니다.
+            Transform frameCopy = Instantiate(canvasFrame, canvasPivot, true);
+            Transform canvasCopy = Instantiate(_canvas, canvasPivot, true);
+            frameCopy.name = "CanvasFrame";
+            canvasCopy.name = "Canvas";
+
+            PaintingSurface copiedSurface =
+                canvasCopy.GetComponentInChildren<PaintingSurface>(true);
+            if (copiedSurface != null)
+            {
+                copiedSurface.gameObject.name = PaintingSurface.SurfaceObjectName + " (discarded)";
+                copiedSurface.gameObject.SetActive(false);
+                Destroy(copiedSurface.gameObject);
+            }
+
+            PaintingSurface snapshotSurface = PaintingSurface.Ensure(canvasCopy, _config);
+            if (snapshotSurface == null)
+            {
+                Destroy(frameCopy.gameObject);
+                Destroy(canvasCopy.gameObject);
+                return null;
+            }
+
+            snapshotSurface.ApplyStrokes(NetworkBinding.CaptureConfirmedStrokes());
+            return Painting.CreateFromCanvas(
+                frameCopy, canvasCopy, ownerLabel, enableLocalTouchUp: false);
         }
 
         Painting painting = Painting.CreateFromCanvas(canvasFrame, _canvas, ownerLabel);
