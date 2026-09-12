@@ -43,6 +43,7 @@
     <ClCompile Include="Test\HostAuthority\SendProtocolCapabilityTest.cpp" />
     <ClCompile Include="Test\Room\SendGameReady.cpp" />
     <ClCompile Include="Test\Room\SendGameStart.cpp" />
+    <ClCompile Include="Test\Room\SendRoomByCode.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">

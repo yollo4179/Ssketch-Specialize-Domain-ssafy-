@@ -84,6 +84,10 @@ void PacketHandler::RegisterRoom()
 		PacketIdentifier::C2SRoomListRequest,
 		RoomHandler::HandleRoomListRequest);
 
+	RegisterFixed<RoomPacket::C2SRoomFindByCodeRequestPacket>(
+		PacketIdentifier::C2SRoomFindByCodeRequest,
+		RoomHandler::HandleRoomFindByCodeRequest);
+
 	RegisterVariable<RoomPacket::C2SRoomJoinRequestPrefix>(
 		PacketIdentifier::C2SRoomJoinRequest,
 		RoomHandler::HandleRoomJoinRequest);

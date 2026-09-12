@@ -5,7 +5,6 @@
 #include "Model/Movement/CharacterState.h"
 #include "Model/Room/Types/ChatTypes.h"
 #include "Model/Room/Services/HostAuthorityRoomService.h"
-#include "Model/Room/Services/GameLoop/GameLoopService.h"
 #include "Model/Room/Types/Host/HostAuthorityInputTypes.h"
 #include "Model/Room/Types/RoomTypes.h"
 #include "Model/Draw/DrawingState.h"
@@ -18,14 +17,24 @@
 #include <unordered_set>
 #include <memory>
 #include <chrono>
+#include <functional>
 
 class Scheduler;
-class SessionManager;
 
 class Room final :public std::enable_shared_from_this<Room>
 {
 	
 	/*---------- 생성 및 유효성 검증 ----------*/
+public:
+	using PhaseUpdateCallback =
+		std::function<void(
+			RoomId,
+			GamePhase,
+			uint32,
+			uint64)>;
+
+	void SetPhaseUpdateCallback(PhaseUpdateCallback callback);
+
 public:
 
 	using JoinResult = ::JoinRoomResult;
@@ -46,7 +55,7 @@ public:
 		uint32 roomCode,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
-		uint8 totalRounds,
+		uint8 maxDay,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId,
@@ -66,7 +75,7 @@ public:
 	uint32 GetMaxPlayerCount() const;
 	uint32 GetPlayerCount() const;
 	RoomState GetState() const;
-	uint8 GetTotalRounds() const;
+	uint8 GetMaxDay() const;
 	PlayerId GetHostPlayerId() const;
 	std::vector<PlayerId> GetPlayerIds() const;
 	std::vector<RoomChatLog> GetChatLogs() const;
@@ -99,27 +108,6 @@ public:
 	// Host-authority match state. Room 입장/퇴장과 동일한 lock 경계에서 권한과 epoch를
 	// 확인하며, Unity 호스트가 확정한 결과의 최소 mirror만 보관합니다.
 	bool StartHostAuthority(const HostAuthorityStartRequest& request);
-	/*------------------------------
-			Game Loop
-	-----------------------------*/
-	void StartGameLoop(uint32 startServerTick);
-	void StartGameLoop(SessionManager& sessionManager);
-	void StartGameLoop(SessionManager& sessionManager, uint32 startServerTick);
-	void StopGameLoop();
-	bool SetGameLoopTotalRound(uint32 totalRound);
-	bool IsGameLoopRunning() const;
-	GameLoopState GetGameLoopState() const;
-	void SyncLegacyGamePhase(GameLoopPhase phase);
-	bool AcceptGameLoopTransitionReady(
-		PlayerId playerId,
-		uint32 gameLoopId,
-		uint32 transitionId,
-		uint32 revision,
-		bool isReady);
-	/*------------------------------
-			Game Loop
-	-----------------------------*/
-
 
 	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
 	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
@@ -153,7 +141,6 @@ public:
 	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityObjectDespawnRequest& request);
 	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityStateEffectRequest& request);
 	HostAuthorityMutationResult AcceptHostStateEffectRemoval(const HostAuthorityStateEffectRemovalRequest& request);
-
 	bool AcceptHostSimulationReady(const HostAuthoritySimulationReadyRequest& request);
 	uint64 NextHostAuthorityIngressOrder(const HostAuthorityIngressOrderRequest& request);
 	HostAuthorityMutationResult AcceptObjectInteractionRequest(const HostAuthorityObjectInteractionRequest& request);
@@ -228,7 +215,15 @@ public:
 		uint32 expectedSequence
 	);
 
+public:
+	static constexpr uint8 MinimumGameDayCount = 3;
+	static constexpr uint8 MaximumGameDayCount = 5;
+
+
+	uint8 GetCurrentDay() const;
+
 private:
+
 	bool SetGamePhase(GamePhase gamePhase);
 	
 private:
@@ -238,7 +233,7 @@ private:
 		uint32 roomCode,
 		const std::wstring& roomTitle,
 		uint32 maxPlayerCount,
-		uint8 totalRounds,
+		uint8 maxDay,
 		bool isPrivate,
 		const std::wstring& password,
 		PlayerId hostPlayerId,
@@ -265,7 +260,7 @@ private:
 	std::wstring m_roomTitle;
 	uint32 m_maxPlayerCount = 0;
 	RoomState m_state = RoomState::Waiting;
-	uint8 m_totalRounds = 3;
+	uint8 m_maxDay = MinimumGameDayCount;
 	bool m_isPrivate = false;
 	std::wstring m_password;
 
@@ -286,16 +281,20 @@ private:
 
 private:
 	HostAuthorityRoomService m_hostAuthorityService;
-	GameLoopService m_gameLoopService;
 	mutable Mutex m_lock;
 
 
 private:
 	GamePhase m_gamePhase = GamePhase::Phase1;
 
+
+	uint8 m_currentDay = 1;
+
 	uint32 m_phaseSequence = 0;
 	
 	uint64 m_phaseEndServerTimeMs = 0;
+
+	PhaseUpdateCallback m_phaseUpdateCallback;
 
 private:
 	DrawingState m_drawingState;

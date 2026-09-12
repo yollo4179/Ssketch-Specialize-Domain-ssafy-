@@ -32,6 +32,7 @@ public static class DrawingSliceBootstrap
         _pendingLayout = layout;
         _pendingPhaseConfig = phaseConfig;
         _pendingPromptConfig = promptConfig;
+        _pendingTotalRounds = totalRounds;
         _pendingInstallDoorLocks = installDoorLocks;
         _hasPendingArgs = true;
 
@@ -218,6 +219,7 @@ public static class DrawingSliceBootstrap
     private static MapLayoutConfig _pendingLayout;
     private static PhaseConfig _pendingPhaseConfig;
     private static PromptConfig _pendingPromptConfig;
+    private static int? _pendingTotalRounds;
     private static bool _pendingInstallDoorLocks;
 
     /// <summary>
@@ -234,6 +236,7 @@ public static class DrawingSliceBootstrap
             _pendingPhaseConfig,
             _drawingConfig,
             _pendingPromptConfig,
+            totalRounds: _pendingTotalRounds,
             networkService: _networkService,
             installDoorLocks: _pendingInstallDoorLocks);
     }
@@ -468,7 +471,6 @@ public static class DrawingSliceBootstrap
         // 스테이션은 집과 같은 자리에 선다 — "내 스테이션과 같은 방향의 집이 내 집"
         // 규칙이 성립하려면 어긋나면 안 되므로, 같은 Layout에서 두 pose를 함께 읽는다.
         WorldLayout layout = WorldLayoutPresenter.Current;
-
 
         for (int i = 0; i < layout.Count; i++)
         {
