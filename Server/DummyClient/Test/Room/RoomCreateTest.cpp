@@ -73,7 +73,7 @@ bool SendRoomCreateRequest(SOCKET socket)
 			);
 
 	request.MaximumPlayers = 4;
-	request.MaxDay = 3;
+	request.GameModeIdentifier = 0;
 	request.IsPrivateRoom = 1;
 
 	request.RoomTitleByteLength =
@@ -134,7 +134,7 @@ bool SendRoomCreateRequest(SOCKET socket)
 			)
 		<< " / GameMode: "
 		<< static_cast<uint32>(
-			request.MaxDay
+			request.GameModeIdentifier
 			)
 		<< " / Private: "
 		<< static_cast<uint32>(

@@ -24,9 +24,7 @@ bool SendRoomJoinRequest(
 	RoomId roomId,
 	const std::string& password);
 
-bool SendRoomFindByCodeRequest(
-	SOCKET socket,
-	uint32 roomCode);
+
 /*------------------------
 		Heartbeat
 --------------------------*/

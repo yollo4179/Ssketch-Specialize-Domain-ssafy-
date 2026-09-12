@@ -226,7 +226,7 @@ namespace
             response.MaximumPlayers = static_cast<uint8>(room->GetMaxPlayerCount());
             response.PlayerCount = static_cast<uint8>(playerIds.size());
             response.State = room->GetState();
-            response.MaxDay = room->GetMaxDay();
+            response.TotalRounds = room->GetTotalRounds();
             response.IsPrivateRoom = room->IsPrivate() ? 1 : 0;
             response.RoomTitleByteLength = static_cast<uint8>(roomTitle.size());
 
@@ -279,7 +279,7 @@ namespace
             return;
 
         //참가한 플레이어와 새 Entity의 요약 정보로 알림 패킷을 구성합니다.
-        RoomPacket::S2CRoomJoinNotificationPrefix notification{};
+        RoomPacket::BroadRoomJoinNotificationPrefix notification{};
         notification.PlayerIdentifier = player->GetPlayerId();
         notification.EntityIdentifier = room->GetEntityId(player->GetPlayerId());
         if (notification.EntityIdentifier == InvalidEntityId)
@@ -292,7 +292,7 @@ namespace
         std::vector<BYTE> bytes;
         PacketUtils::Append(bytes, notification);
         PacketUtils::Append(bytes, nickname);
-        auto* prefix = reinterpret_cast<RoomPacket::S2CRoomJoinNotificationPrefix*>(bytes.data());
+        auto* prefix = reinterpret_cast<RoomPacket::BroadRoomJoinNotificationPrefix*>(bytes.data());
         PacketUtils::SetHeader(
             prefix->Header,
             PacketIdentifier::S2CRoomJoinNotification,
@@ -513,7 +513,7 @@ namespace
                         remainingPlayers.size())
                 );
 
-                RoomPacket::S2CRoomLeaveNotificationPacket leaveNotification{};
+                RoomPacket::BroadRoomLeaveNotificationPacket leaveNotification{};
 
                 leaveNotification.PlayerIdentifier = playerId;
 
@@ -558,7 +558,7 @@ namespace
 
                     if (sendResponse)
                     {
-                        RoomPacket::S2CRoomDeletedNotificationPacket deletedNotification{};
+                        RoomPacket::BroadRoomDeletedNotificationPacket deletedNotification{};
 
                         deletedNotification.RoomIdentifier = roomId;
 
@@ -581,7 +581,7 @@ namespace
 
                 if (oldHostPlayerId != newHostPlayerId)
                 {
-                    RoomPacket::S2CHostChangedNotificationPacket hostNotification{};
+                    RoomPacket::BroadHostChangedNotificationPacket hostNotification{};
 
                     hostNotification.NewHostPlayerIdentifier = newHostPlayerId;
 
@@ -649,9 +649,7 @@ bool RoomHandler::HandleRoomCreateRequest(
     if (titleLength > RoomPacket::MaximumRoomTitleBytes ||
         passwordLength > RoomPacket::MaximumPasswordBytes ||
         payload.size() != titleLength + passwordLength ||
-        packet.IsPrivateRoom > 1 ||
-        packet.MaxDay<Room::MinimumGameDayCount ||
-        packet.MaxDay>Room::MaximumGameDayCount)
+        packet.IsPrivateRoom > 1)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
         LogRoomFailure(
@@ -735,18 +733,14 @@ bool RoomHandler::HandleRoomCreateRequest(
     const auto room = RoomManager::GetInstance()->CreateRoom(
         roomTitle,
         packet.MaximumPlayers,
-        packet.MaxDay,
+        packet.TotalRounds,
         isPrivate,
         password,
         player->GetPlayerId());
     //방 설정이 유효하지 않아 생성하지 못한 경우 실패 결과를 보냅니다.
-    if(room==nullptr)
+    if (room == nullptr)
     {
-        SendCreateResponse(
-            session,
-            PacketResultCode::InvalidPacket
-        );
-
+        SendCreateResponse(session, PacketResultCode::InvalidPacket);
         LogRoomFailure(
             "room_create_failed",
             playerId,
@@ -790,7 +784,7 @@ bool RoomHandler::HandleRoomCreateRequest(
         room->GetRoomId(),
         MakePlayerActionMessage(player, "방을 생성했습니다.") +
         " maximum_players=" + std::to_string(packet.MaximumPlayers) +
-        " max_day=" + std::to_string(packet.MaxDay) +
+        " total_rounds=" + std::to_string(packet.TotalRounds) +
         " is_private=" + std::to_string(packet.IsPrivateRoom) +
         " room_code=" + std::to_string(room->GetRoomCode()));
     SendCreateResponse(
@@ -860,7 +854,7 @@ bool RoomHandler::HandleRoomListRequest(
         summary.State = room->GetState();
         summary.PlayerCount = static_cast<uint8>(room->GetPlayerCount());
         summary.MaximumPlayers = static_cast<uint8>(room->GetMaxPlayerCount());
-        summary.MaxDay = room->GetMaxDay();
+            summary.TotalRounds = room->GetTotalRounds();
         summary.IsPrivateRoom = room->IsPrivate() ? 1 : 0;
         summary.RoomTitleByteLength = static_cast<uint8>(title.size());
         PacketUtils::Append(bytes, summary);
@@ -1091,36 +1085,6 @@ bool RoomHandler::HandleRoomJoinRequest(
         return true;
 }
 
-bool RoomHandler::HandleRoomFindByCodeRequest(
-    ClientSession& session,
-    const RoomPacket::C2SRoomFindByCodeRequestPacket& packet
-)
-{
-    RoomPacket::S2CRoomFindByCodeResponsePacket response{};
-
-     
-    const auto room = RoomManager::GetInstance()->FindRoomByCode(packet.RoomCode);
-
-    if (room == nullptr)
-    {
-        response.Result = PacketResultCode::RoomNotFound;
-        response.RoomIdentifier = InvalidRoomId;
-   }
-    else
-    {
-        response.Result = PacketResultCode::Success;
-        response.RoomIdentifier = room->GetRoomId();
-    }
-
-    PacketUtils::SendFixed(
-        session,
-        PacketIdentifier::S2CRoomFindByCodeResponse,
-        response
-    );
-
-    return true;
-}
-
 //방 퇴장 요청을 처리하고 남은 참가자들에게 결과를 알립니다.
 bool RoomHandler::HandleRoomLeaveRequest(
     ClientSession& session,
@@ -1238,7 +1202,7 @@ bool RoomHandler::HandleGameReadyRequest(
             if (response.Result != PacketResultCode::Success)
                 return;
 
-            RoomPacket::S2CGameReadyNotificationPacket notification{};
+            RoomPacket::BroadGameReadyNotificationPacket notification{};
 
             notification.PlayerIdentifier = playerId;
 
@@ -1402,7 +1366,7 @@ bool RoomHandler::HandlePlayerKickRequest(
                 std::to_string(room->GetPlayerCount())
             );
 
-            RoomPacket::S2CPlayerKickNotificationPacket notification{};
+            RoomPacket::BroadPlayerKickNotificationPacket notification{};
 
             notification.TargetPlayerIdentifier = targetPlayerId;
 
@@ -1568,13 +1532,13 @@ bool RoomHandler::HandleGameStartRequest(
                     Notification
             ------------------------------*/
 
-            RoomPacket::S2CGameStartNotificationPacket notification{};
+            RoomPacket::BroadGameStartNotificationPacket notification{};
 
             notification.StartServerTick = GetTickCount();
 
             notification.RandomSeed = gameRandomSeed;
 
-            //notification.SceneIdentifier = room->GetMaxDay();
+			notification.TotalRounds = room->GetTotalRounds();
 
             BroadcastFixed(
                 *sessionRef,
@@ -1669,7 +1633,7 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
                 return;
 
 
-            RoomPacket::S2CPlayerSkinChangeNotificationPacket notification{};
+            RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
 
             notification.PlayerIdentifier = playerId;
             notification.SkinIdentifier = player->GetSkinIdentifier();
