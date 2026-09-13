@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.Services.Core;
 using Unity.Services.Vivox;
+using UnityEngine;
 
 /// <summary>애플리케이션 코드가 정적 VivoxService에 직접 결합되지 않게 하는 SDK 경계입니다.</summary>
 public interface IVivoxSdkGateway : IDisposable
@@ -138,15 +139,21 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
     {
         if (!IsInitialized)
             return Task.CompletedTask;
-        string target = string.IsNullOrEmpty(deviceName) ? DefaultSystemDevice : deviceName;
+        // An empty setting means "let Vivox use the system default". Do not send
+        // a request for the synthetic default device while the device list is
+        // being refreshed; Vivox can reject that stale object with error 1001.
+        if (string.IsNullOrWhiteSpace(deviceName))
+            return Task.CompletedTask;
+
+        string target = deviceName;
         foreach (VivoxOutputDevice device in _service.AvailableOutputDevices)
         {
             if (string.Equals(device.DeviceName, target, StringComparison.Ordinal))
-                return _service.SetActiveOutputDeviceAsync(device);
+                return SetOutputDeviceSafelyAsync(device);
         }
-        foreach (VivoxOutputDevice device in _service.AvailableOutputDevices)
-            if (string.Equals(device.DeviceName, DefaultSystemDevice, StringComparison.Ordinal))
-                return _service.SetActiveOutputDeviceAsync(device);
+
+        // A saved device can disappear after a USB/Bluetooth device change.
+        // Keep the current/system device instead of applying an invalid object.
         return Task.CompletedTask;
     }
 
@@ -154,17 +161,50 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
     {
         if (!IsInitialized)
             return Task.CompletedTask;
-        string target = string.IsNullOrEmpty(deviceName) ? DefaultSystemDevice : deviceName;
+        // An empty setting means "let Vivox use the system default". Do not
+        // explicitly set Default System Device during device-list refreshes.
+        if (string.IsNullOrWhiteSpace(deviceName))
+            return Task.CompletedTask;
+
+        string target = deviceName;
         foreach (VivoxInputDevice device in _service.AvailableInputDevices)
         {
             if (string.Equals(device.DeviceName, target, StringComparison.Ordinal))
-                return _service.SetActiveInputDeviceAsync(device);
+                return SetInputDeviceSafelyAsync(device);
         }
-        foreach (VivoxInputDevice device in _service.AvailableInputDevices)
-            if (string.Equals(device.DeviceName, DefaultSystemDevice, StringComparison.Ordinal))
-                return _service.SetActiveInputDeviceAsync(device);
+
+        // A saved device can disappear after a USB/Bluetooth device change.
+        // Keep the current/system device instead of applying an invalid object.
         return Task.CompletedTask;
     }
+
+    private async Task SetOutputDeviceSafelyAsync(VivoxOutputDevice device)
+    {
+        try
+        {
+            await _service.SetActiveOutputDeviceAsync(device);
+        }
+        catch (VivoxApiException exception) when (IsMissingDeviceException(exception))
+        {
+            Debug.LogWarning("Vivox 출력 장치가 갱신되어 선택한 장치를 적용하지 못했습니다. 시스템 기본 출력 장치를 사용합니다.");
+        }
+    }
+
+    private async Task SetInputDeviceSafelyAsync(VivoxInputDevice device)
+    {
+        try
+        {
+            await _service.SetActiveInputDeviceAsync(device);
+        }
+        catch (VivoxApiException exception) when (IsMissingDeviceException(exception))
+        {
+            Debug.LogWarning("Vivox 입력 장치가 갱신되어 선택한 마이크를 적용하지 못했습니다. 현재 마이크 목록을 유지합니다.");
+        }
+    }
+
+    private static bool IsMissingDeviceException(VivoxApiException exception) =>
+        exception != null &&
+        exception.Message.IndexOf("Target Object Does Not Exist", StringComparison.OrdinalIgnoreCase) >= 0;
 
     public void SetOutputVolume(int percent)
     {
