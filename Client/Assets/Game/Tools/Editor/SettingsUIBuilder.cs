@@ -37,6 +37,7 @@ public static class SettingsUIBuilder
     private const string PaperPath = TextureFolder + "input_paper_blank.png";
     private const string SelectorPath = TextureFolder + "selector_paper_arrows_blank.png";
     private const string ScrollbarPath = TextureFolder + "scrollbar_vertical.png";
+    private const string IconLockPath = TextureFolder + "icon_lock.png";
     private const string BuiltinSprite = "UI/Skin/UISprite.psd";
     private const string BuiltinBackground = "UI/Skin/Background.psd";
     private const string BuiltinKnob = "UI/Skin/Knob.psd";
@@ -47,6 +48,15 @@ public static class SettingsUIBuilder
     private static readonly Color Paper = new Color32(246, 240, 224, 242);
     private static readonly Color Field = new Color32(222, 216, 203, 242);
     private static readonly Color Leaf = new Color32(167, 187, 137, 255);
+    // 프로토타입 CSS의 납작한 종이 계열 색입니다.
+    private static readonly Color SlotFill = new Color32(218, 213, 202, 209);
+    private static readonly Color SlotBorder = new Color32(98, 82, 67, 89);
+    private static readonly Color PaperDeep = new Color32(223, 209, 186, 255);
+    private static readonly Color ToggleBorder = new Color32(110, 83, 56, 92);
+    private static readonly Color TrackBorder = new Color32(189, 169, 133, 255);
+    private static readonly Color KeycapBorder = new Color32(121, 78, 43, 143);
+    private static readonly Color LeafDark = new Color32(111, 143, 97, 255);
+    private static readonly Color Wood = new Color32(120, 64, 21, 255);
 
     [MenuItem("Tools/SSketch/설정 UI 재생성")]
     public static void Build()
@@ -206,16 +216,15 @@ public static class SettingsUIBuilder
     {
         GameObject root = CreateRowRoot("UI_SettingsRowSelector", out Button focus);
         UI_SettingsRowSelector row = root.AddComponent<UI_SettingsRowSelector>();
-        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc);
-        RectTransform control = Rect(root.transform, "Selector", 970, 9, 440, 50);
-        Image background = AddImage(control.gameObject, LoadSprite(SelectorPath), Color.white);
-        background.type = Image.Type.Sliced;
+        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc, out GameObject lockIcon);
+        RectTransform control = Panel(root.transform, "Selector", 970, 9, 440, 50,
+            SlotFill, SlotBorder, 1f, out _, out _);
         UIOptionSelector selector = control.gameObject.AddComponent<UIOptionSelector>();
-        Button previous = PaperButton(control, "PreviousButton", "‹", font, 0, 0, 54, 50, 30);
-        Button next = PaperButton(control, "NextButton", "›", font, 386, 0, 54, 50, 30);
+        Button previous = GlyphButton(control, "PreviousButton", "‹", font, 0, 0, 54, 50, 26, out _);
+        Button next = GlyphButton(control, "NextButton", "›", font, 386, 0, 54, 50, 26, out _);
         TextMeshProUGUI value = Text(control, "ValueLabel", font, string.Empty, 25, TextAlignmentOptions.Center, Ink, 54, 0, 332, 50);
         Assign(selector, ("_previousButton", previous), ("_nextButton", next), ("_valueLabel", value));
-        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_selector", selector));
+        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_lockIcon", lockIcon), ("_selector", selector));
         Save(root, "UI_SettingsRowSelector.prefab");
     }
 
@@ -223,37 +232,65 @@ public static class SettingsUIBuilder
     {
         GameObject root = CreateRowRoot("UI_SettingsRowToggle", out Button focus);
         UI_SettingsRowToggle row = root.AddComponent<UI_SettingsRowToggle>();
-        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc);
-        RectTransform holder = Rect(root.transform, "ToggleChoice", 1060, 10, 260, 48);
-        Button off = PaperButton(holder, "OffButton", "끔", font, 0, 0, 126, 48, 23);
-        Button on = PaperButton(holder, "OnButton", "켬", font, 134, 0, 126, 48, 23);
-        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus),
+        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc, out GameObject lockIcon);
+        // 프로토타입의 2택 토글입니다. 바깥 종이 테두리 안에 선택지 둘을 3px 여백으로 넣습니다.
+        RectTransform holder = Panel(root.transform, "ToggleChoice", 1060, 10, 260, 48,
+            PaperDeep, ToggleBorder, 1f, out _, out _);
+        Button off = ToggleChoice(holder, "OffButton", "끔", font, 4, 4, 125, 40, out TextMeshProUGUI offLabel, out Image offFill, out GameObject offUnderline);
+        Button on = ToggleChoice(holder, "OnButton", "켬", font, 131, 4, 125, 40, out TextMeshProUGUI onLabel, out Image onFill, out GameObject onUnderline);
+        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_lockIcon", lockIcon),
             ("_offButton", off), ("_onButton", on),
-            ("_offLabel", off.GetComponentInChildren<TextMeshProUGUI>()),
-            ("_onLabel", on.GetComponentInChildren<TextMeshProUGUI>()),
-            ("_offBackground", off.GetComponent<Image>()), ("_onBackground", on.GetComponent<Image>()));
+            ("_offLabel", offLabel), ("_onLabel", onLabel),
+            ("_offBackground", offFill), ("_onBackground", onFill),
+            ("_offUnderline", offUnderline), ("_onUnderline", onUnderline));
         Save(root, "UI_SettingsRowToggle.prefab");
+    }
+
+    /// <summary>토글의 선택지 하나입니다. 면 색은 스크립트가 바꾸므로 Button 색 전이는 쓰지 않습니다.</summary>
+    private static Button ToggleChoice(Transform parent, string name, string text, TMP_FontAsset font,
+        float x, float y, float width, float height,
+        out TextMeshProUGUI label, out Image fill, out GameObject underline)
+    {
+        RectTransform rect = Rect(parent, name, x, y, width, height);
+        fill = AddImage(rect.gameObject, Builtin(BuiltinSprite), new Color32(248, 239, 223, 122));
+        fill.type = Image.Type.Sliced;
+        label = Text(rect, "Label", font, text, 20, TextAlignmentOptions.Center, Ink, 0, 0, width, height);
+        underline = CrayonUnderline(rect, width, height, 3f);
+        Button button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = fill;
+        // 고른 쪽 색은 UI_SettingsRowToggle이 직접 칠합니다. 여기서 색 전이를 켜면
+        // 마우스를 올렸다 뗄 때 normalColor가 그 색을 덮어씁니다.
+        button.transition = Selectable.Transition.None;
+        return button;
     }
 
     private static void BuildSliderRow(TMP_FontAsset font)
     {
         GameObject root = CreateRowRoot("UI_SettingsRowSlider", out Button focus);
         UI_SettingsRowSlider row = root.AddComponent<UI_SettingsRowSlider>();
-        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc);
-        RectTransform sliderRect = Rect(root.transform, "Slider", 970, 17, 394, 34);
+        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc, out GameObject lockIcon);
+        // 프로토타입: 10px 트랙 + 지나온 구간은 짙은 잎색 + 26px 둥근 손잡이(목재 테두리).
+        RectTransform sliderRect = Rect(root.transform, "Slider", 970, 8, 364, 34);
         Slider slider = sliderRect.gameObject.AddComponent<Slider>();
-        Image track = AddImage(sliderRect.gameObject, Builtin(BuiltinBackground), new Color32(205, 196, 177, 255));
-        track.type = Image.Type.Sliced;
-        RectTransform fillArea = Rect(sliderRect, "Fill Area", 8, 11, 378, 12);
-        RectTransform fill = Rect(fillArea, "Fill", 0, 0, 378, 12);
-        Image fillImage = AddImage(fill.gameObject, Builtin(BuiltinSprite), Leaf); fillImage.type = Image.Type.Sliced;
-        RectTransform handleArea = Rect(sliderRect, "Handle Slide Area", 8, 0, 378, 34);
-        RectTransform handle = Rect(handleArea, "Handle", -10, 0, 34, 34);
-        Image handleImage = AddImage(handle.gameObject, Builtin(BuiltinKnob), Paper);
+        RectTransform trackRect = Panel(sliderRect, "Track", 0, 12, 364, 10,
+            PaperDeep, TrackBorder, 1f, out _, out _);
+        trackRect.gameObject.GetComponent<Image>().raycastTarget = true;
+        // Slider가 Fill과 Handle의 앵커를 매 프레임 덮어씁니다(가로는 값, 세로는 0~1 확장).
+        // 그래서 두 사각형의 sizeDelta는 "부모 크기에 더할 값"으로 둬야 합니다 —
+        // 여기에 실제 크기를 적으면 채움이 끝까지 차고 손잡이가 세로로 늘어납니다.
+        RectTransform fillArea = Rect(sliderRect, "Fill Area", 1, 13, 362, 8);
+        RectTransform fill = Rect(fillArea, "Fill", 0, 0, 0, 0);
+        Image fillImage = AddImage(fill.gameObject, Builtin(BuiltinSprite), LeafDark); fillImage.type = Image.Type.Sliced;
+        RectTransform handleArea = Rect(sliderRect, "Handle Slide Area", 13, 4, 338, 26);
+        RectTransform handle = Rect(handleArea, "Handle", -13, 0, 26, 0);
+        // 손잡이도 테두리를 겹쳐 만듭니다. 목재 테두리 3px + 크림색 안쪽.
+        Image handleImage = AddImage(handle.gameObject, Builtin(BuiltinKnob), Wood);
+        RectTransform handleInner = Rect(handle, "Fill", 3, 3, 20, 20);
+        AddImage(handleInner.gameObject, Builtin(BuiltinKnob), new Color32(247, 237, 219, 255)).raycastTarget = false;
         slider.fillRect = fill; slider.handleRect = handle; slider.targetGraphic = handleImage;
         slider.direction = Slider.Direction.LeftToRight;
-        TextMeshProUGUI value = Text(root.transform, "ValueLabel", font, "50", 25, TextAlignmentOptions.Right, Ink, 1370, 8, 58, 50);
-        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus),
+        TextMeshProUGUI value = Text(root.transform, "ValueLabel", font, "50", 25, TextAlignmentOptions.Right, Ink, 1352, 8, 58, 50);
+        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_lockIcon", lockIcon),
             ("_slider", slider), ("_valueLabel", value));
         Save(root, "UI_SettingsRowSlider.prefab");
     }
@@ -262,14 +299,85 @@ public static class SettingsUIBuilder
     {
         GameObject root = CreateRowRoot("UI_SettingsRowKeyBind", out Button focus);
         UI_SettingsRowKeyBind row = root.AddComponent<UI_SettingsRowKeyBind>();
-        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc);
-        Button primary = PaperButton(root.transform, "PrimaryButton", "없음", font, 970, 10, 211, 48, 22);
-        Button secondary = PaperButton(root.transform, "SecondaryButton", "없음", font, 1199, 10, 211, 48, 22);
-        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus),
+        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc, out GameObject lockIcon);
+        Button primary = Keycap(root.transform, "PrimaryButton", font, 970, 10, 211, 48,
+            out TextMeshProUGUI primaryLabel, out Image primaryBorder);
+        Button secondary = Keycap(root.transform, "SecondaryButton", font, 1199, 10, 211, 48,
+            out TextMeshProUGUI secondaryLabel, out Image secondaryBorder);
+        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_lockIcon", lockIcon),
             ("_primaryButton", primary), ("_secondaryButton", secondary),
-            ("_primaryLabel", primary.GetComponentInChildren<TextMeshProUGUI>()),
-            ("_secondaryLabel", secondary.GetComponentInChildren<TextMeshProUGUI>()));
+            ("_primaryLabel", primaryLabel), ("_secondaryLabel", secondaryLabel),
+            ("_primaryBorder", primaryBorder), ("_secondaryBorder", secondaryBorder));
         Save(root, "UI_SettingsRowKeyBind.prefab");
+    }
+
+    /// <summary>
+    /// 하단 키보드 안내입니다. 프로토타입처럼 키 이름을 작은 종이 칩에 넣고 설명을 옆에 붙입니다.
+    /// 글자 폭이 항목마다 달라서 좌표를 박지 않고 가로 레이아웃에 맡깁니다.
+    /// </summary>
+    private static RectTransform BuildHotkeyGuide(Transform parent, TMP_FontAsset font,
+        float x, float y, float width, float height)
+    {
+        RectTransform root = Rect(parent, "KeyboardHints", x, y, width, height);
+        Image background = AddImage(root.gameObject, Builtin(BuiltinSprite), new Color32(234, 219, 200, 82));
+        background.type = Image.Type.Sliced; background.raycastTarget = false;
+
+        HorizontalLayoutGroup group = root.gameObject.AddComponent<HorizontalLayoutGroup>();
+        group.childAlignment = TextAnchor.MiddleCenter; group.spacing = 13;
+        group.padding = new RectOffset(13, 13, 7, 7);
+        group.childControlWidth = true; group.childControlHeight = true;
+        group.childForceExpandWidth = false; group.childForceExpandHeight = false;
+
+        (string Key, string Description)[] hints =
+        {
+            ("↑ ↓", "항목 이동"), ("← →", "값 변경"), ("Enter·Space", "선택"), ("Esc", "상위 / 뒤로")
+        };
+        foreach ((string key, string description) in hints)
+            AddHotkeyHint(root, font, key, description);
+        return root;
+    }
+
+    private static void AddHotkeyHint(Transform parent, TMP_FontAsset font, string key, string description)
+    {
+        RectTransform pair = Rect(parent, "Hint_" + key, 0, 0, 0, 28);
+        HorizontalLayoutGroup group = pair.gameObject.AddComponent<HorizontalLayoutGroup>();
+        group.childAlignment = TextAnchor.MiddleLeft; group.spacing = 6;
+        group.childControlWidth = true; group.childControlHeight = true;
+        group.childForceExpandWidth = false; group.childForceExpandHeight = false;
+        pair.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        RectTransform cap = Rect(pair, "Key", 0, 0, 0, 28);
+        Image capImage = AddImage(cap.gameObject, Builtin(BuiltinSprite), new Color32(234, 219, 200, 128));
+        capImage.type = Image.Type.Sliced; capImage.raycastTarget = false;
+        HorizontalLayoutGroup capGroup = cap.gameObject.AddComponent<HorizontalLayoutGroup>();
+        capGroup.childAlignment = TextAnchor.MiddleCenter;
+        capGroup.padding = new RectOffset(7, 7, 2, 2);
+        capGroup.childControlWidth = true; capGroup.childControlHeight = true;
+        capGroup.childForceExpandWidth = false; capGroup.childForceExpandHeight = false;
+        cap.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        Text(cap, "KeyLabel", font, key, 17, TextAlignmentOptions.Center, Ink, 0, 0, 0, 24, true);
+
+        Text(pair, "DescriptionLabel", font, description, 17, TextAlignmentOptions.Left, InkDim, 0, 0, 0, 24);
+    }
+
+    /// <summary>키캡입니다. 종이 면에 2px 갈색 테두리를 두릅니다(프로토타입 `.keycap`).</summary>
+    private static Button Keycap(Transform parent, string name, TMP_FontAsset font,
+        float x, float y, float width, float height, out TextMeshProUGUI label, out Image border)
+    {
+        RectTransform rect = Panel(parent, name, x, y, width, height,
+            new Color32(234, 219, 200, 191), KeycapBorder, 2f, out _, out border);
+        label = Text(rect, "Label", font, "없음", 22, TextAlignmentOptions.Center, Ink, 0, 0, width, height);
+        Image hit = rect.gameObject.GetComponent<Image>();
+        hit.raycastTarget = true;
+        Button button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = hit;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1.25f, 1.1f, .95f, 1f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.pressedColor = new Color(.85f, .78f, .68f, 1f);
+        button.colors = colors;
+        return button;
     }
 
     private static GameObject CreateRowRoot(string name, out Button focus)
@@ -284,9 +392,24 @@ public static class SettingsUIBuilder
         return root;
     }
 
-    private static void CreateRowCopy(Transform root, TMP_FontAsset font, out TextMeshProUGUI label, out TextMeshProUGUI desc)
+    private static void CreateRowCopy(Transform root, TMP_FontAsset font, out TextMeshProUGUI label, out TextMeshProUGUI desc, out GameObject lockIcon)
     {
-        label = Text(root, "Label", font, string.Empty, 27, TextAlignmentOptions.BottomLeft, Ink, 30, 2, 850, 35, true);
+        // 라벨과 자물쇠를 한 줄에 붙여 놓습니다. 글자 폭이 값마다 달라서 자물쇠 위치를
+        // 고정 좌표로 둘 수 없으므로 가로 레이아웃에 맡깁니다.
+        RectTransform line = Rect(root, "LabelLine", 30, 2, 850, 35);
+        HorizontalLayoutGroup group = line.gameObject.AddComponent<HorizontalLayoutGroup>();
+        group.childAlignment = TextAnchor.LowerLeft; group.spacing = 10;
+        group.childControlWidth = true; group.childControlHeight = true;
+        group.childForceExpandWidth = false; group.childForceExpandHeight = false;
+
+        label = Text(line, "Label", font, string.Empty, 27, TextAlignmentOptions.BottomLeft, Ink, 0, 0, 0, 35, true);
+        RectTransform lockRect = Rect(line, "LockIcon", 0, 0, 21, 21);
+        AddImage(lockRect.gameObject, LoadSprite(IconLockPath), Ink).preserveAspect = true;
+        LayoutElement lockLayout = lockRect.gameObject.AddComponent<LayoutElement>();
+        lockLayout.preferredWidth = 21; lockLayout.preferredHeight = 21;
+        lockRect.gameObject.SetActive(false);
+        lockIcon = lockRect.gameObject;
+
         desc = Text(root, "Description", font, string.Empty, 17, TextAlignmentOptions.TopLeft, InkDim, 30, 37, 850, 27);
     }
 
@@ -382,11 +505,31 @@ public static class SettingsUIBuilder
         {
             float x = 30 + i * 360;
             tabs[i] = PaperButton(shell, "Tab" + i, names[i], font, x, 104, 342, 66, 27);
-            tabs[i].GetComponent<Image>().color = new Color(1, 1, 1, .10f);
             tabLabels[i] = tabs[i].GetComponentInChildren<TextMeshProUGUI>();
-            RectTransform underline = Rect(tabs[i].transform, "Underline", 75, 57, 192, 6);
-            AddImage(underline.gameObject, Builtin(BuiltinSprite), Crayon).type = Image.Type.Sliced;
-            underline.gameObject.SetActive(i == 0); underlines[i] = underline.gameObject;
+
+            // 평소에는 투명하고 마우스를 올렸을 때만 옅은 종이색이 뜨게 합니다.
+            Image tabImage = tabs[i].GetComponent<Image>();
+            tabImage.sprite = Builtin(BuiltinSprite); tabImage.type = Image.Type.Sliced;
+            tabImage.color = new Color32(234, 219, 200, 255);
+            ColorBlock tabColors = tabs[i].colors;
+            tabColors.normalColor = new Color(1, 1, 1, 0f);
+            tabColors.highlightedColor = new Color(1, 1, 1, .28f);
+            tabColors.selectedColor = new Color(1, 1, 1, .28f);
+            tabColors.pressedColor = new Color(1, 1, 1, .42f);
+            tabColors.disabledColor = new Color(1, 1, 1, 0f);
+            tabs[i].colors = tabColors;
+
+            // 선택 표시는 종이 칩과 크레용 밑줄 한 쌍입니다. 한 오브젝트로 묶어 두면
+            // UI_Settings가 기존 밑줄 배열 하나만 켜고 꺼도 둘이 함께 따라갑니다.
+            RectTransform selected = Rect(tabs[i].transform, "Selected", 0, 0, 342, 66);
+            selected.SetAsFirstSibling();   // 라벨 뒤에 깔립니다.
+            RectTransform chip = Rect(selected, "Chip", 0, 0, 342, 66);
+            Image chipImage = AddImage(chip.gameObject, Builtin(BuiltinSprite), new Color32(246, 237, 221, 107));
+            chipImage.type = Image.Type.Sliced; chipImage.raycastTarget = false;
+            RectTransform underline = Rect(selected, "Underline", 75, 57, 192, 6);
+            Image underlineImage = AddImage(underline.gameObject, Builtin(BuiltinSprite), Crayon);
+            underlineImage.type = Image.Type.Sliced; underlineImage.raycastTarget = false;
+            selected.gameObject.SetActive(i == 0); underlines[i] = selected.gameObject;
         }
 
         RectTransform keyHeadings = Rect(shell, "KeyHeadings", 30, 176, 1410, 30);
@@ -426,7 +569,7 @@ public static class SettingsUIBuilder
         groupHeading.gameObject.SetActive(false);
 
         Button back = WoodButton(shell, "BackButton", "← 뒤로 가기", font, 0, 630, 220, 58, 25);
-        TextMeshProUGUI hints = Text(shell, "KeyboardHints", font, "↑ ↓  항목 이동     ← →  값 변경     Enter  선택     Esc  뒤로", 18, TextAlignmentOptions.Center, InkDim, 400, 637, 680, 46);
+        BuildHotkeyGuide(shell, font, 380, 634, 720, 42);
         Button reset = PaperButton(shell, "ResetButton", "이 탭 기본값", font, 1120, 637, 150, 44, 20);
         Button apply = WoodButton(shell, "ApplyButton", "적용", font, 1284, 630, 196, 58, 25);
         apply.interactable = false;
@@ -535,6 +678,61 @@ public static class SettingsUIBuilder
 
     private static Image AddImage(GameObject go, Sprite sprite, Color color)
     { Image image = go.GetComponent<Image>() ?? go.AddComponent<Image>(); image.sprite = sprite; image.color = color; return image; }
+
+    /// <summary>
+    /// 프로토타입의 납작한 종이 면입니다. 테두리 한 장 위에 안쪽 면을 얹어 만듭니다 —
+    /// Unity <see cref="Image"/>는 테두리를 그리지 못해서 두 장을 겹치는 방법을 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 선택기·토글·키캡은 목재가 아니라 종이입니다. 목재는 바깥 프레임과 하단 주요 버튼에만
+    /// 씁니다 — 디자인 킷과 `SETTINGS_UI.md` §2.3, 검토서 P1("목재 자산 과다 사용").
+    /// </remarks>
+    private static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height,
+        Color fill, Color border, float thickness, out Image fillImage, out Image borderImage)
+    {
+        RectTransform root = Rect(parent, name, x, y, width, height);
+        borderImage = AddImage(root.gameObject, Builtin(BuiltinSprite), border);
+        borderImage.type = Image.Type.Sliced;
+        borderImage.raycastTarget = false;
+
+        RectTransform inner = Rect(root, "Fill", thickness, thickness, width - thickness * 2f, height - thickness * 2f);
+        fillImage = AddImage(inner.gameObject, Builtin(BuiltinSprite), fill);
+        fillImage.type = Image.Type.Sliced;
+        fillImage.raycastTarget = false;
+        return root;
+    }
+
+    /// <summary>고른 항목 아래에 긋는 붉은 크레용 밑줄입니다. 좌우 30%를 비웁니다.</summary>
+    private static GameObject CrayonUnderline(Transform parent, float width, float height, float bottom)
+    {
+        float inset = width * .3f;
+        RectTransform rect = Rect(parent, "Underline", inset, height - bottom - 3f, width - inset * 2f, 3f);
+        Image image = AddImage(rect.gameObject, Builtin(BuiltinSprite), Crayon);
+        image.type = Image.Type.Sliced;
+        image.raycastTarget = false;
+        return rect.gameObject;
+    }
+
+    /// <summary>배경 없이 글자만 있는 버튼입니다. 눌림·비활성은 글자 색으로 표현합니다.</summary>
+    private static Button GlyphButton(Transform parent, string name, string glyph, TMP_FontAsset font,
+        float x, float y, float width, float height, float size, out TextMeshProUGUI label)
+    {
+        RectTransform rect = Rect(parent, name, x, y, width, height);
+        Image hit = AddImage(rect.gameObject, null, new Color(1, 1, 1, 0f));
+        hit.raycastTarget = true;
+        label = Text(rect, "Label", font, glyph, size, TextAlignmentOptions.Center, Ink, 0, 0, width, height);
+        Button button = rect.gameObject.AddComponent<Button>();
+        // 글자를 targetGraphic으로 삼습니다. 투명한 배경을 물들여 봐야 보이지 않습니다.
+        button.targetGraphic = label;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1f, .55f, .42f, 1f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.pressedColor = new Color(.78f, .35f, .24f, 1f);
+        colors.disabledColor = new Color(1f, 1f, 1f, .25f);
+        button.colors = colors;
+        return button;
+    }
 
     private static Sprite Builtin(string path) => AssetDatabase.GetBuiltinExtraResource<Sprite>(path);
     private static Sprite LoadSprite(string path) => AssetDatabase.LoadAssetAtPath<Sprite>(path) ?? AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault() ?? throw new InvalidOperationException("스프라이트를 찾지 못했습니다: " + path);

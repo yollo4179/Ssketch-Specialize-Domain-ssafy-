@@ -10,8 +10,19 @@ public sealed class UI_SettingsRowKeyBind : UI_SettingsRowBase
     [SerializeField] private Button _secondaryButton;
     [SerializeField] private TextMeshProUGUI _primaryLabel;
     [SerializeField] private TextMeshProUGUI _secondaryLabel;
+
+    [Tooltip("키캡 테두리입니다. 비어 있는 칸은 테두리를 흐리게 해 채워진 칸과 구분합니다 "
+        + "(프로토타입의 파선 테두리에 해당).")]
+    [SerializeField] private Image _primaryBorder;
+    [SerializeField] private Image _secondaryBorder;
+
     private Action<int> _requested;
     private int _activeSlot;
+
+    private static readonly Color FilledBorder = new Color(121f / 255f, 78f / 255f, 43f / 255f, .56f);
+    private static readonly Color EmptyBorder = new Color(121f / 255f, 78f / 255f, 43f / 255f, .26f);
+    private static readonly Color FilledInk = new Color(58f / 255f, 42f / 255f, 26f / 255f, 1f);
+    private static readonly Color EmptyInk = new Color(58f / 255f, 42f / 255f, 26f / 255f, .62f);
 
     public void Configure(string label, string description, string primary, string secondary,
         Action<int> requested, Action<UI_SettingsRowBase, MoveDirection> moveRequested)
@@ -36,6 +47,15 @@ public sealed class UI_SettingsRowKeyBind : UI_SettingsRowBase
     {
         _primaryLabel.text = string.IsNullOrEmpty(primary) ? "없음" : primary;
         _secondaryLabel.text = string.IsNullOrEmpty(secondary) ? "없음" : secondary;
+        ApplyEmptyStyle(_primaryLabel, _primaryBorder);
+        ApplyEmptyStyle(_secondaryLabel, _secondaryBorder);
+    }
+
+    private static void ApplyEmptyStyle(TextMeshProUGUI label, Image border)
+    {
+        bool empty = label.text == "없음";
+        label.color = empty ? EmptyInk : FilledInk;
+        if (border != null) border.color = empty ? EmptyBorder : FilledBorder;
     }
 
     public void SetWaiting(int slot)

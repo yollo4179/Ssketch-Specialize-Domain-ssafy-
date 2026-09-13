@@ -15,8 +15,10 @@ public sealed class UI_Settings : UIWindow
         public string label;
         public string action;
         public string part;
-        public ControlDef(string label, string action, string part = null)
-        { this.label = label; this.action = action; this.part = part; }
+        public string help;
+        public string group;
+        public ControlDef(string label, string action, string help, string group = null, string part = null)
+        { this.label = label; this.action = action; this.help = help; this.group = group; this.part = part; }
     }
 
     [SerializeField] private TextMeshProUGUI _titleLabel;
@@ -63,18 +65,30 @@ public sealed class UI_Settings : UIWindow
         "조작감과 채팅 표시를 손봅니다."
     };
 
+    /// <summary>
+    /// 프로토타입과 같은 순서·그룹·설명입니다. 그룹이 채워진 항목 앞에 머리말을 답니다.
+    /// </summary>
     private static readonly ControlDef[] Controls =
     {
-        new ControlDef("앞으로 이동", "Move", "up"), new ControlDef("뒤로 이동", "Move", "down"),
-        new ControlDef("왼쪽 이동", "Move", "left"), new ControlDef("오른쪽 이동", "Move", "right"),
-        new ControlDef("달리기", "Run"), new ControlDef("점프", "Jump"),
-        new ControlDef("공격·사용", "Attack"), new ControlDef("상호작용·집기", "Interact"),
-        new ControlDef("그리기·보강", "Carry"), new ControlDef("밀기", "Push"),
-        new ControlDef("던지기·재장전", "Throw"), new ControlDef("장착 아이템 버리기", "DropWeapon"),
-        new ControlDef("맨손 전환", "Holster"), new ControlDef("아이템 꺼내기", "EquipItem"),
-        new ControlDef("1인칭 시점", "ViewFirstPerson"), new ControlDef("3인칭 시점", "ViewThirdPerson"),
-        new ControlDef("시점 전환", "ViewToggle"), new ControlDef("프리룩", "FreeLook"),
-        new ControlDef("조준", "Aim")
+        new ControlDef("앞으로 이동", "Move", "캐릭터를 시선 방향 앞으로 이동합니다.", "이동", "up"),
+        new ControlDef("뒤로 이동", "Move", "캐릭터를 뒤쪽으로 이동합니다.", null, "down"),
+        new ControlDef("왼쪽 이동", "Move", "캐릭터를 왼쪽으로 이동합니다.", null, "left"),
+        new ControlDef("오른쪽 이동", "Move", "캐릭터를 오른쪽으로 이동합니다.", null, "right"),
+        new ControlDef("달리기", "Run", "누르고 있는 동안 더 빠르게 이동합니다."),
+        new ControlDef("점프", "Jump", "제자리에서 뛰어오릅니다."),
+        new ControlDef("상호작용·집기", "Interact", "문을 열고, 물건을 집거나 내려놓습니다.", "행동"),
+        new ControlDef("그리기·보강", "Carry", "이젤에서 그리기를 시작하거나 그림을 보강합니다."),
+        new ControlDef("밀기", "Push", "근처의 들 수 있는 물체를 밀어냅니다."),
+        new ControlDef("던지기·재장전", "Throw", "그림을 던지거나 장착한 무기를 재장전합니다."),
+        new ControlDef("공격·사용", "Attack", "장착한 도구나 무기를 사용합니다."),
+        new ControlDef("장착 아이템 버리기", "DropWeapon", "현재 손에 든 무기를 바닥에 내려놓습니다."),
+        new ControlDef("맨손 전환", "Holster", "획득한 아이템을 보관하고 맨손으로 전환합니다."),
+        new ControlDef("아이템 꺼내기", "EquipItem", "보관 중인 아이템을 다시 손에 듭니다."),
+        new ControlDef("1인칭 시점", "ViewFirstPerson", "카메라를 1인칭 시점으로 전환합니다.", "카메라"),
+        new ControlDef("3인칭 시점", "ViewThirdPerson", "카메라를 3인칭 시점으로 전환합니다."),
+        new ControlDef("시점 전환", "ViewToggle", "1인칭과 3인칭 시점을 번갈아 전환합니다."),
+        new ControlDef("프리룩", "FreeLook", "누르는 동안 캐릭터 방향을 유지한 채 화면만 돌립니다."),
+        new ControlDef("조준", "Aim", "원거리 무기를 들었을 때 견착 조준합니다.")
     };
 
     protected override void OnInitialize()
@@ -215,41 +229,44 @@ public sealed class UI_Settings : UIWindow
     {
         SettingsValues.DisplayValues d = _settings.Current.display;
         string[] modes = { "전체화면", "테두리 없는 창", "창 모드" };
-        AddSelector("화면 모드", "화면 표시 방식을 선택합니다.", modes, d.windowMode, value =>
+        AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, d.windowMode, value =>
         { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(value, x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTab(); });
         List<Resolution> resolutions = GetResolutions();
         string[] labels = resolutions.ConvertAll(r => $"{r.width} × {r.height}").ToArray();
         int selected = FindClosestResolution(resolutions, d.resolutionWidth, d.resolutionHeight);
         UI_SettingsRowSelector resolution = AddSelector("해상도", d.windowMode == 1
-            ? "테두리 없는 창에서는 바탕화면 해상도를 사용합니다." : "출력 해상도를 선택합니다.",
+            ? "테두리 없는 창에서는 바탕화면 해상도를 사용합니다."
+            : "모니터 권장 해상도와 같은 값을 권장합니다.",
             labels, selected, value => { Resolution r = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, r.width, r.height, x.vsync, x.graphicPreset); });
         resolution.SetInteractable(d.windowMode != 1);
-        AddToggle("수직동기화", "화면 찢어짐을 줄입니다.", d.vsync, value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, value, x.graphicPreset); });
+        AddToggle("수직동기화", "화면 찢김을 줄이지만 입력 지연이 조금 늘 수 있습니다.", d.vsync, value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, value, x.graphicPreset); });
         string[] quality = { "낮음", "보통", "높음" };
-        AddSelector("그래픽 품질", "그림자와 렌더링 품질을 정합니다.", quality, Array.IndexOf(quality, d.graphicPreset), value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, x.vsync, quality[value]); });
+        AddSelector("그래픽 품질", "낮출수록 저사양 PC에서 더 부드럽게 동작합니다.", quality, Array.IndexOf(quality, d.graphicPreset), value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, x.vsync, quality[value]); });
     }
 
     private void BuildAudio()
     {
         SettingsValues.AudioValues a = _settings.Current.audio;
-        AddAudioSlider("전체 음량", "게임 전체 음량입니다.", a.master, v => SetAudio(_settings.Current.audio, master: v));
-        AddAudioSlider("배경 음악", "배경 음악 음량입니다.", a.bgm, v => SetAudio(_settings.Current.audio, bgm: v));
-        AddAudioSlider("효과음", "효과음 음량입니다.", a.sfx, v => SetAudio(_settings.Current.audio, sfx: v));
-        AddAudioSlider("음성 대화", "다른 참가자의 음성 음량입니다.", a.voice, v => SetAudio(_settings.Current.audio, voice: v));
-        AddDeviceSelector("음성 출력 장치", "게임 사운드는 OS 기본 장치를 사용합니다.", true, a.voiceOutputDevice);
-        AddDeviceSelector("음성 입력 장치", "음성 대화에 사용할 마이크입니다.", false, a.voiceInputDevice);
-        AddToggle("마이크 음소거", "내 음성을 보내지 않습니다.", a.micMuted, v => SetAudio(_settings.Current.audio, mic: v));
-        AddToggle("백그라운드 음소거", "다른 창을 볼 때 게임 소리를 끕니다.", a.muteBackground, v => SetAudio(_settings.Current.audio, background: v));
+        AddGroupHeading("게임 사운드");
+        AddAudioSlider("전체 음량", "모든 소리의 최종 출력 크기를 조절합니다.", a.master, v => SetAudio(_settings.Current.audio, master: v));
+        AddAudioSlider("배경 음악", "로비와 게임 중 재생되는 음악의 크기입니다.", a.bgm, v => SetAudio(_settings.Current.audio, bgm: v));
+        AddAudioSlider("효과음", "그리기, 버튼, 타격 등 상호작용 소리의 크기입니다.", a.sfx, v => SetAudio(_settings.Current.audio, sfx: v));
+        AddToggle("백그라운드 음소거", "게임 창이 비활성화되면 소리만 잠시 끕니다.", a.muteBackground, v => SetAudio(_settings.Current.audio, background: v));
+        AddGroupHeading("음성 대화");
+        AddAudioSlider("음성 대화", "다른 플레이어의 음성 채팅 크기를 조절합니다.", a.voice, v => SetAudio(_settings.Current.audio, voice: v));
+        AddDeviceSelector("음성 출력 장치", "음성 대화에 사용할 장치입니다. 게임 소리는 OS 기본 장치를 따릅니다.", true, a.voiceOutputDevice);
+        AddDeviceSelector("음성 입력 장치", "음성 대화에 사용할 마이크입니다. 로그인 후 장치 목록을 불러옵니다.", false, a.voiceInputDevice);
+        AddToggle("마이크 음소거", "내 마이크의 음성 전송을 끄거나 켭니다.", a.micMuted, v => SetAudio(_settings.Current.audio, mic: v));
     }
 
     private void BuildGameplay()
     {
         SettingsValues.GameplayValues g = _settings.Current.gameplay;
-        AddSlider("마우스 감도", "시선 회전과 그리기 포인터의 민감도입니다.", 1, 100, g.mouseSens, v =>
+        AddSlider("마우스 감도", "시선 회전의 민감도를 조절합니다.", 1, 100, g.mouseSens, v =>
         { SettingsValues.GameplayValues x = _settings.Current.gameplay; _settings.SetGameplay(v, x.fov, x.profanityFilter); });
-        AddSlider("시야각", "한 화면에 보이는 카메라 범위입니다.", 60, 110, g.fov, v =>
+        AddSlider("시야각", "한 화면에 보이는 카메라 범위를 조절합니다.", 60, 110, g.fov, v =>
         { SettingsValues.GameplayValues x = _settings.Current.gameplay; _settings.SetGameplay(x.mouseSens, v, x.profanityFilter); });
-        AddToggle("채팅 비속어 필터", "부적절한 단어를 부드러운 문구로 바꿉니다.", g.profanityFilter, v =>
+        AddToggle("채팅 비속어 필터", "부적절한 단어를 별표와 부드러운 문구로 바꿉니다.", g.profanityFilter, v =>
         { SettingsValues.GameplayValues x = _settings.Current.gameplay; _settings.SetGameplay(x.mouseSens, x.fov, v); });
     }
 
@@ -259,17 +276,15 @@ public sealed class UI_Settings : UIWindow
         InputActionMap map = _runtimeActions.FindActionMap("Player", true);
         for (int i = 0; i < Controls.Length; i++)
         {
-            if (i == 0) AddGroupHeading("이동");
-            else if (i == 4) AddGroupHeading("행동");
-            else if (i == 14) AddGroupHeading("카메라");
             int controlIndex = i;
             ControlDef def = Controls[i];
+            if (!string.IsNullOrEmpty(def.group)) AddGroupHeading(def.group);
             InputAction action = map.FindAction(def.action, true);
             int primary = FindBinding(action, def.part, false);
             int secondary = FindBinding(action, def.part, true);
             UI_SettingsRowKeyBind row = Instantiate(_keyBindPrefab, _rowContent);
             row.gameObject.SetActive(true);
-            row.Configure(def.label, string.Empty, Display(action, primary), Display(action, secondary),
+            row.Configure(def.label, def.help, Display(action, primary), Display(action, secondary),
                 slot => BeginRebind(row, controlIndex, slot), OnRowMove);
             _rows.Add(row);
         }
@@ -509,8 +524,29 @@ public sealed class UI_Settings : UIWindow
         return -1;
     }
 
-    private static string Display(InputAction action, int index) => index < 0 || string.IsNullOrEmpty(action.bindings[index].effectivePath)
-        ? "없음" : InputControlPath.ToHumanReadableString(action.bindings[index].effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
+    /// <summary>
+    /// 키캡에 찍을 이름입니다. Input System이 주는 영문 이름을 프로토타입의 한글 표기로
+    /// 바꿉니다 — 한국어 화면에 `Left Shift`, `Left Button`이 섞이면 읽는 결이 끊깁니다.
+    /// 표에 없는 키(A, W, F1 …)는 영문 그대로 둡니다.
+    /// </summary>
+    private static readonly Dictionary<string, string> KeyDisplayNames = new Dictionary<string, string>
+    {
+        { "Left Shift", "왼쪽 Shift" }, { "Right Shift", "오른쪽 Shift" },
+        { "Left Ctrl", "왼쪽 Ctrl" }, { "Right Ctrl", "오른쪽 Ctrl" },
+        { "Left Alt", "왼쪽 Alt" }, { "Right Alt", "오른쪽 Alt" },
+        { "Left Button", "마우스 왼쪽" }, { "Right Button", "마우스 오른쪽" },
+        { "Middle Button", "마우스 휠 클릭" }
+    };
+
+    private static string Display(InputAction action, int index)
+    {
+        if (index < 0 || string.IsNullOrEmpty(action.bindings[index].effectivePath))
+            return "없음";
+
+        string name = InputControlPath.ToHumanReadableString(
+            action.bindings[index].effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
+        return KeyDisplayNames.TryGetValue(name, out string korean) ? korean : name;
+    }
 
     private bool TryFindConflict(string path, InputAction currentAction, int currentBinding, out string label)
     {
