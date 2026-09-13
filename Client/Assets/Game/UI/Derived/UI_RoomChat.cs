@@ -13,8 +13,16 @@ public sealed class UI_RoomChat : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _messagePrefab;
     [SerializeField] private int _maximumVisibleMessages = 100;
     private readonly Queue<TextMeshProUGUI> _messages = new Queue<TextMeshProUGUI>();
+    private SettingsService _settings;
+    private ProfanityWordList _profanityWords;
 
     public event Action<string> SendRequested;
+
+    public void ConfigureSettings(SettingsService settings)
+    {
+        _settings = settings;
+        _profanityWords = Resources.Load<ProfanityWordList>("ProfanityWordList");
+    }
 
     private void Awake()
     {
@@ -32,7 +40,9 @@ public sealed class UI_RoomChat : MonoBehaviour
     {
         TextMeshProUGUI row = Instantiate(_messagePrefab, _messagesRoot, false);
         row.gameObject.SetActive(true);
-        row.text = $"<b>{Escape(sender)}</b>  {Escape(content)}";
+        string visible = _settings != null && _settings.Current.gameplay.profanityFilter && _profanityWords != null
+            ? _profanityWords.Mask(content) : content;
+        row.text = $"<b>{Escape(sender)}</b>  {Escape(visible)}";
         row.color = isLocalPlayer ? new Color(.55f, .9f, 1f) : Color.white;
         _messages.Enqueue(row);
         while (_messages.Count > Mathf.Max(1, _maximumVisibleMessages))

@@ -70,6 +70,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         if (_chatPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint requires a UI_RoomChat prefab.");
         _chatView = Instantiate(_chatPrefab, services.UI.Root.FixedRoot, false);
+        _chatView.ConfigureSettings(services.Settings);
         _chatView.SendRequested += OnChatSendRequested;
         _chat.MessageReceived += OnChatMessageReceived;
         _view.CommandRequested += OnCommandRequested;

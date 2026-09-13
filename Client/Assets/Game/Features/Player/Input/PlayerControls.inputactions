@@ -85,6 +85,38 @@
                     "interactions": "",
                     "initialStateCheck": false,
                     "priority": 0
+                },
+                {
+                    "name": "DropWeapon", "type": "Button", "id": "717fbd70-b81d-4a84-a0ec-7e0736f4c9c9",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "Holster", "type": "Button", "id": "9aab1594-d0ce-4eee-a6ee-00caff498477",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "EquipItem", "type": "Button", "id": "aaa6395e-821e-4ebe-af3f-40d1ff022fbc",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "ViewFirstPerson", "type": "Button", "id": "94f8d6ba-2329-41dc-8723-6f1b60cb6761",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "ViewThirdPerson", "type": "Button", "id": "4ab78bfe-0f9a-40cd-801f-6bde7701009d",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "ViewToggle", "type": "Button", "id": "f2e3a9f0-b27e-4afa-946a-2b1921fc1574",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "FreeLook", "type": "Button", "id": "c8337692-d0c2-4dd2-b956-249561f18cc2",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "Aim", "type": "Button", "id": "ccffee48-4c2f-449d-bcf8-4256b41603f5",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
                 }
             ],
             "bindings": [
@@ -263,7 +295,35 @@
                     "action": "Throw",
                     "isComposite": false,
                     "isPartOfComposite": false
-                }
+                },
+                { "name": "", "id": "e2fac2cb-a517-48d0-bd55-6effcf8fe4ab", "path": "<Keyboard>/g", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "DropWeapon", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "57a4f993-23dd-480c-843b-9bdd4646258b", "path": "<Keyboard>/digit1", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Holster", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "75c17c57-23cd-4248-85a7-a98842adab3b", "path": "<Keyboard>/digit2", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "EquipItem", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "bc973fd2-ea73-4256-a590-6e2c952a6e94", "path": "<Keyboard>/f1", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewFirstPerson", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "3da39f3b-c320-4cb3-b860-0b677a86faec", "path": "<Keyboard>/f2", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewThirdPerson", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "c0130392-6a1b-442c-bce3-a86dadd5655b", "path": "<Keyboard>/v", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewToggle", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "e9bf697a-eec4-441b-b4ac-8e597f3eb5ea", "path": "<Mouse>/middleButton", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "FreeLook", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "458dc5df-1da8-431a-a471-8614bbd9bcdf", "path": "<Mouse>/rightButton", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Aim", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "35b299c2-854d-4540-a81c-d191b6d105df", "path": "2DVector", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": true, "isPartOfComposite": false },
+                { "name": "up", "id": "1815a0f9-e087-40cf-aaad-d89878f7b364", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "down", "id": "b1f794f2-bc60-487c-af72-9bc9082fa4e7", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "left", "id": "a38e0921-2e84-493e-91a2-f3357e182070", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "right", "id": "d58858d3-03db-48bb-a319-3064b3b9f423", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "Secondary", "id": "48f6862e-3074-4426-a213-386adca0bafa", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Run", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "15009d42-3993-46ae-97a3-b569a7770280", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Jump", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "f257c26d-c493-4f4e-8500-6639ad6a873c", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Attack", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "06bab0a8-4a5c-4f7e-8e9f-221768a98d7c", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Interact", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "36f818a9-b798-4279-9222-fb21f4cc28d6", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Carry", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "6e71be80-76c6-4d26-9640-51e3022723d8", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Push", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "5a460b72-5b65-4d38-9c02-dc16d12a7ade", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Throw", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "2856de11-50b2-4bb2-a250-4470eda38fc2", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "DropWeapon", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "307ccef4-ac45-472f-bf88-45e77a1ea0ea", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Holster", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "cefd39a2-05bb-4a8e-a142-eae1fa286e23", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "EquipItem", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "0294b454-6547-49e2-a3e5-f0bc75d88ccb", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewFirstPerson", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "dd521ac4-3644-4ec4-944e-493566bb91d6", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewThirdPerson", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "4a41d42c-a074-4d97-9d02-f8b5011a52ab", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewToggle", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "2c69e9e8-0b22-42ab-b8e3-5e3554954311", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "FreeLook", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "f479f8f2-6e6d-421e-b578-51cea6086cad", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Aim", "isComposite": false, "isPartOfComposite": false }
             ]
         }
     ],

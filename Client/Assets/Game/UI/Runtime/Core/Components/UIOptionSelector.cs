@@ -9,8 +9,8 @@ using UnityEngine.UI;
 /// 값이 두세 개뿐인 항목에 씁니다.
 /// </summary>
 /// <remarks>
-/// 값을 순환합니다 — 항목이 둘뿐일 때 좌우 화살표가 같은 결과를 내므로, 어느 쪽을 눌러도
-/// 사용자가 원하는 값으로 갑니다(디자인 킷 §3 선택기).
+/// 기본값은 순환입니다 — 기존 방 UI 동작을 보존합니다. 설정 화면에서는
+/// <see cref="SetWrapAround"/>를 false로 지정해 양 끝에서 멈춥니다.
 ///
 /// 이 컴포넌트는 <c>UIBase</c> 파생이 아닙니다. 화면이 아니라 화면 안에 조립해 넣는
 /// 부품이라, <c>UI_DEVELOPMENT_RULES.md</c> §4의 "기능은 상속 계층이 아니라 컴포넌트로
@@ -23,7 +23,9 @@ public sealed class UIOptionSelector : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _valueLabel;
 
     private readonly List<string> _labels = new List<string>();
+    [SerializeField] private bool _wrapAround = true;
     private int _index;
+    private bool _interactable = true;
     private bool _listenersRegistered;
 
     /// <summary>선택이 바뀌면 새 인덱스를 보냅니다. <see cref="Configure"/>는 쏘지 않습니다.</summary>
@@ -31,6 +33,12 @@ public sealed class UIOptionSelector : MonoBehaviour
 
     public int Index => _index;
     public int Count => _labels.Count;
+
+    public void ApplyFont(TMP_FontAsset font)
+    {
+        if (_valueLabel != null && font != null)
+            _valueLabel.font = font;
+    }
 
     private void Awake()
     {
@@ -75,10 +83,15 @@ public sealed class UIOptionSelector : MonoBehaviour
 
     public void SetInteractable(bool value)
     {
-        if (_previousButton != null)
-            _previousButton.interactable = value;
-        if (_nextButton != null)
-            _nextButton.interactable = value;
+        _interactable = value;
+        UpdateButtonStates();
+    }
+
+    /// <summary>기존 방 UI는 순환을 유지하고, 설정 선택기만 양 끝에서 멈추게 합니다.</summary>
+    public void SetWrapAround(bool value)
+    {
+        _wrapAround = value;
+        UpdateButtonStates();
     }
 
     private void RegisterListeners()
@@ -94,13 +107,20 @@ public sealed class UIOptionSelector : MonoBehaviour
     private void OnPreviousClicked() => Move(-1);
     private void OnNextClicked() => Move(1);
 
+    public void MoveBy(int direction) => Move(direction);
+
     private void Move(int direction)
     {
-        if (_labels.Count <= 1)
+        if (!_interactable || _labels.Count <= 1)
             return;
 
-        // 순환합니다. C#의 % 는 음수를 그대로 두므로 Count를 한 번 더합니다.
-        _index = (_index + direction + _labels.Count) % _labels.Count;
+        int next = _wrapAround
+            ? (_index + direction + _labels.Count) % _labels.Count
+            : Mathf.Clamp(_index + direction, 0, _labels.Count - 1);
+        if (next == _index)
+            return;
+
+        _index = next;
         Render();
         ValueChanged?.Invoke(_index);
     }
@@ -109,6 +129,17 @@ public sealed class UIOptionSelector : MonoBehaviour
     {
         if (_valueLabel != null && _labels.Count > 0)
             _valueLabel.text = _labels[_index];
+        UpdateButtonStates();
+    }
+
+    private void UpdateButtonStates()
+    {
+        if (_previousButton != null)
+            _previousButton.interactable = _interactable && _labels.Count > 1 &&
+                (_wrapAround || _index > 0);
+        if (_nextButton != null)
+            _nextButton.interactable = _interactable && _labels.Count > 1 &&
+                (_wrapAround || _index < _labels.Count - 1);
     }
 
     private void OnDestroy()

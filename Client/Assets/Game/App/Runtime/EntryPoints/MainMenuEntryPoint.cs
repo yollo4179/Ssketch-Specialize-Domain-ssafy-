@@ -8,6 +8,9 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 {
     [SerializeField] private UI_StartBG _startView;
     [SerializeField] private UI_RandomJoinFailureToast _randomJoinFailureToast;
+    [SerializeField] private UI_Settings _settingsView;
+    [SerializeField] private UI_SettingsModal _settingsModal;
+    [SerializeField] private UI_SettingsToast _settingsToast;
     private UI_CreateRoom _createRoomView;
     private UI_RoomJoin _roomJoinView;
     private UI_RoomPasswordModal _roomPasswordModal;
@@ -30,10 +33,11 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _roomJoinView = _startView != null ? _startView.RoomJoinView : null;
         _roomPasswordModal = _startView != null ? _startView.RoomPasswordModal : null;
         if (_startView == null || _createRoomView == null || _roomJoinView == null ||
-            _roomPasswordModal == null || _randomJoinFailureToast == null)
+            _roomPasswordModal == null || _randomJoinFailureToast == null ||
+            _settingsView == null || _settingsModal == null || _settingsToast == null)
         {
             throw new InvalidOperationException(
-                "MainMenuEntryPoint에 시작 화면, 방 생성·참가 창, 비밀번호 모달과 랜덤 참가 실패 알림을 연결해 주세요.");
+                "MainMenuEntryPoint에 시작 화면, 방 UI와 설정 창·모달·알림을 연결해 주세요.");
         }
 
         AppServices services = GameInstance.Instance.Services;
@@ -51,9 +55,14 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             _createRoomView,
             _roomJoinView,
             _roomPasswordModal,
-            _randomJoinFailureToast
+            _randomJoinFailureToast,
+            _settingsView,
+            _settingsModal,
+            _settingsToast
         });
         _isRegistered = true;
+
+        _settingsView.Configure(services.Settings, _uiManager, _settingsModal, _settingsToast);
 
         _startView.CreateRoomScreenRequested += OnCreateRoomScreenRequested;
         _startView.JoinLobbyRequested += OnJoinLobbyRequested;
@@ -70,6 +79,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _roomPasswordModal.JoinRequested += OnPasswordJoinRequested;
         _roomPasswordModal.CancelRequested += OnPasswordCancelRequested;
         _randomJoinFailureToast.DismissRequested += OnRandomJoinFailureToastDismissRequested;
+        _settingsToast.DismissRequested += OnSettingsToastDismissRequested;
         _userProfile.Changed += OnUserProfileChanged;
 
         _uiManager.Open<UI_StartBG>();
@@ -108,6 +118,8 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         if (_randomJoinFailureToast != null)
             _randomJoinFailureToast.DismissRequested -= OnRandomJoinFailureToastDismissRequested;
+        if (_settingsToast != null)
+            _settingsToast.DismissRequested -= OnSettingsToastDismissRequested;
         if (_userProfile != null)
             _userProfile.Changed -= OnUserProfileChanged;
         _loginCancellation?.Cancel();
@@ -120,6 +132,9 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             _uiManager.Unregister(_roomJoinView);
             _uiManager.Unregister(_roomPasswordModal);
             _uiManager.Unregister(_randomJoinFailureToast);
+            _uiManager.Unregister(_settingsView);
+            _uiManager.Unregister(_settingsModal);
+            _uiManager.Unregister(_settingsToast);
             _isRegistered = false;
         }
 
@@ -133,6 +148,12 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             Destroy(_roomPasswordModal.gameObject);
         if (_randomJoinFailureToast != null)
             Destroy(_randomJoinFailureToast.gameObject);
+        if (_settingsView != null)
+            Destroy(_settingsView.gameObject);
+        if (_settingsModal != null)
+            Destroy(_settingsModal.gameObject);
+        if (_settingsToast != null)
+            Destroy(_settingsToast.gameObject);
     }
 
     private void OnUserProfileChanged() =>
@@ -559,9 +580,16 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         result == PacketResultCode.RoomFull ||
         result == PacketResultCode.InvalidState;
 
-    private static void OnSettingsRequested()
+    private void OnSettingsRequested()
     {
-        Debug.Log("Settings UI is not implemented yet.");
+        _startView.ShowMainMenu();
+        _uiManager.Open<UI_Settings>();
+    }
+
+    private void OnSettingsToastDismissRequested()
+    {
+        if (_uiManager != null)
+            _uiManager.Close<UI_SettingsToast>();
     }
 
     /// <summary>"제작진" 간판입니다. 만든 사람 목록은 StartScene 안에 있는 판이라

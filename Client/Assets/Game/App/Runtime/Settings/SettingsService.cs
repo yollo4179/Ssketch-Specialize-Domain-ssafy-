@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+public enum SettingsTab
+{
+    Display,
+    Controls,
+    Audio,
+    Gameplay
+}
+
+/// <summary>
+/// 설정 창과 실제 적용 경로가 공유하는 앱 수명 상태입니다. current/saved/defaults를
+/// 분리해 미리보기 취소와 화면 설정 15초 복원을 지원합니다.
+/// </summary>
+public sealed class SettingsService : IDisposable
+{
+    private readonly LocalSettingsStore _store;
+    private readonly SettingsValues _defaults;
+    private SettingsValues _saved;
+    private SettingsValues _current;
+    private bool _disposed;
+    private IVivoxSdkGateway _vivox;
+    private IVoiceChatService _voiceChat;
+    private AudioManager _audio;
+
+    public event Action Changed;
+    public event Action Applied;
+
+    public SettingsValues Defaults => _defaults.Copy();
+    public SettingsValues Saved => _saved.Copy();
+    public SettingsValues Current => _current.Copy();
+    public bool AnyDirty => !Same(_current, _saved);
+    public bool HasDisplayChanges => !Same(_current.display, _saved.display);
+    public IReadOnlyList<string> VoiceOutputDeviceNames => _vivox?.OutputDeviceNames ?? Array.Empty<string>();
+    public IReadOnlyList<string> VoiceInputDeviceNames => _vivox?.InputDeviceNames ?? Array.Empty<string>();
+
+    // 50은 기존 카메라 기본값 0.06에 정확히 대응한다.
+    public static float MapMouseSensitivity(int value) => value <= 50
+        ? Mathf.Lerp(0.02f, 0.06f, Mathf.InverseLerp(1f, 50f, value))
+        : Mathf.Lerp(0.06f, 0.14f, Mathf.InverseLerp(50f, 100f, value));
+
+    public SettingsService() : this(new LocalSettingsStore(), SettingsValues.CreateDefaults()) { }
+
+    internal SettingsService(LocalSettingsStore store, SettingsValues defaults)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _defaults = defaults?.Copy() ?? throw new ArgumentNullException(nameof(defaults));
+        _saved = _store.TryLoad(out SettingsValues loaded) ? loaded : _defaults.Copy();
+        Normalize(_saved);
+        _current = _saved.Copy();
+        Application.focusChanged += OnApplicationFocusChanged;
+        ApplyPreview();
+        ApplyDeferred(_saved);
+    }
+
+    public void SetDisplay(int windowMode, int resolutionWidth, int resolutionHeight,
+        bool vsync, string graphicPreset)
+    {
+        _current.display.windowMode = Mathf.Clamp(windowMode, 0, 2);
+        _current.display.resolutionWidth = Mathf.Max(640, resolutionWidth);
+        _current.display.resolutionHeight = Mathf.Max(480, resolutionHeight);
+        _current.display.vsync = vsync;
+        _current.display.graphicPreset = NormalizePreset(graphicPreset);
+        Changed?.Invoke();
+    }
+
+    public void SetAudio(int master, int bgm, int sfx, int voice,
+        string voiceOutputDevice, string voiceInputDevice, bool micMuted,
+        bool muteBackground)
+    {
+        _current.audio.master = Mathf.Clamp(master, 0, 100);
+        _current.audio.bgm = Mathf.Clamp(bgm, 0, 100);
+        _current.audio.sfx = Mathf.Clamp(sfx, 0, 100);
+        _current.audio.voice = Mathf.Clamp(voice, 0, 100);
+        _current.audio.voiceOutputDevice = voiceOutputDevice ?? string.Empty;
+        _current.audio.voiceInputDevice = voiceInputDevice ?? string.Empty;
+        _current.audio.micMuted = micMuted;
+        _current.audio.muteBackground = muteBackground;
+        ApplyPreview();
+        Changed?.Invoke();
+    }
+
+    public void SetGameplay(int mouseSens, int fov, bool profanityFilter)
+    {
+        _current.gameplay.mouseSens = Mathf.Clamp(mouseSens, 1, 100);
+        _current.gameplay.fov = Mathf.Clamp(fov, 60, 110);
+        _current.gameplay.profanityFilter = profanityFilter;
+        ApplyPreview();
+        Changed?.Invoke();
+    }
+
+    public void SetInputOverrides(string json)
+    {
+        string value = json ?? string.Empty;
+        if (_current.inputOverrides == value)
+            return;
+        _current.inputOverrides = value;
+        Changed?.Invoke();
+    }
+
+    public void AttachVoice(IVivoxSdkGateway vivox, IVoiceChatService voiceChat)
+    {
+        if (_voiceChat != null)
+            _voiceChat.Changed -= OnVoiceStateChanged;
+        _vivox = vivox;
+        _voiceChat = voiceChat;
+        if (_voiceChat != null)
+            _voiceChat.Changed += OnVoiceStateChanged;
+        ApplyVoicePreview();
+    }
+
+    public void AttachAudio(AudioManager audio)
+    {
+        _audio = audio;
+        ApplyAudioPreview();
+    }
+
+    public void Reset(SettingsTab tab)
+    {
+        switch (tab)
+        {
+            case SettingsTab.Display:
+                _current.display = _defaults.display.Copy();
+                break;
+            case SettingsTab.Controls:
+                _current.inputOverrides = _defaults.inputOverrides;
+                break;
+            case SettingsTab.Audio:
+                _current.audio = _defaults.audio.Copy();
+                break;
+            case SettingsTab.Gameplay:
+                _current.gameplay = _defaults.gameplay.Copy();
+                break;
+        }
+        ApplyPreview();
+        Changed?.Invoke();
+    }
+
+    /// <summary>화면 변경이 있으면 먼저 실제 화면에 미리 적용하고 확인을 기다립니다.</summary>
+    public bool Apply()
+    {
+        if (!AnyDirty)
+            return false;
+        if (HasDisplayChanges)
+        {
+            ApplyDisplay(_current.display);
+            return true;
+        }
+        SaveCurrent();
+        return false;
+    }
+
+    public void ConfirmDisplay() => SaveCurrent();
+
+    public void ApplyCurrentGraphicsToCameras() => ApplyCameraAntialiasing(_current.display.graphicPreset);
+
+    public void RevertDisplay()
+    {
+        _current.display = _saved.display.Copy();
+        ApplyDisplay(_saved.display);
+        Changed?.Invoke();
+    }
+
+    public void Discard()
+    {
+        _current = _saved.Copy();
+        ApplyPreview();
+        ApplyDeferred(_saved);
+        Changed?.Invoke();
+        Applied?.Invoke();
+    }
+
+    public void SaveCurrent()
+    {
+        SettingsValues next = _current.Copy();
+        _store.Save(next);
+        _saved = next;
+        ApplyDeferred(_saved);
+        Changed?.Invoke();
+        Applied?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Application.focusChanged -= OnApplicationFocusChanged;
+        if (_voiceChat != null)
+            _voiceChat.Changed -= OnVoiceStateChanged;
+        Changed = null;
+        Applied = null;
+    }
+
+    private void ApplyPreview()
+    {
+        ApplyAudioPreview();
+        AudioListener.pause = !Application.isFocused && _current.audio.muteBackground;
+        SettingsValues.GameplayValues gameplay = _current.gameplay;
+        PlayerCameraController.Local?.ApplyUserSettings(
+            MapMouseSensitivity(gameplay.mouseSens), gameplay.fov);
+        ApplyVoicePreview();
+    }
+
+    private void ApplyAudioPreview()
+    {
+        _audio?.SetVolumes(_current.audio.master, _current.audio.bgm, _current.audio.sfx);
+        // 믹서가 생성되기 전의 개발 씬에서도 전체 음량은 안전하게 동작합니다.
+        AudioListener.volume = _audio != null && _audio.IsAvailable
+            ? 1f : Mathf.Clamp01(_current.audio.master / 100f);
+    }
+
+    private void ApplyDeferred(SettingsValues settings)
+    {
+        ApplyDisplay(settings.display);
+        ApplySavedVoice(settings.audio);
+    }
+
+    private void ApplySavedVoice(SettingsValues.AudioValues audio)
+    {
+        if (_vivox != null && _vivox.IsInitialized)
+        {
+            _vivox.SetInputMuted(audio.micMuted);
+            _ = ApplyVoiceDevicesAsync(audio);
+        }
+    }
+
+    private void ApplyVoicePreview()
+    {
+        if (_vivox != null && _vivox.IsInitialized)
+            _vivox.SetOutputVolume(_current.audio.voice);
+    }
+
+    private void OnVoiceStateChanged(VoiceChatSnapshot _)
+    {
+        ApplyVoicePreview();
+        if (_vivox != null && _vivox.IsInitialized)
+            ApplySavedVoice(_saved.audio);
+    }
+
+    private async System.Threading.Tasks.Task ApplyVoiceDevicesAsync(SettingsValues.AudioValues audio)
+    {
+        try
+        {
+            await _vivox.SetOutputDeviceAsync(audio.voiceOutputDevice);
+            await _vivox.SetInputDeviceAsync(audio.voiceInputDevice);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"음성 장치를 적용하지 못했습니다: {exception.Message}");
+        }
+    }
+
+    private static void ApplyDisplay(SettingsValues.DisplayValues display)
+    {
+        QualitySettings.vSyncCount = display.vsync ? 1 : 0;
+        string[] levels = QualitySettings.names;
+        int qualityIndex = Array.IndexOf(levels, display.graphicPreset);
+        if (qualityIndex >= 0)
+            QualitySettings.SetQualityLevel(qualityIndex, true);
+        ApplyCameraAntialiasing(display.graphicPreset);
+
+        if (Application.isEditor)
+            return;
+        FullScreenMode mode = display.windowMode switch
+        {
+            0 => FullScreenMode.ExclusiveFullScreen,
+            1 => FullScreenMode.FullScreenWindow,
+            _ => FullScreenMode.Windowed
+        };
+        Screen.SetResolution(display.resolutionWidth, display.resolutionHeight, mode);
+    }
+
+    private static void ApplyCameraAntialiasing(string preset)
+    {
+        AntialiasingMode mode = preset == "높음" ? AntialiasingMode.SubpixelMorphologicalAntiAliasing
+            : preset == "보통" ? AntialiasingMode.FastApproximateAntialiasing
+            : AntialiasingMode.None;
+        Camera[] cameras = Camera.allCameras;
+        for (int i = 0; i < cameras.Length; i++)
+            cameras[i].GetUniversalAdditionalCameraData().antialiasing = mode;
+    }
+
+    private void OnApplicationFocusChanged(bool focused)
+    {
+        AudioListener.pause = !focused && _current.audio.muteBackground;
+    }
+
+    private static void Normalize(SettingsValues values)
+    {
+        values.display.windowMode = Mathf.Clamp(values.display.windowMode, 0, 2);
+        values.display.resolutionWidth = Mathf.Max(640, values.display.resolutionWidth);
+        values.display.resolutionHeight = Mathf.Max(480, values.display.resolutionHeight);
+        values.display.graphicPreset = NormalizePreset(values.display.graphicPreset);
+        values.audio.master = Mathf.Clamp(values.audio.master, 0, 100);
+        values.audio.bgm = Mathf.Clamp(values.audio.bgm, 0, 100);
+        values.audio.sfx = Mathf.Clamp(values.audio.sfx, 0, 100);
+        values.audio.voice = Mathf.Clamp(values.audio.voice, 0, 100);
+        values.gameplay.mouseSens = Mathf.Clamp(values.gameplay.mouseSens, 1, 100);
+        values.gameplay.fov = Mathf.Clamp(values.gameplay.fov, 60, 110);
+        values.inputOverrides ??= string.Empty;
+    }
+
+    private static string NormalizePreset(string preset) =>
+        preset == "낮음" || preset == "높음" ? preset : "보통";
+
+    private static bool Same(object a, object b) =>
+        JsonUtility.ToJson(a) == JsonUtility.ToJson(b);
+}

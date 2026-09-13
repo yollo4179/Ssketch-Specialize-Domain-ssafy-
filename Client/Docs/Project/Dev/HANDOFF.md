@@ -1,10 +1,79 @@
 # AI Handoff
 
-Updated: 2026-09-12
+Updated: 2026-09-13
 Agent/tool: Codex
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-13 — 설정 UI 구현 진행 중 (`feat/settings-ui`)
+
+### 한 일
+
+- 팀 규칙에 맞춰 브랜치를 `feat/settings-ui`로 수정했다. 기존 작업 트리의 다른 변경은
+  보존했고 커밋·푸시는 하지 않았다.
+- 설정 상태 3벌·로컬 JSON 저장, 화면 설정 적용/복원, 기존 카메라 감도를 보존하는
+  감도·FOV 적용, Vivox 장치/출력 음량 경계, InputAction override 복원 경로를 추가했다.
+- 문화재돌봄체 TTF 2종을 원본과 SHA-256 일치 확인 후 추가하고 TMP 자동 생성기를 작성했다.
+  공용 선택기의 비순환 옵션은 기존 방 UI 기본 동작을 유지한다.
+- 키보드/마우스 조작을 16개 InputAction으로 모으고 기본·보조 키 19행, 금지/경고/중복,
+  비우기와 JSON override 저장을 구현했다. 직접 G/숫자키/카메라 키를 읽던 플레이어 코드는
+  새 액션을 사용한다(개발 전용 `DevWaitingRoomStage` G키는 범위 밖으로 유지).
+- 프리팹 7종을 만드는 `Tools/SSketch/설정 UI 재생성` 빌더와 시작 씬 자동 연결을 추가했다.
+  고정 제목 `설정`+탭 설명, 문화재돌봄체, 중앙 토글, 키 머리말, 스크롤, 하단 버튼,
+  확대 모달, 실선 없는 배치와 정지 화면 기반 배경 흐림을 포함한다.
+- 품질 낮음/보통/높음 URP 복제·설정, AudioMixer 3그룹/노출 음량, Vivox 장치·볼륨,
+  표시 단계 비속어 필터를 연결했다.
+
+### 실제 검증
+
+- Unity 6000.3.22f1 MCP 연결과 활성 StartScene은 확인했다. 별도 로컬 NuGet 설정으로
+  `Assembly-CSharp.csproj`와 `Assembly-CSharp-Editor.csproj`를 컴파일해 새 오류 0개를
+  확인했다(에디터 경고 11개는 기존 deprecated packet/미사용 test event 경고).
+- InputAction JSON 파싱 성공, Player 맵 16 action/44 binding, 설정 탭 항목 수
+  화면 4/조작 19/소리 8/게임플레이 3을 소스에서 확인했다.
+- Unity 편집기는 백그라운드 상태에서 `external_changes_dirty=true`라 새 스크립트를 아직
+  import하지 않았다. 따라서 빌더 실행, 프리팹/품질/믹서 생성, Unity Console 및 Play Mode는
+  아직 검증하지 못했다.
+
+#### 이후 추가 확인 (같은 날, 빌더 실행 뒤)
+
+- **빌더를 실행하기 전까지 설정 창이 열리지 않았다.** `MainMenuEntryPoint`에 새로 생긴
+  `_settingsView`/`_settingsModal`/`_settingsToast`가 씬에서 비어 있어
+  `MainMenuEntryPoint.cs:87` 가드가 `InvalidOperationException`을 던졌고, `Start()`가 거기서
+  끊겨 `RegisterAll`과 이벤트 구독이 전부 실행되지 않았다. 그래서 설정뿐 아니라 **메인
+  메뉴의 모든 버튼이 무반응**이었다. 코드 문제가 아니라 빌더 미실행이 원인이다.
+- `Tools/SSketch/설정 UI 재생성`을 StartScene에서 실행해 해소했다. 현재는 프리팹 7종,
+  `GameAudioMixer`, `ProfanityWordList`, `Low/High_RPAsset`, 품질 3단계(낮음·보통·높음),
+  StartScene 연결이 모두 생성·반영된 것을 파일로 확인했다.
+- **`BindActiveStartScene()`은 활성 씬이 StartScene일 때만 동작한다.** 다른 씬에서 빌더를
+  돌리면 프리팹만 생기고 씬 연결은 경고만 남긴 채 건너뛰므로 위 증상이 그대로 남는다.
+  다음 사람이 같은 함정에 빠지지 않도록 적어 둔다.
+
+### 남은 범위
+
+**Play Mode 검증은 아직 하나도 하지 않았다. 현재 상태를 완료로 취급하지 말 것.**
+아래는 전부 미검증이다.
+
+- StartScene Play Mode에서 설정 진입/마우스/키보드/스크롤/모달, 1280×720·1920×1080·
+  2560×1440 배치, 재바인딩 회귀. Console 오류 0도 아직 확인하지 못했다.
+- **조작 19행 실제 반영.** 하드코딩하던 G(무기 버리기)·숫자 1/2(아이템 전환)·F1/F2/V·
+  휠 클릭·우클릭을 전부 새 InputAction으로 옮겼다. 이동·공격·그리기·시점 전환·아이템
+  전환·잠금장치 QTE를 하나씩 눌러 회귀가 없는지 봐야 한다. 이번 변경에서 **회귀 위험이
+  가장 큰 곳**이다.
+- 품질 3단계의 낮·밤 조명 연출(`DayNightController`), 오디오 믹서 노출 파라미터 실제 반응,
+  Vivox 로그인 전/후 장치 목록.
+- **오디오는 지금 들어서 확인할 수 없다.** 프로젝트에 게임 오디오 클립이 0개라 믹서
+  골격만 만든 상태다. 음량 슬라이더가 dB에 닿는지는 믹서 인스펙터로만 볼 수 있다.
+- **서체가 화면마다 다르다.** 설정 창만 문화재돌봄체이고 시작 화면·방 UI는 KCC 간판체다.
+  의도한 중간 상태이며 전면 교체는 후속 작업이다 (`Docs/UI/SETTINGS_UI.md` §11.4).
+- `UI_SettingsBackdropBlur`는 **이름과 달리 블러가 아니다.** Game View 캡처 확대가 여백까지
+  늘려서 반투명 색 베일로 대체했다. 실제 블러가 필요하면 별도 처리가 필요하다.
+- `ProjectSettings/QualitySettings.asset`이 바뀌었다(레벨 2개 → 3개). **팀 전원이 공유하는
+  파일**이므로 pull 후 품질 인덱스를 참조하던 코드가 있으면 깨질 수 있다. 현재 저장소에서
+  인덱스 참조는 찾지 못했다.
 
 ---
 
