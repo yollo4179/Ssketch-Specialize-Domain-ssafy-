@@ -420,24 +420,60 @@ public static class SettingsUIBuilder
         Image dim = AddImage(Stretch(root.transform, "Dim").gameObject, null, new Color32(74, 70, 64, 153)); dim.raycastTarget = true;
         RectTransform frame = Center(root.transform, "Frame", 1040, 650);
         Image frameImage = AddImage(frame.gameObject, LoadSprite(ModalPath), Color.white); frameImage.type = Image.Type.Sliced;
-        // 기호는 텍스트가 아니라 스프라이트입니다. 문화재돌봄체에 ↶ ✎ ▣ 글리프가 없습니다.
-        RectTransform symbolRect = Rect(frame, "SymbolIcon", 487, 68, 66, 66);
+
+        // 내용은 세로 레이아웃에 맡깁니다. 좌표를 박아 두면 버튼이 둘일 때와 셋일 때,
+        // 카운트다운이 있을 때와 없을 때 간격이 제각각이 됩니다(프로토타입은 흐름 배치).
+        RectTransform inner = Center(frame, "Inner", 720, 0);
+        VerticalLayoutGroup layout = inner.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.childAlignment = TextAnchor.MiddleCenter; layout.spacing = 18;
+        layout.childControlWidth = true; layout.childControlHeight = true;
+        // 폭을 강제하지 않습니다. 강제하면 자식의 flexibleWidth=0이 무시되어 동그라미가
+        // 720까지 늘어납니다. 글줄은 각자 preferredWidth로 720을 받습니다.
+        layout.childForceExpandWidth = false; layout.childForceExpandHeight = false;
+        inner.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        // 기호는 손으로 그린 동그라미 안에 넣습니다. 문화재돌봄체에 ↶ ✎ ▣ 글리프가 없어
+        // 텍스트로 찍을 수 없고, 동그라미도 스프라이트입니다.
+        RectTransform ring = Rect(inner, "SymbolRing", 0, 0, 76, 76);
+        AddImage(ring.gameObject, LoadSprite(SettingsIconGenerator.RingIconPath), Crayon).raycastTarget = false;
+        LayoutElement ringLayout = ring.gameObject.AddComponent<LayoutElement>();
+        ringLayout.preferredWidth = 76; ringLayout.preferredHeight = 76;
+        ringLayout.flexibleWidth = 0;
+        RectTransform symbolRect = Center(ring, "SymbolIcon", 44, 44);
         Image symbol = AddImage(symbolRect.gameObject, LoadSprite(SettingsIconGenerator.RevertIconPath), Crayon);
-        symbol.preserveAspect = true;
-        symbol.raycastTarget = false;
-        TextMeshProUGUI title = Text(frame, "TitleLabel", font, "설정을 되돌릴까요?", 42, TextAlignmentOptions.Center, Ink, 140, 160, 760, 62, true);
-        TextMeshProUGUI body = Text(frame, "BodyLabel", font, string.Empty, 24, TextAlignmentOptions.Center, InkDim, 140, 230, 760, 52);
-        Slider countdown = CreateCountdown(frame, 220, 316, 600, 16);
-        TextMeshProUGUI countdownLabel = Text(frame, "CountdownLabel", font, "15초 뒤 이전 설정으로 돌아갑니다.", 22, TextAlignmentOptions.Center, Crayon, 220, 340, 600, 42);
-        Button left = PaperButton(frame, "LeftButton", "이전 설정으로", font, 156, 484, 220, 58, 23);
-        Button middle = PaperButton(frame, "MiddleButton", "저장 안 함", font, 410, 484, 220, 58, 23);
-        Button primary = WoodButton(frame, "PrimaryButton", "이대로 사용", font, 664, 480, 240, 66, 25);
+        symbol.preserveAspect = true; symbol.raycastTarget = false;
+
+        TextMeshProUGUI title = ModalText(inner, "TitleLabel", font, "설정을 되돌릴까요?", 42, Ink, true);
+        TextMeshProUGUI body = ModalText(inner, "BodyLabel", font, "본문", 23, InkDim, false);
+        RectTransform summary = Panel(inner, "Summary", 0, 0, 650, 58,
+            new Color32(234, 219, 200, 148), new Color32(121, 79, 45, 71), 1f, out _, out _);
+        LayoutElement summaryLayout = summary.gameObject.AddComponent<LayoutElement>();
+        summaryLayout.preferredWidth = 650f; summaryLayout.preferredHeight = 58f; summaryLayout.flexibleWidth = 0f;
+        TextMeshProUGUI summaryLabel = Text(summary, "SummaryLabel", font, "1920 × 1080 · 테두리 없는 창",
+            26, TextAlignmentOptions.Center, Ink, 22, 0, 606, 58);
+
+        Slider countdown = CreateCountdown(inner, 0, 0, 470, 13);
+        TextMeshProUGUI countdownLabel = ModalText(inner, "CountdownLabel", font, "15초 뒤 이전 설정으로 돌아갑니다.", 22, Crayon, false);
+
+        RectTransform actions = Rect(inner, "Actions", 0, 0, 720, 66);
+        HorizontalLayoutGroup actionLayout = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
+        actionLayout.childAlignment = TextAnchor.MiddleCenter; actionLayout.spacing = 16;
+        actionLayout.childControlWidth = false; actionLayout.childControlHeight = false;
+        actionLayout.childForceExpandWidth = false; actionLayout.childForceExpandHeight = false;
+        LayoutElement actionsLayout = actions.gameObject.AddComponent<LayoutElement>();
+        actionsLayout.preferredWidth = 720f; actionsLayout.preferredHeight = 66f; actionsLayout.flexibleWidth = 0f;
+
+        Button left = PaperButton(actions, "LeftButton", "이전 설정으로", font, 0, 0, 220, 52, 23);
+        Button middle = PaperButton(actions, "MiddleButton", "저장 안 함", font, 0, 0, 220, 52, 23);
+        Button primary = WoodButton(actions, "PrimaryButton", "이대로 사용", font, 0, 0, 240, 62, 27);
+
         Assign(modal,
             ("_symbolIcon", symbol),
             ("_resetSprite", LoadSprite(SettingsIconGenerator.RevertIconPath)),
             ("_discardSprite", LoadSprite(SettingsIconGenerator.PencilIconPath)),
             ("_revertSprite", LoadSprite(SettingsIconGenerator.MonitorIconPath)),
             ("_titleLabel", title), ("_bodyLabel", body),
+            ("_summary", summary.gameObject), ("_summaryLabel", summaryLabel),
             ("_countdownLabel", countdownLabel), ("_countdownSlider", countdown),
             ("_leftButton", left), ("_middleButton", middle), ("_primaryButton", primary),
             ("_leftLabel", left.GetComponentInChildren<TextMeshProUGUI>()),
@@ -447,15 +483,33 @@ public static class SettingsUIBuilder
         Save(root, "UI_SettingsModal.prefab");
     }
 
+    /// <summary>모달 본문 글줄입니다. 줄바꿈을 허용하고 높이를 글에 맞춥니다.</summary>
+    private static TextMeshProUGUI ModalText(Transform parent, string name, TMP_FontAsset font,
+        string value, float size, Color color, bool bold)
+    {
+        TextMeshProUGUI text = Text(parent, name, font, value, size, TextAlignmentOptions.Center, color, 0, 0, 720, 0, bold);
+        text.textWrappingMode = TextWrappingModes.Normal;
+        text.overflowMode = TextOverflowModes.Overflow;
+        ContentSizeFitter fitter = text.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        LayoutElement element = text.gameObject.AddComponent<LayoutElement>();
+        element.preferredWidth = 720f; element.flexibleWidth = 0f;
+        return text;
+    }
+
     private static Slider CreateCountdown(Transform parent, float x, float y, float w, float h)
     {
         RectTransform root = Rect(parent, "CountdownSlider", x, y, w, h);
         Slider slider = root.gameObject.AddComponent<Slider>();
         Image bg = AddImage(root.gameObject, Builtin(BuiltinSprite), new Color32(215, 204, 184, 255)); bg.type = Image.Type.Sliced;
-        RectTransform fillArea = Rect(root, "Fill Area", 0, 0, w, h);
-        RectTransform fill = Rect(fillArea, "Fill", 0, 0, w, h);
+        // 설정 슬라이더와 같은 이유로 Fill의 sizeDelta는 0입니다. 실제 크기를 적으면
+        // 채움이 트랙 밖까지 그려져 막대가 두 배로 보입니다.
+        RectTransform fillArea = Rect(root, "Fill Area", 1, 1, w - 2f, h - 2f);
+        RectTransform fill = Rect(fillArea, "Fill", 0, 0, 0, 0);
         Image fi = AddImage(fill.gameObject, Builtin(BuiltinSprite), Crayon); fi.type = Image.Type.Sliced;
         slider.fillRect = fill; slider.interactable = false; slider.minValue = 0; slider.maxValue = 15; slider.value = 15;
+        LayoutElement layout = root.gameObject.AddComponent<LayoutElement>();
+        layout.preferredWidth = w; layout.preferredHeight = h; layout.flexibleWidth = 0;
         return slider;
     }
 
@@ -464,9 +518,28 @@ public static class SettingsUIBuilder
         GameObject root = Root("UI_SettingsToast");
         UI_SettingsToast toast = root.AddComponent<UI_SettingsToast>();
         CanvasGroup group = root.AddComponent<CanvasGroup>();
-        RectTransform panel = Rect(root.transform, "ToastPanel", 610, 890, 700, 68);
-        Image panelImage = AddImage(panel.gameObject, LoadSprite(PaperPath), Color.white); panelImage.type = Image.Type.Sliced;
-        TextMeshProUGUI message = Text(panel, "MessageLabel", font, "설정을 적용했어요.", 24, TextAlignmentOptions.Center, Ink, 20, 6, 660, 56, true);
+
+        // 프로토타입처럼 글 길이에 맞춰 줄었다 늘었다 합니다. 폭을 박아 두면
+        // "적용했어요." 한 마디에도 화면을 가로지르는 띠가 뜹니다.
+        RectTransform panel = Rect(root.transform, "ToastPanel", 0, 890, 0, 0);
+        panel.anchorMin = panel.anchorMax = new Vector2(.5f, 1f);
+        panel.pivot = new Vector2(.5f, 1f);
+        panel.anchoredPosition = new Vector2(0f, -890f);
+        Image panelImage = AddImage(panel.gameObject, Builtin(BuiltinSprite), new Color32(246, 237, 221, 245));
+        panelImage.type = Image.Type.Sliced; panelImage.raycastTarget = false;
+
+        HorizontalLayoutGroup layout = panel.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.padding = new RectOffset(24, 24, 13, 15);
+        layout.childControlWidth = true; layout.childControlHeight = true;
+        layout.childForceExpandWidth = false; layout.childForceExpandHeight = false;
+        ContentSizeFitter fitter = panel.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        LayoutElement minimum = panel.gameObject.AddComponent<LayoutElement>();
+        minimum.minWidth = 250f;
+
+        TextMeshProUGUI message = Text(panel, "MessageLabel", font, "설정을 적용했어요.", 22, TextAlignmentOptions.Center, Ink, 0, 0, 0, 32);
         Assign(toast, ("_messageLabel", message), ("_canvasGroup", group));
         root.SetActive(false);
         Save(root, "UI_SettingsToast.prefab");
@@ -570,7 +643,7 @@ public static class SettingsUIBuilder
 
         Button back = WoodButton(shell, "BackButton", "← 뒤로 가기", font, 0, 630, 220, 58, 25);
         BuildHotkeyGuide(shell, font, 380, 634, 720, 42);
-        Button reset = PaperButton(shell, "ResetButton", "이 탭 기본값", font, 1120, 637, 150, 44, 20);
+        Button reset = PaperButton(shell, "ResetButton", "이 탭 기본값", font, 1088, 634, 180, 48, 20);
         Button apply = WoodButton(shell, "ApplyButton", "적용", font, 1284, 630, 196, 58, 25);
         apply.interactable = false;
 

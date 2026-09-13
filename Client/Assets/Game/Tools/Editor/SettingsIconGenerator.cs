@@ -22,12 +22,13 @@ using UnityEngine;
 public static class SettingsIconGenerator
 {
     private const string TextureFolder = "Assets/Game/UI/Settings/Textures";
-    private const string GeneratedMarker = "settings-icons-v3";
+    private const string GeneratedMarker = "settings-icons-v4";
     private const int Size = 128;
 
     public const string RevertIconPath = TextureFolder + "/icon_revert.png";
     public const string PencilIconPath = TextureFolder + "/icon_pencil.png";
     public const string MonitorIconPath = TextureFolder + "/icon_monitor.png";
+    public const string RingIconPath = TextureFolder + "/icon_ring.png";
 
     [MenuItem("Tools/SSketch/설정 아이콘 재생성")]
     public static void Regenerate() => Generate(true);
@@ -41,7 +42,8 @@ public static class SettingsIconGenerator
         if (!force
             && AssetImporter.GetAtPath(RevertIconPath)?.userData == GeneratedMarker
             && AssetImporter.GetAtPath(PencilIconPath)?.userData == GeneratedMarker
-            && AssetImporter.GetAtPath(MonitorIconPath)?.userData == GeneratedMarker)
+            && AssetImporter.GetAtPath(MonitorIconPath)?.userData == GeneratedMarker
+            && AssetImporter.GetAtPath(RingIconPath)?.userData == GeneratedMarker)
         {
             return;
         }
@@ -49,7 +51,8 @@ public static class SettingsIconGenerator
         Write(RevertIconPath, DrawRevert);
         Write(PencilIconPath, DrawPencil);
         Write(MonitorIconPath, DrawMonitor);
-        Debug.Log("[SettingsIconGenerator] 설정 아이콘 3종을 생성했습니다.");
+        Write(RingIconPath, DrawRing);
+        Debug.Log("[SettingsIconGenerator] 설정 아이콘 4종을 생성했습니다.");
     }
 
     private static void EnsureFolder()
@@ -165,6 +168,17 @@ public static class SettingsIconGenerator
         float neck = Segment(p, new Vector2(.5f, .38f), new Vector2(.5f, .235f)) - .045f;
         float stand = Segment(p, new Vector2(.32f, .205f), new Vector2(.68f, .205f)) - half;
         return Mathf.Min(screen, Mathf.Min(neck, stand));
+    }
+
+    /// <summary>모달 기호를 감싸는 동그라미입니다. 반지름을 조금씩 흔들어 손으로 그린 느낌을 냅니다.</summary>
+    private static float DrawRing(Vector2 p)
+    {
+        Vector2 center = new Vector2(.5f, .5f);
+        Vector2 offset = p - center;
+        float angle = Mathf.Atan2(offset.y, offset.x);
+        // 완벽한 원은 크레용 표시와 어울리지 않습니다. 두 개의 느린 파동으로 살짝 일그러뜨립니다.
+        float radius = .42f + Mathf.Sin(angle * 2f + .7f) * .012f + Mathf.Sin(angle * 3f) * .008f;
+        return Mathf.Abs(offset.magnitude - radius) - .032f;
     }
 
     // ---- 거리 함수 ----------------------------------------------------------

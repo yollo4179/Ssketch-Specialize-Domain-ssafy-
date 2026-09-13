@@ -17,6 +17,9 @@ public sealed class UI_SettingsModal : UIModal
     [SerializeField] private Sprite _revertSprite;
     [SerializeField] private TextMeshProUGUI _titleLabel;
     [SerializeField] private TextMeshProUGUI _bodyLabel;
+    [Tooltip("화면 설정 확인 모달에서 \"무엇을 적용했는지\"를 한 줄로 보여 주는 상자입니다.")]
+    [SerializeField] private GameObject _summary;
+    [SerializeField] private TextMeshProUGUI _summaryLabel;
     [SerializeField] private TextMeshProUGUI _countdownLabel;
     [SerializeField] private Slider _countdownSlider;
     [SerializeField] private Button _leftButton;
@@ -25,6 +28,8 @@ public sealed class UI_SettingsModal : UIModal
     [SerializeField] private TextMeshProUGUI _leftLabel;
     [SerializeField] private TextMeshProUGUI _middleLabel;
     [SerializeField] private TextMeshProUGUI _primaryLabel;
+
+    private static readonly Color DangerInk = new Color(169f / 255f, 54f / 255f, 37f / 255f, 1f);
 
     private Kind _kind;
     private Action _left;
@@ -44,12 +49,15 @@ public sealed class UI_SettingsModal : UIModal
 
     public void Prepare(Kind kind, string title, string body,
         string leftText, Action left, string primaryText, Action primary,
-        string middleText = null, Action middle = null)
+        string middleText = null, Action middle = null, string summary = null)
     {
         _kind = kind;
         _returnFocus = EventSystem.current?.currentSelectedGameObject;
         _titleLabel.text = title;
         _bodyLabel.text = body ?? string.Empty;
+        _bodyLabel.gameObject.SetActive(!string.IsNullOrEmpty(body));
+        if (_summary != null) _summary.SetActive(!string.IsNullOrEmpty(summary));
+        if (_summaryLabel != null) _summaryLabel.text = summary ?? string.Empty;
         _leftLabel.text = leftText;
         _primaryLabel.text = primaryText;
         _left = left;
@@ -57,6 +65,9 @@ public sealed class UI_SettingsModal : UIModal
         _middle = middle;
         _middleButton.gameObject.SetActive(!string.IsNullOrEmpty(middleText));
         _middleLabel.text = middleText ?? string.Empty;
+        // 가운데 자리는 "저장 안 함"처럼 되돌릴 수 없는 쪽에만 씁니다. 안전한 행동과
+        // 같은 모양이면 안 되므로 붉은 글씨로 구분합니다(SETTINGS_UI.md §6.4).
+        _middleLabel.color = DangerInk;
         _symbolIcon.sprite = kind == Kind.Reset ? _resetSprite
             : kind == Kind.Discard ? _discardSprite
             : _revertSprite;

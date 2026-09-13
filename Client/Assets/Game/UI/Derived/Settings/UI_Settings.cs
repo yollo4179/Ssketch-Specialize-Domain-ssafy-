@@ -75,7 +75,7 @@ public sealed class UI_Settings : UIWindow
         new ControlDef("왼쪽 이동", "Move", "캐릭터를 왼쪽으로 이동합니다.", null, "left"),
         new ControlDef("오른쪽 이동", "Move", "캐릭터를 오른쪽으로 이동합니다.", null, "right"),
         new ControlDef("달리기", "Run", "누르고 있는 동안 더 빠르게 이동합니다."),
-        new ControlDef("점프", "Jump", "제자리에서 뛰어오릅니다."),
+        new ControlDef("점프", "Jump", "캐릭터가 뛰어오릅니다."),
         new ControlDef("상호작용·집기", "Interact", "문을 열고, 물건을 집거나 내려놓습니다.", "행동"),
         new ControlDef("그리기·보강", "Carry", "이젤에서 그리기를 시작하거나 그림을 보강합니다."),
         new ControlDef("밀기", "Push", "근처의 들 수 있는 물체를 밀어냅니다."),
@@ -429,7 +429,7 @@ public sealed class UI_Settings : UIWindow
     {
         string name = _tabLabels[_tab].text;
         _modal.Prepare(UI_SettingsModal.Kind.Reset, $"{name} 설정을 기본값으로 되돌릴까요?",
-            "이 탭에서 바꾼 값이 모두 기본값으로 돌아갑니다.",
+            "현재 카테고리에서 바꾼 값이 모두 기본값으로 돌아갑니다.",
             "취소", CloseModal, "기본값으로", () =>
             {
                 _settings.Reset((SettingsTab)_tab);
@@ -448,7 +448,7 @@ public sealed class UI_Settings : UIWindow
     private void RequestBack()
     {
         if (!_settings.AnyDirty) { _ui.Close<UI_Settings>(); return; }
-        _modal.Prepare(UI_SettingsModal.Kind.Discard, "변경한 설정이 남아 있어요", "저장하지 않고 나갈까요?",
+        _modal.Prepare(UI_SettingsModal.Kind.Discard, "변경한 설정이 남아 있어요", "저장하지 않고 돌아가면 변경한 내용이 사라집니다.",
             "계속 설정", CloseModal, "저장하고 나가기", () => { _settings.SaveCurrent(); CloseModal(); _ui.Close<UI_Settings>(); },
             "저장 안 함", () => { _settings.Discard(); SyncRuntimeOverrides(); CloseModal(); _ui.Close<UI_Settings>(); });
         _ui.Open<UI_SettingsModal>();
@@ -466,9 +466,10 @@ public sealed class UI_Settings : UIWindow
         {
             SettingsValues.DisplayValues d = _settings.Current.display;
             _modal.Prepare(UI_SettingsModal.Kind.Revert, "이 화면 설정을 유지할까요?",
-                $"{d.resolutionWidth} × {d.resolutionHeight} · {new[] { "전체화면", "테두리 없는 창", "창 모드" }[d.windowMode]}",
+                "화면이 잘 보이지 않으면 잠시 기다리세요. 이전 설정으로 자동 복원됩니다.",
                 "이전 설정으로", () => { _settings.RevertDisplay(); CloseModal(); RenderTab(); ShowToast("이전 화면 설정으로 되돌렸어요."); },
-                "이대로 사용", () => { _settings.ConfirmDisplay(); CloseModal(); ShowToast("설정을 적용했어요."); });
+                "이대로 사용", () => { _settings.ConfirmDisplay(); CloseModal(); ShowToast("설정을 적용했어요."); },
+                summary: $"{d.resolutionWidth} × {d.resolutionHeight} · {new[] { "전체화면", "테두리 없는 창", "창 모드" }[d.windowMode]}");
             _ui.Open<UI_SettingsModal>();
         }
         else ShowToast("설정을 적용했어요.");
