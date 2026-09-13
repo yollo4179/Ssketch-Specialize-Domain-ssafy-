@@ -1,5 +1,24 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
+## 2026-09-13 개울 숲 대기방 누락 의존성 반출 (미커밋)
+
+`PF_CreekWaitingRoom`이 로컬 전용 ThirdParty 폴더를 참조하던 에셋 27개를
+AssetDatabase.MoveAsset으로 GUID 유지 이동했다. 최종 프리팹 의존성 186개 중 ThirdParty 참조 0.
+
+| 제목 | 카테고리 | 팩 | ThirdPartyUsed/Synty 아래 경로 | 카탈로그 ID |
+|---|---|---|---|---|
+| 풀둑·바위·고사리·돌담·표지판 모델 | 환경/자연 | PolygonNature | Models/SM_Terrain_GrassEdge_01,02,04 및 Roots_02; SM_Rock_Cluster_Large_02; SM_Plant_Fern_01; SM_Prop_StoneWall_02,03; SM_Prop_RoadSign_01 (.fbx) | — |
+| 물결·낙엽·나비·햇살 FX 메시/재질/텍스처 | FX | PolygonNature | Models/FX/ 및 Materials/FX/ (14개) | — |
+| 풀 파티클 메시·재질·텍스처 | FX | PolygonAncientEmpire | Models/FX_Plane_01.fbx; Materials/FX/FX_Grass_01.mat; Textures/FX/FX_GrassParticle_01.png | — |
+| 공용 파티클 셰이더 | FX | PolygonGeneric | Shaders/Generic_ParticlesLit.shadergraph | — |
+
+## 2026-09-11 WillowVillage 추가 반출 (커밋 전)
+
+`PF_WillowVillage`의 POLYGON Nature 의존성 115개를 `Assets/ThirdPartyUsed/Synty/PolygonNature/`로
+Unity MoveAsset을 통해 GUID 유지 이동했다: 프리팹31, FBX40, PNG23, Material12, TerrainLayer9.
+나무·바위·식생·외곽 산 및 Terrain 표면용이며 별도 카탈로그 ID는 등록하지 않았다.
+기존 아래 집계에 이 미커밋 추가분은 포함되지 않는다. 새 맵의 `Assets/ThirdParty/` 의존성은 0이다.
+
 > 최종 갱신: 2026-09-09
 > 정책·반출 절차는 [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md),
 > 구매/보유한 팩 전체 목록은 [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 참고.
