@@ -261,7 +261,7 @@ public static class SettingsUIBuilder
         // 고른 쪽 색은 UI_SettingsRowToggle이 직접 칠합니다. 여기서 색 전이를 켜면
         // 마우스를 올렸다 뗄 때 normalColor가 그 색을 덮어씁니다.
         button.transition = Selectable.Transition.None;
-        return button;
+        return NoNavigation(button);
     }
 
     private static void BuildSliderRow(TMP_FontAsset font)
@@ -289,6 +289,7 @@ public static class SettingsUIBuilder
         AddImage(handleInner.gameObject, Builtin(BuiltinKnob), new Color32(247, 237, 219, 255)).raycastTarget = false;
         slider.fillRect = fill; slider.handleRect = handle; slider.targetGraphic = handleImage;
         slider.direction = Slider.Direction.LeftToRight;
+        NoNavigation(slider);
         TextMeshProUGUI value = Text(root.transform, "ValueLabel", font, "50", 25, TextAlignmentOptions.Right, Ink, 1352, 8, 58, 50);
         Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_lockIcon", lockIcon),
             ("_slider", slider), ("_valueLabel", value));
@@ -316,9 +317,13 @@ public static class SettingsUIBuilder
     /// 글자 폭이 항목마다 달라서 좌표를 박지 않고 가로 레이아웃에 맡깁니다.
     /// </summary>
     private static RectTransform BuildHotkeyGuide(Transform parent, TMP_FontAsset font,
-        float x, float y, float width, float height)
+        float centerX, float y, float height)
     {
-        RectTransform root = Rect(parent, "KeyboardHints", x, y, width, height);
+        RectTransform root = Rect(parent, "KeyboardHints", centerX, y, 0f, height);
+        // 글 길이에 맞춰 줄었다 늘었다 하고, 가운데를 기준으로 벌어집니다.
+        root.pivot = new Vector2(.5f, 1f);
+        root.anchoredPosition = new Vector2(centerX, -y);
+        root.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         Image background = AddImage(root.gameObject, Builtin(BuiltinSprite), new Color32(234, 219, 200, 82));
         background.type = Image.Type.Sliced; background.raycastTarget = false;
 
@@ -377,7 +382,7 @@ public static class SettingsUIBuilder
         colors.selectedColor = colors.highlightedColor;
         colors.pressedColor = new Color(.85f, .78f, .68f, 1f);
         button.colors = colors;
-        return button;
+        return NoNavigation(button);
     }
 
     private static GameObject CreateRowRoot(string name, out Button focus)
@@ -389,6 +394,7 @@ public static class SettingsUIBuilder
         Image image = root.GetComponent<Image>(); image.color = new Color(1, 1, 1, 0.015f);
         focus = root.GetComponent<Button>(); focus.targetGraphic = image; focus.transition = Selectable.Transition.ColorTint;
         ColorBlock colors = focus.colors; colors.normalColor = Color.white; colors.highlightedColor = new Color(1f, .95f, .86f, .55f); colors.selectedColor = colors.highlightedColor; colors.pressedColor = new Color(.93f, .84f, .70f, .7f); focus.colors = colors;
+        NoNavigation(focus);
         return root;
     }
 
@@ -418,7 +424,7 @@ public static class SettingsUIBuilder
         GameObject root = Root("UI_SettingsModal");
         UI_SettingsModal modal = root.AddComponent<UI_SettingsModal>();
         Image dim = AddImage(Stretch(root.transform, "Dim").gameObject, null, new Color32(74, 70, 64, 153)); dim.raycastTarget = true;
-        RectTransform frame = Center(root.transform, "Frame", 1040, 650);
+        RectTransform frame = Center(root.transform, "Frame", 1100, 650);
         Image frameImage = AddImage(frame.gameObject, LoadSprite(ModalPath), Color.white); frameImage.type = Image.Type.Sliced;
 
         // 프레임도 내용에 맞춰 늘어납니다. 650으로 고정하면 카운트다운과 요약 상자가
@@ -426,13 +432,13 @@ public static class SettingsUIBuilder
         // 여백은 나무 테두리와 찢어진 종이 가장자리가 차지하는 몫입니다.
         VerticalLayoutGroup frameLayout = frame.gameObject.AddComponent<VerticalLayoutGroup>();
         frameLayout.childAlignment = TextAnchor.MiddleCenter;
-        frameLayout.padding = new RectOffset(160, 160, 120, 120);
+        frameLayout.padding = new RectOffset(170, 170, 155, 155);
         frameLayout.childControlWidth = true; frameLayout.childControlHeight = true;
         frameLayout.childForceExpandWidth = false; frameLayout.childForceExpandHeight = false;
         ContentSizeFitter frameFitter = frame.gameObject.AddComponent<ContentSizeFitter>();
         frameFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         LayoutElement frameSize = frame.gameObject.AddComponent<LayoutElement>();
-        frameSize.minHeight = 650f; frameSize.preferredWidth = 1040f;
+        frameSize.minHeight = 650f; frameSize.preferredWidth = 1100f;
 
         // 내용은 세로 레이아웃에 맡깁니다. 좌표를 박아 두면 버튼이 둘일 때와 셋일 때,
         // 카운트다운이 있을 때와 없을 때 간격이 제각각이 됩니다(프로토타입은 흐름 배치).
@@ -592,13 +598,13 @@ public static class SettingsUIBuilder
         for (int i = 0; i < 4; i++)
         {
             float x = 30 + i * 360;
-            tabs[i] = PaperButton(shell, "Tab" + i, names[i], font, x, 104, 342, 66, 27);
-            tabLabels[i] = tabs[i].GetComponentInChildren<TextMeshProUGUI>();
-
-            // 평소에는 투명하고 마우스를 올렸을 때만 옅은 종이색이 뜨게 합니다.
-            Image tabImage = tabs[i].GetComponent<Image>();
-            tabImage.sprite = Builtin(BuiltinSprite); tabImage.type = Image.Type.Sliced;
-            tabImage.color = new Color32(234, 219, 200, 255);
+            // 탭은 글자만 있는 버튼입니다. PaperButton을 쓰면 테두리 상자가 항상 보여
+            // 네 칸 모두 눌린 것처럼 됩니다 — 프로토타입은 선택된 탭에만 표시가 붙습니다.
+            RectTransform tabRect = Rect(shell, "Tab" + i, x, 104, 342, 66);
+            Image tabImage = AddImage(tabRect.gameObject, Builtin(BuiltinSprite), new Color32(234, 219, 200, 255));
+            tabImage.type = Image.Type.Sliced;
+            tabs[i] = tabRect.gameObject.AddComponent<Button>();
+            tabs[i].targetGraphic = tabImage;
             ColorBlock tabColors = tabs[i].colors;
             tabColors.normalColor = new Color(1, 1, 1, 0f);
             tabColors.highlightedColor = new Color(1, 1, 1, .28f);
@@ -606,10 +612,12 @@ public static class SettingsUIBuilder
             tabColors.pressedColor = new Color(1, 1, 1, .42f);
             tabColors.disabledColor = new Color(1, 1, 1, 0f);
             tabs[i].colors = tabColors;
+            NoNavigation(tabs[i]);
+            tabLabels[i] = Text(tabRect, "Label", font, names[i], 27, TextAlignmentOptions.Center, Ink, 0, 0, 342, 66);
 
             // 선택 표시는 종이 칩과 크레용 밑줄 한 쌍입니다. 한 오브젝트로 묶어 두면
             // UI_Settings가 기존 밑줄 배열 하나만 켜고 꺼도 둘이 함께 따라갑니다.
-            RectTransform selected = Rect(tabs[i].transform, "Selected", 0, 0, 342, 66);
+            RectTransform selected = Rect(tabRect, "Selected", 0, 0, 342, 66);
             selected.SetAsFirstSibling();   // 라벨 뒤에 깔립니다.
             RectTransform chip = Rect(selected, "Chip", 0, 0, 342, 66);
             Image chipImage = AddImage(chip.gameObject, Builtin(BuiltinSprite), new Color32(246, 237, 221, 107));
@@ -620,9 +628,12 @@ public static class SettingsUIBuilder
             selected.gameObject.SetActive(i == 0); underlines[i] = selected.gameObject;
         }
 
+        // 머리말은 키캡 바로 위에 와야 합니다. 키캡은 행 안에서 x=970/1199이고 행은
+        // 뷰포트(shell x=30) 안에 있으므로 shell 기준 1000/1229입니다. 머리말 상자도
+        // shell x=30에서 시작하므로 지역 좌표로는 970/1199가 됩니다.
         RectTransform keyHeadings = Rect(shell, "KeyHeadings", 30, 176, 1410, 30);
-        Text(keyHeadings, "PrimaryHeading", font, "기본 키", 18, TextAlignmentOptions.Center, InkDim, 940, 0, 211, 30, true);
-        Text(keyHeadings, "SecondaryHeading", font, "보조 키", 18, TextAlignmentOptions.Center, InkDim, 1169, 0, 211, 30, true);
+        Text(keyHeadings, "PrimaryHeading", font, "기본 키", 18, TextAlignmentOptions.Center, InkDim, 970, 0, 211, 30, true);
+        Text(keyHeadings, "SecondaryHeading", font, "보조 키", 18, TextAlignmentOptions.Center, InkDim, 1199, 0, 211, 30, true);
         keyHeadings.gameObject.SetActive(false);
 
         RectTransform viewport = Rect(shell, "SettingsViewport", 30, 210, 1410, 394);
@@ -640,13 +651,19 @@ public static class SettingsUIBuilder
         ContentSizeFitter fitter = content.gameObject.AddComponent<ContentSizeFitter>(); fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport = viewport; scroll.content = content; scroll.horizontal = false; scroll.vertical = true; scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 42;
 
-        RectTransform scrollBarRect = Rect(shell, "VerticalScrollbar", 1450, 210, 18, 394);
+        // 프로토타입의 스크롤바는 "홈이 파인 트랙 + 목재 손잡이"입니다. 트랙을 거의 투명하게
+        // 두면 손잡이만 허공에 뜬 막대로 보입니다.
+        RectTransform scrollBarRect = Panel(shell, "VerticalScrollbar", 1446, 208, 18, 398,
+            new Color32(209, 190, 159, 107), new Color32(101, 66, 37, 71), 1f, out _, out _);
         Scrollbar scrollBar = scrollBarRect.gameObject.AddComponent<Scrollbar>();
-        AddImage(scrollBarRect.gameObject, null, new Color(1, 1, 1, .03f));
         RectTransform sliding = Stretch(scrollBarRect, "Sliding Area");
         RectTransform handle = Stretch(sliding, "Handle");
         Image handleImage = AddImage(handle.gameObject, LoadSprite(ScrollbarPath), Color.white); handleImage.type = Image.Type.Sliced;
-        scrollBar.handleRect = handle; scrollBar.targetGraphic = handleImage; scrollBar.direction = Scrollbar.Direction.BottomToTop; scroll.verticalScrollbar = scrollBar; scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+        scrollBar.handleRect = handle; scrollBar.targetGraphic = handleImage; scrollBar.direction = Scrollbar.Direction.BottomToTop;
+        scroll.verticalScrollbar = scrollBar;
+        // ExpandViewport를 쓰면 스크롤바가 뜰 때 뷰포트 폭이 줄어 행이 통째로 밀립니다.
+        // 스크롤바는 뷰포트 밖에 따로 놓여 있으므로 숨기기만 합니다.
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
         RectTransform qte = Rect(content, "QteNotice", 0, 0, 1380, 54);
         LayoutElement qteLayout = qte.gameObject.AddComponent<LayoutElement>(); qteLayout.preferredHeight = 54;
@@ -657,10 +674,16 @@ public static class SettingsUIBuilder
         groupHeading.gameObject.SetActive(false);
 
         Button back = WoodButton(shell, "BackButton", "← 뒤로 가기", font, 0, 630, 220, 58, 25);
-        BuildHotkeyGuide(shell, font, 380, 634, 720, 42);
+        // 뒤로 가기(0~220)와 오른쪽 버튼 묶음(1088~1480) 사이 가운데에 놓습니다.
+        // 폭을 720으로 박아 두면 오른쪽 끝이 "이 탭 기본값"과 겹칩니다.
+        BuildHotkeyGuide(shell, font, 654, 634, 42);
         Button reset = PaperButton(shell, "ResetButton", "이 탭 기본값", font, 1088, 634, 180, 48, 20);
         Button apply = WoodButton(shell, "ApplyButton", "적용", font, 1284, 630, 196, 58, 25);
         apply.interactable = false;
+        NoNavigation(back); NoNavigation(reset); NoNavigation(apply);
+        back.gameObject.AddComponent<UI_SettingsFooterFocus>();
+        reset.gameObject.AddComponent<UI_SettingsFooterFocus>();
+        apply.gameObject.AddComponent<UI_SettingsFooterFocus>();
 
         Assign(settings, ("_titleLabel", title), ("_tabDescriptionLabel", description), ("_dirtyLabel", dirty),
             ("_rowContent", content), ("_scrollRect", scroll), ("_keyHeadings", keyHeadings.gameObject),
@@ -769,7 +792,7 @@ public static class SettingsUIBuilder
         colors.disabledColor = new Color(.75f, .75f, .75f, .55f);
         button.colors = colors;
         Text(rect, "Label", font, value, size, TextAlignmentOptions.Center, InkDim, 8, 4, width - 16, height - 8);
-        return button;
+        return NoNavigation(button);
     }
 
     private static Button WoodButton(Transform parent, string name, string value, TMP_FontAsset font, float x, float y, float width, float height, float size)
@@ -780,7 +803,20 @@ public static class SettingsUIBuilder
         button.spriteState = new SpriteState { highlightedSprite = LoadSprite(WoodHoverPath), selectedSprite = LoadSprite(WoodHoverPath), pressedSprite = LoadSprite(WoodPressedPath), disabledSprite = LoadSprite(WoodPath) };
         ColorBlock colors = button.colors; colors.disabledColor = new Color(.72f, .72f, .72f, .56f); button.colors = colors;
         Text(rect, "Label", font, value, size, TextAlignmentOptions.Center, Ink, 12, 4, width - 24, height - 8, true);
-        return button;
+        return NoNavigation(button);
+    }
+
+    /// <summary>
+    /// Unity 자동 내비게이션을 끕니다. 켜 두면 <c>Selectable.OnMove</c>가 우리 이동 처리와
+    /// <b>동시에</b> 돌아, 행이 값을 바꾸는 순간 포커스가 자식 버튼으로 튑니다.
+    /// 설정 창의 이동은 전부 IMoveHandler(행·탭·하단 전달자)가 맡습니다.
+    /// </summary>
+    private static T NoNavigation<T>(T selectable) where T : Selectable
+    {
+        Navigation navigation = selectable.navigation;
+        navigation.mode = Navigation.Mode.None;
+        selectable.navigation = navigation;
+        return selectable;
     }
 
     private static Image AddImage(GameObject go, Sprite sprite, Color color)
@@ -838,7 +874,7 @@ public static class SettingsUIBuilder
         colors.pressedColor = new Color(.78f, .35f, .24f, 1f);
         colors.disabledColor = new Color(1f, 1f, 1f, .25f);
         button.colors = colors;
-        return button;
+        return NoNavigation(button);
     }
 
     private static Sprite Builtin(string path) => AssetDatabase.GetBuiltinExtraResource<Sprite>(path);

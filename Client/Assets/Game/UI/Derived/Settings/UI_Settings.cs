@@ -56,6 +56,7 @@ public sealed class UI_Settings : UIWindow
     private int _rebindSlot;
     private string _rebindPreviousOverride;
     private int _tab;
+    private int _focusedRow;
 
     private static readonly string[] TabDescriptions =
     {
@@ -108,6 +109,17 @@ public sealed class UI_Settings : UIWindow
         _backButton.onClick.AddListener(RequestBack);
         _resetButton.onClick.AddListener(RequestReset);
         _applyButton.onClick.AddListener(Apply);
+
+        // 하단 줄의 방향키 이동도 전달자가 맡습니다. 설정 창의 Selectable은 모두
+        // Navigation.None이라 자동 내비게이션이 대신 움직여 주지 않습니다.
+        Button[] footer = { _backButton, _resetButton, _applyButton };
+        for (int i = 0; i < footer.Length; i++)
+        {
+            if (footer[i] == null) continue;
+            UI_SettingsFooterFocus focus = footer[i].GetComponent<UI_SettingsFooterFocus>()
+                ?? footer[i].gameObject.AddComponent<UI_SettingsFooterFocus>();
+            focus.Configure(this, i);
+        }
         if (_playerActions != null) _runtimeActions = Instantiate(_playerActions);
     }
 
@@ -230,7 +242,7 @@ public sealed class UI_Settings : UIWindow
         SettingsValues.DisplayValues d = _settings.Current.display;
         string[] modes = { "전체화면", "테두리 없는 창", "창 모드" };
         AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, d.windowMode, value =>
-        { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(value, x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTab(); });
+        { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(value, x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTabKeepingFocus(); });
         List<Resolution> resolutions = GetResolutions();
         string[] labels = resolutions.ConvertAll(r => $"{r.width} × {r.height}").ToArray();
         int selected = FindClosestResolution(resolutions, d.resolutionWidth, d.resolutionHeight);
@@ -393,6 +405,45 @@ public sealed class UI_Settings : UIWindow
         else RequestBack();
     }
 
+    /// <summary>하단 버튼 줄의 방향키 이동입니다. 0=뒤로 가기, 1=이 탭 기본값, 2=적용.</summary>
+    public void OnFooterMove(int index, MoveDirection direction)
+    {
+        if (direction == MoveDirection.Up)
+        {
+            for (int i = _rows.Count - 1; i >= 0; i--)
+                if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+            _tabButtons[_tab].Select();
+            return;
+        }
+
+        if (direction != MoveDirection.Left && direction != MoveDirection.Right) return;
+
+        Button[] footer = { _backButton, _resetButton, _applyButton };
+        int step = direction == MoveDirection.Left ? -1 : 1;
+        for (int i = 1; i <= footer.Length; i++)
+        {
+            int next = (index + step * i + footer.Length * i) % footer.Length;
+            if (footer[next] != null && footer[next].interactable) { footer[next].Select(); return; }
+        }
+    }
+
+    /// <summary>
+    /// 목록을 다시 만들되 포커스를 같은 자리에 되돌립니다. 화면 모드를 바꾸면 해상도 행의
+    /// 잠금이 달라져 목록을 새로 만들어야 하는데, 그냥 다시 만들면 포커스를 쥐고 있던
+    /// 행이 파괴되어 <b>방향키 조작이 그대로 끊깁니다</b>.
+    /// </summary>
+    private void RenderTabKeepingFocus()
+    {
+        int index = _focusedRow;
+        RenderTab();
+        if (_rows.Count == 0) return;
+        index = Mathf.Clamp(index, 0, _rows.Count - 1);
+        for (int i = index; i < _rows.Count; i++)
+            if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+        for (int i = index - 1; i >= 0; i--)
+            if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+    }
+
     private void OnRowMove(UI_SettingsRowBase row, MoveDirection direction)
     {
         int index = _rows.IndexOf(row);
@@ -412,6 +463,9 @@ public sealed class UI_Settings : UIWindow
 
     public void OnRowSelected(UI_SettingsRowBase row)
     {
+        // 값이 바뀌어 목록을 다시 만들 때 같은 자리로 포커스를 되돌리기 위해 기억합니다.
+        int index = _rows.IndexOf(row);
+        if (index >= 0) _focusedRow = index;
         if (row == null || _scrollRect == null || _scrollRect.viewport == null) return;
         Canvas.ForceUpdateCanvases();
         RectTransform target = (RectTransform)row.transform;
