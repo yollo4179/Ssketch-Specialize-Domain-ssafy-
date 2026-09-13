@@ -7,7 +7,11 @@
 스케일 1로 배치한다. 거울/화판/텔레포트는 기존 bootstrap이 연결한다.
 `Tools > Waiting Yard > Build Creek Waiting Environment`는 배치표를 읽어 프리팹을 다시 굽는다.
 프리팹 수동 배치 수정은 재생성 시 덮이므로 재생성 전 해당 수정을 배치표/생성기에 반영한다.
-산맥 메시가 실제 이동 경계이며 별도 투명벽은 없다. `LocalDaylightZone`은 카메라가 영역 안에
+산은 기존 POLYGON Nature Mountain_01/03 및 Boulder/Cluster 에셋으로 구성하고
+숲의 Reference_LavenderCliff 재질을 재사용한다. 에셋 메시 충돌과 정상 투명벽을 포함한다.
+`Tools > Waiting Yard > Refine Mountains Only`는 내부 배치를 보존하고 산/정상 경계만 갱신한다.
+`CreekFallRecovery.asset`에서
+추락 감지 영역과 중앙 근처 평지의 복귀 좌표를 조정한다. `LocalDaylightZone`은 카메라가 영역 안에
 있을 때 렌더 구간의 조명만 바꾸고 복원한다. 원본 Synty 재질은 그대로 유지한다.
 
 ## WillowVillage 배치 (2026-09-11)

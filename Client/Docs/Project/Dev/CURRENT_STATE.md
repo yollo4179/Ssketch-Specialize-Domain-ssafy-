@@ -1,5 +1,37 @@
 # Current Implementation State
 
+## 2026-09-14 — 기존 Synty 에셋으로 대기방 산 교체 (최신)
+
+직접 생성한 산 메시 대신 기존 POLYGON Nature Mountain_01/03 24개와
+Boulder_01/Cluster_Large_01 바위 40개로 경계를 구성한다. 기존 숲 절벽과 동일한
+Reference_LavenderCliff 재질 및 바위 원본 재질을 사용한다. 내부 배치/고정 낮/추락 복귀 유지.
+정상 투명 경계는 산에 묻힌 로컬 반경 30m, y=-10~75m의 64개 겹치는 BoxCollider다.
+Play Mode 산기슭 충돌 360방향, 정상벽 360방향, 캐릭터 정상 이탈 차단16방향 확인.
+누락 참조/Console error/private ThirdParty 의존성 0. 실제 멀티플레이/빌드는 미검증.
+
+## 2026-09-14 — 대기방 산 사면 개선 및 정상 투명벽 (최신)
+
+산을 9단 사면과 높이/폭이 다른 능선으로 다듬고 산기슭·이끼·바위 재질로 구분했다.
+능선(로컬 반경 약 30m)을 따라 64개 겹치는 BoxCollider를 배치했다. 하단은 산 속에
+묻히고 상단은 로컬 y=75m까지 이어져 정상에서 바깥으로 넘어가는 것을 차단한다.
+평지에는 새 투명벽이 없다. 추락 복귀/고정 낮/대기방 내부 배치는 유지했다.
+`Tools > Waiting Yard > Refine Mountains Only`로 산과 정상 경계만 갱신할 수 있다.
+Play Mode 정상 위 높이에서 360방향 raycast, CharacterController 16방향 이동 차단 확인.
+화면 검토 및 Console error 0. 실제 키 입력·멀티플레이·빌드는 미검증.
+
+## 2026-09-13 — 대기방 산맥 복원·추락 복귀 (최신)
+
+사용자의 롤백 요청으로 투명벽과 추가 외곽 풍경 60개를 제거하고 이전 산맥을 복원했다.
+생성기/산 메시/기존 식생 재질은 변경 전 Git 내용으로 되돌렸으며 고정 낮 조명은 유지한다.
+`FallRecoveryZone`과 `CreekFallRecovery.asset`이 맵 아래 로컬 y=-10~-250m,
+x/z ±256m의 추락을 잡아 중앙 근처 마른 평지 (-2,0.3,4)로 복귀시킨다.
+정중앙은 개울이므로 이 평지를 선택했다. `CharacterMotor.MoveVertical`에서 복귀하며
+낙하/넉백 속도 및 폭발 착지 추적을 초기화하고 소지 상태는 유지한다.
+호스트·예측 공용 이동 tick 경로에 적용했다. Play Mode 추락 3곳 복귀/착지,
+원본 맵/정상 지형 비대상 확인. 롤백 후 프리팹의 산맥/낮 조명/복귀 컴포넌트와
+투명벽/추가 외곽 풍경 부재를 확인했다. 이번 롤백에서 Play Mode 검증은 반복하지 않았다.
+Console error 0, private ThirdParty 의존성 0. 실제 멀티플레이와 빌드는 미검증.
+
 Last reviewed: 2026-09-13
 Reviewed by: Codex (개울 숲 대기방 산 경계·고정 낮 조명; 기존 Drawing 서버 계약 클라이언트
 연동 범위 포함) · Claude (설정 UI 구현 진행 상태 추가)
