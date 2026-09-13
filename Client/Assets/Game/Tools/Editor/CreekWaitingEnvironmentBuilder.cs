@@ -114,65 +114,100 @@ public static class CreekWaitingEnvironmentBuilder
         }
     }
 
-    private static void BuildMountains(GameObject root)
+    [MenuItem("Tools/Waiting Yard/Refine Mountains Only")]
+    public static void RefineMountains()
     {
-        Transform old = root.transform.Find("Outer_Rock_Enclosure");
-        if (old != null) old.gameObject.SetActive(false);
-        Transform existing = root.transform.Find("Continuous_Mountain_Enclosure");
-        if (existing != null) Object.DestroyImmediate(existing.gameObject);
-        var vertices = new List<Vector3>();
-        var triangles = new List<int>();
-        const int segments = 128;
-        float[] radii = { 17.5f, 19f, 21f, 26f, 36f };
-        float[] heights = { -5f, 3f, 9f, 13f, -5f };
-        var grid = new Vector3[5, segments];
-        for (int i = 0; i < segments; i++)
+        if (EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play Mode first.");
+        var root = PrefabUtility.LoadPrefabContents(Path);
+        try
         {
-            float angle = i * Mathf.PI * 2f / segments;
-            var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            direction /= Mathf.Max(Mathf.Abs(direction.x), Mathf.Abs(direction.y));
-            float variation = Mathf.Sin(angle * 9f) * 2f + Mathf.Cos(angle * 5f) * 1.5f;
-            for (int ring = 0; ring < 5; ring++)
-                grid[ring, i] = new Vector3(direction.x * radii[ring],
-                    heights[ring] + (ring == 2 || ring == 3 ? variation : 0f), direction.y * radii[ring]);
+            BuildMountains(root);
+            PrefabUtility.SaveAsPrefabAsset(root, Path);
         }
-        for (int ring = 0; ring < 4; ring++)
-            for (int i = 0; i < segments; i++)
-            {
-                int next = (i + 1) % segments;
-                AddTriangle(vertices, triangles, grid[ring, i], grid[ring, next], grid[ring + 1, i]);
-                AddTriangle(vertices, triangles, grid[ring, next], grid[ring + 1, next], grid[ring + 1, i]);
-            }
-        string meshPath = Folder + "/ContinuousMountains.asset";
-        Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-        if (mesh == null) { mesh = new Mesh(); AssetDatabase.CreateAsset(mesh, meshPath); }
-        mesh.Clear();
-        mesh.name = "ContinuousMountains";
-        mesh.SetVertices(vertices);
-        mesh.SetTriangles(triangles, 0);
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        EditorUtility.SetDirty(mesh);
-        string materialPath = Folder + "/MountainStone.mat";
-        Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
-        if (material == null)
-        {
-            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            material.SetColor("_BaseColor", new Color(0.38f, 0.43f, 0.31f));
-            material.SetFloat("_Smoothness", 0f);
-            AssetDatabase.CreateAsset(material, materialPath);
-        }
-        var mountain = new GameObject("Continuous_Mountain_Enclosure");
-        mountain.transform.SetParent(root.transform, false);
-        mountain.AddComponent<MeshFilter>().sharedMesh = mesh;
-        mountain.AddComponent<MeshRenderer>().sharedMaterial = material;
-        mountain.AddComponent<MeshCollider>().sharedMesh = mesh;
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        AssetDatabase.SaveAssets();
     }
 
-    private static void AddTriangle(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, Vector3 c)
+    private static void BuildMountains(GameObject root)
     {
-        int start = vertices.Count;
-        vertices.Add(a); vertices.Add(b); vertices.Add(c);
-        triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
+        foreach (string name in new[] { "Continuous_Mountain_Enclosure", "Asset_Mountain_Enclosure", "Summit_Invisible_Barrier" })
+        {
+            Transform previous = root.transform.Find(name);
+            if (previous != null) Object.DestroyImmediate(previous.gameObject);
+        }
+        const string vendor = "Assets/ThirdPartyUsed/Synty/PolygonNature/Prefabs/";
+        var mountainA = AssetDatabase.LoadAssetAtPath<GameObject>(vendor + "Terrain/SM_Terrain_Mountain_01.prefab");
+        var mountainB = AssetDatabase.LoadAssetAtPath<GameObject>(vendor + "Terrain/SM_Terrain_Mountain_03.prefab");
+        var boulder = AssetDatabase.LoadAssetAtPath<GameObject>(vendor + "Rocks/SM_Rock_Boulder_01.prefab");
+        var cluster = AssetDatabase.LoadAssetAtPath<GameObject>(vendor + "Rocks/SM_Rock_Cluster_Large_01.prefab");
+        var cliffMaterial = AssetDatabase.LoadAssetAtPath<Material>(
+            "Assets/Game/Features/Environment/Prefabs/WillowCreek/Reference_LavenderCliff.mat");
+        if (mountainA == null || mountainB == null || boulder == null || cluster == null || cliffMaterial == null)
+            throw new System.InvalidOperationException("The existing creek mountain/rock assets are required.");
+        var group = new GameObject("Asset_Mountain_Enclosure");
+        group.transform.SetParent(root.transform, false);
+        for (int i = 0; i < 24; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 24f;
+            Vector3 direction = SquareDirection(angle);
+            bool broad = i % 3 == 1;
+            var mountain = (GameObject)PrefabUtility.InstantiatePrefab(broad ? mountainB : mountainA, group.transform);
+            mountain.name = "CreekCliff_" + i.ToString("D2");
+            mountain.transform.localPosition = direction * (32f + Mathf.Sin(angle * 5f) * 1.5f) + Vector3.down * 1.8f;
+            mountain.transform.localRotation = Quaternion.Euler(0, i * 137.5f, 0);
+            float scale = broad ? 0.66f : 0.46f + (i % 4) * 0.035f;
+            mountain.transform.localScale = new Vector3(scale, scale * (0.95f + (i % 3) * 0.08f), scale);
+            foreach (var renderer in mountain.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var materials = renderer.sharedMaterials;
+                for (int j = 0; j < materials.Length; j++) materials[j] = cliffMaterial;
+                renderer.sharedMaterials = materials;
+            }
+            EnsureMeshColliders(mountain);
+        }
+        for (int i = 0; i < 40; i++)
+        {
+            float angle = (i + 0.35f) * Mathf.PI * 2f / 40f;
+            var source = i % 3 == 0 ? boulder : cluster;
+            var rock = (GameObject)PrefabUtility.InstantiatePrefab(source, group.transform);
+            rock.name = "CreekFoothill_" + i.ToString("D2");
+            rock.transform.localPosition = SquareDirection(angle) * (22.5f + (i % 3) * 0.6f)
+                + Vector3.down * 0.6f;
+            rock.transform.localRotation = Quaternion.Euler(0, i * 73f, 0);
+            rock.transform.localScale = Vector3.one * (i % 3 == 0 ? 2.8f : 1.65f);
+            EnsureMeshColliders(rock);
+        }
+
+        // A closed invisible perimeter is buried in the overlapping asset ridge.
+        // It extends above all summits so jumping across a low saddle is also blocked.
+        var barrier = new GameObject("Summit_Invisible_Barrier");
+        barrier.transform.SetParent(root.transform, false);
+        const int segments = 64;
+        for (int i = 0; i < segments; i++)
+        {
+            Vector3 a = SquareDirection(i * Mathf.PI * 2f / segments) * 30f;
+            Vector3 b = SquareDirection((i + 1) * Mathf.PI * 2f / segments) * 30f;
+            Vector3 tangent = b - a;
+            var wall = new GameObject("RidgeGuard_" + i.ToString("D2"));
+            wall.transform.SetParent(barrier.transform, false);
+            wall.transform.localPosition = (a + b) * 0.5f + Vector3.up * 32.5f;
+            wall.transform.localRotation = Quaternion.LookRotation(Vector3.Cross(tangent, Vector3.up));
+            wall.AddComponent<BoxCollider>().size = new Vector3(tangent.magnitude + 0.8f, 85f, 1.2f);
+        }
+    }
+
+    private static Vector3 SquareDirection(float angle)
+    {
+        var direction = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+        return direction / Mathf.Max(Mathf.Abs(direction.x), Mathf.Abs(direction.z));
+    }
+
+    private static void EnsureMeshColliders(GameObject root)
+    {
+        foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (filter.sharedMesh == null || filter.GetComponent<Collider>() != null) continue;
+            filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+        }
     }
 }

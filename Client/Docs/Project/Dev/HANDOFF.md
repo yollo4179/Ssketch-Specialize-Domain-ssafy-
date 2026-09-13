@@ -1,5 +1,75 @@
 # AI Handoff
 
+## 2026-09-14 — 주어진 에셋과 기존 숲 분위기에 맞춘 산 교체 (Codex)
+
+- 요청: 직접 만든 산이 환경과 어울리지 않으므로 사용자가 제공한 에셋 활용.
+- 확인: 최신 현황/인계, git 상태/로그, 활성 씬/Console, 생성기 전체 산 구간,
+  ThirdPartyUsed의 Mountain_01/03, Boulder_01, Cluster_Large_01 프리팹/메시/재질,
+  기존 숲의 Reference_LavenderCliff 사용 상태와 실제 크기. 원본 에셋은 수정하지 않음.
+- 변경: CreekWaitingEnvironmentBuilder.BuildMountains를 에셋 조립으로 교체하고
+  RefineMountains로 PF_CreekWaitingRoom의 산 계층만 갱신. 산24/기슭 바위40개,
+  높이·회전·폭을 달리하고 기존 숲 절벽의 재질을 재사용. 직접 만든 산 메시 Renderer/Collider 제거.
+  예전 메시/전용 재질 파일은 보존하지만 현재 프리팹에서는 사용하지 않는다.
+- 안전: 에셋 MeshCollider와 정상 투명벽64개. 정상 경계는 반경30m, 바닥-10/상단75m.
+  낮 조명/복귀/기존 내부 환경은 보존. 새 ThirdParty 반출/패키지 추가 없음.
+- 검증: Play Mode 산기슭 y=2 충돌 raycast360/360, 정상벽 y=20 raycast360/360,
+  CharacterController y=21에서 16방향 이동 시도 모두 차단. 누락 스크립트/재질 0,
+  private ThirdParty 의존성0, Console error0. Art/references/WaitingForest_asset_mountains.png
+  SRP 렌더 육안 확인. 실제 키 입력/멀티플레이/빌드는 미검증. Play Mode 종료.
+
+## 2026-09-14 — 자연스러운 산 사면과 정상 투명벽 (Codex)
+
+- 요청: 기존 산을 덜 어색하게 다듬고 꼭대기에서 넘어가지 못하도록 투명벽 추가.
+- 확인: 최신 현황/인계/프리팹 규칙, git 상태/로그, 활성 InGameScene/Console,
+  CreekWaitingEnvironmentBuilder 전체 산 생성부, MountainStone/프리팹 참조,
+  FallRecoveryZone 및 LocalDaylightZone. 기존 관련 없는 폰트 변경 보존.
+- 변경: 생성기 산 메시를 9단/64분할로 변경, 주기적으로 이어지는 비대칭 높이/폭과
+  작은 사면 굴곡 추가. MountainFoothill/Lichen/Rock 재질 3개 및 meta 생성.
+  ContinuousMountains 메시와 PF_CreekWaitingRoom의 산 계층만 Editor로 갱신했다.
+  내부 식생/화판/거울 배치를 다시 생성하지 않도록 RefineMountains 메뉴를 추가했다.
+- 정상 경계: Summit_Invisible_Barrier 아래 RidgeGuard_00~63. 각 능선 구간을 따라
+  회전한 BoxCollider가 0.8m 여유로 겹친다. 바닥은 양끝 능선 최소 높이보다 3m 아래,
+  상단은 로컬 y=75m. 렌더러 없음. 복귀/낮 조명 컴포넌트 유지 확인.
+- 검증: Play Mode 로컬 y=20에서 벽 raycast 360/360. 캐릭터를 y=21, 능선 안쪽에 놓고
+  16방향으로 각각 18m 이동 시도 → 16/16 차단. Console error 0, SRP 렌더 육안 확인
+  (Art/references/WaitingForest_refined_mountains.png). 실제 키 입력/네트워크/빌드는 미실시.
+  Play Mode는 종료했다. 기존 추락 복귀 코드는 이번 작업에서 변경하지 않았다.
+
+## 2026-09-13 — 투명벽·추가 외곽 풍경 롤백 (Codex)
+
+- 사용자 요청으로 직전 풍경 변경을 취소. 변경 전 Git 내용과 현재 diff를 확인하여
+  CreekWaitingEnvironmentBuilder, ContinuousMountains, PF_CreekWaitingRoom 및
+  해당 재생성에서 바뀐 Stable 재질의 AlphaToMask 값만 복원했다.
+- 이전 요청인 추락 복귀는 유지. 복원한 프리팹에 FallRecoveryZone만 Unity Editor로
+  다시 연결했다. LocalDaylightZone도 유지. 관련 없는 변경/커밋은 건드리지 않았다.
+- 검증: 재임포트/컴파일 후 Console error 0. 프리팹 로드 검사에서 산맥/낮 조명/복귀
+  컴포넌트 존재, Invisible_PlayArea_Boundary/Outside_Woodland_And_Rocks 부재 확인.
+  이번 롤백에서는 Play Mode 보행 검증을 반복하지 않았다. Editor는 Play Mode 종료 상태.
+
+## 2026-09-13 — 중앙 추락 복귀와 투명벽 너머 풍경 (Codex)
+
+- 요청: 떨어지면 중앙으로 복귀. 작업 중 사용자 후속 지시로 이동 경계를 산에서 투명벽으로
+  교체하고 바깥 풍경을 꾸밈. 두 요청 모두 반영했다.
+- 확인: 최신 AGENTS/현황/인계/로그, 프리팹 규칙, git 상태/로그, 활성 씬/Console,
+  CharacterMotor/CharacterMotorState/상태별 MoveVertical 호출, StunnableActor,
+  WillowCreekLayout/Bootstrap/Lounge 및 생성기/프리팹 참조. 중앙 지형 높이와 캡슐 빈 공간 검사.
+- 변경: FallRecoveryConfig.cs/CreekFallRecovery.asset, FallRecoveryZone.cs 및 meta,
+  CharacterMotor.MoveVertical 복귀 처리, CreekWaitingEnvironmentBuilder, PF_CreekWaitingRoom,
+  ContinuousMountains 메시와 풍경 재질. 새 외곽 나무/바위는 기존 ThirdPartyUsed 에셋 사용.
+- 복귀 영역/지점은 설정 에셋에서 조정. 중앙 개울을 피해 로컬 (-2,0.3,4) 선택.
+  모터의 낙하/외력 속도를 0으로 복원하고 carrying 및 시선 yaw를 유지한다.
+  이동 tick 안에서 실행해 호스트 확정/예측 경로가 같은 처리를 수행한다.
+- 바깥 풍경은 Outside_Scenery_Terrain/Outside_Woodland_And_Rocks(60개), 이동 제한은
+  Invisible_PlayArea_Boundary(BoxCollider 4개, Renderer 0). 고정 낮 설정은 유지.
+- 실제 검증: Play Mode 모터를 서로 다른 추락 위치 3곳(중앙 아래/맵 밖 70m/80m)에 놓고
+  authoritative tick 실행 → 모두 (-2,0.3,4), 속도/외력 0, 소지 상태 유지. 100 tick 후
+  (-2,0.01,4), grounded=true. 메인 y=0과 개울 y=-2는 복귀 비대상 확인.
+  투명벽 raycast 360/360, 실제 CharacterController.Move 이탈 차단 16/16.
+  Renderer 재질/셰이더 검사 이상 0, private ThirdParty 의존성 0, Console error 0.
+  Play Mode SRP 캡처 Art/references/WaitingForest_scenery.png 육안 확인.
+- 한계: 실제 서버 멀티플레이 왕복, 빌드, 성능 측정은 미실시. 시작 시 실행 중이던 Editor는
+  코드 적용/검증을 위해 재시작했고, 종료 시 Play Mode를 껐다.
+
 Updated: 2026-09-13
 Agent/tool: Codex
 
