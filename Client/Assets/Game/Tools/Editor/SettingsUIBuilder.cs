@@ -52,6 +52,7 @@ public static class SettingsUIBuilder
     public static void Build()
     {
         HeritageCareTmpFontAssetGenerator.EnsureFontAsset();
+        SettingsIconGenerator.EnsureIcons();
         AssetDatabase.Refresh();
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath)
             ?? throw new InvalidOperationException("문화재돌봄체 TMP 에셋을 찾지 못했습니다.");
@@ -296,7 +297,11 @@ public static class SettingsUIBuilder
         Image dim = AddImage(Stretch(root.transform, "Dim").gameObject, null, new Color32(74, 70, 64, 153)); dim.raycastTarget = true;
         RectTransform frame = Center(root.transform, "Frame", 1040, 650);
         Image frameImage = AddImage(frame.gameObject, LoadSprite(ModalPath), Color.white); frameImage.type = Image.Type.Sliced;
-        TextMeshProUGUI symbol = Text(frame, "SymbolLabel", font, "↶", 58, TextAlignmentOptions.Center, Crayon, 460, 72, 120, 74, true);
+        // 기호는 텍스트가 아니라 스프라이트입니다. 문화재돌봄체에 ↶ ✎ ▣ 글리프가 없습니다.
+        RectTransform symbolRect = Rect(frame, "SymbolIcon", 487, 68, 66, 66);
+        Image symbol = AddImage(symbolRect.gameObject, LoadSprite(SettingsIconGenerator.RevertIconPath), Crayon);
+        symbol.preserveAspect = true;
+        symbol.raycastTarget = false;
         TextMeshProUGUI title = Text(frame, "TitleLabel", font, "설정을 되돌릴까요?", 42, TextAlignmentOptions.Center, Ink, 140, 160, 760, 62, true);
         TextMeshProUGUI body = Text(frame, "BodyLabel", font, string.Empty, 24, TextAlignmentOptions.Center, InkDim, 140, 230, 760, 52);
         Slider countdown = CreateCountdown(frame, 220, 316, 600, 16);
@@ -304,7 +309,12 @@ public static class SettingsUIBuilder
         Button left = PaperButton(frame, "LeftButton", "이전 설정으로", font, 156, 484, 220, 58, 23);
         Button middle = PaperButton(frame, "MiddleButton", "저장 안 함", font, 410, 484, 220, 58, 23);
         Button primary = WoodButton(frame, "PrimaryButton", "이대로 사용", font, 664, 480, 240, 66, 25);
-        Assign(modal, ("_symbolLabel", symbol), ("_titleLabel", title), ("_bodyLabel", body),
+        Assign(modal,
+            ("_symbolIcon", symbol),
+            ("_resetSprite", LoadSprite(SettingsIconGenerator.RevertIconPath)),
+            ("_discardSprite", LoadSprite(SettingsIconGenerator.PencilIconPath)),
+            ("_revertSprite", LoadSprite(SettingsIconGenerator.MonitorIconPath)),
+            ("_titleLabel", title), ("_bodyLabel", body),
             ("_countdownLabel", countdownLabel), ("_countdownSlider", countdown),
             ("_leftButton", left), ("_middleButton", middle), ("_primaryButton", primary),
             ("_leftLabel", left.GetComponentInChildren<TextMeshProUGUI>()),
@@ -357,7 +367,13 @@ public static class SettingsUIBuilder
 
         TextMeshProUGUI title = Text(shell, "TitleLabel", font, "설정", 50, TextAlignmentOptions.Left, Ink, 30, 0, 360, 60, true);
         TextMeshProUGUI description = Text(shell, "TabDescriptionLabel", font, "게임 화면이 보이는 방식을 정합니다.", 21, TextAlignmentOptions.Left, InkDim, 30, 59, 970, 38);
-        TextMeshProUGUI dirty = Text(shell, "DirtyLabel", font, "변경됨 ✎", 21, TextAlignmentOptions.Right, Crayon, 1160, 20, 280, 40, true);
+        TextMeshProUGUI dirty = Text(shell, "DirtyLabel", font, "변경됨", 21, TextAlignmentOptions.Right, Crayon, 1160, 20, 252, 40, true);
+        // 연필은 DirtyLabel의 자식입니다. RefreshDirty가 라벨 오브젝트만 껐다 켜므로
+        // 자식으로 두면 표시 상태가 저절로 따라갑니다.
+        RectTransform dirtyMark = Rect(dirty.transform, "DirtyMark", 258, 7, 26, 26);
+        Image dirtyImage = AddImage(dirtyMark.gameObject, LoadSprite(SettingsIconGenerator.PencilIconPath), Crayon);
+        dirtyImage.preserveAspect = true;
+        dirtyImage.raycastTarget = false;
         dirty.gameObject.SetActive(false);
 
         Button[] tabs = new Button[4]; TextMeshProUGUI[] tabLabels = new TextMeshProUGUI[4]; GameObject[] underlines = new GameObject[4];

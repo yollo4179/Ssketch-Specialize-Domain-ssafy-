@@ -9,7 +9,12 @@ public sealed class UI_SettingsModal : UIModal
 {
     public enum Kind { Reset, Discard, Revert }
 
-    [SerializeField] private TextMeshProUGUI _symbolLabel;
+    [Tooltip("기호는 폰트 문자가 아니라 스프라이트입니다. 문화재돌봄체에 ↶ ✎ ▣ 글리프가 "
+        + "없어서 텍스트로 찍으면 □로 치환됩니다. 흰색 실루엣을 색으로 물들여 씁니다.")]
+    [SerializeField] private Image _symbolIcon;
+    [SerializeField] private Sprite _resetSprite;
+    [SerializeField] private Sprite _discardSprite;
+    [SerializeField] private Sprite _revertSprite;
     [SerializeField] private TextMeshProUGUI _titleLabel;
     [SerializeField] private TextMeshProUGUI _bodyLabel;
     [SerializeField] private TextMeshProUGUI _countdownLabel;
@@ -52,7 +57,9 @@ public sealed class UI_SettingsModal : UIModal
         _middle = middle;
         _middleButton.gameObject.SetActive(!string.IsNullOrEmpty(middleText));
         _middleLabel.text = middleText ?? string.Empty;
-        _symbolLabel.text = kind == Kind.Reset ? "↶" : kind == Kind.Discard ? "✎" : "▣";
+        _symbolIcon.sprite = kind == Kind.Reset ? _resetSprite
+            : kind == Kind.Discard ? _discardSprite
+            : _revertSprite;
         bool revert = kind == Kind.Revert;
         _countdownSlider.gameObject.SetActive(revert);
         _countdownLabel.gameObject.SetActive(revert);

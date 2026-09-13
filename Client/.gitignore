@@ -168,6 +168,9 @@ __pycache__/
 
 # Local user profile (per-machine runtime data)
 /json/userProfils.json
+# 설정 창이 저장하는 값입니다. 해상도·음량·키 바인딩은 PC마다 달라야 하므로
+# 커밋하면 남의 모니터 해상도가 내 게임에 적용됩니다.
+/json/gameSettings.json
 # Vivox 에디터 자격 증명은 팀 보안 채널로 별도 공유합니다.
 /ProjectSettings/Packages/com.unity.services.vivox/Settings.json
 

@@ -413,7 +413,8 @@ public sealed class UI_Settings : UIWindow
     private void RequestReset()
     {
         string name = _tabLabels[_tab].text;
-        _modal.Prepare(UI_SettingsModal.Kind.Reset, $"{name} 설정을 기본값으로 되돌릴까요?", string.Empty,
+        _modal.Prepare(UI_SettingsModal.Kind.Reset, $"{name} 설정을 기본값으로 되돌릴까요?",
+            "이 탭에서 바꾼 값이 모두 기본값으로 돌아갑니다.",
             "취소", CloseModal, "기본값으로", () =>
             {
                 _settings.Reset((SettingsTab)_tab);
