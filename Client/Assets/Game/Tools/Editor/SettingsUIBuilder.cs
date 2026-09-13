@@ -395,8 +395,13 @@ public static class SettingsUIBuilder
         keyHeadings.gameObject.SetActive(false);
 
         RectTransform viewport = Rect(shell, "SettingsViewport", 30, 210, 1410, 394);
-        Image viewportImage = AddImage(viewport.gameObject, null, new Color(1, 1, 1, .001f));
-        Mask mask = viewport.gameObject.AddComponent<Mask>(); mask.showMaskGraphic = false;
+        // 잘라내기는 RectMask2D로 합니다. Mask(스텐실)를 쓰면 마스크 그래픽이 실제로
+        // 그려져야 스텐실이 기록되는데, UI 정점 색은 8비트로 양자화되므로 알파를
+        // 0.001로 두면 0이 되어 마스크 셰이더의 clip(a - 0.001)이 전부 버립니다.
+        // 그러면 스텐실이 비어 목록 전체가 사라집니다. RectMask2D는 그래픽이 필요 없습니다.
+        Image viewportImage = AddImage(viewport.gameObject, null, new Color(1, 1, 1, 0f));
+        viewportImage.raycastTarget = true;   // 휠 스크롤 입력을 받기 위한 것입니다. 그리지는 않습니다.
+        viewport.gameObject.AddComponent<RectMask2D>();
         RectTransform content = Rect(viewport, "RowContent", 0, 0, 1380, 394);
         content.anchorMin = new Vector2(0, 1); content.anchorMax = new Vector2(0, 1); content.pivot = new Vector2(0, 1);
         VerticalLayoutGroup layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
