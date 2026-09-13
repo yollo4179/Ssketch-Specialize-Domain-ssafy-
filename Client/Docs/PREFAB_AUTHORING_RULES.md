@@ -1,5 +1,27 @@
 # Prefab / 설정 에셋 제작·검증 규칙
 
+## 개울 숲 대기방 배치 (2026-09-13)
+
+`Features/Environment/Prefabs/CreekWaitingRoom/PF_CreekWaitingRoom`은 작은 숲 대기방의
+환경 프리팹이다. `WillowCreekLayout.EnvironmentPrefab`으로 연결하며 지형 때문에 회전 0,
+스케일 1로 배치한다. 거울/화판/텔레포트는 기존 bootstrap이 연결한다.
+`Tools > Waiting Yard > Build Creek Waiting Environment`는 배치표를 읽어 프리팹을 다시 굽는다.
+프리팹 수동 배치 수정은 재생성 시 덮이므로 재생성 전 해당 수정을 배치표/생성기에 반영한다.
+산맥 메시가 실제 이동 경계이며 별도 투명벽은 없다. `LocalDaylightZone`은 카메라가 영역 안에
+있을 때 렌더 구간의 조명만 바꾸고 복원한다. 원본 Synty 재질은 그대로 유지한다.
+
+## WillowVillage 배치 (2026-09-11)
+
+현재 InGameScene에는 지하 원점 (0,-605.28,0)에 이 프리팹을 연결했다. 실행 후 메인 맵의
+개울 승강장에서 E로 진입하고 확장 맵 중앙 승강장에서 복귀한다. 프리팹 선택은 시작 씬을 바꾸지 않는다.
+초기 지면 존재 검사 전 Physics.SyncTransforms로 지하 프리팹의 실제 위치를 반영해야 한다.
+
+`Assets/Game/Features/Environment/Prefabs/WillowVillage/PF_WillowVillage.prefab`은 120×120m Terrain과
+주택 4채를 포함하는 독립 환경이다. 회전 0/스케일 1로 배치하고 기존 바닥과 중첩하지 않는다.
+씬 조명을 사용하며 자동 런타임 스폰/집 소유권 등록은 포함하지 않는다.
+입구를 넓힌 Body 메시 오버라이드는 이 맵 전용이다. 공용 Cabin 원본에 역적용하지 않는다.
+실제 게임 연결 시 플레이어 이동, HouseDoor 자동 열림, 소유권/네트워크를 별도 검증한다.
+
 > 작성일: 2026-08-27 (2026-08-27 적용 범위 정리)
 
 ## 1. 어디에 적용되는가
@@ -90,6 +112,15 @@ EditorUtility.SetDirty(target);
 컬링된다. `RecalculateNormals` 뒤 평균 노멀의 y 부호를 찍어 보면 바로 안다.
 
 ## 3. 왜
+
+### WillowCreek 배치 메모 (2026-09-11)
+
+`Features/Environment/Prefabs/WillowCreek/PF_WillowCreek`는 자체 지형을 포함하는 36×36m
+수동 배치용 환경이다. 지형·나무·바위·식생 계층을 나눴으며, 기존 Synty 원본을 수정하는 대신
+이 프리팹의 전용 머티리얼로 색을 조정한다. `PF_WillowCreek_Daylight`는 선택 사항으로,
+기존 태양과 중복 배치하지 않는다. Volume 효과는 카메라의 URP Post Processing이 필요하다.
+환경 본체에는 카메라나 전역 조명이 없고, 기존 게임 씬과 카탈로그에 자동 연결되지 않는다.
+
 
 - Prefab/설정 에셋 미제작: 다음 작업에서 같은 것을 또 절차적으로 새로 만들게 되거나,
   씬을 벗어나면 재사용이 불가능해진다. 조정 값은 프로그래머만 만질 수 있게 된다.

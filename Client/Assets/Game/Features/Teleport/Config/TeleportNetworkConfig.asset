@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0019bfde7200df94eb83afae300a6683, type: 3}
+  m_Name: TeleportNetworkConfig
+  m_EditorClassIdentifier: Assembly-CSharp::TeleportNetworkConfig
+  _waypoints:
+  - Id: village
+    DisplayName: "\uBA54\uC778 \uB9C8\uC744"
+    ArrivalPosition: {x: -11.8, y: 0.2, z: 0}
+    PadAnchor: {x: -14, y: 0, z: 0}
+    PadRowYawDeg: 90
+    PadSpacing: 3
+  - Id: willowvillage
+    DisplayName: "\uBC84\uB4DC\uB098\uBB34 \uB9C8\uC744"
+    ArrivalPosition: {x: 1.8, y: -603.68, z: 0}
+    PadAnchor: {x: 0, y: -603.9, z: 0}
+    PadRowYawDeg: 90
+    PadSpacing: 3
+  - Id: creekforest
+    DisplayName: "\uAC1C\uC6B8 \uC232"
+    ArrivalPosition: {x: 11, y: -898.6, z: 2}
+    PadAnchor: {x: 13.5, y: -898.65, z: 2}
+    PadRowYawDeg: 90
+    PadSpacing: 3
+  _routes:
+  - FromId: village
+    ToId: willowvillage
+  - FromId: village
+    ToId: creekforest
+  - FromId: willowvillage
+    ToId: village
+  - FromId: willowvillage
+    ToId: creekforest
+  - FromId: creekforest
+    ToId: village
+  - FromId: creekforest
+    ToId: willowvillage

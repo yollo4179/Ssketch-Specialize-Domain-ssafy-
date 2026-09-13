@@ -37,6 +37,17 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
         _isOwnedByPlayer = isOwnedByPlayer;
     }
 
+    /// <summary>
+    /// 연습용 화판으로 바꿉니다. 대기 마당은 화판을 프리팹에 미리 켜 둔 채로 들고
+    /// 있었지만, 런타임에 세우는 연습 공간(<see cref="CreekForestLoungeBootstrap"/>)은
+    /// 마을과 같은 <c>PAINTING_STATION</c> 프리팹을 쓰므로 세운 뒤 켜 줘야 합니다.
+    /// 마을 이젤은 이 값을 건드리지 않습니다.
+    /// </summary>
+    public void SetFreeDraw(bool value)
+    {
+        _freeDraw = value;
+    }
+
     /// <summary>다른 시스템(무기 등)이 "지금 누군가 그림을 그리는 중인지" 물을 때 씁니다.
     /// 이 프로젝트에는 아직 그런 시스템이 없지만, 원본 프로토타입과 같은 이름으로 남겨
     /// 나중에 붙일 자리를 표시합니다.</summary>
