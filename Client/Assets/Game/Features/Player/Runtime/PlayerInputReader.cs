@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public sealed class PlayerInputReader : MonoBehaviour
 {
+    public static PlayerInputReader Local { get; private set; }
     private InputManager _inputManager;
     private InputActionAsset _runtimeActions;
     private InputActionMap _actionMap;
@@ -19,13 +20,15 @@ public sealed class PlayerInputReader : MonoBehaviour
     private InputAction _carry;
     private InputAction _push;
     private InputAction _throw;
+    private SettingsService _settings;
 
     /// <summary>
     /// InputActionAsset을 플레이어 인스턴스 전용으로 복제하고 필요한 Action을 연결합니다.
     /// </summary>
     public void Configure(
         InputManager inputManager,
-        PlayerInputConfig config)
+        PlayerInputConfig config,
+        SettingsService settings = null)
     {
         ReleaseRuntimeActions();
 
@@ -44,6 +47,12 @@ public sealed class PlayerInputReader : MonoBehaviour
 
         _runtimeActions = Instantiate(config.Actions);
         _actionMap = FindActionMap(_runtimeActions, config.ActionMap);
+        _settings = settings;
+        if (_settings != null)
+        {
+            _settings.Applied += ApplySavedOverrides;
+            ApplySavedOverrides();
+        }
         _move = FindAction(_actionMap, config.MoveAction);
         _run = FindAction(_actionMap, config.RunAction);
         _jump = FindAction(_actionMap, config.JumpAction);
@@ -57,13 +66,25 @@ public sealed class PlayerInputReader : MonoBehaviour
 
     private void OnEnable()
     {
+        Local = this;
         _actionMap?.Enable();
     }
 
     private void OnDisable()
     {
         _actionMap?.Disable();
+        if (ReferenceEquals(Local, this))
+            Local = null;
     }
+
+    public bool WasPressedThisFrame(string actionName) =>
+        FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
+
+    public bool WasReleasedThisFrame(string actionName) =>
+        FindRuntimeAction(actionName)?.WasReleasedThisFrame() == true;
+
+    public bool IsPressed(string actionName) =>
+        FindRuntimeAction(actionName)?.IsPressed() == true;
 
     /// <summary>
     /// 이번 프레임의 이동 벡터와 Down/Pressing/Up 플래그를 한 번만 읽어 반환합니다.
@@ -142,6 +163,9 @@ public sealed class PlayerInputReader : MonoBehaviour
     /// </summary>
     private void ReleaseRuntimeActions()
     {
+        if (_settings != null)
+            _settings.Applied -= ApplySavedOverrides;
+        _settings = null;
         _actionMap?.Disable();
 
         if (_runtimeActions != null)
@@ -160,6 +184,35 @@ public sealed class PlayerInputReader : MonoBehaviour
         _push = null;
         _throw = null;
     }
+
+    private void ApplySavedOverrides()
+    {
+        if (_runtimeActions == null || _settings == null)
+            return;
+        bool wasEnabled = _actionMap.enabled;
+        if (wasEnabled)
+            _actionMap.Disable();
+        try
+        {
+            _runtimeActions.RemoveAllBindingOverrides();
+            string json = _settings.Saved.inputOverrides;
+            if (!string.IsNullOrWhiteSpace(json))
+                _runtimeActions.LoadBindingOverridesFromJson(json);
+        }
+        catch (Exception exception)
+        {
+            _runtimeActions.RemoveAllBindingOverrides();
+            Debug.LogWarning($"저장된 조작 키를 적용하지 못해 기본 키를 사용합니다: {exception.Message}");
+        }
+        finally
+        {
+            if (wasEnabled)
+                _actionMap.Enable();
+        }
+    }
+
+    private InputAction FindRuntimeAction(string actionName) =>
+        _actionMap?.FindAction(actionName, false);
 
     private static InputActionMap FindActionMap(
         InputActionAsset actions,

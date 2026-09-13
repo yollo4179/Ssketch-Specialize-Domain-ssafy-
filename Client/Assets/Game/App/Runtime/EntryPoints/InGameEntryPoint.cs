@@ -230,7 +230,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             PlayerInputReader inputReader =
                 _player.GetComponent<PlayerInputReader>();
-            inputReader.Configure(services.Input, _playerInputConfig);
+            inputReader.Configure(services.Input, _playerInputConfig, services.Settings);
 
             CharacterMotor characterMotor =
                 _player.GetComponent<CharacterMotor>();
@@ -272,6 +272,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 playerCamera,
                 cameraTarget,
                 visibility);
+            SettingsValues.GameplayValues userCamera =
+                GameInstance.Instance.Services.Settings.Current.gameplay;
+            cameraController.ApplyUserSettings(
+                SettingsService.MapMouseSensitivity(userCamera.mouseSens),
+                userCamera.fov);
+            GameInstance.Instance.Services.Settings.ApplyCurrentGraphicsToCameras();
 
             // 플레이어는 CharacterController로 움직여서 Rigidbody가 없었고, 그래서
             // 폭발/테이저 같은 피격이 통째로 통과했습니다(Physics.OverlapSphere가 모으는

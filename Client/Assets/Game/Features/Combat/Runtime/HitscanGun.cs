@@ -168,7 +168,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         HeldItemUtility.SyncWeaponSocketToCameraMode(
             _player, transform.parent, _useHandGunPoint);
 
-        if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
             Drop();
             return;

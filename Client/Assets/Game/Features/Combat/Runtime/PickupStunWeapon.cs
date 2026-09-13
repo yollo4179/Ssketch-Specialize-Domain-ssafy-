@@ -150,7 +150,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
         HeldItemUtility.SyncMeleeSocketToCameraMode(_player, _socket);
 
-        if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
             Drop();
             return;

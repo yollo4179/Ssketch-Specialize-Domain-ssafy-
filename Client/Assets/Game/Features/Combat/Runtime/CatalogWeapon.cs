@@ -95,7 +95,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         SyncSocket();
 
-        if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
             Drop();
             return;

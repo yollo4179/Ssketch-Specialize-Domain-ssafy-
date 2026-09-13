@@ -10,6 +10,8 @@ public interface IVivoxSdkGateway : IDisposable
     bool IsInitialized { get; }
     bool IsLoggedIn { get; }
     bool IsInputMuted { get; }
+    IReadOnlyList<string> OutputDeviceNames { get; }
+    IReadOnlyList<string> InputDeviceNames { get; }
     event Action<VoiceParticipantSnapshot> ParticipantChanged;
     event Action<string, string> ParticipantRemoved;
     Task InitializeAsync(IVivoxTokenProvider tokenProvider = null);
@@ -19,10 +21,14 @@ public interface IVivoxSdkGateway : IDisposable
     Task LeaveChannelAsync(string channelName);
     Task LeaveAllChannelsAsync();
     void SetInputMuted(bool muted);
+    Task SetOutputDeviceAsync(string deviceName);
+    Task SetInputDeviceAsync(string deviceName);
+    void SetOutputVolume(int percent);
 }
 
 public sealed class VivoxSdkGateway : IVivoxSdkGateway
 {
+    private const string DefaultSystemDevice = "Default System Device";
     // Vivox 16.11.0의 공개 확장 메서드는 연결값만 덮어쓰므로, 에디터의
     // Settings.json에 남은 Test Mode도 서버 토큰 경로에 맞게 명시적으로 끈다.
     private const string VivoxTestModeOption = "com.unity.services.vivox.is-test-mode";
@@ -39,6 +45,8 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
         _service.InitializationState == VivoxInitializationState.Initialized;
     public bool IsLoggedIn => _service != null && _service.IsLoggedIn;
     public bool IsInputMuted => _service != null && _service.IsInputDeviceMuted;
+    public IReadOnlyList<string> OutputDeviceNames => GetOutputDeviceNames();
+    public IReadOnlyList<string> InputDeviceNames => GetInputDeviceNames();
     public event Action<VoiceParticipantSnapshot> ParticipantChanged;
     public event Action<string, string> ParticipantRemoved;
 
@@ -124,6 +132,66 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
             _service.MuteInputDevice();
         else
             _service.UnmuteInputDevice();
+    }
+
+    public Task SetOutputDeviceAsync(string deviceName)
+    {
+        if (!IsInitialized)
+            return Task.CompletedTask;
+        string target = string.IsNullOrEmpty(deviceName) ? DefaultSystemDevice : deviceName;
+        foreach (VivoxOutputDevice device in _service.AvailableOutputDevices)
+        {
+            if (string.Equals(device.DeviceName, target, StringComparison.Ordinal))
+                return _service.SetActiveOutputDeviceAsync(device);
+        }
+        foreach (VivoxOutputDevice device in _service.AvailableOutputDevices)
+            if (string.Equals(device.DeviceName, DefaultSystemDevice, StringComparison.Ordinal))
+                return _service.SetActiveOutputDeviceAsync(device);
+        return Task.CompletedTask;
+    }
+
+    public Task SetInputDeviceAsync(string deviceName)
+    {
+        if (!IsInitialized)
+            return Task.CompletedTask;
+        string target = string.IsNullOrEmpty(deviceName) ? DefaultSystemDevice : deviceName;
+        foreach (VivoxInputDevice device in _service.AvailableInputDevices)
+        {
+            if (string.Equals(device.DeviceName, target, StringComparison.Ordinal))
+                return _service.SetActiveInputDeviceAsync(device);
+        }
+        foreach (VivoxInputDevice device in _service.AvailableInputDevices)
+            if (string.Equals(device.DeviceName, DefaultSystemDevice, StringComparison.Ordinal))
+                return _service.SetActiveInputDeviceAsync(device);
+        return Task.CompletedTask;
+    }
+
+    public void SetOutputVolume(int percent)
+    {
+        if (IsInitialized)
+            _service.SetOutputDeviceVolume(Math.Max(-50, Math.Min(50, percent - 50)));
+    }
+
+    private IReadOnlyList<string> GetOutputDeviceNames()
+    {
+        if (!IsInitialized)
+            return Array.Empty<string>();
+        var names = new List<string>();
+        foreach (VivoxOutputDevice device in _service.AvailableOutputDevices)
+            if (!string.Equals(device.DeviceName, DefaultSystemDevice, StringComparison.Ordinal))
+                names.Add(device.DeviceName);
+        return names;
+    }
+
+    private IReadOnlyList<string> GetInputDeviceNames()
+    {
+        if (!IsInitialized)
+            return Array.Empty<string>();
+        var names = new List<string>();
+        foreach (VivoxInputDevice device in _service.AvailableInputDevices)
+            if (!string.Equals(device.DeviceName, DefaultSystemDevice, StringComparison.Ordinal))
+                names.Add(device.DeviceName);
+        return names;
     }
 
     public void Dispose()

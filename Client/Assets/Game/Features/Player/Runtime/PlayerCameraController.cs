@@ -1,7 +1,6 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 
 public sealed class PlayerCameraController : MonoBehaviour
 {
@@ -9,15 +8,6 @@ public sealed class PlayerCameraController : MonoBehaviour
     [SerializeField] private Transform _target;
     [SerializeField] private LocalFirstPersonVisibility _visibility;
     [SerializeField] private eCameraViewMode _initialMode = eCameraViewMode.ThirdPerson;
-
-    /// <summary>1인칭/3인칭 전환 키입니다. 코드 수정 없이 바꿀 수 있도록 노출합니다.
-    /// F1/F2는 시점을 직접 지정하고, ViewToggle 키는 둘을 번갈아 전환합니다.</summary>
-    [SerializeField] private Key _firstPersonKey = Key.F1;
-    [SerializeField] private Key _thirdPersonKey = Key.F2;
-    [SerializeField] private Key _viewToggleKey = Key.V;
-    [Tooltip("누르고 있는 동안 캐릭터는 그대로 두고 화면만 돌립니다(프리룩). 떼면 시점이 "
-        + "원래 자리로 돌아옵니다.")]
-    [SerializeField] private eFreeLookButton _freeLookButton = eFreeLookButton.Middle;
 
     [Tooltip("프리룩을 뗀 뒤 시점이 캐릭터 뒤로 돌아오는 데 걸리는 시간(초)입니다. "
         + "0이면 즉시 돌아와 화면이 튑니다.")]
@@ -151,6 +141,15 @@ public sealed class PlayerCameraController : MonoBehaviour
         InitializeStrategies();
     }
 
+    /// <summary>설정 창의 감도와 평시 시야각을 즉시 반영합니다. 조준 시야각은 유지합니다.</summary>
+    public void ApplyUserSettings(float lookSensitivity, float baseFieldOfView)
+    {
+        _lookSensitivity = Mathf.Clamp(lookSensitivity, 0.02f, 0.14f);
+        _defaultFieldOfView = Mathf.Clamp(baseFieldOfView, 60f, 110f);
+        if (_camera != null && CurrentMode != eCameraViewMode.Aim)
+            _camera.fieldOfView = _defaultFieldOfView;
+    }
+
     private void InitializeStrategies()
     {
         if (_isInitialized)
@@ -203,15 +202,15 @@ public sealed class PlayerCameraController : MonoBehaviour
         {
             // PLAYER_CAMERA_RULES.md 기준대로 F1=1인칭 / F2=3인칭 직접 지정을 유지하고,
             // 나중에 추가된 단일 토글(기본 V)도 함께 남겨 둡니다.
-            if (keyboard[_firstPersonKey].wasPressedThisFrame)
+            if (PlayerInputReader.Local?.WasPressedThisFrame("ViewFirstPerson") == true)
             {
                 SwitchMode(eCameraViewMode.FirstPerson);
             }
-            else if (keyboard[_thirdPersonKey].wasPressedThisFrame)
+            else if (PlayerInputReader.Local?.WasPressedThisFrame("ViewThirdPerson") == true)
             {
                 SwitchMode(eCameraViewMode.ThirdPerson);
             }
-            else if (keyboard[_viewToggleKey].wasPressedThisFrame)
+            else if (PlayerInputReader.Local?.WasPressedThisFrame("ViewToggle") == true)
             {
                 SwitchMode(CurrentMode == eCameraViewMode.FirstPerson
                     ? eCameraViewMode.ThirdPerson
@@ -227,7 +226,7 @@ public sealed class PlayerCameraController : MonoBehaviour
         // 커서 잠금 해제나 UI 차단으로 아래에서 일찍 빠져나가기 <b>전에</b> 부릅니다.
         // 조준 중에 Escape를 누르거나 평가 UI가 열리면, 여기서 조준이 풀리지 않는 한
         // 견착 시점에 그대로 갇힙니다.
-        UpdateAim(mouse);
+        UpdateAim();
 
         if (SuppressCursorLock)
         {
@@ -253,7 +252,7 @@ public sealed class PlayerCameraController : MonoBehaviour
             return;
         }
 
-        UpdateFreeLook(mouse);
+        UpdateFreeLook();
 
         Vector2 lookDelta = mouse.delta.ReadValue() * _lookSensitivity;
         _yaw += lookDelta.x;
@@ -272,7 +271,7 @@ public sealed class PlayerCameraController : MonoBehaviour
     /// 우클릭으로 더 들어갈 곳이 없고, 여기서 시점을 바꾸면 F1으로 고른 1인칭이
     /// 우클릭 한 번에 3인칭으로 튕겨 나갑니다.
     /// </summary>
-    private void UpdateAim(Mouse mouse)
+    private void UpdateAim()
     {
         // 초기화 전에는 SwitchMode가 시점을 바꾸는 대신 <b>초기 시점</b>을 덮어씁니다.
         // 그대로 두면 아직 조립 중인 플레이어가 견착으로 시작해 버립니다.
@@ -281,7 +280,7 @@ public sealed class PlayerCameraController : MonoBehaviour
             return;
         }
 
-        if (CanAimNow(mouse))
+        if (CanAimNow())
         {
             if (CurrentMode == eCameraViewMode.ThirdPerson)
             {
@@ -299,16 +298,9 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     /// <summary>조준으로 들어가거나 조준을 유지할 수 있는 조건입니다. 하나라도 어긋나면
     /// <see cref="UpdateAim"/>이 평시 3인칭으로 되돌립니다.</summary>
-    private bool CanAimNow(Mouse mouse)
+    private bool CanAimNow()
     {
-        if (mouse == null || !mouse.rightButton.isPressed)
-        {
-            return false;
-        }
-
-        // 프리룩과 같은 버튼으로 설정돼 있으면 조준을 포기합니다. 한 버튼이 "화면만 돌리기"와
-        // "몸을 화면에 맞추기"를 동시에 맡으면 정반대로 동작해 어느 쪽도 성립하지 않습니다.
-        if (_freeLookButton == eFreeLookButton.Right)
+        if (PlayerInputReader.Local?.IsPressed("Aim") != true)
         {
             return false;
         }
@@ -328,21 +320,9 @@ public sealed class PlayerCameraController : MonoBehaviour
         return HeldItemUtility.IsRangedEquipped && PlayerActionGate.CanUseHeldItem;
     }
 
-    private ButtonControl FreeLookControl(Mouse mouse)
+    private void UpdateFreeLook()
     {
-        switch (_freeLookButton)
-        {
-            case eFreeLookButton.Left: return mouse.leftButton;
-            case eFreeLookButton.Right: return mouse.rightButton;
-            default: return mouse.middleButton;
-        }
-    }
-
-    private void UpdateFreeLook(Mouse mouse)
-    {
-        ButtonControl button = FreeLookControl(mouse);
-
-        if (button.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("FreeLook") == true)
         {
             // 복귀 중에 다시 누르면, 돌아가려던 목적지를 그대로 유지합니다 —
             // 여기서 현재 yaw로 덮으면 반쯤 돌아간 자리가 새 기준이 되어 시점이 흘러갑니다.
@@ -353,7 +333,7 @@ public sealed class PlayerCameraController : MonoBehaviour
             _freeLookReturnRemaining = 0f;
             _isFreeLookHeld = true;
         }
-        else if (button.wasReleasedThisFrame && _isFreeLookHeld)
+        else if (PlayerInputReader.Local?.WasReleasedThisFrame("FreeLook") == true && _isFreeLookHeld)
         {
             _isFreeLookHeld = false;
             _freeLookReturnRemaining = _freeLookReturnSeconds;

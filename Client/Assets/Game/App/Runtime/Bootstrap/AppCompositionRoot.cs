@@ -95,6 +95,10 @@ public static class AppCompositionRoot
             room,
             fallbackAuthentication: null,
             tokenProvider: vivoxTokenProvider);
+        AudioManager audio = new AudioManager();
+        SettingsService settings = new SettingsService();
+        settings.AttachAudio(audio);
+        settings.AttachVoice(vivox, voiceChat);
 
         return new AppServices(
             uiManager,
@@ -126,6 +130,8 @@ public static class AppCompositionRoot
             chat,
             vivox,
             voiceChat,
-            vivoxTokens);
+            vivoxTokens,
+            audio,
+            settings);
     }
 }

@@ -47,7 +47,7 @@ public sealed class MyWorldEntryPoint : MonoBehaviour
 
         PlayerInputReader inputReader =
             player.GetComponent<PlayerInputReader>();
-        inputReader.Configure(services.Input, _playerInputConfig);
+        inputReader.Configure(services.Input, _playerInputConfig, services.Settings);
 
         CharacterMotor characterMotor = player.GetComponent<CharacterMotor>();
         characterMotor.Configure(

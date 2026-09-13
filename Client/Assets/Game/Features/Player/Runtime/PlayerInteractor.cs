@@ -503,12 +503,10 @@ public sealed class PlayerInteractor : MonoBehaviour
     }
 
     /// <summary>획득한 아이템을 버리지 않고 맨손(1번)과 아이템(2번) 사이에서 전환합니다.
-    /// 키 자체는 Input System의 Keyboard를 직접 읽습니다 — PlayerInputConfig의 Action으로
-    /// 빼려면 InputActionAsset에 바인딩을 추가해야 하므로, 그 전까지의 임시 배선입니다.</summary>
+    /// 키는 PlayerControls의 Holster/EquipItem 액션을 통해 읽습니다.</summary>
     private void UpdateHeldItemHotkeys()
     {
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard == null || !HeldItemUtility.HasItem)
+        if (!HeldItemUtility.HasItem)
         {
             return;
         }
@@ -523,13 +521,13 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        if (keyboard.digit1Key.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("Holster") == true)
         {
             HeldItemUtility.Holster();
             return;
         }
 
-        if (keyboard.digit2Key.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("EquipItem") == true)
         {
             HeldItemUtility.Unholster();
         }

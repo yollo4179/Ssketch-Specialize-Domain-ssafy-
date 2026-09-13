@@ -1,0 +1,90 @@
+using System;
+using UnityEngine;
+
+/// <summary>적용·저장 시 복사해 사용하는 설정 값입니다. JsonUtility가 읽을 수 있는 필드만 둡니다.</summary>
+[Serializable]
+public sealed class SettingsValues
+{
+    public int version = 2;
+    public DisplayValues display = new DisplayValues();
+    public AudioValues audio = new AudioValues();
+    public GameplayValues gameplay = new GameplayValues();
+    public string inputOverrides = string.Empty;
+
+    [Serializable]
+    public sealed class DisplayValues
+    {
+        public int windowMode = 1;
+        public int resolutionWidth = 1920;
+        public int resolutionHeight = 1080;
+        public bool vsync;
+        public string graphicPreset = "보통";
+
+        public DisplayValues Copy() => new DisplayValues
+        {
+            windowMode = windowMode,
+            resolutionWidth = resolutionWidth,
+            resolutionHeight = resolutionHeight,
+            vsync = vsync,
+            graphicPreset = graphicPreset
+        };
+    }
+
+    [Serializable]
+    public sealed class AudioValues
+    {
+        public int master = 80;
+        public int bgm = 70;
+        public int sfx = 85;
+        public int voice = 90;
+        public string voiceOutputDevice = string.Empty;
+        public string voiceInputDevice = string.Empty;
+        public bool micMuted;
+        public bool muteBackground = true;
+
+        public AudioValues Copy() => new AudioValues
+        {
+            master = master,
+            bgm = bgm,
+            sfx = sfx,
+            voice = voice,
+            voiceOutputDevice = voiceOutputDevice,
+            voiceInputDevice = voiceInputDevice,
+            micMuted = micMuted,
+            muteBackground = muteBackground
+        };
+    }
+
+    [Serializable]
+    public sealed class GameplayValues
+    {
+        public int mouseSens = 50;
+        public int fov = 85;
+        public bool profanityFilter = true;
+
+        public GameplayValues Copy() => new GameplayValues
+        {
+            mouseSens = mouseSens,
+            fov = fov,
+            profanityFilter = profanityFilter
+        };
+    }
+
+    public static SettingsValues CreateDefaults()
+    {
+        var result = new SettingsValues();
+        Resolution resolution = Screen.currentResolution;
+        result.display.resolutionWidth = resolution.width > 0 ? resolution.width : Screen.width;
+        result.display.resolutionHeight = resolution.height > 0 ? resolution.height : Screen.height;
+        return result;
+    }
+
+    public SettingsValues Copy() => new SettingsValues
+    {
+        version = version,
+        display = display.Copy(),
+        audio = audio.Copy(),
+        gameplay = gameplay.Copy(),
+        inputOverrides = inputOverrides ?? string.Empty
+    };
+}

@@ -1,0 +1,659 @@
+using System;
+using System.Collections.Generic;
+using System.Collections;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+public sealed class UI_Settings : UIWindow
+{
+    [Serializable]
+    private sealed class ControlDef
+    {
+        public string label;
+        public string action;
+        public string part;
+        public string help;
+        public string group;
+        public ControlDef(string label, string action, string help, string group = null, string part = null)
+        { this.label = label; this.action = action; this.help = help; this.group = group; this.part = part; }
+    }
+
+    [SerializeField] private TextMeshProUGUI _titleLabel;
+    [SerializeField] private TextMeshProUGUI _tabDescriptionLabel;
+    [SerializeField] private TextMeshProUGUI _dirtyLabel;
+    [SerializeField] private Button[] _tabButtons;
+    [SerializeField] private TextMeshProUGUI[] _tabLabels;
+    [SerializeField] private GameObject[] _tabUnderlines;
+    [SerializeField] private RectTransform _rowContent;
+    [SerializeField] private ScrollRect _scrollRect;
+    [SerializeField] private GameObject _keyHeadings;
+    [SerializeField] private GameObject _qteNotice;
+    [SerializeField] private TextMeshProUGUI _groupHeadingPrefab;
+    [SerializeField] private Button _backButton;
+    [SerializeField] private Button _resetButton;
+    [SerializeField] private Button _applyButton;
+    [SerializeField] private UI_SettingsRowSelector _selectorPrefab;
+    [SerializeField] private UI_SettingsRowToggle _togglePrefab;
+    [SerializeField] private UI_SettingsRowSlider _sliderPrefab;
+    [SerializeField] private UI_SettingsRowKeyBind _keyBindPrefab;
+    [SerializeField] private InputActionAsset _playerActions;
+
+    private readonly List<UI_SettingsRowBase> _rows = new List<UI_SettingsRowBase>();
+    private readonly List<GameObject> _decorations = new List<GameObject>();
+    private readonly float[] _scrollPositions = { 1f, 1f, 1f, 1f };
+    private SettingsService _settings;
+    private UIManager _ui;
+    private UI_SettingsModal _modal;
+    private UI_SettingsToast _toast;
+    private InputActionAsset _runtimeActions;
+    private InputActionRebindingExtensions.RebindingOperation _rebind;
+    private Coroutine _layoutRefresh;
+    private UI_SettingsRowKeyBind _rebindRow;
+    private int _rebindControlIndex = -1;
+    private int _rebindSlot;
+    private string _rebindPreviousOverride;
+    private int _tab;
+    private int _focusedRow;
+
+    private static readonly string[] TabDescriptions =
+    {
+        "게임 화면이 보이는 방식을 정합니다.",
+        "키와 마우스 버튼을 원하는 대로 바꿉니다.",
+        "음량과 음성 대화 장치를 조절합니다.",
+        "조작감과 채팅 표시를 손봅니다."
+    };
+
+    /// <summary>
+    /// 프로토타입과 같은 순서·그룹·설명입니다. 그룹이 채워진 항목 앞에 머리말을 답니다.
+    /// </summary>
+    private static readonly ControlDef[] Controls =
+    {
+        new ControlDef("앞으로 이동", "Move", "캐릭터를 시선 방향 앞으로 이동합니다.", "이동", "up"),
+        new ControlDef("뒤로 이동", "Move", "캐릭터를 뒤쪽으로 이동합니다.", null, "down"),
+        new ControlDef("왼쪽 이동", "Move", "캐릭터를 왼쪽으로 이동합니다.", null, "left"),
+        new ControlDef("오른쪽 이동", "Move", "캐릭터를 오른쪽으로 이동합니다.", null, "right"),
+        new ControlDef("달리기", "Run", "누르고 있는 동안 더 빠르게 이동합니다."),
+        new ControlDef("점프", "Jump", "캐릭터가 뛰어오릅니다."),
+        new ControlDef("상호작용·집기", "Interact", "문을 열고, 물건을 집거나 내려놓습니다.", "행동"),
+        new ControlDef("그리기·보강", "Carry", "이젤에서 그리기를 시작하거나 그림을 보강합니다."),
+        new ControlDef("밀기", "Push", "근처의 들 수 있는 물체를 밀어냅니다."),
+        new ControlDef("던지기·재장전", "Throw", "그림을 던지거나 장착한 무기를 재장전합니다."),
+        new ControlDef("공격·사용", "Attack", "장착한 도구나 무기를 사용합니다."),
+        new ControlDef("장착 아이템 버리기", "DropWeapon", "현재 손에 든 무기를 바닥에 내려놓습니다."),
+        new ControlDef("맨손 전환", "Holster", "획득한 아이템을 보관하고 맨손으로 전환합니다."),
+        new ControlDef("아이템 꺼내기", "EquipItem", "보관 중인 아이템을 다시 손에 듭니다."),
+        new ControlDef("1인칭 시점", "ViewFirstPerson", "카메라를 1인칭 시점으로 전환합니다.", "카메라"),
+        new ControlDef("3인칭 시점", "ViewThirdPerson", "카메라를 3인칭 시점으로 전환합니다."),
+        new ControlDef("시점 전환", "ViewToggle", "1인칭과 3인칭 시점을 번갈아 전환합니다."),
+        new ControlDef("프리룩", "FreeLook", "누르는 동안 캐릭터 방향을 유지한 채 화면만 돌립니다."),
+        new ControlDef("조준", "Aim", "원거리 무기를 들었을 때 견착 조준합니다.")
+    };
+
+    protected override void OnInitialize()
+    {
+        foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true)) HeritageFonts.TryApply(text);
+        _titleLabel.text = "설정";
+        string[] names = { "화면", "조작", "소리", "게임플레이" };
+        for (int i = 0; i < _tabButtons.Length; i++)
+        {
+            int index = i;
+            _tabLabels[i].text = names[i];
+            _tabButtons[i].onClick.AddListener(() => SelectTab(index));
+            UI_SettingsTabFocus focus = _tabButtons[i].GetComponent<UI_SettingsTabFocus>()
+                ?? _tabButtons[i].gameObject.AddComponent<UI_SettingsTabFocus>();
+            focus.Configure(this, index);
+        }
+        _backButton.onClick.AddListener(RequestBack);
+        _resetButton.onClick.AddListener(RequestReset);
+        _applyButton.onClick.AddListener(Apply);
+
+        // 하단 줄의 방향키 이동도 전달자가 맡습니다. 설정 창의 Selectable은 모두
+        // Navigation.None이라 자동 내비게이션이 대신 움직여 주지 않습니다.
+        Button[] footer = { _backButton, _resetButton, _applyButton };
+        for (int i = 0; i < footer.Length; i++)
+        {
+            if (footer[i] == null) continue;
+            UI_SettingsFooterFocus focus = footer[i].GetComponent<UI_SettingsFooterFocus>()
+                ?? footer[i].gameObject.AddComponent<UI_SettingsFooterFocus>();
+            focus.Configure(this, i);
+        }
+        if (_playerActions != null) _runtimeActions = Instantiate(_playerActions);
+    }
+
+    public void Configure(SettingsService settings, UIManager ui,
+        UI_SettingsModal modal, UI_SettingsToast toast)
+    {
+        _settings = settings;
+        _ui = ui;
+        _modal = modal;
+        _toast = toast;
+        _settings.Changed += RefreshDirty;
+        _settings.Applied += SyncRuntimeOverrides;
+        SyncRuntimeOverrides();
+    }
+
+    protected override void OnOpened()
+    {
+        RenderTab();
+        _tabButtons[_tab].Select();
+    }
+
+    protected override void OnClosed() => CancelRebind(false);
+
+    private void OnDestroy()
+    {
+        if (_settings == null) return;
+        _settings.Changed -= RefreshDirty;
+        _settings.Applied -= SyncRuntimeOverrides;
+    }
+
+    private void SyncRuntimeOverrides()
+    {
+        if (_runtimeActions == null || _settings == null) return;
+        _runtimeActions.RemoveAllBindingOverrides();
+        string json = _settings.Current.inputOverrides;
+        if (!string.IsNullOrEmpty(json))
+            _runtimeActions.LoadBindingOverridesFromJson(json);
+    }
+
+    private void SelectTab(int tab)
+    {
+        _scrollPositions[_tab] = _scrollRect.verticalNormalizedPosition;
+        _tab = Mathf.Clamp(tab, 0, 3);
+        RenderTab();
+        if (_rows.Count > 0) _rows[0].Select();
+    }
+
+    public void OnTabMove(int index, MoveDirection direction)
+    {
+        if (direction == MoveDirection.Left || direction == MoveDirection.Right)
+        {
+            int next = Mathf.Clamp(index + (direction == MoveDirection.Left ? -1 : 1), 0, _tabButtons.Length - 1);
+            if (next != index)
+            {
+                _scrollPositions[_tab] = _scrollRect.verticalNormalizedPosition;
+                _tab = next;
+                RenderTab();
+                _tabButtons[next].Select();
+            }
+            return;
+        }
+
+        if (direction == MoveDirection.Down && _rows.Count > 0)
+            _rows[0].Select();
+        else if (direction == MoveDirection.Up)
+            _backButton.Select();
+    }
+
+    private void RenderTab()
+    {
+        foreach (UI_SettingsRowBase row in _rows) if (row != null) Destroy(row.gameObject);
+        foreach (GameObject decoration in _decorations) if (decoration != null) Destroy(decoration);
+        _rows.Clear();
+        _decorations.Clear();
+        _tabDescriptionLabel.text = TabDescriptions[_tab];
+        for (int i = 0; i < _tabLabels.Length; i++)
+        {
+            _tabLabels[i].fontStyle = i == _tab ? FontStyles.Bold : FontStyles.Normal;
+            if (_tabUnderlines != null && i < _tabUnderlines.Length && _tabUnderlines[i] != null)
+                _tabUnderlines[i].SetActive(i == _tab);
+        }
+        _keyHeadings.SetActive(_tab == 1);
+        _qteNotice.SetActive(_tab == 1);
+        switch (_tab)
+        {
+            case 0: BuildDisplay(); break;
+            case 1: BuildControls(); break;
+            case 2: BuildAudio(); break;
+            default: BuildGameplay(); break;
+        }
+        if (_qteNotice.activeSelf)
+            _qteNotice.transform.SetAsLastSibling();
+        RebuildRowsLayout();
+        _scrollRect.verticalNormalizedPosition = _scrollPositions[_tab];
+        if (_layoutRefresh != null) StopCoroutine(_layoutRefresh);
+        _layoutRefresh = StartCoroutine(RebuildRowsNextFrame());
+        RefreshDirty();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Debug.Log($"[Settings] {_tabLabels[_tab].text} 탭에 설정 행 {_rows.Count}개를 표시했습니다.", this);
+#endif
+    }
+
+    private void RebuildRowsLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(_rowContent);
+        Canvas.ForceUpdateCanvases();
+    }
+
+    private IEnumerator RebuildRowsNextFrame()
+    {
+        yield return null;
+        RebuildRowsLayout();
+        _scrollRect.verticalNormalizedPosition = _scrollPositions[_tab];
+        _layoutRefresh = null;
+    }
+
+    private void BuildDisplay()
+    {
+        SettingsValues.DisplayValues d = _settings.Current.display;
+        string[] modes = { "전체화면", "테두리 없는 창", "창 모드" };
+        AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, d.windowMode, value =>
+        { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(value, x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTabKeepingFocus(); });
+        List<Resolution> resolutions = GetResolutions();
+        string[] labels = resolutions.ConvertAll(r => $"{r.width} × {r.height}").ToArray();
+        int selected = FindClosestResolution(resolutions, d.resolutionWidth, d.resolutionHeight);
+        UI_SettingsRowSelector resolution = AddSelector("해상도", d.windowMode == 1
+            ? "테두리 없는 창에서는 바탕화면 해상도를 사용합니다."
+            : "모니터 권장 해상도와 같은 값을 권장합니다.",
+            labels, selected, value => { Resolution r = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, r.width, r.height, x.vsync, x.graphicPreset); });
+        resolution.SetInteractable(d.windowMode != 1);
+        AddToggle("수직동기화", "화면 찢김을 줄이지만 입력 지연이 조금 늘 수 있습니다.", d.vsync, value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, value, x.graphicPreset); });
+        string[] quality = { "낮음", "보통", "높음" };
+        AddSelector("그래픽 품질", "낮출수록 저사양 PC에서 더 부드럽게 동작합니다.", quality, Array.IndexOf(quality, d.graphicPreset), value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, x.vsync, quality[value]); });
+    }
+
+    private void BuildAudio()
+    {
+        SettingsValues.AudioValues a = _settings.Current.audio;
+        AddGroupHeading("게임 사운드");
+        AddAudioSlider("전체 음량", "모든 소리의 최종 출력 크기를 조절합니다.", a.master, v => SetAudio(_settings.Current.audio, master: v));
+        AddAudioSlider("배경 음악", "로비와 게임 중 재생되는 음악의 크기입니다.", a.bgm, v => SetAudio(_settings.Current.audio, bgm: v));
+        AddAudioSlider("효과음", "그리기, 버튼, 타격 등 상호작용 소리의 크기입니다.", a.sfx, v => SetAudio(_settings.Current.audio, sfx: v));
+        AddToggle("백그라운드 음소거", "게임 창이 비활성화되면 소리만 잠시 끕니다.", a.muteBackground, v => SetAudio(_settings.Current.audio, background: v));
+        AddGroupHeading("음성 대화");
+        AddAudioSlider("음성 대화", "다른 플레이어의 음성 채팅 크기를 조절합니다.", a.voice, v => SetAudio(_settings.Current.audio, voice: v));
+        AddDeviceSelector("음성 출력 장치", "음성 대화에 사용할 장치입니다. 게임 소리는 OS 기본 장치를 따릅니다.", true, a.voiceOutputDevice);
+        AddDeviceSelector("음성 입력 장치", "음성 대화에 사용할 마이크입니다. 로그인 후 장치 목록을 불러옵니다.", false, a.voiceInputDevice);
+        AddToggle("마이크 음소거", "내 마이크의 음성 전송을 끄거나 켭니다.", a.micMuted, v => SetAudio(_settings.Current.audio, mic: v));
+    }
+
+    private void BuildGameplay()
+    {
+        SettingsValues.GameplayValues g = _settings.Current.gameplay;
+        AddSlider("마우스 감도", "시선 회전의 민감도를 조절합니다.", 1, 100, g.mouseSens, v =>
+        { SettingsValues.GameplayValues x = _settings.Current.gameplay; _settings.SetGameplay(v, x.fov, x.profanityFilter); });
+        AddSlider("시야각", "한 화면에 보이는 카메라 범위를 조절합니다.", 60, 110, g.fov, v =>
+        { SettingsValues.GameplayValues x = _settings.Current.gameplay; _settings.SetGameplay(x.mouseSens, v, x.profanityFilter); });
+        AddToggle("채팅 비속어 필터", "부적절한 단어를 별표와 부드러운 문구로 바꿉니다.", g.profanityFilter, v =>
+        { SettingsValues.GameplayValues x = _settings.Current.gameplay; _settings.SetGameplay(x.mouseSens, x.fov, v); });
+    }
+
+    private void BuildControls()
+    {
+        if (_runtimeActions == null) return;
+        InputActionMap map = _runtimeActions.FindActionMap("Player", true);
+        for (int i = 0; i < Controls.Length; i++)
+        {
+            int controlIndex = i;
+            ControlDef def = Controls[i];
+            if (!string.IsNullOrEmpty(def.group)) AddGroupHeading(def.group);
+            InputAction action = map.FindAction(def.action, true);
+            int primary = FindBinding(action, def.part, false);
+            int secondary = FindBinding(action, def.part, true);
+            UI_SettingsRowKeyBind row = Instantiate(_keyBindPrefab, _rowContent);
+            row.gameObject.SetActive(true);
+            row.Configure(def.label, def.help, Display(action, primary), Display(action, secondary),
+                slot => BeginRebind(row, controlIndex, slot), OnRowMove);
+            _rows.Add(row);
+        }
+    }
+
+    private void BeginRebind(UI_SettingsRowKeyBind row, int controlIndex, int slot)
+    {
+        CancelRebind(false);
+        ControlDef def = Controls[controlIndex];
+        InputAction action = _runtimeActions.FindActionMap("Player", true).FindAction(def.action, true);
+        int binding = FindBinding(action, def.part, slot == 1);
+        if (binding < 0) return;
+        _rebindRow = row;
+        _rebindControlIndex = controlIndex;
+        _rebindSlot = slot;
+        _rebindPreviousOverride = action.bindings[binding].overridePath;
+        row.SetWaiting(slot);
+        action.actionMap.Disable();
+        if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = false;
+        _rebind = action.PerformInteractiveRebinding(binding)
+            .WithControlsExcluding("<Mouse>/position").WithControlsExcluding("<Mouse>/delta")
+            .OnCancel(_ => FinishRebind(action, false)).OnComplete(_ => FinishRebind(action, true));
+        _rebind.Start();
+    }
+
+    private void FinishRebind(InputAction action, bool completed)
+    {
+        UI_SettingsRowKeyBind row = _rebindRow;
+        int controlIndex = _rebindControlIndex;
+        int slot = _rebindSlot;
+        int binding = controlIndex >= 0
+            ? FindBinding(action, Controls[controlIndex].part, slot == 1)
+            : -1;
+        string acceptedPath = binding >= 0 ? action.bindings[binding].effectivePath : string.Empty;
+        string retryMessage = null;
+        string warningMessage = null;
+
+        if (completed && binding >= 0)
+        {
+            if (IsClearCommand(acceptedPath))
+            {
+                if (slot == 0 && IsRequiredPrimary(Controls[controlIndex]))
+                    retryMessage = "이 조작은 기본 키를 비울 수 없어요.";
+                else
+                    action.ApplyBindingOverride(binding, string.Empty);
+            }
+            else if (IsForbidden(acceptedPath))
+                retryMessage = "이 키는 다른 기능이 쓰고 있어요.";
+            else if (TryFindConflict(acceptedPath, action, binding, out string conflict))
+                retryMessage = $"이미 \"{conflict}\"에 사용 중이에요.";
+            else
+                warningMessage = WarningFor(acceptedPath);
+
+            if (retryMessage != null)
+            {
+                if (string.IsNullOrEmpty(_rebindPreviousOverride))
+                    action.RemoveBindingOverride(binding);
+                else
+                    action.ApplyBindingOverride(binding, _rebindPreviousOverride);
+            }
+        }
+
+        _rebind?.Dispose(); _rebind = null;
+        action.actionMap.Enable();
+        if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = true;
+        if (completed && retryMessage == null)
+            _settings.SetInputOverrides(NormalizeOverrideJson(_runtimeActions.SaveBindingOverridesAsJson()));
+        if (row != null && controlIndex >= 0)
+        {
+            ControlDef def = Controls[controlIndex];
+            row.SetKeys(Display(action, FindBinding(action, def.part, false)), Display(action, FindBinding(action, def.part, true)));
+            row.Select();
+        }
+        _rebindRow = null;
+        _rebindControlIndex = -1;
+        _rebindPreviousOverride = null;
+
+        if (retryMessage != null)
+        {
+            ShowToast(retryMessage);
+            StartCoroutine(RestartRebindNextFrame(row, controlIndex, slot));
+        }
+        else if (!string.IsNullOrEmpty(warningMessage))
+            ShowToast(warningMessage);
+    }
+
+    private IEnumerator RestartRebindNextFrame(UI_SettingsRowKeyBind row, int controlIndex, int slot)
+    {
+        yield return null;
+        if (IsOpen && row != null) BeginRebind(row, controlIndex, slot);
+    }
+
+    private void CancelRebind(bool showToast)
+    {
+        if (_rebind == null) return;
+        _rebind.Cancel();
+        if (showToast) ShowToast("키 변경을 취소했어요.");
+    }
+
+    public override void OnEscape()
+    {
+        if (_rebind != null) { CancelRebind(true); return; }
+        GameObject selected = EventSystem.current?.currentSelectedGameObject;
+        if (selected != null && selected.transform.IsChildOf(_rowContent))
+            _tabButtons[_tab].Select();
+        else RequestBack();
+    }
+
+    /// <summary>하단 버튼 줄의 방향키 이동입니다. 0=뒤로 가기, 1=이 탭 기본값, 2=적용.</summary>
+    public void OnFooterMove(int index, MoveDirection direction)
+    {
+        if (direction == MoveDirection.Up)
+        {
+            for (int i = _rows.Count - 1; i >= 0; i--)
+                if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+            _tabButtons[_tab].Select();
+            return;
+        }
+
+        if (direction != MoveDirection.Left && direction != MoveDirection.Right) return;
+
+        Button[] footer = { _backButton, _resetButton, _applyButton };
+        int step = direction == MoveDirection.Left ? -1 : 1;
+        for (int i = 1; i <= footer.Length; i++)
+        {
+            int next = (index + step * i + footer.Length * i) % footer.Length;
+            if (footer[next] != null && footer[next].interactable) { footer[next].Select(); return; }
+        }
+    }
+
+    /// <summary>
+    /// 목록을 다시 만들되 포커스를 같은 자리에 되돌립니다. 화면 모드를 바꾸면 해상도 행의
+    /// 잠금이 달라져 목록을 새로 만들어야 하는데, 그냥 다시 만들면 포커스를 쥐고 있던
+    /// 행이 파괴되어 <b>방향키 조작이 그대로 끊깁니다</b>.
+    /// </summary>
+    private void RenderTabKeepingFocus()
+    {
+        int index = _focusedRow;
+        RenderTab();
+        if (_rows.Count == 0) return;
+        index = Mathf.Clamp(index, 0, _rows.Count - 1);
+        for (int i = index; i < _rows.Count; i++)
+            if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+        for (int i = index - 1; i >= 0; i--)
+            if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+    }
+
+    private void OnRowMove(UI_SettingsRowBase row, MoveDirection direction)
+    {
+        int index = _rows.IndexOf(row);
+        if (direction == MoveDirection.Left || direction == MoveDirection.Right)
+        { row.Nudge(direction == MoveDirection.Left ? -1 : 1); return; }
+        if (direction == MoveDirection.Up)
+        {
+            for (int i = index - 1; i >= 0; i--) if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+            _tabButtons[_tab].Select(); return;
+        }
+        if (direction == MoveDirection.Down)
+        {
+            for (int i = index + 1; i < _rows.Count; i++) if (_rows[i].IsInteractable) { _rows[i].Select(); return; }
+            (_applyButton.interactable ? _applyButton : _backButton).Select();
+        }
+    }
+
+    public void OnRowSelected(UI_SettingsRowBase row)
+    {
+        // 값이 바뀌어 목록을 다시 만들 때 같은 자리로 포커스를 되돌리기 위해 기억합니다.
+        int index = _rows.IndexOf(row);
+        if (index >= 0) _focusedRow = index;
+        if (row == null || _scrollRect == null || _scrollRect.viewport == null) return;
+        Canvas.ForceUpdateCanvases();
+        RectTransform target = (RectTransform)row.transform;
+        Bounds bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(_scrollRect.viewport, target);
+        Rect viewport = _scrollRect.viewport.rect;
+        Vector2 position = _rowContent.anchoredPosition;
+        if (bounds.min.y < viewport.yMin)
+            position.y += viewport.yMin - bounds.min.y + 8f;
+        else if (bounds.max.y > viewport.yMax)
+            position.y -= bounds.max.y - viewport.yMax + 8f;
+        _rowContent.anchoredPosition = position;
+    }
+
+    private void RequestReset()
+    {
+        string name = _tabLabels[_tab].text;
+        _modal.Prepare(UI_SettingsModal.Kind.Reset, $"{name} 설정을 기본값으로 되돌릴까요?",
+            "현재 카테고리에서 바꾼 값이 모두 기본값으로 돌아갑니다.",
+            "취소", CloseModal, "기본값으로", () =>
+            {
+                _settings.Reset((SettingsTab)_tab);
+                if (_tab == (int)SettingsTab.Controls)
+                {
+                    _runtimeActions?.RemoveAllBindingOverrides();
+                    _settings.SetInputOverrides(string.Empty);
+                }
+                CloseModal();
+                RenderTab();
+                ShowToast($"{name} 설정을 기본값으로 되돌렸어요.");
+            });
+        _ui.Open<UI_SettingsModal>();
+    }
+
+    private void RequestBack()
+    {
+        if (!_settings.AnyDirty) { _ui.Close<UI_Settings>(); return; }
+        _modal.Prepare(UI_SettingsModal.Kind.Discard, "변경한 설정이 남아 있어요", "저장하지 않고 돌아가면 변경한 내용이 사라집니다.",
+            "계속 설정", CloseModal, "저장하고 나가기", () => { _settings.SaveCurrent(); CloseModal(); _ui.Close<UI_Settings>(); },
+            "저장 안 함", () => { _settings.Discard(); SyncRuntimeOverrides(); CloseModal(); _ui.Close<UI_Settings>(); });
+        _ui.Open<UI_SettingsModal>();
+    }
+
+    private void Apply()
+    {
+        if (_runtimeActions != null)
+        {
+            string overrides = NormalizeOverrideJson(_runtimeActions.SaveBindingOverridesAsJson());
+            if (_settings.Current.inputOverrides != overrides)
+                _settings.SetInputOverrides(overrides);
+        }
+        if (_settings.Apply())
+        {
+            SettingsValues.DisplayValues d = _settings.Current.display;
+            _modal.Prepare(UI_SettingsModal.Kind.Revert, "이 화면 설정을 유지할까요?",
+                "화면이 잘 보이지 않으면 잠시 기다리세요. 이전 설정으로 자동 복원됩니다.",
+                "이전 설정으로", () => { _settings.RevertDisplay(); CloseModal(); RenderTab(); ShowToast("이전 화면 설정으로 되돌렸어요."); },
+                "이대로 사용", () => { _settings.ConfirmDisplay(); CloseModal(); ShowToast("설정을 적용했어요."); },
+                summary: $"{d.resolutionWidth} × {d.resolutionHeight} · {new[] { "전체화면", "테두리 없는 창", "창 모드" }[d.windowMode]}");
+            _ui.Open<UI_SettingsModal>();
+        }
+        else ShowToast("설정을 적용했어요.");
+    }
+
+    private void CloseModal() => _ui.Close<UI_SettingsModal>();
+    private void ShowToast(string message) { _toast.SetMessage(message); _ui.Open<UI_SettingsToast>(); }
+    private void RefreshDirty() { if (_settings == null) return; _dirtyLabel.gameObject.SetActive(_settings.AnyDirty); _applyButton.interactable = _settings.AnyDirty; }
+
+    private UI_SettingsRowSelector AddSelector(string label, string desc, string[] values, int index, Action<int> changed)
+    { UI_SettingsRowSelector row = Instantiate(_selectorPrefab, _rowContent); row.gameObject.SetActive(true); row.Configure(label, desc, values, Mathf.Max(0, index), changed, OnRowMove); _rows.Add(row); return row; }
+    private void AddToggle(string label, string desc, bool value, Action<bool> changed)
+    { UI_SettingsRowToggle row = Instantiate(_togglePrefab, _rowContent); row.gameObject.SetActive(true); row.Configure(label, desc, value, changed, OnRowMove); _rows.Add(row); }
+    private void AddSlider(string label, string desc, int min, int max, int value, Action<int> changed)
+    { UI_SettingsRowSlider row = Instantiate(_sliderPrefab, _rowContent); row.gameObject.SetActive(true); row.Configure(label, desc, min, max, value, changed, OnRowMove); _rows.Add(row); }
+    private void AddAudioSlider(string label, string desc, int value, Action<int> changed) => AddSlider(label, desc, 0, 100, value, changed);
+
+    private void AddDeviceSelector(string label, string desc, bool output, string selected)
+    {
+        IReadOnlyList<string> source = output ? _settings.VoiceOutputDeviceNames : _settings.VoiceInputDeviceNames;
+        var values = new List<string> { output ? "시스템 기본 출력" : "시스템 기본 입력" };
+        values.AddRange(source);
+        int index = string.IsNullOrEmpty(selected) ? 0 : Mathf.Max(0, values.IndexOf(selected));
+        AddSelector(label, desc, values.ToArray(), index, i =>
+        { SettingsValues.AudioValues a = _settings.Current.audio; string device = i == 0 ? string.Empty : values[i]; if (output) SetAudio(a, output: device); else SetAudio(a, input: device); });
+    }
+
+    private void AddGroupHeading(string label)
+    {
+        if (_groupHeadingPrefab == null) return;
+        TextMeshProUGUI heading = Instantiate(_groupHeadingPrefab, _rowContent);
+        heading.text = label;
+        heading.gameObject.SetActive(true);
+        _decorations.Add(heading.gameObject);
+    }
+
+    private void SetAudio(SettingsValues.AudioValues a, int? master = null, int? bgm = null, int? sfx = null,
+        int? voice = null, string output = null, string input = null, bool? mic = null, bool? background = null)
+    { _settings.SetAudio(master ?? a.master, bgm ?? a.bgm, sfx ?? a.sfx, voice ?? a.voice,
+        output ?? a.voiceOutputDevice, input ?? a.voiceInputDevice, mic ?? a.micMuted, background ?? a.muteBackground); }
+
+    private static int FindBinding(InputAction action, string part, bool secondary)
+    {
+        int seen = 0;
+        for (int i = 0; i < action.bindings.Count; i++)
+        {
+            InputBinding b = action.bindings[i];
+            if (!string.IsNullOrEmpty(part))
+            { if (!b.isPartOfComposite || b.name != part) continue; if (seen++ == (secondary ? 1 : 0)) return i; }
+            else if (!b.isComposite && !b.isPartOfComposite && b.groups.Contains("Keyboard&Mouse"))
+            { bool second = b.name == "Secondary"; if (second == secondary) return i; }
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// 키캡에 찍을 이름입니다. Input System이 주는 영문 이름을 프로토타입의 한글 표기로
+    /// 바꿉니다 — 한국어 화면에 `Left Shift`, `Left Button`이 섞이면 읽는 결이 끊깁니다.
+    /// 표에 없는 키(A, W, F1 …)는 영문 그대로 둡니다.
+    /// </summary>
+    private static readonly Dictionary<string, string> KeyDisplayNames = new Dictionary<string, string>
+    {
+        { "Left Shift", "왼쪽 Shift" }, { "Right Shift", "오른쪽 Shift" },
+        { "Left Ctrl", "왼쪽 Ctrl" }, { "Right Ctrl", "오른쪽 Ctrl" },
+        { "Left Alt", "왼쪽 Alt" }, { "Right Alt", "오른쪽 Alt" },
+        { "Left Button", "마우스 왼쪽" }, { "Right Button", "마우스 오른쪽" },
+        { "Middle Button", "마우스 휠 클릭" }
+    };
+
+    private static string Display(InputAction action, int index)
+    {
+        if (index < 0 || string.IsNullOrEmpty(action.bindings[index].effectivePath))
+            return "없음";
+
+        string name = InputControlPath.ToHumanReadableString(
+            action.bindings[index].effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
+        return KeyDisplayNames.TryGetValue(name, out string korean) ? korean : name;
+    }
+
+    private bool TryFindConflict(string path, InputAction currentAction, int currentBinding, out string label)
+    {
+        for (int i = 0; i < Controls.Length; i++)
+        {
+            ControlDef def = Controls[i];
+            InputAction action = _runtimeActions.FindActionMap("Player", true).FindAction(def.action, true);
+            for (int slot = 0; slot < 2; slot++)
+            {
+                int binding = FindBinding(action, def.part, slot == 1);
+                if (binding < 0 || (action == currentAction && binding == currentBinding)) continue;
+                if (string.Equals(action.bindings[binding].effectivePath, path, StringComparison.OrdinalIgnoreCase))
+                { label = def.label; return true; }
+            }
+        }
+        label = string.Empty;
+        return false;
+    }
+
+    private static bool IsRequiredPrimary(ControlDef def) => def.action == "Move" || def.action == "Attack";
+
+    private static bool IsClearCommand(string path) => PathEndsWith(path, "backspace") || PathEndsWith(path, "delete");
+
+    private static bool IsForbidden(string path) =>
+        PathEndsWith(path, "escape") || PathEndsWith(path, "enter") || PathEndsWith(path, "numpadEnter") ||
+        PathEndsWith(path, "f8") || PathEndsWith(path, "f9") || PathEndsWith(path, "f12");
+
+    private static string WarningFor(string path)
+    {
+        if (PathEndsWith(path, "b")) return "그리기 중에는 이 키가 \"브러시 순환\"으로 동작합니다.";
+        if (PathEndsWith(path, "x")) return "그리기 중에는 이 키가 \"지우개 전환\"으로 동작합니다.";
+        for (int i = 1; i <= 8; i++)
+            if (PathEndsWith(path, "digit" + i)) return "그리기 중에는 이 키가 \"색상 선택\"으로 동작합니다.";
+        return null;
+    }
+
+    private static bool PathEndsWith(string path, string control) =>
+        !string.IsNullOrEmpty(path) && path.EndsWith("/" + control, StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizeOverrideJson(string json) =>
+        string.IsNullOrEmpty(json) || json.IndexOf("\"overridePath\"", StringComparison.Ordinal) < 0
+            ? string.Empty : json;
+
+    private static List<Resolution> GetResolutions()
+    {
+        var list = new List<Resolution>(); var seen = new HashSet<string>();
+        foreach (Resolution r in Screen.resolutions) if (seen.Add(r.width + "x" + r.height)) list.Add(r);
+        if (list.Count == 0) list.Add(Screen.currentResolution);
+        list.Sort((a, b) => a.width != b.width ? a.width.CompareTo(b.width) : a.height.CompareTo(b.height));
+        return list;
+    }
+
+    private static int FindClosestResolution(List<Resolution> list, int width, int height)
+    { int best = 0, score = int.MaxValue; for (int i = 0; i < list.Count; i++) { int next = Math.Abs(list[i].width - width) + Math.Abs(list[i].height - height); if (next < score) { score = next; best = i; } } return best; }
+}

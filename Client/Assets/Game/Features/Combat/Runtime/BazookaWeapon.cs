@@ -71,7 +71,7 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         HeldItemUtility.SyncWeaponSocketToCameraMode(_player, transform.parent);
 
-        if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
+        if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
             Drop();
             return;
