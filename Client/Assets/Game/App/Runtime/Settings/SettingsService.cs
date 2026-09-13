@@ -33,7 +33,18 @@ public sealed class SettingsService : IDisposable
     public SettingsValues Saved => _saved.Copy();
     public SettingsValues Current => _current.Copy();
     public bool AnyDirty => !Same(_current, _saved);
-    public bool HasDisplayChanges => !Same(_current.display, _saved.display);
+    /// <summary>
+    /// 되돌리기 확인이 필요한 변경인지입니다. <b>화면 모드와 해상도만</b> 해당합니다.
+    /// </summary>
+    /// <remarks>
+    /// 이 둘은 잘못 고르면 화면이 안 보여서 되돌릴 방법이 없어지므로 15초 확인을 겁니다.
+    /// 수직동기화와 그래픽 품질은 화면이 계속 보이니 확인 없이 바로 적용합니다 —
+    /// 품질을 한 단계 올릴 때마다 확인창이 뜨면 그게 더 성가십니다.
+    /// </remarks>
+    public bool HasScreenCriticalChanges =>
+        _current.display.windowMode != _saved.display.windowMode
+        || _current.display.resolutionWidth != _saved.display.resolutionWidth
+        || _current.display.resolutionHeight != _saved.display.resolutionHeight;
     public IReadOnlyList<string> VoiceOutputDeviceNames => _vivox?.OutputDeviceNames ?? Array.Empty<string>();
     public IReadOnlyList<string> VoiceInputDeviceNames => _vivox?.InputDeviceNames ?? Array.Empty<string>();
 
@@ -144,7 +155,7 @@ public sealed class SettingsService : IDisposable
     {
         if (!AnyDirty)
             return false;
-        if (HasDisplayChanges)
+        if (HasScreenCriticalChanges)
         {
             ApplyDisplay(_current.display);
             return true;
@@ -157,10 +168,16 @@ public sealed class SettingsService : IDisposable
 
     public void ApplyCurrentGraphicsToCameras() => ApplyCameraAntialiasing(_current.display.graphicPreset);
 
+    /// <summary>
+    /// 화면 모드와 해상도만 저장된 값으로 되돌립니다. 함께 바꾼 수직동기화·그래픽 품질은
+    /// 확인 대상이 아니었으므로 건드리지 않고 바뀐 채로 둡니다(저장은 아직 안 된 상태).
+    /// </summary>
     public void RevertDisplay()
     {
-        _current.display = _saved.display.Copy();
-        ApplyDisplay(_saved.display);
+        _current.display.windowMode = _saved.display.windowMode;
+        _current.display.resolutionWidth = _saved.display.resolutionWidth;
+        _current.display.resolutionHeight = _saved.display.resolutionHeight;
+        ApplyDisplay(_current.display);
         Changed?.Invoke();
     }
 

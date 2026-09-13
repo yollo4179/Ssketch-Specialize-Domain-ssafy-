@@ -421,9 +421,24 @@ public static class SettingsUIBuilder
         RectTransform frame = Center(root.transform, "Frame", 1040, 650);
         Image frameImage = AddImage(frame.gameObject, LoadSprite(ModalPath), Color.white); frameImage.type = Image.Type.Sliced;
 
+        // 프레임도 내용에 맞춰 늘어납니다. 650으로 고정하면 카운트다운과 요약 상자가
+        // 붙는 화면 설정 확인 모달에서 내용이 종이 밖으로 삐져나옵니다.
+        // 여백은 나무 테두리와 찢어진 종이 가장자리가 차지하는 몫입니다.
+        VerticalLayoutGroup frameLayout = frame.gameObject.AddComponent<VerticalLayoutGroup>();
+        frameLayout.childAlignment = TextAnchor.MiddleCenter;
+        frameLayout.padding = new RectOffset(160, 160, 120, 120);
+        frameLayout.childControlWidth = true; frameLayout.childControlHeight = true;
+        frameLayout.childForceExpandWidth = false; frameLayout.childForceExpandHeight = false;
+        ContentSizeFitter frameFitter = frame.gameObject.AddComponent<ContentSizeFitter>();
+        frameFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        LayoutElement frameSize = frame.gameObject.AddComponent<LayoutElement>();
+        frameSize.minHeight = 650f; frameSize.preferredWidth = 1040f;
+
         // 내용은 세로 레이아웃에 맡깁니다. 좌표를 박아 두면 버튼이 둘일 때와 셋일 때,
         // 카운트다운이 있을 때와 없을 때 간격이 제각각이 됩니다(프로토타입은 흐름 배치).
         RectTransform inner = Center(frame, "Inner", 720, 0);
+        LayoutElement innerSize = inner.gameObject.AddComponent<LayoutElement>();
+        innerSize.preferredWidth = 720f; innerSize.flexibleWidth = 0f;
         VerticalLayoutGroup layout = inner.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.childAlignment = TextAnchor.MiddleCenter; layout.spacing = 18;
         layout.childControlWidth = true; layout.childControlHeight = true;
@@ -728,13 +743,32 @@ public static class SettingsUIBuilder
         TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>(); text.font = font; text.text = value; text.fontSize = size; text.enableAutoSizing = false; text.alignment = alignment; text.color = color; text.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal; text.raycastTarget = false; text.textWrappingMode = TextWrappingModes.NoWrap; text.overflowMode = TextOverflowModes.Ellipsis; return text;
     }
 
+    /// <summary>
+    /// 종이 버튼입니다. 프로토타입의 `.paper-button`처럼 <b>깔끔한 둥근 사각형</b>이고,
+    /// 찢어진 종이 스프라이트를 쓰지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// `input_paper_blank.png`는 방 만들기의 넓은 입력칸용으로 그린 그림이라, 취소·
+    /// 이 탭 기본값처럼 작은 버튼에 넣으면 찢긴 가장자리가 눌려 지저분해집니다.
+    /// 테두리 한 장 + 안쪽 면으로 그립니다.
+    /// </remarks>
     private static Button PaperButton(Transform parent, string name, string value, TMP_FontAsset font, float x, float y, float width, float height, float size)
     {
-        RectTransform rect = Rect(parent, name, x, y, width, height);
-        Image image = AddImage(rect.gameObject, LoadSprite(PaperPath), Color.white); image.type = Image.Type.Sliced;
-        Button button = rect.gameObject.AddComponent<Button>(); button.targetGraphic = image;
-        ColorBlock colors = button.colors; colors.normalColor = Color.white; colors.highlightedColor = new Color(1f, .92f, .80f, 1f); colors.selectedColor = colors.highlightedColor; colors.pressedColor = new Color(.88f, .80f, .68f, 1f); colors.disabledColor = new Color(.75f, .75f, .75f, .55f); button.colors = colors;
-        Text(rect, "Label", font, value, size, TextAlignmentOptions.Center, Ink, 8, 4, width - 16, height - 8, true);
+        RectTransform rect = Panel(parent, name, x, y, width, height,
+            new Color32(246, 237, 221, 148), new Color32(121, 79, 45, 82), 1f, out Image fill, out _);
+        Image hit = rect.gameObject.GetComponent<Image>();
+        hit.raycastTarget = true;
+        Button button = rect.gameObject.AddComponent<Button>();
+        // 테두리가 아니라 안쪽 면을 물들입니다. 테두리를 물들이면 호버할 때 윤곽만 번집니다.
+        button.targetGraphic = fill;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1.18f, 1.08f, .96f, 1f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.pressedColor = new Color(.88f, .82f, .72f, 1f);
+        colors.disabledColor = new Color(.75f, .75f, .75f, .55f);
+        button.colors = colors;
+        Text(rect, "Label", font, value, size, TextAlignmentOptions.Center, InkDim, 8, 4, width - 16, height - 8);
         return button;
     }
 
