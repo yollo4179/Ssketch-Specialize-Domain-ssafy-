@@ -82,11 +82,13 @@ public sealed class HostLocalInputSource : MonoBehaviour
 
         uint inputTick = _runner.Simulation.NextTick;
         Vector2 worldMove = ToWorldMove(_latestMove);
+        HostAuthorityObjectReplica equipped = HeldItemUtility.EquippedNetworkReplica;
+        bool hasEquippedNetworkWeapon = equipped != null && equipped.IsConfigured;
         HostPressedButtons pressed = HostPressedButtons.None;
         uint shotIdentifier = 0;
 
         if (_jumpLatched) pressed |= HostPressedButtons.Jump;
-        if (_fireLatched)
+        if (_fireLatched && hasEquippedNetworkWeapon)
         {
             pressed |= HostPressedButtons.Fire;
             shotIdentifier = NextShotIdentifier();
@@ -101,7 +103,9 @@ public sealed class HostLocalInputSource : MonoBehaviour
             ResolveHeldButtons(),
             pressed,
             shotIdentifier,
-            inputTick);
+            inputTick,
+            hasEquippedNetworkWeapon ? equipped.EntityIdentifier : 0,
+            hasEquippedNetworkWeapon ? equipped.Revision : 0);
 
         HostInputInsertResult result = _runner.SubmitInput(_entityIdentifier, command);
         if (result == HostInputInsertResult.Accepted

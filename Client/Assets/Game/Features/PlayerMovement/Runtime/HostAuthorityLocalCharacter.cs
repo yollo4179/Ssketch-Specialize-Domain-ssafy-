@@ -291,6 +291,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         float aimPitch = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         HostAuthorityObjectReplica equipped = HeldItemUtility.EquippedNetworkReplica;
+        bool hasEquippedNetworkWeapon = equipped != null && equipped.IsConfigured;
 
         // 이동 잠금은 기절과 같은 자리에서 처리합니다 — 둘 다 "입력은 계속 올리되
         // 움직이지 않는다"이고, 컨트롤러를 끄는 방식이 아닙니다.
@@ -313,6 +314,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             // 3인칭 비조준·재장전 중에도 총이 나갑니다.
             firePressed: !incapacitated &&
                 frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down &&
+                hasEquippedNetworkWeapon &&
                 PlayerActionGate.CanAttackWithHeldItem,
             equippedObjectEntityIdentifier: equipped != null && equipped.IsConfigured
                 ? equipped.EntityIdentifier : 0,
