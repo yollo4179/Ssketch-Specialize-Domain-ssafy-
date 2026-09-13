@@ -1,10 +1,46 @@
 # AI Handoff
 
-Updated: 2026-09-12
+Updated: 2026-09-13
 Agent/tool: Codex
 
 > 양식은 `Client/Docs/Project/Templates/AI_HANDOFF_TEMPLATE.md`. 새 작업은 이 파일 **맨 위에**
 > 새 절로 추가하고, 오래된 절은 그대로 남겨 둡니다.
+
+---
+
+## 2026-09-13 — 작은 개울 숲 대기방 표시/산 경계/밝기 수정 (Codex)
+
+- 대상: 실행 때 생성되는 `WillowCreekForest`와 거울/화판 대기 공간. 처음에는 활성 씬의
+  큰 `WillowCreek`를 대상으로 검사했으나 런타임 텔레포트 경로와 투명벽 구현을 확인하고
+  작은 숲으로 범위를 정정했다. 큰 마을에 잠시 넣었던 산/조명/식생 변경은 복원했다.
+- 확인: Client AGENTS, 개요/현황/인계/로그, 프리팹 규칙/서드파티 규칙, git status/log,
+  InGameEntryPoint의 실제 생성 경로, WillowCreekLayout 및 meta, WillowCreekBootstrap,
+  CreekForestLoungeBootstrap, TeleportPad/노선, DayNightController, 원본 및 LOD 재질/셰이더,
+  큰/작은 맵의 실제 렌더. 누락 메시/재질은 검출되지 않아 식생 표시를 안정화했다.
+- 변경: WillowCreekLayout.cs/asset에 환경 프리팹 참조; WillowCreekBootstrap은 해당 프리팹
+  생성 후 Physics.SyncTransforms 수행. 새 CreekWaitingRoom 폴더에 프리팹/산 메시/재질/낮 하늘,
+  LocalDaylightZone.cs, CreekWaitingEnvironmentBuilder.cs 및 meta. 기존 배치표는 재생성 원본으로 보존.
+- 산은 40m 지형에 맞춰 안쪽 반경 17.5m~19m부터 시작하고 가파른 사면에 MeshCollider를 사용.
+  이전 AntiFall_Boundary 투명벽은 새 프리팹 경로에서 생성하지 않는다. 경계가 없는 예전
+  배치표를 쓰는 fallback 경로는 기존 안전벽을 유지한다.
+- 식생 전용 재질에서 큰/작은 바람 변형과 AlphaToMask를 끄고 상세 LOD 유지 거리를 늘렸다.
+  씬 전역 시간/날씨는 그대로 두고 카메라 렌더 구간에서만 대기방을 낮으로 표현한다.
+  지상 맵이 지하 대기방에 그림자를 드리우지 않도록 이 렌더 구간의 방향광 그림자는 끈다.
+- 실제 검증: 최종 산 360/360 raycast; Play Mode 실제 CharacterController.Move 16/16 방향
+  외곽 이탈 차단; TeleportPad.Interact 진입 (11,-898.6,2), 복귀 (-11.8,0.2,0).
+  최종 런타임 누락 스크립트/재질 0, 투명벽 없음. 자정 시각으로 변경한 렌더에서도 밝기 유지.
+  렌더 후 skybox/ambient/fog/sun/intensity 원복 5/5 확인. 컴파일 종료 및 Console error 0.
+  전체 재컴파일에서 기존 테스트/서드파티 obsolete 경고는 있음. 실제 키보드 E, 서버/멀티플레이,
+  빌드/성능은 미검증. 작업 종료 시 Play Mode는 껐다.
+- 화면: Client/Art/references/WaitingForest_before.png, WaitingForest_after.png, WaitingForest_night.png.
+  SRP SingleCameraRequest를 이용한 Play Mode 진단 카메라 캡처다.
+- 최종 의존성 검사에서 로컬 전용 ThirdParty 참조 27개를 발견하여 Unity MoveAsset으로
+  ThirdPartyUsed/Synty에 GUID 유지 반출했다. 최종 의존성 186개 중 private 참조 0.
+  추가 모델/FX/셰이더/재질/텍스처 및 meta는 THIRD_PARTY_USED_LIST에 기록. 브랜치 feat/willow-map-expansion 에 커밋했다.
+- 저장소: 구운 레퍼런스 메시 `Prefabs/WillowCreek/Reference/`(938MB)는 `.gitattributes` 의
+  LFS 대상이 아니어서 커밋하지 않고 `.git/info/exclude` 로 로컬에만 두었다. 이 폴더만
+  참조하던 씬의 비활성 `WillowCreek_Legacy_Inactive` 는 Missing Prefab 으로 보인다.
+  런타임 경로는 배치표를 쓰므로 동작에는 영향이 없다. Unity 에서 이 오브젝트를 지우는 것이 남은 일이다.
 
 ---
 
@@ -35,6 +71,87 @@ Agent/tool: Codex
 - 진행 중 방 재접속 Drawing snapshot/replay는 기존 서버 계약에 없다.
 - wire에는 brush kind/spray seed가 없어 원격 spray가 실선으로 보인다. 이는 양쪽 패킷과
   `PACKET_SPEC.md`를 함께 바꾸는 기획 결정이 필요하다.
+
+---
+
+## 2026-09-11 — 확장 맵 엘리베이터 연결 및 복귀 수정 (Codex)
+
+- 원인 확인: InGameScene의 WillowCreekPad_Return 목적지가 작은 맵 도착점
+  (12.5,-603.5274,6)으로 잘못 저장되어 복귀가 제자리 이동이었다.
+- InGameScene에 PF_WillowVillage를 (0,-605.28,0), 루트명 WillowCreek으로 배치.
+  기존 작은 맵은 WillowCreek_Legacy_Inactive로 보존/비활성화하고 좁은 WillowCreek_Bounds도 비활성화.
+  이미 비활성인 WillowCreekVillage와 기존 관련 코드/에셋은 유지했다.
+  진입 목적지 (1.8,-603.68024,0), 중앙 복귀 승강장 (0,-603.90024,0),
+  복귀 목적지 (-11.8,0.2,0). 문구는 버드나무 마을 / 메인 마을.
+- 최초 Play 검증에서 지하 Terrain 콜라이더 위치가 물리에 반영되기 전 메인 바닥 존재
+  검사가 통과하여 DevelopmentGround 생성을 건너뛰는 현상을 재현했다.
+  InGameEntryPoint.CreateGroundIfMissing에 Physics.SyncTransforms를 추가한 뒤 바닥 생성/접지 확인.
+- 확인: 위 씬 직렬화 및 라이브 계층, 새 프리팹과 Terrain/House/HouseDoor 참조,
+  TeleportPad 및 prefab/meta, WaitingYardBootstrap, PlayerInteractor 검색 로직,
+  CharacterMotor, InGameEntryPoint 해당 메서드/meta, 현황/인계/아키텍처/프리팹 규칙, git status/log.
+- 변경: InGameScene.unity, InGameEntryPoint.cs의 동기화 1줄 및 설명, 개발 문서 3개와 배치 규칙.
+  씬은 Unity Editor Undo/PrefabUtility/SaveScene으로 수정; 기존 다른 변경 보존.
+- 검증: 컴파일 종료, Play Mode에서 실제 로컬 캐릭터를 TeleportPad.Interact로 왕복 이동,
+  도착 후 접지 및 PlayerInteractor의 복귀 승강장 검색 확인. 키보드 E 입력 자체와 멀티플레이는 미검증.
+  확장 지형 120×120, 활성 집4, 누락 스크립트0, Console error/warning 조회0.
+
+## 2026-09-11 — WillowVillage 확장 맵과 가구 포함 주택 4채 (Codex)
+
+- 요청: 최근 레퍼런스 맵 확대, 구멍/추락 요소 제거, main 맵을 참고한 가구 포함 집 4채.
+- 결과: `Assets/Game/Features/Environment/Prefabs/WillowVillage/PF_WillowVillage.prefab`.
+  120×120m로 40×40m 레퍼런스 대비 면적 9배. 연속 Terrain, 최대 수심 0.35m의 얕은 물,
+  중앙 연결 흙길, 분홍/노랑 버드나무와 숲, 외곽 산을 배치했다.
+  네 모서리 (±34, 1.5, ±34)에 중앙을 바라보는 Big Cabin 4채, 각 가구 23개.
+  네 방향 충돌 경계(높이 100m)와 하부 안전 바닥을 포함한다.
+- 집 중앙 문설주의 0.2m 폭 충돌이 진입을 막아 전용 `Cabin_Body_WideEntrance.asset`에서
+  해당 삼각형 4개만 제거하고 새 맵의 MeshFilter/MeshCollider에 적용했다. 원본 집은 보존.
+- 전용 TerrainData와 메시 포함 새 맵 폴더 약 2.6MB. 대형 합성 풀 메시 대신 Terrain detail 사용.
+  분홍/노랑 버드나무 LOD 색도 맞췄다. 의존성 115개(프리팹31/FBX40/텍스처23/재질12/terrainlayer9)를
+  AssetDatabase.MoveAsset으로 ThirdPartyUsed에 GUID 유지 이동. 최종 private ThirdParty 의존성 0.
+- 확인한 파일: AGENTS, 개요/현황/인계, PREFAB_AUTHORING_RULES, ASSET_SELECTION,
+  THIRD_PARTY_ASSETS/USED_LIST, WillowCreekLayout 설정·스크립트·TerrainData·meta,
+  메인 MapLayoutConfig, House/HouseDoor, Big Cabin 프리팹과 Body 메시 및 직접 의존성.
+- 변경: WillowVillage 폴더와 meta, 위 ThirdPartyUsed 의존성과 meta, 이 현황/인계/로그,
+  PREFAB_AUTHORING_RULES, THIRD_PARTY_USED_LIST. 렌더는 `Art/references/WillowVillage_overview.png`,
+  `WillowVillage_interior.png`. 기존 InGameEntryPoint/InGameScene 및 타 작업의 Layout/Bootstrap은 보존.
+- 실제 검증: Terrain holes 0, 지면 raycast 3,364/3,364, 경계 raycast 16/16 통과.
+  Editor 임시 프리팹 씬에서 문을 열고 CharacterController.Move로 네 집 모두 외부→내부 진입,
+  외곽 이동 차단 확인. 누락 스크립트/메시/재질 0, unsupported shader 0. Unity 재컴파일 종료 확인.
+  전경/실내 Editor 렌더를 열어 육안 확인했다.
+- 검증 한계: 실제 Play Mode 조작, 자동 문 열기, 소유권/네트워크/배달 연결, 성능은 미검증.
+  공유 Editor 우선순위를 지키며 활성 InGameScene이나 Play 상태를 변경하지 않았다.
+  Console에는 기존 WillowCreek 배치표 경고와 진단 중 nonconvex MeshCollider에 ClosestPoint를
+  호출하여 발생한 경고가 남아 있다. 이후 CapsuleCast/Raycast로 진단을 교체했으며 Console을 지우지 않았다.
+- 사용: 독립 프리팹이며 메인 씬 자동 교체/런타임 등록은 하지 않았다. Terrain 때문에 회전 0,
+  스케일 1로 배치하고 기존 지형과 겹치지 않게 사용. 다음 검증은 실제 인게임 이동/문 상호작용.
+
+## 2026-09-11 — 레퍼런스 기반 WillowCreek 독립 환경 프리팹 (Codex)
+
+- 요청: `Art/references/basic.png` 분위기를 Unity 프리팹으로 제작. MCP 충돌 시 이 작업이 최하위 우선순위.
+- 결과: `Assets/Game/Features/Environment/Prefabs/WillowCreek/PF_WillowCreek.prefab`.
+  36×36m 지형, 굽은 얕은 개울, 흙길, 분홍 버드나무와 황금색 자작나무, 바위·징검다리,
+  풀·꽃 군락·갈대·수련. 1,006 Renderer / 59 Collider. 각 계층은 Inspector에서 편집 가능.
+- 선택 조명: 같은 폴더 `PF_WillowCreek_Daylight.prefab` (따뜻한 Directional Light,
+  ACES/노출/약한 Bloom Volume). 기존 태양과 중복되지 않게 사용. 카메라 URP Post Processing을
+  켜야 Volume 효과가 보임. 메인 프리팹은 씬 조명에 반응하므로 사진과 완전히 같은 룩을 보장하지 않음.
+- 사용: Project에서 메인 프리팹을 씬으로 드래그. 바닥 자체가 포함되어 기존 바닥과 겹치지 않는 곳에 배치.
+  물은 시각 요소이며 수영/물 상호작용 로직 없음. 카탈로그/런타임 스폰 연결은 추가하지 않음.
+- 확인한 파일: 루트 및 Client AGENTS, PROJECT_OVERVIEW, CURRENT_STATE, HANDOFF,
+  PREFAB_AUTHORING_RULES, Pool, ASSET_MANAGEMENT_IMPLEMENTATION, ASSET_SELECTION,
+  THIRD_PARTY_ASSETS, 기존 ThirdPartyUsed/Synty/PolygonNature 프리팹·메쉬·머티리얼·meta 의존성,
+  reference PNG. git status/log와 live InGameScene/Console 확인.
+- 변경: 위 WillowCreek 폴더와 meta (새 프리팹·지형/물 메쉬·전용 머티리얼·지면 색 텍스처·Volume),
+  `Art/references/WillowCreek_preview.png`, 이 핸드오프/현재 상태/개발 로그 및 프리팹 규칙의 사용 메모.
+  기존 씬, 공용 코드, 벤더 에셋과 다른 작업자의 변경은 수정하지 않음.
+- 실제 검증: Unity Editor에서 SaveAsPrefabAsset 후 별도 preview scene으로 다시 로드,
+  누락 스크립트/메쉬/머티리얼 0, 지원되지 않는 셰이더 0, gitignore된 ThirdParty 의존성 0.
+  지면 Collider.Raycast 3지점 성공. URP PreviewRenderUtility 렌더를 눈으로 확인.
+  컴파일 종료 확인. 기존 테스트 예외와 서드파티 obsolete 경고가 Console에 남아 있음.
+  첫 수동 캡처 정리에서 `Releasing render texture that is set as Camera.targetTexture!` 1건 발생;
+  이후 PreviewRenderUtility.Cleanup 방식으로 전환해 재캡처 완료. Console은 지우지 않음.
+- 미검증: 공유 Editor 우선순위를 존중하여 Play Mode 전환/보행/성능 프로파일링은 하지 않음.
+  다른 작업의 컴파일 중 API 조회가 거절된 때에는 기다렸고 서버 재시작/씬 전환은 하지 않음.
+  미리보기는 Editor 렌더이며 게임 플레이 캡처가 아님. 1,006 Renderer이므로 대량 반복 배치 전 성능 확인 필요.
 
 ---
 
