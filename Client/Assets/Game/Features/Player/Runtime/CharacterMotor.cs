@@ -369,6 +369,16 @@ public sealed class CharacterMotor : MonoBehaviour
         _groundedBeforeHorizontalMove = false;
         _controller.Move(Vector3.up * _verticalVelocity * deltaTime);
         _hasRestoredGrounded = false;
+
+        // Run inside the movement tick so authoritative snapshots and prediction see the
+        // same return position, including when the player is airborne or knocked back.
+        if (FallRecoveryZone.TryGetReturnPosition(_controller.transform.position, out Vector3 destination))
+        {
+            RestoreState(new CharacterMotorState(destination, _visualRoot.eulerAngles.y,
+                Vector3.zero, Vector3.zero, false, _isCarrying));
+            _groundedBeforeHorizontalMove = false;
+            GetComponent<StunnableActor>()?.CancelBlastTracking();
+        }
     }
 
     /// <summary>

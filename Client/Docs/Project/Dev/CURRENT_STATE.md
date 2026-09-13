@@ -1,7 +1,8 @@
 # Current Implementation State
 
 Last reviewed: 2026-09-13
-Reviewed by: Codex (설정 UI 구현 진행 상태 추가)
+Reviewed by: Codex (개울 숲 대기방 산 경계·고정 낮 조명; 기존 Drawing 서버 계약 클라이언트
+연동 범위 포함) · Claude (설정 UI 구현 진행 상태 추가)
 
 > **이 문서의 신뢰 등급.** 아래 내용은 **파일 시스템과 소스 트리를 읽어서 확인한 구조적
 > 사실**입니다. 2026-09-12 Drawing 변경은 C# 런타임/에디터 프로젝트 컴파일, WireCheck, 호스트 권위
@@ -29,6 +30,43 @@ Reviewed by: Codex (설정 UI 구현 진행 상태 추가)
   바꾸지 않고 표시 직전에만 필터링한다. 런타임/에디터 C# 프로젝트는 오류 0개로 컴파일됐다.
   **Unity Editor가 외부 변경을 아직 가져오지 않아 프리팹 생성·씬 저장·Play Mode 검증은
   미완료**다. 따라서 현재 설정 버튼을 완료 상태로 간주하면 안 된다.
+
+## 2026-09-13 — 개울 숲 대기방 산 경계와 고정 낮 조명
+
+거울·화판이 있는 `WillowCreekForest`(원점 y=-900)는 `WillowCreekLayout.EnvironmentPrefab`의
+`PF_CreekWaitingRoom`을 생성한다. 기존 배치표/지형/물 참조는 유지하며, 재생성 메뉴는
+`Tools > Waiting Yard > Build Creek Waiting Environment`다. 투명벽 대신 틈 없는 산맥의
+MeshCollider가 경계를 막는다. 식생 전용 복제 재질은 바람 변형/AlphaToMask를 끄고
+LOD 전환을 늦춰 잎 실루엣을 안정화했다. 공용 원본 재질은 수정하지 않는다.
+`LocalDaylightZone`은 영역 내부 카메라 렌더 중에만 밝은 하늘/환경광/방향광을 적용하고
+원래 조명·안개를 복원한다. 메인 맵의 게임 시간/페이즈에는 영향을 주지 않는다.
+Play Mode 텔레포트 함수 왕복, 경계 360방향 raycast 및 캐릭터 16방향 이동 차단,
+자정 화면과 렌더 후 환경 복원 확인. 실제 E 키, 멀티플레이, 빌드는 미검증.
+로컬 전용 ThirdParty 의존성 27개도 GUID 유지 반출하여 다른 PC에서 누락되지 않게 했다.
+최종 프리팹의 private ThirdParty 참조는 0이다. 구운 레퍼런스 메시(938MB)만 저장소에서 빼
+씬의 비활성 `WillowCreek_Legacy_Inactive` 가 Missing Prefab 으로 남아 있다.
+
+## 2026-09-11 — 확장 맵 인게임 진입 연결
+
+InGameScene의 개울 엘리베이터가 이제 PF_WillowVillage(120×120m)로 연결된다.
+복귀 목적지 오류와 초기 물리 위치 미동기화로 메인 바닥 생성을 건너뛰던 문제를 수정했다.
+기존 작은 맵/좁은 경계는 씬에 비활성으로 보존. Play Mode 상호작용 함수 왕복/접지/검색 검증,
+실제 키 입력과 멀티플레이 검증은 미실시. 아래 독립 프리팹 미연결 기록은 제작 당시 상태다.
+
+## 2026-09-11 — WillowVillage 확장 프리팹
+
+`Assets/Game/Features/Environment/Prefabs/WillowVillage/PF_WillowVillage.prefab` 제작 완료.
+120×120m 연속 지형, 얕은 개울, 외곽 추락 방지 충돌, 가구 23개씩 포함한 Big Cabin 4채.
+집 입구를 넓힌 전용 메시를 사용하며 메인 원본 집은 보존했다. 지면 3,364점/경계16개 검사,
+Editor CharacterController 진입 4/4, 누락 참조 0 확인. 실제 Play Mode와 성능은 미검증.
+독립 프리팹으로 저장했으며 기존 메인 씬/런타임 배치를 교체하지 않았다. 상세는 HANDOFF 참고.
+
+## 2026-09-11 — WillowCreek 환경 프리팹
+
+`Assets/Game/Features/Environment/Prefabs/WillowCreek/PF_WillowCreek.prefab`에 36×36m 개울 숲을
+저장했다. 별도 `PF_WillowCreek_Daylight` 조명 프리팹과 편집 가능한 전용 메쉬/머티리얼이 있다.
+기존 인게임 씬에는 배치하지 않았다. 누락 참조 0, 지면 raycast 3/3, Editor 렌더 확인;
+Play Mode/성능은 미검증. 세부 사용법과 검증 범위는 HANDOFF의 2026-09-11 항목 참고.
 
 ## 저장소 상태 (2026-09-07)
 

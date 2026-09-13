@@ -32,6 +32,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
         + "정식 대기실 씬 흐름이 붙으면 이 옵션과 관련 코드를 지웁니다.")]
     [SerializeField] private bool _buildWaitingYard = true;
 
+    [Tooltip("버드나무 개울 숲의 배치표입니다. 비워 두면 숲을 세우지 않습니다 — "
+        + "Create > Game > Environment > WillowCreek Layout. 표만 있고 메쉬는 Synty 원본을 "
+        + "가리키므로, 구워진 프리팹(967MB) 대신 이것을 씁니다.")]
+    [SerializeField] private WillowCreekLayout _willowCreekLayout;
+
+    [Tooltip("개울 숲을 세울 자리입니다. 승강장 좌표는 노선표(_teleportNetwork)가 들고 "
+        + "있으므로, 여기를 옮기면 노선표의 해당 맵 좌표도 함께 고쳐야 합니다.")]
+    [SerializeField] private Vector3 _willowCreekOrigin = new Vector3(0f, -900f, 0f);
+
+    [Tooltip("맵과 맵을 잇는 승강장 노선표입니다. 비워 두면 승강장을 세우지 않습니다 — "
+        + "Create > Game > Teleport > Teleport Network.")]
+    [SerializeField] private TeleportNetworkConfig _teleportNetwork;
+
     [Tooltip("드로잉 도구 수치입니다(팔레트·굵기·브러쉬). 비워 두면 코드의 기본값으로 돕니다 — "
         + "Create > Game > Drawing > Drawing Config로 에셋을 만들어 연결하세요.")]
     [SerializeField] private DrawingConfig _drawingConfig;
@@ -368,6 +381,18 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     _playerAnimationConfig,
                     _playerMovementConfig);
             }
+
+            // 버드나무 개울 숲 — 대기 마당과 같은 이유로 y만 내려간 자리에 섭니다.
+            // 대기 마당이 하던 일(화판·거울)도 이 숲이 맡습니다.
+            GameObject creekForest =
+                WillowCreekBootstrap.EnsureBuilt(_willowCreekLayout, _willowCreekOrigin);
+            CreekForestLoungeBootstrap.EnsureBuilt(
+                services.Prefabs, _waitingYardConfig,
+                _playerAnimationConfig, _playerMovementConfig, creekForest);
+
+            // 맵끼리 잇는 승강장. 맵이 다 선 뒤에 세웁니다 — 노선표의 도착 좌표가
+            // 각 맵의 지면을 전제로 하므로, 지면이 없으면 내려서자마자 떨어집니다.
+            TeleportNetworkBootstrap.EnsureBuilt(services.Prefabs, _teleportNetwork);
 
             // 마을과 그림이 다 선 뒤에 붙입니다 - 다리가 붙는 순간 서버 상태를
             // 반영하려 하는데, 그때 오두막이 없으면 걸 곳을 못 찾습니다.
@@ -1281,6 +1306,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private static void CreateGroundIfMissing(MapLayoutConfig layout)
     {
+        // 첫 물리 스텝 전에 지하 환경의 콜라이더가 원점에 남아 있으면
+        // 메인 바닥이 있다고 오인한다. 씬 Transform을 반영한 뒤 검사한다.
+        Physics.SyncTransforms();
         if (Physics.Raycast(
                 new Vector3(0f, 2f, 0f),
                 Vector3.down,
