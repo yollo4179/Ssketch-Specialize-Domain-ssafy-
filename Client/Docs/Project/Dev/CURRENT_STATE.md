@@ -1,5 +1,31 @@
 # Current Implementation State
 
+
+## 2026-09-14 — 개울 숲 대기방 (최신)
+
+StartGame 으로 방에 들어가면 서던 평평한 큐브 바닥과 메인 맵 장식 대신
+`PF_CreekWaitingRoom` 개울 숲이 선다. `WaitingRoomScene` 의 EntryPoint 가
+`WillowCreekLayout` 을 물고, `DevWaitingRoomStage` 가 `WillowCreekBootstrap` 으로
+세운다. 프리팹에 이미 들어 있던 산 충돌/정상 투명벽/`LocalDaylightZone` 하늘/
+`FallRecoveryZone` 낙하 복구가 그대로 따라온다. 개울 숲을 세우면 큐브 바닥과
+`MapDressingBootstrap` 은 건너뛴다. 배치표가 없으면 기존 동작으로 되돌아간다.
+
+스폰 자리는 추락 복귀가 쓰는 평지(로컬 -2, 0.3, 4)를 기준으로 링 2~7m 를 12방향씩
+정해진 순서로 훑어 고른다. 지형 위여야 하고, 경사 25도 이하, 캐릭터 부피만큼 비어
+있어야 하며, 복귀 평지와 높이 차 0.6m 이내여야 한다. 로컬 캐릭터·호스트 권위 actor·
+원격 표시 캐릭터가 모두 같은 함수를 쓴다.
+
+에디터 실측 검증: 네 슬롯 모두 지형 위, 경사 4.5~15.2도, 물 표면(y=-1.2)보다
+1.00~1.31m 위, 슬롯 간 최소 거리 1.04m. 컴파일 error/warning 0.
+실제 방 입장 Play, 네트워크 왕복, 빌드는 미검증.
+이미지 `Art/references/CreekWaitingRoom_spawns.png`.
+
+대기실 캐릭터를 인게임과 맞췄다. `WaitingRoomScene` 은 100(UnityChanPlayer)을 쓰고
+`InGameScene` 은 107(`PF_PigPlayer`)을 써서 대기실과 게임의 모습이 달랐다. 대기실을
+107 로 바꿨다. 두 캐릭터는 CharacterController 규격(반지름 0.30 · 높이 1.65)과 부품
+구성이 같아 무대 조립에는 영향이 없다. 방 스킨 id(`RoomPlayer.SkinId`)는 서버와 UI
+로만 흐르고 프리팹 선택에는 쓰이지 않는다 — 참가자별 캐릭터는 아직 없다.
+
 ## 2026-09-14 — 메인 주택 수동 양개문
 
 중앙 기둥 제거 후 남았던 문짝 사이0.27m 틈을 양쪽 문짝 확장으로 닫았다.
@@ -9,7 +35,7 @@ Play 독립 프리팹 네 방향 테스트: 닫힘 차단→Interact로 양문±
 다시 Interact로 닫힘 차단 확인. 안팎 상호작용 범위, 잠금 상태, Console0 확인.
 실제 키 입력 및 네트워크 왕복은 미검증. 이미지 MainHouse_door_closed.png.
 
-## 2026-09-14 — 계단 없는 지면형 주택 (최신)
+## 2026-09-14 — 계단 없는 지면형 주택
 
 후속 요청으로 MainHouse의 높은 데크/계단/난간/받침 메시를 제거했다.
 건물/문/실내 가구/현관을1.2m 내려 지면에서 바로 진입하게 했다.
@@ -32,7 +58,7 @@ Play Mode 네 집 생성, 실제 UnityChan CC 규격(높이1.65/반경0.3/step0.
 Console error/warning0, 원본 private ThirdParty 의존성0. 멀티플레이/빌드는 미실시.
 검증 이미지: `Art/references/MainHouse_in_map.png`, `MainHouse_after.png`.
 
-## 2026-09-14 — 기존 Synty 에셋으로 대기방 산 교체 (최신)
+## 2026-09-14 — 기존 Synty 에셋으로 대기방 산 교체
 
 직접 생성한 산 메시 대신 기존 POLYGON Nature Mountain_01/03 24개와
 Boulder_01/Cluster_Large_01 바위 40개로 경계를 구성한다. 기존 숲 절벽과 동일한
@@ -41,7 +67,7 @@ Reference_LavenderCliff 재질 및 바위 원본 재질을 사용한다. 내부 
 Play Mode 산기슭 충돌 360방향, 정상벽 360방향, 캐릭터 정상 이탈 차단16방향 확인.
 누락 참조/Console error/private ThirdParty 의존성 0. 실제 멀티플레이/빌드는 미검증.
 
-## 2026-09-14 — 대기방 산 사면 개선 및 정상 투명벽 (최신)
+## 2026-09-14 — 대기방 산 사면 개선 및 정상 투명벽
 
 산을 9단 사면과 높이/폭이 다른 능선으로 다듬고 산기슭·이끼·바위 재질로 구분했다.
 능선(로컬 반경 약 30m)을 따라 64개 겹치는 BoxCollider를 배치했다. 하단은 산 속에
@@ -51,7 +77,7 @@ Play Mode 산기슭 충돌 360방향, 정상벽 360방향, 캐릭터 정상 이�
 Play Mode 정상 위 높이에서 360방향 raycast, CharacterController 16방향 이동 차단 확인.
 화면 검토 및 Console error 0. 실제 키 입력·멀티플레이·빌드는 미검증.
 
-## 2026-09-13 — 대기방 산맥 복원·추락 복귀 (최신)
+## 2026-09-13 — 대기방 산맥 복원·추락 복귀
 
 사용자의 롤백 요청으로 투명벽과 추가 외곽 풍경 60개를 제거하고 이전 산맥을 복원했다.
 생성기/산 메시/기존 식생 재질은 변경 전 Git 내용으로 되돌렸으며 고정 낮 조명은 유지한다.
