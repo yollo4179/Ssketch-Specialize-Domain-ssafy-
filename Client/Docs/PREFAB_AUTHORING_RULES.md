@@ -1,5 +1,23 @@
 # Prefab / 설정 에셋 제작·검증 규칙
 
+## 메인 맵 확장 주택 (2026-09-14)
+
+문은 중앙 DoorLockAnchor의 E 상호작용으로 조작한다. 두 HouseDoor의
+_manualInteraction을 유지하고, 문 충돌 bounds는 참조된 삼각형 정점만으로 계산한다.
+
+후속 변경: 계단/데크/난간을 Body에서 제거하고 건물/실내/현관을1.2m 내려
+지면형 주택으로 굽는다. GroundLevelMasonry가 새 실내 바닥과 평평한 현관을 담당한다.
+배달 존과 깃대 높이도 낮춘 건물에 맞췄다. 이전 오두막 데크로 되돌리지 않도록 주의.
+
+`Drawing/Prefabs/MainHouse/PF_MainHouse`가 카탈로그641을 통해 메인 네 곳에 생성된다.
+`Tools > Main Map > Build Expanded House`는 기존 `PF_CottageCabin_Big`에서 메시를
+X1.35/Z1.25로 굽고 실내 가구 위치/차양/꽃 상자/테라스 좌석을 조립한다.
+원본 및 지하 WillowVillage는 변경하지 않는다. 재생성은 결과 프리팹의 수동 편집을 덮는다.
+문 경첩은 스케일1을 유지하며 메시와 이동값만 굽는다. 양면 건축 메시의 원본 법선을
+역스케일 보정하여 유지하고 RecalculateNormals로 평균내지 않는다.
+`DrawingSliceBootstrap`은 지하 장식 집이 아닌 `Cottage_East/North/West/South`로
+메인 집 존재 여부를 판단한다. 플레이어 소유/전시/문 동작은 기존 House 계층을 사용한다.
+
 ## 개울 숲 대기방 배치 (2026-09-13)
 
 `Features/Environment/Prefabs/CreekWaitingRoom/PF_CreekWaitingRoom`은 작은 숲 대기방의

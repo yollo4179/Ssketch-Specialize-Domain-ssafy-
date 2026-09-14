@@ -69,7 +69,7 @@ public static class DrawingSliceBootstrap
 
         // 씬을 다시 들어올 때 이전 매치의 그림 원장이 남아 있으면 안 됩니다 — ID가 계속
         // 커지고 사라진 그림의 기록이 점수 귀속에 섞입니다. 마을을 세우기 전에 비웁니다.
-        if (Object.FindFirstObjectByType<House>() == null)
+        if (!HasMainVillageHouse())
         {
             PaintingAuthorityService.Reset();
 
@@ -80,7 +80,7 @@ public static class DrawingSliceBootstrap
 
         // 씬을 다시 들어올 때 이전 매치의 그림 원장이 남아 있으면 안 됩니다 — ID가 계속
         // 커지고 사라진 그림의 기록이 점수 귀속에 섞입니다. 마을을 세우기 전에 비웁니다.
-        if (Object.FindFirstObjectByType<House>() == null)
+        if (!HasMainVillageHouse())
         {
             PaintingAuthorityService.Reset();
         }
@@ -97,7 +97,7 @@ public static class DrawingSliceBootstrap
             return;
         }
 
-        if (Object.FindFirstObjectByType<House>() == null)
+        if (!HasMainVillageHouse())
         {
             BuildVillage(prefabs, installDoorLocks);
         }
@@ -359,6 +359,18 @@ public static class DrawingSliceBootstrap
         ePrefabId.COTTAGE_CABIN_BIG,
         ePrefabId.COTTAGE_CABIN_BIG,
     };
+
+    // The underground WillowVillage also has House components; those decorative
+    // cabins must not suppress the main map's participant homes.
+    private static bool HasMainVillageHouse()
+    {
+        foreach (House house in Object.FindObjectsByType<House>(FindObjectsSortMode.None))
+        {
+            for (int i = 0; i < DirectionNames.Length; i++)
+                if (house.name == "Cottage_" + DirectionNames[i]) return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// 확정된 배치대로 집을 세웁니다. 좌표·회전·주인을 여기서 다시 계산하지 않습니다 —
