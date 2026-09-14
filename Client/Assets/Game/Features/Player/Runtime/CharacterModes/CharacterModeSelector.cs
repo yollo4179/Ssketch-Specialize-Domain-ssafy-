@@ -103,12 +103,46 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
     }
 
     /// <summary>
+    /// 맨손 기본 공격 모션을 재생합니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="TryAttack"/>와 달리 모드를 바꾸지 않습니다. 맨손은 이미
+    /// <see cref="DefaultCharacterModeStrategy"/>이고, 여기서 SetNetworkEquipment(true)를
+    /// 부르면 손에 없는 무기를 든 자세가 됩니다.
+    ///
+    /// 로컬 예측과 2708 확정 재생이 <b>같은 자리</b>를 씁니다 — 나눠 두면 내 화면과
+    /// 남의 화면에서 다른 모션이 나옵니다.
+    /// </remarks>
+    public bool TryBareHandAttack()
+    {
+        if (!_configured) return false;
+
+        // 손에 아무것도 없는데 무기 모드가 남아 있을 수 있습니다 — 원격 캐릭터는 장착
+        // 확정과 공격 확정이 따로 오고, 순서가 뒤집히면 방망이 자세로 맨손을 휘두릅니다.
+        // 공격이 맨손이라는 것은 곧 맨손이라는 뜻이므로 여기서 모드를 맞춥니다.
+        if (_currentStrategy == null || _currentStrategy.Mode != eCharacterMode.Default)
+        {
+            SelectForItem(ePrefabId.NONE);
+            _context.SetNetworkEquipment(false);
+        }
+
+        return _currentStrategy != null
+            && _currentStrategy.TryUsePrimaryAction(_context);
+    }
+
+    /// <summary>
     /// 로컬 예측 또는 2708 확정 알림이 지정한 무기의 공격 상태를 실행합니다.
     /// 원격 캐릭터는 장착 이벤트를 직접 받지 않으므로 여기서 무기 모드도 함께 맞춥니다.
     /// </summary>
     public bool TryAttack(ePrefabId weaponPrefabId)
     {
-        if (!_configured || weaponPrefabId == ePrefabId.NONE)
+        // 무기 정의 0(ePrefabId.NONE)은 맨손입니다. 2708이 그대로 실어 보냅니다.
+        if (weaponPrefabId == ePrefabId.NONE)
+        {
+            return TryBareHandAttack();
+        }
+
+        if (!_configured)
         {
             return false;
         }

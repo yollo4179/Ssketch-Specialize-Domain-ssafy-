@@ -265,7 +265,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 inputReader,
                 characterMotor,
                 animatorDriver,
-                _playerAnimationConfig);
+                _playerAnimationConfig,
+                _poolScope);
 
             PlayerCameraController cameraController =
                 playerCamera.GetComponent<PlayerCameraController>();
@@ -995,7 +996,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             services.WorldEvents,
             services.HostSession,
             _hostWorldBridge,
-            services.HostWeaponObjects);
+            services.HostWeaponObjects,
+            _poolScope);
     }
 
     /// <summary>

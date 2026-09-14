@@ -20,7 +20,8 @@ public sealed class OfflinePlayerController : MonoBehaviour
         PlayerInputReader inputReader,
         CharacterMotor motor,
         PlayerAnimatorDriver animatorDriver,
-        PlayerAnimationConfig animationConfig)
+        PlayerAnimationConfig animationConfig,
+        PoolScope poolScope = null)
     {
         _inputReader = inputReader
             ? inputReader
@@ -29,7 +30,8 @@ public sealed class OfflinePlayerController : MonoBehaviour
         _stateContext = new PlayerStateContext(
             motor,
             animatorDriver,
-            animationConfig);
+            animationConfig,
+            poolScope);
         _stateMachine = new CharacterStateMachine<PlayerStateContext>(
             _stateContext);
 
