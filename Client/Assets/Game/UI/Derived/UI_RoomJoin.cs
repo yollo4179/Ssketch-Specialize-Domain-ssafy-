@@ -86,10 +86,13 @@ public sealed class UI_RoomJoin : UIWindow
     public event Action<RoomSummary> JoinRequested;
 
     /// <summary>
-    /// 목록에서 못 찾은 코드를 서버에 물어봐 달라는 요청입니다. 목록은 불러온 시점의
+    /// 목록에서 못 찾은 숫자를 서버에 물어봐 달라는 요청입니다. 목록은 불러온 시점의
     /// 사본이라, 그 뒤에 만들어졌거나 목록에 안 따라온 방은 여기서 걸러집니다.
+    ///
+    /// 입력된 숫자가 6자리 방 코드인지 방 번호인지는 여기서 구분하지 않습니다 —
+    /// 둘 다 서버에 물어봐야 알 수 있어서, 방 서비스를 쥐고 있는 쪽이 정합니다.
     /// </summary>
-    public event Action<uint> CodeSearchRequested;
+    public event Action<ulong> RoomNumberSubmitted;
 
     protected override void OnInitialize()
     {
@@ -260,11 +263,15 @@ public sealed class UI_RoomJoin : UIWindow
         return false;
     }
 
-    private static bool TryParseRoomCode(string query, out uint roomCode)
+    /// <summary>
+    /// 입력이 양의 정수면 방을 가리키는 숫자로 봅니다. 6자리 코드인지 방 번호인지는
+    /// 구분하지 않습니다 — 범위로 미리 재단하면 방 번호를 친 사람이 아무 반응도 못 받습니다.
+    /// </summary>
+    private static bool TryParseRoomNumber(string query, out ulong roomNumber)
     {
-        roomCode = 0;
+        roomNumber = 0;
         string trimmed = (query ?? string.Empty).Trim();
-        return uint.TryParse(trimmed, out roomCode) && RoomCodes.IsValid(roomCode);
+        return ulong.TryParse(trimmed, out roomNumber) && roomNumber > 0UL;
     }
     private void OnRowJoinRequested(RoomSummary room) => JoinRequested?.Invoke(room);
 
@@ -291,17 +298,18 @@ public sealed class UI_RoomJoin : UIWindow
 
         if (matched == 0)
         {
-            // 정확한 6자리 코드인데 목록에 없으면 서버에 물어봅니다.
-            if (hasQuery && TryParseRoomCode(query, out uint roomCode))
+            // 숫자를 넣었는데 목록에 없으면 서버에 물어봅니다. 6자리 코드든 방 번호든
+            // 모두 여기를 거쳐 갑니다.
+            if (hasQuery && TryParseRoomNumber(query, out ulong roomNumber))
             {
-                _roomCountLabel.text = $"코드 {roomCode} 방을 찾는 중...";
+                _roomCountLabel.text = $"{roomNumber} 번 방을 찾는 중...";
                 SetInteractable(false);
-                CodeSearchRequested?.Invoke(roomCode);
+                RoomNumberSubmitted?.Invoke(roomNumber);
                 return;
             }
 
             _roomCountLabel.text = hasQuery
-                ? "해당 방 코드를 찾지 못했습니다."
+                ? "해당 방을 찾지 못했습니다."
                 : "현재 참가 가능한 방이 없습니다.";
         }
         else
