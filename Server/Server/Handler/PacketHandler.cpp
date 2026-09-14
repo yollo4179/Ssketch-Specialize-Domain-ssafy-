@@ -107,6 +107,11 @@ void PacketHandler::RegisterRoom()
 	RegisterFixed<RoomPacket::C2SPlayerSkinChangeRequestPacket>(
 		PacketIdentifier::C2SPlayerSkinChangeRequest,
 		RoomHandler::HandlePlayerSkinChangeRequest);
+
+	RegisterFixed<RoomPacket::C2SRoomFindByCodeRequestPacket>(
+		PacketIdentifier::C2SRoomFindByCodeRequest,
+		RoomHandler::HandleRoomFindByCodeRequest
+	);
 }
 void PacketHandler::RegisterVoice()
 {

@@ -24,6 +24,11 @@ public:
         const RoomPacket::C2SRoomJoinRequestPrefix& packet,
         PacketBytes payload);
 
+    static bool HandleRoomFindByCodeRequest(
+        ClientSession& session,
+        const RoomPacket::C2SRoomFindByCodeRequestPacket& packet
+    );
+
     static bool HandleRoomLeaveRequest(
         ClientSession& session,
         const RoomPacket::C2SRoomLeaveRequestPacket& packet);

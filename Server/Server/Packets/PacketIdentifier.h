@@ -60,6 +60,8 @@ enum class PacketIdentifier : uint16
 	S2CHostChangedNotification =			1021,			// S2C Broad
 	S2CPlayerSkinChangeResponse =			1022,			// S2C
 	S2CPlayerSkinChangeNotification =		1023,			// S2C Broad
+	C2SRoomFindByCodeRequest =				1024,           // C2S
+	S2CRoomFindByCodeResponse =				1025,           // S2C
 
 	/*---------------------------------------------------
 					2000~2999: InGame
@@ -127,14 +129,14 @@ enum class PacketIdentifier : uint16
 	H2CWorldTransactionNotification =		2710,			// H2C Broad
 
 	//2900~2999: Server Authoritative GameLoop
-	S2CGameLoopStartNotification =		2900,			// S2C Broad
-	S2CGameLoopEndNotification =		2901,			// S2C Broad
-	S2CGameRoundStartNotification =		2902,			// S2C Broad
-	S2CGameRoundEndNotification =		2903,			// S2C Broad
-	S2CGamePhaseStartNotification =		2904,			// S2C Broad
-	S2CGamePhaseEndNotification =		2905,			// S2C Broad
-	S2CGamePhaseTransitionNotification = 2906,			// S2C Broad
-	C2SGamePhaseTransitionReadyRequest = 2907,			// C2S
+	S2CGameLoopStartNotification =			2900,			// S2C Broad
+	S2CGameLoopEndNotification =			2901,			// S2C Broad
+	S2CGameRoundStartNotification =			2902,			// S2C Broad
+	S2CGameRoundEndNotification =			2903,			// S2C Broad
+	S2CGamePhaseStartNotification =			2904,			// S2C Broad
+	S2CGamePhaseEndNotification =			2905,			// S2C Broad
+	S2CGamePhaseTransitionNotification =	2906,			// S2C Broad
+	C2SGamePhaseTransitionReadyRequest =	2907,			// C2S
 	S2CGamePhaseTransitionReadyNotification = 2908,		// S2C Broad
 
 };
