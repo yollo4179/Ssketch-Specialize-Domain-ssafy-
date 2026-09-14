@@ -3,6 +3,11 @@
 
 
 
+
+- 2026-09-14 — 퇴장 후 시계 probe 무한 전송 수정. HostAuthoritySession 이 Room.Exited 를
+  구독해 월드·시간축을 비운다. 2601 은 방 브로드캐스트라 나간 사람에게 오지 않는 것이
+  원인. 테스트 2개 추가, EditMode 532개 0 실패.
+
 - 2026-09-14 — 방 코드 입장 구현. 1024/1025 코덱·RoomService.FindRoomByCodeAsync 추가하고
   목록에서 못 찾은 코드를 서버에 조회해 입장한다. PACKET_SPEC 에 1024/1025 기재.
   PasswordRequired 면 비밀번호 창을 연다. 골든 3개 추가, EditMode 530개 0 실패.

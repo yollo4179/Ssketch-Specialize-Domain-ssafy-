@@ -59,7 +59,9 @@ public static class AppCompositionRoot
         // 순서가 중요하다. 세션이 세대와 시간축을 쥐고 있고, 입력은 그 시간축을 읽어야
         // 목표 tick을 적을 수 있으며, 스냅샷은 확정 tick을 입력에 되돌려 줘야 history가
         // 줄어든다.
-        HostAuthoritySession hostSession = new HostAuthoritySession(network, udpNetwork);
+        // room 을 넘기는 이유는 퇴장 때 시계 probe(2505)를 멈추기 위해서입니다.
+        HostAuthoritySession hostSession = new HostAuthoritySession(
+            network, udpNetwork, room: room);
         PlayerInputStream playerInput = new PlayerInputStream(udpNetwork, hostSession);
         WorldSnapshotService worldSnapshots = new WorldSnapshotService(
             udpNetwork, hostSession, playerInput);

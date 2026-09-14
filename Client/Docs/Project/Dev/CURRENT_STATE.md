@@ -3,7 +3,27 @@
 
 
 
-## 2026-09-14 — 방 코드로 방 찾아 입장 (최신)
+
+## 2026-09-14 — 방을 나가면 시계 probe 를 멈춘다 (최신)
+
+방을 나간 뒤에도 클라이언트가 1초마다 2505 `HostClockProbeRequest` 를 계속 보내
+서버 로그에 `host_clock_binding_rejected` 경고가 무한히 쌓이던 문제를 고쳤다.
+`HostAuthoritySession` 이 `Room.Exited` 를 구독해 권위 월드와 시간축을 비운다.
+
+원인은 이 세션이 **방을 나간 것을 알 방법이 없었다는 것**이다. `IsSimulating` 은 2601
+`SimulationEndedNotification` 으로만 꺼지는데, 2601 은 방에 브로드캐스트되므로 이미
+나간 사람에게는 오지 않는다. 세션은 `GameInstance.Update` 가 매 프레임 `Tick()` 하는
+앱 수준 객체라 씬이 내려가도, 재접속을 해도 계속 살아 probe 를 보냈다. 2000(입력)은
+씬 오브젝트가 보내서 씬과 함께 죽었지만 2505 만 남았다.
+
+방에 종속된 다른 서비스(`EntityIdRegistry`·`PlayerMovementService`·`VoiceChatService`·
+`WorldObjectService`·`GameLoopClientService`)는 모두 `Room.Exited` 를 구독하고 있었고
+이 세션만 빠져 있었다. 이제 같은 모양이 됐다.
+
+검증: EditMode 테스트 2개 추가(퇴장 후 probe 중단·상태 비움, 재입장 시 재개).
+전체 532개 중 526 통과·0 실패·6 스킵(기존 Ignore). 서버·패킷은 건드리지 않았다.
+
+## 2026-09-14 — 방 코드로 방 찾아 입장
 
 StartScene 의 방 목록 화면에서 6자리 코드를 넣으면 그 방으로 들어간다. 기존에는 코드 칸이
 **이미 불러온 목록을 로컬에서 거르기만** 해서, 목록에 없는 방은 코드를 정확히 알아도

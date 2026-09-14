@@ -3,6 +3,26 @@
 
 
 
+
+## 2026-09-14 — 퇴장 후 시계 probe 가 멈추지 않던 문제
+
+- 증상: 서버 로그에 `[host_authority] [event:host_clock_binding_rejected] packet_id=2505`
+  가 **1초 간격으로 무한히** 쌓인다. 방이 삭제된 뒤에도, 클라이언트가 재접속해
+  엔드포인트가 바뀐 뒤에도 계속된다(실측 90초에 88건).
+- 원인: `HostAuthoritySession` 은 **`IRoomService` 참조가 없었다.** `IsSimulating` 은
+  2601 로만 꺼지는데 2601 은 **방에 브로드캐스트**라 이미 나간 사람에게는 오지 않는다.
+  세션은 `GameInstance.cs:172` 가 매 프레임 `Tick()` 하는 앱 수준 객체라 씬·재접속을
+  넘어 살아남는다.
+- 2000 은 왜 멈췄나: 입력을 보내는 `HostAuthorityWorldBridge`·`HostAuthorityLocalCharacter`
+  는 씬 오브젝트라 씬과 함께 죽는다. 앱 수준에서 나가는 것은 2505 뿐이었다.
+- 고친 방식: 생성자 **맨 뒤**에 `IRoomService room = null` 을 붙여 기존 호출부와 테스트를
+  깨지 않고, `Room.Exited` 에서 `World`·`SelfEntityIdentifier`·시간축을 비운 뒤
+  `WorldChanged` 를 쏴 권위 브릿지도 같은 경로로 정리되게 했다.
+  `AppCompositionRoot` 는 `room`(45줄)이 `hostSession`(62줄)보다 먼저 만들어져 그대로 넘긴다.
+- 서버는 정상이었다. 바인딩 없는 엔드포인트의 패킷을 거부하는 것이 맞고, 거부를
+  응답으로 알려주지 않으므로 **클라이언트가 보내기 전에 멈추는 것**이 유일한 해법이다.
+- 미검증: 실제 서버에 붙어 퇴장 후 경고가 멎는지. EditMode 로만 확인했다.
+
 ## 2026-09-14 — 방 코드로 방 찾아 입장
 
 - **서버에는 이미 있었다.** 1024/1025 핸들러와 `RoomManager::FindRoomByCode`, 코드 발급

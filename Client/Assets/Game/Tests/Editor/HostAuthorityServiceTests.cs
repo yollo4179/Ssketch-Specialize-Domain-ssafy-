@@ -23,6 +23,7 @@ public sealed class HostAuthorityServiceTests
     private FakeUdpNetworkClient _udp;
     private FakeNetworkClient _tcp;
     private HostAuthoritySession _session;
+    private FakeRoomService _room;
 
     [SetUp]
     public void SetUp()
@@ -30,7 +31,8 @@ public sealed class HostAuthorityServiceTests
         _now = 100f;
         _udp = new FakeUdpNetworkClient();
         _tcp = new FakeNetworkClient();
-        _session = new HostAuthoritySession(_tcp, _udp, () => _now, 1f, 2);
+        _room = new FakeRoomService();
+        _session = new HostAuthoritySession(_tcp, _udp, () => _now, 1f, 2, _room);
     }
 
     [TearDown]
@@ -125,6 +127,47 @@ public sealed class HostAuthorityServiceTests
         _now += 1f;
         Assert.GreaterOrEqual(_session.EstimatedHostTick, 1055u,
             "1초가 지났는데 60Hz만큼 흐르지 않았다.");
+    }
+
+    [Test]
+    public void 방을_나가면_시계_probe를_멈춘다()
+    {
+        // 2601 은 방에 브로드캐스티돼 이미 나간 사람에게는 오지 않는다. 그래서 퇴장
+        // 신호로도 멈춰야 한다 — 멈추지 않으면 1초마다 2505 가 서버에서 거부된다.
+        BeginSimulation(World);
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count);
+
+        _room.Exit();
+
+        _now += 2f;
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count,
+            "방을 나간 뒤에도 시계 probe 를 계속 보냈다.");
+
+        Assert.IsFalse(_session.HasWorld, "퇴장했는데 권위 월드를 잡고 있다.");
+        Assert.IsFalse(_session.IsSimulating, "퇴장했는데 시뮬레이션 중으로 남아 있다.");
+        Assert.AreEqual(0u, _session.SelfEntityIdentifier,
+            "나간 방의 entity 번호를 그대로 들고 있으면 재접속 뒤에도 그 번호로 보낸다.");
+    }
+
+    [Test]
+    public void 방을_나갔다_다시_들어오면_다시_보낸다()
+    {
+        BeginSimulation(World);
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count);
+
+        _room.Exit();
+        _now += 2f;
+        _session.Tick();
+        Assert.AreEqual(1, _udp.Sent.Count);
+
+        // 새 방에 들어가 권위 구성과 시작을 다시 받으면 정상화되어야 한다.
+        BeginSimulation(NextWorld);
+        _session.Tick();
+        Assert.AreEqual(2, _udp.Sent.Count, "다시 들어왔는데 시계 probe 가 재개되지 않았다.");
+        Assert.IsTrue(_session.IsSimulating);
     }
 
     [Test]
