@@ -438,7 +438,8 @@ public sealed class GameLoopClientService : IGameLoopClientService
         ServerGameLoopPhase from, ServerGameLoopPhase to) =>
         (from == ServerGameLoopPhase.Daytime && to == ServerGameLoopPhase.Night) ||
         (from == ServerGameLoopPhase.Night && to == ServerGameLoopPhase.Dawn) ||
-        (from == ServerGameLoopPhase.Dawn && to == ServerGameLoopPhase.Daytime);
+        (from == ServerGameLoopPhase.Dawn && to == ServerGameLoopPhase.EvaluationResult) ||
+        (from == ServerGameLoopPhase.EvaluationResult && to == ServerGameLoopPhase.Daytime);
 
     internal static bool IsNewer(uint incoming, uint current) =>
         unchecked((int)(incoming - current)) > 0;

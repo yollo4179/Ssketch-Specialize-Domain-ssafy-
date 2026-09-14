@@ -134,14 +134,16 @@ public sealed class PhaseController : MonoBehaviour
             Match.LockOwnership();
         }
         else if (endingPhase == ServerGameLoopPhase.Dawn &&
+                 nextPhase == ServerGameLoopPhase.EvaluationResult)
+        {
+            // 평가 종료 후 정산은 EvaluationResult PhaseStart의
+            // ApplyNetworkBoundary에서 수행합니다.
+        }
+        else if (endingPhase == ServerGameLoopPhase.EvaluationResult &&
                  nextPhase == ServerGameLoopPhase.Daytime)
         {
-            CloseMorningReview();
-            Match.CommitRound();
-            MatchResultBuilder.CaptureRoundBest(Match);
-            foreach (Painting painting in
-                UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
-                Destroy(painting.gameObject);
+            // 다음 라운드 시작 준비는 Daytime PhaseStart의
+            // ApplyNetworkBoundary에서 수행합니다.
         }
         else
         {
@@ -176,6 +178,7 @@ public sealed class PhaseController : MonoBehaviour
             case ServerGameLoopPhase.Daytime: return DrawingSessionPhase.Drawing;
             case ServerGameLoopPhase.Night: return DrawingSessionPhase.Chaos;
             case ServerGameLoopPhase.Dawn: return DrawingSessionPhase.Evaluation;
+            case ServerGameLoopPhase.EvaluationResult: return DrawingSessionPhase.EvaluationResult;
             default: throw new System.ArgumentOutOfRangeException(nameof(phase));
         }
     }

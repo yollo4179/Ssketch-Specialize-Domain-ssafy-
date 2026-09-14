@@ -5,7 +5,7 @@ internal static class GameLoopWire
     public static ServerGameLoopPhase Phase(ref PacketReader reader)
     {
         byte value = reader.ReadUInt8();
-        if (value > (byte)ServerGameLoopPhase.Dawn)
+        if (value > (byte)ServerGameLoopPhase.EvaluationResult)
             throw new ProtocolViolationException($"Unknown GameLoop phase: {value}.");
         return (ServerGameLoopPhase)value;
     }

@@ -141,7 +141,8 @@ public sealed class DrawingService : IDisposable
     {
         if (_disposed || (phase != DrawingSessionPhase.Drawing &&
             phase != DrawingSessionPhase.Chaos &&
-            phase != DrawingSessionPhase.Evaluation)) return;
+            phase != DrawingSessionPhase.Evaluation &&
+            phase != DrawingSessionPhase.EvaluationResult)) return;
 
         _hasAuthoritativeServerPhase = true;
         Phase = phase;

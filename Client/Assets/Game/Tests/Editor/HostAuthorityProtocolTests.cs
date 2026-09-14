@@ -856,11 +856,11 @@ public sealed class HostAuthorityProtocolTests
                 WorldChangePayloads.Create(
                     WorldChangeKind.Phase,
                     WorldChangePayloads.WritePhase(new PhaseChange(
-                        DrawingSessionPhase.RoundResult, 4, 900u, 12u)))
+                        DrawingSessionPhase.EvaluationResult, 4, 900u, 12u)))
             }));
 
         Assert.IsTrue(WorldChangePayloads.TryReadPhase(decoded.Changes[0], out PhaseChange phase));
-        Assert.AreEqual(DrawingSessionPhase.RoundResult, phase.Phase);
+        Assert.AreEqual(DrawingSessionPhase.EvaluationResult, phase.Phase);
         Assert.AreEqual(4, phase.RoundIndex);
         Assert.AreEqual(900u, phase.PhaseEndTick);
         Assert.AreEqual(12u, phase.RuleRevision);
