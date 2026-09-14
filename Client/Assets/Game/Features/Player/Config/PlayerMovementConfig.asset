@@ -19,5 +19,16 @@ MonoBehaviour:
   _gravity: -20
   _groundedVelocity: -2
   _movementThreshold: 0.001
-  _carrySpeedMultiplier: 0.7
   _faceCameraDirection: 0
+  _knockbackDamping: 4
+  _knockbackMomentumRetention: 1
+  _slideSlopeLimit: 45
+  _slideFriction: 2
+  _slideStopDeceleration: 30
+  _slopeJumpNormalBlend: 0.5
+  _slopeJumpMinHeightScale: 0.3
+  _slopeJumpFalloffDegrees: 1
+  _maxSlideSpeed: 12
+  _airAcceleration: 8
+  _groundAcceleration: 12
+  _groundDeceleration: 40
