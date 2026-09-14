@@ -74,7 +74,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _createRoomView.CreateRequested += OnCreateRoomRequested;
         _createRoomView.BackRequested += OnCreateRoomBackRequested;
         _roomJoinView.JoinRequested += OnRoomJoinRequested;
-        _roomJoinView.RoomNumberSubmitted += OnRoomNumberSubmitted;
+        _roomJoinView.CodeSearchRequested += OnRoomCodeSearchRequested;
         _roomJoinView.RefreshRequested += OnRefreshRoomsRequested;
         _roomJoinView.BackRequested += OnRoomJoinBackRequested;
         _roomPasswordModal.JoinRequested += OnPasswordJoinRequested;
@@ -109,7 +109,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         if (_roomJoinView != null)
         {
             _roomJoinView.JoinRequested -= OnRoomJoinRequested;
-            _roomJoinView.RoomNumberSubmitted -= OnRoomNumberSubmitted;
+            _roomJoinView.CodeSearchRequested -= OnRoomCodeSearchRequested;
             _roomJoinView.RefreshRequested -= OnRefreshRoomsRequested;
             _roomJoinView.BackRequested -= OnRoomJoinBackRequested;
         }
@@ -239,47 +239,36 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     /// 돌려주면 그때 비밀번호 창을 엽니다.
     /// </remarks>
     /// <summary>
-    /// 방 참가 화면에 숫자를 넣었습니다. 6자리면 방 코드로 먼저 찾고, 그래도 없거나
-    /// 6자리가 아니면 방 번호(<c>RoomIdentifier</c>)로 보고 바로 들어갑니다.
+    /// 목록에 없는 6자리 방 코드를 서버에 물어 방을 찾고 그대로 들어갑니다.
     /// </summary>
     /// <remarks>
-    /// 사용자가 친 숫자가 둘 중 어느 쪽인지 미리 알 방법이 없습니다. 방 코드는 6자리지만
-    /// 방 번호도 방이 많아지면 6자리가 됩니다. 그래서 범위로 재단하지 않고 코드를 먼저
-    /// 시도한 뒤 실패하면 방 번호로 다시 시도합니다. 둘 다 서버가 없다고 하면 그때
-    /// 없는 방입니다.
+    /// 방 번호(<c>RoomIdentifier</c>)로는 들어가지 않습니다. 1,2,3… 으로 연속되는 값이라
+    /// 찍어 넣는 것만으로 남의 방에 들어갈 수 있습니다. 6자리 코드는 방마다 무작위로
+    /// 발급되며 방이 사라지면 회수됩니다.
+    ///
+    /// 1024 는 <c>RoomIdentifier</c> 만 돌려줍니다 — 제목도 비공개 여부도 없습니다. 그래서
+    /// 비공개는 미리 물어보지 못하고, 입장을 시도해 서버가 <c>PasswordRequired</c> 를
+    /// 돌려주면 그때 비밀번호 창을 엽니다.
     /// </remarks>
-    private async void OnRoomNumberSubmitted(ulong roomNumber)
+    private async void OnRoomCodeSearchRequested(uint roomCode)
     {
-        if (_loginCancellation != null || roomNumber == 0UL) return;
-
-        bool couldBeCode = roomNumber <= uint.MaxValue && RoomCodes.IsValid((uint)roomNumber);
+        if (_loginCancellation != null) return;
         _loginCancellation = new CancellationTokenSource();
         try
         {
-            if (couldBeCode)
+            RoomFindResult found = await _roomService.FindRoomByCodeAsync(
+                roomCode, _projectConfig.RequestTimeout, _loginCancellation.Token);
+
+            if (!found.IsSuccess)
             {
-                RoomFindResult found = await _roomService.FindRoomByCodeAsync(
-                    (uint)roomNumber, _projectConfig.RequestTimeout, _loginCancellation.Token);
-
-                if (found.IsSuccess)
-                {
-                    ClearLoginCancellation();
-                    JoinRoom(BuildNumberedRoom(found.RoomIdentifier, (uint)roomNumber),
-                        string.Empty, false);
-                    return;
-                }
-
-                if (found.Result != PacketResultCode.RoomNotFound)
-                {
-                    _roomJoinView.ShowError($"방을 찾지 못했습니다. ({found.Result})");
-                    return;
-                }
+                _roomJoinView.ShowError(found.Result == PacketResultCode.RoomNotFound
+                    ? $"코드 {roomCode} 인 방이 없습니다."
+                    : $"방을 찾지 못했습니다. ({found.Result})");
+                return;
             }
 
-            // 코드가 아니거나 코드로는 없는 번호입니다. 방 번호로 보고 그대로 들어갑니다 —
-            // 없는 번호면 서버가 RoomNotFound 를 돌려줍니다.
             ClearLoginCancellation();
-            JoinRoom(BuildNumberedRoom(roomNumber, RoomCodes.Invalid), string.Empty, false);
+            JoinRoom(BuildCodeRoom(found.RoomIdentifier, roomCode), string.Empty, false);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
@@ -300,16 +289,15 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     }
 
     /// <summary>
-    /// 번호만 아는 방에 들어갈 때 쓰는 최소 정보입니다.
+    /// 코드 조회는 방 번호만 주므로, 입장에 필요한 최소한의 정보만 채웁니다.
     /// 목록에 같은 방이 있으면 제목·정원이 들어 있는 그쪽을 씁니다.
     /// </summary>
-    private RoomSummary BuildNumberedRoom(ulong roomIdentifier, uint roomCode)
+    private RoomSummary BuildCodeRoom(ulong roomIdentifier, uint roomCode)
     {
         if (_roomJoinView.TryGetLoadedRoom(roomIdentifier, out RoomSummary known)) return known;
 
         return new RoomSummary(roomIdentifier, RoomState.Waiting, 0, 0, 0, false,
-            RoomCodes.IsValid(roomCode) ? $"코드 {roomCode}" : $"{roomIdentifier} 번 방",
-            string.Empty, roomCode);
+            $"코드 {roomCode}", string.Empty, roomCode);
     }
 
     private void OnPasswordJoinRequested(RoomSummary room, string password) =>
