@@ -74,6 +74,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _createRoomView.CreateRequested += OnCreateRoomRequested;
         _createRoomView.BackRequested += OnCreateRoomBackRequested;
         _roomJoinView.JoinRequested += OnRoomJoinRequested;
+        _roomJoinView.CodeSearchRequested += OnRoomCodeSearchRequested;
         _roomJoinView.RefreshRequested += OnRefreshRoomsRequested;
         _roomJoinView.BackRequested += OnRoomJoinBackRequested;
         _roomPasswordModal.JoinRequested += OnPasswordJoinRequested;
@@ -108,6 +109,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         if (_roomJoinView != null)
         {
             _roomJoinView.JoinRequested -= OnRoomJoinRequested;
+            _roomJoinView.CodeSearchRequested -= OnRoomCodeSearchRequested;
             _roomJoinView.RefreshRequested -= OnRefreshRoomsRequested;
             _roomJoinView.BackRequested -= OnRoomJoinBackRequested;
         }
@@ -226,6 +228,61 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
 
         JoinRoom(room, string.Empty, false);
+    }
+
+    /// <summary>
+    /// 목록에 없는 코드를 서버에 물어 방을 찾고 그대로 들어갑니다.
+    /// </summary>
+    /// <remarks>
+    /// 1024 는 <c>RoomIdentifier</c> 만 돌려줍니다 — 제목도 비공개 여부도 없습니다. 그래서
+    /// 비공개는 미리 물어보지 못하고, 입장을 시도해 서버가 <c>PasswordRequired</c> 를
+    /// 돌려주면 그때 비밀번호 창을 엽니다.
+    /// </remarks>
+    private async void OnRoomCodeSearchRequested(uint roomCode)
+    {
+        if (_loginCancellation != null) return;
+        _loginCancellation = new CancellationTokenSource();
+        try
+        {
+            RoomFindResult found = await _roomService.FindRoomByCodeAsync(
+                roomCode, _projectConfig.RequestTimeout, _loginCancellation.Token);
+
+            if (!found.IsSuccess)
+            {
+                _roomJoinView.ShowError(found.Result == PacketResultCode.RoomNotFound
+                    ? $"코드 {roomCode} 인 방이 없습니다."
+                    : $"방을 찾지 못했습니다. ({found.Result})");
+                return;
+            }
+
+            _loginCancellation.Dispose();
+            _loginCancellation = null;
+            JoinRoom(BuildCodeRoom(found.RoomIdentifier, roomCode), string.Empty, false);
+            return;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            _roomJoinView.ShowError("방을 찾는 중 오류가 발생했습니다.");
+        }
+        finally
+        {
+            _loginCancellation?.Dispose();
+            _loginCancellation = null;
+        }
+    }
+
+    /// <summary>
+    /// 코드 조회는 방 번호만 주므로, 입장에 필요한 최소한의 정보만 채웁니다.
+    /// 목록에 같은 방이 있으면 제목·정원이 들어 있는 그쪽을 씁니다.
+    /// </summary>
+    private RoomSummary BuildCodeRoom(ulong roomIdentifier, uint roomCode)
+    {
+        if (_roomJoinView.TryGetLoadedRoom(roomIdentifier, out RoomSummary known)) return known;
+
+        return new RoomSummary(roomIdentifier, RoomState.Waiting, 0, 0, 0, false,
+            $"코드 {roomCode}", string.Empty, roomCode);
     }
 
     private void OnPasswordJoinRequested(RoomSummary room, string password) =>
@@ -527,6 +584,15 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
                 room.RoomIdentifier, password, _projectConfig.RequestTimeout, _loginCancellation.Token);
             if (result.IsSuccess) { _sceneFlow.Load(eSceneId.WaitingRoom); return; }
 
+            // 코드로 찾은 방은 비공개 여부를 미리 알 수 없습니다. 서버가 비밀번호를
+            // 요구하면 실패 문구 대신 입력창을 엽니다.
+            if (!fromPasswordModal && result.Result == PacketResultCode.PasswordRequired)
+            {
+                _roomPasswordModal.Prepare(room);
+                _uiManager.Open<UI_RoomPasswordModal>();
+                return;
+            }
+
             string message = RoomJoinErrorMessage(result.Result);
             if (fromPasswordModal && result.Result == PacketResultCode.PasswordMismatch)
             {
@@ -572,6 +638,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         PacketResultCode.RoomNotFound => "선택한 방이 더 이상 존재하지 않습니다.",
         PacketResultCode.InvalidState => "현재 참가할 수 없는 상태의 방입니다.",
         PacketResultCode.AlreadyInRoom => "이미 다른 방에 참가한 상태입니다.",
+        PacketResultCode.PasswordRequired => "비밀번호가 필요한 방입니다.",
         _ => $"방에 참가하지 못했습니다. ({result})"
     };
 

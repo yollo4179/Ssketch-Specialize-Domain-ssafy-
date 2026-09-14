@@ -166,6 +166,8 @@ public sealed class CharacterSkinSelectionTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<RoomCommandResult> KickAsync(ulong playerId, TimeSpan timeout,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RoomFindResult> FindRoomByCodeAsync(uint roomCode, TimeSpan timeout,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<RoomCommandResult> StartAsync(TimeSpan timeout,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

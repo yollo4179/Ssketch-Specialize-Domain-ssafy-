@@ -85,6 +85,12 @@ public sealed class UI_RoomJoin : UIWindow
     public event Action BackRequested;
     public event Action<RoomSummary> JoinRequested;
 
+    /// <summary>
+    /// 목록에서 못 찾은 코드를 서버에 물어봐 달라는 요청입니다. 목록은 불러온 시점의
+    /// 사본이라, 그 뒤에 만들어졌거나 목록에 안 따라온 방은 여기서 걸러집니다.
+    /// </summary>
+    public event Action<uint> CodeSearchRequested;
+
     protected override void OnInitialize()
     {
         base.OnInitialize();
@@ -236,6 +242,30 @@ public sealed class UI_RoomJoin : UIWindow
     private void OnRefreshClicked() => RefreshRequested?.Invoke();
     private void OnBackClicked() => BackRequested?.Invoke();
     private void OnRoomCodeSubmitted(string _) => RenderFiltered();
+
+    /// <summary>
+    /// 불러온 목록에서 같은 방을 찾습니다. 코드 조회는 방 번호만 주므로, 제목·정원이
+    /// 들어 있는 목록 쪽이 있으면 그걸 씁니다.
+    /// </summary>
+    public bool TryGetLoadedRoom(ulong roomIdentifier, out RoomSummary room)
+    {
+        foreach (RoomSummary candidate in _allRooms)
+        {
+            if (candidate == null || candidate.RoomIdentifier != roomIdentifier) continue;
+            room = candidate;
+            return true;
+        }
+
+        room = null;
+        return false;
+    }
+
+    private static bool TryParseRoomCode(string query, out uint roomCode)
+    {
+        roomCode = 0;
+        string trimmed = (query ?? string.Empty).Trim();
+        return uint.TryParse(trimmed, out roomCode) && RoomCodes.IsValid(roomCode);
+    }
     private void OnRowJoinRequested(RoomSummary room) => JoinRequested?.Invoke(room);
 
     private void RenderFiltered()
@@ -261,6 +291,15 @@ public sealed class UI_RoomJoin : UIWindow
 
         if (matched == 0)
         {
+            // 정확한 6자리 코드인데 목록에 없으면 서버에 물어봅니다.
+            if (hasQuery && TryParseRoomCode(query, out uint roomCode))
+            {
+                _roomCountLabel.text = $"코드 {roomCode} 방을 찾는 중...";
+                SetInteractable(false);
+                CodeSearchRequested?.Invoke(roomCode);
+                return;
+            }
+
             _roomCountLabel.text = hasQuery
                 ? "해당 방 코드를 찾지 못했습니다."
                 : "현재 참가 가능한 방이 없습니다.";

@@ -2,6 +2,11 @@
 
 
 
+
+- 2026-09-14 — 방 코드 입장 구현. 1024/1025 코덱·RoomService.FindRoomByCodeAsync 추가하고
+  목록에서 못 찾은 코드를 서버에 조회해 입장한다. PACKET_SPEC 에 1024/1025 기재.
+  PasswordRequired 면 비밀번호 창을 연다. 골든 3개 추가, EditMode 530개 0 실패.
+
 - 2026-09-14 — 방 스킨으로 캐릭터 선택. CharacterSkinCatalog·RoomCharacterResolver 추가하고
   로컬·권위 actor·원격 표시·인게임이 같은 표를 보게 묶었다. 0 돼지/1 강아지/2 고양이/
   3 병아리/4 토끼. 대기실 UI 를 이름 표시와 순환 선택으로 교체. EditMode 7개 통과.

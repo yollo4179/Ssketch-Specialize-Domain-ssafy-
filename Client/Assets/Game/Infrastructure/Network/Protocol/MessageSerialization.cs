@@ -123,6 +123,7 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerKickRequest, new PlayerKickRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.GameStartRequest, new GameStartRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeRequest, new PlayerSkinChangeRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomFindByCodeRequest, new RoomFindByCodeRequestCodec(), NetworkMessageTransport.Tcp)
 
         // S2C
         .Register(PacketId.LoginResponse, new LoginResponseCodec(), NetworkMessageTransport.Tcp)
@@ -134,6 +135,7 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.PlayerKickResponse, new PlayerKickResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.GameStartResponse, new GameStartResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.PlayerSkinChangeResponse, new PlayerSkinChangeResponseCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.RoomFindByCodeResponse, new RoomFindByCodeResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceTokenResponse, new VoiceTokenResponseCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.VoiceMemberListResponse,
             new VoiceMemberListResponseCodec(), NetworkMessageTransport.Tcp)
