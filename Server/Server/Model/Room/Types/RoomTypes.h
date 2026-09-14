@@ -11,6 +11,7 @@ enum class GamePhase : uint8
 	Phase1 = 0,//낮
 	Phase2=  1,//저녁
 	Phase3=  2,//아침
+	Phase4=	 3,//평가시간
 	PhaseEnd,
 };
 

@@ -332,6 +332,7 @@ void Room::SyncLegacyGamePhase(GameLoopPhase phase)
 		SetGamePhase(GamePhase::Phase2);
 		break;
 	case GameLoopPhase::Dawn:
+	case GameLoopPhase::EvaluationResult:
 		SetGamePhase(GamePhase::Phase3);
 		break;
 	}
