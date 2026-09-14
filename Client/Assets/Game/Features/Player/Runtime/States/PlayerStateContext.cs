@@ -9,8 +9,10 @@ public sealed class PlayerStateContext
     public PlayerStateContext(
         CharacterMotor motor,
         PlayerAnimatorDriver animator,
-        PlayerAnimationConfig animationConfig)
+        PlayerAnimationConfig animationConfig,
+        PoolScope poolScope = null)
     {
+        PoolScope = poolScope;
         Motor = motor
             ? motor
             : throw new ArgumentNullException(nameof(motor));
@@ -25,6 +27,9 @@ public sealed class PlayerStateContext
     public CharacterMotor Motor { get; }
     public PlayerAnimatorDriver Animator { get; }
     public PlayerAnimationConfig AnimationConfig { get; }
+
+    /// <summary>타격 이펙트를 빌릴 Pool입니다. 없으면 이펙트만 생략됩니다.</summary>
+    public PoolScope PoolScope { get; }
     public PlayerInputFrame Input { get; private set; }
 
     public void SetInput(PlayerInputFrame input)

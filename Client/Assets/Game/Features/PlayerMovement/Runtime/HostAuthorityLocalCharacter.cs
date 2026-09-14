@@ -49,6 +49,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private CharacterRig _rig;
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
+    private CharacterModeSelector _modeSelector;
     private PlayerAnimatorDriver _animator;
     private StunnableActor _stunnable;
     private Func<bool> _isLocalAuthorityHost;
@@ -312,10 +313,16 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             // 무기가 실제로 나갈 수 있을 때만 Fire edge를 십니다. 이 조건을 빼면
             // 무기 쪽 Update가 발사를 거절해도 호스트가 그것과 무관하게 쌀서,
             // 3인칭 비조준·재장전 중에도 총이 나갑니다.
+            //
+            // 맨손도 같은 edge를 씁니다. 예전에는 hasEquippedNetworkWeapon 하나로 막혀 있어
+            // 손에 아무것도 없으면 좌클릭이 호스트까지 가지도 않았고, 그래서 맨손 공격이
+            // 혼자 할 때만 동작했습니다. 무기가 있으면 무기 조건을, 없으면 맨손 조건을
+            // 보도록 갈라 둡니다 — 둘 다 PlayerActionGate 한 곳에서 판단합니다.
             firePressed: !incapacitated &&
                 frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down &&
-                hasEquippedNetworkWeapon &&
-                PlayerActionGate.CanAttackWithHeldItem,
+                (hasEquippedNetworkWeapon
+                    ? PlayerActionGate.CanAttackWithHeldItem
+                    : PlayerActionGate.CanBasicAttack),
             equippedObjectEntityIdentifier: equipped != null && equipped.IsConfigured
                 ? equipped.EntityIdentifier : 0,
             equipmentRevision: equipped != null && equipped.IsConfigured
@@ -342,6 +349,20 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         return controller != null && controller.IsAiming;
     }
 
+    /// <summary>
+    /// 맨손 모션을 재생할 모드 선택기입니다. 캐릭터 프리팹에 붙어 있으므로 한 번만 찾아
+    /// 들고 있습니다.
+    /// </summary>
+    private CharacterModeSelector ResolveModeSelector()
+    {
+        if (_modeSelector == null)
+        {
+            _modeSelector = GetComponent<CharacterModeSelector>();
+        }
+
+        return _modeSelector;
+    }
+
     private void ApplyLocalAnimation(in PlayerInputFrame frame)
     {
         // 이동 잠금도 여기에 포함해야 합니다. 애니메이션은 입력 프레임을 직접 보므로,
@@ -356,6 +377,16 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         bool grounded = _controller.isGrounded;
 
         _animator.SetMovement(movement, isRunning);
+
+        // 맨손 공격의 예측 재생입니다. 무기를 들었을 때는 CatalogWeapon.Fire 가 이 일을
+        // 하지만, 맨손에는 걸어 줄 무기 컴포넌트가 없습니다. 여기서 걸지 않으면 내 공격만
+        // 2708 확정을 기다렸다가 늦게 재생됩니다 — 남의 화면보다 내 화면이 느려집니다.
+        if (!incapacitated &&
+            frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down &&
+            PlayerActionGate.CanBasicAttack)
+        {
+            ResolveModeSelector()?.TryBareHandAttack();
+        }
 
         if (jumpPressed && _wasAnimationGrounded)
             _animator.TriggerJump();

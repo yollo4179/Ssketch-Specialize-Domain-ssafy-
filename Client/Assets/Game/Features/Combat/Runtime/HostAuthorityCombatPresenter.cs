@@ -283,15 +283,25 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     private readonly HashSet<ulong> _resolvedShots = new();
     private readonly Dictionary<uint, uint> _cooldownUntilTickByWeapon = new();
 
+    // 맨손은 무기 엔티티가 없어 위 사전의 키(무기 id)를 쓸 수 없습니다. 0으로 넣으면
+    // 모든 참가자가 쿨다운 하나를 공유해, 한 명이 치면 나머지가 못 칩니다.
+    private readonly Dictionary<uint, uint> _bareHandCooldownUntilTickByActor = new();
+
     private WorldEventService _events;
     private IHostAuthoritySession _session;
     private HostAuthorityWorldBridge _world;
     private HostAuthorityWeaponObjectController _weapons;
+
+    // 맨손 타격 이펙트를 Pool에서 빌리는 데 씁니다. null이면 이펙트만 생략되고
+    // 판정은 그대로 동작합니다.
+    private PoolScope _poolScope;
     private bool _configured;
 
     public void Configure(WorldEventService events, IHostAuthoritySession session,
-        HostAuthorityWorldBridge world, HostAuthorityWeaponObjectController weapons)
+        HostAuthorityWorldBridge world, HostAuthorityWeaponObjectController weapons,
+        PoolScope poolScope = null)
     {
+        _poolScope = poolScope;
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _world = world ? world : throw new ArgumentNullException(nameof(world));
@@ -311,6 +321,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     {
         _resolvedShots.Clear();
         _cooldownUntilTickByWeapon.Clear();
+        _bareHandCooldownUntilTickByActor.Clear();
     }
 
     private async void OnAuthorityInputResolved(
@@ -324,6 +335,14 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
 
         ulong shotKey = ((ulong)actor.EntityIdentifier << 32) | input.ShotIdentifier;
         if (!_resolvedShots.Add(shotKey)) return;
+
+        // 장착한 것이 없으면 맨손 공격입니다. 아래 장비 fence는 무기가 있다는 전제라
+        // 맨손이 들어오면 늘 불일치 경고를 내고 끝납니다 — 갈라서 먼저 처리합니다.
+        if (input.EquippedObjectEntityIdentifier == 0)
+        {
+            await ResolveBareHandAttack(actor, input);
+            return;
+        }
 
         if (!_weapons.TryGetEquipped(actor.EntityIdentifier,
             input.EquippedObjectEntityIdentifier, input.EquipmentRevision, out var weapon))
@@ -402,6 +421,59 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
             HostObjectResultCode.Success, origin, endPoint, hitNormal, targetEntity, 0);
     }
 
+    /// <summary>
+    /// 맨손 기본 공격(CHS-019)을 호스트가 확정합니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 판정은 곤봉과 <b>같은 <see cref="ResolveMelee"/></b>를 씁니다 — 무기 Transform 자리에
+    /// null을 넘기면 됩니다(자기 자신 제외만 남습니다). 수치만
+    /// <see cref="BareHandAttack"/>에서 가져옵니다.
+    /// </para>
+    /// <para>
+    /// 무기 엔티티·정의 id는 0으로 보냅니다. 2708을 받는 쪽은 정의 0을 맨손으로 읽어
+    /// (<c>CharacterModeSelector.TryAttack</c>) 맨손 모션을 재생합니다.
+    /// </para>
+    /// <para>
+    /// <b>현재 서버가 이 커밋을 거부합니다.</b> <c>HostAuthorityRoomService::AcceptAttackCommit</c>
+    /// 이 무기 엔티티를 <c>IsKnownEntityLocked</c>로 검사하는데 0은 항상 false입니다.
+    /// 서버가 "무기 없음"을 허용하면 전파까지 이어집니다. 그 전에도 호스트 화면의
+    /// 판정·기절은 정상 동작합니다.
+    /// </para>
+    /// </remarks>
+    private async System.Threading.Tasks.Task ResolveBareHandAttack(
+        HostAuthoritativeCharacter actor,
+        HostInputCommand input)
+    {
+        uint hostTick = _session.EstimatedHostTick;
+
+        if (_bareHandCooldownUntilTickByActor.TryGetValue(
+                actor.EntityIdentifier, out uint until) &&
+            SequenceComparison.IsNewer(until, hostTick))
+        {
+            return;
+        }
+
+        _bareHandCooldownUntilTickByActor[actor.EntityIdentifier] =
+            hostTick + SecondsToTicks(BareHandAttack.CooldownSeconds);
+
+        Vector3 direction = ResolveAttackDirection(actor, input);
+        ResolveMelee(actor, null, BareHandAttack.Range, BareHandAttack.HitRadius,
+            direction, out HostAttackOutcome outcome, out Vector3 origin,
+            out Vector3 endPoint, out Vector3 hitNormal, out uint targetEntity);
+
+        if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
+        {
+            BareHandAttack.ApplyImpact(
+                target.GetComponent<StunnableActor>(), direction, _poolScope);
+            target.AdvanceStateRevision();
+        }
+
+        await SendAttackResult(actor, input, 0, 0, HostAttackMode.Melee, hostTick,
+            outcome, HostObjectResultCode.Success, origin, endPoint, hitNormal,
+            targetEntity, 0);
+    }
+
     private async System.Threading.Tasks.Task SendResult(
         HostAuthoritativeCharacter actor,
         HostInputCommand input,
@@ -417,9 +489,33 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     {
         HostAttackMode mode = weapon.Component is PickupStunWeapon
             ? HostAttackMode.Melee : HostAttackMode.Hitscan;
+        await SendAttackResult(actor, input, weapon.Replica.EntityIdentifier,
+            weapon.DefinitionIdentifier, mode, hostTick, outcome, resultCode,
+            origin, endPoint, hitNormal, targetEntity, audienceEntity);
+    }
+
+    /// <summary>
+    /// 2707을 보냅니다. 무기가 있는 공격과 맨손 공격이 <b>같은 자리</b>를 씁니다 —
+    /// 나눠 두면 한쪽만 필드가 추가되어 조용히 어긋납니다.
+    /// </summary>
+    private async System.Threading.Tasks.Task SendAttackResult(
+        HostAuthoritativeCharacter actor,
+        HostInputCommand input,
+        uint weaponEntityIdentifier,
+        uint weaponDefinitionIdentifier,
+        HostAttackMode mode,
+        uint hostTick,
+        HostAttackOutcome outcome,
+        HostObjectResultCode resultCode,
+        Vector3 origin,
+        Vector3 endPoint,
+        Vector3 hitNormal,
+        uint targetEntity,
+        uint audienceEntity)
+    {
         HostAttackResultRecord result = new HostAttackResultRecord(
             actor.EntityIdentifier, input.ShotIdentifier, input.InputTick,
-            weapon.Replica.EntityIdentifier, weapon.DefinitionIdentifier,
+            weaponEntityIdentifier, weaponDefinitionIdentifier,
             mode, outcome, resultCode, targetEntity,
             origin.x, origin.y, origin.z, endPoint.x, endPoint.y, endPoint.z,
             hitNormal.x, hitNormal.y, hitNormal.z, 0, 0, input.ShotIdentifier);
@@ -458,6 +554,13 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     {
         float seconds = component is HitscanGun gun ? gun.CooldownDuration
             : component is PickupStunWeapon melee ? melee.CooldownDuration : 0.2f;
+        return SecondsToTicks(seconds);
+    }
+
+    /// <summary>초를 호스트 tick 수로 바꿉니다. 무기 쿨다운과 맨손 쿨다운이 같은 식을
+    /// 써야 합니다 — 따로 두면 한쪽만 tick 주기가 바뀔 때 조용히 어긋납니다.</summary>
+    private static uint SecondsToTicks(float seconds)
+    {
         return (uint)Mathf.Max(1, Mathf.CeilToInt(seconds * 60f));
     }
 
