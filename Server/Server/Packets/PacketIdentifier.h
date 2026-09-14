@@ -86,7 +86,8 @@ enum class PacketIdentifier : uint16
 	
 
 	// 2300-2399: Dawn Phase(evaluation)
-
+	C2SEvaluationSubmitRequest=				2300,			//C2S
+	S2CEvaluationResultNotification=		2301,			//Broad
 
 	// 2400~2499: Object
 	C2SHostObjectSpawnRequest =				2400,			// H2S (Host only)
