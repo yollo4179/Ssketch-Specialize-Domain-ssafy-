@@ -149,12 +149,18 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
 
     private bool _disposed;
 
+    /// <summary>
+    /// 방을 나가면 이 세션도 멈춰야 합니다. 방에 종속된 다른 서비스들과 같은 이유입니다.
+    /// </summary>
+    private readonly IRoomService _room;
+
     public HostAuthoritySession(
         INetworkClient tcp,
         IUdpNetworkClient udp,
         Func<float> clock = null,
         float clockProbeInterval = DefaultClockProbeInterval,
-        int inputLeadTicks = DefaultInputLeadTicks)
+        int inputLeadTicks = DefaultInputLeadTicks,
+        IRoomService room = null)
     {
         if (clockProbeInterval <= 0f) throw new ArgumentOutOfRangeException(nameof(clockProbeInterval));
         if (inputLeadTicks < 0) throw new ArgumentOutOfRangeException(nameof(inputLeadTicks));
@@ -173,6 +179,12 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         _subscriptions.Add(_tcp.Messages.Subscribe<SimulationStartedNotification>(OnSimulationStarted));
         _subscriptions.Add(_tcp.Messages.Subscribe<SimulationEndedNotification>(OnSimulationEnded));
         _subscriptions.Add(_udp.Messages.Subscribe<HostClockProbeResponse>(OnClockReply));
+
+        // 2601은 방에 브로드캐스티됩니다 — 이미 나간 사람에게는 오지 않습니다.
+        // 구독하지 않으면 퇴장 후에도 IsSimulating 이 켜져 있어 1초마다 2505를 계속
+        // 보내고, 서버는 바인딩이 없는 엔드포인트라며 거부 경고를 무한히 쌓습니다.
+        _room = room;
+        if (_room != null) _room.Exited += OnRoomExited;
     }
 
     public HostWorldContext World { get; private set; }
@@ -263,6 +275,7 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
     {
         if (_disposed) return;
         _disposed = true;
+        if (_room != null) _room.Exited -= OnRoomExited;
         _subscriptions.Dispose();
     }
 
@@ -289,18 +302,48 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         {
             // 새 월드의 시간축은 이전 월드와 무관합니다. 시계를 그대로 두면 첫 입력이
             // 엉뚱한 tick을 달고 나갑니다.
-            HasClock = false;
-            _hasAnchor = false;
-            RoundTripSeconds = -1f;
-            _hasPendingProbe = false;
-            IsSimulating = false;
-            StartHostTick = 0;
-
-            // 다음 프레임에 바로 재보정합니다.
-            _nextProbeAt = 0f;
+            ClearTimeline();
 
             WorldChanged?.Invoke(World);
         }
+    }
+
+    /// <summary>
+    /// 월드가 바뀌거나 끝났을 때 비우는 시간축 상태입니다.
+    /// </summary>
+    private void ClearTimeline()
+    {
+        HasClock = false;
+        _hasAnchor = false;
+        RoundTripSeconds = -1f;
+        _hasPendingProbe = false;
+        IsSimulating = false;
+        StartHostTick = 0;
+
+        // 다음 프레임에 바로 재보정합니다.
+        _nextProbeAt = 0f;
+    }
+
+    /// <summary>
+    /// 방을 나갔습니다. 권위 월드는 방과 수명이 같으므로 여기서 버립니다.
+    /// </summary>
+    /// <remarks>
+    /// 이 세션은 <c>GameInstance.Update</c> 가 매 프레임 <see cref="Tick"/> 하는 앱 수준
+    /// 객체라, 씨이 내려가도 살아있고 재접속도 넘어서 살아남습니다. 2000 을 보내는
+    /// 부품들은 씨 오브젝트라 함께 죽지만, 2505 는 이곳에서 나가므로 명시적으로
+    /// 멈춰야 합니다.
+    /// </remarks>
+    private void OnRoomExited(RoomExitedInfo info)
+    {
+        if (_disposed || !HasWorld) return;
+
+        World = default;
+        SelfEntityIdentifier = 0;
+        HostPlayerIdentifier = 0;
+        ClearTimeline();
+
+        // 권위 시뮬레이션을 물고 있던 쪽도 같은 경로로 정리되게 합니다.
+        WorldChanged?.Invoke(World);
     }
 
     private void OnSimulationStarted(SimulationStartedNotification notification)
