@@ -99,6 +99,19 @@ public:
 		uint8 RoomTitleByteLength;
 	};
 
+	struct C2SRoomFindByCodeRequestPacket
+	{
+		TCPPacketHeader Header;
+		uint32 RoomCode;
+	};
+
+	struct S2CRoomFindByCodeResponsePacket
+	{
+		TCPPacketHeader Header;
+		PacketResultCode Result;
+		uint64 RoomIdentifier;
+	};
+
 	// NicknameByteLength bytes of NicknameUtf8 follow this prefix.
 	struct PlayerSummaryPrefix
 	{
@@ -262,3 +275,5 @@ static_assert(sizeof(RoomPacket::S2CPlayerSkinChangeResponsePacket) == 10);
 static_assert(sizeof(RoomPacket::BroadPlayerSkinChangeNotificationPacket) == 16);
 static_assert(sizeof(RoomPacket::S2CRoomLeaveResponsePacket) == 6);
 static_assert(sizeof(RoomPacket::BroadHostChangedNotificationPacket) == 12);
+static_assert(sizeof(RoomPacket::C2SRoomFindByCodeRequestPacket) == 8);
+static_assert(sizeof(RoomPacket::S2CRoomFindByCodeResponsePacket) == 14);
