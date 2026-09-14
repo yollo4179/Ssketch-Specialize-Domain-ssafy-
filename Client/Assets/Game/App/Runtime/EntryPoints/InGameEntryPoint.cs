@@ -685,9 +685,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 int totalRounds = PhaseController.Instance.TotalRounds;
                 next = roundIndex + 1 >= totalRounds
                     ? DrawingSessionPhase.GameResult
-                    : DrawingSessionPhase.RoundResult;
+                    : DrawingSessionPhase.EvaluationResult;
                 break;
-            case DrawingSessionPhase.RoundResult:
+            case DrawingSessionPhase.EvaluationResult:
                 roundIndex = checked((byte)(roundIndex + 1));
                 next = DrawingSessionPhase.Drawing;
                 break;
@@ -766,7 +766,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 return unit * (_phaseConfig != null ? _phaseConfig.NightRatio : 3);
             case DrawingSessionPhase.Evaluation:
                 return unit * (_phaseConfig != null ? _phaseConfig.MorningRatio : 1);
-            case DrawingSessionPhase.RoundResult:
+            case DrawingSessionPhase.EvaluationResult:
                 return 5f;
             default:
                 return 0f;

@@ -8,7 +8,7 @@ public readonly struct CanvasPoint
 }
 
 public enum CanvasEditMode : byte { Original, Sabotage, Reinforce }
-public enum DrawingSessionPhase : byte { Waiting, Drawing, Chaos, Evaluation, RoundResult, GameResult }
+public enum DrawingSessionPhase : byte { Waiting, Drawing, Chaos, Evaluation, EvaluationResult, GameResult }
 public enum DrawingError : ushort
 {
     None, InvalidPacket, VersionMismatch, WrongEpoch, NotAuthority, NotOwner,

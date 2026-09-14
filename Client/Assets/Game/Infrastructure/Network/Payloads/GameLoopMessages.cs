@@ -4,7 +4,8 @@ public enum ServerGameLoopPhase : byte
 {
     Daytime = 0,
     Night = 1,
-    Dawn = 2
+    Dawn = 2,
+    EvaluationResult = 3
 }
 
 public enum GameLoopPhaseEndReason : byte

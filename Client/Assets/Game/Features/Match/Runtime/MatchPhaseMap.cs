@@ -37,7 +37,7 @@ public static class MatchPhaseMap
             case DrawingSessionPhase.Chaos:
                 return GamePhase.Night;
             case DrawingSessionPhase.Evaluation:
-            case DrawingSessionPhase.RoundResult:
+            case DrawingSessionPhase.EvaluationResult:
             case DrawingSessionPhase.GameResult:
                 return GamePhase.Morning;
             default:

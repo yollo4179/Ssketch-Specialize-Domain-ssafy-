@@ -16,7 +16,7 @@ public sealed class MatchPhaseMapTests
         Assert.AreEqual(GamePhase.Day, MatchPhaseMap.ToGamePhase(DrawingSessionPhase.Drawing));
         Assert.AreEqual(GamePhase.Night, MatchPhaseMap.ToGamePhase(DrawingSessionPhase.Chaos));
         Assert.AreEqual(GamePhase.Morning, MatchPhaseMap.ToGamePhase(DrawingSessionPhase.Evaluation));
-        Assert.AreEqual(GamePhase.Morning, MatchPhaseMap.ToGamePhase(DrawingSessionPhase.RoundResult));
+        Assert.AreEqual(GamePhase.Morning, MatchPhaseMap.ToGamePhase(DrawingSessionPhase.EvaluationResult));
         Assert.AreEqual(GamePhase.Morning, MatchPhaseMap.ToGamePhase(DrawingSessionPhase.GameResult));
     }
 
@@ -39,7 +39,7 @@ public sealed class MatchPhaseMapTests
         Assert.IsTrue(MatchPhaseMap.AllowsPainting(DrawingSessionPhase.Chaos));
         Assert.IsFalse(MatchPhaseMap.AllowsPainting(DrawingSessionPhase.Waiting));
         Assert.IsFalse(MatchPhaseMap.AllowsPainting(DrawingSessionPhase.Evaluation));
-        Assert.IsFalse(MatchPhaseMap.AllowsPainting(DrawingSessionPhase.RoundResult));
+        Assert.IsFalse(MatchPhaseMap.AllowsPainting(DrawingSessionPhase.EvaluationResult));
         Assert.IsFalse(MatchPhaseMap.AllowsPainting(DrawingSessionPhase.GameResult));
     }
 
@@ -51,7 +51,7 @@ public sealed class MatchPhaseMapTests
     public void 평가창은_evaluation_동안만_열린다()
     {
         Assert.IsTrue(MatchPhaseMap.OpensReview(DrawingSessionPhase.Evaluation));
-        Assert.IsFalse(MatchPhaseMap.OpensReview(DrawingSessionPhase.RoundResult));
+        Assert.IsFalse(MatchPhaseMap.OpensReview(DrawingSessionPhase.EvaluationResult));
         Assert.IsFalse(MatchPhaseMap.OpensReview(DrawingSessionPhase.GameResult));
     }
 
@@ -83,11 +83,11 @@ public sealed class MatchPhaseMapTests
     public void 라운드_정산은_평가가_끝날_때_한_번이다()
     {
         Assert.IsTrue(MatchPhaseMap.CommitsRound(
-            DrawingSessionPhase.Evaluation, DrawingSessionPhase.RoundResult));
+            DrawingSessionPhase.Evaluation, DrawingSessionPhase.EvaluationResult));
         Assert.IsFalse(MatchPhaseMap.CommitsRound(
             DrawingSessionPhase.Evaluation, DrawingSessionPhase.Evaluation));
         Assert.IsFalse(MatchPhaseMap.CommitsRound(
-            DrawingSessionPhase.RoundResult, DrawingSessionPhase.Drawing));
+            DrawingSessionPhase.EvaluationResult, DrawingSessionPhase.Drawing));
         Assert.IsFalse(MatchPhaseMap.CommitsRound(
             DrawingSessionPhase.Chaos, DrawingSessionPhase.Evaluation));
     }
@@ -109,7 +109,7 @@ public sealed class MatchPhaseMapTests
         Assert.IsTrue(MatchPhaseMap.StartsRound(
             DrawingSessionPhase.Waiting, DrawingSessionPhase.Drawing));
         Assert.IsTrue(MatchPhaseMap.StartsRound(
-            DrawingSessionPhase.RoundResult, DrawingSessionPhase.Drawing));
+            DrawingSessionPhase.EvaluationResult, DrawingSessionPhase.Drawing));
         Assert.IsFalse(MatchPhaseMap.StartsRound(
             DrawingSessionPhase.Drawing, DrawingSessionPhase.Drawing));
         Assert.IsFalse(MatchPhaseMap.StartsRound(
@@ -127,9 +127,9 @@ public sealed class MatchPhaseMapTests
         {
             DrawingSessionPhase.Waiting,
             DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos,
-            DrawingSessionPhase.Evaluation, DrawingSessionPhase.RoundResult,
+            DrawingSessionPhase.Evaluation, DrawingSessionPhase.EvaluationResult,
             DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos,
-            DrawingSessionPhase.Evaluation, DrawingSessionPhase.RoundResult,
+            DrawingSessionPhase.Evaluation, DrawingSessionPhase.EvaluationResult,
             DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos,
             DrawingSessionPhase.Evaluation, DrawingSessionPhase.GameResult
         };

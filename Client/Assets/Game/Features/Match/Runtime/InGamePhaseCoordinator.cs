@@ -135,6 +135,8 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 return DrawingSessionPhase.Chaos;
             case ServerGameLoopPhase.Dawn:
                 return DrawingSessionPhase.Evaluation;
+            case ServerGameLoopPhase.EvaluationResult:
+                return DrawingSessionPhase.EvaluationResult;
             default:
                 throw new ArgumentOutOfRangeException(nameof(phase), phase, null);
         }
