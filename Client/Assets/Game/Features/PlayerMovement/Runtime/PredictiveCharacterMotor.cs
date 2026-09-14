@@ -28,6 +28,10 @@ public sealed class PredictiveCharacterMotor
     /// 입력 순서를 보므로 같은 tick을 조준 진입으로 잡습니다(S15P21D204-425).</summary>
     private bool _wasAiming;
 
+    /// <summary>가파른 경사에서 밀려 내려가는 속도입니다. 호스트 모터의 같은 이름 필드와
+    /// 같은 규칙으로 갱신됩니다.</summary>
+    private Vector3 _slideVelocity;
+
     public PredictiveCharacterMotor(CharacterController controller, PlayerMovementConfig config)
     {
         _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
@@ -57,6 +61,11 @@ public sealed class PredictiveCharacterMotor
         _controller.enabled = wasEnabled;
 
         State = state;
+
+        // 확정 상태에는 미끄러짐 속도가 실리지 않습니다(와이어에 자리가 없음). 재실행은
+        // 접지 법선에서 다시 만들어 내므로 여기서는 비웁니다 — 호스트 RestoreState 와
+        // 같은 처리입니다.
+        _slideVelocity = Vector3.zero;
     }
 
     /// <summary>
@@ -99,6 +108,48 @@ public sealed class PredictiveCharacterMotor
             horizontal = new Vector3(move.x, 0f, move.y) * speed;
         }
 
+        // 발밑 경사는 수평 Move 전에 한 번만 잽니다. 미끄러짐, 점프 방향, 오르막 억제가
+        // 모두 같은 법선을 봐야 호스트 CharacterMotor와 결과가 갈라지지 않습니다.
+        bool hasGround = CharacterMotor.TryGetGroundNormal(_controller, out Vector3 groundNormal);
+
+        // 미끄러지는 급경사에서는 오르막 성분이 실제로는 막혀 이동이 되지 않습니다.
+        // 호스트와 같은 자리에서 같은 함수로 지웁니다.
+        if (hasGround && !CharacterMotor.IsStandableSlope(groundNormal, _config.SlideSlopeLimit))
+        {
+            horizontal = CharacterMotor.RemoveUphillComponent(horizontal, groundNormal);
+        }
+
+        // 공중에서는 발을 뗀 순간의 속도를 유지합니다. previous.MotorVelocity 의 수평
+        // 성분이 곧 그 값입니다 — 이미 스냅샷에 실려 재조정으로 복원되므로 별도 필드도,
+        // 와이어 변경도 필요 없습니다.
+        // 발이 떨어지는 순간 미끄러지던 속도를 공중 관성으로 넘깁니다. 호스트
+        // CharacterMotor와 같은 순서여야 합니다 — 한쪽만 넘기면 점프할 때마다 예측과
+        // 확정이 수평으로 갈라져 착지할 때 캐릭터가 되감깁니다.
+        if (!previous.IsGrounded && _slideVelocity.sqrMagnitude > 0f)
+        {
+            motor += new Vector3(_slideVelocity.x, 0f, _slideVelocity.z);
+            _slideVelocity = Vector3.zero;
+        }
+
+        Vector3 airborne = new Vector3(motor.x, 0f, motor.z);
+        horizontal = CharacterMotor.ResolveHorizontalVelocity(
+            horizontal, airborne, previous.IsGrounded,
+            _config.AirAcceleration, _config.GroundAcceleration, _config.GroundDeceleration,
+            deltaTime);
+
+        // 가파른 경사에서는 중력을 따라 미끄러집니다. 호스트와 같은 식이어야 합니다.
+        Vector3 slide = CharacterMotor.CalculateSlideVelocity(
+            _slideVelocity,
+            groundNormal,
+            previous.IsGrounded && hasGround,
+            _config.SlideSlopeLimit,
+            _config.Gravity,
+            _config.SlideFriction,
+            _config.SlideStopDeceleration,
+            _config.MaxSlideSpeed,
+            deltaTime);
+        _slideVelocity = slide;
+
         // Restore 직후 CharacterController.isGrounded는 과거 위치의 값을 잠시 돌려줄 수
         // 있습니다. 복원한 snapshot의 접지 flag를 첫 수평 Move 전 점프 판정에 씁니다.
         bool canJump = previous.IsGrounded;
@@ -107,17 +158,30 @@ public sealed class PredictiveCharacterMotor
         // 점프는 edge입니다. 쿨다운(nextJumpTick)을 넘겨야 하고, 접지 상태여야 합니다.
         uint nextJumpTick = previous.NextJumpTick;
         bool jumped = false;
+
+        // 급경사에서는 똑바로 위가 아니라 경사면 바깥을 향해 뛰어오릅니다. 호스트
+        // CharacterMotor.BeginJump와 같은 함수를, 같은 Move 전 법선으로 불러야 합니다.
+        Vector3 jumpHorizontal = Vector3.zero;
         if (!stunned && canJump && (command.PressedButtons & PressedInputButtons.Jump) != 0 &&
             !SequenceComparison.IsNewer(nextJumpTick, command.InputTick))
         {
-            vertical = Mathf.Sqrt(_config.JumpHeight * -2f * _config.Gravity);
+            Vector3 jump = CharacterMotor.CalculateJumpVelocity(
+                groundNormal, hasGround, _config.SlideSlopeLimit,
+                _config.SlopeJumpNormalBlend, _config.SlopeJumpMinHeightScale,
+                _config.SlopeJumpFalloffDegrees, _config.JumpHeight, _config.Gravity);
+            vertical = jump.y;
+            jumpHorizontal = new Vector3(jump.x, 0f, jump.z);
             jumped = true;
         }
 
         // 권위 CharacterMotor와 같은 순서로 수평/외력을 먼저, 수직을 다음 Move로
         // 처리합니다. 하나의 대각 Move로 합치면 경사면과 계단의 충돌·접지 결과가 달라져
         // 30Hz 확정 snapshot마다 로컬 예측이 되감깁니다.
-        _controller.Move((horizontal + external) * deltaTime);
+        _controller.Move((horizontal + slide + external) * deltaTime);
+
+        // 호스트는 수평 Move 뒤에 BeginJump를 불러 이번 tick의 Move에는 도약 수평
+        // 성분을 넣지 않고 다음 tick 관성으로만 넘깁니다. 순서를 맞춥니다.
+        horizontal += jumpHorizontal;
 
         vertical = CharacterMotor.CalculateVerticalVelocity(
             vertical,
