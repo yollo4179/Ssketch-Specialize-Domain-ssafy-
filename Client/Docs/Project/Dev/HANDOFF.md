@@ -4,6 +4,19 @@
 
 
 
+
+## 2026-09-14 — 방 번호 입장 (코드 입장 후속)
+
+- 직전 작업(1024 코드 조회)은 **6자리만** 코드로 인정했다. 사용자가 로그에서 본
+  `room_id` 를 치면 `RoomCodes.IsValid` 를 통과하지 못해 제목 검색으로 빠지고, 화면에는
+  "찾지 못했습니다" 만 떴다. **두 번호가 다른 값이라는 것이 드러나지 않는 UI** 였다.
+- 이제 `UI_RoomJoin` 은 양수면 무조건 `RoomNumberSubmitted` 로 넘기고, 코드인지 번호인지
+  판단은 방 서비스를 쥔 `MainMenuEntryPoint` 가 한다. 6자리 → 코드 조회 → 실패 시 번호로
+  재시도 → 그래도 없으면 서버가 `RoomNotFound`.
+- **범위로 미리 재단하지 말 것.** 방이 많아지면 `RoomIdentifier` 도 6자리가 된다.
+- 이 경로는 MonoBehaviour 핸들러라 EditMode 로 직접 덮지 못했다. 실제 서버 왕복 확인이
+  필요하다.
+
 ## 2026-09-14 — 퇴장 후 시계 probe 가 멈추지 않던 문제
 
 - 증상: 서버 로그에 `[host_authority] [event:host_clock_binding_rejected] packet_id=2505`
