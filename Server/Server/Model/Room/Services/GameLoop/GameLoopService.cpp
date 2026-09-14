@@ -214,7 +214,10 @@ void GameLoopService::EndPhase(uint32 nowMs, GameLoopPhaseEndReason reason)
 	BeginTransition(nowMs, reason);
 }
 
-void GameLoopService::BeginTransition(uint32 nowMs, GameLoopPhaseEndReason reason)
+void GameLoopService::BeginTransition(
+	uint32 nowMs,
+	GameLoopPhaseEndReason reason
+)
 {
 	GameLoopState state;
 	GameLoopPhase nextPhase;
@@ -236,6 +239,8 @@ void GameLoopService::BeginTransition(uint32 nowMs, GameLoopPhaseEndReason reaso
 		case GameLoopPhase::EvaluationResult :
 			nextPhase = GameLoopPhase::Daytime;
 			break;
+		default:
+			return;
 		}
 
 		_state.Status = GameLoopStatus::Transition;
