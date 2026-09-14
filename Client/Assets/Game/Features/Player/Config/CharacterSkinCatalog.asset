@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcc4e4e48dfa50e469e9d39574a77291, type: 3}
+  m_Name: CharacterSkinCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterSkinCatalog
+  _skins:
+  - _characterPrefab: 107
+    _displayName: "\uB3FC\uC9C0"
+  - _characterPrefab: 103
+    _displayName: "\uAC15\uC544\uC9C0"
+  - _characterPrefab: 104
+    _displayName: "\uACE0\uC591\uC774"
+  - _characterPrefab: 105
+    _displayName: "\uBCD1\uC544\uB9AC"
+  - _characterPrefab: 106
+    _displayName: "\uD1A0\uB07C"

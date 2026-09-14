@@ -13,6 +13,9 @@ using UnityEngine;
 public sealed class HostAuthorityWorldBridge : MonoBehaviour
 {
     private readonly Dictionary<uint, HostAuthoritativeCharacter> _actors = new();
+    // 권위 actor 를 어떤 캐릭터로 세웠는지. 스킨이 바뀜으면 이 값과 달라집니다.
+    private readonly Dictionary<uint, ePrefabId> _actorPrefabByEntity = new();
+    private readonly List<uint> _staleActors = new();
     private readonly List<GameObject> _remoteActors = new();
     private readonly HashSet<uint> _registeredCharacterEntities = new();
 
@@ -31,6 +34,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private CharacterMotor _localMotor;
     private HostAuthorityCharacterSpawner _remotePresentation;
     private Func<int, Vector3> _spawnPoint;
+    private RoomCharacterResolver _characters;
     private IDisposable _inputSubscription;
     private IDisposable _clockProbeSubscription;
     private IDisposable _localTickBinding;
@@ -64,7 +68,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         GameObject localPlayer,
         CharacterMotor localMotor,
         HostAuthorityCharacterSpawner remotePresentation,
-        Func<int, Vector3> spawnPoint = null)
+        Func<int, Vector3> spawnPoint = null,
+        RoomCharacterResolver characters = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _udp = udp ?? throw new ArgumentNullException(nameof(udp));
@@ -90,6 +95,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _remotePresentation = remotePresentation;
         // 대기실은 개울이 원점을 가로지르므로 권위 actor도 맵이 정한 자리에 세웁니다.
         _spawnPoint = spawnPoint ?? NetworkCharacterSpawner.DefaultSpawnPoint;
+        _characters = characters;
 
         // 2001는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 2000을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
@@ -101,6 +107,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _session.Ended += OnSimulationEnded;
         _session.WorldChanged += OnWorldChanged;
         _entityIds.Changed += SyncKnownCharacterEntities;
+        _room.Changed += OnRoomChangedForSkins;
 
         if (_session.HasWorld) SyncKnownCharacterEntities();
         if (_session.IsSimulating) OnSimulationStarted();
@@ -131,6 +138,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         if (_entityIds != null)
             _entityIds.Changed -= SyncKnownCharacterEntities;
+        if (_room != null)
+            _room.Changed -= OnRoomChangedForSkins;
         if (_localInput != null)
             _localInput.CommandRecorded -= OnLocalCommandRecorded;
 
@@ -218,7 +227,10 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 continue;
             }
 
-            GameObject instance = _prefabs.Create(_characterPrefab);
+            ePrefabId characterPrefab = _characters != null
+                ? _characters.ForEntity(entityIdentifier)
+                : _characterPrefab;
+            GameObject instance = _prefabs.Create(characterPrefab);
             instance.name = $"HostAuthorityActor_{entityIdentifier}";
             instance.transform.SetPositionAndRotation(
                 _spawnPoint(index), Quaternion.identity);
@@ -260,6 +272,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             actor.InputResolved += OnActorInputResolved;
             _runner.RegisterActor(actor);
             _actors.Add(entityIdentifier, actor);
+            _actorPrefabByEntity[entityIdentifier] = characterPrefab;
             _remoteActors.Add(instance);
         }
     }
@@ -472,6 +485,30 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     /// snapshot 서비스에 등록합니다. 이 단계가 없으면 게스트는 정상 2003도 unknown
     /// entity로 버려 서로를 볼 수 없습니다.
     /// </summary>
+    /// <summary>
+    /// 스킨을 바꾸면 이미 서 있는 권위 actor 를 새 캐릭터로 다시 세웁니다.
+    /// </summary>
+    /// <remarks>
+    /// 퇴장 때 쓰는 경로를 그대로 씭니다 — actor 를 내리고 다시 등록합니다.
+    /// 자기 캐릭터는 여기서 만들지 않고 무대가 넘겨준 것이라 제외합니다.
+    /// </remarks>
+    private void OnRoomChangedForSkins(RoomSnapshot room, RoomChange change)
+    {
+        if (_characters == null || !_running) return;
+
+        _staleActors.Clear();
+        foreach (KeyValuePair<uint, ePrefabId> pair in _actorPrefabByEntity)
+        {
+            if (pair.Key == _session.SelfEntityIdentifier) continue;
+            if (_characters.ForEntity(pair.Key) != pair.Value) _staleActors.Add(pair.Key);
+        }
+
+        if (_staleActors.Count == 0) return;
+
+        for (int i = 0; i < _staleActors.Count; i++) UnregisterAuthorityActor(_staleActors[i]);
+        RegisterRemoteActors();
+    }
+
     private void SyncKnownCharacterEntities()
     {
         if (_snapshots == null || _entityIds == null || !_session.HasWorld) return;
@@ -508,6 +545,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor)) return;
         _actors.Remove(entityIdentifier);
+        _actorPrefabByEntity.Remove(entityIdentifier);
         if (actor != null) actor.InputResolved -= OnActorInputResolved;
 
         // 자기 Entity가 사라지는 경우에는 곧 권위 세션 전체가 종료됩니다. 다음 epoch에

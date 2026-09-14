@@ -22,6 +22,8 @@ using UnityEngine;
 public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 {
     private readonly Dictionary<uint, HostAuthorityRemoteCharacter> _spawnedByEntity = new();
+    // 어떤 캐릭터로 세웠는지 기억해야 스킨이 바뀜을 때 갈아끼울 수 있습니다.
+    private readonly Dictionary<uint, ePrefabId> _prefabByEntity = new();
     private readonly List<uint> _scratch = new();
 
     private IWorldSnapshotService _snapshots;
@@ -31,6 +33,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
     private PlayerNetworkConfig _config;
     private PlayerAnimationConfig _animationConfig;
     private Func<int, Vector3> _spawnPoint;
+    private RoomCharacterResolver _characters;
     private bool _configured;
 
     /// <summary>지금 소환되어 있는 원격 캐릭터입니다.</summary>
@@ -47,7 +50,8 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         ePrefabId characterPrefab,
         PlayerNetworkConfig config,
         PlayerAnimationConfig animationConfig,
-        Func<int, Vector3> spawnPoint = null)
+        Func<int, Vector3> spawnPoint = null,
+        RoomCharacterResolver characters = null)
     {
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -58,6 +62,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
             ? animationConfig
             : throw new ArgumentNullException(nameof(animationConfig));
         _spawnPoint = spawnPoint ?? NetworkCharacterSpawner.DefaultSpawnPoint;
+        _characters = characters;
 
         _session.WorldChanged += OnWorldChanged;
         _configured = true;
@@ -102,6 +107,17 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 
         for (int i = 0; i < _scratch.Count; i++) Despawn(_scratch[i]);
 
+        // 스킨을 바꾸면 서 있던 캐릭터를 갈아끼워야 합니다. 지우기만 하면 바로 아래
+        // "있어야 하는데 없으면 만든다" 규칙이 새 프리팩으로 다시 세웁니다.
+        if (_characters != null)
+        {
+            _scratch.Clear();
+            foreach (KeyValuePair<uint, ePrefabId> pair in _prefabByEntity)
+                if (_characters.ForEntity(pair.Key) != pair.Value) _scratch.Add(pair.Key);
+
+            for (int i = 0; i < _scratch.Count; i++) Despawn(_scratch[i]);
+        }
+
         IReadOnlyList<HostSnapshotBuffer> remotes = _snapshots.Remotes;
         for (int i = 0; i < remotes.Count; i++)
         {
@@ -125,10 +141,11 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
 
     private void Spawn(HostSnapshotBuffer buffer, int slotIndex)
     {
+        ePrefabId characterPrefab = ResolveCharacter(buffer.EntityIdentifier);
         GameObject instance;
         try
         {
-            instance = _prefabs.Create(_characterPrefab);
+            instance = _prefabs.Create(characterPrefab);
         }
         catch (Exception exception)
         {
@@ -147,7 +164,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         if (rig == null)
         {
             Debug.LogError(
-                $"{_characterPrefab} 프리팹에 CharacterRig가 없어 원격 캐릭터를 만들 수 없습니다.");
+                $"{characterPrefab} 프리팹에 CharacterRig가 없어 원격 캐릭터를 만들 수 없습니다.");
             Destroy(instance);
             return;
         }
@@ -184,7 +201,11 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
             predictionCollider: predictionCollider);
 
         _spawnedByEntity.Add(buffer.EntityIdentifier, character);
+        _prefabByEntity[buffer.EntityIdentifier] = characterPrefab;
     }
+
+    private ePrefabId ResolveCharacter(uint entityIdentifier) =>
+        _characters != null ? _characters.ForEntity(entityIdentifier) : _characterPrefab;
 
     private void Despawn(uint entityIdentifier)
     {
@@ -192,6 +213,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
             return;
 
         _spawnedByEntity.Remove(entityIdentifier);
+        _prefabByEntity.Remove(entityIdentifier);
         if (character != null) Destroy(character.gameObject);
     }
 
@@ -200,6 +222,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         foreach (HostAuthorityRemoteCharacter character in _spawnedByEntity.Values)
             if (character != null) Destroy(character.gameObject);
         _spawnedByEntity.Clear();
+        _prefabByEntity.Clear();
     }
 
     private void OnWorldChanged(HostWorldContext world) => DespawnAll();

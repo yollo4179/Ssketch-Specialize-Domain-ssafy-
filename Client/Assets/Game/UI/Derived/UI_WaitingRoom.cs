@@ -17,6 +17,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     [SerializeField] private GameObject _contentRoot;
     [SerializeField] private Button _toggleButton;
     private readonly List<UI_WaitingRoomPlayerRow> _rows = new List<UI_WaitingRoomPlayerRow>();
+    private CharacterSkinCatalog _skinCatalog;
     private TextMeshProUGUI _toggleLabel;
     private string _toggleSummary = "대기방";
     private bool _expanded;
@@ -43,6 +44,9 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _toggleButton.onClick.AddListener(ToggleContent);
         SetExpanded(false);
     }
+
+    /// <summary>스킨 번호를 캐릭터 이름으로 보여 주기 위해 표를 받습니다.</summary>
+    public void ConfigureSkins(CharacterSkinCatalog skinCatalog) => _skinCatalog = skinCatalog;
 
     public void Render(RoomSnapshot room, ulong localPlayerId, bool busy)
     {
@@ -77,7 +81,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             UI_WaitingRoomPlayerRow row = Instantiate(_playerRowPrefab, _playersRoot, false);
             row.KickRequested += OnKickRequested; row.SkinChangeRequested += OnSkinRequested;
             row.Render(i < room.Players.Count ? room.Players[i] : null, i + 1,
-                room.HostPlayerId, localPlayerId, localIsHost, busy);
+                room.HostPlayerId, localPlayerId, localIsHost, busy, _skinCatalog);
             _rows.Add(row);
         }
         bool waiting = room.State == RoomState.Waiting;

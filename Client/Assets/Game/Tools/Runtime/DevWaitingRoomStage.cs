@@ -28,6 +28,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     [SerializeField] private MapLayoutConfig _mapLayoutConfig;
     [Tooltip("대기실로 쓰는 개울 숲 배치표입니다. 검증된 대기방 프리팹을 물고 있습니다.")]
     [SerializeField] private WillowCreekLayout _creekLayout;
+    [Tooltip("방 스킨 번호를 캐릭터로 옥기는 표입니다. 없으면 위의 기본 캐릭터 하나로 세웁니다.")]
+    [SerializeField] private CharacterSkinCatalog _skinCatalog;
 
     /// <summary>개울가 스폰 자리를 고를 때 쓰는 기준입니다. 실측으로 정했습니다 —
     /// 물 표면은 y=-1.2 평면이고 복귀 평지의 지면은 y=0 입니다.</summary>
@@ -49,6 +51,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     private GameObject _ground;
     private GameObject _environmentRoot;
     private Vector3[] _creekSpawnPoints;
+    private RoomCharacterResolver _characters;
     private Material _groundMaterial;
     private GameObject _localPlayer;
     private HostAuthorityCharacterSpawner _hostSpawner;
@@ -75,7 +78,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerNetworkConfig networkConfig = null,
         ePrefabId characterPrefab = ePrefabId.LOCAL_PLAYER,
         MapLayoutConfig mapLayoutConfig = null,
-        WillowCreekLayout creekLayout = null)
+        WillowCreekLayout creekLayout = null,
+        CharacterSkinCatalog skinCatalog = null)
     {
         DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
         if (existing != null) return existing;
@@ -89,6 +93,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         stage._characterPrefab = characterPrefab;
         stage._mapLayoutConfig = mapLayoutConfig;
         stage._creekLayout = creekLayout;
+        stage._skinCatalog = skinCatalog;
         return stage;
     }
 
@@ -108,6 +113,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerAnimationConfig animation = FindFirstAsset<PlayerAnimationConfig>();
         MapLayoutConfig mapLayout = FindFirstAsset<MapLayoutConfig>();
         WillowCreekLayout creek = FindFirstAsset<WillowCreekLayout>();
+        CharacterSkinCatalog skins = FindFirstAsset<CharacterSkinCatalog>();
 
         if (input == null || movement == null || animation == null)
         {
@@ -124,7 +130,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             FindFirstAsset<PlayerNetworkConfig>(),
             ePrefabId.LOCAL_PLAYER,
             mapLayout,
-            creek);
+            creek,
+            skins);
 #else
         Debug.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
         return null;
@@ -157,6 +164,9 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                 Debug.LogError("[DevStage] Player 설정 에셋이 연결되지 않아 무대를 세울 수 없습니다.");
                 return;
             }
+
+            // 로컬 · 권위 actor · 원격 표시가 같은 표를 보게 합니다.
+            _characters = new RoomCharacterResolver(services.Room, _skinCatalog, _characterPrefab);
 
             MapLayoutConfig mapLayout = ResolveMapLayout();
             // 개울 지형을 먼저 세웁니다. 큐브 바닥을 먼저 깔면 개울과 비탈을 뚫고 올라와
@@ -193,7 +203,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             return;
         }
 
-        _localPlayer = services.Prefabs.Create(_characterPrefab);
+        _localPlayer = services.Prefabs.Create(
+            _characters.ForPlayer(services.UserSession.PlayerId));
         _localPlayer.name = "LocalPlayer_WaitingRoom";
         _localPlayer.transform.SetPositionAndRotation(
             ResolveLocalRoomSpawnPoint(services), Quaternion.identity);
@@ -303,7 +314,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             _characterPrefab,
             NetworkConfig,
             _animationConfig,
-            RoomSpawnPoint);
+            RoomSpawnPoint,
+            _characters);
 
         _hostWorldBridge = gameObject.AddComponent<HostAuthorityWorldBridge>();
         _hostWorldBridge.Configure(
@@ -321,7 +333,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             _localPlayer,
             motor,
             _hostSpawner,
-            RoomSpawnPoint);
+            RoomSpawnPoint,
+            _characters);
 
         _interaction = services.Interaction;
         _interaction.Confirmed += OnInteractionConfirmed;

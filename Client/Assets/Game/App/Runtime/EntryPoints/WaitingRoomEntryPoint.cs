@@ -23,6 +23,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private MapLayoutConfig _mapLayoutConfig;
     [Tooltip("대기실로 쓰는 개울 숲 배치표입니다. 검증된 대기방 프리팹을 물고 있습니다.")]
     [SerializeField] private WillowCreekLayout _creekLayout;
+    [Tooltip("방 스킨 번호를 캐릭터로 옥기는 표입니다.")]
+    [SerializeField] private CharacterSkinCatalog _skinCatalog;
 
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
@@ -64,7 +66,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _playerNetworkConfig,
             _characterPrefab,
             _mapLayoutConfig,
-            _creekLayout);
+            _creekLayout,
+            _skinCatalog);
 
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
@@ -72,6 +75,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         if (_viewPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint에 UI_WaitingRoom Prefab을 연결해 주세요.");
         _view = Instantiate(_viewPrefab, services.UI.Root.FixedRoot, false);
+        _view.ConfigureSkins(_skinCatalog);
         if (_chatPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint requires a UI_RoomChat prefab.");
         _chatView = Instantiate(_chatPrefab, services.UI.Root.FixedRoot, false);

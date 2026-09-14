@@ -9,6 +9,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
     [Tooltip("조종할 캐릭터입니다. 부품 구성이 같은 프리팹이면 무엇이든 됩니다 — "
         + "지금은 LOCAL_PLAYER(유니티짱)와 LOCAL_PLAYER_BLACKCAT(직접 만든 검은 고양이).")]
     [SerializeField] private ePrefabId _playerCharacter = ePrefabId.LOCAL_PLAYER;
+    [Tooltip("방 스킨 번호를 캐릭터로 옥기는 표입니다. 없으면 위의 캐릭터 하나로 세웁니다.")]
+    [SerializeField] private CharacterSkinCatalog _skinCatalog;
 
     [SerializeField] private PlayerInputConfig _playerInputConfig;
     [SerializeField] private PlayerMovementConfig _playerMovementConfig;
@@ -71,6 +73,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private PoolScope _poolScope;
     private GameObject _player;
+    private RoomCharacterResolver _characters;
     private System.Threading.CancellationTokenSource _drawingLifetime;
     private DrawingService _drawing;
     private AppServices _services;
@@ -157,15 +160,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _poolScope.Register(_poolRegistrations);
             CreateGroundIfMissing(ResolveMapLayout());
 
+            // 대기실에서 고른 스킨 그대로 게임에 들어와야 합니다.
+            _characters = new RoomCharacterResolver(services.Room, _skinCatalog, _playerCharacter);
+            ePrefabId localCharacter = _characters.ForPlayer(services.UserSession.PlayerId);
+
             // 고를 수 있게 하려면 등록도 선택에 따라가야 합니다. 인스펙터의 풀 등록
             // 목록에는 기본 캐릭터만 들어 있어서, 다른 캐릭터를 고르면 여기서 등록합니다.
-            if (!_poolScope.TryGetPoolInfo(_playerCharacter, out _))
+            if (!_poolScope.TryGetPoolInfo(localCharacter, out _))
             {
-                _poolScope.Register(_playerCharacter,
+                _poolScope.Register(localCharacter,
                     initialCount: 1, expandCount: 1, maxRetainedCount: 1);
             }
 
-            PoolableObject pooledPlayer = _poolScope.Rent(_playerCharacter);
+            PoolableObject pooledPlayer = _poolScope.Rent(localCharacter);
             _player = pooledPlayer.gameObject;
 
             // 이전 버전의 InGameEntryPoint가 풀 인스턴스에 동적으로 붙인 3003 송신기가
@@ -190,7 +197,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             if (animator.runtimeAnimatorController == null)
             {
                 throw new InvalidOperationException(
-                    $"{_playerCharacter} 프리팹의 비주얼에 Animator Controller가 없습니다.");
+                    $"{localCharacter} 프리팹의 비주얼에 Animator Controller가 없습니다.");
             }
 
             animator.applyRootMotion = false;
@@ -244,7 +251,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             if (cameraTarget == null)
             {
                 throw new InvalidOperationException(
-                    $"{_playerCharacter} 프리팹에 CameraTarget이 없습니다.");
+                    $"{localCharacter} 프리팹에 CameraTarget이 없습니다.");
             }
 
             LocalFirstPersonVisibility visibility =
@@ -945,7 +952,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
             services.Prefabs,
             _playerCharacter,
             NetworkConfig,
-            _playerAnimationConfig);
+            _playerAnimationConfig,
+            spawnPoint: null,
+            characters: _characters);
 
         // 모든 참가자는 2000 입력만 올립니다. 서버가 actorEntityId를 세션 값으로
         // 확정해 2001로 전달하고, 방의 권위 호스트만 이 브리지에서 충돌/중력/넉백을
@@ -966,7 +975,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _playerAnimationConfig,
             _player,
             characterMotor,
-            _hostSpawner);
+            _hostSpawner,
+            spawnPoint: null,
+            characters: _characters);
 
         HostAuthorityCombatPresenter combat =
             gameObject.AddComponent<HostAuthorityCombatPresenter>();

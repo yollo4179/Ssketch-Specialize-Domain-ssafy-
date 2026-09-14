@@ -1,6 +1,11 @@
 # Development Log
 
 
+
+- 2026-09-14 — 방 스킨으로 캐릭터 선택. CharacterSkinCatalog·RoomCharacterResolver 추가하고
+  로컬·권위 actor·원격 표시·인게임이 같은 표를 보게 묶었다. 0 돼지/1 강아지/2 고양이/
+  3 병아리/4 토끼. 대기실 UI 를 이름 표시와 순환 선택으로 교체. EditMode 7개 통과.
+
 - 2026-09-14 — 개울 숲을 대기방으로 연결. WaitingRoomScene EntryPoint 에
   WillowCreekLayout 을 물려 `PF_CreekWaitingRoom` 을 세우고, 큐브 바닥/메인 맵 장식은
   개울이 섰을 때 건너뛴다. 스폰을 원점 링에서 지형 탐색으로 교체 — 고정 링은 네 자리 중
