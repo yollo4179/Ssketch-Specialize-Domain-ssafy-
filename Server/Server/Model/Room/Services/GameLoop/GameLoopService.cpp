@@ -159,6 +159,7 @@ uint32 GameLoopService::GetDurationMilliseconds(GameLoopPhase phase)
 	case GameLoopPhase::Daytime: return DaytimeDurationSeconds * 1000u;
 	case GameLoopPhase::Night: return NightDurationSeconds * 1000u;
 	case GameLoopPhase::Dawn: return DawnDurationSeconds * 1000u;
+	case GameLoopPhase::EvaluationResult: return EvaluationResultDurationSeconds * 1000u;
 	}
 	return 0;
 }
@@ -223,10 +224,20 @@ void GameLoopService::BeginTransition(uint32 nowMs, GameLoopPhaseEndReason reaso
 			return;
 		switch (_state.Phase)
 		{
-		case GameLoopPhase::Daytime: nextPhase = GameLoopPhase::Night; break;
-		case GameLoopPhase::Night: nextPhase = GameLoopPhase::Dawn; break;
-		case GameLoopPhase::Dawn: nextPhase = GameLoopPhase::Daytime; break;
+		case GameLoopPhase::Daytime:
+			nextPhase = GameLoopPhase::Night;
+			break;
+		case GameLoopPhase::Night:
+			nextPhase = GameLoopPhase::Dawn;
+			break;
+		case GameLoopPhase::Dawn: 
+			nextPhase = GameLoopPhase::EvaluationResult;
+			break;
+		case GameLoopPhase::EvaluationResult :
+			nextPhase = GameLoopPhase::Daytime;
+			break;
 		}
+
 		_state.Status = GameLoopStatus::Transition;
 		_state.PhaseEndServerTimeMs = nowMs;
 		++_state.Revision;
@@ -245,7 +256,7 @@ void GameLoopService::BeginTransition(uint32 nowMs, GameLoopPhaseEndReason reaso
 void GameLoopService::AdvancePhase(uint32 nowMs)
 {
 	GameLoopState state = GetState();
-	if (state.Phase == GameLoopPhase::Dawn)
+	if (state.Phase == GameLoopPhase::EvaluationResult)
 	{
 		EndRound(nowMs);
 		if (state.CurrentRound >= state.TotalRounds)

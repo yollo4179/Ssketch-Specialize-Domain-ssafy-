@@ -123,7 +123,11 @@ void GameLoopHandler::BroadcastGamePhaseStart(SessionManager& sessions, const Ro
 	// 다시 시작하지 않고, 현재 authoritative GameLoop의 동일한 phase를 전달한다.
 }
 
-void GameLoopHandler::BroadcastGamePhaseEnd(SessionManager& sessions, const Room& room, const GameLoopState& state, GameLoopPhaseEndReason reason)
+void GameLoopHandler::BroadcastGamePhaseEnd(
+	SessionManager& sessions,
+	const Room& room,
+	const GameLoopState& state,
+	GameLoopPhaseEndReason reason)
 {
 	GameLoopPacket::S2CGamePhaseEndNotificationPacket packet{};
 	packet.GameLoopId = state.GameLoopId;
@@ -142,7 +146,13 @@ void GameLoopHandler::BroadcastGamePhaseEnd(SessionManager& sessions, const Room
 	BroadcastFixed(sessions, room, PacketIdentifier::S2CGamePhaseEndNotification, &packet, sizeof(packet));
 }
 
-void GameLoopHandler::BroadcastGamePhaseTransition(SessionManager& sessions, const Room& room, const GameLoopState& state, uint32 transitionId, GameLoopPhase nextPhase, GameLoopTransitionStep step)
+void GameLoopHandler::BroadcastGamePhaseTransition(
+	SessionManager& sessions,
+	const Room& room,
+	const GameLoopState& state,
+	uint32 transitionId,
+	GameLoopPhase nextPhase,
+	GameLoopTransitionStep step)
 {
 	GameLoopPacket::S2CGamePhaseTransitionNotificationPacket packet{};
 	packet.GameLoopId = state.GameLoopId;
