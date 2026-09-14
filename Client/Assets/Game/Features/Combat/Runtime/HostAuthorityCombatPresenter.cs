@@ -451,6 +451,12 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
                 actor.EntityIdentifier, out uint until) &&
             SequenceComparison.IsNewer(until, hostTick))
         {
+            // 무기와 마찬가지로 거절도 돌려줍니다. 조용히 버리면 연타할 때 공격자에게는
+            // 입력이 씹힌 것처럼 보입니다. audience를 공격자로 두어 본인에게만 갑니다.
+            Vector3 position = actor.transform.position;
+            await SendAttackResult(actor, input, 0, 0, HostAttackMode.Melee, hostTick,
+                HostAttackOutcome.Rejected, HostObjectResultCode.Rejected,
+                position, position, Vector3.zero, 0, actor.EntityIdentifier);
             return;
         }
 

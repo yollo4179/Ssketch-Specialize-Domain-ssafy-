@@ -19,7 +19,7 @@ MonoBehaviour:
   _jumpParameter: OnJump
   _groundedParameter: OnGround
   _basicAttackParameter: OnBaseAttack
-  _basicAttackState: Base Layer.ComboAttack_Sword.PlayerCombo1@Player
+  _basicAttackState: Base Layer.BasicAttack
   _characterModeCatalog: {fileID: 11400000, guid: ce8b59f477a34f1d9e5d7b01f45ec946, type: 2}
   _attackExitNormalizedTime: 0.95
   _attackEnterTimeout: 0.5

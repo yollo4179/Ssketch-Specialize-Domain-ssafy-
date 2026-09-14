@@ -115,9 +115,18 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
     /// </remarks>
     public bool TryBareHandAttack()
     {
-        return _configured
-            && _currentStrategy != null
-            && _currentStrategy.Mode == eCharacterMode.Default
+        if (!_configured) return false;
+
+        // 손에 아무것도 없는데 무기 모드가 남아 있을 수 있습니다 — 원격 캐릭터는 장착
+        // 확정과 공격 확정이 따로 오고, 순서가 뒤집히면 방망이 자세로 맨손을 휘두릅니다.
+        // 공격이 맨손이라는 것은 곧 맨손이라는 뜻이므로 여기서 모드를 맞춥니다.
+        if (_currentStrategy == null || _currentStrategy.Mode != eCharacterMode.Default)
+        {
+            SelectForItem(ePrefabId.NONE);
+            _context.SetNetworkEquipment(false);
+        }
+
+        return _currentStrategy != null
             && _currentStrategy.TryUsePrimaryAction(_context);
     }
 
