@@ -1527,6 +1527,7 @@ MonoBehaviour:
     _expandCount: 1
     _maxRetainedCount: 1
   _playerCharacter: 107
+  _skinCatalog: {fileID: 11400000, guid: 3444af0d623b6da4caabe73717805666, type: 2}
   _playerInputConfig: {fileID: 11400000, guid: d4a631c72e224a579f5a69a17550c693, type: 2}
   _playerMovementConfig: {fileID: 11400000, guid: 58caeeeb6c354658a3c8bfba154122e6, type: 2}
   _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
