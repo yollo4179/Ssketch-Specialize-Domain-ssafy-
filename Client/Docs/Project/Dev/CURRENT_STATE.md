@@ -1,5 +1,37 @@
 # Current Implementation State
 
+## 2026-09-14 — 메인 주택 수동 양개문
+
+중앙 기둥 제거 후 남았던 문짝 사이0.27m 틈을 양쪽 문짝 확장으로 닫았다.
+MainHouse의 HouseDoor는 manualInteraction으로 DoorLock의 Open/Closed 상태를 따르고
+기존 E 문 열기/닫기 프롬프트를 사용한다. 문짝별 BoxCollider로 닫힌 문 통과를 막는다.
+Play 독립 프리팹 네 방향 테스트: 닫힘 차단→Interact로 양문±85도 개방→실내 진입→
+다시 Interact로 닫힘 차단 확인. 안팎 상호작용 범위, 잠금 상태, Console0 확인.
+실제 키 입력 및 네트워크 왕복은 미검증. 이미지 MainHouse_door_closed.png.
+
+## 2026-09-14 — 계단 없는 지면형 주택 (최신)
+
+후속 요청으로 MainHouse의 높은 데크/계단/난간/받침 메시를 제거했다.
+건물/문/실내 가구/현관을1.2m 내려 지면에서 바로 진입하게 했다.
+크림색 외벽, 돌 기단/바닥/평평한 현관 테라스를 추가하고 기존 넓은 실내를 유지.
+메인 네 채 공통 적용. 배달 존은 현관 앞 z=-5.8, 깃대 높이6.7로 조정.
+Play Mode 실제 CC 설정으로 네 집 외부z-8→실내z4→외부 왕복 및 착지 확인,
+Console error/warning0. 멀티플레이/빌드는 미실시.
+최신 이미지: `Art/references/MainHouse_ground_in_map.png`.
+
+## 2026-09-14 — 메인 맵 공용 확장 주택
+
+`Drawing/Prefabs/MainHouse/PF_MainHouse`를 COTTAGE_CABIN_BIG(641)에 연결해
+메인 맵 동서남북 반경48m 네 곳에 배치한다. 기존 Cabin의 폭1.35/깊이1.25배,
+높이 유지(바닥 면적1.6875배). 원본 Cabin과 지하 마을 프리팹은 보존했다.
+세이지 지붕, 따뜻한 목재, 현관 차양/기둥/꽃 상자/테라스 좌석을 추가하고
+실내 가구는 크기를 유지하며 재배치했다. 풀의 집 회피 반경은8→12m.
+지하 장식용 House가 메인 주택 생성을 막던 전역 존재 검사를 메인 집 이름 검사로 변경.
+Play Mode 네 집 생성, 실제 UnityChan CC 규격(높이1.65/반경0.3/step0.3)으로
+네 방향 입구→실내 끝→외부 왕복 확인. 이젤 전시 슬롯/문2개/누락 스크립트0,
+Console error/warning0, 원본 private ThirdParty 의존성0. 멀티플레이/빌드는 미실시.
+검증 이미지: `Art/references/MainHouse_in_map.png`, `MainHouse_after.png`.
+
 ## 2026-09-14 — 기존 Synty 에셋으로 대기방 산 교체 (최신)
 
 직접 생성한 산 메시 대신 기존 POLYGON Nature Mountain_01/03 24개와

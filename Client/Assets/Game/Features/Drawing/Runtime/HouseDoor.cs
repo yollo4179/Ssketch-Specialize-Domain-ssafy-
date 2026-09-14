@@ -1,7 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// 마을 오두막의 문을 플레이어가 다가오면 열고 멀어지면 닫습니다.
+/// 문 경첩을 회전합니다. 메인 주택은 DoorLock의 E 상호작용 상태를 따르며,
+/// 이전 환경 프리팹은 기존 거리 기반 자동 열림을 유지합니다.
 ///
 /// 문짝은 벤더 집 메쉬(House_Medieval_Small)에 통째로 붙어 있던 것을
 /// <c>Tools > Third Party > 6. 오두막 문 분리</c>가 별도 메쉬로 떼어낸 것입니다. 이 컴포넌트는
@@ -14,6 +15,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HouseDoor : MonoBehaviour
 {
+    [Tooltip("E 키로 조작하는 DoorLock 상태를 따릅니다. 메인 주택에서 사용합니다.")]
+    [SerializeField] private bool _manualInteraction;
     /// <summary>열렸을 때의 경첩 Y 각도. 음수가 집 바깥쪽입니다.</summary>
     [SerializeField] private float _openAngle = -85f;
 
@@ -61,6 +64,12 @@ public sealed class HouseDoor : MonoBehaviour
         if (IsLockedShut())
         {
             _isOpen = false;
+            return;
+        }
+
+        if (_manualInteraction)
+        {
+            _isOpen = _lock != null && _lock.State == eDoorLockState.Open;
             return;
         }
 

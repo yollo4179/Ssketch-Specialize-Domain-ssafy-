@@ -97,7 +97,7 @@ MonoBehaviour:
     ScaleMin: 0.6
     ScaleMax: 1
     ChunkSize: 14
-    HouseClearance: 8
+    HouseClearance: 12
     PropClearance: 2.5
     PathClearance: 0.6
   _groundMaterial: {fileID: 2100000, guid: 12f0317eb36227c48b820b83f469c547, type: 2}
