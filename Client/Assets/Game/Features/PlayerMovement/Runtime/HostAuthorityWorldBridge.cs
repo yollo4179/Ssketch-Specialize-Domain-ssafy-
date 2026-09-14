@@ -30,6 +30,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private GameObject _localPlayer;
     private CharacterMotor _localMotor;
     private HostAuthorityCharacterSpawner _remotePresentation;
+    private Func<int, Vector3> _spawnPoint;
     private IDisposable _inputSubscription;
     private IDisposable _clockProbeSubscription;
     private IDisposable _localTickBinding;
@@ -62,7 +63,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         PlayerAnimationConfig animationConfig,
         GameObject localPlayer,
         CharacterMotor localMotor,
-        HostAuthorityCharacterSpawner remotePresentation)
+        HostAuthorityCharacterSpawner remotePresentation,
+        Func<int, Vector3> spawnPoint = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _udp = udp ?? throw new ArgumentNullException(nameof(udp));
@@ -86,6 +88,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             ? localMotor
             : throw new ArgumentNullException(nameof(localMotor));
         _remotePresentation = remotePresentation;
+        // 대기실은 개울이 원점을 가로지르므로 권위 actor도 맵이 정한 자리에 세웁니다.
+        _spawnPoint = spawnPoint ?? NetworkCharacterSpawner.DefaultSpawnPoint;
 
         // 2001는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 2000을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
@@ -217,7 +221,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             GameObject instance = _prefabs.Create(_characterPrefab);
             instance.name = $"HostAuthorityActor_{entityIdentifier}";
             instance.transform.SetPositionAndRotation(
-                NetworkCharacterSpawner.DefaultSpawnPoint(index), Quaternion.identity);
+                _spawnPoint(index), Quaternion.identity);
             DisableLocalOnlyComponents(instance);
 
             CharacterController controller = instance.GetComponent<CharacterController>();

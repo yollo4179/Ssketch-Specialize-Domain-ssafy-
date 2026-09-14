@@ -17,8 +17,10 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private PlayerMovementConfig _playerMovementConfig;
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
     [SerializeField] private PlayerNetworkConfig _playerNetworkConfig;
-    [Tooltip("대기실 바닥 크기와 숲·산 지형 배치를 정의합니다.")]
+    [Tooltip("대기실 바닥 크기와 숲·산 지형 배치를 정의합니다. 개울 배치표가 없을 때만 씁니다.")]
     [SerializeField] private MapLayoutConfig _mapLayoutConfig;
+    [Tooltip("대기실로 쓰는 개울 숲 배치표입니다. 검증된 대기방 프리팹을 물고 있습니다.")]
+    [SerializeField] private WillowCreekLayout _creekLayout;
 
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
@@ -51,7 +53,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         _session = services.UserSession; _config = services.ProjectConfig;
         _chat = services.Chat;
 
-        // WaitingRoom도 실제 캐릭터가 존재하는 동기화 공간입니다. 바닥과 로컬 캐릭터를
+        // WaitingRoom도 실제 캐릭터가 존재하는 동기화 공간입니다. 개울 지형과 로컬 캐릭터를
         // 먼저 만들고, TCP Room 명단을 기준으로 원격 캐릭터 스포너를 연결합니다.
         DevWaitingRoomStage.EnsureBuilt(
             _playerInputConfig,
@@ -59,7 +61,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _playerAnimationConfig,
             _playerNetworkConfig,
             _characterPrefab,
-            _mapLayoutConfig);
+            _mapLayoutConfig,
+            _creekLayout);
 
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);

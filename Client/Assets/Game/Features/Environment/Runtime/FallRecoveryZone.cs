@@ -10,6 +10,16 @@ public sealed class FallRecoveryZone : MonoBehaviour
 
     public void Configure(FallRecoveryConfig config) => _config = config;
 
+    /// <summary>
+    /// 이 영역이 쓰는 복귀 지점입니다. 개울을 피해 사람이 고른 평지라 대기실 스폰 자리로도
+    /// 씁니다. 두 곳에 같은 좌표를 적어 두면 한쪽만 고쳐져 물 위에 서게 됩니다.
+    /// </summary>
+    public bool TryGetReturnLocalPosition(out Vector3 localPosition)
+    {
+        localPosition = _config != null ? _config.ReturnLocalPosition : default;
+        return _config != null;
+    }
+
     private void OnEnable()
     {
         if (!Zones.Contains(this)) Zones.Add(this);

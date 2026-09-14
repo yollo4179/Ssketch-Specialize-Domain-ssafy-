@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -25,10 +26,29 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     [SerializeField] private PlayerAnimationConfig _animationConfig;
     [SerializeField] private PlayerNetworkConfig _networkConfig;
     [SerializeField] private MapLayoutConfig _mapLayoutConfig;
+    [Tooltip("대기실로 쓰는 개울 숲 배치표입니다. 검증된 대기방 프리팹을 물고 있습니다.")]
+    [SerializeField] private WillowCreekLayout _creekLayout;
+
+    /// <summary>개울가 스폰 자리를 고를 때 쓰는 기준입니다. 실측으로 정했습니다 —
+    /// 물 표면은 y=-1.2 평면이고 복귀 평지의 지면은 y=0 입니다.</summary>
+    private const float CreekSpawnSlopeLimit = 25f;
+    private const float CreekSpawnHeightBand = 0.6f;
+    private const int CreekSpawnAngles = 12;
+    private const int CreekSpawnSlots = 8;
+    private const float ProbeHeight = 8f;
+
+    /// <summary>캐릭터가 들어갈 틈을 볼 때 쓰는 부피입니다. UnityChan CC(반지름 0.3 ·
+    /// 높이 1.65)보다 조금 크게 잡아 나뭇가지에 끼는 자리를 걸러냅니다.</summary>
+    private const float CharacterRadius = 0.35f;
+    private const float CharacterHeight = 1.7f;
+
+    private static readonly float[] CreekSpawnRings = { 2f, 3f, 4f, 5f, 6f, 7f };
 
     private PlayerNetworkConfig _fallbackNetworkConfig;
     private MapLayoutConfig _fallbackMapLayout;
     private GameObject _ground;
+    private GameObject _environmentRoot;
+    private Vector3[] _creekSpawnPoints;
     private Material _groundMaterial;
     private GameObject _localPlayer;
     private HostAuthorityCharacterSpawner _hostSpawner;
@@ -54,7 +74,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerAnimationConfig animationConfig,
         PlayerNetworkConfig networkConfig = null,
         ePrefabId characterPrefab = ePrefabId.LOCAL_PLAYER,
-        MapLayoutConfig mapLayoutConfig = null)
+        MapLayoutConfig mapLayoutConfig = null,
+        WillowCreekLayout creekLayout = null)
     {
         DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
         if (existing != null) return existing;
@@ -67,6 +88,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         stage._networkConfig = networkConfig;
         stage._characterPrefab = characterPrefab;
         stage._mapLayoutConfig = mapLayoutConfig;
+        stage._creekLayout = creekLayout;
         return stage;
     }
 
@@ -85,6 +107,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         PlayerMovementConfig movement = FindFirstAsset<PlayerMovementConfig>();
         PlayerAnimationConfig animation = FindFirstAsset<PlayerAnimationConfig>();
         MapLayoutConfig mapLayout = FindFirstAsset<MapLayoutConfig>();
+        WillowCreekLayout creek = FindFirstAsset<WillowCreekLayout>();
 
         if (input == null || movement == null || animation == null)
         {
@@ -100,7 +123,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             animation,
             FindFirstAsset<PlayerNetworkConfig>(),
             ePrefabId.LOCAL_PLAYER,
-            mapLayout);
+            mapLayout,
+            creek);
 #else
         Debug.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
         return null;
@@ -135,8 +159,10 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             }
 
             MapLayoutConfig mapLayout = ResolveMapLayout();
-            CreateGroundIfMissing(mapLayout.GroundSize);
-            BuildEnvironment(services, mapLayout);
+            // 개울 지형을 먼저 세웁니다. 큐브 바닥을 먼저 깔면 개울과 비탈을 뚫고 올라와
+            // 평평한 판이 위에 덮입니다.
+            _environmentRoot = BuildEnvironment(services, mapLayout);
+            if (_environmentRoot == null) CreateGroundIfMissing(mapLayout.GroundSize);
             BuildLocalPlayer(services);
             AttachNetworking(services);
         }
@@ -276,7 +302,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             services.Prefabs,
             _characterPrefab,
             NetworkConfig,
-            _animationConfig);
+            _animationConfig,
+            RoomSpawnPoint);
 
         _hostWorldBridge = gameObject.AddComponent<HostAuthorityWorldBridge>();
         _hostWorldBridge.Configure(
@@ -293,7 +320,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             _animationConfig,
             _localPlayer,
             motor,
-            _hostSpawner);
+            _hostSpawner,
+            RoomSpawnPoint);
 
         _interaction = services.Interaction;
         _interaction.Confirmed += OnInteractionConfirmed;
@@ -405,28 +433,143 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     /// <see cref="GameStartInfo.RandomSeed"/>는 아직 없지만, RoomId는 모든 참가자가
     /// 같은 값을 알고 있어 같은 목적에 쓸 수 있습니다.
     /// </remarks>
-    private static void BuildEnvironment(AppServices services, MapLayoutConfig mapLayout)
+    private GameObject BuildEnvironment(AppServices services, MapLayoutConfig mapLayout)
     {
         RoomSnapshot room = services.Room?.Current;
         WorldSeed.Bind(room != null ? unchecked((uint)room.RoomId) : 0u);
 
+        // 개울 대기방은 사람이 배치한 풍경을 구워 둔 것이라 시드가 필요 없습니다. 모두가
+        // 같은 프리팹을 세우므로 방마다 그림이 갈리지 않습니다.
+        if (_creekLayout != null)
+        {
+            GameObject creek = WillowCreekBootstrap.EnsureBuilt(_creekLayout, Vector3.zero);
+            if (creek != null) return creek;
+            Debug.LogWarning("[WaitingRoom] 개울 대기방을 세우지 못해 기존 장식으로 돌아갑니다.");
+        }
+
         WorldSeed.Run(WorldSeed.WaitingRoomDressing,
             () => MapDressingBootstrap.EnsureBuilt(services.Prefabs, mapLayout));
+        return null;
     }
 
-    private static Vector3 ResolveLocalRoomSpawnPoint(AppServices services)
+    /// <summary>
+    /// 이 대기실에서 참가자를 세울 자리입니다. 로컬 캐릭터·호스트 권위 actor·원격 표시용
+    /// 캐릭터가 <b>같은 함수</b>를 써야 합니다. 한 곳만 개울을 피하면 나머지는 물 위에 섭니다.
+    /// </summary>
+    private Func<int, Vector3> RoomSpawnPoint => _environmentRoot != null
+        ? CreekSpawnPoint
+        : (Func<int, Vector3>)NetworkCharacterSpawner.DefaultSpawnPoint;
+
+    /// <summary>
+    /// 개울이 원점을 가로질러 흐르므로 원점 링(<see cref="NetworkCharacterSpawner.DefaultSpawnPoint"/>)에
+    /// 세우면 물 위나 비탈에 섭니다. 추락 복귀가 쓰는 검증된 평지를 중심으로 자리를 찾습니다.
+    /// </summary>
+    private Vector3 CreekSpawnPoint(int slotIndex)
+    {
+        if (_creekSpawnPoints == null) _creekSpawnPoints = BuildCreekSpawnPoints();
+        if (_creekSpawnPoints.Length == 0)
+            return SnapToGround(_environmentRoot.transform.TransformPoint(CreekSpawnCenterLocal()));
+
+        return _creekSpawnPoints[Mathf.Abs(slotIndex) % _creekSpawnPoints.Length];
+    }
+
+    /// <summary>
+    /// 복귀 평지를 중심으로 바깥으로 훑어 설 만한 자리를 모읍니다.
+    /// </summary>
+    /// <remarks>
+    /// 반경 2.5m 고정 링을 그대로 쓰면 네 자리 중 둘이 33도 개울 둑과 66도 바위 더미 위에
+    /// 떨어집니다. 그래서 네 가지를 함께 봅니다 — 나무·바위가 아닌 <b>지형</b> 위인지,
+    /// 경사가 완만한지, 캐릭터가 들어갈 틈이 있는지, 개울 바닥으로 내려가지 않았는지.
+    ///
+    /// 무작위가 아니라 링과 각도를 <b>정해진 순서</b>로 훑습니다. 참가자마다 같은 표가 나와야
+    /// 슬롯 번호만으로 서로 겹치지 않게 설 수 있습니다.
+    /// </remarks>
+    private Vector3[] BuildCreekSpawnPoints()
+    {
+        Transform root = _environmentRoot.transform;
+        Vector3 anchor = SnapToGround(root.TransformPoint(CreekSpawnCenterLocal()));
+        Vector3 anchorLocal = root.InverseTransformPoint(anchor);
+        var points = new List<Vector3>(CreekSpawnSlots);
+
+        for (int ring = 0; ring < CreekSpawnRings.Length && points.Count < CreekSpawnSlots; ring++)
+        {
+            for (int step = 0; step < CreekSpawnAngles && points.Count < CreekSpawnSlots; step++)
+            {
+                float angle = Mathf.PI * 2f * step / CreekSpawnAngles;
+                Vector3 local = anchorLocal + new Vector3(
+                    Mathf.Cos(angle) * CreekSpawnRings[ring], 0f,
+                    Mathf.Sin(angle) * CreekSpawnRings[ring]);
+
+                if (TryResolveStandingPoint(root.TransformPoint(local), anchor.y, out Vector3 standing))
+                    points.Add(standing);
+            }
+        }
+
+        if (points.Count == 0)
+            Debug.LogWarning("[WaitingRoom] 개울가에서 설 만한 자리를 찾지 못해 복귀 지점에 겹쳐 세웁니다.");
+
+        return points.ToArray();
+    }
+
+    /// <summary>
+    /// 이 자리에 사람을 세워도 되는지 봅니다. 지면 높이까지 돌려줍니다.
+    /// </summary>
+    private static bool TryResolveStandingPoint(Vector3 probe, float anchorHeight, out Vector3 standing)
+    {
+        standing = default;
+        if (!Physics.Raycast(probe + Vector3.up * ProbeHeight, Vector3.down,
+                out RaycastHit hit, ProbeHeight * 3f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            return false;
+        }
+
+        // 나무·바위 위는 안 됩니다. 바위 더미 꼭대기(66도)에 세우면 미끄러져 내려옵니다.
+        if (!(hit.collider is TerrainCollider)) return false;
+        if (Vector3.Angle(hit.normal, Vector3.up) > CreekSpawnSlopeLimit) return false;
+
+        // 개울은 지형에 파인 골입니다. 복귀 평지보다 눈에 띄게 낮으면 물길 안입니다.
+        if (Mathf.Abs(hit.point.y - anchorHeight) > CreekSpawnHeightBand) return false;
+
+        // 덤불이나 나무 줄기 속에 끼어 들어가지 않도록 캐릭터 부피만큼 비었는지 봅니다.
+        Vector3 bottom = hit.point + Vector3.up * (CharacterRadius + 0.05f);
+        Vector3 top = hit.point + Vector3.up * (CharacterHeight - CharacterRadius);
+        if (Physics.CheckCapsule(bottom, top, CharacterRadius, ~0, QueryTriggerInteraction.Ignore))
+            return false;
+
+        standing = hit.point;
+        return true;
+    }
+
+    private Vector3 CreekSpawnCenterLocal()
+    {
+        FallRecoveryZone zone = _environmentRoot.GetComponent<FallRecoveryZone>();
+        if (zone != null && zone.TryGetReturnLocalPosition(out Vector3 local)) return local;
+
+        Debug.LogWarning("[WaitingRoom] 개울 복귀 지점을 찾지 못해 지형 중앙에 세웁니다.");
+        return Vector3.zero;
+    }
+
+    private static Vector3 SnapToGround(Vector3 point)
+    {
+        return Physics.Raycast(point + Vector3.up * 8f, Vector3.down,
+            out RaycastHit hit, 24f, ~0, QueryTriggerInteraction.Ignore)
+            ? hit.point
+            : point;
+    }
+
+    private Vector3 ResolveLocalRoomSpawnPoint(AppServices services)
     {
         RoomSnapshot room = services?.Room?.Current;
-        if (room == null) return Vector3.zero;
+        if (room == null) return RoomSpawnPoint(0);
 
         for (int index = 0; index < room.Players.Count; index++)
         {
             if (services.UserSession.IsMe(room.Players[index].Id))
-                return NetworkCharacterSpawner.DefaultSpawnPoint(index);
+                return RoomSpawnPoint(index);
         }
 
         Debug.LogWarning("[WaitingRoom] 방 명단에서 로컬 플레이어를 찾지 못했습니다.");
-        return Vector3.zero;
+        return RoomSpawnPoint(0);
     }
 
     private MapLayoutConfig ResolveMapLayout()

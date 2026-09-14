@@ -171,6 +171,7 @@ MonoBehaviour:
   _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
   _playerNetworkConfig: {fileID: 0}
   _mapLayoutConfig: {fileID: 11400000, guid: ac059395484d4833806211a7df134b78, type: 2}
+  _creekLayout: {fileID: 11400000, guid: 428b7cba76886e844b5d528cdbffee19, type: 2}
 --- !u!4 &882210224
 Transform:
   m_ObjectHideFlags: 0

@@ -1,5 +1,30 @@
 # AI Handoff
 
+
+## 2026-09-14 — 개울 숲 대기방 연결
+
+- 대기방 자산은 이미 구워져 있었고 배선만 없었다. `PF_CreekWaitingRoom`,
+  `CreekFallRecovery`, 산/투명벽, `WaitingDaySky` 는 그대로 쓰고 코드에서 호출만 붙였다.
+  `WillowCreekBootstrap.EnsureBuilt` 가 `layout.EnvironmentPrefab` 을 우선 쓰므로
+  배치표만 넘기면 구운 프리팹이 선다.
+- `DevWaitingRoomStage` 의 조립 순서를 바꿨다. 개울 지형을 **먼저** 세우고 큐브 바닥은
+  그 다음에 본다. 순서를 되돌리면 평평한 판이 개울과 비탈을 덮는다.
+- 스폰이 이 작업의 핵심이었다. 개울이 원점을 가로지르는데 기존
+  `NetworkCharacterSpawner.DefaultSpawnPoint` 는 원점 반경 3m 링 y=0 이다. 실측하니
+  slot 0 은 경사 33도 둑, slot 2 는 `SM_Rock_Pile_02` 위 경사 66도였다.
+- 고친 뒤에도 **세 경로가 같은 함수를 써야 한다.** 로컬 캐릭터,
+  `HostAuthorityCharacterSpawner`, 그리고 `HostAuthorityWorldBridge` 의 권위 actor.
+  브릿지는 스폰 자리를 받지 못했기에 `Func<int,Vector3>` 주입을 추가했다(미지정 시 기존
+  원점 링 유지 — InGame 은 영향 없음).
+- 탐색 조건은 실측값이다. 물 표면은 y=-1.2 평면 40x40, 복귀 평지 지면은 y=0.
+  높이 밴드 0.6m 는 개울 바닥(약 -0.96m)을 걸러내려고 정했다. 조건을 느슨하게 하면
+  물길 안에 선다.
+- `PredictiveCharacterMotor`(게스트 예측)에는 낙하 복구가 없다. 복구는 호스트
+  `CharacterMotor` 가 하고 확정 위치로 게스트가 재조정되는 구조다. 이 작업에서 바꾸지
+  않았다.
+- 미검증: 실제 방 입장 Play, 멀티 참가자 스폰 분산, 네트워크 왕복, 빌드.
+  서버가 필요해 이번에 돌리지 못했다.
+
 ## 2026-09-14 — 중앙 문틈 및 수동 개폐 수정
 
 - MainHouseBuilder가 문짝의 중앙 기둥 여백을 채우고, 문짝별 실제 사용 삼각형 경계로
