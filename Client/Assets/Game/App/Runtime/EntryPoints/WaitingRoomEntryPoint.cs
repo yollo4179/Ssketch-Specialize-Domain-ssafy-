@@ -11,8 +11,10 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private UI_RoomChat _chatPrefab;
 
     [Header("Waiting Room Character Stage")]
-    [Tooltip("대기실에서 조종하고 다른 참가자에게도 표시할 캐릭터입니다.")]
-    [SerializeField] private ePrefabId _characterPrefab = ePrefabId.LOCAL_PLAYER;
+    [Tooltip("대기실에서 조종하고 다른 참가자에게도 표시할 캐릭터입니다. "
+        + "InGameEntryPoint 의 '조종할 캐릭터'와 반드시 같은 값이어야 합니다 — "
+        + "대기실에서 본 모습 그대로 게임에 들어가야 합니다.")]
+    [SerializeField] private ePrefabId _characterPrefab = ePrefabId.LOCAL_PLAYER_PIG;
     [SerializeField] private PlayerInputConfig _playerInputConfig;
     [SerializeField] private PlayerMovementConfig _playerMovementConfig;
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;

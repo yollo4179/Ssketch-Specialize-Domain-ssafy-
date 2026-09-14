@@ -20,6 +20,12 @@ StartGame 으로 방에 들어가면 서던 평평한 큐브 바닥과 메인 �
 실제 방 입장 Play, 네트워크 왕복, 빌드는 미검증.
 이미지 `Art/references/CreekWaitingRoom_spawns.png`.
 
+대기실 캐릭터를 인게임과 맞췄다. `WaitingRoomScene` 은 100(UnityChanPlayer)을 쓰고
+`InGameScene` 은 107(`PF_PigPlayer`)을 써서 대기실과 게임의 모습이 달랐다. 대기실을
+107 로 바꿨다. 두 캐릭터는 CharacterController 규격(반지름 0.30 · 높이 1.65)과 부품
+구성이 같아 무대 조립에는 영향이 없다. 방 스킨 id(`RoomPlayer.SkinId`)는 서버와 UI
+로만 흐르고 프리팹 선택에는 쓰이지 않는다 — 참가자별 캐릭터는 아직 없다.
+
 ## 2026-09-14 — 메인 주택 수동 양개문
 
 중앙 기둥 제거 후 남았던 문짝 사이0.27m 틈을 양쪽 문짝 확장으로 닫았다.
