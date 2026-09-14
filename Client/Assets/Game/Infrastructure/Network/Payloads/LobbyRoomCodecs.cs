@@ -164,6 +164,25 @@ public sealed class GameStartRequestCodec : IPayloadCodec<GameStartRequest>
     }
 }
 
+public sealed class RoomFindByCodeRequestCodec : IPayloadCodec<RoomFindByCodeRequest>
+{
+    public byte[] Encode(RoomFindByCodeRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        PacketWriter writer = new PacketWriter(4);
+        writer.WriteUInt32(message.RoomCode);
+        return writer.ToArray();
+    }
+
+    public RoomFindByCodeRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        uint roomCode = reader.ReadUInt32();
+        reader.EnsureFullyConsumed(nameof(RoomFindByCodeRequest));
+        return new RoomFindByCodeRequest(roomCode);
+    }
+}
+
 public sealed class PlayerSkinChangeRequestCodec : IPayloadCodec<PlayerSkinChangeRequest>
 {
     public byte[] Encode(PlayerSkinChangeRequest message)
@@ -434,6 +453,27 @@ public sealed class GameStartResponseCodec : IPayloadCodec<GameStartResponse>
         PacketResultCode result = reader.ReadResultCode();
         reader.EnsureFullyConsumed(nameof(GameStartResponse));
         return new GameStartResponse(result);
+    }
+}
+
+public sealed class RoomFindByCodeResponseCodec : IPayloadCodec<RoomFindByCodeResponse>
+{
+    public byte[] Encode(RoomFindByCodeResponse message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        PacketWriter writer = new PacketWriter(10);
+        writer.WriteUInt16((ushort)message.Result);
+        writer.WriteUInt64(message.RoomIdentifier);
+        return writer.ToArray();
+    }
+
+    public RoomFindByCodeResponse Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        PacketResultCode result = reader.ReadResultCode();
+        ulong roomIdentifier = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(RoomFindByCodeResponse));
+        return new RoomFindByCodeResponse(result, roomIdentifier);
     }
 }
 

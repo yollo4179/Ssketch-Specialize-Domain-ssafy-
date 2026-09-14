@@ -319,6 +319,8 @@ public sealed class PlayerMovementServiceTests
 internal sealed class FakeRoomService : IRoomService
 {
     public RoomSnapshot Current { get; private set; }
+    public Task<RoomFindResult> FindRoomByCodeAsync(uint roomCode, TimeSpan timeout,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public event Action<RoomSnapshot, RoomChange> Changed;
     public event Action<GameStartInfo> GameStarted;
     public event Action<RoomExitedInfo> Exited;

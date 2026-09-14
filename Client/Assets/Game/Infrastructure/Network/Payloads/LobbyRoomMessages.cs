@@ -154,6 +154,16 @@ public sealed class PlayerSkinChangeRequest : INetworkMessage
     public uint SkinIdentifier { get; }
 }
 
+/// <summary>
+/// 방 코드로 방을 찾습니다. 목록에 없는 방도 찾힐 수 있습니다 — 코드는 서버가
+/// 살아 있는 방 전체에서 찾습니다.
+/// </summary>
+public sealed class RoomFindByCodeRequest : INetworkMessage
+{
+    public RoomFindByCodeRequest(uint roomCode) => RoomCode = roomCode;
+    public uint RoomCode { get; }
+}
+
 // ---------------------------------------------------------------- S2C
 
 public sealed class LoginResponse : INetworkMessage
@@ -267,6 +277,21 @@ public sealed class GameStartResponse : INetworkMessage
 {
     public GameStartResponse(PacketResultCode result) => Result = result;
     public PacketResultCode Result { get; }
+}
+
+/// <summary>
+/// 코드가 가리키는 방의 <c>RoomIdentifier</c> 입니다. 코드는 방이 사라지면 회수되므로
+/// 영구 식별자가 아닙니다. 입장은 돌려받은 <c>RoomIdentifier</c> 로 합니다.
+/// </summary>
+public sealed class RoomFindByCodeResponse : INetworkMessage
+{
+    public RoomFindByCodeResponse(PacketResultCode result, ulong roomIdentifier)
+    {
+        Result = result;
+        RoomIdentifier = roomIdentifier;
+    }
+    public PacketResultCode Result { get; }
+    public ulong RoomIdentifier { get; }
 }
 
 public sealed class PlayerSkinChangeResponse : INetworkMessage

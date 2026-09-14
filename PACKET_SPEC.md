@@ -214,6 +214,8 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | 1021 | `HostChangedNotification` | Broad | — | 0 |
 | 1022 | `PlayerSkinChangeResponse` | S2C | — | 요청과 동일 |
 | 1023 | `PlayerSkinChangeNotification` | Broad | — | 0 |
+| 1024 | `RoomFindByCodeRequest` | C2S | 1025 | 1 이상 |
+| 1025 | `RoomFindByCodeResponse` | S2C | — | 요청과 동일 |
 | 2000 | `PlayerInputBatchRequest` | C2S **UDP** | 없음 | 1 이상 |
 | 2001 | `PlayerInputBatchNotification` | S2C **UDP** (Host only) | — | 1 이상 |
 | 2002 | `HostWorldSnapshotRequest` | C2S **UDP** (Host only) | — | 1 이상 |
@@ -600,6 +602,35 @@ payload 없음 (`size = 8`).
 |---:|---:|---|---|
 | 0 | 8 | `uint64` | `playerIdentifier` |
 | 8 | 4 | `uint32` | `skinIdentifier` |
+
+### 1024 `RoomFindByCodeRequest` (C2S)
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 4 | `uint32` | `roomCode` |
+
+6자리 방 코드(100000~999999)로 방을 찾는다. **찾기만 하고 입장은 하지 않는다** —
+입장은 돌려받은 `roomIdentifier`로 1005 `RoomJoinRequest`를 따로 보낸다.
+
+방 코드는 방이 살아 있는 동안만 유일하고 방이 사라지면 회수된다. **영구 식별자가
+아니다** — 영구 식별자는 `roomIdentifier`뿐이다.
+
+### 1025 `RoomFindByCodeResponse` (S2C)
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 2 | `uint16` | `result` |
+| 2 | 8 | `uint64` | `roomIdentifier` |
+
+코드에 해당하는 방이 없으면 `result = RoomNotFound(10)`이고 `roomIdentifier`는
+`InvalidRoomId`다. 방 목록(1001)을 거르는 것과 달리 **서버가 살아 있는 방 전체에서**
+찾으므로, 목록에 실려 오지 않은 방도 찾힌다.
+
+> 2026-09-14 기록. 서버 구현(`RoomHandler::HandleRoomFindByCodeRequest`,
+> `RoomManager::FindRoomByCode`)이 먼저 들어오고 이 표가 빠져 있었다. 클라이언트 코덱을
+> 붙이면서 함께 적는다. 서버 C++ 구조체의 `static_assert`는 8 / 14 바이트이고, 이는
+> 4바이트 헤더(`TCPPacketHeader` = `size`+`packetId`)에 위 표의 payload 4 / 10 바이트를
+> 더한 값이다. 양쪽이 일치한다.
 
 ### 3003 `UpdateCharacterStateRequest` (폐기된 legacy fixture)
 

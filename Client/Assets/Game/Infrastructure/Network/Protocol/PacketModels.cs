@@ -56,6 +56,8 @@ public enum PacketId : ushort
     HostChangedNotification = 1021,      // S2C Broad
     PlayerSkinChangeResponse = 1022,     // S2C
     PlayerSkinChangeNotification = 1023, // S2C Broad
+    RoomFindByCodeRequest = 1024,        // C2S
+    RoomFindByCodeResponse = 1025,       // S2C
 
     // ----------------------------------------------------------- InGame (2000~2999)
 

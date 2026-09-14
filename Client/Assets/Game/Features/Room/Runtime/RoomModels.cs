@@ -87,6 +87,22 @@ public sealed class RoomCommandResult
     public bool IsSuccess => Result == PacketResultCode.Success;
 }
 
+/// <summary>
+/// 코드 조회 결과입니다. 입장은 별도로 <c>JoinAsync</c> 를 불러야 합니다 — 1024 는
+/// 방을 찾기만 합니다.
+/// </summary>
+public sealed class RoomFindResult
+{
+    public RoomFindResult(PacketResultCode result, ulong roomIdentifier)
+    {
+        Result = result;
+        RoomIdentifier = roomIdentifier;
+    }
+    public PacketResultCode Result { get; }
+    public ulong RoomIdentifier { get; }
+    public bool IsSuccess => Result == PacketResultCode.Success;
+}
+
 public sealed class RoomExitedInfo
 {
     public RoomExitedInfo(LeaveReasonCode reason) => Reason = reason;

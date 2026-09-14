@@ -15,6 +15,7 @@ public interface IRoomService : IDisposable
     Task<RoomCommandResult> SetReadyAsync(bool ready, TimeSpan timeout, CancellationToken cancellationToken = default);
     Task<RoomCommandResult> ChangeSkinAsync(uint skinId, TimeSpan timeout, CancellationToken cancellationToken = default);
     Task<RoomCommandResult> KickAsync(ulong playerId, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<RoomFindResult> FindRoomByCodeAsync(uint roomCode, TimeSpan timeout, CancellationToken cancellationToken = default);
     Task<RoomCommandResult> StartAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
 }
 
@@ -85,6 +86,26 @@ public sealed class RoomService : IRoomService
                 p => new RoomPlayer(
                     p.Id, p.EntityIdentifier, p.Nickname, p.IsReady, r.SkinIdentifier),
                 new SkinChanged(_session.PlayerId, r.SkinIdentifier)));
+    /// <summary>
+    /// 코드로 방을 찾습니다. 목록을 거르는 것과 달리 서버가 살아 있는 방 전체에서
+    /// 찾으므로, 목록에 없는 방도 찾힙니다. 찾기만 하고 들어가지는 않습니다.
+    /// </summary>
+    public async Task<RoomFindResult> FindRoomByCodeAsync(
+        uint roomCode, TimeSpan timeout, CancellationToken token = default)
+    {
+        ThrowIfDisposed();
+        await _commands.WaitAsync(token);
+        try
+        {
+            ThrowIfDisposed();
+            RoomFindByCodeResponse response =
+                await _network.RequestAsync<RoomFindByCodeRequest, RoomFindByCodeResponse>(
+                    new RoomFindByCodeRequest(roomCode), timeout, token);
+            return new RoomFindResult(response.Result, response.RoomIdentifier);
+        }
+        finally { _commands.Release(); }
+    }
+
     public Task<RoomCommandResult> KickAsync(ulong playerId, TimeSpan timeout, CancellationToken token = default) =>
         Request<PlayerKickRequest, PlayerKickResponse>(new PlayerKickRequest(playerId), timeout, token, r => r.Result);
     public Task<RoomCommandResult> StartAsync(TimeSpan timeout, CancellationToken token = default) =>

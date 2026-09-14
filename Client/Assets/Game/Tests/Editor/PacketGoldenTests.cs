@@ -134,6 +134,31 @@ public sealed class PacketGoldenTests
     }
 
     [Test]
+    public void Golden_RoomFindByCodeRequest()
+    {
+        // size 8 = 헤더 4 + payload 4, packetId 1024 = 0x0400,
+        // roomCode 123456 = 0x0001E240 리틀엔디언.
+        AssertBytes("08 00 00 04 40 E2 01 00",
+            new RoomFindByCodeRequest(123456u), 9u);
+    }
+
+    [Test]
+    public void Golden_RoomFindByCodeResponse()
+    {
+        // size 14 = 헤더 4 + payload 10(result 2 + roomIdentifier 8), packetId 1025 = 0x0401.
+        AssertBytes("0E 00 01 04 00 00 2A 00 00 00 00 00 00 00",
+            new RoomFindByCodeResponse(PacketResultCode.Success, 42UL), 9u);
+    }
+
+    [Test]
+    public void Golden_RoomFindByCodeResponse_없는_코드()
+    {
+        // 코드에 해당하는 방이 없으면 RoomNotFound(10)과 InvalidRoomId(0)이다.
+        AssertBytes("0E 00 01 04 0A 00 00 00 00 00 00 00 00 00",
+            new RoomFindByCodeResponse(PacketResultCode.RoomNotFound, 0UL), 9u);
+    }
+
+    [Test]
     public void Golden_GameStartNotification()
     {
         AssertBytes("0E 00 FA 03 E8 03 00 00 78 56 34 12 03 00",
