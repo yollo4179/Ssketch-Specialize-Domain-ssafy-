@@ -62,17 +62,38 @@ public sealed class PlayerInputReader : MonoBehaviour
         _push = FindAction(_actionMap, config.PushAction);
         _throw = FindAction(_actionMap, config.ThrowAction);
         _actionMap.Enable();
+
+        // 대표 자리는 여기서 잡습니다. OnEnable은 Configure보다 먼저 지나가므로
+        // 그때는 아직 자기가 로컬 플레이어의 읽기기인지 알 수 없습니다.
+        if (isActiveAndEnabled)
+            Local = this;
     }
 
+    /// <summary>
+    /// <see cref="Local"/>은 <b>Configure를 받은</b> 읽기기만 차지합니다.
+    ///
+    /// 원격 플레이어 캐릭터는 로컬 플레이어와 같은 프리팹을 복제해 만들고, 복제 직후
+    /// 이 컴포넌트를 끄거나 지웁니다. 그 사이 Unity는 복제본의 OnEnable/OnDisable을
+    /// 그대로 부르므로, 조건 없이 static을 건드리면 복제본이 대표 자리를 빼앗았다가
+    /// 비우고 사라집니다. 그러면 로컬 플레이어의 읽기기는 멀쩡한데 <see cref="Local"/>만
+    /// null이 되어, 우클릭 조준·시점 전환·무기 버리기가 <b>예외도 로그도 없이</b>
+    /// 죽습니다. 복제본은 Configure를 받지 않으므로 _actionMap으로 갈라냅니다.
+    /// </summary>
     private void OnEnable()
     {
+        if (_actionMap == null)
+            return;
+
         Local = this;
-        _actionMap?.Enable();
+        _actionMap.Enable();
     }
 
     private void OnDisable()
     {
-        _actionMap?.Disable();
+        if (_actionMap == null)
+            return;
+
+        _actionMap.Disable();
         if (ReferenceEquals(Local, this))
             Local = null;
     }
@@ -167,6 +188,12 @@ public sealed class PlayerInputReader : MonoBehaviour
             _settings.Applied -= ApplySavedOverrides;
         _settings = null;
         _actionMap?.Disable();
+
+        // 읽을 Action이 사라진 읽기기가 대표로 남아 있으면, 조준과 시점 전환이 아무
+        // 반응도 없는 상태로 머뭅니다. Pool 반납처럼 OnDisable을 거치지 않는 경로가
+        // 있으므로 여기서도 자리를 비웁니다. Configure는 마지막에 다시 잡습니다.
+        if (ReferenceEquals(Local, this))
+            Local = null;
 
         if (_runtimeActions != null)
         {
