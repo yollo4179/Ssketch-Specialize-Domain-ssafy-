@@ -437,8 +437,46 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 이 씬이 소유하는 HUD입니다. 씬이 끝날 때 여기 담긴 것만 정리하면 됩니다.
+    /// </summary>
+    /// <remarks>
+    /// UIManager와 UIRoot는 GameInstance(DontDestroyOnLoad) 아래에 있어 <b>씬보다 오래
+    /// 삽니다</b>. 등록한 HUD도 UIRoot 밑으로 옮겨지므로 씬이 내려가도 살아남고, 다음 판에
+    /// 같은 타입을 다시 등록하려다 "이미 등록되어 있습니다" 예외로 진입점이 통째로
+    /// 중단되었습니다.
+    ///
+    /// 목록을 따로 적어 두지 않고 <see cref="RegisterSceneUI"/>가 채웁니다 — 두 곳에
+    /// 나눠 적으면 HUD가 늘 때 한쪽만 고쳐져 같은 증상이 다시 납니다.
+    /// </remarks>
+    private readonly List<UIBase> _sceneScopedUI = new List<UIBase>();
+
+    /// <summary>씬 소유 HUD를 등록하고 정리 목록에 넣습니다.</summary>
+    private void RegisterSceneUI(AppServices services, UIBase view)
+    {
+        services.UI.RegisterAll(new List<UIBase> { view });
+        _sceneScopedUI.Add(view);
+    }
+
+    /// <summary>등록했던 HUD를 해제하고 파괴합니다.</summary>
+    private void ReleaseSceneUI()
+    {
+        for (int i = 0; i < _sceneScopedUI.Count; i++)
+        {
+            UIBase view = _sceneScopedUI[i];
+            if (view == null) continue;
+
+            _services?.UI.Unregister(view);
+            Destroy(view.gameObject);
+        }
+
+        _sceneScopedUI.Clear();
+    }
+
     private void OnDestroy()
     {
+        ReleaseSceneUI();
+
         // 구독이 남으면 다음 매치에서 이전 씬의 이젤을 찾으려 합니다.
 
         _phaseCoordinator?.Dispose();
@@ -1266,7 +1304,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     /// <summary>아이템을 든 동안 화면 중앙에 십자 조준선을 띄웁니다. 프리팹이 아직 없어
     /// 런타임에 만들고 UIManager에 등록합니다 - 프롬프트와 같은 Fixed 레이어 상주 UI입니다.</summary>
-    private static void CreateCrosshairUI(AppServices services)
+    private void CreateCrosshairUI(AppServices services)
     {
         // UIBase.Initialize()가 RectTransform을 transform에서 캐스팅해 가져가므로,
         // 반드시 RectTransform을 가진 채로 만들어야 합니다. 일반 Transform으로 만들면
@@ -1281,11 +1319,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         UI_Crosshair crosshair = crosshairObject.AddComponent<UI_Crosshair>();
 
-        services.UI.RegisterAll(new List<UIBase> { crosshair });
+        RegisterSceneUI(services, crosshair);
         services.UI.Open<UI_Crosshair>();
     }
 
-    private static UI_InteractionPrompt CreateInteractionPromptUI(AppServices services)
+    private UI_InteractionPrompt CreateInteractionPromptUI(AppServices services)
     {
         GameObject promptObject = services.Prefabs.Create(ePrefabId.INTERACTION_PROMPT);
         UI_InteractionPrompt promptUI = promptObject.GetComponent<UI_InteractionPrompt>();
@@ -1295,7 +1333,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 "INTERACTION_PROMPT 프리팹에 UI_InteractionPrompt 컴포넌트가 없습니다.");
         }
 
-        services.UI.RegisterAll(new List<UIBase> { promptUI });
+        RegisterSceneUI(services, promptUI);
         services.UI.Open<UI_InteractionPrompt>();
         return promptUI;
     }
@@ -1303,7 +1341,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// <summary>무기 쿨타임 HUD를 등록/오픈합니다. 상호작용 프롬프트와 같은 Fixed 레이어라
     /// 절차도 같습니다 — 등록 후 계속 열려 있고, 무기를 안 들었을 때는 HUD 자신이 내부
     /// 표시만 끕니다.</summary>
-    private static void CreateWeaponCooldownUI(AppServices services)
+    private void CreateWeaponCooldownUI(AppServices services)
     {
         GameObject cooldownObject = services.Prefabs.Create(ePrefabId.WEAPON_COOLDOWN);
         UI_WeaponCooldown cooldownUI = cooldownObject.GetComponent<UI_WeaponCooldown>();
@@ -1313,7 +1351,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 "WEAPON_COOLDOWN 프리팹에 UI_WeaponCooldown 컴포넌트가 없습니다.");
         }
 
-        services.UI.RegisterAll(new List<UIBase> { cooldownUI });
+        RegisterSceneUI(services, cooldownUI);
         services.UI.Open<UI_WeaponCooldown>();
     }
 

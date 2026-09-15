@@ -54,6 +54,17 @@ public sealed class PlayerCameraController : MonoBehaviour
     private float _pitch = 12f;
     private bool _isInitialized;
 
+    /// <summary>
+    /// <see cref="_context"/>가 지금 붙들고 있는 대상입니다.
+    /// </summary>
+    /// <remarks>
+    /// 카메라는 씬에 미리 놓인 오브젝트를 재사용하지만 플레이어는 판마다 새로 만들어집니다.
+    /// 컨텍스트를 한 번만 만들면 지난 판에 파괴된 Transform 을 계속 가리켜,
+    /// <see cref="LateUpdate"/>가 매 프레임 MissingReferenceException 을 던지고 그 뒤
+    /// 로직이 전부 멈춥니다. 대상이 바뀌었는지는 이 값으로 판단합니다.
+    /// </remarks>
+    private Transform _boundTarget;
+
     /// <summary>조준을 시작하기 전 카메라의 시야각입니다. 조준을 풀 때 여기로 돌아옵니다.
     /// 인스펙터 값이 아니라 <b>실제 카메라에서 읽은 값</b>을 쓰는 이유: 다른 기능이 FOV를
     /// 손대고 있어도 그 값을 존중해야 하고, 하드코딩하면 조준을 풀 때마다 화면이 튑니다.</summary>
@@ -162,35 +173,53 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     private void InitializeStrategies()
     {
-        if (_isInitialized)
+        // 대상이 그대로면 할 일이 없습니다. 바뀌었으면 초기화가 끝난 뒤라도 다시 묶어야
+        // 합니다 — 예전에는 여기서 곧바로 반환해, 두 번째 판의 Configure 가 아무 일도
+        // 하지 못하고 카메라가 파괴된 첫 판의 플레이어를 계속 따라갔습니다.
+        if (_isInitialized && ReferenceEquals(_boundTarget, _target))
         {
             return;
         }
 
         ValidateConfiguration();
 
+        if (!_isInitialized)
+        {
+            _firstPersonStrategy = new FirstPersonCameraStrategy(
+                _firstPersonOffset);
+            _thirdPersonStrategy = new ThirdPersonCameraStrategy(
+                _thirdPersonDistance,
+                _thirdPersonPivotOffset,
+                _thirdPersonCollisionRadius,
+                _collisionMask);
+            _aimStrategy = new AimCameraStrategy(
+                _aimDistance,
+                _aimPivotOffset,
+                _thirdPersonCollisionRadius,
+                _collisionMask);
+
+            _defaultFieldOfView = _camera.fieldOfView;
+        }
+
+        // 컨텍스트는 Transform 참조를 들고 있어 새 대상마다 다시 만들어야 합니다.
         _context = new CameraStrategyContext(
             _camera.transform,
             _target,
             _visibility);
-
-        _firstPersonStrategy = new FirstPersonCameraStrategy(
-            _firstPersonOffset);
-        _thirdPersonStrategy = new ThirdPersonCameraStrategy(
-            _thirdPersonDistance,
-            _thirdPersonPivotOffset,
-            _thirdPersonCollisionRadius,
-            _collisionMask);
-        _aimStrategy = new AimCameraStrategy(
-            _aimDistance,
-            _aimPivotOffset,
-            _thirdPersonCollisionRadius,
-            _collisionMask);
-
-        _defaultFieldOfView = _camera.fieldOfView;
+        _boundTarget = _target;
         _yaw = _target.eulerAngles.y;
-        _isInitialized = true;
-        SwitchMode(_initialMode);
+
+        if (!_isInitialized)
+        {
+            _isInitialized = true;
+            SwitchMode(_initialMode);
+            return;
+        }
+
+        // 이미 돌고 있던 전략에게 새 컨텍스트를 알려 주고, 보간 없이 제자리를 잡습니다.
+        // 그냥 두면 지난 판 위치에서 새 스폰까지 카메라가 맵을 가로질러 날아갑니다.
+        _currentStrategy?.Enter(_context);
+        SnapToTarget();
     }
 
     private void OnEnable()
@@ -384,6 +413,14 @@ public sealed class PlayerCameraController : MonoBehaviour
     private void LateUpdate()
     {
         if (!_isInitialized)
+        {
+            return;
+        }
+
+        // 판이 끝나 플레이어가 파괴된 뒤 다음 Configure 가 오기 전까지의 몇 프레임을
+        // 막습니다. 위 재바인딩이 정상 경로이고 이것은 안전망입니다 — 한 프레임이라도
+        // 걸리면 예외가 나고 그 뒤 LateUpdate 가 통째로 멈춥니다.
+        if (_target == null || _visibility == null)
         {
             return;
         }
