@@ -265,6 +265,23 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
                     : $"결과: 1위 {(phase.Match.Winner != null ? phase.Match.Winner.Label : "없음")}");
         }
 
+        // 평가 전시와 컷신도 라운드를 통째로 돌려야 보입니다. 그림 넷이 있어야 성립하는
+        // 경로라 혼자서는 띄울 수 없어, 가짜 그림을 만들어 정식 경로에 태웁니다.
+        if (GUILayout.Button("평가 전시 열기 (개발용 — 가짜 그림)"))
+        {
+            SpawnTestPaintings(phase);
+            if (!phase.ForceOpenEvaluationForTesting())
+            {
+                Debug.LogWarning("[Playtest] 평가 전시를 열지 못했습니다. 명단에 그림이 "
+                    + "귀속되지 않았거나 마을에 전시장이 없습니다.");
+            }
+        }
+
+        if (GUILayout.Button("평가 끝내고 컷신 (개발용)"))
+        {
+            phase.ForceEndEvaluationForTesting();
+        }
+
         // 결투장은 "최종 점수 동점"으로만 열립니다. 그 조건을 손으로 만들기가 사실상
         // 불가능해서, 개발 빌드에서는 여기서 바로 내려갈 수 있게 둡니다.
         if (GUILayout.Button("결투장 열기 (개발용 — 점수 무시)"))
@@ -419,6 +436,60 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         }
 
         GUILayout.EndArea();
+    }
+    /// <summary>
+    /// 참가자마다 가짜 그림을 한 점씩 만듭니다. <b>개발 전용</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// 전시와 컷신을 보려면 <see cref="Painting"/> 이 실제로 있어야 합니다
+    /// (<c>ReviewGallery</c> 가 그림 없는 평가는 걸지 않습니다). 캔버스에 색을 달리한
+    /// 판을 붙여, 컷신이 그림마다 다른 것을 지나는지 눈으로 구분되게 합니다.
+    ///
+    /// 이미 이번 라운드 그림이 있으면 만들지 않습니다 — 같은 사람의 그림이 둘이 되면
+    /// <c>MatchDirector</c> 가 중복으로 걸러 내며 경고를 찍습니다.
+    /// </remarks>
+    private static void SpawnTestPaintings(PhaseController phase)
+    {
+        if (phase == null || phase.Match == null) return;
+
+        var existing = new System.Collections.Generic.HashSet<string>();
+        foreach (Painting painting in
+            FindObjectsByType<Painting>(FindObjectsSortMode.None))
+        {
+            if (painting != null && painting.RoundNumber == phase.RoundNumber)
+                existing.Add(painting.OwnerLabel);
+        }
+
+        Color[] tints =
+        {
+            new Color(0.85f, 0.35f, 0.35f), new Color(0.35f, 0.65f, 0.85f),
+            new Color(0.45f, 0.80f, 0.45f), new Color(0.90f, 0.78f, 0.35f),
+        };
+
+        int index = 0;
+        foreach (MatchParticipant participant in phase.Match.Participants)
+        {
+            string label = participant.Label;
+            if (!existing.Add(label)) { index++; continue; }
+
+            var frame = new GameObject("TestFrame_" + label);
+            var canvas = new GameObject("TestCanvas_" + label);
+
+            // 보이는 판을 하나 붙입니다 — 없으면 컷신에 빈 액자만 지나갑니다.
+            GameObject face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            face.name = "TestFace";
+            face.transform.SetParent(canvas.transform, false);
+            face.transform.localScale = new Vector3(0.9f, 1.15f, 1f);
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.SetColor("_BaseColor", tints[index % tints.Length]);
+            face.GetComponent<Renderer>().sharedMaterial = material;
+            Destroy(face.GetComponent<Collider>());
+
+            Painting created = Painting.CreateFromCanvas(
+                frame.transform, canvas.transform, label, enableLocalTouchUp: false);
+            created.AssignRound(phase.RoundNumber);
+            index++;
+        }
     }
 }
 #endif

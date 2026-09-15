@@ -12,16 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 448135a579e096c4eb6eb06dc5a08426, type: 3}
   m_Name: EvaluationLoungeConfig
   m_EditorClassIdentifier: Assembly-CSharp::EvaluationLoungeConfig
-  _originY: -1500
-  _roomWidth: 14
-  _roomDepth: 11
-  _wallHeight: 4
-  _wallThickness: 0.3
+  _originY: 0
+  _displayWallWidth: 9.4
+  _displayWallHeight: 3.4
+  _displayWallThickness: 0.3
+  _displayWallZ: 3.1
+  _frameCount: 4
+  _frameSpacing: 2.1
+  _frameCenterHeight: 1.75
+  _frameWallGap: 0.06
   _seatCount: 4
   _seatSpacing: 1.3
   _seatHeight: 0.39
-  _sofaZ: -2.2
-  _frameCount: 4
-  _frameSpacing: 2.2
-  _frameCenterHeight: 1.9
-  _frameWallGap: 0.06
+  _sofaZ: -1.9
