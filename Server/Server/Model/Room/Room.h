@@ -4,13 +4,17 @@
 
 #include "Model/Movement/CharacterState.h"
 #include "Model/Room/Types/ChatTypes.h"
-#include "Model/Room/Services/HostAuthorityRoomService.h"
-#include "Model/Room/Services/GameLoop/GameLoopService.h"
 #include "Model/Room/Types/Host/HostAuthorityInputTypes.h"
 #include "Model/Room/Types/RoomTypes.h"
+
 #include "Model/Draw/DrawingState.h"
 
+#include "Model/Room/Services/HostAuthorityRoomService.h"
+#include "Model/Room/Services/GameLoop/GameLoopService.h"
+#include "Model/Room/Services/Evaluation/EvaluationService.h"
+
 #include "Model/Draw/DrawingBoard.h"
+
 #include "Threading/JobQueue/JobQueue.h"
 
 #include <deque>
@@ -212,6 +216,38 @@ public:
 
 	bool ClearDrawingBoard(PlayerId targetPlayerId);
 
+	bool ChangeArtworkOwner(
+		ArtworkId artworkId,
+		PlayerId newOwnerPlayerId
+	);
+
+	std::vector<ArtworkSnapshot> CreateArtworkSnapShots() const;
+	
+
+	
+/*------------------------------
+		Evaluation	
+-----------------------------*/
+public:
+
+	void StartEvaluationRound(
+		uint32 gameLoopId,
+		uint8 round
+	);
+
+	bool SubmitEvaluation(
+		PlayerId evaluatorPlayerId,
+		uint32 gameLoopId,
+		uint8 round,
+		const std::vector<EvaluationEntry>& evaluations
+	);
+
+	RoundEvaluationResult FinalizeEvaluationRound();
+
+	std::vector<PlayerEvaluationScore> GetPlayerEvaluationScores() const;
+
+	std::optional<BestArtworkRecord> GetBestArtwork() const;
+
 /*------------------------------
 			Phase	
 -----------------------------*/
@@ -300,6 +336,7 @@ private:
 private:
 	DrawingState m_drawingState;
 
+	EvaluationService m_evaluationService;
 private:
 
 	JobQueue _jobQueue;

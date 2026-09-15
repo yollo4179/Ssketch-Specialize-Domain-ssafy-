@@ -10,10 +10,41 @@
 //동점처리는 어떻게할지,
 //아무도 투표안했을때는 어떻게 처리하나
 
+void EvaluationService::StartGame(
+	const std::vector<PlayerId>& playerIds
+)
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+
+	_gameLoopId = 0;
+	_round = 0;
+
+	_active = false;
+	_finalized = false;
+
+	_roundArtworks.clear();
+	_submissions.clear();
+
+	_playerTotalScores.clear();
+
+	for (const PlayerId playerId : playerIds)
+	{
+		if (playerId == InvalidPlayerId)
+			continue;
+
+		_playerTotalScores.emplace(
+			playerId,
+			0.0f
+		);
+	}
+
+	_bestArtwork.reset();
+}
+
 void EvaluationService::StartRound(
 	uint32 gameLoopId,
 	uint8 round,
-	const std::vector<PlayerId>& playerIds
+	const std::vector<ArtworkSnapshot>& artworks
 )
 {
 	std::lock_guard<std::mutex> lock(_mutex);
@@ -24,9 +55,22 @@ void EvaluationService::StartRound(
 	_active = true;
 	_finalized = false;
 
-	_roundPlayerIds = playerIds;
-
+	_roundArtworks.clear();
 	_submissions.clear();
+
+	for (const ArtworkSnapshot& artwork : artworks)
+	{
+		if (artwork.ArtworkIdentifier == InvalidArtworkId)
+			continue;
+
+		if (artwork.CurrentOwnerPlayerIdentifier == InvalidPlayerId)
+			continue;
+
+		_roundArtworks.insert_or_assign(
+			artwork.ArtworkIdentifier,
+			artwork
+		);
+	}
 }
 
 bool EvaluationService::Submit(
@@ -49,26 +93,25 @@ bool EvaluationService::Submit(
 	if (_gameLoopId != gameLoopId || _round != round)
 		return false;
 
-	if (std::find(_roundPlayerIds.begin(),_roundPlayerIds.end(),evaluatorPlayerId) == _roundPlayerIds.end())
+	if (_playerTotalScores.contains(evaluatorPlayerId) == false)
 		return false;
 
+	std::unordered_set<ArtworkId> artworkIds;
 
-	std::unordered_set<PlayerId> targetPlayerIds;
-
-	for (const EvaluationEntry& evaluation:evaluations)
+	for (const EvaluationEntry& evaluation : evaluations)
 	{
-		if (evaluation.TargetPlayerIdentifier == InvalidPlayerId)
+		if (evaluation.ArtworkIdentifier == InvalidArtworkId)
 			return false;
 
-		if (std::find(_roundPlayerIds.begin(), _roundPlayerIds.end(), evaluation.TargetPlayerIdentifier) == _roundPlayerIds.end())
+		if (_roundArtworks.contains(evaluation.ArtworkIdentifier) == false)
 			return false;
 
-
-		const bool inserted = targetPlayerIds.insert(evaluation.TargetPlayerIdentifier).second;
+		const bool inserted = artworkIds.insert(evaluation.ArtworkIdentifier).second;
 
 		if (inserted == false)
 			return false;
 	}
+
 
 	_submissions.insert_or_assign(
 		evaluatorPlayerId,
@@ -77,33 +120,37 @@ bool EvaluationService::Submit(
 	return true;
 }
 
-std::vector<EvaluationResult> EvaluationService::Finalize()
+RoundEvaluationResult EvaluationService::FinalizeRound()
 {
 
 	std::lock_guard<std::mutex> lock(_mutex);
 
+	RoundEvaluationResult roundResult{};
+
 	if (_active == false || _finalized)
-		return {};
+		return roundResult;
 
 	_active = false;
 	_finalized = true;
 
-	std::unordered_map<PlayerId, EvaluationResult> results;
+	roundResult.GameLoopId = _gameLoopId;
 
-	for (const PlayerId playerId : _roundPlayerIds)
+	roundResult.Round = _round;
+
+	std::unordered_map<ArtworkId, ArtworkEvaluationResult> results;
+
+
+	for (const auto& [artworkId, artwork] : _roundArtworks)
 	{
-		if (playerId == InvalidPlayerId)
-			continue;
+		ArtworkEvaluationResult result{};
 
-		EvaluationResult result{};
+		result.ArtworkIdentifier = artworkId;
+		result.OriginalOwnerPlayerIdentifier = artwork.OriginalOwnerPlayerIdentifier;
+		result.CurrentOwnerPlayerIdentifier = artwork.CurrentOwnerPlayerIdentifier;
 
-		result.PlayerIdentifier = playerId;
-
-		results.emplace(
-			playerId,
-			result
-		);
+		results.emplace(artworkId, std::move(result));
 	}
+	
 
 	for (const auto& [evaluatorPlayerId, evaluations] : _submissions)
 	{
@@ -111,7 +158,7 @@ std::vector<EvaluationResult> EvaluationService::Finalize()
 
 		for (const EvaluationEntry& evaluation : evaluations)
 		{
-			const auto result = results.find(evaluation.TargetPlayerIdentifier);
+			const auto result = results.find(evaluation.ArtworkIdentifier);
 
 			if (result == results.end())
 				continue;
@@ -119,12 +166,18 @@ std::vector<EvaluationResult> EvaluationService::Finalize()
 			result->second.TotalScore += evaluation.Score;
 
 			++result->second.EvaluationCount;
+
+			if (evaluation.Comment.empty() == false)
+			{
+				result->second.Comments.push_back(evaluation.Comment);
+			}
 		}
 	}
 
-	for (auto& [playerId, result] : results)
+
+	for (auto& [artworkId, result] : results)
 	{
-		static_cast<void> (playerId);
+		static_cast<void> (artworkId);
 
 		if (result.EvaluationCount == 0)
 		{
@@ -132,26 +185,73 @@ std::vector<EvaluationResult> EvaluationService::Finalize()
 			continue;
 		}
 
-		result.AverageScore = static_cast<float>(result.TotalScore / static_cast<float>(result.EvaluationCount));
-	
-	
+		result.AverageScore = static_cast<float>(result.TotalScore) / static_cast<float>(result.EvaluationCount);
+
+		const auto playerScore = _playerTotalScores.find(result.CurrentOwnerPlayerIdentifier);
+
+		if (playerScore != _playerTotalScores.end())
+		{
+			playerScore->second += result.AverageScore;
+		}
+
+		UpdateBestArtwork(result);
+
 	}
-	std::vector<EvaluationResult> finalResults;
 
-	finalResults.reserve(results.size());
+	roundResult.ArtworkResults.reserve(results.size());
 
-	for (const PlayerId playerId : _roundPlayerIds)
+	for (const auto& [artworkId, artwork] : _roundArtworks)
 	{
-		const auto result = results.find(playerId);
+		static_cast<void>(artwork);
+
+		const auto result = results.find(artworkId);
 
 		if (result == results.end())
 			continue;
 
-		finalResults.push_back(result->second);
+		roundResult.ArtworkResults.push_back(result->second);
 	}
 
+	for (const auto& [playerId, totalScore] : _playerTotalScores)
+	{
+		PlayerEvaluationScore score{};
 
-	return finalResults;
+		score.PlayerIdentifier = playerId;
+
+		score.TotalScore = totalScore;
+
+		roundResult.TotalPlayerScores.push_back(score);
+	}
+	return roundResult;
+}
+
+std::vector<PlayerEvaluationScore> EvaluationService::GetPlayerScores() const
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+
+	std::vector<PlayerEvaluationScore> scores;
+
+	scores.reserve(_playerTotalScores.size());
+
+	for (const auto& [playerId, totalScore] : _playerTotalScores)
+	{
+		PlayerEvaluationScore score{};
+
+		score.PlayerIdentifier = playerId;
+
+		score.TotalScore = totalScore;
+
+		scores.push_back(score);
+	}
+	
+	return scores;
+}
+
+std::optional<BestArtworkRecord> EvaluationService::GetBestArtwork() const
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+
+	return _bestArtwork;
 }
 
 void EvaluationService::Reset()
@@ -164,12 +264,43 @@ void EvaluationService::Reset()
 	_active = false;
 	_finalized = false;
 
-	_roundPlayerIds.clear();
+	_roundArtworks.clear();
 	_submissions.clear();
+
+	_playerTotalScores.clear();
+	_bestArtwork.reset();
 }
 
 bool EvaluationService::IsFinalized() const
 {
 	std::lock_guard<std::mutex> lock(_mutex);
 	return _finalized;
+}
+
+//TODO 최고점끼리의 동점일시 데스매치
+void EvaluationService::UpdateBestArtwork(
+	const ArtworkEvaluationResult& result
+)
+{
+	if (result.EvaluationCount == 0)
+		return;
+
+	if (_bestArtwork.has_value() && result.AverageScore <= _bestArtwork->AverageScore)
+		return;
+
+	const auto artwork = _roundArtworks.find(result.ArtworkIdentifier);
+
+	if (artwork == _roundArtworks.end())
+		return;
+
+	BestArtworkRecord best{};
+	
+	best.Artwork = artwork->second;
+
+	best.TotalScore = result.TotalScore;
+	best.EvaluationCount = result.EvaluationCount;
+	best.AverageScore = result.AverageScore;
+
+	best.Comments = result.Comments;
+	_bestArtwork = std::move(best);
 }

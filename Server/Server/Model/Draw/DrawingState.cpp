@@ -23,6 +23,14 @@ bool DrawingState::AppendChunk(
 
 	auto [iterator, inserted] = m_boards.try_emplace(targetPlayerId);
 
+	if (inserted)
+	{
+		m_currentArtworkOwners.emplace(
+			targetPlayerId,
+			targetPlayerId
+		);
+	}
+
 	DrawingBoard& board = iterator->second;
 
 	return board.AppendChunk(
@@ -77,4 +85,89 @@ bool DrawingState::ClearBoard(PlayerId targetPlayerId)
 void DrawingState::ClearAll()
 {
 	m_boards.clear();
+	
+	m_currentArtworkOwners.clear();
+}
+
+bool DrawingState::ChangeArtworkOwner(
+	ArtworkId artworkId,
+	PlayerId newOwnerPlayerId
+)
+{
+	if (artworkId == InvalidArtworkId)
+		return false;
+
+	if (newOwnerPlayerId == InvalidPlayerId)
+		return false;
+
+	const auto board = m_boards.find(artworkId);
+
+	if (board == m_boards.end())
+		return false;
+
+	m_currentArtworkOwners.insert_or_assign(
+		artworkId,
+		newOwnerPlayerId
+	);
+
+	return true;
+}
+
+PlayerId DrawingState::GetArtworkOwner(
+	ArtworkId artworkId
+) const
+{
+	if (artworkId == InvalidArtworkId)
+		return InvalidPlayerId;
+
+	const auto owner = m_currentArtworkOwners.find(artworkId);
+
+	if (owner == m_currentArtworkOwners.end())
+		return InvalidPlayerId;
+
+	return owner->second;
+}
+
+std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots() const
+{
+	std::vector<ArtworkSnapshot> snapshots;
+
+	snapshots.reserve(m_boards.size());
+
+	for (const auto& [originalOwnerPlayerId, board] : m_boards)
+	{
+		ArtworkSnapshot snapshot{};
+
+		snapshot.ArtworkIdentifier = originalOwnerPlayerId;
+		
+		snapshot.OriginalOwnerPlayerIdentifier = originalOwnerPlayerId;
+
+		const auto owner = m_currentArtworkOwners.find(originalOwnerPlayerId);
+
+		if (owner == m_currentArtworkOwners.end())
+		{
+			snapshot.CurrentOwnerPlayerIdentifier = originalOwnerPlayerId;
+		}
+		else
+		{
+			snapshot.CurrentOwnerPlayerIdentifier = owner->second;
+		}
+
+		for (const DrawStroke& stroke : board.GetStrokes())
+		{
+			if (stroke.IsFinished == false)
+				continue;
+
+			if (stroke.IsRemoved)
+				continue;
+
+			snapshot.Strokes.push_back(stroke);
+		}
+
+		if (snapshot.Strokes.empty())
+			continue;
+
+		snapshots.push_back(std::move(snapshot));
+	}
+	return snapshots;
 }

@@ -677,6 +677,66 @@ bool Room::ClearDrawingBoard(PlayerId targetPlayerId)
 	return m_drawingState.ClearBoard(targetPlayerId);
 }
 
+bool Room::ChangeArtworkOwner(
+	ArtworkId artworkId,
+	PlayerId newOwnerPlayerId
+)
+{
+	if (Contains(newOwnerPlayerId) == false)
+		return false;
+	
+	return m_drawingState.ChangeArtworkOwner(artworkId, newOwnerPlayerId);
+}
+
+std::vector<ArtworkSnapshot> Room::CreateArtworkSnapShots() const
+{
+	return m_drawingState.CreateArtworkSnapshots();
+}
+
+void Room::StartEvaluationRound(
+	uint32 gameLoopId,
+	uint8 round
+)
+{
+	const std::vector<ArtworkSnapshot> artworks = m_drawingState.CreateArtworkSnapshots();
+
+	m_evaluationService.StartRound(
+		gameLoopId,
+		round,
+		artworks
+	);
+}
+
+bool Room::SubmitEvaluation(
+	PlayerId evaluatorPlayerId,
+	uint32 gameLoopId,
+	uint8 round,
+	const std::vector<EvaluationEntry>& evaluations
+)
+{
+	return m_evaluationService.Submit(
+		evaluatorPlayerId,
+		gameLoopId,
+		round,
+		evaluations
+	);
+}
+
+RoundEvaluationResult Room::FinalizeEvaluationRound()
+{
+	return m_evaluationService.FinalizeRound();
+}
+
+std::vector<PlayerEvaluationScore> Room::GetPlayerEvaluationScores() const
+{
+	return m_evaluationService.GetPlayerScores();
+}
+
+std::optional<BestArtworkRecord> Room::GetBestArtwork() const
+{
+	return m_evaluationService.GetBestArtwork();
+}
+
 bool Room::PushJob(JobQueue::Job job)
 {
 	return _jobQueue.Push(std::move(job));

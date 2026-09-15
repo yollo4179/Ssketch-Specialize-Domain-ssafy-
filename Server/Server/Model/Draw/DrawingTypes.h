@@ -6,6 +6,10 @@
 
 #include<vector>
 
+using ArtworkId = PlayerId;
+
+inline constexpr ArtworkId InvalidArtworkId = 0;
+
 struct DrawingPoint
 {
 	uint16 X;
@@ -29,3 +33,14 @@ struct DrawStroke
 	std::vector<DrawingPoint>	Points;
 };
 
+struct ArtworkSnapshot
+{
+	ArtworkId ArtworkIdentifier = InvalidArtworkId;
+
+	PlayerId OriginalOwnerPlayerIdentifier = InvalidPlayerId;
+
+	PlayerId CurrentOwnerPlayerIdentifier = InvalidPlayerId;
+
+	std::vector<DrawStroke> Strokes;
+
+};
