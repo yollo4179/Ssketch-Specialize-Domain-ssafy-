@@ -58,10 +58,39 @@ public sealed class WeaponDefinition
         + "범용 코드로 갈아끼우지 않고 기존 것을 그대로 씁니다.")]
     public ePrefabId LegacyPickupId = ePrefabId.NONE;
 
+    [Tooltip("픽업과 손에 들었을 때 보여 줄 모델입니다. 비워 두면 공용 픽업 프리팹의 "
+        + "기본 형상을 그대로 씁니다. 무기마다 프리팹을 새로 만들지 않고 여기에 모델만 "
+        + "꽂으면 되도록 데이터로 둡니다 — PICKUP_CATALOG_WEAPON 의 설계 의도와 같습니다.")]
+    public GameObject Model;
+
+    [Tooltip("멀티플레이에서 이 무기를 가리키는 번호입니다. NONE 이면 네트워크에 올리지 "
+        + "않습니다(로컬 데모 전용). 공용 픽업 프리팹을 쓰는 무기끼리도 서로 구분되어야 "
+        + "해서 프리팹 id 와 별도로 둡니다 — 스폰 알림과 2708 이 이 번호로 무기를 찾습니다.")]
+    public ePrefabId NetworkDefinitionId = ePrefabId.NONE;
+
+    [Tooltip("Model 을 붙일 때 곱하는 배율입니다. 에셋 팩마다 실제 크기가 달라(FBX 의 "
+        + "Scale Factor) 그대로 놓으면 너무 작거나 큽니다. 프리팹을 만들지 않고 여기서 "
+        + "맞춥니다.")]
+    [Min(0.01f)] public float ModelScale = 1f;
+
+    [Tooltip("Model 의 위치 보정입니다. 모델의 원점이 손잡이가 아니라 총구나 바닥에 "
+        + "있을 때 씁니다.")]
+    public Vector3 ModelLocalPosition;
+
+    [Tooltip("Model 의 회전 보정(도)입니다. 모델이 눕거나 뒤를 보고 있을 때 씁니다.")]
+    public Vector3 ModelLocalEuler;
+
     [Header("공통 수치")]
     [Tooltip("한 번 쓰고 다시 쓸 수 있게 되기까지의 시간(초)입니다. "
         + "완전판 §4.1: 사용 횟수 제한은 없고 등급·성능에 따라 쿨타임이 다릅니다.")]
     [Min(0f)] public float CooldownSeconds = 0.5f;
+
+    [Tooltip("한 번 장전으로 쏠 수 있는 횟수입니다. 1이면 쏠 때마다 재장전합니다. "
+        + "쿨타임과 다른 축입니다 — 쿨타임은 연사 간격, 이쪽은 '몇 발 뒤에 멈추는가'입니다.")]
+    [Min(1)] public int MagazineSize = 1;
+
+    [Tooltip("탄창을 비운 뒤 다시 채우는 데 걸리는 시간(초)입니다. 0이면 재장전이 없습니다.")]
+    [Min(0f)] public float ReloadSeconds;
 
     [Tooltip("맞은 대상이 기절하는 시간(초). 0이면 기절시키지 않습니다. "
         + "완전판 §7.3: 최대 기절 시간은 3초입니다.")]
@@ -97,6 +126,14 @@ public sealed class WeaponDefinition
 
     [Tooltip("착탄 지점에서 효과가 미치는 반경(m). 0이면 맞은 대상에게만 적용합니다.")]
     [Min(0f)] public float BlastRadius;
+
+    [Tooltip("폭발이 대상을 밀어내는 세기입니다. 대상 질량으로 나눠 속도가 되며, 0이면 "
+        + "로켓 기본값(35)을 씁니다. BlastRadius 가 0인 무기에는 쓰이지 않습니다.")]
+    [Min(0f)] public float BlastForce;
+
+    [Tooltip("폭발의 수직 성분에 곱하는 배율입니다. 클수록 높이 뜨고, 0이면 로켓 "
+        + "기본값(2)을 씁니다. 중력이 무거워 1로 두면 거의 뜨지 않습니다.")]
+    [Min(0f)] public float BlastUpwardBoost;
 
     [Header("이펙트 (Epic Toon FX)")]
     [Tooltip("Muzzleflash/Missiles/Explosions에서 공통으로 쓰는 원소 이름입니다. "

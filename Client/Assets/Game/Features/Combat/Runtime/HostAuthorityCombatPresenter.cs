@@ -12,7 +12,9 @@ using UnityEngine;
 ///
 /// <b>내가 쏜 총의 연출은 두 번 재생되면 안 됩니다.</b> 로컬에서 미리 보여 준 것과 호스트가
 /// 확정한 것이 같은 발사인지는 <see cref="ConfirmedShot.ShotIdentifier"/>로 판단합니다.
-/// 미리 보여 준 shotId는 <see cref="RegisterPredictedShot"/>로 등록해 둡니다.
+/// 내가 쏜 것은 무기가 이미 로컬에서 그렸으므로 다시 그리지 않습니다(IsLocalActor).
+/// <see cref="RegisterPredictedShot"/>는 shotId 단위로 더 정밀하게 거르기 위한 자리인데,
+/// 아직 발사 경로에서 shotId를 넘겨 주지 않아 등록되는 것이 없습니다.
 /// </remarks>
 [DisallowMultipleComponent]
 public sealed class HostAuthorityCombatPresenter : MonoBehaviour
@@ -106,14 +108,11 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
         if (shot.Outcome == HostAttackOutcome.Rejected) return;
 
         PresentAttackState(shot);
-        PresentWeaponResult(shot);
         if (shot.HasHit && shot.HitEntityIdentifier == _session.SelfEntityIdentifier &&
             _weapons.TryGet(shot.WeaponEntityIdentifier, out var localWeapon))
         {
-            if (localWeapon.Component is HitscanGun gun)
-                _localStunnable?.ApplyStun(gun.HostHitStunDuration);
-            else if (localWeapon.Component is PickupStunWeapon melee)
-                _localStunnable?.ApplyStun(melee.HostStunDuration);
+            if (localWeapon.Component is IHostAttackWeapon attack)
+                _localStunnable?.ApplyStun(attack.HostStunSeconds);
         }
 
         // 내가 미리 보여 준 발사라면 연출을 반복하지 않습니다. 다만 <b>맞은 결과</b>는
@@ -125,6 +124,17 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
             return;
         }
 
+        // 무기 전용 연출(예광탄·로켓)은 <b>남이 쏜 것만</b> 그립니다.
+        //
+        // 내가 쏜 것은 무기가 로컬에서 이미 그렸습니다. 여기서 또 그리면 로켓이 두 발
+        // 날아갑니다. 위의 RegisterPredictedShot 중복 방지는 shotId 를 알아야 하는데,
+        // 무기는 발사 순간의 shotId 를 모릅니다(입력 스트림이 따로 발급합니다) — 그래서
+        // 그 경로는 한 번도 등록된 적이 없습니다. IsLocalActor 로 충분합니다.
+        if (!shot.IsLocalActor)
+        {
+            PresentWeaponResult(shot);
+        }
+
         PresentMuzzleAndTrace(shot);
         PresentImpact(shot);
         ShotsPresented++;
@@ -133,13 +143,12 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
     private void PresentWeaponResult(in ConfirmedShot shot)
     {
         if (!_weapons.TryGet(shot.WeaponEntityIdentifier, out var weapon)) return;
-        if (weapon.Component is HitscanGun gun)
+
+        // 무기 종류를 묻지 않습니다. 무엇을 그릴지는 각 무기가 압니다.
+        if (weapon.Component is IHostAttackWeapon attack)
         {
-            gun.PresentConfirmedAttack(shot.Origin, shot.EndPoint, shot.HitNormal, shot.Outcome);
-        }
-        else if (weapon.Component is PickupStunWeapon melee)
-        {
-            melee.PresentConfirmedAttack(shot.EndPoint, shot.HasHit);
+            attack.HostPresentConfirmedAttack(
+                shot.Origin, shot.EndPoint, shot.HitNormal, shot.HasHit);
         }
     }
 
@@ -395,26 +404,43 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         Vector3 hitNormal;
         uint targetEntity;
 
-        if (weapon.Component is HitscanGun gun)
+        // 무기 종류를 묻지 않습니다. IHostAttackWeapon 이 내주는 수치만 씁니다 —
+        // 새 무기는 그 인터페이스만 구현하면 이 코드를 건드리지 않고 멀티에서 동작합니다.
+        if (weapon.Component is not IHostAttackWeapon attack)
         {
-            ResolveHitscan(actor, weapon.Replica.transform, gun.HostMuzzlePosition,
-                ResolveViewOrigin(actor, input), ResolveViewDirection(input),
-                gun.HostAttackRange, direction,
-                out outcome, out origin, out endPoint, out hitNormal, out targetEntity);
-            if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
-                ApplyHostImpact(target, direction, gun.HostKnockbackSpeed, gun.HostHitStunDuration);
+            return;
         }
-        else if (weapon.Component is PickupStunWeapon melee)
+
+        if (attack.HostIsMelee)
         {
-            ResolveMelee(actor, weapon.Replica.transform, melee.HostAttackRange,
-                melee.HostHitRadius, direction, out outcome, out origin, out endPoint,
+            ResolveMelee(actor, weapon.Replica.transform, attack.HostAttackRange,
+                attack.HostHitRadius, direction, out outcome, out origin, out endPoint,
                 out hitNormal, out targetEntity);
-            if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
-                ApplyHostImpact(target, direction, melee.HostPushStrength, melee.HostStunDuration);
         }
         else
         {
-            return;
+            // 투사체 무기도 명중은 즉시 판정합니다. 날아가는 연출은 각 클라이언트가
+            // 2708 을 받아 그리고, 맞고 안 맞고는 호스트가 정합니다.
+            ResolveHitscan(actor, weapon.Replica.transform, attack.HostMuzzlePosition,
+                ResolveViewOrigin(actor, input), ResolveViewDirection(input),
+                attack.HostAttackRange, direction,
+                out outcome, out origin, out endPoint, out hitNormal, out targetEntity);
+        }
+
+        // 투사체는 날아가는 시간만큼 기다렸다가 피해를 줍니다. 명중 지점은 지금 정해도
+        // 되지만, 로켓이 닿기도 전에 상대가 밀려나면 보이는 것과 실제가 어긋납니다.
+        float travelSeconds = attack.HostProjectileSpeed > 0f
+            ? Vector3.Distance(origin, endPoint) / attack.HostProjectileSpeed
+            : 0f;
+
+        if (travelSeconds > 0f)
+        {
+            StartCoroutine(ApplyImpactAfterTravel(
+                travelSeconds, endPoint, direction, targetEntity, attack));
+        }
+        else
+        {
+            ApplyResolvedImpact(endPoint, direction, targetEntity, attack);
         }
 
         await SendResult(actor, input, weapon, hostTick, outcome,
@@ -493,8 +519,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         uint targetEntity,
         uint audienceEntity)
     {
-        HostAttackMode mode = weapon.Component is PickupStunWeapon
-            ? HostAttackMode.Melee : HostAttackMode.Hitscan;
+        bool isMelee = weapon.Component is IHostAttackWeapon attackWeapon && attackWeapon.HostIsMelee;
+        HostAttackMode mode = isMelee ? HostAttackMode.Melee : HostAttackMode.Hitscan;
         await SendAttackResult(actor, input, weapon.Replica.EntityIdentifier,
             weapon.DefinitionIdentifier, mode, hostTick, outcome, resultCode,
             origin, endPoint, hitNormal, targetEntity, audienceEntity);
@@ -558,8 +584,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
 
     private static uint ResolveCooldownTicks(Component component)
     {
-        float seconds = component is HitscanGun gun ? gun.CooldownDuration
-            : component is PickupStunWeapon melee ? melee.CooldownDuration : 0.2f;
+        float seconds = component is IHostAttackWeapon attack
+            ? attack.HostCooldownSeconds : 0.2f;
         return SecondsToTicks(seconds);
     }
 
@@ -730,6 +756,119 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
             endPoint = target.transform.position + Vector3.up * 0.65f;
             outcome = HostAttackOutcome.Entity;
         }
+    }
+
+    /// <summary>투사체가 도달한 뒤에 피해를 줍니다.</summary>
+    private System.Collections.IEnumerator ApplyImpactAfterTravel(
+        float seconds, Vector3 endPoint, Vector3 direction, uint targetEntity,
+        IHostAttackWeapon weapon)
+    {
+        yield return new WaitForSeconds(seconds);
+        ApplyResolvedImpact(endPoint, direction, targetEntity, weapon);
+    }
+
+    /// <summary>범위 무기면 터진 자리 전부에, 아니면 직격 대상에게만 적용합니다.</summary>
+    private void ApplyResolvedImpact(Vector3 endPoint, Vector3 direction, uint targetEntity,
+        IHostAttackWeapon weapon)
+    {
+        if (weapon.HostBlast.HasBlast)
+        {
+            // 폭발은 터진 자리 기준입니다. 직격 대상이 없어도(빗나가 바닥에 맞아도)
+            // 주변 사람은 밀려나야 합니다.
+            ApplyHostBlast(endPoint, weapon);
+            return;
+        }
+
+        if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
+        {
+            ApplyHostAttackImpact(target, direction, weapon);
+        }
+    }
+
+    /// <summary>
+    /// 착탄 지점 주변 전부에 타격을 적용합니다.
+    /// </summary>
+    /// <remarks>
+    /// 밀려나는 방향은 무기가 향한 쪽이 아니라 <b>폭심에서 바깥</b>입니다. 그래야 옆에
+    /// 있던 사람이 바깥으로 튕겨 나갑니다. 쏜 사람도 범위에 들면 함께 맞습니다 —
+    /// 발밑에 쏘면 자기도 날아가는 것이 폭발 무기의 규칙입니다.
+    ///
+    /// 세기와 방향은 <see cref="BlastImpulse"/>가 정합니다. 쏜 본인의 화면에서는
+    /// <see cref="RocketProjectile"/>이 같은 계산으로 로컬 폭발을 내므로, 본인과 남이
+    /// 같은 식으로 뜹니다 — 예전에는 여기서 수평으로만 밀어내 남만 안 떴습니다.
+    /// </remarks>
+    private void ApplyHostBlast(Vector3 center, IHostAttackWeapon weapon)
+    {
+        BlastProfile profile = weapon.HostBlast;
+
+        foreach (HostAuthoritativeCharacter candidate in _world.Actors)
+        {
+            if (candidate == null) continue;
+
+            StunnableActor stunnable = candidate.GetComponent<StunnableActor>();
+
+            // 거리는 발밑이 아니라 몸 중심으로 잽니다. 발밑으로 재면 바로 옆에서 터져도
+            // 실제보다 멀게 나와 세기가 깎입니다.
+            Collider body = candidate.GetComponent<Collider>();
+            Vector3 targetCenter = body != null
+                ? body.bounds.center
+                : candidate.transform.position + Vector3.up * 0.9f;
+
+            // 남의 캐릭터에는 Rigidbody가 붙지 않습니다. 없으면 1이 아니라 내 캐릭터와
+            // 같은 질량으로 칩니다 — 1로 치면 같은 폭발에 남만 세 배 높이 날아갑니다.
+            Rigidbody rigid = candidate.GetComponent<Rigidbody>();
+            float mass = rigid != null ? rigid.mass : BlastImpulse.PlayerMass;
+            if (!BlastImpulse.TryResolveVelocity(profile, center, targetCenter, mass,
+                    out Vector3 velocityChange, out float falloff))
+            {
+                continue;
+            }
+
+            CharacterMotor motor = candidate.GetComponent<CharacterMotor>();
+            motor?.ApplyImpulse(velocityChange);
+
+            // 기절도 거리에 따라 줄입니다. 가장자리에서 스친 사람이 폭심에 있던 사람과
+            // 같은 시간 기절하면 범위 무기가 아니라 광역 확정기가 됩니다.
+            if (weapon.HostStunSeconds > 0f && stunnable != null)
+            {
+                if (weapon.HostUsesStunGauge)
+                    stunnable.ApplyStunImpact(weapon.HostStunImpact * falloff,
+                        weapon.HostStunSeconds * falloff);
+                else
+                    stunnable.ApplyStun(weapon.HostStunSeconds * falloff);
+            }
+
+            candidate.AdvanceStateRevision();
+        }
+    }
+
+    /// <summary>
+    /// 확정된 타격을 적용합니다. 무기 종류가 아니라 <b>수치</b>로만 갈립니다.
+    /// </summary>
+    /// <remarks>
+    /// 기절 방식이 무기마다 다른 것은 사실이지만, 그 차이를 타입이 아니라
+    /// <see cref="IHostAttackWeapon.HostUsesStunGauge"/>라는 값으로 표현합니다. 타입으로
+    /// 물으면 무기가 늘 때마다 여기에 갈래가 다시 생깁니다.
+    /// </remarks>
+    private static void ApplyHostAttackImpact(HostAuthoritativeCharacter target,
+        Vector3 direction, IHostAttackWeapon weapon)
+    {
+        CharacterMotor motor = target.GetComponent<CharacterMotor>();
+        if (motor != null && weapon.HostKnockbackSpeed > 0f)
+        {
+            motor.ApplyImpulse(direction * weapon.HostKnockbackSpeed + Vector3.up * 0.25f);
+        }
+
+        if (weapon.HostStunSeconds > 0f)
+        {
+            StunnableActor stunnable = target.GetComponent<StunnableActor>();
+            if (weapon.HostUsesStunGauge)
+                stunnable?.ApplyStunImpact(weapon.HostStunImpact, weapon.HostStunSeconds);
+            else
+                stunnable?.ApplyStun(weapon.HostStunSeconds);
+        }
+
+        target.AdvanceStateRevision();
     }
 
     private static void ApplyHostImpact(HostAuthoritativeCharacter target, Vector3 direction,

@@ -44,11 +44,66 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
             _services.UserSession.PlayerId != _services.HostSession.HostPlayerIdentifier) return;
         _spawnRequested = true;
         Debug.Log("[HostObject] 호스트 무기 스폰 요청을 전송합니다.");
-        SendSpawn(FindFirstObjectByType<HitscanGun>(), (uint)ePrefabId.PICKUP_PISTOL, 1);
-        PickupStunWeapon[] weapons = FindObjectsByType<PickupStunWeapon>(FindObjectsSortMode.None);
-        foreach (PickupStunWeapon weapon in weapons)
-            if (weapon.ItemPrefabId == ePrefabId.PICKUP_CLUB)
-                SendSpawn(weapon, (uint)ePrefabId.PICKUP_CLUB, 2);
+        uint offset = 1;
+        foreach (WeaponEntry entry in CollectNetworkWeapons())
+        {
+            SendSpawn(entry.Component, (uint)entry.Definition, offset);
+            offset++;
+        }
+    }
+
+    /// <summary>네트워크에 올릴 무기 하나입니다.</summary>
+    private readonly struct WeaponEntry
+    {
+        public WeaponEntry(Component component, ePrefabId definition)
+        {
+            Component = component;
+            Definition = definition;
+        }
+
+        public Component Component { get; }
+        public ePrefabId Definition { get; }
+    }
+
+    /// <summary>
+    /// 맵에 깔린 무기 중 네트워크 식별자를 가진 것을 모읍니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 예전에는 권총 하나와 방망이 하나를 <b>이름으로 집어</b> 오프셋 1·2 를 손으로 매겼습니다.
+    /// 그래서 무기를 늘리면 조용히 빠지거나 엔티티 번호가 겹쳤습니다.
+    /// </para>
+    /// <para>
+    /// 순서를 정렬해 두는 이유는 호스트와 게스트가 <b>같은 순서</b>로 훑어야 하기 때문입니다.
+    /// FindObjectsByType 의 순서는 보장되지 않으므로 식별자로 정렬합니다.
+    /// </para>
+    /// </remarks>
+    private List<WeaponEntry> CollectNetworkWeapons()
+    {
+        List<WeaponEntry> found = new List<WeaponEntry>();
+
+        HitscanGun gun = FindFirstObjectByType<HitscanGun>();
+        if (gun != null) found.Add(new WeaponEntry(gun, ePrefabId.PICKUP_PISTOL));
+
+        foreach (PickupStunWeapon melee in
+            FindObjectsByType<PickupStunWeapon>(FindObjectsSortMode.None))
+        {
+            if (melee.ItemPrefabId == ePrefabId.PICKUP_CLUB)
+                found.Add(new WeaponEntry(melee, ePrefabId.PICKUP_CLUB));
+        }
+
+        BazookaWeapon bazooka = FindFirstObjectByType<BazookaWeapon>();
+        if (bazooka != null) found.Add(new WeaponEntry(bazooka, ePrefabId.PICKUP_BAZOOKA));
+
+        foreach (CatalogWeapon catalog in
+            FindObjectsByType<CatalogWeapon>(FindObjectsSortMode.None))
+        {
+            if (catalog.NetworkDefinitionId != ePrefabId.NONE)
+                found.Add(new WeaponEntry(catalog, catalog.NetworkDefinitionId));
+        }
+
+        found.Sort((a, b) => ((uint)a.Definition).CompareTo((uint)b.Definition));
+        return found;
     }
 
     private async void SendSpawn(Component weapon, uint definition, uint offset)
@@ -68,16 +123,17 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         HostObjectSpawnRequest spawn = notification.Spawn;
         Debug.Log($"[HostObject][2401 수신] definition={spawn.PrefabDefinitionIdentifier} " +
             $"entity={spawn.EntityIdentifier}");
-        Component weapon = spawn.PrefabDefinitionIdentifier == (uint)ePrefabId.PICKUP_PISTOL
-            ? FindFirstObjectByType<HitscanGun>()
-            : spawn.PrefabDefinitionIdentifier == (uint)ePrefabId.PICKUP_CLUB
-                ? FindClub() : null;
+        Component weapon = FindWeaponByDefinition(spawn.PrefabDefinitionIdentifier);
         if (weapon == null) return;
         HostAuthorityObjectReplica replica = weapon.GetComponent<HostAuthorityObjectReplica>();
         if (replica == null) replica = weapon.gameObject.AddComponent<HostAuthorityObjectReplica>();
-        bool isPistol = spawn.PrefabDefinitionIdentifier == (uint)ePrefabId.PICKUP_PISTOL;
-        byte weaponKind = isPistol ? (byte)1 : (byte)2;
-        ushort attachmentIdentifier = isPistol ? (ushort)1 : (ushort)2;
+
+        // 부착 위치는 무기 종류가 아니라 <b>원거리인가</b>로 갈립니다 — 1 은 총 소켓,
+        // 2 는 근접 소켓입니다(ResolveWeaponAttachment 참고). 예전에는 권총만 원거리라
+        // "권총인가"로 물어도 같은 답이었지만, 무기가 늘면 달라집니다.
+        bool isRanged = weapon is IRangedWeapon ranged && ranged.IsRanged;
+        byte weaponKind = isRanged ? (byte)1 : (byte)2;
+        ushort attachmentIdentifier = isRanged ? (ushort)1 : (ushort)2;
         replica.Configure(spawn.EntityIdentifier, _services.HostObjects, _services.HostSession,
             ResolveWeaponAttachment, spawn.SpawnRevision);
         if (_observedReplicas.Add(replica))
@@ -188,6 +244,20 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         CharacterModeSelector selector =
             character != null ? character.GetComponent<CharacterModeSelector>() : null;
         selector?.ApplyEquippedItem(equippedItem);
+    }
+
+    /// <summary>스폰 알림의 정의 번호로 맵의 무기를 되찾습니다. 호스트가 보낸 것과 같은
+    /// 목록을 훑으므로 게스트도 같은 결과를 얻습니다.</summary>
+    private Component FindWeaponByDefinition(uint definition)
+    {
+        foreach (WeaponEntry entry in CollectNetworkWeapons())
+        {
+            if ((uint)entry.Definition == definition) return entry.Component;
+        }
+
+        // 이 핸들러는 무기가 아닌 Object 스폰(그림·기둥 등)도 함께 받습니다. 못 찾는 것이
+        // 정상이므로 경고하지 않습니다 — 경고하면 매 스폰마다 콘솔이 채워집니다.
+        return null;
     }
 
     private static PickupStunWeapon FindClub()

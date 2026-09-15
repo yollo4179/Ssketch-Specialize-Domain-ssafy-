@@ -14,7 +14,8 @@ using UnityEngine.InputSystem;
 /// 조작은 기존 무기와 같습니다: E 줍기 / G 내려놓기 / 좌클릭 사용.
 /// </summary>
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
-public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IRangedWeapon
+public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
+    IRangedWeapon, IWeaponAmmo, IHostAttackWeapon
 {
     [Header("겨냥")]
     [Tooltip("근접 판정 구의 반지름(m)입니다. 사거리와 달리 얼마나 빗나가도 맞는가를 정합니다.")]
@@ -34,6 +35,18 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private Quaternion _restingLocalRotation;
     private PoolScope _poolScope;
 
+    /// <summary>이번 탄창에 남은 발수입니다. 정의를 받을 때 가득 채웁니다.</summary>
+    private int _roundsRemaining;
+
+    /// <summary>재장전이 끝나는 시각입니다. 재장전 중이 아니면 과거 값입니다.</summary>
+    private float _reloadEndTime;
+
+    /// <summary>정의의 Model 로 만들어 둔 외형입니다. 없으면 프리팹 기본 형상을 씁니다.</summary>
+    private GameObject _modelInstance;
+
+    /// <summary>네트워크에 올라간 이 무기의 Object 입니다. 없으면 로컬 전용입니다.</summary>
+    private HostAuthorityObjectReplica _networkReplica;
+
     /// <summary>양손 무기는 몸 앞으로, 근접은 손 쪽으로 잡습니다.
     ///
     /// 잡는 자세뿐 아니라 <see cref="IRangedWeapon"/>로서 조준 대상인지도 이 값이 정합니다.
@@ -45,6 +58,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         && _weapon.LegacyPickupId != ePrefabId.NONE
             ? _weapon.LegacyPickupId
             : ePrefabId.PICKUP_CATALOG_WEAPON;
+
+    /// <summary>
+    /// 멀티플레이에서 이 무기를 가리키는 번호입니다. <see cref="ePrefabId.NONE"/>이면
+    /// 네트워크에 올리지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// 프리팹 id(<see cref="ItemPrefabId"/>)와 다릅니다. 공용 픽업을 쓰는 무기는 프리팹
+    /// id 가 전부 PICKUP_CATALOG_WEAPON 이라 서로 구분되지 않기 때문입니다.
+    /// </remarks>
+    public ePrefabId NetworkDefinitionId =>
+        _weapon != null ? _weapon.NetworkDefinitionId : ePrefabId.NONE;
 
     public float InteractionRange => _pickupDistance;
 
@@ -59,12 +83,164 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     public float CooldownRemaining => Mathf.Max(0f, _nextUseTime - Time.time);
 
+    // ------------------------------------------------------- 호스트 권위 판정용
+    //
+    // 호스트는 남의 무기 인스턴스를 들고 있지 않고 <b>정의만</b> 압니다. 그래서
+    // HitscanGun/PickupStunWeapon 이 Host* 프로퍼티로 수치를 내주는 것과 같은 방식으로
+    // 여기서도 정의 값을 그대로 노출합니다 — 판정 코드가 무기 종류를 몰라도 되게 합니다.
+
+    /// <summary>근접인지입니다. 호스트가 판정 방식을 고르는 데 씁니다.</summary>
+    public bool HostIsMelee => _weapon != null && _weapon.Behavior == eWeaponBehavior.Melee;
+
+    public float HostAttackRange => _weapon != null ? _weapon.Range : 0f;
+
+    /// <summary>근접 판정 구의 반지름입니다. 프리팹 값이라 무기별로 같습니다.</summary>
+    public float HostHitRadius => _meleeHitRadius;
+
+    public float HostKnockbackSpeed => _weapon != null ? _weapon.KnockbackSpeed : 0f;
+
+    public float HostStunDuration => _weapon != null ? _weapon.StunSeconds : 0f;
+
+    /// <summary>기절 게이지 누적량입니다. 100이면 한 방에 기절합니다.</summary>
+    public float HostStunImpact => _weapon != null ? _weapon.StunImpact : 0f;
+
+    // IHostAttackWeapon
+    public float HostStunSeconds => HostStunDuration;
+    public BlastProfile HostBlast => _weapon == null || _weapon.BlastRadius <= 0f
+        ? BlastProfile.None
+        : BlastProfile.Rocket
+            .WithRadius(_weapon.BlastRadius)
+            .WithForce(_weapon.BlastForce, _weapon.BlastUpwardBoost);
+
+    /// <summary>근접·히트스캔은 0입니다. 투사체 무기만 비행 시간을 가집니다.</summary>
+    public float HostProjectileSpeed => _weapon != null
+        && _weapon.Behavior == eWeaponBehavior.Projectile ? _weapon.ProjectileSpeed : 0f;
+
+    /// <summary>게이지 규약입니다(기획서 §4.1).</summary>
+    public bool HostUsesStunGauge => true;
+
+    public float HostCooldownSeconds => CooldownDuration;
+    public Vector3 HostMuzzlePosition => transform.position;
+    public ePrefabId HostNetworkDefinitionId => NetworkDefinitionId;
+
+    /// <summary>
+    /// 남이 쏜 것을 내 화면에 그립니다. 판정은 호스트가 끝냈으므로 연출만 냅니다.
+    /// </summary>
+    public void HostPresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
+        bool hasHit)
+    {
+        if (_weapon == null) return;
+
+        Vector3 from = transform.position;
+        Vector3 direction = endPoint - from;
+        if (direction.sqrMagnitude > 0.0001f) direction.Normalize();
+        else direction = transform.forward;
+
+        CatalogWeaponFx.Play(_weapon.MuzzleEffect, from, Quaternion.LookRotation(direction));
+
+        if (_weapon.Behavior == eWeaponBehavior.Hitscan)
+        {
+            SpawnTracer(from, endPoint);
+        }
+
+        if (hasHit)
+        {
+            CatalogWeaponFx.Play(_weapon.ImpactEffect, endPoint,
+                Quaternion.LookRotation(hitNormal.sqrMagnitude > 0.0001f ? hitNormal : -direction));
+        }
+    }
+
+    // ------------------------------------------------------------------ 탄창
+    //
+    // 대부분의 무기는 탄창 없이 쿨타임만 씁니다(완전판 §4.1). 그런 무기는 정의의
+    // MagazineSize 가 1, ReloadSeconds 가 0 이라 아래 판정이 전부 통과되어 예전과 똑같이
+    // 동작합니다. 스턴건처럼 "한 발 쏘고 오래 재장전"이 필요한 무기만 값을 채웁니다.
+
+    public int MagazineSize => _weapon != null ? Mathf.Max(1, _weapon.MagazineSize) : 1;
+
+    public int RoundsRemaining => _roundsRemaining;
+
+    public bool IsReloading => Time.time < _reloadEndTime;
+
+    public float ReloadDuration => _weapon != null ? _weapon.ReloadSeconds : 0f;
+
+    public float ReloadRemaining => Mathf.Max(0f, _reloadEndTime - Time.time);
+
+    /// <summary>수동 재장전입니다. 재장전이 없는 무기(ReloadSeconds = 0)는 아무 일도
+    /// 하지 않습니다 — 그런 무기에 R 을 눌러 탄창이 차면 쿨타임을 건너뛰게 됩니다.</summary>
+    public bool TryBeginReload()
+    {
+        if (_weapon == null || _weapon.ReloadSeconds <= 0f) return false;
+        if (IsReloading || _roundsRemaining >= MagazineSize) return false;
+
+        _reloadEndTime = Time.time + _weapon.ReloadSeconds;
+        return true;
+    }
+
+    /// <summary>재장전이 끝났으면 탄창을 채웁니다. 매 프레임 확인합니다 — 코루틴으로
+    /// 두면 무기를 내려놓거나 씬이 바뀔 때 중간에 끊겨 탄창이 영영 비어 있습니다.</summary>
+    private void RefillIfReloadFinished()
+    {
+        if (_weapon == null || _roundsRemaining > 0 || IsReloading) return;
+        if (_reloadEndTime <= 0f) return;
+
+        _roundsRemaining = MagazineSize;
+        _reloadEndTime = 0f;
+    }
+
     /// <summary>스포너가 만든 직후 어떤 무기인지 알려줍니다. 이 호출 전에는 아무것도
     /// 하지 않습니다 — 정의 없이는 사거리도 쿨타임도 없습니다.</summary>
     public void Configure(WeaponDefinition weapon)
     {
         _weapon = weapon;
         gameObject.name = "Pickup_" + (weapon != null ? weapon.DisplayName : "Unknown");
+
+        _roundsRemaining = MagazineSize;
+        _reloadEndTime = 0f;
+        BuildModel();
+    }
+
+    /// <summary>
+    /// 정의의 <see cref="WeaponDefinition.Model"/>을 픽업 위에 만듭니다.
+    /// </summary>
+    /// <remarks>
+    /// 무기마다 프리팹을 만들지 않기 위한 자리입니다 — PICKUP_CATALOG_WEAPON 이 20종을
+    /// 공유하는 설계와 같은 이유로, 외형도 데이터로 받습니다. 모델이 없으면 프리팹에
+    /// 들어 있는 기본 형상을 그대로 두므로 기존 무기는 아무것도 달라지지 않습니다.
+    ///
+    /// 모델을 지정한 경우에는 기본 형상을 <b>끕니다</b>. 지우지 않는 이유는 그 형상이
+    /// 프리팹 소유이고, 모델을 뺐을 때 되살아나야 하기 때문입니다.
+    /// </remarks>
+    private void BuildModel()
+    {
+        if (_modelInstance != null)
+        {
+            Destroy(_modelInstance);
+            _modelInstance = null;
+        }
+
+        Transform placeholder = transform.Find("Visual");
+        if (_weapon == null || _weapon.Model == null)
+        {
+            if (placeholder != null) placeholder.gameObject.SetActive(true);
+            return;
+        }
+
+        if (placeholder != null) placeholder.gameObject.SetActive(false);
+
+        _modelInstance = Instantiate(_weapon.Model, transform);
+        _modelInstance.name = "Model";
+        _modelInstance.transform.localPosition = _weapon.ModelLocalPosition;
+        _modelInstance.transform.localRotation = Quaternion.Euler(_weapon.ModelLocalEuler);
+        _modelInstance.transform.localScale =
+            Vector3.one * Mathf.Max(0.01f, _weapon.ModelScale);
+
+        // 모델 팩의 콜라이더가 픽업 판정이나 탄도에 걸리지 않게 합니다. 픽업 콜라이더는
+        // 루트의 것 하나만 쓰는 것이 이 프리팹의 규약입니다.
+        foreach (Collider collider in _modelInstance.GetComponentsInChildren<Collider>(true))
+        {
+            collider.enabled = false;
+        }
     }
 
     /// <summary>탄도(트레이서)를 Pool에서 빌리는 데 씁니다. HitscanGun과 같은 이유로
@@ -87,10 +263,77 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     public bool CanInteract(Vector3 interactorPosition) => !_held && _weapon != null;
 
-    public void Interact() => PickUp();
+    public void Interact()
+    {
+        // 접속 중이면 호스트가 소유권을 정합니다. 로컬에서 먼저 집어 들면 호스트의
+        // 장비 fence 와 어긋나, 쏠 때마다 "장비 fence 불일치"로 발사가 거부됩니다.
+        ResolveNetworkReplica();
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestPickup();
+            return;
+        }
+
+        PickUp();
+    }
+
+    private void ResolveNetworkReplica()
+    {
+        HostAuthorityObjectReplica replica = GetComponent<HostAuthorityObjectReplica>();
+        if (replica == _networkReplica) return;
+
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+        _networkReplica = replica;
+        if (_networkReplica != null) _networkReplica.StateApplied += OnAuthorityStateApplied;
+    }
+
+    /// <summary>
+    /// 호스트가 소유권을 확정한 뒤에야 실제로 손에 듭니다.
+    /// </summary>
+    /// <remarks>
+    /// 이 구독이 없으면 Replica 가 모델을 소켓에 붙여 <b>남의 화면에는 든 것처럼 보이지만</b>,
+    /// 무기 자신은 _held 가 false 라 조준도 발사도 HUD 도 동작하지 않습니다. 권총·방망이가
+    /// 같은 방식으로 확정을 기다립니다.
+    /// </remarks>
+    private void OnAuthorityStateApplied(HostObjectStateRecord state)
+    {
+        if (_networkReplica.IsHeldByLocalPlayer)
+        {
+            if (!_held) PickUp();
+            return;
+        }
+
+        if (_held) ApplyDrop();
+    }
+
+    private async void RequestPickup()
+    {
+        try
+        {
+            ObjectInteractionResponse response =
+                await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
+            Debug.Log($"[HostObject][{WeaponDisplayName} 줍기 응답] result={response.Result.Result} " +
+                $"commit={response.Result.CommittedSequence}");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[HostObject][{WeaponDisplayName} 줍기 실패] {exception}");
+        }
+    }
+
+    private async void RequestDrop()
+    {
+        try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
+        catch (System.Exception exception) { Debug.LogException(exception); }
+    }
 
     private void Update()
     {
+        // Replica 는 스폰 확정(2401) 뒤에 붙으므로 Interact 전에도 이미 있을 수 있습니다.
+        // 매 프레임 확인해 구독을 놓치지 않게 합니다 — 놓치면 호스트가 확정해도 로컬이
+        // 손에 들지 못합니다.
+        ResolveNetworkReplica();
+
         if (!_held || _player == null) return;
 
         SyncSocket();
@@ -101,9 +344,18 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
             return;
         }
 
+        RefillIfReloadFinished();
+
+        if (PlayerInputReader.Local?.WasPressedThisFrame("Reload") == true)
+        {
+            TryBeginReload();
+        }
+
         bool canUse = Mouse.current != null
             && Mouse.current.leftButton.wasPressedThisFrame
             && Time.time >= _nextUseTime
+            && !IsReloading
+            && _roundsRemaining > 0
             && !PaintingEasel.AnyPaintingActive
             && !PlayerInteractor.IsCarryingPainting
             // 근접은 조준 없이 바로 휘두르고, 원거리는 조준 중에만 나갑니다.
@@ -154,6 +406,18 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     }
 
     public void Drop()
+    {
+        ResolveNetworkReplica();
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestDrop();
+            return;
+        }
+
+        ApplyDrop();
+    }
+
+    private void ApplyDrop()
     {
         _held = false;
         _swinging = false;
@@ -235,6 +499,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private void Use()
     {
         _nextUseTime = Time.time + _weapon.CooldownSeconds;
+
+        // 마지막 한 발을 쓰면 곧바로 재장전에 들어갑니다. 수동 재장전(R)도 있지만,
+        // 탄창이 1 인 무기는 매번 눌러야 해서 조작이 됩니다.
+        _roundsRemaining = Mathf.Max(0, _roundsRemaining - 1);
+        if (_roundsRemaining == 0) TryBeginReload();
 
         bool characterAnimationStarted = _player != null
             && _player.GetComponent<CharacterModeSelector>() is { } modeSelector

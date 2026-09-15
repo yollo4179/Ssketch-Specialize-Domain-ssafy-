@@ -7,7 +7,8 @@ using UnityEngine.InputSystem;
 /// 1인칭은 화면 중앙, 3인칭도 화면 중앙 크로스헤어를 씁니다.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IWeaponAmmo, IRangedWeapon
+public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
+    IWeaponAmmo, IRangedWeapon, IHostAttackWeapon
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -67,6 +68,28 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     public float HostKnockbackSpeed => _knockbackSpeed;
     public float HostHitStunDuration => _hitStunDuration;
     public Vector3 HostMuzzlePosition => _muzzle != null ? _muzzle.position : transform.position;
+
+    // IHostAttackWeapon — 기존 이름을 그대로 두고 인터페이스 쪽만 맞춥니다. 이름을 바꾸면
+    // 이 무기를 직접 참조하는 다른 코드가 함께 깨집니다.
+    public bool HostIsMelee => false;
+    public float HostHitRadius => 0f;
+    public float HostStunSeconds => _hitStunDuration;
+    public BlastProfile HostBlast => BlastProfile.None;
+    public float HostProjectileSpeed => 0f;
+    public float HostStunImpact => 100f;
+
+    /// <summary>예전부터 즉시 기절을 써 왔고 그 감각이 검증되어 있어 바꾸지 않습니다.</summary>
+    public bool HostUsesStunGauge => false;
+
+    public float HostCooldownSeconds => CooldownDuration;
+    public ePrefabId HostNetworkDefinitionId => ePrefabId.PICKUP_PISTOL;
+
+    public void HostPresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
+        bool hasHit)
+    {
+        PresentConfirmedAttack(origin, endPoint, hitNormal,
+            hasHit ? HostAttackOutcome.Entity : HostAttackOutcome.Miss);
+    }
 
     // ---- IWeaponAmmo ----
 

@@ -44,6 +44,18 @@ public sealed class RocketProjectile : MonoBehaviour
     private float _timeRemaining;
     private bool _exploded;
 
+    /// <summary>
+    /// 사람에게 주는 넉백·기절을 <b>호스트가 대신 판정</b>하는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 멀티플레이에서는 폭발이 두 번 적용되고 있었습니다. 로켓이 여기서 한 번 밀고,
+    /// 호스트가 확정 판정으로 또 한 번 밀어서, 쏜 사람만 두 배로 날아갔습니다. 판정은
+    /// 호스트 한 곳에서만 해야 모두가 같은 세기로 밀립니다.
+    ///
+    /// 물리 오브젝트(그림·상자 등)는 네트워크에 올라가지 않으므로 계속 여기서 밉니다.
+    /// </remarks>
+    private bool _hostJudgesActors;
+
     private void Awake()
     {
         _rb = GetComponent<Rigidbody>();
@@ -94,13 +106,19 @@ public sealed class RocketProjectile : MonoBehaviour
     /// <summary>Pool에서 대여한 직후(또는 raw Instantiate 직후) 호출합니다. 재사용되는
     /// 인스턴스이므로 이전 발사에서 남은 상태(수명 타이머, 폭발 플래그, 트레일 궤적)를
     /// 전부 초기화합니다. poolScope를 넘기면 폭발 시 Destroy 대신 Return합니다.</summary>
-    public void Launch(Vector3 direction, float speed, GameObject ownerObject, PoolScope poolScope = null)
+    /// <param name="hostJudgesActors">
+    /// 사람에게 주는 넉백·기절을 호스트가 판정하면 <c>true</c>입니다. 멀티플레이에서 쏜
+    /// 로켓과, 남이 쏜 것을 내 화면에 그리기만 하는 로켓이 여기 해당합니다.
+    /// </param>
+    public void Launch(Vector3 direction, float speed, GameObject ownerObject,
+        PoolScope poolScope = null, bool hostJudgesActors = false)
     {
         if (_rb == null)
         {
             _rb = GetComponent<Rigidbody>();
         }
 
+        _hostJudgesActors = hostJudgesActors;
         _owner = ownerObject;
         _poolScope = poolScope;
         _launchedAt = Time.time;
@@ -211,6 +229,10 @@ public sealed class RocketProjectile : MonoBehaviour
             // (발사한 본인 포함, 완전판 4.2 로켓런처).
             if (body == null)
             {
+                // 호스트가 판정하는 경기에서는 사람을 여기서 밀지 않습니다. 밀면 호스트가
+                // 확정한 넉백과 겹쳐 쏜 사람만 두 배로 날아갑니다.
+                if (_hostJudgesActors) continue;
+
                 StunnableActor motorActor = hit.GetComponentInParent<StunnableActor>();
                 if (motorActor != null
                     && motorActor.UsesMotorKnockback
@@ -268,31 +290,27 @@ public sealed class RocketProjectile : MonoBehaviour
     /// 경로와 같고, 임펄스를 질량으로 나눠 속도 변화로 바꿔 모터에 넘깁니다.</summary>
     private void ApplyMotorBlast(StunnableActor actor, Vector3 actorCenter, Vector3 center)
     {
-        float distance = Vector3.Distance(actorCenter, center);
-        float falloff = Mathf.Pow(
-            1f - Mathf.Clamp01(distance / _explosionRadius),
-            Mathf.Max(0.1f, _falloffPower));
-
-        if (falloff <= 0f)
+        if (!BlastImpulse.TryResolveVelocity(BlastShape, center, actorCenter, actor.BlastMass,
+                out Vector3 velocityChange, out float falloff))
         {
             return;
         }
 
-        Vector3 origin = center - Vector3.up * _upwardsModifier;
-        Vector3 fromOrigin = actorCenter - origin;
-        Vector3 direction = fromOrigin.sqrMagnitude > 0.000001f
-            ? fromOrigin.normalized
-            : Vector3.up;
-
-        float mass = Mathf.Max(0.01f, actor.BlastMass);
-        Vector3 velocityChange = direction * (_explosionForce * falloff / mass);
-
-        // 수직 성분만 따로 키웁니다. 수평은 감쇠(KnockbackDamping)만 받아 오래 미끄러지는데,
-        // 수직은 중력 -20에 즉시 눌려 0.7m 정도밖에 안 떠서 "수평으로만 밀린다"고 느껴집니다.
-        velocityChange.y *= _motorBlastUpwardBoost;
-
         actor.ApplyMotorBlast(velocityChange, _blastStunSeconds * falloff);
     }
+
+    /// <summary>
+    /// 이 로켓의 폭발 모양입니다. 호스트가 남에게 적용하는 폭발도 같은 모양을 쓰게 하려고
+    /// 값이 아니라 <see cref="BlastProfile"/>로 한 번에 묶어 둡니다.
+    /// </summary>
+    private BlastProfile BlastShape => new BlastProfile
+    {
+        Radius = _explosionRadius,
+        Force = _explosionForce,
+        FalloffPower = _falloffPower,
+        UpwardOffset = _upwardsModifier,
+        UpwardBoost = _motorBlastUpwardBoost,
+    };
 
     private void ApplyBlast(Rigidbody body, Vector3 center)
     {
@@ -325,19 +343,13 @@ public sealed class RocketProjectile : MonoBehaviour
             actor.RegisterBlastImpact();
         }
 
-        float distance = Vector3.Distance(body.worldCenterOfMass, center);
-        float falloff = Mathf.Pow(
-            1f - Mathf.Clamp01(distance / _explosionRadius),
-            Mathf.Max(0.1f, _falloffPower));
-
-        if (falloff <= 0f)
+        // 물리 오브젝트는 수직 배율을 쓰지 않습니다 — 중력에 눌리는 쪽은 캐릭터 모터이고,
+        // Rigidbody 는 임펄스를 그대로 받아 이미 충분히 날아갑니다.
+        if (!BlastImpulse.TryResolveDirection(BlastShape, center, body.worldCenterOfMass,
+                out Vector3 direction, out float falloff))
         {
             return;
         }
-
-        Vector3 origin = center - Vector3.up * _upwardsModifier;
-        Vector3 fromOrigin = body.worldCenterOfMass - origin;
-        Vector3 direction = fromOrigin.sqrMagnitude > 0.000001f ? fromOrigin.normalized : Vector3.up;
 
         body.AddForce(direction * (_explosionForce * falloff), ForceMode.Impulse);
 
