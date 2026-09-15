@@ -1,0 +1,35 @@
+/* Keep the approved brush/palette artwork; replace layout assumptions, not its visual language. */
+@import url('hud-v4.css');
+.world{background-size:100% 100%;transform:none}
+.world-shade,#stage[data-phase=night] .world-shade,#stage[data-scene=draw] .world-shade{background:none;backdrop-filter:none}
+#stage[data-scene=review] .world-shade{background:#20170e70;backdrop-filter:none}
+.top-stack{top:24px;gap:7px;width:580px}
+.phase-board{width:530px;height:65px;padding:5px 14px;gap:12px;border-width:3px}
+.phase-board h1{font-size:26px;margin-top:0}.phase-icon{width:44px;height:44px}.phase-icon svg{width:28px;height:28px}
+.time-token{width:100px;padding-left:12px}.time-token strong{font-size:30px}.time-token span{font-size:18px}
+.topic{padding:7px 18px;min-height:43px;gap:16px}.topic strong{font-size:21px}
+/* Alerts flow under phase/topic but sit beside, never across, the world painting surface. */
+#toasts{align-self:flex-end;transform:translateX(610px);width:325px}.toast{padding:12px 15px}.toast strong{font-size:21px}
+.progress-panel{top:28px}.progress-panel p{line-height:1.4}.self-tag{top:28px}
+#paint-kit{top:205px;left:44px}
+#world-surface{position:absolute;inset:0;z-index:2;pointer-events:none}
+#world-surface[hidden]{display:none}
+#painting{position:absolute;left:0;top:0;width:820px;height:1060px;aspect-ratio:auto;transform-origin:0 0;background:transparent;box-shadow:none;pointer-events:auto}
+#stage:not([data-scene=draw]) #painting{pointer-events:none}
+#brush-cursor{position:fixed;z-index:4}
+#drawing-area{top:auto;left:50%;bottom:75px;transform:translateX(-50%);width:670px;padding:14px 18px;display:flex;align-items:center;gap:20px}
+#drawing-area strong{font-size:24px;display:block}#drawing-status{font-size:18px;display:block;margin-top:7px;color:#765c40}
+#drawing-area .primary{margin-left:auto;white-space:nowrap;font-size:22px}
+#interaction{top:auto;bottom:190px}
+#objective{width:450px}
+#review-card{top:100px;width:1100px;padding:26px}
+#review-card header{margin-bottom:22px}#review-card h2{font-size:34px;line-height:1.2;margin:8px auto;max-width:850px}
+.review-body{grid-template-columns:1fr 1fr;gap:24px}
+.review-art{padding:15px 20px}.review-art canvas{width:auto;height:445px;max-width:100%;margin:14px auto 0;aspect-ratio:820/1060;object-fit:contain;background:#e5dfd2}
+.review-art span{font-size:19px;margin:14px 0 2px}
+.review-nav{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.review-nav button{width:54px;height:45px;font-size:34px;line-height:1;background:#e1c591;border:2px solid #947047;border-radius:10px}
+.review-nav strong{font-size:25px}
+.review-form{padding:24px}.review-form textarea{height:98px}.review-form small{color:#826344;margin-top:auto;font-size:18px}
+#review-progress{font-size:19px;color:#5d7946;margin-bottom:20px}#review-feedback{line-height:1.45;min-height:58px}
+.review-form .score-ends{margin-bottom:28px}

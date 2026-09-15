@@ -1,5 +1,32 @@
 # Current Implementation State
 
+## 2026-09-16 — HUD v6: 최신 develop 및 실제 잠금장치/평가 흐름 반영 (프로토타입)
+
+로컬/원격 develop 4892bbd와 연결 Unity를 확인했다. 평가 목록 UI와 EvaluationGallery 명칭 변경이
+현재 로드되어 있다. Play Mode에서 평가 자동 오픈 → 다음 미평가 → 제출한 8점 복원 → 네 점 완료 시
+오프라인 Day/Round 2 전환을 관찰했다. 전날의 ‘최신 평가 UI 미로드’ 기록은 현재에는 해당하지 않는다.
+
+HTML QTE는 실제 DoorLock/SecurityRules 기준 10문자, 자물쇠 5초/도어락 3초, 단일 단계,
+실패 시 선택 복귀, 선택 중 G 홀드 1초/2초 경보로 수정했다. 금속 다이얼 대신 종이·연필 표현을 사용하며
+기존 팔레트/붓 UI는 유지했다. 오프라인 평가 완료와 온라인 서버 대기를 구분했다.
+Chrome 119개 검사 통과. Unity 런타임 C#/씬/프리팹 미수정, StartScene/Play Off 복원.
+자세한 관찰 조건·산출물·미검증 경계: Art/UI/Prototypes/InGameHUD/README.md.
+
+## 2026-09-15 — 인게임 HUD v5 (프로토타입, 원격 평가 변경 포함)
+
+HTML은 실제 Unity 월드 세로 이젤 캡처에 화구 UI를 배치하며 F를 준비가 아닌 편집 종료로 처리한다.
+원격 develop 588d66a의 평가 자동 오픈/최대 4점 좌우 이동/다음 미평가 전환을 시안에 반영했다.
+현재 로컬 HEAD f43e3d1에는 해당 원격 변경을 병합하지 않았다. 따라서 최신 평가 UI는 소스와 HTML로
+확인한 상태이며 현재 Unity 실행 검증이 아니다. HTML 검사 92개 통과. Unity 런타임 수정 없음.
+산출물/근거/한계: Art/UI/Prototypes/InGameHUD/README.md.
+
+## 2026-09-15 — 인게임 HUD 프로토타입 v4 (런타임 미적용)
+
+`Art/UI/Prototypes/InGameHUD/ingame-hud-prototype.html`에서 10개 플레이 상태와
+그리기·QTE·익명 평가·탄약/재장전의 로컬 조작 시뮬레이션이 가능하다.
+Chrome 3해상도 검사 116개가 통과했다. Unity uGUI 전환·네트워크 연결·실제 밤 검증은
+아직 완료되지 않았다. 디자인 제안과 검증 한계는 같은 폴더의 README를 따른다.
+
 ## 2026-09-15 — 평가 페이즈 목록 UI와 F3 디버그 토글
 
 평가 페이즈에 들어오면 해당 라운드 전시 순서의 그림 목록이 자동으로 평가 UI에 열린다.

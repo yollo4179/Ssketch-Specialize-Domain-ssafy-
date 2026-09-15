@@ -1,5 +1,83 @@
 # AI Handoff
 
+## 2026-09-16 — 최신 develop 실사 / HUD v6 잠금장치 UI 재설계
+
+- 로컬/원격 develop 모두 4892bbd. fetch만 수행했고 merge/checkout/commit/push 없음.
+  a2739a5 평가 UI, EvaluationGallery rename, d98d8e5 Humanoid 변경 확인. 기존 dirty 작업 보존.
+- 연결 Unity MCP로 깨끗한 StartScene → InGameScene 오프라인 Play Mode 확인.
+  기본 DoorLock 네 개는 None. 런타임에서만 다른 소유자 Padlock을 북쪽 문에 설치하고 Interact 두 번으로
+  선택 안내/10키/5초 QTE를 확인했다. 플레이어 위치·카메라·시간·HUD를 진단용으로만 조정해 촬영했다.
+- Morning 평가 자동 오픈, SubmitButton 이벤트로 다음 미평가, PreviousButton으로 8점 복원,
+  네 점 완료 시 Day/Round 2/Card False 확인. Unity 키보드 E2E나 서버 왕복 테스트는 아님.
+- Time.timeScale=1, Play Off, StartScene dirty=false 복원. 마지막 Console error 조회 0개.
+- 프로토타입만 변경: HTML이 hud-v6.js/css 사용. 기존 화구 아트 그대로, 큰 황동 다이얼을 종이 메모/
+  연필 밑줄/체크로 교체. 10문자·5/3초·1단계·실패 선택 복귀·G 홀드/경보·Esc를 실제 DoorLock에 맞춤.
+  오프라인 네 점 완료는 다음 라운드, 온라인은 서버 대기로 구분. 탈옥 실제 진입부는 확인 못 해 시안 미추가.
+- verify-hud-v6.cjs / verification-v6.json: 119개 통과, JS 오류 0. 3해상도 11상태 + 텍스트 넘침/
+  실시간 타임아웃/키 반복/홀드 취소/평가 흐름 회귀. QTE/선택/720p 화구 PNG 육안 확인.
+- 확인한 소스: Security/{DoorLock,QteRunner,QteSession,QteHud,SecurityRules,eQteKey},
+  UI_MorningReview, MorningReviewStage, PhaseController, PlayerCameraController 및 최신 diff.
+  README에 각 소스 대응·촬영 조건·현재/과거 검증을 분리. 이미지 unity-v6-*는 오늘, v5는 전날 자료.
+- 변경 파일: Art/UI/Prototypes/InGameHUD/{ingame-hud-prototype.html,hud-v6.js,hud-v6.css,
+  verify-hud.cjs,verify-hud-v6.cjs,verification-v6.json,README.md,새 PNG들}, Dev 상태 문서 3개.
+- 다음 구현 시: 규칙은 재사용하고 UI만 Runner/Session/선택 상태에 연결. HTML 성공은 uGUI 교체 완료가 아님.
+  Esc 단일 소비/커서 소유, 실제 온라인 평가 확정, 보강 그림 면 가림은 별도 검증 필요.
+
+## 2026-09-15 — Unity 실사 기반 HUD v5 및 최신 develop 평가 UI 반영
+
+- 사용자가 승인한 팔레트/붓 UI는 유지하고 별도 가로 화판·F→준비 완료 가정을 제거했다.
+  현재 월드 세로 이젤의 투영 위치에만 HTML 붓질을 허용하고 F는 편집 종료/재진입으로 수정했다.
+- Unity MCP에서 현재 HEAD f43e3d1의 InGameScene 오프라인 Play Mode를 확인했다.
+  소유 PaintingStation_4의 Interact 전후 IsPainting/IsReady와 캔버스 잔존을 관찰했다.
+  기존 1인칭 카메라 FOV 85에서 모서리 투영 좌표를 읽어 HTML에 사용했다.
+- 촬영용 플레이어 위치/시간 고정과 HUD 숨김은 런타임에서만 수행했다. Night 중간 시각과
+  Morning 진입 시점 캡처도 확보했다. 저장 없이 Play Mode 종료/StartScene 복귀, Console error 0.
+- 사용자 요청으로 git fetch origin develop을 수행했다. 원격은 588d66a(a2739a5 평가 디버그 UI 병합),
+  현재 로컬 HEAD는 f43e3d1이다. 기존 dirty 작업을 보존하려고 pull/merge하지 않았다.
+- 원격 UI_MorningReview/MorningReviewStage/EvaluationDebugToggle/MorningReviewUITests를 확인해
+  평가 자동 오픈·최대 4점 좌우 이동·등록 후 다음 미평가·완료 후 수정·끝 버튼 상태를 HTML에 반영했다.
+  최신 원격 평가 UI는 현재 Unity에 미로드이므로 Unity 실행 검증과 혼동하지 말 것.
+- Chrome 3해상도 10상태 및 입력 검사 92개 통과. 결과: Art/UI/Prototypes/InGameHUD/verification-v5.json.
+  README에 실제 캡처 조건/원격 버전/제안과 미검증 경계를 기록했다. v4 JSON/PNG는 과거 이력이다.
+- 코드에서 추가 확인: OpenAsync는 편집 권한 왕복이 아닌 CanDraw 즉시 검사, 색 선택은 지우개 해제,
+  밤 보강/훼손은 동일 CanvasPainter 사용(Sabotage 지우개 제한). UI 프로토타입 외 런타임 변경 없음.
+- 후속: 최신 develop을 팀 절차로 통합한 후 평가 UI Play Mode 검증. 집 내부 보강 촬영에서 관찰된
+  이젤/가구의 그림 면 가림은 원인 미확정이며 별도 확인 필요. 상세 근거 이미지/한계는 README 참조.
+
+## 2026-09-15 — 인게임 HUD v4 자체 점검 및 플레이 흐름 시안
+
+- `Art/UI/Prototypes/InGameHUD/`의 HTML을 CSS/JS 분리형으로 갱신했다. 낮 탐색·그리기·준비,
+  밤 탐색·운반·QTE, 아침 탐색·평가, 결과·결투의 10개 상태를 제공한다.
+- `INGAME_UI.md`, 첨부 리뷰, DrawingConfig/CanvasPainter/PaintingEasel,
+  PlayerInteractor/PlayerActionGate/UI_WeaponCooldown, ReviewStand/UI_MorningReview,
+  QteHud를 대조했다. F 시작·종료, 실제 8색 순서·B/X/휠/Ctrl+Z, 조준 조건,
+  탄약/재장전과 쿨다운의 구분, 운반 중 장비 차단을 시안에 반영했다.
+- 실제 선 그리기·되돌리기, QTE 실패/성공·단계, 익명 4슬롯 평가 등록/수정 동작을 추가했다.
+  목재/종이 테마를 밤에도 유지하고 QTE는 놋쇠로 통일했다. PNG를 다시 렌더했다.
+- Chrome + Playwright `verify-hud.cjs`: 10개 상태 × 3개 16:9 해상도, 입력·상태·경계·주요 패널
+  겹침 등 116개 assertion 통과, JS 오류 0. `verification-v4.json`과 README에 범위를 기록했다.
+  720p 그리기, 평가, 긴 주제/경보 PNG를 육안 확인했다.
+- 런타임 C#/씬/프리팹 및 원본 UI 명세·리뷰는 미변경. Unity Play Mode 신규 검증 없음.
+  야간은 기존 낮 캡처의 색조 시뮬레이션, 배경은 잔여 OnGUI 제거용 CSS 확대(1.43배)다.
+  집중형 화판·좌상단 토큰·준비 카드·표시 제한은 제안이며 아직 명세에 확정하지 않았다.
+- 후속: 실제 야간 캡처·광원/효과 검증, 시안 채택 범위 합의 후 기존 uGUI/입력 서비스에 연결.
+  설정/Esc, 실제 컷신·최종 결과, 네트워크 오류·피격/기절 등은 완료 범위가 아니다.
+
+## 2026-09-15 — 인게임 HUD 리뷰 반영, 그리기 팔레트 v3
+
+- `REVIEW_2026-09-15.md`의 팔레트·폰트·배율·상단 겹침 지적을 실제 코드와 대조했다.
+  리뷰가 지목한 `HeritageCare.ttf`는 없고 실제 파일은 Regular/Bold 두 개라 그 경로로 연결했다.
+- 팔레트는 실제 `DrawingConfig`의 8색 순서와 `CanvasPainter`의 B 브러시 순환, X 지우개,
+  휠 연속 굵기, Ctrl+Z 입력을 반영했다. `nth-of-type` 좌표 버그를 없애고 색별 좌표를 독립시켰다.
+- 목재 화구판 아래 종이 도구 선반을 붙여 안내가 월드 위에 뜨지 않게 했다. HTML에서 색,
+  브러시 종류, 지우개, 굵기 조작이 가능하다. 좌측 42px 안전영역 안에 배치했다.
+- UI 루트를 1920×1080 단일 좌표계로 만들고 뷰포트에 균등 배율해 16:9 Unity CanvasScaler와
+  1280=0.667, 1920=1.0, 2560=1.333이 같아졌다. PNG 5종을 모두 다시 렌더했다.
+- 상단은 flex 세로 흐름으로 바꿔 긴 주제가 2줄이 되어도 경보가 밀린다. 라운드 주제를
+  페이즈 간 고정하고 QTE 문구를 실제 의미인 ‘잠금장치 해제’로 수정했다.
+- 런타임 C#, 프리팹, `INGAME_UI.md`는 변경하지 않았다. 진행 토큰 위치나 알림 체계처럼
+  팀 합의가 필요한 리뷰 항목은 프로토타입에서 임의 확정하지 않았다.
+
 ## 2026-09-15 — 평가 UI에서 라운드 그림 최대 4개 넘기기
 
 - `MorningReviewStage.Open`이 전시를 만든 직후 평가 카드를 자동으로 연다.
@@ -96,6 +174,32 @@
   마우스 감도와 FOV를 적용한다.
 - `git diff --check`는 통과했다. Unity 프로젝트가 열린 상태였고 별도 `dotnet build`는
   NuGet 사용자 설정 읽기 권한이 허용되지 않아 실행하지 못했다. Play Mode 수동 확인이 필요하다.
+
+## 2026-09-14 — 인게임 HUD 프로토타입 v2, 게임 UI 레퍼런스 반영
+
+- 1차 시안이 큰 사각 카드 중심이라 웹 대시보드처럼 보이는 문제를 다시 검토했다.
+- Overcooked 2의 가장자리 고정 토큰, Among Us의 순간 경보, Party Animals의 짧은 경기 배지,
+  Passpartout 2의 물리 화구 UI를 참고했다. 그래픽은 복제하지 않고 정보 구조만 프로젝트의
+  목재·종이·크레용 테마로 번역했다.
+- 상단은 382px 페이즈 문장+타이머와 한 줄 주제표만 남기고, 진행은 좌상단 4인 토큰,
+  사건은 단일 붉은 경보+`×N`, 팔레트는 비정형 화구, QTE는 잠금 다이얼로 교체했다.
+  QTE가 켜지면 일반 `F` 프롬프트는 숨긴다.
+- `Client/Art/UI/Prototypes/InGameHUD/`의 HTML, 1920×1080 3종과 1280×720·2560×1440
+  검증 PNG, README를 갱신했다. 런타임 C#/Unity 프리팹은 변경하지 않았다.
+
+## 2026-09-14 — 인게임 OnGUI HUD 개선 시각 프로토타입
+
+- `Client/Docs/UI/INGAME_UI.md`의 배치 명세와 실제 런타임 `OnGUI` 7개를 대조하고,
+  Unity 6000.3.22f1 `InGameScene`을 직접 Play Mode로 실행해 현재 화면을 캡처했다.
+- 실제 캡처에서 상단 420px IMGUI 정보가 1920×1080에서도 작고 대비가 낮은 것을 확인했다.
+  소스상 페이즈/주제/진행(y=10/54/86)과 Toast(y=62)의 겹침도 다시 확인했다.
+- `Client/Art/UI/Prototypes/InGameHUD/`에 인터랙티브 HTML과 낮/밤 QTE/아침 PNG,
+  1280×720·2560×1440 검증 렌더, Unity 기준 캡처를 추가했다. 목재→종이→크레용 띠의
+  위계, 상단 단일 세로 스택, 하단 QTE, 좌측 팔레트/좌하단 도구 영역을 제안한다.
+- Play Mode 캡처 직후 Console error/warning 0. HTML 렌더에서 세 해상도의 잘림·상단 겹침
+  없음 확인. **uGUI 프리팹과 런타임 C#은 변경하지 않았으며 구현 완료가 아니다.**
+- 확인한 주요 파일: `INGAME_UI.md`, `UI_DEVELOPMENT_RULES.md`, 디자인 킷 v11,
+  `PhaseController.cs`, `ToastPresenter.cs`, `QteHud.cs`, `DrawingHud.cs`, `CanvasPainter.cs`.
 
 
 
