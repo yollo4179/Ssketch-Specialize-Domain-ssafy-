@@ -1,6 +1,11 @@
 # Development Log
 
 
+
+- 2026-09-15 — 스킨 교체 오판 수정. 해석기가 "모른다"와 "기본 캐릭터다"를 같은 값으로
+  돌려줘, 방 명단이 비는 순간 원격 캐릭터가 기본 캐릭터로 갈아끼워졌다. TryForEntity·
+  ShouldReplace 로 분리하고 호출부 두 곳을 바꿨다. 테스트 추가, EditMode 533개 0 실패.
+
 - 2026-09-15 — 대기방에 화판·거울 복구. CreekForestLoungeBootstrap 호출이 인게임에만
   있어 개울 숲을 대기방으로 옮길 때 빠졌다. DevWaitingRoomStage 에서 숲을 세운 뒤 부른다.
 

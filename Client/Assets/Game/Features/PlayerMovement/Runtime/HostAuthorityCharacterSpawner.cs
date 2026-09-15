@@ -113,7 +113,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         {
             _scratch.Clear();
             foreach (KeyValuePair<uint, ePrefabId> pair in _prefabByEntity)
-                if (_characters.ForEntity(pair.Key) != pair.Value) _scratch.Add(pair.Key);
+                if (_characters.ShouldReplace(pair.Key, pair.Value)) _scratch.Add(pair.Key);
 
             for (int i = 0; i < _scratch.Count; i++) Despawn(_scratch[i]);
         }
