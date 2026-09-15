@@ -746,6 +746,13 @@ public sealed class PhaseController : MonoBehaviour
         Match.CommitRound();
         MatchResultBuilder.CaptureRoundBest(Match);
         Match.ArchiveCurrentRound(completedRound);
+
+        // 전시장을 치웁니다. 아침이 끝났으니 낮과 밤 동안 광장에 서 있을 이유가 없습니다.
+        //
+        // <b>정산이 전부 끝난 이 자리에서만</b> 부릅니다. 위의 CloseMorningReview 가
+        // ReviewGallery 를 먼저 접고, CommitRound·CaptureRoundBest 가 그림을 다 읽은
+        // 뒤입니다. 앞당기면 아직 읽지 않은 그림을 들고 있는 스탠드가 사라집니다.
+        EvaluationGalleryBootstrap.Dismiss();
     }
 
     /// <summary>
@@ -888,7 +895,7 @@ public sealed class PhaseController : MonoBehaviour
     // 아침 상호 평가 화면 (밀레스톤 4)
     // ---------------------------------------------------------------------
 
-    /// <summary>아침이 시작될 때 마을 한가운데 평가 기둥을 세웁니다. 그림을 거는 일과
+    /// <summary>아침이 시작될 때 마을 한가운데 평가 전시장을 세웁니다. 그림을 거는 일과
     /// 평가 카드를 여닫는 일은 <see cref="MorningReviewStage"/>가 합니다 — 여기는 언제
     /// 시작하고 언제 치우는지만 압니다.</summary>
     /// <param name="slotSeed">그림을 어느 방향에 걸지 정하는 씨앗입니다.</param>
@@ -896,8 +903,38 @@ public sealed class PhaseController : MonoBehaviour
     {
         if (!EnsureMorningReviewStage()) return;
 
+        EnsureEvaluationGallery();
+
         _reviewStage.Open(
             Match.CurrentRoundPaintings, CurrentPrompt, slotSeed, RoundNumber);
+    }
+
+    /// <summary>
+    /// 평가 전시장을 세웁니다. <b>세우기 전에 그 자리를 비웁니다.</b>
+    ///
+    /// 전시장은 상설물이 아니라 아침에만 섭니다. 그래서 전시 벽이 생기는 순간 그 자리에
+    /// 서 있던 사람이 벽에 갇힐 수 있는데, 상설로 두었던 이유가 바로 그것이었습니다.
+    /// 비우는 일을 먼저 해서 대신합니다.
+    ///
+    /// 이 자리에 둔 이유는 <see cref="OpenMorningReview"/>가 <b>네 경로의 공통
+    /// 깔때기</b>이기 때문입니다 — 서버 확정 전환, 네트워크 페이즈 반영, 로컬 밤 종료,
+    /// 플레이테스트 러너가 모두 여기로 들어옵니다. 전환마다 따로 걸면 한 경로를
+    /// 빠뜨렸을 때 "전시장이 없어 그림을 걸지 못했습니다" 만 남습니다.
+    /// </summary>
+    private void EnsureEvaluationGallery()
+    {
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        if (services == null) return;
+
+        // 호스트가 아니면 디렉터가 스스로 아무것도 하지 않습니다. 위치는 호스트 권위라
+        // 클라이언트가 자기를 옮기면 다음 snapshot이 도로 끌고 갑니다.
+        EvaluationGalleryConfig config = EvaluationGalleryBootstrap.ResolveConfig();
+        int moved = GalleryClearanceDirector.ClearFootprint(
+            FindFirstObjectByType<HostAuthorityWorldBridge>(), config);
+        if (moved > 0)
+            Debug.Log($"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
+
+        EvaluationGalleryBootstrap.EnsureBuilt(services.Prefabs, config);
     }
 
     private bool EnsureMorningReviewStage()
