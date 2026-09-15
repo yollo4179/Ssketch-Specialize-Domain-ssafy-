@@ -21,6 +21,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
         + "기본값으로 결투장을 세웁니다 — Create > Game > Map > Duel Arena Config.")]
     [SerializeField] private DuelArenaConfig _duelArenaConfig;
 
+    [Tooltip("마을 한가운데 평가 전시장의 배치 수치입니다. 비워 두면 코드 기본값으로 "
+        + "세웁니다 — Create > Game > Map > Evaluation Gallery Config.")]
+    [SerializeField] private EvaluationLoungeConfig _evaluationGalleryConfig;
+
     [Tooltip("전송 주기·보간 지연 등 네트워크 수치입니다. 비워 두면 코드 기본값으로 "
         + "돕니다 - Create > Game > Player > Player Network Config.")]
     [SerializeField] private PlayerNetworkConfig _playerNetworkConfig;
@@ -352,7 +356,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 ResolvePromptConfig(), networkService: _drawing,
                 totalRounds: services.Room.Current?.MaxDay,
                 installDoorLocks: false,
-                duelArenaConfig: _duelArenaConfig);
+                duelArenaConfig: _duelArenaConfig,
+                creekLayout: _willowCreekLayout);
             if (_drawing != null)
             {
                 _drawing.StateChanged += OnDrawingStateChanged;
@@ -409,11 +414,17 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 services.Prefabs, _waitingYardConfig,
                 _playerAnimationConfig, _playerMovementConfig, creekForest, _skinCatalog);
 
-            // 결투장 — 동점일 때 장외패로 가리는 원판입니다. 승부가 날 때만 쓰지만
-            // 씬 시작에 세웁니다. 노선표에 결투장 승강장이 있어서, 결투와 무관하게
-            // 걸어 내려올 수 있어야 하기 때문입니다 — 원판이 없으면 내려서자마자
+            // 평가 전시장 — 아침마다 그 라운드의 그림이 걸리는 마을 한가운데 야외
+            // 갤러리입니다. 평가가 시작될 때 세우지 않고 씬 시작에 세웁니다 — 상설물이라야
+            // 전시 벽이 생기는 순간 그 자리에 서 있던 사람이 벽에 갇히지 않습니다.
+            EvaluationLoungeBootstrap.EnsureBuilt(services.Prefabs, _evaluationGalleryConfig);
+
+            // 결투장 — 동점일 때 장외패로 가리는 무대입니다. 개울 숲 대기방과 같은
+            // 지형을 쓰되 막이를 꺼서, 걸어 나가면 떨어지게 만듭니다. 승부가 날 때만
+            // 쓰지만 씬 시작에 세웁니다 — 노선표에 결투장 승강장이 있어서 결투와
+            // 무관하게 걸어 내려올 수 있어야 하고, 무대가 없으면 내려서자마자
             // 무한 낙하합니다.
-            DuelArenaBootstrap.EnsureBuilt(services.Prefabs, _duelArenaConfig);
+            DuelArenaBootstrap.EnsureBuilt(_willowCreekLayout, _duelArenaConfig);
 
             // 맵끼리 잇는 승강장. 맵이 다 선 뒤에 세웁니다 — 노선표의 도착 좌표가
             // 각 맵의 지면을 전제로 하므로, 지면이 없으면 내려서자마자 떨어집니다.
