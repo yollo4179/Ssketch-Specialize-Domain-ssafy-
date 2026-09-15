@@ -157,6 +157,11 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         _services = services;
 
+        // 들고 있던 아이템 레지스트리는 static 이라 지난 판의 값이 남아 있습니다.
+        // 그대로 두면 이번 판을 "이미 무기를 든 상태"로 시작해 맨손 공격이 막히고,
+        // 입력에 실리는 장비 fence 가 지난 판 Object 를 가리켜 호스트가 발사를 거부합니다.
+        HeldItemUtility.Reset();
+
         _poolScope = services.Pools.CreateScope(eSceneId.InGame);
 
         try
@@ -487,6 +492,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private void OnDestroy()
     {
         ReleaseSceneUI();
+
+        // 씬과 함께 사라지지 않는 static 상태입니다. 나가는 쪽에서도 비워 두어야
+        // 다음 씬이 어떤 경로로 들어오든 깨끗한 상태에서 시작합니다.
+        HeldItemUtility.Reset();
 
         // 구독이 남으면 다음 매치에서 이전 씬의 이젤을 찾으려 합니다.
 

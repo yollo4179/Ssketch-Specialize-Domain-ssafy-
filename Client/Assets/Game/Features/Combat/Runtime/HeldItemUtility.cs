@@ -100,7 +100,11 @@ public static class HeldItemUtility
     /// 먼저 다시 꺼낸 뒤 내려놓습니다.</summary>
     public static bool DropCurrent()
     {
-        if (_currentItem == null)
+        // HasItem 을 봅니다. _currentItem 은 인터페이스라 파괴된 MonoBehaviour 도
+        // != null 이 참입니다(Unity 의 == 오버로드는 인터페이스에 적용되지 않습니다).
+        // 그대로 Drop() 을 부르면 MissingReferenceException 이 나고, 줍는 도중에 터지면
+        // 기존 아이템이 소켓에 남은 채 새 아이템이 붙어 두 개가 겹쳐 보입니다.
+        if (!HasItem)
         {
             return false;
         }
@@ -141,6 +145,31 @@ public static class HeldItemUtility
         _isHolstered = false;
         PublishActiveItemChanged();
         return true;
+    }
+
+    /// <summary>
+    /// 판이 끝나거나 시작할 때 레지스트리를 비웁니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 이 레지스트리는 <b>static 이라 씬보다 오래 삽니다</b>. 비우지 않으면 다음 판이
+    /// 지난 판의 아이템을 들고 있는 것으로 시작합니다. 그러면 <c>IsEquipped</c> 가 참이라
+    /// 맨손 공격이 막히고, <c>IsRangedEquipped</c> 가 엉뚱한 무기를 가리켜 조준이 되지
+    /// 않으며, <c>EquippedNetworkReplica</c> 가 지난 판의 Object 를 돌려주어 입력에 실리는
+    /// 장비 fence 가 어긋나 호스트가 발사를 거부합니다.
+    /// </para>
+    /// <para>
+    /// <see cref="DropCurrent"/> 와 달리 <b>버리지 않고 잊습니다</b>. 씬이 내려가는
+    /// 중이라 아이템을 월드에 떨어뜨리는 것이 의미가 없고, 대상이 이미 파괴됐을 수도
+    /// 있기 때문입니다.
+    /// </para>
+    /// </remarks>
+    public static void Reset()
+    {
+        _currentItem = null;
+        _currentObject = null;
+        _isHolstered = false;
+        PublishActiveItemChanged();
     }
 
     public static void DropCurrentlyHeld(Transform player)
@@ -401,7 +430,17 @@ public static class HeldItemUtility
 
     private static void PublishActiveItemChanged()
     {
-        ActiveItemChanged?.Invoke(ActiveItemPrefabId);
+        Action<ePrefabId> handlers = ActiveItemChanged;
+        if (handlers == null) return;
+
+        // 씬이 내려가는 중에는 구독자가 이미 파괴돼 있을 수 있습니다. 하나가 터져도
+        // 나머지는 받아야 하므로 개별로 부릅니다.
+        ePrefabId active = ActiveItemPrefabId;
+        foreach (Action<ePrefabId> handler in handlers.GetInvocationList())
+        {
+            try { handler(active); }
+            catch (Exception exception) { Debug.LogException(exception); }
+        }
     }
 
     /// <summary>소켓은 시점에 따라 부모가 바뀝니다 — 3인칭에서는 플레이어(VisualRoot) 아래,
