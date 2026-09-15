@@ -66,10 +66,14 @@ public sealed class DoorLockDebugOverlay : MonoBehaviour
     private void OnGUI()
     {
         EnsureStyle();
-
+        
         if (!_visible)
         {
             GUI.Label(new Rect(12f, 12f, 360f, 22f), "F9 : 잠금장치 디버그 표시", _style);
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            GUI.Label(new Rect(12f, 34f, 360f, 22f), "F3 : 디버깅용 평가 화면 열기", _style);
+#endif
             return;
         }
 

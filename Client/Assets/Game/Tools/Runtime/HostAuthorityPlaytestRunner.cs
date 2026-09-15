@@ -271,7 +271,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         if (GUILayout.Button("평가 전시 열기 (개발용 — 가짜 그림)"))
         {
             SpawnTestPaintings(phase);
-            if (!phase.ForceOpenEvaluationForTesting())
+            if (!phase.ForceBuildEvaluationForPlaytestRunner())
             {
                 Debug.LogWarning("[Playtest] 평가 전시를 열지 못했습니다. 명단에 그림이 "
                     + "귀속되지 않았거나 마을에 전시장이 없습니다.");

@@ -1,5 +1,21 @@
 # AI Handoff
 
+## 2026-09-15 — 평가 UI에서 라운드 그림 최대 4개 넘기기
+
+- `MorningReviewStage.Open`이 전시를 만든 직후 평가 카드를 자동으로 연다.
+- 카드는 전시장과 동일한 결정적 순서의 `PaintingReview` 목록을 받고, 좌우 버튼으로
+  최대 네 점을 이동한다. 전시장 E 상호작용은 선택한 그림의 인덱스로 같은 카드를 연다.
+- 그림별 등록값은 `PaintingReview`에 그대로 남고, 등록 후 다음 미평가 그림으로 이동한다.
+  모두 등록하면 오프라인만 기존처럼 다음 페이즈로 진행하고 온라인은 서버 페이즈를 기다린다.
+- 구형 프리팹에는 버튼이 없으므로 `UI_MorningReview.OnInitialize`가 제출 버튼 표현을
+  복제해 `PreviousButton`과 `NextButton`을 만든 뒤 enum 바인딩한다.
+- Editor/Development Build에서 F3으로 평가 카드를 토글한다. 이미 준비된
+  `CurrentRoundPaintings`만 읽으며 그림·평가 목록·전시장을 만들거나 갱신하지 않는다.
+  현재 평가 그림이 없으면 UI를 열지 않고 경고만 남긴다.
+- `MorningReviewUITests` 2건을 추가했다. Runtime 및 Editor C# 프로젝트 빌드는 오류 0.
+  기존 경고 15건은 남아 있다. 열린 Unity 인스턴스 때문에 Test Runner·Play Mode·실제
+  멀티플레이 검증은 하지 못했다.
+
 ## 2026-09-15 — 연습용 이젤의 라운드 그림 혼입 차단
 
 - 개울 숲의 `CreekEasel_0..3`은 자유 연습용이며 매치 그림을 생성하지 않는다.
