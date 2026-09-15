@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -7,7 +7,8 @@ using UnityEngine;
 /// </summary>
 /// <remarks>
 /// <b>씬을 바꾸지 않습니다.</b> 결투장은 마을 지하 -1200m 에 있는 같은 씬의 다른 자리라
-/// (<see cref="DuelArenaConfig.OriginY"/>), 내려가는 일은 좌표 이동입니다. 씬을 새로
+/// (<see cref="DuelArenaConfig.OriginY"/>), 내려가는 일은 좌표 이동입니다. 무대는 개울 숲
+/// 대기방과 같은 지형에서 막이만 걷어낸 것입니다. 씬을 새로
 /// 열면 지금까지의 성적표·방 연결·호스트 권위 상태를 전부 다시 세워야 하는데, 결투는
 /// 그 위에서 이어져야 합니다.
 ///
@@ -15,8 +16,8 @@ using UnityEngine;
 /// 옮길 수 없습니다 — 동점자 넷이 각자 내려가면 넷 다 결투장에 섭니다.
 ///
 /// <b>판정은 모든 클라이언트가 각자 합니다.</b> 서버에 결투 패킷이 없어서입니다. 보는
-/// 좌표는 호스트가 확정해 뿌린 값이라 넷이 같은 것을 보고, 장외 기준도 원판보다 8m나
-/// 아래라 경계에서 갈릴 여지가 거의 없습니다. 그래도 <b>이것은 호스트 권위가 아닙니다</b> —
+/// 좌표는 호스트가 확정해 뿌린 값이라 넷이 같은 것을 보고, 장외 기준도 지형 최저점보다
+/// 5m 넘게 아래라 경계에서 갈릴 여지가 거의 없습니다. 그래도 <b>이것은 호스트 권위가 아닙니다</b> —
 /// 정식으로는 호스트가 탈락·승자를 패킷으로 확정해야 하고, 그 전까지 이 방식의 한계는
 /// 이 주석이 유일한 기록입니다.
 ///
@@ -26,7 +27,7 @@ using UnityEngine;
 public sealed class DuelArenaStage
 {
     private readonly DuelArenaConfig _config;
-    private readonly PrefabFactory _prefabs;
+    private readonly WillowCreekLayout _creekLayout;
     private readonly DuelArenaFighterLocator _locator = new DuelArenaFighterLocator();
     private readonly List<GameObject> _closedGates = new List<GameObject>();
 
@@ -35,10 +36,10 @@ public sealed class DuelArenaStage
     private float _settledSeconds;
     private bool _localIsFighting;
 
-    public DuelArenaStage(DuelArenaConfig config, PrefabFactory prefabs)
+    public DuelArenaStage(DuelArenaConfig config, WillowCreekLayout creekLayout)
     {
         _config = config != null ? config : DuelArenaConfig.CreateDefault();
-        _prefabs = prefabs;
+        _creekLayout = creekLayout;
     }
 
     /// <summary>결투가 진행 중입니까. 진행 중이면 매치는 아직 끝나지 않은 것입니다.</summary>
@@ -64,7 +65,7 @@ public sealed class DuelArenaStage
             return false;
         }
 
-        GameObject arena = DuelArenaBootstrap.EnsureBuilt(_prefabs, _config);
+        GameObject arena = DuelArenaBootstrap.EnsureBuilt(_creekLayout, _config);
         if (arena == null)
         {
             // 공간이 없으면 결투를 흉내 내지 않습니다. 허공에서 판정하면 전원이
@@ -143,17 +144,17 @@ public sealed class DuelArenaStage
     }
 
     /// <summary>
-    /// 결투 중에는 원판을 벗어나는 길을 전부 닫습니다 — <b>장외패가 유일한 출구</b>여야
+    /// 결투 중에는 무대를 벗어나는 길을 전부 닫습니다 — <b>장외패가 유일한 출구</b>여야
     /// 합니다.
     /// </summary>
     /// <remarks>
     /// 닫는 것은 둘입니다.
     ///
-    /// <b>복귀 승강장</b> — 마을에서 걸어 내려올 수 있도록 원판 위에 서 있는데
+    /// <b>복귀 승강장</b> — 마을에서 걸어 내려올 수 있도록 무대 위에 서 있는데
     /// (<see cref="TeleportNetworkConfig"/>의 <c>duelarena</c> 노선), 열어 두면 밀릴 것
     /// 같을 때 밟고 빠져나갑니다.
     ///
-    /// <b>낙하 그물</b>(<see cref="DuelArenaFallCatcher"/>) — 떨어진 사람을 원판 위로
+    /// <b>낙하 그물</b>(<see cref="DuelArenaFallCatcher"/>) — 떨어진 사람을 무대 위로
     /// 돌려놓습니다. 결투 중에 이것이 살아 있으면 장외패가 성립하지 않고, 이미 탈락한
     /// 사람이 남은 사람을 밀 수 있게 됩니다.
     ///
@@ -185,7 +186,7 @@ public sealed class DuelArenaStage
             Debug.Log($"[DuelArena] 결투 중 빠져나갈 길 {_closedGates.Count}개를 닫았습니다.");
     }
 
-    /// <summary>결투장 원판 위에 서 있는 물건입니까.</summary>
+    /// <summary>결투장 무대 위에 서 있는 물건입니까.</summary>
     private bool StandsOnArena(Vector3 position)
     {
         Vector3 offset = position - _config.Origin;
@@ -194,7 +195,7 @@ public sealed class DuelArenaStage
         // 것만 걸립니다.
         if (Mathf.Abs(offset.y) > 30f) return false;
 
-        return new Vector2(offset.x, offset.z).magnitude <= _config.PlatformRadius + 2f;
+        return new Vector2(offset.x, offset.z).magnitude <= _config.ArenaRadius + 2f;
     }
 
     private void CloseGate(GameObject gate)
@@ -231,7 +232,19 @@ public sealed class DuelArenaStage
         {
             if (!fighters[index].IsLocalPlayer) continue;
 
-            return _locator.MoveLocalPlayerTo(_config.SpawnPoint(index, fighters.Count));
+            Vector3 spawn = _config.SpawnPoint(index, fighters.Count);
+
+            // 설정은 XZ 만 정합니다 — 기복 있는 지형이라 발밑 높이를 여기서 찾습니다.
+            // 못 찾으면 섬 밖이라는 뜻이라, 그대로 두면 허공에서 떨어지며 시작합니다.
+            if (!DuelArenaBootstrap.TryGround(spawn, _config, out Vector3 grounded))
+            {
+                Debug.LogWarning(
+                    $"[DuelArena] 시작 자리 {index} 의 발밑을 찾지 못했습니다 "
+                    + $"({spawn:F1}). 시작 링 반지름이 섬을 벗어났는지 확인하십시오.");
+                return false;
+            }
+
+            return _locator.MoveLocalPlayerTo(grounded);
         }
 
         // 동점자가 아닌 사람은 결투에 끼지 않습니다. 마을에 그대로 두고 결과만 기다립니다.

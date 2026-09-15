@@ -423,6 +423,9 @@ public sealed class PhaseController : MonoBehaviour
 
     private DuelArenaConfig _duelArenaConfig;
 
+    /// <summary>결투장 무대가 쓰는 개울 숲 지형입니다. 대기방과 같은 원본입니다.</summary>
+    private WillowCreekLayout _creekLayout;
+
     private RoundPrompt _prompt;
 
     /// <summary>라이벌 3명을 낮이 시작되자마자 준비 완료로 두는 프로토타입 임시 처리입니다.
@@ -447,9 +450,11 @@ public sealed class PhaseController : MonoBehaviour
     /// 코드 기본값으로 세웁니다 — 설정 에셋을 연결하지 않은 씬에서도 동점 판이 결투로
     /// 이어져야 하기 때문입니다.</summary>
     public void Configure(PhaseConfig config, PromptConfig promptConfig = null,
-        int? totalRounds = null, DuelArenaConfig duelArenaConfig = null)
+        int? totalRounds = null, DuelArenaConfig duelArenaConfig = null,
+        WillowCreekLayout creekLayout = null)
     {
         _duelArenaConfig = duelArenaConfig;
+        _creekLayout = creekLayout;
 
         // 주제는 페이즈 설정과 별개 에셋이라 따로 받습니다. 첫 라운드 주제는 여기서
         // 뽑힙니다 — Awake 시점에는 아직 단어 목록을 받기 전입니다.
@@ -801,7 +806,7 @@ public sealed class PhaseController : MonoBehaviour
 
         if (_duelStage == null)
         {
-            _duelStage = new DuelArenaStage(_duelArenaConfig, services.Prefabs);
+            _duelStage = new DuelArenaStage(_duelArenaConfig, _creekLayout);
             _duelStage.Settled += OnDeathmatchSettled;
         }
 
