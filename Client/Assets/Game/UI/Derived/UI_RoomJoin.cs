@@ -235,7 +235,7 @@ public sealed class UI_RoomJoin : UIWindow
     private void RegisterListeners()
     {
         _refreshButton.onClick.AddListener(OnRefreshClicked);
-        _searchButton.onClick.AddListener(RenderFiltered);
+        _searchButton.onClick.AddListener(SubmitQuery);
         _backButton.onClick.AddListener(OnBackClicked);
 
         // Enter로도 검색합니다(디자인 킷 §4).
@@ -245,7 +245,35 @@ public sealed class UI_RoomJoin : UIWindow
     /// <summary>새로고침은 검색어를 지우지 않습니다. 목록만 다시 받습니다.</summary>
     private void OnRefreshClicked() => RefreshRequested?.Invoke();
     private void OnBackClicked() => BackRequested?.Invoke();
-    private void OnRoomCodeSubmitted(string _) => RenderFiltered();
+    private void OnRoomCodeSubmitted(string _) => SubmitQuery();
+
+    /// <summary>
+    /// 사람이 검색을 누르거나 Enter를 쳤습니다. <b>여기서만</b> 코드 입장을 시작합니다.
+    /// </summary>
+    /// <remarks>
+    /// 그리기(<see cref="RenderFiltered"/>)와 <b>나눠 두는 것이 핵심</b>입니다. 예전에는
+    /// 한 메서드가 둘 다 했는데, 목록을 다시 받을 때마다 부르는 <see cref="ShowRooms"/>가
+    /// 그 메서드를 부르기 때문에 <b>새로고침이 입장을 다시 걸었습니다.</b>
+    ///
+    /// 그 결과가 잠긴 화면이었습니다. 새로고침이 도는 동안에는 MainMenuEntryPoint의
+    /// 조회 토큰이 아직 살아 있어서, 다시 걸린 코드 입장이 "이미 뭔가 하는 중"으로
+    /// 걸러져 아무 요청도 나가지 않습니다. 그런데 화면은 이미 "들어가는 중..."으로
+    /// 바뀌고 버튼이 전부 꺼진 뒤라, 되돌리는 쪽이 없어 <b>뒤로 가기까지 막힙니다.</b>
+    ///
+    /// 동작으로 봐도 새로고침은 목록을 다시 받는 일이지 입장이 아닙니다.
+    /// </remarks>
+    private void SubmitQuery()
+    {
+        if (!TryParseRoomCode(_roomCodeInput.text, out uint requestedCode))
+        {
+            RenderFiltered();
+            return;
+        }
+
+        _roomCountLabel.text = $"코드 {requestedCode} 방으로 들어가는 중...";
+        SetInteractable(false);
+        CodeSearchRequested?.Invoke(requestedCode);
+    }
 
     /// <summary>
     /// 불러온 목록에서 같은 방을 찾습니다. 코드 조회는 방 번호만 주므로, 제목·정원이
@@ -296,16 +324,9 @@ public sealed class UI_RoomJoin : UIWindow
 
         string query = _roomCodeInput.text;
 
-        // 6자리 방 코드는 **거르기가 아니라 바로 입장**이다. 목록에 이미 보이는 방이어도
-        // 마찬가지다 — 예전에는 목록에 없을 때만 서버에 물어봐서, 공개방 코드를 넣으면
-        // 목록만 걸러지고 "아무 일도 안 일어난" 것처럼 보였다.
-        if (TryParseRoomCode(query, out uint requestedCode))
-        {
-            _roomCountLabel.text = $"코드 {requestedCode} 방으로 들어가는 중...";
-            SetInteractable(false);
-            CodeSearchRequested?.Invoke(requestedCode);
-            return;
-        }
+        // 여기서는 그리기만 합니다. 6자리 코드를 넣어 둔 채 목록을 다시 받아도 그냥
+        // 그 코드로 걸러 보여 주고, 입장은 사람이 검색/Enter 를 눌렀을 때
+        // (SubmitQuery) 시작합니다 — 새로고침이 입장을 다시 걸면 화면이 잠깁니다.
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
         int matched = 0;
 
@@ -324,9 +345,15 @@ public sealed class UI_RoomJoin : UIWindow
 
         if (matched == 0)
         {
-            _roomCountLabel.text = hasQuery
-                ? "제목에서 찾지 못했습니다. 바로 들어가려면 6자리 방 코드를 넣어 주세요."
-                : "현재 참가 가능한 방이 없습니다.";
+            // 코드를 넣은 사람에게 "제목에서 못 찾았다"고 답하면 엉뚱합니다. 목록에
+            // 없는 방일 뿐이고, 비공개 방이면 원래 목록에 안 뜹니다 — 검색을 누르면
+            // 서버에 직접 물어봅니다.
+            if (TryParseRoomCode(query, out uint pendingCode))
+                _roomCountLabel.text = $"코드 {pendingCode} 인 방이 목록에 없습니다. 검색을 누르면 바로 들어갑니다.";
+            else
+                _roomCountLabel.text = hasQuery
+                    ? "제목에서 찾지 못했습니다. 바로 들어가려면 6자리 방 코드를 넣어 주세요."
+                    : "현재 참가 가능한 방이 없습니다.";
         }
         else
         {
@@ -388,7 +415,7 @@ public sealed class UI_RoomJoin : UIWindow
         if (_refreshButton != null)
             _refreshButton.onClick.RemoveListener(OnRefreshClicked);
         if (_searchButton != null)
-            _searchButton.onClick.RemoveListener(RenderFiltered);
+            _searchButton.onClick.RemoveListener(SubmitQuery);
         if (_backButton != null)
             _backButton.onClick.RemoveListener(OnBackClicked);
         if (_roomCodeInput != null)
