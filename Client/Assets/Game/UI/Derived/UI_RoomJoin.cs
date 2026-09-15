@@ -251,6 +251,20 @@ public sealed class UI_RoomJoin : UIWindow
     /// 불러온 목록에서 같은 방을 찾습니다. 코드 조회는 방 번호만 주므로, 제목·정원이
     /// 들어 있는 목록 쪽이 있으면 그걸 씁니다.
     /// </summary>
+    /// <summary>이미 불러온 목록에 같은 코드의 방이 있으면 서버에 다시 물을 이유가 없습니다.</summary>
+    public bool TryGetLoadedRoomByCode(uint roomCode, out RoomSummary room)
+    {
+        foreach (RoomSummary candidate in _allRooms)
+        {
+            if (candidate == null || candidate.RoomCode != roomCode) continue;
+            room = candidate;
+            return true;
+        }
+
+        room = null;
+        return false;
+    }
+
     public bool TryGetLoadedRoom(ulong roomIdentifier, out RoomSummary room)
     {
         foreach (RoomSummary candidate in _allRooms)
@@ -281,6 +295,17 @@ public sealed class UI_RoomJoin : UIWindow
         ClearRows();
 
         string query = _roomCodeInput.text;
+
+        // 6자리 방 코드는 **거르기가 아니라 바로 입장**이다. 목록에 이미 보이는 방이어도
+        // 마찬가지다 — 예전에는 목록에 없을 때만 서버에 물어봐서, 공개방 코드를 넣으면
+        // 목록만 걸러지고 "아무 일도 안 일어난" 것처럼 보였다.
+        if (TryParseRoomCode(query, out uint requestedCode))
+        {
+            _roomCountLabel.text = $"코드 {requestedCode} 방으로 들어가는 중...";
+            SetInteractable(false);
+            CodeSearchRequested?.Invoke(requestedCode);
+            return;
+        }
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
         int matched = 0;
 
@@ -299,17 +324,8 @@ public sealed class UI_RoomJoin : UIWindow
 
         if (matched == 0)
         {
-            // 정확한 6자리 코드인데 목록에 없으면 서버에 물어봅니다.
-            if (hasQuery && TryParseRoomCode(query, out uint roomCode))
-            {
-                _roomCountLabel.text = $"코드 {roomCode} 방을 찾는 중...";
-                SetInteractable(false);
-                CodeSearchRequested?.Invoke(roomCode);
-                return;
-            }
-
             _roomCountLabel.text = hasQuery
-                ? "해당 방 코드를 찾지 못했습니다. 6자리 코드를 넣어 주세요."
+                ? "제목에서 찾지 못했습니다. 바로 들어가려면 6자리 방 코드를 넣어 주세요."
                 : "현재 참가 가능한 방이 없습니다.";
         }
         else
