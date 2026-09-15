@@ -6,18 +6,21 @@
 #include "Model/Evaluation/EvaluationTypes.h"
 
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
+//TODO deathmatch 보내야함
 class EvaluationService final
 {
 public:
 
+	void StartGame(const std::vector<PlayerId>& playerIds);
 
 	void StartRound(
 		uint32 gameLoopId,
 		uint8 round,
-		const std::vector<PlayerId>& playerIds
+		const std::vector<ArtworkSnapshot>& artworks
 	);
 
 	bool Submit(
@@ -27,13 +30,25 @@ public:
 		const std::vector<EvaluationEntry>& evaluations
 	);
 
-	std::vector<EvaluationResult> Finalize();
+	RoundEvaluationResult FinalizeRound();
+
+
+	std::vector<PlayerEvaluationScore> GetPlayerScores() const;
+
+	std::optional<BestArtworkRecord> GetBestArtwork() const;
 
 	void Reset();
 
 	bool IsFinalized() const;
 
+
 private:
+
+	void UpdateBestArtwork(const ArtworkEvaluationResult& result);
+
+
+private:
+
 	mutable std::mutex _mutex;
 
 	uint32 _gameLoopId = 0;
@@ -42,8 +57,13 @@ private:
 	bool _active = false;
 	bool _finalized = false;
 
-	std::vector<PlayerId> _roundPlayerIds;
+	std::unordered_map<ArtworkId, ArtworkSnapshot> _roundArtworks;
 
 	std::unordered_map<PlayerId, std::vector<EvaluationEntry>> _submissions;
+	
+	std::unordered_map<PlayerId,float> _playerTotalScores;
+
+	std::optional <BestArtworkRecord> _bestArtwork;
+
 };
 

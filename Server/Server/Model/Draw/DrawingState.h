@@ -38,12 +38,22 @@ public:
 
 	void ClearAll();
 
+	bool ChangeArtworkOwner(
+		ArtworkId artworkId,
+		PlayerId newOwnerPlayerId
+	);
+
+	PlayerId GetArtworkOwner(
+		ArtworkId artworkId
+	) const;
+
+	std::vector<ArtworkSnapshot> CreateArtworkSnapshots() const;
 
 private:
 
-	std::unordered_map<
-		PlayerId,
-		DrawingBoard> m_boards;
+	std::unordered_map<PlayerId, DrawingBoard> m_boards;
+
+	std::unordered_map<ArtworkId, PlayerId> m_currentArtworkOwners;
 
 };
 
