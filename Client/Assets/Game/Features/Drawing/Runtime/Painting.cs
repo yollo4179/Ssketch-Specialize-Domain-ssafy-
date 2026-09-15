@@ -138,7 +138,24 @@ public sealed class Painting : MonoBehaviour
     /// <summary>평가 기둥이 네트워크 월드 위치보다 우선해 화면 위치를 소유하는 동안 true.</summary>
     public bool HasPresentationOverride { get; private set; }
 
-    private void Awake()
+    private void Awake() => EnsureInitialized();
+
+    /// <summary>
+    /// 부품 참조를 잡고 원장에 등록합니다. 멱등이라 여러 번 불러도 됩니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>Awake 만 믿지 않습니다.</b> 이 값들이 <c>Awake</c> 에서만 채워지던 동안,
+    /// <c>Awake</c> 가 돌지 않는 경로에서는 <see cref="_colliders"/> 가 null 이라
+    /// <see cref="ApplyEvaluationPlacement"/> 의 콜라이더 끄기가 통째로 건너뛰어지고
+    /// <see cref="PaintingId"/> 도 0 으로 남았습니다. 둘 다 <b>조용히</b> 어긋나는
+    /// 종류입니다 — 위치는 제대로 옮겨지니 화면상 정상으로 보이고, 실제로는 평가 중인
+    /// 그림을 집어 기둥에서 떼어낼 수 있었습니다.
+    ///
+    /// 그래서 <see cref="CreateFromCanvas"/> 가 부품을 다 붙인 뒤 여기를 직접
+    /// 부릅니다. 만드는 쪽이 이미 무엇을 붙였는지 알고 있으니, 생명주기가 언제
+    /// 돌았는지에 기대지 않는 편이 낫습니다.
+    /// </remarks>
+    private void EnsureInitialized()
     {
         _carryable = GetComponent<CarryableObject>();
         _body = GetComponent<Rigidbody>();
@@ -561,6 +578,10 @@ public sealed class Painting : MonoBehaviour
 
         root.AddComponent<CarryableObject>();
         Painting painting = root.AddComponent<Painting>();
+
+        // Awake 가 이미 돌았으면 같은 값을 다시 넣을 뿐이고(멱등), 돌지 않았으면
+        // 여기서 채웁니다. 부품을 붙인 쪽이 여기라 순서를 확실히 알 수 있습니다.
+        painting.EnsureInitialized();
         painting.SetOwnerLabel(ownerLabel);
 
         // 밤 보강(PaintingTouchUp)이 낮의 이젤과 같은 붓질을 그대로 재사용하도록,

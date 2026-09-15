@@ -165,6 +165,12 @@ public sealed class ReviewPillarTests
             CanvasPainter painter = station.AddComponent<CanvasPainter>();
             painter.Configure(config);
 
+            // 인게임에서는 CanvasPainter.Awake 가 CanvasPivot/Canvas 를 찾아 둡니다.
+            // EditMode 에서는 Awake 가 돌지 않아 캔버스가 비고, 그러면 FinishPainting 이
+            // 첫 줄에서 null 로 빠집니다. SetCanvas 가 바로 그 경우를 위한 것입니다
+            // ("AddComponent 직후의 Awake는 CanvasPivot을 못 찾으므로 필요합니다").
+            painter.SetCanvas(canvas.transform);
+
             var network = new FakeNetworkClient { State = NetworkConnectionState.Disconnected };
             drawing = new DrawingService(
                 network, roomId: () => 1UL, localPlayerId: () => 42UL);
