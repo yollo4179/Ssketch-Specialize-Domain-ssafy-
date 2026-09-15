@@ -25,6 +25,10 @@ public sealed class PlayerCameraController : MonoBehaviour
     [SerializeField] private float _thirdPersonCollisionRadius = 0.2f;
     [SerializeField] private LayerMask _collisionMask = ~0;
 
+    [Header("커서 해제 중 시점 회전")]
+    [Tooltip("UI 때문에 커서 잠금을 막는 장면에서도 커서 상태와 관계없이 마우스로 카메라를 회전합니다.")]
+    [SerializeField] private bool _allowLookWhileCursorFree;
+
     [Header("견착 조준 (우클릭 홀드)")]
     [Tooltip("조준 중 카메라가 캐릭터에서 떨어지는 거리(m)입니다. 평시 3인칭보다 짧아야 "
         + "어깨 너머로 보는 견착처럼 보입니다.")]
@@ -150,6 +154,12 @@ public sealed class PlayerCameraController : MonoBehaviour
             _camera.fieldOfView = _defaultFieldOfView;
     }
 
+    /// <summary>UI 커서의 표시·잠금 상태와 관계없이 카메라 회전을 허용합니다.</summary>
+    public void SetLookWhileCursorFree(bool enabled)
+    {
+        _allowLookWhileCursorFree = enabled;
+    }
+
     private void InitializeStrategies()
     {
         if (_isInitialized)
@@ -230,10 +240,17 @@ public sealed class PlayerCameraController : MonoBehaviour
 
         if (SuppressCursorLock)
         {
-            // UI가 마우스를 쓰는 동안에는 커서를 풀어두고 시점 회전도 멈춘다.
+            // UI 조작을 위해 커서는 기존처럼 계속 표시하고 잠그지 않는다.
             if (Cursor.lockState != CursorLockMode.None)
             {
                 UnlockCursor();
+            }
+
+            // 대기방처럼 명시적으로 허용한 장면은 커서 상태나 버튼 입력으로
+            // 시점 회전을 제한하지 않고 매 프레임 마우스 델타를 반영한다.
+            if (_allowLookWhileCursorFree && mouse != null)
+            {
+                ApplyMouseLook(mouse);
             }
 
             return;
@@ -252,6 +269,11 @@ public sealed class PlayerCameraController : MonoBehaviour
             return;
         }
 
+        ApplyMouseLook(mouse);
+    }
+
+    private void ApplyMouseLook(Mouse mouse)
+    {
         UpdateFreeLook();
 
         Vector2 lookDelta = mouse.delta.ReadValue() * _lookSensitivity;

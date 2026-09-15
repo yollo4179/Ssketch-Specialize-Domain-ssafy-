@@ -222,7 +222,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         animatorDriver.Configure(animator, _animationConfig);
 
         PlayerInputReader inputReader = _localPlayer.GetComponent<PlayerInputReader>();
-        inputReader.Configure(services.Input, _inputConfig);
+        inputReader.Configure(services.Input, _inputConfig, services.Settings);
 
         CharacterMotor motor = _localPlayer.GetComponent<CharacterMotor>();
         motor.Configure(controller, rig.VisualRoot, playerCamera.transform, _movementConfig);
@@ -243,6 +243,12 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             if (cameraController == null)
                 cameraController = playerCamera.gameObject.AddComponent<PlayerCameraController>();
             cameraController.Configure(playerCamera, cameraTarget, visibility);
+            cameraController.SetLookWhileCursorFree(true);
+
+            SettingsValues.GameplayValues userCamera = services.Settings.Current.gameplay;
+            cameraController.ApplyUserSettings(
+                SettingsService.MapMouseSensitivity(userCamera.mouseSens),
+                userCamera.fov);
         }
 
         // INACTIVE: 3003 좌표 업로드는 호스트 권위 2000 입력 경로로 대체됐습니다.
