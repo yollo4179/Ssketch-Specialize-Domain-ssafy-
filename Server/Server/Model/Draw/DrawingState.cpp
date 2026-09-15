@@ -143,7 +143,8 @@ std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots() const
 		snapshot.OriginalOwnerPlayerIdentifier = originalOwnerPlayerId;
 
 		const auto owner = m_currentArtworkOwners.find(originalOwnerPlayerId);
-
+		
+		//FALLBACK 오류시 원래주인에게 복귀
 		if (owner == m_currentArtworkOwners.end())
 		{
 			snapshot.CurrentOwnerPlayerIdentifier = originalOwnerPlayerId;
