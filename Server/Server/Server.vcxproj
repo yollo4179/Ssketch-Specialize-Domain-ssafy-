@@ -171,6 +171,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Handler\Evaluation\EvaluationHandler.cpp" />
     <ClCompile Include="Model\Room\Services\Evaluation\EvaluationService.cpp" />
     <ClCompile Include="Model\Draw\DrawingState.cpp" />
     <ClCompile Include="Model\Draw\DrawingBoard.cpp" />
@@ -186,7 +187,7 @@
     <ClCompile Include="Handler\HostAuthority\HostAuthorityHandler.cpp" />
     <ClCompile Include="Handler\GameLoop\GameLoopHandler.cpp" />
     <ClCompile Include="Network\UDP\UdpService.cpp" />
-    <ClCompile Include="Packets\Evaluation\EvaluationPacket.cpp" />
+    <ClInclude Include="Packets\Evaluation\EvaluationPacket.h" />
     <ClCompile Include="Utils\Logging\RoomChatLogger.cpp" />
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
     <ClCompile Include="Session\ClientSession.cpp" />
@@ -208,6 +209,7 @@
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Handler\Evaluation\EvaluationHandler.h" />
     <ClInclude Include="Model\Room\Services\Evaluation\EvaluationService.h" />
     <ClInclude Include="Model\Evaluation\EvaluationTypes.h" />
     <ClInclude Include="Model\Room\Services\GameLoop\GameLoopService.h" />
