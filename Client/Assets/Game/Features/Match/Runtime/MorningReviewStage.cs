@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 아침 상호 평가 한 판을 진행합니다. 마을 한가운데 <see cref="ReviewPillar"/>를 세워
-/// 그 라운드의 그림을 네 방향으로 걸고, 사람이 어느 그림 앞에서 E를 누르면 그 그림의
-/// 평가 카드(<see cref="UI_MorningReview"/>)를 엽니다.
+/// 아침 상호 평가 한 판을 진행합니다. 마을 한가운데 야외 전시장
+/// (<see cref="ReviewGallery"/>)에 그 라운드의 그림을 걸고, 사람이 어느 그림 앞에서 E를
+/// 누르면 그 그림의 평가 카드(<see cref="UI_MorningReview"/>)를 엽니다. 평가가 끝나면
+/// 카메라가 그림을 하나씩 지나는 컷신(<see cref="EvaluationCutscene"/>)으로 점수를
+/// 보여 줍니다.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,7 +18,7 @@ using UnityEngine;
 /// </para>
 /// <para>
 /// MonoBehaviour가 아닙니다 — 수명이 페이즈 컨트롤러에 매여 있고, 자체 Update가
-/// 필요 없습니다. 씬 오브젝트(기둥)의 소유권만 분명히 들고 있습니다.
+/// 필요 없습니다. 씬 오브젝트(전시·컷신)의 소유권만 분명히 들고 있습니다.
 /// </para>
 /// </remarks>
 public sealed class MorningReviewStage
@@ -24,6 +26,7 @@ public sealed class MorningReviewStage
     private readonly AppServices _services;
 
     private ReviewGallery _gallery;
+    private EvaluationCutscene _cutscene;
     private UI_MorningReview _card;
     private string _prompt;
     private bool _completedRaised;
@@ -84,6 +87,14 @@ public sealed class MorningReviewStage
     {
         CloseCard();
 
+        if (_cutscene != null)
+        {
+            // 다 보지 못하고 끊겼으면 컷신이 남은 장수를 로그로 남깁니다 — 결과 페이즈
+            // 길이를 정할 때 쓸 유일한 실측입니다.
+            _cutscene.Stop();
+            _cutscene = null;
+        }
+
         if (_gallery != null)
         {
             _gallery.ReviewRequested -= OnReviewRequested;
@@ -103,6 +114,10 @@ public sealed class MorningReviewStage
 
         _gallery.ReviewRequested -= OnReviewRequested;
         _gallery.SetInteractionEnabled(false);
+
+        // 점수가 공개되는 순간을 화면에 보여 줍니다. 이것이 없으면 결과 페이즈 동안
+        // 전시장이 그대로 서 있을 뿐이라 아무 일도 안 일어난 것으로 보입니다.
+        _cutscene = EvaluationCutscene.Play(_gallery.Stands);
     }
 
     private void OnReviewRequested(ReviewStand stand)
