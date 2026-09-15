@@ -41,6 +41,7 @@ public sealed class RoomService : IRoomService
         _subscriptions.Add(network.Messages.Subscribe<GameReadyNotification>(OnReadyChanged));
         _subscriptions.Add(network.Messages.Subscribe<PlayerKickNotification>(OnPlayerKicked));
         _subscriptions.Add(network.Messages.Subscribe<GameStartNotification>(OnGameStarted));
+        _subscriptions.Add(network.Messages.Subscribe<GameLoopEndNotification>(OnGameLoopEnded));
         _subscriptions.Add(network.Messages.Subscribe<HostChangedNotification>(OnHostChanged));
         _subscriptions.Add(network.Messages.Subscribe<PlayerSkinChangeNotification>(OnSkinChanged));
         network.StateChanged += OnNetworkStateChanged;
@@ -224,6 +225,27 @@ public sealed class RoomService : IRoomService
         }
         Raise(GameStarted, new GameStartInfo(m.StartServerTick, m.RandomSeed, m.SceneIdentifier));
     }
+    /// <summary>
+    /// 한 판이 끝나면 방은 다시 대기 상태입니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="OnGameStarted"/>가 <see cref="RoomState.Waiting"/>을
+    /// <see cref="RoomState.Loading"/>으로 바꾸는데 되돌리는 자리가 없어서, 대기방으로
+    /// 돌아와도 상태가 Loading 으로 남고 "게임 시작" 버튼이 계속 비활성화됐습니다
+    /// (UI_WaitingRoom 이 State == Waiting 일 때만 버튼을 켭니다).
+    ///
+    /// 바꾸는 쪽과 되돌리는 쪽을 <b>같은 서비스에 나란히</b> 둡니다 — 떨어뜨려 놓으면
+    /// 한쪽만 고쳐질 자리가 됩니다.
+    /// </remarks>
+    private void OnGameLoopEnded(GameLoopEndNotification m)
+    {
+        if (Current == null || Current.State == RoomState.Waiting) return;
+
+        RoomState previous = Current.State;
+        Replace(state: RoomState.Waiting);
+        Raise(Changed, Current, new RoomStateChanged(previous, RoomState.Waiting));
+    }
+
     private void OnNetworkStateChanged(NetworkConnectionState state) { if (Current != null && (state == NetworkConnectionState.Disconnected || state == NetworkConnectionState.Faulted)) Exit(LeaveReasonCode.Disconnected); }
 
     private void Remove(ulong id, LeaveReasonCode reason) { _pendingReadyStates.Remove(id); if (Find(id) == null) return; List<RoomPlayer> players = CopyPlayers(); players.RemoveAll(p => p.Id == id); Replace(players: players); Raise(Changed, Current, new PlayerLeft(id, reason)); }

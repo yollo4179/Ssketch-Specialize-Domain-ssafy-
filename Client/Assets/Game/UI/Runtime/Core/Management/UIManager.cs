@@ -70,7 +70,14 @@ public sealed class UIManager
         //모든 UI는 타입을 통해 접근할 수 있습니다.
         if (_registeredViewsMap.TryGetValue(typeof(T), out UIBase view))
         {
-            return (T)view;
+            // 파괴된 흔적은 "등록되지 않음"과 같게 다룹니다. 그대로 돌려주면 부르는 쪽이
+            // 죽은 오브젝트를 만져 MissingReferenceException 을 맞습니다.
+            if (view != null)
+            {
+                return (T)view;
+            }
+
+            PurgeDestroyed(typeof(T));
         }
 
         throw new KeyNotFoundException(
@@ -217,10 +224,20 @@ public sealed class UIManager
                 nameof(view), "등록할 UI가 전달되지 않았습니다.");
         }
         Type viewType = view.GetType();
-        if (_registeredViewsMap.ContainsKey(viewType))
+        if (_registeredViewsMap.TryGetValue(viewType, out UIBase existing))
         {
-            throw new InvalidOperationException(
-                $"{viewType.Name} UI는 이미 등록되어 있습니다.");
+            // 살아 있는 UI가 이미 있으면 진짜 중복 등록입니다 — 종전대로 막습니다.
+            if (existing != null)
+            {
+                throw new InvalidOperationException(
+                    $"{viewType.Name} UI는 이미 등록되어 있습니다.");
+            }
+
+            // 파괴된 흔적만 남은 경우입니다. UIManager는 씬보다 오래 살지만 씬에 속한
+            // UI는 씬과 함께 사라지므로, 같은 씬에 다시 들어오면 지난 판의 죽은 항목이
+            // 새 등록을 막습니다. 한 판 끝내고 다시 시작할 때 진입점이 여기서 예외를
+            // 맞고 중단되어 게임이 통째로 올라오지 않았습니다.
+            PurgeDestroyed(viewType);
         }
 
         view.Initialize();
@@ -248,6 +265,21 @@ public sealed class UIManager
             Register(ui, GetLayerRoot(ui));
         }
     }
+    /// <summary>
+    /// 파괴된 UI가 남긴 등록 흔적을 모든 목록에서 걷어냅니다.
+    /// </summary>
+    /// <remarks>
+    /// 사전만 지우면 Z-Order 목록에 죽은 참조가 남아, 다음에 그 목록을 훑는 코드가
+    /// 같은 종류의 예외를 냅니다. 등록 경로가 하나이므로 정리도 여기 한 곳에서 합니다.
+    /// </remarks>
+    private void PurgeDestroyed(Type viewType)
+    {
+        _registeredViewsMap.Remove(viewType);
+        _windowOrder.RemoveAll(window => window == null);
+        _popupStack.RemoveAll(popup => popup == null);
+        _modalStack.RemoveAll(modal => modal == null);
+    }
+
     public void Unregister(UIBase view)
     {
         if (view == null)
