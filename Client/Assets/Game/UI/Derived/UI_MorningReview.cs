@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// 아침(아침) 상호 평가 카드입니다. 마을 한가운데 <see cref="ReviewPillar"/>에 걸린 그림
+/// 아침(아침) 상호 평가 카드입니다. 마을 한가운데 <see cref="ReviewGallery"/>에 걸린 그림
 /// <b>한 점</b>에 0~10점과 한줄평을 받습니다 (완전판 §3, 빌드 순서 밀레스톤 4).
 ///
 /// 예전에는 이 화면이 네 점을 차례로 넘기는 전체 화면 슬라이드쇼였습니다. 어느 그림을

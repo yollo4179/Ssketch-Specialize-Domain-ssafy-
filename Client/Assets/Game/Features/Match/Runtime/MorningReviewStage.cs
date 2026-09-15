@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -23,7 +23,7 @@ public sealed class MorningReviewStage
 {
     private readonly AppServices _services;
 
-    private ReviewPillar _pillar;
+    private ReviewGallery _gallery;
     private UI_MorningReview _card;
     private string _prompt;
     private bool _completedRaised;
@@ -39,18 +39,19 @@ public sealed class MorningReviewStage
     /// <summary>점수를 호스트로 보내는 통로입니다. 연결되지 않았으면 비어 있습니다.</summary>
     public event Action<PaintingReview> Submitted;
 
-    /// <summary>기둥이 서 있습니까.</summary>
-    public bool IsOpen => _pillar != null;
+    /// <summary>그림이 걸려 있습니까.</summary>
+    public bool IsOpen => _gallery != null;
 
-    /// <summary>기둥에 걸린 그림 수입니다.</summary>
-    public int SlotCount => _pillar != null ? _pillar.Stands.Count : 0;
+    /// <summary>전시장에 걸린 그림 수입니다.</summary>
+    public int SlotCount => _gallery != null ? _gallery.Stands.Count : 0;
 
     /// <summary>이 클라이언트가 점수를 낸 그림 수입니다.</summary>
-    public int ReviewedCount => _pillar != null ? _pillar.ReviewedCount : 0;
+    public int ReviewedCount => _gallery != null ? _gallery.ReviewedCount : 0;
 
     /// <summary>
-    /// 기둥을 세우고 평가를 시작합니다. 걸 그림이 하나도 없으면 기둥 없이 곧바로
-    /// <see cref="Completed"/>입니다 — 평가할 것이 없는데 아침 내내 서 있을 이유가 없습니다.
+    /// 마을 한가운데 전시장에 그림을 걸고 평가를 시작합니다. 걸 그림이 하나도 없으면
+    /// 곧바로 <see cref="Completed"/>입니다 — 평가할 것이 없는데 아침 내내 기다릴 이유가
+    /// 없습니다.
     /// </summary>
     /// <param name="slotSeed">자리 순열의 씨앗입니다(넷이 같은 값을 써야 합니다).</param>
     public void Open(
@@ -64,52 +65,45 @@ public sealed class MorningReviewStage
         _prompt = prompt;
         _completedRaised = false;
 
-        _pillar = ReviewPillar.Build(
-            _services.Prefabs, reviews, slotSeed, PillarCenter(), roundNumber);
+        _gallery = ReviewGallery.Build(reviews, slotSeed, roundNumber);
 
-        if (_pillar == null)
+        if (_gallery == null)
         {
             RaiseCompleted();
             return;
         }
 
-        _pillar.ReviewRequested += OnReviewRequested;
+        _gallery.ReviewRequested += OnReviewRequested;
 
         AlarmToast.Show(
-            "마을 한가운데 기둥에 오늘의 그림이 걸렸습니다 — 다가가 E로 평가하세요.");
+            "마을 한가운데 전시장에 오늘의 그림이 걸렸습니다 — 다가가 E로 평가하세요.");
     }
 
-    /// <summary>기둥과 카드를 치웁니다. 여러 번 불러도 안전합니다.</summary>
+    /// <summary>전시와 카드를 치웁니다. 여러 번 불러도 안전합니다.</summary>
     public void Close()
     {
         CloseCard();
 
-        if (_pillar != null)
+        if (_gallery != null)
         {
-            _pillar.ReviewRequested -= OnReviewRequested;
-            _pillar.Dismiss();
-            _pillar = null;
+            _gallery.ReviewRequested -= OnReviewRequested;
+            _gallery.Dismiss();
+            _gallery = null;
         }
     }
 
     /// <summary>
-    /// Dawn의 평가 입력만 끝냅니다. 기둥과 그림은 EvaluateResult가 끝날 때까지 남겨
-    /// 결과 화면의 배경 전시로 유지합니다.
+    /// Dawn의 평가 입력만 끝냅니다. 걸린 그림은 EvaluateResult가 끝날 때까지 남겨
+    /// 결과 화면(컷신)의 전시로 유지합니다.
     /// </summary>
     public void EndEvaluation()
     {
         CloseCard();
-        if (_pillar == null) return;
+        if (_gallery == null) return;
 
-        _pillar.ReviewRequested -= OnReviewRequested;
-        _pillar.SetInteractionEnabled(false);
+        _gallery.ReviewRequested -= OnReviewRequested;
+        _gallery.SetInteractionEnabled(false);
     }
-
-    /// <summary>
-    /// 기둥이 설 자리입니다. 마을 배치의 원점이 곧 광장 한가운데이고, 집·이젤·설치물이
-    /// 전부 그 원점을 기준으로 링에 놓입니다(<c>MapLayoutConfig</c>).
-    /// </summary>
-    private static Vector3 PillarCenter() => Vector3.zero;
 
     private void OnReviewRequested(ReviewStand stand)
     {
@@ -150,7 +144,7 @@ public sealed class MorningReviewStage
         Submitted?.Invoke(review);
         CloseCard();
 
-        if (_pillar != null && _pillar.AllReviewed) RaiseCompleted();
+        if (_gallery != null && _gallery.AllReviewed) RaiseCompleted();
     }
 
     private void CloseCard()

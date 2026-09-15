@@ -1,10 +1,10 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 
 /// <summary>
-/// 아침 평가 기둥이 그림을 <b>어느 자리에</b> 거는지를 고정합니다.
+/// 아침 평가 전시장이 그림을 <b>어느 자리에</b> 거는지를 고정합니다.
 /// </summary>
 /// <remarks>
 /// 두 가지가 동시에 성립해야 합니다.
@@ -16,7 +16,7 @@ using UnityEngine;
 /// </list>
 /// 둘 다 인게임에서는 한 판을 두 클라이언트로 돌려야 보이는 종류라 여기서 잡습니다.
 /// </remarks>
-public sealed class ReviewPillarTests
+public sealed class ReviewGalleryTests
 {
     /// <summary>씬 오브젝트 없이 만듭니다 — 자리 순서는 <c>Painting</c>을 보지 않습니다.</summary>
     private static PaintingReview Review(ulong identifier, string artist) =>
@@ -56,8 +56,8 @@ public sealed class ReviewPillarTests
         reversed.Reverse();
 
         Assert.AreEqual(
-            Sequence(ReviewPillar.OrderSlots(asFound, 12345u)),
-            Sequence(ReviewPillar.OrderSlots(reversed, 12345u)));
+            Sequence(ReviewGallery.OrderSlots(asFound, 12345u)),
+            Sequence(ReviewGallery.OrderSlots(reversed, 12345u)));
     }
 
     /// <summary>
@@ -70,8 +70,8 @@ public sealed class ReviewPillarTests
         uint seed = MatchPhaseMap.PromptSeed(ruleRevision: 7u, roundNumber: 2);
 
         Assert.AreEqual(
-            Sequence(ReviewPillar.OrderSlots(FourPaintings(), seed)),
-            Sequence(ReviewPillar.OrderSlots(FourPaintings(), seed)));
+            Sequence(ReviewGallery.OrderSlots(FourPaintings(), seed)),
+            Sequence(ReviewGallery.OrderSlots(FourPaintings(), seed)));
     }
 
     /// <summary>
@@ -83,11 +83,11 @@ public sealed class ReviewPillarTests
     {
         const uint ruleRevision = 7u;
 
-        string round1 = Sequence(ReviewPillar.OrderSlots(
+        string round1 = Sequence(ReviewGallery.OrderSlots(
             FourPaintings(), MatchPhaseMap.PromptSeed(ruleRevision, 1)));
-        string round2 = Sequence(ReviewPillar.OrderSlots(
+        string round2 = Sequence(ReviewGallery.OrderSlots(
             FourPaintings(), MatchPhaseMap.PromptSeed(ruleRevision, 2)));
-        string round3 = Sequence(ReviewPillar.OrderSlots(
+        string round3 = Sequence(ReviewGallery.OrderSlots(
             FourPaintings(), MatchPhaseMap.PromptSeed(ruleRevision, 3)));
 
         Assert.IsFalse(
@@ -99,7 +99,7 @@ public sealed class ReviewPillarTests
     [Test]
     public void 걸린_그림의_구성은_그대로다()
     {
-        List<PaintingReview> ordered = ReviewPillar.OrderSlots(FourPaintings(), 99u);
+        List<PaintingReview> ordered = ReviewGallery.OrderSlots(FourPaintings(), 99u);
 
         Assert.AreEqual(4, ordered.Count);
         CollectionAssert.AreEquivalent(
@@ -113,8 +113,8 @@ public sealed class ReviewPillarTests
     {
         List<PaintingReview> reviews = new List<PaintingReview> { Review(11, "Player"), null };
 
-        Assert.AreEqual(1, ReviewPillar.OrderSlots(reviews, 5u).Count);
-        Assert.AreEqual(0, ReviewPillar.OrderSlots(null, 5u).Count);
+        Assert.AreEqual(1, ReviewGallery.OrderSlots(reviews, 5u).Count);
+        Assert.AreEqual(0, ReviewGallery.OrderSlots(null, 5u).Count);
     }
 
     /// <summary>
@@ -227,7 +227,7 @@ public sealed class ReviewPillarTests
             Assert.AreEqual(reviewSlot.transform.position, painting.transform.position);
             Assert.AreEqual(reviewSlot.transform.rotation, painting.transform.rotation);
             Assert.IsFalse(painting.GetComponent<Collider>().enabled,
-                "평가 중에는 그림을 집어 기둥에서 떼어낼 수 없어야 한다.");
+                "평가 중에는 그림을 집어 전시장에서 떼어낼 수 없어야 한다.");
         }
         finally
         {
