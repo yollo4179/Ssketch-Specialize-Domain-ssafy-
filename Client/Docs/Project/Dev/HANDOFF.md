@@ -1,5 +1,18 @@
 # AI Handoff
 
+## 2026-09-15 — 대기방 상시 마우스 카메라 회전
+
+- 대기방은 채팅·준비 UI 때문에 `PlayerCameraController.SuppressCursorLock`을 계속 켜며,
+  기존 컨트롤러는 이 상태에서 마우스 입력을 전부 무시했다.
+- 처음 적용했던 우클릭 홀드 방식은 불편하다는 피드백에 따라 제거했다.
+  `PlayerCameraController.SetLookWhileCursorFree(true)`를 대기방 카메라에만 적용해,
+  커서 표시·잠금 및 마우스 버튼 상태와 관계없이 기존 yaw/pitch 회전을 수행한다.
+- 대기방 커서는 종전처럼 항상 표시되고 잠기지 않으므로 준비·채팅 UI도 그대로 조작한다.
+- 대기방 `PlayerInputReader`와 카메라에도 `SettingsService`를 연결해 저장된 키 바인딩,
+  마우스 감도와 FOV를 적용한다.
+- `git diff --check`는 통과했다. Unity 프로젝트가 열린 상태였고 별도 `dotnet build`는
+  NuGet 사용자 설정 읽기 권한이 허용되지 않아 실행하지 못했다. Play Mode 수동 확인이 필요하다.
+
 
 
 
