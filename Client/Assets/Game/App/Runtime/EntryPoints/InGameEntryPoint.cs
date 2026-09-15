@@ -1310,8 +1310,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
             body.useGravity = false;
 
             // 폭발 위력을 속도로 바꿀 때 나누는 값입니다(임펄스 / 질량).
-            // 1이면 근거리 폭발에 초속 35m로 날아가 버립니다.
-            body.mass = 3f;
+            // 1이면 근거리 폭발에 초속 35m로 날아가 버립니다. 호스트가 남의 캐릭터를
+            // 계산할 때도 같은 값을 써야 해서 상수를 공유합니다.
+            body.mass = BlastImpulse.PlayerMass;
         }
 
         return stunnable;

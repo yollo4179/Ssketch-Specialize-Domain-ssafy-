@@ -1,0 +1,137 @@
+using UnityEngine;
+
+/// <summary>
+/// 폭발 넉백의 <b>모양</b>입니다. 반경·세기뿐 아니라 "어디서 밀어내는가"까지 담습니다.
+/// </summary>
+/// <remarks>
+/// <para>
+/// 폭심을 대상보다 <see cref="UpwardOffset"/>만큼 아래에 두는 것이 핵심입니다. 그래야
+/// 발밑에서 터진 폭발이 대상을 <b>위로</b> 띄웁니다. 폭심을 그대로 쓰면 방향이 거의
+/// 수평이 되어, 맞은 사람이 뜨지 않고 바닥을 미끄러지듯 밀려납니다.
+/// </para>
+/// <para>
+/// <see cref="UpwardBoost"/>는 그렇게 얻은 수직 성분을 한 번 더 키웁니다. 이 프로젝트의
+/// 중력은 -20으로 무거워서, 계산된 수직 속도를 그대로 주면 0.7m 정도 뜨다 말아 역시
+/// "수평으로만 밀린다"고 느껴집니다.
+/// </para>
+/// </remarks>
+[System.Serializable]
+public struct BlastProfile
+{
+    [Tooltip("이 거리 안의 대상이 폭발에 휘말립니다(m). 0이면 범위 피해가 없습니다.")]
+    [Min(0f)] public float Radius;
+
+    [Tooltip("폭심에서의 임펄스 세기입니다. 대상 질량으로 나눠 속도 변화가 됩니다.")]
+    [Min(0f)] public float Force;
+
+    [Tooltip("거리에 따라 세기가 줄어드는 정도입니다. 클수록 가장자리가 급격히 약해집니다.")]
+    [Min(0.1f)] public float FalloffPower;
+
+    [Tooltip("폭심을 대상보다 이만큼 아래로 내려 잡습니다(m). 클수록 위로 뜹니다.")]
+    [Min(0f)] public float UpwardOffset;
+
+    [Tooltip("계산된 수직 성분에 곱하는 배율입니다. 1이면 계산값 그대로입니다.")]
+    [Min(0f)] public float UpwardBoost;
+
+    /// <summary>범위 피해가 있는 무기인지입니다.</summary>
+    public readonly bool HasBlast => Radius > 0f && Force > 0f;
+
+    /// <summary>범위 피해가 없습니다(권총·방망이 등 직격 무기).</summary>
+    public static BlastProfile None => default;
+
+    /// <summary>
+    /// 로켓 폭발의 기본 모양입니다. <c>PF_Rocket</c>의 <see cref="RocketProjectile"/>에
+    /// 맞춰 둔 값이라, 쏜 본인(로컬 폭발)과 남(호스트 판정)이 같게 느껴집니다.
+    /// </summary>
+    public static BlastProfile Rocket => new BlastProfile
+    {
+        Radius = 4.5f,
+        Force = 35f,
+        FalloffPower = 1.35f,
+        UpwardOffset = 0.8f,
+        UpwardBoost = 2f,
+    };
+
+    /// <summary>반경만 바꾼 사본입니다. 모양은 그대로 두고 범위만 무기별로 조정합니다.</summary>
+    public readonly BlastProfile WithRadius(float radius)
+    {
+        BlastProfile copy = this;
+        copy.Radius = radius;
+        return copy;
+    }
+
+    /// <summary>세기와 수직 배율만 바꾼 사본입니다.</summary>
+    public readonly BlastProfile WithForce(float force, float upwardBoost)
+    {
+        BlastProfile copy = this;
+        if (force > 0f) copy.Force = force;
+        if (upwardBoost > 0f) copy.UpwardBoost = upwardBoost;
+        return copy;
+    }
+}
+
+/// <summary>
+/// 폭발이 대상을 어느 쪽으로 얼마나 밀어내는지 계산합니다.
+/// </summary>
+/// <remarks>
+/// 이 계산이 <b>한 곳에만</b> 있어야 하는 이유가 있습니다. 로켓런처는 쏜 본인의 화면에서는
+/// <see cref="RocketProjectile"/>이 로컬로 터뜨리고, 남에게는 호스트가 판정해 적용합니다.
+/// 두 경로가 각자 계산하면 같은 폭발인데 본인만 뜨고 남은 미끄러지는 식으로 갈라집니다 —
+/// 실제로 그렇게 갈라져 있었습니다.
+/// </remarks>
+public static class BlastImpulse
+{
+    /// <summary>
+    /// 폭발 임펄스를 속도로 바꿀 때 나누는 플레이어 질량입니다.
+    /// </summary>
+    /// <remarks>
+    /// 내 캐릭터에는 <c>InGameEntryPoint.EnsurePlayerStunnable</c>이 이 값을 가진 Rigidbody를
+    /// 붙여 주지만, 호스트가 들고 있는 <b>남의 캐릭터에는 그 과정이 없습니다</b>. 그래서
+    /// 질량을 못 찾으면 1로 계산되어 남만 세 배 세게 날아갔습니다. 못 찾을 때 쓸 값을
+    /// 여기 하나로 두고, 붙이는 쪽도 이 값을 씁니다.
+    /// </remarks>
+    public const float PlayerMass = 3f;
+
+    /// <summary>
+    /// 밀려나는 방향과 거리 감쇠를 구합니다. 범위 밖이면 <c>false</c>입니다.
+    /// </summary>
+    public static bool TryResolveDirection(in BlastProfile profile, Vector3 center,
+        Vector3 targetCenter, out Vector3 direction, out float falloff)
+    {
+        direction = Vector3.up;
+        falloff = 0f;
+
+        if (profile.Radius <= 0f) return false;
+
+        float distance = Vector3.Distance(targetCenter, center);
+        falloff = Mathf.Pow(
+            1f - Mathf.Clamp01(distance / profile.Radius),
+            Mathf.Max(0.1f, profile.FalloffPower));
+
+        if (falloff <= 0f) return false;
+
+        // 폭심을 대상보다 아래로 내려 잡아, 발밑 폭발이 위로 띄우게 합니다.
+        Vector3 origin = center - Vector3.up * profile.UpwardOffset;
+        Vector3 fromOrigin = targetCenter - origin;
+        direction = fromOrigin.sqrMagnitude > 0.000001f ? fromOrigin.normalized : Vector3.up;
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="CharacterMotor"/>로 움직이는 대상(플레이어)에게 줄 속도 변화를 구합니다.
+    /// </summary>
+    public static bool TryResolveVelocity(in BlastProfile profile, Vector3 center,
+        Vector3 targetCenter, float mass, out Vector3 velocityChange, out float falloff)
+    {
+        velocityChange = Vector3.zero;
+
+        if (!TryResolveDirection(profile, center, targetCenter, out Vector3 direction, out falloff))
+        {
+            return false;
+        }
+
+        velocityChange = direction * (profile.Force * falloff / Mathf.Max(0.01f, mass));
+        velocityChange.y *= profile.UpwardBoost;
+        return true;
+    }
+}

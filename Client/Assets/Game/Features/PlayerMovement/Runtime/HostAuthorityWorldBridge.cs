@@ -133,6 +133,10 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     public bool TryGetActor(uint entityIdentifier, out HostAuthoritativeCharacter actor) =>
         _actors.TryGetValue(entityIdentifier, out actor) && actor != null;
 
+    /// <summary>지금 이 월드에 있는 권위 캐릭터 전부입니다. 폭발처럼 <b>한 명이 아니라
+    /// 범위</b>를 보는 판정이 씁니다.</summary>
+    public IReadOnlyCollection<HostAuthoritativeCharacter> Actors => _actors.Values;
+
     private void OnDestroy()
     {
         if (_session != null)

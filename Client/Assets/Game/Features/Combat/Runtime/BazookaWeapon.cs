@@ -6,17 +6,40 @@ using UnityEngine.InputSystem;
 /// <see cref="RocketProjectile"/>을 발사합니다 (프리팹 참조 없이 절차적으로).
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown, IRangedWeapon
+public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
+    IRangedWeapon, IHostAttackWeapon
 {
     [SerializeField] private Transform _muzzle;
     [SerializeField] private float _pickupDistance = 2.2f;
     [SerializeField] private float _rocketSpeed = 22f;
     [SerializeField] private float _fireCooldown = 0.7f;
 
+    [Header("호스트 권위 판정")]
+    [Tooltip("호스트가 명중을 판정하는 사거리(m)입니다. WeaponCatalog 의 로켓런처와 "
+        + "같은 값을 기본으로 둡니다.")]
+    [SerializeField, Min(0f)] private float _hostAttackRange = 80f;
+
+    [Tooltip("맞은 대상이 기절하는 시간(초)입니다.")]
+    [SerializeField, Range(0f, 3f)] private float _hostStunDuration = 1.5f;
+
+    [Tooltip("한 방에 더해지는 기절 게이지 누적량입니다(가득 = 100).")]
+    [SerializeField, Min(0f)] private float _hostStunImpact = 100f;
+
+    [Tooltip("맞은 대상을 밀어내는 세기입니다.")]
+    [SerializeField, Min(0f)] private float _hostKnockbackSpeed = 4f;
+
+    [Tooltip("착탄 지점 주변으로 함께 피해를 주는 반경(m)입니다. PF_Rocket 의 "
+        + "_explosionRadius 와 같아야 쏜 본인의 로컬 폭발과 남에게 적용되는 판정이 "
+        + "같은 범위·같은 세기가 됩니다.")]
+    [SerializeField, Min(0f)] private float _hostBlastRadius = 4.5f;
+
     private Transform _player;
     private bool _held;
     private float _nextFireTime;
     private PoolScope _poolScope;
+
+    /// <summary>네트워크에 올라간 이 무기의 Object 입니다. 없으면 로컬 전용입니다.</summary>
+    private HostAuthorityObjectReplica _networkReplica;
 
     public ePrefabId ItemPrefabId => ePrefabId.PICKUP_BAZOOKA;
 
@@ -28,6 +51,71 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public float CooldownDuration => _fireCooldown;
 
     public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
+
+    // ------------------------------------------------------- 호스트 권위 판정용
+    //
+    // 호스트는 남의 무기 인스턴스를 들고 있지 않고 수치만 씁니다. HitscanGun 과 같은
+    // 방식으로 Host* 로 노출합니다.
+
+    public float HostAttackRange => _hostAttackRange;
+
+    public float HostStunDuration => _hostStunDuration;
+
+    public float HostStunImpact => _hostStunImpact;
+
+    public float HostKnockbackSpeed => _hostKnockbackSpeed;
+
+    // IHostAttackWeapon
+    public bool HostIsMelee => false;
+    public float HostHitRadius => 0f;
+    public float HostStunSeconds => _hostStunDuration;
+    /// <summary>폭발 모양은 로켓 기본값을 쓰고 반경만 이 무기 설정을 따릅니다 —
+    /// 세기·수직 배율을 여기서 따로 정하면 로컬 폭발과 갈라집니다.</summary>
+    public BlastProfile HostBlast => BlastProfile.Rocket.WithRadius(_hostBlastRadius);
+    public float HostProjectileSpeed => _rocketSpeed;
+
+    /// <summary>게이지 규약입니다(기획서 §4.1). 카탈로그 무기·맨손과 같습니다.</summary>
+    public bool HostUsesStunGauge => true;
+
+    public float HostCooldownSeconds => CooldownDuration;
+    public Vector3 HostMuzzlePosition => _muzzle != null ? _muzzle.position : transform.position;
+    public ePrefabId HostNetworkDefinitionId => ePrefabId.PICKUP_BAZOOKA;
+
+    /// <summary>
+    /// 남이 쏜 로켓을 내 화면에 그립니다.
+    /// </summary>
+    /// <remarks>
+    /// 판정은 호스트가 이미 끝냈으므로 <b>연출만</b> 필요합니다. 같은 로켓 프리팹을 쓰되
+    /// 소유자를 넘기지 않아, 날아가며 다시 판정하지 않고 보이기만 합니다.
+    /// </remarks>
+    public void HostPresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
+        bool hasHit)
+    {
+        Vector3 from = _muzzle != null ? _muzzle.position : transform.position;
+        Vector3 direction = endPoint - from;
+        if (direction.sqrMagnitude < 0.0001f) return;
+        direction.Normalize();
+
+        Transform rocketTransform;
+        RocketProjectile projectile;
+        if (_poolScope != null)
+        {
+            PoolableObject pooled = _poolScope.Rent(ePrefabId.ROCKET);
+            rocketTransform = pooled.transform;
+            projectile = pooled.GetComponent<RocketProjectile>();
+        }
+        else
+        {
+            GameObject rocket = BuildRocket();
+            rocketTransform = rocket.transform;
+            projectile = rocket.GetComponent<RocketProjectile>();
+        }
+
+        rocketTransform.SetPositionAndRotation(
+            from, Quaternion.LookRotation(direction, Vector3.up));
+        // 남이 쏜 것을 그리기만 합니다. 판정은 이미 호스트가 끝냈습니다.
+        projectile.Launch(direction, _rocketSpeed, null, _poolScope, hostJudgesActors: true);
+    }
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : 바주카 줍기";
@@ -60,7 +148,74 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     public bool CanInteract(Vector3 interactorPosition) => !_held;
 
-    public void Interact() => PickUp();
+    public void Interact()
+    {
+        // 접속 중이면 호스트가 소유권을 정합니다. 로컬에서 먼저 들면 장비 fence 가
+        // 어긋나 발사가 거부됩니다.
+        ResolveNetworkReplica();
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestPickup();
+            return;
+        }
+
+        PickUp();
+    }
+
+    /// <summary>호스트가 판정을 맡는 접속 상태인지입니다. 픽업·드롭이 쓰는 판단과
+    /// 같은 조건이라, 발사 판정만 따로 어긋나지 않습니다.</summary>
+    private bool IsHostJudged
+    {
+        get
+        {
+            ResolveNetworkReplica();
+            return _networkReplica != null && _networkReplica.IsConfigured;
+        }
+    }
+
+    private void ResolveNetworkReplica()
+    {
+        HostAuthorityObjectReplica replica = GetComponent<HostAuthorityObjectReplica>();
+        if (replica == _networkReplica) return;
+
+        if (_networkReplica != null) _networkReplica.StateApplied -= OnAuthorityStateApplied;
+        _networkReplica = replica;
+        if (_networkReplica != null) _networkReplica.StateApplied += OnAuthorityStateApplied;
+    }
+
+    /// <summary>호스트가 소유권을 확정한 뒤에야 실제로 손에 듭니다. 이 구독이 없으면
+    /// 남의 화면에는 든 것처럼 보이지만 조준도 발사도 되지 않습니다.</summary>
+    private void OnAuthorityStateApplied(HostObjectStateRecord state)
+    {
+        if (_networkReplica.IsHeldByLocalPlayer)
+        {
+            if (!_held) PickUp();
+            return;
+        }
+
+        if (_held) ApplyDrop();
+    }
+
+    private async void RequestPickup()
+    {
+        try
+        {
+            ObjectInteractionResponse response =
+                await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
+            Debug.Log($"[HostObject][로켓런처 줍기 응답] result={response.Result.Result} " +
+                $"commit={response.Result.CommittedSequence}");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError($"[HostObject][로켓런처 줍기 실패] {exception}");
+        }
+    }
+
+    private async void RequestDrop()
+    {
+        try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
+        catch (System.Exception exception) { Debug.LogException(exception); }
+    }
 
     private void Update()
     {
@@ -123,6 +278,18 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     public void Drop()
     {
+        ResolveNetworkReplica();
+        if (_networkReplica != null && _networkReplica.IsConfigured)
+        {
+            RequestDrop();
+            return;
+        }
+
+        ApplyDrop();
+    }
+
+    private void ApplyDrop()
+    {
         _held = false;
         HeldItemUtility.NotifyDropped(this);
         transform.SetParent(null, true);
@@ -176,7 +343,10 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         rocketTransform.SetPositionAndRotation(
             _muzzle.position, Quaternion.LookRotation(launchDirection, Vector3.up));
-        projectile.Launch(launchDirection, _rocketSpeed, _player.gameObject, _poolScope);
+        // 접속 중이면 사람에게 주는 넉백은 호스트가 정합니다. 로켓은 날아가고 터지는
+        // 모습만 담당합니다.
+        projectile.Launch(launchDirection, _rocketSpeed, _player.gameObject, _poolScope,
+            IsHostJudged);
 
         Rigidbody playerBody = _player.GetComponent<Rigidbody>();
         if (playerBody != null)
