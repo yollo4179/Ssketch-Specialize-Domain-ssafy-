@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
@@ -31,7 +31,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
 
     private float _elapsed;
 
-    /// <summary>로비로 넘어가는 중입니다. 씬이 실제로 바뀌기까지 한 프레임이 더 돌 수 있어,
+    /// <summary>대기실로 넘어가는 중입니다. 씬이 실제로 바뀌기까지 한 프레임이 더 돌 수 있어,
     /// 그 사이에 두 번 요청하지 않도록 잠급니다.</summary>
     private bool _leaving;
 
@@ -57,7 +57,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         // 통째로 씹힙니다(에디터가 포커스를 잃은 상태에서는 거의 항상 씹혔습니다).
         if (AcceptsInput && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame)
         {
-            ReturnToLobby();
+            ReturnToWaitingRoom();
         }
     }
 
@@ -245,16 +245,32 @@ public sealed class EndingEntryPoint : MonoBehaviour
 
         DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
         _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
-        GUI.Label(rect, "로비로 돌아가기 (Enter)", _small);
+        GUI.Label(rect, "대기실로 돌아가기 (Enter)", _small);
 
         // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
         if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
         {
-            ReturnToLobby();
+            ReturnToWaitingRoom();
         }
     }
 
-    private void ReturnToLobby()
+    /// <summary>
+    /// 엔딩을 닫고 <b>대기실로 바로</b> 돌아갑니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 로비 씬을 거쳤습니다. 그런데 <c>LobbyScene</c> 이 하는 일은 버튼을 하나
+    /// 그려 누르면 대기실을 여는 것뿐이고(<see cref="LobbyEntryPoint"/>), 방 목록·방
+    /// 참가는 메인 메뉴에 있습니다. 즉 사람이 뜻 없는 클릭을 한 번 더 하는 화면이었습니다.
+    ///
+    /// 방은 살아 있습니다 — <c>RoomService.LeaveAsync</c> 를 부르는 곳은 대기실의
+    /// "방 나가기" 버튼뿐이라, 매치가 끝나도 방 명단이 그대로 남습니다.
+    ///
+    /// <b>다만 지금은 여기서 다음 판을 시작할 수 없습니다.</b> 서버가 게임을 시작할 때
+    /// 방을 <c>RoomState::Playing</c> 으로 바꾸고 <b>되돌리지 않아서</b>, 준비·게임
+    /// 시작·스킨 변경·강퇴·재입장이 모두 <c>InvalidState</c> 로 거부됩니다. 이건 서버에서
+    /// 고쳐야 하는 부분이고, 이 화면을 로비로 되돌린다고 풀리는 문제가 아닙니다.
+    /// </remarks>
+    private void ReturnToWaitingRoom()
     {
         if (_leaving)
         {
@@ -265,15 +281,15 @@ public sealed class EndingEntryPoint : MonoBehaviour
         if (instance == null || instance.Services == null)
         {
             // 엔딩 씬만 단독으로 띄운 경우입니다 — 게임 흐름이 없으니 돌아갈 곳도 없습니다.
-            Debug.LogWarning("[Ending] GameInstance가 없어 로비로 돌아갈 수 없습니다.");
+            Debug.LogWarning("[Ending] GameInstance가 없어 대기실로 돌아갈 수 없습니다.");
             return;
         }
 
         _leaving = true;
 
         // 다음 판을 위해 성적표를 비웁니다 — 안 그러면 이전 결과가 그대로 남습니다.
-        MatchResult.Clear("엔딩을 닫고 로비로 돌아감");
-        instance.Services.SceneFlow.Load(eSceneId.Lobby);
+        MatchResult.Clear("엔딩을 닫고 대기실로 돌아감");
+        instance.Services.SceneFlow.Load(eSceneId.WaitingRoom);
     }
 
     private static Rect Grow(Rect rect, float amount)
