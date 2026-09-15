@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 22fa8c4684664ad19b234c4ddc28b092, type: 3}
   m_Name: PlayerAnimationConfig
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   _horizontalParameter: Horizontal
   _verticalParameter: Vertical
   _speedParameter: Speed
@@ -20,8 +20,8 @@ MonoBehaviour:
   _groundedParameter: OnGround
   _basicAttackParameter: OnBaseAttack
   _basicAttackState: Base Layer.BasicAttack
-  _hitReactionClip: {fileID: 7400000, guid: 0626cec5c54ec454eacdceda8f979547, type: 2}
-  _stunClip: {fileID: 7400000, guid: 50b8a08b290e7b045860073231f77e76, type: 2}
+  _hitReactionClip: {fileID: 7400000, guid: 89f0c3ed718ffa34d85dde9004aecc5c, type: 3}
+  _stunClip: {fileID: 7400000, guid: 759a2d8259da5fa4996c08563e3908b8, type: 3}
   _hitReactionLeadSeconds: 0.2
   _characterModeCatalog: {fileID: 11400000, guid: ce8b59f477a34f1d9e5d7b01f45ec946, type: 2}
   _attackExitNormalizedTime: 0.95
