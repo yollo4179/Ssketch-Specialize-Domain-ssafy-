@@ -57,6 +57,38 @@ public static class MatchResult
     public static int TiedAtTopCount { get; private set; }
 
     /// <summary>
+    /// 동점을 결투장에서 가린 결과입니다. 결투를 하지 않았으면 null 입니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="RequiresDeathmatch"/>는 <b>점수가 동점이었다</b>는 사실이라 결투가
+    /// 끝나도 그대로 둡니다 — 그 판이 어떻게 끝났는지를 지우면 엔딩이 평범한 우승과
+    /// 결투 우승을 구분할 수 없습니다. 우승자는 이 값으로 따로 싣습니다.
+    /// </remarks>
+    public static Entry DeathmatchWinner { get; private set; }
+
+    /// <summary>결투장에서 마지막까지 남은 사람을 싣습니다.</summary>
+    /// <param name="displayName">화면에 띄울 이름입니다.</param>
+    /// <param name="isLocalPlayer">이 클라이언트가 이겼습니까.</param>
+    public static void SetDeathmatchWinner(string displayName, bool isLocalPlayer)
+    {
+        if (string.IsNullOrEmpty(displayName))
+        {
+            // 이름 없는 우승자를 싣느니 결투를 안 한 것으로 둡니다 — 엔딩이 빈칸을
+            // "우승 — "으로 그리는 것보다 동점 사실을 그대로 알리는 편이 낫습니다.
+            DeathmatchWinner = null;
+            return;
+        }
+
+        int score = Ranking.Count > 0 ? Ranking[0].Score : 0;
+        DeathmatchWinner = new Entry
+        {
+            Label = displayName,
+            Score = score,
+            IsLocalPlayer = isLocalPlayer,
+        };
+    }
+
+    /// <summary>
     /// 라운드마다 최고작 후보를 갱신합니다 — 지금까지의 최고점보다 높을 때만 사진을
     /// 새로 뜹니다. 아침이 끝나면 그림 오브젝트가 파괴되므로(완전판 §3) 그 전에
     /// 불러야 합니다.
@@ -135,5 +167,6 @@ public static class MatchResult
         TotalRounds = 0;
         RequiresDeathmatch = false;
         TiedAtTopCount = 1;
+        DeathmatchWinner = null;
     }
 }

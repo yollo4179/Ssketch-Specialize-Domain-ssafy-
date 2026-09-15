@@ -19,10 +19,10 @@ MonoBehaviour:
     PadAnchor: {x: -14, y: 0, z: 0}
     PadRowYawDeg: 90
     PadSpacing: 3
-  - Id: willowvillage
-    DisplayName: "\uBC84\uB4DC\uB098\uBB34 \uB9C8\uC744"
-    ArrivalPosition: {x: 1.8, y: -603.68, z: 0}
-    PadAnchor: {x: 0, y: -603.9, z: 0}
+  - Id: duelarena
+    DisplayName: "\uACB0\uD22C\uC7A5"
+    ArrivalPosition: {x: 0, y: -1199.05, z: 4}
+    PadAnchor: {x: 0, y: -1199.25, z: 0}
     PadRowYawDeg: 90
     PadSpacing: 3
   - Id: creekforest
@@ -33,14 +33,10 @@ MonoBehaviour:
     PadSpacing: 3
   _routes:
   - FromId: village
-    ToId: willowvillage
+    ToId: creekforest
   - FromId: village
-    ToId: creekforest
-  - FromId: willowvillage
-    ToId: village
-  - FromId: willowvillage
-    ToId: creekforest
+    ToId: duelarena
   - FromId: creekforest
     ToId: village
-  - FromId: creekforest
-    ToId: willowvillage
+  - FromId: duelarena
+    ToId: village

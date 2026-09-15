@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>인게임 집과 이젤을 구성합니다. 실제 참가자 순서에 따라 소유권을 배정하고 온라인 캔버스를 연결합니다.</summary>
@@ -22,7 +22,8 @@ public static class DrawingSliceBootstrap
         PromptConfig promptConfig = null,
         int? totalRounds = null,
         DrawingService networkService = null,
-        bool installDoorLocks = true)
+        bool installDoorLocks = true,
+        DuelArenaConfig duelArenaConfig = null)
     {
         _drawingConfig = drawingConfig;
         _networkService = networkService;
@@ -32,6 +33,7 @@ public static class DrawingSliceBootstrap
         _pendingLayout = layout;
         _pendingPhaseConfig = phaseConfig;
         _pendingPromptConfig = promptConfig;
+        _pendingDuelArenaConfig = duelArenaConfig;
         _pendingInstallDoorLocks = installDoorLocks;
         _hasPendingArgs = true;
 
@@ -87,7 +89,7 @@ public static class DrawingSliceBootstrap
 
         // 씬 시작과 동시에 타이머가 돌기 시작하도록 미리 접근해 생성하고, 기획이 조정하는
         // 값(페이즈 길이/라운드 수/주제 단어)을 주입한다. 설정이 null이면 기본값으로 돈다.
-        PhaseController.Instance.Configure(phaseConfig, promptConfig, totalRounds);
+        PhaseController.Instance.Configure(phaseConfig, promptConfig, totalRounds, duelArenaConfig);
 
         // 마을을 세우기 전에 배치를 확정합니다. 실패하면 <b>아무것도 짓지 않습니다</b> —
         // 일부만 지으면 자리를 못 받은 참가자가 집 없이 시작하고, 그 상태가 화면상
@@ -218,6 +220,7 @@ public static class DrawingSliceBootstrap
     private static MapLayoutConfig _pendingLayout;
     private static PhaseConfig _pendingPhaseConfig;
     private static PromptConfig _pendingPromptConfig;
+    private static DuelArenaConfig _pendingDuelArenaConfig;
     private static bool _pendingInstallDoorLocks;
 
     /// <summary>
@@ -235,7 +238,8 @@ public static class DrawingSliceBootstrap
             _drawingConfig,
             _pendingPromptConfig,
             networkService: _networkService,
-            installDoorLocks: _pendingInstallDoorLocks);
+            installDoorLocks: _pendingInstallDoorLocks,
+            duelArenaConfig: _pendingDuelArenaConfig);
     }
 
     /// <summary>

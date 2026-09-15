@@ -264,6 +264,17 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
                     ? $"결과: 최상위 동점 {phase.Match.TopTied().Count}명 — 데스매치 필요"
                     : $"결과: 1위 {(phase.Match.Winner != null ? phase.Match.Winner.Label : "없음")}");
         }
+
+        // 결투장은 "최종 점수 동점"으로만 열립니다. 그 조건을 손으로 만들기가 사실상
+        // 불가능해서, 개발 빌드에서는 여기서 바로 내려갈 수 있게 둡니다.
+        if (GUILayout.Button("결투장 열기 (개발용 — 점수 무시)"))
+        {
+            if (!phase.ForceStartDeathmatchForTesting())
+            {
+                Debug.LogWarning("[DuelArena] 결투를 시작하지 못했습니다. 명단이 2명 미만이거나 "
+                    + "PrefabCatalog 에 DUEL_ARENA 가 없습니다.");
+            }
+        }
     }
 
 

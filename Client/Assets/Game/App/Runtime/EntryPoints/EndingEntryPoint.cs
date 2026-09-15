@@ -178,10 +178,20 @@ public sealed class EndingEntryPoint : MonoBehaviour
             new Rect(0f, Screen.height * 0.04f, Screen.width, 44f),
             MatchResult.TotalRounds + "일이 지났습니다", _title);
 
-        // 최상위가 동점이면 우승자를 발표하지 않습니다 (팀 결정: 동점은 데스매치로).
-        // 데스매치 자체는 아직 없으므로 여기서는 그 사실만 알립니다 — 조용히 1위를
-        // 발표하면 데스매치를 해야 하는 판이 그냥 끝나고 아무도 모릅니다.
-        if (MatchResult.RequiresDeathmatch)
+        // 동점을 결투장에서 가렸으면 그 결과를 발표합니다. 점수 1위가 아니라 장외패로
+        // 살아남은 사람이 우승자입니다 — 점수만 보고 발표하면 결투를 한 의미가 없습니다.
+        if (MatchResult.DeathmatchWinner != null)
+        {
+            _line.normal.textColor = new Color(1f, 0.88f, 0.45f, fade);
+            GUI.Label(
+                new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
+                "결투 우승 — " + MatchResult.DeathmatchWinner.Label + "   (동점 " +
+                MatchResult.TiedAtTopCount + "명, " + MatchResult.DeathmatchWinner.Score + "점)",
+                _line);
+        }
+        // 최상위가 동점인데 결투를 못 한 경우입니다 (결투장을 세우지 못했거나 단독 씬).
+        // 조용히 1위를 발표하면 데스매치를 해야 하는 판이 그냥 끝나고 아무도 모릅니다.
+        else if (MatchResult.RequiresDeathmatch)
         {
             _line.normal.textColor = new Color(1f, 0.72f, 0.4f, fade);
             GUI.Label(

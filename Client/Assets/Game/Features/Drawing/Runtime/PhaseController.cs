@@ -414,6 +414,12 @@ public sealed class PhaseController : MonoBehaviour
 
     private MorningReviewStage _reviewStage;
 
+    /// <summary>동점으로 끝났을 때 장외패로 가리는 결투장입니다. 동점이 아니면 만들지
+    /// 않습니다.</summary>
+    private DuelArenaStage _duelStage;
+
+    private DuelArenaConfig _duelArenaConfig;
+
     private RoundPrompt _prompt;
 
     /// <summary>라이벌 3명을 낮이 시작되자마자 준비 완료로 두는 프로토타입 임시 처리입니다.
@@ -432,10 +438,16 @@ public sealed class PhaseController : MonoBehaviour
     ///
     /// <paramref name="promptConfig"/>는 주제 단어 목록입니다. 이것도 없으면 주제 자리에
     /// 그 사실을 적어 두고 페이즈는 그대로 돌아갑니다.
-    /// <paramref name="totalRounds"/>는 방의 MaxDay이며, 있으면 에셋 기본값보다 우선합니다.</summary>
+    /// <paramref name="totalRounds"/>는 방의 MaxDay이며, 있으면 에셋 기본값보다 우선합니다.
+    ///
+    /// <paramref name="duelArenaConfig"/>는 동점일 때 내려가는 결투장의 수치입니다. 없으면
+    /// 코드 기본값으로 세웁니다 — 설정 에셋을 연결하지 않은 씬에서도 동점 판이 결투로
+    /// 이어져야 하기 때문입니다.</summary>
     public void Configure(PhaseConfig config, PromptConfig promptConfig = null,
-        int? totalRounds = null)
+        int? totalRounds = null, DuelArenaConfig duelArenaConfig = null)
     {
+        _duelArenaConfig = duelArenaConfig;
+
         // 주제는 페이즈 설정과 별개 에셋이라 따로 받습니다. 첫 라운드 주제는 여기서
         // 뽑힙니다 — Awake 시점에는 아직 단어 목록을 받기 전입니다.
         _prompt = new RoundPrompt(promptConfig);
@@ -476,6 +488,15 @@ public sealed class PhaseController : MonoBehaviour
 
     private void Update()
     {
+        // 결투는 매치가 끝난 뒤에 도는 판이라 아래 두 갈래(호스트 시계 / 로컬 타이머)
+        // 보다 먼저 돌려야 합니다. 둘 다 IsMatchOver 에서 되돌아가므로, 뒤에 두면
+        // 결투가 한 프레임도 돌지 않습니다.
+        if (_duelStage != null && _duelStage.IsRunning)
+        {
+            _duelStage.Tick(Time.deltaTime);
+            return;
+        }
+
         if (NetworkControlled)
         {
             // 호스트가 알려 준 남은 시간을 로컬에서 이어 셉니다. 이것이 없으면 화면의
@@ -719,6 +740,61 @@ public sealed class PhaseController : MonoBehaviour
             easel.ForceFinishIfPainting();
         }
 
+        // 최상위가 동점이면 엔딩으로 가지 않고 결투장으로 내려갑니다 (팀 결정 d6:
+        // 동점은 데스매치로). 결투를 시작했으면 엔딩은 승부가 난 뒤에 열립니다 —
+        // 여기서 씬을 넘기면 방금 내려보낸 사람들이 그대로 사라집니다.
+        if (MatchResult.RequiresDeathmatch && TryStartDeathmatch(Match.TopTied())) return;
+
+        GoToEnding();
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    /// <summary>
+    /// <b>개발 전용.</b> 점수와 상관없이 지금 명단 그대로 결투를 시작합니다.
+    /// </summary>
+    /// <remarks>
+    /// 정식 진입로는 "최종 점수 동점"뿐이라, 결투장을 눈으로 확인하려면 넷이서 같은
+    /// 점수로 3라운드를 끝내야 합니다. 그 조건을 만들기가 사실상 불가능해서 개발 빌드에만
+    /// 문을 하나 둡니다 — <see cref="HostAuthorityPlaytestRunner"/>의 버튼이 부릅니다.
+    /// </remarks>
+    public bool ForceStartDeathmatchForTesting() =>
+        TryStartDeathmatch(Match != null ? Match.Participants : null);
+#endif
+
+    /// <summary>
+    /// 동점자들을 결투장으로 내려보냅니다. 내려보내지 못하면 false 이고, 부르는 쪽은
+    /// 평소대로 엔딩으로 갑니다 — 엔딩이 동점 사실만 알리는 이전 동작입니다.
+    /// </summary>
+    private bool TryStartDeathmatch(IReadOnlyList<MatchParticipant> fighters)
+    {
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        if (services == null)
+        {
+            // 페이즈 로직만 돌리는 단독 테스트 씬입니다. 결투장을 세울 수 없습니다.
+            return false;
+        }
+
+        if (_duelStage == null)
+        {
+            _duelStage = new DuelArenaStage(_duelArenaConfig, services.Prefabs);
+            _duelStage.Settled += OnDeathmatchSettled;
+        }
+
+        return _duelStage.TryOpen(fighters);
+    }
+
+    /// <summary>결투가 끝났습니다. 우승자를 성적표에 싣고 엔딩을 엽니다.</summary>
+    private void OnDeathmatchSettled(DuelArenaBout.Fighter winner)
+    {
+        MatchResult.SetDeathmatchWinner(
+            winner != null ? winner.DisplayName : null,
+            winner != null && winner.IsLocalPlayer);
+
+        GoToEnding();
+    }
+
+    private void GoToEnding()
+    {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
@@ -786,6 +862,13 @@ public sealed class PhaseController : MonoBehaviour
             _reviewStage.Submitted -= OnReviewSubmitted;
             _reviewStage.Dispose();
             _reviewStage = null;
+        }
+
+        if (_duelStage != null)
+        {
+            _duelStage.Settled -= OnDeathmatchSettled;
+            _duelStage.Close();
+            _duelStage = null;
         }
 
         if (_instance == this)

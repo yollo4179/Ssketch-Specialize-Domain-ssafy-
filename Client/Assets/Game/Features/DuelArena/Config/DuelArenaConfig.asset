@@ -20,3 +20,5 @@ MonoBehaviour:
   _rimRockHeight: 1.1
   _spawnRingRadius: 9
   _eliminationDepth: -8
+  _missingGraceSeconds: 3
+  _resultHoldSeconds: 2.5

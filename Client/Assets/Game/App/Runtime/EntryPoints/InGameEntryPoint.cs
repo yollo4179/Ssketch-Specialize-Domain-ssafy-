@@ -17,6 +17,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
     [SerializeField] private PlayerAnimationConfig _playerAnimationConfig;
     [SerializeField] private PhaseConfig _phaseConfig;
 
+    [Tooltip("최종 점수가 동점일 때 내려가는 결투장의 배치 수치입니다. 비워 두면 코드 "
+        + "기본값으로 결투장을 세웁니다 — Create > Game > Map > Duel Arena Config.")]
+    [SerializeField] private DuelArenaConfig _duelArenaConfig;
+
     [Tooltip("전송 주기·보간 지연 등 네트워크 수치입니다. 비워 두면 코드 기본값으로 "
         + "돕니다 - Create > Game > Player > Player Network Config.")]
     [SerializeField] private PlayerNetworkConfig _playerNetworkConfig;
@@ -342,7 +346,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 // 연결합니다. 완성된 그림의 운반은 별도 2400~2409 경로가 담당합니다.
                 ResolvePromptConfig(), networkService: _drawing,
                 totalRounds: services.Room.Current?.MaxDay,
-                installDoorLocks: false);
+                installDoorLocks: false,
+                duelArenaConfig: _duelArenaConfig);
             if (_drawing != null)
             {
                 _drawing.StateChanged += OnDrawingStateChanged;
@@ -397,6 +402,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
             CreekForestLoungeBootstrap.EnsureBuilt(
                 services.Prefabs, _waitingYardConfig,
                 _playerAnimationConfig, _playerMovementConfig, creekForest);
+
+            // 결투장 — 동점일 때 장외패로 가리는 원판입니다. 승부가 날 때만 쓰지만
+            // 씬 시작에 세웁니다. 노선표에 결투장 승강장이 있어서, 결투와 무관하게
+            // 걸어 내려올 수 있어야 하기 때문입니다 — 원판이 없으면 내려서자마자
+            // 무한 낙하합니다.
+            DuelArenaBootstrap.EnsureBuilt(services.Prefabs, _duelArenaConfig);
 
             // 맵끼리 잇는 승강장. 맵이 다 선 뒤에 세웁니다 — 노선표의 도착 좌표가
             // 각 맵의 지면을 전제로 하므로, 지면이 없으면 내려서자마자 떨어집니다.
