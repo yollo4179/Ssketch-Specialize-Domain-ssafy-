@@ -91,7 +91,7 @@ public enum PacketId : ushort
     // "평가는 2300번대 전용 패킷"으로 정해 여기로 옮겼습니다 — 드로잉(2100/2101)과 같은
     // 관례입니다. 그 결과 점수 집계 주체가 Unity 호스트에서 C++ 서버로 바뀝니다.
     SubmitReviewRequest = 2300,               // C2S
-    ReviewConfirmedNotification = 2301,       // S2C Broad
+    EvaluationResultNotification = 2301,      // S2C Broad
 
     // 2400~2499: Object
     HostObjectSpawnRequest = 2400,           // C2S (Host only)

@@ -20,12 +20,11 @@ public sealed class PaintingReviewTests
     {
         PaintingReview review = Review();
 
-        // 네 명이 8·7·6·7을 냈다 → 합 28, 평균 7.
-        Assert.IsTrue(review.ApplyConfirmedScore(reviewerCount: 4, scoreTotal: 28, revision: 1));
+        Assert.IsTrue(review.ApplyConfirmedResult(7f, new[] { "좋아요" }));
 
         Assert.AreEqual(7, review.RoundScore);
         Assert.AreEqual(7f, review.AverageScore, 0.001f);
-        Assert.AreEqual(4, review.ReviewerCount);
+        Assert.AreEqual("좋아요", review.ConfirmedComments[0]);
     }
 
     /// <summary>
@@ -37,8 +36,8 @@ public sealed class PaintingReviewTests
     {
         PaintingReview review = Review();
 
-        // 둘만 냈고 둘 다 9점. 넷으로 나누면 4.5로 떨어진다.
-        Assert.IsTrue(review.ApplyConfirmedScore(reviewerCount: 2, scoreTotal: 18, revision: 1));
+        // 서버는 미제출자를 제외해 계산한 평균만 2301에 담습니다.
+        Assert.IsTrue(review.ApplyConfirmedResult(9f, System.Array.Empty<string>()));
 
         Assert.AreEqual(9, review.RoundScore, "미제출자를 분모에 넣어 점수가 깎였습니다.");
     }
@@ -48,24 +47,22 @@ public sealed class PaintingReviewTests
     {
         PaintingReview review = Review(autoScore: 7);
 
-        Assert.IsTrue(review.ApplyConfirmedScore(reviewerCount: 0, scoreTotal: 0, revision: 1));
+        Assert.IsTrue(review.ApplyConfirmedResult(0f, System.Array.Empty<string>()));
 
         Assert.AreEqual(0, review.RoundScore, "확정이 왔는데 자동 점수로 내려갔습니다.");
     }
 
     /// <summary>
-    /// d5는 분모에 자신을 포함한다는 뜻이고, 클라이언트가 따로 할 일은 없습니다 —
-    /// 호스트가 세어 보낸 인원에 이미 들어 있습니다. 자가 채점을 막는 코드가 실수로
-    /// 들어오면 4인이 낸 그림의 인원이 3으로 보일 것이므로, 그 상황을 고정합니다.
+    /// d5는 서버 집계 정책이고 클라이언트는 자기 작품도 다른 작품과 같은 방식으로
+    /// 서버 평균을 적용합니다.
     /// </summary>
     [Test]
     public void 자가_채점은_인원에_그대로_포함된다()
     {
         PaintingReview review = Review();
 
-        Assert.IsTrue(review.ApplyConfirmedScore(reviewerCount: 4, scoreTotal: 40, revision: 1));
+        Assert.IsTrue(review.ApplyConfirmedResult(10f, System.Array.Empty<string>()));
 
-        Assert.AreEqual(4, review.ReviewerCount);
         Assert.AreEqual(10, review.RoundScore);
     }
 
@@ -93,29 +90,25 @@ public sealed class PaintingReviewTests
         PaintingReview review = Review();
         review.SubmitLocalReview(10, string.Empty);
 
-        review.ApplyConfirmedScore(reviewerCount: 4, scoreTotal: 20, revision: 1);
+        review.ApplyConfirmedResult(5f, System.Array.Empty<string>());
 
         Assert.AreEqual(5, review.RoundScore, "확정보다 로컬 점수가 이겼습니다.");
         Assert.IsTrue(review.IsLocalReviewConfirmed);
     }
 
     /// <summary>
-    /// 늦게 도착한 옛 확정이 최신 점수를 덮으면, 누군가 늦게 제출해 점수가 오른 것이
-    /// 되돌아갑니다.
+    /// 2301에는 revision이 없고 라운드 종료 시 한 번 확정되므로, 같은 라운드 결과가
+    /// 다시 오면 마지막 서버 값을 반영합니다.
     /// </summary>
     [Test]
-    public void 지난_revision_확정은_무시한다()
+    public void 재수신한_확정은_마지막_서버_값을_반영한다()
     {
         PaintingReview review = Review();
 
-        Assert.IsTrue(review.ApplyConfirmedScore(3, 27, revision: 5));
+        Assert.IsTrue(review.ApplyConfirmedResult(9f, System.Array.Empty<string>()));
         Assert.AreEqual(9, review.RoundScore);
 
-        Assert.IsFalse(review.ApplyConfirmedScore(1, 1, revision: 4),
-            "지난 revision을 반영했습니다.");
-        Assert.AreEqual(9, review.RoundScore);
-
-        Assert.IsTrue(review.ApplyConfirmedScore(4, 40, revision: 6));
+        Assert.IsTrue(review.ApplyConfirmedResult(10f, System.Array.Empty<string>()));
         Assert.AreEqual(10, review.RoundScore);
     }
 

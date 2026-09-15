@@ -52,9 +52,14 @@ public static class CombatSliceBootstrap
     }
 
     /// <summary>
-    /// 실제 방 참가자끼리 권총·야구방망이만 확인하기 위한 제한된 인게임 구성입니다.
-    /// 일반 카탈로그 무기와 핵 버튼은 생성하지 않습니다.
+    /// 실제 방 참가자끼리 몇 가지 무기만 확인하기 위한 제한된 인게임 구성입니다.
+    /// 나머지 카탈로그 무기와 핵 버튼은 생성하지 않습니다.
     /// </summary>
+    /// <remarks>
+    /// 카탈로그 전체(20종)를 깔면 링이 무기로 가득 차 그림 배달 동선을 가립니다. 그래서
+    /// 확인하려는 것만 골라 놓습니다 — 여기 한 줄을 더하는 것이 무기를 인게임에서
+    /// 만져 보는 방법입니다.
+    /// </remarks>
     public static void EnsurePistolAndClubTestBuilt(
         PoolScope poolScope,
         PrefabFactory prefabs,
@@ -66,12 +71,73 @@ public static class CombatSliceBootstrap
             layout.ItemPickupPosition(2));
         SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_PISTOL,
             layout.ItemPickupPosition(3));
+
+        // 바주카는 전용 프리팹(BazookaWeapon)과 로켓 Pool 을 그대로 씁니다.
+        SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_BAZOOKA,
+            layout.ItemPickupPosition(4));
+
+        // 스턴건은 전용 프리팹이 없습니다. 공용 픽업에 카탈로그 정의를 얹는 쪽이
+        // 이 프로젝트의 규약입니다(PICKUP_CATALOG_WEAPON 주석 참고).
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, StunGunDisplayName,
+            layout.ItemPickupPosition(5));
+    }
+
+    /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
+    /// DisplayName 과 <b>정확히</b> 같아야 합니다 — 이름이 어긋나면 조용히 안 깔립니다.</summary>
+    private const string StunGunDisplayName = "스턴건";
+
+    /// <summary>
+    /// 카탈로그에서 이름으로 하나를 찾아 공용 픽업으로 깔아 둡니다.
+    /// </summary>
+    /// <remarks>
+    /// 이미 같은 무기가 깔려 있으면 건너뜁니다. 플레이어가 주워서 다른 데 놓아둔 것을
+    /// "없다"고 보고 또 만들면 맵에 무기가 늘어납니다.
+    /// </remarks>
+    private static void SpawnCatalogPickupIfMissing(
+        PoolScope poolScope,
+        PrefabFactory prefabs,
+        WeaponCatalog weapons,
+        string displayName,
+        Vector3 position)
+    {
+        if (weapons == null) return;
+
+        WeaponDefinition definition = null;
+        for (int i = 0; i < weapons.Count; i++)
+        {
+            WeaponDefinition candidate = weapons.Get(i);
+            if (candidate != null && candidate.DisplayName == displayName)
+            {
+                definition = candidate;
+                break;
+            }
+        }
+
+        if (definition == null)
+        {
+            Debug.LogWarning($"[전투] 카탈로그에 '{displayName}' 이(가) 없어 배치하지 못했습니다.");
+            return;
+        }
+
+        foreach (CatalogWeapon existing in
+            Object.FindObjectsByType<CatalogWeapon>(FindObjectsSortMode.None))
+        {
+            if (existing.WeaponDisplayName == displayName) return;
+        }
+
+        GameObject pickup = SpawnPickup(prefabs, ePrefabId.PICKUP_CATALOG_WEAPON, position);
+        CatalogWeapon weapon = pickup.GetComponent<CatalogWeapon>();
+        weapon.Configure(definition);
+        weapon.Configure(poolScope);
     }
 
     private static void SpawnTestPickupIfMissing(PoolScope poolScope, PrefabFactory prefabs,
         ePrefabId id, Vector3 position)
     {
         if (id == ePrefabId.PICKUP_PISTOL && Object.FindFirstObjectByType<HitscanGun>() != null)
+            return;
+
+        if (id == ePrefabId.PICKUP_BAZOOKA && Object.FindFirstObjectByType<BazookaWeapon>() != null)
             return;
 
         if (id == ePrefabId.PICKUP_CLUB)

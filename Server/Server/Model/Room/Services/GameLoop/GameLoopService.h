@@ -98,6 +98,7 @@ private:
 	void StartRound(uint8 round, uint32 nowMs);
 	void EndRound(uint32 nowMs);
 	void StartPhase(GameLoopPhase phase, uint32 nowMs);
+	void HandlePhaseStarted(const GameLoopState& state);
 	void EndPhase(uint32 nowMs, GameLoopPhaseEndReason reason);
 	void BeginTransition(uint32 nowMs, GameLoopPhaseEndReason reason);
 	void AdvancePhase(uint32 nowMs);

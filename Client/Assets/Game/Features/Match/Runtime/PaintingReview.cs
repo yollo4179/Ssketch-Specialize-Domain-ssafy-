@@ -99,18 +99,17 @@ public sealed class PaintingReview
     /// <summary>로컬 제출이 서버 집계로 뒷받침됐습니까.</summary>
     public bool IsLocalReviewConfirmed { get; private set; }
 
-    // ---- 호스트 확정 ----
+    // ---- 서버 확정 ----
 
-    /// <summary>호스트가 이 그림의 평가 결과를 확정했습니까.</summary>
+    /// <summary>서버가 이 그림의 평가 결과를 확정했습니까.</summary>
     public bool HasConfirmedScore { get; private set; }
 
-    /// <summary>확정된 제출 인원입니다 (팀 결정 d4: 미제출자는 여기서 빠집니다).</summary>
-    public int ReviewerCount { get; private set; }
+    private float _confirmedAverageScore;
+    private System.Collections.Generic.IReadOnlyList<string> _confirmedComments =
+        System.Array.Empty<string>();
 
-    /// <summary>확정된 제출 점수의 합입니다.</summary>
-    public int ScoreTotal { get; private set; }
-
-    private uint _confirmedRevision;
+    public System.Collections.Generic.IReadOnlyList<string> ConfirmedComments =>
+        _confirmedComments;
 
     /// <summary>
     /// 이 그림의 라운드 점수입니다 (0~10).
@@ -123,9 +122,8 @@ public sealed class PaintingReview
     /// 값이 같은 자에서 읽히고, "제출하지 않은 사람은 분모에서 제외"가 그대로 성립합니다.
     /// </para>
     /// <para>
-    /// 팀 결정 d5("자기 그림에 점수를 줄 수 있어야 함")는 분모에 자신을 포함한다는
-    /// 뜻이고, 여기서는 따로 처리할 것이 없습니다 — 호스트가 세어 보낸
-    /// <see cref="ReviewerCount"/>에 이미 들어 있습니다.
+    /// 팀 결정 d5("자기 그림에 점수를 줄 수 있어야 함")는 서버 집계 정책이며,
+    /// 클라이언트는 서버가 계산해 보낸 평균을 그대로 사용합니다.
     /// </para>
     /// <para>
     /// 아무도 평가하지 않았으면 0입니다. 확정이 아직 없으면 로컬 제출값, 그것도 없으면
@@ -138,19 +136,16 @@ public sealed class PaintingReview
         {
             if (HasConfirmedScore)
             {
-                return ReviewerCount > 0
-                    ? Mathf.Clamp(
-                        Mathf.RoundToInt(ScoreTotal / (float)ReviewerCount), 0, MaximumScore)
-                    : 0;
+                return Mathf.Clamp(Mathf.RoundToInt(_confirmedAverageScore), 0, MaximumScore);
             }
 
             return HasLocalReview ? LocalScore : AutoScore;
         }
     }
 
-    /// <summary>화면에 근거를 보여주기 위한 평균입니다 (예: "3명 평가 · 평균 7.3").</summary>
+    /// <summary>서버가 계산한 평균입니다.</summary>
     public float AverageScore =>
-        HasConfirmedScore && ReviewerCount > 0 ? ScoreTotal / (float)ReviewerCount : RoundScore;
+        HasConfirmedScore ? _confirmedAverageScore : RoundScore;
 
     /// <summary>이 클라이언트의 점수를 기록합니다. 아직 호스트 확정은 아닙니다.</summary>
     public void SubmitLocalReview(int score, string comment)
@@ -167,30 +162,25 @@ public sealed class PaintingReview
         if (HasLocalReview) IsLocalReviewSent = true;
     }
 
-    /// <summary>
-    /// 호스트가 확정한 평가 결과를 반영합니다.
-    /// </summary>
-    /// <remarks>
-    /// 같은 그림의 집계가 여러 번 올 수 있습니다 — 누군가 늦게 제출하면 인원과 합이
-    /// 함께 오릅니다. <paramref name="revision"/>이 뒤로 가는 것은 재전송이므로
-    /// 무시합니다. 이것을 걸러내지 않으면 늦게 도착한 옛 집계가 최신 점수를 덮어씁니다.
-    /// </remarks>
-    /// <returns>반영했으면 true, 재전송이라 무시했으면 false입니다.</returns>
-    public bool ApplyConfirmedScore(int reviewerCount, int scoreTotal, uint revision)
+    /// <summary>서버 2301이 확정한 평균 점수와 댓글을 반영합니다.</summary>
+    public bool ApplyConfirmedResult(
+        float averageScore, System.Collections.Generic.IReadOnlyList<string> comments)
     {
-        if (HasConfirmedScore && !SequenceComparison.IsNewer(revision, _confirmedRevision))
-        {
-            return false;
-        }
+        if (float.IsNaN(averageScore) || float.IsInfinity(averageScore)) return false;
 
         HasConfirmedScore = true;
-        ReviewerCount = Mathf.Max(0, reviewerCount);
-        ScoreTotal = Mathf.Max(0, scoreTotal);
-        _confirmedRevision = revision;
-
-        // 내가 낸 표가 집계에 들어갔다는 뜻입니다.
-        if (HasLocalReview && ReviewerCount > 0) IsLocalReviewConfirmed = true;
-
+        _confirmedAverageScore = Mathf.Clamp(averageScore, 0f, MaximumScore);
+        if (comments == null || comments.Count == 0)
+        {
+            _confirmedComments = System.Array.Empty<string>();
+        }
+        else
+        {
+            string[] copy = new string[comments.Count];
+            for (int i = 0; i < copy.Length; i++) copy[i] = comments[i] ?? string.Empty;
+            _confirmedComments = System.Array.AsReadOnly(copy);
+        }
+        if (HasLocalReview) IsLocalReviewConfirmed = true;
         return true;
     }
 }

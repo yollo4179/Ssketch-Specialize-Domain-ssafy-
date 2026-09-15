@@ -23,9 +23,8 @@ using UnityEngine;
 /// 실측으로 답하기 위해서입니다.
 /// </para>
 /// <para>
-/// 지금은 <b>점수만</b> 띄웁니다. 남이 쓴 평은 제출 패킷에 자리가 없어 서버로 올라가지도
-/// 않습니다(C2S 2300 은 대상·라운드·점수 12바이트 고정). 패킷이 늘어나면 이 화면에
-/// 줄만 더하면 됩니다.
+/// 2301에 포함된 평균 점수와 한줄평을 함께 보여 줍니다. 한줄평이 없는 작품은 점수만
+/// 표시합니다.
 /// </para>
 /// </remarks>
 [DisallowMultipleComponent]
@@ -188,6 +187,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
 
     private GUIStyle _title;
     private GUIStyle _line;
+    private GUIStyle _comments;
 
     private void OnGUI()
     {
@@ -204,8 +204,17 @@ public sealed class EvaluationCutscene : MonoBehaviour
             stand.SlotLabel, _title);
 
         GUI.Label(
-            new Rect(0f, Screen.height * 0.78f, Screen.width, 30f),
+            new Rect(0f, Screen.height * 0.72f, Screen.width, 30f),
             ScoreLine(review), _line);
+
+        string comments = CommentLines(review);
+        if (!string.IsNullOrEmpty(comments))
+        {
+            GUI.Label(
+                new Rect(Screen.width * 0.15f, Screen.height * 0.77f,
+                    Screen.width * 0.7f, Screen.height * 0.2f),
+                comments, _comments);
+        }
     }
 
     /// <summary>
@@ -216,9 +225,24 @@ public sealed class EvaluationCutscene : MonoBehaviour
     {
         if (!review.HasConfirmedScore) return "집계 중...";
 
-        return review.ReviewerCount > 0
-            ? $"{review.RoundScore}점   ({review.ReviewerCount}명 평가)"
-            : "아무도 점수를 주지 않았습니다";
+        return $"{review.RoundScore}점";
+    }
+
+    private static string CommentLines(PaintingReview review)
+    {
+        if (!review.HasConfirmedScore || review.ConfirmedComments == null ||
+            review.ConfirmedComments.Count == 0)
+            return string.Empty;
+
+        var lines = new System.Text.StringBuilder();
+        for (int i = 0; i < review.ConfirmedComments.Count; i++)
+        {
+            string comment = review.ConfirmedComments[i];
+            if (string.IsNullOrWhiteSpace(comment)) continue;
+            if (lines.Length > 0) lines.Append('\n');
+            lines.Append("“").Append(comment).Append("”");
+        }
+        return lines.ToString();
     }
 
     private void EnsureStyles()
@@ -239,5 +263,13 @@ public sealed class EvaluationCutscene : MonoBehaviour
             alignment = TextAnchor.MiddleCenter,
         };
         _line.normal.textColor = Color.white;
+
+        _comments = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 17,
+            alignment = TextAnchor.UpperCenter,
+            wordWrap = true,
+        };
+        _comments.normal.textColor = new Color(0.9f, 0.9f, 0.9f);
     }
 }

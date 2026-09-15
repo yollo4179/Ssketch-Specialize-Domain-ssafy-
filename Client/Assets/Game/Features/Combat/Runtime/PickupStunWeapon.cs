@@ -14,7 +14,8 @@ public enum StunWeaponKind
 /// 배선을 타지 않고 원본처럼 직접 장치를 읽습니다 — CanvasPainter와 같은 패턴.
 /// </summary>
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
-public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown
+public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
+    IHostAttackWeapon
 {
     [SerializeField] private StunWeaponKind _weaponKind;
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -62,6 +63,30 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     public float HostStunDuration => _weaponKind == StunWeaponKind.Taser
         ? _taserStunDuration : _clubHitStunDuration;
     public float HostPushStrength => _clubPushStrength;
+
+    // IHostAttackWeapon
+    public bool HostIsMelee => true;
+    public float HostStunSeconds => HostStunDuration;
+    public BlastProfile HostBlast => BlastProfile.None;
+    public float HostProjectileSpeed => 0f;
+    public float HostStunImpact => 100f;
+
+    /// <summary>즉시 기절입니다. 위 HitscanGun 과 같은 이유로 유지합니다.</summary>
+    public bool HostUsesStunGauge => false;
+
+    public float HostKnockbackSpeed => _clubPushStrength;
+    public float HostCooldownSeconds => CooldownDuration;
+    public Vector3 HostMuzzlePosition => transform.position;
+
+    /// <summary>테이저는 아직 네트워크에 올리지 않습니다. 클럽만 올립니다.</summary>
+    public ePrefabId HostNetworkDefinitionId =>
+        _weaponKind == StunWeaponKind.Club ? ePrefabId.PICKUP_CLUB : ePrefabId.NONE;
+
+    public void HostPresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
+        bool hasHit)
+    {
+        PresentConfirmedAttack(endPoint, hasHit);
+    }
 
     public float InteractionRange => _pickupDistance;
     public string InteractPromptText => "E : " + (_weaponKind == StunWeaponKind.Taser ? "테이저" : "클럽") + " 줍기";

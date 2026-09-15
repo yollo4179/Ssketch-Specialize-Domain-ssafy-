@@ -4,8 +4,9 @@ using UnityEngine;
 
 /// <summary>
 /// 아침 상호 평가 한 판을 진행합니다. 마을 한가운데 야외 전시장
-/// (<see cref="ReviewGallery"/>)에 그 라운드의 그림을 걸고, 사람이 어느 그림 앞에서 E를
-/// 누르면 그 그림의 평가 카드(<see cref="UI_MorningReview"/>)를 엽니다. 평가가 끝나면
+/// (<see cref="ReviewGallery"/>)에 그 라운드의 그림을 걸고 전체 목록 평가 카드
+/// (<see cref="UI_MorningReview"/>)를 바로 엽니다. 그림 앞에서 E를 누르면 그 그림부터
+/// 다시 열 수 있습니다. 평가가 끝나면
 /// 카메라가 그림을 하나씩 지나는 컷신(<see cref="EvaluationCutscene"/>)으로 점수를
 /// 보여 줍니다.
 /// </summary>
@@ -45,6 +46,9 @@ public sealed class MorningReviewStage
     /// <summary>그림이 걸려 있습니까.</summary>
     public bool IsOpen => _gallery != null;
 
+    /// <summary>평가 카드가 화면에 열려 있습니까.</summary>
+    public bool IsCardOpen => _card != null && _card.IsOpen;
+
     /// <summary>전시장에 걸린 그림 수입니다.</summary>
     public int SlotCount => _gallery != null ? _gallery.Stands.Count : 0;
 
@@ -80,6 +84,10 @@ public sealed class MorningReviewStage
 
         AlarmToast.Show(
             "마을 한가운데 전시장에 오늘의 그림이 걸렸습니다 — 다가가 E로 평가하세요.");
+
+        // 평가 페이즈에 들어오면 별도 이동 없이 바로 평가할 수 있어야 합니다. 전시장은
+        // 월드 배치와 결과 컷신을 위해 유지하고, 카드는 같은 순서의 전체 목록을 받습니다.
+        OpenCard(0);
     }
 
     /// <summary>전시와 카드를 치웁니다. 여러 번 불러도 안전합니다.</summary>
@@ -124,12 +132,76 @@ public sealed class MorningReviewStage
     {
         if (stand == null || stand.Review == null) return;
 
+        int selectedIndex = 0;
+        for (int i = 0; i < _gallery.Stands.Count; i++)
+        {
+            if (_gallery.Stands[i] != stand) continue;
+
+            selectedIndex = i;
+            break;
+        }
+
+        OpenCard(selectedIndex);
+    }
+
+    private void OpenCard(int initialIndex)
+    {
+        if (_gallery == null || _gallery.Stands.Count == 0) return;
+
+        List<PaintingReview> ordered = new List<PaintingReview>(_gallery.Stands.Count);
+        for (int i = 0; i < _gallery.Stands.Count; i++)
+        {
+            PaintingReview review = _gallery.Stands[i].Review;
+            if (review != null) ordered.Add(review);
+        }
+
+        ShowCard(ordered, initialIndex);
+    }
+
+    private void ShowCard(IReadOnlyList<PaintingReview> ordered, int initialIndex)
+    {
+        if (ordered == null || ordered.Count == 0) return;
+
         EnsureCard();
         if (_card == null) return;
 
         _services.UI.Open<UI_MorningReview>();
-        _card.BeginReview(stand.Review, _prompt, stand.SlotNumber, SlotCount);
+        _card.BeginReview(ordered, _prompt, initialIndex);
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    /// <summary>
+    /// F3 디버그 토글에서 이미 만들어진 평가 목록만 읽어 카드를 엽니다. 그림·평가 목록·
+    /// 전시장을 새로 만들거나 배치를 바꾸지 않습니다.
+    /// </summary>
+    public bool OpenCardForTesting(
+        IReadOnlyList<PaintingReview> reviews,
+        string prompt,
+        uint slotSeed)
+    {
+        if (_gallery != null)
+        {
+            OpenCard(0);
+            return IsCardOpen;
+        }
+
+        List<PaintingReview> ordered = ReviewGallery.OrderSlots(reviews, slotSeed);
+        for (int i = ordered.Count - 1; i >= 0; i--)
+        {
+            if (ordered[i] == null || ordered[i].Painting == null) ordered.RemoveAt(i);
+        }
+
+        if (ordered.Count > 4) ordered.RemoveRange(4, ordered.Count - 4);
+        if (ordered.Count == 0) return false;
+
+        _prompt = prompt;
+        ShowCard(ordered, 0);
+        return IsCardOpen;
+    }
+
+    /// <summary>F3 디버그 토글에서 전시는 유지하고 카드만 닫습니다.</summary>
+    public void CloseCardForTesting() => CloseCard();
+#endif
 
     /// <summary>
     /// 평가 카드를 처음 쓸 때 만들어 UI 시스템에 등록합니다. <c>InGameEntryPoint</c>가
@@ -154,10 +226,9 @@ public sealed class MorningReviewStage
 
     private void OnCardSubmitted(PaintingReview review)
     {
-        // 점수를 먼저 내보내고 카드를 닫습니다 — 닫기가 먼저면 이 프레임에 라운드가
-        // 넘어가는 경로(마지막 한 장)에서 제출이 묻힙니다.
+        // 점수를 먼저 내보냅니다. 카드는 열어 두어 화살표로 다른 그림을 평가하거나
+        // 이미 제출한 점수를 수정할 수 있게 합니다.
         Submitted?.Invoke(review);
-        CloseCard();
 
         if (_gallery != null && _gallery.AllReviewed) RaiseCompleted();
     }

@@ -1099,17 +1099,17 @@ public sealed class HostAuthorityServiceTests
         List<ConfirmedReview> reviews = new List<ConfirmedReview>();
         events.ReviewConfirmed += review => reviews.Add(review);
 
-        // 세 명이 8·7·7 → 합 22, 평균 7.33. 평가는 트랜잭션이 아니라 전용 패킷입니다.
-        _tcp.Receive(new ReviewConfirmedNotification(77u, 1, 3, 22, 4u));
+        _tcp.Receive(new EvaluationResultNotification(9u, 1, new[]
+        {
+            new ArtworkEvaluationResult(77u, 22f / 3f, new[] { "좋아요" })
+        }));
 
         Assert.AreEqual(1, reviews.Count);
-        Assert.AreEqual(77u, reviews[0].TargetPlayerIdentifier);
-        Assert.AreEqual(1, reviews[0].RoundIndex);
-        Assert.AreEqual(3, reviews[0].ReviewerCount);
-        Assert.AreEqual(22, reviews[0].ScoreTotal);
-        Assert.AreEqual(4u, reviews[0].Revision);
-        Assert.IsTrue(reviews[0].HasAnyReviewer);
+        Assert.AreEqual(9u, reviews[0].GameLoopId);
+        Assert.AreEqual(77u, reviews[0].ArtworkIdentifier);
+        Assert.AreEqual(1, reviews[0].CurrentRound);
         Assert.AreEqual(22f / 3f, reviews[0].AverageScore, 0.0001f);
+        Assert.AreEqual("좋아요", reviews[0].Comments[0]);
     }
 
     /// <summary>아무도 평가하지 않은 그림은 0으로 나누지 않고 0점입니다.</summary>
@@ -1124,10 +1124,13 @@ public sealed class HostAuthorityServiceTests
         ConfirmedReview last = default;
         events.ReviewConfirmed += review => last = review;
 
-        _tcp.Receive(new ReviewConfirmedNotification(77u, 0, 0, 0, 1u));
+        _tcp.Receive(new EvaluationResultNotification(9u, 1, new[]
+        {
+            new ArtworkEvaluationResult(77u, 0f, Array.Empty<string>())
+        }));
 
-        Assert.IsFalse(last.HasAnyReviewer);
         Assert.AreEqual(0f, last.AverageScore, 0.0001f);
+        Assert.AreEqual(0, last.Comments.Count);
     }
 
     /// <summary>

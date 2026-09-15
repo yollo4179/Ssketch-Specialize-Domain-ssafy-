@@ -144,8 +144,8 @@
     <ClCompile Include="Handler\Draw\DrawHandler.cpp" />
     <ClCompile Include="Model\Draw\DrawingBoard.cpp" />
     <ClCompile Include="Model\Draw\DrawingState.cpp" />
-    <ClCompile Include="Packets\Evaluation\EvaluationPacket.cpp" />
     <ClCompile Include="Model\Room\Services\Evaluation\EvaluationService.cpp" />
+    <ClCompile Include="Handler\Evaluation\EvaluationHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h">
@@ -249,5 +249,7 @@
     <ClInclude Include="Handler\GameLoop\GameLoopHandler.h" />
     <ClInclude Include="Model\Evaluation\EvaluationTypes.h" />
     <ClInclude Include="Model\Room\Services\Evaluation\EvaluationService.h" />
+    <ClInclude Include="Handler\Evaluation\EvaluationHandler.h" />
+    <ClInclude Include="Packets\Evaluation\EvaluationPacket.h" />
   </ItemGroup>
 </Project>

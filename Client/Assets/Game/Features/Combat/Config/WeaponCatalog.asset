@@ -18,10 +18,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 0
     LegacyPickupId: 603
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 3
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 2
     StunImpact: 100
     KnockbackSpeed: 1.5
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 2.2
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -34,10 +43,20 @@ MonoBehaviour:
     Grade: 2
     Behavior: 1
     LegacyPickupId: 0
-    CooldownSeconds: 6
+    NetworkDefinitionId: 655
+    Model: {fileID: 1694449805434718, guid: 6f1a7354265853f44b0ed5e2e43676ad, type: 3}
+    ModelScale: 1.5
+    ModelLocalPosition: {x: 0, y: 0.1, z: 0.15}
+    ModelLocalEuler: {x: 90, y: 180, z: 0}
+    CooldownSeconds: 0.5
+    MagazineSize: 1
+    ReloadSeconds: 5
     StunSeconds: 3
     StunImpact: 100
     KnockbackSpeed: 1.8
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 30
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -50,10 +69,19 @@ MonoBehaviour:
     Grade: 0
     Behavior: 0
     LegacyPickupId: 604
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 1
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0.6
     StunImpact: 15
     KnockbackSpeed: 4
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 3
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -66,10 +94,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 1
     LegacyPickupId: 605
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 0.6
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0.45
     StunImpact: 15
     KnockbackSpeed: 1.8
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 60
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -82,12 +119,22 @@ MonoBehaviour:
     Grade: 2
     Behavior: 2
     LegacyPickupId: 606
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 6
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1.5
+    StunImpact: 100
     KnockbackSpeed: 9
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 80
     ProjectileSpeed: 22
-    BlastRadius: 6
+    BlastRadius: 4.5
     FxFamily: Nuke
     MuzzleEffect: {fileID: 178120, guid: 134acf54a988c0641bd67617d5ab5a9e, type: 3}
     ProjectileEffect: {fileID: 165292, guid: 0be5aadc5891ed24688334e31db5abcd, type: 3}
@@ -97,9 +144,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 5
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1.5
+    StunImpact: 100
     KnockbackSpeed: 0
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 6
     ProjectileSpeed: 10
     BlastRadius: 2.5
@@ -112,15 +169,22 @@ MonoBehaviour:
     Grade: 0
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0
+    StunImpact: 100
     KnockbackSpeed: 0
-    Range: 25
-    ProjectileSpeed: 16
-    BlastRadius: 0
     BlindSeconds: 0
     SmokeSeconds: 8
     SmokeRadius: 6
+    Range: 25
+    ProjectileSpeed: 16
+    BlastRadius: 0
     FxFamily: 
     MuzzleEffect: {fileID: 0}
     ProjectileEffect: {fileID: 0}
@@ -130,15 +194,22 @@ MonoBehaviour:
     Grade: 0
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0
+    StunImpact: 100
     KnockbackSpeed: 0
-    Range: 25
-    ProjectileSpeed: 16
-    BlastRadius: 8
     BlindSeconds: 2.5
     SmokeSeconds: 0
     SmokeRadius: 0
+    Range: 25
+    ProjectileSpeed: 16
+    BlastRadius: 8
     FxFamily: 
     MuzzleEffect: {fileID: 0}
     ProjectileEffect: {fileID: 0}
@@ -148,9 +219,19 @@ MonoBehaviour:
     Grade: 0
     Behavior: 0
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 2
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0
+    StunImpact: 100
     KnockbackSpeed: 0
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 2.5
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -163,9 +244,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 0
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 2
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0
+    StunImpact: 100
     KnockbackSpeed: 0
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 2.5
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -178,9 +269,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 0
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 1
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0
+    StunImpact: 100
     KnockbackSpeed: 0
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 1.5
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -193,9 +294,19 @@ MonoBehaviour:
     Grade: 2
     Behavior: 0
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 1
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1
+    StunImpact: 100
     KnockbackSpeed: 8
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 2
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -208,9 +319,19 @@ MonoBehaviour:
     Grade: 0
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 0.8
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0
+    StunImpact: 100
     KnockbackSpeed: 3
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 40
     ProjectileSpeed: 18
     BlastRadius: 1.5
@@ -223,9 +344,19 @@ MonoBehaviour:
     Grade: 0
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 0.8
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0.3
+    StunImpact: 100
     KnockbackSpeed: 2
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 40
     ProjectileSpeed: 20
     BlastRadius: 1.5
@@ -238,9 +369,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 1
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 1.5
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1.2
+    StunImpact: 100
     KnockbackSpeed: 1
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 45
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -253,9 +394,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 1
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 0.5
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 0.3
+    StunImpact: 100
     KnockbackSpeed: 1.2
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 80
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -268,9 +419,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 2
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1
+    StunImpact: 100
     KnockbackSpeed: 3
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 50
     ProjectileSpeed: 24
     BlastRadius: 2.5
@@ -283,9 +444,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 2
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1.2
+    StunImpact: 100
     KnockbackSpeed: 2
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 50
     ProjectileSpeed: 20
     BlastRadius: 2
@@ -298,9 +469,19 @@ MonoBehaviour:
     Grade: 1
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 3
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1
+    StunImpact: 100
     KnockbackSpeed: 6
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 30
     ProjectileSpeed: 14
     BlastRadius: 4.5
@@ -313,9 +494,19 @@ MonoBehaviour:
     Grade: 2
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 5
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 1.5
+    StunImpact: 100
     KnockbackSpeed: 4
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 35
     ProjectileSpeed: 16
     BlastRadius: 5
@@ -328,9 +519,19 @@ MonoBehaviour:
     Grade: 2
     Behavior: 1
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 5
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 2.5
+    StunImpact: 100
     KnockbackSpeed: 2
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 60
     ProjectileSpeed: 0
     BlastRadius: 0
@@ -343,9 +544,19 @@ MonoBehaviour:
     Grade: 2
     Behavior: 2
     LegacyPickupId: 0
+    Model: {fileID: 0}
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 6
+    MagazineSize: 1
+    ReloadSeconds: 0
     StunSeconds: 2
+    StunImpact: 100
     KnockbackSpeed: 8
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
     Range: 45
     ProjectileSpeed: 18
     BlastRadius: 7
