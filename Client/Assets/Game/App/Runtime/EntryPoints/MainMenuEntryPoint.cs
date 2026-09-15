@@ -253,6 +253,15 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     private async void OnRoomCodeSearchRequested(uint roomCode)
     {
         if (_loginCancellation != null) return;
+
+        // 목록에 같은 코드가 이미 있으면 서버에 다시 물지 않고 바로 들어간다.
+        // 제목·정원이 들어 있는 그쪽 요약을 쓰는 것이 화면에도 낫다.
+        if (_roomJoinView.TryGetLoadedRoomByCode(roomCode, out RoomSummary listed))
+        {
+            OnRoomJoinRequested(listed);
+            return;
+        }
+
         _loginCancellation = new CancellationTokenSource();
         try
         {
@@ -264,11 +273,19 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
                 _roomJoinView.ShowError(found.Result == PacketResultCode.RoomNotFound
                     ? $"코드 {roomCode} 인 방이 없습니다."
                     : $"방을 찾지 못했습니다. ({found.Result})");
+
+                // 치우지 않고 나가면 _loginCancellation 이 남아 다음 조회가 영영 막힌다.
+                ClearLoginCancellation();
                 return;
             }
 
+            // 입장으로 넘기기 전에 조회용 토큰을 먼저 치우고, 그 뒤로는 이 메서드가
+            // 토큰을 다시 건드리지 않는다. JoinRoom 은 async void 라 첫 await 에서 제어가
+            // 돌아오는데, 그때는 이미 JoinRoom 이 자기 CTS 를 넣어 둔 뒤다. 여기서
+            // finally 로 한 번 더 치우면 진행 중인 입장의 토큰을 Dispose 해 버린다.
             ClearLoginCancellation();
             JoinRoom(BuildCodeRoom(found.RoomIdentifier, roomCode), string.Empty, false);
+            return;
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
@@ -276,10 +293,8 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             Debug.LogException(exception);
             _roomJoinView.ShowError("방을 찾는 중 오류가 발생했습니다.");
         }
-        finally
-        {
-            ClearLoginCancellation();
-        }
+
+        ClearLoginCancellation();
     }
 
     private void ClearLoginCancellation()
