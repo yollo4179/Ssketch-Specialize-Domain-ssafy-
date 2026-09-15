@@ -42,29 +42,11 @@ public static class CatalogWeaponDamage
                 weapon.StunImpact, weapon.StunSeconds, StunKindFor(weapon));
         }
 
-        // ITM-014 섬광 — 기절과 별개입니다. 상위 등급 아이템일수록 기절이 없어 검거가
-        // 불가능해지는 문제(EXC-007)가 있으므로, 시야 방해는 기절을 대체하지 않고
-        // 따로 걸립니다.
-        if (weapon.BlindSeconds > 0f)
-        {
-            PlayerVisionEffects vision = target.GetComponentInParent<PlayerVisionEffects>();
-            if (vision != null)
-            {
-                vision.ApplyBlind(weapon.BlindSeconds);
-            }
-        }
-
-        // ITM-014 섬광 — 기절과 별개입니다. 상위 등급 아이템일수록 기절이 없어 검거가
-        // 불가능해지는 문제(EXC-007)가 있으므로, 시야 방해는 기절을 대체하지 않고
-        // 따로 걸립니다.
-        if (weapon.BlindSeconds > 0f)
-        {
-            PlayerVisionEffects vision = target.GetComponentInParent<PlayerVisionEffects>();
-            if (vision != null)
-            {
-                vision.ApplyBlind(weapon.BlindSeconds);
-            }
-        }
+        // ITM-014 섬광은 여기서 걸지 않습니다. 눈이 부신 것은 <b>맞은 몸</b>이 아니라
+        // 보고 있던 <b>화면</b>에서 일어나는 일이라, 대상마다 거는 대신 각 클라이언트가
+        // 자기 화면에 대해 한 번 계산합니다 — FlashBlast 를 보세요.
+        //
+        // 예전에는 이 자리에 같은 블록이 두 번 있어 섬광 시간이 두 배로 걸렸습니다.
 
         if (weapon.KnockbackSpeed <= 0f)
         {
@@ -90,9 +72,15 @@ public static class CatalogWeaponDamage
         body.AddForce(push, ForceMode.VelocityChange);
     }
 
-    /// <summary>착탄 지점 주변 전체에 적용합니다. 투사체가 씁니다.
-    /// BlastRadius가 0이면 아무 일도 하지 않습니다 — 반경 없는 폭발은 정의상 없습니다.</summary>
-    public static void ApplyBlast(WeaponDefinition weapon, Vector3 center, Transform owner)
+    /// <summary>
+    /// 착탄 지점 주변 전체에 적용합니다. 투사체가 씁니다.
+    /// </summary>
+    /// <param name="hostJudgesActors">
+    /// 사람에게 주는 기절·넉백을 호스트가 판정하면 <c>true</c>입니다. 이때도 연막과
+    /// 섬광은 그대로 냅니다 — 그 둘은 <b>보이는 것</b>이라 각 화면이 스스로 정합니다.
+    /// </param>
+    public static void ApplyBlast(WeaponDefinition weapon, Vector3 center, Transform owner,
+        bool hostJudgesActors = false)
     {
         if (weapon == null)
         {
@@ -103,10 +91,14 @@ public static class CatalogWeaponDamage
         // 0일 수 있고, 그 경우에도 연막은 피어야 합니다. 아래 조기 반환보다 먼저 둡니다.
         if (weapon.SmokeSeconds > 0f && weapon.SmokeRadius > 0f)
         {
-            SmokeCloud.Spawn(center, weapon.SmokeRadius, weapon.SmokeSeconds);
+            SmokeCloud.Spawn(center, weapon.SmokeRadius, weapon.SmokeSeconds, weapon.SmokeEffect);
         }
 
-        if (weapon.BlastRadius <= 0f)
+        // 섬광도 마찬가지로 반경 밖 조기 반환보다 먼저 둡니다. 다만 섬광의 범위는
+        // BlastRadius 입니다 — 넉백이 0인 섬광탄이라도 이 값으로 "얼마나 가까웠나"를 봅니다.
+        FlashBlast.ApplyToLocalPlayer(center, weapon.BlindSeconds, weapon.BlastRadius);
+
+        if (weapon.BlastRadius <= 0f || hostJudgesActors)
         {
             return;
         }
@@ -156,10 +148,6 @@ public static class CatalogWeaponDamage
             // 정면으로 맞은 것과 똑같이 게이지가 차오릅니다.
             StunImpact = weapon.StunImpact * falloff,
             KnockbackSpeed = weapon.KnockbackSpeed * falloff,
-
-            // 섬광도 중심에서 멀수록 짧아집니다. 이 값을 빼먹으면 폭발형 섬광탄이
-            // 반경 끝에서도 정면으로 맞은 것과 똑같이 눈이 멉니다.
-            BlindSeconds = weapon.BlindSeconds * falloff,
         };
     }
 }

@@ -80,11 +80,19 @@ public static class CombatSliceBootstrap
         // 이 프로젝트의 규약입니다(PICKUP_CATALOG_WEAPON 주석 참고).
         SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, StunGunDisplayName,
             layout.ItemPickupPosition(5));
+
+        // 섬광탄·연막탄도 전용 프리팹 없이 공용 픽업 + 카탈로그 정의로 동작합니다.
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, FlashbangDisplayName,
+            layout.ItemPickupPosition(6));
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, SmokeGrenadeDisplayName,
+            layout.ItemPickupPosition(7));
     }
 
     /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
     /// DisplayName 과 <b>정확히</b> 같아야 합니다 — 이름이 어긋나면 조용히 안 깔립니다.</summary>
     private const string StunGunDisplayName = "스턴건";
+    private const string FlashbangDisplayName = "섬광탄";
+    private const string SmokeGrenadeDisplayName = "연막탄";
 
     /// <summary>
     /// 카탈로그에서 이름으로 하나를 찾아 공용 픽업으로 깔아 둡니다.

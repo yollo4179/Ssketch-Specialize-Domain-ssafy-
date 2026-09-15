@@ -27,7 +27,22 @@ public sealed class PlayerVisionEffects : MonoBehaviour
     private readonly VisionEffectState _state = new VisionEffectState();
     private Texture2D _fill;
 
+    /// <summary>
+    /// 내 화면을 맡는 인스턴스입니다. 붙는 곳은 로컬 플레이어 하나뿐입니다.
+    /// </summary>
+    /// <remarks>
+    /// 섬광처럼 <b>터진 자리만 알면 각자 계산할 수 있는</b> 효과가 매번 씬을 뒤지지
+    /// 않도록 들고 있습니다. 씬을 옮기면 이전 플레이어가 파괴되므로 <c>OnDestroy</c>에서
+    /// 반드시 비웁니다 — 안 그러면 파괴된 인스턴스를 가리킨 채 다음 판으로 넘어갑니다.
+    /// </remarks>
+    public static PlayerVisionEffects Local { get; private set; }
+
     public VisionEffectState State => _state;
+
+    private void Awake()
+    {
+        Local = this;
+    }
 
     /// <summary>섬광탄에 맞았습니다.</summary>
     public void ApplyBlind(float seconds) => _state.ApplyBlind(seconds, Time.time);
@@ -39,6 +54,8 @@ public sealed class PlayerVisionEffects : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Local == this) Local = null;
+
         if (_fill != null)
         {
             Destroy(_fill);

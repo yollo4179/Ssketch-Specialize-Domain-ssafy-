@@ -169,9 +169,10 @@ MonoBehaviour:
     Grade: 0
     Behavior: 2
     LegacyPickupId: 0
-    Model: {fileID: 0}
-    ModelScale: 1
-    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    NetworkDefinitionId: 657
+    Model: {fileID: 1062895056798360, guid: 8b4cba336c093ff41ae9321f9f8433d6, type: 3}
+    ModelScale: 1.5
+    ModelLocalPosition: {x: 0, y: 0.05, z: 0.1}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
     MagazineSize: 1
@@ -182,6 +183,7 @@ MonoBehaviour:
     BlindSeconds: 0
     SmokeSeconds: 8
     SmokeRadius: 6
+    SmokeEffect: {fileID: 104829970813648393, guid: d3015b7eea383f64d8b81f965cc466e7, type: 3}
     Range: 25
     ProjectileSpeed: 16
     BlastRadius: 0
@@ -194,9 +196,10 @@ MonoBehaviour:
     Grade: 0
     Behavior: 2
     LegacyPickupId: 0
-    Model: {fileID: 0}
-    ModelScale: 1
-    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    NetworkDefinitionId: 656
+    Model: {fileID: 1516097666562846, guid: c0f110e4459b675489b7db1e686d5bc3, type: 3}
+    ModelScale: 1.5
+    ModelLocalPosition: {x: 0, y: 0.05, z: 0.1}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
     MagazineSize: 1

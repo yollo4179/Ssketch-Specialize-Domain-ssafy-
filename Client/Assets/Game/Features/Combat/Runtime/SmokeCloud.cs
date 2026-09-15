@@ -18,11 +18,24 @@ public sealed class SmokeCloud : MonoBehaviour
     /// 구름을 벗어난 뒤 이 시간만큼 지나면 시야가 돌아옵니다.</summary>
     private const float RefreshSeconds = 0.7f;
 
+    /// <summary>연기 프리팹이 기본으로 덮는 반경(m)입니다. 이 값을 기준으로 실제
+    /// 반경에 맞춰 크기를 키웁니다 — 파티클을 그대로 두면 판정 반경과 눈에 보이는
+    /// 연기가 따로 놀아, 연기 밖인데 안 보이거나 그 반대가 됩니다.</summary>
+    private const float PrefabCoverRadius = 2.5f;
+
     private float _radius;
     private float _expiresAt;
+    private GameObject _visual;
 
-    /// <summary>연막을 피웁니다.</summary>
-    public static SmokeCloud Spawn(Vector3 center, float radius, float seconds)
+    /// <summary>
+    /// 연막을 피웁니다.
+    /// </summary>
+    /// <param name="smokeEffect">
+    /// 연기 파티클 프리팹입니다. 비어 있어도 판정은 그대로 동작합니다 — 팀원 저장소에
+    /// 연기 팩이 없을 때 연막탄 자체가 못 쓰게 되면 안 됩니다.
+    /// </param>
+    public static SmokeCloud Spawn(Vector3 center, float radius, float seconds,
+        GameObject smokeEffect = null)
     {
         if (radius <= 0f || seconds <= 0f)
         {
@@ -35,7 +48,36 @@ public sealed class SmokeCloud : MonoBehaviour
         SmokeCloud cloud = host.AddComponent<SmokeCloud>();
         cloud._radius = radius;
         cloud._expiresAt = Time.time + seconds;
+        cloud.BuildVisual(smokeEffect, center, radius);
         return cloud;
+    }
+
+    /// <summary>
+    /// 연기를 실제로 그립니다.
+    /// </summary>
+    /// <remarks>
+    /// 파티클을 구름의 자식으로 답니다. 구름이 사라질 때 연기도 같이 사라져야 하는데,
+    /// 따로 두면 판정은 끝났는데 연기만 남아 "보이는데 효과가 없는" 상태가 됩니다.
+    ///
+    /// 파티클 프리팹은 보통 몇 초짜리라 수명이 연막보다 짧습니다. 루프로 돌려 연막이
+    /// 유지되는 동안 계속 나오게 합니다.
+    /// </remarks>
+    private void BuildVisual(GameObject smokeEffect, Vector3 center, float radius)
+    {
+        if (smokeEffect == null) return;
+
+        _visual = CatalogWeaponFx.Spawn(smokeEffect, center, Quaternion.identity,
+            radius / PrefabCoverRadius);
+        if (_visual == null) return;
+
+        _visual.transform.SetParent(transform, true);
+
+        foreach (ParticleSystem system in _visual.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            system.Play(true);
+        }
     }
 
     public float Radius => _radius;
@@ -45,7 +87,9 @@ public sealed class SmokeCloud : MonoBehaviour
         float now = Time.time;
         if (now >= _expiresAt)
         {
-            Destroy(gameObject);
+            // 연기를 즉시 지우면 뚝 끊겨 보입니다. 새로 나오는 것만 멈추고, 이미 떠
+            // 있는 연기가 자연히 걷힌 뒤에 사라집니다. 판정은 이 순간 이미 끝납니다.
+            FadeOutAndDestroy();
             return;
         }
 
@@ -66,6 +110,27 @@ public sealed class SmokeCloud : MonoBehaviour
             vision.ApplySmoke(RefreshSeconds);
             lastApplied = vision;
         }
+    }
+
+    /// <summary>파티클 방출만 멈추고, 남은 연기가 걷힌 뒤 스스로 사라집니다.</summary>
+    private void FadeOutAndDestroy()
+    {
+        float linger = 0f;
+
+        if (_visual != null)
+        {
+            foreach (ParticleSystem system in _visual.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                ParticleSystem.MainModule main = system.main;
+                main.loop = false;
+                system.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                linger = Mathf.Max(linger, main.startLifetime.constantMax);
+            }
+        }
+
+        // 남은 연기가 사라지는 동안에는 판정이 없어야 하므로 컴포넌트를 먼저 끕니다.
+        enabled = false;
+        Destroy(gameObject, Mathf.Min(linger, 6f));
     }
 
     private void OnDrawGizmosSelected()

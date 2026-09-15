@@ -117,6 +117,10 @@ public sealed class WeaponDefinition
     [Tooltip("연막의 반경(m)입니다. SmokeSeconds와 함께 0보다 커야 연막이 생깁니다.")]
     [Min(0f)] public float SmokeRadius;
 
+    [Tooltip("연막이 피울 때 쓰는 연기 파티클 프리팹입니다. 비워 두면 판정만 동작하고 "
+        + "연기는 보이지 않습니다. 반경에 맞춰 자동으로 크기가 조정됩니다.")]
+    public GameObject SmokeEffect;
+
     [Header("사거리")]
     [Tooltip("근접은 팔이 닿는 거리, 사격은 유효 사거리입니다.")]
     [Min(0f)] public float Range = 20f;
