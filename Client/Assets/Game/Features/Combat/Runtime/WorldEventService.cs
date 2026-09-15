@@ -245,50 +245,25 @@ public readonly struct ConfirmedPhase
     public bool IsFinal => Phase == DrawingSessionPhase.GameResult;
 }
 
-/// <summary>호스트가 확정한 그림 한 점의 평가 결과입니다.</summary>
-/// <remarks>
-/// 평균을 여기서 계산해 주는 이유는 <see cref="ConfirmedPhase.SecondsRemaining"/>과
-/// 같습니다 — 나눗셈과 0 나누기 방어를 소비자마다 복사하지 않기 위해서입니다.
-/// 근거인 <see cref="ScoreTotal"/>·<see cref="ReviewerCount"/>도 그대로 함께 넘겨,
-/// 화면이 "3명 평가 · 평균 7.3"처럼 보여줄 수 있게 합니다.
-/// </remarks>
+/// <summary>서버가 라운드 종료 시 확정한 그림 한 점의 평가 결과입니다.</summary>
 public readonly struct ConfirmedReview
 {
     public ConfirmedReview(
-        ulong targetPlayerIdentifier, int roundIndex, int reviewerCount,
-        int scoreTotal, uint revision)
+        uint gameLoopId, ulong artworkIdentifier, int currentRound,
+        float averageScore, IReadOnlyList<string> comments)
     {
-        TargetPlayerIdentifier = targetPlayerIdentifier;
-        RoundIndex = roundIndex;
-        ReviewerCount = reviewerCount;
-        ScoreTotal = scoreTotal;
-        Revision = revision;
+        GameLoopId = gameLoopId;
+        ArtworkIdentifier = artworkIdentifier;
+        CurrentRound = currentRound;
+        AverageScore = averageScore;
+        Comments = comments ?? Array.Empty<string>();
     }
 
-    /// <summary>
-    /// 평가 대상 그림을 그린 사람의 PlayerId입니다.
-    /// </summary>
-    /// <remarks>
-    /// 도둑질 때문에 "그린 사람"과 "밤이 끝난 시점의 집 주인"이 다를 수 있는데, 작품의
-    /// 정체성은 그린 사람 쪽이 라운드 내내 고정됩니다. 점수를 누가 가져가는지는 소유권
-    /// 확정이 따로 정합니다.
-    /// </remarks>
-    public ulong TargetPlayerIdentifier { get; }
-
-    public int RoundIndex { get; }
-
-    /// <summary>실제로 제출한 사람 수입니다 (팀 결정 d4: 미제출자는 분모에서 빠집니다).</summary>
-    public int ReviewerCount { get; }
-
-    public int ScoreTotal { get; }
-    public uint Revision { get; }
-
-    /// <summary>아무도 평가하지 않았습니까. 이 경우 평균은 0입니다.</summary>
-    public bool HasAnyReviewer => ReviewerCount > 0;
-
-    /// <summary>제출된 점수의 평균입니다 (0~10). 아무도 없으면 0입니다.</summary>
-    public float AverageScore =>
-        ReviewerCount > 0 ? ScoreTotal / (float)ReviewerCount : 0f;
+    public uint GameLoopId { get; }
+    public ulong ArtworkIdentifier { get; }
+    public int CurrentRound { get; }
+    public float AverageScore { get; }
+    public IReadOnlyList<string> Comments { get; }
 }
 
 /// <summary>
@@ -326,8 +301,7 @@ public interface IWorldEventService : IDisposable
     /// 그림 한 점의 평가 집계가 확정됐습니다 (전용 패킷 2301).
     /// </summary>
     /// <remarks>
-    /// 누군가 늦게 제출하면 같은 그림의 집계가 다시 옵니다. 그때 <c>Revision</c>이
-    /// 오르므로, 반영하는 쪽이 뒤로 가는 값을 재전송으로 보고 버려야 합니다.
+    /// 서버가 평가 라운드를 종료할 때 작품별 평균과 댓글을 한 패킷으로 보냅니다.
     /// </remarks>
     event Action<ConfirmedReview> ReviewConfirmed;
 }
@@ -358,7 +332,7 @@ public sealed class WorldEventService : IWorldEventService
         _subscriptions.Add(
             _tcp.Messages.Subscribe<WorldTransactionNotification>(OnTransaction));
         _subscriptions.Add(
-            _tcp.Messages.Subscribe<ReviewConfirmedNotification>(OnReviewConfirmed));
+            _tcp.Messages.Subscribe<EvaluationResultNotification>(OnEvaluationResult));
         _session.WorldChanged += OnWorldChanged;
     }
 
@@ -592,7 +566,7 @@ public sealed class WorldEventService : IWorldEventService
     }
 
     /// <summary>
-    /// 전용 패킷 <c>ReviewConfirmedNotification</c>(2301)을 사건으로 바꿉니다.
+    /// 전용 패킷 <c>EvaluationResultNotification</c>(2301)을 작품별 사건으로 바꿉니다.
     /// </summary>
     /// <remarks>
     /// 다른 사건들과 달리 <b>7014 트랜잭션이 아니라 자기 패킷으로 옵니다.</b> 팀이
@@ -600,13 +574,16 @@ public sealed class WorldEventService : IWorldEventService
     /// <c>Accepts</c>를 거치지 않습니다 — 이 패킷에는 월드 세대가 실려 있지 않습니다.
     /// 대신 라운드 번호가 어긋난 확정은 소비자(<c>MatchDirector</c>)가 버립니다.
     /// </remarks>
-    private void OnReviewConfirmed(ReviewConfirmedNotification notification)
+    private void OnEvaluationResult(EvaluationResultNotification notification)
     {
         if (_disposed || notification == null) return;
-
-        ReviewConfirmed?.Invoke(new ConfirmedReview(
-            notification.TargetPlayerIdentifier, notification.RoundIndex,
-            notification.ReviewerCount, notification.ScoreTotal, notification.Revision));
+        for (int i = 0; i < notification.ArtworkResults.Count; i++)
+        {
+            ArtworkEvaluationResult result = notification.ArtworkResults[i];
+            ReviewConfirmed?.Invoke(new ConfirmedReview(
+                notification.GameLoopId, result.ArtworkIdentifier,
+                notification.CurrentRound, result.AverageScore, result.Comments));
+        }
     }
 
     /// <summary>

@@ -81,8 +81,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     [Tooltip("라운드 결과 표시 길이(초)입니다.")]
     [SerializeField, Min(1f)] private float _roundResultSeconds = 5f;
 
-    [Tooltip("평가 제출(2300)을 받아 집계하고 2301로 확정합니다. 서버 핸들러가 없어도 "
-        + "제출 경로를 인게임에서 확인하려는 용도입니다.")]
+    [Tooltip("평가 제출(2300)을 받아 집계하고 2301로 확정하는 로컬 테스트 경로입니다.")]
     [SerializeField] private bool _acceptReviews = true;
 
     // ---- wire 상수 (표준안). 클라이언트 상수를 참조하지 않는 것은 의도입니다.
@@ -99,6 +98,8 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     // 아닙니다. 페이즈는 여전히 트랜잭션 안의 변경 kind 10입니다.
     private const ushort SubmitReviewRequestId = 2300;
     private const ushort ReviewConfirmedNotificationId = 2301;
+    private const byte MaximumEvaluationCount = 6;
+    private const ushort MaximumEvaluationCommentByteLength = 120;
     private const ushort PhaseChangeKind = 10;
     private const int InputCommandSize = 30;
     private const int CharacterRecordSize = 91;
@@ -135,11 +136,11 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     {
         public ulong TargetPlayerIdentifier;
         public byte RoundIndex;
-        public uint Revision;
 
         /// <summary>제출한 Entity별 점수입니다. 같은 사람이 다시 내면 덮어씁니다 —
         /// 표가 두 번 세어지지 않게 하는 근거입니다.</summary>
         public readonly Dictionary<uint, byte> Scores = new Dictionary<uint, byte>();
+        public readonly Dictionary<uint, string> Comments = new Dictionary<uint, string>();
 
         public int Total { get { int sum = 0; foreach (byte s in Scores.Values) sum += s; return sum; } }
     }
@@ -596,9 +597,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     /// 이번 라운드의 집계를 전부 확정해 보냅니다 (전용 패킷 2301).
     /// </summary>
     /// <remarks>
-    /// 트랜잭션이 아니라 자기 패킷으로 보냅니다 — 팀이 "평가는 2300번대 전용 패킷"으로
-    /// 정했기 때문입니다. 그림 하나당 한 통이고, 실제 서버는 제출이 들어올 때마다
-    /// 보내면 됩니다.
+    /// 실제 서버처럼 라운드의 모든 작품 결과를 가변 길이 패킷 한 통으로 보냅니다.
     /// </remarks>
     private void BroadcastReviewResults()
     {
@@ -613,18 +612,42 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
             }
         }
 
-        for (int i = 0; i < due.Count; i++) BroadcastReviewConfirmed(due[i]);
-    }
+        int bodySize = 6;
+        List<byte[][]> encodedComments = new List<byte[][]>(due.Count);
+        for (int i = 0; i < due.Count; i++)
+        {
+            List<byte[]> comments = new List<byte[]>();
+            foreach (string comment in due[i].Comments.Values)
+            {
+                if (string.IsNullOrEmpty(comment)) continue;
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(comment);
+                if (bytes.Length <= MaximumEvaluationCommentByteLength) comments.Add(bytes);
+            }
+            encodedComments.Add(comments.ToArray());
+            bodySize += 13;
+            for (int j = 0; j < comments.Count; j++) bodySize += 2 + comments[j].Length;
+        }
 
-    private void BroadcastReviewConfirmed(ReviewTally tally)
-    {
-        byte[] body = new byte[16];
+        byte[] body = new byte[bodySize];
         int offset = 0;
-        WriteUInt64(body, ref offset, tally.TargetPlayerIdentifier);
-        body[offset++] = tally.RoundIndex;
-        body[offset++] = (byte)Mathf.Min(byte.MaxValue, tally.Scores.Count);
-        WriteUInt16(body, ref offset, (ushort)Mathf.Min(ushort.MaxValue, tally.Total));
-        WriteUInt32(body, ref offset, tally.Revision);
+        WriteUInt32(body, ref offset, 1u);
+        body[offset++] = (byte)(_roundIndex + 1);
+        body[offset++] = (byte)due.Count;
+        for (int i = 0; i < due.Count; i++)
+        {
+            ReviewTally tally = due[i];
+            WriteUInt64(body, ref offset, tally.TargetPlayerIdentifier);
+            float average = tally.Scores.Count > 0 ? tally.Total / (float)tally.Scores.Count : 0f;
+            WriteSingle(body, ref offset, average);
+            byte[][] comments = encodedComments[i];
+            body[offset++] = (byte)comments.Length;
+            for (int j = 0; j < comments.Length; j++)
+            {
+                WriteUInt16(body, ref offset, (ushort)comments[j].Length);
+                Buffer.BlockCopy(comments[j], 0, body, offset, comments[j].Length);
+                offset += comments[j].Length;
+            }
+        }
 
         lock (_gate)
         {
@@ -694,45 +717,68 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
     /// <c>SubmitReviewRequest</c>(2300) 본문을 읽어 집계에 넣습니다.
     /// </summary>
     /// <remarks>
-    /// 본문 배치는 targetPlayerId(8) · roundIndex(1) · score(1) · reserved(2)입니다.
-    /// 응답 패킷은 없습니다 — 서버의 <c>DrawHandler</c>와 같은 방식으로, 받아들이면
-    /// 집계를 갱신해 방 전체에 2301로 알립니다. 거절은 조용히 버립니다.
+    /// 본문은 gameLoopId · currentRound · evaluationCount 뒤에 작품별
+    /// artworkId · score · UTF-8 댓글을 반복합니다.
     /// </remarks>
     private void HandleSubmitReview(Peer peer, byte[] body)
     {
-        if (body.Length < 12) return;
+        if (body.Length < 6) return;
+        int offset = 0;
+        uint gameLoopId = BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(offset, 4));
+        offset += 4;
+        byte currentRound = body[offset++];
+        byte evaluationCount = body[offset++];
+        if (gameLoopId != 1u || evaluationCount > MaximumEvaluationCount || _phase != 3 ||
+            currentRound != _roundIndex + 1) return;
 
-        ulong target = BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(0, 8));
-        byte roundIndex = body[8];
-        byte score = body[9];
+        var entries = new List<(ulong ArtworkId, byte Score, string Comment)>(evaluationCount);
+        var artworkIds = new HashSet<ulong>();
+        for (int i = 0; i < evaluationCount; i++)
+        {
+            if (offset + 11 > body.Length) return;
+            ulong artworkId = BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(offset, 8));
+            offset += 8;
+            byte score = body[offset++];
+            ushort commentLength = BinaryPrimitives.ReadUInt16LittleEndian(body.AsSpan(offset, 2));
+            offset += 2;
+            if (artworkId == 0 || !artworkIds.Add(artworkId) || score > 10 ||
+                commentLength > MaximumEvaluationCommentByteLength ||
+                offset + commentLength > body.Length) return;
+            string comment = System.Text.Encoding.UTF8.GetString(body, offset, commentLength);
+            offset += commentLength;
+            entries.Add((artworkId, score, comment));
+        }
+        if (offset != body.Length) return;
 
-        if (target == 0 || score > 10) return;
-
-        // 평가 페이즈가 아니거나 라운드가 어긋난 제출은 받지 않습니다.
-        if (_phase != 3 || roundIndex != _roundIndex) return;
-
-        ReviewTally updated;
         lock (_gate)
         {
-            long key = unchecked((long)(target << 8)) | roundIndex;
-            if (!_reviews.TryGetValue(key, out ReviewTally tally))
+            foreach (ReviewTally existing in _reviews.Values)
             {
-                tally = new ReviewTally
-                {
-                    TargetPlayerIdentifier = target,
-                    RoundIndex = roundIndex
-                };
-                _reviews[key] = tally;
+                if (existing.RoundIndex != _roundIndex) continue;
+                existing.Scores.Remove(peer.EntityIdentifier);
+                existing.Comments.Remove(peer.EntityIdentifier);
             }
 
-            // 같은 사람이 다시 내면 덮어씁니다 — 표가 두 번 세어지지 않습니다.
-            tally.Scores[peer.EntityIdentifier] = score;
-            tally.Revision++;
-            updated = tally;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                long key = unchecked((long)(entry.ArtworkId << 8)) | _roundIndex;
+                if (!_reviews.TryGetValue(key, out ReviewTally tally))
+                {
+                    tally = new ReviewTally
+                    {
+                        TargetPlayerIdentifier = entry.ArtworkId,
+                        RoundIndex = _roundIndex
+                    };
+                    _reviews[key] = tally;
+                }
+                tally.Scores[peer.EntityIdentifier] = entry.Score;
+                if (string.IsNullOrEmpty(entry.Comment))
+                    tally.Comments.Remove(peer.EntityIdentifier);
+                else
+                    tally.Comments[peer.EntityIdentifier] = entry.Comment;
+            }
         }
-
-        // 실제 서버도 제출이 들어올 때마다 갱신된 집계를 알립니다.
-        BroadcastReviewConfirmed(updated);
     }
 
     private byte[] BuildSpawnChange(Peer peer)

@@ -158,8 +158,8 @@ public sealed class MessageRegistry : IMessageRegistry
         // 상호작용 — 공유 상태를 바꾸므로 TCP입니다. 연출은 승인 뒤 UDP ActionState로 흐릅니다.
         .Register(PacketId.SubmitReviewRequest,
             new SubmitReviewRequestCodec(), NetworkMessageTransport.Tcp)
-        .Register(PacketId.ReviewConfirmedNotification,
-            new ReviewConfirmedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.EvaluationResultNotification,
+            new EvaluationResultNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionResponse,
