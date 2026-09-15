@@ -65,7 +65,10 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
 
         if (_animator != null)
         {
-            _animator.SetMovement(command.Move, command.IsSprinting);
+            _animator.SetStunned(incapacitated);
+            _animator.SetMovement(
+                incapacitated ? Vector2.zero : command.Move,
+                !incapacitated && command.IsSprinting);
             if (command.JumpPressed && wasGrounded)
                 _animator.TriggerJump();
             else if (!wasGrounded && _motor.IsGrounded)

@@ -316,6 +316,27 @@ public sealed class StunnableActor : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 물리 Host가 스냅샷으로 확정한 남은 기절 시간을 그대로 반영합니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ApplyStun"/>은 로컬 피격처럼 기절 시간을 늘리는 명령이고, 이 메서드는
+    /// 권위 상태와 맞추는 동기화입니다. 따라서 더 짧은 값과 0도 적용해야 기절 종료가
+    /// 늦어지거나 영구적으로 남지 않습니다.
+    /// </remarks>
+    public void SynchronizeAuthoritativeStun(float remainingSeconds)
+    {
+        remainingSeconds = Mathf.Max(0f, remainingSeconds);
+        bool started = _stunRemaining <= 0f && remainingSeconds > 0f;
+        _stunRemaining = remainingSeconds;
+
+        if (!started) return;
+
+        CurrentStunKind = StunKind.Generic;
+        _justAppliedStun = true;
+        _lastAppliedStunDuration = remainingSeconds;
+    }
+
     private bool IsGrounded()
     {
         return Physics.Raycast(

@@ -107,14 +107,9 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
 
         PresentAttackState(shot);
         PresentWeaponResult(shot);
-        if (shot.HasHit && shot.HitEntityIdentifier == _session.SelfEntityIdentifier &&
-            _weapons.TryGet(shot.WeaponEntityIdentifier, out var localWeapon))
-        {
-            if (localWeapon.Component is HitscanGun gun)
-                _localStunnable?.ApplyStun(gun.HostHitStunDuration);
-            else if (localWeapon.Component is PickupStunWeapon melee)
-                _localStunnable?.ApplyStun(melee.HostStunDuration);
-        }
+
+        // 기절의 시작과 종료는 Host가 2003에 확정한 stunUntilTick만 사용합니다. 여기서
+        // 로컬 무기 설정으로 다시 ApplyStun하면 Host 상태와 서로 다른 타이머가 생깁니다.
 
         // 내가 미리 보여 준 발사라면 연출을 반복하지 않습니다. 다만 <b>맞은 결과</b>는
         // 호스트만 아는 것이므로 그쪽은 계속 처리합니다.

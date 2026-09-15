@@ -99,6 +99,10 @@ public readonly struct HostCharacterState
     public bool IsStunned => (Flags & HostCharacterFlags.Stunned) != 0;
     public bool IsCarrying => (Flags & HostCharacterFlags.Carrying) != 0;
 
+    /// <summary>주어진 Host tick에서 권위 기절 시간이 아직 남아 있는지 확인합니다.</summary>
+    public bool IsStunnedAt(uint hostTick) =>
+        StunUntilTick != 0 && SequenceComparison.IsNewer(StunUntilTick, hostTick);
+
     /// <summary>true면 연속 이동이 아니므로 보간하지 말고 그대로 붙입니다.</summary>
     public bool IsTeleport => (Flags & HostCharacterFlags.Teleport) != 0;
 

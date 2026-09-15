@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 /// <summary>
 /// 게임 상태를 Animator 파라미터로 번역하는 전용 어댑터입니다.
@@ -16,6 +18,13 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     private int _groundedHash;
     private int _basicAttackHash;
     private int _basicAttackStateHash;
+
+    private PlayableGraph _reactionGraph;
+    private AnimationClipPlayable _reactionPlayable;
+    private double _reactionClipLength;
+    private bool _isStunned;
+    private bool _playingStunClip;
+    private float _stunClipStartsAt;
 
     private PlayerAnimationConfig _config;
 
@@ -104,6 +113,38 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     }
 
     /// <summary>
+    /// 기절 시작에는 현재 캐릭터 리그용 피격 모션을 짧게 보여 준 뒤 기절 모션으로
+    /// 넘기고, 종료에는 현재 장비 Controller를 다시 활성화합니다. 서버 상태가 아니라
+    /// 표시만 담당합니다.
+    /// </summary>
+    public void SetStunned(bool stunned)
+    {
+        ThrowIfNotConfigured();
+        if (_isStunned == stunned) return;
+
+        _isStunned = stunned;
+        if (!stunned)
+        {
+            StopReaction(restoreController: true);
+            return;
+        }
+
+        AnimationClip hit = _config.HitReactionClip;
+        if (hit != null)
+        {
+            PlayReaction(hit);
+            _playingStunClip = false;
+            _stunClipStartsAt = Time.unscaledTime + Mathf.Min(
+                Mathf.Max(0f, _config.HitReactionLeadSeconds),
+                Mathf.Max(0.01f, hit.length));
+        }
+        else
+        {
+            PlayStunClip();
+        }
+    }
+
+    /// <summary>
     /// 기본 공격 상태에 실제로 진입했는지와 재생 진행률을 반환합니다.
     /// 전이 중이면 다음 상태도 검사하므로 공격 상태가 너무 일찍 종료되지 않습니다.
     /// </summary>
@@ -142,6 +183,18 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     /// 작업 전후 모두 안전합니다.</summary>
     private void Update()
     {
+        if (_isStunned && !_playingStunClip && Time.unscaledTime >= _stunClipStartsAt)
+            PlayStunClip();
+
+        // 기절 클립이 Loop로 임포트되어 있어도 동작을 반복하지 않도록 마지막 자세에서
+        // 재생 시간을 멈춥니다.
+        if (_playingStunClip && _reactionPlayable.IsValid() &&
+            _reactionPlayable.GetTime() >= _reactionClipLength)
+        {
+            _reactionPlayable.SetTime(_reactionClipLength);
+            _reactionPlayable.SetSpeed(0d);
+        }
+
         if (_animator == null || _config == null || _attackLayer <= 0)
         {
             return;
@@ -156,6 +209,53 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
             : target;
 
         _animator.SetLayerWeight(_attackLayer, _attackLayerWeight);
+    }
+
+    private void PlayStunClip()
+    {
+        if (_config.StunClip != null) PlayReaction(_config.StunClip);
+        _playingStunClip = true;
+    }
+
+    private void PlayReaction(AnimationClip clip)
+    {
+        StopReaction(restoreController: false);
+
+        _reactionGraph = PlayableGraph.Create($"PlayerReaction_{GetInstanceID()}");
+        _reactionGraph.SetTimeUpdateMode(DirectorUpdateMode.UnscaledGameTime);
+        AnimationPlayableOutput output = AnimationPlayableOutput.Create(
+            _reactionGraph, "PlayerReaction", _animator);
+        _reactionPlayable = AnimationClipPlayable.Create(_reactionGraph, clip);
+        _reactionPlayable.SetApplyFootIK(false);
+        _reactionPlayable.SetApplyPlayableIK(false);
+        _reactionClipLength = Math.Max(0.01, clip.length);
+        output.SetSourcePlayable(_reactionPlayable);
+        _reactionGraph.Play();
+    }
+
+    private void StopReaction(bool restoreController)
+    {
+        if (_reactionGraph.IsValid()) _reactionGraph.Destroy();
+        _reactionPlayable = default;
+        _reactionClipLength = 0d;
+        _playingStunClip = false;
+
+        if (!restoreController || _animator == null) return;
+
+        // Playable이 Animator 출력을 소유하던 동안에도 장비 모드가 바뀔 수 있으므로,
+        // 캐시가 아니라 현재 runtimeAnimatorController를 그대로 다시 시작합니다.
+        _animator.Rebind();
+        _animator.Update(0f);
+        _attackLayerWeight = 0f;
+    }
+
+    private void OnDisable()
+    {
+        if (_reactionGraph.IsValid()) _reactionGraph.Destroy();
+        _reactionPlayable = default;
+        _reactionClipLength = 0d;
+        _isStunned = false;
+        _playingStunClip = false;
     }
 
     private void ThrowIfNotConfigured()

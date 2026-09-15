@@ -80,9 +80,9 @@ public sealed class PredictiveCharacterMotor
 
         // 기절 중에는 조작을 받지 않습니다. 다만 중력과 외력은 계속 흐릅니다 —
         // 표준안: "정지 중에도 중력/외력/기절 타이머는 진행한다".
-        bool stunned = previous.IsStunned ||
-            (previous.StunUntilTick != 0 &&
-             SequenceComparison.IsNewer(previous.StunUntilTick, command.InputTick));
+        // Stunned 플래그만 보면 한 번 설정된 플래그를 이 Step이 다시 보존하면서 영구
+        // 기절이 됩니다. 시작과 종료의 단일 근거는 Host가 보낸 stunUntilTick입니다.
+        bool stunned = previous.IsStunnedAt(command.InputTick);
 
         Vector3 motor = previous.MotorVelocity;
         Vector3 external = previous.ExternalVelocity;
@@ -205,7 +205,7 @@ public sealed class PredictiveCharacterMotor
         bool groundedAfter = _controller.isGrounded;
         HostCharacterFlags flags = HostCharacterFlags.None;
         if (groundedAfter) flags |= HostCharacterFlags.Grounded;
-        if ((command.HeldButtons & HeldInputButtons.Sprint) != 0)
+        if (!stunned && (command.HeldButtons & HeldInputButtons.Sprint) != 0)
             flags |= HostCharacterFlags.Sprinting;
         if (!groundedAfter && vertical > 0f) flags |= HostCharacterFlags.Jumping;
         else if (!groundedAfter && vertical < 0f) flags |= HostCharacterFlags.Falling;
@@ -214,7 +214,7 @@ public sealed class PredictiveCharacterMotor
 
         // 호스트의 CharacterMotor.MoveHorizontalAuthoritative와 <b>같은 식</b>이어야 합니다.
         // 어긋나면 예측과 확정이 달라져 스냅샷을 받을 때마다 몸이 튀니다.
-        bool aiming = (command.HeldButtons & HeldInputButtons.Aiming) != 0;
+        bool aiming = !stunned && (command.HeldButtons & HeldInputButtons.Aiming) != 0;
         bool aimEntered = aiming && !_wasAiming;
         _wasAiming = aiming;
         Vector3 facing = aiming || _config.FaceCameraDirection
@@ -239,9 +239,13 @@ public sealed class PredictiveCharacterMotor
             new Vector3(horizontal.x, vertical, horizontal.z),
             external,
             flags,
-            stunned ? HostMovementMode.Stunned : previous.MovementMode,
+            stunned
+                ? HostMovementMode.Stunned
+                : previous.MovementMode == HostMovementMode.Stunned
+                    ? HostMovementMode.Normal
+                    : previous.MovementMode,
             previous.MoveSpeedRate,
-            previous.StunUntilTick,
+            stunned ? previous.StunUntilTick : 0u,
             jumped ? unchecked(command.InputTick + JumpCooldownTicks) : nextJumpTick,
             previous.StateRevision,
             previous.LastResolvedInputTick,
