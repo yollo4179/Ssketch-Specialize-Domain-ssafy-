@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,7 +13,7 @@ using UnityEngine;
 /// <remarks>
 /// <para>
 /// <b>전시장은 이 클래스가 세우지 않습니다.</b> 갤러리는 씬 시작에 이미 서 있고
-/// (<see cref="EvaluationLoungeBootstrap"/>), 여기서는 <b>걸기만</b> 합니다. 기둥 시절에는
+/// (<see cref="EvaluationGalleryBootstrap"/>), 여기서는 <b>걸기만</b> 합니다. 기둥 시절에는
 /// 평가가 시작될 때 기둥을 세우면서 그 자리에 있던 사람을 밀어내야 했는데, 상설물이 되면서
 /// 그 문제가 사라졌습니다.
 /// </para>
@@ -42,8 +42,8 @@ using UnityEngine;
 /// </remarks>
 public sealed class ReviewGallery : MonoBehaviour
 {
-    /// <summary>전시장 루트의 이름입니다 (<see cref="EvaluationLoungeBootstrap"/>가 붙입니다).</summary>
-    private const string GalleryRootName = "EvaluationLounge";
+    /// <summary>전시장 루트의 이름입니다 (<see cref="EvaluationGalleryBootstrap"/>가 붙입니다).</summary>
+    private const string GalleryRootName = "EvaluationGallery";
 
     /// <summary>장식 액자가 모여 있는 자식 이름입니다.</summary>
     private const string FramesChildName = "Frames";
@@ -139,7 +139,7 @@ public sealed class ReviewGallery : MonoBehaviour
             // 크게 남깁니다 — PrefabCatalog 등록이나 씬 부트스트랩을 봐야 합니다.
             Debug.LogError(
                 "[ReviewGallery] 마을에 평가 전시장이 없어 그림을 걸지 못했습니다. "
-                + "EvaluationLoungeBootstrap 이 씬 시작에 불렸는지 확인하십시오.");
+                + "EvaluationGalleryBootstrap 이 씬 시작에 불렸는지 확인하십시오.");
             return null;
         }
 

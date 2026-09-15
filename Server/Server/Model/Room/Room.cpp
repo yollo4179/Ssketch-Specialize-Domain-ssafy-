@@ -286,10 +286,14 @@ Room::~Room()
 
 void Room::StartGameLoop(uint32 startServerTick)
 {
+	m_evaluationService.StartGame(GetPlayerIds());
 	m_gameLoopService.Start(startServerTick);
 }
 
-void Room::StartGameLoop(SessionManager& sessionManager, uint32 startServerTick)
+void Room::StartGameLoop(
+	SessionManager& sessionManager,
+	uint32 startServerTick
+)
 {
 	static_cast<void>(startServerTick);
 	StartGameLoop(sessionManager);
@@ -297,7 +301,10 @@ void Room::StartGameLoop(SessionManager& sessionManager, uint32 startServerTick)
 
 void Room::StartGameLoop(SessionManager& sessionManager)
 {
+	m_evaluationService.StartGame(GetPlayerIds());
+
 	m_gameLoopService.SetBroadcastContext(*this, sessionManager);
+
 	m_gameLoopService.Start();
 }
 
@@ -688,10 +695,12 @@ bool Room::ChangeArtworkOwner(
 	return m_drawingState.ChangeArtworkOwner(artworkId, newOwnerPlayerId);
 }
 
-std::vector<ArtworkSnapshot> Room::CreateArtworkSnapShots() const
+void Room::ClearAllDrawingBoards()
 {
-	return m_drawingState.CreateArtworkSnapshots();
+	m_drawingState.ClearAll();
 }
+
+
 
 void Room::StartEvaluationRound(
 	uint32 gameLoopId,
@@ -714,6 +723,10 @@ bool Room::SubmitEvaluation(
 	const std::vector<EvaluationEntry>& evaluations
 )
 {
+	//TODO 재참가 정책 확정후
+	/*if (Contains(evaluatorPlayerId) == false)
+		return false;*/
+
 	return m_evaluationService.Submit(
 		evaluatorPlayerId,
 		gameLoopId,

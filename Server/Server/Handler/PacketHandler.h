@@ -71,7 +71,7 @@ private:
 	void RegisterHostAuthority();
 	void RegisterDraw();
 	void RegisterGameLoop();
-
+	void RegisterEvaluation();
 
 	struct PacketIdentifierHash
 	{

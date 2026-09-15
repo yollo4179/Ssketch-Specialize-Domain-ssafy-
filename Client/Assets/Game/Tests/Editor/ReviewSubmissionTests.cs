@@ -39,7 +39,7 @@ public sealed class ReviewSubmissionTests
         new PaintingReview(null, "Rival1", 0, targetPlayerIdentifier);
 
     [Test]
-    public async Task 제출은_대상_라운드_점수를_보낸다()
+    public async Task 제출은_게임루프_라운드와_누적_평가목록을_보낸다()
     {
         FakeSender sender = new FakeSender();
         ReviewService service = new ReviewService(sender.SendAsync);
@@ -47,82 +47,106 @@ public sealed class ReviewSubmissionTests
         PaintingReview review = Review(targetPlayerIdentifier: 0x11223344);
         review.SubmitLocalReview(7, string.Empty);
 
-        Assert.IsTrue(await service.SubmitAsync(review, roundIndex: 2, score: 7));
+        Assert.IsTrue(await service.SubmitAsync(
+            review, gameLoopId: 9u, currentRound: 2, score: 7));
 
         Assert.AreEqual(1, sender.Sent.Count);
-        Assert.AreEqual(0x11223344UL, sender.Sent[0].TargetPlayerIdentifier);
-        Assert.AreEqual(2, sender.Sent[0].RoundIndex);
-        Assert.AreEqual(7, sender.Sent[0].Score);
+        Assert.AreEqual(9u, sender.Sent[0].GameLoopId);
+        Assert.AreEqual(2, sender.Sent[0].CurrentRound);
+        Assert.AreEqual(1, sender.Sent[0].Evaluations.Count);
+        Assert.AreEqual(0x11223344UL, sender.Sent[0].Evaluations[0].ArtworkIdentifier);
+        Assert.AreEqual(7, sender.Sent[0].Evaluations[0].Score);
+        Assert.AreEqual(string.Empty, sender.Sent[0].Evaluations[0].Comment);
         Assert.AreEqual(1, service.SentCount);
         Assert.IsTrue(review.IsLocalReviewSent);
     }
 
     /// <summary>
-    /// 2300 본문의 바이트 배치를 고정합니다. 서버가 이 구조체를 그대로 읽으므로
-    /// 여기가 어긋나면 점수가 엉뚱한 사람에게 붙습니다.
+    /// 2300 가변 본문의 바이트 배치를 서버의 packed prefix와 맞춰 고정합니다.
     /// </summary>
     [Test]
-    public void 제출_본문은_12바이트_고정_배치다()
+    public void 제출_본문은_서버의_가변길이_배치와_같다()
     {
         byte[] payload = new SubmitReviewRequestCodec().Encode(
-            new SubmitReviewRequest(0x1122334455667788UL, roundIndex: 2, score: 9));
+            new SubmitReviewRequest(0x11223344u, 2, new[]
+            {
+                new EvaluationEntry(0x1122334455667788UL, 9, "ok")
+            }));
 
         CollectionAssert.AreEqual(
             new byte[]
             {
-                0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,  // targetPlayerId
-                0x02,                                            // roundIndex
+                0x44, 0x33, 0x22, 0x11,                          // gameLoopId
+                0x02,                                            // currentRound
+                0x01,                                            // evaluationCount
+                0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,  // artworkId
                 0x09,                                            // score
-                0x00, 0x00                                       // reserved
+                0x02, 0x00,                                      // commentByteLength
+                0x6f, 0x6b                                       // "ok"
             },
             payload);
-        Assert.AreEqual(SubmitReviewRequest.BodySize, payload.Length);
+        SubmitReviewRequest decoded = new SubmitReviewRequestCodec().Decode(payload);
+        Assert.AreEqual("ok", decoded.Evaluations[0].Comment);
     }
 
     /// <summary>
-    /// 2301 본문의 바이트 배치입니다. 앞뒤가 맞지 않는 조합은 프로토콜 위반으로
-    /// 거부합니다 — 그대로 받으면 평균이 10점을 넘거나 0으로 나누게 되고, 그 증상은
-    /// 점수판에서야 드러나 원인을 찾기 어렵습니다.
+    /// 2301 가변 본문의 작품별 평균과 댓글 배치를 고정합니다.
     /// </summary>
     [Test]
-    public void 집계_본문은_16바이트이고_모순값을_거부한다()
+    public void 집계_본문은_서버의_가변길이_배치와_같다()
     {
-        ReviewConfirmedNotificationCodec codec = new ReviewConfirmedNotificationCodec();
+        EvaluationResultNotificationCodec codec = new EvaluationResultNotificationCodec();
 
         byte[] payload = codec.Encode(
-            new ReviewConfirmedNotification(0x1122334455667788UL, 1, 3, 22, 5u));
+            new EvaluationResultNotification(0x11223344u, 2, new[]
+            {
+                new ArtworkEvaluationResult(
+                    0x1122334455667788UL, 7.5f, new[] { "ok" })
+            }));
 
         CollectionAssert.AreEqual(
             new byte[]
             {
-                0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,  // targetPlayerId
-                0x01,                                            // roundIndex
-                0x03,                                            // reviewerCount
-                0x16, 0x00,                                      // scoreTotal = 22
-                0x05, 0x00, 0x00, 0x00                           // revision
+                0x44, 0x33, 0x22, 0x11,                          // gameLoopId
+                0x02,                                            // currentRound
+                0x01,                                            // artworkResultCount
+                0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,  // artworkId
+                0x00, 0x00, 0xf0, 0x40,                          // averageScore = 7.5f
+                0x01,                                            // commentCount
+                0x02, 0x00,                                      // commentByteLength
+                0x6f, 0x6b                                       // "ok"
             },
             payload);
-        Assert.AreEqual(ReviewConfirmedNotification.BodySize, payload.Length);
 
-        ReviewConfirmedNotification decoded = codec.Decode(payload);
-        Assert.AreEqual(3, decoded.ReviewerCount);
-        Assert.AreEqual(22, decoded.ScoreTotal);
+        EvaluationResultNotification decoded = codec.Decode(payload);
+        Assert.AreEqual(0x11223344u, decoded.GameLoopId);
+        Assert.AreEqual(2, decoded.CurrentRound);
+        Assert.AreEqual(7.5f, decoded.ArtworkResults[0].AverageScore);
+        Assert.AreEqual("ok", decoded.ArtworkResults[0].Comments[0]);
 
-        // 평가자가 없는데 점수 합이 있다.
-        Assert.Throws<ProtocolViolationException>(() => codec.Decode(
-            codec.Encode(new ReviewConfirmedNotification(1UL, 0, 0, 5, 1u))));
+        Assert.Throws<ProtocolViolationException>(() => codec.Encode(
+            new EvaluationResultNotification(1u, 1, new[]
+            {
+                new ArtworkEvaluationResult(1UL, 10.01f, Array.Empty<string>())
+            })));
+    }
 
-        // 두 명이 만점을 줘도 20인데 합이 21이다.
-        Assert.Throws<ProtocolViolationException>(() => codec.Decode(
-            codec.Encode(new ReviewConfirmedNotification(1UL, 0, 2, 21, 1u))));
+    [Test]
+    public void 서버의_최대_방인원인_여섯_작품까지_허용한다()
+    {
+        EvaluationEntry[] six = new EvaluationEntry[6];
+        for (int i = 0; i < six.Length; i++)
+            six[i] = new EvaluationEntry((ulong)(i + 1), 10, string.Empty);
 
-        // 대상이 0이면 어느 그림인지 알 수 없다.
-        Assert.Throws<ProtocolViolationException>(() => codec.Decode(
-            codec.Encode(new ReviewConfirmedNotification(0UL, 0, 1, 5, 1u))));
+        Assert.DoesNotThrow(() => new SubmitReviewRequestCodec().Encode(
+            new SubmitReviewRequest(1u, 1, six)));
 
-        // 경계값은 통과해야 한다 — 두 명이 둘 다 만점.
-        Assert.AreEqual(20, codec.Decode(
-            codec.Encode(new ReviewConfirmedNotification(1UL, 0, 2, 20, 1u))).ScoreTotal);
+        EvaluationEntry[] seven = new EvaluationEntry[7];
+        for (int i = 0; i < seven.Length; i++)
+            seven[i] = new EvaluationEntry((ulong)(i + 1), 10, string.Empty);
+
+        Assert.Throws<ProtocolViolationException>(() => new SubmitReviewRequestCodec().Encode(
+            new SubmitReviewRequest(1u, 1, seven)));
     }
 
     /// <summary>
@@ -138,7 +162,7 @@ public sealed class ReviewSubmissionTests
         PaintingReview review = Review(targetPlayerIdentifier: 0);
         review.SubmitLocalReview(5, null);
 
-        Assert.IsFalse(await service.SubmitAsync(review, 0, 5));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, 1, 5));
         Assert.AreEqual(0, sender.Sent.Count);
     }
 
@@ -149,20 +173,20 @@ public sealed class ReviewSubmissionTests
         ReviewService service = new ReviewService(sender.SendAsync);
         PaintingReview review = Review();
 
-        Assert.IsFalse(await service.SubmitAsync(review, roundIndex: 0, score: 11));
-        Assert.IsFalse(await service.SubmitAsync(review, roundIndex: 0, score: -1));
-        Assert.IsFalse(await service.SubmitAsync(review, roundIndex: -1, score: 5));
-        Assert.IsFalse(await service.SubmitAsync(review, roundIndex: 256, score: 5));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, currentRound: 1, score: 11));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, currentRound: 1, score: -1));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, currentRound: 0, score: 5));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, currentRound: 256, score: 5));
+        Assert.IsFalse(await service.SubmitAsync(review, 0u, currentRound: 1, score: 5));
 
         Assert.AreEqual(0, sender.Sent.Count);
     }
 
     /// <summary>
-    /// 사람이 버튼을 두 번 누르면 두 요청이 경쟁하고, 어느 쪽이 마지막인지 서버가
-    /// 알 수 없습니다. 앞선 제출이 날아가 있는 동안에는 보내지 않습니다.
+    /// 동시에 들어온 제출은 직렬화하며, 뒤 요청은 앞선 작품도 포함한 전체 목록을 보냅니다.
     /// </summary>
     [Test]
-    public async Task 같은_그림에_대한_중복_제출은_막는다()
+    public async Task 동시_제출은_직렬화하고_누적목록을_보낸다()
     {
         FakeSender sender = new FakeSender
         {
@@ -170,17 +194,24 @@ public sealed class ReviewSubmissionTests
                 TaskCreationOptions.RunContinuationsAsynchronously)
         };
         ReviewService service = new ReviewService(sender.SendAsync);
-        PaintingReview review = Review();
+        PaintingReview firstReview = Review(100);
+        PaintingReview secondReview = Review(200);
+        firstReview.SubmitLocalReview(5, "first");
+        secondReview.SubmitLocalReview(6, "second");
 
-        Task<bool> first = service.SubmitAsync(review, 0, 5);
+        Task<bool> first = service.SubmitAsync(firstReview, 3u, 1, 5);
         Assert.AreEqual(1, service.PendingCount);
 
-        Assert.IsFalse(await service.SubmitAsync(review, 0, 6), "중복 제출이 나갔습니다.");
+        Task<bool> second = service.SubmitAsync(secondReview, 3u, 1, 6);
+        Assert.AreEqual(2, service.PendingCount);
         Assert.AreEqual(1, sender.Sent.Count);
 
         sender.Gate.SetResult(true);
         Assert.IsTrue(await first);
+        Assert.IsTrue(await second);
         Assert.AreEqual(0, service.PendingCount);
+        Assert.AreEqual(2, sender.Sent.Count);
+        Assert.AreEqual(2, sender.Sent[1].Evaluations.Count);
     }
 
     /// <summary>
@@ -196,7 +227,7 @@ public sealed class ReviewSubmissionTests
         PaintingReview review = Review();
         review.SubmitLocalReview(8, "그럭저럭");
 
-        Assert.IsFalse(await service.SubmitAsync(review, 0, 8));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, 1, 8));
 
         Assert.AreEqual(8, review.LocalScore);
         Assert.AreEqual(8, review.RoundScore);

@@ -124,6 +124,11 @@ public static class DrawingSliceBootstrap
         // 함께 세워 둡니다(기본은 꺼져 있고 F9로 켭니다).
         DoorLockDebugOverlay.Ensure();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 평가 페이즈를 기다리지 않고 목록 UI를 검증할 수 있는 F3 토글입니다.
+        EvaluationDebugToggle.Ensure();
+#endif
+
         // 예전에는 여기서 완성된 라이벌 그림을 집에 미리 걸었다. 지금은 이젤의 캔버스에
         // 색만 칠한다 — 이유는 FillRivalEaselsIfSolo 주석 참고. 밤에 훔칠 대상은 낮이
         // 끝날 때 PhaseController.EnsureParticipantPaintings 가 이젤마다 하나씩 만든다.

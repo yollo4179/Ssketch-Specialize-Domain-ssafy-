@@ -10,8 +10,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 448135a579e096c4eb6eb06dc5a08426, type: 3}
-  m_Name: EvaluationLoungeConfig
-  m_EditorClassIdentifier: Assembly-CSharp::EvaluationLoungeConfig
+  m_Name: EvaluationGalleryConfig
+  m_EditorClassIdentifier: Assembly-CSharp::EvaluationGalleryConfig
   _originY: 0
   _displayWallWidth: 9.4
   _displayWallHeight: 3.4

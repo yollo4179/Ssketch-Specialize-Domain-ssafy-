@@ -1,13 +1,13 @@
-using UnityEditor;
+﻿using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 평가 갤러리 프리팹(<c>PF_EvaluationLounge</c>)을 굽습니다.
+/// 평가 갤러리 프리팹(<c>PF_EvaluationGallery</c>)을 굽습니다.
 /// </summary>
 /// <remarks>
 /// 시각 요소는 런타임에 절차적으로 조립하지 않고 프리팹으로 빼 둡니다
 /// (Docs/PREFAB_AUTHORING_RULES.md 2-1) — Project 창 썸네일에서 눈으로 검증할 수 있어야
-/// 합니다. 런타임(<see cref="EvaluationLoungeBootstrap"/>)이 하는 일은 이 프리팹을
+/// 합니다. 런타임(<see cref="EvaluationGalleryBootstrap"/>)이 하는 일은 이 프리팹을
 /// 제자리에 놓는 것뿐입니다.
 ///
 /// <b>야외 전시장입니다.</b> 처음에는 지하에 벽·천장·샹들리에를 두른 방으로 구웠는데,
@@ -20,12 +20,12 @@ using UnityEngine;
 ///
 /// 다시 실행하면 결과 프리팹의 수동 편집을 덮어씁니다.
 /// </remarks>
-public static class EvaluationLoungeBuilder
+public static class EvaluationGalleryBuilder
 {
-    private const string Folder = "Assets/Game/Features/EvaluationLounge/Prefabs";
-    private const string Path = Folder + "/PF_EvaluationLounge.prefab";
+    private const string Folder = "Assets/Game/Features/EvaluationGallery/Prefabs";
+    private const string Path = Folder + "/PF_EvaluationGallery.prefab";
     private const string ConfigPath =
-        "Assets/Game/Features/EvaluationLounge/Config/EvaluationLoungeConfig.asset";
+        "Assets/Game/Features/EvaluationGallery/Config/EvaluationGalleryConfig.asset";
 
     private const string FurnitureRoot =
         "Assets/ThirdPartyUsed/polyperfect/Low Poly Ultimate Pack/_M/Prefabs_M/";
@@ -45,16 +45,16 @@ public static class EvaluationLoungeBuilder
 
         EnsureFolders();
 
-        EvaluationLoungeConfig config =
-            AssetDatabase.LoadAssetAtPath<EvaluationLoungeConfig>(ConfigPath);
+        EvaluationGalleryConfig config =
+            AssetDatabase.LoadAssetAtPath<EvaluationGalleryConfig>(ConfigPath);
         if (config == null)
         {
-            config = ScriptableObject.CreateInstance<EvaluationLoungeConfig>();
+            config = ScriptableObject.CreateInstance<EvaluationGalleryConfig>();
             AssetDatabase.CreateAsset(config, ConfigPath);
             Debug.Log($"[EvaluationGallery] 설정 에셋을 새로 만들었습니다: {ConfigPath}");
         }
 
-        var root = new GameObject("PF_EvaluationLounge");
+        var root = new GameObject("PF_EvaluationGallery");
         try
         {
             BuildDisplayWall(root.transform, config);
@@ -89,7 +89,7 @@ public static class EvaluationLoungeBuilder
     /// BoxCollider 라 눌러도 모양이 유지됩니다 — 결투장 원판에서 캡슐이 공으로 부풀어
     /// 무한 낙하했던 것과 같은 함정이 여기서는 없습니다.
     /// </remarks>
-    private static void BuildDisplayWall(Transform parent, EvaluationLoungeConfig config)
+    private static void BuildDisplayWall(Transform parent, EvaluationGalleryConfig config)
     {
         Material stone = CreateMaterial("GalleryWall", new Color(0.30f, 0.28f, 0.33f), 0.08f);
 
@@ -107,7 +107,7 @@ public static class EvaluationLoungeBuilder
     /// 걸릴 액자입니다. <b>지금은 빈 액자</b>이고, 라운드 그림을 실제로 거는 일은
     /// 다음 작업(기둥 대체)에서 붙입니다.
     /// </summary>
-    private static void BuildFrames(Transform parent, EvaluationLoungeConfig config)
+    private static void BuildFrames(Transform parent, EvaluationGalleryConfig config)
     {
         GameObject source = Load(FramePath, "액자");
         if (source == null) return;
@@ -129,7 +129,7 @@ public static class EvaluationLoungeBuilder
     /// 소파입니다. 한 개(2.25m)로는 넷이 앉기 좁아 좌석 줄 길이에 맞춰 여러 개를
     /// 이어 놓습니다 — 옆으로 붙여 한 벌처럼 보이게 합니다.
     /// </summary>
-    private static void BuildSeating(Transform parent, EvaluationLoungeConfig config)
+    private static void BuildSeating(Transform parent, EvaluationGalleryConfig config)
     {
         GameObject source = Load(SofaPath, "소파");
         if (source == null) return;
@@ -164,7 +164,7 @@ public static class EvaluationLoungeBuilder
     }
 
     /// <summary>소파와 전시 벽 사이를 덮어 "여기가 한 자리"임을 알립니다.</summary>
-    private static void BuildCarpet(Transform parent, EvaluationLoungeConfig config)
+    private static void BuildCarpet(Transform parent, EvaluationGalleryConfig config)
     {
         GameObject source = Load(CarpetPath, "카펫");
         if (source == null) return;
@@ -182,7 +182,7 @@ public static class EvaluationLoungeBuilder
     /// 야외라 하늘빛이 듭니다. 방 조명은 필요 없고, <b>그림이 어두워지지 않게</b>
     /// 전시 벽 쪽만 약하게 받칩니다 — 밤 페이즈에도 그림이 읽혀야 합니다.
     /// </summary>
-    private static void BuildLighting(Transform parent, EvaluationLoungeConfig config)
+    private static void BuildLighting(Transform parent, EvaluationGalleryConfig config)
     {
         var host = new GameObject("Light_Display");
         host.transform.SetParent(parent, false);
@@ -220,11 +220,11 @@ public static class EvaluationLoungeBuilder
 
     private static void EnsureFolders()
     {
-        if (!AssetDatabase.IsValidFolder("Assets/Game/Features/EvaluationLounge"))
-            AssetDatabase.CreateFolder("Assets/Game/Features", "EvaluationLounge");
+        if (!AssetDatabase.IsValidFolder("Assets/Game/Features/EvaluationGallery"))
+            AssetDatabase.CreateFolder("Assets/Game/Features", "EvaluationGallery");
         if (!AssetDatabase.IsValidFolder(Folder))
-            AssetDatabase.CreateFolder("Assets/Game/Features/EvaluationLounge", "Prefabs");
-        if (!AssetDatabase.IsValidFolder("Assets/Game/Features/EvaluationLounge/Config"))
-            AssetDatabase.CreateFolder("Assets/Game/Features/EvaluationLounge", "Config");
+            AssetDatabase.CreateFolder("Assets/Game/Features/EvaluationGallery", "Prefabs");
+        if (!AssetDatabase.IsValidFolder("Assets/Game/Features/EvaluationGallery/Config"))
+            AssetDatabase.CreateFolder("Assets/Game/Features/EvaluationGallery", "Config");
     }
 }

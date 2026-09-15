@@ -177,14 +177,14 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
             phase.Phase, phase.RoundIndex, phase.SecondsRemaining, phase.RuleRevision);
     }
 
-    private static void OnHostReviewConfirmed(ConfirmedReview review)
+    private void OnHostReviewConfirmed(ConfirmedReview review)
     {
         PhaseController controller = PhaseController.Current;
         if (controller == null || controller.Match == null) return;
 
         controller.Match.ApplyConfirmedReview(
-            review.TargetPlayerIdentifier, review.RoundIndex, review.ReviewerCount,
-            review.ScoreTotal, review.Revision, controller.NetworkRoundIndex);
+            review.ArtworkIdentifier, review.CurrentRound, review.AverageScore,
+            review.Comments, controller.RoundNumber);
     }
 
     private void SubmitReview(PaintingReview review)
@@ -194,11 +194,12 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         PhaseController controller = PhaseController.Current;
         if (controller == null) return;
 
-        int roundIndex = controller.NetworkRoundIndex;
-        if (roundIndex < 0) return;
+        uint gameLoopId = _services.GameLoop.Current?.GameLoopId ?? 1u;
+        int currentRound = controller.RoundNumber;
+        if (currentRound < 1) return;
 
         _ = _reviews.SubmitAsync(
-            review, roundIndex, review.LocalScore,
+            review, gameLoopId, currentRound, review.LocalScore,
             _cancellation != null ? _cancellation.Token : default);
     }
 
@@ -270,7 +271,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         if (GUILayout.Button("평가 전시 열기 (개발용 — 가짜 그림)"))
         {
             SpawnTestPaintings(phase);
-            if (!phase.ForceOpenEvaluationForTesting())
+            if (!phase.ForceBuildEvaluationForPlaytestRunner())
             {
                 Debug.LogWarning("[Playtest] 평가 전시를 열지 못했습니다. 명단에 그림이 "
                     + "귀속되지 않았거나 마을에 전시장이 없습니다.");

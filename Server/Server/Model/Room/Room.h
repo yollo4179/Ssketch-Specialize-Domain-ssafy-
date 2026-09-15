@@ -221,9 +221,7 @@ public:
 		PlayerId newOwnerPlayerId
 	);
 
-	std::vector<ArtworkSnapshot> CreateArtworkSnapShots() const;
-	
-
+	void ClearAllDrawingBoards();
 	
 /*------------------------------
 		Evaluation	

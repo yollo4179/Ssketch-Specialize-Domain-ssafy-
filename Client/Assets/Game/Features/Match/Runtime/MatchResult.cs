@@ -32,8 +32,8 @@ public static class MatchResult
     /// <summary>최고작을 그린 사람의 표시 이름. 사진이 없으면 비어 있습니다.</summary>
     public static string BestPaintingArtist { get; private set; }
 
-    /// <summary>최고작이 받은 점수입니다. 참가자 4명이 각자 0~10점을 매긴 합이라
-    /// 0~10 범위입니다 — 팀 결정 d4에 따라 제출된 점수의 평균이기 때문입니다
+    /// <summary>최고작이 받은 점수입니다. 참가자들이 각자 매긴 점수의 평균이라
+    /// 0~10 범위입니다 — 팀 결정 d4에 따라 미제출자는 평균에서 제외됩니다
     /// (<see cref="PaintingReview.RoundScore"/>).</summary>
     public static int BestPaintingScore { get; private set; }
 

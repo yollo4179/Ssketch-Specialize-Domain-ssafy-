@@ -334,7 +334,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4383933391734930025}
   m_Layer: 0
-  m_Name: PF_EvaluationLounge
+  m_Name: PF_EvaluationGallery
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
