@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 평가 갤러리(라운드 결과를 보고 평가하는 마을 한가운데 야외 전시장)의 배치 수치입니다.
@@ -19,8 +19,8 @@ using UnityEngine;
 /// 설정 에셋을 연결하지 않아도 <see cref="CreateDefault"/>의 코드 기본값으로 동작합니다
 /// (Docs/PREFAB_AUTHORING_RULES.md 2-2).
 /// </summary>
-[CreateAssetMenu(fileName = "EvaluationLoungeConfig", menuName = "Game/Map/Evaluation Gallery Config")]
-public sealed class EvaluationLoungeConfig : ScriptableObject
+[CreateAssetMenu(fileName = "EvaluationGalleryConfig", menuName = "Game/Map/Evaluation Gallery Config")]
+public sealed class EvaluationGalleryConfig : ScriptableObject
 {
     [Header("위치")]
     [Tooltip("마을 지면 기준 높이입니다. 갤러리는 마을 한가운데(0,0,0)에 서므로 보통 0 "
@@ -124,8 +124,8 @@ public sealed class EvaluationLoungeConfig : ScriptableObject
     /// </summary>
     public Quaternion FrameRotation => Quaternion.Euler(0f, 180f, 0f);
 
-    public static EvaluationLoungeConfig CreateDefault() =>
-        CreateInstance<EvaluationLoungeConfig>();
+    public static EvaluationGalleryConfig CreateDefault() =>
+        CreateInstance<EvaluationGalleryConfig>();
 
     private void OnValidate()
     {
