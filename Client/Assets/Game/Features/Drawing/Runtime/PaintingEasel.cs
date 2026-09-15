@@ -26,6 +26,12 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     public bool IsOwnedByPlayer => _isOwnedByPlayer;
 
+    /// <summary>
+    /// 라운드 그림 생성·페이즈 전환에 참여하는 정식 게임 이젤인지 여부입니다.
+    /// 개울 숲과 대기 마당의 자유 연습용 이젤은 false입니다.
+    /// </summary>
+    public bool ParticipatesInMatch => !_freeDraw;
+
     /// <summary>이 캔버스의 주인입니다. 붓질하는 사람과 다르면 그 붓질은 사보타주로
     /// 기록되어 Undo 대상에서 빠집니다(완전판 §2.1).</summary>
     public string OwnerLabel => _ownerLabel;
@@ -131,9 +137,9 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     /// <summary>새 낮을 위해 빈 캔버스를 세웁니다. 이미 있으면 아무것도 하지 않습니다.
     /// <see cref="ProducePainting"/>이 이젤을 비워 두므로 낮마다 한 번 필요합니다.</summary>
-    public void PrepareBlankCanvas()
+    public void PrepareBlankCanvas(int roundNumber = 0)
     {
-        if (_canvasPainter != null) _canvasPainter.PrepareBlankCanvas();
+        if (_canvasPainter != null) _canvasPainter.PrepareBlankCanvas(roundNumber);
     }
 
     public void Interact()

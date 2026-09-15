@@ -145,4 +145,244 @@ public sealed class ReviewPillarTests
             Object.DestroyImmediate(pillar);
         }
     }
+
+    [Test]
+    public void 낮의_실제_캔버스가_복제되지_않고_Painting으로_이동한다()
+    {
+        GameObject station = new GameObject("StationForIdentityTest");
+        GameObject pivot = new GameObject("CanvasPivot");
+        GameObject frame = new GameObject("CanvasFrame");
+        GameObject canvas = new GameObject("Canvas");
+        DrawingConfig config = ScriptableObject.CreateInstance<DrawingConfig>();
+        DrawingService drawing = null;
+
+        try
+        {
+            pivot.transform.SetParent(station.transform, false);
+            frame.transform.SetParent(pivot.transform, false);
+            canvas.transform.SetParent(pivot.transform, false);
+
+            CanvasPainter painter = station.AddComponent<CanvasPainter>();
+            painter.Configure(config);
+
+            var network = new FakeNetworkClient { State = NetworkConnectionState.Disconnected };
+            drawing = new DrawingService(
+                network, roomId: () => 1UL, localPlayerId: () => 42UL);
+            painter.BindNetwork(drawing, 42UL);
+            NetworkCanvasBinding originalBinding = painter.NetworkBinding;
+
+            Painting painting = painter.FinishPainting("Player:42");
+
+            Assert.IsNotNull(painting);
+            Assert.AreSame(painting.transform, frame.transform.parent);
+            Assert.AreSame(painting.transform, canvas.transform.parent);
+            Assert.IsNull(pivot.transform.Find("CanvasFrame"));
+            Assert.IsNull(pivot.transform.Find("Canvas"));
+            Assert.IsNull(painter.NetworkBinding);
+            Assert.AreSame(
+                originalBinding,
+                painting.GetComponent<CanvasPainter>().NetworkBinding,
+                "네트워크 바인딩도 실제 캔버스와 함께 이동해야 한다.");
+        }
+        finally
+        {
+            drawing?.Dispose();
+            Object.DestroyImmediate(station);
+            Object.DestroyImmediate(config);
+            foreach (Painting painting in
+                Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
+                Object.DestroyImmediate(painting.gameObject);
+            PaintingAuthorityService.Reset();
+        }
+    }
+
+    [Test]
+    public void 평가_배치는_같은_Painting을_옮기고_늦은_집배치를_무시한다()
+    {
+        GameObject frame = new GameObject("CanvasFrame");
+        GameObject canvas = new GameObject("Canvas");
+        GameObject reviewSlot = new GameObject("ReviewSlot");
+        GameObject staleHouseSlot = new GameObject("StaleHouseSlot");
+        Painting painting = null;
+
+        try
+        {
+            painting = Painting.CreateFromCanvas(frame.transform, canvas.transform, "Player");
+            reviewSlot.transform.SetPositionAndRotation(
+                new Vector3(3f, 2f, 1f), Quaternion.Euler(0f, 90f, 0f));
+            staleHouseSlot.transform.position = new Vector3(-10f, 0f, 0f);
+
+            painting.ApplyEvaluationPlacement(reviewSlot.transform);
+            Painting sameInstance = painting;
+            painting.ApplyConfirmedPlacement(staleHouseSlot.transform);
+
+            Assert.AreSame(sameInstance, painting);
+            Assert.IsTrue(painting.HasPresentationOverride);
+            Assert.AreEqual(reviewSlot.transform.position, painting.transform.position);
+            Assert.AreEqual(reviewSlot.transform.rotation, painting.transform.rotation);
+            Assert.IsFalse(painting.GetComponent<Collider>().enabled,
+                "평가 중에는 그림을 집어 기둥에서 떼어낼 수 없어야 한다.");
+        }
+        finally
+        {
+            if (painting != null) Object.DestroyImmediate(painting.gameObject);
+            Object.DestroyImmediate(reviewSlot);
+            Object.DestroyImmediate(staleHouseSlot);
+            PaintingAuthorityService.Reset();
+        }
+    }
+
+    [Test]
+    public void 세_라운드의_그림은_파괴되지_않고_라운드별로_보관된다()
+    {
+        MatchDirector match = MatchDirector.CreateOffline();
+        var created = new List<Painting>();
+
+        try
+        {
+            for (int round = 1; round <= 3; round++)
+            {
+                for (int player = 1; player <= 4; player++)
+                {
+                    string ownerLabel = player == 1 ? "Player" : "Painter" + player;
+                    Painting painting = Painting.CreateFromCanvas(
+                        new GameObject($"Frame_{round}_{player}").transform,
+                        new GameObject($"Canvas_{round}_{player}").transform,
+                        ownerLabel, enableLocalTouchUp: false);
+                    painting.AssignRound(round);
+                    created.Add(painting);
+                }
+
+                match.LockOwnership();
+                PaintingRoundArchive archive = match.ArchiveCurrentRound(round);
+
+                Assert.AreEqual(4, archive.Paintings.Count);
+                foreach (PaintingReview review in archive.Paintings)
+                {
+                    Assert.IsNotNull(review.Painting);
+                    Assert.IsTrue(review.Painting.IsArchived);
+                    Assert.IsFalse(review.Painting.gameObject.activeSelf);
+                }
+            }
+
+            Assert.AreEqual(3, match.PaintingArchive.Count);
+            int total = 0;
+            foreach (PaintingRoundArchive archive in match.PaintingArchive)
+                total += archive.Paintings.Count;
+            Assert.AreEqual(12, total);
+        }
+        finally
+        {
+            foreach (Painting painting in created)
+                if (painting != null) Object.DestroyImmediate(painting.gameObject);
+            PaintingAuthorityService.Reset();
+        }
+    }
+
+    [Test]
+    public void 과거_그림을_다시_보여도_현재_라운드_평가에는_섞이지_않는다()
+    {
+        MatchDirector match = MatchDirector.CreateOffline();
+        var created = new List<Painting>();
+        GameObject displaySlot = new GameObject("ArchiveDisplaySlot");
+
+        try
+        {
+            Painting oldPainting = Painting.CreateFromCanvas(
+                new GameObject("OldFrame").transform,
+                new GameObject("OldCanvas").transform,
+                "Player", enableLocalTouchUp: false);
+            created.Add(oldPainting);
+            match.LockOwnership();
+            match.ArchiveCurrentRound(1);
+            oldPainting.ShowArchived(displaySlot.transform);
+
+            for (int player = 1; player <= 4; player++)
+            {
+                string ownerLabel = player == 1 ? "Player" : "Painter" + player;
+                Painting current = Painting.CreateFromCanvas(
+                    new GameObject("CurrentFrame" + player).transform,
+                    new GameObject("CurrentCanvas" + player).transform,
+                    ownerLabel, enableLocalTouchUp: false);
+                current.AssignRound(2);
+                created.Add(current);
+            }
+
+            match.LockOwnership();
+
+            Assert.IsTrue(oldPainting.gameObject.activeSelf, "과거 우수작은 전시 중이어야 한다.");
+            Assert.AreEqual(4, match.CurrentRoundPaintings.Count,
+                "전시 중인 과거 그림은 현재 라운드 평가 대상이 아니어야 한다.");
+        }
+        finally
+        {
+            foreach (Painting painting in created)
+                if (painting != null) Object.DestroyImmediate(painting.gameObject);
+            Object.DestroyImmediate(displaySlot);
+            PaintingAuthorityService.Reset();
+        }
+    }
+
+    [Test]
+    public void LockOwnership_FiltersRoundNonParticipantsAndDuplicateArtists()
+    {
+        MatchDirector match = MatchDirector.CreateOffline();
+        var created = new List<Painting>();
+
+        try
+        {
+            string[] participants = { "Player", "Painter2", "Painter3", "Painter4" };
+            foreach (string owner in participants)
+            {
+                Painting painting = Painting.CreateFromCanvas(
+                    new GameObject("Frame_" + owner).transform,
+                    new GameObject("Canvas_" + owner).transform,
+                    owner, enableLocalTouchUp: false);
+                painting.AssignRound(2);
+                created.Add(painting);
+            }
+
+            Painting selectedPlayerPainting = created[0];
+
+            Painting duplicate = Painting.CreateFromCanvas(
+                new GameObject("Frame_Duplicate").transform,
+                new GameObject("Canvas_Duplicate").transform,
+                "Player", enableLocalTouchUp: false);
+            duplicate.AssignRound(2);
+            created.Add(duplicate);
+
+            Painting previousRound = Painting.CreateFromCanvas(
+                new GameObject("Frame_Previous").transform,
+                new GameObject("Canvas_Previous").transform,
+                "Painter2", enableLocalTouchUp: false);
+            previousRound.AssignRound(1);
+            created.Add(previousRound);
+
+            Painting nonParticipant = Painting.CreateFromCanvas(
+                new GameObject("Frame_Outsider").transform,
+                new GameObject("Canvas_Outsider").transform,
+                "PracticePainter", enableLocalTouchUp: false);
+            nonParticipant.AssignRound(2);
+            created.Add(nonParticipant);
+
+            match.LockOwnership(roundNumber: 2);
+
+            Assert.AreEqual(4, match.CurrentRoundPaintings.Count);
+            CollectionAssert.AreEquivalent(
+                participants,
+                new List<PaintingReview>(match.CurrentRoundPaintings)
+                    .ConvertAll(review => review.ArtistLabel));
+
+            PaintingReview playerReview = new List<PaintingReview>(match.CurrentRoundPaintings)
+                .Find(review => review.ArtistLabel == "Player");
+            Assert.IsNotNull(playerReview);
+            Assert.AreSame(selectedPlayerPainting, playerReview.Painting);
+        }
+        finally
+        {
+            foreach (Painting painting in created)
+                if (painting != null) Object.DestroyImmediate(painting.gameObject);
+            PaintingAuthorityService.Reset();
+        }
+    }
 }

@@ -35,6 +35,7 @@ public sealed class PaintingReview
         ulong targetPlayerIdentifier = 0)
     {
         Painting = painting;
+        RoundNumber = painting != null ? painting.RoundNumber : 0;
         ArtistLabel = painting != null ? painting.OwnerLabel : string.Empty;
         ScoringLabel = scoringLabel;
         AutoScore = autoScore;
@@ -44,6 +45,12 @@ public sealed class PaintingReview
     }
 
     public Painting Painting { get; }
+
+    /// <summary>
+    /// 평가 목록이 만들어질 당시 그림의 라운드입니다. 기둥이 이전 라운드 그림을 현재
+    /// 네 슬롯에 잘못 게시하지 않도록, 변경 가능한 씬 검색 결과 대신 이 값을 사용합니다.
+    /// </summary>
+    public int RoundNumber { get; }
 
     /// <summary>
     /// 이 그림을 그린 사람의 PlayerId입니다. 서버가 평가를 이 값으로 식별합니다.

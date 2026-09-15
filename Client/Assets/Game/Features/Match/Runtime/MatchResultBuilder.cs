@@ -5,9 +5,8 @@ using UnityEngine;
 /// 엔딩 화면이 읽을 <see cref="MatchResult"/>를 채웁니다.
 ///
 /// 두 시점에 나뉘어 호출됩니다.
-/// 1. 라운드마다 아침이 끝날 때 — <see cref="CaptureRoundBest"/>로 그 라운드 최고작을
-///    사진으로 떠 둡니다. 완전판 §3대로 아침이 끝나면 그림 오브젝트가 전부 파괴되므로,
-///    <b>파괴 전에</b> 떠야 합니다.
+/// 1. 라운드마다 EvaluateResult가 끝날 때 — <see cref="CaptureRoundBest"/>로 그 라운드
+///    최고작을 사진으로 떠 둡니다. 원본은 인게임 씬에 비활성 보관됩니다.
 /// 2. 매치가 끝날 때 — <see cref="BuildRanking"/>으로 순위를 굳힙니다.
 ///
 /// 그림을 3D로 촬영하지 않는 이유: 붓질이 벡터 스트로크로 바뀌면서
@@ -94,7 +93,7 @@ public static class MatchResultBuilder
 
     /// <summary>
     /// 캔버스 텍스처를 복사해 씬 전환에도 살아남는 사진 한 장을 만듭니다.
-    /// 원본은 그림과 함께 파괴되므로 참조만 들고 가면 안 됩니다.
+    /// 원본은 인게임 씬을 떠날 때 사라지므로 참조만 들고 가면 안 됩니다.
     /// </summary>
     private static Texture2D Snapshot(Painting painting)
     {

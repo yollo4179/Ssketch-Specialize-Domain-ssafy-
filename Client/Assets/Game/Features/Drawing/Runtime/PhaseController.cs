@@ -12,9 +12,8 @@ using System.Collections.Generic;
 ///
 /// 매치 골격: 기본 3라운드를 돌고 나면 <see cref="IsMatchOver"/>가 되어 타이머가 멈추고
 /// 엔딩 씬으로 넘어갑니다 — 성적표는 <see cref="MatchResult"/>에 담아 전달합니다.
-/// 라운드 점수 정산은 밤이 끝나는 시점에
-/// <see cref="MatchDirector.ResolveRound"/>가 담당하고, 그 라운드의 그림들은 완전판 §3대로
-/// 아침이 끝나는 즉시 폐기됩니다.
+/// 라운드 점수 정산은 Dawn과 EvaluateResult가 모두 끝난 시점에 수행하며, 완료 그림은
+/// 파괴하지 않고 비활성 보관합니다.
 /// </summary>
 public sealed class PhaseController : MonoBehaviour
 {
@@ -90,6 +89,7 @@ public sealed class PhaseController : MonoBehaviour
         bool startsRound = next == DrawingSessionPhase.Drawing &&
             (!_hasNetworkPhase || previous != DrawingSessionPhase.Drawing);
 
+        ForceFinishPaintingInteractions(next);
         _networkPhase = next;
         _hasNetworkPhase = true;
         RoundNumber = currentRound;
@@ -131,19 +131,19 @@ public sealed class PhaseController : MonoBehaviour
         else if (endingPhase == ServerGameLoopPhase.Night &&
                  nextPhase == ServerGameLoopPhase.Dawn)
         {
-            Match.LockOwnership();
+            ForceFinishPaintingInteractions(DrawingSessionPhase.Evaluation);
+            Match.LockOwnership(RoundNumber);
         }
         else if (endingPhase == ServerGameLoopPhase.Dawn &&
                  nextPhase == ServerGameLoopPhase.EvaluationResult)
         {
-            // 평가 종료 후 정산은 EvaluationResult PhaseStart의
-            // ApplyNetworkBoundary에서 수행합니다.
+            // 점수 입력만 닫고 기둥과 그림은 결과 표시 동안 유지합니다.
+            _reviewStage?.EndEvaluation();
         }
         else if (endingPhase == ServerGameLoopPhase.EvaluationResult &&
-                 nextPhase == ServerGameLoopPhase.Daytime)
+                  nextPhase == ServerGameLoopPhase.Daytime)
         {
-            // 다음 라운드 시작 준비는 Daytime PhaseStart의
-            // ApplyNetworkBoundary에서 수행합니다.
+            EndMorningPhase(finishLocalMatch: false);
         }
         else
         {
@@ -155,7 +155,7 @@ public sealed class PhaseController : MonoBehaviour
     public void SetServerTransitionReadyCount(byte count) =>
         ServerTransitionReadyCount = count;
 
-    /// <summary>2903은 정리 보정용입니다. 실제 정산은 Dawn Transition에서 정확히 한 번 수행합니다.</summary>
+    /// <summary>2903은 정리 보정용입니다. 실제 정산은 EvaluateResult 종료에서 정확히 한 번 수행합니다.</summary>
     public void ApplyServerRoundEnded(byte endedRound)
     {
         if (!NetworkControlled || endedRound < 1) return;
@@ -167,6 +167,11 @@ public sealed class PhaseController : MonoBehaviour
     {
         if (!NetworkControlled || IsMatchOver) return;
         _observedRounds = Mathf.Max(_observedRounds, completedRounds);
+
+        // 마지막 라운드는 다음 Daytime 전환 없이 2901로 끝납니다.
+        if (_hasNetworkPhase && _networkPhase == DrawingSessionPhase.EvaluationResult)
+            FinalizeCurrentRound();
+
         IsMatchOver = true;
         FinishMatch();
     }
@@ -210,7 +215,7 @@ public sealed class PhaseController : MonoBehaviour
     {
         if (!NetworkControlled) return;
 
-        ForceFinishEasels(phase);
+        ForceFinishPaintingInteractions(phase);
         CurrentPhase = MatchPhaseMap.ToGamePhase(phase);
         ApplyPhaseToWorld();
     }
@@ -266,7 +271,7 @@ public sealed class PhaseController : MonoBehaviour
         // 우리 로컬 카운트다운보다 정확하고, 재접속한 사람의 타이머도 여기서 맞습니다.
         if (secondsRemaining >= 0f) TimeRemaining = secondsRemaining;
 
-        ForceFinishEasels(phase);
+        ForceFinishPaintingInteractions(phase);
         CurrentPhase = MatchPhaseMap.ToGamePhase(phase);
 
         if (changed) ApplyNetworkBoundary(previous, phase, ruleRevision);
@@ -288,25 +293,16 @@ public sealed class PhaseController : MonoBehaviour
         if (MatchPhaseMap.CompletesDrawing(previous, phase)) EndDayPhase();
 
         // 완전판 §3: 밤이 끝난 시점의 집 소유주가 그 그림의 점수를 가져갑니다.
-        if (MatchPhaseMap.LocksOwnership(previous, phase)) Match.LockOwnership();
+        if (MatchPhaseMap.LocksOwnership(previous, phase)) Match.LockOwnership(RoundNumber);
 
         if (MatchPhaseMap.CommitsRound(previous, phase))
         {
-            // 그림이 파괴되기 전에 닫습니다 — 평가 화면이 그 그림들을 들고 있습니다.
-            // 평가에서 나가는 모든 경로가 이 분기를 지나므로(roundresult·gameresult·
-            // 호스트 초기화) 닫는 곳은 여기 한 군데면 충분합니다.
-            CloseMorningReview();
-            Match.CommitRound();
-
-            // 그림이 사라지기 전에 이번 라운드 최고작을 사진으로 떠 둡니다.
-            MatchResultBuilder.CaptureRoundBest(Match);
-
-            foreach (Painting painting in
-                UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
-            {
-                Destroy(painting.gameObject);
-            }
+            FinalizeCurrentRound();
         }
+
+        if (previous == DrawingSessionPhase.Evaluation &&
+            phase == DrawingSessionPhase.EvaluationResult)
+            _reviewStage?.EndEvaluation();
 
         if (MatchPhaseMap.StartsRound(previous, phase))
         {
@@ -332,14 +328,21 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     /// <summary>그릴 수 없는 페이즈로 넘어갔으면 진행 중이던 그리기를 강제로 끝냅니다.</summary>
-    private static void ForceFinishEasels(DrawingSessionPhase phase)
+    private static void ForceFinishPaintingInteractions(DrawingSessionPhase phase)
     {
         if (MatchPhaseMap.AllowsPainting(phase)) return;
 
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            easel.ForceFinishIfPainting();
+            if (easel != null && easel.ParticipatesInMatch)
+                easel.ForceFinishIfPainting();
+        }
+
+        foreach (PaintingTouchUp touchUp in
+            UnityEngine.Object.FindObjectsByType<PaintingTouchUp>(FindObjectsSortMode.None))
+        {
+            touchUp.ForceFinishIfTouchingUp();
         }
     }
 
@@ -638,7 +641,8 @@ public sealed class PhaseController : MonoBehaviour
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            easel.ForceFinishIfPainting();
+            if (easel != null && easel.ParticipatesInMatch)
+                easel.ForceFinishIfPainting();
         }
 
         // 완전판 §6: '제출' 개념이 없고 백지 캔버스도 평가 대상이다. 각 클라이언트가
@@ -654,6 +658,8 @@ public sealed class PhaseController : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
+            if (painting == null || painting.IsArchived ||
+                painting.RoundNumber != RoundNumber) continue;
             House house = House.FindByOwner(painting.OwnerLabel);
             if (house == null || painting.CurrentHouse == house)
             {
@@ -667,20 +673,37 @@ public sealed class PhaseController : MonoBehaviour
     /// <summary>
     /// 각 참가자의 이번 라운드 캔버스를 완성 그림으로 한 번씩 만듭니다.
     /// </summary>
-    private static void EnsureParticipantPaintings()
+    private void EnsureParticipantPaintings()
     {
         HashSet<string> completedOwners = new HashSet<string>();
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting != null) completedOwners.Add(painting.OwnerLabel);
+            // 이미 이번 경계가 처리됐다면 멱등으로 빠집니다. RoundNumber가 0인 그림은
+            // 출처를 증명할 수 없는 고아/연습 그림일 수 있으므로 정상 작품의 생성을
+            // 막는 근거로 사용하지 않습니다.
+            if (painting != null && !painting.IsArchived &&
+                painting.RoundNumber == RoundNumber &&
+                Match.FindByLabel(painting.OwnerLabel) != null)
+                completedOwners.Add(painting.OwnerLabel);
         }
 
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            if (easel != null && !completedOwners.Contains(easel.OwnerLabel))
-                easel.ProducePainting();
+            if (easel == null || !easel.ParticipatesInMatch ||
+                Match.FindByLabel(easel.OwnerLabel) == null ||
+                completedOwners.Contains(easel.OwnerLabel))
+            {
+                continue;
+            }
+
+            Painting created = easel.ProducePainting();
+            if (created != null)
+            {
+                created.AssignRound(RoundNumber);
+                completedOwners.Add(easel.OwnerLabel);
+            }
         }
     }
 
@@ -688,35 +711,36 @@ public sealed class PhaseController : MonoBehaviour
     /// 여기서는 귀속만 확정하고, 실제 점수는 아침 상호 평가가 끝난 뒤 합산됩니다.</summary>
     private void EndNightPhase()
     {
-        Match.LockOwnership();
+        Match.LockOwnership(RoundNumber);
 
         // 오프라인에는 호스트가 준 ruleRevision이 없습니다. 자리 순열은 라운드 번호만으로
         // 정합니다 — 혼자 도는 씬이라 남과 맞출 상대가 없습니다.
         OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
     }
 
-    /// <summary>완전판 §3: 그 라운드의 그림은 아침 평가가 끝나는 즉시 전부 사라집니다
-    /// (점수만 누적되고 그림 자체는 이월되지 않음).</summary>
-    private void EndMorningPhase()
+    /// <summary>라운드 정산 뒤 그림 오브젝트와 평가 정보를 파괴하지 않고 숨겨 보관합니다.</summary>
+    private void EndMorningPhase(bool finishLocalMatch = true)
     {
-        CloseMorningReview();
-        Match.CommitRound();
+        FinalizeCurrentRound();
 
-        // 그림이 사라지기 전에 이번 라운드 최고작을 사진으로 떠 둡니다 — 엔딩 액자에
-        // 걸 그림이고, 아래 Destroy가 지나가면 뜰 수 있는 픽셀이 남지 않습니다.
-        MatchResultBuilder.CaptureRoundBest(Match);
-
-        foreach (Painting painting in
-            UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
-        {
-            Destroy(painting.gameObject);
-        }
-
-        if (RoundNumber >= _totalRounds)
+        if (finishLocalMatch && RoundNumber >= _totalRounds)
         {
             IsMatchOver = true;
             FinishMatch();
         }
+    }
+
+    /// <summary>한 라운드의 점수 확정과 그림 보관을 멱등으로 처리합니다.</summary>
+    private void FinalizeCurrentRound()
+    {
+        int completedRound = Match.CurrentPaintingRoundNumber;
+        if (completedRound < 1) completedRound = RoundNumber;
+        if (Match.FindArchivedRound(completedRound) != null) return;
+
+        CloseMorningReview();
+        Match.CommitRound();
+        MatchResultBuilder.CaptureRoundBest(Match);
+        Match.ArchiveCurrentRound(completedRound);
     }
 
     /// <summary>
@@ -737,7 +761,8 @@ public sealed class PhaseController : MonoBehaviour
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            easel.ForceFinishIfPainting();
+            if (easel != null && easel.ParticipatesInMatch)
+                easel.ForceFinishIfPainting();
         }
 
         // 최상위가 동점이면 엔딩으로 가지 않고 결투장으로 내려갑니다 (팀 결정 d6:
@@ -825,7 +850,8 @@ public sealed class PhaseController : MonoBehaviour
             _reviewStage.Submitted += OnReviewSubmitted;
         }
 
-        _reviewStage.Open(Match.CurrentRoundPaintings, CurrentPrompt, slotSeed);
+        _reviewStage.Open(
+            Match.CurrentRoundPaintings, CurrentPrompt, slotSeed, RoundNumber);
     }
 
     private void CloseMorningReview()
@@ -905,7 +931,8 @@ public sealed class PhaseController : MonoBehaviour
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            if (easel != null) easel.PrepareBlankCanvas();
+            if (easel != null && easel.ParticipatesInMatch)
+                easel.PrepareBlankCanvas(RoundNumber);
         }
 
         // 솔로 테스트에서만 도는 픽스처입니다. 빈 캔버스를 세운 <b>뒤</b>여야 그 위에

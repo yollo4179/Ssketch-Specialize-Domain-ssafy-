@@ -31,8 +31,8 @@ using UnityEngine;
 /// </remarks>
 public sealed class ReviewPillar : MonoBehaviour
 {
-    /// <summary>기둥 한 층에 거는 그림 수입니다 — 네 방향(동/북/서/남).</summary>
-    public const int SidesPerTier = 4;
+    /// <summary>그림을 거는 하단 슬롯 수입니다 — 네 방향(동/북/서/남).</summary>
+    public const int LowerSlotCount = 4;
 
     /// <summary>
     /// 첫 층 그림의 중심 높이(m)입니다.
@@ -45,9 +45,6 @@ public sealed class ReviewPillar : MonoBehaviour
     /// 합니다.
     /// </remarks>
     private const float FirstTierHeight = 1.35f;
-
-    /// <summary>층이 늘어날 때 위로 올리는 간격(m)입니다. 그림 높이(1.16)보다 커야 합니다.</summary>
-    private const float TierStep = 1.3f;
 
     /// <summary>그림 절반 높이(m)입니다 — <c>Painting.CreateFromCanvas</c>의 콜라이더 기준.</summary>
     private const float PaintingHalfHeight = 0.58f;
@@ -95,19 +92,49 @@ public sealed class ReviewPillar : MonoBehaviour
         PrefabFactory prefabs,
         IReadOnlyList<PaintingReview> reviews,
         uint slotSeed,
-        Vector3 center)
+        Vector3 center,
+        int roundNumber)
     {
         List<PaintingReview> hangable = new List<PaintingReview>();
+        int rejectedRoundCount = 0;
         if (reviews != null)
         {
             foreach (PaintingReview review in reviews)
             {
-                // 이미 파괴된 그림은 걸 수 없습니다(라운드 경계에서 들어올 수 있음).
-                if (review != null && review.Painting != null) hangable.Add(review);
+                // 이미 사라진 그림은 걸 수 없습니다(씬 전환 경계에서 들어올 수 있음).
+                if (review == null || review.Painting == null) continue;
+
+                // 4개 제한보다 먼저 현재 라운드만 남겨야 합니다. 이 순서가 뒤집히면 이전
+                // 그림 네 점이 먼저 남고, 집에 있는 현재 그림에는 이동 호출이 가지 않습니다.
+                if (roundNumber > 0 && review.RoundNumber != roundNumber)
+                {
+                    rejectedRoundCount++;
+                    continue;
+                }
+
+                hangable.Add(review);
             }
         }
 
+        if (rejectedRoundCount > 0)
+        {
+            Debug.LogWarning(
+                $"[ReviewPillar] {roundNumber}라운드 게시에서 다른 라운드 그림 " +
+                $"{rejectedRoundCount}점을 제외했습니다.");
+        }
+
         if (hangable.Count == 0) return null;
+
+        // 평가 기둥의 상단 네 면은 장식 전용입니다. 입력이 잘못 4개를 넘더라도 상단에
+        // 그림을 올리지 않고, 식별 순서상 앞의 네 점만 결정적으로 남깁니다.
+        hangable.Sort(CompareIdentity);
+        if (hangable.Count > LowerSlotCount)
+        {
+            Debug.LogError(
+                $"[ReviewPillar] 현재 라운드 그림이 {hangable.Count}점입니다. " +
+                "하단 슬롯 4개만 사용하고 나머지는 배치하지 않습니다.");
+            hangable.RemoveRange(LowerSlotCount, hangable.Count - LowerSlotCount);
+        }
 
         List<PaintingReview> ordered = OrderSlots(hangable, slotSeed);
 
@@ -115,30 +142,19 @@ public sealed class ReviewPillar : MonoBehaviour
         root.transform.position = center;
         ReviewPillar pillar = root.AddComponent<ReviewPillar>();
 
-        int tiers = Mathf.CeilToInt(ordered.Count / (float)SidesPerTier);
-        Vector3 halfExtents = pillar.BuildProp(prefabs, center, tiers);
-
-        if (tiers > 1)
-        {
-            // 4인 게임이라 정상적으로는 일어나지 않습니다. 그래도 그림을 버리지 않고
-            // 위층에 걸되, 기둥이 그 높이에서 좁아져 뒤가 비어 보일 수 있다고 알립니다.
-            Debug.LogWarning(
-                $"[ReviewPillar] 그림이 {ordered.Count}점이라 {tiers}층으로 겁니다. " +
-                "기둥은 한 층(4점)을 전제로 맞춰져 있습니다.");
-        }
+        Vector3 halfExtents = pillar.BuildProp(prefabs, center);
 
         for (int i = 0; i < ordered.Count; i++)
         {
-            int side = i % SidesPerTier;
-            int tier = i / SidesPerTier;
+            int side = i % LowerSlotCount;
 
             // 집·이젤과 같은 방향(0/90/180/270도)에 겁니다 — 마을이 그 네 방향으로
             // 읽히므로 기둥만 다른 각도를 쓰면 어느 그림이 어느 쪽인지 말하기 어렵습니다.
-            float angle = side * (360f / SidesPerTier);
+            float angle = side * (360f / LowerSlotCount);
             Vector3 outward = new Vector3(
                 Mathf.Cos(angle * Mathf.Deg2Rad), 0f, Mathf.Sin(angle * Mathf.Deg2Rad));
 
-            float height = FirstTierHeight + tier * TierStep;
+            float height = FirstTierHeight;
 
             // 방향별 반너비는 바운즈로 알 수 없습니다 — 팔각 기둥이라 축마다 다르고,
             // 높이에 따라서도 달라집니다. 바운즈의 최대치를 쓰면 좁은 면의 그림이
@@ -160,7 +176,11 @@ public sealed class ReviewPillar : MonoBehaviour
 
             // 원장을 건드리지 않고 화면만 옮깁니다 — 소유권은 밤이 끝날 때 이미
             // 확정됐고(LockOwnership), 여기서 다시 정하면 두 값이 어긋납니다.
-            ordered[i].Painting.ApplyConfirmedPlacement(stand.transform);
+            ordered[i].Painting.ApplyEvaluationPlacement(stand.transform);
+            Debug.Log(
+                $"[ReviewPillar] 하단 slot={i + 1} round={ordered[i].RoundNumber} " +
+                $"paintingId={ordered[i].Painting.PaintingId} " +
+                $"canvasId={ordered[i].Painting.CanvasId}");
         }
 
         pillar.PushOutOccupants(center);
@@ -179,6 +199,13 @@ public sealed class ReviewPillar : MonoBehaviour
         ReviewRequested = null;
 
         if (this != null) Destroy(gameObject);
+    }
+
+    /// <summary>결과 표시 중에는 그림을 남기되 더 이상 평가 입력을 받지 않습니다.</summary>
+    public void SetInteractionEnabled(bool value)
+    {
+        foreach (ReviewStand stand in _stands)
+            if (stand != null) stand.gameObject.SetActive(value);
     }
 
     /// <summary>
@@ -251,11 +278,10 @@ public sealed class ReviewPillar : MonoBehaviour
     /// 계산해야 프리팹을 바꿔도 그림이 허공에 뜨거나 돌에 박히지 않습니다. 이 값은
     /// <see cref="MeasureFaceDistance"/>가 면을 재지 못했을 때의 대비책입니다.
     /// </summary>
-    private Vector3 BuildProp(PrefabFactory prefabs, Vector3 center, int tiers)
+    private Vector3 BuildProp(PrefabFactory prefabs, Vector3 center)
     {
-        // 맨 위 그림까지 덮는 높이를 먼저 구하고, 그만큼 되도록 배율을 정합니다.
-        float neededHeight =
-            FirstTierHeight + (tiers - 1) * TierStep + PaintingHalfHeight + TopMargin;
+        // 그림은 항상 하단 한 층에만 걸고 상단은 프리팹 장식으로 남깁니다.
+        float neededHeight = FirstTierHeight + PaintingHalfHeight + TopMargin;
 
         GameObject prop = null;
         if (prefabs != null && prefabs.TryGetPrefab(ePrefabId.REVIEW_PILLAR, out GameObject _))

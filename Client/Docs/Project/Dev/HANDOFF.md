@@ -1,5 +1,34 @@
 # AI Handoff
 
+## 2026-09-15 — 연습용 이젤의 라운드 그림 혼입 차단
+
+- 개울 숲의 `CreekEasel_0..3`은 자유 연습용이며 매치 그림을 생성하지 않는다.
+- `PhaseController`의 이젤 순회는 `ParticipatesInMatch`인 정식 이젤만 처리한다.
+- 완성 그림 생성은 실제 `MatchParticipant` 소유자만 허용하고, 소유자당 한 점으로 막는다.
+- 라운드 귀속은 정식 이젤의 생성 결과에 즉시 부여한다. 미지정 그림을 일괄적으로 현재
+  라운드에 넣던 경로는 제거했다.
+- `MatchDirector.LockOwnership`은 현재 라운드와 참가자 여부를 재검사하고 창작자별 후보를
+  한 점으로 정규화한다. 중복 후보에서는 네트워크 캔버스 연결 작품을 우선한다.
+- 라운드 불일치·비참가자·동일 창작자 중복을 함께 넣는 회귀 테스트를 추가했다.
+- 생성 csproj 기반 빌드는 NuGet 설정 접근 승인이 거절되어 실행하지 못했다. Unity Play
+  Mode와 실제 멀티플레이 검증은 아직 필요하다.
+
+## 2026-09-15 — 라운드별 그림 보관
+
+- 라운드 종료 기준을 Dawn→EvaluateResult 진입이 아니라 EvaluateResult 종료로 옮겼다.
+- 완료 그림은 Destroy하지 않고 비활성 보관하며, `MatchDirector.PaintingArchive`가 라운드별
+  평가 정보와 실제 `Painting` 참조를 유지한다.
+- `Painting.ShowArchived`/`HideArchived`로 과거 우수작을 읽기 전용 재전시할 수 있다.
+- 보관 그림을 다시 활성화해도 현재 라운드 평가·생성·네트워크 매칭에는 섞이지 않는다.
+- 다음 낮의 빈 캔버스 생성 시 전 라운드 네트워크 스트로크 사본을 한 번 초기화한다.
+- 평가 기둥은 하단 네 슬롯만 그림에 사용한다. 현재 라운드 번호 필터를 소유권 잠금·그림
+  생성·집 배치에 적용했고, 입력이 4개를 넘더라도 상단 장식 영역에는 배치하지 않는다.
+- 4개 제한이 이전 그림을 먼저 남겨 현재 그림 이동 호출을 잘라내던 회귀를 수정했다.
+  `PaintingReview`에 라운드를 스냅샷하고, 기둥에서 현재 라운드만 고른 뒤 제한·셔플한다.
+  각 하단 슬롯의 실제 `round/paintingId/canvasId`는 Console 로그로 확인할 수 있다.
+- 4명×3라운드=12개 보관 및 과거 그림 재전시 격리 회귀 테스트를 추가했다. 요청에 따라
+  테스트 실행과 빌드는 생략했다.
+
 
 
 ## 2026-09-15 — "모른다"를 기본값으로 돌려주지 말 것
@@ -37,6 +66,7 @@
   나머지 식생은 수정 지면으로 높이 보정. 원본 대기실 Terrain은 수정하지 않는다.
 - 최종 Play 독립 환경: 양측 탈출8/8(grounded), 돌담 시선 차단4/4, 주동선 침범0,
   Console0. 실제 게임 재미/술래 승률/멀티플레이는 미측정. MainMap_chase_cover.png 참고.
+
 
 ## 2026-09-15 — 대기방 상시 마우스 카메라 회전
 
@@ -2952,3 +2982,17 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 2. Unity를 열어 `CURRENT_STATE.md`의 "검증되지 않은 것" 절을 실제 실행 결과로 채울 것.
 3. 미사용으로 판명되면 `Infrastructure/Network/Fusion/` 스텁과 `MyWorldEntryPoint`를
    정리할 것.
+# 2026-09-15 — 그림 오브젝트 광장→집→평가 이동
+
+- `CanvasPainter.FinishPainting`의 온라인 복제를 제거했다. 낮에 보던 CanvasFrame/Canvas와
+  그 PaintingSurface·NetworkCanvasBinding을 그대로 새 `Painting` 루트에 옮긴다.
+- 광장 `PF_PaintingStation`은 받침대로 남고, 다음 낮에 새 Canvas/Frame과 같은 owner의
+  NetworkCanvasBinding을 다시 만든다.
+- 이동한 Painting에는 온라인 밤 보강/사보타주가 연결되며, 밤→아침 경계에서 진행 중인
+  stroke와 touch-up을 닫는다.
+- `ReviewPillar`는 동일 Painting에 평가 표시 override를 건다. 늦은 2409가 집/손으로 다시
+  끌어가지 못하고, 콜라이더 및 운반 자세도 평가 동안 비활성이다.
+- 2900 경로의 Dawn→EvaluationResult에서 평가 정리/정산이 빠져 있던 경계도 연결했다.
+- EditMode 회귀 테스트 2개를 `ReviewPillarTests`에 추가했다. 열려 있던 Unity Editor에서
+  런타임·Editor 테스트 어셈블리 재컴파일과 domain reload 성공을 확인했다. 별도 batch Test
+  Runner, Unity Play Mode, 실제 멀티플레이는 미검증이다.

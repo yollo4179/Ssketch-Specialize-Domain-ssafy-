@@ -50,6 +50,9 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
     /// <summary>이 그림의 주인입니다. 서버 <c>TargetPlayerIdentifier</c> 입니다.</summary>
     public ulong OwnerPlayerId => _ownerPlayerId;
 
+    /// <summary>캔버스가 이젤에서 Painting으로 이동할 때 같은 연결을 넘기기 위한 값입니다.</summary>
+    internal DrawingService Service => _service;
+
     public void Configure(DrawingService service, PaintingSurface surface, ulong ownerPlayerId)
     {
         _service = service; _surface = surface; _ownerPlayerId = ownerPlayerId;

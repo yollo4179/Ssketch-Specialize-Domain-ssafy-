@@ -80,27 +80,27 @@ public sealed class MatchPhaseMapTests
     }
 
     [Test]
-    public void 라운드_정산은_평가가_끝날_때_한_번이다()
+    public void 라운드_정산은_평가결과까지_끝날_때_한_번이다()
     {
-        Assert.IsTrue(MatchPhaseMap.CommitsRound(
+        Assert.IsFalse(MatchPhaseMap.CommitsRound(
             DrawingSessionPhase.Evaluation, DrawingSessionPhase.EvaluationResult));
+        Assert.IsTrue(MatchPhaseMap.CommitsRound(
+            DrawingSessionPhase.EvaluationResult, DrawingSessionPhase.Drawing));
         Assert.IsFalse(MatchPhaseMap.CommitsRound(
             DrawingSessionPhase.Evaluation, DrawingSessionPhase.Evaluation));
-        Assert.IsFalse(MatchPhaseMap.CommitsRound(
-            DrawingSessionPhase.EvaluationResult, DrawingSessionPhase.Drawing));
         Assert.IsFalse(MatchPhaseMap.CommitsRound(
             DrawingSessionPhase.Chaos, DrawingSessionPhase.Evaluation));
     }
 
     /// <summary>
-    /// 마지막 라운드의 호스트는 roundresult를 건너뛰고 gameresult로 곧장 갈 수 있습니다.
-    /// 그 전이를 정산으로 보지 않으면 마지막 라운드 점수가 성적표에서 통째로 빠집니다.
+    /// 마지막 라운드는 EvaluateResult에서 GameResult로 가며, 이 경계에서 마지막 점수를
+    /// 빠짐없이 정산해야 합니다.
     /// </summary>
     [Test]
-    public void 평가에서_최종결과로_직행해도_정산한다()
+    public void 평가결과에서_최종결과로_가면_정산한다()
     {
         Assert.IsTrue(MatchPhaseMap.CommitsRound(
-            DrawingSessionPhase.Evaluation, DrawingSessionPhase.GameResult));
+            DrawingSessionPhase.EvaluationResult, DrawingSessionPhase.GameResult));
     }
 
     [Test]
@@ -131,7 +131,8 @@ public sealed class MatchPhaseMapTests
             DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos,
             DrawingSessionPhase.Evaluation, DrawingSessionPhase.EvaluationResult,
             DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos,
-            DrawingSessionPhase.Evaluation, DrawingSessionPhase.GameResult
+            DrawingSessionPhase.Evaluation, DrawingSessionPhase.EvaluationResult,
+            DrawingSessionPhase.GameResult
         };
 
         int commits = 0, starts = 0, locks = 0;

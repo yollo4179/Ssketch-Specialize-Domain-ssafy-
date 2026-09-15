@@ -104,7 +104,7 @@ public static class DrawingSliceBootstrap
             BuildVillage(prefabs, installDoorLocks);
         }
 
-        if (Object.FindFirstObjectByType<PaintingEasel>() == null)
+        if (!HasMatchPaintingEasel())
         {
             BuildPaintingRing(prefabs);
         }
@@ -160,7 +160,8 @@ public static class DrawingSliceBootstrap
         foreach (PaintingEasel easel in
             Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
-            if (easel == null || easel.IsOwnedByPlayer) continue;
+            if (easel == null || !easel.ParticipatesInMatch || easel.IsOwnedByPlayer)
+                continue;
 
             PaintingSurface surface = easel.GetComponentInChildren<PaintingSurface>(true);
             if (surface == null || surface.Strokes.Count > 0) continue;
@@ -373,6 +374,20 @@ public static class DrawingSliceBootstrap
             for (int i = 0; i < DirectionNames.Length; i++)
                 if (house.name == "Cottage_" + DirectionNames[i]) return true;
         }
+        return false;
+    }
+
+    /// <summary>
+    /// 자유 연습용 화판이 이미 있어도 정식 마을 화판 생성을 막지 않습니다.
+    /// </summary>
+    private static bool HasMatchPaintingEasel()
+    {
+        foreach (PaintingEasel easel in
+            Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
+        {
+            if (easel != null && easel.ParticipatesInMatch) return true;
+        }
+
         return false;
     }
 

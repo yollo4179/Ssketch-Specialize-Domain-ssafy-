@@ -16,12 +16,17 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
 
     private Painting _painting;
     private CanvasPainter _canvasPainter;
+    private bool _opening;
+    private int _editGeneration;
 
     public bool IsTouchingUp { get; private set; }
 
     public float InteractionRange => _interactionRange;
 
-    public string InteractPromptText => IsTouchingUp ? "F : 보강 종료" : "F : 그림 보강";
+    public string InteractPromptText => IsTouchingUp ? "F : 편집 종료" :
+        MatchIdentity.IsLocal(_painting != null ? _painting.OwnerLabel : null)
+            ? "F : 그림 보강"
+            : "F : 그림 훼손";
 
     public bool HoldsInteractorInPlace => IsTouchingUp;
 
@@ -50,8 +55,10 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
             return false;
         }
 
-        // 자기 그림만 보강할 수 있습니다.
-        if (!MatchIdentity.IsLocal(_painting.OwnerLabel))
+        // 온라인 밤에는 서버 규칙대로 모든 그림을 편집할 수 있습니다. 자기 그림은 보강,
+        // 남의 그림은 사보타주입니다. 오프라인 프로토타입은 기존 자기 그림 보강만 유지합니다.
+        bool online = _canvasPainter.NetworkBinding != null;
+        if (!online && !MatchIdentity.IsLocal(_painting.OwnerLabel))
         {
             return false;
         }
@@ -77,11 +84,28 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
         }
     }
 
-    private void BeginTouchUp()
+    private async void BeginTouchUp()
     {
-        if (_canvasPainter == null)
+        if (_opening || _canvasPainter == null)
         {
             return;
+        }
+
+        NetworkCanvasBinding binding = _canvasPainter.NetworkBinding;
+        if (binding != null)
+        {
+            _opening = true;
+            int generation = ++_editGeneration;
+            CanvasEditMode mode = MatchIdentity.IsLocal(_painting.OwnerLabel)
+                ? CanvasEditMode.Reinforce
+                : CanvasEditMode.Sabotage;
+            bool opened = await binding.OpenAsync(mode);
+            _opening = false;
+            if (this == null || !isActiveAndEnabled || generation != _editGeneration || !opened)
+            {
+                if (opened) binding.Close();
+                return;
+            }
         }
 
         IsTouchingUp = true;
@@ -93,19 +117,31 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
 
     private void StopTouchUp()
     {
+        ++_editGeneration;
         IsTouchingUp = false;
 
         if (_canvasPainter != null)
         {
             _canvasPainter.ExternalPaintingActive = false;
+            if (_canvasPainter.NetworkBinding != null) _canvasPainter.NetworkBinding.Close();
         }
 
         PaintingEasel.SetAnyPaintingActive(false);
     }
 
+    /// <summary>밤 종료나 평가 배치에서 진행 중인 편집을 멱등하게 끝냅니다.</summary>
+    public void ForceFinishIfTouchingUp()
+    {
+        ++_editGeneration;
+        _opening = false;
+        if (IsTouchingUp) StopTouchUp();
+    }
+
     /// <summary>밤이 끝나 그림이 회수되거나 오브젝트가 꺼질 때 붓질 상태가 남지 않게 합니다.</summary>
     private void OnDisable()
     {
+        ++_editGeneration;
+        _opening = false;
         if (IsTouchingUp)
         {
             StopTouchUp();

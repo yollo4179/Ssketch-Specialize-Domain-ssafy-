@@ -90,8 +90,7 @@ public static class MatchResult
 
     /// <summary>
     /// 라운드마다 최고작 후보를 갱신합니다 — 지금까지의 최고점보다 높을 때만 사진을
-    /// 새로 뜹니다. 아침이 끝나면 그림 오브젝트가 파괴되므로(완전판 §3) 그 전에
-    /// 불러야 합니다.
+    /// 새로 뜹니다. 보관 그림도 인게임 씬을 떠날 때 사라지므로 그 전에 불러야 합니다.
     /// </summary>
     public static void OfferBestPainting(Texture2D snapshot, string artist, int score)
     {

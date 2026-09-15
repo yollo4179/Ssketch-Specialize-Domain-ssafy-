@@ -23,6 +23,7 @@ public sealed class MatchDirector
 
     private readonly List<MatchParticipant> _participants;
     private readonly List<PaintingReview> _currentRound = new List<PaintingReview>();
+    private readonly List<PaintingRoundArchive> _paintingArchive = new List<PaintingRoundArchive>();
 
     /// <summary>명단을 직접 넣습니다. 방에서 만들 때 쓰는 경로입니다.</summary>
     public MatchDirector(IReadOnlyList<MatchParticipant> participants)
@@ -116,8 +117,33 @@ public sealed class MatchDirector
         };
 
     /// <summary>이번 라운드에 평가 대상인 그림들입니다. 밤이 끝날 때 채워지고 다음 라운드
-    /// 밤이 끝날 때까지 유지됩니다(아침이 끝나 그림 오브젝트가 파괴된 뒤에도 기록은 남음).</summary>
+    /// 밤이 끝날 때까지 유지됩니다. 완료된 기록은 <see cref="PaintingArchive"/>로 복사됩니다.</summary>
     public IReadOnlyList<PaintingReview> CurrentRoundPaintings => _currentRound;
+
+    /// <summary>현재 평가 목록의 실제 그림에 기록된 라운드입니다. 아직 없으면 0입니다.</summary>
+    public int CurrentPaintingRoundNumber
+    {
+        get
+        {
+            foreach (PaintingReview review in _currentRound)
+                if (review?.Painting != null && review.Painting.RoundNumber > 0)
+                    return review.Painting.RoundNumber;
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// 완료된 라운드별 그림 기록입니다. 각 기록은 실제 비활성 Painting 오브젝트를 계속
+    /// 참조하므로, 우수작 전시가 필요할 때 <see cref="Painting.ShowArchived"/>로 되살릴 수 있습니다.
+    /// </summary>
+    public IReadOnlyList<PaintingRoundArchive> PaintingArchive => _paintingArchive;
+
+    public PaintingRoundArchive FindArchivedRound(int roundNumber)
+    {
+        foreach (PaintingRoundArchive archive in _paintingArchive)
+            if (archive.RoundNumber == roundNumber) return archive;
+        return null;
+    }
 
     /// <summary>완전판 §2.1: 낮은 시간이 다 되거나 <b>전원이 준비 완료</b>하면 끝납니다.</summary>
     public bool AllReady
@@ -208,13 +234,45 @@ public sealed class MatchDirector
 
     /// <summary>밤이 끝난 시점에 호출합니다. 씬에 남아 있는 그림들의 귀속을 확정하고
     /// 아침 평가 대상 목록을 만듭니다. 점수는 아직 합산하지 않습니다.</summary>
-    public void LockOwnership()
+    public void LockOwnership(int roundNumber = 0)
     {
         _currentRound.Clear();
+
+        // 씬 검색 순서는 보장되지 않습니다. 먼저 창작자별 후보를 하나로 정규화해야
+        // 중복/고아 Painting이 평가 슬롯 수를 늘리거나 정상 작품을 밀어내지 않습니다.
+        Dictionary<string, Painting> paintingsByArtist = new Dictionary<string, Painting>();
 
         foreach (Painting painting in
             Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
+            if (painting == null || painting.IsArchived) continue;
+            // 라운드가 지정된 실제 게임 경로에서는 미지정(0) 그림도 받지 않습니다.
+            // 0을 통과시키면 이전/고아 그림이 네 슬롯 중 하나를 차지할 수 있습니다.
+            if (roundNumber > 0 && painting.RoundNumber != roundNumber) continue;
+
+            string artistLabel = painting.OwnerLabel;
+            if (FindByLabel(artistLabel) == null) continue;
+
+            if (paintingsByArtist.TryGetValue(artistLabel, out Painting existing))
+            {
+                Painting preferred = PreferEvaluationPainting(existing, painting);
+                paintingsByArtist[artistLabel] = preferred;
+                Debug.LogWarning(
+                    $"[Match] {artistLabel}의 {roundNumber}라운드 그림이 중복되었습니다. " +
+                    $"paintingId={preferred.PaintingId} 한 점만 평가합니다.");
+                continue;
+            }
+
+            paintingsByArtist.Add(artistLabel, painting);
+        }
+
+        // 참가자 명단 순서로 만들면 FindObjectsByType의 비결정적 순서에 영향받지 않고,
+        // 참가자당 정확히 한 점이라는 평가 계약도 이 경계에서 보장됩니다.
+        foreach (MatchParticipant participant in _participants)
+        {
+            if (!paintingsByArtist.TryGetValue(participant.Label, out Painting painting))
+                continue;
+
             // 완전판 §2.3: 소유권은 "마지막에 있었던 집의 주인". §7.1(2)이 "바닥에 떨어진
             // 그림도 마지막으로 있던 집의 주인에게"로 정리했으므로, 들고 도망치다 떨궈
             // CurrentHouse가 비어 있어도 LastHouse로 귀속시킨다(무주공산이 아니다).
@@ -224,6 +282,25 @@ public sealed class MatchDirector
                 painting, scoringLabel, ScorePainting(painting),
                 ResolveArtistPlayerIdentifier(painting)));
         }
+    }
+
+    /// <summary>
+    /// 같은 창작자의 중복 그림 중 네트워크 캔버스와 이어진 정상 작품을 우선합니다.
+    /// 둘의 신뢰도가 같으면 ID가 작은 쪽을 골라 씬 검색 순서와 무관하게 결정합니다.
+    /// </summary>
+    private static Painting PreferEvaluationPainting(Painting left, Painting right)
+    {
+        bool leftNetworkCanvas =
+            left.GetComponentInChildren<NetworkCanvasBinding>(true) != null;
+        bool rightNetworkCanvas =
+            right.GetComponentInChildren<NetworkCanvasBinding>(true) != null;
+
+        if (leftNetworkCanvas != rightNetworkCanvas)
+            return rightNetworkCanvas ? right : left;
+
+        if (left.PaintingId == 0) return right;
+        if (right.PaintingId == 0) return left;
+        return right.PaintingId < left.PaintingId ? right : left;
     }
 
     /// <summary>
@@ -295,6 +372,28 @@ public sealed class MatchDirector
         {
             participant.AddRoundScore(roundTotals[participant.Label]);
         }
+    }
+
+    /// <summary>
+    /// 정산이 끝난 현재 라운드의 평가·그림 정보를 보존하고 실제 그림은 숨깁니다.
+    /// 같은 라운드를 재처리해도 기록과 오브젝트 수가 늘지 않습니다.
+    /// </summary>
+    public PaintingRoundArchive ArchiveCurrentRound(int roundNumber)
+    {
+        int paintingRound = CurrentPaintingRoundNumber;
+        if (paintingRound > 0) roundNumber = paintingRound;
+
+        PaintingRoundArchive existing = FindArchivedRound(roundNumber);
+        if (existing != null) return existing;
+
+        var reviews = new List<PaintingReview>(_currentRound);
+        var archive = new PaintingRoundArchive(roundNumber, reviews);
+        _paintingArchive.Add(archive);
+
+        foreach (PaintingReview review in reviews)
+            if (review?.Painting != null) review.Painting.Archive(roundNumber);
+
+        return archive;
     }
 
     /// <summary>
@@ -406,5 +505,27 @@ public sealed class MatchDirector
 
         float normalized = surface.CoverageRatio / Mathf.Max(0.0001f, surface.CoverageForFullScore);
         return Mathf.Clamp(Mathf.RoundToInt(normalized * 10f), 0, 10);
+    }
+}
+
+/// <summary>한 라운드가 끝난 뒤에도 유지되는 그림·평가 정보 묶음입니다.</summary>
+public sealed class PaintingRoundArchive
+{
+    private readonly List<PaintingReview> _paintings;
+
+    internal PaintingRoundArchive(int roundNumber, List<PaintingReview> paintings)
+    {
+        RoundNumber = roundNumber;
+        _paintings = paintings ?? new List<PaintingReview>();
+    }
+
+    public int RoundNumber { get; }
+    public IReadOnlyList<PaintingReview> Paintings => _paintings;
+
+    /// <summary>현재 전시 중인 보관 그림을 모두 다시 숨깁니다.</summary>
+    public void HideAll()
+    {
+        foreach (PaintingReview review in _paintings)
+            if (review?.Painting != null) review.Painting.HideArchived();
     }
 }
