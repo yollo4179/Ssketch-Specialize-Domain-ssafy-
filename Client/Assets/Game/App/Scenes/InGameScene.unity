@@ -1532,6 +1532,8 @@ MonoBehaviour:
   _playerMovementConfig: {fileID: 11400000, guid: 58caeeeb6c354658a3c8bfba154122e6, type: 2}
   _playerAnimationConfig: {fileID: 11400000, guid: 756ebf9a84384f0f90588d25101b70bb, type: 2}
   _phaseConfig: {fileID: 11400000, guid: b3a471e94d671ee4b85eef1a4006091d, type: 2}
+  _duelArenaConfig: {fileID: 11400000, guid: dd60f9952c1892542ac98faeff07d661, type: 2}
+  _evaluationGalleryConfig: {fileID: 11400000, guid: 2a4814316e0947a41ac734d431d66c6a, type: 2}
   _playerNetworkConfig: {fileID: 0}
   _mapLayoutConfig: {fileID: 11400000, guid: ac059395484d4833806211a7df134b78, type: 2}
   _waitingYardConfig: {fileID: 0}
