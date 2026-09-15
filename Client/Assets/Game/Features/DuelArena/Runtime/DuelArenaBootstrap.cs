@@ -56,9 +56,38 @@ public static class DuelArenaBootstrap
         }
 
         arena.name = RootName;
+        BuildFallCatcher(arena.transform, config);
 
         // 원판 콜라이더가 바로 서 있어야 아래 판정이 첫 프레임부터 맞습니다.
         Physics.SyncTransforms();
         return arena;
+    }
+
+    /// <summary>
+    /// 원판 아래로 떨어진 사람을 받아 주는 그물입니다.
+    /// </summary>
+    /// <remarks>
+    /// 프리팹이 아니라 여기서 만듭니다. 크기와 높이가 <see cref="DuelArenaConfig"/>의
+    /// 장외 기준에서 계산되는 값이라, 프리팹에 구워 두면 수치를 바꿨을 때 그물만 옛
+    /// 자리에 남습니다.
+    ///
+    /// <b>장외 기준보다 한참 아래</b>에 둡니다. 탈락 판정이 먼저 지나가야 하기
+    /// 때문입니다 — 그물이 위에 있으면 떨어지는 도중에 건져 올려져 아무도 지지
+    /// 않습니다. 결투 중에는 <see cref="DuelArenaStage"/>가 이것을 끕니다.
+    /// </remarks>
+    private static void BuildFallCatcher(Transform parent, DuelArenaConfig config)
+    {
+        var catcher = new GameObject("FallCatcher");
+        catcher.transform.SetParent(parent, false);
+        catcher.transform.localPosition = new Vector3(0f, config.EliminationDepth - 20f, 0f);
+
+        var box = catcher.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+
+        // 원판보다 훨씬 넓게 폅니다. 밀려난 사람은 옆으로 한참 날아가므로, 원판 크기에
+        // 맞추면 세게 맞은 사람만 그물을 비껴갑니다.
+        box.size = new Vector3(config.PlatformRadius * 20f, 6f, config.PlatformRadius * 20f);
+
+        catcher.AddComponent<DuelArenaFallCatcher>().Configure(config.ArrivalPoint);
     }
 }

@@ -67,6 +67,16 @@ public sealed class DuelArenaConfig : ScriptableObject
         + "원판 두께보다 충분히 아래여야 발이 잠깐 빠지는 것으로 탈락하지 않습니다.")]
     [SerializeField] private float _eliminationDepth = -8f;
 
+    [Tooltip("원격 캐릭터의 위치를 모르는 채로 몇 초까지 봐줄지. 방을 잠깐 나가거나 "
+        + "스킨을 갈아끼우는 동안 한두 프레임 비는데, 그 순간을 장외로 세면 멀쩡히 "
+        + "서 있던 사람이 집니다. 반대로 아예 안 세면 나가 버린 사람 때문에 판이 "
+        + "끝나지 않습니다.")]
+    [SerializeField, Min(0f)] private float _missingGraceSeconds = 3f;
+
+    [Tooltip("승부가 난 뒤 결과를 보여 주고 엔딩으로 넘어가기까지의 시간(초). "
+        + "0 이면 떨어지는 순간 화면이 넘어가 아무도 결과를 못 봅니다.")]
+    [SerializeField, Min(0f)] private float _resultHoldSeconds = 2.5f;
+
     public float OriginY => _originY;
     public Vector3 Origin => new Vector3(0f, _originY, 0f);
     public float PlatformRadius => _platformRadius;
@@ -76,9 +86,19 @@ public sealed class DuelArenaConfig : ScriptableObject
     public float RimRockHeight => _rimRockHeight;
     public float SpawnRingRadius => _spawnRingRadius;
     public float EliminationDepth => _eliminationDepth;
+    public float MissingGraceSeconds => _missingGraceSeconds;
+    public float ResultHoldSeconds => _resultHoldSeconds;
 
     /// <summary>장외로 보는 절대 높이입니다. 사람이 암산하지 않게 여기서 더합니다.</summary>
     public float EliminationY => _originY + _eliminationDepth;
+
+    /// <summary>
+    /// 걸어 내려온 사람이 서는 자리입니다. <see cref="TeleportNetworkConfig"/>의
+    /// <c>duelarena</c> 도착 좌표와 같은 자리여야 합니다 — 떨어진 사람을 받아 주는
+    /// 곳도 여기입니다.
+    /// </summary>
+    public Vector3 ArrivalPoint =>
+        Origin + new Vector3(0f, _platformThickness * 0.5f + 0.2f, 4f);
 
     /// <summary>테두리 바위가 실제로 서는 반지름입니다.</summary>
     public float RimRockRadius => Mathf.Max(0f, _platformRadius - _rimRockInset);
