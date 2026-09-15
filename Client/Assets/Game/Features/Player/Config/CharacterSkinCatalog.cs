@@ -46,6 +46,33 @@ public sealed class CharacterSkinCatalog : ScriptableObject
         return _skins[ClampIndex(skinIdentifier)].CharacterPrefab;
     }
 
+    /// <summary>
+    /// 캐릭터를 스킨 번호로 되돌립니다. 표에 없으면 false 입니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Resolve"/> 의 반대 방향입니다. 거울처럼 <b>캐릭터를 먼저 고르는</b>
+    /// 장치가 필요로 합니다 — 거울은 자기가 맡은 캐릭터를 알고 있고, 그것을 방에 알리려면
+    /// 번호로 바꿔야 합니다.
+    ///
+    /// 같은 캐릭터가 표에 두 번 들어 있으면 <b>앞의 번호</b>를 돌려줍니다. 뒤엣것을
+    /// 고르면 같은 모습인데 번호만 다른 상태가 되어, 명단 이름이 엉뚱하게 보입니다.
+    /// </remarks>
+    public bool TryResolveIdentifier(ePrefabId characterPrefab, out uint skinIdentifier)
+    {
+        skinIdentifier = 0u;
+        if (characterPrefab == ePrefabId.NONE) return false;
+
+        for (int index = 0; index < _skins.Length; index++)
+        {
+            if (_skins[index] == null || _skins[index].CharacterPrefab != characterPrefab) continue;
+
+            skinIdentifier = (uint)index;
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>명단에 보일 이름입니다. 이름을 비워 두면 번호로 보여 줍니다.</summary>
     public string DisplayName(uint skinIdentifier)
     {

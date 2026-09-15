@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -15,9 +16,14 @@ using UnityEngine;
 /// <see cref="LocalFirstPersonVisibility.Configure"/>. 하나라도 빠지면 몸이 안 돌거나
 /// 1인칭에서 제 머리가 보입니다.
 ///
-/// <b>서버에는 알리지 않습니다.</b> 방의 <c>SkinId</c>는 <see cref="IRoomInteractionService"/>가
-/// 다루는 별개 값이고, 지금은 그 번호와 캐릭터 프리팹을 잇는 규약이 없습니다. 이 거울은
-/// 로컬 외형만 바꾸는 테스트 장치입니다 — 규약이 생기면 여기서 함께 보내면 됩니다.
+/// <b>방에도 알립니다.</b> 예전에는 로컬 외형만 바꾸고 끝냈습니다 — 그러면 내 화면에서만
+/// 모습이 바뀌고 남들에게는 예전 캐릭터 그대로라, 거울이 "작동하지 않는" 것처럼 보였습니다.
+/// 지금은 <see cref="IRoomService.ChangeSkinAsync"/> 로 방 스킨 번호까지 바꿉니다. 번호는
+/// <see cref="CharacterSkinCatalog.TryResolveIdentifier"/> 가 캐릭터에서 되찾습니다.
+///
+/// <b>보내기를 기다리지 않고 먼저 갈아입습니다.</b> 왕복을 기다리면 E 를 누르고도 한
+/// 박자 뒤에 바뀌고, 방 없이 도는 단독 씬에서는 영영 안 바뀝니다. 남들 화면이 따라오는
+/// 것은 서버가 되돌려 주는 알림(1023)이 맡습니다.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class SkinMirror : MonoBehaviour, IInteractable
@@ -29,6 +35,7 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
     private PrefabFactory _prefabs;
     private PlayerAnimationConfig _animationConfig;
     private PlayerMovementConfig _movementConfig;
+    private CharacterSkinCatalog _skinCatalog;
 
     public ePrefabId Skin => _skin;
 
@@ -44,18 +51,24 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
 
     /// <summary>마당 부트스트랩이 거울마다 담당 캐릭터와 설정을 넣어 줍니다.
     /// 설정이 없으면 외형은 바뀌지만 애니메이션·회전 재연결을 못 하므로 경고합니다.</summary>
+    /// <param name="skinCatalog">
+    /// 캐릭터를 방 스킨 번호로 되돌리는 표입니다. 없으면 외형만 바꾸고 방에는 알리지
+    /// 않습니다 — 방 없이 도는 단독 씬에서는 그것이 정상입니다.
+    /// </param>
     public void Configure(
         PrefabFactory prefabs,
         ePrefabId skin,
         string displayName,
         PlayerAnimationConfig animationConfig,
-        PlayerMovementConfig movementConfig)
+        PlayerMovementConfig movementConfig,
+        CharacterSkinCatalog skinCatalog = null)
     {
         _prefabs = prefabs;
         _skin = skin;
         _skinDisplayName = displayName;
         _animationConfig = animationConfig;
         _movementConfig = movementConfig;
+        _skinCatalog = skinCatalog;
     }
 
     public bool CanInteract(Vector3 interactorPosition) =>
@@ -131,6 +144,57 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         newAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
         RebindDependents(player, rig, newAnimator);
+
+        AnnounceToRoom();
+    }
+
+    /// <summary>
+    /// 바꾼 모습을 방에 알립니다. 이것이 있어야 <b>남들 화면에서도</b> 바뀝니다.
+    /// </summary>
+    /// <remarks>
+    /// 실패해도 로컬 외형은 되돌리지 않습니다. 되돌리면 E 를 눌렀는데 모습이 돌아오는
+    /// 것으로 보여 더 헷갈립니다 — 대신 왜 안 갔는지를 로그로 남깁니다.
+    ///
+    /// <b>서버가 거부하는 경우가 있습니다.</b> 방 상태가 <c>Waiting</c> 이 아니면
+    /// 스킨 변경이 <c>InvalidState</c> 로 막힙니다(RoomHandler). 게임이 시작된 뒤에는
+    /// 거울이 로컬 외형만 바꾸게 되는데, 그것이 지금의 서버 규칙입니다.
+    /// </remarks>
+    private async void AnnounceToRoom()
+    {
+        if (_skinCatalog == null) return;
+
+        if (!_skinCatalog.TryResolveIdentifier(_skin, out uint skinIdentifier))
+        {
+            Debug.LogWarning(
+                $"[SkinMirror] {_skin} 이 스킨 표에 없어 방에 알리지 못했습니다. "
+                + "CharacterSkinCatalog 에 넣으면 남들 화면에도 반영됩니다.", this);
+            return;
+        }
+
+        GameInstance instance = GameInstance.Instance;
+        AppServices services = instance != null ? instance.Services : null;
+        if (services == null || services.Room == null) return;
+
+        // 방에 들어와 있지 않으면 알릴 상대가 없습니다. 단독 씬에서 정상입니다.
+        if (services.Room.Current == null) return;
+
+        try
+        {
+            RoomCommandResult result = await services.Room.ChangeSkinAsync(
+                skinIdentifier, services.ProjectConfig.RequestTimeout);
+
+            if (!result.IsSuccess)
+            {
+                Debug.LogWarning(
+                    $"[SkinMirror] 방에 스킨 {skinIdentifier} 를 알리지 못했습니다 "
+                    + $"({result.Result}). 내 화면에서만 바뀐 상태입니다.", this);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception, this);
+        }
     }
 
     /// <summary>외형을 참조하던 부품들을 새 외형으로 다시 겁니다.</summary>

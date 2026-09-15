@@ -29,7 +29,8 @@ public static class WaitingYardBootstrap
         PrefabFactory prefabs,
         WaitingYardConfig config,
         PlayerAnimationConfig animationConfig,
-        PlayerMovementConfig movementConfig)
+        PlayerMovementConfig movementConfig,
+        CharacterSkinCatalog skinCatalog = null)
     {
         if (prefabs == null)
         {
@@ -55,7 +56,7 @@ public static class WaitingYardBootstrap
 
         yard.name = YardRootName;
 
-        WireMirrors(prefabs, yard, config, animationConfig, movementConfig);
+        WireMirrors(prefabs, yard, config, animationConfig, movementConfig, skinCatalog);
         WireReturnPad(yard, config);
         BuildVillagePad(prefabs, config);
     }
@@ -67,7 +68,8 @@ public static class WaitingYardBootstrap
         GameObject yard,
         WaitingYardConfig config,
         PlayerAnimationConfig animationConfig,
-        PlayerMovementConfig movementConfig)
+        PlayerMovementConfig movementConfig,
+        CharacterSkinCatalog skinCatalog)
     {
         SkinMirror[] mirrors = yard.GetComponentsInChildren<SkinMirror>(true);
         ePrefabId[] skins = config.MirrorSkins;
@@ -89,7 +91,8 @@ public static class WaitingYardBootstrap
         for (int i = 0; i < count; i++)
         {
             mirrors[i].Configure(
-                prefabs, skins[i], DisplayNameOf(skins[i]), animationConfig, movementConfig);
+                prefabs, skins[i], DisplayNameOf(skins[i]),
+                animationConfig, movementConfig, skinCatalog);
         }
     }
 
