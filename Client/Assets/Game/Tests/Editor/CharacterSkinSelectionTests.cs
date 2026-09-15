@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -131,6 +131,57 @@ public sealed class CharacterSkinSelectionTests
         room.Current = Room((40UL, (ushort)104, 1u));
         Assert.IsFalse(resolver.ShouldReplace(103u, ePrefabId.LOCAL_PLAYER_CAT),
             "명단에서 빠진 사람을 기본 캐릭터로 갈아끼웠다");
+    }
+
+    /// <summary>
+    /// 거울은 캐릭터를 먼저 고르므로 <b>반대 방향</b>이 필요합니다 — 그 캐릭터가 몇 번
+    /// 스킨인지 알아야 방에 알릴 수 있습니다.
+    /// </summary>
+    [Test]
+    public void 캐릭터에서_스킨_번호를_되찾는다()
+    {
+        Assert.IsTrue(_catalog.TryResolveIdentifier(ePrefabId.LOCAL_PLAYER_DOG, out uint dog));
+        Assert.AreEqual(1u, dog);
+
+        Assert.IsTrue(_catalog.TryResolveIdentifier(ePrefabId.LOCAL_PLAYER_CAT, out uint cat));
+        Assert.AreEqual(2u, cat);
+
+        // 되찾은 번호로 다시 풀면 같은 캐릭터여야 왕복이 성립합니다.
+        Assert.AreEqual(ePrefabId.LOCAL_PLAYER_DOG, _catalog.Resolve(dog));
+    }
+
+    /// <summary>
+    /// 표에 없는 캐릭터를 0번으로 접으면 <b>엉뚱한 사람으로 바뀝니다</b>. 모르는 것은
+    /// 모른다고 답해야 부르는 쪽이 방에 알리지 않고 넘어갑니다.
+    /// </summary>
+    [Test]
+    public void 표에_없는_캐릭터는_번호를_주지_않는다()
+    {
+        Assert.IsFalse(_catalog.TryResolveIdentifier(ePrefabId.LOCAL_PLAYER, out uint identifier));
+        Assert.AreEqual(0u, identifier);
+
+        Assert.IsFalse(_catalog.TryResolveIdentifier(ePrefabId.NONE, out _));
+    }
+
+    /// <summary>같은 캐릭터가 두 번 들어 있으면 앞의 번호를 씁니다. 뒤엣것을 고르면
+    /// 모습은 같은데 명단 이름만 다른 상태가 됩니다.</summary>
+    [Test]
+    public void 중복된_캐릭터는_앞의_번호를_쓴다()
+    {
+        CharacterSkinCatalog catalog = CreateCatalog(
+            ePrefabId.LOCAL_PLAYER_PIG,
+            ePrefabId.LOCAL_PLAYER_DOG,
+            ePrefabId.LOCAL_PLAYER_PIG);
+
+        try
+        {
+            Assert.IsTrue(catalog.TryResolveIdentifier(ePrefabId.LOCAL_PLAYER_PIG, out uint pig));
+            Assert.AreEqual(0u, pig);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(catalog);
+        }
     }
 
     private static CharacterSkinCatalog CreateCatalog(params ePrefabId[] ids)

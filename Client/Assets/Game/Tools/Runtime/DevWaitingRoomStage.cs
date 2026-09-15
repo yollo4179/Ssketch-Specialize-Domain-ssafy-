@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -477,7 +477,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                     _waitingYardConfig,
                     _animationConfig,
                     _movementConfig,
-                    creek);
+                    creek,
+                    _skinCatalog);
 
                 return creek;
             }

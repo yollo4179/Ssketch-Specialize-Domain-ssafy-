@@ -23,7 +23,8 @@ public static class CreekForestLoungeBootstrap
         WaitingYardConfig config,
         PlayerAnimationConfig animationConfig,
         PlayerMovementConfig movementConfig,
-        GameObject forest)
+        GameObject forest,
+        CharacterSkinCatalog skinCatalog = null)
     {
         GameObject existing = GameObject.Find(RootName);
         if (existing != null) return existing;
@@ -46,7 +47,7 @@ public static class CreekForestLoungeBootstrap
 
         BuildEasels(prefabs, config, root.transform, terrain, origin, median);
         BuildMirrors(prefabs, config, animationConfig, movementConfig,
-            root.transform, terrain, origin, median);
+            root.transform, terrain, origin, median, skinCatalog);
 
         return root;
     }
@@ -76,7 +77,8 @@ public static class CreekForestLoungeBootstrap
     private static void BuildMirrors(
         PrefabFactory prefabs, WaitingYardConfig config,
         PlayerAnimationConfig animationConfig, PlayerMovementConfig movementConfig,
-        Transform parent, TerrainCollider terrain, Vector3 origin, float median)
+        Transform parent, TerrainCollider terrain, Vector3 origin, float median,
+        CharacterSkinCatalog skinCatalog)
     {
         ePrefabId[] skins = config.MirrorSkins;
         if (skins == null || skins.Length == 0)
@@ -107,7 +109,7 @@ public static class CreekForestLoungeBootstrap
             }
 
             skinMirror.Configure(prefabs, skins[i], DisplayNameOf(skins[i]),
-                animationConfig, movementConfig);
+                animationConfig, movementConfig, skinCatalog);
         }
     }
 

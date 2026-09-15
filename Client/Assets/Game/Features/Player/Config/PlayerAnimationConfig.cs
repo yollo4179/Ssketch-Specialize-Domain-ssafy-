@@ -17,6 +17,14 @@ public sealed class PlayerAnimationConfig : ScriptableObject
     [SerializeField] private string _groundedParameter;
     [SerializeField] private string _basicAttackParameter;
     [SerializeField] private string _basicAttackState;
+
+    [Header("피격/기절 시험 모션")]
+    [Tooltip("기절이 시작될 때 먼저 짧게 보여 줄 피격 반응 클립입니다.")]
+    [SerializeField] private AnimationClip _hitReactionClip;
+    [Tooltip("피격 반응 직후 기절이 끝날 때까지 보여 줄 클립입니다.")]
+    [SerializeField] private AnimationClip _stunClip;
+    [Tooltip("피격 클립을 보여 준 뒤 기절 클립으로 넘어가기까지의 시간입니다.")]
+    [SerializeField, Min(0f)] private float _hitReactionLeadSeconds = 0.2f;
     [Tooltip("아이템 번호별 Animator/공격/손 소켓 전략입니다. 비어 있으면 기본 모드만 사용합니다.")]
     [SerializeField] private CharacterModeCatalog _characterModeCatalog;
     [SerializeField, Range(0f, 1f)] private float _attackExitNormalizedTime;
@@ -40,6 +48,9 @@ public sealed class PlayerAnimationConfig : ScriptableObject
     public string GroundedParameter => _groundedParameter;
     public string BasicAttackParameter => _basicAttackParameter;
     public string BasicAttackState => _basicAttackState;
+    public AnimationClip HitReactionClip => _hitReactionClip;
+    public AnimationClip StunClip => _stunClip;
+    public float HitReactionLeadSeconds => _hitReactionLeadSeconds;
     public CharacterModeCatalog CharacterModeCatalog => _characterModeCatalog;
     public float AttackExitNormalizedTime => _attackExitNormalizedTime;
     public float AttackEnterTimeout => _attackEnterTimeout;

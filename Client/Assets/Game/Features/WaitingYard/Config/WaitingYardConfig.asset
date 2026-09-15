@@ -20,7 +20,7 @@ MonoBehaviour:
   _easelRingRadius: 7
   _easelCount: 4
   _mirrorRingRadius: 11
-  _mirrorSkins: 68000000670000006600000069000000
+  _mirrorSkins: 68000000670000006a00000069000000
   _villagePadPosition: {x: 14, y: 0, z: 0}
   _yardArrivalLocal: {x: 0, y: 0, z: -15}
   _villageArrivalPosition: {x: 16.5, y: 0, z: 0}

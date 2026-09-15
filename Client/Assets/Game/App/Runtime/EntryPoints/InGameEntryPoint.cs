@@ -397,7 +397,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     services.Prefabs,
                     _waitingYardConfig,
                     _playerAnimationConfig,
-                    _playerMovementConfig);
+                    _playerMovementConfig,
+                    _skinCatalog);
             }
 
             // 버드나무 개울 숲 — 대기 마당과 같은 이유로 y만 내려간 자리에 섭니다.
@@ -406,7 +407,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 WillowCreekBootstrap.EnsureBuilt(_willowCreekLayout, _willowCreekOrigin);
             CreekForestLoungeBootstrap.EnsureBuilt(
                 services.Prefabs, _waitingYardConfig,
-                _playerAnimationConfig, _playerMovementConfig, creekForest);
+                _playerAnimationConfig, _playerMovementConfig, creekForest, _skinCatalog);
 
             // 결투장 — 동점일 때 장외패로 가리는 원판입니다. 승부가 날 때만 쓰지만
             // 씬 시작에 세웁니다. 노선표에 결투장 승강장이 있어서, 결투와 무관하게

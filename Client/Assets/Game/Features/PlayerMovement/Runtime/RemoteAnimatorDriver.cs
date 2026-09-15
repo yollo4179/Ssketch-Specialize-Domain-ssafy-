@@ -48,8 +48,11 @@ public sealed class RemoteAnimatorDriver
     }
 
     /// <summary>호스트 권위 상태를 같은 로컬/원격 Animator 규칙으로 적용합니다.</summary>
-    public void Apply(in HostCharacterState state, uint hostTick) =>
+    public void Apply(in HostCharacterState state, uint hostTick)
+    {
         Apply(ToAnimationState(state), hostTick);
+        _animator.SetStunned(state.IsStunned && state.IsStunnedAt(hostTick));
+    }
 
     private void ApplyLocomotion(in CharacterState state)
     {
