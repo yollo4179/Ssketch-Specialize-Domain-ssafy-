@@ -102,11 +102,35 @@ public sealed class CharacterSkinSelectionTests
         var room = new StubRoomService(Room((30UL, (ushort)103, 0u)));
         var resolver = new RoomCharacterResolver(room, _catalog, ePrefabId.LOCAL_PLAYER);
 
-        Assert.IsFalse(resolver.HasChanged(103u, ePrefabId.LOCAL_PLAYER_PIG), "아직 그대로");
+        Assert.IsFalse(resolver.ShouldReplace(103u, ePrefabId.LOCAL_PLAYER_PIG), "아직 그대로");
 
         room.Current = Room((30UL, (ushort)103, 2u));
-        Assert.IsTrue(resolver.HasChanged(103u, ePrefabId.LOCAL_PLAYER_PIG),
+        Assert.IsTrue(resolver.ShouldReplace(103u, ePrefabId.LOCAL_PLAYER_PIG),
             "스킨이 바뀌었으면 서 있던 캐릭터를 갈아끼워야 한다");
+    }
+
+    [Test]
+    public void 명단을_모를_때는_서_있는_캐릭터를_그대로_둔다()
+    {
+        // 이것이 핵심이다. "모른다"를 "기본 캐릭터다"로 돌려주면, 방 명단이 잠시
+        // 비는 순간 고양이로 서 있던 사람을 기본 캐릭터로 지웠다 세우게 된다.
+        var room = new StubRoomService(Room((30UL, (ushort)103, 2u)));
+        var resolver = new RoomCharacterResolver(room, _catalog, ePrefabId.LOCAL_PLAYER_PIG);
+
+        Assert.IsTrue(resolver.TryForEntity(103u, out ePrefabId known));
+        Assert.AreEqual(ePrefabId.LOCAL_PLAYER_CAT, known);
+        Assert.IsFalse(resolver.ShouldReplace(103u, ePrefabId.LOCAL_PLAYER_CAT), "같으면 그대로");
+
+        // 명단이 통째로 없는 경우(씬 전환·퇴장)
+        room.Current = null;
+        Assert.IsFalse(resolver.TryForEntity(103u, out _), "모르는 것을 안다고 하면 안 된다");
+        Assert.IsFalse(resolver.ShouldReplace(103u, ePrefabId.LOCAL_PLAYER_CAT),
+            "명단을 모르는데 고양이를 기본 캐릭터로 갈아끼웠다");
+
+        // 명단은 있는데 그 사람만 빠진 경우(퇴장 직후)
+        room.Current = Room((40UL, (ushort)104, 1u));
+        Assert.IsFalse(resolver.ShouldReplace(103u, ePrefabId.LOCAL_PLAYER_CAT),
+            "명단에서 빠진 사람을 기본 캐릭터로 갈아끼웠다");
     }
 
     private static CharacterSkinCatalog CreateCatalog(params ePrefabId[] ids)

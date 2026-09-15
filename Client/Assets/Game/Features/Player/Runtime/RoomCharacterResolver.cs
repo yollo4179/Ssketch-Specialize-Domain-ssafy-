@@ -27,19 +27,43 @@ public sealed class RoomCharacterResolver
     public ePrefabId Fallback { get; }
 
     /// <summary>UDP 스냅샷·권위 actor 는 사람이 아니라 엔티티 번호로 옵니다.</summary>
-    public ePrefabId ForEntity(uint entityIdentifier)
+    public ePrefabId ForEntity(uint entityIdentifier) =>
+        TryForEntity(entityIdentifier, out ePrefabId character) ? character : Fallback;
+
+    /// <summary>
+    /// 명단으로 <b>답할 수 있을 때만</b> true 입니다.
+    /// </summary>
+    /// <remarks>
+    /// "모른다"와 "기본 캐릭터다"를 같은 값으로 돌려주면 서 있는 캐릭터를
+    /// 갈아끼울지 판단하는 쪽이 오판합니다. 방 명단이 잠시 비거나(씬 전환·퇴장)
+    /// 그 엔티티가 명단에서 빠진 순간, 고양이로 서 있던 사람이 기본 캐릭터로
+    /// 바뀐 것처럼 보여 지웠다 세우기를 반복합니다. 갈아끼는 쪽은 <b>확실히
+    /// 다를 때만</b> 움직여야 합니다.
+    /// </remarks>
+    public bool TryForEntity(uint entityIdentifier, out ePrefabId character)
     {
+        character = Fallback;
+
         RoomSnapshot room = _room?.Current;
-        if (room == null || entityIdentifier == 0) return Fallback;
+        if (room == null || entityIdentifier == 0) return false;
 
         for (int index = 0; index < room.Players.Count; index++)
         {
             RoomPlayer player = room.Players[index];
-            if (player.EntityIdentifier == entityIdentifier) return Resolve(player.SkinId);
+            if (player.EntityIdentifier != entityIdentifier) continue;
+
+            character = Resolve(player.SkinId);
+            return true;
         }
 
-        return Fallback;
+        return false;
     }
+
+    /// <summary>
+    /// 서 있는 캐릭터를 갈아끼워야 하는지 봅니다. <b>모르면 그대로 둡니다.</b>
+    /// </summary>
+    public bool ShouldReplace(uint entityIdentifier, ePrefabId standing) =>
+        TryForEntity(entityIdentifier, out ePrefabId character) && character != standing;
 
     public ePrefabId ForPlayer(ulong playerIdentifier)
     {
@@ -54,10 +78,6 @@ public sealed class RoomCharacterResolver
 
         return Fallback;
     }
-
-    /// <summary>이 엔티티가 지금 세워야 할 캐릭터가 서 있는 것과 다른지 봅니다.</summary>
-    public bool HasChanged(uint entityIdentifier, ePrefabId standing) =>
-        ForEntity(entityIdentifier) != standing;
 
     private ePrefabId Resolve(uint skinIdentifier)
     {

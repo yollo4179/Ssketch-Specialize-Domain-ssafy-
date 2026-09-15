@@ -1,6 +1,27 @@
 # Current Implementation State
 
 
+
+## 2026-09-15 — 스킨 교체 오판 수정 (최신)
+
+방 명단을 모르는 순간 원격 캐릭터가 기본 캐릭터로 갈아끼워지던 문제를 고쳤다.
+
+`RoomCharacterResolver.ForEntity` 는 **답을 모를 때도 `Fallback` 을 돌려줬다.** 방 명단이
+없거나(`Room.Current == null`) 그 엔티티가 명단에 없으면 기본 캐릭터를 준다. 그런데
+`HostAuthorityCharacterSpawner.Update` 가 **매 프레임** `ForEntity(...) != 서 있는 것` 으로
+교체를 판정해서, 명단이 잠시 비는 순간(씬 전환·퇴장) 고양이로 서 있던 사람이 "바뀌었다"로
+잡혀 지웠다 세워졌다. 다시 세울 때도 명단이 없으니 **기본 캐릭터로 섰다.**
+
+스킨 0(돼지)을 고른 사람은 `Fallback` 과 값이 같아 증상이 없다. **다른 스킨을 고른
+사람에게만** 난다.
+
+이제 `TryForEntity(out ePrefabId)` 가 **명단으로 답할 수 있을 때만** true 를 주고,
+`ShouldReplace(entityId, standing)` 이 **확실히 다를 때만** true 를 준다. 모르면 서 있는
+것을 그대로 둔다. 오판하던 `HasChanged` 는 제거했다.
+
+검증: EditMode 533개 중 527 통과·0 실패·6 스킵. 명단이 통째로 없는 경우와 그 사람만
+빠진 경우 둘 다 테스트로 덮었다.
+
 ## 2026-09-15 — 대기방에 화판·거울 복구 (최신)
 
 대기방 개울 숲에 그림 화판과 스킨 거울이 없던 것을 고쳤다. `DevWaitingRoomStage` 가

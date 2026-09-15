@@ -500,7 +500,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         foreach (KeyValuePair<uint, ePrefabId> pair in _actorPrefabByEntity)
         {
             if (pair.Key == _session.SelfEntityIdentifier) continue;
-            if (_characters.ForEntity(pair.Key) != pair.Value) _staleActors.Add(pair.Key);
+            if (_characters.ShouldReplace(pair.Key, pair.Value)) _staleActors.Add(pair.Key);
         }
 
         if (_staleActors.Count == 0) return;
