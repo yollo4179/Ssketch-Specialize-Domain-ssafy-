@@ -66,13 +66,22 @@ public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
             return;
         }
 
-        cameraTransform.position = Vector3.SmoothDamp(
+        Vector3 smoothedPosition = Vector3.SmoothDamp(
             cameraTransform.position,
             desiredPosition,
             ref _positionVelocity,
             0.08f,
             Mathf.Infinity,
             deltaTime);
+
+        // 입력으로 계산된 lookRotation은 그대로 유지합니다. 보간된 위치를 피벗에서
+        // 카메라 뒤쪽으로 뻗는 시선축에 투영하여, 위치 쪽을 회전에 맞춥니다.
+        // 따라서 위치 보간 중에도 camera.forward는 항상 플레이어 피벗을 통과합니다.
+        float smoothedDistance = Vector3.Dot(
+            smoothedPosition - pivot,
+            backward);
+        cameraTransform.position = pivot
+            + backward * Mathf.Max(0.1f, smoothedDistance);
         cameraTransform.rotation = lookRotation;
     }
 
