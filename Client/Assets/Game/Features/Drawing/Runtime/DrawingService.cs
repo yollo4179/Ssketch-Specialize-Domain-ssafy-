@@ -228,6 +228,23 @@ public sealed class DrawingService : IDisposable
         if (!_canvases.ContainsKey(ownerPlayerId)) _canvases.Add(ownerPlayerId, new DrawingCanvasSnapshot(ownerPlayerId));
     }
 
+    private int _preparedRoundNumber;
+
+    /// <summary>
+    /// 새 라운드의 빈 캔버스를 위해 현재 네트워크 스트로크 사본을 한 번 비웁니다.
+    /// 보관 그림은 바인딩이 비활성이고 자체 PaintingSurface 텍스처를 유지하므로 영향받지 않습니다.
+    /// </summary>
+    public void BeginRound(int roundNumber)
+    {
+        if (_disposed || roundNumber < 1 || _preparedRoundNumber == roundNumber) return;
+        _preparedRoundNumber = roundNumber;
+
+        var owners = new List<ulong>(_canvases.Keys);
+        foreach (DrawingCanvasSnapshot canvas in _canvases.Values)
+            canvas.Ledger.Clear();
+        foreach (ulong owner in owners) Raise(CanvasChanged, owner);
+    }
+
     /// <summary>새 붓질 번호를 발급합니다. 서버는 0을 거부합니다.</summary>
     public ulong NextStrokeId() { if (++_nextStroke == 0) ++_nextStroke; return _nextStroke; }
 

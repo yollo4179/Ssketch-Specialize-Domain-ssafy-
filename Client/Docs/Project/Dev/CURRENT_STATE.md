@@ -1,5 +1,58 @@
 # Current Implementation State
 
+## 2026-09-15 — 게임용·연습용 이젤 분리
+
+`PaintingEasel.ParticipatesInMatch`가 정식 게임 이젤을 식별한다. 개울 숲과 대기 마당의
+자유 연습용 이젤은 상호작용 기능만 유지하며, 페이즈 종료·라운드 그림 생성·평가·다음
+라운드 캔버스 준비에는 참여하지 않는다. 완성 그림은 현재 참가자 소유자당 한 점만 생성된다.
+
+라운드 귀속은 정식 게임 이젤에서 `Painting`을 생성한 순간에만 부여한다. 출처를 증명할 수
+없는 `RoundNumber == 0` 그림은 정상 참가자 작품 생성을 막거나 현재 라운드로 자동 승격하지
+않는다. 소유권 잠금에서도 현재 라운드·실제 참가자를 다시 검사하고 창작자당 한 점으로
+정규화하여, 중복이나 고아 그림이 평가 기둥 슬롯을 차지하지 못하게 한다.
+
+## 2026-09-15 — 라운드별 그림 오브젝트 보관
+
+Dawn과 EvaluateResult가 모두 끝난 때를 라운드 종료로 보고 점수 정산과 그림 보관을
+실행한다. 완료 그림은 파괴하지 않고 `Painting.RoundNumber`와 `IsArchived`를 붙여
+비활성화하며, `MatchDirector.PaintingArchive`에 라운드별 `PaintingReview`와 실제
+`Painting` 참조를 유지한다. 4인 3라운드라면 3개 기록에 그림 4개씩, 총 12개가 남는다.
+
+보관 시 운반·물리·편집·`NetworkCanvasBinding`은 비활성화된다. 과거 우수작은
+`Painting.ShowArchived(displaySlot)`로 읽기 전용 전시하고 `HideArchived()`로 다시
+숨길 수 있다. 전시 중인 과거 그림도 현재 라운드 소유권 잠금, 완성 그림 생성 및 네트워크
+그림 매칭에서 제외한다. 새 낮의 빈 캔버스를 만들 때 `DrawingService`의 전 라운드 스트로크
+사본도 라운드당 한 번 비운다. 테스트 코드는 추가했으나 사용자 요청에 따라 실행과 빌드는
+생략했다.
+
+평가 기둥은 하단 동·북·서·남의 네 슬롯만 그림용으로 사용한다. 상단 네 곳은 장식 전용이며,
+잘못된 평가 목록이 4개를 넘더라도 상단에 추가 그림을 배치하지 않는다. 소유권 잠금과 낮 종료
+처리도 `Painting.RoundNumber`가 현재 라운드인 그림만 대상으로 삼는다.
+
+상·하단 변경 직후에는 8개 목록을 먼저 정렬한 뒤 앞의 4개만 남겨, 이전 그림이 앞에 서면
+현재 그림의 `ApplyEvaluationPlacement`가 호출되지 않는 회귀가 있었다. 이제
+`PaintingReview.RoundNumber`를 목록 생성 시 고정하고, 기둥에도 현재 라운드를 전달하여
+**현재 라운드 필터 → 4개 제한 → 셔플 → 하단 이동** 순서로 처리한다. 게시된 각 참조는
+`slot/round/paintingId/canvasId` 진단 로그로 확인할 수 있다.
+
+## 2026-09-15 — 한 그림 오브젝트의 광장→집→평가 기둥 이동
+
+낮에 광장 이젤에 걸려 있던 실제 `CanvasFrame`·`Canvas`가 낮 종료 때 복제되지 않고
+`Painting`으로 승격되어 소유자 집의 실내 이젤 슬롯으로 이동한다. 온라인
+`NetworkCanvasBinding`도 PaintingSurface와 함께 이동하므로 밤 보강·사보타주가 같은
+그림과 서버 Drawing 원장을 계속 사용한다. 광장 스테이션은 고정된 받침대로 남고 다음 낮에
+새 빈 캔버스와 바인딩을 준비한다.
+
+밤 종료 뒤에는 같은 `Painting` 인스턴스를 평가 기둥 슬롯으로 옮긴다. 평가 표시 override가
+늦은 2409/재동기화의 집·소지 위치 반영보다 우선하며, 평가 중 그림 콜라이더와 운반 표현을
+꺼서 기둥에서 다시 집어 갈 수 없게 했다. 2900 GameLoop의 Dawn→EvaluationResult에서도
+평가 그림 정리와 라운드 정산이 실행되어 다음 낮의 캔버스와 이전 그림이 겹치지 않는다.
+
+검증용 EditMode 테스트 2개를 추가했다(온라인 바인딩 포함 실제 캔버스 identity 유지,
+평가 위치 override). 열려 있던 Unity Editor가 런타임·Editor 테스트 어셈블리를 오류 없이
+재컴파일하고 domain reload까지 마쳤다. 프로젝트가 이미 열린 상태라 별도 batch Test Runner는
+실행하지 않았으며, Unity Play Mode와 실제 2-client 왕복도 미검증이다.
+
 
 
 ## 2026-09-15 — 스킨 교체 오판 수정 (최신)
@@ -601,9 +654,10 @@ NetworkTest→`NetworkTestEntryPoint`.
 - 서버 2800 phase가 `DrawingService.CanEdit`의 단일 기준이다. 2600 simulation start는
   더 이상 임의로 Drawing phase를 열지 않으며 Morning에서는 진행 중 stroke를 닫고 이후
   송신을 막는다.
-- Day 종료 시 online live 캔버스를 떼지 않고 현재 네트워크 원장을 새 `PaintingSurface`에
-  복제해 불변 `Painting`을 만든다. 창작자는 이젤 owner label과 Room Entity를 정확히
-  매핑하며 무작위 owner fallback은 제거했다.
+- Day 종료 시 online live 캔버스의 실제 `CanvasFrame`·`Canvas`와
+  `NetworkCanvasBinding`을 같은 `Painting`으로 승격해 집으로 옮긴다. 다음 낮에는 광장
+  스테이션에 새 빈 캔버스와 바인딩을 만든다. 창작자는 이젤 owner label과 Room Entity를
+  정확히 매핑하며 무작위 owner fallback은 제거했다.
 
 #### 오두막은 들어갈 수 있고 안에 가구가 있습니다 — 2026-09-09 변경
 

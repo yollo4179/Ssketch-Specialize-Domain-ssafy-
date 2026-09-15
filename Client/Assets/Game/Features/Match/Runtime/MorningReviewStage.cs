@@ -53,7 +53,11 @@ public sealed class MorningReviewStage
     /// <see cref="Completed"/>입니다 — 평가할 것이 없는데 아침 내내 서 있을 이유가 없습니다.
     /// </summary>
     /// <param name="slotSeed">자리 순열의 씨앗입니다(넷이 같은 값을 써야 합니다).</param>
-    public void Open(IReadOnlyList<PaintingReview> reviews, string prompt, uint slotSeed)
+    public void Open(
+        IReadOnlyList<PaintingReview> reviews,
+        string prompt,
+        uint slotSeed,
+        int roundNumber)
     {
         Close();
 
@@ -61,7 +65,7 @@ public sealed class MorningReviewStage
         _completedRaised = false;
 
         _pillar = ReviewPillar.Build(
-            _services.Prefabs, reviews, slotSeed, PillarCenter());
+            _services.Prefabs, reviews, slotSeed, PillarCenter(), roundNumber);
 
         if (_pillar == null)
         {
@@ -86,6 +90,19 @@ public sealed class MorningReviewStage
             _pillar.Dismiss();
             _pillar = null;
         }
+    }
+
+    /// <summary>
+    /// Dawn의 평가 입력만 끝냅니다. 기둥과 그림은 EvaluateResult가 끝날 때까지 남겨
+    /// 결과 화면의 배경 전시로 유지합니다.
+    /// </summary>
+    public void EndEvaluation()
+    {
+        CloseCard();
+        if (_pillar == null) return;
+
+        _pillar.ReviewRequested -= OnReviewRequested;
+        _pillar.SetInteractionEnabled(false);
     }
 
     /// <summary>

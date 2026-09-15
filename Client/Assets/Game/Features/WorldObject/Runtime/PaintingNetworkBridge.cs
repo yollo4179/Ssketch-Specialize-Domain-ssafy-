@@ -219,7 +219,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting == null || IsBound(painting) ||
+            if (painting == null || painting.IsArchived || IsBound(painting) ||
                 _spawnRequestedPaintings.Contains(painting) ||
                 !TryResolveOwnerEntity(painting, out ushort ownerEntityIdentifier))
             {
@@ -335,7 +335,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting == null || IsBound(painting) ||
+            if (painting == null || painting.IsArchived || IsBound(painting) ||
                 (ownerLabel != null && painting.OwnerLabel != ownerLabel))
             {
                 continue;
@@ -411,6 +411,17 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     {
         if (!_configured) return;
 
+        // 아침에는 같은 Painting 인스턴스를 평가 기둥이 표시합니다. 서버의 마지막 밤
+        // Holder 상태가 남아 있어도 캐릭터가 계속 운반 자세를 취하지 않게 합니다.
+        if (PhaseController.Current != null &&
+            PhaseController.Current.CurrentPhase == GamePhase.Morning)
+        {
+            foreach (ushort previousCarrier in _networkCarriers)
+                _applyHolderCarrying(previousCarrier, false);
+            _networkCarriers.Clear();
+            return;
+        }
+
         _carrierScratch.Clear();
         IReadOnlyList<WorldObjectState> objects = _objects.Objects;
         ushort localEntityIdentifier = _objects.LocalEntityIdentifier;
@@ -475,7 +486,8 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
-            if (painting != null && painting.OwnerLabel == ownerLabel) return painting;
+            if (painting != null && !painting.IsArchived && painting.OwnerLabel == ownerLabel)
+                return painting;
         }
 
         return null;
@@ -510,6 +522,8 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
                 lastSecuredHouseId,
                 0);
 
+            if (painting.HasPresentationOverride) return;
+
             // 내가 든 것은 건드리지 않습니다. 로컬 소지는 PlayerInteractor가
             // 소유하고 있고(이동 속도 감속, E로 놓기, 기절 시 놓침이 거기 묶여 있음),
             // 여기서도 붙이면 부모가 두 번 바뀌며 서로 뺏습니다.
@@ -535,6 +549,8 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
                 house.HouseId,
                 House.DisplaySlotId);
 
+            if (painting.HasPresentationOverride) return;
+
             Detach(painting);
             house.ApplyConfirmedPainting(painting);
             return;
@@ -547,6 +563,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             PaintingActors.None,
             lastSecuredHouseId,
             0);
+        if (painting.HasPresentationOverride) return;
         Detach(painting);
     }
 

@@ -87,12 +87,12 @@ public static class MatchPhaseMap
     /// 정산해야 합니까.
     /// </summary>
     /// <remarks>
-    /// 평가가 끝나는 <b>단 한 번</b>입니다. <c>gameresult</c>로 직행하는 경우도 포함해야
-    /// 합니다 — 마지막 라운드의 호스트는 <c>roundresult</c>를 건너뛰고 바로 최종 결과로
-    /// 갈 수 있고, 그러면 마지막 라운드 점수가 성적표에서 통째로 빠집니다.
+    /// 평가 결과 표시까지 끝나는 <b>단 한 번</b>입니다. Dawn(evaluation)에서
+    /// EvaluateResult로 들어가는 순간은 아직 라운드 종료가 아니며, EvaluateResult를
+    /// 벗어나 다음 낮이나 최종 결과로 갈 때 비로소 정산합니다.
     /// </remarks>
     public static bool CommitsRound(DrawingSessionPhase from, DrawingSessionPhase to) =>
-        from == DrawingSessionPhase.Evaluation && to != DrawingSessionPhase.Evaluation;
+        from == DrawingSessionPhase.EvaluationResult && to != DrawingSessionPhase.EvaluationResult;
 
     /// <summary>새 라운드의 낮이 시작됩니까 (주제 재추첨·준비 상태 초기화 시점).</summary>
     public static bool StartsRound(DrawingSessionPhase from, DrawingSessionPhase to) =>

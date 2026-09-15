@@ -689,6 +689,20 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// <summary>지금 들고 있는 것입니다. 중재자가 대상을 확인할 때 씁니다.</summary>
     public CarryableObject Held => _heldCarryable;
 
+    /// <summary>
+    /// 평가 연출이 현재 들고 있는 그림의 화면 위치를 인계받습니다. 밤 종료 소유권은 이미
+    /// 확정됐으므로 새 Drop 요청을 보내지 않고 로컬 장착 표현만 해제합니다.
+    /// </summary>
+    public bool ReleasePaintingForPresentation(Painting painting)
+    {
+        if (painting == null || _heldCarryable == null ||
+            _heldCarryable.GetComponent<Painting>() != painting)
+            return false;
+
+        DetachCarryable(Vector3.zero);
+        return true;
+    }
+
     private void Throw()
     {
         Camera activeCamera = Camera.main;

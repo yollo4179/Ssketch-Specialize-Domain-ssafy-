@@ -29,6 +29,8 @@ public sealed class CanvasPainter : MonoBehaviour
     /// <summary>캔버스를 떼어낸 뒤 다시 세울 자리입니다. <see cref="FinishPainting"/> 참고.</summary>
     private Transform _canvasPivot;
     public NetworkCanvasBinding NetworkBinding { get; private set; }
+    private DrawingService _networkService;
+    private ulong _networkOwnerPlayerId;
 
     // -- 도구 UI 창구 ------------------------------------------------------
     //
@@ -115,9 +117,27 @@ public sealed class CanvasPainter : MonoBehaviour
     /// </summary>
     public void BindNetwork(DrawingService service, ulong ownerPlayerId)
     {
+        _networkService = service;
+        _networkOwnerPlayerId = ownerPlayerId;
         EnsureSurface();
+        if (_surface == null || service == null || ownerPlayerId == 0) return;
+
         NetworkBinding = _surface.gameObject.AddComponent<NetworkCanvasBinding>();
         NetworkBinding.Configure(service, _surface, ownerPlayerId);
+    }
+
+    /// <summary>
+    /// 이젤에서 분리된 실제 캔버스와 함께 이동한 네트워크 바인딩을 이어받습니다.
+    /// 바인딩은 PaintingSurface에 붙어 있으므로 캔버스를 복제하거나 다시 구독할 필요가
+    /// 없습니다. 소유권만 새 CanvasPainter로 넘깁니다.
+    /// </summary>
+    private void AdoptNetworkBinding(NetworkCanvasBinding binding)
+    {
+        NetworkBinding = binding;
+        if (binding == null) return;
+
+        _networkService = binding.Service;
+        _networkOwnerPlayerId = binding.OwnerPlayerId;
     }
 
     private int _selectedColorIndex;
@@ -450,38 +470,16 @@ public sealed class CanvasPainter : MonoBehaviour
             return null;
         }
 
-        if (NetworkBinding != null)
-        {
-            // live 캔버스는 다음 라운드에도 같은 이젤/바인딩이 사용합니다. 확정 원장만
-            // 별도 면에 재구성해 불변 Painting으로 만들고 원본 계층은 건드리지 않습니다.
-            Transform frameCopy = Instantiate(canvasFrame, canvasPivot, true);
-            Transform canvasCopy = Instantiate(_canvas, canvasPivot, true);
-            frameCopy.name = "CanvasFrame";
-            canvasCopy.name = "Canvas";
-
-            PaintingSurface copiedSurface =
-                canvasCopy.GetComponentInChildren<PaintingSurface>(true);
-            if (copiedSurface != null)
-            {
-                copiedSurface.gameObject.name = PaintingSurface.SurfaceObjectName + " (discarded)";
-                copiedSurface.gameObject.SetActive(false);
-                Destroy(copiedSurface.gameObject);
-            }
-
-            PaintingSurface snapshotSurface = PaintingSurface.Ensure(canvasCopy, _config);
-            if (snapshotSurface == null)
-            {
-                Destroy(frameCopy.gameObject);
-                Destroy(canvasCopy.gameObject);
-                return null;
-            }
-
-            snapshotSurface.ApplyStrokes(NetworkBinding.CaptureConfirmedStrokes());
-            return Painting.CreateFromCanvas(
-                frameCopy, canvasCopy, ownerLabel, enableLocalTouchUp: false);
-        }
-
+        // NetworkCanvasBinding은 PaintingSurface의 자식 컴포넌트라 Canvas와 함께 이동합니다.
+        // 복제본을 만들면 광장과 집에 같은 그림이 동시에 남고, 밤 붓질은 광장 원본에만
+        // 반영됩니다. 실제 Frame/Canvas를 Painting으로 승격하고 바인딩 소유자만 넘깁니다.
+        NetworkCanvasBinding transferredBinding = NetworkBinding;
         Painting painting = Painting.CreateFromCanvas(canvasFrame, _canvas, ownerLabel);
+        if (painting != null && transferredBinding != null)
+        {
+            CanvasPainter paintingPainter = painting.GetComponent<CanvasPainter>();
+            if (paintingPainter != null) paintingPainter.AdoptNetworkBinding(transferredBinding);
+        }
 
         // CreateFromCanvas가 CanvasFrame도 함께 Painting 쪽으로 떼어가므로 이젤은 지금
         // 액자 없이 비어 있다. 다시 세우는 일은 <b>다음 낮이 시작할 때</b>
@@ -492,6 +490,7 @@ public sealed class CanvasPainter : MonoBehaviour
         _canvasPivot = canvasPivot;
         _canvas = null;
         _surface = null;
+        NetworkBinding = null;
 
         return painting;
     }
@@ -504,9 +503,13 @@ public sealed class CanvasPainter : MonoBehaviour
     /// 새 낮이 시작할 때 이젤을 다시 쓸 수 있게 하려면 누군가는 이것을 불러야 합니다.
     /// <see cref="PhaseController"/>가 페이즈를 반영할 때 낮이면 이젤마다 부릅니다.
     /// </remarks>
-    public void PrepareBlankCanvas()
+    public void PrepareBlankCanvas(int roundNumber = 0)
     {
         if (_canvas != null) return;
+
+        // 같은 DrawingService를 공유하는 여러 이젤이 차례로 호출해도 BeginRound가
+        // 라운드당 한 번만 비웁니다. 그렇지 않으면 새 캔버스가 전 라운드 원장을 다시 그립니다.
+        if (_networkService != null) _networkService.BeginRound(roundNumber);
 
         Transform pivot = _canvasPivot != null ? _canvasPivot : transform.Find("CanvasPivot");
         if (pivot == null) return;
@@ -517,6 +520,11 @@ public sealed class CanvasPainter : MonoBehaviour
         // 새 캔버스는 아직 그리기 면이 없다 — 다음 붓질 전에 다시 만들어 준다.
         _surface = null;
         EnsureSurface();
+
+        // 이전 라운드의 바인딩은 실제 그림과 함께 집/평가 기둥으로 이동했습니다.
+        // 새 캔버스에는 같은 DrawingService와 소유자 ID로 새 바인딩을 붙입니다.
+        if (_networkService != null && _networkOwnerPlayerId != 0)
+            BindNetwork(_networkService, _networkOwnerPlayerId);
     }
 
     private static Transform RebuildBlankFrame(Transform canvasPivot)

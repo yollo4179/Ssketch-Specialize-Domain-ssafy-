@@ -27,6 +27,15 @@ public sealed class Painting : MonoBehaviour
     /// <summary>콘텐츠 Canvas ID입니다. 계약상 <see cref="PaintingId"/>와 별개 값입니다.</summary>
     public uint CanvasId { get; private set; }
 
+    /// <summary>이 그림이 만들어진 라운드입니다(화면 표기와 같은 1부터 시작).</summary>
+    public int RoundNumber { get; private set; }
+
+    /// <summary>
+    /// 라운드가 끝나 게임플레이 월드에서 빠진 과거 그림인지입니다. 보관 그림은 오브젝트와
+    /// 캔버스 데이터를 그대로 유지하지만 운반·편집·물리·네트워크 갱신에는 참여하지 않습니다.
+    /// </summary>
+    public bool IsArchived { get; private set; }
+
     /// <summary>원장 레코드입니다. 등록 전이면 null입니다.</summary>
     public PaintingRecord Record =>
         PaintingId == 0 ? null : PaintingAuthorityService.Ledger.Find(PaintingId);
@@ -123,12 +132,17 @@ public sealed class Painting : MonoBehaviour
 
     private CarryableObject _carryable;
     private Rigidbody _body;
+    private Collider[] _colliders;
     private float _uprightSeconds;
+
+    /// <summary>평가 기둥이 네트워크 월드 위치보다 우선해 화면 위치를 소유하는 동안 true.</summary>
+    public bool HasPresentationOverride { get; private set; }
 
     private void Awake()
     {
         _carryable = GetComponent<CarryableObject>();
         _body = GetComponent<Rigidbody>();
+        _colliders = GetComponents<Collider>();
         EnsureRegistered();
     }
 
@@ -359,7 +373,7 @@ public sealed class Painting : MonoBehaviour
     /// </summary>
     public void ApplyConfirmedPlacement(Transform displaySlot)
     {
-        if (displaySlot == null)
+        if (displaySlot == null || HasPresentationOverride)
         {
             return;
         }
@@ -378,6 +392,126 @@ public sealed class Painting : MonoBehaviour
             _body.isKinematic = true;
         }
 
+        transform.SetPositionAndRotation(displaySlot.position, displaySlot.rotation);
+    }
+
+    /// <summary>생성된 그림을 해당 라운드에 귀속시킵니다. 같은 값의 재적용은 안전합니다.</summary>
+    public void AssignRound(int roundNumber)
+    {
+        if (roundNumber < 1)
+            throw new System.ArgumentOutOfRangeException(nameof(roundNumber));
+        if (RoundNumber != 0 && RoundNumber != roundNumber)
+            throw new System.InvalidOperationException(
+                $"그림 {PaintingId}는 이미 {RoundNumber}라운드에 귀속되어 있습니다.");
+
+        RoundNumber = roundNumber;
+        gameObject.name = $"Painting R{roundNumber} ({OwnerLabel})";
+    }
+
+    /// <summary>
+    /// 완전히 끝난 라운드의 그림을 비활성 보관합니다. 텍스처·스트로크·평가 데이터와
+    /// GameObject identity는 남기고 현재 월드에서만 숨깁니다.
+    /// </summary>
+    public void Archive(int roundNumber)
+    {
+        if (IsArchived) return;
+        AssignRound(roundNumber);
+
+        PaintingTouchUp touchUp = GetComponent<PaintingTouchUp>();
+        if (touchUp != null) touchUp.ForceFinishIfTouchingUp();
+
+        foreach (PlayerInteractor interactor in
+            FindObjectsByType<PlayerInteractor>(FindObjectsSortMode.None))
+        {
+            if (interactor != null) interactor.ReleasePaintingForPresentation(this);
+        }
+
+        transform.SetParent(null, true);
+        if (_carryable != null)
+        {
+            _carryable.IsHeld = false;
+            _carryable.enabled = false;
+        }
+
+        if (_body != null)
+        {
+            if (!_body.isKinematic)
+            {
+                _body.linearVelocity = Vector3.zero;
+                _body.angularVelocity = Vector3.zero;
+            }
+            _body.isKinematic = true;
+            _body.detectCollisions = false;
+        }
+
+        if (_colliders != null)
+            foreach (Collider collider in _colliders)
+                if (collider != null) collider.enabled = false;
+
+        CanvasPainter painter = GetComponent<CanvasPainter>();
+        if (painter != null) painter.enabled = false;
+        if (touchUp != null) touchUp.enabled = false;
+
+        // 과거 캔버스를 다시 전시해도 같은 owner의 새 라운드 원장이 덮어쓰지 못하게 합니다.
+        foreach (NetworkCanvasBinding binding in GetComponentsInChildren<NetworkCanvasBinding>(true))
+            binding.enabled = false;
+
+        HasPresentationOverride = true;
+        IsArchived = true;
+        enabled = false;
+        gameObject.SetActive(false);
+    }
+
+    /// <summary>보관 그림을 읽기 전용 전시 위치에 다시 보여 줍니다.</summary>
+    public void ShowArchived(Transform displaySlot)
+    {
+        if (!IsArchived || displaySlot == null) return;
+        transform.SetParent(null, true);
+        transform.SetPositionAndRotation(displaySlot.position, displaySlot.rotation);
+        gameObject.SetActive(true);
+    }
+
+    /// <summary>다시 전시하던 보관 그림을 숨깁니다.</summary>
+    public void HideArchived()
+    {
+        if (IsArchived) gameObject.SetActive(false);
+    }
+
+    /// <summary>
+    /// 밤에 사용한 동일한 그림을 평가 슬롯으로 옮깁니다. 소유권 원장은 밤 종료 값으로
+    /// 유지하고, 평가가 끝날 때까지 늦게 도착한 2409가 집으로 되돌리지 못하게 합니다.
+    /// </summary>
+    public void ApplyEvaluationPlacement(Transform displaySlot)
+    {
+        if (displaySlot == null) return;
+
+        PaintingTouchUp touchUp = GetComponent<PaintingTouchUp>();
+        if (touchUp != null) touchUp.ForceFinishIfTouchingUp();
+
+        foreach (PlayerInteractor interactor in
+            FindObjectsByType<PlayerInteractor>(FindObjectsSortMode.None))
+        {
+            if (interactor != null) interactor.ReleasePaintingForPresentation(this);
+        }
+
+        transform.SetParent(null, true);
+        if (_carryable != null) _carryable.IsHeld = false;
+        if (_body != null)
+        {
+            if (!_body.isKinematic)
+            {
+                _body.linearVelocity = Vector3.zero;
+                _body.angularVelocity = Vector3.zero;
+            }
+            _body.isKinematic = true;
+            _body.detectCollisions = false;
+        }
+
+        if (_colliders != null)
+            foreach (Collider collider in _colliders)
+                if (collider != null) collider.enabled = false;
+
+        HasPresentationOverride = true;
         transform.SetPositionAndRotation(displaySlot.position, displaySlot.rotation);
     }
 
