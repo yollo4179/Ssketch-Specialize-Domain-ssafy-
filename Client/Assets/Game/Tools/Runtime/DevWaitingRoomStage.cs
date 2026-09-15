@@ -30,6 +30,9 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     [SerializeField] private WillowCreekLayout _creekLayout;
     [Tooltip("방 스킨 번호를 캐릭터로 옥기는 표입니다. 없으면 위의 기본 캐릭터 하나로 세웁니다.")]
     [SerializeField] private CharacterSkinCatalog _skinCatalog;
+    [Tooltip("화판·거울이 설 두 링의 반지름과 거울이 맡을 캐릭터 목록입니다. "
+        + "비워 두면 WaitingYardConfig 기본값을 씁니다 — 인게임도 같은 방식입니다.")]
+    [SerializeField] private WaitingYardConfig _waitingYardConfig;
 
     /// <summary>개울가 스폰 자리를 고를 때 쓰는 기준입니다. 실측으로 정했습니다 —
     /// 물 표면은 y=-1.2 평면이고 복귀 평지의 지면은 y=0 입니다.</summary>
@@ -79,7 +82,8 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         ePrefabId characterPrefab = ePrefabId.LOCAL_PLAYER,
         MapLayoutConfig mapLayoutConfig = null,
         WillowCreekLayout creekLayout = null,
-        CharacterSkinCatalog skinCatalog = null)
+        CharacterSkinCatalog skinCatalog = null,
+        WaitingYardConfig waitingYardConfig = null)
     {
         DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
         if (existing != null) return existing;
@@ -94,6 +98,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         stage._mapLayoutConfig = mapLayoutConfig;
         stage._creekLayout = creekLayout;
         stage._skinCatalog = skinCatalog;
+        stage._waitingYardConfig = waitingYardConfig;
         return stage;
     }
 
@@ -462,7 +467,21 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         if (_creekLayout != null)
         {
             GameObject creek = WillowCreekBootstrap.EnsureBuilt(_creekLayout, Vector3.zero);
-            if (creek != null) return creek;
+            if (creek != null)
+            {
+                // 지형만 옮기면 빈 숫입니다. 그림 화판과 스킨 거울은 이 숨에 따로 않혀야
+                // 합니다 — 인게임의 개울 숨도 같은 Bootstrap 을 부릅니다
+                // (InGameEntryPoint). 이걸 빼먹어 대기방에 화판·거울이 없었습니다.
+                CreekForestLoungeBootstrap.EnsureBuilt(
+                    services.Prefabs,
+                    _waitingYardConfig,
+                    _animationConfig,
+                    _movementConfig,
+                    creek);
+
+                return creek;
+            }
+
             Debug.LogWarning("[WaitingRoom] 개울 대기방을 세우지 못해 기존 장식으로 돌아갑니다.");
         }
 

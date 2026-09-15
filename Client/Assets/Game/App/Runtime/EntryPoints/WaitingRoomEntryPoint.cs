@@ -25,6 +25,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private WillowCreekLayout _creekLayout;
     [Tooltip("방 스킨 번호를 캐릭터로 옥기는 표입니다.")]
     [SerializeField] private CharacterSkinCatalog _skinCatalog;
+    [Tooltip("화판·거울 배치값입니다. 비워 두면 기본값을 씁니다.")]
+    [SerializeField] private WaitingYardConfig _waitingYardConfig;
 
     private SceneFlowManager _sceneFlow;
     private RoomService _room;
@@ -67,7 +69,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _characterPrefab,
             _mapLayoutConfig,
             _creekLayout,
-            _skinCatalog);
+            _skinCatalog,
+            _waitingYardConfig);
 
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
