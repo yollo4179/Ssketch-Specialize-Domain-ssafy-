@@ -33,6 +33,7 @@ public sealed class DuelArenaStage
 
     private DuelArenaBout _bout;
     private DuelArenaHud _hud;
+    private DuelArenaMood _mood;
     private float _settledSeconds;
     private bool _localIsFighting;
 
@@ -93,6 +94,7 @@ public sealed class DuelArenaStage
         CloseArenaGates();
         _localIsFighting = MoveLocalPlayerToSlot();
         ShowHud();
+        ApplyMood();
 
         Debug.Log($"[DuelArena] 동점 {tied.Count}명으로 결투를 시작합니다 "
             + $"(장외 기준 y={_config.EliminationY:F1}, 내 차례 {(_localIsFighting ? "있음" : "없음")}).");
@@ -138,9 +140,28 @@ public sealed class DuelArenaStage
             _hud = null;
         }
 
+        if (_mood != null)
+        {
+            // 되돌리기를 파괴에 맡기지 않습니다. OnDestroy 는 이 프레임 끝에 오는데,
+            // 그 사이에 엔딩 씬이 열리면 어두운 채로 넘어간 것처럼 보입니다.
+            _mood.Restore();
+            UnityEngine.Object.Destroy(_mood.gameObject);
+            _mood = null;
+        }
+
         OpenArenaGates();
         _bout = null;
         _localIsFighting = false;
+    }
+
+    /// <summary>화면과 소리를 불길하게 바꿉니다. 결투가 끝나면 <see cref="Close"/>가 되돌립니다.</summary>
+    private void ApplyMood()
+    {
+        if (_mood != null) return;
+
+        var host = new GameObject("DuelArenaMood");
+        _mood = host.AddComponent<DuelArenaMood>();
+        _mood.Apply(_config);
     }
 
     /// <summary>

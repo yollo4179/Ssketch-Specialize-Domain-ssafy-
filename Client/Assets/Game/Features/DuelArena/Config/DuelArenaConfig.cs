@@ -53,6 +53,30 @@ public sealed class DuelArenaConfig : ScriptableObject
         + "0 이면 떨어지는 순간 화면이 넘어가 아무도 결과를 못 봅니다.")]
     [SerializeField, Min(0f)] private float _resultHoldSeconds = 2.5f;
 
+    [Header("결투 분위기")]
+    [Tooltip("결투 동안의 환경광입니다. 낮게 잡을수록 그늘이 깊어집니다.")]
+    [SerializeField] private Color _moodAmbient = new Color(0.10f, 0.08f, 0.12f);
+
+    [Tooltip("결투 동안의 안개 색입니다. 섬 가장자리가 안개에 묻혀 낭떠러지가 더 "
+        + "아득해 보입니다.")]
+    [SerializeField] private Color _moodFogColor = new Color(0.14f, 0.10f, 0.13f);
+
+    [Tooltip("안개 농도(ExponentialSquared). 너무 짙으면 상대가 안 보여 밀어내기가 "
+        + "성립하지 않습니다.")]
+    [SerializeField, Range(0f, 0.2f)] private float _moodFogDensity = 0.035f;
+
+    [Tooltip("결투 동안의 햇빛 색입니다. 붉게 기울이면 노을 직전처럼 읽힙니다.")]
+    [SerializeField] private Color _moodSunColor = new Color(0.85f, 0.42f, 0.34f);
+
+    [Tooltip("결투 동안의 햇빛 세기. 0 이면 형체만 보입니다.")]
+    [SerializeField, Min(0f)] private float _moodSunIntensity = 0.55f;
+
+    [Tooltip("결투 동안 흐를 음악입니다. <b>비워 두면 화면만 바뀌고 소리는 그대로</b>"
+        + "입니다 — 저장소에 올라와 있는 음원이 마을 분위기뿐이라 기본값이 비어 있습니다.")]
+    [SerializeField] private AudioClip _moodMusic;
+
+    [SerializeField, Range(0f, 1f)] private float _moodMusicVolume = 0.6f;
+
     public float OriginY => _originY;
     public Vector3 Origin => new Vector3(0f, _originY, 0f);
     public float ArenaRadius => _arenaRadius;
@@ -60,6 +84,13 @@ public sealed class DuelArenaConfig : ScriptableObject
     public float EliminationDepth => _eliminationDepth;
     public float MissingGraceSeconds => _missingGraceSeconds;
     public float ResultHoldSeconds => _resultHoldSeconds;
+    public Color MoodAmbient => _moodAmbient;
+    public Color MoodFogColor => _moodFogColor;
+    public float MoodFogDensity => _moodFogDensity;
+    public Color MoodSunColor => _moodSunColor;
+    public float MoodSunIntensity => _moodSunIntensity;
+    public AudioClip MoodMusic => _moodMusic;
+    public float MoodMusicVolume => _moodMusicVolume;
 
     /// <summary>장외로 보는 절대 높이입니다. 사람이 암산하지 않게 여기서 더합니다.</summary>
     public float EliminationY => _originY + _eliminationDepth;
