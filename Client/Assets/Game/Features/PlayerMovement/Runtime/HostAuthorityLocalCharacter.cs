@@ -376,6 +376,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         bool jumpPressed = frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down;
         bool grounded = _controller.isGrounded;
 
+        _animator.SetStunned(_stunnable != null && _stunnable.IsIncapacitated);
         _animator.SetMovement(movement, isRunning);
 
         // 맨손 공격의 예측 재생입니다. 무기를 들었을 때는 CatalogWeapon.Fire 가 이 일을
@@ -418,6 +419,8 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     {
         if (!_configured) return;
         if (_isLocalAuthorityHost()) return;
+
+        SynchronizeAuthoritativeStun(confirmed);
 
         Vector3 predictedBefore = transform.position;
         // 외형이 없는 한 순간에는 물리 위치를 그대로 씁니다 — 보정 offset은
@@ -507,13 +510,18 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private void AdoptAuthoritativeFields(in HostCharacterState confirmed)
     {
         HostCharacterState predicted = _motor.State;
+        HostCharacterFlags flags = predicted.Flags;
+        if (confirmed.IsStunned)
+            flags |= HostCharacterFlags.Stunned;
+        else
+            flags &= ~HostCharacterFlags.Stunned;
 
         _motor.Restore(new HostCharacterState(
             predicted.Position,
             predicted.Yaw,
             predicted.MotorVelocity,
             predicted.ExternalVelocity,
-            predicted.Flags,
+            flags,
             confirmed.MovementMode,
             confirmed.MoveSpeedRate,
             confirmed.StunUntilTick,
@@ -522,6 +530,19 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             confirmed.LastResolvedInputTick,
             confirmed.LastEffectIdentifier,
             confirmed.CarriedPaintingEntityIdentifier));
+    }
+
+    private void SynchronizeAuthoritativeStun(in HostCharacterSnapshot confirmed)
+    {
+        if (_stunnable == null) return;
+
+        HostCharacterState state = confirmed.State;
+        bool active = state.IsStunned && state.IsStunnedAt(confirmed.HostTick);
+        float remaining = active
+            ? (state.StunUntilTick - confirmed.HostTick) /
+              (float)Mathf.Max((ushort)1, _session.SimulationHz)
+            : 0f;
+        _stunnable.SynchronizeAuthoritativeStun(remaining);
     }
 
     /// <summary>

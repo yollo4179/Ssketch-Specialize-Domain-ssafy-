@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 /// <summary>
 /// 기절 게이지 규칙 검증입니다 (기획서 §4.1 "일정 횟수 이상 공격에 성공할 경우").
@@ -8,6 +9,54 @@ using NUnit.Framework;
 /// </summary>
 public sealed class StunGaugeTests
 {
+    [Test]
+    public void 권위_기절_동기화는_더_짧은_시간과_종료도_반영한다()
+    {
+        GameObject actor = new GameObject("AuthoritativeStunTestActor");
+        try
+        {
+            actor.AddComponent<CapsuleCollider>();
+            Rigidbody body = actor.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            StunnableActor stunnable = actor.AddComponent<StunnableActor>();
+
+            stunnable.SynchronizeAuthoritativeStun(0.6f);
+            Assert.IsTrue(stunnable.IsIncapacitated);
+            Assert.AreEqual(0.6f, stunnable.StunRemaining, 0.001f);
+
+            stunnable.SynchronizeAuthoritativeStun(0.2f);
+            Assert.AreEqual(0.2f, stunnable.StunRemaining, 0.001f,
+                "권위 스냅샷의 더 짧은 남은 시간을 거부했습니다.");
+
+            stunnable.SynchronizeAuthoritativeStun(0f);
+            Assert.IsFalse(stunnable.IsIncapacitated,
+                "Host가 종료한 기절이 로컬 타이머에 남았습니다.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(actor);
+        }
+    }
+
+    [Test]
+    public void 기절_종료는_플래그가_아니라_Host_tick으로_판정한다()
+    {
+        HostCharacterState state = new HostCharacterState(
+            Vector3.zero, 0f, Vector3.zero, Vector3.zero,
+            HostCharacterFlags.Stunned, HostMovementMode.Stunned, 1f,
+            stunUntilTick: 105u,
+            nextJumpTick: 0u,
+            stateRevision: 1u,
+            lastResolvedInputTick: 100u,
+            lastEffectIdentifier: 0u,
+            carriedPaintingEntityIdentifier: 0u);
+
+        Assert.IsTrue(state.IsStunnedAt(104u));
+        Assert.IsFalse(state.IsStunnedAt(105u));
+        Assert.IsFalse(state.IsStunnedAt(106u),
+            "만료 뒤에도 과거 Stunned 플래그 때문에 기절이 유지됩니다.");
+    }
+
     [Test]
     public void 확정_수치가_설계와_일치한다()
     {

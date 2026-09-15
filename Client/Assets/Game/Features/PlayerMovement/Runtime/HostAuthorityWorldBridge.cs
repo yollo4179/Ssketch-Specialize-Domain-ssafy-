@@ -18,6 +18,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private readonly List<uint> _staleActors = new();
     private readonly List<GameObject> _remoteActors = new();
     private readonly HashSet<uint> _registeredCharacterEntities = new();
+    private readonly Dictionary<uint, bool> _stunStateByEntity = new();
+    private readonly Dictionary<uint, uint> _lastStunSnapshotTickByEntity = new();
 
     private IHostAuthoritySession _session;
     private IUdpNetworkClient _udp;
@@ -37,6 +39,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private RoomCharacterResolver _characters;
     private IDisposable _inputSubscription;
     private IDisposable _clockProbeSubscription;
+    private IDisposable _stunLogSubscription;
     private IDisposable _localTickBinding;
     private HostWorldRunner _runner;
     private HostAuthoritativeCharacter _localActor;
@@ -102,6 +105,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _inputSubscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(OnInputBatch);
         _clockProbeSubscription =
             _udp.Messages.Subscribe<HostClockProbeNotification>(OnClockProbe);
+        _stunLogSubscription =
+            _udp.Messages.Subscribe<WorldSnapshotNotification>(OnSnapshotForStunLog);
         _localInput.CommandRecorded += OnLocalCommandRecorded;
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
@@ -147,6 +152,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _inputSubscription = null;
         _clockProbeSubscription?.Dispose();
         _clockProbeSubscription = null;
+        _stunLogSubscription?.Dispose();
+        _stunLogSubscription = null;
         StopAuthorityWorld();
         UnregisterKnownCharacterEntities();
     }
@@ -265,6 +272,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 _animationConfig.CharacterModeCatalog, observeLocalEquipment: false);
 
             motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
+            EnsureAuthorityStunnable(instance);
 
             HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
             if (actor == null) actor = instance.AddComponent<HostAuthoritativeCharacter>();
@@ -291,6 +299,26 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     {
         T component = instance.GetComponent<T>();
         if (component != null) component.enabled = false;
+    }
+
+    /// <summary>
+    /// Host가 시뮬레이션하는 원격 플레이어에도 로컬 플레이어와 같은 기절 상태를 둡니다.
+    /// 이 컴포넌트가 없으면 명중과 넉백은 처리되지만 ApplyStun이 null 조건부 호출에서
+    /// 사라져 스냅샷의 Stunned/stunUntilTick이 영원히 생성되지 않습니다.
+    /// </summary>
+    private static void EnsureAuthorityStunnable(GameObject instance)
+    {
+        StunnableActor stunnable = instance.GetComponent<StunnableActor>();
+        if (stunnable == null) stunnable = instance.AddComponent<StunnableActor>();
+
+        Rigidbody body = instance.GetComponent<Rigidbody>();
+        if (body == null) return;
+
+        // 플레이어 이동은 CharacterController/CharacterMotor가 단독으로 담당합니다.
+        body.isKinematic = true;
+        body.useGravity = false;
+        body.detectCollisions = true;
+        body.mass = 3f;
     }
 
     private void OnInputBatch(PlayerInputBatchNotification batch)
@@ -403,12 +431,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (state.IsGrounded) flags |= HostCharacterFlags.Grounded;
             if (state.IsCarrying) flags |= HostCharacterFlags.Carrying;
             uint stunUntilTick = 0;
+            HostMovementMode movementMode = HostMovementMode.Normal;
             if (_actors.TryGetValue(actor.EntityIdentifier, out HostAuthoritativeCharacter liveActor) &&
                 liveActor != null)
             {
                 if (liveActor.IsIncapacitated)
                 {
                     flags |= HostCharacterFlags.Stunned;
+                    movementMode = HostMovementMode.Stunned;
                     stunUntilTick = frame.HostTick + (uint)Mathf.Max(1,
                         Mathf.CeilToInt(liveActor.StunRemaining * _session.SimulationHz));
                 }
@@ -432,7 +462,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 state.MotorVelocity.x, state.MotorVelocity.y, state.MotorVelocity.z,
                 state.ExternalVelocity.x, state.ExternalVelocity.y, state.ExternalVelocity.z,
                 flags,
-                HostMovementMode.Normal,
+                movementMode,
                 10_000,
                 stunUntilTick, 0, 0, 0,
                 0, 0, 0, 0, 0);
@@ -469,15 +499,86 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
     }
 
-    private void OnSimulationEnded(SimulationEndReason reason) => StopAuthorityWorld();
+    private void OnSimulationEnded(SimulationEndReason reason)
+    {
+        ResetStunLogState();
+        StopAuthorityWorld();
+    }
 
     private void OnWorldChanged(HostWorldContext world)
     {
         if (_running) StopAuthorityWorld();
+        ResetStunLogState();
         // WorldSnapshotService가 같은 이벤트에서 먼저 전체 상태를 비웠으므로, 로컬
         // 추적표도 비워 새 epoch의 TCP 명단을 다시 등록합니다.
         _registeredCharacterEntities.Clear();
         SyncKnownCharacterEntities();
+    }
+
+    /// <summary>
+    /// 호스트가 확정해 중계한 2003 상태에서 기절 시작 전환을 찾아 임시 콘솔 표시를 남깁니다.
+    /// 명중 요청이나 로컬 예측을 기준으로 삼지 않으므로 빗나감과 롤백에는 출력되지 않습니다.
+    /// </summary>
+    private void OnSnapshotForStunLog(WorldSnapshotNotification notification)
+    {
+        if (_session == null || !_session.Accepts(notification.World)) return;
+
+        for (int index = 0; index < notification.Characters.Count; index++)
+        {
+            HostCharacterStateRecord record = notification.Characters[index];
+            uint entityIdentifier = record.EntityIdentifier;
+
+            // 분할 패킷과 UDP 재정렬로 과거 상태가 다시 도착해도 같은 기절을 재출력하지 않습니다.
+            if (_lastStunSnapshotTickByEntity.TryGetValue(entityIdentifier, out uint lastTick) &&
+                !SequenceComparison.IsNewer(notification.HostTick, lastTick))
+            {
+                continue;
+            }
+
+            HostCharacterState state = HostCharacterState.FromRecord(record);
+            bool stunned = state.IsStunned && state.IsStunnedAt(notification.HostTick);
+            bool wasStunned = _stunStateByEntity.TryGetValue(entityIdentifier, out bool previous) &&
+                previous;
+
+            _lastStunSnapshotTickByEntity[entityIdentifier] = notification.HostTick;
+            _stunStateByEntity[entityIdentifier] = stunned;
+
+            if (stunned && !wasStunned)
+            {
+                string playerName = ResolvePlayerName(entityIdentifier);
+                Debug.Log($"[Stun] 플레이어 {playerName}이(가) 기절했습니다. " +
+                    $"(EntityId={entityIdentifier})");
+            }
+        }
+    }
+
+    private string ResolvePlayerName(uint entityIdentifier)
+    {
+        RoomSnapshot room = _room?.Current;
+        if (room != null)
+        {
+            for (int index = 0; index < room.Players.Count; index++)
+            {
+                RoomPlayer player = room.Players[index];
+                if ((uint)player.EntityIdentifier != entityIdentifier) continue;
+                if (!string.IsNullOrWhiteSpace(player.Nickname)) return player.Nickname;
+                break;
+            }
+        }
+
+        if (_session != null && entityIdentifier == _session.SelfEntityIdentifier &&
+            _userSession != null && !string.IsNullOrWhiteSpace(_userSession.Nickname))
+        {
+            return _userSession.Nickname;
+        }
+
+        return $"Entity {entityIdentifier}";
+    }
+
+    private void ResetStunLogState()
+    {
+        _stunStateByEntity.Clear();
+        _lastStunSnapshotTickByEntity.Clear();
     }
 
     /// <summary>
