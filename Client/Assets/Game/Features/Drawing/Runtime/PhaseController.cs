@@ -789,6 +789,33 @@ public sealed class PhaseController : MonoBehaviour
     /// </remarks>
     public bool ForceStartDeathmatchForTesting() =>
         TryStartDeathmatch(Match != null ? Match.Participants : null);
+
+    /// <summary>
+    /// <b>개발 전용.</b> 지금 씬에 있는 그림으로 평가 전시를 바로 엽니다.
+    /// </summary>
+    /// <remarks>
+    /// 정식 경로는 낮·밤을 지나 아침이 와야 열립니다. 갤러리와 컷신을 눈으로 보려면
+    /// 라운드를 통째로 돌려야 하는데, 그림 넷이 있어야 성립하는 경로라 혼자서는
+    /// 띄우기 어렵습니다. 그래서 개발 빌드에만 문을 둡니다 —
+    /// <see cref="HostAuthorityPlaytestRunner"/> 의 버튼이 부릅니다.
+    ///
+    /// 지름길이 아니라 <b>정식 경로를 그대로</b> 탑니다. 명단 확정
+    /// (<see cref="MatchDirector.LockOwnership"/>)부터 거치므로 라운드 필터링과
+    /// 중복 판정도 함께 검증됩니다.
+    /// </remarks>
+    public bool ForceOpenEvaluationForTesting()
+    {
+        if (Match == null) return false;
+
+        Match.LockOwnership(RoundNumber);
+        if (Match.CurrentRoundPaintings.Count == 0) return false;
+
+        OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
+        return true;
+    }
+
+    /// <summary><b>개발 전용.</b> 평가 입력을 닫고 결과 컷신을 시작합니다.</summary>
+    public void ForceEndEvaluationForTesting() => _reviewStage?.EndEvaluation();
 #endif
 
     /// <summary>
