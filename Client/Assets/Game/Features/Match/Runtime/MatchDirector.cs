@@ -327,15 +327,15 @@ public sealed class MatchDirector
     /// </remarks>
     /// <returns>반영했으면 true입니다.</returns>
     public bool ApplyConfirmedReview(
-        ulong targetPlayerIdentifier, int roundIndex, int reviewerCount, int scoreTotal,
-        uint revision, int currentRoundIndex)
+        ulong artworkIdentifier, int currentRound, float averageScore,
+        IReadOnlyList<string> comments, int activeRound)
     {
-        if (targetPlayerIdentifier == 0 || roundIndex != currentRoundIndex) return false;
+        if (artworkIdentifier == 0 || currentRound != activeRound) return false;
 
         foreach (PaintingReview review in _currentRound)
         {
-            if (review.TargetPlayerIdentifier != targetPlayerIdentifier) continue;
-            return review.ApplyConfirmedScore(reviewerCount, scoreTotal, revision);
+            if (review.TargetPlayerIdentifier != artworkIdentifier) continue;
+            return review.ApplyConfirmedResult(averageScore, comments);
         }
 
         return false;
