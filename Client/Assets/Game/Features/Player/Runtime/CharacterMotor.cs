@@ -63,6 +63,16 @@ public sealed class CharacterMotor : MonoBehaviour
     private bool _hasGroundBeforeMove;
     private Vector3 _groundNormalBeforeMove = Vector3.up;
 
+    /// <summary>
+    /// 아직 남아 있는 외력의 속도(m/s)입니다. 0 이면 넉백이 끝난 것입니다.
+    /// </summary>
+    /// <remarks>
+    /// 기절 판정이 "밀려나는 것이 끝났는지"를 알아야 합니다. 착지만 보면, 땅에 닿은 뒤에도
+    /// 감쇠(KnockbackDamping)가 남은 속도를 몇 초 더 밀어내는 동안 기절 시간이 흘러
+    /// <b>미끄러지는 도중에 풀립니다</b>.
+    /// </remarks>
+    public float ExternalSpeed => _externalVelocity.magnitude;
+
     public bool IsGrounded => _controller != null
         && (_hasRestoredGrounded ? _restoredGrounded : _controller.isGrounded);
 

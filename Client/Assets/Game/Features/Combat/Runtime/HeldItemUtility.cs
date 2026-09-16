@@ -353,9 +353,14 @@ public static class HeldItemUtility
         {
             desiredParent = camera.transform;
             desiredOffset = firstPersonOffsetOverride ?? FirstPersonSocketOffset;
-            // 3인칭은 RightHand/GunPoint가 모델 축을 보정하지만 1인칭은 카메라에 바로
-            // 붙으므로 같은 회전을 소켓 자체에 적용해야 시점 전환 전후 방향이 같습니다.
-            if (useHandGunPoint) desiredRotation = GunPointLocalRotation;
+
+            // 회전은 <b>보정하지 않습니다.</b> 소켓 정면 = 카메라 정면이고, 무기의 축
+            // 보정은 정의의 ModelLocalEuler 가 맡습니다.
+            //
+            // 예전에는 여기에 GunPointLocalRotation 을 넣었습니다. 그 값은 <b>손 뼈</b>의
+            // 방향을 바로잡는 보정인데, 1인칭 소켓의 부모는 손 뼈가 아니라 카메라입니다.
+            // 손 뼈가 없는 자리에 손 뼈 보정을 적용한 셈이라, 총이 시선과 어긋난 각도로
+            // 들려 3인칭과 다르게 보였습니다.
         }
         else
         {

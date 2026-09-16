@@ -23,8 +23,18 @@ public static class BareHandAttack
     /// <summary>타격 판정 구의 반지름(m)입니다.</summary>
     public const float HitRadius = 0.6f;
 
-    /// <summary>다음 타격까지의 간격(초)입니다. 곤봉(0.5)보다 빠르게 칩니다.</summary>
-    public const float CooldownSeconds = 0.4f;
+    /// <summary>
+    /// 다음 타격까지의 간격(초)입니다. 야구방망이와 같습니다.
+    /// </summary>
+    /// <remarks>
+    /// 이 값은 연출이 아니라 <b>회선 부담</b>도 정합니다. 좌클릭 한 번이 입력 패킷 하나가
+    /// 되고, 호스트가 거절하면 응답까지 한 번 더 오갑니다. 쿨타임을 짧게 두면 연타 도구로
+    /// 한 사람이 회선을 채울 수 있어, 0.4초에서 올렸습니다.
+    ///
+    /// 클라이언트(PlayerActionGate)와 호스트(ResolveBareHandAttack)가 <b>같은 상수</b>를
+    /// 봅니다 — 여기만 고치면 양쪽이 함께 바뀝니다.
+    /// </remarks>
+    public const float CooldownSeconds = 0.8f;
 
     /// <summary>맞은 쪽을 밀어내는 세기입니다. 곤봉(2.2)보다 약합니다.</summary>
     public const float PushStrength = 1.2f;

@@ -15,7 +15,7 @@ public enum StunWeaponKind
 /// </summary>
 [RequireComponent(typeof(Rigidbody), typeof(Collider))]
 public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
-    IHostAttackWeapon
+    IHostAttackWeapon, ICatalogTunedWeapon
 {
     [SerializeField] private StunWeaponKind _weaponKind;
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -25,6 +25,10 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     [SerializeField] private float _clubHitStunDuration = 0.1f;
     [SerializeField] private float _taserCooldown = 0.8f;
     [SerializeField] private float _clubCooldown = 0.5f;
+
+    /// <summary>카탈로그에서 가져온 쿨타임입니다. 0이면 아직 못 가져온 것이고, 그때만
+    /// 위의 프리팹 값을 씁니다.</summary>
+    private float _catalogCooldown;
 
     [Header("Held Pose")]
     [SerializeField] private Vector3 _taserHoldPosition = new Vector3(0f, 0f, -0.05f);
@@ -54,14 +58,36 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
     public string WeaponDisplayName => _weaponKind == StunWeaponKind.Taser ? "전기 충격기" : "야구방망이";
 
-    public float CooldownDuration =>
-        _weaponKind == StunWeaponKind.Taser ? _taserCooldown : _clubCooldown;
+    /// <summary>
+    /// 다음 공격까지의 간격(초)입니다.
+    /// </summary>
+    /// <remarks>
+    /// 카탈로그에 이 무기의 정의가 있으면 <b>그 값을 씁니다.</b> 같은 무기의 수치가
+    /// 프리팹과 카탈로그 두 곳에 있으면 한쪽만 고쳐 놓고 왜 안 바뀌는지 찾게 됩니다 —
+    /// 실제로 야구방망이가 프리팹 0.5초 · 카탈로그 1초로 갈라져 있었습니다.
+    /// </remarks>
+    public float CooldownDuration => _catalogCooldown > 0f
+        ? _catalogCooldown
+        : (_weaponKind == StunWeaponKind.Taser ? _taserCooldown : _clubCooldown);
 
     public float CooldownRemaining => Mathf.Max(0f, _nextAttackTime - Time.time);
     public float HostAttackRange => _attackRange;
     public float HostHitRadius => _hitRadius;
-    public float HostStunDuration => _weaponKind == StunWeaponKind.Taser
-        ? _taserStunDuration : _clubHitStunDuration;
+    /// <summary>
+    /// 게이지가 가득 찼을 때 걸리는 기절 시간(초)입니다. 카탈로그의 StunSeconds 를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 프리팹 필드는 게이지가 없던 시절의 <b>타격당 경직</b>이라 매우 짧습니다(방망이 0.1초).
+    /// 게이지가 붙은 뒤로는 "몇 대를 모아 얻는 결과"가 되었으므로 그 값을 그대로 쓰면
+    /// 7대를 맞혀도 기절이 눈에 보이지 않습니다.
+    /// </remarks>
+    public float HostStunDuration => CatalogStunSeconds;
+
+    /// <summary>카탈로그 값이 없으면 프리팹 값으로 물러납니다.</summary>
+    private float CatalogStunSeconds => _catalogDefinition != null
+        && _catalogDefinition.StunSeconds > 0f
+        ? _catalogDefinition.StunSeconds
+        : (_weaponKind == StunWeaponKind.Taser ? _taserStunDuration : _clubHitStunDuration);
     public float HostPushStrength => _clubPushStrength;
 
     // IHostAttackWeapon
@@ -69,10 +95,22 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     public float HostStunSeconds => HostStunDuration;
     public BlastProfile HostBlast => BlastProfile.None;
     public float HostProjectileSpeed => 0f;
-    public float HostStunImpact => 100f;
+    /// <summary>
+    /// 한 대 맞을 때마다 차오르는 누적량입니다. 카탈로그의 StunImpact 를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 카탈로그에 이미 <b>15</b> 로 들어 있습니다 — 기획자가 "7대를 맞춰야 기절"로
+    /// 의도해 둔 값입니다(100 / 15). 예전에는 이 값을 보지 않고 100 을 박아 두어
+    /// 맞을 때마다 즉시 기절했습니다.
+    /// </remarks>
+    public float HostStunImpact => CatalogStunImpact;
 
-    /// <summary>즉시 기절입니다. 위 HitscanGun 과 같은 이유로 유지합니다.</summary>
-    public bool HostUsesStunGauge => false;
+    /// <summary>게이지가 가득 찰 때 기절합니다(기획서 §4.1).</summary>
+    public bool HostUsesStunGauge => true;
+
+    /// <summary>카탈로그 값이 없으면 즉시 기절로 물러납니다.</summary>
+    private float CatalogStunImpact => _catalogDefinition != null
+        && _catalogDefinition.StunImpact > 0f ? _catalogDefinition.StunImpact : 100f;
 
     public float HostKnockbackSpeed => _clubPushStrength;
     public float HostCooldownSeconds => CooldownDuration;
@@ -81,6 +119,9 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     /// <summary>테이저는 아직 네트워크에 올리지 않습니다. 클럽만 올립니다.</summary>
     public ePrefabId HostNetworkDefinitionId =>
         _weaponKind == StunWeaponKind.Club ? ePrefabId.PICKUP_CLUB : ePrefabId.NONE;
+
+    /// <summary>휘두르는 모션만 로컬이고, 타격 연출은 호스트 확정을 기다립니다.</summary>
+    public bool HostDrawsOwnShotLocally => false;
 
     public void HostPresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
         bool hasHit)
@@ -97,6 +138,28 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     {
         _weaponKind = weaponKind;
     }
+
+    /// <summary>
+    /// 카탈로그의 정의를 얹습니다. 스포너가 스폰 직후 한 번 부릅니다.
+    /// </summary>
+    /// <remarks>
+    /// 지금 가져오는 것은 쿨타임뿐입니다. 사거리·기절 시간 등 나머지는 프리팹 값과
+    /// 카탈로그 값이 여전히 다르며, 그것까지 한 번에 옮기면 손대지 않은 무기의 손맛이
+    /// 조용히 바뀝니다. 옮길 때는 값마다 확인하면서 옮기는 편이 안전합니다.
+    /// </remarks>
+    /// <summary>모델 배치를 매 프레임 다시 입히기 위해 들고 있는 정의입니다.</summary>
+    private WeaponDefinition _catalogDefinition;
+
+    public void ApplyCatalogDefinition(WeaponDefinition definition)
+    {
+        if (definition == null) return;
+
+        _catalogDefinition = definition;
+        _catalogCooldown = definition.CooldownSeconds;
+    }
+
+    // 사거리·기절 시간 등 나머지 수치는 아직 프리팹 값을 씁니다. 한 번에 옮기면 손대지
+    // 않은 무기의 손맛이 조용히 바뀌므로, 값마다 확인하면서 옮기는 편이 안전합니다.
 
     /// <summary>CombatSliceBootstrap이 InGame PoolScope를 전달 — 타격 이펙트(Hovl Hit)를
     /// 풀에서 대여하는 데 씁니다. HitscanGun/BazookaWeapon과 같은 이유(Pool.md: 이펙트는
@@ -184,7 +247,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         if (Mouse.current != null &&
             Mouse.current.leftButton.wasPressedThisFrame &&
             Time.time >= _nextAttackTime &&
-            PlayerActionGate.CanUseHeldItem)
+            PlayerActionGate.CanAttackWithHeldItem)
         {
             Attack();
         }
@@ -371,6 +434,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     {
         float cooldown = _weaponKind == StunWeaponKind.Taser ? _taserCooldown : _clubCooldown;
         _nextAttackTime = Time.time + cooldown;
+        PlayerActionGate.NotifyHeldItemFired();
 
         bool characterAnimationStarted = _player != null
             && _player.GetComponent<IAttackable>() is { } attackable
@@ -423,12 +487,15 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
         if (_weaponKind == StunWeaponKind.Taser)
         {
-            bestTarget.ApplyStun(_taserStunDuration, StunnableActor.StunKind.Electric);
+            // 전기충격기의 카탈로그 StunImpact 는 100 이라 이 경로에서도 즉시 기절합니다.
+            // 값으로 갈리므로 무기마다 코드를 나눌 필요가 없습니다.
+            bestTarget.ApplyStunImpact(CatalogStunImpact, CatalogStunSeconds,
+                StunnableActor.StunKind.Electric);
             CreateHitFlash(bestTarget.transform.position + Vector3.up * 0.45f, true);
         }
         else
         {
-            bestTarget.ApplyStun(_clubHitStunDuration);
+            bestTarget.ApplyStunImpact(CatalogStunImpact, CatalogStunSeconds);
             Rigidbody targetBody = bestTarget.GetComponent<Rigidbody>();
             if (targetBody != null)
             {

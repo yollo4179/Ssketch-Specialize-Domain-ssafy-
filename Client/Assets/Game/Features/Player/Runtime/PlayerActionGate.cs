@@ -36,6 +36,86 @@ public static class PlayerActionGate
 
     private static StunnableActor _localStunnable;
 
+    /// <summary>맨손 공격을 다시 낼 수 있게 되는 시각입니다.</summary>
+    private static float _bareHandReadyAt;
+
+    /// <summary>
+    /// 지금이 싸울 수 있는 페이즈인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 그리기(낮)와 평가(아침)에는 아이템도 맨손도 쓰지 않습니다. 예전에는 이 조건이
+    /// 아무 데도 없어서, 그 페이즈에 좌클릭하면 맨손 공격 입력이 그대로 호스트까지
+    /// 갔습니다 — 아무 일도 일어나지 않으니 눈에 띄지 않았을 뿐, 패킷은 오갔습니다.
+    /// </para>
+    /// <para>
+    /// 페이즈 개념이 없는 씬(무기 샌드박스·쇼케이스)에서는 <b>true</b>입니다. 없다는
+    /// 이유로 막으면 그런 씬에서 무기가 영영 나가지 않습니다.
+    /// </para>
+    /// </remarks>
+    public static bool IsCombatPhase
+    {
+        get
+        {
+            PhaseController phase = PhaseController.Current;
+            if (phase == null) return true;
+
+            // 접속 중이면 서버가 정한 페이즈가 진실입니다. 로컬 낮밤 시계는 연출용이라
+            // 서버와 한두 프레임 어긋날 수 있습니다.
+            if (phase.HasNetworkPhase)
+            {
+                return phase.NetworkPhase == DrawingSessionPhase.Chaos;
+            }
+
+            return phase.CurrentPhase == GamePhase.Night;
+        }
+    }
+
+    /// <summary>무기가 이번에 실제로 발사했고, 아직 입력으로 실려 나가지 않았습니다.</summary>
+    private static bool _heldItemFiredPending;
+
+    /// <summary>
+    /// 무기가 <b>실제로 발사했음</b>을 알립니다. 각 무기의 발사 지점에서 부릅니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 예전에는 입력을 만들 때 무기에게 "지금 쿨타임 중이냐"고 물었습니다. 그런데 무기는
+    /// <b>같은 프레임에 이미 자기 쿨타임을 걸어 둔</b> 상태라, 물으면 언제나 "쿨타임 중"이
+    /// 돌아왔습니다. 그래서 발사 입력이 <b>한 번도 나가지 못했고</b>, 쏜 사람 화면에만
+    /// 무기가 동작하고 남에게는 아무 일도 일어나지 않았습니다.
+    /// </para>
+    /// <para>
+    /// 그래서 묻지 않고 <b>무기가 알려 주는</b> 방식으로 바꿉니다. 어느 쪽이 먼저 도는지와
+    /// 무관해지고, 무기가 받아들인 클릭에 대해서만 입력이 나가므로 연타 도구도 무기의
+    /// 쿨타임 이상으로는 패킷을 만들 수 없습니다.
+    /// </para>
+    /// </remarks>
+    public static void NotifyHeldItemFired() => _heldItemFiredPending = true;
+
+    /// <summary>발사 사실을 한 번만 꺼내 씁니다. 입력을 만드는 쪽이 부릅니다.</summary>
+    public static bool ConsumeHeldItemFired()
+    {
+        bool fired = _heldItemFiredPending;
+        _heldItemFiredPending = false;
+        return fired;
+    }
+
+    /// <summary>맨손 공격이 아직 쿨타임 중입니다.</summary>
+    public static bool IsBareHandOnCooldown => Time.time < _bareHandReadyAt;
+
+    /// <summary>
+    /// 맨손 공격이 실제로 나갔음을 알립니다. 호스트도 같은 간격으로 거절하므로, 여기서
+    /// 재어 두면 거절당할 입력을 애초에 보내지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// 무기와 달리 맨손에는 시간을 재 줄 컴포넌트가 없습니다. 그래서 <b>입력을 만들어
+    /// 보내는 쪽</b>이 이 메서드로 알려 주고, 판단은 여기 한 곳에 둡니다.
+    /// </remarks>
+    public static void NotifyBareHandAttack()
+    {
+        _bareHandReadyAt = Time.time + BareHandAttack.CooldownSeconds;
+    }
+
     /// <summary>로컬 플레이어의 기절 판정기를 연결합니다. InGameEntryPoint가 조립 중에
     /// 한 번 호출합니다. 연결되지 않았으면 기절 조건은 항상 false로 봅니다.</summary>
     public static void BindLocalPlayer(StunnableActor stunnable)
@@ -94,6 +174,14 @@ public static class PlayerActionGate
     {
         get
         {
+            // 싸우는 페이즈가 아니면 아무것도 나가지 않습니다. 쿨타임은 무기가 스스로
+            // 재므로 여기서 보지 않습니다 — 보면 무기가 방금 걸어 둔 쿨타임에 걸려
+            // 발사가 영영 나가지 못합니다.
+            if (!IsCombatPhase)
+            {
+                return false;
+            }
+
             // 재장전 중에는 나가지 않습니다 — 단, <b>막 시작된</b> 재장전은 예외입니다.
             //
             // 마지막 탄을 쓰는 그 프레임에 무기가 자동 재장전을 걸기 때문입니다. 무기 Update와
@@ -121,7 +209,10 @@ public static class PlayerActionGate
     /// 공격이 나가야 하므로 맨손 공격은 막습니다 - 이 조건을 별도 bool로 들고 있다가
     /// 겹쳐 쓰던 것이 원래 버그의 원인이었습니다.</summary>
     public static bool CanBasicAttack =>
-        CanUseHeldItem && !HeldItemUtility.IsEquipped;
+        CanUseHeldItem
+        && !HeldItemUtility.IsEquipped
+        && IsCombatPhase
+        && !IsBareHandOnCooldown;
 
     /// <summary>줍기/놓기/그리기 같은 상호작용을 받을 수 있는지입니다.
     /// 평가 화면에서는 버튼을 누르다 E가 눌려도 반응하지 않아야 합니다.</summary>
@@ -131,5 +222,7 @@ public static class PlayerActionGate
     public static void Reset()
     {
         IsUIBlocking = false;
+        _bareHandReadyAt = 0f;
+        _heldItemFiredPending = false;
     }
 }

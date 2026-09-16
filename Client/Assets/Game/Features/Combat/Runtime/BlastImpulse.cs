@@ -33,6 +33,10 @@ public struct BlastProfile
     [Tooltip("계산된 수직 성분에 곱하는 배율입니다. 1이면 계산값 그대로입니다.")]
     [Min(0f)] public float UpwardBoost;
 
+    [Tooltip("반경 가장자리에서도 남겨 두는 세기의 비율입니다. 0이면 가장자리에서 0까지 "
+        + "떨어지고, 1이면 반경 안이 전부 같은 세기가 됩니다.")]
+    [Range(0f, 1f)] public float MinimumFalloff;
+
     /// <summary>
     /// 착탄 지점 <b>주변</b>을 보는 무기인지입니다.
     /// </summary>
@@ -50,6 +54,16 @@ public struct BlastProfile
     /// 로켓 폭발의 기본 모양입니다. <c>PF_Rocket</c>의 <see cref="RocketProjectile"/>에
     /// 맞춰 둔 값이라, 쏜 본인(로컬 폭발)과 남(호스트 판정)이 같게 느껴집니다.
     /// </summary>
+    /// <summary>
+    /// 반경 가장자리에서도 남겨 두는 기본 비율입니다.
+    /// </summary>
+    /// <remarks>
+    /// 0 으로 두면 <c>(1 - d/r)^1.35</c> 곡선이 가장자리에서 급격히 죽습니다. 반경 4.5m
+    /// 기준 2m 만 떨어져도 45%, 3m 에서 23% 로 떨어져 <b>발밑에 정확히 맞혀야 하는
+    /// 무기</b>가 됩니다. 반경 안이면 "휘말렸다"고 느껴져야 범위 무기입니다.
+    /// </remarks>
+    public const float DefaultMinimumFalloff = 0.55f;
+
     public static BlastProfile Rocket => new BlastProfile
     {
         Radius = 4.5f,
@@ -57,6 +71,7 @@ public struct BlastProfile
         FalloffPower = 1.35f,
         UpwardOffset = 0.8f,
         UpwardBoost = 2f,
+        MinimumFalloff = DefaultMinimumFalloff,
     };
 
     /// <summary>반경만 바꾼 사본입니다. 모양은 그대로 두고 범위만 무기별로 조정합니다.</summary>
@@ -117,11 +132,18 @@ public static class BlastImpulse
 
         if (profile.Radius <= 0f) return false;
 
+        // 반경 검사를 <b>바닥을 씌우기 전에</b> 합니다. 순서를 바꾸면 반경 밖에서도
+        // 바닥값이 남아, 폭발이 사거리 없이 모두에게 닿습니다.
         float distance = Vector3.Distance(targetCenter, center);
-        falloff = Mathf.Pow(
-            1f - Mathf.Clamp01(distance / profile.Radius),
+        if (distance >= profile.Radius) return false;
+
+        float curve = Mathf.Pow(
+            1f - distance / profile.Radius,
             Mathf.Max(0.1f, profile.FalloffPower));
 
+        // 가장자리에서도 이만큼은 남깁니다. 넉백과 기절이 <b>같은 값</b>을 쓰므로,
+        // 세기와 기절 시간이 따로 놀지 않습니다.
+        falloff = Mathf.Lerp(Mathf.Clamp01(profile.MinimumFalloff), 1f, curve);
         if (falloff <= 0f) return false;
 
         // 폭심을 대상보다 아래로 내려 잡아, 발밑 폭발이 위로 띄우게 합니다.

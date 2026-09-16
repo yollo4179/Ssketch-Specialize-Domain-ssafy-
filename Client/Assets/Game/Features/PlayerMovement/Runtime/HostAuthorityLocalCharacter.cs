@@ -50,6 +50,18 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private Transform _cameraTransform;
     private PredictiveCharacterMotor _motor;
     private CharacterModeSelector _modeSelector;
+
+    /// <summary>
+    /// 이번 프레임에 맨손 공격을 <b>실제로 보냈는지</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// 입력을 만드는 쪽과 모션을 재생하는 쪽이 같은 프레임에 돌지만 순서가 정해져
+    /// 있습니다(CreateSample 먼저, ApplyLocalAnimation 나중). 두 곳이 각자
+    /// <c>CanBasicAttack</c>을 다시 물으면, 앞쪽이 쿨타임을 걸어 둔 탓에 뒤쪽이 늘
+    /// false 를 받아 <b>내 펀치 모션만 사라집니다</b>. 판단은 한 번만 하고 결과를
+    /// 넘깁니다.
+    /// </remarks>
+    private bool _bareHandFiredThisFrame;
     private PlayerAnimatorDriver _animator;
     private StunnableActor _stunnable;
     private Func<bool> _isLocalAuthorityHost;
@@ -318,11 +330,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             // 손에 아무것도 없으면 좌클릭이 호스트까지 가지도 않았고, 그래서 맨손 공격이
             // 혼자 할 때만 동작했습니다. 무기가 있으면 무기 조건을, 없으면 맨손 조건을
             // 보도록 갈라 둡니다 — 둘 다 PlayerActionGate 한 곳에서 판단합니다.
-            firePressed: !incapacitated &&
-                frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down &&
-                (hasEquippedNetworkWeapon
-                    ? PlayerActionGate.CanAttackWithHeldItem
-                    : PlayerActionGate.CanBasicAttack),
+            firePressed: ResolveFirePressed(frame, incapacitated, hasEquippedNetworkWeapon),
             equippedObjectEntityIdentifier: equipped != null && equipped.IsConfigured
                 ? equipped.EntityIdentifier : 0,
             equipmentRevision: equipped != null && equipped.IsConfigured
@@ -336,6 +344,47 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             // 모르므로 그 위치를 캐릭터 기준 오프셋으로 실어 보냅니다. 이것 없이 방향만
             // 보내면 견착에서 탄착이 조준선 옆으로 일정하게 빗나갑니다.
             viewOriginOffset: _cameraTransform.position - transform.position);
+    }
+
+    /// <summary>
+    /// 이번 프레임의 좌클릭을 <b>패킷으로 보낼지</b> 정합니다.
+    /// </summary>
+    /// <remarks>
+    /// 여기서 false 면 입력 자체가 만들어지지 않습니다. 호스트가 어차피 거절할 입력을
+    /// 보내지 않는 것이 요점입니다 — 거절도 응답 패킷을 되돌려 보내므로, 연타 도구를
+    /// 쓰면 한 사람이 회선을 두 배로 채웁니다.
+    ///
+    /// 맨손은 시간을 재 줄 컴포넌트가 없어서, 실제로 보낼 때 게이트에 알려 둡니다.
+    /// </remarks>
+    private bool ResolveFirePressed(
+        in PlayerInputFrame frame, bool incapacitated, bool hasEquippedNetworkWeapon)
+    {
+        _bareHandFiredThisFrame = false;
+
+        // 무기가 쐈다는 표시는 <b>항상</b> 꺼냅니다. 네트워크에 올라가지 않는 무기를
+        // 들고 쏜 경우에도 표시를 비워야, 나중에 네트워크 무기를 들었을 때 그 묵은
+        // 표시가 발사 하나로 새어 나가지 않습니다.
+        bool weaponFired = PlayerActionGate.ConsumeHeldItemFired();
+
+        if (incapacitated) return false;
+
+        if (hasEquippedNetworkWeapon)
+        {
+            // 무기가 이 클릭을 받아들였을 때만 실어 보냅니다. 조건을 여기서 다시 따지면
+            // 무기가 거절한 클릭까지 나가거나(연타), 무기가 방금 걸어 둔 쿨타임에 걸려
+            // 하나도 나가지 않습니다(둘 다 실제로 있었던 증상입니다).
+            //
+            // 좌클릭 edge 도 여기서 보지 않습니다 — 그 판단은 무기가 이미 했습니다.
+            return weaponFired;
+        }
+
+        if (frame.GetState(ePlayerInputAction.BasicAttack) != eKeyState.Down) return false;
+
+        if (!PlayerActionGate.CanBasicAttack) return false;
+
+        PlayerActionGate.NotifyBareHandAttack();
+        _bareHandFiredThisFrame = true;
+        return true;
     }
 
     /// <summary>로컬 카메라가 조준 상태인지입니다. 카메라 제어기가 없으면 false입니다 —
@@ -382,9 +431,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 맨손 공격의 예측 재생입니다. 무기를 들었을 때는 CatalogWeapon.Fire 가 이 일을
         // 하지만, 맨손에는 걸어 줄 무기 컴포넌트가 없습니다. 여기서 걸지 않으면 내 공격만
         // 2708 확정을 기다렸다가 늦게 재생됩니다 — 남의 화면보다 내 화면이 느려집니다.
-        if (!incapacitated &&
-            frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down &&
-            PlayerActionGate.CanBasicAttack)
+        //
+        // 조건을 다시 묻지 않고 <b>보냈다는 사실</b>만 봅니다. 다시 물으면 방금 CreateSample
+        // 이 걸어 둔 쿨타임에 걸려 모션이 한 번도 나오지 않습니다.
+        if (_bareHandFiredThisFrame)
         {
             ResolveModeSelector()?.TryBareHandAttack();
         }

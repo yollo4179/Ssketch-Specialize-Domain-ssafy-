@@ -182,6 +182,20 @@ public sealed class PlayerInputStream : IPlayerInputStream
     private object _authorityTickSourceOwner;
     private bool _pendingJumpPressed;
     private bool _pendingFirePressed;
+
+    /// <summary>
+    /// 붙잡아 둔 발사 edge 가 생긴 그 순간에 조준 중이었는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 발사는 한 프레임짜리 edge 라 다음 tick 까지 붙잡아 두는데, 조준은 held 값이라
+    /// <b>명령을 만드는 시점에 다시 읽습니다</b>. 그래서 쏘자마자 우클릭을 놓으면 Fire 는
+    /// 실렸는데 Aiming 이 빠진 명령이 만들어지고, 호스트는 "원거리 무기인데 조준 중이
+    /// 아니다"라며 그 발사를 거절합니다.
+    ///
+    /// 쏜 사람은 로컬로 이미 그렸으니 멀쩡해 보이고, 남에게만 아무 일도 일어나지
+    /// 않습니다 — 던지고 바로 조준을 푸는 수류탄에서 특히 자주 걸렸습니다.
+    /// </remarks>
+    private bool _pendingFireAiming;
     private bool _hasResolvedTick;
     private bool _disposed;
 
@@ -235,7 +249,13 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 둡니다. 이동은 held 값이라 다음 프레임에도 다시 읽히지만 edge는 여기서 놓치면
         // 키를 다시 누를 때까지 영영 전달되지 않습니다.
         _pendingJumpPressed |= sample.JumpPressed;
-        _pendingFirePressed |= sample.FirePressed;
+
+        // 발사 edge 를 붙잡을 때 그 순간의 조준 상태도 함께 붙잡습니다.
+        if (sample.FirePressed)
+        {
+            _pendingFirePressed = true;
+            _pendingFireAiming = sample.IsAiming;
+        }
 
         Record(sample);
 
@@ -303,6 +323,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _nextSendAt = 0f;
         _pendingJumpPressed = false;
         _pendingFirePressed = false;
+        _pendingFireAiming = false;
 
         // shotId는 <b>비우지 않습니다.</b> actor별로 단조 증가해야 하며, 새 월드에서
         // 1부터 다시 시작하면 이전 월드의 늦은 확정 결과와 번호가 겹칩니다.
@@ -361,7 +382,10 @@ public sealed class PlayerInputStream : IPlayerInputStream
         HeldInputButtons held = HeldInputButtons.None;
         if (sample.IsSprinting) held |= HeldInputButtons.Sprint;
         if (sample.IsInteractHeld) held |= HeldInputButtons.InteractHold;
-        if (sample.IsAiming) held |= HeldInputButtons.Aiming;
+        // 붙잡아 둔 발사를 함께 보내는 명령이면, 그 순간 조준 중이었다는 사실이 지금
+        // 조준 중인지보다 우선합니다.
+        if (sample.IsAiming || (_pendingFirePressed && _pendingFireAiming))
+            held |= HeldInputButtons.Aiming;
 
         PressedInputButtons pressed = PressedInputButtons.None;
         if (_pendingJumpPressed) pressed |= PressedInputButtons.Jump;
@@ -395,6 +419,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 위에서 반환한 경우에는 다음 tick까지 그대로 남습니다.
         _pendingJumpPressed = false;
         _pendingFirePressed = false;
+        _pendingFireAiming = false;
 
         LastRecordedTick = tick;
         CommandRecorded?.Invoke(command);
