@@ -12,6 +12,8 @@ public static class MainHouseBuilder
     [MenuItem("Tools/Main Map/Build Expanded House")]
     public static void Build()
     {
+        if (EditorApplication.isPlaying)
+            throw new System.InvalidOperationException("Stop Play Mode before rebuilding the house.");
         if (!AssetDatabase.IsValidFolder(Folder))
             AssetDatabase.CreateFolder("Assets/Game/Features/Drawing/Prefabs", "MainHouse");
         GameObject root = PrefabUtility.LoadPrefabContents(Source);
@@ -62,8 +64,11 @@ public static class MainHouseBuilder
                         Vector3 center = (a + b + c) / 3f;
                         // Remove the raised deck, its supports, stairs and perimeter railing.
                         // The house walls start at y=1.2; a new ground slab replaces the old floor.
+                        // Expanded front/rear wall faces are at z=+/-5m. The old 4.85/-4.95
+                        // cutoff also deleted their lower triangles, leaving diagonal holes
+                        // below windows. Keep both wall faces inside the shell envelope.
                         if (top <= 1.3f || (top < 3f &&
-                            (Mathf.Abs(center.x) > 5.65f || center.z > 4.85f || center.z < -4.95f))) continue;
+                            (Mathf.Abs(center.x) > 5.65f || Mathf.Abs(center.z) > 5.08f))) continue;
                         kept.Add(triangles[t]); kept.Add(triangles[t + 1]); kept.Add(triangles[t + 2]);
                     }
                     baked.SetTriangles(kept, i);
@@ -181,6 +186,8 @@ public static class MainHouseBuilder
                 Box(masonry, "FacadeCorner", new Vector3(x, 1.5f, -3.57f), new Vector3(.26f, 3f, .16f), plaster);
             foreach (float x in new[] { -3.35f, 3.35f })
                 Box(masonry, "FacadePlinth", new Vector3(x, .18f, -3.57f), new Vector3(3.7f, .32f, .18f), stone);
+            RepairFoundation(root);
+            ConfigurePaintingDisplay(root);
             var house = new SerializedObject(root.GetComponent<House>());
             house.FindProperty("_flagPoleLocal").vector3Value = new Vector3(0, 6.7f, 4.3f);
             house.FindProperty("_deliveryZoneCenter").vector3Value = new Vector3(0, 1.4f, -5.8f);
@@ -212,6 +219,82 @@ public static class MainHouseBuilder
             Debug.Log("[MainHouse] Expanded shared cabin baked and assigned to main-map house catalog (641).");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    /// <summary>Six inward-facing wall anchors, clear of furniture and decorative art.</summary>
+    public static void ConfigurePaintingDisplay(GameObject root)
+    {
+        Transform group = root.transform.Find("PaintingWallSlots");
+        if (group == null)
+        {
+            group = new GameObject("PaintingWallSlots").transform;
+            group.SetParent(root.transform, false);
+        }
+        // Keep centers reachable at 1.9m. These strips sit BETWEEN windows, not
+        // above them (high mounts exceed the existing 2.5m touch-up range).
+        string[] names = { "EntryLeft", "BedSide", "EntryRight", "SofaSide", "AboveBooks", "DiningWall" };
+        for (int i = group.childCount - 1; i >= 0; i--)
+            if (System.Array.IndexOf(names, group.GetChild(i).name) < 0)
+                Object.DestroyImmediate(group.GetChild(i).gameObject);
+        Vector3[] positions = {
+            new Vector3(-2.1f, 1.9f, -3.48f), new Vector3(5f, 1.9f, 3f),
+            new Vector3(2.1f, 1.9f, -3.48f), new Vector3(-5f, 1.9f, 3.3f),
+            new Vector3(2.15f, 1.9f, 5.65f), new Vector3(5f, 1.9f, -1.05f)
+        };
+        float[] yaw = { 0f, 270f, 0f, 90f, 180f, 270f };
+        HousePaintingDisplay display = root.GetComponent<HousePaintingDisplay>();
+        if (display == null) display = root.AddComponent<HousePaintingDisplay>();
+        var serialized = new SerializedObject(display);
+        SerializedProperty slots = serialized.FindProperty("_slots");
+        slots.arraySize = names.Length;
+        for (int i = 0; i < names.Length; i++)
+        {
+            Transform slot = group.Find(names[i]);
+            if (slot == null) { slot = new GameObject(names[i]).transform; slot.SetParent(group, false); }
+            slot.localPosition = positions[i];
+            slot.localRotation = Quaternion.Euler(0f, yaw[i], 0f);
+            slots.GetArrayElementAtIndex(i).objectReferenceValue = slot;
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    /// <summary>Closes wall/floor seams without changing doors or the occupied interior.</summary>
+    public static void RepairFoundation(GameObject root)
+    {
+        Transform masonry = root.transform.Find("GroundLevelMasonry");
+        if (masonry == null) throw new System.InvalidOperationException("House foundation missing.");
+        Transform floor = masonry.Find("FoundationFloor");
+        // Wall planes are x=+/-5.4, z=-3.8875/6.1125 in house space.
+        // Overlap beneath all four walls; the old rear floor ended at z=5.85.
+        floor.localPosition = new Vector3(0f, -.07f, 1.1125f);
+        floor.localScale = new Vector3(11.05f, .26f, 10.3f);
+        Transform patio = masonry.Find("EntrancePatio");
+        // Terrain starts at y=.008: the previous patio top (.005) was buried in grass.
+        patio.localPosition = new Vector3(0f, -.07f, -5.3f);
+        patio.localScale = new Vector3(11.5f, .26f, 3.5f);
+        // Raising the slab also requires seating the rug on top. Its original upper
+        // surface is y=.06, exactly coplanar with this floor (camera-dependent flicker).
+        Transform carpet = root.transform.Find("Interior/Furniture/Carpet");
+        if (carpet != null)
+        {
+            float bottom = float.PositiveInfinity;
+            foreach (Renderer renderer in carpet.GetComponentsInChildren<Renderer>())
+                bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+            if (!float.IsPositiveInfinity(bottom))
+                carpet.position += Vector3.up * (floor.GetComponent<Renderer>().bounds.max.y + .005f - bottom);
+        }
+        Transform old = masonry.Find("FoundationSkirt");
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        Transform skirt = new GameObject("FoundationSkirt").transform;
+        skirt.SetParent(masonry, false);
+        Material stone = floor.GetComponent<Renderer>().sharedMaterial;
+        Box(skirt, "RearFooting", new Vector3(0f, -.14f, 6.08f), new Vector3(11.05f, .56f, .32f), stone);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Box(skirt, "SideFooting", new Vector3(side * 5.36f, -.14f, 1.1125f), new Vector3(.32f, .56f, 10.3f), stone);
+            // Split the front skirt at the double doorway, preserving the level threshold.
+            Box(skirt, "FrontFooting", new Vector3(side * 3.5f, -.14f, -3.86f), new Vector3(4.05f, .56f, .32f), stone);
+        }
     }
 
     private static Material MakeMaterial(string name, Material source, Color color)
