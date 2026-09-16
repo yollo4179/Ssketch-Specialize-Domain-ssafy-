@@ -1,5 +1,59 @@
 # AI Handoff
 
+## 2026-09-17 — 방 입장 오류 알림 가독성
+
+- UI_RoomJoin.ShowJoinErrorToast는 런타임 생성 JoinErrorToast(Image)/JoinErrorToastLabel을
+  재사용한다. 기존 RoomCountLabel의 부모에 목록 위 오버레이로 배치, 배경 #3A2A1A(250/255),
+  글자 #F5EDDA, 최대 33pt/최소 21pt 및 내부 여백으로 가독성을 확보한다.
+- CanvasGroup.alpha와 Time.unscaledTime으로 페이드 인 0.15초·유지·페이드 아웃
+  0.25초(총 1.5초)를 처리한다. CanvasGroup도 클릭을 차단하지 않는다.
+  반복 표시·새 코드 요청·OnClosed/OnDisable에서
+  기존 코루틴을 정리한다. Image/TMP raycastTarget=false로 입력을 차단하지 않는다.
+- MainMenuEntryPoint의 코드 조회 오류 및 일반 참가 오류를 토스트로 연결했다. 목록 재조회
+  및 비밀번호 모달 오류는 기존 경로 유지. 프리팹/프로토콜 변경 없음.
+- Runtime 포함 Editor 빌드 오류 0(기존 경고 16). Play Mode/서버 왕복 및 외관 검증 미실행.
+- 사용자 변경 `JoinErrorToastDuration = 2f`를 확인하고 문서 표시 시간을 2초로 맞췄다.
+
+## 2026-09-17 — 방 목록/코드 입력 결합 제거
+
+- `UI_RoomJoin.ShowRooms → RenderRooms`는 코드 입력란을 읽지 않고 null 이외의 전체 항목을
+  표시한다. RoomCodeFilter와 코드/제목별 빈 목록 안내를 제거했다.
+- `RefreshRequested → RefreshRooms → LoadRoomsAsync`는 유지했다. 코드 입력값은 유지하며
+  `SubmitCodeJoin`에서만 읽는다. 기존 목록 캐시 조회는 명시적 입장 요청의 메타데이터 재사용용이다.
+- 확인 파일: UI_RoomJoin, MainMenuEntryPoint. 변경 파일: UI_RoomJoin 및 개발 상태 문서.
+  Unity Play Mode 재현 검증은 미실행이다.
+- 검증: Editor 프로젝트 `dotnet build --no-restore`(Runtime 포함) 오류 0, 기존 경고 16개.
+  변경 파일 `git diff --check` 통과. 입력값 읽기는 SubmitCodeJoin에만 남은 것을 확인했다.
+
+## 2026-09-17 — 방 코드 입장 버튼 표시
+
+- `UI_RoomJoin.ApplyCodeJoinButtonPresentation`이 기존 SearchButtonIcon을 숨기고
+  CodeJoinLabel(입장)을 생성/재사용한다. 가로 앵커는 버튼 0.88~0.995, 입력란 0.64~0.86이다.
+- `RoomBrowserUIBuilder`도 같은 표시 함수를 호출한다. 프리팹 YAML/GUID는 변경하지 않았다.
+- `SubmitCodeJoin`/`CodeJoinRequested`/`OnRoomCodeJoinRequested`로 입장 의도를 명시했다.
+  잘못된 코드는 필터링하지 않고 안내한다. 새로고침 입장 증상 원인은 이번 변경 범위 밖이다.
+- 확인: UI/EntryPoint/Builder와 기존 프리팹 및 아이콘 GUID. Unity Play Mode 검증은 미실행.
+- 검증: Runtime/Editor `dotnet build --no-restore` 오류 0, 기존 경고 2/14.
+
+## 2026-09-16 — WaitingRoom 목록·음성 UI 25pt 및 방 코드 패널
+
+- `UI_WaitingRoomPlayerRow.ApplyCompactLayout`에서 가로 레이아웃의 자식 폭 제어를 켰다.
+  기존에는 꺼져 있어 Player/Role/Skin/Kick 자식의 기본 RectTransform 폭 합계가 목록보다 커도
+  축소되지 않았다. 이제 Player 칸의 flexible width가 남는 공간을 쓰고 각 TMP 라벨은 넘칠 때
+  말줄임된다.
+- 생성 직후 `StretchToParentWidth`를 호출해 행 루트의 앵커와 `LayoutElement`도 부모 목록 폭을
+  따르게 했다. `PlayersRoot`의 기존 여백과 세로 높이 계산은 유지했다.
+- 플레이어 목록은 `UI_WaitingRoom`/`UI_WaitingRoomPlayerRow`, 음성 창은 런타임 생성되는
+  `UI_RoomVoice`/`UI_RoomVoiceAccountRow`로 서로 분리되어 있다. 양쪽의 표시 글자를 25pt로
+  통일하되 음성 참가자 닉네임은 30pt로 두었다. 플레이어 행은 58px, 음성 참가자 행은 42px이며,
+  각 패널과 뷰포트·버튼·고정 폭 칸도 같은 비율로 키웠다. 긴 플레이어명과 음성 상태는
+  말줄임된다.
+- 런타임 생성 방 코드 UI는 `RoomCodePanel(Image) → RoomCodeLabel` 구조다. 배경색은 하단 채팅
+  패널과 같은 어두운 남청 계열 `(0.025, 0.045, 0.075)`이며 alpha는 0.82다. 코드가 무효이면
+  패널 전체를 숨긴다. 방 코드 글자도 25pt다.
+- 검증: Runtime/Editor C# 빌드 오류 0, 기존 경고 2/14. `git diff --check`도 통과했다.
+  Unity Play Mode 및 여러 화면비의 시각 검증은 미실행이다.
+
 ## 2026-09-16 — 그림 편집 캐릭터 가림 디더 페이드
 
 - `PlayerCameraController`가 고정 시점 중 모든 활성 `CharacterRig`를 0.35초 간격으로 찾고,
