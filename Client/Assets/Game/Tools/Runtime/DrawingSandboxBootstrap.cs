@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 /// - <see cref="CanvasPainter.Configure"/>에 설정을 넘겨 그리기 면을 만들게 하는 것
 /// - 이젤 주인을 정하는 것(주인이 아니면 모든 붓질이 사보타주로 기록되어 Undo가 안 됩니다)
 ///
-/// 붓질 자체는 켜 두고 시작합니다(<see cref="CanvasPainter.ExternalPaintingActive"/>) —
+/// 붓질 자체는 공통 편집 세션(<see cref="CanvasPainter.BeginEditing"/>)으로 켜고 시작합니다 —
 /// 이 씬에는 이젤에 다가가 상호작용할 플레이어가 없기 때문입니다.
 /// </summary>
 public sealed class DrawingSandboxBootstrap : MonoBehaviour
@@ -48,7 +48,11 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
         _painter.Configure(_config);
 
         // 이 씬에는 이젤에 접근해 Interact를 걸어 줄 플레이어가 없으므로 직접 켭니다.
-        _painter.ExternalPaintingActive = true;
+        if (!_painter.BeginEditing())
+        {
+            Debug.LogError("[DrawingSandbox] 그림 편집 세션을 시작할 수 없습니다.");
+            enabled = false;
+        }
     }
 
     private void Update()
@@ -68,10 +72,12 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
 
     private void FinishAndDisplay()
     {
+        _painter.EndEditing();
         Painting painting = _painter.FinishPainting(MatchIdentity.LocalLabel);
         if (painting == null)
         {
             Debug.LogWarning("[DrawingSandbox] 떼어낼 캔버스가 없습니다.");
+            _painter.BeginEditing();
             return;
         }
 
@@ -80,6 +86,13 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
             _finishedPaintingSpot + new Vector3(_finishedCount * 1.1f, 0f, 0f);
         painting.transform.rotation = Quaternion.identity;
         _finishedCount++;
+
+        _painter.PrepareBlankCanvas();
+        if (!_painter.BeginEditing())
+        {
+            Debug.LogError("[DrawingSandbox] 새 캔버스 편집 세션을 시작할 수 없습니다.");
+            enabled = false;
+        }
     }
 
     private void OnGUI()

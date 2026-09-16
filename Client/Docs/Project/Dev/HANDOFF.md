@@ -1,5 +1,39 @@
 # AI Handoff
 
+## 2026-09-16 — 그림 편집 캐릭터 가림 디더 페이드
+
+- `PlayerCameraController`가 고정 시점 중 모든 활성 `CharacterRig`를 0.35초 간격으로 찾고,
+  캐릭터의 합산 Renderer 화면 경계가 캔버스와 겹치는지와 캔버스보다 앞에 있는지를 매 프레임
+  검사한다. 조건을 만족한 로컬·원격 캐릭터만 4x4 Bayer 패턴으로 0.14초 동안 visible pixel
+  ratio를 1↔0.22로 바꾸며, 경계 깜빡임 방지용 0.12초 linger가 있다.
+- 카메라 뒤쪽은 화면 좌표로 투영할 수 없으므로 카메라 로컬 축의 후방 안전 구역으로 보완한다.
+  기본 범위는 깊이 0.75m, 좌우 0.6m, 상하 1.0m이며, Renderer 합산 월드 경계를 카메라 로컬
+  AABB로 바꿔 교차 여부를 검사한다. 이 결과는 기존 화면 가림 결과와 같은 페이드 상태로 합친다.
+- 전용 `Game/Player/DrawingDitherFade` URP 셰이더는
+  `Features/Player/Resources/Shaders`에 있다. 원본 Renderer의 BaseMap/BaseColor/Cull만 런타임
+  머티리얼에 복사하며 sharedMaterial 원본은 변경하지 않는다. 일반 런타임 핸들인
+  `CharacterDitherFade`를 써서 원격 프리팹에 로컬 전용 컴포넌트를 붙이지 않으며, 종료·비활성화·
+  스킨 재구성 시 원래 머티리얼 배열 복원과 임시 머티리얼 파괴를 보장한다.
+- C# Runtime/Editor 빌드와 `git diff --check`는 통과했다. 현재 Editor.log는 같은 프로젝트를
+  가리키지만 새 셰이더 작성 뒤의 자동 임포트 기록이 없어, Unity 포커스 복귀 후 셰이더 오류
+  0건과 실제 낮/밤 F 진입, 로컬·원격 캐릭터의 앞/뒤·부분 겹침을 확인해야 한다.
+
+## 2026-09-16 — 낮·밤 그림 편집 세션 및 고정 카메라 통합
+
+- `CanvasPainter.BeginEditing/EndEditing`이 낮 `PaintingEasel`과 밤 `PaintingTouchUp`의
+  공통 진입점이다. HUD 생성·표시, 자유 커서, 시점 전환 차단, 무기 차단, 스트로크 종료를
+  여기서 함께 관리한다. 밤에도 낮과 같은 팔레트와 하단 도구 안내가 표시된다.
+- `PlayerCameraController.BeginFixedView/EndFixedView`가 `PaintingSurface`의 정면에 카메라를
+  고정한다. 현재 FOV와 화면 종횡비에 맞춰 캔버스 전체를 18% 여백으로 프레이밍하고 종료 시
+  `SnapToTarget`으로 기존 시점에 복귀한다.
+- 네트워크 `OpenAsync` 대기 중에는 `HoldsInteractorInPlace`가 `_opening`도 포함한다. 권한
+  응답 전에 이동 잠금이 풀리던 기존 비동기 간격을 막았다.
+- `DrawingSandboxBootstrap`도 제거된 밤 전용 플래그 대신 공통 편집 API를 사용한다.
+- 검증: `dotnet build Assembly-CSharp.csproj --no-restore`,
+  `dotnet build Assembly-CSharp-Editor.csproj --no-restore`, `git diff --check` 통과. 기존 경고만
+  남았다. Unity Play Mode와 실제 온라인 다중 클라이언트 검증은 수행하지 않았다.
+
+
 ## 2026-09-16 — WaitingRoom Pad 베이스 클래스 추출
 
 - `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 캐시·실제 겹침 판정·상태등

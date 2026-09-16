@@ -1,9 +1,25 @@
 # Development Log
 
+
+- 2026-09-16 — 그림 편집 고정 카메라와 캔버스 사이를 실제로 가리는 모든 로컬·원격
+  `CharacterRig`에 22% 도트 실루엣을 적용하도록 URP 디더 페이드를 확장했다. 화면 경계 겹침과
+  깊이로 대상을 고르고, 후보 재탐색과 짧은 판정 유지로 입장·스킨 교체·경계 깜빡임을 처리한다.
+  원본 sharedMaterials 보존과 런타임 복제본 정리는 `CharacterDitherFade`가 담당한다. C# 양
+  어셈블리 빌드와 diff 검사 통과; Unity 셰이더 임포트 및 다중 Play Mode 외관은 미검증.
+- 2026-09-16 — 화면 투영이 불가능한 카메라 뒤쪽 0.75m에 좁은 후방 안전 구역을 추가했다.
+  캐릭터 Renderer 합산 경계가 이 구역에 닿으면 기존 가림 판정과 같은 디더 상태를 사용해,
+  외형이 카메라 평면을 통과하기 전에 미리 페이드한다.
+
+- 2026-09-16 — 낮 이젤과 밤 보강/훼손을 `CanvasPainter` 공통 편집 세션으로 통합했다.
+  F 진입 시 캔버스 전체가 보이는 정면 고정 카메라, 자유 커서, 팔레트·붓 커서·하단 도구
+  안내를 동일하게 적용하고 종료 시 기존 시점으로 복귀한다. 온라인 편집 승인 대기 중 이동
+  잠금도 유지한다. Runtime/Editor C# 빌드 및 diff 공백 검사 통과, Play Mode 미실행.
+
 - 2026-09-16 — `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 겹침 판정과 상태등
   처리를 `PadBase`로 추출했다. `MaterialPropertyBlock`은 private 인스턴스 필드와 setter 없는
   protected getter로 두고 lazy init 없이 `Awake`에서 생성한다. 기존 입력·콜백·색상·로그 동작은
   유지했으며 Runtime/Editor 전체 소스 컴파일 오류 0, Unity Test Runner와 Play Mode는 미실행이다.
+
 
 - 2026-09-16 — 평가 카드의 페이즈 진입 자동 표시와 F3 입력·자동 생성·안내를 제거했다.
   UI·프리팹과 전시장·E 상호작용은 보존. Runtime C# 빌드 오류 0, 기존 경고 2; Play Mode 미실행.
