@@ -727,6 +727,7 @@ public sealed class PhaseController : MonoBehaviour
     private void EndMorningPhase(bool finishLocalMatch = true)
     {
         FinalizeCurrentRound();
+        DismissEvaluationGallery();
 
         if (finishLocalMatch && RoundNumber >= _totalRounds)
         {
@@ -888,7 +889,7 @@ public sealed class PhaseController : MonoBehaviour
     // 아침 상호 평가 화면 (밀레스톤 4)
     // ---------------------------------------------------------------------
 
-    /// <summary>아침이 시작될 때 마을 한가운데 평가 기둥을 세웁니다. 그림을 거는 일과
+    /// <summary>아침이 시작될 때 마을 한가운데 평가 전시장을 세웁니다. 그림을 거는 일과
     /// 평가 카드를 여닫는 일은 <see cref="MorningReviewStage"/>가 합니다 — 여기는 언제
     /// 시작하고 언제 치우는지만 압니다.</summary>
     /// <param name="slotSeed">그림을 어느 방향에 걸지 정하는 씨앗입니다.</param>
@@ -896,8 +897,54 @@ public sealed class PhaseController : MonoBehaviour
     {
         if (!EnsureMorningReviewStage()) return;
 
+        EnsureEvaluationGallery();
+
         _reviewStage.Open(
             Match.CurrentRoundPaintings, CurrentPrompt, slotSeed, RoundNumber);
+    }
+
+    /// <summary>
+    /// 아침이 끝났으니 전시와 전시장을 함께 치웁니다. 낮과 밤 동안 광장에 서 있을 이유가
+    /// 없습니다.
+    ///
+    /// <b>정산(<see cref="FinalizeCurrentRound"/>)보다 먼저 부르면 안 됩니다.</b> 그 안의
+    /// CommitRound·CaptureRoundBest 가 걸린 그림을 아직 읽고 있습니다.
+    ///
+    /// <b><see cref="FinalizeCurrentRound"/> 안에 두지 않는 이유</b> — 그 메서드는 세 곳에서
+    /// 불리고(2901 보정, 네트워크 페이즈 반영, 아침 종료) 맨 앞에 "이미 보관한 라운드면
+    /// 반환"하는 멱등 가드가 있습니다. 네트워크 흐름에서는 페이즈 반영 때 한 번 돌고 아침
+    /// 종료 때는 가드에 걸려 되돌아오므로, 안에 두면 <b>정리가 어느 호출에서 도는지가
+    /// 흐름마다 달라집니다.</b> 걷는 시점은 "아침이 끝났다" 하나여야 합니다.
+    /// </summary>
+    private void DismissEvaluationGallery() => EvaluationGalleryBootstrap.Dismiss();
+
+    /// <summary>
+    /// 평가 전시장을 세웁니다. <b>세우기 전에 그 자리를 비웁니다.</b>
+    ///
+    /// 전시장은 상설물이 아니라 아침에만 섭니다. 그래서 전시 벽이 생기는 순간 그 자리에
+    /// 서 있던 사람이 벽에 갇힐 수 있는데, 상설로 두었던 이유가 바로 그것이었습니다.
+    /// 비우는 일을 먼저 해서 대신합니다.
+    ///
+    /// 이 자리에 둔 이유는 <see cref="OpenMorningReview"/>가 <b>네 경로의 공통
+    /// 깔때기</b>이기 때문입니다 — 서버 확정 전환, 네트워크 페이즈 반영, 로컬 밤 종료,
+    /// 플레이테스트 러너가 모두 여기로 들어옵니다. 전환마다 따로 걸면 한 경로를
+    /// 빠뜨렸을 때 "전시장이 없어 그림을 걸지 못했습니다" 만 남습니다.
+    /// </summary>
+    private void EnsureEvaluationGallery()
+    {
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        if (services == null) return;
+
+        // 누가 옮기는지는 디렉터가 가립니다 — 권위 호스트면 방 전원, 게스트면 아무것도,
+        // 오프라인이면 로컬 플레이어. NetworkControlled 를 넘기는 이유는 오프라인 씬에도
+        // 브리지 컴포넌트가 붙어 있어 브리지 유무로는 게스트와 구분되지 않기 때문입니다.
+        EvaluationGalleryConfig config = EvaluationGalleryBootstrap.ResolveConfig();
+        int moved = GalleryClearanceDirector.ClearFootprint(
+            FindFirstObjectByType<HostAuthorityWorldBridge>(), config, NetworkControlled);
+        if (moved > 0)
+            Debug.Log($"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
+
+        EvaluationGalleryBootstrap.EnsureBuilt(services.Prefabs, config);
     }
 
     private bool EnsureMorningReviewStage()

@@ -12,8 +12,12 @@ using UnityEngine;
 /// 열면 지금까지의 성적표·방 연결·호스트 권위 상태를 전부 다시 세워야 하는데, 결투는
 /// 그 위에서 이어져야 합니다.
 ///
-/// <b>각자 자기 캐릭터만 내려갑니다.</b> 원격 캐릭터의 위치는 호스트가 확정하므로 남을
-/// 옮길 수 없습니다 — 동점자 넷이 각자 내려가면 넷 다 결투장에 섭니다.
+/// <b>호스트가 동점자 전원을 내려보냅니다.</b> 예전에는 각자 자기 캐릭터만 옮겼는데,
+/// 위치는 호스트 권위라 게스트가 스스로 옮겨도 다음 snapshot 이 마을로 도로 끌고
+/// 갑니다 — 2026-09-16 에 3명 동점에서 <b>호스트만 결투장에 서고 나머지 둘은 마을에
+/// 남는</b> 것으로 드러났습니다. 로컬 이동은 성공으로 보고돼서 로그만 보면 전원이
+/// 내려간 것처럼 보이는 것이 함정이었습니다. 자세한 것은
+/// <see cref="MoveFightersToSlots"/> 를 보세요.
 ///
 /// <b>판정은 모든 클라이언트가 각자 합니다.</b> 서버에 결투 패킷이 없어서입니다. 보는
 /// 좌표는 호스트가 확정해 뿌린 값이라 넷이 같은 것을 보고, 장외 기준도 지형 최저점보다
@@ -30,6 +34,9 @@ public sealed class DuelArenaStage
     private readonly WillowCreekLayout _creekLayout;
     private readonly DuelArenaFighterLocator _locator = new DuelArenaFighterLocator();
     private readonly List<GameObject> _closedGates = new List<GameObject>();
+
+    /// <summary>이미 관중석으로 올린 사람들입니다. 매 프레임 다시 올리지 않기 위해서입니다.</summary>
+    private readonly HashSet<string> _seated = new HashSet<string>();
 
     private DuelArenaBout _bout;
     private DuelArenaHud _hud;
@@ -92,9 +99,10 @@ public sealed class DuelArenaStage
         _settledSeconds = 0f;
 
         CloseArenaGates();
-        _localIsFighting = MoveLocalPlayerToSlot();
+        _localIsFighting = MoveFightersToSlots();
         ShowHud();
         ApplyMood();
+        ApplyLocalRole();
 
         Debug.Log($"[DuelArena] 동점 {tied.Count}명으로 결투를 시작합니다 "
             + $"(장외 기준 y={_config.EliminationY:F1}, 내 차례 {(_localIsFighting ? "있음" : "없음")}).");
@@ -125,7 +133,19 @@ public sealed class DuelArenaStage
             // 남은 전원이 같은 순간에 떨어졌습니다. 아무나 이겼다고 하지 않고 다시 세웁니다.
             Debug.Log("[DuelArena] 동시 장외로 승자가 없어 다시 세웁니다.");
             _bout.Reset();
-            MoveLocalPlayerToSlot();
+            _seated.Clear();
+            _localIsFighting = MoveFightersToSlots();
+            ApplyLocalRole();
+        }
+
+        SeatEliminatedFighters();
+
+        // 방금 떨어졌으면 그 순간부터 관전자입니다. 떨어진 자리에 갇힌 채로 결투가
+        // 끝나기를 기다리게 두지 않습니다.
+        if (_localIsFighting && LocalFighterIsOut())
+        {
+            _localIsFighting = false;
+            ApplyLocalRole();
         }
 
         if (_hud != null) _hud.Bind(_bout, _localIsFighting);
@@ -150,8 +170,134 @@ public sealed class DuelArenaStage
         }
 
         OpenArenaGates();
+        DuelArenaSpectatorCamera.End();
+        DuelArenaSpectatorStand.Dismiss();
+        _seated.Clear();
         _bout = null;
         _localIsFighting = false;
+    }
+
+    /// <summary>
+    /// 장외로 떨어진 사람을 관중석으로 올립니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>호스트만 옮깁니다.</b> 게스트가 스스로 올라가면 다음 snapshot 이 떨어진 자리로
+    /// 도로 끌고 갑니다 — <see cref="MoveFightersToSlots"/> 와 같은 이유입니다.
+    /// 오프라인에서는 권위가 따로 없으니 로컬을 직접 올립니다.
+    ///
+    /// 한 번 올린 사람은 <see cref="_seated"/> 로 기억해 다시 옮기지 않습니다. 매 프레임
+    /// 올리면 관중석에서 움직일 수 없습니다.
+    ///
+    /// 떨어진 사람을 그대로 두면 무한히 낙하하고, 승부가 난 뒤 낙하 그물이 다시 켜지면
+    /// <b>무대 한가운데</b>로 돌아옵니다 — 이미 진 사람이 무대에 서 있으면 누가 싸우는
+    /// 중인지 헷갈립니다.
+    /// </remarks>
+    private void SeatEliminatedFighters()
+    {
+        if (_bout == null) return;
+
+        IReadOnlyList<DuelArenaBout.Fighter> fighters = _bout.Fighters;
+        DuelArenaSpectatorStand stand = null;
+
+        var bridge = UnityEngine.Object.FindFirstObjectByType<HostAuthorityWorldBridge>();
+        bool isHost = bridge != null && bridge.IsLocalAuthorityHost;
+        bool networked = PhaseController.Current != null && PhaseController.Current.NetworkControlled;
+
+        for (int index = 0; index < fighters.Count; index++)
+        {
+            DuelArenaBout.Fighter fighter = fighters[index];
+            if (fighter == null || !fighter.IsOut) continue;
+            if (_seated.Contains(fighter.Label)) continue;
+
+            if (stand == null)
+            {
+                stand = DuelArenaSpectatorStand.EnsureBuilt(_config, fighters.Count);
+                if (stand == null) return;
+            }
+
+            Vector3 seat = stand.SeatPoint(index);
+            float yaw = stand.SeatYaw(seat, _config.Origin);
+
+            if (isHost)
+            {
+                if (!MatchIdentity.TryParseEntityId(fighter.Label, out ushort entityId)) continue;
+                if (!bridge.TryGetActor(entityId, out HostAuthoritativeCharacter actor)
+                    || actor == null) continue;
+
+                actor.TeleportTo(seat, yaw);
+                _seated.Add(fighter.Label);
+                Debug.Log($"[DuelArena] 탈락한 {fighter.DisplayName} 을(를) 관중석으로 올렸습니다.");
+                continue;
+            }
+
+            if (networked) continue;   // 게스트는 호스트가 올려 줍니다.
+
+            if (!fighter.IsLocalPlayer) continue;
+            if (_locator.MoveLocalPlayerTo(seat)) _seated.Add(fighter.Label);
+        }
+    }
+
+    /// <summary>이번 판에서 로컬이 이미 장외로 떨어졌습니까.</summary>
+    private bool LocalFighterIsOut()
+    {
+        if (_bout == null) return false;
+
+        IReadOnlyList<DuelArenaBout.Fighter> fighters = _bout.Fighters;
+        for (int index = 0; index < fighters.Count; index++)
+        {
+            if (!fighters[index].IsLocalPlayer) continue;
+            return fighters[index].IsOut;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 로컬이 지금 싸우는 쪽인지 구경하는 쪽인지에 맞춰 조작과 시점을 맞춥니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>싸우는 사람은 움직일 수 있어야 합니다.</b> 이동은 서버 페이즈가 시작될 때만
+    /// 켜지는데(<c>InGamePhaseCoordinator</c>), 결투는 게임 루프가 끝난 뒤(2901) 열려서
+    /// 그 뒤로 페이즈 시작이 오지 않습니다. 여기서 켜 주지 않으면 결투장에 서서 화면만
+    /// 돌리게 됩니다.
+    ///
+    /// <b>구경하는 사람은 자유 시점으로 넘깁니다.</b> 동점이 아니어서 끼지 못한 사람과
+    /// 장외로 떨어진 사람 둘 다입니다. 몸은 옮기지 않고 카메라만 가져갑니다 —
+    /// <see cref="DuelArenaSpectatorCamera"/> 머리말을 보세요.
+    /// </remarks>
+    private void ApplyLocalRole()
+    {
+        if (_localIsFighting)
+        {
+            DuelArenaSpectatorCamera.End();
+            SetLocalMovementEnabled(true);
+            return;
+        }
+
+        SetLocalMovementEnabled(false);
+        DuelArenaSpectatorCamera.Begin(_config.Origin, _config.ArenaRadius);
+    }
+
+    /// <summary>
+    /// 로컬 조작을 켜고 끕니다.
+    /// </summary>
+    /// <remarks>
+    /// 호스트 권위 세션이면 로컬 캐릭터가, 오프라인이면 오프라인 조작기가 대상입니다 —
+    /// <c>InGameEntryPoint.SetLocalMovementEnabled</c>와 같은 구분입니다. 그쪽 콜백을
+    /// 여기까지 실어 오려면 <see cref="PhaseController"/>를 거쳐야 해서, 같은 판단을
+    /// 씬에서 직접 찾아 합니다.
+    /// </remarks>
+    private static void SetLocalMovementEnabled(bool enabled)
+    {
+        var hostLocal = UnityEngine.Object.FindFirstObjectByType<HostAuthorityLocalCharacter>();
+        if (hostLocal != null)
+        {
+            hostLocal.SetMovementEnabled(enabled);
+            return;
+        }
+
+        var offline = UnityEngine.Object.FindFirstObjectByType<OfflinePlayerController>();
+        if (offline != null) offline.enabled = enabled;
     }
 
     /// <summary>화면과 소리를 불길하게 바꿉니다. 결투가 끝나면 <see cref="Close"/>가 되돌립니다.</summary>
@@ -239,13 +385,90 @@ public sealed class DuelArenaStage
     }
 
     /// <summary>
-    /// 로컬 플레이어를 자기 시작 자리로 내려보냅니다.
+    /// 동점자들을 각자 시작 자리로 내려보냅니다. 로컬이 싸우는 쪽이면 true 입니다.
     /// </summary>
     /// <remarks>
+    /// <b>호스트가 전원을 옮깁니다.</b> 예전에는 각자 자기 캐릭터만 옮겼는데, 그러면
+    /// <b>호스트만 결투장에 남고 나머지는 마을로 도로 끌려갑니다</b> — 위치는 호스트
+    /// 권위라 게스트가 스스로 옮겨도 다음 snapshot 이 그것을 오차로 보고 되돌립니다
+    /// (<see cref="HomecomingDirector"/> 머리말과 같은 이유). 로컬 이동은 성공으로
+    /// 보고되기 때문에 로그만 보면 전원이 내려간 것처럼 보이는 것이 함정이었습니다.
+    ///
+    /// 그래서 셋으로 가릅니다.
+    /// <list type="bullet">
+    /// <item>권위 호스트 — 동점자 전원을 <c>TeleportTo</c> 로 내려보냅니다.</item>
+    /// <item>게스트 — 아무도 옮기지 않습니다. 호스트가 보낸 snapshot 이 내려보냅니다.</item>
+    /// <item>오프라인 — 옮길 권위가 따로 없으니 로컬을 직접 옮깁니다.</item>
+    /// </list>
+    ///
     /// 자리 번호는 <b>명단 순서</b>입니다. 명단은 서버가 준 방 순서를 그대로 쓰므로
-    /// (<see cref="MatchDirector.CreateFromRoom"/>) 넷이 각자 계산해도 서로 겹치지
-    /// 않습니다 — 각자 0번에 서면 넷이 한 점에 겹쳐 서로를 밀어냅니다.
+    /// (<see cref="MatchDirector.CreateFromRoom"/>) 어디서 계산해도 서로 겹치지
+    /// 않습니다 — 각자 0번에 서면 한 점에 겹쳐 서로를 밀어냅니다.
     /// </remarks>
+    private bool MoveFightersToSlots()
+    {
+        IReadOnlyList<DuelArenaBout.Fighter> fighters = _bout.Fighters;
+        bool localIsFighter = false;
+        for (int index = 0; index < fighters.Count; index++)
+            if (fighters[index].IsLocalPlayer) { localIsFighter = true; break; }
+
+        var bridge = UnityEngine.Object.FindFirstObjectByType<HostAuthorityWorldBridge>();
+        if (bridge != null && bridge.IsLocalAuthorityHost)
+        {
+            TeleportFightersAsHost(bridge, fighters);
+            return localIsFighter;
+        }
+
+        // 방에 붙어 있는데 권위 호스트가 아니면 게스트입니다. 손대면 되돌려집니다.
+        if (PhaseController.Current != null && PhaseController.Current.NetworkControlled)
+            return localIsFighter;
+
+        MoveLocalPlayerToSlot();
+        return localIsFighter;
+    }
+
+    /// <summary>호스트만 부릅니다. 동점자 전원의 권위 위치를 시작 자리로 옮깁니다.</summary>
+    private void TeleportFightersAsHost(
+        HostAuthorityWorldBridge bridge, IReadOnlyList<DuelArenaBout.Fighter> fighters)
+    {
+        int moved = 0;
+        for (int index = 0; index < fighters.Count; index++)
+        {
+            if (!TryResolveSlot(index, fighters.Count, out Vector3 grounded)) continue;
+            if (!MatchIdentity.TryParseEntityId(fighters[index].Label, out ushort entityId))
+                continue;
+            if (!bridge.TryGetActor(entityId, out HostAuthoritativeCharacter actor) || actor == null)
+                continue;
+
+            // 무대 한가운데를 보고 섭니다 — 등지고 서면 상대를 찾느라 첫 순간을 버립니다.
+            Vector3 toCenter = _config.Origin - grounded;
+            toCenter.y = 0f;
+            float yaw = toCenter.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(toCenter.normalized, Vector3.up).eulerAngles.y
+                : 0f;
+
+            actor.TeleportTo(grounded, yaw);
+            moved++;
+        }
+
+        Debug.Log($"[DuelArena] 호스트가 동점자 {moved}/{fighters.Count}명을 결투장으로 내려보냈습니다.");
+    }
+
+    /// <summary>자리 번호의 발밑 좌표를 찾습니다.</summary>
+    private bool TryResolveSlot(int index, int count, out Vector3 grounded)
+    {
+        Vector3 spawn = _config.SpawnPoint(index, count);
+        if (DuelArenaBootstrap.TryGround(spawn, _config, out grounded)) return true;
+
+        Debug.LogWarning(
+            $"[DuelArena] 시작 자리 {index} 의 발밑을 찾지 못했습니다 ({spawn:F1}). "
+            + "시작 링 반지름이 섬을 벗어났는지 확인하십시오.");
+        return false;
+    }
+
+    /// <summary>
+    /// 오프라인 전용. 로컬 플레이어를 자기 시작 자리로 내려보냅니다.
+    /// </summary>
     private bool MoveLocalPlayerToSlot()
     {
         IReadOnlyList<DuelArenaBout.Fighter> fighters = _bout.Fighters;

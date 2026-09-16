@@ -415,9 +415,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _playerAnimationConfig, _playerMovementConfig, creekForest, _skinCatalog);
 
             // 평가 전시장 — 아침마다 그 라운드의 그림이 걸리는 마을 한가운데 야외
-            // 갤러리입니다. 평가가 시작될 때 세우지 않고 씬 시작에 세웁니다 — 상설물이라야
-            // 전시 벽이 생기는 순간 그 자리에 서 있던 사람이 벽에 갇히지 않습니다.
-            EvaluationGalleryBootstrap.EnsureBuilt(services.Prefabs, _evaluationGalleryConfig);
+            // 갤러리입니다. 여기서는 설정만 맡기고 세우지 않습니다. 평가가 시작될 때
+            // 세우고 끝나면 치웁니다 — 상설로 두면 소파와 액자가 낮에도 밤에도 광장에
+            // 서 있습니다.
+            //
+            // 상설로 두었던 원래 이유(전시 벽이 생기는 순간 그 자리에 서 있던 사람이
+            // 벽에 갇히는 것)는 세우기 직전 GalleryClearanceDirector 가 자리를 비워
+            // 대신합니다.
+            EvaluationGalleryBootstrap.Configure(_evaluationGalleryConfig);
 
             // 결투장 — 동점일 때 장외패로 가리는 무대입니다. 개울 숲 대기방과 같은
             // 지형을 쓰되 막이를 꺼서, 걸어 나가면 떨어지게 만듭니다. 승부가 날 때만
