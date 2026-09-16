@@ -105,7 +105,7 @@ public sealed class PhaseController : MonoBehaviour
             Match.ResetReady();
         }
         if (next == DrawingSessionPhase.Evaluation)
-            OpenMorningReview(MatchPhaseMap.PromptSeed(revision, RoundNumber));
+            OpenMorningReview();
 
         // 결과 컷신은 여기(2904)에서 엽니다. 서버가 EvaluationResult 에 들어가면서
         // 집계 결과(2301)를 먼저 보내고 그 다음에 2904 를 보내므로, 이 시점에는 점수와
@@ -337,7 +337,7 @@ public sealed class PhaseController : MonoBehaviour
         // 같은 그림을 봐야 "북쪽 그림"이라는 말이 통합니다.
         if (MatchPhaseMap.OpensReview(phase))
         {
-            OpenMorningReview(MatchPhaseMap.PromptSeed(ruleRevision, RoundNumber));
+            OpenMorningReview();
         }
 
         if (phase == DrawingSessionPhase.GameResult)
@@ -761,7 +761,7 @@ public sealed class PhaseController : MonoBehaviour
 
         // 오프라인에는 호스트가 준 ruleRevision이 없습니다. 자리 순열은 라운드 번호만으로
         // 정합니다 — 혼자 도는 씬이라 남과 맞출 상대가 없습니다.
-        OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
+        OpenMorningReview();
     }
 
     /// <summary>라운드 정산 뒤 그림 오브젝트와 평가 정보를 파괴하지 않고 숨겨 보관합니다.</summary>
@@ -846,8 +846,7 @@ public sealed class PhaseController : MonoBehaviour
 
         return _reviewStage.OpenCardForTesting(
             Match.CurrentRoundPaintings,
-            CurrentPrompt,
-            MatchPhaseMap.PromptSeed(0u, RoundNumber));
+            CurrentPrompt);
     }
 
     /// <summary>
@@ -861,7 +860,7 @@ public sealed class PhaseController : MonoBehaviour
         Match.LockOwnership(RoundNumber);
         if (Match.CurrentRoundPaintings.Count == 0) return false;
 
-        OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
+        OpenMorningReview();
         return true;
     }
 
@@ -941,15 +940,14 @@ public sealed class PhaseController : MonoBehaviour
     /// <summary>아침이 시작될 때 마을 한가운데 평가 전시장을 세웁니다. 그림을 거는 일과
     /// 평가 카드를 여닫는 일은 <see cref="MorningReviewStage"/>가 합니다 — 여기는 언제
     /// 시작하고 언제 치우는지만 압니다.</summary>
-    /// <param name="slotSeed">그림을 어느 방향에 걸지 정하는 씨앗입니다.</param>
-    private void OpenMorningReview(uint slotSeed)
+    private void OpenMorningReview()
     {
         if (!EnsureMorningReviewStage()) return;
 
         EnsureEvaluationGallery();
 
         _reviewStage.Open(
-            Match.CurrentRoundPaintings, CurrentPrompt, slotSeed, RoundNumber);
+            Match.CurrentRoundPaintings, CurrentPrompt, RoundNumber);
     }
 
     /// <summary>
