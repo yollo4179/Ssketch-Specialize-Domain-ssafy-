@@ -15,21 +15,23 @@ public sealed class UI_RoomVoiceAccountRow : MonoBehaviour
         GameObject rowObject = new GameObject("VoiceAccountRow", typeof(RectTransform));
         RectTransform rowRect = rowObject.GetComponent<RectTransform>();
         rowRect.SetParent(parent, false);
-        UI_RoomVoice.SetRect(rowRect, Vector2.zero, new Vector2(224f, 20f));
+        UI_RoomVoice.SetRect(rowRect, Vector2.zero, new Vector2(416f, UI_RoomVoice.AccountRowHeight));
 
         TextMeshProUGUI accountLabel = UI_RoomVoice.CreateLabel(
-            rowRect, nameof(Texts.AccountLabel), 12f, FontStyles.Normal);
-        UI_RoomVoice.SetRect(accountLabel.rectTransform, Vector2.zero, new Vector2(112f, 20f));
+            rowRect, nameof(Texts.AccountLabel), UI_RoomVoice.AccountNicknameFontSize,
+            FontStyles.Normal);
+        accountLabel.overflowMode = TextOverflowModes.Ellipsis;
+        UI_RoomVoice.SetRect(accountLabel.rectTransform, Vector2.zero, new Vector2(195f, 38f));
 
         TextMeshProUGUI readyLabel = UI_RoomVoice.CreateLabel(
-            rowRect, nameof(Texts.ReadyLabel), 11f, FontStyles.Normal);
-        readyLabel.alignment = TextAlignmentOptions.TopRight;
-        UI_RoomVoice.SetRect(readyLabel.rectTransform, new Vector2(112f, 0f), new Vector2(82f, 20f));
+            rowRect, nameof(Texts.ReadyLabel), UI_RoomVoice.StandardFontSize, FontStyles.Normal);
+        readyLabel.alignment = TextAlignmentOptions.MidlineRight;
+        UI_RoomVoice.SetRect(readyLabel.rectTransform, new Vector2(195f, 0f), new Vector2(165f, 38f));
 
         TextMeshProUGUI voiceLabel = UI_RoomVoice.CreateLabel(
-            rowRect, nameof(Texts.VoiceLabel), 11f, FontStyles.Bold);
-        voiceLabel.alignment = TextAlignmentOptions.TopRight;
-        UI_RoomVoice.SetRect(voiceLabel.rectTransform, new Vector2(194f, 0f), new Vector2(30f, 20f));
+            rowRect, nameof(Texts.VoiceLabel), UI_RoomVoice.StandardFontSize, FontStyles.Bold);
+        voiceLabel.alignment = TextAlignmentOptions.MidlineRight;
+        UI_RoomVoice.SetRect(voiceLabel.rectTransform, new Vector2(360f, 0f), new Vector2(56f, 38f));
 
         UI_RoomVoiceAccountRow row = rowObject.AddComponent<UI_RoomVoiceAccountRow>();
         row._accountLabel = accountLabel;
