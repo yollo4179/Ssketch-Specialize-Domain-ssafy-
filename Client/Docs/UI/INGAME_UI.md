@@ -5,11 +5,11 @@
 `Docs/UI/SETTINGS_UI.md`는 설정 창까지만 다룬다. 인게임 HUD의 구조·배치·레이어·교체
 순서는 여기서 정한다.
 
-- 작성일: 2026-09-14 / 저장소 재점검: 2026-09-15 (`develop` `bd21d83` 기준)
+- 작성일: 2026-09-14 / 저장소 재점검: 2026-09-16 (`develop` `d788788` 기준)
 - 기준 규칙: `Docs/UI_DEVELOPMENT_RULES.md` (레이어, enum 바인딩, 이름, 리스너 해제)
 - 디자인 킷: `Client/Art/UI/Mockups/daytime-ui-component-kit-v11.md` — **색·재질·상태
   표현의 기준.** 이 문서와 킷이 어긋나면 킷을 따르고 이 문서를 고친다.
-- 관련 Jira: `S15P21D204-349`(에픽 UI 제작), `S15P21D204-482`(인게임 설정 진입 — §7)
+- 관련 Jira: `S15P21D204-349`(에픽 UI 제작), `S15P21D204-482`(인게임 설정 진입 — §7, **구현됨**)
 
 > **이 작업이 급한 이유.** 인게임에서 사람 눈에 보이는 것 중 **열한 곳이 아직 `OnGUI`**다.
 > `Client/AGENTS.md`는 `OnGUI`를 프로토타입·디버그 UI로 못박아 뒀고, 실제로 지금
@@ -25,6 +25,13 @@
 > 스택과 새로 겹치며(§3.1), **Esc를 읽는 곳이 둘로 늘었다**(§3.5). 커서 소유 문제는
 > 반대로 **이미 해결되어 있었다** — `PlayerCameraController.SuppressCursorLock`이 그
 > 역할을 한다(§7.2). 줄 번호는 전부 다시 맞췄다.
+
+> **2026-09-16 재점검 — §7이 구현됐다.** `develop`이 `bd21d83` → `d788788`로 51커밋 더
+> 나아가는 사이 **인게임 메뉴가 들어왔다**(`App/Runtime/EntryPoints/InGameMenuController.cs`,
+> `UI_InGameMenu`). Esc로 열고 계속하기·설정·방 나가기를 고르며, 설정은 기존 `UI_Settings`를
+> 그대로 띄운다. **§7은 이제 "할 일"이 아니라 "된 것"이고**, 그와 함께 §3.5의 Esc 이중
+> 판독도 해소됐다. §4~§6(HUD를 uGUI로 옮기는 일)은 **여전히 하나도 손대지 않은 상태**다 —
+> 런타임 `OnGUI`는 그대로 11곳이다. 줄 번호는 전부 다시 맞췄다.
 
 ---
 
@@ -45,33 +52,34 @@
 
 ---
 
-## 2. 지금 상태 실사 (`bd21d83`)
+## 2. 지금 상태 실사 (`d788788`)
 
 `OnGUI`를 가진 런타임 클래스 열한 개다. 에디터 도구(`Tools/Editor/*`)와
 `Tools/Runtime/*`의 플레이테스트 러너는 개발용이라 대상이 아니다.
 
 | # | 파일:줄 | 그리는 것 | 판정 |
 |---|---|---|---|
-| 1 | `Features/Drawing/Runtime/PhaseController.cs:996` | 페이즈 바 · 주제 바 · 준비 바 · 평가 바 | **교체** (§6.1~6.3) |
+| 1 | `Features/Drawing/Runtime/PhaseController.cs:1125` | 페이즈 바 · 주제 바 · 준비 바 · 평가 바 | **교체** (§6.1~6.3) |
 | 2 | `UI/Runtime/Toast/ToastPresenter.cs:66` | 알림 배너 큐 | **교체** (§6.4) |
 | 3 | `Features/Security/Runtime/QteHud.cs:43` | 잠금장치 QTE 키 시퀀스·게이지 | **교체** (§6.5) |
 | 4 | `Features/Drawing/Runtime/DrawingHud.cs:68` | 색 팔레트 · 붓 커서 | **교체** (§6.6) |
 | 5 | `Features/Drawing/Runtime/CanvasPainter.cs:582` | 도구·굵기·단축키 안내 | **교체** (§6.6) |
-| 6 | `Features/Combat/Runtime/PlayerVisionEffects.cs:48` | 섬광·연막 화면 덮기 | **포스트프로세싱으로** (§6.8) |
+| 6 | `Features/Combat/Runtime/PlayerVisionEffects.cs:73` | 섬광·연막 화면 덮기 | **포스트프로세싱으로** (§6.8) |
 | 7 | `Features/Combat/Runtime/NukeStrike.cs:271` | 폭발 섬광 | **포스트프로세싱으로** (§6.8) |
 | 8 | `Features/Security/Runtime/DoorLockDebugOverlay.cs:66` | 문 잠금 상태 디버그 | **유지** — 디버그 오버레이는 `OnGUI`가 맞다 |
-| 9 | `App/Runtime/EntryPoints/EndingEntryPoint.cs:75` | 최종 순위 | **이 문서 범위 밖** — 엔딩 씬 항목에서 처리 |
+| 9 | `App/Runtime/EntryPoints/EndingEntryPoint.cs:77` | 최종 순위 | **이 문서 범위 밖** — 엔딩 씬 항목에서 처리 |
 | 10 | `Features/Match/Runtime/EvaluationCutscene.cs:192` | 평가 컷신의 슬롯 이름·점수 줄 | **자리만 옮긴다** (§6.9) |
 | 11 | `Features/DuelArena/Runtime/DuelArenaHud.cs:29` | 결투 진행·남은 인원·승자 | **자리만 옮긴다** (§6.9) |
 
-이미 uGUI로 올라와 있는 인게임 화면 넷은 그대로 쓴다. 다시 만들지 않는다.
+이미 uGUI로 올라와 있는 인게임 화면 다섯은 그대로 쓴다. 다시 만들지 않는다.
 
 | 클래스 | 레이어 | 만드는 곳 |
 |---|---|---|
-| `UI_Crosshair` | `UIFixed` | `InGameEntryPoint.cs:1345` — 코드로 조립 |
-| `UI_InteractionPrompt` | `UIFixed` | `InGameEntryPoint.cs:1359` — `INTERACTION_PROMPT` 프리팹 |
-| `UI_WeaponCooldown` | `UIFixed` | `InGameEntryPoint.cs:1377` — `WEAPON_COOLDOWN` 프리팹 |
-| `UI_MorningReview` | `UIWindow` | `MorningReviewStage.cs:130` — `MORNING_REVIEW` 프리팹 |
+| `UI_Crosshair` | `UIFixed` | `InGameEntryPoint.cs:1381` — 코드로 조립 |
+| `UI_InteractionPrompt` | `UIFixed` | `InGameEntryPoint.cs:1395` — `INTERACTION_PROMPT` 프리팹 |
+| `UI_WeaponCooldown` | `UIFixed` | `InGameEntryPoint.cs:1413` — `WEAPON_COOLDOWN` 프리팹 |
+| `UI_MorningReview` | `UIWindow` | `MorningReviewStage.cs:187` — `MORNING_REVIEW` 프리팹 |
+| `UI_InGameMenu` | `UIWindow` | `InGameMenuController.Start()` — 2026-09-16 신규 (§7) |
 
 ---
 
@@ -101,7 +109,7 @@ EvaluationCutscene  y = 0.06×H, 높이 40  → 1080에서 65~105   ← 주제 �
 
 컷신이 도는 동안 `PhaseController.OnGUI()`는 그대로 돈다 — `IsMatchOver`가 아직 false라
 early return에 걸리지 않는다. 결투장 HUD도 `0.06×H`부터 쓰지만, 결투는 `IsMatchOver`가
-true가 된 뒤에 열려(`PhaseController.cs:733`) 페이즈 바와는 만나지 않는다. **다만 알림
+true가 된 뒤에 열려(`PhaseController.cs:775`) 페이즈 바와는 만나지 않는다. **다만 알림
 배너와는 만난다** — 토스트는 `IsMatchOver`와 무관하게 `y = 62`에 그린다.
 
 ### 3.2 픽셀 좌표가 해상도를 따라가지 않는다
@@ -118,29 +126,30 @@ true가 된 뒤에 열려(`PhaseController.cs:733`) 페이즈 바와는 만나�
 
 ### 3.4 안내 문구가 실제 조작과 어긋난다
 
-- `PhaseController.cs:1061` — `"다 그렸으면 콘솔에서 준비"`. 플레이어에게 콘솔을 치라고
+- `PhaseController.cs:1190` — `"다 그렸으면 콘솔에서 준비"`. 플레이어에게 콘솔을 치라고
   적혀 있다. 프로토타입 시절 문구가 남은 것이다.
 - `CanvasPainter.cs:602` — `"1~8 색   B 브러쉬   X 지우개 …"`. 설정 창에서 키를 바꿀 수
   있게 됐으므로 **하드코딩된 키 이름을 그대로 두면 거짓말이 된다.** §6.6에서 실제
   바인딩을 읽어 표시한다.
 
-### 3.5 Esc를 두 곳에서 읽는다 — 2026-09-15 신규
+### 3.5 Esc 이중 판독 — 2026-09-16 해소됨
 
-`GameInstance.PumpEscape()` (`:183`)가 Esc를 한 곳에서만 읽는다는 것이 이 저장소의 규칙인데,
-`PlayerCameraController.Update()`가 **직접 한 번 더 읽는다.**
+> **이 절은 지난 판의 지적이고, 2026-09-16에 §7 구현과 함께 해결됐다.** 기록으로 남긴다.
 
-```csharp
-// PlayerCameraController.cs:259
-if (keyboard.escapeKey.wasPressedThisFrame)
-{
-    UnlockCursor();
-}
-```
+**무엇이 문제였나.** `GameInstance.PumpEscape()`가 Esc를 한 곳에서만 읽는다는 것이 이
+저장소의 규칙인데 `PlayerCameraController.Update()`가 직접 한 번 더 읽어 커서를 풀었다.
+그대로 두고 인게임 설정 진입을 붙였다면 **한 번의 Esc가 두 가지 일을 했을 것이다.**
 
-지금은 "조준 중에 Esc로 커서를 푼다"는 동작이라 눈에 띄지 않지만, **§7의 인게임 설정
-진입이 붙는 순간 한 번의 Esc가 두 가지 일을 한다** — 펌프가 설정 창을 열고, 카메라가
-커서를 푼다. 설정 창을 Esc로 닫을 때도 같은 프레임에 카메라가 반응한다. §8.1이 이것을
-정리한다.
+**어떻게 풀었나.** 둘 다 바뀌었다.
+
+- 펌프에 확장점이 생겼다 — `GameInstance.EscapeHandler` (`:30`). 씬이 자기 처리기를 꽂고,
+  `true`를 돌려주면 그 프레임의 Esc를 가져간다(`:200`). `InGameMenuController`가 이것을
+  쓴다. 펌프는 여전히 **Esc를 읽는 유일한 곳**이다.
+- 카메라는 물러섰다 — `PlayerCameraController.Update()` (`:241`)가
+  `PlayerActionGate.IsMenuBlocking`이거나 `InGameMenuController.OwnsEscape`인 동안
+  그 프레임을 통째로 건너뛴다. 메뉴가 설치되지 않은 씬에서만 예전 동작(`:278`)이 남는다.
+- 펌프는 그 앞에 텍스트 입력 보호도 얻었다 — `TMP_InputField`가 선택돼 있으면 Esc를
+  창에 넘기지 않는다. 대기방 채팅 Esc 한 번에 음성 창까지 닫히던 문제 때문이다.
 
 ---
 
@@ -211,6 +220,7 @@ ScaleWithScreenSize · 1920×1080 · match 0.5다. 16:9 해상도에서는 순�
 | `UI_QteGauge` | `UIFixed` | 세션이 사는 동안만 켜 두는 HUD. 입력을 막지 않는다 |
 | `UI_DrawingPalette` | `UIFixed` | 그리는 동안 항상 떠 있다 |
 | `UI_DrawingToolbar` | `UIFixed` | 위와 한 쌍 |
+| `UI_InGameMenu` | `UIWindow` | 2026-09-16 신규. Esc로 열리는 일시정지 메뉴 (§7) |
 | `UI_Settings` (인게임 진입) | `UIWindow` | 이미 `UIWindow`다. 그대로 쓴다 (§7) |
 
 **`UIPopup`과 `UIModal`은 인게임에서 쓰지 않는다.** 이 게임은 서버·호스트 권위
@@ -242,7 +252,7 @@ ScaleWithScreenSize · 1920×1080 · match 0.5다. 16:9 해상도에서는 순�
 
 ### 6.1 `UI_PhaseBar` — 페이즈 바 (A1)
 
-`PhaseController.DrawPhaseBar()` (`:1084`)를 대체한다.
+`PhaseController.DrawPhaseBar()` (`:1213`)를 대체한다.
 
 - 표시: `Round {n}/{total} · {페이즈} · {m:ss}`
 - 페이즈 이름과 색은 지금 값을 그대로 옮긴다 — 낮 `#FFD966`, 밤 `#9EB8FF`, 아침 `#FFA6BF`
@@ -253,13 +263,13 @@ ScaleWithScreenSize · 1920×1080 · match 0.5다. 16:9 해상도에서는 순�
 
 ### 6.2 `UI_PhaseBar` — 주제 줄 (A2)
 
-`DrawPromptBar()` (`:1069`)를 대체한다. `오늘의 주제 — {CurrentPrompt}`. 라운드 내내
+`DrawPromptBar()` (`:1198`)를 대체한다. `오늘의 주제 — {CurrentPrompt}`. 라운드 내내
 띄운다 — 밤에 무엇을 훔칠지, 아침에 무엇을 기준으로 평가할지가 같은 주제에서 나온다.
 주제가 길면 **줄이지 말고 두 줄로 흘린다.** 잘린 주제는 정보가 아니다.
 
 ### 6.3 `UI_PhaseBar` — 진행 줄 (A3)
 
-`DrawReadyBar()` (`:1046`)와 `DrawReviewBar()` (`:1020`)를 **한 줄로 합친다.** 둘은 같은
+`DrawReadyBar()` (`:1175`)와 `DrawReviewBar()` (`:1149`)를 **한 줄로 합친다.** 둘은 같은
 자리에 그리고 있고 동시에 뜨지 않는다.
 
 | 페이즈 | 문구 |
@@ -354,57 +364,56 @@ HUD까지 하얗게 덮는다.
 
 ---
 
-## 7. 인게임 설정 진입 (Jira `S15P21D204-482`)
+## 7. 인게임 설정 진입 (Jira `S15P21D204-482`) — 2026-09-16 구현됨
 
-**이 절만은 다른 파트와 합의가 필요하다.** §4~§6은 이 절을 기다리지 않는다.
+> **이 절은 더 이상 할 일이 아니다.** 지난 판까지는 "다른 파트와 합의가 필요한 항목"이었는데,
+> `d788788` 시점에 인게임 메뉴가 들어오면서 구현됐다. 아래는 **무엇이 들어왔고 무엇이 아직
+> 열려 있는지**를 적은 것이다. Jira 482는 이 내용으로 닫으면 된다.
 
-### 7.1 이미 되어 있는 것
+### 7.1 들어온 것
 
-- `UI_Settings`는 씬에 의존하지 않는다. `SettingsService`에서만 상태를 읽고 씬별
-  EntryPoint를 참조하지 않으며, 서비스는 `AppServices`에 등록돼 있다
-  (`SETTINGS_UI.md` §3.2·§4). **창을 여는 경로 하나만 더하면 된다.**
-- UI가 게임 입력을 먹는 스위치가 이미 있다 — `PlayerActionGate.IsUIBlocking`
-  (`Features/Player/Runtime/PlayerActionGate.cs:26`). `CanAct`(`:63`)와
-  `CanInteract`(`:128`)가 이 값을 본다.
+`App/Runtime/EntryPoints/InGameMenuController.cs` (157줄) 하나가 전부를 들고 있다.
 
-### 7.2 아직 없는 것
+| 항목 | 구현 |
+|---|---|
+| 여는 경로 | Esc → `GameInstance.EscapeHandler` → `InGameMenuController.HandleEscape()` |
+| 메뉴 화면 | `UI_InGameMenu` (`UIWindow`) — 계속하기 · 설정 · 방 나가기 |
+| 설정 창 | 기존 `UI_Settings`를 그대로 띄운다. 모달·토스트도 같은 프리팹 |
+| 입력 차단 | `PlayerActionGate.IsMenuBlocking` (신규). `IsUIBlocking`이 이 값을 포함하도록 바뀌었다 |
+| 커서 | 열기 전 `lockState`·`visible`를 저장하고 닫을 때 되돌린다. 열려 있는 동안 `LateUpdate`가 매 프레임 풀어 둔다 |
+| Esc 경합 | §3.5 — 카메라가 `OwnsEscape` 동안 물러선다 |
+| 정리 | `OnDestroy`에서 처리기를 이전 것으로 되돌리고 뷰를 `Unregister` 후 파괴 |
+| 회귀 테스트 | `Tests/Editor/InGameMenuTests.cs` |
 
-- `InGameEntryPoint`에 Esc 처리도 일시정지도 없다. `escapeKey`·`OnEscape`·`Pause` 어느
-  것도 없다.
-- Esc를 읽는 곳이 하나 더 있다 — `PlayerCameraController.cs:259`. §3.5·§8.1을 본다.
+**열리지 않는 조건을 따로 뒀다** — 그리는 중(`PaintingEasel.AnyPaintingActive`), 다른 UI가
+마우스를 쓰는 중, 또는 창·팝업이 떠 있으면 메뉴를 열지 않고 **이전 처리기에 넘긴다.**
+평가·그리기 화면의 Esc 동작이 그대로 남는 이유다.
 
-> **커서 소유 문제는 취소한다 (2026-09-15).** 이전 판은 "되돌릴 상태를 누가 소유하는지
-> 정해져 있지 않다"고 적었으나, **이미 소유자가 있다.**
-> `PlayerCameraController.SuppressCursorLock` (`:115`)이 "전체 화면 UI가 마우스를 써야
-> 하는 동안 켜는" 정적 게이트이고, 대기방(`WaitingRoomEntryPoint.cs:45`)과 이젤
-> (`PaintingEasel.cs:182`)이 이미 그렇게 쓰고 있다. 설정 창도 같은 것을 쓰면 된다 —
-> §7.4가 그렇게 바뀌었다.
+### 7.2 §7.3의 서버 합의 셋은 어떻게 됐나
 
-### 7.3 서버·호스트 담당과 정할 것 셋
+지난 판이 "서버·호스트 담당과 정할 것"으로 남겨 둔 셋 중 **하나는 코드로 답이 나왔고 둘은
+아직 열려 있다.**
 
-이 게임은 서버·호스트 권위 멀티플레이라 설정 창을 여는 동안에도 월드가 계속 돈다.
-혼자 멈출 수 없다.
+1. **입력 구멍 — 해결.** 메뉴가 열려도 송신은 멈추지 않는다.
+   `PlayerInputReader.CurrentFrame` (`:116`)이 `IsMenuBlocking`일 때 `PlayerInputFrame.Empty`를
+   돌려주고 `HostLocalInputSource` (`:83`)가 입력을 비운다. 즉 **30Hz `2000
+   PlayerInputBatchRequest`는 "정지" 값으로 계속 나간다.** 구멍이 생기지 않으므로 호스트가
+   따로 메울 것이 없다. 다만 이것이 **합의된 답인지 구현자의 선택인지는 확인되지 않았다.**
+2. **해상도 전환 중 `2907` 지연 — 열려 있음.** 메뉴에서 설정 창을 열어 해상도를 바꾸면
+   메인 스레드가 수백 ms 멈추는 것은 그대로다. 서버가 `GamePhaseTransitionReadyRequest`
+   지연을 어떻게 다루는지는 여전히 확인되지 않았고, 여파는 방 전체의 페이즈 진행에 간다
+   (`Features/Match/Runtime/GameLoopClientService.cs:390`).
+3. **인게임에서 화면 모드·해상도를 막을 것인가 — 열려 있음.** 지금은 막지 않는다.
+   설정 창의 화면 탭이 인게임에서도 전부 열려 있다. 2를 없애는 가장 싼 방법이 이것이다.
 
-1. **창을 여는 동안 로컬 입력을 멈출 것인가.** 멈추면 `2000 PlayerInputBatchRequest`
-   30Hz 송신에 구멍이 난다(`Features/PlayerMovement/Runtime/PlayerInputStream.cs:453`).
-   호스트가 그 구멍을 어떻게 메울지 — 마지막 입력을 유지할지, 정지로 볼지 — 를 정해야 한다.
-2. **해상도·화면 모드 전환이 메인 스레드를 수백 ms 멈춘다.** 그 사이 `2907
-   GamePhaseTransitionReadyRequest` 응답이 늦으면 여파가 나 혼자가 아니라 **방 전체의
-   페이즈 진행**에 간다(`Features/Match/Runtime/GameLoopClientService.cs:390`). 서버가
-   준비 응답 지연을 어떻게 다루는지 확인해야 한다.
-3. **인게임에서 화면 모드·해상도를 아예 막을 것인가.** 막는 쪽이 1·2를 동시에 없앤다.
+**남은 일은 2와 3뿐이고, 둘은 같은 결정이다.** 인게임에서 화면 모드·해상도 행을 잠그기로
+하면 잠금 표시와 사유 문구만 붙이면 된다 — 잠긴 행을 방향키가 건너뛰는 동작은 해상도 행에
+이미 구현돼 있다.
 
-### 7.4 합의 뒤에 할 일
+### 7.3 이 문서가 이후로 §7에 대해 할 말
 
-- 인게임에서 설정 창을 여는 경로 추가. `UI_Settings`는 그대로 쓴다.
-- 창이 열려 있는 동안 `PlayerActionGate.IsUIBlocking = true`. 닫을 때 되돌린다.
-- **커서는 `PlayerCameraController.SuppressCursorLock`으로 다룬다.** 열 때 `true`,
-  닫을 때 `false`. 상태를 따로 저장하지 않는다 — 카메라가 `OnEnable`과 `Update`에서
-  이 값을 보고 스스로 잠그고 푼다(`:229`, `:270`). 대기방과 이젤이 쓰는 방식 그대로다.
-- **Esc 이중 판독을 먼저 정리한다**(§8.1). 정리 전에 설정 진입을 붙이면 Esc 한 번에
-  창이 열리면서 커서까지 풀린다.
-- §7.3-3을 "막는다"로 정했다면 화면 탭의 해당 행에 잠금 표시와 사유 문구를 넣는다.
-  잠긴 행을 방향키가 건너뛰는 동작은 해상도 행에 이미 구현돼 있다.
+없다. 표시 계층만 남았고, 그건 §6.7의 "이미 uGUI인 것"과 같은 취급이다 — `UI_InGameMenu`의
+자리·서체를 §4.2·§9에 맞추는 것뿐이다.
 
 ---
 
@@ -412,25 +421,26 @@ HUD까지 하얗게 덮는다.
 
 ### 8.1 Esc 우선순위 — 확정
 
-Esc는 `GameInstance.PumpEscape()` (`App/Runtime/Bootstrap/GameInstance.cs:183`)가 한
-곳에서만 읽어야 한다. 지금 순서는 `TopModal` → `TopWindow`다.
+Esc는 `GameInstance.PumpEscape()` (`App/Runtime/Bootstrap/GameInstance.cs:185`)가 한
+곳에서만 읽는다. **2026-09-16 기준으로 이 규칙은 지켜지고 있다**(§3.5).
 
-**그런데 지금 규칙이 깨져 있다.** `PlayerCameraController.cs:259`이 Esc를 직접 읽어 커서를
-푼다(§3.5). **이것을 펌프 아래로 끌어내리는 것이 §7의 선행 조건이다.**
+지금 펌프의 순서는 이렇다.
 
-인게임에서 Esc가 닿을 수 있는 것은 다섯이고, 순서를 이렇게 정한다.
-
-| 순위 | 대상 | 처리 |
+| 순위 | 대상 | 상태 |
 |---|---|---|
-| 1 | 열린 모달 | `UIModal.OnEscape()` — 지금 그대로 |
-| 2 | 열린 창 (설정 창 포함) | `UIWindow.OnEscape()` — 지금 그대로 |
-| 3 | 진행 중인 QTE | **`QteRunner`가 펌프에서 호출받는다 — 새로 추가** |
-| 4 | 조준 중인 카메라 | 지금 `PlayerCameraController`가 직접 읽는 것 — **펌프로 옮긴다** |
-| 5 | 위가 전부 없을 때 | §7 합의 전까지 **아무 일도 하지 않는다** |
+| 0 | 편집 중인 `TMP_InputField` | 있으면 Esc를 아무에게도 넘기지 않는다 — **구현됨** |
+| 1 | 씬이 꽂은 `EscapeHandler` | `InGameMenuController`가 인게임 메뉴를 연다 — **구현됨** (§7) |
+| 2 | 열린 모달 | `UIModal.OnEscape()` — 구현됨 |
+| 3 | 열린 창 (설정 창 포함) | `UIWindow.OnEscape()` — 구현됨 |
+| 4 | 진행 중인 QTE | **아직 없다** — 아래 |
 
-3번과 4번이 새로 필요한 것이다. QTE는 `UIModal`도 `UIWindow`도 아니라 지금 펌프를 타지 않는데
-`QteHud`는 화면에 `ESC : 그만두기`라고 적고 있다(§6.5). **펌프에 QTE 단계를 넣거나 그
-안내를 지우거나 — 둘 중 하나는 해야 한다.** 넣는 쪽을 택한다.
+**남은 것은 4번 하나다.** QTE는 `UIModal`도 `UIWindow`도 아니라 펌프를 타지 않는데
+`QteHud`는 화면에 `ESC : 그만두기`라고 적고 있다(§6.5). **`QteRunner`를 펌프에 붙이거나
+그 안내를 지우거나 — 둘 중 하나는 해야 한다.** 붙이는 쪽을 택한다.
+
+붙일 자리는 `EscapeHandler`다. 인게임 메뉴가 이미 그 자리를 쓰고 있으므로,
+`InGameMenuController.HandleEscape()`가 메뉴를 열기 전에 "진행 중인 QTE가 있으면 그것부터"를
+한 줄 더 보는 쪽이 자연스럽다 — 그리는 중과 UI 차단을 이미 그렇게 걸러 내고 있다.
 
 ### 8.2 방향키
 
@@ -443,6 +453,18 @@ Esc는 `GameInstance.PumpEscape()` (`App/Runtime/Bootstrap/GameInstance.cs:183`)
 HUD는 기본적으로 `raycastTarget = false`다. 클릭을 받는 것은 **그리기 팔레트 하나뿐**이다
 (§6.6). 그 외에 클릭을 먹는 HUD가 있으면 `PlayerActionGate.IsPointerOverUI`가 켜져
 플레이어의 좌클릭이 조용히 사라진다.
+
+### 8.4 메뉴가 열려 있는 동안 — 2026-09-16 추가
+
+`PlayerActionGate.IsMenuBlocking`이 켜지면 이렇게 된다. HUD를 만들 때 같은 규칙을 따른다.
+
+- 게임 입력은 **비워서 계속 보낸다.** 끊지 않는다 (§7.2-1).
+- 카메라는 그 프레임을 통째로 건너뛴다.
+- `IsUIBlocking`이 참이 되므로 `CanAct`·`CanInteract`가 전부 닫힌다.
+- 커서는 매 프레임 풀린 상태로 유지된다.
+
+**HUD는 계속 그려진다.** 메뉴가 월드를 멈추지 못하므로(서버·호스트 권위), 페이즈 타이머와
+알림은 메뉴 뒤에서도 살아 있어야 한다. 메뉴를 여는 동안 HUD를 숨기지 않는다.
 
 ---
 
@@ -482,10 +504,10 @@ HUD는 기본적으로 `raycastTarget = false`다. 클릭을 받는 것은 **그
 |---|---|---|
 | 1 | §4 배치 규칙대로 `UI_PhaseBar`(A1~A3) + `UI_GameToast`(T) | §3.1 겹침이 지금 가장 눈에 띄는 결함이다. 둘은 같은 레이아웃 그룹이라 **함께** 해야 한다 |
 | 2 | `InGameUIBuilder` 골격과 §5.2 소유 통일 | 1단계 프리팹을 빌더로 흡수한다. `ToastPresenter.Ensure()`의 자가 생성을 여기서 걷어낸다 |
-| 3 | `UI_QteGauge` (§6.5) + §8.1의 Esc 정리(3·4순위) | QTE 안내가 실제 동작과 어긋나 있고, 카메라의 Esc 직접 판독도 여기서 펌프로 내린다. §7의 선행 조건이다 |
+| 3 | `UI_QteGauge` (§6.5) + §8.1의 Esc 4순위 | QTE 안내가 실제 동작과 어긋나 있다. 붙일 자리는 `EscapeHandler`로 이미 마련돼 있다 |
 | 4 | `UI_DrawingPalette` · `UI_DrawingToolbar` (§6.6) | 단축키를 실제 바인딩에서 읽는 부분이 설정 창과 맞물린다 |
-| 5 | §6.7 기존 넷과 §6.9 연출 둘의 자리·서체 정리 | 1~4가 끝나야 영역이 확정된다 |
-| 6 | §7 인게임 설정 진입 | **합의 대기.** 다른 단계를 막지 않는다 |
+| 5 | §6.7 기존 다섯과 §6.9 연출 둘의 자리·서체 정리 | 1~4가 끝나야 영역이 확정된다. `UI_InGameMenu`도 여기 포함된다 |
+| 6 | ~~§7 인게임 설정 진입~~ | **2026-09-16 완료.** 남은 것은 §7.2의 2·3(해상도 전환 제한)뿐이고 이 문서 범위 밖이다 |
 | 7 | §6.8 화면 효과를 포스트프로세싱으로 | 급하지 않다. 품질 3단계와 함께 |
 
 1~3단계가 "시급" 구간이다. 여기까지 하면 인게임 화면에서 **사람이 읽는 정보는 전부
@@ -510,8 +532,8 @@ uGUI**가 되고 겹침이 사라진다. 4~7은 그 뒤에 이어 붙이면 된�
 - [ ] QTE 키 3색 상태가 입력에 따라 바뀜, 실패 시 `실패 n회` 표시
 - [ ] 팔레트 클릭으로 색이 바뀌고 선택 테두리가 따라감
 - [ ] 도구 안내의 키 이름이 **설정에서 바꾼 키를 따라감**
-- [ ] Esc가 모달 → 창 → QTE → 카메라 순으로 **하나에만** 감
-- [ ] Esc 한 번에 커서가 풀리면서 창이 같이 열리지 않음
+- [ ] Esc가 입력창 → 메뉴 → 모달 → 창 → QTE 순으로 **하나에만** 감
+- [ ] 인게임 메뉴가 열려 있는 동안에도 페이즈 타이머와 알림이 계속 갱신됨 (§8.4)
 
 **회귀**
 - [ ] `ToastQueue` 병합 규칙 그대로 — 알림 넣는 코드는 한 줄도 안 고쳤는가
@@ -521,6 +543,7 @@ uGUI**가 되고 겹침이 사라진다. 4~7은 그 뒤에 이어 붙이면 된�
 
 **놓치기 쉬운 것**
 - [ ] 씬을 떠날 때 HUD가 전부 정리되는가 (`ToastPresenter`의 정적 `_instance` 잔존)
+- [ ] 메뉴를 닫은 뒤 커서 잠금이 열기 전 상태로 돌아오는가
 - [ ] TMP 폴백 0건 — 인게임 텍스트 전부 문화재돌봄체인가
 - [ ] `Selectable`이 전부 `Navigation.Mode.None`인가
 
@@ -530,7 +553,7 @@ uGUI**가 되고 겹침이 사라진다. 4~7은 그 뒤에 이어 붙이면 된�
 
 | # | 대상 | 내용 |
 |---|---|---|
-| 1 | 서버/호스트 | §7.3의 셋. 답이 오기 전까지 §11-6은 시작하지 않는다 |
+| 1 | 서버/호스트 | §7.2의 2·3 — 인게임 해상도 전환 중 `2907` 지연을 서버가 어떻게 다루는가, 아니면 인게임에서 화면 모드·해상도를 잠글 것인가. 지금은 잠기지 않은 채 열려 있다 |
 | 2 | 기획 | §6.3의 준비·평가 안내 문구 확정. 지금 `"콘솔에서 준비"`는 쓸 수 없다 |
 | 3 | 아트 | §6.4 알림 종류별 색 2벌, §6.5 QTE 키 칸 배경. 없으면 킷 v11 색으로 진행한다 |
 
@@ -538,26 +561,27 @@ uGUI**가 되고 겹침이 사라진다. 4~7은 그 뒤에 이어 붙이면 된�
 
 ## 14. 저장소 실사 근거
 
-이 문서의 판단은 전부 아래 지점에서 나왔다. `develop` `bd21d83`(2026-09-15 재점검) 기준이며, 다음 사람이
+이 문서의 판단은 전부 아래 지점에서 나왔다. `develop` `d788788`(2026-09-16 재점검) 기준이며, 다음 사람이
 다시 확인할 수 있게 줄 번호까지 남긴다.
 
 | 주장 | 근거 |
 |---|---|
 | `OnGUI` 런타임 11곳 | §2의 표. `grep -rn "void OnGUI"` 결과에서 에디터·플레이테스트 도구를 뺀 것 |
-| 페이즈 바와 알림이 겹침 | `PhaseController.cs:1041,1063,1079,1099`의 `Rect` y값과 `ToastPresenter.cs:17`의 `TopMargin = 62f` |
-| 컷신이 상단 스택을 덮음 | `EvaluationCutscene.cs:203`의 `Screen.height * 0.06f`, 그 사이 `PhaseController.cs:998`의 early return이 걸리지 않음 |
-| 결투는 페이즈 바와 안 만남 | `PhaseController.cs:733`에서 `IsMatchOver = true` 뒤에 `FinishMatch()` → `TryStartDeathmatch` |
+| 페이즈 바와 알림이 겹침 | `PhaseController.cs:1170,1192,1208,1228`의 `Rect` y값과 `ToastPresenter.cs:17`의 `TopMargin = 62f` |
+| 컷신이 상단 스택을 덮음 | `EvaluationCutscene.cs:203`의 `Screen.height * 0.06f`, 그 사이 `PhaseController.cs:1127`의 early return이 걸리지 않음 |
+| 결투는 페이즈 바와 안 만남 | `PhaseController.cs:775`에서 `IsMatchOver = true` 뒤에 `FinishMatch()` → `TryStartDeathmatch` |
 | `OnGUI`가 `CanvasScaler`를 안 탐 | 열한 곳 전부 `Screen.width`/`Screen.height` + 상수나 비율 |
-| `"콘솔에서 준비"` | `PhaseController.cs:1061` |
+| `"콘솔에서 준비"` | `PhaseController.cs:1190` |
 | 하드코딩 단축키 안내 | `CanvasPainter.cs:602` |
-| Esc 단일 펌프 | `GameInstance.cs:183` |
-| Esc를 두 번째로 읽는 곳 | `PlayerCameraController.cs:259` |
+| Esc 단일 펌프 | `GameInstance.cs:185`, 확장점 `EscapeHandler` `:30`·`:200` |
+| Esc 이중 판독이 해소됨 | `PlayerCameraController.cs:241`이 `IsMenuBlocking`·`OwnsEscape` 동안 프레임을 건너뛴다. 예전 직접 판독은 `:278`에만 남았다 |
 | QTE가 펌프를 안 탐 | `QteHud`는 `MonoBehaviour`이고 `QteRunner`도 `UIBase` 파생이 아님 |
-| 입력 차단 스위치가 이미 있음 | `PlayerActionGate.cs:26,63,128` |
-| 커서 소유자가 이미 있음 | `PlayerCameraController.SuppressCursorLock` (`:115`), 적용 지점 `:229`·`:270`, 쓰는 곳 `WaitingRoomEntryPoint.cs:45`·`PaintingEasel.cs:182` |
-| 커서를 직접 만지는 곳 | `EndingEntryPoint.cs:46`, `WaitingRoomEntryPoint.cs:46`, `PhaseController.cs:855`, `PlayerCameraController.cs:523,529` |
-| 인게임 입력 30Hz 송신 | `PlayerInputStream.cs:453` |
+| 입력 차단 스위치 | `PlayerActionGate.cs:27`(`IsMenuBlocking`, 신규)·`:28`(`IsUIBlocking`이 이를 포함)·`:184`·`:260` |
+| 커서 소유자 | `PlayerCameraController.SuppressCursorLock` (`:115`), 적용 지점 `:232`·`:289`·`:384`. 인게임 메뉴는 따로 저장·복원한다(`InGameMenuController.cs:70,93`) |
+| 커서를 직접 만지는 곳 | `EndingEntryPoint.cs:48`, `InGameMenuController.cs:72,80,155`, `PhaseController.cs:931`, `DuelArenaSpectatorCamera.cs:112`, `PlayerCameraController.cs:542,548` |
+| 인게임 입력 30Hz 송신 | `PlayerInputStream.cs:478`. 메뉴 중에는 `PlayerInputReader.cs:116`·`HostLocalInputSource.cs:83`이 값을 비울 뿐 송신은 계속된다 |
 | 페이즈 준비 응답 | `GameLoopClientService.cs:390` |
-| uGUI 넷의 생성 위치 | `InGameEntryPoint.cs:1345,1359,1377`, `MorningReviewStage.cs:130` |
-| 스스로 만드는 HUD | `ToastPresenter.Ensure()`, `CanvasPainter.cs:186`, `DuelArenaStage.cs:277`, `EvaluationCutscene.Play()` |
+| uGUI 화면의 생성 위치 | `InGameEntryPoint.cs:1381,1395,1413`, `MorningReviewStage.cs:187`, `InGameMenuController.Start()` |
+| 스스로 만드는 HUD | `ToastPresenter.Ensure()`, `CanvasPainter.cs:186`, `DuelArenaStage.cs:500`, `EvaluationCutscene.Play()` |
+| 인게임 메뉴 구현 | `InGameMenuController.cs`(157줄), `UI_InGameMenu`, 회귀 테스트 `Tests/Editor/InGameMenuTests.cs` |
 | 자유 색·전체 지우기 불가 | `DrawingHud.cs` 클래스 주석 — `NetworkCanvasBinding`이 색을 팔레트 인덱스로만 보냄 |
