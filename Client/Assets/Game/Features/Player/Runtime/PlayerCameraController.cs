@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -53,6 +54,26 @@ public sealed class PlayerCameraController : MonoBehaviour
     private float _yaw;
     private float _pitch = 12f;
     private bool _isInitialized;
+
+    // 그림 편집 중에는 평시 시점 전략보다 캔버스 구도가 우선합니다. 별도 카메라를
+    // 만들지 않고 현재 카메라를 고정하므로 포스트 프로세싱과 사용자 FOV 설정도 유지됩니다.
+    private Transform _fixedViewTarget;
+
+    private const float FixedViewPadding = 1.18f;
+    private const float DrawingCandidateRefreshSeconds = 0.35f;
+    private const float DrawingOcclusionLingerSeconds = 0.12f;
+    private const float DrawingMinimumOverlapRatio = 0.015f;
+    private const float DrawingMinimumOverlapPixels = 36f;
+    private const float DrawingRearFadeDepth = 0.75f;
+    private const float DrawingRearFadeHalfWidth = 0.6f;
+    private const float DrawingRearFadeHalfHeight = 1f;
+
+    private readonly Dictionary<CharacterRig, CharacterDitherFade> _drawingFades =
+        new Dictionary<CharacterRig, CharacterDitherFade>();
+    private readonly Dictionary<CharacterRig, float> _drawingLastOccludedAt =
+        new Dictionary<CharacterRig, float>();
+    private readonly List<CharacterRig> _drawingStaleRigs = new List<CharacterRig>();
+    private float _nextDrawingCandidateRefreshAt;
 
     /// <summary>
     /// <see cref="_context"/>가 지금 붙들고 있는 대상입니다.
@@ -133,6 +154,33 @@ public sealed class PlayerCameraController : MonoBehaviour
         _firstPersonStrategy?.Snap();
         _thirdPersonStrategy?.Snap();
         _aimStrategy?.Snap();
+    }
+
+    /// <summary>캔버스 정면 전체가 화면에 들어오도록 현재 플레이어 카메라를 고정합니다.</summary>
+    public void BeginFixedView(Transform target)
+    {
+        if (target == null || _camera == null)
+        {
+            return;
+        }
+
+        _fixedViewTarget = target;
+        RefreshDrawingFadeCandidates();
+        ApplyFixedView();
+        UpdateDrawingOcclusionFades();
+    }
+
+    /// <summary>요청한 캔버스가 소유한 고정 시점만 해제하고 평시 추적으로 복귀합니다.</summary>
+    public void EndFixedView(Transform target)
+    {
+        if (_fixedViewTarget == null || _fixedViewTarget != target)
+        {
+            return;
+        }
+
+        _fixedViewTarget = null;
+        SetAllDrawingFades(false);
+        SnapToTarget();
     }
 
     private void Awake()
@@ -433,8 +481,23 @@ public sealed class PlayerCameraController : MonoBehaviour
     {
         if (!_isInitialized)
         {
+            TickDrawingFades();
             return;
         }
+
+        if (_fixedViewTarget != null)
+        {
+            ApplyFixedView();
+            if (Time.unscaledTime >= _nextDrawingCandidateRefreshAt)
+            {
+                RefreshDrawingFadeCandidates();
+            }
+            UpdateDrawingOcclusionFades();
+            TickDrawingFades();
+            return;
+        }
+
+        TickDrawingFades();
 
         // 판이 끝나 플레이어가 파괴된 뒤 다음 Configure 가 오기 전까지의 몇 프레임을
         // 막습니다. 위 재바인딩이 정상 경로이고 이것은 안전망입니다 — 한 프레임이라도
@@ -447,6 +510,209 @@ public sealed class PlayerCameraController : MonoBehaviour
         Quaternion lookRotation = Quaternion.Euler(_pitch, _yaw, 0f);
         _currentStrategy?.Tick(_context, lookRotation, Time.deltaTime);
         ApplyFieldOfView(Time.deltaTime);
+    }
+
+    private void ApplyFixedView()
+    {
+        if (_camera == null || _fixedViewTarget == null)
+        {
+            return;
+        }
+
+        Transform cameraTransform = _camera.transform;
+        Vector3 surfaceCenter = _fixedViewTarget.position;
+        Vector3 surfaceNormal = _fixedViewTarget.forward;
+
+        float verticalFov = Mathf.Max(1f, _camera.fieldOfView) * Mathf.Deg2Rad;
+        float screenAspect = Screen.height > 0
+            ? Mathf.Max(0.01f, Screen.width / (float)Screen.height)
+            : Mathf.Max(0.01f, _camera.aspect);
+        float horizontalFov = 2f * Mathf.Atan(Mathf.Tan(verticalFov * 0.5f) * screenAspect);
+
+        Vector3 scale = _fixedViewTarget.lossyScale;
+        float halfWidth = Mathf.Abs(scale.x) * 0.5f;
+        float halfHeight = Mathf.Abs(scale.y) * 0.5f;
+        float verticalDistance = halfHeight / Mathf.Tan(verticalFov * 0.5f);
+        float horizontalDistance = halfWidth / Mathf.Tan(horizontalFov * 0.5f);
+        float distance = Mathf.Max(verticalDistance, horizontalDistance) * FixedViewPadding;
+        distance = Mathf.Max(distance, _camera.nearClipPlane + 0.1f);
+
+        cameraTransform.SetPositionAndRotation(
+            surfaceCenter + surfaceNormal * distance,
+            Quaternion.LookRotation(-surfaceNormal, _fixedViewTarget.up));
+    }
+
+    private void RefreshDrawingFadeCandidates()
+    {
+        _nextDrawingCandidateRefreshAt = Time.unscaledTime + DrawingCandidateRefreshSeconds;
+        CharacterRig[] rigs = FindObjectsByType<CharacterRig>(FindObjectsSortMode.None);
+        var liveRigs = new HashSet<CharacterRig>();
+
+        for (int i = 0; i < rigs.Length; i++)
+        {
+            CharacterRig rig = rigs[i];
+            if (rig == null || rig.VisualRoot == null || !rig.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            liveRigs.Add(rig);
+            if (_drawingFades.TryGetValue(rig, out CharacterDitherFade existing))
+            {
+                if (existing.VisualRoot == rig.VisualRoot) continue;
+                existing.Dispose();
+            }
+
+            _drawingFades[rig] = new CharacterDitherFade(rig.VisualRoot);
+        }
+
+        _drawingStaleRigs.Clear();
+        foreach (KeyValuePair<CharacterRig, CharacterDitherFade> pair in _drawingFades)
+        {
+            if (pair.Key == null || !liveRigs.Contains(pair.Key))
+                _drawingStaleRigs.Add(pair.Key);
+        }
+
+        for (int i = 0; i < _drawingStaleRigs.Count; i++)
+        {
+            CharacterRig rig = _drawingStaleRigs[i];
+            if (_drawingFades.TryGetValue(rig, out CharacterDitherFade fade)) fade.Dispose();
+            _drawingFades.Remove(rig);
+            _drawingLastOccludedAt.Remove(rig);
+        }
+    }
+
+    private void UpdateDrawingOcclusionFades()
+    {
+        if (!TryGetCanvasScreenRect(out Rect canvasRect, out float canvasDepth))
+        {
+            SetAllDrawingFades(false);
+            return;
+        }
+
+        float now = Time.unscaledTime;
+        foreach (KeyValuePair<CharacterRig, CharacterDitherFade> pair in _drawingFades)
+        {
+            CharacterRig rig = pair.Key;
+            CharacterDitherFade fade = pair.Value;
+            Bounds worldBounds = default;
+            bool hasWorldBounds = rig != null && fade.TryGetWorldBounds(out worldBounds);
+            bool insideRearFadeZone = hasWorldBounds && IntersectsRearFadeZone(worldBounds);
+            bool blocksCanvas = hasWorldBounds
+                && fade.TryGetScreenBounds(_camera, out Rect characterRect, out float characterDepth)
+                && characterDepth < canvasDepth - 0.02f
+                && HasMeaningfulScreenOverlap(canvasRect, characterRect);
+            bool occluding = insideRearFadeZone || blocksCanvas;
+
+            if (occluding) _drawingLastOccludedAt[rig] = now;
+            bool withinLinger = _drawingLastOccludedAt.TryGetValue(rig, out float lastSeen)
+                && now - lastSeen <= DrawingOcclusionLingerSeconds;
+            fade.SetFaded(occluding || withinLinger);
+        }
+    }
+
+    /// <summary>
+    /// 카메라 바로 뒤에서 외형이 카메라 평면을 뚫고 들어오기 전에 미리 페이드합니다.
+    /// 카메라 로컬 축으로 판정하므로 시점 방향이 바뀌어도 구역은 항상 시야 반대편만 향합니다.
+    /// </summary>
+    private bool IntersectsRearFadeZone(Bounds worldBounds)
+    {
+        if (_camera == null) return false;
+
+        Transform cameraTransform = _camera.transform;
+        Vector3 center = worldBounds.center;
+        Vector3 extents = worldBounds.extents;
+        Vector3 localMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+        Vector3 localMax = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+
+        for (int x = -1; x <= 1; x += 2)
+        for (int y = -1; y <= 1; y += 2)
+        for (int z = -1; z <= 1; z += 2)
+        {
+            Vector3 corner = center + Vector3.Scale(extents, new Vector3(x, y, z));
+            Vector3 local = cameraTransform.InverseTransformPoint(corner);
+            localMin = Vector3.Min(localMin, local);
+            localMax = Vector3.Max(localMax, local);
+        }
+
+        return localMax.x >= -DrawingRearFadeHalfWidth
+            && localMin.x <= DrawingRearFadeHalfWidth
+            && localMax.y >= -DrawingRearFadeHalfHeight
+            && localMin.y <= DrawingRearFadeHalfHeight
+            && localMax.z >= -DrawingRearFadeDepth
+            && localMin.z <= 0f;
+    }
+
+    private bool TryGetCanvasScreenRect(out Rect screenRect, out float depth)
+    {
+        screenRect = default;
+        depth = 0f;
+        if (_camera == null || _fixedViewTarget == null)
+        {
+            return false;
+        }
+
+        Vector3[] corners =
+        {
+            _fixedViewTarget.TransformPoint(new Vector3(-0.5f, -0.5f, 0f)),
+            _fixedViewTarget.TransformPoint(new Vector3(0.5f, -0.5f, 0f)),
+            _fixedViewTarget.TransformPoint(new Vector3(-0.5f, 0.5f, 0f)),
+            _fixedViewTarget.TransformPoint(new Vector3(0.5f, 0.5f, 0f)),
+        };
+
+        float minX = float.MaxValue;
+        float minY = float.MaxValue;
+        float maxX = float.MinValue;
+        float maxY = float.MinValue;
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector3 point = _camera.WorldToScreenPoint(corners[i]);
+            if (point.z <= _camera.nearClipPlane) return false;
+            minX = Mathf.Min(minX, point.x);
+            minY = Mathf.Min(minY, point.y);
+            maxX = Mathf.Max(maxX, point.x);
+            maxY = Mathf.Max(maxY, point.y);
+        }
+
+        Vector3 center = _camera.WorldToScreenPoint(_fixedViewTarget.position);
+        if (center.z <= _camera.nearClipPlane || maxX <= minX || maxY <= minY) return false;
+
+        depth = center.z;
+        screenRect = Rect.MinMaxRect(minX, minY, maxX, maxY);
+        return true;
+    }
+
+    private static bool HasMeaningfulScreenOverlap(Rect canvas, Rect character)
+    {
+        float width = Mathf.Min(canvas.xMax, character.xMax) - Mathf.Max(canvas.xMin, character.xMin);
+        float height = Mathf.Min(canvas.yMax, character.yMax) - Mathf.Max(canvas.yMin, character.yMin);
+        if (width <= 0f || height <= 0f) return false;
+
+        float overlapArea = width * height;
+        float referenceArea = Mathf.Min(canvas.width * canvas.height, character.width * character.height);
+        return overlapArea >= DrawingMinimumOverlapPixels
+            && overlapArea >= referenceArea * DrawingMinimumOverlapRatio;
+    }
+
+    private void SetAllDrawingFades(bool enabled, bool immediate = false)
+    {
+        foreach (CharacterDitherFade fade in _drawingFades.Values)
+            fade.SetFaded(enabled, immediate);
+        if (!enabled) _drawingLastOccludedAt.Clear();
+    }
+
+    private void TickDrawingFades()
+    {
+        foreach (CharacterDitherFade fade in _drawingFades.Values)
+            fade.Tick(Time.unscaledDeltaTime);
+    }
+
+    private void DisposeDrawingFades()
+    {
+        foreach (CharacterDitherFade fade in _drawingFades.Values) fade.Dispose();
+        _drawingFades.Clear();
+        _drawingLastOccludedAt.Clear();
+        _drawingStaleRigs.Clear();
     }
 
     /// <summary>조준 여부에 따라 시야각을 목표값 쪽으로 한 프레임 섞습니다.
@@ -475,6 +741,9 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     private void OnDisable()
     {
+        SetAllDrawingFades(false, immediate: true);
+        DisposeDrawingFades();
+        _fixedViewTarget = null;
         _currentStrategy?.Exit(_context);
 
         // 조준 중에 씬을 벗어나면 확대된 화면이 그대로 남습니다. 다음 씬이 같은 카메라를

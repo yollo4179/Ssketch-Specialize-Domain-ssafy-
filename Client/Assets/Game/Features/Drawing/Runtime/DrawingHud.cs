@@ -7,9 +7,9 @@ using UnityEngine.InputSystem;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 이젤에 상호작용하면 <see cref="PaintingEasel.IsPainting"/>이 켜지고 커서 잠금이
-/// 풀립니다(그 순간부터 시점이 고정되고 마우스가 자유로워집니다). 이 컴포넌트는 그
-/// 상태에서만 그려집니다.
+/// 낮 이젤이나 밤 그림에 상호작용하면 <see cref="CanvasPainter.IsEditing"/>이 켜지고
+/// 커서 잠금이 풀립니다(그 순간부터 캔버스 정면에 시점이 고정되고 마우스가 자유로워집니다).
+/// 이 컴포넌트는 그 상태에서만 그려집니다.
 /// </para>
 /// <para>
 /// <b>프로토타입에서 되살린 것입니다.</b> 그리기가 네트워크로 옮겨가면서 빠져 있었고,
@@ -48,7 +48,6 @@ public sealed class DrawingHud : MonoBehaviour
     private const float PanelPadding = 14f;
 
     private CanvasPainter _painter;
-    private PaintingEasel _easel;
 
     private Texture2D _pixel;
     private GUIStyle _label;
@@ -57,7 +56,6 @@ public sealed class DrawingHud : MonoBehaviour
     private void Awake()
     {
         _painter = GetComponent<CanvasPainter>();
-        _easel = GetComponent<PaintingEasel>();
     }
 
     private void OnDestroy()
@@ -67,10 +65,7 @@ public sealed class DrawingHud : MonoBehaviour
 
     private void OnGUI()
     {
-        // 이젤이 없는 캔버스(밤에 보강하는 그림)에서는 PaintingEasel 이 붙어 있지 않습니다.
-        // 그때는 CanvasPainter 가 켜 두는 플래그를 봅니다.
-        bool active = _easel != null ? _easel.IsPainting : _painter.ExternalPaintingActive;
-        if (!active) return;
+        if (!_painter.IsEditing) return;
 
         EnsureResources();
 
