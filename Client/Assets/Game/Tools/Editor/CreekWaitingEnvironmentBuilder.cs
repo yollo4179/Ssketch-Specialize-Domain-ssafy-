@@ -27,6 +27,7 @@ public static class CreekWaitingEnvironmentBuilder
         {
             StabilizeVegetation(root);
             BuildMountains(root);
+            BuildContinuousFloor(root);
             Material sky = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/WaitingDaySky.mat");
             if (sky == null)
             {
@@ -67,6 +68,79 @@ public static class CreekWaitingEnvironmentBuilder
         var recovery = root.GetComponent<FallRecoveryZone>();
         if (recovery == null) recovery = root.AddComponent<FallRecoveryZone>();
         recovery.Configure(config);
+    }
+
+    [MenuItem("Tools/Waiting Yard/Repair Floor Only")]
+    public static void RepairFloor()
+    {
+        if (EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play Mode first.");
+        var root = PrefabUtility.LoadPrefabContents(Path);
+        try
+        {
+            BuildContinuousFloor(root);
+            PrefabUtility.SaveAsPrefabAsset(root, Path);
+            AssetDatabase.SaveAssets();
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    private static void BuildContinuousFloor(GameObject root)
+    {
+        var existing = root.transform.Find("ContinuousFloorSupport");
+        if (existing != null) Object.DestroyImmediate(existing.gameObject);
+        var terrain = root.GetComponentInChildren<Terrain>();
+        if (terrain == null) throw new System.InvalidOperationException("Waiting terrain is missing.");
+        var data = terrain.terrainData;
+        Vector3 origin = terrain.transform.localPosition;
+        var group = new GameObject("ContinuousFloorSupport");
+        group.transform.SetParent(root.transform, false);
+        const int count = 129;
+        const float half = 32f, step = .5f;
+        var vertices = new Vector3[count * count];
+        var uv = new Vector2[vertices.Length];
+        var triangles = new List<int>();
+        float minimum = float.MaxValue;
+        for (int z = 0; z < count; z++)
+        for (int x = 0; x < count; x++)
+        {
+            float px = -half + x * step, pz = -half + z * step;
+            float y = origin.y + data.GetInterpolatedHeight(
+                Mathf.Clamp01((px - origin.x) / data.size.x),
+                Mathf.Clamp01((pz - origin.z) / data.size.z));
+            minimum = Mathf.Min(minimum, y);
+            int index = z * count + x;
+            vertices[index] = new Vector3(px, y - .025f, pz);
+            uv[index] = new Vector2(px / 8f, pz / 8f);
+            if (x == count - 1 || z == count - 1) continue;
+            // Overlap the terrain edge by half a metre; leave the creek interior intact.
+            if (px >= origin.x + .5f && px + step <= origin.x + data.size.x - .5f &&
+                pz >= origin.z + .5f && pz + step <= origin.z + data.size.z - .5f) continue;
+            triangles.Add(index); triangles.Add(index + count); triangles.Add(index + 1);
+            triangles.Add(index + 1); triangles.Add(index + count); triangles.Add(index + count + 1);
+        }
+        string meshPath = Folder + "/ContinuousFloorSkirt.asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        if (mesh == null) { mesh = new Mesh(); AssetDatabase.CreateAsset(mesh, meshPath); }
+        mesh.Clear(); mesh.vertices = vertices; mesh.uv = uv; mesh.triangles = triangles.ToArray();
+        mesh.RecalculateNormals(); mesh.RecalculateBounds(); EditorUtility.SetDirty(mesh);
+        group.AddComponent<MeshFilter>().sharedMesh = mesh;
+        group.AddComponent<MeshCollider>().sharedMesh = mesh;
+        string materialPath = Folder + "/ContinuousFloorSoil.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+        if (data.terrainLayers.Length > 0)
+            material.SetTexture("_BaseMap", data.terrainLayers[0].diffuseTexture);
+        material.SetFloat("_Smoothness", 0f);
+        EditorUtility.SetDirty(material);
+        group.AddComponent<MeshRenderer>().sharedMaterial = material;
+        var support = new GameObject("SealedUndergroundFloor");
+        support.transform.SetParent(group.transform, false);
+        support.transform.localPosition = new Vector3(0, minimum - 1.05f, 0);
+        support.AddComponent<BoxCollider>().size = new Vector3(64, 2, 64);
     }
 
     private static void StabilizeVegetation(GameObject root)

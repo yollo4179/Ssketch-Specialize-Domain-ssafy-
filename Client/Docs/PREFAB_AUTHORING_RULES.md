@@ -41,6 +41,10 @@ X1.35/Z1.25로 굽고 실내 가구 위치/차양/꽃 상자/테라스 좌석을
 
 ## 개울 숲 대기방 배치 (2026-09-13)
 
+`Tools > Waiting Yard > Repair Floor Only`는 ContinuousFloorSupport만 재생성한다.
+Terrain40m와 산 경계60m 사이를 메워64m 바닥을 만들고, 최저 지형 아래 보조 충돌 바닥을 둔다.
+전체 환경 재생성에도 포함된다. 개울 안쪽 높이/원본 TerrainData는 바꾸지 않는다.
+
 `Features/Environment/Prefabs/CreekWaitingRoom/PF_CreekWaitingRoom`은 작은 숲 대기방의
 환경 프리팹이다. `WillowCreekLayout.EnvironmentPrefab`으로 연결하며 지형 때문에 회전 0,
 스케일 1로 배치한다. 거울/화판/텔레포트는 기존 bootstrap이 연결한다.
