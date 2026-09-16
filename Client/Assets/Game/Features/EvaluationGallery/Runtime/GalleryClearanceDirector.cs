@@ -20,14 +20,40 @@ public static class GalleryClearanceDirector
     /// 돌려줍니다.
     /// </summary>
     /// <remarks>
-    /// 호스트가 아니거나 bridge·config가 없으면 아무것도 하지 않고 0을 돌려줍니다 —
-    /// 로컬 전용 씬과 단독 테스트에서도 페이즈 흐름은 그대로 돌아야 합니다.
+    /// 세 경우를 가릅니다.
+    /// <list type="bullet">
+    /// <item>권위 호스트 — 방 전원을 옮깁니다. bridge의 액터에는 호스트 자신도 들어
+    /// 있으므로 호스트도 함께 비켜납니다.</item>
+    /// <item>게스트 — <b>아무것도 하지 않습니다.</b> 위치는 호스트 권위이고, 스스로
+    /// 옮기면 다음 snapshot이 그것을 오차로 보고 원래 자리로 끌고 갑니다.</item>
+    /// <item>오프라인 — 로컬 플레이어를 직접 옮깁니다. 스냅샷을 보내는 쪽이 없어
+    /// 권위와 충돌하지 않습니다.</item>
+    /// </list>
+    ///
+    /// <b>오프라인을 <c>bridge == null</c>로 가리면 안 됩니다.</b> 오프라인 인게임 씬에도
+    /// 브리지 컴포넌트는 붙어 있고(<c>IsLocalAuthorityHost=false</c>, 액터 0), 그것을
+    /// 게스트로 오인하면 아무도 비켜나지 않은 채 벽이 섭니다. 방에 붙어 있는지는 호출자가
+    /// 아는 <paramref name="networkControlled"/>로만 알 수 있습니다.
     /// </remarks>
+    /// <param name="networkControlled">서버가 페이즈를 모는 세션인지입니다.
+    /// <c>PhaseController.NetworkControlled</c>를 그대로 넘깁니다.</param>
     public static int ClearFootprint(
+        HostAuthorityWorldBridge bridge, EvaluationGalleryConfig config,
+        bool networkControlled)
+    {
+        if (config == null) return 0;
+
+        if (bridge != null && bridge.IsLocalAuthorityHost) return ClearHostActors(bridge, config);
+
+        // 방에 붙어 있는데 권위 호스트가 아니면 게스트입니다. 손대지 않습니다.
+        if (networkControlled) return 0;
+
+        return ClearLocalPlayer(config);
+    }
+
+    private static int ClearHostActors(
         HostAuthorityWorldBridge bridge, EvaluationGalleryConfig config)
     {
-        if (bridge == null || !bridge.IsLocalAuthorityHost) return 0;
-        if (config == null) return 0;
 
         int moved = 0;
         foreach (HostAuthoritativeCharacter actor in bridge.Actors)
@@ -42,5 +68,36 @@ public static class GalleryClearanceDirector
         }
 
         return moved;
+    }
+
+    /// <summary>
+    /// 오프라인 전용 경로입니다. 로컬 플레이어 하나만 옮깁니다.
+    /// </summary>
+    /// <remarks>
+    /// <b><see cref="CharacterController"/>를 껐다 켜야 합니다.</b> 자기 위치를 스스로
+    /// 관리해서, 그냥 <c>position</c>을 바꾸면 다음 <c>Move</c>에서 원래 자리로
+    /// 되돌아갑니다 (<see cref="TeleportPad"/>에 같은 설명이 있습니다).
+    ///
+    /// 이 경로가 없으면 오프라인에서는 아무도 비켜나지 않은 채 전시 벽이 그대로 서서,
+    /// 원점에 있던 로컬 플레이어가 벽 안에 갇힙니다 — 갤러리를 상설로 두었던 원래
+    /// 이유가 그것이었습니다.
+    /// </remarks>
+    private static int ClearLocalPlayer(EvaluationGalleryConfig config)
+    {
+        PlayerInteractor interactor = Object.FindFirstObjectByType<PlayerInteractor>();
+        if (interactor == null) return 0;
+
+        Transform player = interactor.transform;
+        if (!config.IsInsideClearance(player.position)) return 0;
+
+        CharacterController controller = player.GetComponent<CharacterController>();
+        if (controller != null) controller.enabled = false;
+        player.SetPositionAndRotation(
+            config.ResolveClearancePosition(player.position),
+            Quaternion.Euler(0f, config.ClearanceYaw, 0f));
+        if (controller != null) controller.enabled = true;
+
+        Physics.SyncTransforms();
+        return 1;
     }
 }

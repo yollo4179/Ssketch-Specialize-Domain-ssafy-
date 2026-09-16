@@ -935,11 +935,12 @@ public sealed class PhaseController : MonoBehaviour
         AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
         if (services == null) return;
 
-        // 호스트가 아니면 디렉터가 스스로 아무것도 하지 않습니다. 위치는 호스트 권위라
-        // 클라이언트가 자기를 옮기면 다음 snapshot이 도로 끌고 갑니다.
+        // 누가 옮기는지는 디렉터가 가립니다 — 권위 호스트면 방 전원, 게스트면 아무것도,
+        // 오프라인이면 로컬 플레이어. NetworkControlled 를 넘기는 이유는 오프라인 씬에도
+        // 브리지 컴포넌트가 붙어 있어 브리지 유무로는 게스트와 구분되지 않기 때문입니다.
         EvaluationGalleryConfig config = EvaluationGalleryBootstrap.ResolveConfig();
         int moved = GalleryClearanceDirector.ClearFootprint(
-            FindFirstObjectByType<HostAuthorityWorldBridge>(), config);
+            FindFirstObjectByType<HostAuthorityWorldBridge>(), config, NetworkControlled);
         if (moved > 0)
             Debug.Log($"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
 
