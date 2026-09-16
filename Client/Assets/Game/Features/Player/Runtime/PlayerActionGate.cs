@@ -39,6 +39,41 @@ public static class PlayerActionGate
     /// <summary>맨손 공격을 다시 낼 수 있게 되는 시각입니다.</summary>
     private static float _bareHandReadyAt;
 
+    /// <summary>속박이 풀리는 시각입니다.</summary>
+    private static float _movementBoundUntil;
+
+    /// <summary>
+    /// 속박 함정에 걸려 <b>이동만</b> 막힌 상태입니다.
+    /// </summary>
+    /// <remarks>
+    /// 기절과 다릅니다. 기절은 조작 전체를 빼앗고 넘어지는 연출이 따르지만, 속박은
+    /// 제자리에 묶어 둘 뿐입니다 — <b>시선을 돌리고 아이템을 쓰는 것은 그대로</b>
+    /// 됩니다. 그래서 StunnableActor 를 쓰지 않고 따로 둡니다.
+    /// </remarks>
+    public static bool IsMovementBound => Time.time < _movementBoundUntil;
+
+    /// <summary>속박이 풀리기까지 남은 시간(초)입니다. 표시용입니다.</summary>
+    public static float MovementBoundRemaining =>
+        Mathf.Max(0f, _movementBoundUntil - Time.time);
+
+    /// <summary>
+    /// 속박을 겁니다. 이미 걸려 있으면 <b>더 긴 쪽</b>이 남습니다.
+    /// </summary>
+    /// <remarks>
+    /// 짧은 속박이 나중에 들어와 긴 속박을 덮으면, 함정을 연달아 밟은 사람이 오히려
+    /// 빨리 풀려납니다.
+    /// </remarks>
+    public static void ApplyMovementBind(float seconds)
+    {
+        if (seconds <= 0f) return;
+
+        float until = Time.time + seconds;
+        if (until > _movementBoundUntil) _movementBoundUntil = until;
+    }
+
+    /// <summary>페이즈 전환처럼 즉시 풀어야 할 때 씁니다.</summary>
+    public static void ClearMovementBind() => _movementBoundUntil = 0f;
+
     /// <summary>
     /// 지금이 싸울 수 있는 페이즈인지입니다.
     /// </summary>
@@ -223,6 +258,7 @@ public static class PlayerActionGate
     {
         IsUIBlocking = false;
         _bareHandReadyAt = 0f;
+        _movementBoundUntil = 0f;
         _heldItemFiredPending = false;
     }
 }

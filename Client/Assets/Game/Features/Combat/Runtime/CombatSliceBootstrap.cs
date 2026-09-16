@@ -86,6 +86,10 @@ public static class CombatSliceBootstrap
             layout.ItemPickupPosition(6));
         SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, SmokeGrenadeDisplayName,
             layout.ItemPickupPosition(7));
+
+        // 함정은 하나만 깔면 됩니다 — 들고 있는 동안 휠로 세 종류를 모두 씁니다.
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, VisionTrapDisplayName,
+            layout.ItemPickupPosition(8));
     }
 
     /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
@@ -93,6 +97,9 @@ public static class CombatSliceBootstrap
     private const string StunGunDisplayName = "스턴건";
     private const string FlashbangDisplayName = "섬광탄";
     private const string SmokeGrenadeDisplayName = "연막탄";
+
+    /// <summary>함정은 세 종류가 한 아이템이라 하나만 깔고, 나머지는 휠로 고릅니다.</summary>
+    private const string VisionTrapDisplayName = "시야 방해 함정";
 
     /// <summary>
     /// 카탈로그에서 이름으로 하나를 찾아 공용 픽업으로 깔아 둡니다.
@@ -137,6 +144,10 @@ public static class CombatSliceBootstrap
         CatalogWeapon weapon = pickup.GetComponent<CatalogWeapon>();
         weapon.Configure(definition);
         weapon.Configure(poolScope);
+
+        // 함정이면 세 종류의 정의를 모두 넘깁니다. 하나만 넘기면 휠 전환이 돌 곳이
+        // 없어 한 종류만 쓰는 아이템이 됩니다.
+        if (definition.TrapKind != eTrapKind.None) weapon.ConfigureTraps(weapons);
     }
 
     private static void SpawnTestPickupIfMissing(PoolScope poolScope, PrefabFactory prefabs,

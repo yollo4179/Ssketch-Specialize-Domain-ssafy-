@@ -27,6 +27,16 @@ public interface IWeaponAmmo
     /// <summary>재장전이 끝나기까지 남은 시간(초)입니다.</summary>
     float ReloadRemaining { get; }
 
+    /// <summary>
+    /// HUD 를 <b>개수</b>로 보여줄지입니다. false 면 쿨타임 표시로 갑니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 HUD 가 <c>MagazineSize &gt; 1</c> 같은 규칙으로 추측했습니다. 그러다
+    /// 개수가 1인 함정(폭발형)이 "쿨타임 무기"로 오인되어 남은 개수가 보이지 않았습니다.
+    /// 무엇으로 보여야 하는지는 무기가 아는 편이 맞습니다.
+    /// </remarks>
+    bool ShowsAmmoCount { get; }
+
     /// <summary>수동 재장전(R)을 시도합니다.
     /// 이미 재장전 중이거나 탄창이 가득 차 있으면 아무 일도 하지 않고 false를 돌려줍니다.</summary>
     bool TryBeginReload();

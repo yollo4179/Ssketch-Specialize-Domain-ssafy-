@@ -102,11 +102,10 @@ public sealed class UI_WeaponCooldown : UIFixed
         //   재장전 중 "재장전"       게이지 = 재장전 진행률
         // 발사 간격(연사 쿨타임)은 게이지에 쓰지 않습니다 - 한 발마다 0.2초씩 깜빡여
         // 재장전과 구분이 안 되기 때문입니다.
-        // 탄창이 <b>실제로 있는</b> 무기만 탄약 표시로 갑니다. 정의상 탄창이 없는 무기도
-        // MagazineSize 가 1 로 들어오는데(완전판 §4.1: 탄창 없이 쿨타임만), 그것까지 탄약
-        // 표시로 보내면 8초 쿨타임 내내 "준비"라고 적혀 있어 실제와 어긋납니다.
+        // 개수로 보여줄지는 <b>무기가</b> 답합니다. 여기서 수치로 추측하면 개수가 1인
+        // 함정이 "쿨타임 무기"로 오인되어 남은 개수가 보이지 않습니다.
         IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
-        if (ammo != null && (ammo.MagazineSize > 1 || ammo.ReloadDuration > 0f))
+        if (ammo != null && ammo.ShowsAmmoCount)
         {
             UpdateAmmoView(ammo);
             return;
@@ -145,7 +144,9 @@ public sealed class UI_WeaponCooldown : UIFixed
     /// </remarks>
     private void UpdateAmmoView(IWeaponAmmo ammo)
     {
-        bool singleShot = ammo.MagazineSize <= 1;
+        // 재장전이 없는 한 발짜리(스턴건)만 시간으로 보여줍니다. 함정은 재장전이 없지만
+        // 개수가 정보이므로 여기 해당하지 않습니다.
+        bool singleShot = ammo.MagazineSize <= 1 && ammo.ReloadDuration > 0f;
 
         if (ammo.IsReloading)
         {

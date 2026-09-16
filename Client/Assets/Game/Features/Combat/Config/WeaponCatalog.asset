@@ -163,20 +163,52 @@ MonoBehaviour:
     MuzzleEffect: {fileID: 178120, guid: 134acf54a988c0641bd67617d5ab5a9e, type: 3}
     ProjectileEffect: {fileID: 165292, guid: 0be5aadc5891ed24688334e31db5abcd, type: 3}
     ImpactEffect: {fileID: 122924, guid: 02602c03e3a632f44a268976f34add18, type: 3}
-  - DisplayName: "\uD568\uC815"
+  - DisplayName: "\uC2DC\uC57C \uBC29\uD574 \uD568\uC815"
     IsSpecItem: 1
     Grade: 1
-    Behavior: 2
+    Behavior: 0
+    TrapKind: 1
     LegacyPickupId: 0
     Model: {fileID: 0}
-    NetworkDefinitionId: 0
+    NetworkDefinitionId: 658
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
-    CooldownSeconds: 5
-    MagazineSize: 1
+    CooldownSeconds: 0
+    MagazineSize: 4
     ReloadSeconds: 0
-    StunSeconds: 1.5
+    StunSeconds: 0
+    StunImpact: 100
+    KnockbackSpeed: 0
+    BlindSeconds: 5
+    SmokeSeconds: 0
+    SmokeRadius: 0
+    SmokeEffect: {fileID: 0}
+    Range: 6
+    ProjectileSpeed: 10
+    ProjectileGravityScale: 0
+    BlastRadius: 0
+    BlastForce: 0
+    BlastUpwardBoost: 0
+    FxFamily: Magic
+    MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
+    ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
+    ImpactEffect: {fileID: 193442, guid: 12673f4cc7f725d4082ece9c7c724b9c, type: 3}
+  - DisplayName: "\uC18D\uBC15 \uD568\uC815"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 0
+    TrapKind: 2
+    LegacyPickupId: 0
+    Model: {fileID: 0}
+    NetworkDefinitionId: 659
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
+    CooldownSeconds: 0
+    MagazineSize: 2
+    ReloadSeconds: 0
+    StunSeconds: 3
     StunImpact: 100
     KnockbackSpeed: 0
     BlindSeconds: 0
@@ -186,8 +218,39 @@ MonoBehaviour:
     Range: 6
     ProjectileSpeed: 10
     ProjectileGravityScale: 0
-    BlastRadius: 2.5
+    BlastRadius: 0
     BlastForce: 0
+    BlastUpwardBoost: 0
+    FxFamily: Magic
+    MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
+    ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
+    ImpactEffect: {fileID: 193442, guid: 12673f4cc7f725d4082ece9c7c724b9c, type: 3}
+  - DisplayName: "\uD3ED\uBC1C \uD568\uC815"
+    IsSpecItem: 1
+    Grade: 1
+    Behavior: 0
+    TrapKind: 3
+    LegacyPickupId: 0
+    Model: {fileID: 0}
+    NetworkDefinitionId: 660
+    ModelScale: 1
+    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
+    CooldownSeconds: 0
+    MagazineSize: 1
+    ReloadSeconds: 0
+    StunSeconds: 2
+    StunImpact: 100
+    KnockbackSpeed: 0
+    BlindSeconds: 0
+    SmokeSeconds: 0
+    SmokeRadius: 0
+    SmokeEffect: {fileID: 0}
+    Range: 6
+    ProjectileSpeed: 10
+    ProjectileGravityScale: 0
+    BlastRadius: 6.5
+    BlastForce: 48
     BlastUpwardBoost: 0
     FxFamily: Magic
     MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}

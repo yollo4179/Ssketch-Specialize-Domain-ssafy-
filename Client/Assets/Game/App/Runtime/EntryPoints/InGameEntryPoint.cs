@@ -313,6 +313,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _player.AddComponent<PlayerVisionEffects>();
             }
 
+            EnsureTrapReceivers(_player);
+
             PlayerInteractor interactor = _player.GetComponent<PlayerInteractor>();
             if (interactor == null)
             {
@@ -1323,6 +1325,27 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
 
         return stunnable;
+    }
+
+    /// <summary>
+    /// 함정을 밟았을 때 효과를 받을 부품을 붙입니다.
+    /// </summary>
+    /// <remarks>
+    /// 암전은 카메라 설정을 바꾸므로 캐릭터 모델 루트를 알아야 합니다 — 어둠 속에 남길
+    /// 대상이 그 모델이기 때문입니다. 없으면 화면이 완전히 검게만 됩니다.
+    /// </remarks>
+    private static void EnsureTrapReceivers(GameObject player)
+    {
+        TrapDarknessEffect darkness = player.GetComponent<TrapDarknessEffect>();
+        if (darkness == null) darkness = player.AddComponent<TrapDarknessEffect>();
+
+        CharacterRig rig = player.GetComponent<CharacterRig>();
+        if (rig != null && rig.VisualRoot != null) darkness.Configure(rig.VisualRoot);
+
+        if (player.GetComponent<TrapTriggerWatcher>() == null)
+        {
+            player.AddComponent<TrapTriggerWatcher>();
+        }
     }
 
     /// <summary>

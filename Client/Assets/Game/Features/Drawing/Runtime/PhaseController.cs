@@ -348,8 +348,29 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     /// <summary>그릴 수 없는 페이즈로 넘어갔으면 진행 중이던 그리기를 강제로 끝냅니다.</summary>
+    /// <summary>
+    /// 밤이 끝나면 바닥에 남은 함정을 모두 걷습니다.
+    /// </summary>
+    /// <remarks>
+    /// 함정은 밤(도둑질)에만 쓰는 물건입니다. 남겨 두면 다음 페이즈의 그림 배달 동선이나
+    /// 평가 전시장까지 지뢰밭이 되고, 라운드가 넘어가며 계속 쌓입니다.
+    ///
+    /// 걸려 있던 효과도 함께 걷습니다 — 페이즈가 바뀌었는데 화면이 검은 채로 남거나
+    /// 움직일 수 없으면 그 라운드를 통째로 놓칩니다.
+    /// </remarks>
+    private static void RecoverTrapsOutsideNight(DrawingSessionPhase phase)
+    {
+        if (phase == DrawingSessionPhase.Chaos) return;
+
+        TrapDevice.RecoverAll();
+        TrapDarknessEffect.Local?.Clear();
+        PlayerActionGate.ClearMovementBind();
+    }
+
     private static void ForceFinishPaintingInteractions(DrawingSessionPhase phase)
     {
+        RecoverTrapsOutsideNight(phase);
+
         if (MatchPhaseMap.AllowsPainting(phase)) return;
 
         foreach (PaintingEasel easel in
