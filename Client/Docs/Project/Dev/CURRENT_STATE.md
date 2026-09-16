@@ -1,6 +1,20 @@
 # Current Implementation State
 
 
+## 2026-09-16 — WaitingRoom Pad 공통 베이스 리팩터링
+
+`ReadyPad`, `SkinChangePad`, `RoomLeavePad`가 `PadBase`를 상속한다. 세 컴포넌트에 중복돼 있던
+Pad Trigger·로컬 플레이어 Collider 캐시, Bounds 사전 검사와 `Physics.ComputePenetration`
+겹침 판정, `MaterialPropertyBlock` 상태등 갱신을 베이스로 모았다.
+
+`MaterialPropertyBlock`은 각 Pad 인스턴스가 하나씩 소유하며 lazy init 없이 `PadBase.Awake`에서
+생성한다. 자식 클래스에는 setter 없는 protected getter만 제공해 참조 교체를 막고, 상태등
+갱신은 베이스 메서드를 사용한다.
+기존 입력 키, 안내 문구, 콜백 조건, 준비 요청 직렬화, 색상과 Ready 진단 로그는 변경하지 않았다.
+Unity Roslyn 응답 파일 기준 Runtime/Editor 전체 소스 컴파일은 오류 0이며, Unity Test Runner와
+Play Mode 회귀 검증은 아직 실행하지 않았다.
+
+
 ## 2026-09-16 — 권위 호스트 백그라운드 성능 모드
 
 WaitingRoom을 포함해 로컬 클라이언트가 실제 권위 호스트 시뮬레이션을 시작하면
