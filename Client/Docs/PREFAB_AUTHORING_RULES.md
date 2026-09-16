@@ -1,5 +1,26 @@
 # Prefab / 설정 에셋 제작·검증 규칙
 
+## 메인 맵 물길/엄폐물 확장 (2026-09-16)
+
+현재 MapLayoutConfig.EnvironmentPrefab은 MainVillageNature/Wetlands/PF_MainVillageWetlands를 사용한다.
+Tools > Main Map > Build Waterways and Dense Cover는 기반 PF_MainVillageNature와 지형을 복사해 개울 4개, 엄폐물과 물가 식생을 굽는다. 원본 맵을 변경한 후 이 메뉴를 다시 실행해야 파생 맵에 반영된다. 생성 결과 수동 편집은 덮이므로 변경은 MainMapWetlandsBuilder에도 반영한다. 물가는 기존 Synty 물 재질을 재사용하고 신규 패키지는 필요 없다.
+
+
+## 인게임 대기실 스타일 환경 (2026-09-14)
+
+`Tools > Main Map > Add Chase Cover`는 시야 차단 돌담 및 양측 탈출 공간을 갱신한다.
+은신처 주위 생성 바위/나무와 Terrain 경사를 함께 조정하므로 실행 후 CC 이동을 검증한다.
+
+소품은 `MainMapDetailBuilder`의 `Tools > Main Map > Add Synty Scenic Details`로 갱신한다.
+집 옆 정원/길 이정표/숲 쉼터/이끼 유적을 생성하며, 쉼터 안의 생성 식생/바위만 비운다.
+기존 프리팹 수동 배치 변경은 재생성 전에 생성기에도 반영한다.
+
+`MainVillageNature/PF_MainVillageNature`는 MapLayoutConfig.EnvironmentPrefab에서 연결한다.
+`Tools > Main Map > Build Waiting Forest Style`로 대기실 실제 에셋과 재질을 재사용해 굽는다.
+Terrain은 중앙/집/기존 VillagePaths/랜드마크 평지를 보존한다. 길은 Terrain 레이어로 칠한다.
+기존 랜드마크는 런타임이 추가하며 환경에 포함된 조명/게임플레이 집은 없다.
+프리팹 수동 편집 후 재생성하면 덮인다. 좌표 설정 변경 후 환경도 다시 구워 검증할 것.
+
 ## 메인 맵 확장 주택 (2026-09-14)
 
 문은 중앙 DoorLockAnchor의 E 상호작용으로 조작한다. 두 HouseDoor의
