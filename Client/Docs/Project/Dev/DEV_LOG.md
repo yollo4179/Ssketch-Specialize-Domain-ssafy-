@@ -1,5 +1,10 @@
 # Development Log
 
+- 2026-09-16 — `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 겹침 판정과 상태등
+  처리를 `PadBase`로 추출했다. `MaterialPropertyBlock`은 private 인스턴스 필드와 setter 없는
+  protected getter로 두고 lazy init 없이 `Awake`에서 생성한다. 기존 입력·콜백·색상·로그 동작은
+  유지했으며 Runtime/Editor 전체 소스 컴파일 오류 0, Unity Test Runner와 Play Mode는 미실행이다.
+
 - 2026-09-16 — 평가 카드의 페이즈 진입 자동 표시와 F3 입력·자동 생성·안내를 제거했다.
   UI·프리팹과 전시장·E 상호작용은 보존. Runtime C# 빌드 오류 0, 기존 경고 2; Play Mode 미실행.
 

@@ -1,4 +1,19 @@
 # AI Handoff
+
+## 2026-09-16 — WaitingRoom Pad 베이스 클래스 추출
+
+- `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 캐시·실제 겹침 판정·상태등
+  `MaterialPropertyBlock` 처리를 `PadBase`로 이동했다.
+- `_propertyBlock`은 `PadBase`의 private 인스턴스 필드이며 자식에는 setter 없는 protected
+  getter만 제공한다. lazy init 없이 `Awake`에서 생성하고 `ReadyPad.Awake`는 `base.Awake`를
+  먼저 호출한다. MonoBehaviour 필드 초기화 중 발생하던 `MaterialPropertyBlock.CreateImpl`
+  예외를 제거한다.
+- 리팩터링 전후의 입력, 콜백 조건, Collider 필터와 순서, 상태 색상, Ready 진단 로그 및 인자
+  검증 순서를 대조해 유지했다. 직렬화 필드는 기존 자식 클래스에 그대로 남겼다.
+- 검증: Unity가 생성한 Roslyn 응답 파일에 신규 소스를 포함해 Runtime 및 Editor 전체 소스를
+  직접 컴파일했고 오류 0(기존 경고만 유지)을 확인했다. 기존 Pad 테스트도 Editor 소스 컴파일을
+  통과했다. Unity Test Runner와 Play Mode 동작 검증은 실행하지 않았다.
+
 ## 2026-09-16 — 설치 프리팹 fileID/GUID 오류 실제 원인 수정
 
 - Unity Editor.log에서 설치 프리팹에 `unexpected file IDs and is likely to be corrupt` 오류를 확인했다. 기존 1/2/3 fileID를 정상 범위의 고유 64비트 ID로 변경하고 내부 참조를 함께 갱신했다. Resources.Load의 문자열/경로 문제가 아니라 PrefabImporter가 에셋을 거부한 문제였다.
