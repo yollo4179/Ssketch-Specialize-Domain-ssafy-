@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="300" viewBox="0 0 320 300">
+<defs><linearGradient id="oak" x2=".6" y2="1"><stop stop-color="#cdb17a"/><stop offset="1" stop-color="#b99862"/></linearGradient><clipPath id="edge"><path d="M142 8C240-2 304 47 312 118S272 249 214 277 64 302 30 259 4 156 13 102 58 17 142 8Z"/></clipPath></defs>
+<path d="M142 16C240 6 304 55 312 126S272 257 214 285 64 310 30 267 4 164 13 110 58 25 142 16Z" fill="#614e36"/>
+<path d="M142 8C240-2 304 47 312 118S272 249 214 277 64 302 30 259 4 156 13 102 58 17 142 8Z" fill="url(#oak)" stroke="#725a3b" stroke-width="4"/>
+<path d="M30 94C51 38 96 17 143 14 208 7 258 27 280 57M32 251C60 287 153 289 210 270" fill="none" stroke="#f3dbab" stroke-width="3" opacity=".8"/>
+<g clip-path="url(#edge)" stroke="#9e7b49" fill="none" opacity=".2" stroke-width="2"><path d="M2 48C100 35 216 52 328 43M0 104C113 96 212 113 330 103M0 169C68 161 179 181 331 163M0 227C100 215 204 238 327 220M0 264C151 252 211 270 327 255"/><path d="M122 147C167 138 184 154 208 148M30 202C86 193 92 204 128 201"/></g>
+<ellipse cx="244" cy="62" rx="30" ry="37" transform="rotate(-20 244 62)" fill="#756b4d" stroke="#94713f" stroke-width="4"/>
+<path d="M230 31C208 39 208 68 224 88" fill="none" stroke="#4f4837" stroke-width="5" opacity=".6"/>
+</svg>

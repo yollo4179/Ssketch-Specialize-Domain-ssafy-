@@ -1,5 +1,31 @@
 # AI Handoff
 
+## 2026-09-17 — 최종 적용 범위 / 전달
+
+- 방 목록·코드 입장·오류 UI는 수정/이식 금지. 기존 완료 구현 보존, 신규 RoomJoinVisual/관련 6개 PNG 제거.
+- 최종 10개 프리팹 / 42개 PNG / 범위 내 15개 Unity 렌더 재검증 통과. HTML 189개 검사 결과 유지.
+- 다른 작업자는 feat/ingame-ui-assets의 에셋 커밋까지 받은 뒤 WOODLAND_UI_INTEGRATION.md를 따른다.
+  이전 890e9335 병합 커밋만으로는 에셋이 전달되지 않는다. 기존 무관한 dirty 변경은 커밋 대상에서 제외한다.
+- 제거본 복구 위치: C:/Users/SSAFY/.codex/visualizations/2026/09/14/01a09fe3-21e3-7860-a601-a137710c575e/excluded-roomjoin-20260917.
+- 아래 11개/21개 및 미커밋 문구는 정정 전 이력이다. 최신 범위는 이 항목과 적용 가이드를 따른다.
+
+## 2026-09-17 — develop 통합 후 시각 에셋 인계
+
+- 다른 작업자 적용 가이드: `Docs/UI/WOODLAND_UI_INTEGRATION.md` (전달 파일·화면별 연결·검증 순서).
+  신규 에셋은 로컬 미커밋/미푸시이며 병합 커밋만으로 다른 PC에 전달되지 않는다.
+- 브랜치 `feat/ingame-ui-assets`, HEAD 병합 `890e9335`, 포함된 develop `bfd56c7b`.
+  충돌은 개발 문서만 양쪽 보존으로 해결했다. 기존 dirty 자산/공용 TMP 변경은 보존했다.
+- 복구 백업: `C:/Users/SSAFY/.codex/visualizations/2026/09/14/01a09fe3-21e3-7860-a601-a137710c575e/pre-develop-bfd56c7b-20260917`.
+  215개 파일과 SHA256 manifest.csv. 문서 한정 stash `c9f823a89ae7fb6bdd82337d9155f10bf07f2034`도 복구용으로 유지.
+  이미 apply/충돌 해결했으므로 무심코 다시 적용하지 않는다.
+- 사용자 승인으로 TMP 캐시 보류 해소. PNG 42 / 시각 프리팹 11 / Unity 렌더 21 / HTML 검사 189 통과.
+  기준 문서 `Assets/Game/UI/InGame/README.md`, 비교 화면 `Art/UI/Prototypes/InGameHUD/unity-assets-gallery.html`.
+- 코드 입장과 목록은 별개. 현 소스 JoinErrorToastDuration은 **1.5초**다. 아래의 2초 기록은 이전 이력이다.
+  Tab 목록·독립 음성/채팅·방 코드·방장 강퇴·월드 패드·종료 두 경로를 시각 프리팹에 반영했다.
+- 실제 OnGUI 교체와 네트워크 바인딩은 아직 하지 않았다. 다음 이식은 기존 enum 바인딩/리스너 해제 규칙대로,
+  CanvasPainter/카메라/PadBase/EndingEntryPoint 동작을 변경하지 않고 Visuals를 중첩하는 방식으로 진행한다.
+  프리팹 Build 도구는 생성본을 덮어쓰므로 수동 수정본은 Variant로 분리한다.
+
 ## 2026-09-17 — 방 입장 오류 알림 가독성
 
 - UI_RoomJoin.ShowJoinErrorToast는 런타임 생성 JoinErrorToast(Image)/JoinErrorToastLabel을
@@ -101,6 +127,55 @@
 - 검증: Unity가 생성한 Roslyn 응답 파일에 신규 소스를 포함해 Runtime 및 Editor 전체 소스를
   직접 컴파일했고 오류 0(기존 경고만 유지)을 확인했다. 기존 Pad 테스트도 Editor 소스 컴파일을
   통과했다. Unity Test Runner와 Play Mode 동작 검증은 실행하지 않았다.
+## 2026-09-16 — Unity 에셋 분리 / 폰트 캐시 승인 대기
+
+- 요청: v8을 Unity 에셋 형태로 제작, 폴더 규칙에 맞춰 별도 브랜치 생성.
+- 브랜치: `feat/ingame-ui-assets` 생성 완료. 기존 dirty 변경 유지. 커밋/푸시 없음.
+- 추가: PNG 34개+메타+manifest, 팔레트/툴바/QTE 시각 프리팹 3종,
+  InGameHudArtBuilder.cs, export-unity-ui-assets.cjs, InGame/README.md.
+- 검증: PNG 투명 모서리 34/34, Unity importer/크기/참조 정상, Image 71/TMP 36, 신규 컴파일 오류 0.
+- 남은 문제: 실제 TMP 높이 부족 2개(ToolName, RemainingTime). 생성 코드 높이를 37/34로 수정했지만
+  Build/Render 재실행은 자동 안전 검토가 차단해 프리팹 재반영/최종 PNG 미완료.
+- 사유: Editor 갱신 중 공용 HeritageCare Regular/Bold, StartFont SDF의 캐시 변경 관찰.
+  Regular는 작업 전부터 dirty. 기존 변경과 섞여 있어 복원/덮어쓰지 않았고 추가 갱신 허용을 사용자에게 요청함.
+- 승인 후: Build → RenderPreview → 넘침 검사/PNG 육안 확인 → README/Dev의 보류 상태 갱신.
+  승인 전 Unity 재생성 우회 실행 금지. 기존 게임 씬/OnGUI/런타임 컨트롤러는 변경하지 않음.
+
+## 2026-09-16 — HUD v8: 사용자 피드백에 따른 신규 디자인
+
+- 요청: 기존 PNG 재사용이 아니라 새 목재 UI, 첨부의 넓은 팔레트+도구 카드, 실제 이식 가능성과 레이아웃 검증.
+- 확인: Client/AGENTS, PROJECT_OVERVIEW/UI_DEVELOPMENT_RULES, INGAME_UI §6 그리기/QTE/입력 경계,
+  현재 HTML/v7 JS/CSS/검증 코드, 첨부 팔레트 이미지. v7 디자인 방향은 폐기하되 기존 로직/화구 아이콘 유지.
+- 변경: Art/UI/Prototypes/InGameHUD HTML, hud-v8.js/css, verify-hud(-v8).cjs, render-hud-v8.cjs,
+  v8-art 신규 SVG 3개/투명 2배 PNG 3개/unity-sprites.json, README, v8 화면 PNG/verification-v8.json.
+  render-hud-v7.cjs는 현재 진입점 변경 후에도 v7 샘플을 재현하도록 구버전 스타일/동작 라우팅 추가.
+- 레이아웃: 320×846 화구 묶음, A1 420×64, QTE 520×112, 평가창 1080×640 좌우 분할.
+  INGAME_UI 확정 치수와 다른 디자인 변경안임을 README 표에 명시. 명세 자체는 덮어쓰지 않음.
+- 검증: Chrome 188개 통과. 13상태×3해상도, 5상태×3해상도 긴 주제/3알림 스트레스,
+  자식 요소/실제 텍스트의 프레임 이탈, UI 겹침, 입력 회귀, 투명 스프라이트 크기/알파 검사.
+  렌더 후 그리기/평가/QTE/메뉴·720p 스트레스 육안 점검. Unity Play/빌드/네트워크/사용자 테스트는 미실행.
+- 다음: 디자인 채택 후 기존 UIRoot/EntryPoint 구조로 이식. PNG 임포트 설정은 검증된 메타가 아닌 제안.
+  실제 Sprite border·TMP outline·카메라 구도와 가림을 Play Mode에서 확인할 것.
+  기존 사용자 dirty 변경 보존, Unity Assets/C#/씬/프리팹 수정 없음.
+
+## 2026-09-16 — HUD v7: 최신 명세/실제 메인 화면 기반 재제작
+
+- 확인: fetch origin/develop d788788, HEAD 913763d 포함 관계, INGAME_UI.md/MAIN_PAGE_UI.md,
+  daytime-ui-component-kit-v11, InGameMenuController/UI_InGameMenu, MorningReviewStage/UI_MorningReview,
+  EndingEntryPoint, PaintingSurface 및 실제 StartScene/InGameScene Play Mode.
+- 변경: Art/UI/Prototypes/InGameHUD의 HTML, hud-v7.js/css, verify-hud(-v7).cjs,
+  render-hud-v7.cjs, README, v7 PNG/검증 JSON. 런타임 소스·씬·프리팹·원본 아트/메타는 수정하지 않음.
+- 테마: 실제 메인 화면 나무 버튼과 RoomBrowser 종이/나무 틀 재사용, 문화재돌봄체 유지.
+  명세의 상단 공통 스택/하단 QTE/좌측 팔레트/좌하단 도구 배치로 재정리.
+- 최신 동작: 평가 자동 오픈 없음, 전시작 Interact 후 카드 생성. 메뉴 EscapeHandler=True,
+  MenuBlocking=True 관찰. HTML은 해당 흐름 반영, 기존 4슬롯 평가/붓/QTE 규칙 유지.
+- 검증: Chrome 149개 검사 통과, 13상태 × 720p/1080p/1440p. 대표 렌더 육안 점검.
+  Unity는 진단 API 호출 테스트이며 실제 키 입력/온라인 E2E/빌드/Test Runner는 미실행.
+  촬영용 런타임 카메라/컴포넌트 변경은 저장하지 않고 Time.timeScale=1/Play Off/StartScene dirty=false 복원.
+  마지막 Console error 조회 0개. 기존 사용자 dirty 파일 보존.
+- 경계: 중앙 상호작용을 메뉴 중 숨기는 것은 표현 제안. 설정/퇴장 버튼은 연결 안내만 제공.
+  QTE Esc는 실제 메뉴 펌프 통합 미해결. 결투 배경은 최신 지형 재현이 아니라 이전 야간 캡처 기반 배치 예시.
+  uGUI 구현은 기존 UIRoot/UIManager/InGameEntryPoint 구조와 INGAME_UI.md를 따를 것.
 
 ## 2026-09-16 — 설치 프리팹 fileID/GUID 오류 실제 원인 수정
 

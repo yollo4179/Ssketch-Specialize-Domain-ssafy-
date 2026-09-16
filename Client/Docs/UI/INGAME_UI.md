@@ -1,5 +1,11 @@
 # 인게임 UI 제작 명세 (InGameScene)
 
+> 2026-09-17 에셋 검증 보충: develop `bfd56c7b`의 고정 카메라/낮·밤 공통 편집을 확인했다.
+> v9 **시각안**은 그림 면(x31.56~68.44%, y7.63~92.37%)을 비우기 위해 그리기 상태·주제를 우측에,
+> F 종료를 하단 12px 여백에 배치한다. 긴 주제 말줄임 금지. 다른 상태의 기존 배치는 유지한다.
+> 시각안의 치수/스프라이트/프리팹 기준은 `Assets/Game/UI/InGame/README.md`와
+> `Art/UI/Prototypes/InGameHUD/unity-assets-gallery.html` 참고. 런타임 OnGUI 교체 완료를 뜻하지 않는다.
+
 이 문서는 **InGameScene에서 화면에 그려지는 모든 것**의 소유 문서다.
 `Docs/UI/MAIN_PAGE_UI.md`는 시작 화면, `Docs/UI/ROOM_BROWSER_UI.md`는 방 관련 세 화면,
 `Docs/UI/SETTINGS_UI.md`는 설정 창까지만 다룬다. 인게임 HUD의 구조·배치·레이어·교체

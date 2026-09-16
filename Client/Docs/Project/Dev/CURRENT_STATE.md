@@ -1,5 +1,59 @@
 # Current Implementation State
 
+## 2026-09-17 — 범위 정정 및 에셋 전달
+
+방 목록·코드 입장·코드 입장 오류는 완료된 별도 UI이므로 이번 작업에서 제외했다.
+추가했던 RoomJoinVisual/생성 코드/미리보기 6개/적용 지침을 제거했고 기존 구현은 변경하지 않았다.
+최종 시각 프리팹은 10개, PNG 42개. 제외 후 Unity 렌더 15개와 Sprite/기본 3종 검증 재통과.
+사용자 요청으로 에셋·관련 코드·문서만 선별 커밋/푸시한다. 캐릭터/무기/공용 폰트 캐시 등 기존 변경은 제외.
+아래 11개/21개 및 미커밋 표시는 범위 정정 전 작업 기록이다.
+
+## 2026-09-17 — develop 병합 / Woodland UI 에셋 v9 검증 완료
+
+- `feat/ingame-ui-assets`에 origin/develop `bfd56c7b`를 pull, 병합 커밋 `890e9335` 생성.
+  코드/에셋 충돌 없음. 겹친 개발 문서는 양쪽 기록을 보존해 해결했다. UI 작업 커밋/푸시는 하지 않았다.
+- 변경 전 215개 파일을 별도 백업했고 병합 직후 문서 외 파일 해시가 모두 유지됨을 확인했다.
+- 사용자 폰트 캐시 갱신 승인 후 아래 9/16 보류 항목을 해결했다. 높이 수정 프리팹 재생성·렌더 완료.
+- PNG 42개를 GUID 유지하여 `UI/Shared/Textures/Woodland`로 공유, 기능별 시각 프리팹 총 11개.
+  코드 입장/Tab 대기실/음성/채팅/방 코드/종료 이동/고정 시점 HUD를 포함한다.
+- 고정 카메라를 Play Mode에서 실측해 주제·상태를 우측으로 이동. 긴 주제는 말줄임 없이 표시.
+  Unity 21개 렌더와 HTML 189개 검사 통과. 기존 런타임 UI/OnGUI는 교체하지 않았다.
+- 설치/연결 경계: `Assets/Game/UI/InGame/README.md`; 비교: `unity-assets-gallery.html`.
+  멀티플레이 투명화/마이크/네트워크 왕복/Player 빌드는 미검증이다.
+
+## 2026-09-16 — Unity HUD 에셋 분리 (검증 일부 보류)
+
+Client/AGENTS 기능 브랜치 규칙으로 `feat/ingame-ui-assets` 생성. 기존 미커밋 변경은 함께 유지, 커밋/푸시 없음.
+Assets/Game/UI/InGame/Textures/Woodland에 v8 신규 벡터 기반 PNG 34개 및 Unity Sprite 메타를 추가했다.
+PPU 200 / FullRect / 알파 / 비압축 / 9-slice 검증 통과. 공용 게임 UI PNG 재사용 없음.
+팔레트/도구 카드/QTE 시각 전용 프리팹 3종과 Editor 재생성 도구 추가, 기존 씬/게임 로직 미교체.
+Image 71 / TMP 36 참조 검사 통과. 실제 TMP 렌더 검사에서 도구명·QTE 시간 표시 높이 부족을 발견하여
+생성 코드는 수정했으나 재생성 전 안전 검토 차단. 기존 공용 TMP 캐시 3개 변경 관찰로 사용자 승인 요청 중.
+임의 폰트 복원/저장/캐시 삭제하지 않음. 현재 프리팹은 최종 렌더 승인본이 아님.
+상세: Assets/Game/UI/InGame/README.md. 개발 중인 기존 OnGUI/UIRoot/입력 흐름은 유지한다.
+
+## 2026-09-16 — HUD v8: 새 목재 UI와 첨부 팔레트 (프로토타입)
+
+사용자가 v7의 기존 UI 에셋 재사용/좁은 팔레트/레이아웃 품질을 지적하여 새 방향으로 제작했다.
+현재 HTML은 hud-v8.js/css. 기존 MainPage/RoomBrowser PNG 및 구버전 CSS 상속 없이 신규 SVG 목재/종이/팔레트와
+투명 2배 PNG를 제공한다. 공용 폰트·붓 아이콘·실제 월드 캡처는 유지했다.
+넓은 팔레트+하단 도구 카드는 320폭 단일 좌측 묶음. A1/QTE 높이 등은 가독성을 위한 명세 변경안이며
+기존 INGAME_UI.md 치수 그대로가 아니다. 이식 설정/변경표는 Art/UI/Prototypes/InGameHUD/README.md 소유.
+Chrome 188검사 통과(13상태·3해상도, 긴 주제/3알림, 내부 요소·텍스트 경계, 입력 회귀, 투명 PNG).
+Unity Assets/C#/씬/프리팹 미변경. 이번 턴에는 Unity Play/원격 fetch를 다시 수행하지 않았으며 기준은 d788788.
+
+## 2026-09-16 — HUD v7: d788788 명세와 메인 페이지 테마 반영 (프로토타입)
+
+현재 HTML은 hud-v7.js/css를 사용한다. fetch한 origin/develop d788788이 HEAD 913763d에 포함됨을 확인했다.
+INGAME_UI.md의 A/T 공통 스택, 168 팔레트, 420×80 도구, 520×96 QTE 배치를 적용하고,
+실제 메인 페이지/RoomBrowser의 나무판·종이 PNG를 직접 참조했다. 기존 붓/팔레트 조작은 유지했다.
+아침 평가 자동 오픈은 제거된 현재 코드에 맞춰 E 상호작용으로 변경. 새 Esc 메뉴와 종료 이동 버튼 연결 예시 포함.
+연결 Unity에서 메뉴 EscapeHandler/MenuBlocking, Morning 진입 시 카드 미생성 → ReviewStand.Interact 뒤 생성 확인.
+아래 v6의 ‘평가 자동 오픈’ 기록은 당시 버전 이력이며 현재 동작이 아니다.
+Chrome 149개 검사 통과(13상태·3해상도). Unity C#/씬/프리팹 미변경. StartScene/Play Off/dirty=false 복원.
+설정·퇴장·네트워크는 HTML 연결 안내만 존재하며 QTE Esc 단일 소비도 아직 Unity 통합 제안이다.
+산출물·측정 조건·검증 한계는 Art/UI/Prototypes/InGameHUD/README.md 참고.
+
 ## 2026-09-16 — HUD v6: 최신 develop 및 실제 잠금장치/평가 흐름 반영 (프로토타입)
 
 로컬/원격 develop 4892bbd와 연결 Unity를 확인했다. 평가 목록 UI와 EvaluationGallery 명칭 변경이
