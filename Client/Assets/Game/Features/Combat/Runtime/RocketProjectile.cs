@@ -9,7 +9,10 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
 public sealed class RocketProjectile : MonoBehaviour
 {
-    [SerializeField] private float _maxLifetime = 6f;
+    [Tooltip("아무것도 맞히지 못했을 때 스스로 터지기까지의 시간(초)입니다. 사거리(80m)를 "
+        + "탄속(22m/s)으로 나눈 3.6초보다 넉넉하게 둡니다 — 짧으면 사거리 끝에 닿기 전에 "
+        + "허공에서 터지고, 너무 길면 맵 밖까지 날아간 로켓이 한참 살아 있습니다.")]
+    [SerializeField] private float _maxLifetime = 5f;
     [SerializeField] private float _explosionRadius = 4.5f;
     [SerializeField] private float _explosionForce = 35f;
     [SerializeField] private float _upwardsModifier = 0.8f;
@@ -27,7 +30,8 @@ public sealed class RocketProjectile : MonoBehaviour
     [SerializeField, Min(0f)] private float _motorBlastUpwardBoost = 2f;
 
     [Header("Flight")]
-    [SerializeField] private float _gravityScale = 0.35f;
+    [Tooltip("로켓이 받는 중력 배율입니다. 0이면 직선으로 날아갑니다.")]
+    [SerializeField] private float _gravityScale;
     [SerializeField] private bool _alignToVelocity = true;
     [SerializeField] private TrailRenderer _smokeTrail;
 
@@ -310,6 +314,7 @@ public sealed class RocketProjectile : MonoBehaviour
         FalloffPower = _falloffPower,
         UpwardOffset = _upwardsModifier,
         UpwardBoost = _motorBlastUpwardBoost,
+        MinimumFalloff = BlastProfile.DefaultMinimumFalloff,
     };
 
     private void ApplyBlast(Rigidbody body, Vector3 center)

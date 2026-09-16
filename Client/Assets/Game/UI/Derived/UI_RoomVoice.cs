@@ -101,11 +101,19 @@ public sealed class UI_RoomVoice : UIDraggable
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
     }
 
-    private void ToggleMute()
+    private void ToggleMute() => TryToggleMute();
+
+    /// <summary>버튼과 WaitingRoom V 단축키가 공유하는 마이크 토글 경로입니다.</summary>
+    public bool TryToggleMute()
     {
-        if (_voice == null || !_voice.Current.IsInChannel) return;
-        try { _voice.SetInputMuted(!_voice.Current.IsInputMuted); }
+        if (_voice == null || !_voice.Current.IsInChannel) return false;
+        try
+        {
+            _voice.SetInputMuted(!_voice.Current.IsInputMuted);
+            return true;
+        }
         catch (Exception exception) { Debug.LogException(exception); }
+        return false;
     }
 
     private void OnVoiceChanged(VoiceChatSnapshot _) => Render();
@@ -120,7 +128,7 @@ public sealed class UI_RoomVoice : UIDraggable
         _statusLabel.color = state.State == VoiceChatState.Faulted
             ? new Color(1f, .45f, .4f) : new Color(.65f, .8f, 1f);
         RenderAccountRows(_room.Current, _voice.Participants);
-        _muteLabel.text = state.IsInputMuted ? "마이크 켜기" : "마이크 끄기";
+        _muteLabel.text = state.IsInputMuted ? "V : 마이크 켜기" : "V : 마이크 끄기";
         _muteButton.interactable = state.IsInChannel;
     }
 

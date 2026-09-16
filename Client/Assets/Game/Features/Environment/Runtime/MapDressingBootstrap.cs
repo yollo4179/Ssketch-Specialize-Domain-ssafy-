@@ -75,6 +75,15 @@ public static class MapDressingBootstrap
             return;
         }
 
+        if (layout.EnvironmentPrefab != null)
+        {
+            GameObject authored = Object.Instantiate(layout.EnvironmentPrefab);
+            authored.name = "MapDressing";
+            BuildLandmarks(prefabs, authored.transform, layout);
+            Physics.SyncTransforms();
+            return;
+        }
+
         GameObject root = new GameObject("MapDressing");
 
         // 길을 먼저 정해야 풀과 장식이 그 자리를 비켜 갑니다. 형상은 난수를 쓰지 않으므로

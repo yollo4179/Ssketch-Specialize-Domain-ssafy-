@@ -90,6 +90,23 @@ public interface IHostAttackWeapon
     ePrefabId HostNetworkDefinitionId { get; }
 
     /// <summary>
+    /// 쏠 때 <b>자기 화면에는 직접</b> 그리는 무기인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 무기가 둘로 갈립니다. 카탈로그 무기와 바주카는 쏘는 순간 자기 화면에 탄도·투사체를
+    /// 바로 그리고, 권총과 방망이는 <b>호스트의 2708 확정을 기다립니다</b>(각 클라이언트가
+    /// 따로 raycast 하면 결과가 갈리기 때문입니다).
+    /// </para>
+    /// <para>
+    /// 이 차이를 모르면 둘 중 하나가 깨집니다. "내가 쏜 것은 그리지 않는다"로 묶으면
+    /// <b>권총 탄도가 쏜 사람에게 보이지 않고</b>, 반대로 늘 그리면 바주카 로켓이 두 발
+    /// 날아갑니다 — 둘 다 실제로 있었던 증상입니다.
+    /// </para>
+    /// </remarks>
+    bool HostDrawsOwnShotLocally { get; }
+
+    /// <summary>
     /// 호스트가 확정한 공격을 <b>내 화면에</b> 그립니다.
     /// </summary>
     /// <remarks>

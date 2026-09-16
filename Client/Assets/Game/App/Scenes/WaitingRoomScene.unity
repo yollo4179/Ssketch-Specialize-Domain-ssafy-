@@ -173,6 +173,19 @@ MonoBehaviour:
   _mapLayoutConfig: {fileID: 11400000, guid: ac059395484d4833806211a7df134b78, type: 2}
   _creekLayout: {fileID: 11400000, guid: 428b7cba76886e844b5d528cdbffee19, type: 2}
   _skinCatalog: {fileID: 11400000, guid: 3444af0d623b6da4caabe73717805666, type: 2}
+  _waitingYardConfig: {fileID: 0}
+  _readyPadUseAutomaticPlacement: 0
+  _readyPadLocalPosition: {x: -3.33, y: 0.6, z: 11.32}
+  _readyPadYaw: 0
+  _readyPadSnapToTerrain: 1
+  _skinPadUseAutomaticPlacement: 0
+  _skinPadLocalPosition: {x: 12, y: 0.6, z: 6.75}
+  _skinPadYaw: 0
+  _skinPadSnapToTerrain: 1
+  _leavePadUseAutomaticPlacement: 0
+  _leavePadLocalPosition: {x: -12, y: 0, z: 6.75}
+  _leavePadYaw: 0
+  _leavePadSnapToTerrain: 1
 --- !u!4 &882210224
 Transform:
   m_ObjectHideFlags: 0

@@ -161,6 +161,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         _services = services;
 
+        GameObject menuPrefab = Resources.Load<GameObject>("UI_InGameMenuInstaller");
+        if (menuPrefab == null)
+            throw new InvalidOperationException("UI_InGameMenuInstaller 프리팹을 찾지 못했습니다.");
+        GameObject menuInstaller = Instantiate(menuPrefab, transform);
+        menuInstaller.name = "InGameMenuInstaller";
+
         // 들고 있던 아이템 레지스트리는 static 이라 지난 판의 값이 남아 있습니다.
         // 그대로 두면 이번 판을 "이미 무기를 든 상태"로 시작해 맨손 공격이 막히고,
         // 입력에 실리는 장비 fence 가 지난 판 Object 를 가리켜 호스트가 발사를 거부합니다.
@@ -313,6 +319,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _player.AddComponent<PlayerVisionEffects>();
             }
 
+            EnsureTrapReceivers(_player);
+
             PlayerInteractor interactor = _player.GetComponent<PlayerInteractor>();
             if (interactor == null)
             {
@@ -415,9 +423,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _playerAnimationConfig, _playerMovementConfig, creekForest, _skinCatalog);
 
             // 평가 전시장 — 아침마다 그 라운드의 그림이 걸리는 마을 한가운데 야외
-            // 갤러리입니다. 평가가 시작될 때 세우지 않고 씬 시작에 세웁니다 — 상설물이라야
-            // 전시 벽이 생기는 순간 그 자리에 서 있던 사람이 벽에 갇히지 않습니다.
-            EvaluationGalleryBootstrap.EnsureBuilt(services.Prefabs, _evaluationGalleryConfig);
+            // 갤러리입니다. 여기서는 설정만 맡기고 세우지 않습니다. 평가가 시작될 때
+            // 세우고 끝나면 치웁니다 — 상설로 두면 소파와 액자가 낮에도 밤에도 광장에
+            // 서 있습니다.
+            //
+            // 상설로 두었던 원래 이유(전시 벽이 생기는 순간 그 자리에 서 있던 사람이
+            // 벽에 갇히는 것)는 세우기 직전 GalleryClearanceDirector 가 자리를 비워
+            // 대신합니다.
+            EvaluationGalleryBootstrap.Configure(_evaluationGalleryConfig);
 
             // 결투장 — 동점일 때 장외패로 가리는 무대입니다. 개울 숲 대기방과 같은
             // 지형을 쓰되 막이를 꺼서, 걸어 나가면 떨어지게 만듭니다. 승부가 날 때만
@@ -1318,6 +1331,27 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
 
         return stunnable;
+    }
+
+    /// <summary>
+    /// 함정을 밟았을 때 효과를 받을 부품을 붙입니다.
+    /// </summary>
+    /// <remarks>
+    /// 암전은 카메라 설정을 바꾸므로 캐릭터 모델 루트를 알아야 합니다 — 어둠 속에 남길
+    /// 대상이 그 모델이기 때문입니다. 없으면 화면이 완전히 검게만 됩니다.
+    /// </remarks>
+    private static void EnsureTrapReceivers(GameObject player)
+    {
+        TrapDarknessEffect darkness = player.GetComponent<TrapDarknessEffect>();
+        if (darkness == null) darkness = player.AddComponent<TrapDarknessEffect>();
+
+        CharacterRig rig = player.GetComponent<CharacterRig>();
+        if (rig != null && rig.VisualRoot != null) darkness.Configure(rig.VisualRoot);
+
+        if (player.GetComponent<TrapTriggerWatcher>() == null)
+        {
+            player.AddComponent<TrapTriggerWatcher>();
+        }
     }
 
     /// <summary>

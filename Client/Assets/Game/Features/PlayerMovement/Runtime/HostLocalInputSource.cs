@@ -79,6 +79,8 @@ public sealed class HostLocalInputSource : MonoBehaviour
     private void FixedUpdate()
     {
         if (!_configured || _runner.Simulation == null) return;
+        // ESC is dispatched after Update input capture; discard already latched edges too.
+        if (PlayerActionGate.IsMenuBlocking) ClearInput();
 
         uint inputTick = _runner.Simulation.NextTick;
         Vector2 worldMove = ToWorldMove(_latestMove);

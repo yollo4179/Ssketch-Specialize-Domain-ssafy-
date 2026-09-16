@@ -11,8 +11,8 @@ using UnityEngine;
 /// 제자리에 놓는 것뿐입니다.
 ///
 /// <b>야외 전시장입니다.</b> 처음에는 지하에 벽·천장·샹들리에를 두른 방으로 구웠는데,
-/// 마을 한가운데 놓기로 하면서 열었습니다. 지금 굽는 것은 <b>전시 벽 한 장 · 액자 ·
-/// 소파 · 카펫</b>뿐이고, 바닥은 마을 지면을 그대로 씁니다.
+/// 마을 한가운데 놓기로 하면서 열었습니다. 목재 마감 전시 벽, 작품별 전시등,
+/// 소파, 카펫, 화분과 테이블을 굽고 바닥은 마을 지면을 그대로 씁니다.
 ///
 /// <b>가구는 이미 반출된 것만 씁니다.</b> <c>Assets/ThirdParty/</c> 는 .gitignore 대상이라
 /// 거기를 참조하면 팀원 쪽에서 프리팹이 깨집니다. 여기서 쓰는 소파·액자·카펫은 모두
@@ -62,6 +62,7 @@ public static class EvaluationGalleryBuilder
             BuildSeating(root.transform, config);
             BuildCarpet(root.transform, config);
             BuildLighting(root.transform, config);
+            BuildDetails(root.transform, config);
 
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, Path);
             if (saved == null)
@@ -91,7 +92,7 @@ public static class EvaluationGalleryBuilder
     /// </remarks>
     private static void BuildDisplayWall(Transform parent, EvaluationGalleryConfig config)
     {
-        Material stone = CreateMaterial("GalleryWall", new Color(0.30f, 0.28f, 0.33f), 0.08f);
+        Material stone = CreateMaterial("GalleryWall", new Color(0.64f, 0.60f, 0.49f), 0.08f);
 
         GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
         wall.name = "Wall_Display";
@@ -184,25 +185,121 @@ public static class EvaluationGalleryBuilder
     /// </summary>
     private static void BuildLighting(Transform parent, EvaluationGalleryConfig config)
     {
-        var host = new GameObject("Light_Display");
-        host.transform.SetParent(parent, false);
-        host.transform.localPosition = new Vector3(
-            0f, config.FrameCenterHeight + 1.4f, config.DisplayWallInnerZ - 1.6f);
+        Material metal = CreateMaterial("GalleryBronze", new Color(0.16f, 0.12f, 0.075f), 0.38f);
+        for (int i = 0; i < config.FrameCount; i++)
+        {
+            Vector3 target = config.FramePoint(i, config.FrameCount) - config.Origin;
+            Vector3 position = new Vector3(target.x, config.DisplayWallHeight - 0.28f,
+                config.DisplayWallInnerZ - 0.85f);
+            Box(parent, "LampArm_" + i, new Vector3(target.x, position.y + 0.08f,
+                config.DisplayWallInnerZ - 0.42f), new Vector3(0.045f, 0.045f, 0.84f), metal);
+            Box(parent, "PictureLamp_" + i, position,
+                new Vector3(0.34f, 0.12f, 0.20f), metal);
+            var host = new GameObject("Light_Artwork_" + i);
+            host.transform.SetParent(parent, false);
+            host.transform.localPosition = position + Vector3.down * 0.09f;
+            host.transform.localRotation = Quaternion.LookRotation(target - host.transform.localPosition);
+            Light light = host.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.color = new Color(1f, 0.88f, 0.68f);
+            light.intensity = 2.2f;
+            light.range = 4.2f;
+            light.spotAngle = 72f;
+            light.innerSpotAngle = 38f;
+            light.shadows = LightShadows.None;
+        }
+    }
 
-        Light light = host.AddComponent<Light>();
-        light.type = LightType.Point;
-        light.color = new Color(1f, 0.97f, 0.90f);
-        light.intensity = 3f;
-        light.range = 10f;
-        light.shadows = LightShadows.None;
+    // Keep all decoration outside Frames: ReviewGallery treats every child there as a painting slot.
+    private static void BuildDetails(Transform parent, EvaluationGalleryConfig config)
+    {
+        Material wood = CreateMaterial("GalleryOak", new Color(0.24f, 0.13f, 0.065f), 0.18f);
+        Material stone = CreateMaterial("GalleryLimestone", new Color(0.43f, 0.40f, 0.32f), 0.12f);
+        Material linen = CreateMaterial("GalleryLinen", new Color(0.39f, 0.43f, 0.30f), 0.04f);
+        Material trim = CreateMaterial("GalleryTrim", new Color(0.55f, 0.40f, 0.20f), 0.3f);
+        float z = config.DisplayWallInnerZ;
+        float width = config.DisplayWallWidth;
+        float height = config.DisplayWallHeight;
+        Box(parent, "Wall_Coping", new Vector3(0, height - 0.03f, config.DisplayWallZ),
+            new Vector3(width, 0.16f, config.DisplayWallThickness + 0.2f), wood);
+        Box(parent, "Wall_Plinth", new Vector3(0, 0.18f, z - 0.035f),
+            new Vector3(width, 0.36f, 0.12f), stone);
+        Box(parent, "Wall_DadoRail", new Vector3(0, 0.67f, z - 0.035f),
+            new Vector3(width, 0.065f, 0.10f), wood);
+        for (int i = 0; i <= config.FrameCount; i++)
+        {
+            float x = (i - config.FrameCount * 0.5f) * config.FrameSpacing;
+            Box(parent, "OakUpright_" + i, new Vector3(x, height * 0.5f, z - 0.025f),
+                new Vector3(0.12f, height, 0.12f), wood);
+        }
+        for (int i = 0; i < config.FrameCount; i++)
+        {
+            float x = (config.FramePoint(i, config.FrameCount) - config.Origin).x;
+            Box(parent, "ArtworkLabel_" + i, new Vector3(x, 0.88f, z - 0.075f),
+                new Vector3(0.28f, 0.09f, 0.018f), trim);
+        }
+        // A muted woven runner: no raised platform and no new obstacle on the central route.
+        Transform carpet = parent.Find("Carpet");
+        if (carpet != null)
+        {
+            foreach (Renderer renderer in carpet.GetComponentsInChildren<Renderer>())
+            {
+                Material[] materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++) materials[i] = linen;
+                renderer.sharedMaterials = materials;
+            }
+        }
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * (width * 0.5f - 0.48f);
+            Vector3 p = new Vector3(x, 0.28f, z - 0.65f);
+            Box(parent, "StonePlanter_" + side, p, new Vector3(0.58f, 0.56f, 0.58f), stone);
+            Box(parent, "PlanterRim_" + side, p + Vector3.up * 0.27f,
+                new Vector3(0.65f, 0.08f, 0.65f), trim);
+            GameObject source = Load("Assets/ThirdPartyUsed/Synty/PolygonNature/Prefabs/Plants/SM_Plant_Fern_Leaves_01.prefab", "양치식물");
+            if (source != null)
+            {
+                GameObject plant = (GameObject)PrefabUtility.InstantiatePrefab(source, parent);
+                plant.name = "PlanterFern_" + side;
+                plant.transform.localPosition = new Vector3(x, 0.55f, p.z);
+                Bounds bounds = new Bounds(plant.transform.position, Vector3.zero);
+                foreach (Renderer r in plant.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
+                float span = Mathf.Max(bounds.size.x, bounds.size.z);
+                if (span > 0.001f) plant.transform.localScale *= 0.85f / span;
+                foreach (Collider c in plant.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            }
+            float tableX = side * 2.85f;
+            Box(parent, "SideTableTop_" + side, new Vector3(tableX, 0.51f, config.SofaZ),
+                new Vector3(0.58f, 0.075f, 0.58f), wood);
+            Box(parent, "SideTableBase_" + side, new Vector3(tableX, 0.25f, config.SofaZ),
+                new Vector3(0.32f, 0.5f, 0.32f), stone);
+        }
+    }
+
+    private static GameObject Box(Transform parent, string name, Vector3 position, Vector3 scale, Material material)
+    {
+        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = position;
+        part.transform.localScale = scale;
+        part.GetComponent<Renderer>().sharedMaterial = material;
+        Object.DestroyImmediate(part.GetComponent<Collider>());
+        return part;
     }
 
     private static Material CreateMaterial(string name, Color color, float smoothness)
     {
-        var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+        string path = $"{Folder}/{name}.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            AssetDatabase.CreateAsset(material, path);
+        }
         material.SetColor("_BaseColor", color);
         material.SetFloat("_Smoothness", smoothness);
-        AssetDatabase.CreateAsset(material, $"{Folder}/{name}.mat");
+        EditorUtility.SetDirty(material);
         return material;
     }
 

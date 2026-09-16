@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
-    IWeaponAmmo, IRangedWeapon, IHostAttackWeapon
+    IWeaponAmmo, IRangedWeapon, IHostAttackWeapon, ICatalogTunedWeapon
 {
     [Header("Pickup")]
     [SerializeField] private float _pickupDistance = 2.3f;
@@ -61,7 +61,40 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     /// <summary>항상 원거리입니다 — 조준(1인칭 또는 우클릭 견착) 중에만 발사됩니다.</summary>
     public bool IsRanged => true;
 
-    public float CooldownDuration => _fireCooldown;
+    public float CooldownDuration => _catalogCooldown > 0f ? _catalogCooldown : _fireCooldown;
+
+    /// <summary>카탈로그에서 가져온 쿨타임입니다. 0이면 프리팹 값을 씁니다.</summary>
+    private float _catalogCooldown;
+
+    /// <summary>정의의 Model 로 만들어 둔 외형입니다. 없으면 프리팹의 Visual 을 씁니다.</summary>
+    private GameObject _modelInstance;
+
+    /// <summary>모델 배치를 매 프레임 다시 입히기 위해 들고 있는 정의입니다.</summary>
+    private WeaponDefinition _catalogDefinition;
+
+    /// <summary>
+    /// 카탈로그 정의를 얹습니다. 스포너가 스폰 직후 한 번 부릅니다.
+    /// </summary>
+    /// <remarks>
+    /// 외형도 카탈로그에서 옵니다. 전용 프리팹이라도 모델을 프리팹에 박아 두면, 같은
+    /// 무기의 모습이 프리팹과 카탈로그 두 곳에 생겨 한쪽만 바뀝니다.
+    /// </remarks>
+    public void ApplyCatalogDefinition(WeaponDefinition definition)
+    {
+        if (definition == null) return;
+
+        _catalogDefinition = definition;
+        _catalogCooldown = definition.CooldownSeconds;
+        _modelInstance = WeaponModelBuilder.Build(transform, definition, _modelInstance);
+    }
+
+    /// <summary>카탈로그의 배치값을 모델에 다시 입힙니다. 실행 중 조정이 바로 보입니다.</summary>
+    private void SyncModelPose()
+    {
+        if (_modelInstance == null) return;
+
+        WeaponModelBuilder.ApplyPose(_modelInstance.transform, _catalogDefinition);
+    }
 
     public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
     public float HostAttackRange => _range;
@@ -73,16 +106,46 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     // 이 무기를 직접 참조하는 다른 코드가 함께 깨집니다.
     public bool HostIsMelee => false;
     public float HostHitRadius => 0f;
-    public float HostStunSeconds => _hitStunDuration;
+    /// <summary>
+    /// 게이지가 가득 찼을 때 걸리는 기절 시간(초)입니다. 카탈로그의 StunSeconds 를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 프리팹 필드는 게이지가 없던 시절의 <b>타격당 경직</b>이라 매우 짧습니다(방망이 0.1초).
+    /// 게이지가 붙은 뒤로는 "몇 대를 모아 얻는 결과"가 되었으므로 그 값을 그대로 쓰면
+    /// 7대를 맞혀도 기절이 눈에 보이지 않습니다.
+    /// </remarks>
+    public float HostStunSeconds => CatalogStunSeconds;
+
+    /// <summary>카탈로그 값이 없으면 프리팹 값으로 물러납니다.</summary>
+    private float CatalogStunSeconds => _catalogDefinition != null
+        && _catalogDefinition.StunSeconds > 0f
+        ? _catalogDefinition.StunSeconds : _hitStunDuration;
     public BlastProfile HostBlast => BlastProfile.None;
     public float HostProjectileSpeed => 0f;
-    public float HostStunImpact => 100f;
+    /// <summary>
+    /// 한 대 맞을 때마다 차오르는 누적량입니다. 카탈로그의 StunImpact 를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 카탈로그에 이미 <b>15</b> 로 들어 있습니다 — 기획자가 "7대를 맞춰야 기절"로
+    /// 의도해 둔 값입니다(100 / 15). 예전에는 이 값을 보지 않고 100 을 박아 두어
+    /// 맞을 때마다 즉시 기절했습니다.
+    /// </remarks>
+    public float HostStunImpact => CatalogStunImpact;
 
-    /// <summary>예전부터 즉시 기절을 써 왔고 그 감각이 검증되어 있어 바꾸지 않습니다.</summary>
-    public bool HostUsesStunGauge => false;
+    /// <summary>게이지가 가득 찰 때 기절합니다(기획서 §4.1).</summary>
+    public bool HostUsesStunGauge => true;
+
+    /// <summary>카탈로그 값이 없으면 즉시 기절로 물러납니다 — 카탈로그에 올리지 않은
+    /// 실험용 프리팹이 아무 효과도 없는 무기가 되지 않게 합니다.</summary>
+    private float CatalogStunImpact => _catalogDefinition != null
+        && _catalogDefinition.StunImpact > 0f ? _catalogDefinition.StunImpact : 100f;
 
     public float HostCooldownSeconds => CooldownDuration;
     public ePrefabId HostNetworkDefinitionId => ePrefabId.PICKUP_PISTOL;
+
+    /// <summary>탄도는 호스트 확정을 기다려 그립니다 — Fire 가 권위 세션에서 일찍
+    /// 돌아가기 때문입니다.</summary>
+    public bool HostDrawsOwnShotLocally => false;
 
     public void HostPresentConfirmedAttack(Vector3 origin, Vector3 endPoint, Vector3 hitNormal,
         bool hasHit)
@@ -106,6 +169,9 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     /// <summary>수동 재장전(R)입니다. 탄창이 가득 찼거나 이미 재장전 중이면 무시합니다 -
     /// 그냥 다시 걸어 주면 R 연타로 재장전을 무한히 늘릴 수 있습니다.</summary>
+    /// <summary>탄창이 여러 발이거나 재장전이 있으면 개수로 보여줍니다.</summary>
+    public bool ShowsAmmoCount => MagazineSize > 1 || ReloadDuration > 0f;
+
     public bool TryBeginReload()
     {
         if (IsReloading || _roundsRemaining >= _magazineSize)
@@ -118,7 +184,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     }
 
     public float InteractionRange => _pickupDistance;
-    public string InteractPromptText => "E : 총 줍기";
+    public string InteractPromptText => "E : 권총 줍기";
     public bool HoldsInteractorInPlace => false;
 
     /// <summary>CombatSliceBootstrap이 InGame PoolScope를 전달합니다. Pool.md: "이펙트"도
@@ -190,6 +256,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
         HeldItemUtility.SyncWeaponSocketToCameraMode(
             _player, transform.parent, _useHandGunPoint);
+        SyncModelPose();
 
         if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
@@ -200,7 +267,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         // 홀드 연사에서 클릭당 1발(세미오토)로 바꿉니다.
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame &&
             CanFireNow() &&
-            PlayerActionGate.CanFireRangedWeapon)
+            PlayerActionGate.CanAttackWithHeldItem)
         {
             Fire();
         }
@@ -346,7 +413,8 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     private void Fire()
     {
-        _nextFireTime = Time.time + _fireCooldown;
+        _nextFireTime = Time.time + CooldownDuration;
+        PlayerActionGate.NotifyHeldItemFired();
 
         // 캐릭터의 공격 상태 진입은 Animator가 아니라 IAttackable 계약으로 요청합니다.
         _player?.GetComponent<IAttackable>()?.TryAttack(ItemPrefabId);
@@ -450,7 +518,9 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         if (body != null && !body.isKinematic)
         {
             StunnableActor actor = body.GetComponent<StunnableActor>();
-            if (actor != null) actor.ApplyStun(_hitStunDuration);
+            // 게이지가 가득 찰 때만 실제로 기절합니다. 호스트 판정과 같은 규칙입니다 —
+            // 나눠 두면 혼자 할 때와 접속했을 때 기절 조건이 달라집니다.
+            if (actor != null) actor.ApplyStunImpact(CatalogStunImpact, CatalogStunSeconds);
 
             Vector3 push = (direction + Vector3.up * 0.25f).normalized * _knockbackSpeed;
             body.AddForce(push, ForceMode.VelocityChange);

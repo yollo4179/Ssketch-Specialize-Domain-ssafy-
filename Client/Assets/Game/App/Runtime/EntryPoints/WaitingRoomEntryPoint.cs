@@ -1,7 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>WaitingRoom 화면과 RoomService 명령/알림을 연결합니다.</summary>
 [DisallowMultipleComponent]
@@ -28,7 +30,34 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [Tooltip("화판·거울 배치값입니다. 비워 두면 기본값을 씁니다.")]
     [SerializeField] private WaitingYardConfig _waitingYardConfig;
 
+    [Header("Ready Pad Placement")]
+    [Tooltip("켜면 빈 평지를 자동으로 찾고, 끄면 아래 로컬 위치를 사용합니다.")]
+    [SerializeField] private bool _readyPadUseAutomaticPlacement = true;
+    [Tooltip("WillowCreekForest 루트 기준 위치입니다. 지형 스냅 사용 시 Y는 지면으로부터의 높이 오프셋입니다.")]
+    [SerializeField] private Vector3 _readyPadLocalPosition = new(0f, 0f, -15f);
+    [Tooltip("WillowCreekForest의 로컬 Y축 기준 회전 각도입니다.")]
+    [SerializeField] private float _readyPadYaw;
+    [Tooltip("고정 위치의 X/Z를 유지하면서 Ready Pad를 Terrain 표면에 맞춥니다.")]
+    [SerializeField] private bool _readyPadSnapToTerrain = true;
+
+    [Header("Skin Change Pad Placement")]
+    [Tooltip("켜면 Ready Pad와 겹치지 않는 빈 평지를 자동으로 찾고, 끄면 아래 로컬 위치를 사용합니다.")]
+    [SerializeField] private bool _skinPadUseAutomaticPlacement;
+    [Tooltip("WillowCreekForest 루트 기준 위치입니다. Y는 Terrain 표면으로부터의 높이 오프셋입니다.")]
+    [SerializeField] private Vector3 _skinPadLocalPosition = new(3.33f, .6f, 11.32f);
+    [SerializeField] private float _skinPadYaw;
+    [SerializeField] private bool _skinPadSnapToTerrain = true;
+
+    [Header("Room Leave Pad Placement")]
+    [Tooltip("켜면 다른 Pad와 겹치지 않는 빈 평지를 자동으로 찾고, 끄면 아래 로컬 위치를 사용합니다.")]
+    [SerializeField] private bool _leavePadUseAutomaticPlacement;
+    [Tooltip("WillowCreekForest 루트 기준 위치입니다. Y는 Terrain 표면으로부터의 높이 오프셋입니다.")]
+    [SerializeField] private Vector3 _leavePadLocalPosition = new(-12f, .6f, 6.75f);
+    [SerializeField] private float _leavePadYaw;
+    [SerializeField] private bool _leavePadSnapToTerrain = true;
+
     private SceneFlowManager _sceneFlow;
+    private LoginService _loginService;
     private RoomService _room;
     private UserSessionManager _session;
     private ProjectConfig _config;
@@ -37,31 +66,78 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private ChatService _chat;
     private UI_RoomVoice _voiceView;
     private CancellationTokenSource _commandCancellation;
+    private AppServices _services;
+    private UI_InteractionPrompt _interactionPrompt;
+    private PlayerInputReader _chatSuppressedInputReader;
+    private GameInstance _gameInstance;
+    private Func<bool> _escapeHandler;
 
     private void OnEnable()
     {
-        // 대기실은 캐릭터를 조종하면서도 준비·채팅 UI를 계속 사용해야 합니다.
-        // 좌클릭이 카메라 커서 잠금으로 먼저 소비되지 않도록 이 씬에서는 UI 커서를 유지합니다.
-        PlayerCameraController.SuppressCursorLock = true;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        PlayerCameraController.SuppressViewToggle = true;
+        ApplyPlayerListCursorState(_view != null && _view.IsPlayerListExpanded);
+        if (_gameInstance != null && _escapeHandler != null)
+            _gameInstance.EscapeHandler = _escapeHandler;
     }
 
     private void OnDisable()
     {
+        ReleaseEscapeHandler();
+        ReleaseChatInputSuppression();
+        PlayerActionGate.IsUIBlocking = false;
         PlayerCameraController.SuppressCursorLock = false;
+        PlayerCameraController.SuppressViewToggle = false;
+    }
+
+    private void Update()
+    {
+        if (_services == null) return;
+
+        if (_chatView != null && _chatView.HasInputFocus)
+        {
+            EnsureChatInputSuppressed();
+            if (_services.Input.GetKeyState(Key.Escape) == eKeyState.Down)
+                _chatView.ReleaseInputFocus();
+            return;
+        }
+
+        if (_services.Input.GetKeyState(Key.T) == eKeyState.Down)
+        {
+            if (_chatView != null && _chatView.FocusInput())
+                EnsureChatInputSuppressed();
+            return;
+        }
+
+        if (_services.Input.GetKeyState(Key.Tab) == eKeyState.Down)
+        {
+            _view?.TogglePlayerList();
+            ApplyPlayerListCursorState(_view != null && _view.IsPlayerListExpanded);
+            return;
+        }
+
+        if (_services.Input.GetKeyState(Key.V) == eKeyState.Down)
+            _voiceView?.TryToggleMute();
+    }
+
+    private void LateUpdate()
+    {
+        ApplyPlayerListCursorState(_view != null && _view.IsPlayerListExpanded);
     }
 
     private void Start()
     {
-        AppServices services = GameInstance.Instance.Services;
-        _sceneFlow = services.SceneFlow; _room = services.Room;
+        _gameInstance = GameInstance.Instance;
+        AppServices services = _gameInstance.Services;
+        _services = services;
+        _sceneFlow = services.SceneFlow;
+        _loginService = services.Login;
+        _room = services.Room;
         _session = services.UserSession; _config = services.ProjectConfig;
         _chat = services.Chat;
 
         // WaitingRoom도 실제 캐릭터가 존재하는 동기화 공간입니다. 개울 지형과 로컬 캐릭터를
         // 먼저 만들고, TCP Room 명단을 기준으로 원격 캐릭터 스포너를 연결합니다.
-        DevWaitingRoomStage.EnsureBuilt(
+        DevWaitingRoomStage stage = DevWaitingRoomStage.EnsureBuilt(
             _playerInputConfig,
             _playerMovementConfig,
             _playerAnimationConfig,
@@ -70,7 +146,11 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _mapLayoutConfig,
             _creekLayout,
             _skinCatalog,
-            _waitingYardConfig);
+            _waitingYardConfig,
+            _readyPadUseAutomaticPlacement,
+            _readyPadLocalPosition,
+            _readyPadYaw,
+            _readyPadSnapToTerrain);
 
         // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
         _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
@@ -79,11 +159,35 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             throw new InvalidOperationException("WaitingRoomEntryPoint에 UI_WaitingRoom Prefab을 연결해 주세요.");
         _view = Instantiate(_viewPrefab, services.UI.Root.FixedRoot, false);
         _view.ConfigureSkins(_skinCatalog);
+        _escapeHandler = TryClosePlayerList;
+        _gameInstance.EscapeHandler = _escapeHandler;
+        _interactionPrompt = CreateInteractionPromptUI(services);
+        stage.ConfigureStartPad(
+            _view.TryRequestGameStart,
+            GetWaitingRoomKeyState,
+            _interactionPrompt);
+        stage.ConfigureSkinChangePad(
+            _view.TryRequestLocalSkinStep,
+            GetWaitingRoomKeyState,
+            _interactionPrompt,
+            _skinPadUseAutomaticPlacement,
+            _skinPadLocalPosition,
+            _skinPadYaw,
+            _skinPadSnapToTerrain);
+        stage.ConfigureRoomLeavePad(
+            _view.TryRequestLeave,
+            GetWaitingRoomKeyState,
+            _interactionPrompt,
+            _leavePadUseAutomaticPlacement,
+            _leavePadLocalPosition,
+            _leavePadYaw,
+            _leavePadSnapToTerrain);
         if (_chatPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint requires a UI_RoomChat prefab.");
         _chatView = Instantiate(_chatPrefab, services.UI.Root.FixedRoot, false);
         _chatView.ConfigureSettings(services.Settings);
         _chatView.SendRequested += OnChatSendRequested;
+        _chatView.InputFocusReleased += ReleaseChatInputSuppression;
         _chat.MessageReceived += OnChatMessageReceived;
         _view.CommandRequested += OnCommandRequested;
         _view.LeaveRequested += OnLeaveRequested;
@@ -97,6 +201,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
 
     private void OnDestroy()
     {
+        ReleaseEscapeHandler();
         _commandCancellation?.Cancel(); _commandCancellation?.Dispose();
         if (_room != null)
         {
@@ -106,16 +211,81 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         if (_chat != null) _chat.MessageReceived -= OnChatMessageReceived;
         if (_chatView != null)
         {
+            _chatView.ReleaseInputFocus();
+            ReleaseChatInputSuppression();
             _chatView.SendRequested -= OnChatSendRequested;
+            _chatView.InputFocusReleased -= ReleaseChatInputSuppression;
             Destroy(_chatView.gameObject);
         }
         if (_voiceView != null) Destroy(_voiceView.gameObject);
+        if (_interactionPrompt != null)
+        {
+            _services?.UI.Unregister(_interactionPrompt);
+            Destroy(_interactionPrompt.gameObject);
+        }
         if (_view == null) return;
         _view.CommandRequested -= OnCommandRequested;
         _view.LeaveRequested -= OnLeaveRequested;
         _view.KickRequested -= OnKickRequested;
         _view.SkinChangeRequested -= OnSkinChangeRequested;
         Destroy(_view.gameObject);
+    }
+
+    private static UI_InteractionPrompt CreateInteractionPromptUI(AppServices services)
+    {
+        GameObject promptObject = services.Prefabs.Create(ePrefabId.INTERACTION_PROMPT);
+        UI_InteractionPrompt prompt = promptObject.GetComponent<UI_InteractionPrompt>();
+        if (prompt == null)
+            throw new InvalidOperationException(
+                "INTERACTION_PROMPT 프리팹에 UI_InteractionPrompt 컴포넌트가 없습니다.");
+
+        services.UI.RegisterAll(new List<UIBase> { prompt });
+        services.UI.Open<UI_InteractionPrompt>();
+        return prompt;
+    }
+
+    private eKeyState GetWaitingRoomKeyState(Key key) =>
+        _chatView != null && _chatView.HasInputFocus
+            ? eKeyState.None
+            : _services.Input.GetKeyState(key);
+
+    private void EnsureChatInputSuppressed()
+    {
+        if (_chatSuppressedInputReader != null) return;
+        PlayerInputReader reader = PlayerInputReader.Local;
+        if (reader == null || !reader.enabled) return;
+        _chatSuppressedInputReader = reader;
+        reader.enabled = false;
+    }
+
+    private void ReleaseChatInputSuppression()
+    {
+        if (_chatSuppressedInputReader != null)
+            _chatSuppressedInputReader.enabled = true;
+        _chatSuppressedInputReader = null;
+    }
+
+    private bool TryClosePlayerList()
+    {
+        if (_view == null || !_view.ClosePlayerList()) return false;
+        ApplyPlayerListCursorState(false);
+        return true;
+    }
+
+    private static void ApplyPlayerListCursorState(bool expanded)
+    {
+        // 인게임과 같은 기본 상태(Locked + hidden)를 사용하고, 목록을 조작할 때만
+        // 커서를 풀어 표시합니다.
+        PlayerActionGate.IsUIBlocking = expanded;
+        PlayerCameraController.SuppressCursorLock = expanded;
+        Cursor.lockState = expanded ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = expanded;
+    }
+
+    private void ReleaseEscapeHandler()
+    {
+        if (_gameInstance != null && _gameInstance.EscapeHandler == _escapeHandler)
+            _gameInstance.EscapeHandler = null;
     }
 
     private void OnCommandRequested()
@@ -202,7 +372,24 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         WorldSeed.Bind(info.RandomSeed);
         _sceneFlow.Load(eSceneId.InGame);
     }
-    private void OnRoomExited(RoomExitedInfo info) => _sceneFlow.Load(eSceneId.Start);
+    private async void OnRoomExited(RoomExitedInfo info)
+    {
+        // A room exit ends the server login session as well. Waiting for the
+        // transport shutdown prevents the Start scene from reusing an already
+        // authenticated TCP session and sending a duplicate LoginRequest.
+        try
+        {
+            await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+        finally
+        {
+            _sceneFlow.Load(eSceneId.Start);
+        }
+    }
     private void Render()
     {
         if (_view != null) _view.Render(_room.Current, _session.PlayerId, _commandCancellation != null);

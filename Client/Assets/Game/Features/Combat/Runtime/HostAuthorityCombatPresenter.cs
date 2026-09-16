@@ -125,16 +125,10 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
             return;
         }
 
-        // 무기 전용 연출(예광탄·로켓)은 <b>남이 쏜 것만</b> 그립니다.
-        //
-        // 내가 쏜 것은 무기가 로컬에서 이미 그렸습니다. 여기서 또 그리면 로켓이 두 발
-        // 날아갑니다. 위의 RegisterPredictedShot 중복 방지는 shotId 를 알아야 하는데,
-        // 무기는 발사 순간의 shotId 를 모릅니다(입력 스트림이 따로 발급합니다) — 그래서
-        // 그 경로는 한 번도 등록된 적이 없습니다. IsLocalActor 로 충분합니다.
-        if (!shot.IsLocalActor)
-        {
-            PresentWeaponResult(shot);
-        }
+        // 무기 전용 연출(예광탄·로켓)입니다. 내가 쏜 것을 다시 그릴지는 <b>무기가</b>
+        // 정합니다 — 무기마다 로컬에서 미리 그리는지가 다릅니다
+        // (IHostAttackWeapon.HostDrawsOwnShotLocally).
+        PresentWeaponResult(shot);
 
         PresentMuzzleAndTrace(shot);
         PresentImpact(shot);
@@ -146,11 +140,14 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
         if (!_weapons.TryGet(shot.WeaponEntityIdentifier, out var weapon)) return;
 
         // 무기 종류를 묻지 않습니다. 무엇을 그릴지는 각 무기가 압니다.
-        if (weapon.Component is IHostAttackWeapon attack)
-        {
-            attack.HostPresentConfirmedAttack(
-                shot.Origin, shot.EndPoint, shot.HitNormal, shot.HasHit);
-        }
+        if (weapon.Component is not IHostAttackWeapon attack) return;
+
+        // 내가 쏜 것을 무기가 이미 그렸다면 두 번 그리지 않습니다. 기다리는 무기라면
+        // 여기서 그려야 쏜 사람 화면에도 탄도가 보입니다.
+        if (shot.IsLocalActor && attack.HostDrawsOwnShotLocally) return;
+
+        attack.HostPresentConfirmedAttack(
+            shot.Origin, shot.EndPoint, shot.HitNormal, shot.HasHit);
     }
 
     /// <summary>
@@ -776,7 +773,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         {
             // 폭발은 터진 자리 기준입니다. 직격 대상이 없어도(빗나가 바닥에 맞아도)
             // 주변 사람은 밀려나야 합니다.
-            ApplyHostBlast(endPoint, weapon);
+            ApplyHostBlast(ResolveBlastCenter(endPoint, targetEntity), weapon);
             return;
         }
 
@@ -784,6 +781,35 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         {
             ApplyHostAttackImpact(target, direction, weapon);
         }
+    }
+
+    /// <summary>
+    /// 폭발이 실제로 터질 자리입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 사람을 맞힌 발사라면 그 사람의 <b>지금 위치</b>에서 터집니다. 쏘는 순간의 좌표를
+    /// 그대로 쓰면 <b>멀리 쏠수록</b> 비행 시간이 길어져, 그동안 상대가 걸어 나가 반경을
+    /// 벗어납니다 — 가까이서는 맞고 멀리서는 넉백도 기절도 없던 이유입니다.
+    /// </para>
+    /// <para>
+    /// 40m 를 22m/s 로 날면 1.8초가 걸립니다. 그 사이에 2.5m/s 로만 움직여도 반경
+    /// 4.5m 를 벗어납니다 — 걷기만 해도 빠져나가는 거리입니다.
+    /// </para>
+    /// <para>
+    /// 사람이 아니라 지형을 맞힌 발사는 그 자리에서 그대로 터집니다. 벽은 움직이지
+    /// 않으므로 옮길 이유가 없습니다.
+    /// </para>
+    /// </remarks>
+    private Vector3 ResolveBlastCenter(Vector3 endPoint, uint targetEntity)
+    {
+        if (targetEntity == 0 || !_world.TryGetActor(targetEntity, out var tracked))
+        {
+            return endPoint;
+        }
+
+        Collider body = tracked.GetComponent<Collider>();
+        return body != null ? body.bounds.center : tracked.transform.position;
     }
 
     /// <summary>
@@ -825,18 +851,29 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
                 continue;
             }
 
-            CharacterMotor motor = candidate.GetComponent<CharacterMotor>();
-            motor?.ApplyImpulse(velocityChange);
+            bool pushes = velocityChange.sqrMagnitude > 0.0001f;
 
-            // 기절도 거리에 따라 줄입니다. 가장자리에서 스친 사람이 폭심에 있던 사람과
-            // 같은 시간 기절하면 범위 무기가 아니라 광역 확정기가 됩니다.
-            if (weapon.HostStunSeconds > 0f && stunnable != null)
+            // 감쇠에는 이미 바닥이 씌워져 있습니다(BlastProfile.MinimumFalloff). 여기서
+            // 또 바닥을 두면 두 번 적용되어, 가장자리 기절이 의도보다 길어집니다.
+            float stunSeconds = weapon.HostStunSeconds * falloff;
+
+            if (stunnable != null && (pushes || stunSeconds > 0f))
             {
-                if (weapon.HostUsesStunGauge)
-                    stunnable.ApplyStunImpact(weapon.HostStunImpact * falloff,
-                        weapon.HostStunSeconds * falloff);
-                else
-                    stunnable.ApplyStun(weapon.HostStunSeconds * falloff);
+                // <b>기절은 착지할 때 시작합니다.</b> ApplyMotorBlast 가 넉백과 착지 대기를
+                // 함께 걸어 줍니다. 예전에는 여기서 모터를 직접 밀고 ApplyStun 을 따로
+                // 불러서, 날아가는 동안 기절 시간이 흘러 <b>공중에서 풀렸습니다</b>.
+                //
+                // 게이지(ApplyStunImpact)를 쓰지 않는 것도 의도입니다. 폭발은 게이지가
+                // 가득 차야 걸리는 방식과 맞지 않습니다 — 감쇠된 게이지는 100에 닿지
+                // 못해 아무도 기절하지 않습니다. 로컬 로켓(RocketProjectile)도 같은
+                // 경로를 씁니다.
+                stunnable.ApplyMotorBlast(velocityChange, stunSeconds);
+            }
+            else if (pushes)
+            {
+                // 판정기가 없는 대상(소품 등)은 밀기만 합니다.
+                CharacterMotor motor = candidate.GetComponent<CharacterMotor>();
+                motor?.ApplyImpulse(velocityChange);
             }
 
             candidate.AdvanceStateRevision();

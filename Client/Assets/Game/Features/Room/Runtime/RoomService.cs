@@ -56,6 +56,11 @@ public sealed class RoomService : IRoomService
     public event Action<RoomExitedInfo> Exited;
 
     public async Task<RoomCommandResult> JoinAsync(ulong roomId, string password, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => await JoinAsync(roomId, password, RoomCodes.Invalid, timeout, cancellationToken);
+
+    /// <summary>목록 또는 코드 검색에서 확인한 6자리 코드를 함께 보관하며 입장합니다.</summary>
+    public async Task<RoomCommandResult> JoinAsync(ulong roomId, string password, uint roomCode,
+        TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         if (roomId == 0) throw new ArgumentOutOfRangeException(nameof(roomId));
         return await Serialized(async () =>
@@ -65,7 +70,7 @@ public sealed class RoomService : IRoomService
             if (response.Result == PacketResultCode.Success)
             {
                 _pendingReadyStates.Clear();
-                Current = Map(response);
+                Current = Map(response, roomCode);
                 Raise(Changed, Current, new RoomJoined());
             }
             return new RoomCommandResult(response.Result);
@@ -176,7 +181,7 @@ public sealed class RoomService : IRoomService
         };
         Current = new RoomSnapshot(info.RoomId, info.HostPlayerId,
             info.MaximumPlayers, RoomState.Waiting, info.MaxDay,
-            info.IsPrivate, info.Title, players.AsReadOnly());
+            info.IsPrivate, info.Title, players.AsReadOnly(), info.RoomCode);
         Raise(Changed, Current, new RoomCreated());
     }
     private void OnPlayerLeft(RoomLeaveNotification m) { if (Current == null) return; if (_session.IsMe(m.PlayerIdentifier)) { Exit(m.ReasonCode); return; } Remove(m.PlayerIdentifier, m.ReasonCode); }
@@ -253,9 +258,9 @@ public sealed class RoomService : IRoomService
     private RoomPlayer Find(ulong id) { if (Current == null) return null; for (int i = 0; i < Current.Players.Count; i++) if (Current.Players[i].Id == id) return Current.Players[i]; return null; }
     private List<RoomPlayer> CopyPlayers() => new List<RoomPlayer>(Current.Players);
     private void Replace(List<RoomPlayer> players = null, ulong? hostId = null,
-        RoomState? state = null) { RoomSnapshot c = Current; Current = new RoomSnapshot(c.RoomId, hostId ?? c.HostPlayerId, c.MaximumPlayers, state ?? c.State, c.MaxDay, c.IsPrivate, c.Title, (players ?? CopyPlayers()).AsReadOnly()); }
+        RoomState? state = null) { RoomSnapshot c = Current; Current = new RoomSnapshot(c.RoomId, hostId ?? c.HostPlayerId, c.MaximumPlayers, state ?? c.State, c.MaxDay, c.IsPrivate, c.Title, (players ?? CopyPlayers()).AsReadOnly(), c.RoomCode); }
     private void Exit(LeaveReasonCode reason) { if (Current == null) return; _pendingReadyStates.Clear(); Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
-    private static RoomSnapshot Map(RoomJoinResponse r) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.EntityIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.MaxDay, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly()); }
+    private static RoomSnapshot Map(RoomJoinResponse r, uint roomCode) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.EntityIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.MaxDay, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly(), roomCode); }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(RoomService)); }
     private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { Debug.LogException(e); } }
     private static void Raise<T1, T2>(Action<T1, T2> handlers, T1 a, T2 b) { if (handlers == null) return; foreach (Action<T1, T2> handler in handlers.GetInvocationList()) try { handler(a, b); } catch (Exception e) { Debug.LogException(e); } }

@@ -29,6 +29,260 @@ Chrome 3해상도 검사 116개가 통과했다. Unity uGUI 전환·네트워크
 
 ## 2026-09-15 — 평가 페이즈 목록 UI와 F3 디버그 토글
 
+## 2026-09-16 — 권위 호스트 백그라운드 성능 모드
+
+WaitingRoom을 포함해 로컬 클라이언트가 실제 권위 호스트 시뮬레이션을 시작하면
+`Application.runInBackground=true`, `QualitySettings.vSyncCount=0`,
+`Application.targetFrameRate=max(60, SimulationHz)`를 유지한다. 설정 UI 적용이나 포커스 전환으로
+런타임 값이 바뀌어도 호스트 역할 동안 다시 고정하며, 권위 종료·호스트 변경·Bridge 파괴 시에는
+진입 전 VSync와 목표 FPS를 복원한다.
+
+프로젝트 설정과 `GameInstance`에는 이미 Run In Background가 켜져 있었다. 이번 변경은 그것을
+새로 활성화한 것이 아니라, 60Hz 권위 물리와 네트워크 Pump가 VSync 및 낮은 목표 FPS에 묶이지
+않도록 호스트 역할의 수명에 맞춰 실행 조건을 고정하는 방어 장치다. OS/GPU가 강제하는
+백그라운드 throttling의 제거를 보장하지는 않는다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — 결투장 불길한 하늘과 원경 실루엣
+
+- 결투장이 대기방 지형을 축소한 것이라 화면도 대기방과 같은 한낮이었다. 둘이 떨어져 죽는 무대인데 배경이 평화로워 긴장이 붙지 않았다.
+- `DuelArenaBackdropBuilder`(`Tools > Duel Arena > Build Ominous Backdrop`)가 전용 하늘과 원경 실루엣을 `PF_DuelArena`에 굽는다. 전용 셰이더 `OminousSky.shader`와 재질 `OminousSky`/`ObsidianSilhouette`/`EmberSeams`, 메시 `BrokenObelisk.asset`을 생성하며, 이미 있으면 제자리 갱신해 GUID를 보존한다.
+- 흑요석 첨탑 14개를 반지름 38~48m, 높이 23~35에 세운다. **무대 반경 13m와 관중석 바깥이라 충돌체를 붙이지 않는다** — 장식이므로 물리에 참여하지 않는다. 짝수 첨탑에는 무대를 향한 불씨 균열 3개씩(총 21개)을 두고, 각 균열의 Collider는 생성 직후 제거하며 조명도 붙이지 않는다.
+- 하늘·톤은 두 곳에 같은 값을 쓴다 — 프리팹의 `LocalDaylightZone`(에디터 미리보기용, `_hourOfDay` 15시)과 `DuelArenaConfig`의 `_mood*`(런타임 적용용). 빌더가 둘을 함께 써서 갈라지지 않게 한다.
+- `DuelArenaConfig._moodSkybox` 추가. `DuelArenaMood`가 진입 시 `RenderSettings.skybox`와 `ambientMode`를 저장했다가 퇴장 시 되돌린다. **되돌리지 않으면 결투장을 다녀온 뒤 인게임 하늘이 붉은 채로 남는다.**
+- 톤 조정: 앰비언트 0.1/0.08/0.12 → 0.3/0.29/0.37, 안개 농도 0.035 → 0.011, 태양 세기 0.55 → 0.8. 기존 값은 너무 어두워 지형이 보이지 않았다.
+- `_hourOfDay`는 「대기방 고정 시각과 해 방향 일원화」에서 추가한 필드다. 그 변경이 먼저 병합되어야 한다.
+- `Art/references/DuelArena_ominous_0.png`, `_1.png` 참고. 실제 Play Mode 결투 진행과 온라인 확인 기록은 남아 있지 않다.
+
+
+## 2026-09-16 — 대기방 고정 시각과 해 방향 일원화
+
+- 대기방에는 `PhaseController`도 `DayNightController`도 없어 시간이 흐르지 않는다. 인게임의 하루는 `DrawingSliceBootstrap`이 세우는 `DayNightController`가 굴리는데 `WaitingRoomEntryPoint`는 그 부트스트랩을 부르지 않는다. 그래서 대기방은 `LocalDaylightZone._hourOfDay` 한 시점에 머문다.
+- 해의 **방향**은 인게임과 같은 `SkyClock` 계산에서 뽑는다. 각도를 직접 박아 두면 인게임 궤도를 손볼 때 대기방만 옛 각도로 남아, 같은 시각인데 두 화면의 해가 서로 다른 곳에 뜬다. `_sunAzimuthDeg` 150도 · `_sunArcTiltDeg` 38도는 `DayNightController` 기본값과 맞췄다.
+- 기본값 12시(정오)는 예전에 스크립트에 박혀 있던 고정 태양(고도 50도 · 방위 330도)을 그대로 재현한다. 기본값으로 두면 화면이 달라지지 않는다.
+- 조명 톤(`_sunColor`/`_sunIntensity`/`_ambientColor`)과 국소 안개(`_fogEnabled`/`_fogColor`/`_fogDensity`)를 인스펙터로 뺐다. `DayNightController`의 팔레트를 복사해 오지는 않았다 — 낮 열쇠가 두 벌로 갈라지면 인게임 톤을 고쳐도 대기방이 따라오지 않는다.
+- 하늘은 `_skybox`에 물린 낮 사진 한 장으로 고정이라, 해가 지평선 아래로 내려가는 시각을 넣으면 땅만 캄캄해지고 하늘은 한낮으로 남는다. `OnEnable`에서 그 경우를 경고로 알린다.
+- 이 필드들은 결투장 분위기(`DuelArenaBackdropBuilder`)가 먼저 필요로 한다.
+- 실제 Play Mode 및 온라인 확인 기록은 남아 있지 않다.
+
+
+## 2026-09-16 — 대기방 지형 가장자리 바닥 메우기
+
+- 개울 숲 대기방은 40m Terrain 과 산 경계(60m) 사이가 비어 있어, 가장자리로 걸어가면 지면이 끊기고 아래가 드러났다.
+- `CreekWaitingEnvironmentBuilder.BuildContinuousFloor`가 64×64m 치마 메시(129×129 격자, 0.5m 간격)를 굽는다. Terrain 높이를 보간해 이어 붙이고 가장자리를 0.5m 겹치며, 개울 안쪽에는 삼각형을 만들지 않아 원래 지형과 물길을 가리지 않는다.
+- 메시는 `ContinuousFloorSkirt.asset`, 재질은 `ContinuousFloorSoil.mat`으로 제자리 갱신해 GUID 를 보존한다. 재질 `_BaseMap`은 Terrain 첫 레이어 텍스처를 그대로 쓰고 `_Smoothness`는 0이다.
+- 최저 지형보다 1.05m 아래에 `SealedUndergroundFloor`(BoxCollider 64×2×64)를 둬, 틈으로 빠지더라도 더 내려가지 않는다.
+- `Tools > Waiting Yard > Repair Floor Only`로 이 부분만 다시 만들 수 있고 전체 환경 재생성에도 포함된다. Play Mode 중에는 실행을 막는다. 개울 안쪽 높이와 원본 TerrainData 는 바꾸지 않는다.
+- `Art/references/WaitingRoom_floor_repair.png` 참고. 실제 Play Mode 이동 검증과 온라인 확인 기록은 남아 있지 않다.
+
+
+## 2026-09-16 — 평가 결과 컷신을 집계 도착 뒤로 이동
+
+- 결과 컷신이 "집계 중..."만 띄운 채 시작하던 것을 고쳤다. 서버는 EvaluationResult 진입 시 집계 결과(2301)를 먼저 보내고 그 다음 2904(PhaseStart)를 보내는데, 클라이언트는 그보다 앞선 2906(Transition)에서 컷신을 열고 있었다. 그 전환은 서버가 전원의 TransitionReady를 기다리는 중이라 아직 집계 전이며, 인원이 많을수록 대기가 길어져 더 오래 비어 보인다.
+- EndEvaluation이 "점수 입력 닫기"와 "컷신 열기"를 함께 하던 것을 나눴다. 2906 Transition에서는 PhaseController가 EndEvaluation만 부르고, 2904 PhaseStart에서 MorningReviewStage.PlayResultCutscene을 부른다.
+- 구형 2710 경로(ApplyNetworkBoundary)에는 나뉜 두 시점이 없고 경계 하나뿐이라 둘을 이어서 부른다. 나누면 그 경로에서 컷신이 영영 뜨지 않는다. ForceEndEvaluationForTesting도 컷신까지 시작하도록 맞췄다.
+- PlayResultCutscene에 중복 호출 방어를 넣었다. 기존 EndEvaluation은 방어가 없어 두 번 불리면 컷신이 두 개 생기고 앞의 것이 참조를 잃은 채 계속 그려졌다.
+- "집계 중..." 표시 자체는 남긴다. 패킷이 유실되면 여전히 필요하고, 0점으로 그리면 아무도 평가하지 않은 것과 구분되지 않는다.
+- 서버 변경은 없다. 2301/2904/2906은 서버가 이미 보내고 있으며 클라이언트가 어느 것을 신호로 삼는지만 바꿨다.
+- 실제 온라인 다중 클라이언트 평가 페이즈 검증은 미실행이다.
+
+
+## 2026-09-16 — 평가 갤러리 외관 개선
+
+- EvaluationGalleryBuilder 및 PF_EvaluationGallery: 밝은 회벽, 목재 기둥/상부 마감, 석재 하부, 작품별 따뜻한 스폿 조명 4개, 작품 명판, 양끝 양치식물 화분, 좌석 옆 테이블, 올리브색 카펫 적용.
+- 재생성 시 기존 전용 재질을 제자리 갱신해 GUID 보존. 기존 Frames 4개/SeatMarkers 4개 및 배치 설정 유지. 장식은 Frames 계층 밖에 두고 추가 충돌체 제거.
+- Unity 컴파일 후 생성기 실행 및 독립 PreviewScene 렌더 확인. missing scripts 0, ThirdParty 로컬 전용 참조 0, 원래 InGameScene dirty=false. Art/references/EvaluationGallery_refined.png 참고.
+- 실제 평가 페이즈 Play Mode/멀티플레이는 미검증. 기존 서드파티 셰이더 경고가 Console에 남아 있어 전체 Console 무경고로 판정하지 않음.
+
+## 2026-09-16 — 본인 그림은 밤 보강용 이젤에 유지
+
+- 앞선 벽 분산에서 본인 그림까지 옮긴 적용 범위를 정정. 현재 집ID와 창작자ID가 같으면 House.ApplyConfirmedEaselPainting으로 이젤에 배치하고, 훔쳐 온 그림만 무작위 벽 슬롯에 포함한다. 되찾은 본인 그림도 이젤로 복귀한다.
+- 이젤 renderer 중심에 그림이 파묻히지 않도록 방 방향 bounds 앞면+.06m, 중심 높이+.35m로 보정했다. 메인 집 그림 중심 y1.46m.
+- 실제 로컬 Play 낮→밤에서 본인 그림 이젤/훔친 그림3장 벽 배치, PaintingTouchUp.CanInteract 성공, 다른 집으로 가져간 본인 그림은 벽/원래 집으로 회수하면 이젤 복귀 확인. Unity 오류0. 키 입력 붓질 및 온라인 접속은 이번 검사에서 미실행. 테스트 Play 종료.
+
+
+## 2026-09-16 — 밤/절도 그림을 여러 실내 벽에 전시
+
+- House.ReceivePainting의 성공 콜백과 서버 확정 배치를 HousePaintingDisplay로 연결. PF_MainHouse에 침대 옆·소파 옆·책 더미 위·식탁 옆·입구 양옆의 벽 슬롯 6개를 저장했고 MainHouseBuilder.ConfigurePaintingDisplay로 재생성 가능하다. 기존 이젤 중심에 여러 그림이 파묻히던 배치를 대체한다.
+- 높이는 모두 1.9m. 창문 사이 벽을 사용하며 기존 가구/장식과 여섯 위치 모두 bounds 겹침0. 높은 창문 위 배치는 기존 보강 거리2.5m를 넘으므로 사용하지 않는다.
+- 집ID/라운드를 seed로 명시적 PRNG 순열 생성, 현재 집에 확정된 그림을 라운드/창작자ID 순으로 분산한다. 로컬 PaintingId/InstanceId/Unity Random은 배치 기준에 사용하지 않는다. 원장/패킷의 집 배치 슬롯1 계약은 유지한다. 집 안 그림 구성이 바뀌면 기존 그림도 재정렬될 수 있다. 0.25초마다 제거·스냅샷 상태를 재확인하며 운반/보관/평가 연출 그림은 제외한다.
+- 검증: 고립된 Editor 테스트에서 그림4장 수신 순열24개 결과 일치, 위치 중복0, 운반/평가 override 제외, 반복 배치 원장 Revision 불변. 실제 InGameScene 로컬 Play에서 낮→밤 집4채 배치 성공, House.ReceivePainting으로 한 집에 그림4장 모아 서로 다른 벽 위치 확인. Unity 오류0, diff 공백 검사 통과. 테스트 Play는 종료했다.
+- Art/references/House_painting_wall_layout.png는 실제 주택+그림 크기의 테스트 색상 캔버스 렌더. 실제 온라인 다중 클라이언트 및 키 입력을 통한 절도/보강은 미검증. 현재 라운드4장 기준이며 전시 용량을 6장 초과로 늘릴 경우 벽 슬롯 추가가 필요하다.
+
+## 2026-09-16 — 주택 중앙 레드카펫 깊이 충돌 수정
+
+- 바닥 상면을 .06m로 올린 뒤 기존 카펫 윗면(.06000006m)과 겹쳐 카메라 이동 시 깜빡이는 회귀를 확인했다. 카펫 하단을 바닥 상면+.005m에 배치해 수정했다.
+- PF_MainHouse 저장 및 MainHouseBuilder.RepairFoundation에 동일 보정 반영. 수정 시 실행 중 집 인스턴스가 없어 라이브 적용은 없었고 다음 생성부터 적용된다.
+- 검증: Unity 컴파일 오류검색0, 프리팹 카펫 하단/바닥 간격 .004999965m, 재수리2회 위치 변화없음. 수정 후 실제 이동 화면 재검증은 미실행.
+
+## 2026-09-16 — 주택 바닥/벽 경계 잔디 노출 추가 수정
+
+- 앞선 벽 삼각형 복원 뒤에도 실내 FoundationFloor 뒤끝(z5.85)이 실제 뒤벽(z6.1125)보다 짧고, 현관 상면(.005)이 Terrain(.008) 아래여서 지면이 드러났다.
+- MainHouseBuilder.RepairFoundation: 바닥을 11.05×10.3m로 확장해 벽 아래까지 겹치고 바닥/현관 상면을 .06m로 맞춤. 앞/뒤/양옆 기초는 y=-.42~.14m로 연결하며 현관 중앙은 낮은 문턱을 유지한다. 기존 프리팹에도 별도 수리 적용, Build에서도 자동 호출.
+- 검증: 실제 InGameScene Play Mode 집4채의 하단/현관/뒷벽 바닥80지점 전부 GroundLevelMasonry 충돌, 오류 CS검색0. 지면 가까운 정면/뒤쪽 및 실내 렌더 확인. House_seam_-1.png, House_seam_1.png, House_seam_interior.png 참고. 검증용 Play 종료.
+
+## 2026-09-16 — 메인 주택 앞/뒤 하단 벽 구멍 복원
+
+- MainHouseBuilder의 데크/난간 삼각형 제거 범위가 확장 벽의 z=±5m 면을 침범해 창문 아래 삼각형을 삭제하고 있었다. 기존 z>4.85/z<-4.95 조건을 abs(z)>5.08로 수정하고 Play Mode 재생성 방지 가드를 추가했다.
+- 공유 PF_MainHouse 및 Body 메시를 Unity에서 재생성해 메인 맵 네 주택에 같은 수정이 적용된다. 기존 벽 재질/법선/문 구조를 유지한다.
+- 검증: Unity 컴파일 오류 검색0, 독립 PreviewScene 정면/후면 렌더에서 하단 관통 구멍 제거 확인. Body MeshCollider 직접 레이 검사 앞/뒤 하단24/24 차단, 현관 중앙은 Body에 막히지 않음, HouseDoor 2개 유지. Play Mode 실제 출입은 이번 수정에서 실행하지 않았다.
+- Art/references/House_base_front.png 및 House_base_rear.png 참고.
+
+## 2026-09-16 — 결투장 축소 및 장외 동선 정리
+
+- DuelArenaBuilder가 대기방 원본을 독립 PF_DuelArena/TerrainData로 굽는다. 40×40m → 26×26m(면적 42.25%), 지형과 소품을 균일 0.65배로 축소해 경사를 유지한다.
+- DuelArenaConfig 전용 프리팹 연결, 무대 반경 13m/시작 링 7.5m. 기존 설정/프리팹 미연결 시 기존 대기방 fallback 유지. 대기방 원본은 수정하지 않는다.
+- 중앙 반경 5m 및 외곽 3.5m에 걸치는 충돌 소품 제거. 산 울타리/투명벽/보조바닥 비활성 유지. 무기 오브젝트 및 무기 스폰 기능은 사용자 요청에 따라 추가하지 않음.
+- 지형 높이에 맞춰 TeleportNetworkConfig의 duelarena 입장/복귀 높이만 갱신. 재생성 메뉴 Tools > Duel Arena > Build Compact Arena는 이 높이도 함께 계산한다.
+- 검증: Unity 컴파일 오류 검색 0건, 프리팹 누락 스크립트 0. 임시 단독 Play Mode에서 Bootstrap으로 생성, 2/3/4인 시작 지점 바닥 검출 9/9. 낙하 그물을 끈 상태의 실제 Rigidbody 캡슐 8방향 자연 낙하 8/8이 -1208m 아래 통과. 이는 실제 플레이어 밀침/무기/멀티플레이 승부 검증은 아니다.
+- 독립 PreviewScene 렌더: Art/references/DuelArena_compact.png. 검증 후 원래 InGameScene 복귀, dirty=false 확인. 기존 서드파티 경고는 남아 있다.
+
+
+## 2026-09-16 — WaitingRoom 우측 상단 방 코드 표시
+
+서버의 기존 6자리 `RoomCode`를 생성 응답에서는 `LobbyService → CreatedRoomInfo`, 입장에서는
+선택한 `RoomSummary → RoomService.JoinAsync` 경로로 전달해 `RoomSnapshot.RoomCode`에 보관한다.
+플레이어·준비·호스트·방 상태가 갱신돼 새 스냅샷이 만들어져도 코드를 유지한다.
+
+`UI_WaitingRoom`은 유효한 코드가 있으면 화면 우측 상단에 `방 코드  123456` 형식으로 항상
+표시한다. 플레이어 목록의 펼침 상태와는 독립적이며, 유효한 코드가 없는 개발/구형 진입
+경로에서는 잘못된 RoomId를 대신 표시하지 않고 라벨을 숨긴다. Runtime/Editor C# 빌드는
+오류 0으로 통과했다.
+
+## 2026-09-16 — Enter 채팅 전송 후 포커스 해제
+
+WaitingRoom 채팅 입력 중 Enter를 누르면 기존 메시지 전송을 수행한 직후 ESC와 동일하게
+입력창 포커스를 해제한다. `InputFocusReleased` 이벤트로 로컬 캐릭터 입력 차단도 같은 흐름에서
+즉시 복원한다. 빈 메시지에서 Enter를 눌러도 전송 없이 포커스는 해제된다. Runtime/Editor
+C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 커서 잠금 방식을 인게임과 통일
+
+플레이어 목록이 닫힌 평상시 WaitingRoom 커서를 기존 `None + hidden`에서 인게임과 같은
+`Locked + hidden`으로 변경했다. 따라서 마우스 델타 기반 시점 조작과 중앙 고정 상태가
+인게임과 동일하다. Tab으로 목록을 연 동안에만 `None + visible`로 전환하고, Tab 또는 Esc로
+닫으면 다시 잠근다. V의 마이크 토글이 카메라 시점 전환과 겹치지 않도록 시점 토글 차단은
+커서 잠금 차단과 별도 상태로 분리했다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 게임 시작 버튼 제거와 Esc 목록 닫기
+
+대기방 UI 하단의 `CommandButton` 오브젝트와 스크립트 직렬화 참조를 제거했다. 호스트의
+게임 시작 가능 조건은 `UI_WaitingRoom` 내부 상태로 유지하며, StartPad의 E 입력은 기존
+`CommandRequested`와 `StartAsync` 경로를 그대로 사용한다.
+
+플레이어 목록은 기존 Tab 토글에 더해 Esc로도 닫을 수 있다. 채팅 입력 중에는 첫 Esc가
+채팅 포커스만 해제하고, 채팅 중이 아닐 때 목록이 열려 있으면 Esc가 목록을 닫은 뒤 커서와
+플레이어 조작 상태를 복원한다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — 플레이어 목록 커서 허용과 스킨 버튼 제거
+
+Tab으로 플레이어 목록을 펼친 동안에만 WaitingRoom 커서를 표시한다. 이때 카메라의 자유
+시점 회전을 막아 방장이 강퇴 버튼 등 목록 UI를 클릭할 수 있다. Tab으로 목록을 접으면
+커서를 다시 숨기고 월드 조작으로 돌아간다.
+
+`UI_WaitingRoomPlayerRow`의 SkinDown/SkinUp 버튼 필드, listener, 이벤트, 순환 계산을 모두
+제거했고 `UI_WaitingRoomPlayerRow.prefab`에서도 두 버튼 오브젝트와 직렬화 참조를 삭제했다.
+스킨 이름 표시는 유지한다. SkinChangePad의 단계 계산은 `UI_WaitingRoom`이 보관한 로컬
+플레이어 스킨 번호와 `CharacterSkinCatalog`를 사용하므로 기존 `SkinChangeRequested`와
+서버 변경 경로는 유지된다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 플레이어 목록 Tab 토글
+
+대기방 상단의 플레이어 목록은 더 이상 헤더 클릭으로 열지 않는다. Tab의 Down 입력이
+기존 `UI_WaitingRoom.SetExpanded` 경로를 토글하며, 상단 요약 라벨에 `[Tab]` 안내와 현재
+펼침 상태 화살표를 표시한다. 채팅 입력에 포커스된 동안에는 Tab 목록 토글을 처리하지
+않는다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 키보드 음성·채팅과 커서 숨김
+
+대기방은 마우스 커서를 표시하지 않고 키보드 중심으로 조작한다. V는 기존 음성 채팅의
+마이크 버튼과 같은 `VoiceChatService.SetInputMuted` 경로를 호출하며, 음성 버튼 라벨에도
+V 단축키를 표시한다. 대기방에서 V는 카메라 시점 토글로 처리하지 않는다.
+
+T를 누르면 채팅 입력창이 포커스를 받고, Enter로 기존 채팅 전송 흐름을 사용한다. T가
+채팅 첫 글자로 입력되지 않도록 입력창 활성화는 다음 프레임에 수행한다. 채팅 포커스 중에는
+캐릭터 입력과 Ready/Start/SkinChange/RoomLeave Pad 입력을 막으며, ESC는 작성 내용을
+유지한 채 채팅 포커스만 해제한다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom RoomLeavePad
+
+기존 방 나가기 UI 버튼을 월드 오브젝트 `WaitingRoomLeavePad`로 대체했다. 로컬 플레이어가
+영역 안에 들어가면 기존 `UI_InteractionPrompt`에 `Q로 나가기`를 표시하고, Q의 Down 입력을
+숨겨진 기존 나가기 버튼과 동일한 `LeaveRequested` 이벤트로 전달한다. 따라서
+`RoomService.LeaveAsync`, 처리 중 입력 차단, `RoomExited` 씬 전환은 기존 로직을 그대로 쓴다.
+
+현재 외형은 `PF_ReadyPad`를 재사용하고 붉은 상태등으로 구분한다. 기본 위치는 숲 로컬
+`(-12, 0.6, 6.75)`이며 `WaitingRoomEntryPoint` Inspector에서 자동/수동 배치와 Terrain
+스냅을 조정할 수 있다. 입력·영역 회귀 테스트를 추가했고 Runtime/Editor C# 빌드는 오류
+0으로 통과했다.
+
+## 2026-09-16 — 호스트 Ready Pad를 Start Pad로 전환
+
+대기방 호스트에게 `PF_ReadyPad`는 `WaitingRoomStartPad`로 생성된다. 호스트가 영역 안에
+들어가면 기존 `UI_InteractionPrompt`에 `E 키를 눌러 시작`을 표시하고, E의 Down 입력을
+`UI_WaitingRoom`의 기존 게임 시작 버튼 이벤트로 전달한다. 따라서 모든 게스트 준비 여부,
+처리 중 차단, `RoomService.StartAsync`와 상태 메시지는 기존 UI 로직을 그대로 사용한다.
+게스트에게는 기존 Ready Pad 진입/이탈 준비 동작을 유지한다. Runtime/Editor C# 빌드는
+오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom Skin Change Pad
+
+대기방 개울 숲에 `WaitingRoomSkinChangePad`를 추가했다. 로컬 플레이어가 영역에 들어가면
+기존 `UI_InteractionPrompt`에 `← / → : 스킨 변경`이 표시되고, 좌우 화살표 입력은 현재
+로컬 플레이어 행의 기존 스킨 버튼 동작으로 전달된다. 따라서 카탈로그 순환, 처리 중 입력
+차단, `SkinChangeRequested`와 `ChangeSkinAsync` 경로를 그대로 사용하며 별도 캐릭터 외형
+변경 로직은 추가하지 않았다. 기본 위치는 숲 로컬 `(3.33, 0.6, 11.32)`이고 Inspector에서
+자동/수동 배치를 조정할 수 있다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — Ready Pad Update 기반 겹침 판정
+
+Ready Pad의 준비 상태 판정은 더 이상 `OnTriggerEnter/Exit` 이벤트에 의존하지 않는다.
+매 `Update`에서 Pad 하위의 활성 Trigger Collider와 로컬 플레이어 하위의 활성 Collider를
+검사하고, Bounds 사전 검사 후 `Physics.ComputePenetration`으로 실제 겹침을 확정한다.
+겹침 상태가 바뀐 프레임에만 기존 준비 상태 요청 루프를 실행한다. `[ReadyPad]` 로그에는
+캐시된 Collider 수, 겹침 전환, 준비 요청의 생략·대기·전송·성공 상태가 기록된다.
+Runtime 및 Editor C# 프로젝트 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — Ready Pad 수동 배치 설정
+
+`WaitingRoomEntryPoint` Inspector에 Ready Pad 배치 설정을 추가했다. 자동 배치를 끄면
+`WillowCreekForest` 루트 기준 Local Position과 Yaw를 사용한다. `Snap To Terrain`을 켜면
+X/Z는 유지하고 Y를 지면에 맞추며, Local Position Y는 지면 높이 오프셋으로 적용한다.
+지정한 X/Z가 Terrain 밖이라 스냅할 수 없으면 기존 평지 자동 탐색으로 되돌아간다.
+
+## 2026-09-16 — 대기방 Ready Pad 자동 준비 영역
+
+대기방 개울 숲에 `PF_ReadyPad`가 런타임 생성된다. 기존 광산 승강장
+`PF_TeleportPad`의 외형을 상속한 프리팹 Variant이지만 순간이동 컴포넌트는 제거했고,
+2.5×1.8×2.5m Trigger 영역을 넣었다. `ReadyPad` 동작은 생성 시 붙인다. 숲 중심 반경
+13~17m에서 경사 10도
+이하이고 다른 Collider가 없는 위치를 결정적으로 찾아 배치한다.
+
+초기 구현은 로컬 게스트의 첫 Trigger Enter와 마지막 Trigger Exit로 준비 상태를
+변경했으나, 이후 위의 Update 기반 실제 겹침 판정으로 교체했다. 서버 규칙상 방장은
+준비 상태 대상이 아니므로 Ready Pad 요청에서 제외한다.
+Runtime/Editor 생성 C# 프로젝트는 새 테스트를 포함해 오류 0으로 컴파일했다. 열린 Unity
+Editor가 프로젝트를 점유하고 있어 Test Runner·Play Mode·실제 서버 왕복은 미검증이다.
+
+## 2026-09-16 — 메인 맵 물길과 엄폐물 확장
+
+- 추가 인게임 확인: 실행 중 InGameScene의 MapDressing이 WetlandTerrain을 사용하고 새 엄폐물33개가 생성된 것을 확인. 실제 Cottage 4채의 비트리거 충돌체와 신규 엄폐물 bounds 겹침0. MainMap_water_cover_ingame.png로 전체 통합 배치 렌더 확인. 사용자 Play와 플레이어 카메라는 유지하고 임시 촬영 카메라만 생성/제거했다.
+
+- MainMapWetlandsBuilder / Tools > Main Map > Build Waterways and Dense Cover가 기존 PF_MainVillageNature에서 독립 Wetlands/PF_MainVillageWetlands 및 TerrainData를 생성하고 MapLayoutConfig.EnvironmentPrefab에 연결한다. 기반 프리팹/지형은 보존하며 재실행은 기반 원본에서 결정적으로 다시 만든다.
+- 4개 굽이치는 개울(중심선 합계 약 216.5m), 수면 y=0.52m, 얕은 하상과 흙 강둑. 기존 Synty 물 ShaderGraph/청록 재질을 복제하고 유속 표현을 0.12로 조정했다. 실제 유체 시뮬레이션이나 물살에 의한 캐릭터 힘은 없다.
+- 단단한 엄폐물 33개(바위/석벽/통나무)와 충돌 없는 물가 식생/작은 돌 420개 추가. 큰 엄폐물은 약 1.9~2.6m, 통나무는 1.35m. 원래 생성 식생 중 물에 잠기거나 횡단 출구를 막는 것만 파생 프리팹에서 제거.
+- 기존 집/광장/랜드마크/쉼터 및 연결길을 피한다. 개울별 3개 횡단 구간은 양쪽 7m에 고정 장애물을 비워 둔다.
+- 검증: Unity C# 컴파일 오류 검색 0. 단독 Play Mode 실제 CharacterController(높이1.8/반경0.35/경사45도) 스크립트 이동으로 양방향 물길 횡단 24/24, 엄폐물 Collider.Raycast 33/33 차단, 집 연결길 신규 엄폐물 침범0/기존 길 높이 변화0, 누락 스크립트0/로컬 ThirdParty 참조0. 실제 무기 발사/온라인 판정/FPS는 미검증.
+- Art/references/MainMap_water_cover.png(전체), MainMap_water_cover_close.png(Play Mode 물가) 렌더 확인. 임시 검증 씬 종료 후 InGameScene 복귀 dirty=false.
+- 기반 맵을 MainMapNatureBuilder/MainMapDetailBuilder로 다시 만들거나 고친 뒤에는 Wetlands 메뉴도 다시 실행해야 새 연결과 물길이 유지된다. 물가 수동 편집은 재생성 시 덮인다.
+
+## 2026-09-16 — 평가 디버그 UI 활성화 트리거 제거
+
+평가 페이즈 진입 시 카드 자동 표시와 F3 입력 처리를 제거했다. F3 토글 자동 생성과
+화면 안내도 제거했으며, 평가 UI·프리팹·테스트용 API는 보존한다. 전시장 구성·결과 컷신과
+그림 앞 E 상호작용으로 카드를 여는 경로는 유지한다. Unity Play Mode 검증은 수행하지 않았다.
+
+## 2026-09-15 — 평가 페이즈 목록 UI와 F3 디버그 토글 (당시 구현, 자동 표시·F3은 위 변경으로 제거)
+
 평가 페이즈에 들어오면 해당 라운드 전시 순서의 그림 목록이 자동으로 평가 UI에 열린다.
 UI는 최대 네 점을 보관하고 좌우 버튼으로 이동하며, 제출한 점수와 한줄평은 그림별로
 복원된다. 등록 후에는 다음 미평가 그림으로 이동하고, 전부 등록한 뒤에도 서버 페이즈가
@@ -1138,3 +1392,8 @@ Windows64 개발 빌드가 **성공**합니다.
 - Vivox 음성 통화 성립 여부.
 - PlayMode 테스트(EditMode만 실행했습니다).
 - 성능·프로파일링 자료 없음.
+# 인게임 ESC 메뉴 — 2026-09-16
+
+InGameEntryPoint에서 인게임 메뉴 설치 프리팹을 자동 생성한다. ESC로 계속하기·설정·나가기 메뉴를 열며 기존 설정 프리팹을 재사용한다. 메뉴 중 로컬 입력을 차단하고 멀티플레이 시뮬레이션은 계속한다. 방 퇴장 후 연결을 정리하고 Start 씬으로 돌아간다. 그림 작업·다른 UI의 ESC 동작을 우선하며 메뉴 UI는 씬 종료 시 해제한다.
+
+메뉴 편집: `Assets/Game/UI/Prefabs/UI_InGameMenu.prefab`. 연결 편집: `Assets/Game/UI/InGame/Resources/UI_InGameMenuInstaller.prefab`. 런타임/Editor 코드 컴파일 및 직렬화 참조 검사 완료. Unity Test Runner·실제 Play Mode·서버 퇴장 왕복은 아직 확인하지 않았다.

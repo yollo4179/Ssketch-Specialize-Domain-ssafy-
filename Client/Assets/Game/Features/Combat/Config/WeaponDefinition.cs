@@ -52,6 +52,11 @@ public sealed class WeaponDefinition
     public eWeaponGrade Grade = eWeaponGrade.C;
     public eWeaponBehavior Behavior = eWeaponBehavior.Hitscan;
 
+    [Tooltip("함정 아이템이면 그 종류입니다. None 이면 함정이 아닙니다. 함정은 공격이 "
+        + "아니라 설치·회수로 동작하므로, 이 값이 있으면 다른 수치의 뜻도 달라집니다 "
+        + "— BlindSeconds 는 암전 시간, StunSeconds 는 속박 시간입니다.")]
+    public eTrapKind TrapKind = eTrapKind.None;
+
     [Tooltip("이 무기에 전용 프리팹과 전용 스크립트가 이미 있으면 그 ID입니다. "
         + "NONE이면 공용 픽업 프리팹에 CatalogWeapon을 붙여 이 정의대로 굴립니다. "
         + "테이저/클럽/권총/바주카는 트레이서·로켓 Pool 같은 전용 연출이 붙어 있어서 "
@@ -117,12 +122,21 @@ public sealed class WeaponDefinition
     [Tooltip("연막의 반경(m)입니다. SmokeSeconds와 함께 0보다 커야 연막이 생깁니다.")]
     [Min(0f)] public float SmokeRadius;
 
+    [Tooltip("연막이 피울 때 쓰는 연기 파티클 프리팹입니다. 비워 두면 판정만 동작하고 "
+        + "연기는 보이지 않습니다. 반경에 맞춰 자동으로 크기가 조정됩니다.")]
+    public GameObject SmokeEffect;
+
     [Header("사거리")]
     [Tooltip("근접은 팔이 닿는 거리, 사격은 유효 사거리입니다.")]
     [Min(0f)] public float Range = 20f;
 
     [Tooltip("투사체 속도(m/s). Projectile에서만 씁니다.")]
     [Min(0f)] public float ProjectileSpeed = 25f;
+
+    [Tooltip("투사체가 받는 중력 배율입니다. 0이면 직선으로 날아가고, 1이면 물리 중력을 "
+        + "그대로 받습니다. 수류탄처럼 던지는 것은 1 이상이 자연스럽습니다. 기본값이 0인 "
+        + "것은 기존 투사체 무기들이 직선으로 날던 동작을 그대로 두기 위해서입니다.")]
+    [Min(0f)] public float ProjectileGravityScale;
 
     [Tooltip("착탄 지점에서 효과가 미치는 반경(m). 0이면 맞은 대상에게만 적용합니다.")]
     [Min(0f)] public float BlastRadius;

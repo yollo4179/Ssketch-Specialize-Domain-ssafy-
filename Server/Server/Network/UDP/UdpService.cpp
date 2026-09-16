@@ -464,17 +464,30 @@ void UdpService::TickHostAuthority()
 	const auto rooms = RoomManager::GetInstance()->GetRooms();
 	for (const auto& room : rooms)
 	{
-		if (room == nullptr || room->IsHostAuthorityActive() == false)
+		if (room == nullptr ||
+			room->IsHostAuthorityActive() == false)
+		{
 			continue;
+		}
+
+		if (room->IsWaitingRoomAuthorityActive())
+			continue;
+
 		const uint32 now = GetTickCount();
+		
 		ReportRoomSilence(room->GetRoomId(), now);
+		
 		const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
-		if (host != nullptr && host->IsConnected())
+		
+		
+		if (host != nullptr &&
+			host->IsConnected())
+		{
 			HostAuthorityHandler::HandleAuthorityHostStall(
 				*host,
 				room,
 				now);
-		continue;
+		}
 
 		// Network broadcast 주소가 아니라 같은 Room의 각 UDP endpoint로 동일 snapshot을 보냅니다.
 	}

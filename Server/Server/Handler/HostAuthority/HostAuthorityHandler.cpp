@@ -1365,6 +1365,38 @@ bool HostAuthorityHandler::ConfigureWaitingRoomAuthority(
 	return true;
 }
 
+bool HostAuthorityHandler::HandleMatchCompleted(
+	ClientSession& sourceSession,
+	const std::shared_ptr<Room>& room,
+	const HostAuthorityEndedInfo& endedInfo
+)
+{
+	if (room == nullptr ||
+		room->GetState() != RoomState::Waiting)
+	{
+		return false;
+	}
+
+	if (endedInfo.Context.RoomIdentifier != room->GetRoomId())
+		return false;
+
+	BroadcastSimulationEnded(
+		sourceSession,
+		room,
+		endedInfo.Context,
+		HostAuthorityPacket::SimulationEndReason::Normal,
+		InvalidPlayerId
+	);
+
+	sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
+
+	return ConfigureWaitingRoomAuthority(
+		sourceSession,
+		room,
+		false
+	);
+}
+
 void HostAuthorityHandler::SendMembershipDeparture(
 	ClientSession& sourceSession,
 	const std::shared_ptr<Room>& room,

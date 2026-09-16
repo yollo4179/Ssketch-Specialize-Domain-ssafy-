@@ -63,6 +63,15 @@ public sealed class StunnableActor : MonoBehaviour
     /// <summary>이 시간 안에 지면을 벗어나지 못하면 뜨지 않은 것으로 보고 바로 기절합니다.</summary>
     private const float LandingGraceSeconds = 0.25f;
 
+    /// <summary>
+    /// 이 속도 아래로 떨어지면 "밀려나는 것이 끝났다"고 봅니다(m/s).
+    /// </summary>
+    /// <remarks>
+    /// 완전히 0 이 될 때까지 기다리지 않습니다. 감쇠가 마지막 한 조각을 없애는 시간까지
+    /// 세면 기절 시작이 눈에 보이게 늦어집니다 — 걷는 속도보다 느려지면 멈춘 것으로 칩니다.
+    /// </remarks>
+    private const float SlideRestSpeed = 0.8f;
+
     /// <summary>어딘가에 끼어 착지하지 못할 때를 위한 안전망입니다.</summary>
     private const float LandingTimeoutSeconds = 6f;
 
@@ -122,11 +131,16 @@ public sealed class StunnableActor : MonoBehaviour
             _leftGroundSinceBlast = true;
         }
 
-        bool landed = _leftGroundSinceBlast && grounded;
+        // 착지만으로는 부족합니다. 땅에 닿은 뒤에도 남은 외력이 몇 초 더 밀어내는데,
+        // 그때 기절을 시작하면 <b>미끄러지는 도중에 풀립니다.</b> 폭심 넉백은 약 11.7m/s
+        // 이고 감쇠가 4m/s² 이라 미끄러짐이 2.9초까지 가는데, 기절은 1.5초입니다.
+        bool sliding = _motor.ExternalSpeed > SlideRestSpeed;
+        bool landed = _leftGroundSinceBlast && grounded && !sliding;
 
         // 폭발이 약해 아예 뜨지 않았거나(유예 안에 지면을 못 벗어남),
         // 어딘가에 걸려 영영 착지하지 못하는 경우를 위한 안전망입니다.
-        bool neverTookOff = !_leftGroundSinceBlast && elapsed > LandingGraceSeconds;
+        bool neverTookOff =
+            !_leftGroundSinceBlast && !sliding && elapsed > LandingGraceSeconds;
         bool timedOut = elapsed > LandingTimeoutSeconds;
 
         if (!landed && !neverTookOff && !timedOut)

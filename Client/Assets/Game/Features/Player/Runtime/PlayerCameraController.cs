@@ -114,6 +114,9 @@ public sealed class PlayerCameraController : MonoBehaviour
     /// OfflinePlayerController.SuppressBasicAttack과 같은 성격의 정적 게이트입니다.</summary>
     public static bool SuppressCursorLock { get; set; }
 
+    /// <summary>커서 잠금 상태와 별개로 단일 시점 전환 입력을 막습니다.</summary>
+    public static bool SuppressViewToggle { get; set; }
+
     /// <summary>
     /// 캐릭터가 순간이동한 직후 부릅니다. 다음 프레임에 카메라가 <b>보간 없이</b> 제자리를
     /// 잡습니다 (S15P21D204-422 귀가).
@@ -234,6 +237,19 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     private void Update()
     {
+        // The shared ESC dispatcher owns this frame while the in-game menu is installed.
+        if (PlayerActionGate.IsMenuBlocking ||
+            (InGameMenuController.OwnsEscape &&
+             Keyboard.current?.escapeKey.wasPressedThisFrame == true))
+        {
+            if (PlayerActionGate.IsMenuBlocking && _isFreeLookHeld)
+            {
+                _isFreeLookHeld = false;
+                _freeLookReturnRemaining = _freeLookReturnSeconds;
+            }
+            UpdateAim();
+            return;
+        }
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
 
@@ -249,7 +265,10 @@ public sealed class PlayerCameraController : MonoBehaviour
             {
                 SwitchMode(eCameraViewMode.ThirdPerson);
             }
-            else if (PlayerInputReader.Local?.WasPressedThisFrame("ViewToggle") == true)
+            // WaitingRoom은 V를 마이크 토글로 사용하므로 단일 시점 토글만 막고,
+            // F1/F2 직접 지정은 유지합니다.
+            else if (!SuppressCursorLock && !SuppressViewToggle &&
+                     PlayerInputReader.Local?.WasPressedThisFrame("ViewToggle") == true)
             {
                 SwitchMode(CurrentMode == eCameraViewMode.FirstPerson
                     ? eCameraViewMode.ThirdPerson
@@ -277,7 +296,7 @@ public sealed class PlayerCameraController : MonoBehaviour
 
             // 대기방처럼 명시적으로 허용한 장면은 커서 상태나 버튼 입력으로
             // 시점 회전을 제한하지 않고 매 프레임 마우스 델타를 반영한다.
-            if (_allowLookWhileCursorFree && mouse != null)
+            if (_allowLookWhileCursorFree && !PlayerActionGate.IsUIBlocking && mouse != null)
             {
                 ApplyMouseLook(mouse);
             }

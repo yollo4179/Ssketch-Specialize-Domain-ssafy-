@@ -94,6 +94,60 @@ public sealed class EvaluationGalleryConfig : ScriptableObject
         Mathf.Max(_displayWallWidth * 0.5f, Mathf.Abs(_displayWallZ), Mathf.Abs(_sofaZ) + 1f);
 
     /// <summary>
+    /// 갤러리를 세울 때 비워야 하는 자리에 여유로 더하는 거리(m)입니다.
+    ///
+    /// 경계에 딱 붙여 내보내면 캐릭터 반지름만큼이 여전히 벽 안에 남습니다. 캐릭터
+    /// 캡슐 반지름(0.3~0.4m)보다 넉넉하게 잡습니다.
+    /// </summary>
+    public const float ClearanceMargin = 1.2f;
+
+    /// <summary>
+    /// 이 자리가 갤러리가 세워질 때 사람이 끼는 자리인지입니다.
+    ///
+    /// 원형이 아니라 <b>사각형</b>으로 봅니다. 갤러리는 전시 벽(+Z)과 소파(−Z) 사이로
+    /// 길쭉해서, 반경 하나로 재면 벽 옆의 빈 땅에 서 있는 사람까지 쓸데없이 옮기게
+    /// 됩니다. y 는 보지 않습니다 — 야외라 위아래로 겹칠 것이 없습니다.
+    /// </summary>
+    public bool IsInsideClearance(Vector3 worldPosition)
+    {
+        Vector3 local = worldPosition - Origin;
+        if (Mathf.Abs(local.x) > _displayWallWidth * 0.5f + ClearanceMargin) return false;
+
+        float farZ = _displayWallZ + _displayWallThickness * 0.5f + ClearanceMargin;
+        return local.z >= ClearanceNearZ && local.z <= farZ;
+    }
+
+    /// <summary>비워야 하는 구역의 −Z 쪽 경계입니다(원점 기준).</summary>
+    private float ClearanceNearZ => _sofaZ - ClearanceMargin;
+
+    /// <summary>
+    /// 끼어 있는 사람을 내보낼 자리입니다.
+    ///
+    /// <b>원점에서 방사형으로 밀지 않고 −Z 한 방향으로만 내보냅니다.</b> 전시 벽이 +Z
+    /// 에 서 있어서, 벽 앞(관객석)에 있던 사람을 바깥쪽으로 밀면 벽을 뚫고 나가거나
+    /// 벽 안에 박힙니다. −Z 는 소파 뒤 트인 쪽이라 어디서 출발하든 막힌 것이 없습니다.
+    ///
+    /// X 는 그대로 둡니다 — 넷을 한 점에 모으면 서로 겹쳐 밀려납니다.
+    /// 높이도 그대로 둡니다. 옮기는 것은 수평 자리뿐입니다.
+    ///
+    /// <b>경계에 딱 세우지 않고 여유 한 칸을 더 물립니다.</b> 경계선 위는
+    /// <see cref="IsInsideClearance"/>가 여전히 "안쪽"으로 셉니다 — 거기 세우면 비운
+    /// 것이 아니라 벽에 붙여 둔 것이 됩니다.
+    /// </summary>
+    public Vector3 ResolveClearancePosition(Vector3 worldPosition)
+    {
+        Vector3 exit = worldPosition;
+        exit.z = Origin.z + ClearanceNearZ - ClearanceMargin;
+        return exit;
+    }
+
+    /// <summary>
+    /// 내보낸 사람이 바라볼 방향입니다. 갤러리를 보고 섭니다 — 평가가 곧 시작되는데
+    /// 등을 돌리고 서 있으면 카메라를 다시 돌려야 합니다.
+    /// </summary>
+    public float ClearanceYaw => 0f;
+
+    /// <summary>
     /// 한 사람이 앉을 자리입니다. 가운데를 기준으로 좌우 대칭이라 인원이 줄어도
     /// 가운데가 비지 않습니다.
     /// </summary>

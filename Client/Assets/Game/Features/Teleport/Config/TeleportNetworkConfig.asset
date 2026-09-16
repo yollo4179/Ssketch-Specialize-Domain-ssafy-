@@ -21,8 +21,8 @@ MonoBehaviour:
     PadSpacing: 3
   - Id: duelarena
     DisplayName: "\uACB0\uD22C\uC7A5"
-    ArrivalPosition: {x: 0, y: -1201, z: 0}
-    PadAnchor: {x: 0, y: -1200.64, z: 3}
+    ArrivalPosition: {x: 0, y: -1200.5876, z: 0}
+    PadAnchor: {x: 0, y: -1200.3923, z: 3}
     PadRowYawDeg: 90
     PadSpacing: 3
   - Id: creekforest

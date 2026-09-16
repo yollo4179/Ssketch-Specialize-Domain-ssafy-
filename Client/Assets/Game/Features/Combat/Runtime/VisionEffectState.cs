@@ -17,11 +17,25 @@ public sealed class VisionEffectState
     /// <summary>효과가 끝나기 전 옅어지기 시작하는 구간(초)입니다.</summary>
     public const float FadeOutSeconds = 0.6f;
 
+    /// <summary>
+    /// 연막에 들어설 때 짙어지는 데 걸리는 시간(초)입니다.
+    /// </summary>
+    /// <remarks>
+    /// 연막을 벗어날 때는 원래부터 서서히 걷혔는데, 들어설 때는 한 프레임 만에 뿌옇게
+    /// 변해서 들어가고 나오는 느낌이 서로 달랐습니다. 연기는 걸어 들어가는 동안 점점
+    /// 짙어지는 것이 자연스럽습니다.
+    ///
+    /// <b>섬광에는 적용하지 않습니다.</b> 터지는 순간 눈이 부신 것이 섬광탄이라,
+    /// 서서히 밝아지면 그건 다른 물건이 됩니다.
+    /// </remarks>
+    public const float SmokeFadeInSeconds = 0.8f;
+
     private float _blindUntil = float.NegativeInfinity;
     private float _blindDuration;
 
     private float _smokeUntil = float.NegativeInfinity;
     private float _smokeDuration;
+    private float _smokeEnteredAt = float.NegativeInfinity;
 
     /// <summary>섬광(화면 백화)이 남아 있는지입니다.</summary>
     public bool IsBlinded(float now) => now < _blindUntil;
@@ -63,6 +77,14 @@ public sealed class VisionEffectState
             return;
         }
 
+        // 연막이 완전히 걷힌 뒤에 다시 들어왔다면 짙어지는 것을 처음부터 다시 셉니다.
+        // 걷히는 도중에 되돌아온 경우에는 이어서 가야 합니다 — 안 그러면 구름 가장자리를
+        // 오갈 때마다 화면이 번쩍거립니다.
+        if (!IsInSmoke(now))
+        {
+            _smokeEnteredAt = now;
+        }
+
         float until = now + seconds;
         if (until <= _smokeUntil)
         {
@@ -77,15 +99,35 @@ public sealed class VisionEffectState
     public float BlindIntensity(float now) =>
         Intensity(now, _blindUntil, _blindDuration);
 
-    /// <summary>연막 세기입니다(0~1).</summary>
-    public float SmokeIntensity(float now) =>
-        Intensity(now, _smokeUntil, _smokeDuration);
+    /// <summary>
+    /// 연막 세기입니다(0~1). 들어설 때는 짙어지고 벗어날 때는 걷힙니다.
+    /// </summary>
+    public float SmokeIntensity(float now)
+    {
+        float fadeOut = Intensity(now, _smokeUntil, _smokeDuration);
+        if (fadeOut <= 0f)
+        {
+            return 0f;
+        }
+
+        if (SmokeFadeInSeconds <= 0f)
+        {
+            return fadeOut;
+        }
+
+        float fadeIn = (now - _smokeEnteredAt) / SmokeFadeInSeconds;
+        fadeIn = fadeIn < 0f ? 0f : (fadeIn > 1f ? 1f : fadeIn);
+
+        // 둘 중 작은 쪽입니다. 짧게 스쳐 지나가면 짙어지다 말고 다시 걷힙니다.
+        return fadeIn < fadeOut ? fadeIn : fadeOut;
+    }
 
     /// <summary>기절 회복이나 페이즈 전환에서 즉시 걷어냅니다.</summary>
     public void Clear()
     {
         _blindUntil = float.NegativeInfinity;
         _smokeUntil = float.NegativeInfinity;
+        _smokeEnteredAt = float.NegativeInfinity;
         _blindDuration = 0f;
         _smokeDuration = 0f;
     }

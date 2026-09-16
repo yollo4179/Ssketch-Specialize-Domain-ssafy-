@@ -84,6 +84,7 @@ public sealed class RoomServiceTests
     public void SnapshotDerivedValues_ReflectPlayersAndGuestReadiness()
     {
         Assert.AreEqual(3, _service.Current.MaxDay);
+        Assert.AreEqual(123456u, _service.Current.RoomCode);
         Assert.AreEqual(2, _service.Current.PlayerCount);
         Assert.IsTrue(_service.Current.IsFull);
         Assert.IsFalse(_service.Current.AreAllGuestsReady);
@@ -156,7 +157,7 @@ public sealed class RoomServiceTests
             });
 
         RoomCommandResult result = _service.JoinAsync(
-            99UL, string.Empty, TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+            99UL, string.Empty, 123456u, TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
         Assert.IsTrue(result.IsSuccess);
     }
 

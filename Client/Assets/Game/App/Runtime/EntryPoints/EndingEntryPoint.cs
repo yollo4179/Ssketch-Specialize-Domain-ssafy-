@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.InputSystem;
+using System;
 
 /// <summary>
 /// 엔딩 화면입니다 — 3일이 끝난 뒤 우승자와 우승작을 보여 줍니다.
@@ -25,6 +26,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
     private const float ButtonWidth = 200f;
     private const float ButtonHeight = 34f;
     private const float ButtonMargin = 12f;
+    private const float ButtonGap = 12f;
 
     /// <summary>순위표 한 줄의 높이입니다. 인원수만큼 패널이 세로로 길어집니다.</summary>
     private const float RankingRowHeight = 24f;
@@ -80,7 +82,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         float fade = Mathf.Clamp01(_elapsed / FadeInSeconds);
         DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.06f, 0.06f, 0.09f, 1f));
 
-        Rect buttonRect = ButtonRect();
+        ButtonRects(out Rect waitingRoomButtonRect, out Rect mainMenuButtonRect);
 
         MatchResult.Entry winner = MatchResult.Winner;
         if (winner == null)
@@ -88,13 +90,13 @@ public sealed class EndingEntryPoint : MonoBehaviour
             GUI.Label(
                 new Rect(0f, Screen.height * 0.45f, Screen.width, 40f),
                 "결과가 없습니다 (게임을 끝까지 진행하지 않았습니다)", _line);
-            DrawBackButton(buttonRect);
+            DrawNavigationButtons(waitingRoomButtonRect, mainMenuButtonRect);
             return;
         }
 
         // 세로 배치는 맨 아래 버튼에서부터 거꾸로 잡습니다. 순위표는 인원수만큼 길어지는데
         // 높이는 픽셀이고 위치만 화면 비율이라, 창이 낮으면 마지막 등수가 버튼에 가려졌습니다.
-        Rect panelRect = RankingPanelRect(buttonRect);
+        Rect panelRect = RankingPanelRect(waitingRoomButtonRect);
         float captionY = panelRect.y - 26f;
         Rect paintingSlot = PaintingSlot(captionY);
 
@@ -106,16 +108,16 @@ public sealed class EndingEntryPoint : MonoBehaviour
             DrawRanking(panelRect);
         }
 
-        DrawBackButton(buttonRect);
+        DrawNavigationButtons(waitingRoomButtonRect, mainMenuButtonRect);
     }
 
-    private static Rect ButtonRect()
+    private static void ButtonRects(out Rect waitingRoom, out Rect mainMenu)
     {
-        return new Rect(
-            Screen.width * 0.5f - ButtonWidth * 0.5f,
-            Screen.height - ButtonMargin - ButtonHeight,
-            ButtonWidth,
-            ButtonHeight);
+        float rowWidth = ButtonWidth * 2f + ButtonGap;
+        float x = (Screen.width - rowWidth) * 0.5f;
+        float y = Screen.height - ButtonMargin - ButtonHeight;
+        waitingRoom = new Rect(x, y, ButtonWidth, ButtonHeight);
+        mainMenu = new Rect(x + ButtonWidth + ButtonGap, y, ButtonWidth, ButtonHeight);
     }
 
     /// <summary>순위표 패널 자리입니다. 기본은 화면 60% 지점이고, 인원이 많거나 창이 낮으면
@@ -237,20 +239,26 @@ public sealed class EndingEntryPoint : MonoBehaviour
         }
     }
 
-    private void DrawBackButton(Rect rect)
+    private void DrawNavigationButtons(Rect waitingRoomRect, Rect mainMenuRect)
     {
         // 게임이 끝나는 순간 누르고 있던 키/클릭이 그대로 흘러들어와 엔딩이 한 프레임 만에
         // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
         bool acceptsInput = AcceptsInput;
 
+        DrawNavigationButton(waitingRoomRect, "대기방으로", acceptsInput, ReturnToWaitingRoom);
+        DrawNavigationButton(mainMenuRect, "메인화면으로", acceptsInput, ReturnToMainMenu);
+    }
+
+    private void DrawNavigationButton(Rect rect, string label, bool acceptsInput, Action action)
+    {
         DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
         _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
-        GUI.Label(rect, "대기실로 돌아가기 (Enter)", _small);
+        GUI.Label(rect, label, _small);
 
         // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
         if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
         {
-            ReturnToWaitingRoom();
+            action();
         }
     }
 
@@ -290,6 +298,64 @@ public sealed class EndingEntryPoint : MonoBehaviour
         // 다음 판을 위해 성적표를 비웁니다 — 안 그러면 이전 결과가 그대로 남습니다.
         MatchResult.Clear("엔딩을 닫고 대기실로 돌아감");
         instance.Services.SceneFlow.Load(eSceneId.WaitingRoom);
+    }
+
+    /// <summary>방과 로그인 세션을 정리하고 메인 화면으로 돌아갑니다.</summary>
+    private async void ReturnToMainMenu()
+    {
+        if (_leaving)
+        {
+            return;
+        }
+
+        GameInstance instance = GameInstance.Instance;
+        if (instance == null || instance.Services == null)
+        {
+            Debug.LogWarning("[Ending] GameInstance가 없어 메인 화면으로 돌아갈 수 없습니다.");
+            return;
+        }
+
+        _leaving = true;
+        AppServices services = instance.Services;
+
+        try
+        {
+            if (services.Room.Current != null)
+            {
+                RoomCommandResult result = await services.Room.LeaveAsync(
+                    services.ProjectConfig.RequestTimeout, destroyCancellationToken);
+                if (!result.IsSuccess)
+                {
+                    Debug.LogWarning($"[Ending] 방 퇴장 요청 실패: {result.Result}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            // 퇴장 응답을 받지 못해도 연결을 끊으면 서버가 세션과 방 참가 상태를 정리합니다.
+            Debug.LogException(exception);
+        }
+
+        try
+        {
+            await services.Login.DisconnectAsync(DisconnectReason.UserRequested);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+
+        if (this == null)
+        {
+            return;
+        }
+
+        MatchResult.Clear("엔딩을 닫고 메인 화면으로 돌아감");
+        services.SceneFlow.Load(eSceneId.Start);
     }
 
     private static Rect Grow(Rect rect, float amount)

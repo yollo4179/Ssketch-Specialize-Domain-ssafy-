@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -47,6 +48,129 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     /// <summary>네트워크에 올라간 이 무기의 Object 입니다. 없으면 로컬 전용입니다.</summary>
     private HostAuthorityObjectReplica _networkReplica;
 
+    // --------------------------------------------------------------- 함정
+    //
+    // 함정은 공격이 아니라 <b>설치·회수</b>로 동작합니다. 좌클릭으로 서 있는 자리에 놓고,
+    // 우클릭으로 먼저 놓은 것부터 걷고, 휠로 종류를 바꿉니다. 그래서 아래 Use()·Melee()
+    // 경로를 타지 않고 갈라집니다.
+
+    /// <summary>휠로 고른 지금 종류입니다.</summary>
+    private eTrapKind _trapKind = eTrapKind.None;
+
+    /// <summary>종류별 정의입니다. 휠 전환이 이 표에서 골라 씁니다.</summary>
+    private readonly Dictionary<eTrapKind, WeaponDefinition> _trapDefinitions = new();
+
+    /// <summary>함정 아이템인지입니다.</summary>
+    public bool IsTrap => _trapKind != eTrapKind.None;
+
+    /// <summary>
+    /// 함정 세 종류의 정의를 받습니다. 스포너가 스폰 직후 한 번 부릅니다.
+    /// </summary>
+    /// <remarks>
+    /// 하나의 아이템이 세 종류를 돌려 쓰므로 정의도 셋을 들고 있어야 합니다. 종류마다
+    /// 아이템을 따로 만들면 인벤토리에 셋이 잡혀, "우클릭으로 전환"이라는 조작 자체가
+    /// 성립하지 않습니다.
+    /// </remarks>
+    public void ConfigureTraps(WeaponCatalog catalog)
+    {
+        _trapDefinitions.Clear();
+        if (catalog == null) return;
+
+        for (int i = 0; i < catalog.Count; i++)
+        {
+            WeaponDefinition definition = catalog.Get(i);
+            if (definition == null || definition.TrapKind == eTrapKind.None) continue;
+
+            _trapDefinitions[definition.TrapKind] = definition;
+        }
+
+        if (_weapon != null && _weapon.TrapKind != eTrapKind.None)
+        {
+            SelectTrapKind(_weapon.TrapKind);
+        }
+    }
+
+    /// <summary>종류를 바꿉니다. 들고 있는 정의도 그 종류의 것으로 갈아 끼웁니다.</summary>
+    private void SelectTrapKind(eTrapKind kind)
+    {
+        if (!_trapDefinitions.TryGetValue(kind, out WeaponDefinition definition)) return;
+
+        _trapKind = kind;
+        _weapon = definition;
+        gameObject.name = "Pickup_" + TrapKindInfo.DisplayName(kind);
+        BuildModel();
+    }
+
+    /// <summary>
+    /// 함정 조작입니다. 설치·회수·전환을 한 곳에서 받습니다.
+    /// </summary>
+    private void UpdateTrap()
+    {
+        if (Mouse.current == null) return;
+
+        // 휠 — 종류 전환. 방향은 보지 않고 한 칸씩 돌립니다. 셋뿐이라 방향을 구분해도
+        // 얻는 것이 없고, 어느 쪽으로 굴려도 원하는 종류에 두 번 안에 닿습니다.
+        float wheel = Mouse.current.scroll.ReadValue().y;
+        if (Mathf.Abs(wheel) > 0.01f)
+        {
+            SelectTrapKind(TrapKindInfo.Next(_trapKind));
+            return;
+        }
+
+        if (!PlayerActionGate.CanAttackWithHeldItem) return;
+
+        // 좌클릭 — 서 있는 자리에 설치
+        if (Mouse.current.leftButton.wasPressedThisFrame) InstallTrap();
+
+        // 우클릭 — 먼저 놓은 것부터 회수
+        else if (Mouse.current.rightButton.wasPressedThisFrame) RecoverTrap();
+    }
+
+    private void InstallTrap()
+    {
+        if (_player == null) return;
+        if (TrapDevice.CountOwned(_trapKind, LocalEntityIdentifier)
+            >= TrapKindInfo.Capacity(_trapKind))
+        {
+            return;
+        }
+
+        TrapDevice.Install(_trapKind, _player.position, LocalEntityIdentifier,
+            ownedByLocalPlayer: true, ResolveTrapEffectSeconds(), _poolScope);
+        PlayerActionGate.NotifyHeldItemFired();
+    }
+
+    private void RecoverTrap()
+    {
+        TrapDevice trap = TrapDevice.FindOldestOwned(_trapKind, LocalEntityIdentifier);
+        if (trap != null) Destroy(trap.gameObject);
+    }
+
+    /// <summary>
+    /// 지금 종류의 효과 지속 시간입니다. 종류마다 카탈로그의 다른 칸을 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 칸을 새로 만들지 않고 뜻을 겹쳐 씁니다 — 시야 방해는 "시야를 가리는 시간"이라
+    /// BlindSeconds 가 그대로 맞고, 속박은 "움직이지 못하는 시간"이라 StunSeconds 가
+    /// 맞습니다. TrapKind 가 있어 어느 뜻인지 헷갈릴 일이 없습니다.
+    /// </remarks>
+    private float ResolveTrapEffectSeconds()
+    {
+        if (_weapon == null) return 0f;
+
+        return _trapKind switch
+        {
+            eTrapKind.Vision => _weapon.BlindSeconds,
+            eTrapKind.Bind => _weapon.StunSeconds,
+            _ => 0f,
+        };
+    }
+
+    /// <summary>설치한 사람을 가리키는 번호입니다. 접속하지 않았으면 0입니다.</summary>
+    private static uint LocalEntityIdentifier =>
+        GameInstance.Instance != null && GameInstance.Instance.Services != null
+            ? GameInstance.Instance.Services.HostSession.SelfEntityIdentifier : 0u;
+
     /// <summary>양손 무기는 몸 앞으로, 근접은 손 쪽으로 잡습니다.
     ///
     /// 잡는 자세뿐 아니라 <see cref="IRangedWeapon"/>로서 조준 대상인지도 이 값이 정합니다.
@@ -77,7 +201,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     public bool HoldsInteractorInPlace => false;
 
-    public string WeaponDisplayName => _weapon != null ? _weapon.DisplayName : "무기";
+    /// <summary>HUD 에 나오는 이름입니다. 함정은 지금 고른 종류 이름을 보여줍니다 —
+    /// 세 종류를 돌려 쓰므로 어느 것을 들고 있는지가 이름에 드러나야 합니다.</summary>
+    public string WeaponDisplayName => IsTrap
+        ? TrapKindInfo.DisplayName(_trapKind)
+        : (_weapon != null ? _weapon.DisplayName : "무기");
 
     public float CooldownDuration => _weapon != null ? _weapon.CooldownSeconds : 0f;
 
@@ -106,11 +234,29 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     // IHostAttackWeapon
     public float HostStunSeconds => HostStunDuration;
+    /// <summary>
+    /// 범위 피해의 모양입니다. 세기는 <b>이 무기의 값</b>에서 옵니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 로켓의 세기(35)를 그대로 썼습니다. 그래서 물풍선이 그림자 폭탄과 똑같이
+    /// 밀고, <b>밀어낼 생각이 없던 섬광탄까지</b> 사람을 날렸습니다.
+    ///
+    /// BlastForce 를 따로 적지 않았으면 직격 넉백(KnockbackSpeed)과 같은 세기로 맞춥니다.
+    /// 그래야 폭심에서 맞은 것이 직격과 비슷하게 느껴지고, 조절할 값도 하나로 끝납니다.
+    /// 둘 다 0이면 밀지 않습니다 — 반경은 기절·섬광에만 쓰입니다.
+    /// </remarks>
     public BlastProfile HostBlast => _weapon == null || _weapon.BlastRadius <= 0f
         ? BlastProfile.None
         : BlastProfile.Rocket
             .WithRadius(_weapon.BlastRadius)
-            .WithForce(_weapon.BlastForce, _weapon.BlastUpwardBoost);
+            .WithForce(ResolveBlastForce(), _weapon.BlastUpwardBoost);
+
+    /// <summary>폭발이 밀어내는 세기입니다. 임펄스라 질량을 곱해 속도와 맞춥니다.</summary>
+    private float ResolveBlastForce()
+    {
+        if (_weapon.BlastForce > 0f) return _weapon.BlastForce;
+        return _weapon.KnockbackSpeed * BlastImpulse.PlayerMass;
+    }
 
     /// <summary>근접·히트스캔은 0입니다. 투사체 무기만 비행 시간을 가집니다.</summary>
     public float HostProjectileSpeed => _weapon != null
@@ -123,6 +269,9 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public Vector3 HostMuzzlePosition => transform.position;
     public ePrefabId HostNetworkDefinitionId => NetworkDefinitionId;
 
+    /// <summary>쏘는 순간 자기 화면에 총구·탄도·투사체를 이미 그립니다.</summary>
+    public bool HostDrawsOwnShotLocally => true;
+
     /// <summary>
     /// 남이 쏜 것을 내 화면에 그립니다. 판정은 호스트가 끝냈으므로 연출만 냅니다.
     /// </summary>
@@ -131,7 +280,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     {
         if (_weapon == null) return;
 
-        Vector3 from = transform.position;
+        // 호스트가 알려 준 발사 지점과 방향을 그대로 씁니다. 무기 복제본의 현재 위치에서
+        // 다시 계산하면, 손 위치가 조금만 달라도 투사체가 다른 각도로 날아갑니다 —
+        // 포물선을 그리는 수류탄에서는 그 차이가 착탄점 몇 미터로 벌어져, 사람마다 연막이
+        // 다른 자리에 피어오릅니다.
+        Vector3 from = origin.sqrMagnitude > 0.0001f ? origin : transform.position;
         Vector3 direction = endPoint - from;
         if (direction.sqrMagnitude > 0.0001f) direction.Normalize();
         else direction = transform.forward;
@@ -141,6 +294,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         if (_weapon.Behavior == eWeaponBehavior.Hitscan)
         {
             SpawnTracer(from, endPoint);
+        }
+
+        // 투사체는 날아가는 모습 자체가 연출입니다. 여기서 띄우지 않으면 남의 화면에는
+        // 수류탄이 보이지 않다가 갑자기 연막만 피어오릅니다.
+        //
+        // 이 탄은 판정을 하지 않습니다(hostJudgesActors). 다만 터질 때 내 화면의 섬광과
+        // 연막은 스스로 냅니다 — 그 둘은 호스트가 알려 줄 수 없는, 각자의 화면 일입니다.
+        if (_weapon.Behavior == eWeaponBehavior.Projectile)
+        {
+            SpawnProjectile(from, direction, HolderRoot, hostJudgesActors: true);
+            return;
         }
 
         if (hasHit)
@@ -156,11 +320,28 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     // MagazineSize 가 1, ReloadSeconds 가 0 이라 아래 판정이 전부 통과되어 예전과 똑같이
     // 동작합니다. 스턴건처럼 "한 발 쏘고 오래 재장전"이 필요한 무기만 값을 채웁니다.
 
-    public int MagazineSize => _weapon != null ? Mathf.Max(1, _weapon.MagazineSize) : 1;
+    /// <summary>
+    /// HUD 의 분모입니다. 함정은 <b>설치 가능 개수</b>가 곧 분모입니다.
+    /// </summary>
+    /// <remarks>
+    /// 함정은 쿨타임이 없으므로 게이지가 의미 없습니다. 개수만 "남은 / 전체"로 보이면
+    /// 되고, 그 형식은 탄창 표시와 같으므로 IWeaponAmmo 를 그대로 재사용합니다.
+    /// </remarks>
+    public int MagazineSize => IsTrap
+        ? TrapKindInfo.Capacity(_trapKind)
+        : (_weapon != null ? Mathf.Max(1, _weapon.MagazineSize) : 1);
 
-    public int RoundsRemaining => _roundsRemaining;
+    public int RoundsRemaining => IsTrap
+        ? Mathf.Max(0, TrapKindInfo.Capacity(_trapKind)
+            - TrapDevice.CountOwned(_trapKind, LocalEntityIdentifier))
+        : _roundsRemaining;
 
-    public bool IsReloading => Time.time < _reloadEndTime;
+    /// <summary>함정에는 재장전이 없습니다 — 회수하면 곧바로 다시 놓을 수 있습니다.</summary>
+    public bool IsReloading => !IsTrap && Time.time < _reloadEndTime;
+
+    /// <summary>함정은 개수가 1이어도 개수로 보여줍니다. 쿨타임이 없기 때문입니다.</summary>
+    public bool ShowsAmmoCount =>
+        IsTrap || MagazineSize > 1 || ReloadDuration > 0f;
 
     public float ReloadDuration => _weapon != null ? _weapon.ReloadSeconds : 0f;
 
@@ -177,11 +358,29 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         return true;
     }
 
-    /// <summary>재장전이 끝났으면 탄창을 채웁니다. 매 프레임 확인합니다 — 코루틴으로
-    /// 두면 무기를 내려놓거나 씬이 바뀔 때 중간에 끊겨 탄창이 영영 비어 있습니다.</summary>
+    /// <summary>
+    /// 재장전이 끝났으면 탄창을 채웁니다. 매 프레임 확인합니다 — 코루틴으로 두면 무기를
+    /// 내려놓거나 씬이 바뀔 때 중간에 끊겨 탄창이 영영 비어 있습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>재장전이 없는 무기는 비자마자 채웁니다.</b> 이 게임의 무기는 대부분 탄창 없이
+    /// 쿨타임만 있고(완전판 §4.1), 그런 정의는 MagazineSize 1 · ReloadSeconds 0 으로
+    /// 들어옵니다. 그런데 한 발을 쓰면 TryBeginReload 가 "재장전 없는 무기"라며 아무 일도
+    /// 하지 않고, 여기서도 _reloadEndTime 이 0 이라 돌아가 버려서, <b>한 발 쏘고 영영
+    /// 못 쓰는</b> 상태가 됐습니다 — 섬광탄·연막탄·로켓런처가 전부 그랬습니다.
+    ///
+    /// 다음 발을 막는 것은 그 무기들에서 탄창이 아니라 쿨타임(_nextUseTime)입니다.
+    /// </remarks>
     private void RefillIfReloadFinished()
     {
         if (_weapon == null || _roundsRemaining > 0 || IsReloading) return;
+
+        if (_weapon.ReloadSeconds <= 0f)
+        {
+            _roundsRemaining = MagazineSize;
+            return;
+        }
+
         if (_reloadEndTime <= 0f) return;
 
         _roundsRemaining = MagazineSize;
@@ -211,36 +410,43 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     /// 모델을 지정한 경우에는 기본 형상을 <b>끕니다</b>. 지우지 않는 이유는 그 형상이
     /// 프리팹 소유이고, 모델을 뺐을 때 되살아나야 하기 때문입니다.
     /// </remarks>
+    /// <summary>손에 든 모습을 만듭니다. 종류별 색이 손에서도 보입니다.</summary>
+    private const float TrapHeldDiameter = 0.34f;
+
+    /// <summary>실린더 기본 높이가 2라 이 값의 두 배가 실제 두께(m)입니다.</summary>
+    private const float TrapHeldThickness = 0.012f;
+
     private void BuildModel()
     {
-        if (_modelInstance != null)
+        if (IsTrap)
         {
-            Destroy(_modelInstance);
-            _modelInstance = null;
-        }
-
-        Transform placeholder = transform.Find("Visual");
-        if (_weapon == null || _weapon.Model == null)
-        {
-            if (placeholder != null) placeholder.gameObject.SetActive(true);
+            _modelInstance = WeaponModelBuilder.BuildDisc(
+                transform, TrapKindInfo.Color(_trapKind),
+                TrapHeldDiameter, TrapHeldThickness, _modelInstance);
             return;
         }
 
-        if (placeholder != null) placeholder.gameObject.SetActive(false);
+        _modelInstance = WeaponModelBuilder.Build(transform, _weapon, _modelInstance);
+    }
 
-        _modelInstance = Instantiate(_weapon.Model, transform);
-        _modelInstance.name = "Model";
-        _modelInstance.transform.localPosition = _weapon.ModelLocalPosition;
-        _modelInstance.transform.localRotation = Quaternion.Euler(_weapon.ModelLocalEuler);
-        _modelInstance.transform.localScale =
-            Vector3.one * Mathf.Max(0.01f, _weapon.ModelScale);
+    /// <summary>
+    /// 카탈로그의 배치값을 모델에 다시 입힙니다.
+    /// </summary>
+    /// <remarks>
+    /// 크기·위치·회전은 눈으로 보며 맞추는 값이라, 스폰 때 한 번만 적용하면 플레이 중에
+    /// 카탈로그를 고쳐도 반영되지 않아 <b>매번 다시 실행</b>해야 합니다. 매 프레임 세 줄을
+    /// 다시 넣어 두면 Inspector 에서 값을 움직이는 즉시 화면에 보입니다.
+    /// </remarks>
+    private void SyncModelPose()
+    {
+        if (_modelInstance == null || _weapon == null) return;
 
-        // 모델 팩의 콜라이더가 픽업 판정이나 탄도에 걸리지 않게 합니다. 픽업 콜라이더는
-        // 루트의 것 하나만 쓰는 것이 이 프리팹의 규약입니다.
-        foreach (Collider collider in _modelInstance.GetComponentsInChildren<Collider>(true))
-        {
-            collider.enabled = false;
-        }
+        // 함정의 원판은 코드로 조립하면서 크기·자세를 이미 정해 두었습니다. 여기서 정의의
+        // ModelScale(1)을 다시 입히면 얇은 원판이 <b>기본 실린더 크기</b>로 부풀어
+        // 커다란 원기둥이 됩니다 — Unity 실린더는 기본 높이가 2입니다.
+        if (IsTrap) return;
+
+        WeaponModelBuilder.ApplyPose(_modelInstance.transform, _weapon);
     }
 
     /// <summary>탄도(트레이서)를 Pool에서 빌리는 데 씁니다. HitscanGun과 같은 이유로
@@ -275,6 +481,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         }
 
         PickUp();
+    }
+
+    /// <summary>호스트가 판정을 맡는 접속 상태인지입니다. 픽업·드롭이 쓰는 판단과
+    /// 같은 조건이라, 발사 판정만 따로 어긋나지 않습니다.</summary>
+    private bool IsHostJudged
+    {
+        get
+        {
+            ResolveNetworkReplica();
+            return _networkReplica != null && _networkReplica.IsConfigured;
+        }
     }
 
     private void ResolveNetworkReplica()
@@ -337,6 +554,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         if (!_held || _player == null) return;
 
         SyncSocket();
+        SyncModelPose();
 
         if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
@@ -351,15 +569,23 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
             TryBeginReload();
         }
 
+        // 함정은 공격이 아니라 설치·회수입니다. 아래 쿨타임·탄창 판정과 섞으면 조작이
+        // 서로 방해합니다.
+        if (IsTrap)
+        {
+            UpdateTrap();
+            return;
+        }
+
         bool canUse = Mouse.current != null
             && Mouse.current.leftButton.wasPressedThisFrame
             && Time.time >= _nextUseTime
             && !IsReloading
             && _roundsRemaining > 0
-            && !PaintingEasel.AnyPaintingActive
-            && !PlayerInteractor.IsCarryingPainting
-            // 근접은 조준 없이 바로 휘두르고, 원거리는 조준 중에만 나갑니다.
-            && (!IsRanged || PlayerActionGate.IsAiming);
+            // 그리기·평가 페이즈 차단, UI 위 클릭, 기절, 조준 여부를 한 곳에서 봅니다.
+            // 근접은 조준 없이 바로 휘두르고, 원거리는 조준 중에만 나갑니다 — 그 구분도
+            // 게이트 안에 있습니다.
+            && PlayerActionGate.CanAttackWithHeldItem;
 
         if (canUse) Use();
     }
@@ -399,8 +625,14 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         transform.SetParent(_socket, false);
         transform.localPosition = Vector3.zero;
+
         // 원기둥 프리미티브는 기본 축이 세로(Y)라, 소켓 앞(Z)을 겨누게 90도 눕힙니다.
-        transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        //
+        // 함정은 예외입니다. 그 보정은 <b>길쭉한 물건</b>을 앞으로 겨누게 하려는 것인데,
+        // 함정은 납작한 원판이라 같은 보정을 걸면 접시를 세워 든 모양이 됩니다.
+        transform.localRotation = IsTrap
+            ? Quaternion.identity
+            : Quaternion.Euler(90f, 0f, 0f);
         transform.localScale = Vector3.one;
         _restingLocalRotation = transform.localRotation;
     }
@@ -437,9 +669,21 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         _socket = null;
     }
 
+    /// <summary>
+    /// 들고 있는 자리를 시점에 맞춰 갱신합니다.
+    /// </summary>
+    /// <remarks>
+    /// 원거리는 <b>손 총구 지점</b>(GunPoint)을 씁니다. 끄면 3인칭에서 소켓이 몸통에
+    /// 붙어 총이 가슴 옆 허공에 뜨고, 1인칭은 카메라에 붙어 시선과 함께 기울어집니다 —
+    /// 같은 무기가 시점마다 다르게 보입니다.
+    ///
+    /// 켜면 3인칭은 오른손 뼈에, 1인칭은 카메라에 <b>같은 보정 회전</b>으로 붙어 두 시점의
+    /// 방향이 일치합니다. 남의 화면에 보이는 복제본도 원래 이 지점을 쓰고 있었으므로,
+    /// 이제 세 경우가 모두 같은 기준을 씁니다.
+    /// </remarks>
     private void SyncSocket()
     {
-        if (IsRanged) HeldItemUtility.SyncWeaponSocketToCameraMode(_player, _socket);
+        if (IsRanged) HeldItemUtility.SyncWeaponSocketToCameraMode(_player, _socket, true);
         else HeldItemUtility.SyncMeleeSocketToCameraMode(_player, _socket);
     }
 
@@ -474,6 +718,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     /// <summary>들고 있는 동안은 물리와 충돌을 끕니다 — 안 그러면 자기 몸에 걸려
     /// 플레이어가 튕겨 나갑니다.</summary>
+    /// <summary>
+    /// 바닥에 놓인 상태(<paramref name="active"/> = true)와 손에 든 상태를 전환합니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 <c>isKinematic</c> 을 <b>양쪽 모두 true</b>로 두었습니다. 그래서 카탈로그
+    /// 무기(스턴건·연막탄·섬광탄 등)는 내려놓아도 물리를 받지 않고 허공에 멈춰 있었습니다 —
+    /// 전용 프리팹(바주카)만 내려놓을 때 false 로 되돌리고 있었습니다.
+    ///
+    /// 이 프리팹 하나를 <b>20종이 넘는 카탈로그 무기가 공유</b>하므로, 여기서 고치면
+    /// 앞으로 추가되는 아이템도 자동으로 물리를 받습니다.
+    /// </remarks>
     private void SetPhysicsActive(bool active)
     {
         if (_pickupBody == null) _pickupBody = GetComponent<Rigidbody>();
@@ -481,14 +736,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         if (_pickupBody != null)
         {
+            // 손에 들 때는 남은 속도를 지웁니다. 안 지우면 다시 내려놓는 순간 들기 전의
+            // 속도로 튀어 나갑니다.
             if (!_pickupBody.isKinematic)
             {
                 _pickupBody.linearVelocity = Vector3.zero;
                 _pickupBody.angularVelocity = Vector3.zero;
             }
 
-            _pickupBody.isKinematic = true;
+            _pickupBody.isKinematic = !active;
             _pickupBody.detectCollisions = active;
+            _pickupBody.useGravity = active;
         }
 
         if (_pickupCollider != null) _pickupCollider.enabled = active;
@@ -499,6 +757,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private void Use()
     {
         _nextUseTime = Time.time + _weapon.CooldownSeconds;
+        PlayerActionGate.NotifyHeldItemFired();
 
         // 마지막 한 발을 쓰면 곧바로 재장전에 들어갑니다. 수동 재장전(R)도 있지만,
         // 탄창이 1 인 무기는 매번 눌러야 해서 조작이 됩니다.
@@ -636,10 +895,37 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     private void Launch(Vector3 muzzle, Vector3 aim)
     {
+        SpawnProjectile(muzzle, aim, _player, IsHostJudged);
+    }
+
+    /// <summary>
+    /// 투사체 하나를 띄웁니다. 쏜 본인과 남의 화면이 <b>같은 코드</b>를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 남의 화면용을 따로 만들면 탄속·사거리·이펙트가 조금씩 달라져, 같은 수류탄인데
+    /// 사람마다 다른 자리에서 터지는 것처럼 보입니다.
+    /// </remarks>
+    /// <param name="holder">
+    /// 던진 캐릭터입니다. 자기가 던진 탄에 자기가 맞지 않도록 거르는 데만 씁니다.
+    /// </param>
+    private void SpawnProjectile(Vector3 origin, Vector3 direction, Transform holder,
+        bool hostJudgesActors)
+    {
         GameObject projectileObject = new GameObject("Projectile_" + _weapon.DisplayName);
         projectileObject.AddComponent<CatalogWeaponProjectile>()
-            .Launch(_weapon, _player, muzzle, aim);
+            .Launch(_weapon, holder, origin, direction, hostJudgesActors);
     }
+
+    /// <summary>
+    /// 지금 이 무기를 들고 있는 캐릭터입니다.
+    /// </summary>
+    /// <remarks>
+    /// <c>_player</c>는 <b>내 캐릭터</b>를 가리킵니다 — 이름으로 찾아 담기 때문에, 남이
+    /// 들고 있는 무기에서도 나를 가리킵니다. 남의 투사체에 그대로 쓰면 던진 사람의 몸을
+    /// 안 거르게 되어 발밑에서 바로 터지고, 대신 내 몸을 통과합니다. 손에 들려 있으면
+    /// 부모를 따라 올라가 실제로 든 캐릭터를 찾습니다.
+    /// </remarks>
+    private Transform HolderRoot => transform.parent != null ? transform.root : _player;
 
     /// <summary>판정을 시작하는 지점입니다. 화면 중앙을 겨눈 대로 맞아야 하므로 카메라
     /// 앞에서 잡습니다 — 무기 모델은 시점에 따라 화면 구석에 붙어서, 거기서 쏘면

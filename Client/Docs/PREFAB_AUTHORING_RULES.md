@@ -1,5 +1,26 @@
 # Prefab / 설정 에셋 제작·검증 규칙
 
+## 메인 맵 물길/엄폐물 확장 (2026-09-16)
+
+현재 MapLayoutConfig.EnvironmentPrefab은 MainVillageNature/Wetlands/PF_MainVillageWetlands를 사용한다.
+Tools > Main Map > Build Waterways and Dense Cover는 기반 PF_MainVillageNature와 지형을 복사해 개울 4개, 엄폐물과 물가 식생을 굽는다. 원본 맵을 변경한 후 이 메뉴를 다시 실행해야 파생 맵에 반영된다. 생성 결과 수동 편집은 덮이므로 변경은 MainMapWetlandsBuilder에도 반영한다. 물가는 기존 Synty 물 재질을 재사용하고 신규 패키지는 필요 없다.
+
+
+## 인게임 대기실 스타일 환경 (2026-09-14)
+
+`Tools > Main Map > Add Chase Cover`는 시야 차단 돌담 및 양측 탈출 공간을 갱신한다.
+은신처 주위 생성 바위/나무와 Terrain 경사를 함께 조정하므로 실행 후 CC 이동을 검증한다.
+
+소품은 `MainMapDetailBuilder`의 `Tools > Main Map > Add Synty Scenic Details`로 갱신한다.
+집 옆 정원/길 이정표/숲 쉼터/이끼 유적을 생성하며, 쉼터 안의 생성 식생/바위만 비운다.
+기존 프리팹 수동 배치 변경은 재생성 전에 생성기에도 반영한다.
+
+`MainVillageNature/PF_MainVillageNature`는 MapLayoutConfig.EnvironmentPrefab에서 연결한다.
+`Tools > Main Map > Build Waiting Forest Style`로 대기실 실제 에셋과 재질을 재사용해 굽는다.
+Terrain은 중앙/집/기존 VillagePaths/랜드마크 평지를 보존한다. 길은 Terrain 레이어로 칠한다.
+기존 랜드마크는 런타임이 추가하며 환경에 포함된 조명/게임플레이 집은 없다.
+프리팹 수동 편집 후 재생성하면 덮인다. 좌표 설정 변경 후 환경도 다시 구워 검증할 것.
+
 ## 메인 맵 확장 주택 (2026-09-14)
 
 문은 중앙 DoorLockAnchor의 E 상호작용으로 조작한다. 두 HouseDoor의
@@ -20,6 +41,10 @@ X1.35/Z1.25로 굽고 실내 가구 위치/차양/꽃 상자/테라스 좌석을
 
 ## 개울 숲 대기방 배치 (2026-09-13)
 
+`Tools > Waiting Yard > Repair Floor Only`는 ContinuousFloorSupport만 재생성한다.
+Terrain40m와 산 경계60m 사이를 메워64m 바닥을 만들고, 최저 지형 아래 보조 충돌 바닥을 둔다.
+전체 환경 재생성에도 포함된다. 개울 안쪽 높이/원본 TerrainData는 바꾸지 않는다.
+
 `Features/Environment/Prefabs/CreekWaitingRoom/PF_CreekWaitingRoom`은 작은 숲 대기방의
 환경 프리팹이다. `WillowCreekLayout.EnvironmentPrefab`으로 연결하며 지형 때문에 회전 0,
 스케일 1로 배치한다. 거울/화판/텔레포트는 기존 bootstrap이 연결한다.
@@ -31,6 +56,11 @@ X1.35/Z1.25로 굽고 실내 가구 위치/차양/꽃 상자/테라스 좌석을
 `CreekFallRecovery.asset`에서
 추락 감지 영역과 중앙 근처 평지의 복귀 좌표를 조정한다. `LocalDaylightZone`은 카메라가 영역 안에
 있을 때 렌더 구간의 조명만 바꾸고 복원한다. 원본 Synty 재질은 그대로 유지한다.
+
+`Features/Room/Prefabs/PF_ReadyPad`는 `PF_TeleportPad` 외형을 상속한 대기방 전용
+Variant이다. 순간이동 컴포넌트 대신 Trigger를 가지며 `ReadyPad` 동작은 생성 시 붙는다.
+`WaitingRoomReadyPadBootstrap`이 개울 숲의 평평하고 빈 자리를 찾아 생성한다. 외형을
+일반 프리팹으로 다시 구울 때는 `Tools > Waiting Room > Build Ready Pad`를 사용한다.
 
 ## WillowVillage 배치 (2026-09-11)
 

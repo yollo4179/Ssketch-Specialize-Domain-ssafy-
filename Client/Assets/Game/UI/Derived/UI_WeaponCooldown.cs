@@ -102,8 +102,10 @@ public sealed class UI_WeaponCooldown : UIFixed
         //   재장전 중 "재장전"       게이지 = 재장전 진행률
         // 발사 간격(연사 쿨타임)은 게이지에 쓰지 않습니다 - 한 발마다 0.2초씩 깜빡여
         // 재장전과 구분이 안 되기 때문입니다.
+        // 개수로 보여줄지는 <b>무기가</b> 답합니다. 여기서 수치로 추측하면 개수가 1인
+        // 함정이 "쿨타임 무기"로 오인되어 남은 개수가 보이지 않습니다.
         IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
-        if (ammo != null)
+        if (ammo != null && ammo.ShowsAmmoCount)
         {
             UpdateAmmoView(ammo);
             return;
@@ -128,10 +130,24 @@ public sealed class UI_WeaponCooldown : UIFixed
         _cooldownText.text = ready ? "준비" : remaining.ToString("0.0") + "초";
     }
 
-    /// <summary>탄창이 있는 무기의 표시입니다. 게이지는 재장전 전용으로 쓰고,
-    /// 평소에는 가득 채운 채 잔탄만 숫자로 보여줍니다.</summary>
+    /// <summary>
+    /// 탄창이 있는 무기의 표시입니다. 게이지는 재장전 전용으로 쓰고, 평소에는 가득 채운
+    /// 채 잔탄만 숫자로 보여줍니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>탄창이 1발인 무기는 다르게 보여줍니다.</b> 스턴건처럼 한 발 쏘고 오래 기다리는
+    /// 무기에서 "1 / 1"과 "0 / 1"은 알려 주는 것이 없습니다 — 쏠 수 있는지는 게이지만 봐도
+    /// 알고, 정작 궁금한 "언제 다시 쏘나"가 빠집니다. 그래서 잔탄 대신 남은 시간을 씁니다.
+    ///
+    /// 표현은 쿨타임 무기와 <b>똑같이</b> 맞춥니다("준비" / "3.2초"). 같은 자리에 같은
+    /// 뜻이면 무기를 바꿀 때마다 읽는 법을 새로 익히지 않아도 됩니다.
+    /// </remarks>
     private void UpdateAmmoView(IWeaponAmmo ammo)
     {
+        // 재장전이 없는 한 발짜리(스턴건)만 시간으로 보여줍니다. 함정은 재장전이 없지만
+        // 개수가 정보이므로 여기 해당하지 않습니다.
+        bool singleShot = ammo.MagazineSize <= 1 && ammo.ReloadDuration > 0f;
+
         if (ammo.IsReloading)
         {
             float duration = ammo.ReloadDuration;
@@ -141,12 +157,16 @@ public sealed class UI_WeaponCooldown : UIFixed
                 ? Mathf.Clamp01(1f - remaining / duration)
                 : 1f;
             _cooldownBarFill.color = ChargingColor;
-            _cooldownText.text = "재장전";
+            _cooldownText.text = singleShot
+                ? remaining.ToString("0.0") + "초"
+                : "재장전";
             return;
         }
 
         _cooldownBarFill.fillAmount = 1f;
         _cooldownBarFill.color = ReadyColor;
-        _cooldownText.text = ammo.RoundsRemaining + " / " + ammo.MagazineSize;
+        _cooldownText.text = singleShot
+            ? "준비"
+            : ammo.RoundsRemaining + " / " + ammo.MagazineSize;
     }
 }

@@ -68,23 +68,46 @@ public static class CombatSliceBootstrap
     {
         PrepareSharedCombat(poolScope);
         SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_CLUB,
-            layout.ItemPickupPosition(2));
+            layout.ItemPickupPosition(2), weapons);
         SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_PISTOL,
-            layout.ItemPickupPosition(3));
+            layout.ItemPickupPosition(3), weapons);
 
         // 바주카는 전용 프리팹(BazookaWeapon)과 로켓 Pool 을 그대로 씁니다.
         SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_BAZOOKA,
-            layout.ItemPickupPosition(4));
+            layout.ItemPickupPosition(4), weapons);
 
         // 스턴건은 전용 프리팹이 없습니다. 공용 픽업에 카탈로그 정의를 얹는 쪽이
         // 이 프로젝트의 규약입니다(PICKUP_CATALOG_WEAPON 주석 참고).
         SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, StunGunDisplayName,
             layout.ItemPickupPosition(5));
+
+        // 섬광탄·연막탄도 전용 프리팹 없이 공용 픽업 + 카탈로그 정의로 동작합니다.
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, FlashbangDisplayName,
+            layout.ItemPickupPosition(6));
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, SmokeGrenadeDisplayName,
+            layout.ItemPickupPosition(7));
+
+        // 함정은 <b>배포하지 않습니다.</b> 팀 결정으로 아이템 목록에서 빠졌습니다.
+        //
+        // 구현은 그대로 남겨 둡니다(eTrapKind · TrapDevice · TrapTriggerWatcher ·
+        // TrapDarknessEffect, CatalogWeapon 의 함정 모드). 다시 쓰기로 하면 아래 한 줄을
+        // 되살리면 되고, 카탈로그의 함정 3종 정의와 번호도 그대로 예약되어 있습니다.
+        //
+        // SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, VisionTrapDisplayName,
+        //     layout.ItemPickupPosition(8));
     }
 
     /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
     /// DisplayName 과 <b>정확히</b> 같아야 합니다 — 이름이 어긋나면 조용히 안 깔립니다.</summary>
     private const string StunGunDisplayName = "스턴건";
+    private const string FlashbangDisplayName = "섬광탄";
+    private const string SmokeGrenadeDisplayName = "연막탄";
+
+    /// <summary>
+    /// 함정 아이템의 이름입니다. <b>지금은 배포하지 않습니다</b> — 위 배치 코드가 주석으로
+    /// 남아 있고, 되살릴 때 쓰는 이름이라 상수는 남겨 둡니다.
+    /// </summary>
+    private const string VisionTrapDisplayName = "시야 방해 함정";
 
     /// <summary>
     /// 카탈로그에서 이름으로 하나를 찾아 공용 픽업으로 깔아 둡니다.
@@ -129,10 +152,14 @@ public static class CombatSliceBootstrap
         CatalogWeapon weapon = pickup.GetComponent<CatalogWeapon>();
         weapon.Configure(definition);
         weapon.Configure(poolScope);
+
+        // 함정이면 세 종류의 정의를 모두 넘깁니다. 하나만 넘기면 휠 전환이 돌 곳이
+        // 없어 한 종류만 쓰는 아이템이 됩니다.
+        if (definition.TrapKind != eTrapKind.None) weapon.ConfigureTraps(weapons);
     }
 
     private static void SpawnTestPickupIfMissing(PoolScope poolScope, PrefabFactory prefabs,
-        ePrefabId id, Vector3 position)
+        ePrefabId id, Vector3 position, WeaponCatalog weapons)
     {
         if (id == ePrefabId.PICKUP_PISTOL && Object.FindFirstObjectByType<HitscanGun>() != null)
             return;
@@ -148,7 +175,7 @@ public static class CombatSliceBootstrap
                 if (meleeWeapons[i].ItemPrefabId == ePrefabId.PICKUP_CLUB) return;
         }
 
-        SpawnLegacyPickup(poolScope, prefabs, id, position);
+        SpawnLegacyPickup(poolScope, prefabs, id, position, weapons);
     }
 
     private static void PrepareSharedCombat(PoolScope poolScope)
@@ -207,7 +234,7 @@ public static class CombatSliceBootstrap
 
             if (weapon.LegacyPickupId != ePrefabId.NONE)
             {
-                SpawnLegacyPickup(poolScope, prefabs, weapon.LegacyPickupId, position);
+                SpawnLegacyPickup(poolScope, prefabs, weapon.LegacyPickupId, position, weapons);
                 continue;
             }
 
@@ -221,7 +248,7 @@ public static class CombatSliceBootstrap
     /// <summary>전용 스크립트가 붙은 기존 픽업입니다. Configure의 인자가 서로 달라
     /// 한 줄로 못 묶고 종류별로 나눕니다.</summary>
     private static void SpawnLegacyPickup(PoolScope poolScope, PrefabFactory prefabs,
-        ePrefabId id, Vector3 position)
+        ePrefabId id, Vector3 position, WeaponCatalog weapons)
     {
         GameObject pickup = SpawnPickup(prefabs, id, position);
 
@@ -233,6 +260,29 @@ public static class CombatSliceBootstrap
 
         BazookaWeapon bazooka = pickup.GetComponent<BazookaWeapon>();
         if (bazooka != null) bazooka.Configure(poolScope);
+
+        ApplyCatalogTuning(pickup, id, weapons);
+    }
+
+    /// <summary>
+    /// 전용 프리팹의 수치를 카탈로그 값으로 맞춥니다.
+    /// </summary>
+    /// <remarks>
+    /// 무기 종류를 묻지 않습니다 — <see cref="ICatalogTunedWeapon"/> 하나만 봅니다.
+    /// 종류를 물으면 무기가 늘 때마다 여기에 갈래가 생기고, 하나를 빠뜨리면 그 무기만
+    /// 조용히 프리팹의 옛 값을 씁니다.
+    ///
+    /// 카탈로그에 해당 항목이 없으면 아무것도 하지 않습니다. 카탈로그에 올리지 않은
+    /// 실험용 프리팹이 그 경우이고, 그런 무기는 프리팹 값으로 계속 동작해야 합니다.
+    /// </remarks>
+    private static void ApplyCatalogTuning(GameObject pickup, ePrefabId id, WeaponCatalog weapons)
+    {
+        if (weapons == null) return;
+
+        ICatalogTunedWeapon tuned = pickup.GetComponent<ICatalogTunedWeapon>();
+        if (tuned == null) return;
+
+        tuned.ApplyCatalogDefinition(weapons.FindByLegacyPickup(id));
     }
 
     /// <summary>Pool.md: "총알/투사체/이펙트"는 반복 생성-제거 대상이라 Pool 대상입니다.

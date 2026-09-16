@@ -1,5 +1,14 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
+## 2026-09-15 인게임 Synty 소품
+
+PolygonNature 12종을 MainVillageNature의 정원/쉼터/유적/이정표에 사용한다.
+Prefabs/Props의 Fence_01/02, RoadSign_01, CampFire_01, Chest_Wood_01,
+Pillar_Arch_Moss_01, Pillar_Broken_Moss_01, Pillar_Moss_01, StoneWall_03 및
+Prefabs/Trees의 Tree_Log_01/02, Tree_Stump_01 (모두 SM_ 접두사).
+새 프리팹 및 재귀 의존 모델을 AssetDatabase.MoveAsset으로 ThirdPartyUsed/Synty 아래에
+GUID 유지 이동했다. 최종 환경의 로컬 전용 ThirdParty 의존성0. 개별 카탈로그 ID 없이 환경에 포함.
+
 ## 2026-09-13 개울 숲 대기방 누락 의존성 반출 (미커밋)
 
 `PF_CreekWaitingRoom`이 로컬 전용 ThirdParty 폴더를 참조하던 에셋 27개를

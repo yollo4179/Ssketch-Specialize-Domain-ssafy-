@@ -98,14 +98,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a92f95489ef36ea42b3324be71d6365d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RocketProjectile
-  _maxLifetime: 6
+  _maxLifetime: 5
   _explosionRadius: 4.5
   _explosionForce: 35
   _upwardsModifier: 0.8
   _falloffPower: 1.35
   _explosionTorque: 9
   _ownerCollisionGrace: 0.2
-  _gravityScale: 0.35
+  _gravityScale: 0
   _alignToVelocity: 1
   _smokeTrail: {fileID: 0}
 --- !u!114 &3270693051660673600

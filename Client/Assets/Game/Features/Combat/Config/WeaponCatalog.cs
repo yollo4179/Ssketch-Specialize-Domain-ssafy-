@@ -24,6 +24,29 @@ public sealed class WeaponCatalog : ScriptableObject
 
     public int Count => _weapons.Count;
 
+    /// <summary>
+    /// 전용 프리팹 번호로 정의를 찾습니다. 없으면 <c>null</c> 입니다.
+    /// </summary>
+    /// <remarks>
+    /// 전용 프리팹이 있는 무기는 카탈로그 항목에 <see cref="WeaponDefinition.LegacyPickupId"/>
+    /// 로 자기 프리팹을 적어 둡니다. 스포너가 그 번호로 정의를 찾아 얹어 주면, 수치가
+    /// 프리팹과 카탈로그 두 곳으로 갈라지지 않습니다.
+    /// </remarks>
+    public WeaponDefinition FindByLegacyPickup(ePrefabId pickupId)
+    {
+        if (pickupId == ePrefabId.NONE) return null;
+
+        for (int i = 0; i < _weapons.Count; i++)
+        {
+            if (_weapons[i] != null && _weapons[i].LegacyPickupId == pickupId)
+            {
+                return _weapons[i];
+            }
+        }
+
+        return null;
+    }
+
     public WeaponDefinition Get(int index) =>
         index >= 0 && index < _weapons.Count ? _weapons[index] : null;
 

@@ -28,6 +28,9 @@ public sealed class DuelArenaConfig : ScriptableObject
     [SerializeField] private float _originY = -1200f;
 
     [Header("무대")]
+    [Tooltip("결투용으로 축소한 전용 지형입니다. 비어 있으면 기존 개울 숲 지형을 사용합니다.")]
+    [SerializeField] private GameObject _environmentPrefab;
+
     [Tooltip("무대로 보는 반경(m). 섬 지형이 사방으로 딛히는 거리에서 잰 값입니다. "
         + "이 안에 있는 승강장·그물을 결투 중에 닫습니다.")]
     [SerializeField, Min(4f)] private float _arenaRadius = 20f;
@@ -54,6 +57,8 @@ public sealed class DuelArenaConfig : ScriptableObject
     [SerializeField, Min(0f)] private float _resultHoldSeconds = 2.5f;
 
     [Header("결투 분위기")]
+    [SerializeField] private Material _moodSkybox;
+    public Material MoodSkybox => _moodSkybox;
     [Tooltip("결투 동안의 환경광입니다. 낮게 잡을수록 그늘이 깊어집니다.")]
     [SerializeField] private Color _moodAmbient = new Color(0.10f, 0.08f, 0.12f);
 
@@ -80,6 +85,7 @@ public sealed class DuelArenaConfig : ScriptableObject
     public float OriginY => _originY;
     public Vector3 Origin => new Vector3(0f, _originY, 0f);
     public float ArenaRadius => _arenaRadius;
+    public GameObject EnvironmentPrefab => _environmentPrefab;
     public float SpawnRingRadius => _spawnRingRadius;
     public float EliminationDepth => _eliminationDepth;
     public float MissingGraceSeconds => _missingGraceSeconds;
