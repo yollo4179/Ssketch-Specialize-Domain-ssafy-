@@ -20,8 +20,8 @@ MonoBehaviour:
   _groundedParameter: OnGround
   _basicAttackParameter: OnBaseAttack
   _basicAttackState: Base Layer.BasicAttack
-  _hitReactionClip: {fileID: 7400000, guid: 89f0c3ed718ffa34d85dde9004aecc5c, type: 3}
-  _stunClip: {fileID: 7400000, guid: 759a2d8259da5fa4996c08563e3908b8, type: 3}
+  _hitReactionClip: {fileID: 7400000, guid: 10cc01a20e1cf584b885a150eb4b7591, type: 3}
+  _stunClip: {fileID: 7400000, guid: a5e4fa5cb7582bf4cb53941210772b6b, type: 3}
   _hitReactionLeadSeconds: 0.2
   _characterModeCatalog: {fileID: 11400000, guid: ce8b59f477a34f1d9e5d7b01f45ec946, type: 2}
   _attackExitNormalizedTime: 0.95
