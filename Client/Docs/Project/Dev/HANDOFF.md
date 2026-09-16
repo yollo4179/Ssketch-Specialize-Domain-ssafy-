@@ -1,4 +1,107 @@
 # AI Handoff
+
+## 2026-09-17 — 방 입장 오류 알림 가독성
+
+- UI_RoomJoin.ShowJoinErrorToast는 런타임 생성 JoinErrorToast(Image)/JoinErrorToastLabel을
+  재사용한다. 기존 RoomCountLabel의 부모에 목록 위 오버레이로 배치, 배경 #3A2A1A(250/255),
+  글자 #F5EDDA, 최대 33pt/최소 21pt 및 내부 여백으로 가독성을 확보한다.
+- CanvasGroup.alpha와 Time.unscaledTime으로 페이드 인 0.15초·유지·페이드 아웃
+  0.25초(총 1.5초)를 처리한다. CanvasGroup도 클릭을 차단하지 않는다.
+  반복 표시·새 코드 요청·OnClosed/OnDisable에서
+  기존 코루틴을 정리한다. Image/TMP raycastTarget=false로 입력을 차단하지 않는다.
+- MainMenuEntryPoint의 코드 조회 오류 및 일반 참가 오류를 토스트로 연결했다. 목록 재조회
+  및 비밀번호 모달 오류는 기존 경로 유지. 프리팹/프로토콜 변경 없음.
+- Runtime 포함 Editor 빌드 오류 0(기존 경고 16). Play Mode/서버 왕복 및 외관 검증 미실행.
+- 사용자 변경 `JoinErrorToastDuration = 2f`를 확인하고 문서 표시 시간을 2초로 맞췄다.
+
+## 2026-09-17 — 방 목록/코드 입력 결합 제거
+
+- `UI_RoomJoin.ShowRooms → RenderRooms`는 코드 입력란을 읽지 않고 null 이외의 전체 항목을
+  표시한다. RoomCodeFilter와 코드/제목별 빈 목록 안내를 제거했다.
+- `RefreshRequested → RefreshRooms → LoadRoomsAsync`는 유지했다. 코드 입력값은 유지하며
+  `SubmitCodeJoin`에서만 읽는다. 기존 목록 캐시 조회는 명시적 입장 요청의 메타데이터 재사용용이다.
+- 확인 파일: UI_RoomJoin, MainMenuEntryPoint. 변경 파일: UI_RoomJoin 및 개발 상태 문서.
+  Unity Play Mode 재현 검증은 미실행이다.
+- 검증: Editor 프로젝트 `dotnet build --no-restore`(Runtime 포함) 오류 0, 기존 경고 16개.
+  변경 파일 `git diff --check` 통과. 입력값 읽기는 SubmitCodeJoin에만 남은 것을 확인했다.
+
+## 2026-09-17 — 방 코드 입장 버튼 표시
+
+- `UI_RoomJoin.ApplyCodeJoinButtonPresentation`이 기존 SearchButtonIcon을 숨기고
+  CodeJoinLabel(입장)을 생성/재사용한다. 가로 앵커는 버튼 0.88~0.995, 입력란 0.64~0.86이다.
+- `RoomBrowserUIBuilder`도 같은 표시 함수를 호출한다. 프리팹 YAML/GUID는 변경하지 않았다.
+- `SubmitCodeJoin`/`CodeJoinRequested`/`OnRoomCodeJoinRequested`로 입장 의도를 명시했다.
+  잘못된 코드는 필터링하지 않고 안내한다. 새로고침 입장 증상 원인은 이번 변경 범위 밖이다.
+- 확인: UI/EntryPoint/Builder와 기존 프리팹 및 아이콘 GUID. Unity Play Mode 검증은 미실행.
+- 검증: Runtime/Editor `dotnet build --no-restore` 오류 0, 기존 경고 2/14.
+
+## 2026-09-16 — WaitingRoom 목록·음성 UI 25pt 및 방 코드 패널
+
+- `UI_WaitingRoomPlayerRow.ApplyCompactLayout`에서 가로 레이아웃의 자식 폭 제어를 켰다.
+  기존에는 꺼져 있어 Player/Role/Skin/Kick 자식의 기본 RectTransform 폭 합계가 목록보다 커도
+  축소되지 않았다. 이제 Player 칸의 flexible width가 남는 공간을 쓰고 각 TMP 라벨은 넘칠 때
+  말줄임된다.
+- 생성 직후 `StretchToParentWidth`를 호출해 행 루트의 앵커와 `LayoutElement`도 부모 목록 폭을
+  따르게 했다. `PlayersRoot`의 기존 여백과 세로 높이 계산은 유지했다.
+- 플레이어 목록은 `UI_WaitingRoom`/`UI_WaitingRoomPlayerRow`, 음성 창은 런타임 생성되는
+  `UI_RoomVoice`/`UI_RoomVoiceAccountRow`로 서로 분리되어 있다. 양쪽의 표시 글자를 25pt로
+  통일하되 음성 참가자 닉네임은 30pt로 두었다. 플레이어 행은 58px, 음성 참가자 행은 42px이며,
+  각 패널과 뷰포트·버튼·고정 폭 칸도 같은 비율로 키웠다. 긴 플레이어명과 음성 상태는
+  말줄임된다.
+- 런타임 생성 방 코드 UI는 `RoomCodePanel(Image) → RoomCodeLabel` 구조다. 배경색은 하단 채팅
+  패널과 같은 어두운 남청 계열 `(0.025, 0.045, 0.075)`이며 alpha는 0.82다. 코드가 무효이면
+  패널 전체를 숨긴다. 방 코드 글자도 25pt다.
+- 검증: Runtime/Editor C# 빌드 오류 0, 기존 경고 2/14. `git diff --check`도 통과했다.
+  Unity Play Mode 및 여러 화면비의 시각 검증은 미실행이다.
+
+## 2026-09-16 — 그림 편집 캐릭터 가림 디더 페이드
+
+- `PlayerCameraController`가 고정 시점 중 모든 활성 `CharacterRig`를 0.35초 간격으로 찾고,
+  캐릭터의 합산 Renderer 화면 경계가 캔버스와 겹치는지와 캔버스보다 앞에 있는지를 매 프레임
+  검사한다. 조건을 만족한 로컬·원격 캐릭터만 4x4 Bayer 패턴으로 0.14초 동안 visible pixel
+  ratio를 1↔0.22로 바꾸며, 경계 깜빡임 방지용 0.12초 linger가 있다.
+- 카메라 뒤쪽은 화면 좌표로 투영할 수 없으므로 카메라 로컬 축의 후방 안전 구역으로 보완한다.
+  기본 범위는 깊이 0.75m, 좌우 0.6m, 상하 1.0m이며, Renderer 합산 월드 경계를 카메라 로컬
+  AABB로 바꿔 교차 여부를 검사한다. 이 결과는 기존 화면 가림 결과와 같은 페이드 상태로 합친다.
+- 전용 `Game/Player/DrawingDitherFade` URP 셰이더는
+  `Features/Player/Resources/Shaders`에 있다. 원본 Renderer의 BaseMap/BaseColor/Cull만 런타임
+  머티리얼에 복사하며 sharedMaterial 원본은 변경하지 않는다. 일반 런타임 핸들인
+  `CharacterDitherFade`를 써서 원격 프리팹에 로컬 전용 컴포넌트를 붙이지 않으며, 종료·비활성화·
+  스킨 재구성 시 원래 머티리얼 배열 복원과 임시 머티리얼 파괴를 보장한다.
+- C# Runtime/Editor 빌드와 `git diff --check`는 통과했다. 현재 Editor.log는 같은 프로젝트를
+  가리키지만 새 셰이더 작성 뒤의 자동 임포트 기록이 없어, Unity 포커스 복귀 후 셰이더 오류
+  0건과 실제 낮/밤 F 진입, 로컬·원격 캐릭터의 앞/뒤·부분 겹침을 확인해야 한다.
+
+## 2026-09-16 — 낮·밤 그림 편집 세션 및 고정 카메라 통합
+
+- `CanvasPainter.BeginEditing/EndEditing`이 낮 `PaintingEasel`과 밤 `PaintingTouchUp`의
+  공통 진입점이다. HUD 생성·표시, 자유 커서, 시점 전환 차단, 무기 차단, 스트로크 종료를
+  여기서 함께 관리한다. 밤에도 낮과 같은 팔레트와 하단 도구 안내가 표시된다.
+- `PlayerCameraController.BeginFixedView/EndFixedView`가 `PaintingSurface`의 정면에 카메라를
+  고정한다. 현재 FOV와 화면 종횡비에 맞춰 캔버스 전체를 18% 여백으로 프레이밍하고 종료 시
+  `SnapToTarget`으로 기존 시점에 복귀한다.
+- 네트워크 `OpenAsync` 대기 중에는 `HoldsInteractorInPlace`가 `_opening`도 포함한다. 권한
+  응답 전에 이동 잠금이 풀리던 기존 비동기 간격을 막았다.
+- `DrawingSandboxBootstrap`도 제거된 밤 전용 플래그 대신 공통 편집 API를 사용한다.
+- 검증: `dotnet build Assembly-CSharp.csproj --no-restore`,
+  `dotnet build Assembly-CSharp-Editor.csproj --no-restore`, `git diff --check` 통과. 기존 경고만
+  남았다. Unity Play Mode와 실제 온라인 다중 클라이언트 검증은 수행하지 않았다.
+
+
+## 2026-09-16 — WaitingRoom Pad 베이스 클래스 추출
+
+- `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 캐시·실제 겹침 판정·상태등
+  `MaterialPropertyBlock` 처리를 `PadBase`로 이동했다.
+- `_propertyBlock`은 `PadBase`의 private 인스턴스 필드이며 자식에는 setter 없는 protected
+  getter만 제공한다. lazy init 없이 `Awake`에서 생성하고 `ReadyPad.Awake`는 `base.Awake`를
+  먼저 호출한다. MonoBehaviour 필드 초기화 중 발생하던 `MaterialPropertyBlock.CreateImpl`
+  예외를 제거한다.
+- 리팩터링 전후의 입력, 콜백 조건, Collider 필터와 순서, 상태 색상, Ready 진단 로그 및 인자
+  검증 순서를 대조해 유지했다. 직렬화 필드는 기존 자식 클래스에 그대로 남겼다.
+- 검증: Unity가 생성한 Roslyn 응답 파일에 신규 소스를 포함해 Runtime 및 Editor 전체 소스를
+  직접 컴파일했고 오류 0(기존 경고만 유지)을 확인했다. 기존 Pad 테스트도 Editor 소스 컴파일을
+  통과했다. Unity Test Runner와 Play Mode 동작 검증은 실행하지 않았다.
+
 ## 2026-09-16 — 설치 프리팹 fileID/GUID 오류 실제 원인 수정
 
 - Unity Editor.log에서 설치 프리팹에 `unexpected file IDs and is likely to be corrupt` 오류를 확인했다. 기존 1/2/3 fileID를 정상 범위의 고유 64비트 ID로 변경하고 내부 참조를 함께 갱신했다. Resources.Load의 문자열/경로 문제가 아니라 PrefabImporter가 에셋을 거부한 문제였다.

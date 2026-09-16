@@ -5,29 +5,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// 방 코드 검색 판정입니다. 서버가 6자리 코드를 내려 주므로 코드는 <b>정확히 일치</b>할
-/// 때만 맞다고 봅니다. 숫자가 아닌 입력은 방 제목에서 찾습니다.
-/// </summary>
-public static class RoomCodeFilter
-{
-    public static bool Match(RoomSummary room, string query)
-    {
-        if (room == null)
-            return false;
-
-        string trimmed = (query ?? string.Empty).Trim();
-        if (trimmed.Length == 0)
-            return true;
-
-        if (uint.TryParse(trimmed, out uint code) && RoomCodes.IsValid(code))
-            return room.RoomCode == code;
-
-        return !string.IsNullOrEmpty(room.RoomTitle) &&
-            room.RoomTitle.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-}
-
 public sealed class UI_RoomJoin : UIWindow
 {
     private enum Buttons
@@ -69,7 +46,7 @@ public sealed class UI_RoomJoin : UIWindow
 
     private readonly List<UI_StartRoomRow> _rows = new List<UI_StartRoomRow>();
 
-    /// <summary>마지막으로 서버에서 받은 목록입니다. 검색은 이것을 걸러서 합니다.</summary>
+    /// <summary>마지막으로 서버에서 받은 목록입니다. 코드 입력값과 무관하게 전체를 표시합니다.</summary>
     private readonly List<RoomSummary> _allRooms = new List<RoomSummary>();
 
     private Button _refreshButton;
@@ -80,6 +57,13 @@ public sealed class UI_RoomJoin : UIWindow
     private RectTransform _roomContent;
     private ScrollRect _roomScrollView;
     private Coroutine _scrollResetRoutine;
+    private const float JoinErrorToastDuration = 1.5f;
+    private const float JoinErrorToastFadeInDuration = 0.15f;
+    private const float JoinErrorToastFadeOutDuration = 0.25f;
+    private RectTransform _joinErrorToast;
+    private CanvasGroup _joinErrorToastGroup;
+    private TextMeshProUGUI _joinErrorToastLabel;
+    private Coroutine _joinErrorToastRoutine;
 
     public event Action RefreshRequested;
     public event Action BackRequested;
@@ -93,7 +77,7 @@ public sealed class UI_RoomJoin : UIWindow
     /// 들어가지 않습니다 — 1,2,3… 으로 연속되는 값이라 찍어 넣는 것만으로 남의 방에
     /// 들어갈 수 있습니다.
     /// </summary>
-    public event Action<uint> CodeSearchRequested;
+    public event Action<uint> CodeJoinRequested;
 
     protected override void OnInitialize()
     {
@@ -120,6 +104,7 @@ public sealed class UI_RoomJoin : UIWindow
     protected override void OnClosed()
     {
         base.OnClosed();
+        HideJoinErrorToast();
         if (_scrollResetRoutine != null)
         {
             StopCoroutine(_scrollResetRoutine);
@@ -130,7 +115,7 @@ public sealed class UI_RoomJoin : UIWindow
         _roomCodeInput.text = string.Empty;
     }
 
-    /// <summary>서버에서 받은 목록을 보관하고, 지금 검색어에 맞는 것만 그립니다.</summary>
+    /// <summary>서버에서 받은 목록을 보관하고 전체를 그립니다. 코드 입력란은 입장 전용입니다.</summary>
     public void ShowRooms(IReadOnlyList<RoomSummary> rooms)
     {
         _allRooms.Clear();
@@ -140,7 +125,7 @@ public sealed class UI_RoomJoin : UIWindow
                 _allRooms.Add(rooms[i]);
         }
 
-        RenderFiltered();
+        RenderRooms();
     }
 
     public void ShowLoading(string message)
@@ -154,6 +139,86 @@ public sealed class UI_RoomJoin : UIWindow
         _roomCountLabel.text = message ?? string.Empty;
         SetInteractable(true);
     }
+
+    /// <summary>입장 오류는 목록 안내와 분리해 배경이 있는 2초 알림으로 표시합니다.</summary>
+    public void ShowJoinErrorToast(string message)
+    {
+        HideJoinErrorToast();
+        _roomCountLabel.text = _rows.Count == 0 ? "현재 표시할 방이 없습니다." : string.Empty;
+        SetInteractable(true);
+        if (!isActiveAndEnabled || string.IsNullOrWhiteSpace(message)) return;
+
+        if (_joinErrorToast == null)
+        {
+            GameObject panel = new GameObject("JoinErrorToast", typeof(RectTransform), typeof(Image),
+                typeof(CanvasGroup));
+            _joinErrorToast = panel.GetComponent<RectTransform>();
+            _joinErrorToastGroup = panel.GetComponent<CanvasGroup>();
+            _joinErrorToastGroup.interactable = false;
+            _joinErrorToastGroup.blocksRaycasts = false;
+            _joinErrorToast.SetParent(_roomCountLabel.transform.parent, false);
+            _joinErrorToast.anchorMin = new Vector2(0.10f, 0.38f);
+            _joinErrorToast.anchorMax = new Vector2(0.90f, 0.56f);
+            _joinErrorToast.offsetMin = Vector2.zero;
+            _joinErrorToast.offsetMax = Vector2.zero;
+            Image background = panel.GetComponent<Image>();
+            background.color = new Color32(0x3A, 0x2A, 0x1A, 0xFA);
+            background.raycastTarget = false;
+
+            _joinErrorToastLabel = new GameObject("JoinErrorToastLabel", typeof(RectTransform),
+                typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            _joinErrorToastLabel.transform.SetParent(_joinErrorToast, false);
+            _joinErrorToastLabel.rectTransform.anchorMin = Vector2.zero;
+            _joinErrorToastLabel.rectTransform.anchorMax = Vector2.one;
+            _joinErrorToastLabel.rectTransform.offsetMin = new Vector2(24f, 12f);
+            _joinErrorToastLabel.rectTransform.offsetMax = new Vector2(-24f, -12f);
+            _joinErrorToastLabel.alignment = TextAlignmentOptions.Center;
+            _joinErrorToastLabel.color = new Color32(0xF5, 0xED, 0xDA, 0xFF);
+            _joinErrorToastLabel.fontSize = 33f;
+            _joinErrorToastLabel.enableAutoSizing = true;
+            _joinErrorToastLabel.fontSizeMin = 21f;
+            _joinErrorToastLabel.fontSizeMax = 33f;
+            _joinErrorToastLabel.richText = false;
+            _joinErrorToastLabel.raycastTarget = false;
+            RoomBrowserFonts.TryApply(_joinErrorToastLabel);
+        }
+
+        _joinErrorToastLabel.text = message;
+        _joinErrorToast.SetAsLastSibling();
+        _joinErrorToastGroup.alpha = 0f;
+        _joinErrorToast.gameObject.SetActive(true);
+        _joinErrorToastRoutine = StartCoroutine(DismissJoinErrorToast());
+    }
+
+    private IEnumerator DismissJoinErrorToast()
+    {
+        float startedAt = Time.unscaledTime;
+        while (true)
+        {
+            float elapsed = Time.unscaledTime - startedAt;
+            if (elapsed >= JoinErrorToastDuration) break;
+
+            if (elapsed < JoinErrorToastFadeInDuration)
+                _joinErrorToastGroup.alpha = Mathf.Clamp01(elapsed / JoinErrorToastFadeInDuration);
+            else
+                _joinErrorToastGroup.alpha = Mathf.Clamp01(
+                    (JoinErrorToastDuration - elapsed) / JoinErrorToastFadeOutDuration);
+            yield return null;
+        }
+        _joinErrorToastGroup.alpha = 0f;
+        _joinErrorToastRoutine = null;
+        if (_joinErrorToast != null) _joinErrorToast.gameObject.SetActive(false);
+    }
+
+    private void HideJoinErrorToast()
+    {
+        if (_joinErrorToastRoutine != null) StopCoroutine(_joinErrorToastRoutine);
+        _joinErrorToastRoutine = null;
+        if (_joinErrorToastGroup != null) _joinErrorToastGroup.alpha = 0f;
+        if (_joinErrorToast != null) _joinErrorToast.gameObject.SetActive(false);
+    }
+
+    private void OnDisable() => HideJoinErrorToast();
 
     public void SetInteractable(bool value)
     {
@@ -220,6 +285,9 @@ public sealed class UI_RoomJoin : UIWindow
         RoomBrowserFonts.TryApply(columnPlayers);
         RoomBrowserFonts.TryApply(columnState);
         RoomBrowserFonts.TryApply(_roomCountLabel);
+        ApplyCodeJoinButtonPresentation(_searchButton);
+
+        _roomCodeInput.GetComponent<RectTransform>().anchorMax = new Vector2(0.86f, 0.92f);
 
         _roomCodeInput.characterLimit = LobbyProtocolLimits.MaximumTextLength;
         _roomCodeInput.lineType = TMP_InputField.LineType.SingleLine;
@@ -235,44 +303,34 @@ public sealed class UI_RoomJoin : UIWindow
     private void RegisterListeners()
     {
         _refreshButton.onClick.AddListener(OnRefreshClicked);
-        _searchButton.onClick.AddListener(SubmitQuery);
+        _searchButton.onClick.AddListener(SubmitCodeJoin);
         _backButton.onClick.AddListener(OnBackClicked);
 
-        // Enter로도 검색합니다(디자인 킷 §4).
+        // Enter로도 방 코드 입장을 요청합니다.
         _roomCodeInput.onSubmit.AddListener(OnRoomCodeSubmitted);
     }
 
-    /// <summary>새로고침은 검색어를 지우지 않습니다. 목록만 다시 받습니다.</summary>
+    /// <summary>코드 입력값과 무관하게 목록만 다시 받습니다. 입력값은 유지합니다.</summary>
     private void OnRefreshClicked() => RefreshRequested?.Invoke();
     private void OnBackClicked() => BackRequested?.Invoke();
-    private void OnRoomCodeSubmitted(string _) => SubmitQuery();
+    private void OnRoomCodeSubmitted(string _) => SubmitCodeJoin();
 
     /// <summary>
-    /// 사람이 검색을 누르거나 Enter를 쳤습니다. <b>여기서만</b> 코드 입장을 시작합니다.
+    /// 사람이 입장 버튼을 누르거나 Enter를 쳤습니다. <b>여기서만</b> 코드 입장을 시작합니다.
     /// </summary>
-    /// <remarks>
-    /// 그리기(<see cref="RenderFiltered"/>)와 <b>나눠 두는 것이 핵심</b>입니다. 예전에는
-    /// 한 메서드가 둘 다 했는데, 목록을 다시 받을 때마다 부르는 <see cref="ShowRooms"/>가
-    /// 그 메서드를 부르기 때문에 <b>새로고침이 입장을 다시 걸었습니다.</b>
-    ///
-    /// 그 결과가 잠긴 화면이었습니다. 새로고침이 도는 동안에는 MainMenuEntryPoint의
-    /// 조회 토큰이 아직 살아 있어서, 다시 걸린 코드 입장이 "이미 뭔가 하는 중"으로
-    /// 걸러져 아무 요청도 나가지 않습니다. 그런데 화면은 이미 "들어가는 중..."으로
-    /// 바뀌고 버튼이 전부 꺼진 뒤라, 되돌리는 쪽이 없어 <b>뒤로 가기까지 막힙니다.</b>
-    ///
-    /// 동작으로 봐도 새로고침은 목록을 다시 받는 일이지 입장이 아닙니다.
-    /// </remarks>
-    private void SubmitQuery()
+    /// <remarks>목록 표시와 분리된 입장 전용 기능입니다.</remarks>
+    private void SubmitCodeJoin()
     {
         if (!TryParseRoomCode(_roomCodeInput.text, out uint requestedCode))
         {
-            RenderFiltered();
+            ShowJoinErrorToast("입장하려면 6자리 방 코드를 입력해 주세요.");
             return;
         }
 
+        HideJoinErrorToast();
         _roomCountLabel.text = $"코드 {requestedCode} 방으로 들어가는 중...";
         SetInteractable(false);
-        CodeSearchRequested?.Invoke(requestedCode);
+        CodeJoinRequested?.Invoke(requestedCode);
     }
 
     /// <summary>
@@ -318,21 +376,13 @@ public sealed class UI_RoomJoin : UIWindow
     }
     private void OnRowJoinRequested(RoomSummary room) => JoinRequested?.Invoke(room);
 
-    private void RenderFiltered()
+    private void RenderRooms()
     {
         ClearRows();
 
-        string query = _roomCodeInput.text;
-
-        // 여기서는 그리기만 합니다. 6자리 코드를 넣어 둔 채 목록을 다시 받아도 그냥
-        // 그 코드로 걸러 보여 주고, 입장은 사람이 검색/Enter 를 눌렀을 때
-        // (SubmitQuery) 시작합니다 — 새로고침이 입장을 다시 걸면 화면이 잠깁니다.
-        bool hasQuery = !string.IsNullOrWhiteSpace(query);
-        int matched = 0;
-
         foreach (RoomSummary room in _allRooms)
         {
-            if (!RoomCodeFilter.Match(room, query))
+            if (room == null)
                 continue;
 
             UI_StartRoomRow row = Instantiate(_roomRowPrefab, _roomContent, false);
@@ -340,30 +390,47 @@ public sealed class UI_RoomJoin : UIWindow
             row.SetRoom(room);
             row.JoinRequested += OnRowJoinRequested;
             _rows.Add(row);
-            ++matched;
         }
 
-        if (matched == 0)
-        {
-            // 코드를 넣은 사람에게 "제목에서 못 찾았다"고 답하면 엉뚱합니다. 목록에
-            // 없는 방일 뿐이고, 비공개 방이면 원래 목록에 안 뜹니다 — 검색을 누르면
-            // 서버에 직접 물어봅니다.
-            if (TryParseRoomCode(query, out uint pendingCode))
-                _roomCountLabel.text = $"코드 {pendingCode} 인 방이 목록에 없습니다. 검색을 누르면 바로 들어갑니다.";
-            else
-                _roomCountLabel.text = hasQuery
-                    ? "제목에서 찾지 못했습니다. 바로 들어가려면 6자리 방 코드를 넣어 주세요."
-                    : "현재 참가 가능한 방이 없습니다.";
-        }
-        else
-        {
-            // 기준 시안은 정상 목록에서 별도 개수 문구를 두지 않습니다. 이 자리는
-            // 로딩·빈 목록·검색 실패·오류 안내에만 사용합니다.
-            _roomCountLabel.text = string.Empty;
-        }
+        _roomCountLabel.text = _rows.Count == 0
+            ? "현재 표시할 방이 없습니다."
+            : string.Empty;
 
         SetInteractable(true);
         ResetScrollToTop();
+    }
+
+    /// <summary>기존 SearchButton 바인딩은 유지하되 화면에는 코드 입장 버튼으로 표시합니다.</summary>
+    public static void ApplyCodeJoinButtonPresentation(Button button)
+    {
+        RectTransform buttonRect = button.GetComponent<RectTransform>();
+        buttonRect.anchorMin = new Vector2(0.88f, 0.81f);
+        buttonRect.anchorMax = new Vector2(0.995f, 0.92f);
+        buttonRect.anchoredPosition = Vector2.zero;
+        buttonRect.sizeDelta = Vector2.zero;
+
+        Transform icon = button.transform.Find("SearchButtonIcon");
+        if (icon != null) icon.gameObject.SetActive(false);
+
+        Transform existing = button.transform.Find("CodeJoinLabel");
+        TextMeshProUGUI label = existing != null
+            ? existing.GetComponent<TextMeshProUGUI>()
+            : new GameObject("CodeJoinLabel", typeof(RectTransform), typeof(TextMeshProUGUI))
+                .GetComponent<TextMeshProUGUI>();
+        label.transform.SetParent(button.transform, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = new Vector2(6f, 4f);
+        label.rectTransform.offsetMax = new Vector2(-6f, -4f);
+        label.text = "입장";
+        label.alignment = TextAlignmentOptions.Center;
+        label.fontSize = 30f;
+        label.enableAutoSizing = true;
+        label.fontSizeMin = 18f;
+        label.fontSizeMax = 30f;
+        label.color = new Color32(0x3A, 0x2A, 0x1A, 0xFF);
+        label.raycastTarget = false;
+        RoomBrowserFonts.TryApply(label);
     }
 
     private void ResetScrollToTop()
@@ -415,7 +482,7 @@ public sealed class UI_RoomJoin : UIWindow
         if (_refreshButton != null)
             _refreshButton.onClick.RemoveListener(OnRefreshClicked);
         if (_searchButton != null)
-            _searchButton.onClick.RemoveListener(SubmitQuery);
+            _searchButton.onClick.RemoveListener(SubmitCodeJoin);
         if (_backButton != null)
             _backButton.onClick.RemoveListener(OnBackClicked);
         if (_roomCodeInput != null)
