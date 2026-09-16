@@ -1,5 +1,19 @@
 # AI Handoff
 
+
+## 2026-09-16 — 권위 호스트 백그라운드 성능 모드
+
+- `HostAuthorityWorldBridge`가 로컬 권위 시뮬레이션을 시작할 때 기존 VSync/목표 FPS를 저장하고,
+  Run In Background 활성·VSync 비활성·최소 60FPS 목표를 적용한다.
+- WaitingRoom도 이미 호스트 권위 이동을 사용하므로 게임 시작 버튼 시점이 아니라
+  `IHostAuthoritySession.Started`와 실제 로컬 호스트 판정 시점에 적용한다.
+- 호스트 역할 동안 설정 재적용과 포커스/일시정지 전환이 값을 바꾸면 다음 Update에서 다시
+  고정한다. 시뮬레이션 종료, world epoch 교체, Bridge 파괴 시에는 기존 값을 복원한다.
+- 적용/해제 값은 `[HostAuthority] 호스트 성능 모드 ...` 로그로 확인할 수 있다.
+- Runtime C# 빌드는 기존 전투 경고 2개와 함께 오류 0, Editor C# 빌드는 기존 테스트 경고
+  14개와 함께 오류 0으로 통과했다. 실제 Standalone 두 클라이언트의 백그라운드 FPS와
+  `RejectedStale` 감소 여부는 아직 Play Mode로 검증하지 않았다.
+
 ## 2026-09-16 — 결투장 불길한 하늘과 원경 실루엣
 
 - 결투장이 대기방 지형을 축소한 것이라 화면도 대기방과 같은 한낮이었다. 둘이 떨어져 죽는 무대인데 배경이 평화로워 긴장이 붙지 않았다.
@@ -93,6 +107,7 @@
 - 지형 높이에 맞춰 TeleportNetworkConfig의 duelarena 입장/복귀 높이만 갱신. 재생성 메뉴 Tools > Duel Arena > Build Compact Arena는 이 높이도 함께 계산한다.
 - 검증: Unity 컴파일 오류 검색 0건, 프리팹 누락 스크립트 0. 임시 단독 Play Mode에서 Bootstrap으로 생성, 2/3/4인 시작 지점 바닥 검출 9/9. 낙하 그물을 끈 상태의 실제 Rigidbody 캡슐 8방향 자연 낙하 8/8이 -1208m 아래 통과. 이는 실제 플레이어 밀침/무기/멀티플레이 승부 검증은 아니다.
 - 독립 PreviewScene 렌더: Art/references/DuelArena_compact.png. 검증 후 원래 InGameScene 복귀, dirty=false 확인. 기존 서드파티 경고는 남아 있다.
+
 
 ## 2026-09-16 — WaitingRoom 방 코드 표시
 

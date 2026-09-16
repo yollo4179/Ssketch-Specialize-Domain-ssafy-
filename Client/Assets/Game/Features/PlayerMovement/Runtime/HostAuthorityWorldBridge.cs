@@ -12,6 +12,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HostAuthorityWorldBridge : MonoBehaviour
 {
+    private const int MinimumHostFrameRate = 60;
+
     private readonly Dictionary<uint, HostAuthoritativeCharacter> _actors = new();
     // 권위 actor 를 어떤 캐릭터로 세웠는지. 스킨이 바뀜으면 이 값과 달라집니다.
     private readonly Dictionary<uint, ePrefabId> _actorPrefabByEntity = new();
@@ -46,6 +48,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private uint _nextSnapshotIdentifier = 1;
     private int _snapshotStride = 2;
     private bool _running;
+    private bool _hostPerformanceModeApplied;
+    private int _previousVSyncCount;
+    private int _previousTargetFrameRate;
 
     public bool IsLocalAuthorityHost =>
         _session != null &&
@@ -162,6 +167,25 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         UnregisterKnownCharacterEntities();
     }
 
+    private void Update()
+    {
+        if (!_hostPerformanceModeApplied) return;
+
+        // 설정 UI나 포커스 전환이 런타임 값을 다시 적용하더라도, 권위 호스트의
+        // 60Hz 물리와 네트워크 Pump가 렌더링 대기에 묶이지 않게 유지합니다.
+        MaintainHostPerformanceMode();
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (_hostPerformanceModeApplied) MaintainHostPerformanceMode();
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (_hostPerformanceModeApplied) MaintainHostPerformanceMode();
+    }
+
     private void OnSimulationStarted()
     {
         if (!IsLocalAuthorityHost || _running) return;
@@ -183,6 +207,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             Debug.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
             return;
         }
+
+        ApplyHostPerformanceMode();
 
         _runner.enabled = false;
         _runner.Configure(_session.SimulationHz, _session.StartHostTick);
@@ -693,5 +719,50 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         // 호스트 역할을 잃은 경우 다시 2003 원격 표현을 사용해야 합니다.
         if (_remotePresentation != null) _remotePresentation.enabled = true;
+
+        RestoreHostPerformanceMode();
+    }
+
+    private void ApplyHostPerformanceMode()
+    {
+        if (!_hostPerformanceModeApplied)
+        {
+            _previousVSyncCount = QualitySettings.vSyncCount;
+            _previousTargetFrameRate = Application.targetFrameRate;
+            _hostPerformanceModeApplied = true;
+
+            Debug.Log(
+                $"[HostAuthority] 호스트 성능 모드 적용: " +
+                $"runInBackground=true, vSync=0, targetFrameRate=" +
+                $"{Mathf.Max(MinimumHostFrameRate, _session.SimulationHz)}");
+        }
+
+        MaintainHostPerformanceMode();
+    }
+
+    private void MaintainHostPerformanceMode()
+    {
+        Application.runInBackground = true;
+
+        if (QualitySettings.vSyncCount != 0)
+            QualitySettings.vSyncCount = 0;
+
+        int simulationRate = _session != null ? _session.SimulationHz : 0;
+        int targetFrameRate = Mathf.Max(MinimumHostFrameRate, simulationRate);
+        if (Application.targetFrameRate != targetFrameRate)
+            Application.targetFrameRate = targetFrameRate;
+    }
+
+    private void RestoreHostPerformanceMode()
+    {
+        if (!_hostPerformanceModeApplied) return;
+
+        QualitySettings.vSyncCount = _previousVSyncCount;
+        Application.targetFrameRate = _previousTargetFrameRate;
+        _hostPerformanceModeApplied = false;
+
+        Debug.Log(
+            $"[HostAuthority] 호스트 성능 모드 해제: " +
+            $"vSync={_previousVSyncCount}, targetFrameRate={_previousTargetFrameRate}");
     }
 }

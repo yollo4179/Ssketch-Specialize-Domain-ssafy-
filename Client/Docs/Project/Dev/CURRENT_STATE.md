@@ -1,5 +1,19 @@
 # Current Implementation State
 
+
+## 2026-09-16 — 권위 호스트 백그라운드 성능 모드
+
+WaitingRoom을 포함해 로컬 클라이언트가 실제 권위 호스트 시뮬레이션을 시작하면
+`Application.runInBackground=true`, `QualitySettings.vSyncCount=0`,
+`Application.targetFrameRate=max(60, SimulationHz)`를 유지한다. 설정 UI 적용이나 포커스 전환으로
+런타임 값이 바뀌어도 호스트 역할 동안 다시 고정하며, 권위 종료·호스트 변경·Bridge 파괴 시에는
+진입 전 VSync와 목표 FPS를 복원한다.
+
+프로젝트 설정과 `GameInstance`에는 이미 Run In Background가 켜져 있었다. 이번 변경은 그것을
+새로 활성화한 것이 아니라, 60Hz 권위 물리와 네트워크 Pump가 VSync 및 낮은 목표 FPS에 묶이지
+않도록 호스트 역할의 수명에 맞춰 실행 조건을 고정하는 방어 장치다. OS/GPU가 강제하는
+백그라운드 throttling의 제거를 보장하지는 않는다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
 ## 2026-09-16 — 결투장 불길한 하늘과 원경 실루엣
 
 - 결투장이 대기방 지형을 축소한 것이라 화면도 대기방과 같은 한낮이었다. 둘이 떨어져 죽는 무대인데 배경이 평화로워 긴장이 붙지 않았다.
@@ -93,6 +107,7 @@
 - 지형 높이에 맞춰 TeleportNetworkConfig의 duelarena 입장/복귀 높이만 갱신. 재생성 메뉴 Tools > Duel Arena > Build Compact Arena는 이 높이도 함께 계산한다.
 - 검증: Unity 컴파일 오류 검색 0건, 프리팹 누락 스크립트 0. 임시 단독 Play Mode에서 Bootstrap으로 생성, 2/3/4인 시작 지점 바닥 검출 9/9. 낙하 그물을 끈 상태의 실제 Rigidbody 캡슐 8방향 자연 낙하 8/8이 -1208m 아래 통과. 이는 실제 플레이어 밀침/무기/멀티플레이 승부 검증은 아니다.
 - 독립 PreviewScene 렌더: Art/references/DuelArena_compact.png. 검증 후 원래 InGameScene 복귀, dirty=false 확인. 기존 서드파티 경고는 남아 있다.
+
 
 ## 2026-09-16 — WaitingRoom 우측 상단 방 코드 표시
 
