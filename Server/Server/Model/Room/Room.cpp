@@ -313,6 +313,54 @@ void Room::StopGameLoop()
 	m_gameLoopService.Stop();
 }
 
+void Room::ResetMatchState()
+{
+	{
+		LockGuard lock(m_lock);
+
+		for (auto& [playerId, isReady] : m_readyStates)
+		{
+			static_cast<void>(playerId);
+			isReady = false;
+		}
+
+		for (auto& [entityId, state] : m_characterStates)
+		{
+			CharacterState resetState{};
+			resetState.EntityIdentifier = entityId;
+
+			state = resetState;
+		}
+
+		m_gamePhase = GamePhase::Phase1;
+
+		++m_phaseSequence;
+		m_phaseEndServerTimeMs = 0;
+	}
+	m_drawingState.ClearAll();
+}
+
+bool Room::CompleteMatch(
+	HostAuthorityEndedInfo& endedInfo
+)
+{
+	endedInfo = {};
+
+	const PlayerId hostPlayerId = GetHostPlayerId();
+
+	if (hostPlayerId == InvalidPlayerId)
+		return false;
+
+	if (EndHostAuthority(hostPlayerId, endedInfo) == false)
+		return false;
+
+	ResetMatchState();
+
+	SetState(RoomState::Waiting);
+
+	return true;
+}
+
 bool Room::SetGameLoopTotalRound(uint32 totalRound)
 {
 	return m_gameLoopService.SetTotalRound(totalRound);

@@ -110,6 +110,10 @@ public:
 	void StartGameLoop(SessionManager& sessionManager);
 	void StartGameLoop(SessionManager& sessionManager, uint32 startServerTick);
 	void StopGameLoop();
+
+	void ResetMatchState();
+	bool CompleteMatch(HostAuthorityEndedInfo& endedInfo);
+
 	bool SetGameLoopTotalRound(uint32 totalRound);
 	bool IsGameLoopRunning() const;
 	GameLoopState GetGameLoopState() const;

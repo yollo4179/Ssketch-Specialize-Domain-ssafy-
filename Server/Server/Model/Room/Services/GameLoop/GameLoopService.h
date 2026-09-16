@@ -73,6 +73,7 @@ public:
 	static constexpr uint32 NightDurationSeconds = 10;
 	static constexpr uint32 DawnDurationSeconds = 20;
 	static constexpr uint32 EvaluationResultDurationSeconds = 10;
+	inline static constexpr uint32 TransitionTimeoutSeconds = 5;
 
 	GameLoopService(Scheduler& scheduler, uint8 totalRounds);
 	~GameLoopService();
@@ -95,6 +96,17 @@ private:
 	static uint8 ResolveTotalRounds(uint8 totalRounds);
 	static uint32 GetDurationMilliseconds(GameLoopPhase phase);
 	static bool HasTimeReached(uint32 nowMs, uint32 targetMs);
+
+private:
+	void ScheduleTransitionTimeout(uint32 transitionId);
+
+	void ProcessTransitionTimeout(
+		uint32 gameLoopId,
+		uint32 transitionId
+	);
+
+
+private:
 	void StartRound(uint8 round, uint32 nowMs);
 	void EndRound(uint32 nowMs);
 	void StartPhase(GameLoopPhase phase, uint32 nowMs);
@@ -122,10 +134,13 @@ private:
 	uint32 _nextGameLoopId = 1;
 	uint32 _transitionId = 0;
 	uint32 _nextTransitionId = 1;
+
 	GameLoopPhase _nextPhase = GameLoopPhase::Daytime;
 	GameLoopPhaseEndReason _phaseEndReason = GameLoopPhaseEndReason::TimerExpired;
+	
 	std::unordered_set<PlayerId> _transitionReadyPlayers;
 	Scheduler::TaskId _scheduledTaskId = Scheduler::InvalidTaskId;
+	Scheduler::TaskId _transitionTaskId = Scheduler::InvalidTaskId;
 	Room* _room = nullptr;
 	SessionManager* _sessionManager = nullptr;
 };

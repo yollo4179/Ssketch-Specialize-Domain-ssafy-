@@ -33,6 +33,32 @@ public:
 	);
 
 public:
+	bool PickupArtwork(
+		PlayerId playerId,
+		ArtworkId artworkId
+	);
+
+	bool DropArtwork(
+		PlayerId playerId,
+		ArtworkId artworkId
+	);
+
+	bool EnterArtworkHouse(
+		ArtworkId artworkId,
+		PlayerId houseOwnerPlayerId
+	);
+
+	void ClearAllCarryState();
+
+	ArtworkId GetCarriedArtwork(
+		PlayerId playerId
+	) const;
+
+	PlayerId GetArtworkCarrier(
+		ArtworkId artworkId
+	) const;
+
+public:
 
 	bool ClearBoard(PlayerId targetPlayerId);
 
@@ -54,6 +80,10 @@ private:
 	std::unordered_map<PlayerId, DrawingBoard> m_boards;
 
 	std::unordered_map<ArtworkId, PlayerId> m_currentArtworkOwners;
+
+	std::unordered_map<PlayerId, ArtworkId> m_carriedArtworkByPlayer;
+
+	std::unordered_map<ArtworkId, PlayerId> m_artworkCarrierByArtwork;
 
 };
 
