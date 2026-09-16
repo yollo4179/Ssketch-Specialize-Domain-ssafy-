@@ -1,5 +1,17 @@
 # Development Log
 
+## 2026-09-16 — 결투장 불길한 하늘과 원경 실루엣
+
+- 결투장이 대기방 지형을 축소한 것이라 화면도 대기방과 같은 한낮이었다. 둘이 떨어져 죽는 무대인데 배경이 평화로워 긴장이 붙지 않았다.
+- `DuelArenaBackdropBuilder`(`Tools > Duel Arena > Build Ominous Backdrop`)가 전용 하늘과 원경 실루엣을 `PF_DuelArena`에 굽는다. 전용 셰이더 `OminousSky.shader`와 재질 `OminousSky`/`ObsidianSilhouette`/`EmberSeams`, 메시 `BrokenObelisk.asset`을 생성하며, 이미 있으면 제자리 갱신해 GUID를 보존한다.
+- 흑요석 첨탑 14개를 반지름 38~48m, 높이 23~35에 세운다. **무대 반경 13m와 관중석 바깥이라 충돌체를 붙이지 않는다** — 장식이므로 물리에 참여하지 않는다. 짝수 첨탑에는 무대를 향한 불씨 균열 3개씩(총 21개)을 두고, 각 균열의 Collider는 생성 직후 제거하며 조명도 붙이지 않는다.
+- 하늘·톤은 두 곳에 같은 값을 쓴다 — 프리팹의 `LocalDaylightZone`(에디터 미리보기용, `_hourOfDay` 15시)과 `DuelArenaConfig`의 `_mood*`(런타임 적용용). 빌더가 둘을 함께 써서 갈라지지 않게 한다.
+- `DuelArenaConfig._moodSkybox` 추가. `DuelArenaMood`가 진입 시 `RenderSettings.skybox`와 `ambientMode`를 저장했다가 퇴장 시 되돌린다. **되돌리지 않으면 결투장을 다녀온 뒤 인게임 하늘이 붉은 채로 남는다.**
+- 톤 조정: 앰비언트 0.1/0.08/0.12 → 0.3/0.29/0.37, 안개 농도 0.035 → 0.011, 태양 세기 0.55 → 0.8. 기존 값은 너무 어두워 지형이 보이지 않았다.
+- `_hourOfDay`는 「대기방 고정 시각과 해 방향 일원화」에서 추가한 필드다. 그 변경이 먼저 병합되어야 한다.
+- `Art/references/DuelArena_ominous_0.png`, `_1.png` 참고. 실제 Play Mode 결투 진행과 온라인 확인 기록은 남아 있지 않다.
+
+
 ## 2026-09-16 — 대기방 고정 시각과 해 방향 일원화
 
 - 대기방에는 `PhaseController`도 `DayNightController`도 없어 시간이 흐르지 않는다. 인게임의 하루는 `DrawingSliceBootstrap`이 세우는 `DayNightController`가 굴리는데 `WaitingRoomEntryPoint`는 그 부트스트랩을 부르지 않는다. 그래서 대기방은 `LocalDaylightZone._hourOfDay` 한 시점에 머문다.

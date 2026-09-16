@@ -19,10 +19,11 @@ MonoBehaviour:
   _eliminationDepth: -8
   _missingGraceSeconds: 3
   _resultHoldSeconds: 2.5
-  _moodAmbient: {r: 0.1, g: 0.08, b: 0.12, a: 1}
-  _moodFogColor: {r: 0.14, g: 0.1, b: 0.13, a: 1}
-  _moodFogDensity: 0.035
-  _moodSunColor: {r: 0.85, g: 0.42, b: 0.34, a: 1}
-  _moodSunIntensity: 0.55
+  _moodSkybox: {fileID: 2100000, guid: 98cdc193736daaa479ab788a283e0fca, type: 2}
+  _moodAmbient: {r: 0.3, g: 0.29, b: 0.37, a: 1}
+  _moodFogColor: {r: 0.13, g: 0.065, b: 0.095, a: 1}
+  _moodFogDensity: 0.011
+  _moodSunColor: {r: 0.88, g: 0.43, b: 0.36, a: 1}
+  _moodSunIntensity: 0.8
   _moodMusic: {fileID: 0}
   _moodMusicVolume: 0.6

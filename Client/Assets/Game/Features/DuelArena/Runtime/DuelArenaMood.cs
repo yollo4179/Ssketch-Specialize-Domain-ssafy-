@@ -34,6 +34,8 @@ public sealed class DuelArenaMood : MonoBehaviour
     private bool _dayNightWasEnabled;
 
     private Color _savedAmbient;
+    private Material _savedSkybox;
+    private UnityEngine.Rendering.AmbientMode _savedAmbientMode;
     private bool _savedFog;
     private Color _savedFogColor;
     private FogMode _savedFogMode;
@@ -59,12 +61,16 @@ public sealed class DuelArenaMood : MonoBehaviour
         }
 
         _savedAmbient = RenderSettings.ambientLight;
+        _savedSkybox = RenderSettings.skybox;
+        _savedAmbientMode = RenderSettings.ambientMode;
         _savedFog = RenderSettings.fog;
         _savedFogColor = RenderSettings.fogColor;
         _savedFogMode = RenderSettings.fogMode;
         _savedFogDensity = RenderSettings.fogDensity;
 
         RenderSettings.ambientLight = config.MoodAmbient;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        if (config.MoodSkybox != null) RenderSettings.skybox = config.MoodSkybox;
         RenderSettings.fog = true;
         RenderSettings.fogColor = config.MoodFogColor;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -89,6 +95,8 @@ public sealed class DuelArenaMood : MonoBehaviour
         _applied = false;
 
         RenderSettings.ambientLight = _savedAmbient;
+        RenderSettings.skybox = _savedSkybox;
+        RenderSettings.ambientMode = _savedAmbientMode;
         RenderSettings.fog = _savedFog;
         RenderSettings.fogColor = _savedFogColor;
         RenderSettings.fogMode = _savedFogMode;
