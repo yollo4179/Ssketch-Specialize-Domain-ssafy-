@@ -237,6 +237,19 @@ public sealed class PlayerCameraController : MonoBehaviour
 
     private void Update()
     {
+        // The shared ESC dispatcher owns this frame while the in-game menu is installed.
+        if (PlayerActionGate.IsMenuBlocking ||
+            (InGameMenuController.OwnsEscape &&
+             Keyboard.current?.escapeKey.wasPressedThisFrame == true))
+        {
+            if (PlayerActionGate.IsMenuBlocking && _isFreeLookHeld)
+            {
+                _isFreeLookHeld = false;
+                _freeLookReturnRemaining = _freeLookReturnSeconds;
+            }
+            UpdateAim();
+            return;
+        }
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
 

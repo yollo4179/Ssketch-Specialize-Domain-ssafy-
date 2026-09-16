@@ -1056,3 +1056,7 @@
 - 다음 낮 빈 캔버스 바인딩 복구와 2900 평가 종료 정리를 연결하고 EditMode 테스트 2개를
   추가했다. Unity 런타임/Editor 어셈블리 컴파일 및 domain reload 성공. Test Runner와
   Play Mode/멀티플레이는 미실행.
+2026-09-16: 인게임 ESC 메뉴 프리팹/설정 재사용/로컬 입력 차단/방 퇴장 연결 구현. 런타임·Editor 코드 컴파일과 프리팹 참조 검사 완료, Play Mode·서버 검증 미실행.
+2026-09-16: 인게임 메뉴 Resources 폴더 메타데이터 누락 수정, 에디터 재임포트/로드 확인 도구와 Resources 경로 회귀 검사 추가. 실제 Unity 실행 미검증.
+
+2026-09-16: Unity 로그로 설치 프리팹의 잘못된 fileID와 재임포트 도구의 잘못된 GUID/줄바꿈 확인 및 수정. 수정 후 PrefabImporter 정상 임포트 확인.

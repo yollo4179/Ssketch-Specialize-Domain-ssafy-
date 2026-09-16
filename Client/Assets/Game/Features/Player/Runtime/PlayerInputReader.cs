@@ -99,13 +99,13 @@ public sealed class PlayerInputReader : MonoBehaviour
     }
 
     public bool WasPressedThisFrame(string actionName) =>
-        FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
+        !PlayerActionGate.IsMenuBlocking && FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
 
     public bool WasReleasedThisFrame(string actionName) =>
-        FindRuntimeAction(actionName)?.WasReleasedThisFrame() == true;
+        !PlayerActionGate.IsMenuBlocking && FindRuntimeAction(actionName)?.WasReleasedThisFrame() == true;
 
     public bool IsPressed(string actionName) =>
-        FindRuntimeAction(actionName)?.IsPressed() == true;
+        !PlayerActionGate.IsMenuBlocking && FindRuntimeAction(actionName)?.IsPressed() == true;
 
     /// <summary>
     /// 이번 프레임의 이동 벡터와 Down/Pressing/Up 플래그를 한 번만 읽어 반환합니다.
@@ -113,6 +113,7 @@ public sealed class PlayerInputReader : MonoBehaviour
     /// </summary>
     public PlayerInputFrame ReadFrame()
     {
+        if (PlayerActionGate.IsMenuBlocking) return PlayerInputFrame.Empty;
         if (_actionMap == null)
         {
             throw new InvalidOperationException(
