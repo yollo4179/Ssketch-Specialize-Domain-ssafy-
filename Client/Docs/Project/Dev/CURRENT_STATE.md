@@ -1364,3 +1364,8 @@ Windows64 개발 빌드가 **성공**합니다.
 - Vivox 음성 통화 성립 여부.
 - PlayMode 테스트(EditMode만 실행했습니다).
 - 성능·프로파일링 자료 없음.
+# 인게임 ESC 메뉴 — 2026-09-16
+
+InGameEntryPoint에서 인게임 메뉴 설치 프리팹을 자동 생성한다. ESC로 계속하기·설정·나가기 메뉴를 열며 기존 설정 프리팹을 재사용한다. 메뉴 중 로컬 입력을 차단하고 멀티플레이 시뮬레이션은 계속한다. 방 퇴장 후 연결을 정리하고 Start 씬으로 돌아간다. 그림 작업·다른 UI의 ESC 동작을 우선하며 메뉴 UI는 씬 종료 시 해제한다.
+
+메뉴 편집: `Assets/Game/UI/Prefabs/UI_InGameMenu.prefab`. 연결 편집: `Assets/Game/UI/InGame/Resources/UI_InGameMenuInstaller.prefab`. 런타임/Editor 코드 컴파일 및 직렬화 참조 검사 완료. Unity Test Runner·실제 Play Mode·서버 퇴장 왕복은 아직 확인하지 않았다.

@@ -23,7 +23,13 @@ public static class PlayerActionGate
     /// 이것만 상태로 들고 있습니다 - UI는 "지금 열려 있는가"를 밖에서 물어볼 방법이
     /// 마땅치 않기 때문입니다. 대신 켜는 곳과 끄는 곳이 UIBase의 OnOpened/OnClosed
     /// 한 쌍뿐이라 어긋날 여지가 없습니다.</summary>
-    public static bool IsUIBlocking { get; set; }
+    private static bool _isUIBlocking;
+    public static bool IsMenuBlocking { get; set; }
+    public static bool IsUIBlocking
+    {
+        get => _isUIBlocking || IsMenuBlocking;
+        set => _isUIBlocking = value;
+    }
 
     /// <summary>
     /// 현재 마우스 포인터가 Unity UI 위에 있는지 반환합니다. 버튼을 누르는 좌클릭이

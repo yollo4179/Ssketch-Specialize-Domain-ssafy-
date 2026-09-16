@@ -1,4 +1,25 @@
 # AI Handoff
+## 2026-09-16 — 설치 프리팹 fileID/GUID 오류 실제 원인 수정
+
+- Unity Editor.log에서 설치 프리팹에 `unexpected file IDs and is likely to be corrupt` 오류를 확인했다. 기존 1/2/3 fileID를 정상 범위의 고유 64비트 ID로 변경하고 내부 참조를 함께 갱신했다. Resources.Load의 문자열/경로 문제가 아니라 PrefabImporter가 에셋을 거부한 문제였다.
+- 재임포트 도구 .meta는 줄바꿈이 리터럴로 기록되고 GUID도 33자리여서 Unity가 스크립트를 무시했다. 실제 줄바꿈과 유효한 32자리 GUID로 수정했다. 앞선 폴더 메타 수정만으로 원인이 해결됐다는 추정을 정정한다.
+- 검증: 신규 .meta GUID/줄바꿈 및 설치 프리팹 내부 참조 검사 성공. 수정 후 Unity 로그에서 설치 프리팹 PrefabImporter가 오류 없이 artifact를 생성한 것을 확인했다. 실제 Play Mode 메뉴/퇴장 재검증은 미실행.
+
+## 2026-09-16 — 인게임 메뉴 Resources 임포트 수정
+
+- 설치 프리팹 파일과 Resources.Load 경로는 존재하지만 생성한 InGame/Resources 폴더 .meta에서 `folderAsset: yes`가 누락되어 있었다. 두 폴더 메타데이터를 수정했다.
+- `InGameMenuImportRepair`가 에디터 코드 로드 뒤 설치 프리팹을 찾지 못하면 동기 재임포트한다. 수동 재시도는 `Tools > UI > Repair In Game Menu Imports`. 씬/프리팹 카탈로그에 직접 등록할 필요 없다.
+- 프리팹 참조 테스트에 실제 Resources.Load 경로 검증을 추가했다. 파일/메타데이터 확인 완료. 이 수정 후 실제 Unity Resources 로드와 Play Mode는 아직 검증하지 않았다.
+
+## 2026-09-16 — 인게임 ESC 메뉴 구현
+
+- `InGameEntryPoint`가 Resources의 `UI_InGameMenuInstaller`를 생성한다. 설치 프리팹은 메뉴·기존 설정 창/모달/토스트 프리팹 참조를 보유한다. 메뉴 디자인 수정 위치는 `Assets/Game/UI/Prefabs/UI_InGameMenu.prefab`이다.
+- `InGameMenuController`가 ESC, 계속하기, 설정, 나가기를 연결한다. 그림 작업·평가·다른 창/모달은 기존 ESC 동작을 우선한다. 설정을 닫으면 아래에 열린 메뉴로 돌아온다.
+- 메뉴 중 로컬 이동/행동/카메라 입력을 차단하며 서버·호스트 시뮬레이션은 계속된다. 평가 UI의 차단과 메뉴 차단을 별도로 보유한다. 호스트의 이미 저장된 입력도 FixedUpdate에서 비운다. 계속하기 클릭은 다음 프레임까지 입력 차단을 유지해 공격으로 재사용되지 않게 한다.
+- 방 퇴장 성공 또는 Room.Exited 발생 시 연결을 정리하고 Start 씬으로 이동한다. 실패하면 메뉴에서 재시도할 수 있다. 씬 종료 시 UI 등록·ESC 처리기·메뉴 차단을 정리한다.
+- 검증: Unity 생성 프로젝트를 복사한 임시 프로젝트로 런타임 및 Editor 테스트 코드 컴파일 성공(오류 0, 기존 경고 16). 신규 프리팹 내부 fileID 및 외부 설정 프리팹 GUID/fileID 참조 검사 성공. diff 공백 검사 성공.
+- `InGameMenuTests`에 중첩 UI 차단, 중립 입력, 프리팹 설정 참조 테스트 추가. **Unity Test Runner 실행, Play Mode 버튼/화면 확인, 서버 퇴장 왕복은 미실행**이다. 특히 방장 퇴장, 설정 저장/취소, 평가 전환 중 메뉴 유지, 재입장 시 UI 중복 여부를 실제 멀티플레이에서 확인해야 한다.
+- 기존 사용자 변경과 작업 중 에디터가 갱신한 폰트 에셋은 보존했다. 서버 코드는 수정하지 않았다.
 
 ## 2026-09-16 — 평가 디버그 UI 활성화 트리거 제거
 

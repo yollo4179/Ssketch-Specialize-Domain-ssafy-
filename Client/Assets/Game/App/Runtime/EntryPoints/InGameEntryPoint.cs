@@ -161,6 +161,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         _services = services;
 
+        GameObject menuPrefab = Resources.Load<GameObject>("UI_InGameMenuInstaller");
+        if (menuPrefab == null)
+            throw new InvalidOperationException("UI_InGameMenuInstaller 프리팹을 찾지 못했습니다.");
+        GameObject menuInstaller = Instantiate(menuPrefab, transform);
+        menuInstaller.name = "InGameMenuInstaller";
+
         // 들고 있던 아이템 레지스트리는 static 이라 지난 판의 값이 남아 있습니다.
         // 그대로 두면 이번 판을 "이미 무기를 든 상태"로 시작해 맨손 공격이 막히고,
         // 입력에 실리는 장비 fence 가 지난 판 Object 를 가리켜 호스트가 발사를 거부합니다.
