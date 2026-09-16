@@ -169,6 +169,9 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     /// <summary>수동 재장전(R)입니다. 탄창이 가득 찼거나 이미 재장전 중이면 무시합니다 -
     /// 그냥 다시 걸어 주면 R 연타로 재장전을 무한히 늘릴 수 있습니다.</summary>
+    /// <summary>탄창이 여러 발이거나 재장전이 있으면 개수로 보여줍니다.</summary>
+    public bool ShowsAmmoCount => MagazineSize > 1 || ReloadDuration > 0f;
+
     public bool TryBeginReload()
     {
         if (IsReloading || _roundsRemaining >= _magazineSize)

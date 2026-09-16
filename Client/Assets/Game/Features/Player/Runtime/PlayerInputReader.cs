@@ -166,8 +166,24 @@ public sealed class PlayerInputReader : MonoBehaviour
             ref pressing,
             ref up);
 
+        Vector2 move = _move.ReadValue<Vector2>();
+
+        // 속박 함정에 걸리면 <b>이동만</b> 지웁니다. 시선(마우스)과 아이템 사용은 그대로
+        // 지나갑니다 — 묶였을 뿐 기절한 것이 아닙니다.
+        //
+        // 여기서 지우는 이유: ReadFrame 은 오프라인 조작·네트워크 입력·상태 보고가 모두
+        // 지나는 한 곳입니다. 각자에서 막으면 한 경로를 빠뜨려 "혼자 할 때는 묶이는데
+        // 접속하면 걸어 다니는" 상태가 됩니다.
+        if (PlayerActionGate.IsMovementBound)
+        {
+            move = Vector2.zero;
+            down &= ~(ePlayerInputAction.Jump | ePlayerInputAction.Run);
+            pressing &= ~(ePlayerInputAction.Jump | ePlayerInputAction.Run);
+            up &= ~(ePlayerInputAction.Jump | ePlayerInputAction.Run);
+        }
+
         return new PlayerInputFrame(
-            _move.ReadValue<Vector2>(),
+            move,
             down,
             pressing,
             up);

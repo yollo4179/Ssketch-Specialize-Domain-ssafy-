@@ -21,6 +21,54 @@ public static class WeaponModelBuilder
     private const string PlaceholderName = "Visual";
 
     /// <summary>
+    /// 함정처럼 <b>에셋이 없는</b> 아이템의 외형을 얇은 원판으로 조립합니다.
+    /// </summary>
+    /// <remarks>
+    /// 카탈로그의 Model 칸이 비면 프리팹의 임시 형상(회색 원기둥)이 그대로 나옵니다.
+    /// 함정은 세 종류가 한 아이템이라 종류별 프리팹을 두는 것도 맞지 않습니다 — 색만
+    /// 다른 같은 물건이므로 코드로 만들고 색을 물들입니다.
+    ///
+    /// 설치된 원판(<see cref="TrapDevice"/>)과 <b>같은 모양·같은 색</b>이라, 손에 든 것과
+    /// 바닥에 놓인 것이 같은 물건으로 읽힙니다.
+    /// </remarks>
+    public static GameObject BuildDisc(Transform root, Color color, float diameter,
+        float thickness, GameObject previous = null)
+    {
+        if (previous != null) Object.Destroy(previous);
+
+        Transform placeholder = root.Find(PlaceholderName);
+        if (placeholder != null) placeholder.gameObject.SetActive(false);
+
+        GameObject instance = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        instance.name = "Model";
+        instance.transform.SetParent(root, false);
+        instance.transform.localPosition = Vector3.zero;
+        instance.transform.localRotation = Quaternion.identity;
+        instance.transform.localScale = new Vector3(diameter, thickness, diameter);
+
+        // 손에 든 물건이 픽업 판정이나 탄도에 걸리면 안 됩니다.
+        Collider collider = instance.GetComponent<Collider>();
+        if (collider != null) Object.Destroy(collider);
+
+        Renderer renderer = instance.GetComponent<Renderer>();
+        if (renderer != null) renderer.material = BuildLitMaterial(color);
+
+        return instance;
+    }
+
+    /// <summary>URP Lit 머티리얼을 만듭니다. 셰이더를 못 찾으면 기본 머티리얼을 둡니다 —
+    /// 색이 틀리는 것이 아무것도 보이지 않는 것보다 낫습니다.</summary>
+    public static Material BuildLitMaterial(Color color)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) return null;
+
+        Material material = new Material(shader);
+        material.SetColor("_BaseColor", color);
+        return material;
+    }
+
+    /// <summary>
     /// 정의의 크기·위치·회전을 모델에 입힙니다.
     /// </summary>
     /// <remarks>

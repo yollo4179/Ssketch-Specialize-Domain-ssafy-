@@ -52,6 +52,11 @@ public sealed class WeaponDefinition
     public eWeaponGrade Grade = eWeaponGrade.C;
     public eWeaponBehavior Behavior = eWeaponBehavior.Hitscan;
 
+    [Tooltip("함정 아이템이면 그 종류입니다. None 이면 함정이 아닙니다. 함정은 공격이 "
+        + "아니라 설치·회수로 동작하므로, 이 값이 있으면 다른 수치의 뜻도 달라집니다 "
+        + "— BlindSeconds 는 암전 시간, StunSeconds 는 속박 시간입니다.")]
+    public eTrapKind TrapKind = eTrapKind.None;
+
     [Tooltip("이 무기에 전용 프리팹과 전용 스크립트가 이미 있으면 그 ID입니다. "
         + "NONE이면 공용 픽업 프리팹에 CatalogWeapon을 붙여 이 정의대로 굴립니다. "
         + "테이저/클럽/권총/바주카는 트레이서·로켓 Pool 같은 전용 연출이 붙어 있어서 "
