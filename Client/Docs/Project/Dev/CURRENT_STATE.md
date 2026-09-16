@@ -247,7 +247,13 @@ Editor가 프로젝트를 점유하고 있어 Test Runner·Play Mode·실제 서
 - Art/references/MainMap_water_cover.png(전체), MainMap_water_cover_close.png(Play Mode 물가) 렌더 확인. 임시 검증 씬 종료 후 InGameScene 복귀 dirty=false.
 - 기반 맵을 MainMapNatureBuilder/MainMapDetailBuilder로 다시 만들거나 고친 뒤에는 Wetlands 메뉴도 다시 실행해야 새 연결과 물길이 유지된다. 물가 수동 편집은 재생성 시 덮인다.
 
-## 2026-09-15 — 평가 페이즈 목록 UI와 F3 디버그 토글
+## 2026-09-16 — 평가 디버그 UI 활성화 트리거 제거
+
+평가 페이즈 진입 시 카드 자동 표시와 F3 입력 처리를 제거했다. F3 토글 자동 생성과
+화면 안내도 제거했으며, 평가 UI·프리팹·테스트용 API는 보존한다. 전시장 구성·결과 컷신과
+그림 앞 E 상호작용으로 카드를 여는 경로는 유지한다. Unity Play Mode 검증은 수행하지 않았다.
+
+## 2026-09-15 — 평가 페이즈 목록 UI와 F3 디버그 토글 (당시 구현, 자동 표시·F3은 위 변경으로 제거)
 
 평가 페이즈에 들어오면 해당 라운드 전시 순서의 그림 목록이 자동으로 평가 UI에 열린다.
 UI는 최대 네 점을 보관하고 좌우 버튼으로 이동하며, 제출한 점수와 한줄평은 그림별로

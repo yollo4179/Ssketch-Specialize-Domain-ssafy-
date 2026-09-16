@@ -1,5 +1,8 @@
 # Development Log
 
+- 2026-09-16 — 평가 카드의 페이즈 진입 자동 표시와 F3 입력·자동 생성·안내를 제거했다.
+  UI·프리팹과 전시장·E 상호작용은 보존. Runtime C# 빌드 오류 0, 기존 경고 2; Play Mode 미실행.
+
 
 - 2026-09-16 — WaitingRoom부터 동작하는 로컬 권위 호스트에 Run In Background, VSync 비활성,
   최소 60FPS 목표를 역할 수명 동안 강제하고 종료 시 기존 값을 복원하도록 구현했다. 설정 UI와
