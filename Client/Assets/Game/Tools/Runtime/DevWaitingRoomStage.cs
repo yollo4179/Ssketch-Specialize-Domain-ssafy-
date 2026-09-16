@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 대기실에 넓은 자연 지형과 입력 기반 호스트 권위 캐릭터 동기화를 붙입니다.
@@ -33,6 +34,10 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     [Tooltip("화판·거울이 설 두 링의 반지름과 거울이 맡을 캐릭터 목록입니다. "
         + "비워 두면 WaitingYardConfig 기본값을 씁니다 — 인게임도 같은 방식입니다.")]
     [SerializeField] private WaitingYardConfig _waitingYardConfig;
+    private bool _readyPadUseAutomaticPlacement = true;
+    private Vector3 _readyPadLocalPosition;
+    private float _readyPadYaw;
+    private bool _readyPadSnapToTerrain = true;
 
     /// <summary>개울가 스폰 자리를 고를 때 쓰는 기준입니다. 실측으로 정했습니다 —
     /// 물 표면은 y=-1.2 평면이고 복귀 평지의 지면은 y=0 입니다.</summary>
@@ -60,6 +65,23 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     private HostAuthorityCharacterSpawner _hostSpawner;
     private HostAuthorityWorldBridge _hostWorldBridge;
     private IRoomInteractionService _interaction;
+    private Func<int, bool> _requestSkinStep;
+    private Func<Key, eKeyState> _getKeyState;
+    private UI_InteractionPrompt _skinChangePrompt;
+    private Func<bool> _requestGameStart;
+    private Func<Key, eKeyState> _startPadGetKeyState;
+    private UI_InteractionPrompt _startPadPrompt;
+    private bool _skinPadUseAutomaticPlacement = true;
+    private Vector3 _skinPadLocalPosition = new(3.33f, .6f, 11.32f);
+    private float _skinPadYaw;
+    private bool _skinPadSnapToTerrain = true;
+    private Func<bool> _requestRoomLeave;
+    private Func<Key, eKeyState> _leavePadGetKeyState;
+    private UI_InteractionPrompt _leavePadPrompt;
+    private bool _leavePadUseAutomaticPlacement = true;
+    private Vector3 _leavePadLocalPosition = new(-12f, .6f, 6.75f);
+    private float _leavePadYaw;
+    private bool _leavePadSnapToTerrain = true;
 
     /// <summary>설정 에셋이 없어도 뜨도록 코드 기본값으로 만든 인스턴스를 씁니다.</summary>
     private PlayerNetworkConfig NetworkConfig
@@ -83,7 +105,11 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         MapLayoutConfig mapLayoutConfig = null,
         WillowCreekLayout creekLayout = null,
         CharacterSkinCatalog skinCatalog = null,
-        WaitingYardConfig waitingYardConfig = null)
+        WaitingYardConfig waitingYardConfig = null,
+        bool readyPadUseAutomaticPlacement = true,
+        Vector3 readyPadLocalPosition = default,
+        float readyPadYaw = 0f,
+        bool readyPadSnapToTerrain = true)
     {
         DevWaitingRoomStage existing = FindFirstObjectByType<DevWaitingRoomStage>();
         if (existing != null) return existing;
@@ -99,7 +125,64 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         stage._creekLayout = creekLayout;
         stage._skinCatalog = skinCatalog;
         stage._waitingYardConfig = waitingYardConfig;
+        stage._readyPadUseAutomaticPlacement = readyPadUseAutomaticPlacement;
+        stage._readyPadLocalPosition = readyPadLocalPosition;
+        stage._readyPadYaw = readyPadYaw;
+        stage._readyPadSnapToTerrain = readyPadSnapToTerrain;
         return stage;
+    }
+
+    /// <summary>
+    /// WaitingRoom UI의 기존 스킨 좌/우 동작과 월드 발판을 연결합니다.
+    /// 무대 Start 전후 어느 시점에 호출해도 로컬 플레이어가 준비되는 즉시 생성됩니다.
+    /// </summary>
+    public void ConfigureSkinChangePad(
+        Func<int, bool> requestSkinStep,
+        Func<Key, eKeyState> getKeyState,
+        UI_InteractionPrompt prompt,
+        bool useAutomaticPlacement,
+        Vector3 localPosition,
+        float localYaw,
+        bool snapToTerrain)
+    {
+        _requestSkinStep = requestSkinStep ?? throw new ArgumentNullException(nameof(requestSkinStep));
+        _getKeyState = getKeyState ?? throw new ArgumentNullException(nameof(getKeyState));
+        _skinChangePrompt = prompt;
+        _skinPadUseAutomaticPlacement = useAutomaticPlacement;
+        _skinPadLocalPosition = localPosition;
+        _skinPadYaw = localYaw;
+        _skinPadSnapToTerrain = snapToTerrain;
+        BuildSkinChangePadIfReady();
+    }
+
+    public void ConfigureStartPad(
+        Func<bool> requestGameStart,
+        Func<Key, eKeyState> getKeyState,
+        UI_InteractionPrompt prompt)
+    {
+        _requestGameStart = requestGameStart ?? throw new ArgumentNullException(nameof(requestGameStart));
+        _startPadGetKeyState = getKeyState ?? throw new ArgumentNullException(nameof(getKeyState));
+        _startPadPrompt = prompt;
+        BuildReadyOrStartPadIfReady();
+    }
+
+    public void ConfigureRoomLeavePad(
+        Func<bool> requestRoomLeave,
+        Func<Key, eKeyState> getKeyState,
+        UI_InteractionPrompt prompt,
+        bool useAutomaticPlacement,
+        Vector3 localPosition,
+        float localYaw,
+        bool snapToTerrain)
+    {
+        _requestRoomLeave = requestRoomLeave ?? throw new ArgumentNullException(nameof(requestRoomLeave));
+        _leavePadGetKeyState = getKeyState ?? throw new ArgumentNullException(nameof(getKeyState));
+        _leavePadPrompt = prompt;
+        _leavePadUseAutomaticPlacement = useAutomaticPlacement;
+        _leavePadLocalPosition = localPosition;
+        _leavePadYaw = localYaw;
+        _leavePadSnapToTerrain = snapToTerrain;
+        BuildRoomLeavePadIfReady();
     }
 
     /// <summary>
@@ -179,12 +262,79 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             _environmentRoot = BuildEnvironment(services, mapLayout);
             if (_environmentRoot == null) CreateGroundIfMissing(mapLayout.GroundSize);
             BuildLocalPlayer(services);
+            if (_environmentRoot != null && _localPlayer != null)
+            {
+                BuildReadyOrStartPadIfReady();
+                BuildSkinChangePadIfReady();
+                BuildRoomLeavePadIfReady();
+            }
             AttachNetworking(services);
         }
         catch (Exception exception)
         {
             Debug.LogException(exception);
         }
+    }
+
+    private void BuildReadyOrStartPadIfReady()
+    {
+        if (_environmentRoot == null || _localPlayer == null) return;
+
+        AppServices services = GameInstance.Instance.Services;
+        WaitingRoomReadyPadBootstrap.EnsureBuilt(
+            services.Prefabs,
+            _environmentRoot,
+            _localPlayer.transform,
+            services.Room,
+            services.UserSession,
+            services.ProjectConfig.RequestTimeout,
+            _readyPadUseAutomaticPlacement,
+            _readyPadLocalPosition,
+            _readyPadYaw,
+            _readyPadSnapToTerrain,
+            _requestGameStart,
+            _startPadGetKeyState,
+            _startPadPrompt);
+    }
+
+    private void BuildSkinChangePadIfReady()
+    {
+        if (_environmentRoot == null || _localPlayer == null ||
+            _requestSkinStep == null || _getKeyState == null)
+            return;
+
+        AppServices services = GameInstance.Instance.Services;
+        WaitingRoomSkinChangePadBootstrap.EnsureBuilt(
+            services.Prefabs,
+            _environmentRoot,
+            _localPlayer.transform,
+            _requestSkinStep,
+            _getKeyState,
+            _skinChangePrompt,
+            _skinPadUseAutomaticPlacement,
+            _skinPadLocalPosition,
+            _skinPadYaw,
+            _skinPadSnapToTerrain);
+    }
+
+    private void BuildRoomLeavePadIfReady()
+    {
+        if (_environmentRoot == null || _localPlayer == null ||
+            _requestRoomLeave == null || _leavePadGetKeyState == null)
+            return;
+
+        AppServices services = GameInstance.Instance.Services;
+        WaitingRoomLeavePadBootstrap.EnsureBuilt(
+            services.Prefabs,
+            _environmentRoot,
+            _localPlayer.transform,
+            _requestRoomLeave,
+            _leavePadGetKeyState,
+            _leavePadPrompt,
+            _leavePadUseAutomaticPlacement,
+            _leavePadLocalPosition,
+            _leavePadYaw,
+            _leavePadSnapToTerrain);
     }
 
     private void OnDestroy()
@@ -248,7 +398,6 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             if (cameraController == null)
                 cameraController = playerCamera.gameObject.AddComponent<PlayerCameraController>();
             cameraController.Configure(playerCamera, cameraTarget, visibility);
-            cameraController.SetLookWhileCursorFree(true);
 
             SettingsValues.GameplayValues userCamera = services.Settings.Current.gameplay;
             cameraController.ApplyUserSettings(

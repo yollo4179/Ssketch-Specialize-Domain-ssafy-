@@ -1,5 +1,69 @@
 # Development Log
 
+- 2026-09-16 — 기존 서버 6자리 방 코드를 생성 응답과 방 목록/검색 기반 입장 흐름에서
+  `RoomSnapshot`까지 보존하고, WaitingRoom 우측 상단에 표시하도록 구현했다. 방 상태 변경
+  이후에도 코드를 유지하며 유효하지 않은 코드는 표시하지 않는다. RoomService 회귀 단언을
+  추가했고 Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — WaitingRoom 채팅에서 Enter 전송 직후 입력 포커스를 해제하고 캐릭터 입력
+  차단도 즉시 복원하도록 변경했다. 빈 메시지의 Enter도 ESC처럼 채팅을 벗어난다.
+  Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — WaitingRoom의 평상시 커서를 인게임과 동일한 `Locked + hidden`으로 변경하고,
+  플레이어 목록이 열린 동안만 `None + visible`을 사용하도록 수정했다. V 마이크 단축키의
+  카메라 시점 전환 차단은 별도 게이트로 분리했다. Runtime/Editor C# 빌드는 오류 0으로
+  통과했다.
+
+- 2026-09-16 — WaitingRoom 프리팹과 스크립트에서 하단 게임 시작 버튼을 제거하고,
+  StartPad가 사용할 시작 가능 조건과 기존 `StartAsync` 경로는 유지했다. 플레이어 목록이
+  열린 상태에서는 Tab뿐 아니라 Esc로도 닫히도록 전역 Esc 처리보다 먼저 연결했다.
+  Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — Tab 플레이어 목록이 열린 동안만 커서를 표시하고 카메라 회전을 막도록
+  변경했다. 플레이어 행 스크립트와 프리팹의 SkinDown/SkinUp 버튼 및 연결을 제거하고,
+  SkinChangePad의 순환 계산은 `UI_WaitingRoom`의 로컬 스킨 상태로 옮겼다. Runtime/Editor
+  C# 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — WaitingRoom 플레이어 목록을 헤더 클릭 대신 Tab으로 펼치고 접도록 변경했다.
+  상단 요약 라벨에 `[Tab]` 안내를 추가하고 채팅 입력 중에는 토글하지 않는다.
+  Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — WaitingRoom에서 V로 기존 마이크 음소거를 토글하고, T로 채팅 입력에
+  포커스하며 ESC로 빠져나오도록 연결했다. 채팅 중 캐릭터·Pad 입력을 차단하고 대기방의
+  V 카메라 토글을 억제했다. 대기방 커서는 항상 숨기며 Runtime/Editor C# 빌드는 오류
+  0으로 통과했다.
+
+- 2026-09-16 — 기존 방 나가기 버튼을 숨기고 `RoomLeavePad`로 대체했다. 영역 안에서
+  `Q로 나가기`를 안내하며 Q 입력은 기존 `LeaveRequested`와 `LeaveAsync` 경로를 그대로
+  사용한다. 수동·자동 배치 설정과 입력 회귀 테스트를 추가했고 Runtime/Editor C# 빌드는
+  오류 0으로 통과했다.
+
+- 2026-09-16 — 호스트에게 Ready Pad를 Start Pad로 전환했다. 영역 진입 시 기존 상호작용
+  HUD에 `E 키를 눌러 시작`을 표시하며, E 입력은 WaitingRoom의 기존 게임 시작 버튼 이벤트와
+  `StartAsync` 경로를 그대로 사용한다. 게스트 Ready Pad 동작은 유지했다. 호스트 입력 테스트를
+  추가했고 Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — WaitingRoom에 `SkinChangePad`를 추가했다. 영역 진입 시 기존 상호작용 HUD로
+  좌우 화살표 안내를 표시하고, 입력을 기존 WaitingRoom 스킨 버튼 및 서버 요청 경로에
+  연결했다. 별도 외형 변경 로직은 추가하지 않았다. Runtime/Editor C# 빌드는 오류 0이며
+  상세 Play Mode 검증은 생략했다.
+
+- 2026-09-16 — Ready Pad 준비 판정을 `OnTriggerEnter/Exit` 이벤트 방식에서 매 Update의
+  실제 Collider 겹침 검사 방식으로 교체했다. Bounds로 후보를 거른 뒤
+  `Physics.ComputePenetration`으로 판정하며, 겹침 상태가 바뀔 때만 준비 요청을 갱신한다.
+  Runtime 및 Editor C# 프로젝트 빌드는 오류 0으로 통과했다.
+
+- 2026-09-16 — `WaitingRoomEntryPoint` Inspector에서 Ready Pad의 자동/수동 배치,
+  숲 기준 Local Position, Yaw, Terrain 스냅을 선택할 수 있게 했다. 수동 스냅 위치가
+  Terrain 밖이면 기존 자동 배치로 fallback한다. 요청에 따라 별도 검증은 생략했다.
+
+- 2026-09-16 — 대기방 개울 숲에 `PF_ReadyPad`를 생성하도록 연결했다. Teleport Pad 외형을
+  상속하되 순간이동 기능을 제거하고 Trigger 기반으로 로컬 게스트의 첫 진입/마지막 이탈을
+  기존 `SetReadyAsync(true/false)`에 연결했다. 원격 Collider·방장은 제외하고 빠른 경계
+  왕복도 최종 상태가 보존되도록 직렬화했다. 테스트 3건을 추가했으며 생성 C#
+  Runtime/Editor 빌드는 오류 0. 열린 Unity가 프로젝트를 점유해 Test Runner·Play Mode·
+  서버 왕복은 미검증이다.
+
 ## 2026-09-16 — 메인 맵 물길과 엄폐물 확장
 
 - 추가 인게임 확인: 실행 중 InGameScene의 MapDressing이 WetlandTerrain을 사용하고 새 엄폐물33개가 생성된 것을 확인. 실제 Cottage 4채의 비트리거 충돌체와 신규 엄폐물 bounds 겹침0. MainMap_water_cover_ingame.png로 전체 통합 배치 렌더 확인. 사용자 Play와 플레이어 카메라는 유지하고 임시 촬영 카메라만 생성/제거했다.

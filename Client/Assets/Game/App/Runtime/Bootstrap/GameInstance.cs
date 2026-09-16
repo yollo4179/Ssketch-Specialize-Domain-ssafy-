@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
+using TMPro;
 
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(-1000)] //Awake 순서 지정 ( 우선순위 가장 높음(우선 실행)
@@ -26,6 +27,7 @@ public class GameInstance : MonoBehaviour
     public AppServices Services { get; private set; }
     public bool IsInitialized => _isInitialized;
     public bool HasConfiguration => _uiRoot != null && _prefabCatalog != null;
+    public Func<bool> EscapeHandler { get; set; }
 
     public static GameInstance Instance
     {
@@ -184,6 +186,18 @@ public class GameInstance : MonoBehaviour
     {
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
+            return;
+
+        // 텍스트 입력 중 ESC는 해당 입력을 벗어나는 데 먼저 사용합니다. 여기서 일반 창을
+        // 닫으면 WaitingRoom 채팅 ESC 한 번에 음성 창까지 함께 닫힙니다.
+        GameObject selected = EventSystem.current?.currentSelectedGameObject;
+        TMP_InputField selectedInput = selected != null
+            ? selected.GetComponent<TMP_InputField>()
+            : null;
+        if (selectedInput != null)
+            return;
+
+        if (EscapeHandler?.Invoke() == true)
             return;
 
         UIModal topModal = Services?.UI?.TopModal;

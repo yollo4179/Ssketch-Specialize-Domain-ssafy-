@@ -53,6 +53,11 @@ X1.35/Z1.25로 굽고 실내 가구 위치/차양/꽃 상자/테라스 좌석을
 추락 감지 영역과 중앙 근처 평지의 복귀 좌표를 조정한다. `LocalDaylightZone`은 카메라가 영역 안에
 있을 때 렌더 구간의 조명만 바꾸고 복원한다. 원본 Synty 재질은 그대로 유지한다.
 
+`Features/Room/Prefabs/PF_ReadyPad`는 `PF_TeleportPad` 외형을 상속한 대기방 전용
+Variant이다. 순간이동 컴포넌트 대신 Trigger를 가지며 `ReadyPad` 동작은 생성 시 붙는다.
+`WaitingRoomReadyPadBootstrap`이 개울 숲의 평평하고 빈 자리를 찾아 생성한다. 외형을
+일반 프리팹으로 다시 구울 때는 `Tools > Waiting Room > Build Ready Pad`를 사용한다.
+
 ## WillowVillage 배치 (2026-09-11)
 
 현재 InGameScene에는 지하 원점 (0,-605.28,0)에 이 프리팹을 연결했다. 실행 후 메인 맵의
