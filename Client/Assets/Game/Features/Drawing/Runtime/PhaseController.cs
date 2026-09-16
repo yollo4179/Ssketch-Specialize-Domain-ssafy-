@@ -727,6 +727,7 @@ public sealed class PhaseController : MonoBehaviour
     private void EndMorningPhase(bool finishLocalMatch = true)
     {
         FinalizeCurrentRound();
+        DismissEvaluationGallery();
 
         if (finishLocalMatch && RoundNumber >= _totalRounds)
         {
@@ -746,13 +747,6 @@ public sealed class PhaseController : MonoBehaviour
         Match.CommitRound();
         MatchResultBuilder.CaptureRoundBest(Match);
         Match.ArchiveCurrentRound(completedRound);
-
-        // 전시장을 치웁니다. 아침이 끝났으니 낮과 밤 동안 광장에 서 있을 이유가 없습니다.
-        //
-        // <b>정산이 전부 끝난 이 자리에서만</b> 부릅니다. 위의 CloseMorningReview 가
-        // ReviewGallery 를 먼저 접고, CommitRound·CaptureRoundBest 가 그림을 다 읽은
-        // 뒤입니다. 앞당기면 아직 읽지 않은 그림을 들고 있는 스탠드가 사라집니다.
-        EvaluationGalleryBootstrap.Dismiss();
     }
 
     /// <summary>
@@ -908,6 +902,21 @@ public sealed class PhaseController : MonoBehaviour
         _reviewStage.Open(
             Match.CurrentRoundPaintings, CurrentPrompt, slotSeed, RoundNumber);
     }
+
+    /// <summary>
+    /// 아침이 끝났으니 전시와 전시장을 함께 치웁니다. 낮과 밤 동안 광장에 서 있을 이유가
+    /// 없습니다.
+    ///
+    /// <b>정산(<see cref="FinalizeCurrentRound"/>)보다 먼저 부르면 안 됩니다.</b> 그 안의
+    /// CommitRound·CaptureRoundBest 가 걸린 그림을 아직 읽고 있습니다.
+    ///
+    /// <b><see cref="FinalizeCurrentRound"/> 안에 두지 않는 이유</b> — 그 메서드는 세 곳에서
+    /// 불리고(2901 보정, 네트워크 페이즈 반영, 아침 종료) 맨 앞에 "이미 보관한 라운드면
+    /// 반환"하는 멱등 가드가 있습니다. 네트워크 흐름에서는 페이즈 반영 때 한 번 돌고 아침
+    /// 종료 때는 가드에 걸려 되돌아오므로, 안에 두면 <b>정리가 어느 호출에서 도는지가
+    /// 흐름마다 달라집니다.</b> 걷는 시점은 "아침이 끝났다" 하나여야 합니다.
+    /// </summary>
+    private void DismissEvaluationGallery() => EvaluationGalleryBootstrap.Dismiss();
 
     /// <summary>
     /// 평가 전시장을 세웁니다. <b>세우기 전에 그 자리를 비웁니다.</b>
