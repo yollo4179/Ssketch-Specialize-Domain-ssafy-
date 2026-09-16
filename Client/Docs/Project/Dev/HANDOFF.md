@@ -1,5 +1,17 @@
 # AI Handoff
 
+## 2026-09-16 — 평가 디버그 UI 활성화 트리거 제거
+
+- 확인: `DrawingSliceBootstrap`, `EvaluationDebugToggle`, `PhaseController`, `MorningReviewStage`,
+  `DoorLockDebugOverlay`와 토글 스크립트 `.meta` 및 씬·프리팹 GUID 참조(직접 참조 없음).
+- 변경: `MorningReviewStage.Open`의 카드 자동 표시, 부트스트랩의 F3 토글 생성,
+  `EvaluationDebugToggle.Update`의 F3 입력 처리, 오버레이의 F3 안내 제거.
+- UI·프리팹·테스트용 API와 전시장·결과 컷신·E 상호작용은 보존했다.
+  `CURRENT_STATE.md`와 `DEV_LOG.md`에 변경을 기록했다.
+- 검증: `dotnet build Client/Assembly-CSharp.csproj --no-restore -v quiet` 성공(오류 0,
+  변경과 무관한 `VisionEffectState`·`BareHandAttack` CS0162 경고 2). Unity Editor 연결 도구가
+  없어 활성 씬·Console 및 Play Mode 동작은 확인하지 못했다.
+
 
 ## 2026-09-16 — 권위 호스트 백그라운드 성능 모드
 

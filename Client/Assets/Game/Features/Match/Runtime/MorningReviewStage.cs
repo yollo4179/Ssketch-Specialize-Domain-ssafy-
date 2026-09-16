@@ -5,8 +5,8 @@ using UnityEngine;
 /// <summary>
 /// 아침 상호 평가 한 판을 진행합니다. 마을 한가운데 야외 전시장
 /// (<see cref="ReviewGallery"/>)에 그 라운드의 그림을 걸고 전체 목록 평가 카드
-/// (<see cref="UI_MorningReview"/>)를 바로 엽니다. 그림 앞에서 E를 누르면 그 그림부터
-/// 다시 열 수 있습니다. 평가가 끝나면
+/// (<see cref="UI_MorningReview"/>)는 그림 앞에서 E를 누르면 그 그림부터
+/// 열 수 있습니다. 평가가 끝나면
 /// 카메라가 그림을 하나씩 지나는 컷신(<see cref="EvaluationCutscene"/>)으로 점수를
 /// 보여 줍니다.
 /// </summary>
@@ -85,9 +85,6 @@ public sealed class MorningReviewStage
         AlarmToast.Show(
             "마을 한가운데 전시장에 오늘의 그림이 걸렸습니다 — 다가가 E로 평가하세요.");
 
-        // 평가 페이즈에 들어오면 별도 이동 없이 바로 평가할 수 있어야 합니다. 전시장은
-        // 월드 배치와 결과 컷신을 위해 유지하고, 카드는 같은 순서의 전체 목록을 받습니다.
-        OpenCard(0);
     }
 
     /// <summary>전시와 카드를 치웁니다. 여러 번 불러도 안전합니다.</summary>
