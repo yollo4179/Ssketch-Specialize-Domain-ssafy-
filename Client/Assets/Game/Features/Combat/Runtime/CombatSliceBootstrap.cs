@@ -87,9 +87,14 @@ public static class CombatSliceBootstrap
         SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, SmokeGrenadeDisplayName,
             layout.ItemPickupPosition(7));
 
-        // 함정은 하나만 깔면 됩니다 — 들고 있는 동안 휠로 세 종류를 모두 씁니다.
-        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, VisionTrapDisplayName,
-            layout.ItemPickupPosition(8));
+        // 함정은 <b>배포하지 않습니다.</b> 팀 결정으로 아이템 목록에서 빠졌습니다.
+        //
+        // 구현은 그대로 남겨 둡니다(eTrapKind · TrapDevice · TrapTriggerWatcher ·
+        // TrapDarknessEffect, CatalogWeapon 의 함정 모드). 다시 쓰기로 하면 아래 한 줄을
+        // 되살리면 되고, 카탈로그의 함정 3종 정의와 번호도 그대로 예약되어 있습니다.
+        //
+        // SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, VisionTrapDisplayName,
+        //     layout.ItemPickupPosition(8));
     }
 
     /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
@@ -98,7 +103,10 @@ public static class CombatSliceBootstrap
     private const string FlashbangDisplayName = "섬광탄";
     private const string SmokeGrenadeDisplayName = "연막탄";
 
-    /// <summary>함정은 세 종류가 한 아이템이라 하나만 깔고, 나머지는 휠로 고릅니다.</summary>
+    /// <summary>
+    /// 함정 아이템의 이름입니다. <b>지금은 배포하지 않습니다</b> — 위 배치 코드가 주석으로
+    /// 남아 있고, 되살릴 때 쓰는 이름이라 상수는 남겨 둡니다.
+    /// </summary>
     private const string VisionTrapDisplayName = "시야 방해 함정";
 
     /// <summary>
