@@ -17,17 +17,40 @@ public sealed class PlayerVisionEffects : MonoBehaviour
     /// 자기가 어디 있는지도 모르게 되므로 조금 남겨 둡니다.</summary>
     private const float MaxBlindAlpha = 0.92f;
 
-    /// <summary>연막이 가장 짙을 때의 화면 불투명도입니다. 섬광보다 옅습니다 —
-    /// 연막은 시야를 가리는 것이지 눈을 멀게 하는 것이 아닙니다.</summary>
-    private const float MaxSmokeAlpha = 0.78f;
+    /// <summary>
+    /// 연막이 가장 짙을 때의 화면 불투명도입니다.
+    /// </summary>
+    /// <remarks>
+    /// 연막 <b>안에 들어간 사람은 앞이 안 보여야</b> 합니다. 예전 값(0.78)은 화면이 약간
+    /// 뿌예질 뿐이라, 연기 속에서도 상대가 그대로 보여서 연막탄을 쓸 이유가 없었습니다.
+    ///
+    /// 그래도 1 로는 두지 않습니다. 완전히 막으면 자기가 어디 있는지도 몰라 연막 밖으로
+    /// 나오는 것조차 운이 됩니다 — 윤곽 정도는 남겨 둡니다.
+    /// </remarks>
+    private const float MaxSmokeAlpha = 0.94f;
 
     private static readonly Color BlindColor = new Color(1f, 1f, 0.97f);
-    private static readonly Color SmokeColor = new Color(0.62f, 0.64f, 0.66f);
+    private static readonly Color SmokeColor = new Color(0.70f, 0.72f, 0.74f);
 
     private readonly VisionEffectState _state = new VisionEffectState();
     private Texture2D _fill;
 
+    /// <summary>
+    /// 내 화면을 맡는 인스턴스입니다. 붙는 곳은 로컬 플레이어 하나뿐입니다.
+    /// </summary>
+    /// <remarks>
+    /// 섬광처럼 <b>터진 자리만 알면 각자 계산할 수 있는</b> 효과가 매번 씬을 뒤지지
+    /// 않도록 들고 있습니다. 씬을 옮기면 이전 플레이어가 파괴되므로 <c>OnDestroy</c>에서
+    /// 반드시 비웁니다 — 안 그러면 파괴된 인스턴스를 가리킨 채 다음 판으로 넘어갑니다.
+    /// </remarks>
+    public static PlayerVisionEffects Local { get; private set; }
+
     public VisionEffectState State => _state;
+
+    private void Awake()
+    {
+        Local = this;
+    }
 
     /// <summary>섬광탄에 맞았습니다.</summary>
     public void ApplyBlind(float seconds) => _state.ApplyBlind(seconds, Time.time);
@@ -39,6 +62,8 @@ public sealed class PlayerVisionEffects : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Local == this) Local = null;
+
         if (_fill != null)
         {
             Destroy(_fill);

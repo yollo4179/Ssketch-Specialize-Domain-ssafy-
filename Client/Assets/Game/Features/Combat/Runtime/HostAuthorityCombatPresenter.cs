@@ -825,8 +825,13 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
                 continue;
             }
 
-            CharacterMotor motor = candidate.GetComponent<CharacterMotor>();
-            motor?.ApplyImpulse(velocityChange);
+            // 세기가 0인 무기(섬광탄·함정)는 밀지 않습니다. 반경은 기절과 섬광에만 쓰고,
+            // 여기서 0 벡터를 넘기면 모터가 관성 이어붙이기를 하며 괜히 흔들립니다.
+            if (velocityChange.sqrMagnitude > 0.0001f)
+            {
+                CharacterMotor motor = candidate.GetComponent<CharacterMotor>();
+                motor?.ApplyImpulse(velocityChange);
+            }
 
             // 기절도 거리에 따라 줄입니다. 가장자리에서 스친 사람이 폭심에 있던 사람과
             // 같은 시간 기절하면 범위 무기가 아니라 광역 확정기가 됩니다.

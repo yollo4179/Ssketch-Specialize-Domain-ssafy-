@@ -106,11 +106,29 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     // IHostAttackWeapon
     public float HostStunSeconds => HostStunDuration;
+    /// <summary>
+    /// 범위 피해의 모양입니다. 세기는 <b>이 무기의 값</b>에서 옵니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 로켓의 세기(35)를 그대로 썼습니다. 그래서 물풍선이 그림자 폭탄과 똑같이
+    /// 밀고, <b>밀어낼 생각이 없던 섬광탄까지</b> 사람을 날렸습니다.
+    ///
+    /// BlastForce 를 따로 적지 않았으면 직격 넉백(KnockbackSpeed)과 같은 세기로 맞춥니다.
+    /// 그래야 폭심에서 맞은 것이 직격과 비슷하게 느껴지고, 조절할 값도 하나로 끝납니다.
+    /// 둘 다 0이면 밀지 않습니다 — 반경은 기절·섬광에만 쓰입니다.
+    /// </remarks>
     public BlastProfile HostBlast => _weapon == null || _weapon.BlastRadius <= 0f
         ? BlastProfile.None
         : BlastProfile.Rocket
             .WithRadius(_weapon.BlastRadius)
-            .WithForce(_weapon.BlastForce, _weapon.BlastUpwardBoost);
+            .WithForce(ResolveBlastForce(), _weapon.BlastUpwardBoost);
+
+    /// <summary>폭발이 밀어내는 세기입니다. 임펄스라 질량을 곱해 속도와 맞춥니다.</summary>
+    private float ResolveBlastForce()
+    {
+        if (_weapon.BlastForce > 0f) return _weapon.BlastForce;
+        return _weapon.KnockbackSpeed * BlastImpulse.PlayerMass;
+    }
 
     /// <summary>근접·히트스캔은 0입니다. 투사체 무기만 비행 시간을 가집니다.</summary>
     public float HostProjectileSpeed => _weapon != null
@@ -131,7 +149,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     {
         if (_weapon == null) return;
 
-        Vector3 from = transform.position;
+        // 호스트가 알려 준 발사 지점과 방향을 그대로 씁니다. 무기 복제본의 현재 위치에서
+        // 다시 계산하면, 손 위치가 조금만 달라도 투사체가 다른 각도로 날아갑니다 —
+        // 포물선을 그리는 수류탄에서는 그 차이가 착탄점 몇 미터로 벌어져, 사람마다 연막이
+        // 다른 자리에 피어오릅니다.
+        Vector3 from = origin.sqrMagnitude > 0.0001f ? origin : transform.position;
         Vector3 direction = endPoint - from;
         if (direction.sqrMagnitude > 0.0001f) direction.Normalize();
         else direction = transform.forward;
@@ -141,6 +163,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         if (_weapon.Behavior == eWeaponBehavior.Hitscan)
         {
             SpawnTracer(from, endPoint);
+        }
+
+        // 투사체는 날아가는 모습 자체가 연출입니다. 여기서 띄우지 않으면 남의 화면에는
+        // 수류탄이 보이지 않다가 갑자기 연막만 피어오릅니다.
+        //
+        // 이 탄은 판정을 하지 않습니다(hostJudgesActors). 다만 터질 때 내 화면의 섬광과
+        // 연막은 스스로 냅니다 — 그 둘은 호스트가 알려 줄 수 없는, 각자의 화면 일입니다.
+        if (_weapon.Behavior == eWeaponBehavior.Projectile)
+        {
+            SpawnProjectile(from, direction, HolderRoot, hostJudgesActors: true);
+            return;
         }
 
         if (hasHit)
@@ -177,11 +210,29 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         return true;
     }
 
-    /// <summary>재장전이 끝났으면 탄창을 채웁니다. 매 프레임 확인합니다 — 코루틴으로
-    /// 두면 무기를 내려놓거나 씬이 바뀔 때 중간에 끊겨 탄창이 영영 비어 있습니다.</summary>
+    /// <summary>
+    /// 재장전이 끝났으면 탄창을 채웁니다. 매 프레임 확인합니다 — 코루틴으로 두면 무기를
+    /// 내려놓거나 씬이 바뀔 때 중간에 끊겨 탄창이 영영 비어 있습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>재장전이 없는 무기는 비자마자 채웁니다.</b> 이 게임의 무기는 대부분 탄창 없이
+    /// 쿨타임만 있고(완전판 §4.1), 그런 정의는 MagazineSize 1 · ReloadSeconds 0 으로
+    /// 들어옵니다. 그런데 한 발을 쓰면 TryBeginReload 가 "재장전 없는 무기"라며 아무 일도
+    /// 하지 않고, 여기서도 _reloadEndTime 이 0 이라 돌아가 버려서, <b>한 발 쏘고 영영
+    /// 못 쓰는</b> 상태가 됐습니다 — 섬광탄·연막탄·로켓런처가 전부 그랬습니다.
+    ///
+    /// 다음 발을 막는 것은 그 무기들에서 탄창이 아니라 쿨타임(_nextUseTime)입니다.
+    /// </remarks>
     private void RefillIfReloadFinished()
     {
         if (_weapon == null || _roundsRemaining > 0 || IsReloading) return;
+
+        if (_weapon.ReloadSeconds <= 0f)
+        {
+            _roundsRemaining = MagazineSize;
+            return;
+        }
+
         if (_reloadEndTime <= 0f) return;
 
         _roundsRemaining = MagazineSize;
@@ -275,6 +326,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         }
 
         PickUp();
+    }
+
+    /// <summary>호스트가 판정을 맡는 접속 상태인지입니다. 픽업·드롭이 쓰는 판단과
+    /// 같은 조건이라, 발사 판정만 따로 어긋나지 않습니다.</summary>
+    private bool IsHostJudged
+    {
+        get
+        {
+            ResolveNetworkReplica();
+            return _networkReplica != null && _networkReplica.IsConfigured;
+        }
     }
 
     private void ResolveNetworkReplica()
@@ -636,10 +698,37 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     private void Launch(Vector3 muzzle, Vector3 aim)
     {
+        SpawnProjectile(muzzle, aim, _player, IsHostJudged);
+    }
+
+    /// <summary>
+    /// 투사체 하나를 띄웁니다. 쏜 본인과 남의 화면이 <b>같은 코드</b>를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 남의 화면용을 따로 만들면 탄속·사거리·이펙트가 조금씩 달라져, 같은 수류탄인데
+    /// 사람마다 다른 자리에서 터지는 것처럼 보입니다.
+    /// </remarks>
+    /// <param name="holder">
+    /// 던진 캐릭터입니다. 자기가 던진 탄에 자기가 맞지 않도록 거르는 데만 씁니다.
+    /// </param>
+    private void SpawnProjectile(Vector3 origin, Vector3 direction, Transform holder,
+        bool hostJudgesActors)
+    {
         GameObject projectileObject = new GameObject("Projectile_" + _weapon.DisplayName);
         projectileObject.AddComponent<CatalogWeaponProjectile>()
-            .Launch(_weapon, _player, muzzle, aim);
+            .Launch(_weapon, holder, origin, direction, hostJudgesActors);
     }
+
+    /// <summary>
+    /// 지금 이 무기를 들고 있는 캐릭터입니다.
+    /// </summary>
+    /// <remarks>
+    /// <c>_player</c>는 <b>내 캐릭터</b>를 가리킵니다 — 이름으로 찾아 담기 때문에, 남이
+    /// 들고 있는 무기에서도 나를 가리킵니다. 남의 투사체에 그대로 쓰면 던진 사람의 몸을
+    /// 안 거르게 되어 발밑에서 바로 터지고, 대신 내 몸을 통과합니다. 손에 들려 있으면
+    /// 부모를 따라 올라가 실제로 든 캐릭터를 찾습니다.
+    /// </remarks>
+    private Transform HolderRoot => transform.parent != null ? transform.root : _player;
 
     /// <summary>판정을 시작하는 지점입니다. 화면 중앙을 겨눈 대로 맞아야 하므로 카메라
     /// 앞에서 잡습니다 — 무기 모델은 시점에 따라 화면 구석에 붙어서, 거기서 쏘면

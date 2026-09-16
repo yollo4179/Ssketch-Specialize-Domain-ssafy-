@@ -33,8 +33,15 @@ public struct BlastProfile
     [Tooltip("계산된 수직 성분에 곱하는 배율입니다. 1이면 계산값 그대로입니다.")]
     [Min(0f)] public float UpwardBoost;
 
-    /// <summary>범위 피해가 있는 무기인지입니다.</summary>
-    public readonly bool HasBlast => Radius > 0f && Force > 0f;
+    /// <summary>
+    /// 착탄 지점 <b>주변</b>을 보는 무기인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 세기(<see cref="Force"/>)는 보지 않습니다. 밀어내지 않지만 범위는 있는 무기가
+    /// 있습니다 — 섬광탄과 함정이 그렇습니다. 세기까지 조건에 넣으면 그런 무기가 직격
+    /// 판정으로 떨어져, 옆에 서 있던 사람이 아무 영향도 받지 않습니다.
+    /// </remarks>
+    public readonly bool HasBlast => Radius > 0f;
 
     /// <summary>범위 피해가 없습니다(권총·방망이 등 직격 무기).</summary>
     public static BlastProfile None => default;
@@ -60,12 +67,19 @@ public struct BlastProfile
         return copy;
     }
 
-    /// <summary>세기와 수직 배율만 바꾼 사본입니다.</summary>
+    /// <summary>
+    /// 세기와 수직 배율을 <b>그대로</b> 바꾼 사본입니다.
+    /// </summary>
+    /// <remarks>
+    /// 0 을 넘기면 0 이 됩니다(= 밀지 않음). 예전에는 0 일 때 기본값을 유지했는데, 그
+    /// 탓에 <b>KnockbackSpeed 가 0 인 섬광탄이 로켓과 같은 세기로</b> 사람을 날려
+    /// 버렸습니다. 부르는 쪽이 무엇을 넣을지 정하게 두는 편이 안전합니다.
+    /// </remarks>
     public readonly BlastProfile WithForce(float force, float upwardBoost)
     {
         BlastProfile copy = this;
-        if (force > 0f) copy.Force = force;
-        if (upwardBoost > 0f) copy.UpwardBoost = upwardBoost;
+        copy.Force = force;
+        copy.UpwardBoost = upwardBoost > 0f ? upwardBoost : UpwardBoost;
         return copy;
     }
 }
@@ -130,6 +144,8 @@ public static class BlastImpulse
             return false;
         }
 
+        // 세기가 0이면 0 벡터가 나옵니다. 그래도 true 입니다 — 범위 안에 있다는 사실은
+        // 기절처럼 밀어내기와 무관한 효과가 써야 하기 때문입니다.
         velocityChange = direction * (profile.Force * falloff / Mathf.Max(0.01f, mass));
         velocityChange.y *= profile.UpwardBoost;
         return true;
