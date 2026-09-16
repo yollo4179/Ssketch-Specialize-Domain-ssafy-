@@ -1,5 +1,131 @@
 # Current Implementation State
 
+## 2026-09-16 — WaitingRoom 우측 상단 방 코드 표시
+
+서버의 기존 6자리 `RoomCode`를 생성 응답에서는 `LobbyService → CreatedRoomInfo`, 입장에서는
+선택한 `RoomSummary → RoomService.JoinAsync` 경로로 전달해 `RoomSnapshot.RoomCode`에 보관한다.
+플레이어·준비·호스트·방 상태가 갱신돼 새 스냅샷이 만들어져도 코드를 유지한다.
+
+`UI_WaitingRoom`은 유효한 코드가 있으면 화면 우측 상단에 `방 코드  123456` 형식으로 항상
+표시한다. 플레이어 목록의 펼침 상태와는 독립적이며, 유효한 코드가 없는 개발/구형 진입
+경로에서는 잘못된 RoomId를 대신 표시하지 않고 라벨을 숨긴다. Runtime/Editor C# 빌드는
+오류 0으로 통과했다.
+
+## 2026-09-16 — Enter 채팅 전송 후 포커스 해제
+
+WaitingRoom 채팅 입력 중 Enter를 누르면 기존 메시지 전송을 수행한 직후 ESC와 동일하게
+입력창 포커스를 해제한다. `InputFocusReleased` 이벤트로 로컬 캐릭터 입력 차단도 같은 흐름에서
+즉시 복원한다. 빈 메시지에서 Enter를 눌러도 전송 없이 포커스는 해제된다. Runtime/Editor
+C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 커서 잠금 방식을 인게임과 통일
+
+플레이어 목록이 닫힌 평상시 WaitingRoom 커서를 기존 `None + hidden`에서 인게임과 같은
+`Locked + hidden`으로 변경했다. 따라서 마우스 델타 기반 시점 조작과 중앙 고정 상태가
+인게임과 동일하다. Tab으로 목록을 연 동안에만 `None + visible`로 전환하고, Tab 또는 Esc로
+닫으면 다시 잠근다. V의 마이크 토글이 카메라 시점 전환과 겹치지 않도록 시점 토글 차단은
+커서 잠금 차단과 별도 상태로 분리했다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 게임 시작 버튼 제거와 Esc 목록 닫기
+
+대기방 UI 하단의 `CommandButton` 오브젝트와 스크립트 직렬화 참조를 제거했다. 호스트의
+게임 시작 가능 조건은 `UI_WaitingRoom` 내부 상태로 유지하며, StartPad의 E 입력은 기존
+`CommandRequested`와 `StartAsync` 경로를 그대로 사용한다.
+
+플레이어 목록은 기존 Tab 토글에 더해 Esc로도 닫을 수 있다. 채팅 입력 중에는 첫 Esc가
+채팅 포커스만 해제하고, 채팅 중이 아닐 때 목록이 열려 있으면 Esc가 목록을 닫은 뒤 커서와
+플레이어 조작 상태를 복원한다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — 플레이어 목록 커서 허용과 스킨 버튼 제거
+
+Tab으로 플레이어 목록을 펼친 동안에만 WaitingRoom 커서를 표시한다. 이때 카메라의 자유
+시점 회전을 막아 방장이 강퇴 버튼 등 목록 UI를 클릭할 수 있다. Tab으로 목록을 접으면
+커서를 다시 숨기고 월드 조작으로 돌아간다.
+
+`UI_WaitingRoomPlayerRow`의 SkinDown/SkinUp 버튼 필드, listener, 이벤트, 순환 계산을 모두
+제거했고 `UI_WaitingRoomPlayerRow.prefab`에서도 두 버튼 오브젝트와 직렬화 참조를 삭제했다.
+스킨 이름 표시는 유지한다. SkinChangePad의 단계 계산은 `UI_WaitingRoom`이 보관한 로컬
+플레이어 스킨 번호와 `CharacterSkinCatalog`를 사용하므로 기존 `SkinChangeRequested`와
+서버 변경 경로는 유지된다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 플레이어 목록 Tab 토글
+
+대기방 상단의 플레이어 목록은 더 이상 헤더 클릭으로 열지 않는다. Tab의 Down 입력이
+기존 `UI_WaitingRoom.SetExpanded` 경로를 토글하며, 상단 요약 라벨에 `[Tab]` 안내와 현재
+펼침 상태 화살표를 표시한다. 채팅 입력에 포커스된 동안에는 Tab 목록 토글을 처리하지
+않는다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 키보드 음성·채팅과 커서 숨김
+
+대기방은 마우스 커서를 표시하지 않고 키보드 중심으로 조작한다. V는 기존 음성 채팅의
+마이크 버튼과 같은 `VoiceChatService.SetInputMuted` 경로를 호출하며, 음성 버튼 라벨에도
+V 단축키를 표시한다. 대기방에서 V는 카메라 시점 토글로 처리하지 않는다.
+
+T를 누르면 채팅 입력창이 포커스를 받고, Enter로 기존 채팅 전송 흐름을 사용한다. T가
+채팅 첫 글자로 입력되지 않도록 입력창 활성화는 다음 프레임에 수행한다. 채팅 포커스 중에는
+캐릭터 입력과 Ready/Start/SkinChange/RoomLeave Pad 입력을 막으며, ESC는 작성 내용을
+유지한 채 채팅 포커스만 해제한다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom RoomLeavePad
+
+기존 방 나가기 UI 버튼을 월드 오브젝트 `WaitingRoomLeavePad`로 대체했다. 로컬 플레이어가
+영역 안에 들어가면 기존 `UI_InteractionPrompt`에 `Q로 나가기`를 표시하고, Q의 Down 입력을
+숨겨진 기존 나가기 버튼과 동일한 `LeaveRequested` 이벤트로 전달한다. 따라서
+`RoomService.LeaveAsync`, 처리 중 입력 차단, `RoomExited` 씬 전환은 기존 로직을 그대로 쓴다.
+
+현재 외형은 `PF_ReadyPad`를 재사용하고 붉은 상태등으로 구분한다. 기본 위치는 숲 로컬
+`(-12, 0.6, 6.75)`이며 `WaitingRoomEntryPoint` Inspector에서 자동/수동 배치와 Terrain
+스냅을 조정할 수 있다. 입력·영역 회귀 테스트를 추가했고 Runtime/Editor C# 빌드는 오류
+0으로 통과했다.
+
+## 2026-09-16 — 호스트 Ready Pad를 Start Pad로 전환
+
+대기방 호스트에게 `PF_ReadyPad`는 `WaitingRoomStartPad`로 생성된다. 호스트가 영역 안에
+들어가면 기존 `UI_InteractionPrompt`에 `E 키를 눌러 시작`을 표시하고, E의 Down 입력을
+`UI_WaitingRoom`의 기존 게임 시작 버튼 이벤트로 전달한다. 따라서 모든 게스트 준비 여부,
+처리 중 차단, `RoomService.StartAsync`와 상태 메시지는 기존 UI 로직을 그대로 사용한다.
+게스트에게는 기존 Ready Pad 진입/이탈 준비 동작을 유지한다. Runtime/Editor C# 빌드는
+오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom Skin Change Pad
+
+대기방 개울 숲에 `WaitingRoomSkinChangePad`를 추가했다. 로컬 플레이어가 영역에 들어가면
+기존 `UI_InteractionPrompt`에 `← / → : 스킨 변경`이 표시되고, 좌우 화살표 입력은 현재
+로컬 플레이어 행의 기존 스킨 버튼 동작으로 전달된다. 따라서 카탈로그 순환, 처리 중 입력
+차단, `SkinChangeRequested`와 `ChangeSkinAsync` 경로를 그대로 사용하며 별도 캐릭터 외형
+변경 로직은 추가하지 않았다. 기본 위치는 숲 로컬 `(3.33, 0.6, 11.32)`이고 Inspector에서
+자동/수동 배치를 조정할 수 있다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — Ready Pad Update 기반 겹침 판정
+
+Ready Pad의 준비 상태 판정은 더 이상 `OnTriggerEnter/Exit` 이벤트에 의존하지 않는다.
+매 `Update`에서 Pad 하위의 활성 Trigger Collider와 로컬 플레이어 하위의 활성 Collider를
+검사하고, Bounds 사전 검사 후 `Physics.ComputePenetration`으로 실제 겹침을 확정한다.
+겹침 상태가 바뀐 프레임에만 기존 준비 상태 요청 루프를 실행한다. `[ReadyPad]` 로그에는
+캐시된 Collider 수, 겹침 전환, 준비 요청의 생략·대기·전송·성공 상태가 기록된다.
+Runtime 및 Editor C# 프로젝트 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — Ready Pad 수동 배치 설정
+
+`WaitingRoomEntryPoint` Inspector에 Ready Pad 배치 설정을 추가했다. 자동 배치를 끄면
+`WillowCreekForest` 루트 기준 Local Position과 Yaw를 사용한다. `Snap To Terrain`을 켜면
+X/Z는 유지하고 Y를 지면에 맞추며, Local Position Y는 지면 높이 오프셋으로 적용한다.
+지정한 X/Z가 Terrain 밖이라 스냅할 수 없으면 기존 평지 자동 탐색으로 되돌아간다.
+
+## 2026-09-16 — 대기방 Ready Pad 자동 준비 영역
+
+대기방 개울 숲에 `PF_ReadyPad`가 런타임 생성된다. 기존 광산 승강장
+`PF_TeleportPad`의 외형을 상속한 프리팹 Variant이지만 순간이동 컴포넌트는 제거했고,
+2.5×1.8×2.5m Trigger 영역을 넣었다. `ReadyPad` 동작은 생성 시 붙인다. 숲 중심 반경
+13~17m에서 경사 10도
+이하이고 다른 Collider가 없는 위치를 결정적으로 찾아 배치한다.
+
+초기 구현은 로컬 게스트의 첫 Trigger Enter와 마지막 Trigger Exit로 준비 상태를
+변경했으나, 이후 위의 Update 기반 실제 겹침 판정으로 교체했다. 서버 규칙상 방장은
+준비 상태 대상이 아니므로 Ready Pad 요청에서 제외한다.
+Runtime/Editor 생성 C# 프로젝트는 새 테스트를 포함해 오류 0으로 컴파일했다. 열린 Unity
+Editor가 프로젝트를 점유하고 있어 Test Runner·Play Mode·실제 서버 왕복은 미검증이다.
+
 ## 2026-09-15 — 평가 페이즈 목록 UI와 F3 디버그 토글
 
 평가 페이즈에 들어오면 해당 라운드 전시 순서의 그림 목록이 자동으로 평가 UI에 열린다.

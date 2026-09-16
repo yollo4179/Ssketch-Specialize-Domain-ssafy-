@@ -250,7 +250,7 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
 
         Report($"방 {target.RoomIdentifier} 참가 중...");
         RoomCommandResult joined = await services.Room.JoinAsync(
-            target.RoomIdentifier, string.Empty, timeout, cancellationToken);
+            target.RoomIdentifier, string.Empty, target.RoomCode, timeout, cancellationToken);
         if (!joined.IsSuccess)
         {
             Fail($"방 참가 거절: {joined.Result}");

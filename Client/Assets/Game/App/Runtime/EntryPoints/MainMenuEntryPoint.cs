@@ -484,7 +484,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             {
                 _startView.SetConnecting(true, $"'{room.RoomTitle}' 방에 참가 중...");
                 RoomCommandResult joinResult = await _roomService.JoinAsync(
-                    room.RoomIdentifier, string.Empty,
+                    room.RoomIdentifier, string.Empty, room.RoomCode,
                     _projectConfig.RequestTimeout, token);
 
                 if (joinResult.IsSuccess)
@@ -611,7 +611,8 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
                 _roomJoinView.ShowLoading($"'{room.RoomTitle}' 방에 참가 중...");
 
             RoomCommandResult result = await _roomService.JoinAsync(
-                room.RoomIdentifier, password, _projectConfig.RequestTimeout, _loginCancellation.Token);
+                room.RoomIdentifier, password, room.RoomCode,
+                _projectConfig.RequestTimeout, _loginCancellation.Token);
             if (result.IsSuccess) { _sceneFlow.Load(eSceneId.WaitingRoom); return; }
 
             // 코드로 찾은 방은 비공개 여부를 미리 알 수 없습니다. 서버가 비밀번호를
