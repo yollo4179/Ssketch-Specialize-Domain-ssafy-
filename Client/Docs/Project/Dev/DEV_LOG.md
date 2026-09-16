@@ -1,5 +1,39 @@
 # Development Log
 
+## 2026-09-16 — 본인 그림은 밤 보강용 이젤에 유지
+
+- 앞선 벽 분산에서 본인 그림까지 옮긴 적용 범위를 정정. 현재 집ID와 창작자ID가 같으면 House.ApplyConfirmedEaselPainting으로 이젤에 배치하고, 훔쳐 온 그림만 무작위 벽 슬롯에 포함한다. 되찾은 본인 그림도 이젤로 복귀한다.
+- 이젤 renderer 중심에 그림이 파묻히지 않도록 방 방향 bounds 앞면+.06m, 중심 높이+.35m로 보정했다. 메인 집 그림 중심 y1.46m.
+- 실제 로컬 Play 낮→밤에서 본인 그림 이젤/훔친 그림3장 벽 배치, PaintingTouchUp.CanInteract 성공, 다른 집으로 가져간 본인 그림은 벽/원래 집으로 회수하면 이젤 복귀 확인. Unity 오류0. 키 입력 붓질 및 온라인 접속은 이번 검사에서 미실행. 테스트 Play 종료.
+
+
+## 2026-09-16 — 밤/절도 그림을 여러 실내 벽에 전시
+
+- House.ReceivePainting의 성공 콜백과 서버 확정 배치를 HousePaintingDisplay로 연결. PF_MainHouse에 침대 옆·소파 옆·책 더미 위·식탁 옆·입구 양옆의 벽 슬롯 6개를 저장했고 MainHouseBuilder.ConfigurePaintingDisplay로 재생성 가능하다. 기존 이젤 중심에 여러 그림이 파묻히던 배치를 대체한다.
+- 높이는 모두 1.9m. 창문 사이 벽을 사용하며 기존 가구/장식과 여섯 위치 모두 bounds 겹침0. 높은 창문 위 배치는 기존 보강 거리2.5m를 넘으므로 사용하지 않는다.
+- 집ID/라운드를 seed로 명시적 PRNG 순열 생성, 현재 집에 확정된 그림을 라운드/창작자ID 순으로 분산한다. 로컬 PaintingId/InstanceId/Unity Random은 배치 기준에 사용하지 않는다. 원장/패킷의 집 배치 슬롯1 계약은 유지한다. 집 안 그림 구성이 바뀌면 기존 그림도 재정렬될 수 있다. 0.25초마다 제거·스냅샷 상태를 재확인하며 운반/보관/평가 연출 그림은 제외한다.
+- 검증: 고립된 Editor 테스트에서 그림4장 수신 순열24개 결과 일치, 위치 중복0, 운반/평가 override 제외, 반복 배치 원장 Revision 불변. 실제 InGameScene 로컬 Play에서 낮→밤 집4채 배치 성공, House.ReceivePainting으로 한 집에 그림4장 모아 서로 다른 벽 위치 확인. Unity 오류0, diff 공백 검사 통과. 테스트 Play는 종료했다.
+- Art/references/House_painting_wall_layout.png는 실제 주택+그림 크기의 테스트 색상 캔버스 렌더. 실제 온라인 다중 클라이언트 및 키 입력을 통한 절도/보강은 미검증. 현재 라운드4장 기준이며 전시 용량을 6장 초과로 늘릴 경우 벽 슬롯 추가가 필요하다.
+
+## 2026-09-16 — 주택 중앙 레드카펫 깊이 충돌 수정
+
+- 바닥 상면을 .06m로 올린 뒤 기존 카펫 윗면(.06000006m)과 겹쳐 카메라 이동 시 깜빡이는 회귀를 확인했다. 카펫 하단을 바닥 상면+.005m에 배치해 수정했다.
+- PF_MainHouse 저장 및 MainHouseBuilder.RepairFoundation에 동일 보정 반영. 수정 시 실행 중 집 인스턴스가 없어 라이브 적용은 없었고 다음 생성부터 적용된다.
+- 검증: Unity 컴파일 오류검색0, 프리팹 카펫 하단/바닥 간격 .004999965m, 재수리2회 위치 변화없음. 수정 후 실제 이동 화면 재검증은 미실행.
+
+## 2026-09-16 — 주택 바닥/벽 경계 잔디 노출 추가 수정
+
+- 앞선 벽 삼각형 복원 뒤에도 실내 FoundationFloor 뒤끝(z5.85)이 실제 뒤벽(z6.1125)보다 짧고, 현관 상면(.005)이 Terrain(.008) 아래여서 지면이 드러났다.
+- MainHouseBuilder.RepairFoundation: 바닥을 11.05×10.3m로 확장해 벽 아래까지 겹치고 바닥/현관 상면을 .06m로 맞춤. 앞/뒤/양옆 기초는 y=-.42~.14m로 연결하며 현관 중앙은 낮은 문턱을 유지한다. 기존 프리팹에도 별도 수리 적용, Build에서도 자동 호출.
+- 검증: 실제 InGameScene Play Mode 집4채의 하단/현관/뒷벽 바닥80지점 전부 GroundLevelMasonry 충돌, 오류 CS검색0. 지면 가까운 정면/뒤쪽 및 실내 렌더 확인. House_seam_-1.png, House_seam_1.png, House_seam_interior.png 참고. 검증용 Play 종료.
+
+## 2026-09-16 — 메인 주택 앞/뒤 하단 벽 구멍 복원
+
+- MainHouseBuilder의 데크/난간 삼각형 제거 범위가 확장 벽의 z=±5m 면을 침범해 창문 아래 삼각형을 삭제하고 있었다. 기존 z>4.85/z<-4.95 조건을 abs(z)>5.08로 수정하고 Play Mode 재생성 방지 가드를 추가했다.
+- 공유 PF_MainHouse 및 Body 메시를 Unity에서 재생성해 메인 맵 네 주택에 같은 수정이 적용된다. 기존 벽 재질/법선/문 구조를 유지한다.
+- 검증: Unity 컴파일 오류 검색0, 독립 PreviewScene 정면/후면 렌더에서 하단 관통 구멍 제거 확인. Body MeshCollider 직접 레이 검사 앞/뒤 하단24/24 차단, 현관 중앙은 Body에 막히지 않음, HouseDoor 2개 유지. Play Mode 실제 출입은 이번 수정에서 실행하지 않았다.
+- Art/references/House_base_front.png 및 House_base_rear.png 참고.
+
 ## 2026-09-16 — 결투장 축소 및 장외 동선 정리
 
 - DuelArenaBuilder가 대기방 원본을 독립 PF_DuelArena/TerrainData로 굽는다. 40×40m → 26×26m(면적 42.25%), 지형과 소품을 균일 0.65배로 축소해 경사를 유지한다.

@@ -166,7 +166,12 @@ public sealed class House : MonoBehaviour
         if (towardRoom.sqrMagnitude < 0.0001f) towardRoom = -transform.forward;
 
         Quaternion rotation = Quaternion.LookRotation(towardRoom.normalized, Vector3.up);
-        slot.SetPositionAndRotation(bounds.center + rotation * _easelSlotOffset, rotation);
+        Vector3 forward = rotation * Vector3.forward;
+        float frontExtent = Vector3.Dot(bounds.extents,
+            new Vector3(Mathf.Abs(forward.x), Mathf.Abs(forward.y), Mathf.Abs(forward.z)));
+        // Keep the canvas in front of the wooden support, not embedded in its center.
+        slot.SetPositionAndRotation(bounds.center + forward * (frontExtent + .06f)
+            + Vector3.up * .35f + rotation * _easelSlotOffset, rotation);
         return true;
     }
 
@@ -242,7 +247,7 @@ public sealed class House : MonoBehaviour
                     return;
                 }
 
-                painting.ApplyConfirmedPlacement(_displaySlot);
+                ApplyConfirmedPainting(painting);
             });
     }
 
@@ -256,8 +261,21 @@ public sealed class House : MonoBehaviour
 
         if (painting != null)
         {
+            HousePaintingDisplay wallDisplay = GetComponent<HousePaintingDisplay>();
+            if (wallDisplay != null && wallDisplay.RefreshLayout()) return;
             painting.ApplyConfirmedPlacement(_displaySlot);
         }
+    }
+
+    /// <summary>The creator's own secured painting stays on their home easel for night touch-up.</summary>
+    public void ApplyConfirmedEaselPainting(Painting painting)
+    {
+        if (!_initialized) EnsureInitialized();
+        if (painting == null || _displaySlot == null) return;
+        if ((painting.transform.position - _displaySlot.position).sqrMagnitude > .000001f ||
+            Quaternion.Angle(painting.transform.rotation, _displaySlot.rotation) > .01f ||
+            !painting.GetComponent<Rigidbody>().isKinematic)
+            painting.ApplyConfirmedPlacement(_displaySlot);
     }
 
     public void SetOwner(string ownerLabel)
