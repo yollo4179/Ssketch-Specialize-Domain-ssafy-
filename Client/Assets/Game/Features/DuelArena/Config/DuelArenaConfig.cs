@@ -28,6 +28,9 @@ public sealed class DuelArenaConfig : ScriptableObject
     [SerializeField] private float _originY = -1200f;
 
     [Header("무대")]
+    [Tooltip("결투용으로 축소한 전용 지형입니다. 비어 있으면 기존 개울 숲 지형을 사용합니다.")]
+    [SerializeField] private GameObject _environmentPrefab;
+
     [Tooltip("무대로 보는 반경(m). 섬 지형이 사방으로 딛히는 거리에서 잰 값입니다. "
         + "이 안에 있는 승강장·그물을 결투 중에 닫습니다.")]
     [SerializeField, Min(4f)] private float _arenaRadius = 20f;
@@ -80,6 +83,7 @@ public sealed class DuelArenaConfig : ScriptableObject
     public float OriginY => _originY;
     public Vector3 Origin => new Vector3(0f, _originY, 0f);
     public float ArenaRadius => _arenaRadius;
+    public GameObject EnvironmentPrefab => _environmentPrefab;
     public float SpawnRingRadius => _spawnRingRadius;
     public float EliminationDepth => _eliminationDepth;
     public float MissingGraceSeconds => _missingGraceSeconds;

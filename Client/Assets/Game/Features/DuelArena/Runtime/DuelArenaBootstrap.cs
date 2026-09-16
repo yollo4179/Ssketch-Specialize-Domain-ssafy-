@@ -5,16 +5,9 @@ using UnityEngine;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 처음에는 돌 원판 하나를 따로 구워 썼습니다. 지금은 대기방 지형을 그대로 쓰되
-/// <b>막이를 꺼서</b> 무대로 만듭니다 — 그 지형은 원래 허공에 뜬 40×40m 섬이고,
-/// 가장자리가 끊기는 것을 막이로 가려 둔 것뿐입니다. 막이를 걷으면 <b>걸어 나가면
-/// 떨어지는</b> 무대가 됩니다. 그것이 곧 장외패입니다.
-/// </para>
-/// <para>
-/// <b>파생 프리팹을 굽지 않습니다.</b> 막이가 루트 바로 아래 자식으로 분리돼 있어서,
-/// 같은 프리팹을 결투장 자리에 세우고 <b>그 인스턴스에서만</b> 끄면 됩니다. 사본을
-/// 구우면 대기방이 나중에 손질될 때 결투장만 옛 모습으로 굳고, 같은 지형이 두 벌
-/// 저장소에 남습니다.
+/// 설정에 연결된 결투장 전용 프리팹을 사용합니다. DuelArenaBuilder가 대기방 원본을
+/// 26×26m로 축소하고 중앙/외곽 충돌 장애물을 정리합니다. 원본 대기방은 유지합니다.
+/// 전용 프리팹이 없는 기존 설정은 개울 숲 배치표를 대신 사용합니다.
 /// </para>
 /// <para>
 /// <b>끄는 것이 셋입니다.</b> 산 울타리와 정상 투명벽은 걸어 나가지 못하게 막고,
@@ -46,14 +39,18 @@ public static class DuelArenaBootstrap
     /// </summary>
     /// <param name="layout">
     /// 대기방 지형이 들어 있는 배치표입니다(<see cref="WillowCreekLayout.EnvironmentPrefab"/>).
-    /// 대기방과 <b>같은 원본</b>을 써야 지형이 손질될 때 결투장도 함께 따라갑니다.
+    /// 전용 결투장 프리팹이 연결되지 않은 기존 설정의 대체 원본입니다.
     /// </param>
     public static GameObject EnsureBuilt(WillowCreekLayout layout, DuelArenaConfig config)
     {
         GameObject existing = GameObject.Find(RootName);
         if (existing != null) return existing;
 
-        if (layout == null || layout.EnvironmentPrefab == null)
+        // 전용 프리팹은 대기방 원본과 독립적으로 크기와 장애물을 조정합니다.
+        if (config == null) config = DuelArenaConfig.CreateDefault();
+        GameObject source = config.EnvironmentPrefab != null
+            ? config.EnvironmentPrefab : (layout != null ? layout.EnvironmentPrefab : null);
+        if (source == null)
         {
             Debug.LogWarning("[DuelArena] 개울 숲 배치표가 없어 결투장을 세우지 않습니다. "
                 + "InGameEntryPoint 의 WillowCreek Layout 연결을 확인하십시오.");
@@ -61,10 +58,8 @@ public static class DuelArenaBootstrap
         }
 
         // 설정 에셋을 연결하지 않은 씬에서도 뜨게 합니다(PREFAB_AUTHORING_RULES 2-2).
-        if (config == null) config = DuelArenaConfig.CreateDefault();
-
         GameObject arena = Object.Instantiate(
-            layout.EnvironmentPrefab, config.Origin, Quaternion.identity);
+            source, config.Origin, Quaternion.identity);
         arena.name = RootName;
 
         int opened = OpenBarriers(arena.transform);

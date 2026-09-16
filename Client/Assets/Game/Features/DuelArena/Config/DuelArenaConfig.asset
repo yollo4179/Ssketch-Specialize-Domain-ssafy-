@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: DuelArenaConfig
   m_EditorClassIdentifier: Assembly-CSharp::DuelArenaConfig
   _originY: -1200
-  _arenaRadius: 20
-  _spawnRingRadius: 9
+  _environmentPrefab: {fileID: 5302899411132593445, guid: aade61ca292184f4b944414c8836db81, type: 3}
+  _arenaRadius: 13
+  _spawnRingRadius: 7.5
   _eliminationDepth: -8
   _missingGraceSeconds: 3
   _resultHoldSeconds: 2.5
