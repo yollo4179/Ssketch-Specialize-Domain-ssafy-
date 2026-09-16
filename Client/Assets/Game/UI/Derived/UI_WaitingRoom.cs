@@ -10,27 +10,30 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _details;
     [SerializeField] private TextMeshProUGUI _status;
     [SerializeField] private RectTransform _playersRoot;
-    [SerializeField] private Button _commandButton;
-    [SerializeField] private TextMeshProUGUI _commandLabel;
     [SerializeField] private Button _leaveButton;
     [SerializeField] private UI_WaitingRoomPlayerRow _playerRowPrefab;
     [SerializeField] private GameObject _contentRoot;
     [SerializeField] private Button _toggleButton;
     private readonly List<UI_WaitingRoomPlayerRow> _rows = new List<UI_WaitingRoomPlayerRow>();
     private CharacterSkinCatalog _skinCatalog;
+    private uint _localSkinId;
+    private bool _canChangeLocalSkin;
     private TextMeshProUGUI _toggleLabel;
+    private TextMeshProUGUI _roomCodeLabel;
     private string _toggleSummary = "대기방";
     private bool _expanded;
+    private bool _canRequestGameStart;
 
     public event Action CommandRequested;
     public event Action LeaveRequested;
     public event Action<ulong> KickRequested;
     public event Action<uint> SkinChangeRequested;
+    public bool IsPlayerListExpanded => _expanded;
 
     private void Awake()
     {
         if (_title == null || _details == null || _status == null || _playersRoot == null ||
-            _commandButton == null || _commandLabel == null || _leaveButton == null || _playerRowPrefab == null ||
+            _leaveButton == null || _playerRowPrefab == null ||
             _contentRoot == null || _toggleButton == null)
             throw new InvalidOperationException("UI_WaitingRoom Prefab의 UI 참조를 확인해 주세요.");
 
@@ -38,10 +41,13 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         if (_toggleLabel == null)
             throw new InvalidOperationException("대기방 드롭다운 버튼에 Label을 연결해 주세요.");
 
+        CreateRoomCodeLabel();
         ApplyCompactLayout();
-        _commandButton.onClick.AddListener(OnCommand);
         _leaveButton.onClick.AddListener(OnLeave);
-        _toggleButton.onClick.AddListener(ToggleContent);
+        // 방 나가기는 월드의 RoomLeavePad가 대체합니다. 버튼의 상태와 이벤트는 Pad가
+        // 기존 명령 경로를 그대로 사용할 수 있도록 유지하고 화면에서만 숨깁니다.
+        _leaveButton.transform.parent.gameObject.SetActive(false);
+        // 플레이어 목록은 마우스 클릭 대신 WaitingRoomEntryPoint의 Tab 입력으로 엽니다.
         SetExpanded(false);
     }
 
@@ -53,13 +59,23 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         ClearRows();
         if (room == null)
         {
+            _canChangeLocalSkin = false;
+            _canRequestGameStart = false;
+            _roomCodeLabel.gameObject.SetActive(false);
             _title.text = "방 정보가 없습니다"; _details.text = "대기실 정보를 불러올 수 없습니다.";
             _toggleSummary = "대기방 정보 없음";
             RefreshToggleLabel();
-            _commandButton.interactable = false; _leaveButton.interactable = false; return;
+            _leaveButton.interactable = false; return;
         }
         bool localIsHost = room.HostPlayerId == localPlayerId;
         RoomPlayer me = Find(room, localPlayerId);
+        bool hasRoomCode = RoomCodes.IsValid(room.RoomCode);
+        _roomCodeLabel.gameObject.SetActive(hasRoomCode);
+        _roomCodeLabel.text = hasRoomCode
+            ? $"방 코드  {RoomCodes.ToDisplayString(room.RoomCode)}"
+            : string.Empty;
+        _canChangeLocalSkin = !busy && me != null;
+        if (me != null) _localSkinId = me.SkinId;
         _title.text = string.IsNullOrWhiteSpace(room.Title) ? "제목 없는 방" : room.Title;
         _details.text = $"방 ID  {room.RoomId}     인원  {room.PlayerCount}/{room.MaximumPlayers}     " +
             $"라운드  {room.MaxDay}     공개  {(room.IsPrivate ? "비공개" : "공개")}     상태  {StateText(room.State)}";
@@ -79,15 +95,13 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         for (int i = 0; i < room.MaximumPlayers; i++)
         {
             UI_WaitingRoomPlayerRow row = Instantiate(_playerRowPrefab, _playersRoot, false);
-            row.KickRequested += OnKickRequested; row.SkinChangeRequested += OnSkinRequested;
+            row.KickRequested += OnKickRequested;
             row.Render(i < room.Players.Count ? room.Players[i] : null, i + 1,
                 room.HostPlayerId, localPlayerId, localIsHost, busy, _skinCatalog);
             _rows.Add(row);
         }
         bool waiting = room.State == RoomState.Waiting;
-        _commandButton.interactable = !busy && waiting && (localIsHost ? room.AreAllGuestsReady : me != null);
-        _commandLabel.text = busy ? "처리 중..." : localIsHost ? "게임 시작" :
-            me != null && me.IsReady ? "준비 해제" : "준비";
+        _canRequestGameStart = !busy && waiting && localIsHost && room.AreAllGuestsReady;
         _leaveButton.interactable = !busy;
     }
 
@@ -97,12 +111,61 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _status.color = isError ? new Color(1f, .45f, .4f) : new Color(.65f, .8f, 1f);
     }
 
+    /// <summary>
+    /// 현재 명단에서 로컬 플레이어의 기존 좌/우 스킨 버튼 동작을 그대로 실행합니다.
+    /// SkinChangePad는 스킨 번호를 직접 계산하지 않고 이 진입점만 호출합니다.
+    /// </summary>
+    public bool TryRequestLocalSkinStep(int direction)
+    {
+        if (!_canChangeLocalSkin || direction == 0) return false;
+
+        uint next;
+        if (_skinCatalog != null && _skinCatalog.Count > 0)
+            next = _skinCatalog.Step(_localSkinId, direction);
+        else if (direction < 0 && _localSkinId > 0)
+            next = _localSkinId - 1;
+        else if (direction > 0 && _localSkinId < uint.MaxValue)
+            next = _localSkinId + 1;
+        else
+            return false;
+
+        SkinChangeRequested?.Invoke(next);
+        return true;
+    }
+
+    /// <summary>StartPad의 E 입력을 기존 게임 시작 명령 이벤트로 전달합니다.</summary>
+    public bool TryRequestGameStart()
+    {
+        if (!_canRequestGameStart) return false;
+        OnCommand();
+        return true;
+    }
+
+    /// <summary>RoomLeavePad의 Q 입력을 기존 방 나가기 버튼과 같은 이벤트로 전달합니다.</summary>
+    public bool TryRequestLeave()
+    {
+        if (_leaveButton == null || !_leaveButton.interactable) return false;
+        OnLeave();
+        return true;
+    }
+
+    /// <summary>Tab 단축키가 현재 플레이어 목록을 펼치거나 접습니다.</summary>
+    public void TogglePlayerList() => SetExpanded(!_expanded);
+
+    /// <summary>플레이어 목록이 열려 있으면 닫고 처리 여부를 반환합니다.</summary>
+    public bool ClosePlayerList()
+    {
+        if (!_expanded) return false;
+        SetExpanded(false);
+        return true;
+    }
+
     private void ClearRows()
     {
         for (int i = 0; i < _rows.Count; i++)
         {
             UI_WaitingRoomPlayerRow row = _rows[i]; if (row == null) continue;
-            row.KickRequested -= OnKickRequested; row.SkinChangeRequested -= OnSkinRequested;
+            row.KickRequested -= OnKickRequested;
             Destroy(row.gameObject);
         }
         _rows.Clear();
@@ -110,9 +173,6 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void OnCommand() => CommandRequested?.Invoke();
     private void OnLeave() => LeaveRequested?.Invoke();
     private void OnKickRequested(ulong id) => KickRequested?.Invoke(id);
-    private void OnSkinRequested(uint id) => SkinChangeRequested?.Invoke(id);
-    private void ToggleContent() => SetExpanded(!_expanded);
-
     private void SetExpanded(bool expanded)
     {
         _expanded = expanded;
@@ -123,7 +183,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void RefreshToggleLabel()
     {
         if (_toggleLabel != null)
-            _toggleLabel.text = $"{_toggleSummary}  {(_expanded ? "▲" : "▼")}";
+            _toggleLabel.text = $"[Tab]  {_toggleSummary}  {(_expanded ? "▲" : "▼")}";
     }
 
     private void ApplyCompactLayout()
@@ -184,15 +244,30 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             playersLayout.spacing = 4f;
         }
 
-        // 시작/준비와 방 나가기는 정보 패널을 접어도 사용할 수 있도록 화면에 분리합니다.
-        if (_commandButton.transform.parent is RectTransform actionsRect)
-        {
-            actionsRect.SetParent(transform, false);
-            actionsRect.anchorMin = actionsRect.anchorMax = new Vector2(.5f, 0f);
-            actionsRect.pivot = new Vector2(.5f, 0f);
-            actionsRect.anchoredPosition = new Vector2(0f, 18f);
-            actionsRect.sizeDelta = new Vector2(280f, 42f);
-        }
+    }
+
+    private void CreateRoomCodeLabel()
+    {
+        GameObject labelObject = new GameObject(
+            "RoomCodeLabel", typeof(RectTransform), typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI));
+        labelObject.layer = gameObject.layer;
+        RectTransform rect = labelObject.GetComponent<RectTransform>();
+        rect.SetParent(transform, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(1f, 1f);
+        rect.anchoredPosition = new Vector2(-24f, -20f);
+        rect.sizeDelta = new Vector2(320f, 44f);
+
+        _roomCodeLabel = labelObject.GetComponent<TextMeshProUGUI>();
+        _roomCodeLabel.font = _details.font;
+        _roomCodeLabel.fontSharedMaterial = _details.fontSharedMaterial;
+        _roomCodeLabel.fontSize = 24f;
+        _roomCodeLabel.fontStyle = FontStyles.Bold;
+        _roomCodeLabel.alignment = TextAlignmentOptions.TopRight;
+        _roomCodeLabel.color = Color.white;
+        _roomCodeLabel.raycastTarget = false;
+        _roomCodeLabel.gameObject.SetActive(false);
     }
 
     private static void SetPreferredHeight(Component component, float height)
@@ -203,9 +278,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private void OnDestroy()
     {
         ClearRows();
-        if (_commandButton != null) _commandButton.onClick.RemoveListener(OnCommand);
         if (_leaveButton != null) _leaveButton.onClick.RemoveListener(OnLeave);
-        if (_toggleButton != null) _toggleButton.onClick.RemoveListener(ToggleContent);
     }
     private static RoomPlayer Find(RoomSnapshot room, ulong id)
     { for (int i = 0; i < room.Players.Count; i++) if (room.Players[i].Id == id) return room.Players[i]; return null; }

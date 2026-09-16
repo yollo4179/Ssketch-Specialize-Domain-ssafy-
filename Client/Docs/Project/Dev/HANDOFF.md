@@ -1,5 +1,141 @@
 # AI Handoff
 
+## 2026-09-16 — WaitingRoom 방 코드 표시
+
+- 프로토콜의 `RoomCreateResponse.RoomCode`와 `RoomSummary.RoomCode`는 이미 구현돼 있었다.
+  생성 시에는 `CreatedRoomInfo`, 입장 시에는 코드 인자를 받는 `RoomService.JoinAsync` overload로
+  전달해 `RoomSnapshot.RoomCode`에 저장한다.
+- `RoomService.Replace`가 새 스냅샷을 만들 때도 기존 RoomCode를 복사하므로 참가자·준비·호스트·
+  게임 상태 갱신으로 코드가 사라지지 않는다.
+- `UI_WaitingRoom`이 루트 우측 상단에 런타임 `RoomCodeLabel`을 만들고 유효한 6자리 코드만
+  `방 코드  123456` 형식으로 표시한다. 목록을 접어도 라벨은 유지된다.
+- `RoomServiceTests`의 입장 스냅샷 코드 보존 단언을 추가했다. Runtime/Editor C# 빌드는 오류 0.
+
+## 2026-09-16 — Enter 채팅 포커스 해제
+
+- `UI_RoomChat.OnInputSubmit`은 기존 전송 처리 후 `ReleaseInputFocus`를 호출한다. 공백 메시지도
+  전송하지 않은 채 포커스를 해제한다.
+- `InputFocusReleased` 이벤트를 `WaitingRoomEntryPoint`가 구독해 비활성화했던 로컬
+  `PlayerInputReader`를 즉시 다시 활성화한다. ESC 역시 같은 이벤트 경로를 사용한다.
+- Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 커서 잠금 방식 통일
+
+- 목록이 닫히면 `CursorLockMode.Locked`, `Cursor.visible=false`로 인게임과 같은 상태를 쓴다.
+- 목록이 열리면 `CursorLockMode.None`, `Cursor.visible=true`, UI 입력 차단 상태로 전환한다.
+  Tab과 Esc로 목록을 닫는 두 경로 모두 즉시 기본 잠금 상태를 복원한다.
+- `PlayerCameraController.SuppressViewToggle`을 추가해, 평상시 커서를 잠가도 WaitingRoom의
+  V 마이크 입력이 카메라 ViewToggle로 함께 처리되지 않게 했다.
+- 대기방 카메라의 자유 커서 회전 예외 설정은 제거했다. Runtime/Editor C# 빌드는 오류 0.
+
+## 2026-09-16 — 게임 시작 버튼 제거와 Esc 목록 닫기
+
+- `UI_WaitingRoom.prefab`의 `CommandButton` 계층과 `_commandButton`/`_commandLabel` 참조를
+  제거했다. 숨겨진 RoomLeavePad 명령용 Actions 계층도 화면 레이아웃을 차지하지 않는다.
+- `UI_WaitingRoom`은 호스트·대기 상태·게스트 전원 준비·busy 여부로 `_canRequestGameStart`를
+  계산한다. StartPad의 E 입력은 이 값을 통과하면 기존 `CommandRequested`/`StartAsync`를 탄다.
+- `GameInstance.EscapeHandler`가 TMP 입력창 처리 다음, 일반 Window/Modal 처리 전에 대기방의
+  열린 플레이어 목록을 닫는다. 따라서 채팅 중 첫 Esc는 채팅 포커스만 해제한다.
+- Tab 또는 Esc로 목록이 닫히면 `PlayerActionGate.IsUIBlocking`이 해제되고 다음 LateUpdate에
+  커서가 숨겨진다. Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — 플레이어 목록 커서 허용과 스킨 버튼 제거
+
+- `UI_WaitingRoom.IsPlayerListExpanded`를 기준으로 목록이 열렸을 때만 커서를 표시한다.
+  `PlayerActionGate.IsUIBlocking`도 함께 설정해 커서로 목록을 조작하는 동안 카메라가 돌지 않는다.
+- 플레이어 행 스크립트와 프리팹에서 SkinDown/SkinUp 버튼 및 모든 연결을 제거했다. 스킨
+  이름 라벨과 방장 전용 강퇴 버튼은 유지한다.
+- `UI_WaitingRoom.TryRequestLocalSkinStep`이 Render에서 기억한 로컬 스킨 번호를 카탈로그로
+  순환시켜 `SkinChangeRequested`를 발생시킨다. SkinChangePad는 이 경로만 사용한다.
+- 프리팹의 구형 버튼 이름과 fileID 참조가 남지 않은 것을 검색으로 확인했고 Runtime/Editor
+  C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 플레이어 목록 Tab 토글
+
+- `UI_WaitingRoom.TogglePlayerList`가 기존 펼침/접힘 상태를 토글한다.
+- `WaitingRoomEntryPoint`는 채팅 포커스가 없을 때 Tab Down을 위 메서드에 전달한다.
+- 헤더 클릭 listener는 제거했고 라벨 앞에 `[Tab]`을 표시한다.
+- Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — WaitingRoom 키보드 음성·채팅과 커서 숨김
+
+- WaitingRoom 동안 커서는 `None + visible=false`로 유지한다. Pad와 V/T/ESC가 주요 조작이다.
+- `UI_RoomVoice.TryToggleMute`를 추가해 버튼과 V가 같은 음소거 경로를 사용한다. WaitingRoom
+  에서는 카메라의 기존 V 시점 토글을 억제한다.
+- T는 `UI_RoomChat.FocusInput`, ESC는 `ReleaseInputFocus`를 호출한다. 채팅 포커스 동안
+  로컬 `PlayerInputReader`를 잠시 비활성화하고 Pad 입력 delegate도 `None`을 반환한다.
+- `GameInstance.PumpEscape`는 TMP 입력창이 선택된 경우 일반 Window/Modal ESC를 처리하지
+  않아, 채팅을 벗어날 때 음성 창 같은 다른 UI가 함께 닫히지 않는다.
+- Runtime/Editor C# 빌드는 오류 0. 상세 Play Mode 입력 검증은 생략했다.
+
+## 2026-09-16 — WaitingRoom RoomLeavePad
+
+- `UI_WaitingRoom`의 기존 나가기 버튼은 비활성화해 화면에서 숨겼다. 버튼의 interactable
+  상태와 `LeaveRequested` 이벤트는 `TryRequestLeave`가 재사용한다.
+- `RoomLeavePad`가 실제 Collider 겹침을 확인하고 영역 안에서 `Q로 나가기` 안내를 띄운다.
+  Q Down은 기존 `LeaveAsync` 경로로 전달되며 요청 처리 중에는 무시된다.
+- `WaitingRoomLeavePadBootstrap`은 `READY_PAD` 외형을 재사용하고 붉은 상태등으로 구분한다.
+  씬 기본 위치는 숲 로컬 `(-12, 0.6, 6.75)`이며 Inspector에서 변경할 수 있다.
+- `RoomLeavePadTests`를 추가했고 Runtime/Editor C# 빌드는 오류 0으로 통과했다.
+
+## 2026-09-16 — 호스트 Ready Pad를 Start Pad로 전환
+
+- `WaitingRoomReadyPadBootstrap`이 로컬 플레이어가 호스트인지 확인한다. 호스트면 오브젝트
+  이름을 `WaitingRoomStartPad`로 정하고 `ReadyPad.ConfigureStartPad`를 사용한다.
+- StartPad 진입 시 기존 상호작용 HUD에 `E 키를 눌러 시작`을 표시한다. E 입력은
+  `UI_WaitingRoom.TryRequestGameStart`로 전달되어 기존 게임 시작 버튼과 같은
+  `CommandRequested` 및 `StartAsync` 경로를 탄다.
+- 게임 시작 버튼이 비활성인 상태(게스트 미준비·요청 처리 중 등)에서는 E 입력도 요청을
+  만들지 않는다. 게스트의 Ready Pad 동작은 변경하지 않았다.
+- 호스트 E 입력 회귀 테스트를 `ReadyPadTests`에 추가했고 Runtime/Editor C# 빌드는 오류 0.
+
+## 2026-09-16 — WaitingRoom Skin Change Pad
+
+- `SkinChangePad`는 Update 기반 실제 Collider 겹침으로 로컬 플레이어만 감지한다.
+- 영역 안에서는 기존 상호작용 HUD로 좌우 화살표 안내를 띄우며, 입력은
+  `UI_WaitingRoom.TryRequestLocalSkinStep`을 통해 기존 로컬 스킨 버튼 동작에 전달한다.
+- 외형은 현재 `READY_PAD` 프리팹을 재사용하고 보라색 상태등으로 구분한다. 전용 옷장
+  모델이 생기면 `WaitingRoomSkinChangePadBootstrap`의 생성 프리팹만 교체하면 된다.
+- `SkinChangePadTests` 2건을 추가했다. Runtime/Editor C# 빌드는 오류 0이며, 요청에 따라
+  Unity Test Runner와 Play Mode 상세 검증은 생략했다.
+
+## 2026-09-16 — Ready Pad Update 기반 겹침 판정
+
+- `ReadyPad`의 `OnTriggerEnter/Exit` 의존성을 제거했다. `Update`가 Pad Trigger들과 로컬
+  플레이어 Collider들의 실제 겹침을 `Physics.ComputePenetration`으로 계산한다.
+- 최초 Update도 겹침 상태를 적용하므로, Pad 밖에서 시작했는데 서버 준비 상태가 남아
+  있다면 준비 해제를 요청한다. 상태가 유지되는 프레임에는 요청하지 않는다.
+- `[ReadyPad]` 로그로 Collider 캐시 수, 겹침 상태 변화, 준비 요청 흐름을 확인할 수 있다.
+- `ReadyPadTests`도 Trigger 메시지 직접 호출 대신 위치 이동 후 Update 판정을 검사하도록
+  변경했다.
+- Runtime 및 Editor C# 프로젝트 빌드는 오류 0으로 통과했다. Unity Test Runner와 실제
+  Play Mode 겹침 판정은 아직 실행하지 않았다.
+
+## 2026-09-16 — Ready Pad 수동 배치 설정
+
+- `WaitingRoomEntryPoint` Inspector의 `Ready Pad Placement`에서 자동 배치를 끄고 Local
+  Position, Yaw, Terrain 스냅 여부를 지정할 수 있다.
+- 좌표는 `WillowCreekForest` 루트 기준이다. Terrain 스냅 사용 시 Local Position Y는
+  지면으로부터의 오프셋이며, 지형을 찾지 못하면 기존 자동 배치로 fallback한다.
+- 사용자 요청에 따라 별도 빌드·테스트·Play Mode 검증은 수행하지 않았다.
+
+## 2026-09-16 — 대기방 Ready Pad 자동 준비 영역
+
+- `PF_TeleportPad` 외형을 상속하고 `TeleportPad`를 제거한 `PF_ReadyPad` Variant을 추가했다.
+  루트에 2.5×1.8×2.5m Trigger가 있고 `ReadyPad`는 생성 시 붙는다. `ePrefabId.READY_PAD(653)`과
+  `PrefabCatalog`에 등록했다.
+- `DevWaitingRoomStage`가 숲과 로컬 플레이어를 만든 뒤
+  `WaitingRoomReadyPadBootstrap`을 호출한다. Bootstrap은 반경 13~17m의 평평하고 빈
+  Terrain 지점을 찾아 Pad를 생성한다.
+- 로컬 게스트의 첫 Collider 진입은 `SetReadyAsync(true)`, 마지막 이탈은
+  `SetReadyAsync(false)`를 호출한다. 원격 Collider와 방장은 제외한다. 요청 중 경계를
+  왕복하면 진행 중 요청 뒤 최종 희망 상태를 이어서 보낸다.
+- `ReadyPadBuilder` 메뉴(`Tools/Waiting Room/Build Ready Pad`)도 추가했다. 향후 일반
+  프리팹과 상태 발광판으로 다시 구울 수 있으며 카탈로그까지 갱신한다.
+- `ReadyPadTests` 3건을 추가했다(첫 진입/마지막 이탈, 원격 무시, 부적격 사용자 무시).
+  생성 C# Runtime/Editor 프로젝트 빌드는 오류 0(기존 경고 15). 프로젝트를 점유한 열린
+  Unity Editor 때문에 Test Runner, 프리팹 Import 확인, Play Mode, 서버 왕복은 미실행이다.
+
 ## 2026-09-15 — 평가 UI에서 라운드 그림 최대 4개 넘기기
 
 - `MorningReviewStage.Open`이 전시를 만든 직후 평가 카드를 자동으로 연다.

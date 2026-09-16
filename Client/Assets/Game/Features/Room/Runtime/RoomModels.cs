@@ -23,13 +23,15 @@ public sealed class RoomSnapshot
 {
     public RoomSnapshot(ulong roomId, ulong hostPlayerId, byte maximumPlayers,
         RoomState state, byte maxDay, bool isPrivate, string title,
-        IReadOnlyList<RoomPlayer> players)
+        IReadOnlyList<RoomPlayer> players, uint roomCode = RoomCodes.Invalid)
     {
         RoomId = roomId; HostPlayerId = hostPlayerId; MaximumPlayers = maximumPlayers;
         State = state; MaxDay = maxDay; IsPrivate = isPrivate; Title = title;
+        RoomCode = RoomCodes.IsValid(roomCode) ? roomCode : RoomCodes.Invalid;
         Players = players ?? throw new ArgumentNullException(nameof(players));
     }
     public ulong RoomId { get; }
+    public uint RoomCode { get; }
     public ulong HostPlayerId { get; }
     public byte MaximumPlayers { get; }
     public RoomState State { get; }
@@ -117,7 +119,8 @@ public sealed class CreatedRoomInfo
 {
     public CreatedRoomInfo(ulong roomId, ulong hostPlayerId, ushort hostEntityIdentifier,
         string hostNickname,
-        byte maximumPlayers, byte maxDay, bool isPrivate, string title)
+        byte maximumPlayers, byte maxDay, bool isPrivate, string title,
+        uint roomCode = RoomCodes.Invalid)
     {
         RoomId = roomId;
         HostPlayerId = hostPlayerId;
@@ -127,6 +130,7 @@ public sealed class CreatedRoomInfo
         MaxDay = maxDay;
         IsPrivate = isPrivate;
         Title = title;
+        RoomCode = RoomCodes.IsValid(roomCode) ? roomCode : RoomCodes.Invalid;
     }
 
     public ulong RoomId { get; }
@@ -137,4 +141,5 @@ public sealed class CreatedRoomInfo
     public byte MaxDay { get; }
     public bool IsPrivate { get; }
     public string Title { get; }
+    public uint RoomCode { get; }
 }

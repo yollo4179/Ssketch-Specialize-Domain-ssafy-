@@ -87,7 +87,7 @@ public sealed class LobbyService : ILobbyService
         // 응답의 RoomId와 서버가 할당한 EntityId로 초기 snapshot을 만든다.
         RaiseRoomCreated(new CreatedRoomInfo(response.RoomIdentifier,
             _session.PlayerId, response.CreatorEntityIdentifier, _session.Nickname, command.MaximumPlayers,
-            command.MaxDay, command.IsPrivate, command.Title.Trim()));
+            command.MaxDay, command.IsPrivate, command.Title.Trim(), response.RoomCode));
         return LobbyResult<ulong>.Success(response.RoomIdentifier);
     }
 
