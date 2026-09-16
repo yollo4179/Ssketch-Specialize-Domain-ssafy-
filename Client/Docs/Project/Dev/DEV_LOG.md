@@ -1,5 +1,26 @@
 # Development Log
 
+## 2026-09-16 — 대기방 지형 가장자리 바닥 메우기
+
+- 개울 숲 대기방은 40m Terrain 과 산 경계(60m) 사이가 비어 있어, 가장자리로 걸어가면 지면이 끊기고 아래가 드러났다.
+- `CreekWaitingEnvironmentBuilder.BuildContinuousFloor`가 64×64m 치마 메시(129×129 격자, 0.5m 간격)를 굽는다. Terrain 높이를 보간해 이어 붙이고 가장자리를 0.5m 겹치며, 개울 안쪽에는 삼각형을 만들지 않아 원래 지형과 물길을 가리지 않는다.
+- 메시는 `ContinuousFloorSkirt.asset`, 재질은 `ContinuousFloorSoil.mat`으로 제자리 갱신해 GUID 를 보존한다. 재질 `_BaseMap`은 Terrain 첫 레이어 텍스처를 그대로 쓰고 `_Smoothness`는 0이다.
+- 최저 지형보다 1.05m 아래에 `SealedUndergroundFloor`(BoxCollider 64×2×64)를 둬, 틈으로 빠지더라도 더 내려가지 않는다.
+- `Tools > Waiting Yard > Repair Floor Only`로 이 부분만 다시 만들 수 있고 전체 환경 재생성에도 포함된다. Play Mode 중에는 실행을 막는다. 개울 안쪽 높이와 원본 TerrainData 는 바꾸지 않는다.
+- `Art/references/WaitingRoom_floor_repair.png` 참고. 실제 Play Mode 이동 검증과 온라인 확인 기록은 남아 있지 않다.
+
+
+## 2026-09-16 — 평가 결과 컷신을 집계 도착 뒤로 이동
+
+- 결과 컷신이 "집계 중..."만 띄운 채 시작하던 것을 고쳤다. 서버는 EvaluationResult 진입 시 집계 결과(2301)를 먼저 보내고 그 다음 2904(PhaseStart)를 보내는데, 클라이언트는 그보다 앞선 2906(Transition)에서 컷신을 열고 있었다. 그 전환은 서버가 전원의 TransitionReady를 기다리는 중이라 아직 집계 전이며, 인원이 많을수록 대기가 길어져 더 오래 비어 보인다.
+- EndEvaluation이 "점수 입력 닫기"와 "컷신 열기"를 함께 하던 것을 나눴다. 2906 Transition에서는 PhaseController가 EndEvaluation만 부르고, 2904 PhaseStart에서 MorningReviewStage.PlayResultCutscene을 부른다.
+- 구형 2710 경로(ApplyNetworkBoundary)에는 나뉜 두 시점이 없고 경계 하나뿐이라 둘을 이어서 부른다. 나누면 그 경로에서 컷신이 영영 뜨지 않는다. ForceEndEvaluationForTesting도 컷신까지 시작하도록 맞췄다.
+- PlayResultCutscene에 중복 호출 방어를 넣었다. 기존 EndEvaluation은 방어가 없어 두 번 불리면 컷신이 두 개 생기고 앞의 것이 참조를 잃은 채 계속 그려졌다.
+- "집계 중..." 표시 자체는 남긴다. 패킷이 유실되면 여전히 필요하고, 0점으로 그리면 아무도 평가하지 않은 것과 구분되지 않는다.
+- 서버 변경은 없다. 2301/2904/2906은 서버가 이미 보내고 있으며 클라이언트가 어느 것을 신호로 삼는지만 바꿨다.
+- 실제 온라인 다중 클라이언트 평가 페이즈 검증은 미실행이다.
+
+
 ## 2026-09-16 — 평가 갤러리 외관 개선
 
 - EvaluationGalleryBuilder 및 PF_EvaluationGallery: 밝은 회벽, 목재 기둥/상부 마감, 석재 하부, 작품별 따뜻한 스폿 조명 4개, 작품 명판, 양끝 양치식물 화분, 좌석 옆 테이블, 올리브색 카펫 적용.
