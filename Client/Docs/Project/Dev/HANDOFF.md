@@ -1,5 +1,16 @@
 # AI Handoff
 
+## 2026-09-16 — 대기방 고정 시각과 해 방향 일원화
+
+- 대기방에는 `PhaseController`도 `DayNightController`도 없어 시간이 흐르지 않는다. 인게임의 하루는 `DrawingSliceBootstrap`이 세우는 `DayNightController`가 굴리는데 `WaitingRoomEntryPoint`는 그 부트스트랩을 부르지 않는다. 그래서 대기방은 `LocalDaylightZone._hourOfDay` 한 시점에 머문다.
+- 해의 **방향**은 인게임과 같은 `SkyClock` 계산에서 뽑는다. 각도를 직접 박아 두면 인게임 궤도를 손볼 때 대기방만 옛 각도로 남아, 같은 시각인데 두 화면의 해가 서로 다른 곳에 뜬다. `_sunAzimuthDeg` 150도 · `_sunArcTiltDeg` 38도는 `DayNightController` 기본값과 맞췄다.
+- 기본값 12시(정오)는 예전에 스크립트에 박혀 있던 고정 태양(고도 50도 · 방위 330도)을 그대로 재현한다. 기본값으로 두면 화면이 달라지지 않는다.
+- 조명 톤(`_sunColor`/`_sunIntensity`/`_ambientColor`)과 국소 안개(`_fogEnabled`/`_fogColor`/`_fogDensity`)를 인스펙터로 뺐다. `DayNightController`의 팔레트를 복사해 오지는 않았다 — 낮 열쇠가 두 벌로 갈라지면 인게임 톤을 고쳐도 대기방이 따라오지 않는다.
+- 하늘은 `_skybox`에 물린 낮 사진 한 장으로 고정이라, 해가 지평선 아래로 내려가는 시각을 넣으면 땅만 캄캄해지고 하늘은 한낮으로 남는다. `OnEnable`에서 그 경우를 경고로 알린다.
+- 이 필드들은 결투장 분위기(`DuelArenaBackdropBuilder`)가 먼저 필요로 한다.
+- 실제 Play Mode 및 온라인 확인 기록은 남아 있지 않다.
+
+
 ## 2026-09-16 — 대기방 지형 가장자리 바닥 메우기
 
 - 개울 숲 대기방은 40m Terrain 과 산 경계(60m) 사이가 비어 있어, 가장자리로 걸어가면 지면이 끊기고 아래가 드러났다.
