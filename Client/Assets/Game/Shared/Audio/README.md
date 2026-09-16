@@ -1,0 +1,58 @@
+# 소리 파일 두는 곳
+
+배경음악과 효과음 원본을 여기 둡니다. 재생 코드는
+`Assets/Game/Infrastructure/Audio/` 에 있습니다.
+
+```
+Shared/Audio/
+├─ BGM/          배경음악
+└─ SFX/
+   ├─ UI/        버튼, 창 열고 닫기
+   ├─ Player/    발소리, 점프, 착지
+   ├─ Drawing/   붓질, 캔버스 완성
+   ├─ Combat/    발사, 타격, 기절
+   ├─ Interact/  줍기, 놓기, 문, 승강장
+   ├─ Phase/     낮·밤·아침 전환, 평가
+   └─ Duel/      결투 시작, 장외, 승부
+```
+
+갈래는 `eSfxId` 의 번호 구간과 같습니다 — 번호만 봐도 어느 폴더인지 압니다.
+
+## Resources 에 넣지 마십시오
+
+`Infrastructure/Audio/Resources/` 에는 믹서와 `AudioCatalog` 에셋만 둡니다. 소리 파일을
+`Resources` 에 넣으면 **쓰지 않는 것까지 전부 빌드에 실려** 용량이 불어납니다.
+카탈로그가 참조하므로 여기 두면 됩니다.
+
+## 파일 형태
+
+| | BGM | 효과음 |
+|---|---|---|
+| 형식 | `.ogg` (또는 `.wav`) | `.wav` |
+| 채널 | 스테레오 | **모노** |
+| 길이 | 루프 가능한 구간 | 보통 2초 이내 |
+
+**효과음은 모노로 넣습니다.** 월드 소리(`PlaySfxAt`)는 3D 로 재생되는데, 스테레오
+클립은 3D 정위가 뭉개져 어디서 나는지 알 수 없게 됩니다. 원본이 스테레오면 임포트
+설정에서 `Force To Mono` 를 켜십시오.
+
+## 임포트 설정
+
+둘의 요구가 정반대라 그대로 두면 메모리를 크게 낭비합니다.
+
+| | Load Type | Compression |
+|---|---|---|
+| BGM | `Streaming` | `Vorbis` |
+| 효과음 | `Decompress On Load` | `ADPCM` 또는 `PCM` |
+
+BGM 을 통째로 메모리에 올리면 곡당 수십 MB 입니다. 반대로 짧은 효과음을
+`Streaming` 으로 두면 재생마다 디스크를 읽어 **발사음이 한 박자 늦게 납니다.**
+
+## 넣은 뒤에
+
+파일만 넣는다고 울리지 않습니다. 세 가지가 필요합니다.
+
+1. `eSfxId` 또는 `eBgmId` 에 번호를 추가합니다. **기존 번호는 바꾸지 마십시오** —
+   카탈로그가 번호로 클립을 물고 있어 다시 매기면 소리가 조용히 뒤바뀝니다.
+2. `Infrastructure/Audio/Resources/AudioCatalog.asset` 에 번호와 클립을 잇습니다.
+3. 소리가 나야 하는 자리에서 `services.Audio.PlaySfx(...)` 를 부릅니다.
