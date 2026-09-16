@@ -29,6 +29,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private WaitingYardConfig _waitingYardConfig;
 
     private SceneFlowManager _sceneFlow;
+    private LoginService _loginService;
     private RoomService _room;
     private UserSessionManager _session;
     private ProjectConfig _config;
@@ -55,7 +56,9 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private void Start()
     {
         AppServices services = GameInstance.Instance.Services;
-        _sceneFlow = services.SceneFlow; _room = services.Room;
+        _sceneFlow = services.SceneFlow;
+        _loginService = services.Login;
+        _room = services.Room;
         _session = services.UserSession; _config = services.ProjectConfig;
         _chat = services.Chat;
 
@@ -202,7 +205,24 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         WorldSeed.Bind(info.RandomSeed);
         _sceneFlow.Load(eSceneId.InGame);
     }
-    private void OnRoomExited(RoomExitedInfo info) => _sceneFlow.Load(eSceneId.Start);
+    private async void OnRoomExited(RoomExitedInfo info)
+    {
+        // A room exit ends the server login session as well. Waiting for the
+        // transport shutdown prevents the Start scene from reusing an already
+        // authenticated TCP session and sending a duplicate LoginRequest.
+        try
+        {
+            await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+        }
+        finally
+        {
+            _sceneFlow.Load(eSceneId.Start);
+        }
+    }
     private void Render()
     {
         if (_view != null) _view.Render(_room.Current, _session.PlayerId, _commandCancellation != null);
