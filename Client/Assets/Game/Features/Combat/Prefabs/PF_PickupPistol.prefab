@@ -186,6 +186,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HitscanGun
   _pickupDistance: 2.3
+  _useHandGunPoint: 1
   _range: 120
   _fireCooldown: 0.14
   _spreadDegrees: 0.8

@@ -141,6 +141,9 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public Vector3 HostMuzzlePosition => transform.position;
     public ePrefabId HostNetworkDefinitionId => NetworkDefinitionId;
 
+    /// <summary>쏘는 순간 자기 화면에 총구·탄도·투사체를 이미 그립니다.</summary>
+    public bool HostDrawsOwnShotLocally => true;
+
     /// <summary>
     /// 남이 쏜 것을 내 화면에 그립니다. 판정은 호스트가 끝냈으므로 연출만 냅니다.
     /// </summary>
@@ -264,34 +267,22 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     /// </remarks>
     private void BuildModel()
     {
-        if (_modelInstance != null)
-        {
-            Destroy(_modelInstance);
-            _modelInstance = null;
-        }
+        _modelInstance = WeaponModelBuilder.Build(transform, _weapon, _modelInstance);
+    }
 
-        Transform placeholder = transform.Find("Visual");
-        if (_weapon == null || _weapon.Model == null)
-        {
-            if (placeholder != null) placeholder.gameObject.SetActive(true);
-            return;
-        }
+    /// <summary>
+    /// 카탈로그의 배치값을 모델에 다시 입힙니다.
+    /// </summary>
+    /// <remarks>
+    /// 크기·위치·회전은 눈으로 보며 맞추는 값이라, 스폰 때 한 번만 적용하면 플레이 중에
+    /// 카탈로그를 고쳐도 반영되지 않아 <b>매번 다시 실행</b>해야 합니다. 매 프레임 세 줄을
+    /// 다시 넣어 두면 Inspector 에서 값을 움직이는 즉시 화면에 보입니다.
+    /// </remarks>
+    private void SyncModelPose()
+    {
+        if (_modelInstance == null || _weapon == null) return;
 
-        if (placeholder != null) placeholder.gameObject.SetActive(false);
-
-        _modelInstance = Instantiate(_weapon.Model, transform);
-        _modelInstance.name = "Model";
-        _modelInstance.transform.localPosition = _weapon.ModelLocalPosition;
-        _modelInstance.transform.localRotation = Quaternion.Euler(_weapon.ModelLocalEuler);
-        _modelInstance.transform.localScale =
-            Vector3.one * Mathf.Max(0.01f, _weapon.ModelScale);
-
-        // 모델 팩의 콜라이더가 픽업 판정이나 탄도에 걸리지 않게 합니다. 픽업 콜라이더는
-        // 루트의 것 하나만 쓰는 것이 이 프리팹의 규약입니다.
-        foreach (Collider collider in _modelInstance.GetComponentsInChildren<Collider>(true))
-        {
-            collider.enabled = false;
-        }
+        WeaponModelBuilder.ApplyPose(_modelInstance.transform, _weapon);
     }
 
     /// <summary>탄도(트레이서)를 Pool에서 빌리는 데 씁니다. HitscanGun과 같은 이유로
@@ -399,6 +390,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         if (!_held || _player == null) return;
 
         SyncSocket();
+        SyncModelPose();
 
         if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
         {
@@ -418,10 +410,10 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
             && Time.time >= _nextUseTime
             && !IsReloading
             && _roundsRemaining > 0
-            && !PaintingEasel.AnyPaintingActive
-            && !PlayerInteractor.IsCarryingPainting
-            // 근접은 조준 없이 바로 휘두르고, 원거리는 조준 중에만 나갑니다.
-            && (!IsRanged || PlayerActionGate.IsAiming);
+            // 그리기·평가 페이즈 차단, UI 위 클릭, 기절, 조준 여부를 한 곳에서 봅니다.
+            // 근접은 조준 없이 바로 휘두르고, 원거리는 조준 중에만 나갑니다 — 그 구분도
+            // 게이트 안에 있습니다.
+            && PlayerActionGate.CanAttackWithHeldItem;
 
         if (canUse) Use();
     }
@@ -499,9 +491,21 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         _socket = null;
     }
 
+    /// <summary>
+    /// 들고 있는 자리를 시점에 맞춰 갱신합니다.
+    /// </summary>
+    /// <remarks>
+    /// 원거리는 <b>손 총구 지점</b>(GunPoint)을 씁니다. 끄면 3인칭에서 소켓이 몸통에
+    /// 붙어 총이 가슴 옆 허공에 뜨고, 1인칭은 카메라에 붙어 시선과 함께 기울어집니다 —
+    /// 같은 무기가 시점마다 다르게 보입니다.
+    ///
+    /// 켜면 3인칭은 오른손 뼈에, 1인칭은 카메라에 <b>같은 보정 회전</b>으로 붙어 두 시점의
+    /// 방향이 일치합니다. 남의 화면에 보이는 복제본도 원래 이 지점을 쓰고 있었으므로,
+    /// 이제 세 경우가 모두 같은 기준을 씁니다.
+    /// </remarks>
     private void SyncSocket()
     {
-        if (IsRanged) HeldItemUtility.SyncWeaponSocketToCameraMode(_player, _socket);
+        if (IsRanged) HeldItemUtility.SyncWeaponSocketToCameraMode(_player, _socket, true);
         else HeldItemUtility.SyncMeleeSocketToCameraMode(_player, _socket);
     }
 
@@ -536,6 +540,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     /// <summary>들고 있는 동안은 물리와 충돌을 끕니다 — 안 그러면 자기 몸에 걸려
     /// 플레이어가 튕겨 나갑니다.</summary>
+    /// <summary>
+    /// 바닥에 놓인 상태(<paramref name="active"/> = true)와 손에 든 상태를 전환합니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 <c>isKinematic</c> 을 <b>양쪽 모두 true</b>로 두었습니다. 그래서 카탈로그
+    /// 무기(스턴건·연막탄·섬광탄 등)는 내려놓아도 물리를 받지 않고 허공에 멈춰 있었습니다 —
+    /// 전용 프리팹(바주카)만 내려놓을 때 false 로 되돌리고 있었습니다.
+    ///
+    /// 이 프리팹 하나를 <b>20종이 넘는 카탈로그 무기가 공유</b>하므로, 여기서 고치면
+    /// 앞으로 추가되는 아이템도 자동으로 물리를 받습니다.
+    /// </remarks>
     private void SetPhysicsActive(bool active)
     {
         if (_pickupBody == null) _pickupBody = GetComponent<Rigidbody>();
@@ -543,14 +558,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         if (_pickupBody != null)
         {
+            // 손에 들 때는 남은 속도를 지웁니다. 안 지우면 다시 내려놓는 순간 들기 전의
+            // 속도로 튀어 나갑니다.
             if (!_pickupBody.isKinematic)
             {
                 _pickupBody.linearVelocity = Vector3.zero;
                 _pickupBody.angularVelocity = Vector3.zero;
             }
 
-            _pickupBody.isKinematic = true;
+            _pickupBody.isKinematic = !active;
             _pickupBody.detectCollisions = active;
+            _pickupBody.useGravity = active;
         }
 
         if (_pickupCollider != null) _pickupCollider.enabled = active;
@@ -561,6 +579,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private void Use()
     {
         _nextUseTime = Time.time + _weapon.CooldownSeconds;
+        PlayerActionGate.NotifyHeldItemFired();
 
         // 마지막 한 발을 쓰면 곧바로 재장전에 들어갑니다. 수동 재장전(R)도 있지만,
         // 탄창이 1 인 무기는 매번 눌러야 해서 조작이 됩니다.

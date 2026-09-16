@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWeaponCooldown,
-    IRangedWeapon, IHostAttackWeapon
+    IRangedWeapon, IHostAttackWeapon, ICatalogTunedWeapon
 {
     [SerializeField] private Transform _muzzle;
     [SerializeField] private float _pickupDistance = 2.2f;
@@ -48,7 +48,17 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     /// <summary>항상 원거리입니다 — 조준(1인칭 또는 우클릭 견착) 중에만 발사됩니다.</summary>
     public bool IsRanged => true;
 
-    public float CooldownDuration => _fireCooldown;
+    public float CooldownDuration => _catalogCooldown > 0f ? _catalogCooldown : _fireCooldown;
+
+    /// <summary>카탈로그에서 가져온 쿨타임입니다. 0이면 프리팹 값을 씁니다.</summary>
+    private float _catalogCooldown;
+
+    /// <summary>카탈로그 정의를 얹습니다. 스포너가 스폰 직후 한 번 부릅니다.</summary>
+    public void ApplyCatalogDefinition(WeaponDefinition definition)
+    {
+        if (definition == null) return;
+        _catalogCooldown = definition.CooldownSeconds;
+    }
 
     public float CooldownRemaining => Mathf.Max(0f, _nextFireTime - Time.time);
 
@@ -80,6 +90,9 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public float HostCooldownSeconds => CooldownDuration;
     public Vector3 HostMuzzlePosition => _muzzle != null ? _muzzle.position : transform.position;
     public ePrefabId HostNetworkDefinitionId => ePrefabId.PICKUP_BAZOOKA;
+
+    /// <summary>쏘는 순간 자기 화면에 로켓을 이미 띄웁니다.</summary>
+    public bool HostDrawsOwnShotLocally => true;
 
     /// <summary>
     /// 남이 쏜 로켓을 내 화면에 그립니다.
@@ -235,7 +248,7 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         if (Mouse.current != null &&
             Mouse.current.leftButton.wasPressedThisFrame &&
             Time.time >= _nextFireTime &&
-            PlayerActionGate.CanFireRangedWeapon)
+            PlayerActionGate.CanAttackWithHeldItem)
         {
             Fire();
         }
@@ -313,7 +326,8 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     private void Fire()
     {
-        _nextFireTime = Time.time + _fireCooldown;
+        _nextFireTime = Time.time + CooldownDuration;
+        PlayerActionGate.NotifyHeldItemFired();
 
         Vector3 launchDirection = _muzzle.forward;
         Camera activeCamera = Camera.main;
