@@ -107,6 +107,16 @@ public sealed class PhaseController : MonoBehaviour
         if (next == DrawingSessionPhase.Evaluation)
             OpenMorningReview(MatchPhaseMap.PromptSeed(revision, RoundNumber));
 
+        // 결과 컷신은 여기(2904)에서 엽니다. 서버가 EvaluationResult 에 들어가면서
+        // 집계 결과(2301)를 먼저 보내고 그 다음에 2904 를 보내므로, 이 시점에는 점수와
+        // 평이 이미 도착해 있습니다.
+        //
+        // 예전에는 2906 Transition 에서 열었는데, 그 전환은 서버가 전원의
+        // TransitionReady 를 기다리는 중이라 <b>아직 집계조차 하지 않은 때</b>였습니다.
+        // 그래서 컷신이 "집계 중..." 만 띄운 채 시작했습니다.
+        if (next == DrawingSessionPhase.EvaluationResult)
+            _reviewStage?.PlayResultCutscene();
+
         ApplyPhaseToWorld();
     }
 
@@ -138,6 +148,11 @@ public sealed class PhaseController : MonoBehaviour
                  nextPhase == ServerGameLoopPhase.EvaluationResult)
         {
             // 점수 입력만 닫고 기둥과 그림은 결과 표시 동안 유지합니다.
+            //
+            // <b>여기서 결과 컷신을 열지 않습니다.</b> 이 전환(2906)은 서버가 전원의
+            // TransitionReady 를 기다리는 중이라 아직 집계 전이고, 여기서 열면 컷신이
+            // "집계 중..." 만 띄운 채 시작합니다. 여는 것은 2904 를 받는
+            // <see cref="ApplyServerPhaseStarted"/> 입니다.
             _reviewStage?.EndEvaluation();
         }
         else if (endingPhase == ServerGameLoopPhase.EvaluationResult &&
@@ -302,7 +317,12 @@ public sealed class PhaseController : MonoBehaviour
 
         if (previous == DrawingSessionPhase.Evaluation &&
             phase == DrawingSessionPhase.EvaluationResult)
+        {
+            // 구형 2710 경로에는 2906/2904 처럼 나뉜 두 시점이 없고 이 경계 하나뿐입니다.
+            // 그래서 입력을 닫는 것과 컷신을 여는 것을 여기서 함께 합니다.
             _reviewStage?.EndEvaluation();
+            _reviewStage?.PlayResultCutscene();
+        }
 
         if (MatchPhaseMap.StartsRound(previous, phase))
         {
@@ -842,7 +862,15 @@ public sealed class PhaseController : MonoBehaviour
     public void ForceCloseEvaluationForTesting() => _reviewStage?.CloseCardForTesting();
 
     /// <summary><b>개발 전용.</b> 평가 입력을 닫고 결과 컷신을 시작합니다.</summary>
-    public void ForceEndEvaluationForTesting() => _reviewStage?.EndEvaluation();
+    /// <remarks>
+    /// 정식 경로는 입력을 닫는 시점(2906)과 컷신을 여는 시점(2904)이 나뉘어 있지만,
+    /// 여기서는 눌러서 바로 보는 것이 목적이라 둘을 이어서 부릅니다.
+    /// </remarks>
+    public void ForceEndEvaluationForTesting()
+    {
+        _reviewStage?.EndEvaluation();
+        _reviewStage?.PlayResultCutscene();
+    }
 #endif
 
     /// <summary>

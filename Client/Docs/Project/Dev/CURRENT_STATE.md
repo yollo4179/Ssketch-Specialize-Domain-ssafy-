@@ -1,5 +1,16 @@
 # Current Implementation State
 
+## 2026-09-16 — 평가 결과 컷신을 집계 도착 뒤로 이동
+
+- 결과 컷신이 "집계 중..."만 띄운 채 시작하던 것을 고쳤다. 서버는 EvaluationResult 진입 시 집계 결과(2301)를 먼저 보내고 그 다음 2904(PhaseStart)를 보내는데, 클라이언트는 그보다 앞선 2906(Transition)에서 컷신을 열고 있었다. 그 전환은 서버가 전원의 TransitionReady를 기다리는 중이라 아직 집계 전이며, 인원이 많을수록 대기가 길어져 더 오래 비어 보인다.
+- EndEvaluation이 "점수 입력 닫기"와 "컷신 열기"를 함께 하던 것을 나눴다. 2906 Transition에서는 PhaseController가 EndEvaluation만 부르고, 2904 PhaseStart에서 MorningReviewStage.PlayResultCutscene을 부른다.
+- 구형 2710 경로(ApplyNetworkBoundary)에는 나뉜 두 시점이 없고 경계 하나뿐이라 둘을 이어서 부른다. 나누면 그 경로에서 컷신이 영영 뜨지 않는다. ForceEndEvaluationForTesting도 컷신까지 시작하도록 맞췄다.
+- PlayResultCutscene에 중복 호출 방어를 넣었다. 기존 EndEvaluation은 방어가 없어 두 번 불리면 컷신이 두 개 생기고 앞의 것이 참조를 잃은 채 계속 그려졌다.
+- "집계 중..." 표시 자체는 남긴다. 패킷이 유실되면 여전히 필요하고, 0점으로 그리면 아무도 평가하지 않은 것과 구분되지 않는다.
+- 서버 변경은 없다. 2301/2904/2906은 서버가 이미 보내고 있으며 클라이언트가 어느 것을 신호로 삼는지만 바꿨다.
+- 실제 온라인 다중 클라이언트 평가 페이즈 검증은 미실행이다.
+
+
 ## 2026-09-16 — 평가 갤러리 외관 개선
 
 - EvaluationGalleryBuilder 및 PF_EvaluationGallery: 밝은 회벽, 목재 기둥/상부 마감, 석재 하부, 작품별 따뜻한 스폿 조명 4개, 작품 명판, 양끝 양치식물 화분, 좌석 옆 테이블, 올리브색 카펫 적용.

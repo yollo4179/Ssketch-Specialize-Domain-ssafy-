@@ -115,6 +115,12 @@ public sealed class MorningReviewStage
     /// Dawn의 평가 입력만 끝냅니다. 걸린 그림은 EvaluateResult가 끝날 때까지 남겨
     /// 결과 화면(컷신)의 전시로 유지합니다.
     /// </summary>
+    /// <remarks>
+    /// <b>컷신은 여기서 열지 않습니다.</b> 입력을 닫는 시점(2906 Transition)은 서버가
+    /// 전원의 TransitionReady 를 기다리는 중이라 <b>아직 집계 전</b>이고, 그때 컷신을
+    /// 열면 점수도 평도 없어 "집계 중..." 만 띄운 채 시작합니다. 여는 것은 집계 결과
+    /// (2301)가 도착한 뒤인 <see cref="PlayResultCutscene"/> 입니다.
+    /// </remarks>
     public void EndEvaluation()
     {
         CloseCard();
@@ -122,9 +128,25 @@ public sealed class MorningReviewStage
 
         _gallery.ReviewRequested -= OnReviewRequested;
         _gallery.SetInteractionEnabled(false);
+    }
 
-        // 점수가 공개되는 순간을 화면에 보여 줍니다. 이것이 없으면 결과 페이즈 동안
-        // 전시장이 그대로 서 있을 뿐이라 아무 일도 안 일어난 것으로 보입니다.
+    /// <summary>
+    /// 점수가 공개되는 순간을 화면에 보여 줍니다. 이것이 없으면 결과 페이즈 동안
+    /// 전시장이 그대로 서 있을 뿐이라 아무 일도 안 일어난 것으로 보입니다.
+    /// </summary>
+    /// <remarks>
+    /// 서버는 EvaluationResult 에 들어가면서 <b>2301(집계 결과)을 먼저</b> 보내고 그
+    /// 다음에 2904(PhaseStart)를 보냅니다. 그래서 2904 에서 부르면 점수와 평이 이미
+    /// 도착해 있습니다.
+    ///
+    /// 이미 돌고 있으면 다시 만들지 않습니다 — 두 번 만들면 앞의 컷신이 참조를 잃은 채
+    /// 화면에 계속 그려집니다.
+    /// </remarks>
+    public void PlayResultCutscene()
+    {
+        if (_cutscene != null) return;
+        if (_gallery == null) return;
+
         _cutscene = EvaluationCutscene.Play(_gallery.Stands);
     }
 
