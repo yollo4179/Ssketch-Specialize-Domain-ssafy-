@@ -128,6 +128,11 @@ public sealed class WeaponDefinition
     [Tooltip("투사체 속도(m/s). Projectile에서만 씁니다.")]
     [Min(0f)] public float ProjectileSpeed = 25f;
 
+    [Tooltip("투사체가 받는 중력 배율입니다. 0이면 직선으로 날아가고, 1이면 물리 중력을 "
+        + "그대로 받습니다. 수류탄처럼 던지는 것은 1 이상이 자연스럽습니다. 기본값이 0인 "
+        + "것은 기존 투사체 무기들이 직선으로 날던 동작을 그대로 두기 위해서입니다.")]
+    [Min(0f)] public float ProjectileGravityScale;
+
     [Tooltip("착탄 지점에서 효과가 미치는 반경(m). 0이면 맞은 대상에게만 적용합니다.")]
     [Min(0f)] public float BlastRadius;
 

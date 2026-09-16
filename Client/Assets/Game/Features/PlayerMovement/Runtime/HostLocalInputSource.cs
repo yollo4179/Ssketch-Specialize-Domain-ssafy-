@@ -19,6 +19,20 @@ public sealed class HostLocalInputSource : MonoBehaviour
     private bool _sprintHeld;
     private bool _jumpLatched;
     private bool _fireLatched;
+
+    /// <summary>
+    /// 발사 순간에 조준 중이었는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 발사는 Update 에서 래치해 두었다가 FixedUpdate 에서 보내는데, 조준 상태는 보내는
+    /// <b>그 시점</b>에 다시 읽고 있었습니다. 그래서 던지자마자 우클릭을 놓으면 Fire 는
+    /// 실렸는데 Aiming 은 빠진 입력이 만들어지고, 호스트는 "원거리 무기인데 조준 중이
+    /// 아니다"라며 <b>거절</b>합니다.
+    ///
+    /// 결과는 던진 사람 화면에만 보이고 남에게는 아무 일도 없는 것이었습니다 — 던진
+    /// 사람은 로컬로 이미 그렸기 때문에 본인은 눈치채지 못합니다.
+    /// </remarks>
+    private bool _aimingAtFire;
     private uint _nextShotIdentifier;
     private bool _configured;
     private bool _movementEnabled = true;
@@ -73,7 +87,20 @@ public sealed class HostLocalInputSource : MonoBehaviour
         eKeyState sprint = frame.GetState(ePlayerInputAction.Run);
         _sprintHeld = sprint == eKeyState.Down || sprint == eKeyState.Pressing;
         _jumpLatched |= frame.GetState(ePlayerInputAction.Jump) == eKeyState.Down;
-        _fireLatched |= frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down;
+
+        if (frame.GetState(ePlayerInputAction.BasicAttack) == eKeyState.Down)
+        {
+            _fireLatched = true;
+            _aimingAtFire = IsAimingNow();
+        }
+    }
+
+    /// <summary>지금 조준 중인지입니다.</summary>
+    private bool IsAimingNow()
+    {
+        PlayerCameraController controller =
+            _cameraTransform != null ? _cameraTransform.GetComponent<PlayerCameraController>() : null;
+        return controller != null && controller.IsAiming;
     }
 
     private void FixedUpdate()
@@ -113,6 +140,7 @@ public sealed class HostLocalInputSource : MonoBehaviour
         {
             _jumpLatched = false;
             _fireLatched = false;
+            _aimingAtFire = false;
         }
     }
 
@@ -150,9 +178,9 @@ public sealed class HostLocalInputSource : MonoBehaviour
         HostHeldButtons held = HostHeldButtons.None;
         if (_sprintHeld) held |= HostHeldButtons.Sprint;
 
-        PlayerCameraController controller =
-            _cameraTransform.GetComponent<PlayerCameraController>();
-        if (controller != null && controller.IsAiming) held |= HostHeldButtons.Aiming;
+        // 발사와 함께 보내는 입력이면, 그 순간 조준 중이었다는 사실이 지금 조준 중인지보다
+        // 우선합니다. 그러지 않으면 던지고 바로 조준을 푼 발사가 호스트에서 거절됩니다.
+        if (IsAimingNow() || (_fireLatched && _aimingAtFire)) held |= HostHeldButtons.Aiming;
 
         return held;
     }
@@ -183,6 +211,7 @@ public sealed class HostLocalInputSource : MonoBehaviour
         _sprintHeld = false;
         _jumpLatched = false;
         _fireLatched = false;
+        _aimingAtFire = false;
     }
 
     private static sbyte QuantizeAxis(float value)

@@ -18,8 +18,21 @@ public sealed class CatalogWeaponProjectile : MonoBehaviour
     /// 읽힙니다 — 가만히 있는 모델은 공중에 멈춘 소품처럼 보입니다.</summary>
     private const float TumbleDegreesPerSecond = 540f;
 
+    /// <summary>
+    /// 아무것도 못 맞혔을 때 스스로 사라지기까지의 시간(초)입니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 <b>사거리만큼 날아가면</b> 터뜨렸습니다. 직선으로만 날 때는 그래도 됐지만,
+    /// 중력을 받게 되자 위로 던진 수류탄이 올라가는 도중에 사거리를 다 써서 <b>공중에서
+    /// 터졌습니다</b>. 던진 것은 땅에 닿아야 터져야 하므로, 거리가 아니라 시간을 안전장치로
+    /// 둡니다 — 중력이 있는 한 언제든 결국 땅에 닿습니다.
+    /// </remarks>
+    private const float MaxFlightSeconds = 12f;
+
     private WeaponDefinition _weapon;
     private Transform _owner;
+    private Vector3 _velocity;
+    private float _flightSeconds;
     private float _travelled;
     private GameObject _trailEffect;
     private GameObject _model;
@@ -41,10 +54,14 @@ public sealed class CatalogWeaponProjectile : MonoBehaviour
         _weapon = weapon;
         _owner = owner;
         _travelled = 0f;
+        _flightSeconds = 0f;
         _exploded = false;
         _hostJudgesActors = hostJudgesActors;
 
-        transform.SetPositionAndRotation(origin, Quaternion.LookRotation(direction));
+        Vector3 aim = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward;
+        _velocity = aim * Mathf.Max(0.01f, weapon.ProjectileSpeed);
+
+        transform.SetPositionAndRotation(origin, Quaternion.LookRotation(aim));
 
         // 투사체 이펙트는 날아가는 내내 붙어 있어야 하므로 Play가 아니라 Spawn으로 만들고
         // 자식으로 답니다. 폭발할 때 같이 없앱니다.
@@ -92,9 +109,18 @@ public sealed class CatalogWeaponProjectile : MonoBehaviour
             return;
         }
 
-        float step = _weapon.ProjectileSpeed * Time.deltaTime;
+        float delta = Time.deltaTime;
 
-        if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, step,
+        // 중력을 먼저 더하고 그 속도로 한 걸음 나아갑니다. 던진 것이 포물선을 그리려면
+        // 진행 방향이 매 프레임 아래로 꺾여야 합니다.
+        _velocity += Physics.gravity * (_weapon.ProjectileGravityScale * delta);
+
+        float step = _velocity.magnitude * delta;
+        if (step <= 0.0001f) return;
+
+        Vector3 heading = _velocity / _velocity.magnitude;
+
+        if (Physics.Raycast(transform.position, heading, out RaycastHit hit, step,
                 ~0, QueryTriggerInteraction.Ignore)
             && !IsOwner(hit.collider))
         {
@@ -102,22 +128,23 @@ public sealed class CatalogWeaponProjectile : MonoBehaviour
             return;
         }
 
-        transform.position += transform.forward * step;
+        transform.position += heading * step;
+        transform.forward = heading;
         _travelled += step;
+        _flightSeconds += delta;
 
         // 모델만 돌립니다. 루트를 돌리면 진행 방향(transform.forward)이 함께 돌아가
         // 탄이 제멋대로 휘어집니다.
         if (_model != null)
         {
-            _model.transform.Rotate(_tumbleAxis, TumbleDegreesPerSecond * Time.deltaTime,
-                Space.Self);
+            _model.transform.Rotate(_tumbleAxis, TumbleDegreesPerSecond * delta, Space.Self);
         }
 
-        if (_travelled >= _weapon.Range)
+        if (_flightSeconds >= MaxFlightSeconds)
         {
-            // 아무것도 못 맞혔어도 터뜨립니다 — 사거리 끝에서 조용히 사라지면 플레이어가
-            // "발사가 안 됐나?" 하고 헷갈립니다.
-            Explode(transform.position, -transform.forward);
+            // 여기까지 왔다는 것은 맵 밖으로 나갔다는 뜻입니다. 조용히 사라지지 않고
+            // 터뜨려서, 무엇이 일어났는지 보이게 합니다.
+            Explode(transform.position, -heading);
         }
     }
 

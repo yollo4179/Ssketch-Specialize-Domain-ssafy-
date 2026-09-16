@@ -9,7 +9,10 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
 public sealed class RocketProjectile : MonoBehaviour
 {
-    [SerializeField] private float _maxLifetime = 6f;
+    [Tooltip("아무것도 맞히지 못했을 때 스스로 터지기까지의 시간(초)입니다. 하늘로 쏜 "
+        + "로켓이 올라갔다 내려와 땅에 닿는 데 걸리는 시간보다 넉넉해야 합니다 — 짧으면 "
+        + "정점 근처 허공에서 터집니다.")]
+    [SerializeField] private float _maxLifetime = 15f;
     [SerializeField] private float _explosionRadius = 4.5f;
     [SerializeField] private float _explosionForce = 35f;
     [SerializeField] private float _upwardsModifier = 0.8f;

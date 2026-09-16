@@ -171,7 +171,7 @@ MonoBehaviour:
     LegacyPickupId: 0
     NetworkDefinitionId: 657
     Model: {fileID: 1062895056798360, guid: 8b4cba336c093ff41ae9321f9f8433d6, type: 3}
-    ModelScale: 1.5
+    ModelScale: 3
     ModelLocalPosition: {x: 0, y: 0.05, z: 0.1}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
@@ -181,11 +181,12 @@ MonoBehaviour:
     StunImpact: 100
     KnockbackSpeed: 0
     BlindSeconds: 0
-    SmokeSeconds: 8
-    SmokeRadius: 6
+    SmokeSeconds: 12
+    SmokeRadius: 9
     SmokeEffect: {fileID: 104829970813648393, guid: d3015b7eea383f64d8b81f965cc466e7, type: 3}
     Range: 25
     ProjectileSpeed: 16
+    ProjectileGravityScale: 1
     BlastRadius: 0
     FxFamily: 
     MuzzleEffect: {fileID: 0}
@@ -198,7 +199,7 @@ MonoBehaviour:
     LegacyPickupId: 0
     NetworkDefinitionId: 656
     Model: {fileID: 1516097666562846, guid: c0f110e4459b675489b7db1e686d5bc3, type: 3}
-    ModelScale: 1.5
+    ModelScale: 3
     ModelLocalPosition: {x: 0, y: 0.05, z: 0.1}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
@@ -207,12 +208,13 @@ MonoBehaviour:
     StunSeconds: 0
     StunImpact: 100
     KnockbackSpeed: 0
-    BlindSeconds: 2.5
+    BlindSeconds: 5
     SmokeSeconds: 0
     SmokeRadius: 0
     Range: 25
     ProjectileSpeed: 16
-    BlastRadius: 8
+    ProjectileGravityScale: 1
+    BlastRadius: 12
     FxFamily: 
     MuzzleEffect: {fileID: 0}
     ProjectileEffect: {fileID: 0}

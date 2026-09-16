@@ -106,11 +106,29 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     // IHostAttackWeapon
     public float HostStunSeconds => HostStunDuration;
+    /// <summary>
+    /// 범위 피해의 모양입니다. 세기는 <b>이 무기의 값</b>에서 옵니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 로켓의 세기(35)를 그대로 썼습니다. 그래서 물풍선이 그림자 폭탄과 똑같이
+    /// 밀고, <b>밀어낼 생각이 없던 섬광탄까지</b> 사람을 날렸습니다.
+    ///
+    /// BlastForce 를 따로 적지 않았으면 직격 넉백(KnockbackSpeed)과 같은 세기로 맞춥니다.
+    /// 그래야 폭심에서 맞은 것이 직격과 비슷하게 느껴지고, 조절할 값도 하나로 끝납니다.
+    /// 둘 다 0이면 밀지 않습니다 — 반경은 기절·섬광에만 쓰입니다.
+    /// </remarks>
     public BlastProfile HostBlast => _weapon == null || _weapon.BlastRadius <= 0f
         ? BlastProfile.None
         : BlastProfile.Rocket
             .WithRadius(_weapon.BlastRadius)
-            .WithForce(_weapon.BlastForce, _weapon.BlastUpwardBoost);
+            .WithForce(ResolveBlastForce(), _weapon.BlastUpwardBoost);
+
+    /// <summary>폭발이 밀어내는 세기입니다. 임펄스라 질량을 곱해 속도와 맞춥니다.</summary>
+    private float ResolveBlastForce()
+    {
+        if (_weapon.BlastForce > 0f) return _weapon.BlastForce;
+        return _weapon.KnockbackSpeed * BlastImpulse.PlayerMass;
+    }
 
     /// <summary>근접·히트스캔은 0입니다. 투사체 무기만 비행 시간을 가집니다.</summary>
     public float HostProjectileSpeed => _weapon != null
@@ -131,7 +149,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     {
         if (_weapon == null) return;
 
-        Vector3 from = transform.position;
+        // 호스트가 알려 준 발사 지점과 방향을 그대로 씁니다. 무기 복제본의 현재 위치에서
+        // 다시 계산하면, 손 위치가 조금만 달라도 투사체가 다른 각도로 날아갑니다 —
+        // 포물선을 그리는 수류탄에서는 그 차이가 착탄점 몇 미터로 벌어져, 사람마다 연막이
+        // 다른 자리에 피어오릅니다.
+        Vector3 from = origin.sqrMagnitude > 0.0001f ? origin : transform.position;
         Vector3 direction = endPoint - from;
         if (direction.sqrMagnitude > 0.0001f) direction.Normalize();
         else direction = transform.forward;
