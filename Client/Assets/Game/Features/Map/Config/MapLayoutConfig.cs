@@ -204,6 +204,8 @@ public sealed class MapLayoutConfig : ScriptableObject
     [Tooltip("바닥 판에 입힐 머티리얼입니다. 비워 두면 단색 잔디색으로 만듭니다 — "
         + "이 에셋을 못 받은 상태에서도 맵이 뜨긴 해야 하므로 필수가 아닙니다.")]
     [SerializeField] private Material _groundMaterial;
+    [Tooltip("지형과 식생을 구운 메인 맵 환경. 없으면 기존 배치표를 사용합니다.")]
+    [SerializeField] private GameObject _environmentPrefab;
 
     [Tooltip("마을 중심에서 집으로 뻗는 흙길에 쓸 머티리얼입니다. 비워 두면 길을 "
         + "만들지 않습니다 — 길은 순수하게 보이기 위한 것이라 없어도 게임은 돌아갑니다.")]
@@ -325,6 +327,7 @@ public sealed class MapLayoutConfig : ScriptableObject
 
     /// <summary>바닥 머티리얼입니다. 없을 수 있습니다(부르는 쪽이 단색으로 대체).</summary>
     public Material GroundMaterial => _groundMaterial;
+    public GameObject EnvironmentPrefab => _environmentPrefab;
 
     /// <summary>흙길 머티리얼입니다. 없으면 길을 만들지 않습니다.</summary>
     public Material PathMaterial => _pathMaterial;

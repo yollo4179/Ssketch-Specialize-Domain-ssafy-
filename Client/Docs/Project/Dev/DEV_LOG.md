@@ -64,6 +64,18 @@
   Runtime/Editor 빌드는 오류 0. 열린 Unity가 프로젝트를 점유해 Test Runner·Play Mode·
   서버 왕복은 미검증이다.
 
+## 2026-09-16 — 메인 맵 물길과 엄폐물 확장
+
+- 추가 인게임 확인: 실행 중 InGameScene의 MapDressing이 WetlandTerrain을 사용하고 새 엄폐물33개가 생성된 것을 확인. 실제 Cottage 4채의 비트리거 충돌체와 신규 엄폐물 bounds 겹침0. MainMap_water_cover_ingame.png로 전체 통합 배치 렌더 확인. 사용자 Play와 플레이어 카메라는 유지하고 임시 촬영 카메라만 생성/제거했다.
+
+- MainMapWetlandsBuilder / Tools > Main Map > Build Waterways and Dense Cover가 기존 PF_MainVillageNature에서 독립 Wetlands/PF_MainVillageWetlands 및 TerrainData를 생성하고 MapLayoutConfig.EnvironmentPrefab에 연결한다. 기반 프리팹/지형은 보존하며 재실행은 기반 원본에서 결정적으로 다시 만든다.
+- 4개 굽이치는 개울(중심선 합계 약 216.5m), 수면 y=0.52m, 얕은 하상과 흙 강둑. 기존 Synty 물 ShaderGraph/청록 재질을 복제하고 유속 표현을 0.12로 조정했다. 실제 유체 시뮬레이션이나 물살에 의한 캐릭터 힘은 없다.
+- 단단한 엄폐물 33개(바위/석벽/통나무)와 충돌 없는 물가 식생/작은 돌 420개 추가. 큰 엄폐물은 약 1.9~2.6m, 통나무는 1.35m. 원래 생성 식생 중 물에 잠기거나 횡단 출구를 막는 것만 파생 프리팹에서 제거.
+- 기존 집/광장/랜드마크/쉼터 및 연결길을 피한다. 개울별 3개 횡단 구간은 양쪽 7m에 고정 장애물을 비워 둔다.
+- 검증: Unity C# 컴파일 오류 검색 0. 단독 Play Mode 실제 CharacterController(높이1.8/반경0.35/경사45도) 스크립트 이동으로 양방향 물길 횡단 24/24, 엄폐물 Collider.Raycast 33/33 차단, 집 연결길 신규 엄폐물 침범0/기존 길 높이 변화0, 누락 스크립트0/로컬 ThirdParty 참조0. 실제 무기 발사/온라인 판정/FPS는 미검증.
+- Art/references/MainMap_water_cover.png(전체), MainMap_water_cover_close.png(Play Mode 물가) 렌더 확인. 임시 검증 씬 종료 후 InGameScene 복귀 dirty=false.
+- 기반 맵을 MainMapNatureBuilder/MainMapDetailBuilder로 다시 만들거나 고친 뒤에는 Wetlands 메뉴도 다시 실행해야 새 연결과 물길이 유지된다. 물가 수동 편집은 재생성 시 덮인다.
+
 - 2026-09-15 — 평가 페이즈가 시작되면 해당 라운드 그림 최대 4개를 목록 UI로 자동 표시하고,
   기존 제출 버튼 표현을 복제한 좌우 버튼으로 이동하도록 변경했다. 제출값 복원·다음 미평가
   그림 이동·전시장 선택 인덱스 재진입을 연결했다. Editor/Development Build의 F3 평가 카드

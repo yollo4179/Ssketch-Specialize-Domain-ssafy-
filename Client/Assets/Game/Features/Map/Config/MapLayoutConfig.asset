@@ -101,6 +101,7 @@ MonoBehaviour:
     PropClearance: 2.5
     PathClearance: 0.6
   _groundMaterial: {fileID: 2100000, guid: 12f0317eb36227c48b820b83f469c547, type: 2}
+  _environmentPrefab: {fileID: 2813150900836622627, guid: 0b71c0001162fc042910eaa7ca3890e7, type: 3}
   _pathMaterial: {fileID: 2100000, guid: 70a916a074609844c854c5c384bdc0db, type: 2}
   _placedProps:
   - Prefab: 630
