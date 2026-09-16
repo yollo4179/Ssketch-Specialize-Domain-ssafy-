@@ -67,6 +67,107 @@ bool DrawingState::UndoLastStroke(
     return iterator->second.UndoLastStroke(drawerPlayerId,removedStrokeIdentifier);
 }
 
+bool DrawingState::PickupArtwork(
+	PlayerId playerId,
+	ArtworkId artworkId
+)
+{
+	if (playerId == InvalidPlayerId || artworkId == InvalidArtworkId)
+		return false;
+
+	if(m_carriedArtworkByPlayer.contains(playerId))
+		return false;
+
+	if (m_artworkCarrierByArtwork.contains(artworkId))
+		return false;
+
+	if (m_currentArtworkOwners.contains(artworkId) == false)
+		return false;
+
+	m_carriedArtworkByPlayer.emplace(
+		playerId,
+		artworkId
+	);
+
+	m_artworkCarrierByArtwork.emplace(
+		artworkId,
+		playerId
+	);
+
+	return true;
+}
+
+bool DrawingState::DropArtwork(
+	PlayerId playerId,
+	ArtworkId artworkId
+)
+{
+	const auto player = m_carriedArtworkByPlayer.find(playerId);
+
+	if (player == m_carriedArtworkByPlayer.end())
+		return false;
+
+	if(player->second!=artworkId)
+		return false;
+
+	const auto artwork = m_artworkCarrierByArtwork.find(artworkId);
+
+	if (artwork == m_artworkCarrierByArtwork.end())
+		return false;
+
+	if (artwork->second != playerId)
+		return false;
+
+	m_carriedArtworkByPlayer.erase(player);
+	m_artworkCarrierByArtwork.erase(artwork);
+
+	return true;
+}
+
+bool DrawingState::EnterArtworkHouse(
+	ArtworkId artworkId,
+	PlayerId houseOwnerPlayerId
+)
+{
+	if (artworkId == InvalidArtworkId || houseOwnerPlayerId == InvalidPlayerId)
+		return false;
+
+	const auto owner = m_currentArtworkOwners.find(artworkId);
+
+	if (owner == m_currentArtworkOwners.end())
+		return false;
+
+	owner->second = houseOwnerPlayerId;
+
+	return true;
+}
+
+void DrawingState::ClearAllCarryState()
+{
+	m_carriedArtworkByPlayer.clear();
+	m_artworkCarrierByArtwork.clear();
+}
+
+ArtworkId DrawingState::GetCarriedArtwork(
+	PlayerId playerId
+) const
+{
+	const auto artwork = m_carriedArtworkByPlayer.find(playerId);
+
+	return artwork == m_carriedArtworkByPlayer.end()
+		? InvalidArtworkId : artwork->second;
+}
+
+PlayerId DrawingState::GetArtworkCarrier(
+	ArtworkId artworkId
+) const
+{
+	const auto player = m_artworkCarrierByArtwork.find(artworkId);
+
+	return player == m_artworkCarrierByArtwork.end()
+		? InvalidPlayerId : player->second;
+}
+
 bool DrawingState::ClearBoard(PlayerId targetPlayerId)
 {
 	if (targetPlayerId == InvalidPlayerId)
@@ -85,8 +186,10 @@ bool DrawingState::ClearBoard(PlayerId targetPlayerId)
 void DrawingState::ClearAll()
 {
 	m_boards.clear();
-	
 	m_currentArtworkOwners.clear();
+
+	m_carriedArtworkByPlayer.clear();
+	m_artworkCarrierByArtwork.clear();
 }
 
 bool DrawingState::ChangeArtworkOwner(

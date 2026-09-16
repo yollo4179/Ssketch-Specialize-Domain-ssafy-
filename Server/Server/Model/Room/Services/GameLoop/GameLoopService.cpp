@@ -4,6 +4,10 @@
 
 #include "Handler/GameLoop/GameLoopHandler.h"
 #include "Handler/Evaluation/EvaluationHandler.h"
+#include "Handler/HostAuthority/HostAuthorityHandler.h"
+
+#include "Session/ClientSession.h"
+#include "Session/SessionManager.h"
 
 #include "Model/Room/Room.h"
 
@@ -25,16 +29,27 @@ bool GameLoopService::Start()
 		std::lock_guard<std::mutex> lock(_mutex);
 		if (_running)
 			return false;
+
 		_running = true;
+
 		_state = {};
 		_state.GameLoopId = _nextGameLoopId++;
+
 		if (_state.GameLoopId == 0)
 			_state.GameLoopId = _nextGameLoopId++;
+
 		_state.Revision = 1;
 		_state.Status = GameLoopStatus::Running;
 		_state.CurrentRound = 1;
 		_state.TotalRounds = _totalRounds;
+
+		_transitionId = 0;
+		_nextPhase = GameLoopPhase::Daytime;
+		_phaseEndReason = GameLoopPhaseEndReason::TimerExpired;
 		_transitionReadyPlayers.clear();
+
+		_scheduledTaskId = Scheduler::InvalidTaskId;
+		_transitionTaskId = Scheduler::InvalidTaskId;
 	}
 
 	{
@@ -66,26 +81,46 @@ void GameLoopService::SetBroadcastContext(Room& room, SessionManager& sessionMan
 	_sessionManager = &sessionManager;
 }
 
-void GameLoopService::Stop(GameLoopEndReason reason)
+void GameLoopService::Stop(
+	GameLoopEndReason reason
+)
 {
-	Scheduler::TaskId taskId;
+	Scheduler::TaskId phaseTaskId = Scheduler::InvalidTaskId;
+	
+	Scheduler::TaskId transitionTaskId = Scheduler::InvalidTaskId;
+
+
 	GameLoopState state;
 	bool notify = false;
+
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
+
 		if (_running)
 		{
 			_running = false;
+
 			_state.Status = GameLoopStatus::Finished;
 			++_state.Revision;
+
 			state = _state;
 			notify = true;
 		}
-		taskId = _scheduledTaskId;
+		phaseTaskId = _scheduledTaskId;
 		_scheduledTaskId = Scheduler::InvalidTaskId;
+
+		transitionTaskId = _transitionTaskId;
+		_transitionTaskId = Scheduler::InvalidTaskId;
+
+		_transitionId = 0;
+		_transitionReadyPlayers.clear();
 	}
-	if (taskId != Scheduler::InvalidTaskId)
-		_scheduler.Cancel(taskId);
+	if (phaseTaskId != Scheduler::InvalidTaskId)
+		_scheduler.Cancel(phaseTaskId);
+
+	if (transitionTaskId != Scheduler::InvalidTaskId)
+		_scheduler.Cancel(transitionTaskId);
+
 	if (notify)
 		NotifyGameLoopEnd(state, reason);
 }
@@ -114,16 +149,35 @@ GameLoopState GameLoopService::GetState() const
 	return _state;
 }
 
-bool GameLoopService::CompleteTransition(uint32 transitionId)
+bool GameLoopService::CompleteTransition(
+	uint32 transitionId
+)
 {
 	uint32 nowMs = _scheduler.NowMilliseconds();
+
+	Scheduler::TaskId transitionTaskId = Scheduler::InvalidTaskId;
+
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
-		if (!_running || _state.Status != GameLoopStatus::Transition ||
+	
+		if (!_running ||
+			_state.Status != GameLoopStatus::Transition ||
 			_transitionId != transitionId)
+		{
 			return false;
+		}
+
+		_transitionId = 0;
+
+		transitionTaskId = _transitionTaskId;
+		_transitionTaskId = Scheduler::InvalidTaskId;
 	}
+
+	if (transitionTaskId != Scheduler::InvalidTaskId)
+		_scheduler.Cancel(transitionTaskId);
+
 	AdvancePhase(nowMs);
+
 	return true;
 }
 
@@ -148,7 +202,13 @@ bool GameLoopService::AcceptTransitionReady(
 
 	const auto room = weakRoom.lock();
 
-	const uint32 playerCount = room != nullptr ? room->GetPlayerCount() : 0;
+	if (room == nullptr)
+		return false;
+
+	if (room->Contains(playerId) == false)
+		return false;
+
+	const uint32 playerCount = room->GetPlayerCount();
 
 	GameLoopState state;
 	bool shouldComplete = false;
@@ -202,9 +262,88 @@ uint32 GameLoopService::GetDurationMilliseconds(GameLoopPhase phase)
 	return 0;
 }
 
-bool GameLoopService::HasTimeReached(uint32 nowMs, uint32 targetMs)
+bool GameLoopService::HasTimeReached(
+	uint32 nowMs,
+	uint32 targetMs
+)
 {
 	return static_cast<int32>(nowMs - targetMs) >= 0;
+}
+
+void GameLoopService::ScheduleTransitionTimeout(
+	uint32 transitionId
+)
+{
+	uint32 gameLoopId = 0;
+
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+
+		if (!_running ||
+			_state.Status != GameLoopStatus::Transition ||
+			_transitionId != transitionId)
+		{
+			return;
+		}
+
+		gameLoopId = _state.GameLoopId;
+	}
+
+	const uint32 delayMs = TransitionTimeoutSeconds * 1'000u;
+
+	const Scheduler::TaskId taskId = _scheduler.ScheduleAfter(
+		std::chrono::milliseconds(delayMs),
+		[
+			this,
+			gameLoopId,
+			transitionId
+		]()
+		{
+			ProcessTransitionTimeout(gameLoopId, transitionId);
+		}
+	);
+	bool shouldCancel = false;
+
+	{
+		std::lock_guard<std::mutex > lock(_mutex);
+
+		if (_running &&
+			_state.GameLoopId == gameLoopId &&
+			_state.Status == GameLoopStatus::Transition &&
+			_transitionId == transitionId)
+		{
+			_transitionTaskId = taskId;
+		}
+		else
+		{
+			shouldCancel = true;
+		}
+	}
+
+	if (shouldCancel)
+		_scheduler.Cancel(taskId);
+
+}
+
+void GameLoopService::ProcessTransitionTimeout(
+	uint32 gameLoopId,
+	uint32 transitionId
+)
+{
+
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+
+		if (!_running ||
+			_state.GameLoopId != gameLoopId ||
+			_state.Status != GameLoopStatus::Transition ||
+			_transitionId != transitionId)
+		{
+			return;
+		}
+		_transitionTaskId = Scheduler::InvalidTaskId;
+	}
+	CompleteTransition(transitionId);
 }
 
 void GameLoopService::StartRound(uint8 round, uint32 nowMs)
@@ -370,10 +509,14 @@ void GameLoopService::BeginTransition(
 {
 	GameLoopState state;
 	GameLoopPhase nextPhase;
+	uint32 transitionId = 0;
+
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
+
 		if (!_running || _state.Status != GameLoopStatus::Running)
 			return;
+		
 		switch (_state.Phase)
 		{
 		case GameLoopPhase::Daytime:
@@ -395,29 +538,98 @@ void GameLoopService::BeginTransition(
 		_state.Status = GameLoopStatus::Transition;
 		_state.PhaseEndServerTimeMs = nowMs;
 		++_state.Revision;
+
 		_transitionId = _nextTransitionId++;
+		
 		if (_transitionId == 0)
 			_transitionId = _nextTransitionId++;
+		
+		transitionId = _transitionId;
+
 		_nextPhase = nextPhase;
 		_phaseEndReason = reason;
+		
 		_transitionReadyPlayers.clear();
+		
 		state = _state;
 	}
 	NotifyPhaseEnd(state, reason);
 	NotifyTransition(state, nextPhase);
+	ScheduleTransitionTimeout(transitionId);
 }
 
-void GameLoopService::AdvancePhase(uint32 nowMs)
+void GameLoopService::AdvancePhase(
+	uint32 nowMs
+)
 {
 	GameLoopState state = GetState();
+
 	if (state.Phase == GameLoopPhase::EvaluationResult)
 	{
 		EndRound(nowMs);
+
 		if (state.CurrentRound >= state.TotalRounds)
 		{
 			Stop(GameLoopEndReason::Completed);
+
+			std::weak_ptr<Room> weakRoom;
+
+			SessionManager* sessionManager = nullptr;
+
+			{
+				std::lock_guard<std::mutex> lock(_mutex);
+
+				if (_room != nullptr)
+					weakRoom = _room->shared_from_this();
+
+				sessionManager = _sessionManager;
+			}
+
+			const auto room = weakRoom.lock();
+
+			if (room != nullptr)
+			{
+				room->PushJob(
+					[
+						weakRoom,
+						sessionManager
+					]()
+					{
+						const auto room = weakRoom.lock();
+
+						if (room == nullptr)
+							return;
+						HostAuthorityEndedInfo endedInfo{};
+
+
+						if (room->CompleteMatch(endedInfo) == false)
+							return;
+
+						if (sessionManager == nullptr)
+							return;
+
+						const PlayerId hostPlayerId = room->GetHostPlayerId();
+
+						const auto hostSession = sessionManager->FindByPlayerId(hostPlayerId);
+
+						if (hostSession == nullptr ||
+							hostSession->IsConnected() == false)
+						{
+							return;
+						}
+						
+						HostAuthorityHandler::HandleMatchCompleted(
+							*hostSession,
+							room,
+							endedInfo
+						);
+					}
+				);
+			}
+
 			return;
 		}
+
 		StartRound(static_cast<uint8>(state.CurrentRound + 1), nowMs);
 		return;
 	}
@@ -430,22 +642,59 @@ void GameLoopService::SchedulePhaseEnd()
 	uint32 delayMs;
 	uint32 gameLoopId;
 	uint32 revision;
+
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
-		if (!_running || _state.Status != GameLoopStatus::Running)
+
+		if (!_running ||
+			_state.Status != GameLoopStatus::Running)
+		{
 			return;
+		}
+
 		const uint32 nowMs = _scheduler.NowMilliseconds();
+
 		delayMs = HasTimeReached(nowMs, _state.PhaseEndServerTimeMs)
-			? 0u : _state.PhaseEndServerTimeMs - nowMs;
+			? 0u 
+			: _state.PhaseEndServerTimeMs - nowMs;
+
 		gameLoopId = _state.GameLoopId;
 		revision = _state.Revision;
 	}
+
 	const Scheduler::TaskId taskId = _scheduler.ScheduleAfter(
 		std::chrono::milliseconds(delayMs),
-		[this, gameLoopId, revision]() { ProcessPhaseEnd(gameLoopId, revision); });
-	std::lock_guard<std::mutex> lock(_mutex);
-	if (_running && _state.GameLoopId == gameLoopId && _state.Revision == revision)
-		_scheduledTaskId = taskId;
+		[
+			this,
+			gameLoopId,
+			revision
+		]() { 
+			ProcessPhaseEnd(gameLoopId, revision); 
+		}
+	);
+
+	bool shouldCancel = false;
+
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+
+		if (_running &&
+			_state.GameLoopId == gameLoopId &&
+			_state.Revision == revision &&
+			_state.Status == GameLoopStatus::Running)
+		{
+			_scheduledTaskId = taskId;
+
+		}
+		else
+			shouldCancel = true;
+	}
+
+	if (shouldCancel &&
+		taskId != Scheduler::InvalidTaskId)
+	{
+		_scheduler.Cancel(taskId);
+	}
 }
 
 void GameLoopService::ProcessPhaseEnd(uint32 gameLoopId, uint32 revision)
