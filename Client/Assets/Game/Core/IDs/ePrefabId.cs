@@ -220,4 +220,11 @@
 
     // 연막탄 — 터진 자리 주변을 연기로 채웁니다.
     PICKUP_SMOKE_GRENADE = 657,
+
+    // 함정 3종 — 구현은 있으나 <b>지금은 배포하지 않습니다</b>(팀 결정). 카탈로그의
+    // NetworkDefinitionId 가 이 번호를 가리키고 있어, 번호가 재사용되지 않도록 여기에
+    // 남겨 둡니다. 다시 쓰기로 하면 CombatSliceBootstrap 의 배치 한 줄만 되살리면 됩니다.
+    PICKUP_TRAP_VISION = 658,
+    PICKUP_TRAP_BIND = 659,
+    PICKUP_TRAP_EXPLOSIVE = 660,
 }
