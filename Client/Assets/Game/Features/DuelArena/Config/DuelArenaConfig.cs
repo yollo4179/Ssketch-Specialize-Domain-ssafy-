@@ -57,6 +57,8 @@ public sealed class DuelArenaConfig : ScriptableObject
     [SerializeField, Min(0f)] private float _resultHoldSeconds = 2.5f;
 
     [Header("결투 분위기")]
+    [SerializeField] private Material _moodSkybox;
+    public Material MoodSkybox => _moodSkybox;
     [Tooltip("결투 동안의 환경광입니다. 낮게 잡을수록 그늘이 깊어집니다.")]
     [SerializeField] private Color _moodAmbient = new Color(0.10f, 0.08f, 0.12f);
 
