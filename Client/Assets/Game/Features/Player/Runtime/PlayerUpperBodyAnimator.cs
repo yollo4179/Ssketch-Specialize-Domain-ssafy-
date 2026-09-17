@@ -76,6 +76,37 @@ public sealed class PlayerUpperBodyAnimator : MonoBehaviour
         _networkCarrying = carrying;
     }
 
+    /// <summary>
+    /// 이미 <see cref="Configure"/>를 받은 적이 있는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 설정을 받지 않은 동안은 <c>Update</c>가 곧바로 되돌아가 <b>아무것도 하지 않습니다</b>.
+    /// 대기방 무대는 이 컴포넌트를 일부러 켜지 않습니다 — 대기방에는 들 아이템도 옮길
+    /// 그림도 없기 때문입니다. 외형을 갈아입히는 쪽이 그 사실을 모르고
+    /// <see cref="Configure"/>를 불러 버리면 잠자던 것이 깨어나므로, 깨우지 않고
+    /// 갈아끼우기만 할 수 있게 이 값을 내줍니다.
+    /// </remarks>
+    public bool IsConfigured => _animator != null;
+
+    /// <summary>
+    /// 보고 있던 Animator만 새 것으로 갈아끼웁니다.
+    /// </summary>
+    /// <remarks>
+    /// 외형을 교체하면 Animator 가 새 것이 되지만, <b>무엇을 관찰할지</b>(로컬 장비·운반
+    /// 대 네트워크 확정)는 이 컴포넌트를 세운 쪽이 정한 것이라 그대로 둡니다.
+    /// <see cref="Configure"/>를 다시 부르면 그 선택이 기본값으로 덮여, 원격 캐릭터가
+    /// 남의 장비 대신 <b>내</b> 장비를 보게 되는 식으로 어긋납니다.
+    ///
+    /// 컨트롤러는 캐릭터마다 다르므로 레이어·파라미터 캐시는 비웁니다.
+    /// </remarks>
+    public void RebindAnimator(Animator animator)
+    {
+        _animator = animator;
+        RefreshAnimatorController();
+        _wasHolding = false;
+        _pickUpRemaining = 0f;
+    }
+
     /// <summary>Animator Controller 교체 뒤 캐시된 UpperBody 레이어 번호를 무효화합니다.</summary>
     public void RefreshAnimatorController()
     {
