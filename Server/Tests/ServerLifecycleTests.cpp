@@ -276,11 +276,13 @@ void TransitionPermissionsAndDuplicateReady()
         Check(room->AcceptGameLoopTransitionReady(3, state.GameLoopId, 1, state.Revision, true), "remaining guest ready failed");
         Check(!room->AcceptGameLoopTransitionReady(1, state.GameLoopId, 1, state.Revision, true), "duplicate advanced twice");
         Check(room->GetGameLoopState().Phase == GameLoopPhase::Night && room->CanDraw(1, 1), "next phase not committed");
-        Check(events->Events.size() == 9, "duplicate ready emitted an extra event");
+        Check(events->Events.size() == 10, "duplicate ready emitted an extra event");
         Check(std::get<GamePhaseTransitionReady>(events->Events[6]).ReadyPlayerCount == 1 &&
             std::get<GamePhaseTransitionReady>(events->Events[7]).ReadyPlayerCount == 2,
             "ready event contains departed players");
-        Check(std::get<GamePhaseStarted>(events->Events[8]).State.Phase == GameLoopPhase::Night,
+        Check(std::holds_alternative<ArtworkOwnershipPublished>(events->Events[8]),
+            "night artwork initialization not published");
+        Check(std::get<GamePhaseStarted>(events->Events[9]).State.Phase == GameLoopPhase::Night,
             "phase start event missing after ready barrier");
     });
     scheduler.Stop();
@@ -508,10 +510,124 @@ void DeathmatchLifecycle()
         "evaluation/deathmatch/final ranking/end event ordering incorrect");
 }
 
+void PaintingTheftLifecycle()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Check(room->Enter(2, L"") == JoinRoomResult::Success, "B join failed");
+    Check(room->Enter(3, L"") == JoinRoomResult::Success, "C join failed");
+    auto events = std::make_shared<RecordingEvents>();
+    events->Owner = room;
+    std::promise<void> night, dawn;
+    auto nightReady = night.get_future();
+    auto dawnReady = dawn.get_future();
+    const std::weak_ptr<Room> weak = room;
+    events->AfterPublished = [weak, &night, &dawn](const GameLoopEvent& event) {
+        const auto owner = weak.lock();
+        if (const auto* transition = std::get_if<GamePhaseTransitionStarted>(&event)) {
+            const auto copy = *transition;
+            (void)owner->PushControlJob([owner, copy]() {
+                for (auto player : owner->GetPlayerIds())
+                    owner->AcceptGameLoopTransitionReady(player, copy.State.GameLoopId,
+                        copy.TransitionId, copy.State.Revision, true);
+            });
+        }
+        if (const auto* phase = std::get_if<GamePhaseStarted>(&event)) {
+            if (phase->State.Phase == GameLoopPhase::Night) night.set_value();
+            if (phase->State.Phase == GameLoopPhase::Dawn) dawn.set_value();
+        }
+    };
+    scheduler.Start();
+    Start(room, events);
+    Check(nightReady.wait_for(20s) == std::future_status::ready, "night not reached");
+    InRoom(room, [&]() {
+        const auto loop = room->GetGameLoopState();
+        const auto context = room->GetHostAuthorityContext();
+        const auto artB = static_cast<EntityId>(1124);
+        const auto artA = static_cast<EntityId>(1125);
+        for (const auto pair : {std::pair{artB, PlayerId{2}}, std::pair{artA, PlayerId{1}}})
+            Check(room->AcceptHostObjectSpawn({.Context=context, .HostPlayerId=1,
+                .EntityIdentifier=pair.first, .OwnerEntityIdentifier=room->GetEntityId(pair.second),
+                .Revision=1, .Fingerprint=123, .IsPainting=true}) == HostAuthorityMutationResult::Accepted,
+                "painting spawn failed");
+        auto commit = [&](EntityId object, PlayerId player, bool carried, uint32 revision, uint64 id) {
+            EntityId actor = InvalidEntityId;
+            uint64 ingress = 0;
+            Check(room->AcceptObjectInteractionRequest({.Context=context, .PlayerIdentifier=player,
+                .RequestIdentifier=id, .Fingerprint=id, .ActorEntityIdentifier=actor, .IngressOrder=ingress})
+                == HostAuthorityMutationResult::Accepted, "interaction registration failed");
+            return room->AcceptHostObjectStateCommit({.Context=context, .HostPlayerIdentifier=1,
+                .ActorEntityIdentifier=actor, .RequestIdentifier=id, .CommittedSequence=static_cast<uint32>(id),
+                .ObjectEntityIdentifier=object, .ObjectRevision=revision, .Fingerprint=id,
+                .IsPainting=true, .IsCarried=carried});
+        };
+        auto stateOf = [&](ArtworkId id) {
+            for (const auto state : room->GetArtworkOwnershipStates())
+                if (state.ArtworkIdentifier == id) return state;
+            throw std::runtime_error("missing artwork state");
+        };
+        Check(stateOf(2).CurrentOwner == 2 && stateOf(2).Carrier == 0, "initial house incorrect");
+        Check(commit(artB, 1, true, 2, 100) == HostAuthorityMutationResult::Accepted, "A cannot carry B");
+        Check(stateOf(2).OriginalOwner == 2 && stateOf(2).CurrentOwner == 2 && stateOf(2).Carrier == 1,
+            "pickup changed ownership");
+        Check(commit(artA, 1, true, 2, 101) == HostAuthorityMutationResult::Rejected, "two paintings carried");
+        Check(commit(artB, 3, true, 3, 102) == HostAuthorityMutationResult::Rejected, "two carriers accepted");
+        Check(!room->AcceptArtworkHouseEntry(2, context, loop.GameLoopId, 1, artB, 3, 1), "guest changed owner");
+        Check(!room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 2, artB, 3, 1), "stale round accepted");
+        Check(!room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 99, 1), "unknown house accepted");
+        auto stale = context; ++stale.WorldEpoch;
+        Check(!room->AcceptArtworkHouseEntry(1, stale, loop.GameLoopId, 1, artB, 3, 1), "stale world accepted");
+        Check(room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 3, 1), "C house rejected");
+        Check(!room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 2, 1), "replay changed owner");
+        Check(stateOf(2).CurrentOwner == 3 && stateOf(2).Carrier == 1, "house entry changed carrier");
+        Check(stateOf(2).CurrentHouseOwner == 3, "inside house state missing");
+        Check(room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 0, 2), "house exit rejected");
+        Check(stateOf(2).CurrentHouseOwner == 0 && stateOf(2).CurrentOwner == 3 && stateOf(2).Carrier == 1,
+            "exit changed ownership or carrier");
+        Check(!room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 3, 1),
+            "stale entry switched off outside marker");
+        Check(room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 3, 3), "reentry rejected");
+        Check(stateOf(2).CurrentHouseOwner == 3, "reentry did not clear outside marker");
+        Check(room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artB, 0, 4), "second exit rejected");
+        Check(commit(artB, 1, false, 3, 103) == HostAuthorityMutationResult::Accepted, "drop failed");
+        Check(stateOf(2).CurrentOwner == 3 && stateOf(2).Carrier == 0, "drop changed ownership");
+        Check(stateOf(2).CurrentHouseOwner == 0, "outdoor drop cleared outside marker");
+        Check(commit(artA, 1, true, 2, 104) == HostAuthorityMutationResult::Accepted, "self pickup rejected");
+        Check(room->AcceptArtworkHouseEntry(1, context, loop.GameLoopId, 1, artA, 1, 1), "self house rejected");
+        Check(commit(artA, 1, false, 3, 105) == HostAuthorityMutationResult::Accepted, "self drop rejected");
+        Check(commit(artB, 1, true, 4, 106) == HostAuthorityMutationResult::Accepted, "repick failed");
+        Check(commit(artA, 2, true, 4, 107) == HostAuthorityMutationResult::Accepted, "guest carry failed");
+        Check(room->Leave(2) == LeaveRoomResult::Success, "carrier disconnect failed");
+        Check(stateOf(1).Carrier == 0 && stateOf(1).CurrentOwner == 1,
+            "carrier disconnect changed ownership or left carry state");
+    });
+    Check(dawnReady.wait_for(20s) == std::future_status::ready, "night did not end");
+    scheduler.Stop();
+    InRoom(room, [&]() {
+        for (const auto state : room->GetArtworkOwnershipStates()) {
+            Check(state.Carrier == 0, "night end left a carrier");
+            if (state.ArtworkIdentifier == 2)
+                Check(state.OriginalOwner == 2 && state.CurrentOwner == 3, "night end changed owner");
+        }
+        const auto loop = room->GetGameLoopState();
+        Check(!room->AcceptArtworkHouseEntry(1, room->GetHostAuthorityContext(), loop.GameLoopId, 1,
+            static_cast<EntityId>(1124), 2, 2), "house entry after night accepted");
+        Check(room->SubmitEvaluation(1, loop.GameLoopId, 1, {{2,10,"stolen"}, {1,4,"own"}}), "evaluation failed");
+        const auto result = room->FinalizeEvaluationRound();
+        for (const auto& player : result.TotalPlayerScores)
+            Check(player.TotalScore == (player.PlayerIdentifier == 3 ? 10 : player.PlayerIdentifier == 1 ? 4 : 0),
+                "evaluation not credited to current owner");
+    });
+}
+
 int main(int argc, char** argv)
 {
     try
     {
+        if (argc > 1 && std::string(argv[1]) == "--painting-flow") {
+            PaintingTheftLifecycle(); std::cout << "PASS painting theft lifecycle, ownership and scoring\n";
+            return 0;
+        }
         if (argc > 1 && std::string(argv[1]) == "--deathmatch-flow") {
             DeathmatchLifecycle(); std::cout << "PASS full deathmatch lifecycle and event order\n";
             return 0;

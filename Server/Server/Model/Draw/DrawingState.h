@@ -8,6 +8,10 @@
 class DrawingState final
 {
 public:
+	void BeginNight(const std::vector<PlayerId>& playerIds);
+	std::vector<ArtworkOwnershipState> GetOwnershipStates() const;
+	bool CanPickupArtwork(PlayerId playerId, ArtworkId artworkId) const;
+	bool CanDropArtwork(PlayerId playerId, ArtworkId artworkId) const;
 
 	bool AppendChunk(
 		PlayerId	drawerPlayerId,
@@ -49,6 +53,7 @@ public:
 	);
 
 	void ClearAllCarryState();
+	bool ExitArtworkHouse(ArtworkId artworkId);
 
 	ArtworkId GetCarriedArtwork(
 		PlayerId playerId
@@ -81,6 +86,7 @@ private:
 	std::unordered_map<PlayerId, DrawingBoard> m_boards;
 
 	std::unordered_map<ArtworkId, PlayerId> m_currentArtworkOwners;
+	std::unordered_map<ArtworkId, PlayerId> m_currentHouses;
 
 	std::unordered_map<PlayerId, ArtworkId> m_carriedArtworkByPlayer;
 

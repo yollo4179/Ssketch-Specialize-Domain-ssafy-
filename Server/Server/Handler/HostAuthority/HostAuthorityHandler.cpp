@@ -168,6 +168,10 @@ namespace
 			objectState.Mode == HostAuthorityPacket::ObjectMode::Carried;
 		const bool isWorld =
 			objectState.Mode == HostAuthorityPacket::ObjectMode::WorldDynamic;
+		if (objectState.PaintingIdentifier != 0 &&
+			(objectState.PaintingIdentifier != objectState.ObjectEntityIdentifier ||
+			 (!isCarried && !isWorld)))
+			return false;
 		if (isEquipped)
 		{
 			return objectState.HolderEntityIdentifier == prefix.ActorEntityIdentifier &&
@@ -689,7 +693,9 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 			.CommittedSequence = prefix.CommitSequence,
 			.ObjectEntityIdentifier = objectEntityId,
 			.ObjectRevision = objectState.ObjectRevision,
-			.Fingerprint = fingerprint
+			.Fingerprint = fingerprint,
+			.IsPainting = objectState.PaintingIdentifier != 0,
+			.IsCarried = objectState.Mode == HostAuthorityPacket::ObjectMode::Carried
 		};
 		const HostAuthorityMutationResult accepted =
 			room->AcceptHostObjectStateCommit(request);
@@ -723,6 +729,7 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 				committedPayload,
 				static_cast<uint32>(room->GetEntityId(playerId)));
 		}
+		if (request.IsPainting) room->PublishArtworkOwnership();
 	});
 }
 
@@ -878,6 +885,22 @@ bool HostAuthorityHandler::HandleWorldTransaction(
 
 // 2400/2401은 "현재 호스트만 생성 확정 가능"한 TCP relay입니다. Room 검증이
 // host player + WorldContext + 동적 EntityId 범위 + revision/idempotency를 한 번에 확인합니다.
+bool HostAuthorityHandler::HandleArtworkHouseEntry(ClientSession& session,
+    const HostAuthorityPacket::C2SArtworkHouseEntryPacket& packet)
+{
+    const auto resolved = ResolveSessionRoom(session);
+    if (!resolved.Room || packet.Sequence == 0)
+        return false;
+    return resolved.Room->PushJob([room = resolved.Room, host = resolved.PlayerIdentifier, packet]() {
+        if (!room->AcceptArtworkHouseEntry(host, ToDomain(packet.Context), packet.GameLoopId,
+            packet.Round, packet.ObjectEntityIdentifier, packet.HouseOwnerPlayerIdentifier, packet.Sequence))
+            LogManager::ChannelWarn("host_authority", "artwork_house_entry_rejected",
+                "room_id=" + std::to_string(room->GetRoomId()) + " object_id=" +
+                std::to_string(static_cast<uint16>(packet.ObjectEntityIdentifier)) +
+                " sequence=" + std::to_string(packet.Sequence));
+    });
+}
+
 bool HostAuthorityHandler::HandleObjectSpawn(
 	ClientSession& session,
 	const HostAuthorityPacket::HostObjectSpawnPacket& packet)
@@ -898,7 +921,9 @@ bool HostAuthorityHandler::HandleObjectSpawn(
 			.EntityIdentifier = packet.Record.EntityIdentifier,
 			.OwnerEntityIdentifier = packet.Record.OwnerEntityIdentifier,
 			.Revision = packet.Record.SpawnRevision,
-			.Fingerprint = Fingerprint(packet.Record)
+			.Fingerprint = Fingerprint(packet.Record),
+			.IsPainting = packet.Record.PrefabDefinitionIdentifier ==
+				HostAuthorityPacket::PaintingPrefabDefinitionIdentifier
 		};
 		const HostAuthorityMutationResult result =
 			room->AcceptHostObjectSpawn(request);
@@ -963,6 +988,7 @@ bool HostAuthorityHandler::HandleObjectDespawn(
 			playerId,
 			PacketIdentifier::S2CObjectDespawnNotification,
 			notification);
+		room->PublishArtworkOwnership();
 	});
 }
 

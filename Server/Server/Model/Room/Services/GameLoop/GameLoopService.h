@@ -35,6 +35,7 @@ public:
 	bool IsRunning() const;
 	GameLoopState GetState() const;
 	void FinishDeathmatch();
+	void PublishArtworkOwnership();
 
 	bool CompleteTransition(uint32 transitionId);
 	bool AcceptTransitionReady(PlayerId playerId, uint32 gameLoopId, uint32 transitionId, uint32 revision, bool isReady);
