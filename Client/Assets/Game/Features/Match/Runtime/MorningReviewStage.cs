@@ -231,16 +231,30 @@ public sealed class MorningReviewStage
         if (_card != null) return;
 
         GameObject cardObject = _services.Prefabs.Create(ePrefabId.MORNING_REVIEW);
-        _card = cardObject.GetComponent<UI_MorningReview>();
-        if (_card == null)
+        UI_MorningReview card = cardObject.GetComponent<UI_MorningReview>();
+        if (card == null)
         {
+            UnityEngine.Object.Destroy(cardObject);
             throw new InvalidOperationException(
                 "MORNING_REVIEW 프리팹에 UI_MorningReview 컴포넌트가 없습니다.");
         }
 
-        _services.UI.RegisterAll(new List<UIBase> { _card });
-        _card.Submitted += OnCardSubmitted;
-        _card.CloseRequested += CloseCard;
+        try
+        {
+            // 등록이 끝난 뒤에만 필드에 보관합니다. 등록 중 예외가 나도 다음 호출이
+            // 초기화되지 않은 카드를 정상 카드로 오인하지 않아야 합니다.
+            _services.UI.RegisterAll(new List<UIBase> { card });
+            card.Submitted += OnCardSubmitted;
+            card.CloseRequested += CloseCard;
+            _card = card;
+        }
+        catch
+        {
+            // RegisterAll이 초기화 뒤 실패하는 경우까지 포함해 부분 등록을 되돌립니다.
+            _services.UI.Unregister(card);
+            UnityEngine.Object.Destroy(cardObject);
+            throw;
+        }
     }
 
     private void OnCardSubmitted(PaintingReview review)
@@ -270,7 +284,7 @@ public sealed class MorningReviewStage
         Completed?.Invoke();
     }
 
-    /// <summary>페이즈 컨트롤러가 파괴될 때 구독을 끊습니다.</summary>
+    /// <summary>페이즈 컨트롤러가 파괴될 때 카드의 등록과 구독을 함께 정리합니다.</summary>
     public void Dispose()
     {
         Close();
@@ -279,6 +293,8 @@ public sealed class MorningReviewStage
         {
             _card.Submitted -= OnCardSubmitted;
             _card.CloseRequested -= CloseCard;
+            _services.UI.Unregister(_card);
+            UnityEngine.Object.Destroy(_card.gameObject);
             _card = null;
         }
 

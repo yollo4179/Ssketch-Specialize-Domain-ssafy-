@@ -1120,3 +1120,4 @@
 2026-09-16: 인게임 메뉴 Resources 폴더 메타데이터 누락 수정, 에디터 재임포트/로드 확인 도구와 Resources 경로 회귀 검사 추가. 실제 Unity 실행 미검증.
 
 2026-09-16: Unity 로그로 설치 프리팹의 잘못된 fileID와 재임포트 도구의 잘못된 GUID/줄바꿈 확인 및 수정. 수정 후 PrefabImporter 정상 임포트 확인.
+2026-09-17: `MorningReviewStage.Dispose()`가 평가 카드를 UIManager에서 해제하고 파괴하도록 수정. 카드 생성은 등록 성공 후 필드에 확정하고 실패 시 부분 등록과 GameObject를 정리해, 재매치의 중복 등록 및 후속 null 바인딩 예외를 차단. Runtime C# 빌드 오류 0, Unity Play Mode 미검증.
