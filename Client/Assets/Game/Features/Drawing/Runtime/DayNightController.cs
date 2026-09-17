@@ -223,6 +223,19 @@ public sealed class DayNightController : MonoBehaviour
     private GamePhase _lastPhase = GamePhase.Day;
     private bool _hasLastPhase;
 
+    // 페이즈 사이를 몰아서 지나가는 전환 스윕입니다. PhaseTransitionCutscene 이 켭니다.
+    private bool _sweeping;
+    private float _sweepFromHour;
+    private float _sweepForwardHours;
+    private float _sweepSeconds;
+    private float _sweepElapsed;
+
+    /// <summary>이 페이즈가 되면 스윕을 놓습니다 — 전환이 끝났다는 신호입니다.</summary>
+    private GamePhase _sweepReleasePhase;
+
+    /// <summary>스윕이 끝난 뒤 페이즈가 안 바뀌어도 이만큼 지나면 손을 뗍니다(초).</summary>
+    private const float SweepHoldLimitSeconds = 6f;
+
     private void Awake()
     {
         Instance = this;
@@ -523,6 +536,47 @@ public sealed class DayNightController : MonoBehaviour
     }
 
     /// <summary>
+    /// 페이즈 사이의 시간대를 <paramref name="seconds"/>초에 몰아서 지나갑니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>전환 컷씬이 부릅니다.</b> 페이즈 전환은 서버가 전원의 준비를 기다리는 구간이라,
+    /// 그동안 <see cref="PhaseController.CurrentPhase"/>는 아직 <b>이전 페이즈</b>입니다.
+    /// 그대로 두면 하늘은 "낮의 끝(16시)"에 붙박여 있다가 다음 페이즈가 시작하는 순간
+    /// 21시로 튑니다 — 노을이 통째로 사라집니다. 그래서 그 구간만 컷씬이 직접 몹니다.
+    /// </para>
+    /// <para>
+    /// <b>목표에 닿아도 페이즈가 <paramref name="releaseOnPhase"/>가 될 때까지 붙잡고
+    /// 있습니다.</b> 스윕이 끝나자마자 손을 떼면, 아직 이전 페이즈인 계산이 시각을 낮의
+    /// 끝(16시)으로 되돌려 하늘이 한 번 되감깁니다 — 온라인에서는 컷신이 끝나고 서버의
+    /// 2904 가 도착하기까지 그 틈이 실제로 생깁니다. 오프라인은 부르는 시점에 이미
+    /// 페이즈가 바뀌어 있으므로 그 자리에서 놓습니다.
+    /// </para>
+    /// <para>
+    /// <see cref="SweepHoldLimitSeconds"/>가 지나면 페이즈와 무관하게 놓습니다 — 서버
+    /// 전환이 유실돼도 하늘이 영원히 멈춰 있지는 않게 하려는 것입니다.
+    /// </para>
+    /// </remarks>
+    public void SweepTo(float targetHour, float seconds, GamePhase releaseOnPhase)
+    {
+        _sweeping = true;
+        _sweepFromHour = _hourOfDay;
+        _sweepForwardHours = SkyClock.ForwardHours(_hourOfDay, targetHour);
+        _sweepSeconds = Mathf.Max(0.05f, seconds);
+        _sweepElapsed = 0f;
+        _sweepReleasePhase = releaseOnPhase;
+    }
+
+    /// <summary>스윕을 즉시 놓습니다. 컷씬이 중간에 끊길 때 씁니다.</summary>
+    public void ReleaseSweep() => _sweeping = false;
+
+    /// <summary>지금 해가 있는 방향입니다. 전환 컷신이 노을 쪽을 바라보는 데 씁니다.</summary>
+    public Vector3 SunDirection => _sunDirection;
+
+    /// <summary>지금 전환 스윕이 하늘을 몰고 있습니까.</summary>
+    public bool IsSweeping => _sweeping;
+
+    /// <summary>
     /// 시각을 이번 프레임 위치로 옮깁니다.
     ///
     /// 목표 시각으로 곧장 뛰지 않고 속도를 제한하는 이유는 페이즈 스킵 때문입니다.
@@ -532,9 +586,48 @@ public sealed class DayNightController : MonoBehaviour
     /// </summary>
     private void AdvanceClock(float deltaTime)
     {
+        // 스윕 중에는 속도 제한을 걸지 않습니다. 제한은 "페이즈를 건너뛰어 목표가 멀어진"
+        // 사고를 완만하게 만드는 장치인데, 스윕은 그 먼 거리를 일부러 가는 중입니다.
+        if (_sweeping)
+        {
+            _hourOfDay = AdvanceSweep(deltaTime);
+            return;
+        }
+
         float target = ComputeTargetHour(deltaTime);
         float maxStep = LongestSpanHours / Mathf.Max(0.01f, _transitionDuration) * deltaTime;
         _hourOfDay = SkyClock.MoveTowards(_hourOfDay, target, maxStep);
+    }
+
+    /// <summary>전환 스윕의 이번 프레임 시각입니다.</summary>
+    private float AdvanceSweep(float deltaTime)
+    {
+        _sweepElapsed += deltaTime;
+
+        float progress = Mathf.Clamp01(_sweepElapsed / _sweepSeconds);
+
+        // 양 끝을 부드럽게 합니다. 직선으로 몰면 컷씬이 시작하고 끝나는 순간 하늘이
+        // 덜컥 움직이는 것이 보입니다.
+        float eased = Mathf.SmoothStep(0f, 1f, progress);
+        float hour = SkyClock.Normalize(_sweepFromHour + _sweepForwardHours * eased);
+
+        if (progress < 1f) return hour;
+
+        PhaseController phase = PhaseController.Current;
+        bool transitionDone = phase == null || phase.CurrentPhase == _sweepReleasePhase;
+        bool heldTooLong = _sweepElapsed >= _sweepSeconds + SweepHoldLimitSeconds;
+
+        if (transitionDone || heldTooLong)
+        {
+            _sweeping = false;
+
+            // 다음 페이즈 계산이 이 자리에서 이어지도록 맞춰 둡니다 — 서버 진행이라
+            // 진행률을 모를 때 _freeHour 가 구간의 시작이 됩니다.
+            _freeHour = hour;
+            _hasLastPhase = false;
+        }
+
+        return hour;
     }
 
     /// <summary>지금 페이즈와 그 진행률이 가리키는 시각입니다.</summary>

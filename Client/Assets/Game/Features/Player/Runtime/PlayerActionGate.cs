@@ -25,9 +25,29 @@ public static class PlayerActionGate
     /// 한 쌍뿐이라 어긋날 여지가 없습니다.</summary>
     private static bool _isUIBlocking;
     public static bool IsMenuBlocking { get; set; }
+
+    /// <summary>
+    /// 페이즈 전환 컷신이 도는 중입니다(<see cref="PhaseTransitionCutscene"/>).
+    /// </summary>
+    /// <remarks>
+    /// <b>메뉴와 따로 두는 이유.</b> 컷신 동안 <see cref="IsMenuBlocking"/>을 켜서 쓰면,
+    /// 그 사이에 플레이어가 ESC 로 메뉴를 열었다 닫는 순간 메뉴 쪽이 그것을 끕니다 —
+    /// 컷신은 아직 도는데 조작이 풀립니다. 소유자가 다르면 깃발도 달라야 합니다.
+    /// </remarks>
+    public static bool IsCutscenePlaying { get; set; }
+
+    /// <summary>
+    /// 지금 화면이 플레이어의 것이 아닙니다 — 메뉴가 떠 있거나 컷신이 도는 중입니다.
+    /// </summary>
+    /// <remarks>
+    /// 시선과 이동을 막는 쪽은 이것을 봅니다. 둘을 따로 확인하면 한쪽을 빠뜨려
+    /// "컷신 중에 화면은 하늘인데 캐릭터는 걸어가는" 상태가 생깁니다.
+    /// </remarks>
+    public static bool IsInputSuspended => IsMenuBlocking || IsCutscenePlaying;
+
     public static bool IsUIBlocking
     {
-        get => _isUIBlocking || IsMenuBlocking;
+        get => _isUIBlocking || IsInputSuspended;
         set => _isUIBlocking = value;
     }
 

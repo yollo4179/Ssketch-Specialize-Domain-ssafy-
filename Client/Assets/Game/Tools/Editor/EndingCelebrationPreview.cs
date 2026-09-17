@@ -4,9 +4,21 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>Editor-only sample results; never included in builds or saved into the scene.</summary>
+[InitializeOnLoad]
 public static class EndingCelebrationPreview
 {
     private const string Key="SSketch.EndingPreview";
+    private const string AutoConnectKey="SSketch.DevPlaytest.Enabled";
+    private const string RestoreKey="SSketch.EndingPreview.RestoreAutoConnect";
+    static EndingCelebrationPreview()
+    {
+        EditorApplication.playModeStateChanged+=state=>
+        {
+            if(state!=PlayModeStateChange.EnteredEditMode||!SessionState.GetBool(RestoreKey,false))return;
+            EditorPrefs.SetBool(AutoConnectKey,true);
+            SessionState.SetBool(RestoreKey,false);
+        };
+    }
     [MenuItem("Tools/Ending/Preview Golden Throne")]
     public static void Golden()=>Open(false);
     [MenuItem("Tools/Ending/Preview Deathmatch Chair")]
@@ -17,6 +29,8 @@ public static class EndingCelebrationPreview
         if(EditorSceneManager.GetActiveScene().isDirty)
             throw new System.InvalidOperationException("현재 씬의 변경을 저장한 뒤 엔딩 미리보기를 실행하세요.");
         EditorSceneManager.OpenScene("Assets/Game/App/Scenes/EndingScene.unity");
+        SessionState.SetBool(RestoreKey,EditorPrefs.GetBool(AutoConnectKey,false));
+        EditorPrefs.SetBool(AutoConnectKey,false);
         SessionState.SetInt(Key,duel?1:0);
         EditorApplication.isPlaying=true;
     }

@@ -1,5 +1,17 @@
 # Current Implementation State
 
+## 2026-09-17 — 대기실 복귀 후 재경기 상태 초기화
+
+- 실제 로컬 서버 재경기에서 새 씬이 이전 Finished 스냅샷을 재생해 엔딩으로 되돌아가는 문제를 발견했다.
+- Room.GameStarted에서 GameLoop 상태를 먼저 비우고, 종료 시 참가자 준비 표시도 서버와 같이 초기화했다.
+- 클라이언트 회귀 테스트 14개, 서버 도메인 테스트 9개 그룹 통과. 실제 재생 결과와 범위는 [REMATCH_VERIFICATION.md](REMATCH_VERIFICATION.md)에 기록한다.
+
+## 2026-09-17 — 엔딩 미리보기 Play 검증 완료
+
+- 황금 의자/데스매치 의자 미리보기에서 4명 배치, 승자 식별, 의자 분기, 평점 9.4 표시와 카메라 이동을 확인했다. 최종 실행 콘솔 오류 0.
+- Quick Playtest 자동 접속은 미리보기 동안만 끄고 종료 시 기존 설정으로 복원한다. 복원도 확인했다.
+- 병행 반영된 캐릭터 카탈로그 연결은 유지했다. 신규 캐릭터 체형 보정과 온라인 전체 경기 검증은 이 시점에 미실행이었다.
+
 ## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
 
 - 서버 EvaluationPacket.h, EvaluationBroadcaster.cpp 및 Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md의 TCP 4바이트 헤더/7바이트 prefix/13바이트 entry 계약에 맞춰 DTO·codec·registry 추가.
