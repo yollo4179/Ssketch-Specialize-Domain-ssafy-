@@ -62,7 +62,10 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 break;
             case GameLoopChangeKind.PhaseStarted:
                 _handledTransitionId = 0;
-                _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
+                // 결투 페이즈는 그리기 페이즈로 옮길 값이 없습니다. PhaseController 가
+                // 결투장을 여는 쪽으로 따로 갈라 받습니다.
+                if (IsDrawingPhase(state.Phase))
+                    _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
                 _phaseController.ApplyServerPhaseStarted(
                     state.Phase, state.CurrentRound,
                     state.DisplaySecondsRemaining, state.Revision);
@@ -125,13 +128,18 @@ public sealed class InGamePhaseCoordinator : IDisposable
 
         if (state.HasStartedPhase)
         {
-            _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
+            if (IsDrawingPhase(state.Phase))
+                _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
             _phaseController.ApplyServerPhaseStarted(
                 state.Phase, state.CurrentRound,
                 state.DisplaySecondsRemaining, state.Revision);
             _setMovementEnabled?.Invoke(true);
         }
     }
+
+    /// <summary>그리기 슬라이스가 아는 페이즈입니까. 결투(4)만 아닙니다.</summary>
+    private static bool IsDrawingPhase(ServerGameLoopPhase phase) =>
+        phase != ServerGameLoopPhase.Deathmatch;
 
     private static DrawingSessionPhase ToDrawingSessionPhase(ServerGameLoopPhase phase)
     {
@@ -163,16 +171,49 @@ public sealed class InGamePhaseCoordinator : IDisposable
         _ = CompleteTransitionAsync(state, _lifetime.Token);
     }
 
+    /// <summary>
+    /// 전환 컷신을 띄웁니다. 페이즈 표현이 실제로 바뀌는 전환에서만 엽니다.
+    /// </summary>
+    /// <remarks>
+    /// <c>Dawn → EvaluationResult</c>처럼 서버 Phase 는 바뀌는데 낮·밤·아침
+    /// (<see cref="GamePhase"/>)은 그대로인 전환이 있습니다. 거기서 컷신을 열면 하늘이
+    /// 아무 데도 안 가는 3.5초를 플레이어가 그냥 기다립니다.
+    /// </remarks>
+    private static PhaseTransitionCutscene BeginTransitionCutscene(GameLoopSnapshot state)
+    {
+        // 결투는 낮·밤·아침 어디에도 속하지 않습니다. 하늘을 바꿀 것이 없으니 컷신도
+        // 열지 않습니다 — 열면 아무 데도 안 가는 전환을 3.5초 기다리게 됩니다.
+        if (!IsDrawingPhase(state.Phase) || !IsDrawingPhase(state.NextPhase)) return null;
+
+        GamePhase from = MatchPhaseMap.ToGamePhase(ToDrawingSessionPhase(state.Phase));
+        GamePhase to = MatchPhaseMap.ToGamePhase(ToDrawingSessionPhase(state.NextPhase));
+
+        return from == to ? null : PhaseTransitionCutscene.Play(from, to);
+    }
+
     private async Task CompleteTransitionAsync(
         GameLoopSnapshot state, CancellationToken token)
     {
         try
         {
+            // 컷신을 먼저 엽니다. 뒤따르는 정리(그림·플레이어를 집으로 보내기)가 레터박스
+            // 뒤에서 일어나야 화면에서 물건이 순간이동하는 것이 덜 보입니다.
+            PhaseTransitionCutscene cutscene = BeginTransitionCutscene(state);
+
             _phaseController.CompleteServerTransition(
                 state.Phase, state.NextPhase, state.CurrentRound, state.Revision);
             if (state.Phase == ServerGameLoopPhase.Daytime &&
                 state.NextPhase == ServerGameLoopPhase.Night)
                 _applyDayToNightHomecoming?.Invoke();
+
+            // 컷신이 자리를 잡을 때까지 준비를 미룹니다 — 서버는 전원이 준비될 때까지
+            // 다음 페이즈를 시작하지 않으므로, 모두가 전환 장면을 함께 봅니다.
+            //
+            // <b>컷신이 끝날 때까지 기다리지는 않습니다.</b> 서버의 5초 타이머는 전환을
+            // 시작할 때부터 도는데, 3.5초를 다 쓰면 2906 전파·준비 왕복·페이즈 경계의
+            // 무거운 작업에 쓸 여유가 1.5초뿐입니다. 넘기면 서버가 기다리지 않고 전환을
+            // 밀어 컷신이 잘립니다. 그래서 화면은 3.5초를 쓰되 준비는 2.6초에 보냅니다.
+            if (cutscene != null) await cutscene.ReadyGate;
 
             await _gameLoop.MarkTransitionReadyAsync(state.TransitionId, token);
         }

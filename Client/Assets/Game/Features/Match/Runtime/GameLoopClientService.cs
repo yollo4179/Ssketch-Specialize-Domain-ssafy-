@@ -88,6 +88,20 @@ public interface IGameLoopClientService : IDisposable
     bool HasState { get; }
     GameLoopSnapshot Current { get; }
     ServerFinalScoreSnapshot FinalScores { get; }
+
+    /// <summary>
+    /// 서버가 고정한 데스매치 참가자입니다. 동점이 아니면 비어 있습니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="FinalScores"/>와 달리 <b>확정 전(Status=1·2)에도 채워집니다.</b>
+    /// 결투장을 열려면 누가 싸우는지를 확정보다 먼저 알아야 하기 때문입니다.
+    /// </remarks>
+    IReadOnlyList<ulong> DeathmatchPlayers { get; }
+
+    /// <summary>결투가 끝난 순서를 서버에 제출합니다(2303). 현재 호스트만 부릅니다.</summary>
+    ValueTask SubmitDeathmatchResultAsync(
+        IReadOnlyList<ulong> orderedPlayers, CancellationToken cancellationToken = default);
+
     event Action<GameLoopChange> Changed;
     ValueTask MarkTransitionReadyAsync(
         uint transitionId, CancellationToken cancellationToken = default);
@@ -158,16 +172,58 @@ public sealed class GameLoopClientService : IGameLoopClientService
         _subscriptions.Add(network.Messages.Subscribe<MatchRankingNotification>(OnMatchRanking));
         network.StateChanged += OnNetworkStateChanged;
         room.Exited += OnRoomExited;
+        room.GameStarted += OnRoomGameStarted;
     }
 
     public ServerFinalScoreSnapshot FinalScores { get; private set; }
 
+    public IReadOnlyList<ulong> DeathmatchPlayers { get; private set; } = Array.Empty<ulong>();
+
     private void OnMatchRanking(MatchRankingNotification message)
     {
-        if (_disposed || !HasState || message.GameLoopId != _gameLoopId ||
-            message.Status != MatchRankingStatus.Final || FinalScores != null) return;
-        FinalScores = new ServerFinalScoreSnapshot(message.GameLoopId, message.Entries);
+        if (_disposed || !HasState || message.GameLoopId != _gameLoopId) return;
+
+        // 명단은 Status 와 무관하게 보관합니다. 결투장을 열려면 누가 싸우는지를
+        // 확정(Status=3)보다 먼저 알아야 합니다.
+        if (message.DeathmatchPlayers.Count > 0)
+            DeathmatchPlayers = new List<ulong>(message.DeathmatchPlayers).AsReadOnly();
+
+        // 성적표는 Final(3)만 받습니다. 1은 "동점이라 아직 못 정했다", 2는 "데스매치
+        // 진행 중"이라 우승자를 표시해서는 안 되는 상태입니다.
+        if (message.Status != MatchRankingStatus.Final || FinalScores != null) return;
+        FinalScores = new ServerFinalScoreSnapshot(
+            message.GameLoopId, message.Entries, message.DeathmatchPlayers);
         Raise(GameLoopChangeKind.FinalScoresChanged);
+    }
+
+    /// <summary>
+    /// 결투 결과를 제출합니다. 서버는 이것을 받아야만 판을 닫습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>재시도하지 않습니다.</b> 서버가 거절하는 경우는 명단 불일치·조기 제출·이전
+    /// 판처럼 다시 보내도 같은 결과인 것들입니다. 같은 순서를 두 번 보내면 두 번째는
+    /// "종료 후 재제출"로 거절되고 로그만 늘어납니다.
+    /// </remarks>
+    public async ValueTask SubmitDeathmatchResultAsync(
+        IReadOnlyList<ulong> orderedPlayers, CancellationToken cancellationToken = default)
+    {
+        if (_disposed || !HasState) return;
+        if (orderedPlayers == null || orderedPlayers.Count < 2)
+        {
+            _warning("[GameLoop] 결투 결과에 참가자가 부족합니다. 제출하지 않습니다.");
+            return;
+        }
+
+        try
+        {
+            await _network.SendAsync(
+                new DeathmatchResultRequest(_gameLoopId, orderedPlayers), cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            // 여기서 실패하면 서버는 계속 기다립니다 — 판이 멈춘 채로 남습니다.
+            _warning("[GameLoop] 결투 결과 제출에 실패했습니다: " + exception.Message);
+        }
     }
 
     public bool HasState => _gameLoopId != 0 && _status != GameLoopClientStatus.Idle;
@@ -226,6 +282,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         _disposed = true;
         _network.StateChanged -= OnNetworkStateChanged;
         _room.Exited -= OnRoomExited;
+        _room.GameStarted -= OnRoomGameStarted;
         _subscriptions.Dispose();
         CancelReadyRetry();
         _applied.Clear();
@@ -512,6 +569,9 @@ public sealed class GameLoopClientService : IGameLoopClientService
     }
 
     private void OnRoomExited(RoomExitedInfo _) => Reset();
+    // GameStart opens the next scene before its new GameLoopStart can arrive.
+    // Do not let that scene replay the previous match's Finished snapshot.
+    private void OnRoomGameStarted(GameStartInfo _) => Reset();
     private void Warn(string message) => _warning?.Invoke("[GameLoop] " + message);
 
     private void Raise(GameLoopChangeKind kind)

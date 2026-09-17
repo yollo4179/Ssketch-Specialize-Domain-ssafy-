@@ -53,4 +53,32 @@ public sealed class GameLoopProtocolTests
         Assert.That(decodedTransition.Step, Is.EqualTo(GameLoopTransitionStep.WaitingClients));
         Assert.That(decodedTransition.TransitionId, Is.EqualTo(99u));
     }
+
+    /// <summary>
+    /// 서버가 보내는 모든 페이즈 번호를 받아들이는지 봅니다.
+    /// </summary>
+    /// <remarks>
+    /// 결투 페이즈(4)를 열거형에만 넣고 코덱의 상한 검사를 잊었을 때, 서버가 그 페이즈를
+    /// 여는 순간 <b>디코드가 터져 연결이 끊겼습니다.</b> 화면에는 판이 그냥 멈춘 것처럼
+    /// 보이고 원인이 드러나지 않습니다. 페이즈가 늘어날 때마다 여기서 걸리도록
+    /// 열거형 전체를 훑습니다.
+    /// </remarks>
+    [Test]
+    public void 코덱은_열거형에_있는_모든_페이즈를_받아들인다()
+    {
+        foreach (ServerGameLoopPhase phase in
+            System.Enum.GetValues(typeof(ServerGameLoopPhase)))
+        {
+            var start = new GamePhaseStartNotification(10, 9, 2, phase, 1_000, 2_000);
+            var codec = new GamePhaseStartNotificationCodec();
+            Assert.That(codec.Decode(codec.Encode(start)).Phase, Is.EqualTo(phase),
+                phase + " 페이즈를 코덱이 되돌려주지 못했습니다.");
+        }
+
+        // 열거형에 없는 값은 계속 거절해야 합니다.
+        byte unknown = (byte)(System.Enum.GetValues(typeof(ServerGameLoopPhase)).Length);
+        byte[] body = { 10, 0, 0, 0, 9, 0, 0, 0, 2, unknown, 0, 0, 0, 0, 0, 0, 0, 0 };
+        Assert.Throws<ProtocolViolationException>(
+            () => new GamePhaseStartNotificationCodec().Decode(body));
+    }
 }
