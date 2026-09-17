@@ -1,5 +1,12 @@
 # AI Handoff
 
+## 2026-09-17 — 왼쪽 그리기 팔레트 이미지 적용
+
+- 확인: DrawingHud/CanvasPainter 및 meta, DrawingConfig.asset, v8-art의 palette.svg·palette@2x.png·meta·unity-sprites.json, 사용자 예시 이미지, UI 개발 규칙과 현재 상태. DayNightV5 로컬 문서는 없음. Unity 제어 도구가 없어 활성 씬·Console 확인은 수행하지 못함.
+- 변경: DrawingHud의 세로 색상 목록을 기존 v8-art 나무 배경 위의 원형 색상 8개로 교체. 숫자 배지·선택 테두리·체크·호버 표시 추가. DrawingConfig 색상 값과 1~8 단축키는 유지.
+- CanvasPainter.HandlePaintInput에서 팔레트 영역으로 진입하면 스트로크를 닫아 UI 클릭이 캔버스에 그려지지 않게 함. 같은 영역에서는 붓 커서를 숨김.
+- 실제 검증: Runtime C# 빌드 오류 0, 기존 Combat 경고 2개. git diff --check 통과. Unity Play Mode의 외관·클릭·숫자 키 전환 검증은 미실행.
+- 씬·프리팹·이미지·meta는 수정하지 않음. 기존 CanvasPainter가 DrawingHud를 자동으로 추가하므로 별도 Inspector 연결 없이 적용됨.
 ## 2026-09-17 — 대기실 복귀 후 재경기 상태 초기화
 
 - 실제 로컬 서버 재경기에서 새 씬이 이전 Finished 스냅샷을 재생해 엔딩으로 되돌아가는 문제를 발견했다.

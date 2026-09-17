@@ -1,0 +1,16 @@
+{
+  "status": "Prototype import proposal, not imported into Unity Assets",
+  "textureType": "Sprite (2D and UI)",
+  "spriteMode": "Single",
+  "alphaIsTransparency": true,
+  "mipmaps": false,
+  "filterMode": "Bilinear",
+  "compression": "None for initial visual comparison",
+  "pixelsPerUnit": 200,
+  "canvasReferencePixelsPerUnit": 100,
+  "sprites": [
+    {"file":"wood-frame@2x.png","size":[640,320],"borderLeftBottomRightTop":[40,40,40,40],"imageType":"Sliced","fillCenter":true,"note":"Small bar border thickness scales with pixelsPerUnitMultiplier. Review frame uses fillCenter=false and a separate cream Image."},
+    {"file":"paper-frame@2x.png","size":[640,320],"borderLeftBottomRightTop":[36,36,36,36],"imageType":"Sliced","fillCenter":true},
+    {"file":"palette@2x.png","size":[640,600],"borderLeftBottomRightTop":[0,0,0,0],"imageType":"Simple","preserveAspect":true,"referenceRect":[320,300],"note":"Paint swatches, selected ring/check and key labels are separate children. Thumb recess is painted, not a transparent hole."}
+  ]
+}
