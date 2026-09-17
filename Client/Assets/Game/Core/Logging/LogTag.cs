@@ -46,7 +46,6 @@ public enum LogTag
     ReadyPadBuilder,
     ReviewGallery,
     RoomBrowserUIBuilder,
-    RoomLeavePad,
     SceneBuilder,
     Settings,
     SettingsIconGenerator,
