@@ -7,7 +7,8 @@ enum class GameLoopPhase : uint8
 	Daytime =			0,
 	Night =				1,
 	Dawn =				2,
-	EvaluationResult =	3
+	EvaluationResult =	3,
+	Deathmatch = 4
 };
 
 enum class GameLoopStatus : uint8

@@ -27,10 +27,11 @@ struct GamePhaseTransitionReady
 };
 struct EvaluationRoundFinalized { RoundEvaluationResult Result; };
 struct MatchCompleted { HostAuthorityEndedInfo EndedInfo; };
+struct MatchRankingPublished { MatchRankingResult Result; };
 
 using GameLoopEvent = std::variant<GameLoopStarted, GameRoundStarted, GameRoundEnded,
     GamePhaseStarted, GamePhaseEnded, GameLoopEnded, GamePhaseTransitionStarted,
-    GamePhaseTransitionReady, EvaluationRoundFinalized, MatchCompleted>;
+    GamePhaseTransitionReady, EvaluationRoundFinalized, MatchCompleted, MatchRankingPublished>;
 
 class IGameLoopEventSink
 {

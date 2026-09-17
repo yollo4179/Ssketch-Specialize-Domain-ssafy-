@@ -35,6 +35,7 @@ class RecordingEvents final : public IGameLoopEventSink
 public:
     std::weak_ptr<Room> Owner;
     std::vector<GameLoopEvent> Events;
+    std::function<void(const GameLoopEvent&)> AfterPublished;
 
     void Publish(const GameLoopEvent& event) override
     {
@@ -42,6 +43,7 @@ public:
         if (const auto room = Owner.lock())
             (void)room->GetGameLoopState();
         Events.push_back(event);
+        if (AfterPublished) AfterPublished(event);
     }
 };
 
@@ -393,11 +395,129 @@ void EvaluateUntouchedAndEmptyArtworks()
     });
 }
 
-int main()
+void MatchRankingAndDeathmatch()
+{
+    EvaluationService scores;
+    const std::vector<PlayerId> players{1, 2, 3, 4, 5, 6};
+    const auto artworks = DrawingState{}.CreateArtworkSnapshots(players);
+    scores.StartGame(players);
+    Check(scores.SealMatchRanking().Status == MatchRankingStatus::None, "unfinalized match ranked");
+    scores.StartRound(9, 1, artworks);
+    Check(scores.Submit(1, 9, 1, {{1,10,""},{2,10,""},{3,10,""},{4,5,""},{5,5,""},{6,2,""}}),
+        "ranking scores failed");
+    scores.FinalizeRound();
+    auto ranking = scores.SealMatchRanking();
+    Check(ranking.Status == MatchRankingStatus::AwaitingDeathmatch &&
+        ranking.DeathmatchPlayers == std::vector<PlayerId>({1,2,3}), "wrong top tie group");
+    Check(ranking.Entries[3].Rank == 4 && ranking.Entries[4].Rank == 4 && ranking.Entries[5].Rank == 6,
+        "lower competition ranks incorrect");
+    Check(!scores.CompleteDeathmatch(9, {3,2,1}), "early result accepted");
+    Check(!scores.BeginDeathmatch(8) && scores.BeginDeathmatch(9), "deathmatch generation ignored");
+    Check(!scores.CompleteDeathmatch(8, {3,2,1}), "stale result accepted");
+    Check(!scores.CompleteDeathmatch(9, {3,2}), "missing participant accepted");
+    Check(!scores.CompleteDeathmatch(9, {3,3,1}), "duplicate participant accepted");
+    Check(!scores.CompleteDeathmatch(9, {3,2,4}), "lower ranked player accepted");
+    Check(scores.CompleteDeathmatch(9, {3,1,2}), "valid finishing order rejected");
+    ranking = scores.GetMatchRanking();
+    Check(ranking.Status == MatchRankingStatus::Final && ranking.Entries[0].PlayerIdentifier == 3 &&
+        ranking.Entries[1].PlayerIdentifier == 1 && ranking.Entries[2].PlayerIdentifier == 2,
+        "finishing order not applied");
+    for (size_t i = 0; i < 3; ++i)
+        Check(ranking.Entries[i].Rank == i + 1 && ranking.Entries[i].TotalScore == 10,
+            "deathmatch altered scores or missed ranks");
+    Check(ranking.Entries[3].Rank == 4 && ranking.Entries[4].Rank == 4,
+        "deathmatch changed lower ties");
+    Check(!scores.CompleteDeathmatch(9, {1,2,3}), "final result overwritten");
+    scores.StartGame(players);
+    Check(scores.GetMatchRanking().Status == MatchRankingStatus::None, "restart retained standings");
+    scores.StartRound(10, 1, artworks);
+    Check(scores.Submit(1, 10, 1, {{1,10,""},{2,5,""},{3,5,""}}), "unique winner scores failed");
+    scores.FinalizeRound();
+    ranking = scores.SealMatchRanking();
+    Check(ranking.Status == MatchRankingStatus::Final && ranking.DeathmatchPlayers.empty() &&
+        ranking.Entries[0].PlayerIdentifier == 1 && ranking.Entries[1].Rank == 2 &&
+        ranking.Entries[2].Rank == 2, "lower tie incorrectly triggered deathmatch");
+    scores.Reset();
+    Check(scores.GetMatchRanking().Status == MatchRankingStatus::None, "abort retained standings");
+}
+
+void DeathmatchLifecycle()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Check(room->Enter(2, L"") == JoinRoomResult::Success, "guest join failed");
+    auto events = std::make_shared<RecordingEvents>();
+    events->Owner = room;
+    std::promise<void> finished;
+    auto done = finished.get_future();
+    const std::weak_ptr<Room> weak = room;
+    events->AfterPublished = [weak, &finished](const GameLoopEvent& event) {
+        const auto room = weak.lock();
+        if (const auto* transition = std::get_if<GamePhaseTransitionStarted>(&event))
+        {
+            const auto copy = *transition;
+            room->PushControlJob([room, copy]() {
+                for (auto player : room->GetPlayerIds())
+                    room->AcceptGameLoopTransitionReady(player, copy.State.GameLoopId,
+                        copy.TransitionId, copy.State.Revision, true);
+            });
+        }
+        if (const auto* phase = std::get_if<GamePhaseStarted>(&event);
+            phase && phase->State.Phase == GameLoopPhase::Deathmatch)
+        {
+            const auto loop = phase->State.GameLoopId;
+            room->PushControlJob([room, loop, &finished]() {
+                try {
+                    Check(room->IsHostAuthorityActive() && room->IsGameLoopRunning(),
+                        "authority ended before deathmatch");
+                    Check(!room->SubmitDeathmatchResult(2, loop, {2,1}), "non-host submitted result");
+                    Check(!room->SubmitDeathmatchResult(1, loop + 1, {2,1}), "stale loop accepted");
+                    Check(!room->SubmitDeathmatchResult(1, loop, {1,1}), "duplicate result roster accepted");
+                    Check(room->SubmitDeathmatchResult(1, loop, {2,1}), "host finishing order failed");
+                    Check(!room->SubmitDeathmatchResult(1, loop, {1,2}), "completed result replay accepted");
+                    Check(!room->IsGameLoopRunning() && room->GetState() == RoomState::Waiting,
+                        "deathmatch did not terminate match");
+                    finished.set_value();
+                } catch (...) { finished.set_exception(std::current_exception()); }
+            });
+        }
+    };
+    scheduler.Start();
+    Start(room, events);
+    const auto ready = done.wait_for(190s);
+    scheduler.Stop();
+    Check(ready == std::future_status::ready, "deathmatch lifecycle timed out");
+    done.get();
+    size_t lastEvaluation = 0, pending = 0, active = 0, final = 0, end = 0;
+    for (size_t i = 0; i < events->Events.size(); ++i)
+    {
+        const auto& event = events->Events[i];
+        if (std::holds_alternative<EvaluationRoundFinalized>(event)) lastEvaluation = i;
+        if (const auto* rank = std::get_if<MatchRankingPublished>(&event))
+        {
+            if (rank->Result.Status == MatchRankingStatus::AwaitingDeathmatch) pending = i;
+            if (rank->Result.Status == MatchRankingStatus::Deathmatch) active = i;
+            if (rank->Result.Status == MatchRankingStatus::Final) {
+                final = i;
+                Check(rank->Result.Entries[0].PlayerIdentifier == 2, "wrong final winner");
+            }
+        }
+        if (std::holds_alternative<GameLoopEnded>(event)) end = i;
+    }
+    Check(lastEvaluation < pending && pending < active && active < final && final < end,
+        "evaluation/deathmatch/final ranking/end event ordering incorrect");
+}
+
+int main(int argc, char** argv)
 {
     try
     {
+        if (argc > 1 && std::string(argv[1]) == "--deathmatch-flow") {
+            DeathmatchLifecycle(); std::cout << "PASS full deathmatch lifecycle and event order\n";
+            return 0;
+        }
         QueueCapacityAndFifo(); std::cout << "PASS queue capacity and FIFO\n";
+        MatchRankingAndDeathmatch(); std::cout << "PASS ranking and top-tie deathmatch validation\n";
         EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation\n";
         MatchTerminationAndRestart(); std::cout << "PASS termination, restart, authority validation\n";
         ObjectStateAcrossMatchRestart(); std::cout << "PASS object state reset across match, waiting room, restart\n";

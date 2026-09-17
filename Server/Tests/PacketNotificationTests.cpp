@@ -72,11 +72,39 @@ void EvaluationWireFormatAndLimits()
     Check(EvaluationBroadcaster::BuildResult(result).empty(), "oversized result accepted");
 }
 
+void MatchRankingWireFormat()
+{
+    MatchRankingResult result{0x04030201, MatchRankingStatus::Final,
+        {{0x0807060504030201ULL, 1.5f, 1}}, {}};
+    const std::vector<BYTE> expected = {24,0,0xfe,0x08,1,2,3,4,3,1,0,
+        1,2,3,4,5,6,7,8,0,0,0xc0,0x3f,1};
+    Check(EvaluationBroadcaster::BuildMatchRanking(result) == expected, "ranking wire mismatch");
+    result.Status = MatchRankingStatus::Deathmatch;
+    result.Entries.push_back({9, 1.5f, 1});
+    result.DeathmatchPlayers = {result.Entries[0].PlayerIdentifier, 9};
+    const auto bytes = EvaluationBroadcaster::BuildMatchRanking(result);
+    Check(bytes.size() == 53 && bytes[8] == 2 && bytes[9] == 2 && bytes[10] == 2,
+        "deathmatch roster header mismatch");
+    PlayerId last = 0;
+    std::memcpy(&last, bytes.data() + bytes.size() - sizeof(last), sizeof(last));
+    Check(last == 9, "deathmatch roster payload mismatch");
+    EvaluationPacket::C2SDeathmatchResultRequestPrefix request{};
+    request.Header.size = 25;
+    request.Header.packetId = 2303;
+    request.GameLoopId = 0x04030201;
+    request.PlayerCount = 2;
+    Golden(request, {25,0,0xff,0x08,1,2,3,4,2});
+    result.Entries.resize(MaxRoomPlayerCount + 1);
+    Check(EvaluationBroadcaster::BuildMatchRanking(result).empty(), "oversized ranking accepted");
+}
+
 int main()
 {
     try
     {
         GameLoopWireFormat();
+        MatchRankingWireFormat();
+        std::cout << "PASS ranking and deathmatch packet byte fixtures\n";
         std::cout << "PASS all eight game-loop packet byte fixtures\n";
         EvaluationWireFormatAndLimits();
         std::cout << "PASS evaluation encoding, filtering, boundary, empty and oversized results\n";

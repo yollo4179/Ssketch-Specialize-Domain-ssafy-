@@ -34,6 +34,7 @@ public:
 	bool SetTotalRound(uint32 totalRound) { return (totalRound == 3 || totalRound == 5) && SetTotalRounds(static_cast<uint8>(totalRound)); }
 	bool IsRunning() const;
 	GameLoopState GetState() const;
+	void FinishDeathmatch();
 
 	bool CompleteTransition(uint32 transitionId);
 	bool AcceptTransitionReady(PlayerId playerId, uint32 gameLoopId, uint32 transitionId, uint32 revision, bool isReady);

@@ -410,8 +410,19 @@ void GameLoopService::HandlePhaseStarted(const GameLoopState& state)
     {
         const auto result = room->FinalizeEvaluationRound();
         Publish(EvaluationRoundFinalized{result});
+        if (state.CurrentRound == state.TotalRounds)
+            Publish(MatchRankingPublished{room->SealMatchRanking()});
         break;
     }
+    case GameLoopPhase::Deathmatch:
+        if (!room->BeginDeathmatch(state.GameLoopId))
+        {
+            HostAuthorityEndedInfo ended{};
+            room->EndHostAuthority(room->GetHostPlayerId(), ended, GameLoopEndReason::ServerError);
+            return;
+        }
+        Publish(MatchRankingPublished{room->GetMatchRanking()});
+        break;
     }
     NotifyPhaseStart(state);
 }
@@ -429,6 +440,9 @@ void GameLoopService::BeginTransition(
 	GameLoopState state;
 	GameLoopPhase nextPhase;
 	uint32 transitionId = 0;
+	const auto room = _room.lock();
+	const bool needsDeathmatch = room &&
+		room->GetMatchRanking().Status == MatchRankingStatus::AwaitingDeathmatch;
 
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
@@ -448,7 +462,7 @@ void GameLoopService::BeginTransition(
 			nextPhase = GameLoopPhase::EvaluationResult;
 			break;
 		case GameLoopPhase::EvaluationResult :
-			nextPhase = GameLoopPhase::Daytime;
+			nextPhase = needsDeathmatch ? GameLoopPhase::Deathmatch : GameLoopPhase::Daytime;
 			break;
 		default:
 			return;
@@ -486,6 +500,11 @@ void GameLoopService::AdvancePhase(uint32 nowMs)
         if (state.CurrentRound >= state.TotalRounds)
         {
             const auto room = _room.lock();
+            if (room && room->GetMatchRanking().Status == MatchRankingStatus::AwaitingDeathmatch)
+            {
+                StartPhase(GameLoopPhase::Deathmatch, nowMs);
+                return; // No phase timer: host submits the full deathmatch finishing order.
+            }
             HostAuthorityEndedInfo endedInfo{};
             if (!room || !room->CompleteMatch(endedInfo))
             {
@@ -513,7 +532,7 @@ void GameLoopService::SchedulePhaseEnd()
 		std::lock_guard<std::mutex> lock(_mutex);
 
 		if (!_running ||
-			_state.Status != GameLoopStatus::Running)
+			_state.Status != GameLoopStatus::Running || _state.Phase == GameLoopPhase::Deathmatch)
 		{
 			return;
 		}
@@ -576,6 +595,20 @@ void GameLoopService::ProcessPhaseEnd(uint32 gameLoopId, uint32 revision)
 		_scheduledTaskId = Scheduler::InvalidTaskId;
 	}
 	EndPhase(nowMs, GameLoopPhaseEndReason::TimerExpired);
+}
+
+void GameLoopService::FinishDeathmatch()
+{
+    const auto room = _room.lock();
+    const auto state = GetState();
+    if (!room || state.Phase != GameLoopPhase::Deathmatch ||
+        state.Status != GameLoopStatus::Running ||
+        room->GetMatchRanking().Status != MatchRankingStatus::Final)
+        return;
+    Publish(MatchRankingPublished{room->GetMatchRanking()});
+    HostAuthorityEndedInfo ended{};
+    if (room->CompleteMatch(ended))
+        Publish(MatchCompleted{ended});
 }
 
 void GameLoopService::Publish(const GameLoopEvent& event)
