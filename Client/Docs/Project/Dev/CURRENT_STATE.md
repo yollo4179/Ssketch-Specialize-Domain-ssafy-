@@ -71,6 +71,17 @@
 - 기존 DrawingConfig 색상·인덱스 및 1~8 단축키를 공유하며 선택 테두리·체크와 숫자 배지를 표시한다.
 - 팔레트 영역에서는 CanvasPainter 붓질을 차단하고 붓 커서를 숨긴다. 작은 화면에서는 비율을 유지해 축소한다.
 - 기존 IMGUI HUD 구현을 수정했다. Runtime C# 빌드 오류 0(기존 경고 2개), diff 검사 통과. Unity Play Mode 외관·클릭 검증은 미실행.
+## 2026-09-17 — 대기실 복귀 후 재경기 상태 초기화
+
+- 실제 로컬 서버 재경기에서 새 씬이 이전 Finished 스냅샷을 재생해 엔딩으로 되돌아가는 문제를 발견했다.
+- Room.GameStarted에서 GameLoop 상태를 먼저 비우고, 종료 시 참가자 준비 표시도 서버와 같이 초기화했다.
+- 클라이언트 회귀 테스트 14개, 서버 도메인 테스트 9개 그룹 통과. 실제 재생 결과와 범위는 [REMATCH_VERIFICATION.md](REMATCH_VERIFICATION.md)에 기록한다.
+
+## 2026-09-17 — 엔딩 미리보기 Play 검증 완료
+
+- 황금 의자/데스매치 의자 미리보기에서 4명 배치, 승자 식별, 의자 분기, 평점 9.4 표시와 카메라 이동을 확인했다. 최종 실행 콘솔 오류 0.
+- Quick Playtest 자동 접속은 미리보기 동안만 끄고 종료 시 기존 설정으로 복원한다. 복원도 확인했다.
+- 병행 반영된 캐릭터 카탈로그 연결은 유지했다. 신규 캐릭터 체형 보정과 온라인 전체 경기 검증은 이 시점에 미실행이었다.
 
 ## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
 
@@ -222,6 +233,15 @@ Pad Trigger·로컬 플레이어 Collider 캐시, Bounds 사전 검사와 `Physi
 기존 입력 키, 안내 문구, 콜백 조건, 준비 요청 직렬화, 색상과 Ready 진단 로그는 변경하지 않았다.
 Unity Roslyn 응답 파일 기준 Runtime/Editor 전체 소스 컴파일은 오류 0이며, Unity Test Runner와
 Play Mode 회귀 검증은 아직 실행하지 않았다.
+
+
+## 2026-09-17 — 교체 가능한 캐릭터 슬롯 기반 축제 엔딩
+
+- EndingScene에 PF_EndingCelebration을 연결. 일반 우승은 황금 의자+무릎 꿇은3명, 데스매치 우승은 마지막 탈락자가 의자가 되고 다른2명이 무릎 꿇는다. 축제 장식/꽃가루,18초 카메라 이동,우승자의 대표작과 소수점 평점을 포함한다.
+- 사용자 정정에 따라 기존 캐릭터별 포즈 베이킹 코드를 제거했다. 현재 캐릭터 에셋 참조 없이 중립 마네킹으로 구도를 표시한다. Character Models의 시각 전용 Humanoid 프리팹,모델별 키/자세별 위치,공유 EndingPoseProfile 세 자산으로 교체한다. 새 모델의 손발 접촉은 실제 모델 확보 후 보정 필요.
+- MatchResult에 참가자 ActorLabel/SkinId,직접 그린 최고 평균 평점 작품,최종 결투 패자를 보존한다. 점수 순위와 결투 우승자가 다르거나 닉네임이 중복돼도 식별자로 선택한다. 우승 작품은 매치 전체 최고작과 분리한다. 스킨 조회에서 GameInstance를 생성하지 않도록 수정했다.
+- 검증: EndingCelebrationTests+MatchWinnerTests+DuelArenaBoutTests 20/20 통과. 실제 Prefab의 두 분기 렌더4장/배우4명 확인,작품·평점은 카메라7시점 및16:9·3:2·4:3 화면 범위 통과. 새 모델 및 온라인 다중접속 미검증.
+- Tools > Ending > Preview Golden Throne / Preview Deathmatch Chair는 Editor 전용 임시 결과 미리보기. 자세한 설정은 [ENDING_CELEBRATION.md](ENDING_CELEBRATION.md). ProjectConfig.asset은 서버/음성 설정으로 이번 작업에서 변경하지 않았다.
 
 
 ## 2026-09-16 — 권위 호스트 백그라운드 성능 모드

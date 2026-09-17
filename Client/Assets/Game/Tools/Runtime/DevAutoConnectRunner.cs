@@ -42,6 +42,14 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
     [SerializeField] private string _nickname = "테스터";
     [SerializeField] private RoomEntryMode _mode = RoomEntryMode.CreateRoom;
     [SerializeField] private string _roomTitle = "이동테스트";
+
+    [Tooltip("들어가자마자 준비 완료로 표시합니다. 게스트를 자동으로 붙일 때 씁니다 — "
+        + "준비 패드까지 걸어가 밟아야 하는 과정을 건너뜁니다.")]
+    [SerializeField] private bool _readyOnEntry;
+
+    [Tooltip("방장일 때, 이 인원이 모두 모이고 게스트가 준비되면 스스로 게임을 시작합니다. "
+        + "0 이면 시작하지 않습니다.")]
+    [SerializeField, Range(0, 4)] private int _autoStartPlayers;
     [SerializeField, Range(2, 4)] private int _maximumPlayers = 4;
 
     private CancellationTokenSource _cancellation;
@@ -63,7 +71,9 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
-        if (!TryReadConfiguration(out string nickname, out RoomEntryMode mode, out string roomTitle))
+        if (!TryReadConfiguration(
+                out string nickname, out RoomEntryMode mode, out string roomTitle,
+                out bool readyOnEntry, out int autoStartPlayers))
             return;
 
         GameObject host = new GameObject("@DevAutoConnectRunner");
@@ -72,14 +82,19 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
         runner._nickname = nickname;
         runner._mode = mode;
         runner._roomTitle = roomTitle;
+        runner._readyOnEntry = readyOnEntry;
+        runner._autoStartPlayers = autoStartPlayers;
     }
 
     private static bool TryReadConfiguration(
-        out string nickname, out RoomEntryMode mode, out string roomTitle)
+        out string nickname, out RoomEntryMode mode, out string roomTitle,
+        out bool ready, out int autoStart)
     {
         nickname = "테스터";
         mode = RoomEntryMode.CreateRoom;
         roomTitle = "이동테스트";
+        ready = false;
+        autoStart = 0;
 
         // 빌드 인스턴스를 여러 개 띄워 붙일 때 씁니다.
         //   Client.exe -devplaytest -nickname 손님 -room 이동테스트 -join
@@ -93,6 +108,10 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
                 case "-nickname" when i + 1 < arguments.Length: nickname = arguments[++i]; break;
                 case "-room" when i + 1 < arguments.Length: roomTitle = arguments[++i]; break;
                 case "-join": mode = RoomEntryMode.JoinByTitle; break;
+                case "-ready": ready = true; break;
+                case "-autostart" when i + 1 < arguments.Length
+                    && int.TryParse(arguments[i + 1], out int wanted):
+                    autoStart = wanted; i++; break;
                 case "-autohost": mode = RoomEntryMode.CreateRoom; break;
             }
         }
@@ -176,6 +195,26 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
             Report("대기실로 이동합니다.");
             services.SceneFlow.Load(eSceneId.WaitingRoom);
 
+            // 준비 패드를 밟는 대신 같은 요청을 보냅니다. 서버는 게스트 전원이 준비돼야
+            // 게임 시작을 받아 주는데, 자동으로 붙인 창에는 패드까지 걸어갈 사람이
+            // 없습니다.
+            //
+            // <b>대기실 씬이 올라온 뒤에 보냅니다.</b> 입장 직후에 보내면 서버가 아직
+            // 방 상태를 정리하는 중이라 조용히 무시될 수 있습니다 — 실제로 그렇게
+            // InvalidState 로 시작이 막혔습니다.
+            if (_readyOnEntry && _mode != RoomEntryMode.CreateRoom)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1.5), cancellationToken);
+                RoomCommandResult readied =
+                    await services.Room.SetReadyAsync(true, timeout, cancellationToken);
+                Report(readied.IsSuccess ? "준비 완료" : $"준비 실패: {readied.Result}");
+                LogPrinter.Log(LogTag.WaitingRoom,
+                    $"[DevAutoConnect] 준비 전송 결과 success={readied.IsSuccess} result={readied.Result}");
+            }
+
+            if (_autoStartPlayers > 0 && _mode == RoomEntryMode.CreateRoom)
+                await AutoStartAsync(services, timeout, cancellationToken);
+
             // 대기실 씬에는 캐릭터가 설 자리가 없습니다. 씬 파일을 고치지 않고
             // 실행 시점에만 임시 무대를 세웁니다. 씬 로드가 끝난 다음 프레임에
             // 붙여야 카메라와 UI가 먼저 자리를 잡습니다.
@@ -190,6 +229,47 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
             LogPrinter.LogException(exception);
             Fail($"자동 접속 실패: {exception.Message}");
         }
+    }
+
+    /// <summary>
+    /// 인원이 다 모이고 게스트가 모두 준비되면 방장이 스스로 게임을 시작합니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>방장은 빌드 창에 두는 편이 낫습니다.</b> 에디터를 방장으로 두면 창이 포커스를
+    /// 잃는 순간 호스트 권위 스냅샷이 끊기고, 서버가 10초 뒤
+    /// <c>host_snapshot_stalled</c> 로 판을 끊습니다. 도구로 에디터를 들여다보는 동안
+    /// 그 일이 실제로 일어났습니다.
+    /// </remarks>
+    private async Task AutoStartAsync(
+        AppServices services, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 120; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            RoomSnapshot room = services.Room.Current;
+            if (room != null && room.Players.Count >= _autoStartPlayers)
+            {
+                bool everyGuestReady = true;
+                foreach (RoomPlayer player in room.Players)
+                    if (player.Id != room.HostPlayerId && !player.IsReady) everyGuestReady = false;
+
+                if (everyGuestReady)
+                {
+                    RoomCommandResult started =
+                        await services.Room.StartAsync(timeout, cancellationToken);
+                    Report(started.IsSuccess ? "게임 시작" : $"시작 실패: {started.Result}");
+                    LogPrinter.Log(LogTag.WaitingRoom,
+                        $"[DevAutoConnect] 자동 시작 success={started.IsSuccess} result={started.Result}");
+                    if (started.IsSuccess) return;
+                }
+            }
+
+            Report($"인원 대기 중 ({(room == null ? 0 : room.Players.Count)}/{_autoStartPlayers})");
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        Fail("자동 시작 시간 초과");
     }
 
     private void OnWaitingRoomLoaded(

@@ -162,6 +162,8 @@ public sealed class MessageRegistry : IMessageRegistry
             new EvaluationResultNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.MatchRankingNotification,
             new MatchRankingNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.DeathmatchResultRequest,
+            new DeathmatchResultRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionRequest,
             new CharacterInteractionRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.CharacterInteractionResponse,

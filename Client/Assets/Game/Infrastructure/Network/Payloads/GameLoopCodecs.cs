@@ -2,10 +2,22 @@ using System;
 
 internal static class GameLoopWire
 {
+    /// <summary>
+    /// 페이즈 번호를 읽습니다. <b>상한은 열거형의 마지막 값을 따라갑니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 <c>EvaluationResult</c>(3)를 직접 적어 두었습니다. 그래서
+    /// <see cref="ServerGameLoopPhase.Deathmatch"/>(4)를 열거형에 넣고도 여기를 잊자,
+    /// 서버가 결투 페이즈를 여는 순간 <b>디코드가 터지고 연결이 끊겼습니다.</b> 화면에는
+    /// 아무 일도 없이 판이 멈춘 것처럼 보였고, 서버 로그에는 10초 뒤
+    /// <c>host_snapshot_stalled</c> 만 남았습니다.
+    ///
+    /// 새 페이즈가 늘어도 이 줄은 다시 고치지 않도록 마지막 값을 기준으로 잡습니다.
+    /// </remarks>
     public static ServerGameLoopPhase Phase(ref PacketReader reader)
     {
         byte value = reader.ReadUInt8();
-        if (value > (byte)ServerGameLoopPhase.EvaluationResult)
+        if (value > (byte)ServerGameLoopPhase.Deathmatch)
             throw new ProtocolViolationException($"Unknown GameLoop phase: {value}.");
         return (ServerGameLoopPhase)value;
     }
