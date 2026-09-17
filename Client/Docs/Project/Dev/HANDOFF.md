@@ -1,5 +1,18 @@
 # AI Handoff
 
+## 2026-09-17 — 평가 버튼 중복 패킷 최적화
+
+- 확인: ReviewService, PaintingReview, ReviewMessages, UI_MorningReview.OnSubmitClicked,
+  InGameEntryPoint.SubmitReview 및 기존 ReviewSubmissionTests.
+- 변경: ReviewService의 마지막 성공 스냅샷 비교, 라운드/Reset 세대 검사 및 현재 입력과
+  일치할 때만 전송 상태 표시. PaintingReview의 동일 입력 상태 보존. 누적 목록 규격은 유지.
+- ReviewSubmissionTests에 동일 입력 반복·점수/한줄평 변경·전송 중 연타·이전 전송 완료 시
+  변경 내용 상태 보존·실패 재시도·라운드/루프/Reset 초기화 테스트 6개 추가.
+- 검증: dotnet build Client/Assembly-CSharp-Editor.csproj --no-restore -v quiet 성공,
+  오류 0/기존 경고 16개. diff 공백 검사 통과. NUnit 실행/Play Mode/서버 왕복 미실행.
+- Unity Editor 제어 도구는 제공되지 않았다. AGENTS의 DayNightV5 로컬 문서도 없어
+  해당 계획 문서는 갱신하지 않았다. 기존 사용자/Editor 변경은 보존했다.
+
 ## 2026-09-17 — 로그 사용법 문서
 
 - Docs/log-system.md에 기본 비활성화, 코드·런타임 설정, 메서드 사용 예,
