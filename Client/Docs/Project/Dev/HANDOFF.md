@@ -3447,6 +3447,19 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 2. Unity를 열어 `CURRENT_STATE.md`의 "검증되지 않은 것" 절을 실제 실행 결과로 채울 것.
 3. 미사용으로 판명되면 `Infrastructure/Network/Fusion/` 스텁과 `MyWorldEntryPoint`를
    정리할 것.
+
+## 2026-09-17 — 재매치 시 아침 평가 UI 중복 등록 수정
+
+- 원인: `UIManager`와 `UIRoot`는 `GameInstance` 아래에서 씬보다 오래 사는데,
+  `MorningReviewStage.Dispose()`가 `UI_MorningReview`의 이벤트만 해제하고 UI 등록과
+  GameObject를 남겼다. 다음 매치가 같은 타입을 등록하면 중복 등록 예외가 발생했다.
+- 수정: `Dispose()`가 카드를 `UIManager.Unregister()`한 뒤 파괴한다.
+- 방어: `EnsureCard()`는 등록 성공 후에만 `_card`를 확정하며, 등록 도중 실패하면 부분
+  등록을 되돌리고 생성한 GameObject를 파괴한다. 따라서 실패 뒤 초기화되지 않은 카드의
+  `_titleLabel`을 접근하던 후속 `NullReferenceException`도 차단한다.
+- 검증: `dotnet build Client/Assembly-CSharp.csproj --no-restore` 오류 0. 기존 전투 코드의
+  CS0162 경고 2건은 유지. Unity Play Mode에서 실제 게임 완료→메인→방 재생성 경로는
+  아직 미검증이다.
 # 2026-09-15 — 그림 오브젝트 광장→집→평가 이동
 
 - `CanvasPainter.FinishPainting`의 온라인 복제를 제거했다. 낮에 보던 CanvasFrame/Canvas와
