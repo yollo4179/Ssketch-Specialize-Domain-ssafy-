@@ -13,10 +13,13 @@ public:
 
 public:
 	bool Push(Job job);
+	// Internal lifecycle/timer work only. Preserves FIFO when ordinary input is full.
+	bool PushControl(Job job);
 	void Shutdown();
 	std::size_t GetPendingCount() const;
 
 private:
+	bool Enqueue(Job job, bool control);
 	void Execute();
 
 private:

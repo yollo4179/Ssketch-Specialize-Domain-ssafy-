@@ -231,7 +231,8 @@ PlayerId DrawingState::GetArtworkOwner(
 	return owner->second;
 }
 
-std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots() const
+std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots(
+	const std::vector<PlayerId>& participantIds) const
 {
 	std::vector<ArtworkSnapshot> snapshots;
 
@@ -268,10 +269,18 @@ std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots() const
 			snapshot.Strokes.push_back(stroke);
 		}
 
-		if (snapshot.Strokes.empty())
-			continue;
-
 		snapshots.push_back(std::move(snapshot));
+	}
+	// Every participant has an artwork, even before the first drawing packet.
+	for (const PlayerId playerId : participantIds)
+	{
+		if (playerId == InvalidPlayerId || m_boards.contains(playerId))
+			continue;
+		ArtworkSnapshot blank{};
+		blank.ArtworkIdentifier = playerId;
+		blank.OriginalOwnerPlayerIdentifier = playerId;
+		blank.CurrentOwnerPlayerIdentifier = playerId;
+		snapshots.push_back(std::move(blank));
 	}
 	return snapshots;
 }

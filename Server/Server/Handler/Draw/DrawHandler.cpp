@@ -80,7 +80,7 @@ bool DrawHandler::HandleDrawStrokeChunk(
 
 	auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
 
-	room->PushJob(
+	return room->PushJob(
 		[
 			room,
 			sessionRef,
@@ -211,8 +211,6 @@ bool DrawHandler::HandleDrawStrokeChunk(
 			}
 		}
 	);
-
-	return true;
 }
 
 bool DrawHandler::HandleDrawClear(
@@ -238,7 +236,7 @@ bool DrawHandler::HandleDrawClear(
 
 	auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
 
-	room->PushJob(
+	return room->PushJob(
 		[
 			room,
 			sessionRef,
@@ -308,7 +306,6 @@ bool DrawHandler::HandleDrawClear(
 			}
 		}
 	);
-	return true;
 }
 
 bool DrawHandler::HandleDrawUndo(
@@ -334,7 +331,7 @@ bool DrawHandler::HandleDrawUndo(
 
 	auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
 
-	room->PushJob(
+	return room->PushJob(
 		[
 			room,
 			sessionRef,
@@ -401,5 +398,4 @@ bool DrawHandler::HandleDrawUndo(
 
 		}
 	);
-	return true;
 }

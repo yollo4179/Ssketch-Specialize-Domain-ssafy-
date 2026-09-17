@@ -213,6 +213,8 @@ void PacketHandler::RegisterGameLoop()
 
 void PacketHandler::RegisterEvaluation()
 {
+	RegisterVariable<EvaluationPacket::C2SDeathmatchResultRequestPrefix>(
+		PacketIdentifier::C2SDeathmatchResultRequest, EvaluationHandler::HandleDeathmatchResult);
 	RegisterVariable<EvaluationPacket::C2SEvaluationSubmitRequestPrefix>(
 		PacketIdentifier::C2SEvaluationSubmitRequest,
 		EvaluationHandler::HandleEvaluationSubmitRequest

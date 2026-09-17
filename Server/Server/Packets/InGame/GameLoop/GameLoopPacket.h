@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Network/Packet/TCPPacketHeader.h"
-#include "Model/Room/Services/GameLoop/GameLoopService.h"
+#include "Model/Room/Types/GameLoopTypes.h"
 
 class GameLoopPacket final
 {

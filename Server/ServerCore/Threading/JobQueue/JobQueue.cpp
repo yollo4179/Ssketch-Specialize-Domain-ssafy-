@@ -7,13 +7,23 @@
 //_executing==false queue가 실행중이 아님
 bool JobQueue::Push(Job job)
 {
+    return Enqueue(std::move(job), false);
+}
+
+bool JobQueue::PushControl(Job job)
+{
+    return Enqueue(std::move(job), true);
+}
+
+bool JobQueue::Enqueue(Job job, bool control)
+{
 	if (job == nullptr)
 		return false;
 
 	bool shouldExecute = false;
 	{
 		std::lock_guard<std::mutex>lock(_mutex);
-		if (_shuttingDown || _jobs.size() >= MaximumPendingJobs)
+		if (_shuttingDown || (!control && _jobs.size() >= MaximumPendingJobs))
 			return false;
 
 		_jobs.push(std::move(job));

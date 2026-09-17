@@ -4,7 +4,6 @@
 #include "Threading/Scheduler/Scheduler.h"
 
 #include "Model/Room/Room.h"
-#include "Session/SessionManager.h"
 
 #include <algorithm>
 
@@ -57,6 +56,7 @@ std::shared_ptr<Room> Room::CreateRoom(
 	if (room->GetEntityId(hostPlayerId) == InvalidEntityId)
 		return nullptr;
 
+	room->m_gameLoopService.BindRoom(*room);
 	return room;
 
 }
@@ -66,182 +66,38 @@ std::shared_ptr<Room> Room::CreateRoom(
 ------------------------------*/
 GamePhase Room::GetGamePhase() const
 {
-	return m_gamePhase;
+    const auto state = GetGameLoopState();
+    if (state.Status != GameLoopStatus::Running)
+        return GamePhase::PhaseEnd;
+    switch (state.Phase)
+    {
+    case GameLoopPhase::Daytime: return GamePhase::Phase1;
+    case GameLoopPhase::Night: return GamePhase::Phase2;
+    case GameLoopPhase::Dawn: return GamePhase::Phase3;
+    case GameLoopPhase::EvaluationResult: return GamePhase::Phase4;
+    }
+    return GamePhase::PhaseEnd;
 }
 
-void Room::StartPhase(
-	GamePhase phase,
-	std::chrono::milliseconds duration
-)
+bool Room::CanDraw(PlayerId drawerPlayerId, PlayerId targetPlayerId) const
 {
-	if (SetGamePhase(phase)==false)
-		return;
-
-	++m_phaseSequence;
-
-	m_phaseEndServerTimeMs =
-		TimeUtils::GetUnixTimeMs() + static_cast<uint64> (duration.count());
-
-	const GamePhase expectedPhase = m_gamePhase;
-	const uint32 expectedSequence= m_phaseSequence;
-
-	const std::weak_ptr<Room> weakRoom = shared_from_this();
-
-	m_scheduler.ScheduleAfter(
-		duration,
-		[
-			weakRoom,
-			expectedPhase,
-			expectedSequence
-		]()
-		{
-			const auto room = weakRoom.lock();
-
-			if (room == nullptr)
-				return;
-
-			room->PushJob(
-				[
-					room,
-					expectedPhase,
-					expectedSequence
-				]()
-				{
-					room->NextPhase(
-						expectedPhase,
-						expectedSequence
-					);
-				}
-			);
-		}
-	);
+    if (GetState() != RoomState::Playing || !Contains(drawerPlayerId) || !Contains(targetPlayerId))
+        return false;
+    const auto state = GetGameLoopState();
+    if (state.Status != GameLoopStatus::Running)
+        return false;
+    return state.Phase == GameLoopPhase::Night ||
+        (state.Phase == GameLoopPhase::Daytime && drawerPlayerId == targetPlayerId);
 }
 
-void Room::NextPhase(
-	GamePhase expectedPhase,
-	uint32 expectedSequence
-)
+bool Room::CanUndo(PlayerId playerId, PlayerId targetPlayerId) const
 {
-	if (m_gamePhase != expectedPhase)
-		return;
-	if (m_phaseSequence != expectedSequence)
-		return;
-
-	switch (m_gamePhase)
-	{
-	case GamePhase::Phase1 :
-		StartPhase(
-			GamePhase::Phase2,
-			std::chrono::seconds(3)//TODO
-		);
-		break;
-	case GamePhase::Phase2:
-		StartPhase(
-			GamePhase::Phase3,
-			std::chrono::seconds(3)//TODO
-		);
-		break;
-	case GamePhase::Phase3:
-		//TODO: 게임종료or phase1로 가기
-		break;
-	default:
-		break;
-	}
+    return CanDraw(playerId, targetPlayerId);
 }
 
-bool Room::SetGamePhase(GamePhase gamePhase)
+bool Room::CanClear(PlayerId playerId, PlayerId targetPlayerId) const
 {
-	switch (gamePhase)
-	{
-	case GamePhase::Phase1:
-	case GamePhase::Phase2:
-	case GamePhase::Phase3:
-		break;
-	default:
-		return false;
-	}
-
-	m_gamePhase = gamePhase;
-	return true;
-}
-
-
-/*------------------------------
-			Draw
-----------------------------*/
-bool Room::CanDraw(
-	PlayerId drawerPlayerId,
-	PlayerId targetPlayerId
-) const
-{
-	if (drawerPlayerId == InvalidPlayerId || targetPlayerId == InvalidPlayerId)
-		return false;
-
-	switch (m_gamePhase)
-	{
-	case GamePhase::Phase1:
-		return drawerPlayerId == targetPlayerId;
-
-	case GamePhase::Phase2:
-		return true;
-
-	case GamePhase::Phase3:
-		return false;
-		
-	default:
-		return false;
-
-	}
-}
-
-bool Room::CanUndo(
-	PlayerId undoPlayerId,
-	PlayerId targetPlayerId
-) const
-{
-	if (undoPlayerId == InvalidPlayerId || targetPlayerId == InvalidPlayerId)
-		return false;
-
-	switch (m_gamePhase)
-	{
-	case GamePhase::Phase1:
-		return undoPlayerId == targetPlayerId;
-
-	case GamePhase::Phase2:
-		return true;
-
-	case GamePhase::Phase3:
-		return false;
-
-	default:
-		return false;
-
-	}
-}
-
-bool Room::CanClear(
-	PlayerId clearPlayerId,
-	PlayerId targetPlayerId
-) const
-{
-	if (clearPlayerId == InvalidPlayerId || targetPlayerId == InvalidPlayerId)
-		return false;
-
-	switch (m_gamePhase)
-	{
-	case GamePhase::Phase1:
-		return clearPlayerId == targetPlayerId;
-
-	case GamePhase::Phase2:
-		return clearPlayerId == targetPlayerId;
-
-	case GamePhase::Phase3:
-		return false;
-
-	default:
-		return false;
-
-	}
+    return playerId == targetPlayerId && CanDraw(playerId, targetPlayerId);
 }
 
 Room::Room(
@@ -280,32 +136,23 @@ Room::Room(
 
 Room::~Room()
 {
-	m_gameLoopService.Stop();
+	m_gameLoopService.Stop(GameLoopEndReason::Aborted, false);
 	_jobQueue.Shutdown();
 }
 
 void Room::StartGameLoop(uint32 startServerTick)
 {
-	m_evaluationService.StartGame(GetPlayerIds());
-	m_gameLoopService.Start(startServerTick);
+    static_cast<void>(startServerTick);
+    StartGameLoop();
 }
 
-void Room::StartGameLoop(
-	SessionManager& sessionManager,
-	uint32 startServerTick
-)
+void Room::StartGameLoop(std::shared_ptr<IGameLoopEventSink> events)
 {
-	static_cast<void>(startServerTick);
-	StartGameLoop(sessionManager);
-}
-
-void Room::StartGameLoop(SessionManager& sessionManager)
-{
-	m_evaluationService.StartGame(GetPlayerIds());
-
-	m_gameLoopService.SetBroadcastContext(*this, sessionManager);
-
-	m_gameLoopService.Start();
+    if (m_gameLoopService.IsRunning())
+        return;
+    m_evaluationService.StartGame(GetPlayerIds());
+    m_gameLoopService.SetEventSink(std::move(events));
+    m_gameLoopService.Start();
 }
 
 void Room::StopGameLoop()
@@ -332,33 +179,23 @@ void Room::ResetMatchState()
 			state = resetState;
 		}
 
-		m_gamePhase = GamePhase::Phase1;
-
-		++m_phaseSequence;
-		m_phaseEndServerTimeMs = 0;
 	}
 	m_drawingState.ClearAll();
 }
 
-bool Room::CompleteMatch(
-	HostAuthorityEndedInfo& endedInfo
-)
+void Room::FinalizeMatchState(GameLoopEndReason reason)
 {
-	endedInfo = {};
+    // Authority has already been fenced. Do not hold m_lock while notifying clients.
+    m_gameLoopService.Stop(reason);
+    ResetMatchState();
+    if (reason != GameLoopEndReason::Completed)
+        m_evaluationService.Reset();
+    SetState(RoomState::Waiting);
+}
 
-	const PlayerId hostPlayerId = GetHostPlayerId();
-
-	if (hostPlayerId == InvalidPlayerId)
-		return false;
-
-	if (EndHostAuthority(hostPlayerId, endedInfo) == false)
-		return false;
-
-	ResetMatchState();
-
-	SetState(RoomState::Waiting);
-
-	return true;
+bool Room::CompleteMatch(HostAuthorityEndedInfo& endedInfo)
+{
+    return EndHostAuthority(GetHostPlayerId(), endedInfo, GameLoopEndReason::Completed);
 }
 
 bool Room::SetGameLoopTotalRound(uint32 totalRound)
@@ -376,22 +213,7 @@ GameLoopState Room::GetGameLoopState() const
 	return m_gameLoopService.GetState();
 }
 
-void Room::SyncLegacyGamePhase(GameLoopPhase phase)
-{
-	switch (phase)
-	{
-	case GameLoopPhase::Daytime:
-		SetGamePhase(GamePhase::Phase1);
-		break;
-	case GameLoopPhase::Night:
-		SetGamePhase(GamePhase::Phase2);
-		break;
-	case GameLoopPhase::Dawn:
-	case GameLoopPhase::EvaluationResult:
-		SetGamePhase(GamePhase::Phase3);
-		break;
-	}
-}
+
 
 bool Room::AcceptGameLoopTransitionReady(
 	PlayerId playerId,
@@ -705,6 +527,8 @@ bool Room::AppendDrawChunk(
 	const std::vector<DrawingPoint>& points
 )
 {
+	if (!CanDraw(drawerPlayerId, targetPlayerId))
+		return false;
 	return m_drawingState.AppendChunk(
 		drawerPlayerId,
 		targetPlayerId,
@@ -720,6 +544,8 @@ bool Room::AppendDrawChunk(
 
 bool Room::UndoLastDrawStroke(PlayerId drawerPlayerId, PlayerId targetPlayerId, uint64& removedStrokeIdentifier)
 {
+	if (!CanUndo(drawerPlayerId, targetPlayerId))
+		return false;
 	return m_drawingState.UndoLastStroke(
 		drawerPlayerId,
 		targetPlayerId,
@@ -755,7 +581,8 @@ void Room::StartEvaluationRound(
 	uint8 round
 )
 {
-	const std::vector<ArtworkSnapshot> artworks = m_drawingState.CreateArtworkSnapshots();
+	const std::vector<ArtworkSnapshot> artworks =
+		m_drawingState.CreateArtworkSnapshots(GetPlayerIds());
 
 	m_evaluationService.StartRound(
 		gameLoopId,
@@ -771,9 +598,11 @@ bool Room::SubmitEvaluation(
 	const std::vector<EvaluationEntry>& evaluations
 )
 {
-	//TODO 재참가 정책 확정후
-	/*if (Contains(evaluatorPlayerId) == false)
-		return false;*/
+    const auto state = GetGameLoopState();
+    if (!Contains(evaluatorPlayerId) || GetState() != RoomState::Playing ||
+        state.Status != GameLoopStatus::Running || state.Phase != GameLoopPhase::Dawn ||
+        state.GameLoopId != gameLoopId || state.CurrentRound != round)
+        return false;
 
 	return m_evaluationService.Submit(
 		evaluatorPlayerId,
@@ -793,6 +622,24 @@ std::vector<PlayerEvaluationScore> Room::GetPlayerEvaluationScores() const
 	return m_evaluationService.GetPlayerScores();
 }
 
+MatchRankingResult Room::SealMatchRanking() { return m_evaluationService.SealMatchRanking(); }
+MatchRankingResult Room::GetMatchRanking() const { return m_evaluationService.GetMatchRanking(); }
+bool Room::BeginDeathmatch(uint32 gameLoopId) { return m_evaluationService.BeginDeathmatch(gameLoopId); }
+
+bool Room::SubmitDeathmatchResult(PlayerId hostPlayerId, uint32 gameLoopId,
+	const std::vector<PlayerId>& orderedPlayers)
+{
+	const auto state = GetGameLoopState();
+	if (!IsHostAuthorityActive() || hostPlayerId != GetHostPlayerId() ||
+		GetState() != RoomState::Playing || state.GameLoopId != gameLoopId ||
+		state.Status != GameLoopStatus::Running || state.Phase != GameLoopPhase::Deathmatch)
+		return false;
+	if (!m_evaluationService.CompleteDeathmatch(gameLoopId, orderedPlayers))
+		return false;
+	m_gameLoopService.FinishDeathmatch();
+	return true;
+}
+
 std::optional<BestArtworkRecord> Room::GetBestArtwork() const
 {
 	return m_evaluationService.GetBestArtwork();
@@ -800,7 +647,22 @@ std::optional<BestArtworkRecord> Room::GetBestArtwork() const
 
 bool Room::PushJob(JobQueue::Job job)
 {
-	return _jobQueue.Push(std::move(job));
+    // Keep the queue owner alive until Execute() has returned, including the last job.
+    const auto keepAlive = shared_from_this();
+    const bool accepted = _jobQueue.Push(std::move(job));
+    if (!accepted)
+        LogManager::Warn("room_job_rejected", "room_id=" + std::to_string(m_roomId) +
+            " pending=" + std::to_string(_jobQueue.GetPendingCount()));
+    return accepted;
+}
+
+bool Room::PushControlJob(JobQueue::Job job)
+{
+    const auto keepAlive = shared_from_this();
+    const bool accepted = _jobQueue.PushControl(std::move(job));
+    if (!accepted)
+        LogManager::Error("room_control_job_rejected", "room_id=" + std::to_string(m_roomId));
+    return accepted;
 }
 
 Room::JoinResult Room::CanEnter(PlayerId playerId, const std::wstring& password) const

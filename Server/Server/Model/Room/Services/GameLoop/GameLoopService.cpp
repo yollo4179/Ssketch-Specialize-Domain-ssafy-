@@ -2,14 +2,10 @@
 
 #include "Model/Room/Services/GameLoop/GameLoopService.h"
 
-#include "Handler/GameLoop/GameLoopHandler.h"
-#include "Handler/Evaluation/EvaluationHandler.h"
-#include "Handler/HostAuthority/HostAuthorityHandler.h"
 
-#include "Session/ClientSession.h"
-#include "Session/SessionManager.h"
 
 #include "Model/Room/Room.h"
+#include <algorithm>
 
 GameLoopService::GameLoopService(Scheduler& scheduler, uint8 totalRounds)
 	: _scheduler(scheduler), _totalRounds(ResolveTotalRounds(totalRounds))
@@ -19,7 +15,13 @@ GameLoopService::GameLoopService(Scheduler& scheduler, uint8 totalRounds)
 
 GameLoopService::~GameLoopService()
 {
-	Stop();
+	Stop(GameLoopEndReason::Aborted, false);
+}
+
+void GameLoopService::BindRoom(Room& room)
+{
+    std::lock_guard<std::mutex> lock(_mutex);
+    _room = room.weak_from_this();
 }
 
 bool GameLoopService::Start()
@@ -27,7 +29,7 @@ bool GameLoopService::Start()
 	const uint32 nowMs = _scheduler.NowMilliseconds();
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
-		if (_running)
+		if (_running || _room.expired())
 			return false;
 
 		_running = true;
@@ -50,10 +52,6 @@ bool GameLoopService::Start()
 
 		_scheduledTaskId = Scheduler::InvalidTaskId;
 		_transitionTaskId = Scheduler::InvalidTaskId;
-	}
-
-	{
-		std::lock_guard<std::mutex> lock(_mutex);
 		_state.Phase = GameLoopPhase::Daytime;
 		_state.PhaseStartServerTimeMs = nowMs;
 		_state.PhaseEndServerTimeMs = nowMs + GetDurationMilliseconds(GameLoopPhase::Daytime);
@@ -63,7 +61,6 @@ bool GameLoopService::Start()
 	NotifyGameLoopStart(state);
 	NotifyRoundStart(state);
 	HandlePhaseStarted(state);
-	//NotifyPhaseStart(state);
 	SchedulePhaseEnd();
 	return true;
 }
@@ -74,15 +71,14 @@ void GameLoopService::Start(uint32 legacyStartServerTick)
 	Start();
 }
 
-void GameLoopService::SetBroadcastContext(Room& room, SessionManager& sessionManager)
+void GameLoopService::SetEventSink(std::shared_ptr<IGameLoopEventSink> sink)
 {
-	std::lock_guard<std::mutex> lock(_mutex);
-	_room = &room;
-	_sessionManager = &sessionManager;
+    std::lock_guard<std::mutex> lock(_mutex);
+    _eventSink = std::move(sink);
 }
 
 void GameLoopService::Stop(
-	GameLoopEndReason reason
+	GameLoopEndReason reason, bool notifyClients
 )
 {
 	Scheduler::TaskId phaseTaskId = Scheduler::InvalidTaskId;
@@ -101,6 +97,7 @@ void GameLoopService::Stop(
 			_running = false;
 
 			_state.Status = GameLoopStatus::Finished;
+			_state.PhaseEndServerTimeMs = _scheduler.NowMilliseconds();
 			++_state.Revision;
 
 			state = _state;
@@ -121,7 +118,7 @@ void GameLoopService::Stop(
 	if (transitionTaskId != Scheduler::InvalidTaskId)
 		_scheduler.Cancel(transitionTaskId);
 
-	if (notify)
+	if (notify && notifyClients)
 		NotifyGameLoopEnd(state, reason);
 }
 
@@ -194,10 +191,7 @@ bool GameLoopService::AcceptTransitionReady(
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
 
-		if (_room != nullptr)
-		{
-			weakRoom = _room->shared_from_this();
-		}
+		weakRoom = _room;
 	}
 
 	const auto room = weakRoom.lock();
@@ -208,7 +202,7 @@ bool GameLoopService::AcceptTransitionReady(
 	if (room->Contains(playerId) == false)
 		return false;
 
-	const uint32 playerCount = room->GetPlayerCount();
+	const auto playerIds = room->GetPlayerIds();
 
 	GameLoopState state;
 	bool shouldComplete = false;
@@ -231,7 +225,13 @@ bool GameLoopService::AcceptTransitionReady(
 
 		state = _state;
 
-		shouldComplete = isReady && playerCount > 0 && _transitionReadyPlayers.size() >= playerCount;
+		std::erase_if(_transitionReadyPlayers, [&playerIds](PlayerId id) {
+            return std::find(playerIds.begin(), playerIds.end(), id) == playerIds.end();
+        });
+        shouldComplete = isReady && !playerIds.empty() &&
+            std::all_of(playerIds.begin(), playerIds.end(), [this](PlayerId id) {
+                return _transitionReadyPlayers.contains(id);
+            });
 	}
 	
 	NotifyTransitionReady(state, transitionId, playerId);
@@ -275,6 +275,7 @@ void GameLoopService::ScheduleTransitionTimeout(
 )
 {
 	uint32 gameLoopId = 0;
+	std::weak_ptr<Room> weakRoom;
 
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
@@ -287,20 +288,20 @@ void GameLoopService::ScheduleTransitionTimeout(
 		}
 
 		gameLoopId = _state.GameLoopId;
+		weakRoom = _room;
 	}
 
 	const uint32 delayMs = TransitionTimeoutSeconds * 1'000u;
 
 	const Scheduler::TaskId taskId = _scheduler.ScheduleAfter(
 		std::chrono::milliseconds(delayMs),
-		[
-			this,
-			gameLoopId,
-			transitionId
-		]()
-		{
-			ProcessTransitionTimeout(gameLoopId, transitionId);
-		}
+        [weakRoom, gameLoopId, transitionId]()
+        {
+            if (const auto room = weakRoom.lock())
+                (void)room->PushControlJob([room, gameLoopId, transitionId]() {
+                    room->m_gameLoopService.ProcessTransitionTimeout(gameLoopId, transitionId);
+                });
+        }
 	);
 	bool shouldCancel = false;
 
@@ -354,6 +355,9 @@ void GameLoopService::StartRound(uint8 round, uint32 nowMs)
 		if (!_running)
 			return;
 		_state.CurrentRound = round;
+		_state.Phase = GameLoopPhase::Daytime;
+		_state.PhaseStartServerTimeMs = nowMs;
+		_state.PhaseEndServerTimeMs = nowMs + GetDurationMilliseconds(GameLoopPhase::Daytime);
 		_state.Status = GameLoopStatus::Running;
 		++_state.Revision;
 		state = _state;
@@ -365,37 +369,10 @@ void GameLoopService::StartRound(uint8 round, uint32 nowMs)
 
 void GameLoopService::EndRound(uint32 nowMs)
 {
-	static_cast<void>(nowMs);
-	NotifyRoundEnd(GetState());
-	
-	std::weak_ptr<Room> weakRoom;
-	{
-		std::lock_guard<std::mutex> lock(_mutex);
-
-		if (_room == nullptr)
-			return;
-
-		weakRoom = _room->shared_from_this();
-	}
-
-	const auto room = weakRoom.lock();
-
-	if (room == nullptr)
-		return;
-
-	room->PushJob(
-		[
-			weakRoom
-		]()
-		{
-			const auto room = weakRoom.lock();
-
-			if (room == nullptr)
-				return;
-
-			room->ClearAllDrawingBoards();
-		}
-	);
+    static_cast<void>(nowMs);
+    NotifyRoundEnd(GetState());
+    if (const auto room = _room.lock())
+        room->ClearAllDrawingBoards();
 }
 
 void GameLoopService::StartPhase(GameLoopPhase phase, uint32 nowMs)
@@ -417,84 +394,37 @@ void GameLoopService::StartPhase(GameLoopPhase phase, uint32 nowMs)
 
 void GameLoopService::HandlePhaseStarted(const GameLoopState& state)
 {
-	Room* room = nullptr;
-	SessionManager* sessionManager = nullptr;
-
-	{
-		std::lock_guard<std::mutex> lock(_mutex);
-
-		room = _room;
-		sessionManager = _sessionManager;
-	}
-
-	if (room == nullptr)
-		return;
-
-	const std::weak_ptr<Room> weakRoom = room->shared_from_this();
-
-	room->PushJob(
-		[
-			this,
-			weakRoom,
-			sessionManager,
-			state
-		]()
-		{
-			const auto room = weakRoom.lock();
-
-			if (room == nullptr)
-				return;
-
-			const GameLoopState currentState = GetState();
-
-			if (currentState.GameLoopId != state.GameLoopId)
-				return;
-
-			if (currentState.Revision != state.Revision)
-				return;
-
-			if (currentState.Phase != state.Phase)
-				return;
-
-			if (currentState.Status != GameLoopStatus::Running)
-				return;
-
-			room->SyncLegacyGamePhase(state.Phase);
-
-			switch (state.Phase)
-			{
-			case GameLoopPhase::Daytime:
-				break;
-			case GameLoopPhase::Night:
-				break;
-
-			case GameLoopPhase::Dawn:
-				room->StartEvaluationRound(
-					state.GameLoopId,
-					state.CurrentRound
-				);
-				break;
-			case GameLoopPhase::EvaluationResult:
-			{
-				const RoundEvaluationResult result = room->FinalizeEvaluationRound();
-
-				if (sessionManager != nullptr)
-				{
-					EvaluationHandler::BroadcastEvaluationResult(
-						*sessionManager,
-						*room,
-						result
-					);
-				}
-				break;
-			}
-			default:
-				return;
-
-			}
-			NotifyPhaseStart(state);
-		}
-	);
+    const auto room = _room.lock();
+    if (!room)
+        return;
+    // Already in the room queue: state, side effects, and notification form one operation.
+    switch (state.Phase)
+    {
+    case GameLoopPhase::Daytime:
+    case GameLoopPhase::Night:
+        break;
+    case GameLoopPhase::Dawn:
+        room->StartEvaluationRound(state.GameLoopId, state.CurrentRound);
+        break;
+    case GameLoopPhase::EvaluationResult:
+    {
+        const auto result = room->FinalizeEvaluationRound();
+        Publish(EvaluationRoundFinalized{result});
+        if (state.CurrentRound == state.TotalRounds)
+            Publish(MatchRankingPublished{room->SealMatchRanking()});
+        break;
+    }
+    case GameLoopPhase::Deathmatch:
+        if (!room->BeginDeathmatch(state.GameLoopId))
+        {
+            HostAuthorityEndedInfo ended{};
+            room->EndHostAuthority(room->GetHostPlayerId(), ended, GameLoopEndReason::ServerError);
+            return;
+        }
+        Publish(MatchRankingPublished{room->GetMatchRanking()});
+        break;
+    }
+    NotifyPhaseStart(state);
 }
 
 void GameLoopService::EndPhase(uint32 nowMs, GameLoopPhaseEndReason reason)
@@ -510,6 +440,9 @@ void GameLoopService::BeginTransition(
 	GameLoopState state;
 	GameLoopPhase nextPhase;
 	uint32 transitionId = 0;
+	const auto room = _room.lock();
+	const bool needsDeathmatch = room &&
+		room->GetMatchRanking().Status == MatchRankingStatus::AwaitingDeathmatch;
 
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
@@ -529,7 +462,7 @@ void GameLoopService::BeginTransition(
 			nextPhase = GameLoopPhase::EvaluationResult;
 			break;
 		case GameLoopPhase::EvaluationResult :
-			nextPhase = GameLoopPhase::Daytime;
+			nextPhase = needsDeathmatch ? GameLoopPhase::Deathmatch : GameLoopPhase::Daytime;
 			break;
 		default:
 			return;
@@ -558,83 +491,34 @@ void GameLoopService::BeginTransition(
 	ScheduleTransitionTimeout(transitionId);
 }
 
-void GameLoopService::AdvancePhase(
-	uint32 nowMs
-)
+void GameLoopService::AdvancePhase(uint32 nowMs)
 {
-	GameLoopState state = GetState();
-
-	if (state.Phase == GameLoopPhase::EvaluationResult)
-	{
-		EndRound(nowMs);
-
-		if (state.CurrentRound >= state.TotalRounds)
-		{
-			Stop(GameLoopEndReason::Completed);
-
-			std::weak_ptr<Room> weakRoom;
-
-			SessionManager* sessionManager = nullptr;
-
-			{
-				std::lock_guard<std::mutex> lock(_mutex);
-
-				if (_room != nullptr)
-					weakRoom = _room->shared_from_this();
-
-				sessionManager = _sessionManager;
-			}
-
-			const auto room = weakRoom.lock();
-
-			if (room != nullptr)
-			{
-				room->PushJob(
-					[
-						weakRoom,
-						sessionManager
-					]()
-					{
-						const auto room = weakRoom.lock();
-
-						if (room == nullptr)
-							return;
-						HostAuthorityEndedInfo endedInfo{};
-
-
-						if (room->CompleteMatch(endedInfo) == false)
-							return;
-
-						if (sessionManager == nullptr)
-							return;
-
-						const PlayerId hostPlayerId = room->GetHostPlayerId();
-
-						const auto hostSession = sessionManager->FindByPlayerId(hostPlayerId);
-
-						if (hostSession == nullptr ||
-							hostSession->IsConnected() == false)
-						{
-							return;
-						}
-						
-						HostAuthorityHandler::HandleMatchCompleted(
-							*hostSession,
-							room,
-							endedInfo
-						);
-					}
-				);
-			}
-
-			return;
-		}
-
-		StartRound(static_cast<uint8>(state.CurrentRound + 1), nowMs);
-		return;
-	}
-	StartPhase(_nextPhase, nowMs);
-	SchedulePhaseEnd();
+    const auto state = GetState();
+    if (state.Phase == GameLoopPhase::EvaluationResult)
+    {
+        EndRound(nowMs);
+        if (state.CurrentRound >= state.TotalRounds)
+        {
+            const auto room = _room.lock();
+            if (room && room->GetMatchRanking().Status == MatchRankingStatus::AwaitingDeathmatch)
+            {
+                StartPhase(GameLoopPhase::Deathmatch, nowMs);
+                return; // No phase timer: host submits the full deathmatch finishing order.
+            }
+            HostAuthorityEndedInfo endedInfo{};
+            if (!room || !room->CompleteMatch(endedInfo))
+            {
+                Stop(GameLoopEndReason::ServerError);
+                return;
+            }
+            Publish(MatchCompleted{endedInfo});
+            return;
+        }
+        StartRound(static_cast<uint8>(state.CurrentRound + 1), nowMs);
+        return;
+    }
+    StartPhase(_nextPhase, nowMs);
+    SchedulePhaseEnd();
 }
 
 void GameLoopService::SchedulePhaseEnd()
@@ -642,12 +526,13 @@ void GameLoopService::SchedulePhaseEnd()
 	uint32 delayMs;
 	uint32 gameLoopId;
 	uint32 revision;
+	std::weak_ptr<Room> weakRoom;
 
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
 
 		if (!_running ||
-			_state.Status != GameLoopStatus::Running)
+			_state.Status != GameLoopStatus::Running || _state.Phase == GameLoopPhase::Deathmatch)
 		{
 			return;
 		}
@@ -659,18 +544,19 @@ void GameLoopService::SchedulePhaseEnd()
 			: _state.PhaseEndServerTimeMs - nowMs;
 
 		gameLoopId = _state.GameLoopId;
+		weakRoom = _room;
 		revision = _state.Revision;
 	}
 
 	const Scheduler::TaskId taskId = _scheduler.ScheduleAfter(
 		std::chrono::milliseconds(delayMs),
-		[
-			this,
-			gameLoopId,
-			revision
-		]() { 
-			ProcessPhaseEnd(gameLoopId, revision); 
-		}
+        [weakRoom, gameLoopId, revision]()
+        {
+            if (const auto room = weakRoom.lock())
+                (void)room->PushControlJob([room, gameLoopId, revision]() {
+                    room->m_gameLoopService.ProcessPhaseEnd(gameLoopId, revision);
+                });
+        }
 	);
 
 	bool shouldCancel = false;
@@ -711,25 +597,69 @@ void GameLoopService::ProcessPhaseEnd(uint32 gameLoopId, uint32 revision)
 	EndPhase(nowMs, GameLoopPhaseEndReason::TimerExpired);
 }
 
-#define GAMELOOP_NOTIFY(method, ...) \
-	std::lock_guard<std::mutex> lock(_mutex); \
-	if (_room != nullptr && _sessionManager != nullptr) \
-		GameLoopHandler::method(*_sessionManager, *_room, __VA_ARGS__)
+void GameLoopService::FinishDeathmatch()
+{
+    const auto room = _room.lock();
+    const auto state = GetState();
+    if (!room || state.Phase != GameLoopPhase::Deathmatch ||
+        state.Status != GameLoopStatus::Running ||
+        room->GetMatchRanking().Status != MatchRankingStatus::Final)
+        return;
+    Publish(MatchRankingPublished{room->GetMatchRanking()});
+    HostAuthorityEndedInfo ended{};
+    if (room->CompleteMatch(ended))
+        Publish(MatchCompleted{ended});
+}
 
-void GameLoopService::NotifyGameLoopStart(const GameLoopState& state) { GAMELOOP_NOTIFY(BroadcastGameLoopStart, state); }
-void GameLoopService::NotifyRoundStart(const GameLoopState& state) { GAMELOOP_NOTIFY(BroadcastGameRoundStart, state); }
-void GameLoopService::NotifyRoundEnd(const GameLoopState& state) { GAMELOOP_NOTIFY(BroadcastGameRoundEnd, state); }
+void GameLoopService::Publish(const GameLoopEvent& event)
+{
+    std::shared_ptr<IGameLoopEventSink> sink;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        sink = _eventSink;
+    }
+    // Preserve room-queue ordering; never invoke external code under the state mutex.
+    if (sink)
+        sink->Publish(event);
+}
+
+void GameLoopService::NotifyGameLoopStart(const GameLoopState& state)
+{
+    Publish(GameLoopStarted{state});
+}
+
+void GameLoopService::NotifyRoundStart(const GameLoopState& state)
+{
+    Publish(GameRoundStarted{state});
+}
+
+void GameLoopService::NotifyRoundEnd(const GameLoopState& state)
+{
+    Publish(GameRoundEnded{state});
+}
+
 void GameLoopService::NotifyPhaseStart(const GameLoopState& state)
 {
-
-	GAMELOOP_NOTIFY(
-		BroadcastGamePhaseStart,
-		state
-	);
+    Publish(GamePhaseStarted{state});
 }
-void GameLoopService::NotifyPhaseEnd(const GameLoopState& state, GameLoopPhaseEndReason reason) { GAMELOOP_NOTIFY(BroadcastGamePhaseEnd, state, reason); }
-void GameLoopService::NotifyTransition(const GameLoopState& state, GameLoopPhase nextPhase) { GAMELOOP_NOTIFY(BroadcastGamePhaseTransition, state, _transitionId, nextPhase, GameLoopTransitionStep::WaitingClients); }
-void GameLoopService::NotifyTransitionReady(const GameLoopState& state, uint32 transitionId, PlayerId playerId) { GAMELOOP_NOTIFY(BroadcastGamePhaseTransitionReady, state, transitionId, playerId, static_cast<uint8>(_transitionReadyPlayers.size())); }
-void GameLoopService::NotifyGameLoopEnd(const GameLoopState& state, GameLoopEndReason reason) { GAMELOOP_NOTIFY(BroadcastGameLoopEnd, state, reason); }
 
-#undef GAMELOOP_NOTIFY
+void GameLoopService::NotifyPhaseEnd(const GameLoopState& state, GameLoopPhaseEndReason reason)
+{
+    Publish(GamePhaseEnded{state, reason});
+}
+
+void GameLoopService::NotifyTransition(const GameLoopState& state, GameLoopPhase nextPhase)
+{
+    Publish(GamePhaseTransitionStarted{state, _transitionId, nextPhase, GameLoopTransitionStep::WaitingClients});
+}
+
+void GameLoopService::NotifyTransitionReady(const GameLoopState& state, uint32 transitionId, PlayerId playerId)
+{
+    Publish(GamePhaseTransitionReady{state, transitionId, playerId,
+        static_cast<uint8>(_transitionReadyPlayers.size())});
+}
+
+void GameLoopService::NotifyGameLoopEnd(const GameLoopState& state, GameLoopEndReason reason)
+{
+    Publish(GameLoopEnded{state, reason});
+}

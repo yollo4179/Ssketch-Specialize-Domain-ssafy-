@@ -65,3 +65,24 @@ struct RoundEvaluationResult
 	std::vector<PlayerEvaluationScore> TotalPlayerScores;
 };
 
+enum class MatchRankingStatus : uint8
+{
+	None = 0, AwaitingDeathmatch = 1, Deathmatch = 2, Final = 3
+};
+
+struct MatchRankingEntry
+{
+	PlayerId PlayerIdentifier = InvalidPlayerId;
+	float TotalScore = 0;
+	uint8 Rank = 0;
+};
+
+struct MatchRankingResult
+{
+	uint32 GameLoopId = 0;
+	MatchRankingStatus Status = MatchRankingStatus::None;
+	std::vector<MatchRankingEntry> Entries;
+	// Frozen top-score group; only this group's ranks may change.
+	std::vector<PlayerId> DeathmatchPlayers;
+};
+

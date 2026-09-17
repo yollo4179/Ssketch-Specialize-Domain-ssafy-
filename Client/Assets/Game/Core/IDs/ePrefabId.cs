@@ -227,4 +227,13 @@
     PICKUP_TRAP_VISION = 658,
     PICKUP_TRAP_BIND = 659,
     PICKUP_TRAP_EXPLOSIVE = 660,
+
+    // 맨손입니다. 줍는 물건이 아니라 PICKUP_ 접두사를 붙이지 않습니다.
+    //
+    // <b>번호가 0이면 안 됩니다.</b> 서버가 2707을 파싱할 때
+    // HostAuthorityHandler.cpp 의 IsValidAttack 이 무기 엔티티와 무기 정의를
+    // <b>둘 다</b> 0이면 패킷째로 버립니다. 그래서 맨손도 실재하는 번호가 필요합니다.
+    // 무기 엔티티 자리에는 공격자 본인의 엔티티를 넣습니다
+    // (HostAuthorityCombatPresenter.ResolveBareHandAttack).
+    BARE_HAND = 661,
 }
