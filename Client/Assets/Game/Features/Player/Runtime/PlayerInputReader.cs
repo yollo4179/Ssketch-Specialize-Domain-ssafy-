@@ -178,7 +178,9 @@ public sealed class PlayerInputReader : MonoBehaviour
         // 여기서 지우는 이유: ReadFrame 은 오프라인 조작·네트워크 입력·상태 보고가 모두
         // 지나는 한 곳입니다. 각자에서 막으면 한 경로를 빠뜨려 "혼자 할 때는 묶이는데
         // 접속하면 걸어 다니는" 상태가 됩니다.
-        if (PlayerActionGate.IsMovementBound)
+        // 페이즈 전환 컷신도 같은 자리에서 지웁니다. 화면을 못 보는 3.5초 동안 계속
+        // 걸어가면 물에 빠지거나 낭떠러지에서 떨어진 채로 다음 페이즈를 맞습니다.
+        if (PlayerActionGate.IsMovementBound || PlayerActionGate.IsCutscenePlaying)
         {
             move = Vector2.zero;
             down &= ~(ePlayerInputAction.Jump | ePlayerInputAction.Run);

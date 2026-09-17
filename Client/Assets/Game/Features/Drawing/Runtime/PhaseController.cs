@@ -691,7 +691,14 @@ public sealed class PhaseController : MonoBehaviour
             return;
         }
 
+        GamePhase previousPhase = CurrentPhase;
         CurrentPhase = Next(CurrentPhase);
+
+        // 오프라인은 기다려 줄 서버가 없으므로 페이즈를 먼저 넘기고 컷신을 띄웁니다.
+        // 하늘은 컷신이 직접 몰기 때문에(DayNightController.SweepTo) 새 페이즈의 시각으로
+        // 튀지 않고 노을을 지나갑니다.
+        PhaseTransitionCutscene.Play(previousPhase, CurrentPhase);
+
         if (CurrentPhase == GamePhase.Day)
         {
             RoundNumber++;
@@ -1231,6 +1238,14 @@ public sealed class PhaseController : MonoBehaviour
         if (IsMatchOver)
         {
             // 최종 순위는 엔딩 씬(EndingEntryPoint)이 그립니다.
+            return;
+        }
+
+        // 전환 컷신 동안에는 아무것도 그리지 않습니다. IMGUI 는 카메라보다 뒤에 그려져
+        // 컷신의 레터박스 위로 올라오므로, 막지 않으면 라운드 표시와 주제 간판이 검은
+        // 띠를 뚫고 뜹니다 — 컷신이 아니라 화면이 고장 난 것처럼 보입니다.
+        if (PhaseTransitionCutscene.IsPlaying)
+        {
             return;
         }
 
