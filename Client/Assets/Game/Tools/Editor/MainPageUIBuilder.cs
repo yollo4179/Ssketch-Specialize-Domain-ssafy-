@@ -95,7 +95,7 @@ public static class MainPageUIBuilder
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
-            Debug.LogWarning("[MainPageUI] Play Mode를 종료한 뒤 실행해 주세요.");
+            LogPrinter.LogWarning("[MainPageUI] Play Mode를 종료한 뒤 실행해 주세요.");
             return;
         }
 
@@ -149,7 +149,7 @@ public static class MainPageUIBuilder
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
-            Debug.Log("[MainPageUI] StartScene 메인페이지 V2 적용 완료.");
+            LogPrinter.Log(LogTag.MainPageUI, "[MainPageUI] StartScene 메인페이지 V2 적용 완료.");
         }
         finally
         {

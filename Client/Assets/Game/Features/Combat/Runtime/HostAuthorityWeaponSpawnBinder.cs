@@ -17,7 +17,7 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _resolveCharacter = resolveCharacter ?? throw new ArgumentNullException(nameof(resolveCharacter));
         _services.HostObjects.ObjectSpawned += OnSpawned;
-        Debug.Log($"[HostObject][Binder] 준비 완료 player={_services.UserSession.PlayerId} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][Binder] 준비 완료 player={_services.UserSession.PlayerId} " +
             $"host={_services.HostSession.HostPlayerIdentifier} simulating={_services.HostSession.IsSimulating}");
     }
 
@@ -43,7 +43,7 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         if (_spawnRequested || _services == null || !_services.HostSession.IsSimulating ||
             _services.UserSession.PlayerId != _services.HostSession.HostPlayerIdentifier) return;
         _spawnRequested = true;
-        Debug.Log("[HostObject] 호스트 무기 스폰 요청을 전송합니다.");
+        LogPrinter.Log(LogTag.HostObject, "[HostObject] 호스트 무기 스폰 요청을 전송합니다.");
         uint offset = 1;
         foreach (WeaponEntry entry in CollectNetworkWeapons())
         {
@@ -114,14 +114,14 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         try { await _services.HostObjects.SendHostSpawnAsync(new HostObjectSpawnRequest(_services.HostSession.World,
             entity, definition, 1, t.position.x, t.position.y, t.position.z,
             t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w, 0)); }
-        catch (Exception exception) { Debug.LogException(exception); }
-        Debug.Log($"[HostObject][2400 전송] definition={definition} entity={entity}");
+        catch (Exception exception) { LogPrinter.LogException(exception); }
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][2400 전송] definition={definition} entity={entity}");
     }
 
     private void OnSpawned(ObjectSpawnNotification notification)
     {
         HostObjectSpawnRequest spawn = notification.Spawn;
-        Debug.Log($"[HostObject][2401 수신] definition={spawn.PrefabDefinitionIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][2401 수신] definition={spawn.PrefabDefinitionIdentifier} " +
             $"entity={spawn.EntityIdentifier}");
         Component weapon = FindWeaponByDefinition(spawn.PrefabDefinitionIdentifier);
         if (weapon == null) return;
@@ -138,7 +138,7 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
             ResolveWeaponAttachment, spawn.SpawnRevision);
         if (_observedReplicas.Add(replica))
             replica.StateApplied += OnWeaponStateApplied;
-        Debug.Log($"[HostObject] 스폰 확정: definition={spawn.PrefabDefinitionIdentifier}, entity={spawn.EntityIdentifier}");
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject] 스폰 확정: definition={spawn.PrefabDefinitionIdentifier}, entity={spawn.EntityIdentifier}");
         // 게스트도 2708 연출에서 weaponEntityId를 실제 컴포넌트로 찾아야 하므로
         // 동일한 레지스트리를 가집니다. 2405 자체는 서버가 호스트에게만 보냅니다.
         _services.HostWeaponObjects.Register(replica, weapon,

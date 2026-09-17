@@ -68,7 +68,7 @@ public static class LoadingSceneBuilder
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        Debug.Log($"Loading scene rebuilt: {LoadingScenePath}");
+        LogPrinter.Log(LogTag.SceneBuilder, $"Loading scene rebuilt: {LoadingScenePath}");
     }
 
     private static Slider CreateProgressSlider(Transform parent)

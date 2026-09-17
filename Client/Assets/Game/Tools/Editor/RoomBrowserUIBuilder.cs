@@ -107,7 +107,7 @@ public static class RoomBrowserUIBuilder
         BuildFlowPrefab(font);
 
         AssetDatabase.SaveAssets();
-        Debug.Log("[RoomBrowserUIBuilder] 방 UI 프리팹을 갱신했습니다.");
+        LogPrinter.Log(LogTag.RoomBrowserUIBuilder, "[RoomBrowserUIBuilder] 방 UI 프리팹을 갱신했습니다.");
     }
 
     /*==================== 텍스처 임포트 ====================*/

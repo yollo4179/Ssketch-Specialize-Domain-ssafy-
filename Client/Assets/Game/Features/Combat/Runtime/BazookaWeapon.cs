@@ -215,19 +215,19 @@ public sealed class BazookaWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         {
             ObjectInteractionResponse response =
                 await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
-            Debug.Log($"[HostObject][로켓런처 줍기 응답] result={response.Result.Result} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][로켓런처 줍기 응답] result={response.Result.Result} " +
                 $"commit={response.Result.CommittedSequence}");
         }
         catch (System.Exception exception)
         {
-            Debug.LogError($"[HostObject][로켓런처 줍기 실패] {exception}");
+            LogPrinter.LogError($"[HostObject][로켓런처 줍기 실패] {exception}");
         }
     }
 
     private async void RequestDrop()
     {
         try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
-        catch (System.Exception exception) { Debug.LogException(exception); }
+        catch (System.Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void Update()

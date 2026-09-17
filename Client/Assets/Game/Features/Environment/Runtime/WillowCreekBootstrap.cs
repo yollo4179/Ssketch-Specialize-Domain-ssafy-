@@ -32,7 +32,7 @@ public static class WillowCreekBootstrap
 
         if (layout == null)
         {
-            Debug.LogWarning("[WillowCreek] 배치표가 없어 숲을 세우지 않습니다.");
+            LogPrinter.LogWarning("[WillowCreek] 배치표가 없어 숲을 세우지 않습니다.");
             return null;
         }
 
@@ -109,7 +109,7 @@ public static class WillowCreekBootstrap
         WillowCreekLayout.Placement[] placements = layout.Placements;
         if (placements == null || placements.Length == 0)
         {
-            Debug.LogWarning("[WillowCreek] 배치표가 비어 있습니다. 추출 도구를 먼저 돌리십시오.");
+            LogPrinter.LogWarning("[WillowCreek] 배치표가 비어 있습니다. 추출 도구를 먼저 돌리십시오.");
             return;
         }
 
@@ -136,7 +136,7 @@ public static class WillowCreekBootstrap
         }
 
         if (missing > 0)
-            Debug.LogWarning($"[WillowCreek] 원본이 비어 있는 배치 {missing}개를 건너뛰었습니다. "
+            LogPrinter.LogWarning($"[WillowCreek] 원본이 비어 있는 배치 {missing}개를 건너뛰었습니다. "
                 + "배치표를 다시 추출해야 할 수 있습니다.");
     }
 

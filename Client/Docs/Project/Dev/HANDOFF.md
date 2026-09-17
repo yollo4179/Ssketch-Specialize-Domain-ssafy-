@@ -1,5 +1,61 @@
 # AI Handoff
 
+## 2026-09-17 — 로그 사용법 문서
+
+- Docs/log-system.md에 기본 비활성화, 코드·런타임 설정, 메서드 사용 예,
+  context 전달, 기존 진단 토글 및 새 태그 등록·미등록 경고 동작을 정리했다.
+- LogPrinter 구현과 문서 내용 대조 확인. 문서만 변경하여 빌드/Play Mode 미실행.
+
+
+## 2026-09-17 — 로그 맵 기능별 분류 및 기본 비활성화
+
+- LogPrinter의 70개 태그 맵을 기능별 빈 줄·한 줄 주석으로 분류하고 모두 false로 변경했다.
+- 패킷, 동기화, 게임 루프·정산, 평가 정보, 오디오·음성 및 개발 네트워크 로그에는
+  주석에 `[Infra]`를 표시했다. 경고·오류·예외와 미등록 경고는 기존 동작을 유지한다.
+- enum/맵 전체 일치, 중복 없음, 모든 초기값 false 및 diff 공백 검사 통과.
+  이번 변경은 상수·주석·순서 변경으로 재빌드/Play Mode 미실행.
+
+
+## 2026-09-17 — 태그 출력 설정 명시적 매핑
+
+- LogPrinter.TagEnabled를 70개 `{ LogTag.X, true }` 항목으로 직접 나열했다.
+  코드에서 true/false를 편집하거나 기존 런타임 인덱서로 설정할 수 있다.
+- Log의 TryGetValue 실패 시 일반 로그를 생략하고 context와 함께
+  `[LogPrinter] (Tag Enabled 미등록) tag=...` 경고를 출력한다. 등록된 false는 경고 없이 생략한다.
+- 확인·변경: LogPrinter 및 개발 문서. enum 70개와 등록 항목의 일치 및 diff 공백 검사 통과.
+  이번 변경의 C# 재빌드·Unity Play Mode 검증은 미실행.
+
+
+## 2026-09-17 — LogPrinter 및 LogTag 도입
+
+- Core/Logging/LogPrinter.cs와 LogTag.cs 및 meta 추가. 70개 enum 값에 대해
+  public static readonly Dictionary<LogTag,bool> TagEnabled를 true로 초기화한다.
+- 사용 예: LogPrinter.TagEnabled[LogTag.Evaluation] = false;
+  LogPrinter.Log(LogTag.Evaluation, message); 경고·오류·예외에는 태그 인자를 받지 않는다.
+- Assets/Game의 직접 호출 및 DrawingService/GameLoopClientService 콜백을 이전했다.
+  기존 문자열·Unity context는 보존한다. 동적 경고 태그는 출력 문구 그대로 유지한다.
+- 확인: 로그 호출 전체, NetworkWireLog, ReadyPad, AppServices, GameLoopClientService,
+  UIBase. 변경: 로그 호출이 있는 120개 기존 스크립트, Core/Logging 및 개발 문서.
+- 실제 LogPrinter/LogTag 소스와 Unity Debug 대체 구현으로 독립 실행 검증 통과:
+  enum 전체 기본 설정, 일반 로그 필터, 태그 독립성, 경고·오류·예외 무조건 출력,
+  context·예외 객체 보존, Action 콜백 호환. Unity Play Mode 미실행.
+- 새 소스를 포함한 Runtime/Editor C# 빌드 오류 0, 기존 경고 16개.
+
+
+## 2026-09-17 — 평가 패킷 및 최종 점수 로그
+
+- ReviewService에서 2300 SubmitReviewRequest 생성 직후 loop/round/count 및 전체
+  artworkId/score를 Debug.Log로 기록한다. Created는 전송 성공 여부와 별개다.
+- WorldEventService.OnEvaluationResult에서 2301 수신 시 loop/round/count와 작품별
+  artworkId/averageScore/commentCount를 기록한다. artworkId는 그린 사람의 PlayerId다.
+- 최종 사람별 점수는 서버 종료 패킷(2901)에 없다. MatchResultBuilder.BuildRanking에서
+  클라이언트가 누적한 playerId/name/roundScores/totalScore를 ClientCalculated로 기록한다.
+- 확인: ReviewMessages, GameLoopMessages/ClientService, MatchDirector/Participant,
+  PhaseController의 정산·종료 호출 및 관련 meta. 변경: 위 로그 스크립트 3개 및 개발 문서.
+- 검증: diff 공백 검사 통과. Unity Play Mode·실제 서버 왕복 로그 확인은 미실행.
+- Runtime 포함 Editor C# 빌드 오류 0(기존 경고 16개). NuGet 설정 읽기 권한을 높여 빌드했다.
+
+
 ## 2026-09-17 — 방 입장 오류 알림 가독성
 
 - UI_RoomJoin.ShowJoinErrorToast는 런타임 생성 JoinErrorToast(Image)/JoinErrorToastLabel을

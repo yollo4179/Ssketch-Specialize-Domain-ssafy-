@@ -56,7 +56,7 @@ public sealed class AppServices : IDisposable
         Network = network ?? throw new ArgumentNullException(nameof(network));
         // PlayerId 는 지연 평가입니다 — UserSession 이 아래에서야 대입되고, 그리기는
         // 방에 들어간 뒤에나 이 값을 봅니다. 사보타주 판정(내 그림인가)이 여기 달립니다.
-        Drawing = new DrawingService(network, UnityEngine.Debug.LogException,
+        Drawing = new DrawingService(network, LogPrinter.LogException,
             () => Room?.Current?.RoomId ?? 0, () => UserSession?.PlayerId ?? 0);
         UdpNetwork = udpNetwork ?? throw new ArgumentNullException(nameof(udpNetwork));
         NetworkDebug = networkDebug ?? throw new ArgumentNullException(nameof(networkDebug));

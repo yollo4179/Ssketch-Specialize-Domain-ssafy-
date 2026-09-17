@@ -80,7 +80,7 @@ public static class SettingsUIBuilder
         BindActiveStartScene();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("[SettingsUIBuilder] 설정 UI 프리팹 7종을 갱신했습니다.");
+        LogPrinter.Log(LogTag.SettingsUIBuilder, "[SettingsUIBuilder] 설정 UI 프리팹 7종을 갱신했습니다.");
     }
 
     private static void EnsureAudioMixer()
@@ -712,7 +712,7 @@ public static class SettingsUIBuilder
         Scene scene = SceneManager.GetActiveScene();
         if (scene.path != StartScenePath)
         {
-            Debug.LogWarning("설정 프리팹은 생성했지만 현재 씬이 StartScene이 아니어서 씬 연결은 건너뛰었습니다.");
+            LogPrinter.LogWarning("설정 프리팹은 생성했지만 현재 씬이 StartScene이 아니어서 씬 연결은 건너뛰었습니다.");
             return;
         }
 

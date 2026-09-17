@@ -204,7 +204,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         if (_runner == null) _runner = gameObject.AddComponent<HostWorldRunner>();
         if (_runner == null)
         {
-            Debug.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
+            LogPrinter.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
             return;
         }
 
@@ -279,7 +279,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             PlayerAnimatorDriver animator = instance.GetComponent<PlayerAnimatorDriver>();
             if (controller == null || rig == null || motor == null || animator == null)
             {
-                Debug.LogError($"[HostAuthority] {_characterPrefab}에 권위 캐릭터 필수 컴포넌트가 없습니다.");
+                LogPrinter.LogError($"[HostAuthority] {_characterPrefab}에 권위 캐릭터 필수 컴포넌트가 없습니다.");
                 Destroy(instance);
                 continue;
             }
@@ -404,7 +404,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority] 2507 시계 응답 전송 실패: {exception.Message}");
+            LogPrinter.LogWarning($"[HostAuthority] 2507 시계 응답 전송 실패: {exception.Message}");
         }
     }
 
@@ -525,7 +525,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority] 2002 snapshot 전송 실패: {exception.Message}");
+            LogPrinter.LogWarning($"[HostAuthority] 2002 snapshot 전송 실패: {exception.Message}");
         }
     }
 
@@ -576,7 +576,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (stunned && !wasStunned)
             {
                 string playerName = ResolvePlayerName(entityIdentifier);
-                Debug.Log($"[Stun] 플레이어 {playerName}이(가) 기절했습니다. " +
+                LogPrinter.Log(LogTag.Stun, $"[Stun] 플레이어 {playerName}이(가) 기절했습니다. " +
                     $"(EntityId={entityIdentifier})");
             }
         }
@@ -731,7 +731,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _previousTargetFrameRate = Application.targetFrameRate;
             _hostPerformanceModeApplied = true;
 
-            Debug.Log(
+            LogPrinter.Log(LogTag.HostAuthority,
                 $"[HostAuthority] 호스트 성능 모드 적용: " +
                 $"runInBackground=true, vSync=0, targetFrameRate=" +
                 $"{Mathf.Max(MinimumHostFrameRate, _session.SimulationHz)}");
@@ -761,7 +761,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         Application.targetFrameRate = _previousTargetFrameRate;
         _hostPerformanceModeApplied = false;
 
-        Debug.Log(
+        LogPrinter.Log(LogTag.HostAuthority,
             $"[HostAuthority] 호스트 성능 모드 해제: " +
             $"vSync={_previousVSyncCount}, targetFrameRate={_previousTargetFrameRate}");
     }

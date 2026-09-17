@@ -1,5 +1,27 @@
 # Current Implementation State
 
+## 2026-09-17 — 공통 로그 처리
+
+- Core/Logging의 LogPrinter가 Assets/Game의 런타임·에디터 로그를 출력한다.
+- LogTag는 기존 고정 태그와 태그 없는 로그 분류를 포함한다. TagEnabled 맵은 각 값을
+  `{ LogTag.Evaluation, false }` 형태로 직접 등록한다. 모든 일반 로그 초기값은 false다.
+  기능별 빈 줄과 설명 주석으로 묶고 시스템 로그 주석에는 `[Infra]`를 표시한다.
+  LogPrinter.Log는 true일 때만 출력한다.
+- 미등록 태그는 일반 로그를 출력하지 않고 `(Tag Enabled 미등록)` 경고에 태그를 기록한다.
+- LogWarning/LogError/LogException은 태그 없이 항상 출력하고 기존 메시지·context를 전달한다.
+- 기존 Wire.Enabled 및 ReadyPad 진단 토글은 유지한다. 외부 에셋 로그는 변경하지 않았다.
+- 실제 소스로 구성한 독립 검증에서 기본 맵·필터·태그 독립성·심각도 전달·context·예외·콜백 통과.
+  Unity Play Mode 확인은 미실행.
+
+
+## 2026-09-17 — 평가 흐름 Unity 로그
+
+- `[Evaluation]` 필터로 2300 평가 목록 생성 시 그림 번호·점수, 2301 라운드 결과 수신 시
+  그림 번호·평균 점수, 최종 순위 생성 시 각 참가자의 라운드별 점수·총점을 확인할 수 있다.
+- 그림 번호는 그린 사람의 PlayerId다. 최종 총점은 클라이언트 누적 결과이며,
+  현재 서버 종료 패킷에는 사람별 점수 목록이 없다. Play Mode/서버 왕복 확인 미실행.
+
+
 ## 2026-09-17 — 방 입장 오류 토스트
 
 - 잘못된 코드·코드 조회 실패·방 참가 실패는 목록 글자 대신 별도 배경 알림으로 표시한다.

@@ -80,7 +80,7 @@ public sealed class SceneFlowManager
 
         if (IsTransitioning)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"Scene transition is already running. Ignored: {targetScene}");
             return;
         }
@@ -92,7 +92,7 @@ public sealed class SceneFlowManager
         string loadingSceneName = SceneCatalog.GetSceneName(eSceneId.Loading);
         if (!Application.CanStreamedLevelBeLoaded(loadingSceneName))
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 "LoadingScene이 Build Settings에 없어 대상 씬을 직접 로드합니다.");
             _hasPendingScene = false;
             IsTransitioning = false;

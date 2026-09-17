@@ -203,7 +203,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
 
         _spawnsByEntity[entityIdentifier] = spawn;
         TryBindSpawn(entityIdentifier, spawn);
-        Debug.Log($"[HostObject][그림 2401 수신] entity={entityIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][그림 2401 수신] entity={entityIdentifier} " +
             $"owner={spawn.OwnerEntityIdentifier} revision={spawn.SpawnRevision}");
     }
 
@@ -256,13 +256,13 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
                 target.rotation.z,
                 target.rotation.w,
                 ownerEntityIdentifier));
-            Debug.Log($"[HostObject][그림 2400 전송] entity={entityIdentifier} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][그림 2400 전송] entity={entityIdentifier} " +
                 $"owner={ownerEntityIdentifier}");
         }
         catch (Exception exception)
         {
             _spawnRequestedPaintings.Remove(painting);
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
@@ -277,7 +277,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         }
 
         entityIdentifier = 0;
-        Debug.LogError("[HostObject][그림 등록 실패] 동적 Entity 구간을 모두 사용했습니다.");
+        LogPrinter.LogError("[HostObject][그림 등록 실패] 동적 Entity 구간을 모두 사용했습니다.");
         return false;
     }
 
@@ -683,7 +683,7 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
             Revision = revision,
             HolderEntityIdentifier = 0
         };
-        Debug.Log($"[HostObject][그림 등록] entity={entityIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][그림 등록] entity={entityIdentifier} " +
             $"creator={creatorEntityIdentifier} revision={revision}");
     }
 
@@ -818,13 +818,13 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
                     HostAuthorityObjectCodec.CreateEquipmentState(equipment),
                     HostAuthorityObjectCodec.CreateInventoryState(inventory)
                 }));
-            Debug.Log($"[HostObject][그림 2408 전송] request={request.RequestIdentifier} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][그림 2408 전송] request={request.RequestIdentifier} " +
                 $"object={request.ObjectEntityIdentifier} revision={revision} mode={objectState.Mode}");
             await SendResult(notification, HostObjectResultCode.Success, sequence);
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await SendResult(notification, HostObjectResultCode.Rejected, 0);
         }
         finally
@@ -848,13 +848,13 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
                 committedSequence,
                 notification.Request.AttemptIdentifier,
                 _session.EstimatedHostTick));
-            Debug.Log($"[HostObject][그림 2406 전송] request=" +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][그림 2406 전송] request=" +
                 $"{notification.Request.RequestIdentifier} result={result} " +
                 $"commit={committedSequence}");
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 

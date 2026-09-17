@@ -31,7 +31,7 @@ public static class HomecomingDirector
         WorldLayout layout = WorldLayoutPresenter.Current;
         if (layout == null)
         {
-            Debug.LogWarning("[귀가] 확정 Layout이 없어 귀가를 건너뜁니다.");
+            LogPrinter.LogWarning("[귀가] 확정 Layout이 없어 귀가를 건너뜁니다.");
             return 0;
         }
 

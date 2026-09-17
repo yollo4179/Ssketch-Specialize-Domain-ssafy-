@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using System;
 
@@ -289,7 +289,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         if (instance == null || instance.Services == null)
         {
             // 엔딩 씬만 단독으로 띄운 경우입니다 — 게임 흐름이 없으니 돌아갈 곳도 없습니다.
-            Debug.LogWarning("[Ending] GameInstance가 없어 대기실로 돌아갈 수 없습니다.");
+            LogPrinter.LogWarning("[Ending] GameInstance가 없어 대기실로 돌아갈 수 없습니다.");
             return;
         }
 
@@ -311,7 +311,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         GameInstance instance = GameInstance.Instance;
         if (instance == null || instance.Services == null)
         {
-            Debug.LogWarning("[Ending] GameInstance가 없어 메인 화면으로 돌아갈 수 없습니다.");
+            LogPrinter.LogWarning("[Ending] GameInstance가 없어 메인 화면으로 돌아갈 수 없습니다.");
             return;
         }
 
@@ -326,7 +326,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
                     services.ProjectConfig.RequestTimeout, destroyCancellationToken);
                 if (!result.IsSuccess)
                 {
-                    Debug.LogWarning($"[Ending] 방 퇴장 요청 실패: {result.Result}");
+                    LogPrinter.LogWarning($"[Ending] 방 퇴장 요청 실패: {result.Result}");
                 }
             }
         }
@@ -337,7 +337,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         catch (Exception exception)
         {
             // 퇴장 응답을 받지 못해도 연결을 끊으면 서버가 세션과 방 참가 상태를 정리합니다.
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
 
         try
@@ -346,7 +346,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
 
         if (this == null)

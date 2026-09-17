@@ -47,7 +47,7 @@ public sealed class DuelArenaSpectatorCamera : MonoBehaviour
         PlayerCameraController playerCamera = PlayerCameraController.Local;
         if (playerCamera == null)
         {
-            Debug.LogWarning("[DuelArena] 로컬 카메라가 없어 관전 시점을 켜지 못했습니다.");
+            LogPrinter.LogWarning("[DuelArena] 로컬 카메라가 없어 관전 시점을 켜지 못했습니다.");
             return null;
         }
 
@@ -79,7 +79,7 @@ public sealed class DuelArenaSpectatorCamera : MonoBehaviour
         if (_camera == null) _camera = Camera.main;
         if (_camera == null)
         {
-            Debug.LogWarning("[DuelArena] 카메라를 찾지 못해 관전 시점을 켜지 못했습니다.");
+            LogPrinter.LogWarning("[DuelArena] 카메라를 찾지 못해 관전 시점을 켜지 못했습니다.");
             return;
         }
 

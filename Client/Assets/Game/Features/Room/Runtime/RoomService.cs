@@ -262,6 +262,6 @@ public sealed class RoomService : IRoomService
     private void Exit(LeaveReasonCode reason) { if (Current == null) return; _pendingReadyStates.Clear(); Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
     private static RoomSnapshot Map(RoomJoinResponse r, uint roomCode) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.EntityIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.MaxDay, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly(), roomCode); }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(RoomService)); }
-    private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { Debug.LogException(e); } }
-    private static void Raise<T1, T2>(Action<T1, T2> handlers, T1 a, T2 b) { if (handlers == null) return; foreach (Action<T1, T2> handler in handlers.GetInvocationList()) try { handler(a, b); } catch (Exception e) { Debug.LogException(e); } }
+    private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { LogPrinter.LogException(e); } }
+    private static void Raise<T1, T2>(Action<T1, T2> handlers, T1 a, T2 b) { if (handlers == null) return; foreach (Action<T1, T2> handler in handlers.GetInvocationList()) try { handler(a, b); } catch (Exception e) { LogPrinter.LogException(e); } }
 }

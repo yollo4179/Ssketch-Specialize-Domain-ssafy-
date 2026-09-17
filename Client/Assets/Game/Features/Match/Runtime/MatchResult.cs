@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -149,7 +149,7 @@ public static class MatchResult
         // 드러나지 않습니다. 그래서 그 순간의 호출 경로를 남깁니다.
         if (Ranking.Count > 0 && string.IsNullOrEmpty(reason))
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[Match] 사유 없이 성적표({Ranking.Count}명)를 비웁니다. 엔딩이 읽기 전이면 버그입니다."
                 + "\n" + StackTraceUtility.ExtractStackTrace());
         }

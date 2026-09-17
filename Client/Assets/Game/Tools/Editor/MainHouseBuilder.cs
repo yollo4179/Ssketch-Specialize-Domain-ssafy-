@@ -216,7 +216,7 @@ public static class MainHouseBuilder
             layout.FindProperty("_grassField").FindPropertyRelative("HouseClearance").floatValue = 12f;
             layout.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
-            Debug.Log("[MainHouse] Expanded shared cabin baked and assigned to main-map house catalog (641).");
+            LogPrinter.Log(LogTag.MainHouse, "[MainHouse] Expanded shared cabin baked and assigned to main-map house catalog (641).");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
     }

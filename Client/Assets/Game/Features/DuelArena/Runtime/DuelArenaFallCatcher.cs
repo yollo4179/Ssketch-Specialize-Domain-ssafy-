@@ -43,6 +43,6 @@ public sealed class DuelArenaFallCatcher : MonoBehaviour
         player.position = _returnPoint;
         if (controller != null) controller.enabled = true;
 
-        Debug.Log("[DuelArena] 결투장 아래로 떨어져 원판 위로 돌려놓았습니다.");
+        LogPrinter.Log(LogTag.DuelArena, "[DuelArena] 결투장 아래로 떨어져 원판 위로 돌려놓았습니다.");
     }
 }

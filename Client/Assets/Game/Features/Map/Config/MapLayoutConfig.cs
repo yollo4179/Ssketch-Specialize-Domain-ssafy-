@@ -576,7 +576,7 @@ public sealed class MapLayoutConfig : ScriptableObject
         if (issues.Count == 0) return;
 
         // 값을 바꾸는 즉시 인스펙터 옆 콘솔에 뜬다. 로그를 클릭하면 이 에셋이 선택된다.
-        Debug.LogWarning($"[MapLayoutConfig] 배치 제약 {issues.Count}건이 어긋났습니다:\n· "
+        LogPrinter.LogWarning($"[MapLayoutConfig] 배치 제약 {issues.Count}건이 어긋났습니다:\n· "
             + string.Join("\n· ", issues), this);
     }
 }

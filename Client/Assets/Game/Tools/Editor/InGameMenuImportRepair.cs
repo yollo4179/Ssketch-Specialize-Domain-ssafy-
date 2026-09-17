@@ -24,7 +24,7 @@ public static class InGameMenuImportRepair
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
-            Debug.LogWarning("Play Mode를 종료한 뒤 인게임 메뉴를 다시 임포트해 주세요.");
+            LogPrinter.LogWarning("Play Mode를 종료한 뒤 인게임 메뉴를 다시 임포트해 주세요.");
             return;
         }
         const ImportAssetOptions options =
@@ -36,9 +36,9 @@ public static class InGameMenuImportRepair
         GameObject installer = Resources.Load<GameObject>("UI_InGameMenuInstaller");
         if (installer == null)
         {
-            Debug.LogError("인게임 메뉴 Resources 로드 실패. 프리팹 임포트 오류를 Console에서 확인해 주세요: " + InstallerPath);
+            LogPrinter.LogError("인게임 메뉴 Resources 로드 실패. 프리팹 임포트 오류를 Console에서 확인해 주세요: " + InstallerPath);
             return;
         }
-        Debug.Log("[InGameMenu] 설치 프리팹 Resources 로드 확인 완료.", installer);
+        LogPrinter.Log(LogTag.InGameMenu, "[InGameMenu] 설치 프리팹 Resources 로드 확인 완료.", installer);
     }
 }

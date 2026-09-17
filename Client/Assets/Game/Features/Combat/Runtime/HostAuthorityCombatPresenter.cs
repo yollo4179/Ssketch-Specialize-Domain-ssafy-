@@ -165,7 +165,7 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
         if (attackable == null ||
             !attackable.TryAttack((ePrefabId)shot.WeaponDefinitionIdentifier))
         {
-            Debug.LogWarning($"[HostAttack][애니메이션 생략] actor={shot.ActorEntityIdentifier} " +
+            LogPrinter.LogWarning($"[HostAttack][애니메이션 생략] actor={shot.ActorEntityIdentifier} " +
                 $"weapon={shot.WeaponDefinitionIdentifier}");
         }
     }
@@ -354,7 +354,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         if (!_weapons.TryGetEquipped(actor.EntityIdentifier,
             input.EquippedObjectEntityIdentifier, input.EquipmentRevision, out var weapon))
         {
-            Debug.LogWarning($"[HostAttack] 장비 fence 불일치: actor={actor.EntityIdentifier} " +
+            LogPrinter.LogWarning($"[HostAttack] 장비 fence 불일치: actor={actor.EntityIdentifier} " +
                 $"weapon={input.EquippedObjectEntityIdentifier} revision={input.EquipmentRevision}");
             if (input.EquippedObjectEntityIdentifier != 0 &&
                 _weapons.TryGet(input.EquippedObjectEntityIdentifier, out var claimedWeapon))
@@ -554,12 +554,12 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         {
             await _events.SendHostAttackResultAsync(new C2HAttackResultRequest(
                 _session.World, commit, hostTick, actor.EntityIdentifier, result, audienceEntity));
-            Debug.Log($"[HostAttack][2707 전송] actor={actor.EntityIdentifier} " +
+            LogPrinter.Log(LogTag.HostAttack, $"[HostAttack][2707 전송] actor={actor.EntityIdentifier} " +
                 $"shot={input.ShotIdentifier} target={targetEntity} outcome={outcome} commit={commit}");
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 

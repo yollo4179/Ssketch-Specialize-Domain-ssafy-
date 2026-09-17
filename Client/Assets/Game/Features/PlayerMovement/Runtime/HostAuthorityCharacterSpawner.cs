@@ -149,7 +149,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             return;
         }
 
@@ -163,7 +163,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         CharacterRig rig = instance.GetComponent<CharacterRig>();
         if (rig == null)
         {
-            Debug.LogError(
+            LogPrinter.LogError(
                 $"{characterPrefab} 프리팹에 CharacterRig가 없어 원격 캐릭터를 만들 수 없습니다.");
             Destroy(instance);
             return;
@@ -260,7 +260,7 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
     {
         if (source == null)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"{instance.name}에 CharacterController가 없어 플레이어 예측 충돌을 만들 수 없습니다.");
             return null;
         }
