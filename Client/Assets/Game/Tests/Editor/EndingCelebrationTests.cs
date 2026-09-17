@@ -61,9 +61,45 @@ public sealed class EndingCelebrationTests
     {
         var stage=Stage();Assert.That(stage.GetComponentsInChildren<EndingActorView>().Length,Is.Zero);Assert.That(stage.ArtworkCaption.text,Does.Contain("게임을 완료"));
     }
-    [Test] public void PrefabDoesNotReferenceCurrentCharacterMeshes()
+    /// <summary>
+    /// 엔딩은 인게임과 <b>같은 표</b>로 캐릭터를 찾습니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 반대였습니다 — 엔딩 프리팹이 캐릭터 에셋을 참조하지 못하게 막고, 대신
+    /// <c>CharacterModels</c> 배열을 손으로 채우게 했습니다. 그 배열이 <b>끝내 비어 있어서</b>
+    /// 엔딩에는 아무도 실제 모습으로 서지 못했습니다.
+    ///
+    /// 지금은 <see cref="CharacterSkinCatalog"/>·<see cref="PrefabCatalog"/>로 풉니다. 표를 두 벌
+    /// 두지 않으므로 캐릭터가 늘어도 엔딩이 저절로 따라옵니다. 대신 지켜야 할 것이 하나
+    /// 생깁니다 — <b>플레이어 프리팹의 게임 로직 부품이 무대에 따라 들어오면 안 됩니다.</b>
+    /// 그것은 <see cref="EndingActorView"/>가 떼어냅니다.
+    /// </remarks>
+    [Test] public void 캐릭터는_인게임과_같은_표로_풀린다()
     {
-        foreach(string path in AssetDatabase.GetDependencies(EndingCelebrationBuilder.PrefabPath,true))Assert.That(path,Does.Not.Contain("ConceptCharacters"));
+        var config=AssetDatabase.LoadAssetAtPath<EndingCelebrationConfig>(
+            "Assets/Game/Features/Match/Prefabs/EndingCelebration/EndingCelebrationConfig.asset");
+        Assert.IsNotNull(config.SkinCatalog,"스킨 표가 연결돼 있지 않습니다.");
+        Assert.IsNotNull(config.Characters,"프리팹 표가 연결돼 있지 않습니다.");
+        Assert.That(config.CharacterModels,Is.Empty,
+            "직접 지정이 남아 있습니다 — 표가 두 벌이 되면 인게임과 엔딩의 캐릭터가 갈립니다.");
+
+        for(uint skin=0;skin<config.SkinCatalog.Count;skin++)
+            Assert.IsNotNull(EndingCharacterResolver.Resolve(config,skin),
+                "스킨 "+skin+" 을 캐릭터로 풀지 못했습니다.");
+    }
+
+    [Test] public void 무대에_세운_캐릭터에는_게임_로직_부품이_남지_않는다()
+    {
+        Rank();var stage=Stage();
+        foreach(var actor in _stage.GetComponentsInChildren<EndingActorView>())
+        {
+            Assert.IsNull(actor.GetComponentInChildren<CharacterController>(true),
+                actor.name+" 에 CharacterController 가 남았습니다.");
+            Assert.IsNull(actor.GetComponentInChildren<PlayerInputReader>(true),
+                actor.name+" 에 입력 판독기가 남았습니다.");
+            Assert.IsNull(actor.GetComponentInChildren<Collider>(true),
+                actor.name+" 에 콜라이더가 남았습니다.");
+        }
     }
     [Test] public void ArtAndRatingStayInFrameThroughoutCameraMove()
     {

@@ -63,15 +63,14 @@ public sealed class EndingCelebration : MonoBehaviour
         if(ActorTemplate==null||anchor==null)return;
         var actor=Instantiate(ActorTemplate,anchor.position,anchor.rotation,transform);
         actor.name=role+"_"+entry.ActorLabel;
-        var model=Config.CharacterModels!=null&&entry.SkinId<Config.CharacterModels.Length
-            ?Config.CharacterModels[entry.SkinId]:null;
+        var model=EndingCharacterResolver.ModelFor(Config,entry.SkinId);
         if(model!=null)
         {
             actor.ModelHeight=model.Height;
             actor.ModelOffset=pose==Config.SeatedPose?model.SeatedOffset:
                 pose==Config.ChairPose?model.ChairOffset:model.KneelingOffset;
         }
-        actor.Configure(model!=null?model.Prefab:null,pose);
+        actor.Configure(EndingCharacterResolver.Resolve(Config,entry.SkinId),pose);
     }
     private void Update()
     {

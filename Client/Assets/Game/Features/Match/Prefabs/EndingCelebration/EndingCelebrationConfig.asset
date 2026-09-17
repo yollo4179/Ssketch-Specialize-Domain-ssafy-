@@ -18,7 +18,10 @@ MonoBehaviour:
   LookAt: {x: 0, y: 2, z: 1}
   FieldOfView: 48
   ConfettiSpeed: 0.65
+  SkinCatalog: {fileID: 11400000, guid: 3444af0d623b6da4caabe73717805666, type: 2}
+  Characters: {fileID: 11400000, guid: 703c9f783c384a3d83608532e22d2583, type: 2}
   CharacterModels: []
+  FallbackCharacter: 107
   SeatedPose: {fileID: 11400000, guid: 40d710545caf8464ca6c59b9173972e3, type: 2}
   KneelingPose: {fileID: 11400000, guid: 05179035d3ee22a4887ae486f2009628, type: 2}
   ChairPose: {fileID: 11400000, guid: 2794623a9b77ec145a0c34584d1d0f68, type: 2}
