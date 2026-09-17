@@ -42,7 +42,21 @@ https://assetstore.unity.com/packages/audio/music/town-music-pack-volume-2-20918
 
 https://assetstore.unity.com/packages/audio/music/orchestral/ultimate-game-music-collection-37351
 
-*(설명: )*
+John Leonard French 의 대용량 음악 라이브러리. `.wav` 505개 / 약 5.1GB 로, 12개 갈래
+폴더(`Ambience` 72 · `Combat` 75 · `Short Cues` 167 · `Space` 33 · `Platform` 32 ·
+`Locations` 28 · `Seasonal` 28 · `Titles` 26 · `Puzzles` 16 · `Fantasy Orchestral` 11 ·
+`Dungeons` 9 · `Sneaking` 8)로 나뉘어 있다. 프리팹·스크립트·믹서 없이 오디오 클립만
+들어 있는 팩이라 자기 폴더 밖에 남기는 것이 없다(2026-09-17 확인).
+
+파일 이름의 접미사가 용도다 — `LOOP`(260개) 는 이어붙여 도는 구간, `STING`(10개) 은
+한 번 울리는 장식, `EDIT`/`SHORT` 는 같은 곡의 짧은 편집본, `... PARTS`/`Layers` 폴더는
+한 곡을 악기별로 쪼갠 스템이라 겹쳐 재생해 강도를 올리는 용도다. 트랙 목록은 팩 루트
+`_README.txt` 의 링크(<https://johnleonardfrench.com/downloads/ugmc.pdf>) 에 있다.
+
+**반입 시 임포트 설정을 반드시 고칠 것.** 벤더 기본값이 `Decompress On Load` +
+`Preload Audio Data` + `3D` 라서 BGM 으로 그대로 쓰면 곡당 수십 MB 가 메모리에 올라온다.
+`Assets/Game/Shared/Audio/README.md` 규칙(BGM = `Streaming` + `Vorbis`, 효과음 =
+`Decompress On Load` + 모노)에 맞춰 바꾼 뒤 `AudioCatalog` 에 잇는다.
 
 *(스크린샷 / 참고자료: )*
 
@@ -162,7 +176,7 @@ https://assetstore.unity.com/packages/2d/gui/ultimate-clean-gui-pack-154574
 | POLYGON Particle FX | 반입됨 | `Assets/ThirdParty/Synty/PolygonParticleFX/` |
 | Town Music Pack Volume 2 | 반입됨 | `Assets/ThirdParty/Town Music Pack Volume 2/` |
 | Casual & Mobile Music and Sounds Pack | **미반입** | — |
-| Ultimate Game Music Collection | **미반입** | — |
+| Ultimate Game Music Collection | 반입됨 | `Assets/ThirdParty/Ultimate Game Music Collection/` |
 | Ultimate Clean GUI Pack | **미반입** | — |
 
 반입된 팩들은 전부 `.gitignore` 대상이라 **원본은 저장소에 올라가지 않는다.** 각자 Asset Store에서
