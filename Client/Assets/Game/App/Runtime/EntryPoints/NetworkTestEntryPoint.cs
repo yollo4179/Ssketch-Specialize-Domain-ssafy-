@@ -37,7 +37,7 @@ public class NetworkTestEntryPoint : MonoBehaviour
     {
         if (!int.TryParse(portinput != null ? portinput.text : null, out int port))
         {
-            Debug.LogError("포트를 숫자로 입력하세요.");
+            LogPrinter.LogError("포트를 숫자로 입력하세요.");
             return;
         }
 
@@ -66,16 +66,16 @@ public class NetworkTestEntryPoint : MonoBehaviour
         {
             if (_network.State != NetworkConnectionState.Disconnected)
             {
-                Debug.LogWarning($"연결할 수 없는 상태입니다: {_network.State}");
+                LogPrinter.LogWarning($"연결할 수 없는 상태입니다: {_network.State}");
                 return;
             }
 
             await _network.ConnectAsync(new NetworkEndpoint(ip, port, TimeSpan.FromSeconds(5)));
-            Debug.Log($"connected! {ip}:{port}");
+            LogPrinter.Log(LogTag.NetworkTest, $"connected! {ip}:{port}");
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
@@ -90,35 +90,35 @@ public class NetworkTestEntryPoint : MonoBehaviour
             // 규격 위반 닉네임을 서버까지 보내지 않도록 여기서도 같은 검증을 태운다.
             string validated = LoginService.ValidateNickname(nickname);
 
-            Debug.Log($"LoginRequest(900) 전송: {validated}");
+            LogPrinter.Log(LogTag.NetworkTest, $"LoginRequest(900) 전송: {validated}");
             await _network.SendAsync(new LoginRequest(validated));
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
     private void OnLoginResponse(LoginResponse message)
     {
         // GameInstance.Update()에서 Pump된 뒤 메인 스레드에서 호출됩니다.
-        Debug.Log($"LoginResponse(901) 수신: result={message.Result}, playerId={message.PlayerIdentifier}");
+        LogPrinter.Log(LogTag.NetworkTest, $"LoginResponse(901) 수신: result={message.Result}, playerId={message.PlayerIdentifier}");
     }
 
     private void OnLoginRequestEchoed(LoginRequest message)
     {
-        Debug.Log($"보낸 LoginRequest(900)가 그대로 돌아왔습니다(에코 서버). nickname={message.Nickname} " +
+        LogPrinter.Log(LogTag.NetworkTest, $"보낸 LoginRequest(900)가 그대로 돌아왔습니다(에코 서버). nickname={message.Nickname} " +
                   "— 프레이밍은 맞다는 뜻입니다.");
     }
 
     private void OnNetworkStateChanged(NetworkConnectionState state)
     {
-        Debug.Log($"Network state: {state}");
+        LogPrinter.Log(LogTag.NetworkTest, $"Network state: {state}");
     }
 
     private void OnNetworkFaulted(NetworkError error)
     {
-        Debug.LogError($"[{error.Kind}] {error.Message}");
+        LogPrinter.LogError($"[{error.Kind}] {error.Message}");
     }
 
     private void OnDestroy()

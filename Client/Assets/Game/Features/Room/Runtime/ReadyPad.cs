@@ -126,7 +126,7 @@ public sealed class ReadyPad : PadBase
 
     private void Log(string message)
     {
-        if (_logOverlapDiagnostics) Debug.Log($"[ReadyPad] {message}", this);
+        if (_logOverlapDiagnostics) LogPrinter.Log(LogTag.ReadyPad, $"[ReadyPad] {message}", this);
     }
 
     private void LogCachedColliderCounts()
@@ -190,7 +190,7 @@ public sealed class ReadyPad : PadBase
 
                 if (!result.IsSuccess)
                 {
-                    Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"[ReadyPad] 준비 상태 변경이 거절되었습니다: {result.Result}", this);
                     ApplyStatusColor(_errorColor);
                     return;
@@ -204,7 +204,7 @@ public sealed class ReadyPad : PadBase
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception, this);
+            LogPrinter.LogException(exception, this);
             if (this != null) ApplyStatusColor(_errorColor);
         }
         finally

@@ -34,7 +34,7 @@ public static class WaitingYardBootstrap
     {
         if (prefabs == null)
         {
-            Debug.LogWarning("[WaitingYard] PrefabFactory 가 없어 마당을 세우지 않습니다.");
+            LogPrinter.LogWarning("[WaitingYard] PrefabFactory 가 없어 마당을 세우지 않습니다.");
             return;
         }
 
@@ -49,7 +49,7 @@ public static class WaitingYardBootstrap
         GameObject yard = prefabs.Create(ePrefabId.WAITING_YARD, config.Origin, Quaternion.identity);
         if (yard == null)
         {
-            Debug.LogWarning("[WaitingYard] WAITING_YARD 프리팹을 만들지 못했습니다. "
+            LogPrinter.LogWarning("[WaitingYard] WAITING_YARD 프리팹을 만들지 못했습니다. "
                 + "PrefabCatalog 등록을 확인하십시오.");
             return;
         }
@@ -76,13 +76,13 @@ public static class WaitingYardBootstrap
 
         if (skins == null || skins.Length == 0)
         {
-            Debug.LogWarning("[WaitingYard] 설정에 거울용 캐릭터가 없습니다.");
+            LogPrinter.LogWarning("[WaitingYard] 설정에 거울용 캐릭터가 없습니다.");
             return;
         }
 
         if (mirrors.Length != skins.Length)
         {
-            Debug.LogWarning($"[WaitingYard] 거울 {mirrors.Length}개인데 설정의 캐릭터는 "
+            LogPrinter.LogWarning($"[WaitingYard] 거울 {mirrors.Length}개인데 설정의 캐릭터는 "
                 + $"{skins.Length}종입니다. 적은 쪽에 맞춥니다 — 프리팹을 다시 만들거나 "
                 + "설정을 맞추십시오.");
         }
@@ -103,7 +103,7 @@ public static class WaitingYardBootstrap
         TeleportPad pad = yard.GetComponentInChildren<TeleportPad>(true);
         if (pad == null)
         {
-            Debug.LogWarning("[WaitingYard] 마당 프리팹에 돌아가는 승강장이 없습니다.");
+            LogPrinter.LogWarning("[WaitingYard] 마당 프리팹에 돌아가는 승강장이 없습니다.");
             return;
         }
 
@@ -119,7 +119,7 @@ public static class WaitingYardBootstrap
             ePrefabId.TELEPORT_PAD, config.VillagePadPosition, Quaternion.identity);
         if (pad == null)
         {
-            Debug.LogWarning("[WaitingYard] TELEPORT_PAD 프리팹을 만들지 못했습니다.");
+            LogPrinter.LogWarning("[WaitingYard] TELEPORT_PAD 프리팹을 만들지 못했습니다.");
             return;
         }
 

@@ -69,7 +69,7 @@ public static class WillowCreekLayoutExtractor
             Transform container = rootTransform.Find(containerName);
             if (container == null)
             {
-                Debug.LogWarning($"[WillowCreek] '{containerName}' 이 없습니다. 건너뜁니다.");
+                LogPrinter.LogWarning($"[WillowCreek] '{containerName}' 이 없습니다. 건너뜁니다.");
                 continue;
             }
 
@@ -97,7 +97,7 @@ public static class WillowCreekLayoutExtractor
             : Vector3.zero;
         Material terrainMaterial = terrain != null ? terrain.materialTemplate : null;
         if (terrain == null)
-            Debug.LogWarning($"[WillowCreek] '{TerrainName}' 의 Terrain 을 찾지 못했습니다.");
+            LogPrinter.LogWarning($"[WillowCreek] '{TerrainName}' 의 Terrain 을 찾지 못했습니다.");
 
         // 수면
         Mesh waterMesh = null;
@@ -133,7 +133,7 @@ public static class WillowCreekLayoutExtractor
         report.AppendLine($"  수면: {(waterMesh != null ? waterMesh.name : "없음")} / {(waterMaterial != null ? waterMaterial.name : "없음")}");
         if (unresolved.Count > 0)
             report.AppendLine($"  ★ 원본을 못 찾은 것 {unresolved.Count}개: {string.Join(", ", unresolved.ToArray())}");
-        Debug.Log(report.ToString());
+        LogPrinter.Log(LogTag.WillowCreek, report.ToString());
 
         Selection.activeObject = asset;
     }
@@ -170,7 +170,7 @@ public static class WillowCreekLayoutExtractor
         {
             var local = AssetDatabase.LoadAssetAtPath<GameObject>(localPath);
             if (local != null) return local;
-            Debug.LogWarning($"[WillowCreek] {localPath} 가 아직 없습니다. 개울 파티클 프리팹을 먼저 만드십시오.");
+            LogPrinter.LogWarning($"[WillowCreek] {localPath} 가 아직 없습니다. 개울 파티클 프리팹을 먼저 만드십시오.");
             return null;
         }
 

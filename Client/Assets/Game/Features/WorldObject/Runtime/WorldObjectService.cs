@@ -332,7 +332,7 @@ public sealed class WorldObjectService : IWorldObjectService
     {
         if (EntityIdRange.IsWorldObject(record.EntityIdentifier)) return true;
 
-        Debug.LogWarning(
+        LogPrinter.LogWarning(
             $"[WorldObject] EntityId {record.EntityIdentifier}는 오브젝트 구간이 아니라 무시합니다.");
         return false;
     }
@@ -375,7 +375,7 @@ public sealed class WorldObjectService : IWorldObjectService
         foreach (Action<WorldObjectChange> handler in handlers.GetInvocationList())
         {
             try { handler(change); }
-            catch (Exception exception) { Debug.LogException(exception); }
+            catch (Exception exception) { LogPrinter.LogException(exception); }
         }
     }
 
@@ -387,7 +387,7 @@ public sealed class WorldObjectService : IWorldObjectService
         foreach (Action handler in handlers.GetInvocationList())
         {
             try { handler(); }
-            catch (Exception exception) { Debug.LogException(exception); }
+            catch (Exception exception) { LogPrinter.LogException(exception); }
         }
     }
 }

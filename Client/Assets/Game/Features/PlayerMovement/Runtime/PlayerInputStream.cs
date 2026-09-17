@@ -498,7 +498,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
             // 30Hz로 실패하면 로그가 도배되므로 처음 몇 번만 남깁니다.
             if (Diagnostics.InputSendFailures <= 3)
-                Debug.LogWarning($"[HostAuthority] 입력 batch 전송 실패: {exception.Message}");
+                LogPrinter.LogWarning($"[HostAuthority] 입력 batch 전송 실패: {exception.Message}");
         }
     }
 

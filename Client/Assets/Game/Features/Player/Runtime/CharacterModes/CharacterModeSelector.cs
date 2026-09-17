@@ -53,7 +53,7 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
                         definition.ItemPrefabId,
                         new ConfiguredCharacterModeStrategy(definition)))
                 {
-                    Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"CharacterModeCatalog에 {definition.ItemPrefabId}가 중복되어 첫 정의를 사용합니다.",
                         this);
                 }

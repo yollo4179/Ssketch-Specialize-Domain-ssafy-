@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 // InGameScene 진입 시 로컬 플레이어와 카메라를 런타임에서 조립하는 역할
@@ -592,7 +592,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (services.HostSession.HasWorld)
         {
             _simulationReadySent = true;
-            Debug.Log("[HostAuthority] SimulationReady 전송");
+            LogPrinter.Log(LogTag.HostAuthority, "[HostAuthority] SimulationReady 전송");
             _ = services.HostSession.MarkReadyAsync(0);
             return;
         }
@@ -671,7 +671,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (_hostWorldBridge != null && _hostWorldBridge.IsLocalAuthorityHost)
         {
             int moved = HomecomingDirector.SendEveryoneHome(_hostWorldBridge);
-            Debug.Log($"[귀가] 밤 전환에서 {moved}명을 집 앞으로 돌려보냈습니다.");
+            LogPrinter.Log(LogTag.귀가, $"[귀가] 밤 전환에서 {moved}명을 집 앞으로 돌려보냈습니다.");
         }
 
         PlayerCameraController.Local?.SnapToTarget();
@@ -724,7 +724,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (controller == null || !controller.HasNetworkPhase)
         {
             if (trigger == PhaseTransitionTrigger.DebugKey)
-                Debug.Log("[HostAuthority][페이즈] F12: Drawing 시작 요청");
+                LogPrinter.Log(LogTag.HostAuthority, "[HostAuthority][페이즈] F12: Drawing 시작 요청");
             _ = SendHostPhaseAsync(DrawingSessionPhase.Drawing, 0);
             return;
         }
@@ -732,7 +732,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         if (_confirmedHostPhase == DrawingSessionPhase.GameResult)
         {
             if (trigger == PhaseTransitionTrigger.DebugKey)
-                Debug.Log("[HostAuthority][페이즈] 게임 결과 이후에는 넘길 페이즈가 없습니다.");
+                LogPrinter.Log(LogTag.HostAuthority, "[HostAuthority][페이즈] 게임 결과 이후에는 넘길 페이즈가 없습니다.");
             return;
         }
 
@@ -747,7 +747,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         ResolveNextHostPhase(out DrawingSessionPhase next, out byte roundIndex);
 
         if (trigger == PhaseTransitionTrigger.DebugKey)
-            Debug.Log($"[HostAuthority][페이즈] F12: {_confirmedHostPhase} -> {next} 요청");
+            LogPrinter.Log(LogTag.HostAuthority, $"[HostAuthority][페이즈] F12: {_confirmedHostPhase} -> {next} 요청");
 
         _ = SendHostPhaseAsync(next, roundIndex);
     }
@@ -826,7 +826,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority][페이즈 전송 실패] {exception.Message}");
+            LogPrinter.LogWarning($"[HostAuthority][페이즈 전송 실패] {exception.Message}");
         }
         finally
         {
@@ -936,7 +936,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     {
         var result = await services.Drawing.NegotiateAsync(TimeSpan.FromSeconds(5), token);
         if (!token.IsCancellationRequested && result != DrawingError.None)
-            Debug.LogWarning("[Drawing] 서버의 v3 그리기 지원을 확인하지 못했습니다: " + result);
+            LogPrinter.LogWarning("[Drawing] 서버의 v3 그리기 지원을 확인하지 못했습니다: " + result);
     }
 
     /// <summary>설정 에셋이 없어도 뜨도록 코드 기본값 인스턴스를 씁니다.</summary>
@@ -1238,7 +1238,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 return NetworkCharacterSpawner.DefaultSpawnPoint(i);
         }
 
-        Debug.LogWarning(
+        LogPrinter.LogWarning(
             "[InGame] 방 명단에서 로컬 플레이어를 찾지 못해 원점에서 시작합니다.");
         return Vector3.zero;
     }

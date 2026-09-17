@@ -295,7 +295,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         RoomPlayer me = FindLocalPlayer(room);
         bool localIsHost = room.HostPlayerId == _session.PlayerId;
         bool nextReady = me == null || !me.IsReady;
-        Debug.Log(localIsHost
+        LogPrinter.Log(LogTag.WaitingRoom, localIsHost
             ? $"[WaitingRoom][Start] click player={_session.PlayerId}, allGuestsReady={room.AreAllGuestsReady}"
             : $"[WaitingRoom][Ready] click player={_session.PlayerId}, ready={nextReady}");
         RunCommand(localIsHost
@@ -322,7 +322,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         try
         {
             RoomCommandResult result = await command();
-            Debug.Log($"[WaitingRoom][Command] result={result.Result}");
+            LogPrinter.Log(LogTag.WaitingRoom, $"[WaitingRoom][Command] result={result.Result}");
             if (_view != null)
                 _view.ShowStatus(result.IsSuccess ? successMessage :
                     $"요청에 실패했습니다: {result.Result}", !result.IsSuccess);
@@ -330,7 +330,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             if (_view != null) _view.ShowStatus("요청 처리 중 오류가 발생했습니다.", true);
         }
         finally
@@ -348,7 +348,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             _view?.ShowStatus("채팅 메시지를 전송하지 못했습니다.", true);
         }
     }
@@ -383,7 +383,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
         finally
         {

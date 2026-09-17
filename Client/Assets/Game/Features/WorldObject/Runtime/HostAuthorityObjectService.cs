@@ -58,7 +58,7 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
         if (request == null) throw new ArgumentNullException(nameof(request));
         if (!_session.Accepts(request.World))
             throw new InvalidOperationException("현재 HostAuthority WorldContext가 아닌 오브젝트 요청입니다.");
-        Debug.Log($"[HostObject][2404 전송] request={request.RequestIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][2404 전송] request={request.RequestIdentifier} " +
             $"object={request.ObjectEntityIdentifier} action={request.Action}");
         TaskCompletionSource<ObjectInteractionResponse> completion =
             new TaskCompletionSource<ObjectInteractionResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -79,7 +79,7 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
         {
             await _network.SendAsync(request, cancellationToken);
             ObjectInteractionResponse response = await completion.Task;
-            Debug.Log($"[HostObject][2407 수신] request={response.Result.RequestIdentifier} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][2407 수신] request={response.Result.RequestIdentifier} " +
                 $"result={response.Result.Result} commit={response.Result.CommittedSequence}");
             return response;
         }
@@ -128,7 +128,7 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     private void OnHostInteraction(HostObjectInteractionNotification notification)
     {
         if (_disposed || notification == null || !_session.Accepts(notification.Request.World)) return;
-        Debug.Log($"[HostObject][2405 수신] request={notification.Request.RequestIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][2405 수신] request={notification.Request.RequestIdentifier} " +
             $"actor={notification.ActorEntityIdentifier} object={notification.Request.ObjectEntityIdentifier}");
         HostInteractionReceived?.Invoke(notification);
     }
@@ -136,7 +136,7 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     private void OnStateCommit(ObjectStateCommitNotification notification)
     {
         if (_disposed || notification == null || !_session.Accepts(notification.Commit.World)) return;
-        Debug.Log($"[HostObject][2409 수신] request={notification.Commit.RequestIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][2409 수신] request={notification.Commit.RequestIdentifier} " +
             $"commit={notification.Commit.CommitSequence} changes={notification.Commit.Changes.Count}");
         StateCommitted?.Invoke(notification);
     }
@@ -160,7 +160,7 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
 
         if (completion == null)
         {
-            Debug.LogWarning($"[HostObject][2407 미매칭] request={response.Result.RequestIdentifier}");
+            LogPrinter.LogWarning($"[HostObject][2407 미매칭] request={response.Result.RequestIdentifier}");
             return;
         }
         completion.TrySetResult(response);

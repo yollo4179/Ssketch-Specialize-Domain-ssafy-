@@ -173,7 +173,7 @@ public sealed class InGamePhaseCoordinator : IDisposable
         }
         catch (Exception exception)
         {
-            UnityEngine.Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 }

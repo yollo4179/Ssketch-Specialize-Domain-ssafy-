@@ -14,7 +14,7 @@ public sealed class NetworkDebugUIInstaller : MonoBehaviour
         if (!Application.isEditor && !Debug.isDebugBuild) return;
         if (debugUIPrefab == null)
         {
-            Debug.LogWarning("NetworkDebugUIInstaller에 Debug UI 프리팹이 연결되지 않았습니다.", this);
+            LogPrinter.LogWarning("NetworkDebugUIInstaller에 Debug UI 프리팹이 연결되지 않았습니다.", this);
             return;
         }
         AppServices services = GameInstance.Instance.Services;

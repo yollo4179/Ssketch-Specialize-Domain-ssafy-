@@ -481,7 +481,7 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
             // 1Hz라 로그가 도배되지는 않지만, 연결이 끊긴 동안 계속 남기면 원인
             // 패킷을 찾기 어려워지므로 처음 몇 번만 남깁니다.
             if (Diagnostics.ClockProbesSent <= 3)
-                Debug.LogWarning($"[HostAuthority] 시계 probe 전송 실패: {exception.Message}");
+                LogPrinter.LogWarning($"[HostAuthority] 시계 probe 전송 실패: {exception.Message}");
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -92,7 +92,7 @@ public sealed class MatchDirector
             RoomPlayer player = room.Players[i];
             if (player.EntityIdentifier == 0)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Match] PlayerId {player.Id}에 EntityId가 없어 매치 명단에서 제외합니다.");
                 continue;
             }
@@ -257,7 +257,7 @@ public sealed class MatchDirector
             {
                 Painting preferred = PreferEvaluationPainting(existing, painting);
                 paintingsByArtist[artistLabel] = preferred;
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Match] {artistLabel}의 {roundNumber}라운드 그림이 중복되었습니다. " +
                     $"paintingId={preferred.PaintingId} 한 점만 평가합니다.");
                 continue;

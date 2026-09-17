@@ -37,7 +37,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
 
         if (_easel == null)
         {
-            Debug.LogError("[DrawingSandbox] 씬에 PaintingEasel이 없습니다.");
+            LogPrinter.LogError("[DrawingSandbox] 씬에 PaintingEasel이 없습니다.");
             enabled = false;
             return;
         }
@@ -50,7 +50,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
         // 이 씬에는 이젤에 접근해 Interact를 걸어 줄 플레이어가 없으므로 직접 켭니다.
         if (!_painter.BeginEditing())
         {
-            Debug.LogError("[DrawingSandbox] 그림 편집 세션을 시작할 수 없습니다.");
+            LogPrinter.LogError("[DrawingSandbox] 그림 편집 세션을 시작할 수 없습니다.");
             enabled = false;
         }
     }
@@ -76,7 +76,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
         Painting painting = _painter.FinishPainting(MatchIdentity.LocalLabel);
         if (painting == null)
         {
-            Debug.LogWarning("[DrawingSandbox] 떼어낼 캔버스가 없습니다.");
+            LogPrinter.LogWarning("[DrawingSandbox] 떼어낼 캔버스가 없습니다.");
             _painter.BeginEditing();
             return;
         }
@@ -90,7 +90,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
         _painter.PrepareBlankCanvas();
         if (!_painter.BeginEditing())
         {
-            Debug.LogError("[DrawingSandbox] 새 캔버스 편집 세션을 시작할 수 없습니다.");
+            LogPrinter.LogError("[DrawingSandbox] 새 캔버스 편집 세션을 시작할 수 없습니다.");
             enabled = false;
         }
     }

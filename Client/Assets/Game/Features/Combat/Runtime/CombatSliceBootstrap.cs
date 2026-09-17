@@ -138,7 +138,7 @@ public static class CombatSliceBootstrap
 
         if (definition == null)
         {
-            Debug.LogWarning($"[전투] 카탈로그에 '{displayName}' 이(가) 없어 배치하지 못했습니다.");
+            LogPrinter.LogWarning($"[전투] 카탈로그에 '{displayName}' 이(가) 없어 배치하지 못했습니다.");
             return;
         }
 
@@ -214,7 +214,7 @@ public static class CombatSliceBootstrap
 
         if (weapons == null || weapons.Count == 0)
         {
-            Debug.LogWarning("[전투] WeaponCatalog가 없어 무기를 배치하지 못했습니다. "
+            LogPrinter.LogWarning("[전투] WeaponCatalog가 없어 무기를 배치하지 못했습니다. "
                              + "InGameEntryPoint의 Weapon Catalog 칸을 확인하세요.");
             return;
         }

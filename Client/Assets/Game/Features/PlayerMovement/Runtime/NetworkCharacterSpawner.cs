@@ -115,7 +115,7 @@ public sealed class NetworkCharacterSpawner : MonoBehaviour
         {
             // 서버가 새 종류를 먼저 추가한 경우입니다. 세션을 끊지 않고 넘어갑니다.
             SkippedUnknownKinds++;
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[NetworkSpawner] EntityId {buffer.EntityIdentifier}({kind})에 쓸 프리팹이 " +
                 "표에 없어 소환하지 않았습니다.");
             return;
@@ -128,7 +128,7 @@ public sealed class NetworkCharacterSpawner : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             return;
         }
 
@@ -140,7 +140,7 @@ public sealed class NetworkCharacterSpawner : MonoBehaviour
         CharacterRig rig = instance.GetComponent<CharacterRig>();
         if (rig == null)
         {
-            Debug.LogError($"{prefabId} 프리팹에 CharacterRig가 없어 원격 캐릭터를 만들 수 없습니다.");
+            LogPrinter.LogError($"{prefabId} 프리팹에 CharacterRig가 없어 원격 캐릭터를 만들 수 없습니다.");
             Destroy(instance);
             return;
         }

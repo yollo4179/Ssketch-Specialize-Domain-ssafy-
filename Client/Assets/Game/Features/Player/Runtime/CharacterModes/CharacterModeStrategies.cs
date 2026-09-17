@@ -63,7 +63,7 @@ public sealed class ConfiguredCharacterModeStrategy : ICharacterModeStrategy
             _definition.ResolveController(context.DefaultController);
         if (controller == null)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"{context.DefaultController.name}에 맞는 {_definition.Mode} Animator 변형이 없습니다.");
         }
         context.ApplyAnimatorController(

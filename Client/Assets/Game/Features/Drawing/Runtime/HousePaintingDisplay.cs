@@ -48,7 +48,7 @@ public sealed class HousePaintingDisplay : MonoBehaviour
         });
         if (paintings.Count > _slots.Length)
         {
-            Debug.LogError("[HousePaintingDisplay] Add wall slots for the increased painting capacity.", this);
+            LogPrinter.LogError("[HousePaintingDisplay] Add wall slots for the increased painting capacity.", this);
             return true;
         }
         int roundNumber = paintings.Count == 0 ? 0 : paintings[0].RoundNumber;

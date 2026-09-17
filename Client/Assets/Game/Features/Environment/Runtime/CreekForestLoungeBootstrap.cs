@@ -35,7 +35,7 @@ public static class CreekForestLoungeBootstrap
         var terrain = forest.GetComponentInChildren<TerrainCollider>(true);
         if (terrain == null)
         {
-            Debug.LogWarning("[CreekLounge] 숲에 지형 콜라이더가 없어 화판·거울을 놓지 않습니다.");
+            LogPrinter.LogWarning("[CreekLounge] 숲에 지형 콜라이더가 없어 화판·거울을 놓지 않습니다.");
             return null;
         }
 
@@ -62,7 +62,7 @@ public static class CreekForestLoungeBootstrap
             float angle = WaitingYardConfig.RingAngleDeg(i, count);
             if (!TryFindSpot(terrain, origin, median, config.EaselRingRadius, angle, out Vector3 spot))
             {
-                Debug.LogWarning($"[CreekLounge] 화판 {i}: 앉힐 평지를 못 찾았습니다.");
+                LogPrinter.LogWarning($"[CreekLounge] 화판 {i}: 앉힐 평지를 못 찾았습니다.");
                 continue;
             }
 
@@ -83,7 +83,7 @@ public static class CreekForestLoungeBootstrap
         ePrefabId[] skins = config.MirrorSkins;
         if (skins == null || skins.Length == 0)
         {
-            Debug.LogWarning("[CreekLounge] 설정에 거울용 캐릭터가 없습니다.");
+            LogPrinter.LogWarning("[CreekLounge] 설정에 거울용 캐릭터가 없습니다.");
             return;
         }
 
@@ -92,7 +92,7 @@ public static class CreekForestLoungeBootstrap
             float angle = WaitingYardConfig.RingAngleDeg(i, skins.Length);
             if (!TryFindSpot(terrain, origin, median, config.MirrorRingRadius, angle, out Vector3 spot))
             {
-                Debug.LogWarning($"[CreekLounge] 거울 {i}({skins[i]}): 앉힐 평지를 못 찾았습니다.");
+                LogPrinter.LogWarning($"[CreekLounge] 거울 {i}({skins[i]}): 앉힐 평지를 못 찾았습니다.");
                 continue;
             }
 
@@ -104,7 +104,7 @@ public static class CreekForestLoungeBootstrap
             var skinMirror = mirror.GetComponent<SkinMirror>();
             if (skinMirror == null)
             {
-                Debug.LogWarning($"[CreekLounge] {mirror.name} 에 SkinMirror 가 없습니다.");
+                LogPrinter.LogWarning($"[CreekLounge] {mirror.name} 에 SkinMirror 가 없습니다.");
                 continue;
             }
 
@@ -124,7 +124,7 @@ public static class CreekForestLoungeBootstrap
         var painting = easel.GetComponentInChildren<PaintingEasel>(true);
         if (painting == null)
         {
-            Debug.LogWarning($"[CreekLounge] {easel.name} 에 PaintingEasel 이 없습니다.");
+            LogPrinter.LogWarning($"[CreekLounge] {easel.name} 에 PaintingEasel 이 없습니다.");
             return;
         }
 

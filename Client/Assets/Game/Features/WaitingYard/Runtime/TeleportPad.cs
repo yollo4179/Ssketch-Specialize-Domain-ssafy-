@@ -40,7 +40,7 @@ public sealed class TeleportPad : MonoBehaviour, IInteractable
         var interactor = FindFirstObjectByType<PlayerInteractor>();
         if (interactor == null)
         {
-            Debug.LogWarning("[TeleportPad] 로컬 플레이어를 찾지 못했습니다.", this);
+            LogPrinter.LogWarning("[TeleportPad] 로컬 플레이어를 찾지 못했습니다.", this);
             return;
         }
 
@@ -51,6 +51,6 @@ public sealed class TeleportPad : MonoBehaviour, IInteractable
         player.position = _destination;
         if (controller != null) controller.enabled = true;
 
-        Debug.Log($"[TeleportPad] {_destinationName} 으로 이동했습니다 — {_destination:F1}");
+        LogPrinter.Log(LogTag.TeleportPad, $"[TeleportPad] {_destinationName} 으로 이동했습니다 — {_destination:F1}");
     }
 }

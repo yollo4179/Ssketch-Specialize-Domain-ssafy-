@@ -151,7 +151,7 @@ public sealed class GenericToHumanoidEditor : EditorWindow
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             EditorUtility.DisplayDialog(
                 "Generic to Humanoid",
                 "변환 중 오류가 발생했습니다. 자세한 내용은 Console을 확인해 주세요.\n\n" + exception.Message,

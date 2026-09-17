@@ -78,7 +78,7 @@ public abstract class UIBase : MonoBehaviour
 
             if (objects[i] == null)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[{GetType().Name}] Failed to bind {typeof(T).Name}: {names[i]}",
                     this);
             }
@@ -96,7 +96,7 @@ public abstract class UIBase : MonoBehaviour
 
         if (index < 0 || index >= objects.Length)
         {
-            Debug.LogWarning($"[{GetType().Name}] UI binding index is out of range: {index}", this);
+            LogPrinter.LogWarning($"[{GetType().Name}] UI binding index is out of range: {index}", this);
             return null;
         }
 

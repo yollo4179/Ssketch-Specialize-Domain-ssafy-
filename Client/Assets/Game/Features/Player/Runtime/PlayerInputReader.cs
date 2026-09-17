@@ -246,7 +246,7 @@ public sealed class PlayerInputReader : MonoBehaviour
         catch (Exception exception)
         {
             _runtimeActions.RemoveAllBindingOverrides();
-            Debug.LogWarning($"저장된 조작 키를 적용하지 못해 기본 키를 사용합니다: {exception.Message}");
+            LogPrinter.LogWarning($"저장된 조작 키를 적용하지 못해 기본 키를 사용합니다: {exception.Message}");
         }
         finally
         {

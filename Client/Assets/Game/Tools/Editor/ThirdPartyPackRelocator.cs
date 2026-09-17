@@ -161,11 +161,11 @@ public static class ThirdPartyPackRelocator
 
         if (failed > 0)
         {
-            Debug.LogError(body);
+            LogPrinter.LogError(body);
         }
         else
         {
-            Debug.Log(body);
+            LogPrinter.Log(LogTag.ThirdPartyPackRelocator, body);
         }
     }
 
