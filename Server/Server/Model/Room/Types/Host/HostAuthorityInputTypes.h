@@ -69,6 +69,7 @@ struct HostAuthorityObjectSpawnRequest
 	EntityId OwnerEntityIdentifier = InvalidEntityId;
 	uint32 Revision = 0;
 	uint64 Fingerprint = 0;
+	bool IsPainting = false;
 };
 
 struct HostAuthorityObjectDespawnRequest
@@ -143,6 +144,8 @@ struct HostAuthorityObjectStateCommitRequest
 	EntityId ObjectEntityIdentifier = InvalidEntityId;
 	uint32 ObjectRevision = 0;
 	uint64 Fingerprint = 0;
+	bool IsPainting = false;
+	bool IsCarried = false;
 };
 
 struct HostAuthorityAttackCommitRequest

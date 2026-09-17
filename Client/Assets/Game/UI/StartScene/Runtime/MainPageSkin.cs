@@ -63,6 +63,15 @@ public sealed class MainPageSkin : MonoBehaviour
     /// <summary>선택을 기억하는 키입니다. 취향이라 다시 켰을 때 그대로여야 합니다.</summary>
     private const string PreferenceKey = "SSketch.MainPage.Night";
 
+    /// <summary>
+    /// 지난번에 밤 스킨을 골라 두었습니까. <b>이 컴포넌트가 없어도</b> 읽을 수 있습니다.
+    /// </summary>
+    /// <remarks>
+    /// 배경음악(<c>BgmDirector</c>)이 씁니다 — 로비처럼 스킨 컴포넌트가 없는 화면에서도
+    /// 낮·밤 중 맞는 곡을 걸어야 합니다.
+    /// </remarks>
+    public static bool PrefersNight => PlayerPrefs.GetInt(PreferenceKey, 0) != 0;
+
     [SerializeField] private Swap[] _swaps = Array.Empty<Swap>();
 
     [Tooltip("누르면 낮·밤이 바뀌는 영역입니다. 화면을 덮는 투명 버튼이며 "

@@ -51,7 +51,7 @@ public static class WaitingYardBuilder
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("[WaitingYardBuilder] 프리팹 3장과 카탈로그 등록을 마쳤습니다.\n"
+        LogPrinter.Log(LogTag.WaitingYardBuilder, "[WaitingYardBuilder] 프리팹 3장과 카탈로그 등록을 마쳤습니다.\n"
             + $"  {MirrorPrefabPath}\n  {PadPrefabPath}\n  {YardPrefabPath}");
     }
 
@@ -407,7 +407,7 @@ public static class WaitingYardBuilder
 
         if (!catalog.TryGet(ePrefabId.PAINTING_STATION, out GameObject prefab))
         {
-            Debug.LogWarning("[WaitingYardBuilder] PAINTING_STATION 이 카탈로그에 없습니다.");
+            LogPrinter.LogWarning("[WaitingYardBuilder] PAINTING_STATION 이 카탈로그에 없습니다.");
             return;
         }
 
@@ -506,7 +506,7 @@ public static class WaitingYardBuilder
         var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (source == null)
         {
-            Debug.LogWarning($"[WaitingYardBuilder] 에셋을 찾지 못했습니다: {path}. "
+            LogPrinter.LogWarning($"[WaitingYardBuilder] 에셋을 찾지 못했습니다: {path}. "
                 + "ThirdPartyUsed 로 반출됐는지 확인하십시오.");
             return null;
         }
@@ -517,7 +517,7 @@ public static class WaitingYardBuilder
     private static GameObject SaveAndReturn(GameObject root, string path)
     {
         GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, path);
-        if (saved == null) Debug.LogError($"[WaitingYardBuilder] 저장 실패: {path}");
+        if (saved == null) LogPrinter.LogError($"[WaitingYardBuilder] 저장 실패: {path}");
         return saved;
     }
 
@@ -536,7 +536,7 @@ public static class WaitingYardBuilder
         string[] guids = AssetDatabase.FindAssets("t:PrefabCatalog");
         if (guids.Length == 0)
         {
-            Debug.LogError("[WaitingYardBuilder] PrefabCatalog 를 찾지 못했습니다.");
+            LogPrinter.LogError("[WaitingYardBuilder] PrefabCatalog 를 찾지 못했습니다.");
             return null;
         }
 

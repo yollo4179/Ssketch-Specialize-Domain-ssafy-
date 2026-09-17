@@ -157,7 +157,7 @@ public static class ThirdPartyShowcaseBuilder
             (sceneTotal >= diskTotal ? "전체 배치됨" : "일부만 배치됨"));
 
         string report = string.Join("\n", lines);
-        Debug.Log($"[Showcase] 점검 결과\n{report}");
+        LogPrinter.Log(LogTag.Showcase, $"[Showcase] 점검 결과\n{report}");
         EditorUtility.DisplayDialog("쇼케이스 씬 점검", report, "확인");
     }
 
@@ -176,7 +176,7 @@ public static class ThirdPartyShowcaseBuilder
             if (interactive)
                 EditorUtility.DisplayDialog("쇼케이스", missing, "확인");
             else
-                Debug.LogError($"[Showcase] {missing}");
+                LogPrinter.LogError($"[Showcase] {missing}");
             return;
         }
 
@@ -213,7 +213,7 @@ public static class ThirdPartyShowcaseBuilder
             }
         }
 
-        Debug.LogError(
+        LogPrinter.LogError(
             $"[Showcase] '{id}' 라는 팩이 없습니다. 쓸 수 있는 Id: " +
             string.Join(", ", Packs.Select(pack => pack.Id)));
     }
@@ -322,7 +322,7 @@ public static class ThirdPartyShowcaseBuilder
         AssetDatabase.Refresh();
         EditorSceneManager.SaveScene(scene, scenePath);
 
-        Debug.Log(
+        LogPrinter.Log(LogTag.Showcase,
             $"[Showcase] 완료 — {totalPlaced}개 배치, 저장 위치: {scenePath}\n" +
             string.Join("\n", summary));
 

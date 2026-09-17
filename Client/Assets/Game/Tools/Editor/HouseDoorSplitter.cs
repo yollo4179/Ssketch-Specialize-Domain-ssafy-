@@ -131,7 +131,7 @@ public static class HouseDoorSplitter
             }
         }
 
-        Debug.LogError($"[HouseDoor] 모르는 오두막입니다: {cottageName}");
+        LogPrinter.LogError($"[HouseDoor] 모르는 오두막입니다: {cottageName}");
     }
 
     private static void Split(Variant variant)
@@ -140,7 +140,7 @@ public static class HouseDoorSplitter
         var source = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
         if (source == null)
         {
-            Debug.LogError($"[HouseDoor] 원본 프리팹이 없습니다: {sourcePath}");
+            LogPrinter.LogError($"[HouseDoor] 원본 프리팹이 없습니다: {sourcePath}");
             return;
         }
 
@@ -151,7 +151,7 @@ public static class HouseDoorSplitter
         int doorSubMesh = FindSubMesh(materials, variant.DoorMaterial);
         if (doorSubMesh < 0)
         {
-            Debug.LogError($"[HouseDoor] {variant.Stem}: 문짝 재질({variant.DoorMaterial})이 없습니다.");
+            LogPrinter.LogError($"[HouseDoor] {variant.Stem}: 문짝 재질({variant.DoorMaterial})이 없습니다.");
             return;
         }
 
@@ -214,7 +214,7 @@ public static class HouseDoorSplitter
         {
             if (leafTriangles[leaf] == 0)
             {
-                Debug.LogError($"[HouseDoor] {variant.Stem}: 문짝 {leaf} 삼각형을 찾지 못했습니다. 판정 수치를 확인하세요.");
+                LogPrinter.LogError($"[HouseDoor] {variant.Stem}: 문짝 {leaf} 삼각형을 찾지 못했습니다. 판정 수치를 확인하세요.");
                 return;
             }
         }
@@ -241,7 +241,7 @@ public static class HouseDoorSplitter
 
         RebuildCottage(variant, sourceMesh.bounds, materials, leafMin, leafMax, bodyPath, doorPaths);
 
-        Debug.Log(
+        LogPrinter.Log(LogTag.HouseDoor,
             $"[HouseDoor] {variant.Stem}: {report}{bodyPath}\n{string.Join("\n", doorPaths)}\n" +
             $"{CottageFolder}/{variant.CottageName}.prefab 재구성 완료");
     }

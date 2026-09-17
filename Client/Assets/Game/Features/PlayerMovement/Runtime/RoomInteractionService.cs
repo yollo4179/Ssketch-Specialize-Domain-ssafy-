@@ -167,7 +167,7 @@ public sealed class RoomInteractionService : IRoomInteractionService
         foreach (Action<RoomInteraction> handler in handlers.GetInvocationList())
         {
             try { handler(interaction); }
-            catch (Exception exception) { Debug.LogException(exception); }
+            catch (Exception exception) { LogPrinter.LogException(exception); }
         }
     }
 }

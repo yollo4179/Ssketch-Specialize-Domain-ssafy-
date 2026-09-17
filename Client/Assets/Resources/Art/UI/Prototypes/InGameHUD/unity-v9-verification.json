@@ -1,0 +1,140 @@
+{
+    "develop": "bfd56c7b",
+    "frames": [
+        {
+            "scene": "draw",
+            "width": 1280,
+            "height": 720,
+            "labels": 33,
+            "images": 60,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "draw",
+            "width": 1920,
+            "height": 1080,
+            "labels": 33,
+            "images": 60,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "draw",
+            "width": 2560,
+            "height": 1440,
+            "labels": 33,
+            "images": 60,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "draw-long-topic",
+            "width": 1280,
+            "height": 720,
+            "labels": 33,
+            "images": 60,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "draw-long-topic",
+            "width": 1920,
+            "height": 1080,
+            "labels": 33,
+            "images": 60,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "draw-long-topic",
+            "width": 2560,
+            "height": 1440,
+            "labels": 33,
+            "images": 60,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "waiting",
+            "width": 1280,
+            "height": 720,
+            "labels": 38,
+            "images": 21,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "waiting",
+            "width": 1920,
+            "height": 1080,
+            "labels": 38,
+            "images": 21,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "waiting",
+            "width": 2560,
+            "height": 1440,
+            "labels": 38,
+            "images": 21,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "waiting-collapsed",
+            "width": 1280,
+            "height": 720,
+            "labels": 19,
+            "images": 21,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "waiting-collapsed",
+            "width": 1920,
+            "height": 1080,
+            "labels": 19,
+            "images": 21,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "waiting-collapsed",
+            "width": 2560,
+            "height": 1440,
+            "labels": 19,
+            "images": 21,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "ending",
+            "width": 1280,
+            "height": 720,
+            "labels": 6,
+            "images": 4,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "ending",
+            "width": 1920,
+            "height": 1080,
+            "labels": 6,
+            "images": 4,
+            "missingScripts": 0,
+            "textOverflow": 0
+        },
+        {
+            "scene": "ending",
+            "width": 2560,
+            "height": 1440,
+            "labels": 6,
+            "images": 4,
+            "missingScripts": 0,
+            "textOverflow": 0
+        }
+    ]
+}

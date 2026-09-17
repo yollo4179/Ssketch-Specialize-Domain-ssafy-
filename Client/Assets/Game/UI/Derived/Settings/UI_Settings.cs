@@ -218,7 +218,7 @@ public sealed class UI_Settings : UIWindow
         _layoutRefresh = StartCoroutine(RebuildRowsNextFrame());
         RefreshDirty();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        Debug.Log($"[Settings] {_tabLabels[_tab].text} 탭에 설정 행 {_rows.Count}개를 표시했습니다.", this);
+        LogPrinter.Log(LogTag.Settings, $"[Settings] {_tabLabels[_tab].text} 탭에 설정 행 {_rows.Count}개를 표시했습니다.", this);
 #endif
     }
 

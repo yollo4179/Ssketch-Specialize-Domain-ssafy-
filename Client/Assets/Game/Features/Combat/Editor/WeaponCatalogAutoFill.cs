@@ -36,7 +36,7 @@ public static class WeaponCatalogAutoFill
         catalog.ResetToDefaultRoster();
         EditorUtility.SetDirty(catalog);
         AssetDatabase.SaveAssets();
-        Debug.Log($"[무기] 기본 로스터 {catalog.Count}종을 넣었습니다. " +
+        LogPrinter.Log(LogTag.무기, $"[무기] 기본 로스터 {catalog.Count}종을 넣었습니다. " +
                   "이어서 \"이펙트 자동 연결\"을 실행하세요.");
     }
 
@@ -49,7 +49,7 @@ public static class WeaponCatalogAutoFill
         string root = FindPackRoot();
         if (root == null)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 "[무기] Epic Toon FX를 찾지 못했습니다. 아래 중 한 곳에 임포트해야 합니다:\n  "
                 + string.Join("\n  ", SearchRoots)
                 + "\n이펙트 없이도 무기 동작은 돌아갑니다.");
@@ -97,10 +97,10 @@ public static class WeaponCatalogAutoFill
         EditorUtility.SetDirty(catalog);
         AssetDatabase.SaveAssets();
 
-        Debug.Log($"[무기] {filled}/{catalog.Count}종에 이펙트를 연결했습니다. 경로: {root}");
+        LogPrinter.Log(LogTag.무기, $"[무기] {filled}/{catalog.Count}종에 이펙트를 연결했습니다. 경로: {root}");
         if (missing.Count > 0)
         {
-            Debug.LogWarning("[무기] 이펙트를 못 찾은 항목 — FxFamily 철자를 확인하세요: "
+            LogPrinter.LogWarning("[무기] 이펙트를 못 찾은 항목 — FxFamily 철자를 확인하세요: "
                              + string.Join(", ", missing));
         }
     }
@@ -112,14 +112,14 @@ public static class WeaponCatalogAutoFill
         string[] guids = AssetDatabase.FindAssets("t:WeaponCatalog");
         if (guids.Length == 0)
         {
-            Debug.LogError("[무기] WeaponCatalog 에셋이 없습니다. "
+            LogPrinter.LogError("[무기] WeaponCatalog 에셋이 없습니다. "
                            + "Create > Game > Combat > Weapon Catalog로 먼저 만드세요.");
             return null;
         }
 
         if (guids.Length > 1)
         {
-            Debug.LogWarning($"[무기] WeaponCatalog가 {guids.Length}개입니다. 첫 번째를 씁니다.");
+            LogPrinter.LogWarning($"[무기] WeaponCatalog가 {guids.Length}개입니다. 첫 번째를 씁니다.");
         }
 
         return AssetDatabase.LoadAssetAtPath<WeaponCatalog>(

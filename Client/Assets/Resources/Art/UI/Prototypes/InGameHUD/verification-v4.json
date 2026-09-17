@@ -1,0 +1,1107 @@
+{
+  "checks": [
+    {
+      "name": "HeritageCare font loaded",
+      "passed": true
+    },
+    {
+      "name": "number key selects runtime palette index",
+      "passed": true
+    },
+    {
+      "name": "B cycles brush",
+      "passed": true
+    },
+    {
+      "name": "X toggles eraser",
+      "passed": true
+    },
+    {
+      "name": "canvas accepts a stroke",
+      "passed": true
+    },
+    {
+      "name": "Ctrl+Z removes the last stroke",
+      "passed": true
+    },
+    {
+      "name": "wheel increases continuous width",
+      "passed": true
+    },
+    {
+      "name": "F enters ready state",
+      "passed": true
+    },
+    {
+      "name": "wrong QTE key shows restart count",
+      "passed": true
+    },
+    {
+      "name": "QTE advances to second stage",
+      "passed": true
+    },
+    {
+      "name": "QTE success returns to night",
+      "passed": true
+    },
+    {
+      "name": "review submit increments progress",
+      "passed": true
+    },
+    {
+      "name": "review retains editable score and comment",
+      "passed": true
+    },
+    {
+      "name": "editing a review does not double-count",
+      "passed": true
+    },
+    {
+      "name": "all four anonymous slots can be reviewed",
+      "passed": true
+    },
+    {
+      "name": "gun needs aim and crosshair stays hidden before aiming",
+      "passed": true
+    },
+    {
+      "name": "aim reveals crosshair",
+      "passed": true
+    },
+    {
+      "name": "empty magazine enters reload and blocks firing",
+      "passed": true
+    },
+    {
+      "name": "non-ammo equipment uses cooldown",
+      "passed": true
+    },
+    {
+      "name": "carrying hides crosshair and blocks equipment",
+      "passed": true
+    },
+    {
+      "name": "E drops carried painting",
+      "passed": true
+    },
+    {
+      "name": "F starts drawing from the easel",
+      "passed": true
+    },
+    {
+      "name": "1280 explore panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 explore panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 explore main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 draw panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 draw panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 draw main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 ready panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 ready panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 ready main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 night panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 night panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 night main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 carry panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 carry panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 carry main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 qte panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 qte panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 qte main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 morning panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 morning panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 morning main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 review panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 review panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 review main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 result panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 result panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 result main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1280 duel panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 duel panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1280 duel main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 explore panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 explore panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 explore main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 draw panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 draw panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 draw main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 ready panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 ready panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 ready main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 night panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 night panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 night main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 carry panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 carry panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 carry main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 qte panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 qte panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 qte main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 morning panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 morning panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 morning main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 review panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 review panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 review main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 result panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 result panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 result main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "1920 duel panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "1920 duel panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "1920 duel main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 explore panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 explore panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 explore main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 draw panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 draw panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 draw main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 ready panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 ready panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 ready main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 night panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 night panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 night main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 carry panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 carry panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 carry main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 qte panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 qte panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 qte main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 morning panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 morning panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 morning main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 review panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 review panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 review main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 result panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 result panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 result main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "2560 duel panels within viewport",
+      "passed": true
+    },
+    {
+      "name": "2560 duel panels inside scaled 24px safe margin",
+      "passed": true
+    },
+    {
+      "name": "2560 duel main panels do not overlap",
+      "passed": true
+    },
+    {
+      "name": "long topic and alarm do not overlap or clip horizontally",
+      "passed": true
+    },
+    {
+      "name": "reload completes and restores magazine",
+      "passed": true
+    },
+    {
+      "name": "collapsed preview toolbar does not cover drawing footer",
+      "passed": true
+    },
+    {
+      "name": "no browser JavaScript errors",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "layouts": [
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "explore",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 30.666667938232422,
+          "y": 618.2708740234375,
+          "right": 307.3333549499512,
+          "bottom": 689.3333740234375
+        },
+        {
+          "id": "interaction",
+          "x": 550.2083740234375,
+          "y": 460.79168701171875,
+          "right": 729.7916870117188,
+          "bottom": 496.79168701171875
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "draw",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "paint-kit",
+          "x": 36.66666793823242,
+          "y": 167.33334350585938,
+          "right": 229.99999618530273,
+          "bottom": 676.6666870117188
+        },
+        {
+          "id": "drawing-area",
+          "x": 373.3333435058594,
+          "y": 220,
+          "right": 906.6667175292969,
+          "bottom": 690.6666870117188
+        },
+        {
+          "id": "drawing-note",
+          "x": 1059.6614990234375,
+          "y": 230.98226928710938,
+          "right": 1248.338623046875,
+          "bottom": 467.6844177246094
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "ready",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 30.666667938232422,
+          "y": 618.2708740234375,
+          "right": 307.3333549499512,
+          "bottom": 689.3333740234375
+        },
+        {
+          "id": "ready-card",
+          "x": 481.2233581542969,
+          "y": 191.81045532226562,
+          "right": 798.776611328125,
+          "bottom": 441.77288818359375
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "night",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 30.666667938232422,
+          "y": 598.2708740234375,
+          "right": 307.3333549499512,
+          "bottom": 689.3333740234375
+        },
+        {
+          "id": "interaction",
+          "x": 559.8177490234375,
+          "y": 460.79168701171875,
+          "right": 720.1823120117188,
+          "bottom": 496.79168701171875
+        },
+        {
+          "id": "equipment",
+          "x": 1022.6666870117188,
+          "y": 598,
+          "right": 1249.3333740234375,
+          "bottom": 689.3333740234375
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "carry",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 30.666667938232422,
+          "y": 600.5416870117188,
+          "right": 307.3333549499512,
+          "bottom": 689.3333740234375
+        },
+        {
+          "id": "interaction",
+          "x": 552.0416870117188,
+          "y": 460.79168701171875,
+          "right": 727.9583740234375,
+          "bottom": 496.79168701171875
+        },
+        {
+          "id": "equipment",
+          "x": 1022.6666870117188,
+          "y": 598,
+          "right": 1249.3333740234375,
+          "bottom": 689.3333740234375
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "qte",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "equipment",
+          "x": 1022.6666870117188,
+          "y": 598,
+          "right": 1249.3333740234375,
+          "bottom": 689.3333740234375
+        },
+        {
+          "id": "qte",
+          "x": 393.3333435058594,
+          "y": 532,
+          "right": 886.6666870117188,
+          "bottom": 670
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "morning",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 30.666667938232422,
+          "y": 618.2708740234375,
+          "right": 307.3333549499512,
+          "bottom": 689.3333740234375
+        },
+        {
+          "id": "interaction",
+          "x": 560.2291870117188,
+          "y": 460.79168701171875,
+          "right": 719.7708740234375,
+          "bottom": 496.79168701171875
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "review",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "review-card",
+          "x": 240,
+          "y": 210,
+          "right": 1040,
+          "bottom": 680
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "result",
+      "scale": 0.6666666666666666,
+      "panels": []
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "scene": "duel",
+      "scale": 0.6666666666666666,
+      "panels": [
+        {
+          "id": "equipment",
+          "x": 1022.6666870117188,
+          "y": 598,
+          "right": 1249.3333740234375,
+          "bottom": 689.3333740234375
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "explore",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 46,
+          "y": 927.40625,
+          "right": 461,
+          "bottom": 1034
+        },
+        {
+          "id": "interaction",
+          "x": 825.3125,
+          "y": 691.1875,
+          "right": 1094.6875,
+          "bottom": 745.1875
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "draw",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "paint-kit",
+          "x": 55,
+          "y": 251,
+          "right": 345,
+          "bottom": 1015
+        },
+        {
+          "id": "drawing-area",
+          "x": 560,
+          "y": 330,
+          "right": 1360,
+          "bottom": 1036
+        },
+        {
+          "id": "drawing-note",
+          "x": 1589.4921875,
+          "y": 346.473388671875,
+          "right": 1872.5078125,
+          "bottom": 701.526611328125
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "ready",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 46,
+          "y": 927.40625,
+          "right": 461,
+          "bottom": 1034
+        },
+        {
+          "id": "ready-card",
+          "x": 721.8350219726562,
+          "y": 287.7156677246094,
+          "right": 1198.1649169921875,
+          "bottom": 662.6593017578125
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "night",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 46,
+          "y": 897.40625,
+          "right": 461,
+          "bottom": 1034
+        },
+        {
+          "id": "interaction",
+          "x": 839.7265625,
+          "y": 691.1875,
+          "right": 1080.2734375,
+          "bottom": 745.1875
+        },
+        {
+          "id": "equipment",
+          "x": 1534,
+          "y": 897,
+          "right": 1874,
+          "bottom": 1034
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "carry",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 46,
+          "y": 900.8125,
+          "right": 461,
+          "bottom": 1034
+        },
+        {
+          "id": "interaction",
+          "x": 828.0625,
+          "y": 691.1875,
+          "right": 1091.9375,
+          "bottom": 745.1875
+        },
+        {
+          "id": "equipment",
+          "x": 1534,
+          "y": 897,
+          "right": 1874,
+          "bottom": 1034
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "qte",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "equipment",
+          "x": 1534,
+          "y": 897,
+          "right": 1874,
+          "bottom": 1034
+        },
+        {
+          "id": "qte",
+          "x": 590,
+          "y": 798,
+          "right": 1330,
+          "bottom": 1005
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "morning",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 46,
+          "y": 927.40625,
+          "right": 461,
+          "bottom": 1034
+        },
+        {
+          "id": "interaction",
+          "x": 840.34375,
+          "y": 691.1875,
+          "right": 1079.65625,
+          "bottom": 745.1875
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "review",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "review-card",
+          "x": 360,
+          "y": 315,
+          "right": 1560,
+          "bottom": 1020
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "result",
+      "scale": 1,
+      "panels": []
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scene": "duel",
+      "scale": 1,
+      "panels": [
+        {
+          "id": "equipment",
+          "x": 1534,
+          "y": 897,
+          "right": 1874,
+          "bottom": 1034
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "explore",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 61.333335876464844,
+          "y": 1236.541748046875,
+          "right": 614.6667098999023,
+          "bottom": 1378.666748046875
+        },
+        {
+          "id": "interaction",
+          "x": 1100.416748046875,
+          "y": 921.5833740234375,
+          "right": 1459.5833740234375,
+          "bottom": 993.5833740234375
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "draw",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "paint-kit",
+          "x": 73.33333587646484,
+          "y": 334.66668701171875,
+          "right": 459.99999237060547,
+          "bottom": 1353.3333740234375
+        },
+        {
+          "id": "drawing-area",
+          "x": 746.6666870117188,
+          "y": 440,
+          "right": 1813.3334350585938,
+          "bottom": 1381.3333740234375
+        },
+        {
+          "id": "drawing-note",
+          "x": 2119.322998046875,
+          "y": 461.96453857421875,
+          "right": 2496.67724609375,
+          "bottom": 935.3688354492188
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "ready",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 61.333335876464844,
+          "y": 1236.541748046875,
+          "right": 614.6667098999023,
+          "bottom": 1378.666748046875
+        },
+        {
+          "id": "ready-card",
+          "x": 962.4467163085938,
+          "y": 383.62091064453125,
+          "right": 1597.55322265625,
+          "bottom": 883.5457763671875
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "night",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 61.333335876464844,
+          "y": 1196.541748046875,
+          "right": 614.6667098999023,
+          "bottom": 1378.666748046875
+        },
+        {
+          "id": "interaction",
+          "x": 1119.635498046875,
+          "y": 921.5833740234375,
+          "right": 1440.3646240234375,
+          "bottom": 993.5833740234375
+        },
+        {
+          "id": "equipment",
+          "x": 2045.3333740234375,
+          "y": 1196,
+          "right": 2498.666748046875,
+          "bottom": 1378.666748046875
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "carry",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 61.333335876464844,
+          "y": 1201.0833740234375,
+          "right": 614.6667098999023,
+          "bottom": 1378.666748046875
+        },
+        {
+          "id": "interaction",
+          "x": 1104.0833740234375,
+          "y": 921.5833740234375,
+          "right": 1455.916748046875,
+          "bottom": 993.5833740234375
+        },
+        {
+          "id": "equipment",
+          "x": 2045.3333740234375,
+          "y": 1196,
+          "right": 2498.666748046875,
+          "bottom": 1378.666748046875
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "qte",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "equipment",
+          "x": 2045.3333740234375,
+          "y": 1196,
+          "right": 2498.666748046875,
+          "bottom": 1378.666748046875
+        },
+        {
+          "id": "qte",
+          "x": 786.6666870117188,
+          "y": 1064,
+          "right": 1773.3333740234375,
+          "bottom": 1340
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "morning",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "objective",
+          "x": 61.333335876464844,
+          "y": 1236.541748046875,
+          "right": 614.6667098999023,
+          "bottom": 1378.666748046875
+        },
+        {
+          "id": "interaction",
+          "x": 1120.4583740234375,
+          "y": 921.5833740234375,
+          "right": 1439.541748046875,
+          "bottom": 993.5833740234375
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "review",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "review-card",
+          "x": 480,
+          "y": 420,
+          "right": 2080,
+          "bottom": 1360
+        }
+      ]
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "result",
+      "scale": 1.3333333333333333,
+      "panels": []
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "scene": "duel",
+      "scale": 1.3333333333333333,
+      "panels": [
+        {
+          "id": "equipment",
+          "x": 2045.3333740234375,
+          "y": 1196,
+          "right": 2498.666748046875,
+          "bottom": 1378.666748046875
+        }
+      ]
+    }
+  ]
+}

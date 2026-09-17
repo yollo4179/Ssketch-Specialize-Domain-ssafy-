@@ -35,7 +35,7 @@ public static class GroundPathBootstrap
 
         if (layout.PathMaterial == null)
         {
-            Debug.LogWarning("[VillagePath] 길 머티리얼이 설정에 없어 흙길을 건너뜁니다.");
+            LogPrinter.LogWarning("[VillagePath] 길 머티리얼이 설정에 없어 흙길을 건너뜁니다.");
             return;
         }
 
@@ -63,7 +63,7 @@ public static class GroundPathBootstrap
             quads += segments;
         }
 
-        Debug.Log($"[VillagePath] 흙길 {paths.Count}갈래를 사각형 {quads}개로 깔았습니다.");
+        LogPrinter.Log(LogTag.VillagePath, $"[VillagePath] 흙길 {paths.Count}갈래를 사각형 {quads}개로 깔았습니다.");
     }
 
     /// <summary>폴리라인을 따라 좌우로 벌린 띠 메쉬를 만듭니다.</summary>

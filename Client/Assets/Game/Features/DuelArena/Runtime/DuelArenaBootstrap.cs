@@ -52,7 +52,7 @@ public static class DuelArenaBootstrap
             ? config.EnvironmentPrefab : (layout != null ? layout.EnvironmentPrefab : null);
         if (source == null)
         {
-            Debug.LogWarning("[DuelArena] 개울 숲 배치표가 없어 결투장을 세우지 않습니다. "
+            LogPrinter.LogWarning("[DuelArena] 개울 숲 배치표가 없어 결투장을 세우지 않습니다. "
                 + "InGameEntryPoint 의 WillowCreek Layout 연결을 확인하십시오.");
             return null;
         }
@@ -67,7 +67,7 @@ public static class DuelArenaBootstrap
         {
             // 하나라도 못 끄면 장외가 안 날 수 있습니다. 조용히 넘어가면 결투가 끝나지
             // 않는 것으로만 보이므로 이름을 찍어 둡니다.
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[DuelArena] 막이 {BarrierChildren.Length}개 중 {opened}개만 껐습니다. "
                 + "대기방 프리팹의 자식 이름이 바뀌었는지 확인하십시오 — 남은 막이가 "
                 + "있으면 밀려나도 떨어지지 않습니다.");

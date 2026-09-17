@@ -2,6 +2,39 @@
 
 #include "Model/Draw/DrawingState.h"
 
+void DrawingState::BeginNight(const std::vector<PlayerId>& playerIds)
+{
+    ClearAllCarryState();
+    for (const auto player : playerIds)
+    {
+        if (player == InvalidPlayerId) continue;
+        m_boards.try_emplace(player);
+        m_currentArtworkOwners[player] = player;
+        m_currentHouses[player] = player;
+    }
+}
+
+std::vector<ArtworkOwnershipState> DrawingState::GetOwnershipStates() const
+{
+    std::vector<ArtworkOwnershipState> result;
+    for (const auto& [artwork, owner] : m_currentArtworkOwners)
+        result.push_back({artwork, artwork, owner, GetArtworkCarrier(artwork), m_currentHouses.contains(artwork) ? m_currentHouses.at(artwork) : InvalidPlayerId});
+    return result;
+}
+
+bool DrawingState::CanPickupArtwork(PlayerId player, ArtworkId artwork) const
+{
+    return player != InvalidPlayerId && artwork != InvalidArtworkId &&
+        !m_carriedArtworkByPlayer.contains(player) && !m_artworkCarrierByArtwork.contains(artwork) &&
+        m_currentArtworkOwners.contains(artwork);
+}
+
+bool DrawingState::CanDropArtwork(PlayerId player, ArtworkId artwork) const
+{
+    return player != InvalidPlayerId && artwork != InvalidArtworkId &&
+        GetCarriedArtwork(player) == artwork && GetArtworkCarrier(artwork) == player;
+}
+
 bool DrawingState::AppendChunk(
 	PlayerId drawerPlayerId,
 	PlayerId targetPlayerId,
@@ -138,8 +171,16 @@ bool DrawingState::EnterArtworkHouse(
 		return false;
 
 	owner->second = houseOwnerPlayerId;
+	m_currentHouses[artworkId] = houseOwnerPlayerId;
 
 	return true;
+}
+
+bool DrawingState::ExitArtworkHouse(ArtworkId artworkId)
+{
+    if (!m_currentArtworkOwners.contains(artworkId)) return false;
+    m_currentHouses[artworkId] = InvalidPlayerId;
+    return true;
 }
 
 void DrawingState::ClearAllCarryState()
@@ -187,6 +228,7 @@ void DrawingState::ClearAll()
 {
 	m_boards.clear();
 	m_currentArtworkOwners.clear();
+	m_currentHouses.clear();
 
 	m_carriedArtworkByPlayer.clear();
 	m_artworkCarrierByArtwork.clear();
@@ -231,7 +273,8 @@ PlayerId DrawingState::GetArtworkOwner(
 	return owner->second;
 }
 
-std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots() const
+std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots(
+	const std::vector<PlayerId>& participantIds) const
 {
 	std::vector<ArtworkSnapshot> snapshots;
 
@@ -268,10 +311,18 @@ std::vector<ArtworkSnapshot> DrawingState::CreateArtworkSnapshots() const
 			snapshot.Strokes.push_back(stroke);
 		}
 
-		if (snapshot.Strokes.empty())
-			continue;
-
 		snapshots.push_back(std::move(snapshot));
+	}
+	// Every participant has an artwork, even before the first drawing packet.
+	for (const PlayerId playerId : participantIds)
+	{
+		if (playerId == InvalidPlayerId || m_boards.contains(playerId))
+			continue;
+		ArtworkSnapshot blank{};
+		blank.ArtworkIdentifier = playerId;
+		blank.OriginalOwnerPlayerIdentifier = playerId;
+		blank.CurrentOwnerPlayerIdentifier = playerId;
+		snapshots.push_back(std::move(blank));
 	}
 	return snapshots;
 }

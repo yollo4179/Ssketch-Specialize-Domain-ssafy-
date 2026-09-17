@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Audio;
 
@@ -152,12 +152,12 @@ public sealed class AudioManager
     private void WarnBgm(eBgmId id, string reason)
     {
         if (!_warnedBgm.Add(id)) return;
-        Debug.LogWarning($"[Audio] {id} 를 재생하지 못했습니다 — {reason}");
+        LogPrinter.LogWarning($"[Audio] {id} 를 재생하지 못했습니다 — {reason}");
     }
 
     private void Warn(eSfxId id, string reason)
     {
         if (!_warned.Add(id)) return;
-        Debug.LogWarning($"[Audio] {id} 를 재생하지 못했습니다 — {reason}");
+        LogPrinter.LogWarning($"[Audio] {id} 를 재생하지 못했습니다 — {reason}");
     }
 }

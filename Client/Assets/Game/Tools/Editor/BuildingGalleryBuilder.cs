@@ -185,7 +185,7 @@ public static class BuildingGalleryBuilder
     private static void BuildAllInteractive() => BuildAll(true);
 
     [MenuItem("Tools/Third Party/8. 건물 판정 미리 보기 (씬 생성 안 함)")]
-    private static void DryRunInteractive() => Debug.Log(DryRun());
+    private static void DryRunInteractive() => LogPrinter.Log(LogTag.BuildingGallery, DryRun());
 
     /// <summary>
     /// 씬을 만들지 않고 무엇이 몇 개 걸리는지만 센다. 판정 문턱을 손볼 때 쓴다 —
@@ -247,7 +247,7 @@ public static class BuildingGalleryBuilder
             }
             else
             {
-                Debug.LogError($"[BuildingGallery] {message}");
+                LogPrinter.LogError($"[BuildingGallery] {message}");
             }
             return;
         }
@@ -300,7 +300,7 @@ public static class BuildingGalleryBuilder
         string summary =
             $"[BuildingGallery] 씬 {builtScenes}개 / 건물 {totalBuildings}채\n"
             + string.Join("\n", report);
-        Debug.Log(summary);
+        LogPrinter.Log(LogTag.BuildingGallery, summary);
 
         if (interactive)
         {

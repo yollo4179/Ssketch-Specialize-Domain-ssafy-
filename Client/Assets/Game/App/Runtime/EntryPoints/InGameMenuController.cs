@@ -118,7 +118,7 @@ public sealed class InGameMenuController : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             if (this == null) return;
             _busy = false;
             _menu.SetBusy(false, "나가지 못했습니다. 다시 시도해 주세요.");
@@ -133,7 +133,7 @@ public sealed class InGameMenuController : MonoBehaviour
         _returning = true;
         _busy = true;
         try { await _services.Login.DisconnectAsync(DisconnectReason.UserRequested); }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
         finally { if (this != null) _services.SceneFlow.Load(eSceneId.Start); }
     }
 

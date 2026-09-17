@@ -177,7 +177,7 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                     _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
                         packet.Payload, null, NetworkDebugRecordStatus.Received,
                         "등록되지 않은 PacketId라 DTO 역직렬화를 건너뛰었습니다.", received.ReceivedAt);
-                    UnityEngine.Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"[Network] Unhandled packet id {(ushort)packet.PacketId} " +
                         $"({packet.Payload.Length} byte payload). Skipped.");
                     continue;
@@ -424,13 +424,13 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     private void RaiseStateChanged(NetworkConnectionState state)
     {
         try { StateChanged?.Invoke(state); }
-        catch (Exception exception) { UnityEngine.Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void RaiseFaulted(NetworkError error)
     {
         try { Faulted?.Invoke(error); }
-        catch (Exception exception) { UnityEngine.Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void EnsureConnected()

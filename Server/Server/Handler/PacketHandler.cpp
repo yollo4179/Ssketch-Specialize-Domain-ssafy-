@@ -135,6 +135,8 @@ void PacketHandler::RegisterHeartbeat()
 }
 void PacketHandler::RegisterHostAuthority()
 {
+	RegisterFixed<HostAuthorityPacket::C2SArtworkHouseEntryPacket>(
+		PacketIdentifier::C2SArtworkHouseEntryRequest, HostAuthorityHandler::HandleArtworkHouseEntry);
 	// TCP control plane과 유실되면 안 되는 확정 이벤트만 여기 등록합니다.
 	// 고빈도 2000/2002은 TCP handler가 아니라 UdpService가 검증·중계합니다.
 	RegisterFixed<HostAuthorityPacket::C2SProtocolCapabilityRequestPacket>(
@@ -213,6 +215,8 @@ void PacketHandler::RegisterGameLoop()
 
 void PacketHandler::RegisterEvaluation()
 {
+	RegisterVariable<EvaluationPacket::C2SDeathmatchResultRequestPrefix>(
+		PacketIdentifier::C2SDeathmatchResultRequest, EvaluationHandler::HandleDeathmatchResult);
 	RegisterVariable<EvaluationPacket::C2SEvaluationSubmitRequestPrefix>(
 		PacketIdentifier::C2SEvaluationSubmitRequest,
 		EvaluationHandler::HandleEvaluationSubmitRequest

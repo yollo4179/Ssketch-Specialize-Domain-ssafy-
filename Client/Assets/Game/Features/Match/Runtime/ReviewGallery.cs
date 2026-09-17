@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -24,15 +24,17 @@ using UnityEngine;
 /// 한쪽만 고쳐질 자리가 됩니다. 그림이 걸린 슬롯의 장식 액자는 가립니다.
 /// </para>
 /// <para>
-/// <b>자리 순서는 씨앗으로 정합니다.</b> <c>MatchDirector.LockOwnership</c>이 만드는
+/// <b>자리는 그린 사람으로 고정됩니다.</b> <c>MatchDirector.LockOwnership</c>이 만드는
 /// 평가 목록은 <c>FindObjectsByType</c> 순서라 클라이언트마다 다를 수 있는데, 그대로
-/// 걸면 같은 "왼쪽 첫 그림"이 사람마다 다른 작품이 됩니다. 그래서 먼저 결정적으로
-/// 정렬한 뒤(<see cref="CompareIdentity"/>) 라운드 씨앗으로 섞습니다 — 넷이 같은 순열을
-/// 보고, 순열은 라운드마다 바뀝니다.
+/// 걸면 같은 "왼쪽 첫 그림"이 사람마다 다른 작품이 됩니다. 그래서
+/// <see cref="CompareIdentity"/>로 결정적으로 정렬합니다 — 넷이 같은 순서를 보고,
+/// <b>라운드가 바뀌어도 같은 사람의 그림은 같은 자리</b>에 걸립니다.
 /// </para>
 /// <para>
-/// 섞는 이유는 익명성입니다. 정렬 순서를 그대로 쓰면 같은 사람의 그림이 매 라운드 같은
-/// 자리에 걸려, 세 라운드만 지나면 누가 어느 그림인지 맞출 수 있습니다.
+/// 예전에는 여기서 라운드 씨앗으로 한 번 더 섞었습니다. 익명성 때문이었습니다 — 자리가
+/// 고정되면 두 번째 라운드부터 방향만 보고 원작자를 맞출 수 있습니다. <b>자리가 매번
+/// 바뀌면 어느 그림을 이미 평가했는지 헷갈린다</b>는 이유로 고정하기로 했고, 익명성은
+/// 그 대가로 포기한 것입니다.
 /// </para>
 /// <para>
 /// 그림은 갤러리의 자식으로 붙이지 않고 자리만 잡아 줍니다. 자식으로 넣으면 전시를 접을 때
@@ -86,10 +88,8 @@ public sealed class ReviewGallery : MonoBehaviour
     /// 그 라운드의 그림을 전시장에 겁니다. 걸 그림이 하나도 없으면 아무것도 만들지 않고
     /// null을 돌려줍니다 — 빈 전시는 "평가할 것이 없다"를 잘못 전달합니다.
     /// </summary>
-    /// <param name="slotSeed">자리 순열의 씨앗입니다. 넷이 같은 값을 써야 합니다.</param>
     public static ReviewGallery Build(
         IReadOnlyList<PaintingReview> reviews,
-        uint slotSeed,
         int roundNumber)
     {
         List<PaintingReview> hangable = new List<PaintingReview>();
@@ -115,7 +115,7 @@ public sealed class ReviewGallery : MonoBehaviour
 
         if (rejectedRoundCount > 0)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[ReviewGallery] {roundNumber}라운드 게시에서 다른 라운드 그림 " +
                 $"{rejectedRoundCount}점을 제외했습니다.");
         }
@@ -126,7 +126,7 @@ public sealed class ReviewGallery : MonoBehaviour
         hangable.Sort(CompareIdentity);
         if (hangable.Count > SlotCount)
         {
-            Debug.LogError(
+            LogPrinter.LogError(
                 $"[ReviewGallery] 현재 라운드 그림이 {hangable.Count}점입니다. " +
                 $"슬롯 {SlotCount}개만 쓰고 나머지는 걸지 않습니다.");
             hangable.RemoveRange(SlotCount, hangable.Count - SlotCount);
@@ -137,13 +137,13 @@ public sealed class ReviewGallery : MonoBehaviour
         {
             // 전시장이 없으면 걸 곳이 없습니다. 조용히 넘어가면 아침이 통째로 사라지므로
             // 크게 남깁니다 — PrefabCatalog 등록이나 씬 부트스트랩을 봐야 합니다.
-            Debug.LogError(
+            LogPrinter.LogError(
                 "[ReviewGallery] 마을에 평가 전시장이 없어 그림을 걸지 못했습니다. "
                 + "EvaluationGalleryBootstrap 이 씬 시작에 불렸는지 확인하십시오.");
             return null;
         }
 
-        List<PaintingReview> ordered = OrderSlots(hangable, slotSeed);
+        List<PaintingReview> ordered = OrderSlots(hangable);
 
         GameObject root = new GameObject("ReviewGallery");
         ReviewGallery gallery = root.AddComponent<ReviewGallery>();
@@ -165,7 +165,7 @@ public sealed class ReviewGallery : MonoBehaviour
             // 원장을 건드리지 않고 화면만 옮깁니다 — 소유권은 밤이 끝날 때 이미
             // 확정됐고(LockOwnership), 여기서 다시 정하면 두 값이 어긋납니다.
             ordered[i].Painting.ApplyEvaluationPlacement(stand.transform);
-            Debug.Log(
+            LogPrinter.Log(LogTag.ReviewGallery,
                 $"[ReviewGallery] slot={i + 1} round={ordered[i].RoundNumber} " +
                 $"paintingId={ordered[i].Painting.PaintingId} " +
                 $"canvasId={ordered[i].Painting.CanvasId}");
@@ -232,9 +232,10 @@ public sealed class ReviewGallery : MonoBehaviour
     }
 
     /// <summary>
-    /// 걸 순서를 정합니다. 같은 목록과 같은 씨앗이면 어느 클라이언트에서도 같은 순서입니다.
+    /// 걸 순서를 정합니다. 같은 목록이면 어느 클라이언트에서도, 어느 라운드에서도 같은
+    /// 순서입니다 — 그린 사람으로만 줄을 세우기 때문입니다.
     /// </summary>
-    public static List<PaintingReview> OrderSlots(IReadOnlyList<PaintingReview> reviews, uint seed)
+    public static List<PaintingReview> OrderSlots(IReadOnlyList<PaintingReview> reviews)
     {
         List<PaintingReview> ordered = new List<PaintingReview>();
         if (reviews == null) return ordered;
@@ -245,7 +246,6 @@ public sealed class ReviewGallery : MonoBehaviour
         }
 
         ordered.Sort(CompareIdentity);
-        Shuffle(ordered, seed);
         return ordered;
     }
 
@@ -276,23 +276,5 @@ public sealed class ReviewGallery : MonoBehaviour
     /// 구현에 따라 같은 씨앗이 다른 수열을 내도 되는 계약입니다. 넷이 같은 순열을
     /// 봐야 하므로 수열을 우리가 고정합니다(xorshift32).
     /// </remarks>
-    private static void Shuffle(List<PaintingReview> items, uint seed)
-    {
-        // xorshift는 0에서 멈춥니다. 씨앗이 0이면(ruleRevision 0 · 1라운드) 섞이지 않습니다.
-        uint state = seed == 0u ? 0x9E3779B9u : seed;
-
-        for (int i = items.Count - 1; i > 0; i--)
-        {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-
-            int j = (int)(state % (uint)(i + 1));
-            PaintingReview swap = items[i];
-            items[i] = items[j];
-            items[j] = swap;
-        }
-    }
-
     private void OnStandSelected(ReviewStand stand) => ReviewRequested?.Invoke(stand);
 }

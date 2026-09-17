@@ -123,7 +123,7 @@ public sealed class UI_RoomVoice : UIDraggable
             _voice.SetInputMuted(!_voice.Current.IsInputMuted);
             return true;
         }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
         return false;
     }
 

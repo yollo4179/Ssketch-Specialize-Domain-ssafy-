@@ -70,7 +70,7 @@ public static class ReadyPadBuilder
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log($"[ReadyPadBuilder] Saved {PrefabPath} and registered READY_PAD.");
+        LogPrinter.Log(LogTag.ReadyPadBuilder, $"[ReadyPadBuilder] Saved {PrefabPath} and registered READY_PAD.");
     }
 
     private static Material EnsureStatusMaterial()

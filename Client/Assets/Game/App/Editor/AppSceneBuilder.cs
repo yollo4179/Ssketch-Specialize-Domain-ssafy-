@@ -41,7 +41,7 @@ public static class AppSceneBuilder
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("App scenes rebuilt and registered in Build Settings.");
+        LogPrinter.Log(LogTag.SceneBuilder, "App scenes rebuilt and registered in Build Settings.");
     }
 
     public static SceneAppBootstrap AddBootstrap(GameObject target)

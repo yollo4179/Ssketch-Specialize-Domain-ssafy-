@@ -530,24 +530,50 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectStateCommit(
 	uint32 objectRevision,
 	uint64 fingerprint)
 {
-	if (committedSequence == 0 || objectRevision == 0 || fingerprint == 0 ||
-		ValidateContextLocked(room, context) == false || hostPlayerId != _hostPlayerId ||
-		IsKnownEntityLocked(room, objectEntityIdentifier) == false)
+	// Capture the reason while the room lock still protects the compared state.
+	const auto existing = _objectCommits.find(objectEntityIdentifier);
+	const auto interaction = _objectInteractions.find(requestIdentifier);
+	const auto reject = [&](const char* reason)
 	{
+		LogManager::ChannelWarn("host_authority", "object_state_commit_rejected",
+			"reason=" + std::string(reason) +
+			" host_player_id=" + std::to_string(hostPlayerId) +
+			" room_id=" + std::to_string(room.RoomIdentifier) +
+			" request_room_id=" + std::to_string(context.RoomIdentifier) +
+			" authority_active=" + std::to_string(_active) +
+			" expected_host_player_id=" + std::to_string(_hostPlayerId) +
+			" object_id=" + std::to_string(static_cast<uint16>(objectEntityIdentifier)) +
+			" actor_id=" + std::to_string(static_cast<uint16>(actorEntityIdentifier)) +
+			" request_id=" + std::to_string(requestIdentifier) +
+			" commit_sequence=" + std::to_string(committedSequence) +
+			" recorded_sequence=" + std::to_string(interaction == _objectInteractions.end()
+				? 0 : interaction->second.CommittedSequence) +
+			" object_revision=" + std::to_string(objectRevision) +
+			" recorded_revision=" + std::to_string(existing == _objectCommits.end()
+				? 0 : existing->second.Revision) +
+			" world_epoch=" + std::to_string(context.WorldEpoch) +
+			" expected_world_epoch=" + std::to_string(_context.WorldEpoch) +
+			" authority_epoch=" + std::to_string(context.AuthorityEpoch) +
+			" expected_authority_epoch=" + std::to_string(_context.AuthorityEpoch));
 		return HostAuthorityMutationResult::Rejected;
-	}
+	};
+	if (committedSequence == 0 || objectRevision == 0 || fingerprint == 0)
+		return reject("invalid_commit_fields");
+	if (ValidateContextLocked(room, context) == false)
+		return reject("invalid_world_context");
+	if (hostPlayerId != _hostPlayerId)
+		return reject("not_current_host");
+	if (IsKnownEntityLocked(room, objectEntityIdentifier) == false)
+		return reject("unknown_or_inactive_object");
 
-	auto interaction = _objectInteractions.find(requestIdentifier);
-	if (interaction == _objectInteractions.end() ||
-		interaction->second.ActorEntityIdentifier != actorEntityIdentifier)
-	{
-		return HostAuthorityMutationResult::Rejected;
-	}
+	if (interaction == _objectInteractions.end())
+		return reject("unknown_request");
+	if (interaction->second.ActorEntityIdentifier != actorEntityIdentifier)
+		return reject("actor_mismatch");
 	uint32& recordedSequence = interaction->second.CommittedSequence;
 	if (recordedSequence != 0 && recordedSequence != committedSequence)
-		return HostAuthorityMutationResult::Rejected;
+		return reject("request_sequence_conflict");
 
-	const auto existing = _objectCommits.find(objectEntityIdentifier);
 	if (existing != _objectCommits.end())
 	{
 		const HostAuthorityObjectCommitMirror& mirror = existing->second;
@@ -555,10 +581,10 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectStateCommit(
 		{
 			return mirror.Fingerprint == fingerprint
 				? HostAuthorityMutationResult::Duplicate
-				: HostAuthorityMutationResult::Rejected;
+				: reject("revision_content_conflict");
 		}
 		if (IsNewerSerial(objectRevision, mirror.Revision) == false)
-			return HostAuthorityMutationResult::Rejected;
+			return reject("stale_object_revision");
 	}
 
 	_objectCommits[objectEntityIdentifier] = {

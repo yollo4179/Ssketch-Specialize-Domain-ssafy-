@@ -1,12 +1,70 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using Object = UnityEngine.Object;
+
+/// <summary>
+/// 서버가 확정한 한 플레이어의 최종 누적 점수입니다.
+/// 향후 최종 점수 패킷 DTO는 이 모델로 변환한 뒤 게임 로직에 전달합니다.
+/// </summary>
+public sealed class ServerFinalScoreEntry
+{
+    public ServerFinalScoreEntry(ulong playerIdentifier, float totalScore, byte rank = 0)
+    {
+        if (playerIdentifier == 0)
+            throw new ArgumentOutOfRangeException(nameof(playerIdentifier));
+        if (float.IsNaN(totalScore) || float.IsInfinity(totalScore) || totalScore < 0f)
+            throw new ArgumentOutOfRangeException(nameof(totalScore));
+
+        PlayerIdentifier = playerIdentifier;
+        TotalScore = totalScore;
+        Rank = rank;
+    }
+
+    public ulong PlayerIdentifier { get; }
+    public float TotalScore { get; }
+    public byte Rank { get; }
+}
+
+/// <summary>
+/// 패킷 명칭과 무관하게 게임 로직이 소비하는 서버 권위 최종 점수 스냅샷입니다.
+/// </summary>
+public sealed class ServerFinalScoreSnapshot
+{
+    public ServerFinalScoreSnapshot(
+        uint gameLoopId, IReadOnlyList<ServerFinalScoreEntry> scores)
+    {
+        if (gameLoopId == 0) throw new ArgumentOutOfRangeException(nameof(gameLoopId));
+        if (scores == null) throw new ArgumentNullException(nameof(scores));
+        if (scores.Count == 0)
+            throw new ArgumentException("최종 점수 목록이 비어 있습니다.", nameof(scores));
+
+        var copy = new List<ServerFinalScoreEntry>(scores.Count);
+        var playerIds = new HashSet<ulong>();
+        for (int i = 0; i < scores.Count; i++)
+        {
+            ServerFinalScoreEntry score = scores[i] ??
+                throw new ArgumentException("최종 점수 항목이 null입니다.", nameof(scores));
+            if (!playerIds.Add(score.PlayerIdentifier))
+                throw new ArgumentException(
+                    $"중복된 최종 점수 PlayerId입니다: {score.PlayerIdentifier}", nameof(scores));
+            copy.Add(score);
+        }
+
+        GameLoopId = gameLoopId;
+        Scores = copy.AsReadOnly();
+    }
+
+    public uint GameLoopId { get; }
+    public IReadOnlyList<ServerFinalScoreEntry> Scores { get; }
+}
 
 /// <summary>
 /// 매치가 끝났을 때의 성적표입니다. 씬을 넘어가면 인게임 오브젝트가 전부 사라지므로,
 /// 엔딩 씬이 읽을 수 있도록 <b>정적</b>으로 들고 갑니다.
 ///
-/// 순위는 <see cref="MatchDirector.Standings"/> 그대로입니다 — 아침 상호평가로 매겨진
-/// 누적 점수이고, 동점 판정(마지막 라운드 점수 → 도둑질 횟수)도 그쪽 규칙을 따릅니다.
+/// 네트워크 매치의 순위는 서버 최종 점수 스냅샷으로 만들고, 오프라인 매치만
+/// <see cref="MatchDirector.Standings"/>의 로컬 누적 점수를 사용합니다.
 ///
 /// 우승작은 <b>매치 전체에서 가장 높은 점수를 받은 그림 한 점</b>입니다. 순위 1등의
 /// 그림이 아닐 수 있습니다 — 누적 점수는 세 라운드의 합이라 한 점의 최고작과 갈릴 수
@@ -16,8 +74,10 @@ public static class MatchResult
 {
     public sealed class Entry
     {
+        public ulong PlayerIdentifier;
+        public byte Rank;
         public string Label;          // 화면에 보일 이름 (예: "나", "화가 2")
-        public int Score;             // 누적 점수
+        public float Score;           // 서버가 확정한 누적 점수
         public bool IsLocalPlayer;
     }
 
@@ -79,9 +139,17 @@ public static class MatchResult
             return;
         }
 
-        int score = Ranking.Count > 0 ? Ranking[0].Score : 0;
+        float score = Ranking.Count > 0 ? Ranking[0].Score : 0f;
+        ulong playerIdentifier = 0;
+        for (int i = 0; i < Ranking.Count; i++)
+        {
+            if (Ranking[i].Label != displayName) continue;
+            playerIdentifier = Ranking[i].PlayerIdentifier;
+            break;
+        }
         DeathmatchWinner = new Entry
         {
+            PlayerIdentifier = playerIdentifier,
             Label = displayName,
             Score = score,
             IsLocalPlayer = isLocalPlayer,
@@ -149,7 +217,7 @@ public static class MatchResult
         // 드러나지 않습니다. 그래서 그 순간의 호출 경로를 남깁니다.
         if (Ranking.Count > 0 && string.IsNullOrEmpty(reason))
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[Match] 사유 없이 성적표({Ranking.Count}명)를 비웁니다. 엔딩이 읽기 전이면 버그입니다."
                 + "\n" + StackTraceUtility.ExtractStackTrace());
         }

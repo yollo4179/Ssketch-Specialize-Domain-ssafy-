@@ -170,7 +170,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             _startView.ShowProfileSaveError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요.");
         }
     }
@@ -290,7 +290,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             _roomJoinView.ShowJoinErrorToast("방을 찾는 중 오류가 발생했습니다.");
         }
 
@@ -367,7 +367,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await DisconnectAfterLoginFailureAsync();
             if (_createRoomView != null)
                 _createRoomView.ShowError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
@@ -407,7 +407,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { await _loginService.DisconnectAsync(DisconnectReason.UserRequested); }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await DisconnectAfterLoginFailureAsync();
             if (_startView != null) _startView.ShowConnectionError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
         }
@@ -443,7 +443,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await ShowRandomJoinFailureAndDisconnectAsync(
                 "랜덤 참가 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.");
         }
@@ -514,7 +514,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
 
         ShowRandomJoinFailureNotice(message);
@@ -595,7 +595,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _loginCancellation = new CancellationTokenSource();
         try { await LoadRoomsAsync(_loginCancellation.Token); }
         catch (OperationCanceledException) { }
-        catch (Exception exception) { Debug.LogException(exception); _roomJoinView.ShowError("방 목록을 갱신하지 못했습니다."); }
+        catch (Exception exception) { LogPrinter.LogException(exception); _roomJoinView.ShowError("방 목록을 갱신하지 못했습니다."); }
         finally { ReleaseOperation(); }
     }
 
@@ -640,7 +640,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             if (fromPasswordModal)
                 _roomPasswordModal.ShowError("방 참가 요청에 실패했습니다.");
             else
@@ -653,7 +653,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     {
         if (_loginCancellation != null) return;
         try { await _loginService.DisconnectAsync(DisconnectReason.UserRequested); }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void ReleaseOperation()

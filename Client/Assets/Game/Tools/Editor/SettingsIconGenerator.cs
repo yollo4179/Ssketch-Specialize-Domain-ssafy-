@@ -52,7 +52,7 @@ public static class SettingsIconGenerator
         Write(PencilIconPath, DrawPencil);
         Write(MonitorIconPath, DrawMonitor);
         Write(RingIconPath, DrawRing);
-        Debug.Log("[SettingsIconGenerator] 설정 아이콘 4종을 생성했습니다.");
+        LogPrinter.Log(LogTag.SettingsIconGenerator, "[SettingsIconGenerator] 설정 아이콘 4종을 생성했습니다.");
     }
 
     private static void EnsureFolder()

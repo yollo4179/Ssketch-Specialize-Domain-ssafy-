@@ -22,6 +22,7 @@ public enum GameLoopChangeKind
     TransitionChanged,
     TransitionReadyChanged,
     Reset,
+    FinalScoresChanged,
 }
 
 /// <summary>서버 GameLoop의 현재 상태를 씬과 무관하게 보존한 읽기 전용 값입니다.</summary>
@@ -86,6 +87,7 @@ public interface IGameLoopClientService : IDisposable
 {
     bool HasState { get; }
     GameLoopSnapshot Current { get; }
+    ServerFinalScoreSnapshot FinalScores { get; }
     event Action<GameLoopChange> Changed;
     ValueTask MarkTransitionReadyAsync(
         uint transitionId, CancellationToken cancellationToken = default);
@@ -143,7 +145,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _monotonicSeconds = monotonicSeconds ??
             (() => UnityEngine.Time.realtimeSinceStartupAsDouble);
-        _warning = warning ?? UnityEngine.Debug.LogWarning;
+        _warning = warning ?? LogPrinter.LogWarning;
 
         _subscriptions.Add(network.Messages.Subscribe<GameLoopStartNotification>(OnLoopStarted));
         _subscriptions.Add(network.Messages.Subscribe<GameLoopEndNotification>(OnLoopEnded));
@@ -153,8 +155,19 @@ public sealed class GameLoopClientService : IGameLoopClientService
         _subscriptions.Add(network.Messages.Subscribe<GamePhaseEndNotification>(OnPhaseEnded));
         _subscriptions.Add(network.Messages.Subscribe<GamePhaseTransitionNotification>(OnTransition));
         _subscriptions.Add(network.Messages.Subscribe<GamePhaseTransitionReadyNotification>(OnReadyChanged));
+        _subscriptions.Add(network.Messages.Subscribe<MatchRankingNotification>(OnMatchRanking));
         network.StateChanged += OnNetworkStateChanged;
         room.Exited += OnRoomExited;
+    }
+
+    public ServerFinalScoreSnapshot FinalScores { get; private set; }
+
+    private void OnMatchRanking(MatchRankingNotification message)
+    {
+        if (_disposed || !HasState || message.GameLoopId != _gameLoopId ||
+            message.Status != MatchRankingStatus.Final || FinalScores != null) return;
+        FinalScores = new ServerFinalScoreSnapshot(message.GameLoopId, message.Entries);
+        Raise(GameLoopChangeKind.FinalScoresChanged);
     }
 
     public bool HasState => _gameLoopId != 0 && _status != GameLoopClientStatus.Idle;
@@ -262,7 +275,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
             !ValidRound(message.CurrentRound)) return;
         string key = $"{message.GameLoopId}:{message.Revision}:2904:{message.CurrentRound}:{(byte)message.Phase}";
         if (!_applied.Add(key)) return;
-		UnityEngine.Debug.Log($"[GameLoop][2904] PhaseStart loop={message.GameLoopId} revision={message.Revision} phase={message.Phase} round={message.CurrentRound} startMs={message.PhaseStartServerTimeMs} endMs={message.PhaseEndServerTimeMs}");
+		LogPrinter.Log(LogTag.GameLoop, $"[GameLoop][2904] PhaseStart loop={message.GameLoopId} revision={message.Revision} phase={message.Phase} round={message.CurrentRound} startMs={message.PhaseStartServerTimeMs} endMs={message.PhaseEndServerTimeMs}");
 
         AdvanceRevision(message.Revision);
         CancelReadyRetry();
@@ -294,7 +307,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         }
         string key = $"{message.GameLoopId}:{message.Revision}:2905:{message.CurrentRound}:{(byte)message.Phase}";
         if (!_applied.Add(key)) return;
-		UnityEngine.Debug.Log($"[GameLoop][2905] PhaseEnd loop={message.GameLoopId} revision={message.Revision} phase={message.Phase} round={message.CurrentRound} endMs={message.PhaseEndServerTimeMs} reason={message.Reason}");
+		LogPrinter.Log(LogTag.GameLoop, $"[GameLoop][2905] PhaseEnd loop={message.GameLoopId} revision={message.Revision} phase={message.Phase} round={message.CurrentRound} endMs={message.PhaseEndServerTimeMs} reason={message.Reason}");
         AdvanceRevision(message.Revision);
         _status = GameLoopClientStatus.Transition;
         _localDeadline = _monotonicSeconds();
@@ -312,7 +325,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         }
         string key = $"{message.GameLoopId}:{message.Revision}:2906:{message.TransitionId}:{(byte)message.Step}";
         if (!_applied.Add(key)) return;
-		UnityEngine.Debug.Log($"[GameLoop][2906] Transition loop={message.GameLoopId} revision={message.Revision} ending={message.EndingPhase} next={message.NextPhase} transition={message.TransitionId} step={message.Step}");
+		LogPrinter.Log(LogTag.GameLoop, $"[GameLoop][2906] Transition loop={message.GameLoopId} revision={message.Revision} ending={message.EndingPhase} next={message.NextPhase} transition={message.TransitionId} step={message.Step}");
         AdvanceRevision(message.Revision);
         bool isNewTransition = _transitionId != message.TransitionId;
         if (isNewTransition) CancelReadyRetry();
@@ -335,7 +348,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         if (!Accept(message?.GameLoopId ?? 0, message?.Revision ?? 0) ||
             message.TransitionId == 0 || message.TransitionId != _transitionId) return;
         AdvanceRevision(message.Revision);
-		UnityEngine.Debug.Log($"[GameLoop][2908] TransitionReady loop={message.GameLoopId} revision={message.Revision} transition={message.TransitionId} player={message.PlayerIdentifier} ready={message.ReadyPlayerCount}");
+		LogPrinter.Log(LogTag.GameLoop, $"[GameLoop][2908] TransitionReady loop={message.GameLoopId} revision={message.Revision} transition={message.TransitionId} player={message.PlayerIdentifier} ready={message.ReadyPlayerCount}");
         _readyPlayerCount = message.ReadyPlayerCount;
         int players = _room.Current?.Players?.Count ?? 0;
         if (players > 0 && _readyPlayerCount > players)
@@ -365,7 +378,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         if (!Accept(message?.GameLoopId ?? 0, message?.Revision ?? 0)) return;
         string key = $"{message.GameLoopId}:{message.Revision}:2901";
         if (!_applied.Add(key)) return;
-        UnityEngine.Debug.Log($"[GameLoop][2901] LoopEnd loop={message.GameLoopId} revision={message.Revision} round={message.CompletedRounds} reason={message.Reason}");
+        LogPrinter.Log(LogTag.GameLoop, $"[GameLoop][2901] LoopEnd loop={message.GameLoopId} revision={message.Revision} round={message.CompletedRounds} reason={message.Reason}");
         AdvanceRevision(message.Revision);
         CancelReadyRetry();
         _status = GameLoopClientStatus.Finished;
@@ -465,6 +478,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
     private void ResetState()
     {
         CancelReadyRetry();
+        FinalScores = null;
         _gameLoopId = 0;
         _revision = 0;
         _hasRevision = false;
@@ -508,7 +522,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         foreach (Action<GameLoopChange> handler in handlers.GetInvocationList())
         {
             try { handler(change); }
-            catch (Exception exception) { UnityEngine.Debug.LogException(exception); }
+            catch (Exception exception) { LogPrinter.LogException(exception); }
         }
     }
 

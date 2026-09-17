@@ -143,7 +143,7 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
             }
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Debug.LogException(ex); Status = "그리기 전송 실패"; }
+        catch (Exception ex) { LogPrinter.LogException(ex); Status = "그리기 전송 실패"; }
         finally { _busy = false; _preview = null; _dirty = true; }
     }
 
@@ -174,7 +174,7 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
         _busy = true;
         try { await _service.SendUndoAsync(_ownerPlayerId, _lifetime.Token); }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Debug.LogException(ex); }
+        catch (Exception ex) { LogPrinter.LogException(ex); }
         finally { _busy = false; }
     }
 
@@ -183,7 +183,7 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
         End();
         try { while (_busy && !_lifetime.IsCancellationRequested) await Task.Delay(16, _lifetime.Token); }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Debug.LogException(ex); }
+        catch (Exception ex) { LogPrinter.LogException(ex); }
     }
 
     private void OnCanvasChanged(ulong ownerPlayerId) { if (ownerPlayerId == _ownerPlayerId) _dirty = true; }

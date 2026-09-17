@@ -115,7 +115,7 @@ public static class CottageInteriorBuilder
         report.AppendLine(Build(SmallCottage, SmallLayout));
         report.AppendLine(Build(BigCottage, BigLayout));
         AssetDatabase.SaveAssets();
-        Debug.Log("[CottageInterior] 배치 완료\n" + report);
+        LogPrinter.Log(LogTag.CottageInterior, "[CottageInterior] 배치 완료\n" + report);
     }
 
     /// <summary>오두막 프리팹 하나를 열어 <c>Interior/Furniture</c> 를 다시 짓습니다.

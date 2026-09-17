@@ -228,7 +228,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
     public void Interact()
     {
         ResolveNetworkReplica();
-        Debug.Log($"[HostObject][권총 Interact] replica={_networkReplica != null} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][권총 Interact] replica={_networkReplica != null} " +
             $"configured={_networkReplica != null && _networkReplica.IsConfigured} simulating={RequiresAuthorityReplica()}");
         if (_networkReplica != null && _networkReplica.IsConfigured)
         {
@@ -237,7 +237,7 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         }
         if (RequiresAuthorityReplica())
         {
-            Debug.LogWarning("[HostObject] 권총 스폰 확정(2401)을 기다리는 중입니다.");
+            LogPrinter.LogWarning("[HostObject] 권총 스폰 확정(2401)을 기다리는 중입니다.");
             return;
         }
         PickUp();
@@ -354,19 +354,19 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
         {
             ObjectInteractionResponse response =
                 await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
-            Debug.Log($"[HostObject][권총 줍기 응답] result={response.Result.Result} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][권총 줍기 응답] result={response.Result.Result} " +
                 $"commit={response.Result.CommittedSequence}");
         }
         catch (System.Exception exception)
         {
-            Debug.LogError($"[HostObject][권총 줍기 실패] {exception}");
+            LogPrinter.LogError($"[HostObject][권총 줍기 실패] {exception}");
         }
     }
 
     private async void RequestDrop()
     {
         try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
-        catch (System.Exception exception) { Debug.LogException(exception); }
+        catch (System.Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void OnAuthorityStateApplied(HostObjectStateRecord state)

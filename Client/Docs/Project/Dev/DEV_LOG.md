@@ -34,6 +34,34 @@
 - 2026-09-15 — 인게임 HUD 리뷰 반영 및 화구 팔레트 v3. 실제 DrawingConfig/CanvasPainter와
   색 1~8, B/X/휠/Ctrl+Z를 맞추고 연속 굵기·도구 선반·독립 색 좌표로 재설계.
   HeritageCare Regular/Bold 연결, Unity CanvasScaler 동일 배율, 상단 세로 흐름도 적용.
+- 2026-09-17 — DrawingHud에 v8-art 나무 팔레트 이미지·원형 색상 8개·선택 체크·숫자 배지 적용, 기존 색상 인덱스와 단축키 유지 및 팔레트 클릭 붓질 차단. Unity Play Mode 미실행.
+
+
+- 2026-09-17 — 서버 권위 최종 점수용 패킷 독립 스냅샷과 GameLoopEnd 결합 경로 추가.
+  네트워크 최종 순위의 로컬 누적 의존 제거, float 점수 표시·PlayerId 매핑·동점 처리 및
+  검증 테스트 추가. Runtime/Editor C# 빌드 오류 0, Unity batch 테스트는 열린 Editor로 미실행.
+
+- 2026-09-17 — 평가 2300을 마지막 성공 목록과 비교해 동일 점수/한줄평 및 연타 전송 생략.
+  변경 시 누적 목록 전송·실패 재시도 유지, 회귀 테스트 6개 추가. C# 빌드 오류 0,
+  기존 경고 16개 및 diff 검사 통과. NUnit 실행/Play Mode/서버 왕복 미실행.
+
+
+- 2026-09-17 — LogPrinter 태그 맵을 기능별 주석으로 분류, 시스템 그룹 `[Infra]` 표시 및
+  70개 일반 로그 초기값 false 적용. 맵 완전성·중복·초기값·diff 검사 통과.
+
+
+- 2026-09-17 — LogPrinter의 태그 설정을 명시적 true/false 맵으로 변경하고 미등록 태그는
+  출력 생략 및 경고 처리. enum/맵 일치·diff 검사 통과, 이번 변경 재빌드/Play Mode 미실행.
+
+
+- 2026-09-17 — LogPrinter/LogTag 도입 및 Assets/Game 로그 호출 공통화. 일반 로그만
+  TagEnabled로 필터하며 모든 태그 기본 true. 경고·오류·예외 전달 및 필터 독립 검증 통과.
+
+
+- 2026-09-17 — 평가 목록(2300) 생성·라운드 결과(2301) 수신·클라이언트 최종 누적 점수에
+  `[Evaluation]` Unity 로그 추가. 그림/참가자 ID와 점수 기록. Play Mode/서버 왕복 미검증.
+
+
 - 2026-09-17 — 방 입장 오류 토스트에 0.15초 페이드 인· 유지·0.25초 페이드 아웃을
   적용했다(전체 1.5초/실시간). 글자 자동 크기 범위를 18~30pt에서 21~33pt로 확대했다.
   Runtime 포함 Editor 빌드 오류 0(기존 경고 16), Play Mode 외관 미검증.
@@ -1146,3 +1174,27 @@
 2026-09-16: 인게임 메뉴 Resources 폴더 메타데이터 누락 수정, 에디터 재임포트/로드 확인 도구와 Resources 경로 회귀 검사 추가. 실제 Unity 실행 미검증.
 
 2026-09-16: Unity 로그로 설치 프리팹의 잘못된 fileID와 재임포트 도구의 잘못된 GUID/줄바꿈 확인 및 수정. 수정 후 PrefabImporter 정상 임포트 확인.
+2026-09-17: `MorningReviewStage.Dispose()`가 평가 카드를 UIManager에서 해제하고 파괴하도록 수정. 카드 생성은 등록 성공 후 필드에 확정하고 실패 시 부분 등록과 GameObject를 정리해, 재매치의 중복 등록 및 후속 null 바인딩 예외를 차단. Runtime C# 빌드 오류 0, Unity Play Mode 미검증.
+
+- 2026-09-17: 서버 2302 최종 평가 점수 TCP 수신 연결. 서버 Rank 엔딩 반영 및 회귀 테스트 추가. 데스매치 2303 전송은 미연결.
+
+# 2026-09-17 — Ultimate Game Music Collection 서드파티 규칙대로 정리
+
+- Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`, wav 505개 5.1GB)로 풀린
+  음악 팩을 `Tools > Third Party` 이동 도구(`AssetDatabase.MoveAsset`)로
+  `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 내렸다. GUID 유지 확인.
+- `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
+  씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
+  *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*
+- 같은 팩에서 6곡을 골라 화면·페이즈별 배경음악을 붙였다. `eBgmId` 번호 6개와
+  `AudioCatalog` 연결, 그리고 `App/Runtime/Audio/` 의 `BgmPlan`(매핑)·`BgmDirector`(씬·
+  페이즈 관찰) 두 파일이 전부다 — 재생 배선(`AudioManager.PlayBgm`, `AudioRoot`
+  크로스페이드)은 이미 있었고 부르는 곳이 없었을 뿐이다. 씬 에셋과 `PhaseController` 는
+  건드리지 않았다.
+  *(검증: `BgmPlanTests` 6/6, Play Mode 로 StartScene 실제 재생 확인. 대기방·인게임·
+  엔딩은 서버 세션이 필요해 못 들어봤다.)*
+- 메인 화면 낮·밤 스킨에 곡을 짝으로 붙였다. `START_MENU`(100) 는 이름만
+  `START_MENU_DAY` 로 바꾸고 밤은 `START_MENU_NIGHT = 102` 로 받았다(번호 재배치 금지).
+  밤 스킨은 로비까지 따라가고, 대기방·인게임·엔딩에는 번지지 않는다.
+  *(검증: `BgmPlanTests` 9/9, Play Mode 에서 `MainPageSkin.Toggle()` 로 낮↔밤 양방향
+  전환과 크로스페이드를 실제로 확인.)*

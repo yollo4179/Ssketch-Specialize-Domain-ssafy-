@@ -240,7 +240,7 @@ internal sealed class CharacterDitherFade : IDisposable
             if (!_reportedMissingShader)
             {
                 _reportedMissingShader = true;
-                Debug.LogError("그림 편집용 캐릭터 디더 셰이더를 불러오지 못했습니다.");
+                LogPrinter.LogError("그림 편집용 캐릭터 디더 셰이더를 불러오지 못했습니다.");
             }
             return false;
         }

@@ -146,7 +146,7 @@ public sealed class VoiceChatService : IVoiceChatService
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
@@ -233,7 +233,7 @@ public sealed class VoiceChatService : IVoiceChatService
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
@@ -280,7 +280,7 @@ public sealed class VoiceChatService : IVoiceChatService
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
@@ -298,7 +298,7 @@ public sealed class VoiceChatService : IVoiceChatService
             channelName,
             _vivox.IsInitialized && _vivox.IsInputMuted,
             error: error);
-        Debug.Log(string.IsNullOrEmpty(error)
+        LogPrinter.Log(LogTag.VoiceChat, string.IsNullOrEmpty(error)
             ? $"[VoiceChat] 상태={state} player_id={playerId} room_id={roomId} channel={channelName}"
             : $"[VoiceChat] 상태={state} player_id={playerId} room_id={roomId} error={error}");
         Changed?.Invoke(Current);

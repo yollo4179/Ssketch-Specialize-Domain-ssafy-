@@ -1,4 +1,4 @@
-﻿using UnityEditor;
+using UnityEditor;
 using UnityEngine;
 
 /// <summary>
@@ -51,7 +51,7 @@ public static class EvaluationGalleryBuilder
         {
             config = ScriptableObject.CreateInstance<EvaluationGalleryConfig>();
             AssetDatabase.CreateAsset(config, ConfigPath);
-            Debug.Log($"[EvaluationGallery] 설정 에셋을 새로 만들었습니다: {ConfigPath}");
+            LogPrinter.Log(LogTag.EvaluationGallery, $"[EvaluationGallery] 설정 에셋을 새로 만들었습니다: {ConfigPath}");
         }
 
         var root = new GameObject("PF_EvaluationGallery");
@@ -68,7 +68,7 @@ public static class EvaluationGalleryBuilder
             if (saved == null)
                 throw new System.InvalidOperationException("평가 갤러리 프리팹을 저장하지 못했습니다.");
 
-            Debug.Log($"[EvaluationGallery] 프리팹을 구웠습니다: {Path} "
+            LogPrinter.Log(LogTag.EvaluationGallery, $"[EvaluationGallery] 프리팹을 구웠습니다: {Path} "
                 + $"(전시 벽 {config.DisplayWallWidth}x{config.DisplayWallHeight}m, "
                 + $"액자 {config.FrameCount}, 좌석 {config.SeatCount}, "
                 + $"차지 반경 {config.Footprint:0.##}m)");
@@ -308,7 +308,7 @@ public static class EvaluationGalleryBuilder
         GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (asset == null)
         {
-            Debug.LogWarning($"[EvaluationGallery] {label} 원본을 찾지 못했습니다: {path}. "
+            LogPrinter.LogWarning($"[EvaluationGallery] {label} 원본을 찾지 못했습니다: {path}. "
                 + "그것 없이 굽습니다 — ThirdPartyUsed 반출 여부를 확인하십시오.");
         }
 

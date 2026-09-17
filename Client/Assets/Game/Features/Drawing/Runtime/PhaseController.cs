@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 using System.Collections.Generic;
 
@@ -59,9 +59,18 @@ public sealed class PhaseController : MonoBehaviour
     public byte ServerTransitionReadyCount { get; private set; }
 
     /// <summary>2900 수신 시 서버 매치의 라운드 범위를 적용합니다.</summary>
-    public void BeginServerGameLoop(byte currentRound, byte totalRounds)
+    public void BeginServerGameLoop(uint gameLoopId, byte currentRound, byte totalRounds)
     {
-        if (!NetworkControlled || currentRound < 1 || totalRounds < currentRound) return;
+        if (!NetworkControlled || gameLoopId == 0 || currentRound < 1 ||
+            totalRounds < currentRound) return;
+        if (_serverGameLoopId != gameLoopId)
+        {
+            _serverGameLoopId = gameLoopId;
+            _serverFinalScores = null;
+            _serverGameLoopEnded = false;
+            _serverCompletedRounds = 0;
+            _serverEndReason = null;
+        }
         _totalRounds = totalRounds;
         RoundNumber = currentRound;
         NetworkRoundIndex = currentRound - 1;
@@ -71,8 +80,9 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     /// <summary>2902를 반영합니다. Phase 표현은 2904가 올 때까지 바꾸지 않습니다.</summary>
-    public void ApplyServerRoundStarted(byte currentRound, byte totalRounds) =>
-        BeginServerGameLoop(currentRound, totalRounds);
+    public void ApplyServerRoundStarted(
+        uint gameLoopId, byte currentRound, byte totalRounds) =>
+        BeginServerGameLoop(gameLoopId, currentRound, totalRounds);
 
     /// <summary>
     /// 2904에서만 호출하는 서버 Phase 진입점입니다. 이전 Phase 정리는 2906에서 이미
@@ -105,7 +115,7 @@ public sealed class PhaseController : MonoBehaviour
             Match.ResetReady();
         }
         if (next == DrawingSessionPhase.Evaluation)
-            OpenMorningReview(MatchPhaseMap.PromptSeed(revision, RoundNumber));
+            OpenMorningReview();
 
         // 결과 컷신은 여기(2904)에서 엽니다. 서버가 EvaluationResult 에 들어가면서
         // 집계 결과(2301)를 먼저 보내고 그 다음에 2904 를 보내므로, 이 시점에는 점수와
@@ -178,17 +188,63 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     /// <summary>2901을 최종 결과와 Ending 흐름에 반영합니다.</summary>
-    public void ApplyServerGameLoopEnded(byte completedRounds, GameLoopEndReason reason)
+    public void ApplyServerGameLoopEnded(
+        uint gameLoopId, byte completedRounds, GameLoopEndReason reason)
     {
         if (!NetworkControlled || IsMatchOver) return;
+        if (gameLoopId == 0 || gameLoopId != _serverGameLoopId)
+        {
+            LogPrinter.LogWarning(
+                $"[Evaluation][Final] 현재 매치와 다른 GameLoopEnd를 무시합니다. " +
+                $"received={gameLoopId} active={_serverGameLoopId}");
+            return;
+        }
         _observedRounds = Mathf.Max(_observedRounds, completedRounds);
 
         // 마지막 라운드는 다음 Daytime 전환 없이 2901로 끝납니다.
         if (_hasNetworkPhase && _networkPhase == DrawingSessionPhase.EvaluationResult)
             FinalizeCurrentRound();
 
-        IsMatchOver = true;
-        FinishMatch();
+        _serverGameLoopEnded = true;
+        _serverCompletedRounds = completedRounds;
+        _serverEndReason = reason;
+
+        if (reason != GameLoopEndReason.Completed)
+        {
+            LogPrinter.LogWarning(
+                $"[Evaluation][Final] 정상 완료가 아니므로 서버 최종 점수를 기다리지 않습니다. " +
+                $"loop={gameLoopId} reason={reason}");
+            MatchResult.SetRanking(
+                new List<MatchResult.Entry>(), Mathf.Max(_observedRounds, 1));
+            IsMatchOver = true;
+            FinishPreparedMatch(null);
+            return;
+        }
+
+        TryCompleteServerMatch();
+    }
+
+    /// <summary>
+    /// 향후 최종 점수 패킷 핸들러가 호출할 게임 로직 진입점입니다. 패킷 이름과 ID는
+    /// 이 계층에 노출하지 않으며, 2901이 오기 전에는 값만 보관합니다.
+    /// </summary>
+    public bool ApplyServerFinalScores(ServerFinalScoreSnapshot snapshot)
+    {
+        if (!NetworkControlled || IsMatchOver || snapshot == null) return false;
+        if (snapshot.GameLoopId != _serverGameLoopId)
+        {
+            LogPrinter.LogWarning(
+                $"[Evaluation][Final] 현재 매치와 다른 최종 점수를 무시합니다. " +
+                $"received={snapshot.GameLoopId} active={_serverGameLoopId}");
+            return false;
+        }
+
+        _serverFinalScores = snapshot;
+        LogPrinter.Log(LogTag.Evaluation,
+            $"[Evaluation][Final][Stored] loop={snapshot.GameLoopId} " +
+            $"count={snapshot.Scores.Count}");
+        TryCompleteServerMatch();
+        return true;
     }
 
     private static DrawingSessionPhase ToDrawingSessionPhase(ServerGameLoopPhase phase)
@@ -337,7 +393,7 @@ public sealed class PhaseController : MonoBehaviour
         // 같은 그림을 봐야 "북쪽 그림"이라는 말이 통합니다.
         if (MatchPhaseMap.OpensReview(phase))
         {
-            OpenMorningReview(MatchPhaseMap.PromptSeed(ruleRevision, RoundNumber));
+            OpenMorningReview();
         }
 
         if (phase == DrawingSessionPhase.GameResult)
@@ -416,6 +472,11 @@ public sealed class PhaseController : MonoBehaviour
     /// <summary>호스트가 실제로 돌린 라운드 수입니다. 성적표가 이 값을 씁니다 — 호스트가
     /// 5라운드를 돌렸는데 로컬 설정이 3이면 엔딩이 "3일이 지났습니다"로 거짓말합니다.</summary>
     private int _observedRounds;
+    private uint _serverGameLoopId;
+    private ServerFinalScoreSnapshot _serverFinalScores;
+    private bool _serverGameLoopEnded;
+    private byte _serverCompletedRounds;
+    private GameLoopEndReason? _serverEndReason;
     public int RoundNumber { get; private set; } = 1;
     public float TimeRemaining { get; private set; }
 
@@ -761,7 +822,7 @@ public sealed class PhaseController : MonoBehaviour
 
         // 오프라인에는 호스트가 준 ruleRevision이 없습니다. 자리 순열은 라운드 번호만으로
         // 정합니다 — 혼자 도는 씬이라 남과 맞출 상대가 없습니다.
-        OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
+        OpenMorningReview();
     }
 
     /// <summary>라운드 정산 뒤 그림 오브젝트와 평가 정보를 파괴하지 않고 숨겨 보관합니다.</summary>
@@ -794,6 +855,44 @@ public sealed class PhaseController : MonoBehaviour
     /// 성적표를 굳히고 엔딩 씬으로 넘깁니다. 성적표는 <see cref="MatchResult"/>에 정적으로
     /// 담아 두는데, 씬을 넘어가면 인게임 오브젝트가 전부 파괴되기 때문입니다.
     /// </summary>
+    private void TryCompleteServerMatch()
+    {
+        if (!_serverGameLoopEnded || _serverEndReason != GameLoopEndReason.Completed) return;
+        if (_serverFinalScores == null)
+        {
+            LogPrinter.LogWarning(
+                $"[Evaluation][Final] GameLoopEnd 이후 서버 최종 점수를 기다립니다. " +
+                $"loop={_serverGameLoopId}");
+            return;
+        }
+
+        int totalRounds = Mathf.Max(_serverCompletedRounds, (byte)1);
+        if (!MatchResultBuilder.BuildRankingFromServer(
+                Match, _serverFinalScores, totalRounds))
+        {
+            LogPrinter.LogError(
+                $"[Evaluation][Final] 서버 최종 점수로 성적표를 만들지 못했습니다. " +
+                $"loop={_serverGameLoopId}");
+            return;
+        }
+
+        IsMatchOver = true;
+        FinishPreparedMatch(ResolveServerTopTied());
+    }
+
+    private List<MatchParticipant> ResolveServerTopTied()
+    {
+        var tied = new List<MatchParticipant>();
+        int count = Mathf.Min(MatchResult.TiedAtTopCount, MatchResult.Ranking.Count);
+        for (int i = 0; i < count; i++)
+        {
+            MatchParticipant participant = Match.FindByPlayerIdentifier(
+                MatchResult.Ranking[i].PlayerIdentifier);
+            if (participant != null) tied.Add(participant);
+        }
+        return tied;
+    }
+
     private void FinishMatch()
     {
         TimeRemaining = 0f;
@@ -805,6 +904,13 @@ public sealed class PhaseController : MonoBehaviour
             Match, NetworkControlled ? Mathf.Max(_observedRounds, 1) : _totalRounds);
 
         // 그리는 중이었다면 캔버스를 정리해 두고 넘어갑니다.
+        FinishPreparedMatch(Match.TopTied());
+    }
+
+    private void FinishPreparedMatch(IReadOnlyList<MatchParticipant> topTied)
+    {
+        TimeRemaining = 0f;
+
         foreach (PaintingEasel easel in
             UnityEngine.Object.FindObjectsByType<PaintingEasel>(FindObjectsSortMode.None))
         {
@@ -815,7 +921,7 @@ public sealed class PhaseController : MonoBehaviour
         // 최상위가 동점이면 엔딩으로 가지 않고 결투장으로 내려갑니다 (팀 결정 d6:
         // 동점은 데스매치로). 결투를 시작했으면 엔딩은 승부가 난 뒤에 열립니다 —
         // 여기서 씬을 넘기면 방금 내려보낸 사람들이 그대로 사라집니다.
-        if (MatchResult.RequiresDeathmatch && TryStartDeathmatch(Match.TopTied())) return;
+        if (MatchResult.RequiresDeathmatch && TryStartDeathmatch(topTied)) return;
 
         GoToEnding();
     }
@@ -846,8 +952,7 @@ public sealed class PhaseController : MonoBehaviour
 
         return _reviewStage.OpenCardForTesting(
             Match.CurrentRoundPaintings,
-            CurrentPrompt,
-            MatchPhaseMap.PromptSeed(0u, RoundNumber));
+            CurrentPrompt);
     }
 
     /// <summary>
@@ -861,7 +966,7 @@ public sealed class PhaseController : MonoBehaviour
         Match.LockOwnership(RoundNumber);
         if (Match.CurrentRoundPaintings.Count == 0) return false;
 
-        OpenMorningReview(MatchPhaseMap.PromptSeed(0u, RoundNumber));
+        OpenMorningReview();
         return true;
     }
 
@@ -941,15 +1046,14 @@ public sealed class PhaseController : MonoBehaviour
     /// <summary>아침이 시작될 때 마을 한가운데 평가 전시장을 세웁니다. 그림을 거는 일과
     /// 평가 카드를 여닫는 일은 <see cref="MorningReviewStage"/>가 합니다 — 여기는 언제
     /// 시작하고 언제 치우는지만 압니다.</summary>
-    /// <param name="slotSeed">그림을 어느 방향에 걸지 정하는 씨앗입니다.</param>
-    private void OpenMorningReview(uint slotSeed)
+    private void OpenMorningReview()
     {
         if (!EnsureMorningReviewStage()) return;
 
         EnsureEvaluationGallery();
 
         _reviewStage.Open(
-            Match.CurrentRoundPaintings, CurrentPrompt, slotSeed, RoundNumber);
+            Match.CurrentRoundPaintings, CurrentPrompt, RoundNumber);
     }
 
     /// <summary>
@@ -991,7 +1095,7 @@ public sealed class PhaseController : MonoBehaviour
         int moved = GalleryClearanceDirector.ClearFootprint(
             FindFirstObjectByType<HostAuthorityWorldBridge>(), config, NetworkControlled);
         if (moved > 0)
-            Debug.Log($"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
+            LogPrinter.Log(LogTag.EvaluationGallery, $"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
 
         EvaluationGalleryBootstrap.EnsureBuilt(services.Prefabs, config);
     }

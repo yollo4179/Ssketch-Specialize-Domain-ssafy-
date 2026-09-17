@@ -165,7 +165,7 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
         if (attackable == null ||
             !attackable.TryAttack((ePrefabId)shot.WeaponDefinitionIdentifier))
         {
-            Debug.LogWarning($"[HostAttack][애니메이션 생략] actor={shot.ActorEntityIdentifier} " +
+            LogPrinter.LogWarning($"[HostAttack][애니메이션 생략] actor={shot.ActorEntityIdentifier} " +
                 $"weapon={shot.WeaponDefinitionIdentifier}");
         }
     }
@@ -354,7 +354,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         if (!_weapons.TryGetEquipped(actor.EntityIdentifier,
             input.EquippedObjectEntityIdentifier, input.EquipmentRevision, out var weapon))
         {
-            Debug.LogWarning($"[HostAttack] 장비 fence 불일치: actor={actor.EntityIdentifier} " +
+            LogPrinter.LogWarning($"[HostAttack] 장비 fence 불일치: actor={actor.EntityIdentifier} " +
                 $"weapon={input.EquippedObjectEntityIdentifier} revision={input.EquipmentRevision}");
             if (input.EquippedObjectEntityIdentifier != 0 &&
                 _weapons.TryGet(input.EquippedObjectEntityIdentifier, out var claimedWeapon))
@@ -455,14 +455,22 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     /// <see cref="BareHandAttack"/>에서 가져옵니다.
     /// </para>
     /// <para>
-    /// 무기 엔티티·정의 id는 0으로 보냅니다. 2708을 받는 쪽은 정의 0을 맨손으로 읽어
-    /// (<c>CharacterModeSelector.TryAttack</c>) 맨손 모션을 재생합니다.
+    /// <b>무기 자리에 0을 넣을 수 없습니다.</b> 서버는 2707을 파싱할 때 무기 엔티티와
+    /// 무기 정의가 <b>둘 다</b> 0이 아닌지 먼저 봅니다(<c>HostAuthorityHandler</c>의
+    /// <c>IsValidAttack</c>). 하나라도 0이면 검증에 닿기도 전에 패킷째로 버려집니다.
     /// </para>
     /// <para>
-    /// <b>현재 서버가 이 커밋을 거부합니다.</b> <c>HostAuthorityRoomService::AcceptAttackCommit</c>
-    /// 이 무기 엔티티를 <c>IsKnownEntityLocked</c>로 검사하는데 0은 항상 false입니다.
-    /// 서버가 "무기 없음"을 허용하면 전파까지 이어집니다. 그 전에도 호스트 화면의
-    /// 판정·기절은 정상 동작합니다.
+    /// 그래서 무기 엔티티에는 <b>공격자 본인의 엔티티</b>를, 정의에는
+    /// <see cref="ePrefabId.BARE_HAND"/>를 싣습니다. 본인 엔티티를 쓰는 것은 우회가
+    /// 아닙니다 — <c>AcceptAttackCommit</c>의 <c>IsKnownEntityLocked</c>가 플레이어
+    /// 엔티티를 "아는 엔티티"로 인정하고, 바로 윗줄에서 같은 값이 방 명단에 있는지
+    /// 이미 검증하기 때문입니다. 맨손의 무기는 자기 몸이라는 뜻도 됩니다.
+    /// </para>
+    /// <para>
+    /// 2708을 받는 쪽은 정의 번호로 모션을 고릅니다
+    /// (<c>CharacterModeSelector.TryAttack</c>). 여기서 싣는 번호와 그쪽이 맨손으로
+    /// 읽는 번호가 <b>같아야</b> 합니다 — 어긋나면 남의 화면에서 무기를 든 자세로
+    /// 주먹을 휘두릅니다.
     /// </para>
     /// </remarks>
     private async System.Threading.Tasks.Task ResolveBareHandAttack(
@@ -478,7 +486,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
             // 무기와 마찬가지로 거절도 돌려줍니다. 조용히 버리면 연타할 때 공격자에게는
             // 입력이 씹힌 것처럼 보입니다. audience를 공격자로 두어 본인에게만 갑니다.
             Vector3 position = actor.transform.position;
-            await SendAttackResult(actor, input, 0, 0, HostAttackMode.Melee, hostTick,
+            await SendAttackResult(actor, input, actor.EntityIdentifier,
+                (uint)ePrefabId.BARE_HAND, HostAttackMode.Melee, hostTick,
                 HostAttackOutcome.Rejected, HostObjectResultCode.Rejected,
                 position, position, Vector3.zero, 0, actor.EntityIdentifier);
             return;
@@ -499,7 +508,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
             target.AdvanceStateRevision();
         }
 
-        await SendAttackResult(actor, input, 0, 0, HostAttackMode.Melee, hostTick,
+        await SendAttackResult(actor, input, actor.EntityIdentifier,
+            (uint)ePrefabId.BARE_HAND, HostAttackMode.Melee, hostTick,
             outcome, HostObjectResultCode.Success, origin, endPoint, hitNormal,
             targetEntity, 0);
     }
@@ -554,12 +564,12 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         {
             await _events.SendHostAttackResultAsync(new C2HAttackResultRequest(
                 _session.World, commit, hostTick, actor.EntityIdentifier, result, audienceEntity));
-            Debug.Log($"[HostAttack][2707 전송] actor={actor.EntityIdentifier} " +
+            LogPrinter.Log(LogTag.HostAttack, $"[HostAttack][2707 전송] actor={actor.EntityIdentifier} " +
                 $"shot={input.ShotIdentifier} target={targetEntity} outcome={outcome} commit={commit}");
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
