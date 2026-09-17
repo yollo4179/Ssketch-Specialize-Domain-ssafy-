@@ -380,6 +380,13 @@ public sealed class CanvasPainter : MonoBehaviour
         }
 
         bool hasCursorUv = TryGetCursorUv(out Vector2 cursorUv);
+        // IMGUI 이벤트 소비는 Update 이후이므로 팔레트 클릭이 붓질로 새지 않게 제외합니다.
+        var hud = GetComponent<DrawingHud>();
+        if (hud != null && hud.ContainsScreenPoint(mouse.position.ReadValue()))
+        {
+            EndStrokeIfActive();
+            return;
+        }
 
         if (mouse.leftButton.wasPressedThisFrame && hasCursorUv)
         {

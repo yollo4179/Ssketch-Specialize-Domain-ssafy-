@@ -1,5 +1,12 @@
 # Current Implementation State
 
+## 2026-09-17 — 그리기 팔레트 이미지 적용
+
+- DrawingHud의 왼쪽 세로 색상 목록을 v8-art/palette@2x.png 나무 팔레트 배경과 원형 물감 8개로 교체.
+- 기존 DrawingConfig 색상·인덱스 및 1~8 단축키를 공유하며 선택 테두리·체크와 숫자 배지를 표시한다.
+- 팔레트 영역에서는 CanvasPainter 붓질을 차단하고 붓 커서를 숨긴다. 작은 화면에서는 비율을 유지해 축소한다.
+- 기존 IMGUI HUD 구현을 수정했다. Runtime C# 빌드 오류 0(기존 경고 2개), diff 검사 통과. Unity Play Mode 외관·클릭 검증은 미실행.
+
 ## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
 
 - 서버 EvaluationPacket.h, EvaluationBroadcaster.cpp 및 Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md의 TCP 4바이트 헤더/7바이트 prefix/13바이트 entry 계약에 맞춰 DTO·codec·registry 추가.
