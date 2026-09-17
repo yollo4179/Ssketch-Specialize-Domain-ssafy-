@@ -98,9 +98,54 @@ public static class EndingCelebrationBuilder
         for(int side=-1;side<=1;side+=2)
         {
             float x=side*7;
-            Shape(root,"FestivalColumn",PrimitiveType.Cylinder,new Vector3(x,2.6f,3.6f),new Vector3(.45f,2.5f,.45f),cream);
-            Shape(root,"ColumnFoot",PrimitiveType.Cylinder,new Vector3(x,.24f,3.6f),new Vector3(1.1f,.2f,1.1f),gold);
-            Shape(root,"ColumnCrown",PrimitiveType.Sphere,new Vector3(x,5.25f,3.6f),Vector3.one*.64f,gold);
+
+            // 무대 양옆 기둥. 도형으로 쌓던 것을 실제 대리석 기둥으로 바꿨습니다 —
+            // 원기둥+구 세 개로는 아무리 붙여도 "기둥처럼 보이는 것"에 그쳤습니다.
+            if(Place(root,"SM_Bld_Pillar_Large_01","FestivalPillar",
+                new Vector3(x,0,3.6f),Vector3.zero,1f)==null)
+            {
+                // 팩이 없는 환경에서도 무대가 서야 합니다. 예전 도형으로 물러납니다.
+                Shape(root,"FestivalColumn",PrimitiveType.Cylinder,new Vector3(x,2.6f,3.6f),new Vector3(.45f,2.5f,.45f),cream);
+                Shape(root,"ColumnFoot",PrimitiveType.Cylinder,new Vector3(x,.24f,3.6f),new Vector3(1.1f,.2f,1.1f),gold);
+                Shape(root,"ColumnCrown",PrimitiveType.Sphere,new Vector3(x,5.25f,3.6f),Vector3.one*.64f,gold);
+            }
+
+            // 불 화로를 무대 <b>앞</b> 모서리에 둡니다. 카메라가 z=-12 에서 앞만 보고
+            // 있어서, 무대 안쪽(z=2)에 두면 옥좌 옆에 얹힌 것처럼 겹쳐 보입니다.
+            // 앞 모서리는 비어 있고 카메라에 가장 가까워 불빛이 가장 크게 읽힙니다.
+            // 무릎 자리(x=-5.1,z=-1)를 피해 뒤로 물립니다.
+            Transform brazier=Place(root,"SM_Prop_Brazier_01","Brazier",
+                new Vector3(x-side*.9f,0,-2f),Vector3.zero,1f);
+            if(brazier!=null)
+            {
+                // <b>화로 프리팹에는 불이 없습니다.</b> 메시 하나뿐이라 그릇만 놓입니다 —
+                // 불꽃 FX 를 따로 얹어야 불이 붙습니다. 얹을 높이는 그릇에서 잽니다.
+                float rim=TopOf(brazier);
+                Place(brazier,"FX_Fire_Small_01","BrazierFlame",
+                    new Vector3(0,rim-.12f,0),Vector3.zero,1.2f);
+
+                // <b>불꽃 FX 에도 조명은 없습니다.</b> 파티클이 스스로 빛나 보일 뿐이라
+                // 주변은 그대로 어둡습니다. 무대 조명이 방향광 하나뿐이어서 평평해
+                // 보이던 것을 여기서 함께 덜어 냅니다 — 불이 실제로 주변을 비춥니다.
+                var glowLight=new GameObject("BrazierLight",typeof(Light));
+                glowLight.transform.SetParent(brazier,false);
+                glowLight.transform.localPosition=new Vector3(0,rim+.25f,0);
+                var point=glowLight.GetComponent<Light>();
+                point.type=LightType.Point;
+                point.color=new Color(1f,.62f,.26f);
+                point.intensity=4.2f;
+
+                // 무대 절반을 덮되 반대쪽 화로와 겹쳐 하얗게 뜨지 않을 만큼입니다.
+                point.range=9f;
+                point.shadows=LightShadows.None;
+            }
+
+            // 조각상은 커튼에서 떼어 앞으로 당깁니다. z=4.9 는 뒤 배경판(z=5.4)과
+            // 주름 커튼(x=±5, z=5.2, 높이 5.3m)에 바로 붙어 있어서, 어두운 벽 앞의
+            // 어두운 조각상이 되어 <b>18m 밖 카메라에서 아예 보이지 않았습니다.</b>
+            Place(root,"SM_Prop_Statue_01","Statue",
+                new Vector3(x-side*.9f,0,3.3f),new Vector3(0,side<0?200:160,0),1f);
+
             Box(root,"SilkBanner",new Vector3(x-side*.5f,3.8f,3.55f),new Vector3(1.2f,2.7f,.04f),side<0?teal:rose);
             for(int k=0;k<6;k++)Shape(root,"Balloon",PrimitiveType.Sphere,new Vector3(side*(7.7f+k%2*.5f),2.3f+k*.47f,1+k*.4f),new Vector3(.5f,.65f,.5f),new[]{gold,teal,rose}[k%3]);
         }
@@ -162,6 +207,61 @@ public static class EndingCelebrationBuilder
     }
     private static TMP_Text Text(Transform parent,string name,string value,Vector3 pos,Vector2 size,float fontSize)
     {var t=Group(parent,name,pos);var text=t.gameObject.AddComponent<TextMeshPro>();text.font=UIFonts.Default;text.text=value;text.alignment=TextAlignmentOptions.Center;text.fontSize=fontSize;text.color=new Color(1,.88f,.55f);text.rectTransform.sizeDelta=size;text.enableWordWrapping=false;return text;}
+    /// <summary>
+    /// 서드파티 프리팹을 무대에 놓습니다. 못 찾으면 null 을 돌려주고, 부르는 쪽이
+    /// 예전 도형으로 물러납니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>이름으로 찾습니다.</b> 경로로 박아 두면 팩을 ThirdPartyUsed 로 승격할 때
+    /// (AssetDatabase.MoveAsset) 경로가 바뀌어 빌더가 조용히 깨집니다. 이름은 승격
+    /// 전후가 같습니다.
+    ///
+    /// <b>콜라이더는 떼어냅니다.</b> 엔딩은 보기만 하는 화면이라 물리가 필요 없고,
+    /// 남겨 두면 나중에 캐릭터를 세울 때 서로 밀어냅니다.
+    /// </remarks>
+    private static Transform Place(
+        Transform parent,string prefabName,string name,Vector3 pos,Vector3 euler,float scale)
+    {
+        string path=null;
+        foreach(string guid in AssetDatabase.FindAssets(prefabName+" t:Prefab"))
+        {
+            string candidate=AssetDatabase.GUIDToAssetPath(guid);
+            if(System.IO.Path.GetFileNameWithoutExtension(candidate)!=prefabName)continue;
+            path=candidate;break;
+        }
+        if(path==null)
+        {
+            LogPrinter.LogWarning($"[Ending] 프리팹 {prefabName} 을 찾지 못해 건너뜁니다. "
+                + "Synty PolygonAncientEmpire 팩이 프로젝트에 있는지 확인하십시오.");
+            return null;
+        }
+
+        var source=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        var instance=(GameObject)PrefabUtility.InstantiatePrefab(source,parent);
+        instance.name=name;
+        instance.transform.localPosition=pos;
+        instance.transform.localRotation=Quaternion.Euler(euler);
+        instance.transform.localScale=Vector3.one*scale;
+        foreach(var collider in instance.GetComponentsInChildren<Collider>(true))
+            Object.DestroyImmediate(collider);
+        return instance.transform;
+    }
+
+    /// <summary>놓인 오브젝트의 윗면 높이(부모 기준)를 잽니다.</summary>
+    /// <remarks>
+    /// 그릇 위에 불을 얹으려면 그릇이 얼마나 높은지 알아야 하는데, 서드파티 프리팹의
+    /// 치수를 코드에 숫자로 박아 두면 <b>팩이 갱신되는 순간 불이 공중에 뜨거나 그릇에
+    /// 묻힙니다.</b> 그래서 메시에서 직접 잽니다.
+    /// </remarks>
+    private static float TopOf(Transform t)
+    {
+        var renderers=t.GetComponentsInChildren<Renderer>(true);
+        if(renderers.Length==0)return 0f;
+        var bounds=renderers[0].bounds;
+        for(int i=1;i<renderers.Length;i++)bounds.Encapsulate(renderers[i].bounds);
+        return bounds.max.y-t.position.y;
+    }
+
     private static Transform Group(Transform parent,string name,Vector3 pos){var t=new GameObject(name).transform;t.SetParent(parent,false);t.localPosition=pos;return t;}
     private static Transform Box(Transform parent,string name,Vector3 pos,Vector3 size,Material material)=>Shape(parent,name,PrimitiveType.Cube,pos,size,material);
     private static Transform Shape(Transform parent,string name,PrimitiveType type,Vector3 pos,Vector3 size,Material material)

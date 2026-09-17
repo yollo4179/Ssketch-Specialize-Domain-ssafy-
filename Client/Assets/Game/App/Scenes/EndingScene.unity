@@ -148,7 +148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb50bf6cc3314d24f8f0aaf395677712, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EndingEntryPoint
-  _celebration: {fileID: 1037260661}
+  _celebration: {fileID: 779579040}
 --- !u!4 &308759490
 Transform:
   m_ObjectHideFlags: 0
@@ -164,7 +164,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &1037260660
+--- !u!1001 &779579039
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -227,10 +227,10 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: 8ab8a958f0a77824eabd17f7fce3b1cd, type: 3}
---- !u!114 &1037260661 stripped
+--- !u!114 &779579040 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8906255150905687469, guid: 8ab8a958f0a77824eabd17f7fce3b1cd, type: 3}
-  m_PrefabInstance: {fileID: 1037260660}
+  m_PrefabInstance: {fileID: 779579039}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
   m_Enabled: 1
@@ -336,4 +336,4 @@ SceneRoots:
   m_Roots:
   - {fileID: 1939068815}
   - {fileID: 308759490}
-  - {fileID: 1037260660}
+  - {fileID: 779579039}
