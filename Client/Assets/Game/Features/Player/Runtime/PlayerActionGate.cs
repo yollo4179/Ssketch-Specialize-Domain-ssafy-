@@ -24,10 +24,13 @@ public static class PlayerActionGate
     /// 마땅치 않기 때문입니다. 대신 켜는 곳과 끄는 곳이 UIBase의 OnOpened/OnClosed
     /// 한 쌍뿐이라 어긋날 여지가 없습니다.</summary>
     private static bool _isUIBlocking;
+    /// <summary>ESC 메뉴가 열려 있는 동안 게임플레이 입력을 차단합니다.</summary>
     public static bool IsMenuBlocking { get; set; }
+    /// <summary>채팅 입력란이 키보드를 소유하는 동안 게임플레이 입력을 차단합니다.</summary>
+    public static bool IsChatBlocking { get; set; }
     public static bool IsUIBlocking
     {
-        get => _isUIBlocking || IsMenuBlocking;
+        get => _isUIBlocking || IsMenuBlocking || IsChatBlocking;
         set => _isUIBlocking = value;
     }
 

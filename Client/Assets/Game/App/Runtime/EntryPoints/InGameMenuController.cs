@@ -7,6 +7,8 @@ using UnityEngine;
 [DefaultExecutionOrder(-20000)]
 public sealed class InGameMenuController : MonoBehaviour
 {
+    private const string InstallerResourcePath = "UI_InGameMenuInstaller";
+
     public static bool OwnsEscape { get; private set; }
     [SerializeField] private UI_InGameMenu _menuPrefab;
     [SerializeField] private UI_Settings _settingsPrefab;
@@ -25,6 +27,21 @@ public sealed class InGameMenuController : MonoBehaviour
     private bool _returning;
     private CursorLockMode _cursorLock;
     private bool _cursorVisible;
+    private Coroutine _releaseInputCoroutine;
+
+    public static InGameMenuController Install(Transform parent)
+    {
+        GameObject prefab = Resources.Load<GameObject>(InstallerResourcePath);
+        if (prefab == null)
+            throw new InvalidOperationException($"{InstallerResourcePath} 프리팹을 찾지 못했습니다.");
+
+        GameObject installer = Instantiate(prefab, parent);
+        installer.name = "InGameMenuInstaller";
+        InGameMenuController controller = installer.GetComponent<InGameMenuController>();
+        if (controller == null)
+            throw new InvalidOperationException($"{InstallerResourcePath}에 InGameMenuController가 없습니다.");
+        return controller;
+    }
 
     private void Start()
     {
@@ -67,6 +84,11 @@ public sealed class InGameMenuController : MonoBehaviour
         _cursorLock = Cursor.lockState;
         _cursorVisible = Cursor.visible;
         _active = true;
+        if (_releaseInputCoroutine != null)
+        {
+            StopCoroutine(_releaseInputCoroutine);
+            _releaseInputCoroutine = null;
+        }
         PlayerActionGate.IsMenuBlocking = true;
         _services.UI.Open<UI_InGameMenu>();
         Cursor.lockState = CursorLockMode.None;
@@ -89,7 +111,7 @@ public sealed class InGameMenuController : MonoBehaviour
         _services.UI.Close<UI_InGameMenu>();
         _active = false;
         // Keep the continue click from becoming a weapon/action input in the same frame.
-        StartCoroutine(ReleaseInputNextFrame());
+        _releaseInputCoroutine = StartCoroutine(ReleaseInputNextFrame());
         Cursor.lockState = _cursorLock;
         Cursor.visible = _cursorVisible;
     }
@@ -97,6 +119,8 @@ public sealed class InGameMenuController : MonoBehaviour
     private IEnumerator ReleaseInputNextFrame()
     {
         yield return null;
+        _releaseInputCoroutine = null;
+        if (_active) yield break;
         PlayerActionGate.IsMenuBlocking = false;
     }
 
