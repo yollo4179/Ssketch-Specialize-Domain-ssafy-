@@ -48,7 +48,7 @@ public sealed class ReviewGalleryTests
     /// 클라이언트마다 다를 수 있습니다. 그 순서가 결과에 새어 나오면 안 됩니다.
     /// </summary>
     [Test]
-    public void 들어온_순서가_달라도_같은_씨앗이면_같은_자리다()
+    public void 들어온_순서가_달라도_같은_자리다()
     {
         List<PaintingReview> asFound = FourPaintings();
 
@@ -56,50 +56,44 @@ public sealed class ReviewGalleryTests
         reversed.Reverse();
 
         Assert.AreEqual(
-            Sequence(ReviewGallery.OrderSlots(asFound, 12345u)),
-            Sequence(ReviewGallery.OrderSlots(reversed, 12345u)));
+            Sequence(ReviewGallery.OrderSlots(asFound)),
+            Sequence(ReviewGallery.OrderSlots(reversed)));
     }
 
     /// <summary>
-    /// 같은 씨앗이면 몇 번을 불러도 같아야 합니다 — 전역 난수를 썼다면 두 번째 호출부터
-    /// 달라집니다.
+    /// 몇 번을 불러도 같아야 합니다 — 전역 난수를 썼다면 두 번째 호출부터 달라집니다.
     /// </summary>
     [Test]
-    public void 같은_씨앗을_두_번_불러도_같다()
+    public void 두_번_불러도_같다()
     {
-        uint seed = MatchPhaseMap.PromptSeed(ruleRevision: 7u, roundNumber: 2);
-
         Assert.AreEqual(
-            Sequence(ReviewGallery.OrderSlots(FourPaintings(), seed)),
-            Sequence(ReviewGallery.OrderSlots(FourPaintings(), seed)));
+            Sequence(ReviewGallery.OrderSlots(FourPaintings())),
+            Sequence(ReviewGallery.OrderSlots(FourPaintings())));
     }
 
     /// <summary>
-    /// 익명성의 근거입니다. 세 라운드가 전부 같은 순열이면 방향만 보고 원작자를 맞출 수
-    /// 있습니다 — 셋 중 적어도 하나는 달라야 합니다.
+    /// 자리를 고정한 근거입니다. 라운드가 바뀌어도 같은 사람의 그림은 같은 자리에 걸려야
+    /// 합니다 — 매번 바뀌면 어느 그림을 이미 평가했는지 헷갈립니다.
+    ///
+    /// 그 대가로 익명성은 포기했습니다. 두 번째 라운드부터는 자리만 보고 원작자를 알 수
+    /// 있습니다.
     /// </summary>
     [Test]
-    public void 라운드가_바뀌면_자리도_바뀐다()
+    public void 라운드가_바뀌어도_자리는_그대로다()
     {
-        const uint ruleRevision = 7u;
+        string round1 = Sequence(ReviewGallery.OrderSlots(FourPaintings()));
+        string round2 = Sequence(ReviewGallery.OrderSlots(FourPaintings()));
+        string round3 = Sequence(ReviewGallery.OrderSlots(FourPaintings()));
 
-        string round1 = Sequence(ReviewGallery.OrderSlots(
-            FourPaintings(), MatchPhaseMap.PromptSeed(ruleRevision, 1)));
-        string round2 = Sequence(ReviewGallery.OrderSlots(
-            FourPaintings(), MatchPhaseMap.PromptSeed(ruleRevision, 2)));
-        string round3 = Sequence(ReviewGallery.OrderSlots(
-            FourPaintings(), MatchPhaseMap.PromptSeed(ruleRevision, 3)));
-
-        Assert.IsFalse(
-            round1 == round2 && round2 == round3,
-            "세 라운드의 자리 순열이 모두 같습니다: " + round1);
+        Assert.AreEqual(round1, round2);
+        Assert.AreEqual(round2, round3);
     }
 
     /// <summary>그림은 한 점도 잃지 않고, 없던 것이 생기지도 않습니다.</summary>
     [Test]
     public void 걸린_그림의_구성은_그대로다()
     {
-        List<PaintingReview> ordered = ReviewGallery.OrderSlots(FourPaintings(), 99u);
+        List<PaintingReview> ordered = ReviewGallery.OrderSlots(FourPaintings());
 
         Assert.AreEqual(4, ordered.Count);
         CollectionAssert.AreEquivalent(
@@ -113,8 +107,8 @@ public sealed class ReviewGalleryTests
     {
         List<PaintingReview> reviews = new List<PaintingReview> { Review(11, "Player"), null };
 
-        Assert.AreEqual(1, ReviewGallery.OrderSlots(reviews, 5u).Count);
-        Assert.AreEqual(0, ReviewGallery.OrderSlots(null, 5u).Count);
+        Assert.AreEqual(1, ReviewGallery.OrderSlots(reviews).Count);
+        Assert.AreEqual(0, ReviewGallery.OrderSlots(null).Count);
     }
 
     /// <summary>

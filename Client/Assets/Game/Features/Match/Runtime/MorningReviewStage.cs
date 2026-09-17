@@ -60,11 +60,9 @@ public sealed class MorningReviewStage
     /// 곧바로 <see cref="Completed"/>입니다 — 평가할 것이 없는데 아침 내내 기다릴 이유가
     /// 없습니다.
     /// </summary>
-    /// <param name="slotSeed">자리 순열의 씨앗입니다(넷이 같은 값을 써야 합니다).</param>
     public void Open(
         IReadOnlyList<PaintingReview> reviews,
         string prompt,
-        uint slotSeed,
         int roundNumber)
     {
         Close();
@@ -72,7 +70,7 @@ public sealed class MorningReviewStage
         _prompt = prompt;
         _completedRaised = false;
 
-        _gallery = ReviewGallery.Build(reviews, slotSeed, roundNumber);
+        _gallery = ReviewGallery.Build(reviews, roundNumber);
 
         if (_gallery == null)
         {
@@ -186,8 +184,7 @@ public sealed class MorningReviewStage
     /// </summary>
     public bool OpenCardForTesting(
         IReadOnlyList<PaintingReview> reviews,
-        string prompt,
-        uint slotSeed)
+        string prompt)
     {
         if (_gallery != null)
         {
@@ -195,7 +192,7 @@ public sealed class MorningReviewStage
             return IsCardOpen;
         }
 
-        List<PaintingReview> ordered = ReviewGallery.OrderSlots(reviews, slotSeed);
+        List<PaintingReview> ordered = ReviewGallery.OrderSlots(reviews);
         for (int i = ordered.Count - 1; i >= 0; i--)
         {
             if (ordered[i] == null || ordered[i].Painting == null) ordered.RemoveAt(i);
