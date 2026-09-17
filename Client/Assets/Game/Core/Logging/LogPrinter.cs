@@ -29,7 +29,7 @@ public static class LogPrinter
         { LogTag.Ending, false },
 
         // [Infra] 평가 패킷 생성·수신 및 최종 점수 정보
-        { LogTag.Evaluation, false },
+        { LogTag.Evaluation, true },
 
         // 그림 제작, 평가 전시장 및 평가 컷신
         { LogTag.Drawing, false },
