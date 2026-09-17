@@ -269,6 +269,12 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                 BuildRoomLeavePadIfReady();
             }
             AttachNetworking(services);
+
+            // 자기 외형은 아무도 갈아끼워 주지 않습니다. 원격 캐릭터는 스포너가
+            // ShouldReplace 로 다시 세우지만, 자기 캐릭터는 이 무대가 소유하고 카메라·
+            // 입력·손 부착점이 물려 있어 통째로 다시 만들 수 없습니다. 그래서 명단을
+            // 직접 보고 외형만 갈아입습니다.
+            if (services.Room != null) services.Room.Changed += OnRoomChangedForLocalSkin;
         }
         catch (Exception exception)
         {
@@ -337,8 +343,39 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             _leavePadSnapToTerrain);
     }
 
+    /// <summary>
+    /// 방 명단의 내 스킨이 바뀌었으면 자기 외형을 갈아입습니다.
+    /// </summary>
+    /// <remarks>
+    /// 스킨 패드(Q/E)로 바꾸면 <see cref="IRoomService.ChangeSkinAsync"/>가 명단의
+    /// SkinId 만 갱신하고 화면은 건드리지 않습니다. 그래서 예전에는 <b>남의 화면에서만</b>
+    /// 바뀌고 자기 화면은 예전 모습 그대로였습니다.
+    ///
+    /// 마당의 거울과 <b>같은 절차</b>(<see cref="CharacterSkinSwapper"/>)를 씁니다 —
+    /// 나눠 두면 한쪽만 고쳐져 입구에 따라 동작이 달라집니다.
+    /// </remarks>
+    private void OnRoomChangedForLocalSkin(RoomSnapshot room, RoomChange change)
+    {
+        if (_localPlayer == null || _characters == null) return;
+
+        AppServices services = GameInstance.Instance?.Services;
+        if (services == null) return;
+
+        // 이미 입고 있으면 TrySwapVisual 이 그냥 돌아갑니다. 명단 변경은 준비 상태나
+        // 입·퇴장으로도 오므로, 그 판단을 여기서 또 하지 않습니다.
+        CharacterSkinSwapper.TrySwapVisual(
+            _localPlayer,
+            _characters.ForPlayer(services.UserSession.PlayerId),
+            services.Prefabs,
+            _animationConfig,
+            _movementConfig,
+            this);
+    }
+
     private void OnDestroy()
     {
+        AppServices services = GameInstance.Instance?.Services;
+        if (services?.Room != null) services.Room.Changed -= OnRoomChangedForLocalSkin;
         if (_interaction != null) _interaction.Confirmed -= OnInteractionConfirmed;
         if (_localPlayer != null) Destroy(_localPlayer);
         if (_ground != null) Destroy(_ground);
@@ -358,8 +395,12 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             return;
         }
 
-        _localPlayer = services.Prefabs.Create(
-            _characters.ForPlayer(services.UserSession.PlayerId));
+        ePrefabId skin = _characters.ForPlayer(services.UserSession.PlayerId);
+        _localPlayer = services.Prefabs.Create(skin);
+
+        // 처음 입은 외형을 캐릭터에 적어 둡니다. 적지 않으면 첫 명단 갱신에서 이미 입고
+        // 있는 외형을 한 번 더 갈아입습니다.
+        CharacterSkinSwapper.MarkApplied(_localPlayer, skin);
         _localPlayer.name = "LocalPlayer_WaitingRoom";
         _localPlayer.transform.SetPositionAndRotation(
             ResolveLocalRoomSpawnPoint(services), Quaternion.identity);
