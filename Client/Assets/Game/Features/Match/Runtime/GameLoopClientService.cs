@@ -569,9 +569,19 @@ public sealed class GameLoopClientService : IGameLoopClientService
     }
 
     private void OnRoomExited(RoomExitedInfo _) => Reset();
-    // GameStart opens the next scene before its new GameLoopStart can arrive.
-    // Do not let that scene replay the previous match's Finished snapshot.
+    /// <summary>
+    /// 새 경기가 시작되면 이전 경기의 상태를 버립니다.
+    /// </summary>
+    /// <remarks>
+    /// 이것이 없으면 두 번째 InGameScene 이 새 GameLoopStart 보다 먼저 <b>이전 경기의
+    /// Finished 스냅샷을 재생해</b> 곧장 엔딩으로 되돌아갑니다. 그 뒤로는 호스트
+    /// 시뮬레이션이 없어 서버가 두 번째 경기를 HostStalled 로 끝냅니다.
+    ///
+    /// 대기실의 씬 전환 구독자보다 앱 서비스가 먼저 구독하므로, 새 씬이 올라오기 전에
+    /// 정리가 끝납니다.
+    /// </remarks>
     private void OnRoomGameStarted(GameStartInfo _) => Reset();
+
     private void Warn(string message) => _warning?.Invoke("[GameLoop] " + message);
 
     private void Raise(GameLoopChangeKind kind)

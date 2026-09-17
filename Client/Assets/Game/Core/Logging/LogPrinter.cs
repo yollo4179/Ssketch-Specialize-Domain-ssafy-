@@ -46,10 +46,9 @@ public static class LogPrinter
         { LogTag.무기, false },
         { LogTag.Stun, false },
 
-        // 대기실, 준비·퇴장 패드 및 스킨 변경
+        // 대기실, 준비 패드 및 스킨 변경
         { LogTag.WaitingRoom, false },
         { LogTag.ReadyPad, false },
-        { LogTag.RoomLeavePad, false },
         { LogTag.SkinChangePad, false },
         { LogTag.SkinMirror, false },
         { LogTag.WaitingYard, false },

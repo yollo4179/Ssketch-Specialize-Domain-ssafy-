@@ -24,7 +24,10 @@ public static class PlayerActionGate
     /// 마땅치 않기 때문입니다. 대신 켜는 곳과 끄는 곳이 UIBase의 OnOpened/OnClosed
     /// 한 쌍뿐이라 어긋날 여지가 없습니다.</summary>
     private static bool _isUIBlocking;
+    /// <summary>ESC 메뉴가 열려 있는 동안 게임플레이 입력을 차단합니다.</summary>
     public static bool IsMenuBlocking { get; set; }
+    /// <summary>채팅 입력란이 키보드를 소유하는 동안 게임플레이 입력을 차단합니다.</summary>
+    public static bool IsChatBlocking { get; set; }
 
     /// <summary>
     /// 페이즈 전환 컷신이 도는 중입니다(<see cref="PhaseTransitionCutscene"/>).
@@ -37,13 +40,15 @@ public static class PlayerActionGate
     public static bool IsCutscenePlaying { get; set; }
 
     /// <summary>
-    /// 지금 화면이 플레이어의 것이 아닙니다 — 메뉴가 떠 있거나 컷신이 도는 중입니다.
+    /// 지금 화면이 플레이어의 것이 아닙니다 — 메뉴·채팅이 떠 있거나 컷신이 도는
+    /// 중입니다.
     /// </summary>
     /// <remarks>
-    /// 시선과 이동을 막는 쪽은 이것을 봅니다. 둘을 따로 확인하면 한쪽을 빠뜨려
+    /// 시선과 이동을 막는 쪽은 이것을 봅니다. 셋을 따로 확인하면 하나를 빠뜨려
     /// "컷신 중에 화면은 하늘인데 캐릭터는 걸어가는" 상태가 생깁니다.
     /// </remarks>
-    public static bool IsInputSuspended => IsMenuBlocking || IsCutscenePlaying;
+    public static bool IsInputSuspended =>
+        IsMenuBlocking || IsChatBlocking || IsCutscenePlaying;
 
     public static bool IsUIBlocking
     {
