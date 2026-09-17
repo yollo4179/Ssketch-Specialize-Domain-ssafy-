@@ -1,5 +1,39 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
+## 2026-09-17 배경음악 6곡 (Ultimate Game Music Collection)
+
+화면·페이즈마다 한 곡씩 골라 반출했다. 어느 곡이 언제 흐르는지는 `BgmPlan`이 정하고
+(`Assets/Game/App/Runtime/Audio/`), 번호와 클립은 `AudioCatalog.asset`이 잇는다.
+
+| 제목 | 카테고리 | 팩 안 경로 | `eBgmId` | 길이 |
+|---|---|---|---|---|
+| Casual Menu PIANO LOOP | 잔잔 / 메뉴 | `Titles/Casual/` | `START_MENU` (100) | 42.7s |
+| Playtime LOOP | 신남 / 대기방 | `Titles/Casual/` | `WAITING_ROOM` (101) | 44.3s |
+| Calm Bright LOOP | 평화 / 낮 그리기 | `Puzzles/` | `DAY_DRAWING` (200) | 78.9s |
+| Lurking LOOP | 긴장 / 밤 | `Sneaking/` | `NIGHT_SABOTAGE` (201) | 48.0s |
+| Pizz Menu BASIC LOOP | 간단 / 아침 평가 | `Puzzles/` | `MORNING_REVIEW` (202) | 48.0s |
+| Calm Ambient MINIMAL LOOP | 매우 잔잔 / 엔딩 컷씬 | `Fantasy Orchestral/` | `ENDING_CUTSCENE` (300) | 36.0s |
+
+경로는 팩 구조를 그대로 미러링해 `Assets/ThirdPartyUsed/Ultimate Game Music Collection/`
+아래에 둔다.
+
+**이 여섯 개만 `MoveAsset`이 아니라 `.ogg`로 변환해 넣었다.** 원본은 44.1kHz 스테레오
+16bit wav 로 여섯 곡 합계 50.1MB 인데 **`.wav`는 LFS 대상이 아니라서**(`.gitattributes`는
+tga/fbx/psd/ai + 텍스처뿐) 그대로 커밋하면 저장소에 50MB 가 그대로 쌓인다. libvorbis
+`-q:a 5` 로 변환해 **합계 5.6MB** 가 됐다. Unity 가 어차피 빌드할 때 Vorbis 로 다시 굽고
+(`Shared/Audio/README.md` 규칙: BGM 은 Streaming + Vorbis), 아직 이 클립을 참조하는
+프리팹·씬이 없어서 GUID 유지가 필요하지 않았기 때문에 변환을 골랐다. 새로 곡을 고를
+때도 같은 방식을 쓰면 된다 — 시스템에 ffmpeg 가 없으면 `pip install imageio-ffmpeg` 가
+들고 오는 바이너리를 쓸 수 있다.
+
+임포트 설정은 여섯 개 모두 `Streaming` / `Vorbis` / `quality 0.7` / `Preload Audio Data`
+끔 / `Force To Mono` 끔이다. 벤더 기본값(`Decompress On Load` + preload + 3D)을 그대로
+두면 곡당 수십 MB 가 메모리에 올라온다.
+
+카탈로그의 `Volume` 은 눈대중이 아니라 ffmpeg `ebur128` 로 통합 라우드니스를 재서
+**-24 LUFS 로 맞춘 값**이다(0.45~0.63). `Lurking LOOP` 만 원본이 -26.1 LUFS 로 더 조용해서
+1.0 으로도 목표에 못 미치는데, 밤에 깔리는 소리라 그대로 뒀다.
+
 ## 2026-09-15 인게임 Synty 소품
 
 PolygonNature 12종을 MainVillageNature의 정원/쉼터/유적/이정표에 사용한다.
