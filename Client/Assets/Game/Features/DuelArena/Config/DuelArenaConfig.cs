@@ -134,7 +134,7 @@ public sealed class DuelArenaConfig : ScriptableObject
     {
         if (_spawnRingRadius >= _arenaRadius)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[DuelArena] 시작 링({_spawnRingRadius}m)이 무대 반경({_arenaRadius}m) "
                 + "밖입니다. 시작하자마자 떨어집니다.", this);
         }
@@ -143,7 +143,7 @@ public sealed class DuelArenaConfig : ScriptableObject
         // 잠기거나 낮은 골에 내려선 사람이 탈락으로 잡힙니다.
         if (_eliminationDepth > -4f)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[DuelArena] 장외 높이({_eliminationDepth}m)가 지형 최저점(-2.43m)에 "
                 + "너무 가깝습니다. 낮은 골에 선 사람이 탈락으로 잡힐 수 있습니다.", this);
         }

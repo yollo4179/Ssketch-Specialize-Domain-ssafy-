@@ -148,6 +148,6 @@ public sealed class WaitingYardConfig : ScriptableObject
                     issues.Add($"거울 {i}번에 캐릭터가 지정되지 않았습니다.");
         }
 
-        foreach (string issue in issues) Debug.LogWarning($"[WaitingYardConfig] {issue}", this);
+        foreach (string issue in issues) LogPrinter.LogWarning($"[WaitingYardConfig] {issue}", this);
     }
 }

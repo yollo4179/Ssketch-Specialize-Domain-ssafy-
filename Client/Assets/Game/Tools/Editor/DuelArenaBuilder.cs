@@ -81,7 +81,7 @@ public static class DuelArenaBuilder
             settings.ApplyModifiedPropertiesWithoutUndo();
             UpdateTeleportHeights(terrain, config.OriginY);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[DuelArena] Built 26x26m arena; removed {removed} solid props. Spawn ring 7.5m; no weapons added.");
+            LogPrinter.Log(LogTag.DuelArena, $"[DuelArena] Built 26x26m arena; removed {removed} solid props. Spawn ring 7.5m; no weapons added.");
         }
         finally { Object.DestroyImmediate(root); }
     }

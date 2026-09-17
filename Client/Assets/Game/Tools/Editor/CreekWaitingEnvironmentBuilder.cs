@@ -53,7 +53,7 @@ public static class CreekWaitingEnvironmentBuilder
         }
         finally { Object.DestroyImmediate(root); Object.DestroyImmediate(layoutCopy); }
         AssetDatabase.SaveAssets();
-        Debug.Log("[CreekWaitingEnvironmentBuilder] Saved vegetation, continuous mountain collision and local daylight.");
+        LogPrinter.Log(LogTag.CreekWaitingEnvironmentBuilder, "[CreekWaitingEnvironmentBuilder] Saved vegetation, continuous mountain collision and local daylight.");
     }
 
     public static void AddFallRecovery(GameObject root)

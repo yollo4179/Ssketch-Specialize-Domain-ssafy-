@@ -96,7 +96,7 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
                 ushort entityIdentifier = player.EntityIdentifier;
                 if (!EntityIdRange.IsCharacter(entityIdentifier))
                 {
-                    Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"[PlayerMovement] 서버가 PlayerId {player.Id}에 유효한 캐릭터 " +
                         $"EntityId를 전달하지 않았습니다({entityIdentifier}).");
                     continue;
@@ -104,7 +104,7 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
 
                 if (_playerIdentifiersByEntity.ContainsKey(entityIdentifier))
                 {
-                    Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"[PlayerMovement] EntityId {entityIdentifier}가 중복됩니다 " +
                         $"(PlayerId {player.Id}). 서버 Room 매핑을 확인하십시오.");
                     continue;
@@ -156,7 +156,7 @@ public sealed class RoomEntityIdRegistry : IEntityIdRegistry, IDisposable
         foreach (Action handler in handlers.GetInvocationList())
         {
             try { handler(); }
-            catch (Exception exception) { Debug.LogException(exception); }
+            catch (Exception exception) { LogPrinter.LogException(exception); }
         }
     }
 }

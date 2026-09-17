@@ -108,14 +108,14 @@ public sealed class AudioCatalog : ScriptableObject
 
             if (entry.Clip == null)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Audio] AudioCatalog 의 {entry.Id} 에 곡이 비어 있습니다.", this);
                 continue;
             }
 
             if (_bgmById.ContainsKey(entry.Id))
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Audio] AudioCatalog 에 {entry.Id} 가 두 번 있습니다. "
                     + "먼저 등록된 것을 씁니다.", this);
                 continue;
@@ -137,7 +137,7 @@ public sealed class AudioCatalog : ScriptableObject
 
             if (entry.Clip == null)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Audio] AudioCatalog 의 {entry.Id} 에 클립이 비어 있습니다.", this);
                 continue;
             }
@@ -146,7 +146,7 @@ public sealed class AudioCatalog : ScriptableObject
             // 헷갈리므로 먼저 들어온 것을 남기고 알립니다.
             if (_byId.ContainsKey(entry.Id))
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Audio] AudioCatalog 에 {entry.Id} 가 두 번 있습니다. "
                     + "먼저 등록된 것을 씁니다.", this);
                 continue;

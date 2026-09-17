@@ -186,7 +186,7 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
         }
         catch (VivoxApiException exception) when (IsMissingDeviceException(exception))
         {
-            Debug.LogWarning("Vivox 출력 장치가 갱신되어 선택한 장치를 적용하지 못했습니다. 시스템 기본 출력 장치를 사용합니다.");
+            LogPrinter.LogWarning("Vivox 출력 장치가 갱신되어 선택한 장치를 적용하지 못했습니다. 시스템 기본 출력 장치를 사용합니다.");
         }
     }
 
@@ -198,7 +198,7 @@ public sealed class VivoxSdkGateway : IVivoxSdkGateway
         }
         catch (VivoxApiException exception) when (IsMissingDeviceException(exception))
         {
-            Debug.LogWarning("Vivox 입력 장치가 갱신되어 선택한 마이크를 적용하지 못했습니다. 현재 마이크 목록을 유지합니다.");
+            LogPrinter.LogWarning("Vivox 입력 장치가 갱신되어 선택한 마이크를 적용하지 못했습니다. 현재 마이크 목록을 유지합니다.");
         }
     }
 

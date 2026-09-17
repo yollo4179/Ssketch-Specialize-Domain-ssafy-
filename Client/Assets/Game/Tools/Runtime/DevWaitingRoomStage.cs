@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -205,7 +205,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
 
         if (input == null || movement == null || animation == null)
         {
-            Debug.LogError(
+            LogPrinter.LogError(
                 "[DevStage] Player 설정 에셋을 찾지 못했습니다 " +
                 $"(input={input != null}, movement={movement != null}, animation={animation != null}).");
             return null;
@@ -221,7 +221,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             creek,
             skins);
 #else
-        Debug.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
+        LogPrinter.LogWarning("[DevStage] 빌드에서는 설정 에셋을 찾을 수 없어 무대를 세우지 않습니다.");
         return null;
 #endif
     }
@@ -243,13 +243,13 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             AppServices services = GameInstance.Instance.Services;
             if (services == null)
             {
-                Debug.LogError("[DevStage] GameInstance가 초기화되지 않았습니다.");
+                LogPrinter.LogError("[DevStage] GameInstance가 초기화되지 않았습니다.");
                 return;
             }
 
             if (_inputConfig == null || _movementConfig == null || _animationConfig == null)
             {
-                Debug.LogError("[DevStage] Player 설정 에셋이 연결되지 않아 무대를 세울 수 없습니다.");
+                LogPrinter.LogError("[DevStage] Player 설정 에셋이 연결되지 않아 무대를 세울 수 없습니다.");
                 return;
             }
 
@@ -272,7 +272,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 
@@ -354,7 +354,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         Camera playerCamera = Camera.main;
         if (playerCamera == null)
         {
-            Debug.LogError("[DevStage] 씬에 MainCamera가 없습니다.");
+            LogPrinter.LogError("[DevStage] 씬에 MainCamera가 없습니다.");
             return;
         }
 
@@ -443,7 +443,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         if (playerCamera == null || controller == null || rig == null || motor == null ||
             animator == null || input == null || offline == null)
         {
-            Debug.LogError("[WaitingRoom] 호스트 권위 이동에 필요한 캐릭터 부품이 없습니다.");
+            LogPrinter.LogError("[WaitingRoom] 호스트 권위 이동에 필요한 캐릭터 부품이 없습니다.");
             return;
         }
 
@@ -511,7 +511,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     private void OnInteractionConfirmed(RoomInteraction interaction)
     {
         if (interaction.IsLocalTarget)
-            Debug.Log($"[DevStage] {interaction.ActorPlayerIdentifier}가 나에게 {interaction.Action}");
+            LogPrinter.Log(LogTag.DevStage, $"[DevStage] {interaction.ActorPlayerIdentifier}가 나에게 {interaction.Action}");
     }
 
     // ---------------------------------------------------------------- 상호작용 입력
@@ -525,7 +525,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
 
         if (!TryFindNearestRemotePlayer(out ulong targetPlayerIdentifier))
         {
-            Debug.Log("[DevStage] 근처에 상호작용할 사람이 없습니다.");
+            LogPrinter.Log(LogTag.DevStage, "[DevStage] 근처에 상호작용할 사람이 없습니다.");
             return;
         }
 
@@ -594,10 +594,10 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                 destroyCancellationToken);
 
             if (!result.IsSuccess)
-                Debug.LogWarning($"[DevStage] 상호작용 거절: {result.Result}");
+                LogPrinter.LogWarning($"[DevStage] 상호작용 거절: {result.Result}");
         }
         catch (OperationCanceledException) { }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
     }
 
     /// <summary>모든 참가자에게 같은 숲과 산이 보이도록 고정 난수로 장식 에셋을 배치합니다.</summary>
@@ -632,7 +632,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                 return creek;
             }
 
-            Debug.LogWarning("[WaitingRoom] 개울 대기방을 세우지 못해 기존 장식으로 돌아갑니다.");
+            LogPrinter.LogWarning("[WaitingRoom] 개울 대기방을 세우지 못해 기존 장식으로 돌아갑니다.");
         }
 
         WorldSeed.Run(WorldSeed.WaitingRoomDressing,
@@ -694,7 +694,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         }
 
         if (points.Count == 0)
-            Debug.LogWarning("[WaitingRoom] 개울가에서 설 만한 자리를 찾지 못해 복귀 지점에 겹쳐 세웁니다.");
+            LogPrinter.LogWarning("[WaitingRoom] 개울가에서 설 만한 자리를 찾지 못해 복귀 지점에 겹쳐 세웁니다.");
 
         return points.ToArray();
     }
@@ -733,7 +733,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         FallRecoveryZone zone = _environmentRoot.GetComponent<FallRecoveryZone>();
         if (zone != null && zone.TryGetReturnLocalPosition(out Vector3 local)) return local;
 
-        Debug.LogWarning("[WaitingRoom] 개울 복귀 지점을 찾지 못해 지형 중앙에 세웁니다.");
+        LogPrinter.LogWarning("[WaitingRoom] 개울 복귀 지점을 찾지 못해 지형 중앙에 세웁니다.");
         return Vector3.zero;
     }
 
@@ -756,7 +756,7 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
                 return RoomSpawnPoint(index);
         }
 
-        Debug.LogWarning("[WaitingRoom] 방 명단에서 로컬 플레이어를 찾지 못했습니다.");
+        LogPrinter.LogWarning("[WaitingRoom] 방 명단에서 로컬 플레이어를 찾지 못했습니다.");
         return RoomSpawnPoint(0);
     }
 

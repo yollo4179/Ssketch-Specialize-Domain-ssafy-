@@ -210,7 +210,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
     public void Interact()
     {
         ResolveNetworkReplica();
-        Debug.Log($"[HostObject][근접무기 Interact] kind={_weaponKind} replica={_networkReplica != null} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][근접무기 Interact] kind={_weaponKind} replica={_networkReplica != null} " +
             $"configured={_networkReplica != null && _networkReplica.IsConfigured} simulating={RequiresAuthorityReplica()}");
         if (_weaponKind == StunWeaponKind.Club && _networkReplica != null && _networkReplica.IsConfigured)
         {
@@ -219,7 +219,7 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         }
         if (_weaponKind == StunWeaponKind.Club && RequiresAuthorityReplica())
         {
-            Debug.LogWarning("[HostObject] 방망이 스폰 확정(2401)을 기다리는 중입니다.");
+            LogPrinter.LogWarning("[HostObject] 방망이 스폰 확정(2401)을 기다리는 중입니다.");
             return;
         }
         TryPickUp();
@@ -394,19 +394,19 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
         {
             ObjectInteractionResponse response =
                 await _networkReplica.RequestPickupAsync(System.TimeSpan.FromSeconds(2));
-            Debug.Log($"[HostObject][방망이 줍기 응답] result={response.Result.Result} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][방망이 줍기 응답] result={response.Result.Result} " +
                 $"commit={response.Result.CommittedSequence}");
         }
         catch (System.Exception exception)
         {
-            Debug.LogError($"[HostObject][방망이 줍기 실패] {exception}");
+            LogPrinter.LogError($"[HostObject][방망이 줍기 실패] {exception}");
         }
     }
 
     private async void RequestDrop()
     {
         try { await _networkReplica.RequestDropAsync(System.TimeSpan.FromSeconds(2)); }
-        catch (System.Exception exception) { Debug.LogException(exception); }
+        catch (System.Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void OnAuthorityStateApplied(HostObjectStateRecord state)

@@ -79,7 +79,7 @@ public static class GrassFieldBootstrap
             triangles += BuildChunk(root.transform, chunk.Key, chunk.Value, material);
         }
 
-        Debug.Log($"[GrassField] 풀 {placed}포기를 {byChunk.Count}개 덩어리로 구웠습니다 " +
+        LogPrinter.Log(LogTag.GrassField, $"[GrassField] 풀 {placed}포기를 {byChunk.Count}개 덩어리로 구웠습니다 " +
                   $"(삼각형 {triangles:N0}개).");
     }
 
@@ -99,7 +99,7 @@ public static class GrassFieldBootstrap
                 GrassVariants[i], Vector3.zero, Quaternion.identity);
             if (template == null)
             {
-                Debug.LogWarning($"[GrassField] {GrassVariants[i]} 프리팹이 없어 풀밭을 건너뜁니다.");
+                LogPrinter.LogWarning($"[GrassField] {GrassVariants[i]} 프리팹이 없어 풀밭을 건너뜁니다.");
                 return false;
             }
 
@@ -110,7 +110,7 @@ public static class GrassFieldBootstrap
                 if (filter == null || filter.sharedMesh == null
                     || renderer == null || renderer.sharedMaterial == null)
                 {
-                    Debug.LogWarning($"[GrassField] {GrassVariants[i]} 에 메쉬나 재질이 없습니다.");
+                    LogPrinter.LogWarning($"[GrassField] {GrassVariants[i]} 에 메쉬나 재질이 없습니다.");
                     return false;
                 }
 
@@ -119,7 +119,7 @@ public static class GrassFieldBootstrap
                 // 그러면 텅 빈 청크 수십 개가 생겨 원인을 찾기 어렵습니다.
                 if (!filter.sharedMesh.isReadable)
                 {
-                    Debug.LogError(
+                    LogPrinter.LogError(
                         $"[GrassField] {filter.sharedMesh.name} 메쉬가 읽기 불가입니다. " +
                         "FBX 임포터에서 Read/Write Enabled 를 켜세요.");
                     return false;
@@ -132,7 +132,7 @@ public static class GrassFieldBootstrap
                 }
                 else if (material != renderer.sharedMaterial)
                 {
-                    Debug.LogError(
+                    LogPrinter.LogError(
                         $"[GrassField] {GrassVariants[i]} 의 재질이 다른 종류와 다릅니다. " +
                         "같은 재질을 쓰는 종류만 섞을 수 있습니다.");
                     return false;

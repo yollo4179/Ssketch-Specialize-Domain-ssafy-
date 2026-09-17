@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -79,7 +79,7 @@ public sealed class DuelArenaStage
         {
             // 공간이 없으면 결투를 흉내 내지 않습니다. 허공에서 판정하면 전원이
             // 장외로 잡혀 아무 근거 없는 우승자가 나옵니다.
-            Debug.LogWarning("[DuelArena] 결투장을 세우지 못해 결투를 시작하지 않습니다. "
+            LogPrinter.LogWarning("[DuelArena] 결투장을 세우지 못해 결투를 시작하지 않습니다. "
                 + "엔딩이 동점 사실만 알립니다.");
             return false;
         }
@@ -106,7 +106,7 @@ public sealed class DuelArenaStage
         ApplyMood();
         ApplyLocalRole();
 
-        Debug.Log($"[DuelArena] 동점 {tied.Count}명으로 결투를 시작합니다 "
+        LogPrinter.Log(LogTag.DuelArena, $"[DuelArena] 동점 {tied.Count}명으로 결투를 시작합니다 "
             + $"(장외 기준 y={_config.EliminationY:F1}, 내 차례 {(_localIsFighting ? "있음" : "없음")}).");
         return true;
     }
@@ -135,7 +135,7 @@ public sealed class DuelArenaStage
         if (_bout.NeedsRematch)
         {
             // 남은 전원이 같은 순간에 떨어졌습니다. 아무나 이겼다고 하지 않고 다시 세웁니다.
-            Debug.Log("[DuelArena] 동시 장외로 승자가 없어 다시 세웁니다.");
+            LogPrinter.Log(LogTag.DuelArena, "[DuelArena] 동시 장외로 승자가 없어 다시 세웁니다.");
             _bout.Reset();
             _seated.Clear();
             _localIsFighting = MoveFightersToSlots();
@@ -230,7 +230,7 @@ public sealed class DuelArenaStage
 
                 actor.TeleportTo(seat, yaw);
                 _seated.Add(fighter.Label);
-                Debug.Log($"[DuelArena] 탈락한 {fighter.DisplayName} 을(를) 관중석으로 올렸습니다.");
+                LogPrinter.Log(LogTag.DuelArena, $"[DuelArena] 탈락한 {fighter.DisplayName} 을(를) 관중석으로 올렸습니다.");
                 continue;
             }
 
@@ -354,7 +354,7 @@ public sealed class DuelArenaStage
         }
 
         if (_closedGates.Count > 0)
-            Debug.Log($"[DuelArena] 결투 중 빠져나갈 길 {_closedGates.Count}개를 닫았습니다.");
+            LogPrinter.Log(LogTag.DuelArena, $"[DuelArena] 결투 중 빠져나갈 길 {_closedGates.Count}개를 닫았습니다.");
     }
 
     /// <summary>결투장 무대 위에 서 있는 물건입니까.</summary>
@@ -455,7 +455,7 @@ public sealed class DuelArenaStage
             moved++;
         }
 
-        Debug.Log($"[DuelArena] 호스트가 동점자 {moved}/{fighters.Count}명을 결투장으로 내려보냈습니다.");
+        LogPrinter.Log(LogTag.DuelArena, $"[DuelArena] 호스트가 동점자 {moved}/{fighters.Count}명을 결투장으로 내려보냈습니다.");
     }
 
     /// <summary>자리 번호의 발밑 좌표를 찾습니다.</summary>
@@ -464,7 +464,7 @@ public sealed class DuelArenaStage
         Vector3 spawn = _config.SpawnPoint(index, count);
         if (DuelArenaBootstrap.TryGround(spawn, _config, out grounded)) return true;
 
-        Debug.LogWarning(
+        LogPrinter.LogWarning(
             $"[DuelArena] 시작 자리 {index} 의 발밑을 찾지 못했습니다 ({spawn:F1}). "
             + "시작 링 반지름이 섬을 벗어났는지 확인하십시오.");
         return false;
@@ -486,7 +486,7 @@ public sealed class DuelArenaStage
             // 못 찾으면 섬 밖이라는 뜻이라, 그대로 두면 허공에서 떨어지며 시작합니다.
             if (!DuelArenaBootstrap.TryGround(spawn, _config, out Vector3 grounded))
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[DuelArena] 시작 자리 {index} 의 발밑을 찾지 못했습니다 "
                     + $"({spawn:F1}). 시작 링 반지름이 섬을 벗어났는지 확인하십시오.");
                 return false;

@@ -60,7 +60,7 @@ public static class CommonTmpFontAssetGenerator
         Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>(SourceFontPath);
         if (sourceFont == null)
         {
-            Debug.LogError($"Common source font was not found: {SourceFontPath}");
+            LogPrinter.LogError($"Common source font was not found: {SourceFontPath}");
             return;
         }
 
@@ -78,7 +78,7 @@ public static class CommonTmpFontAssetGenerator
 
         if (fontAsset == null)
         {
-            Debug.LogError("Failed to generate the common StartFont TMP Font Asset.");
+            LogPrinter.LogError("Failed to generate the common StartFont TMP Font Asset.");
             return;
         }
 
@@ -86,7 +86,7 @@ public static class CommonTmpFontAssetGenerator
 
         if (!fontAsset.TryAddCharacters(InitialCharacters, out string missingCharacters))
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"Some initial common-font characters are missing: {missingCharacters}");
         }
 
@@ -127,6 +127,6 @@ public static class CommonTmpFontAssetGenerator
             generatedImporter.SaveAndReimport();
         }
 
-        Debug.Log($"Generated common TMP Font Asset: {FontAssetPath}");
+        LogPrinter.Log(LogTag.Fonts, $"Generated common TMP Font Asset: {FontAssetPath}");
     }
 }

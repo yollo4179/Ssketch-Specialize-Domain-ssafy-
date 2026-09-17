@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -57,11 +57,18 @@ public static class MatchResultBuilder
     public static void BuildRanking(MatchDirector match, int totalRounds)
     {
         var ranking = new List<MatchResult.Entry>();
+        LogPrinter.Log(LogTag.Evaluation, $"[Evaluation][Final][ClientCalculated] rounds={totalRounds} " +
+            $"count={match?.Participants.Count ?? 0}");
 
         if (match != null)
         {
             foreach (MatchParticipant participant in match.Standings())
             {
+                LogPrinter.Log(LogTag.Evaluation,
+                    $"[Evaluation][Final][ClientCalculated] playerId={participant.PlayerIdentifier} " +
+                    $"name={participant.DisplayName} rounds={totalRounds} " +
+                    $"roundScores=[{string.Join(", ", participant.RoundScores)}] " +
+                    $"totalScore={participant.TotalScore}");
                 ranking.Add(new MatchResult.Entry
                 {
                     Label = participant.DisplayName,
@@ -84,13 +91,13 @@ public static class MatchResultBuilder
         // 않습니다 — 명단이 비었다는 뜻이고, 원인은 여기서만 알 수 있습니다.
         if (ranking.Count == 0)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 "[Match] 성적표가 비었습니다. 참가자 명단이 비어 있습니다"
                 + (match == null ? " (match 가 null)" : $" (참가자 {match.Participants.Count}명)"));
         }
         else
         {
-            Debug.Log($"[Match] 성적표 {ranking.Count}명 / {totalRounds}라운드 · "
+            LogPrinter.Log(LogTag.Match, $"[Match] 성적표 {ranking.Count}명 / {totalRounds}라운드 · "
                 + $"1위 {ranking[0].Label} {ranking[0].Score}점");
         }
     }

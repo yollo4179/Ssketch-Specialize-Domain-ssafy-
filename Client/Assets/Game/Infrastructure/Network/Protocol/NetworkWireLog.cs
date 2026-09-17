@@ -50,14 +50,14 @@ public static class NetworkWireLog
                 : $" ... (payload {bytes.Length - printable}B 생략, NetworkWireLog.IncludePayload로 해제)");
         }
 
-        Debug.Log(builder.ToString());
+        LogPrinter.Log(LogTag.Wire, builder.ToString());
     }
 
     /// <summary>헤더 8바이트를 해석해 사람이 읽을 수 있게 남깁니다.</summary>
     public static void DumpHeader(string direction, PacketEnvelope packet)
     {
         if (!Enabled || packet == null) return;
-        Debug.Log($"[Wire] {direction} id={(ushort)packet.PacketId} ({packet.PacketId}) " +
+        LogPrinter.Log(LogTag.Wire, $"[Wire] {direction} id={(ushort)packet.PacketId} ({packet.PacketId}) " +
                   $"seq={packet.Sequence} payload={packet.Payload.Length}B");
     }
 }

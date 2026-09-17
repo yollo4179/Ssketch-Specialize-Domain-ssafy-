@@ -28,7 +28,7 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
             ? "F : 그림 보강"
             : "F : 그림 훼손";
 
-    public bool HoldsInteractorInPlace => IsTouchingUp;
+    public bool HoldsInteractorInPlace => IsTouchingUp || _opening;
 
     private void Awake()
     {
@@ -108,11 +108,13 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
             }
         }
 
-        IsTouchingUp = true;
-        _canvasPainter.ExternalPaintingActive = true;
+        if (!_canvasPainter.BeginEditing())
+        {
+            if (binding != null) binding.Close();
+            return;
+        }
 
-        // 붓질 중에는 무기를 쏠 수 없어야 합니다 — 이젤과 같은 플래그를 씁니다.
-        PaintingEasel.SetAnyPaintingActive(true);
+        IsTouchingUp = true;
     }
 
     private void StopTouchUp()
@@ -122,11 +124,9 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
 
         if (_canvasPainter != null)
         {
-            _canvasPainter.ExternalPaintingActive = false;
+            _canvasPainter.EndEditing();
             if (_canvasPainter.NetworkBinding != null) _canvasPainter.NetworkBinding.Close();
         }
-
-        PaintingEasel.SetAnyPaintingActive(false);
     }
 
     /// <summary>밤 종료나 평가 배치에서 진행 중인 편집을 멱등하게 끝냅니다.</summary>

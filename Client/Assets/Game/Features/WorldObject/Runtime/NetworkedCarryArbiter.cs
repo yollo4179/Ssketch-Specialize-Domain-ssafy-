@@ -171,14 +171,14 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
             if (!result.IsSuccess)
             {
                 CommandsRejected++;
-                Debug.Log($"[WorldObject] 서버가 명령을 거절했습니다: {result.Result}");
+                LogPrinter.Log(LogTag.WorldObject, $"[WorldObject] 서버가 명령을 거절했습니다: {result.Result}");
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
             CommandsRejected++;
-            Debug.LogWarning($"[WorldObject] 명령 전송 실패: {exception.Message}");
+            LogPrinter.LogWarning($"[WorldObject] 명령 전송 실패: {exception.Message}");
         }
     }
 }

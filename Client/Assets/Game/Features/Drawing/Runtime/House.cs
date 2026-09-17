@@ -81,7 +81,7 @@ public sealed class House : MonoBehaviour
 
             if (!TryPlaceSlotOnInteriorEasel(_displaySlot))
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[House] '{_interiorEaselPath}' 를 찾지 못해 그림을 집 밖 예비 자리에 겁니다. " +
                     "오두막 프리팹에 실내 가구가 없거나 경로가 바뀐 것입니다.", this);
 

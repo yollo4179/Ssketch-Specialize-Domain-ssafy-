@@ -22,19 +22,19 @@ public static class TeleportNetworkBootstrap
 
         if (config == null)
         {
-            Debug.LogWarning("[Teleport] 노선표가 없어 승강장을 세우지 않습니다.");
+            LogPrinter.LogWarning("[Teleport] 노선표가 없어 승강장을 세우지 않습니다.");
             return null;
         }
 
         if (prefabs == null)
         {
-            Debug.LogWarning("[Teleport] PrefabFactory 가 없어 승강장을 세우지 않습니다.");
+            LogPrinter.LogWarning("[Teleport] PrefabFactory 가 없어 승강장을 세우지 않습니다.");
             return null;
         }
 
         string[] problems = config.Validate();
         for (int i = 0; i < problems.Length; i++)
-            Debug.LogWarning($"[Teleport] 노선표 문제 — {problems[i]}");
+            LogPrinter.LogWarning($"[Teleport] 노선표 문제 — {problems[i]}");
 
         var root = new GameObject(RootName);
 
@@ -61,7 +61,7 @@ public static class TeleportNetworkBootstrap
             GameObject pad = prefabs.Create(ePrefabId.TELEPORT_PAD, position, Quaternion.identity);
             if (pad == null)
             {
-                Debug.LogWarning("[Teleport] TELEPORT_PAD 프리팹을 만들지 못했습니다. "
+                LogPrinter.LogWarning("[Teleport] TELEPORT_PAD 프리팹을 만들지 못했습니다. "
                     + "PrefabCatalog 등록을 확인하십시오.");
                 continue;
             }
@@ -72,7 +72,7 @@ public static class TeleportNetworkBootstrap
             var teleport = pad.GetComponent<TeleportPad>();
             if (teleport == null)
             {
-                Debug.LogWarning($"[Teleport] {pad.name} 에 TeleportPad 컴포넌트가 없습니다.");
+                LogPrinter.LogWarning($"[Teleport] {pad.name} 에 TeleportPad 컴포넌트가 없습니다.");
                 continue;
             }
 
@@ -80,7 +80,7 @@ public static class TeleportNetworkBootstrap
             built++;
         }
 
-        Debug.Log($"[Teleport] 승강장 {built}개를 세웠습니다 (노선 {routes.Length}개).");
+        LogPrinter.Log(LogTag.Teleport, $"[Teleport] 승강장 {built}개를 세웠습니다 (노선 {routes.Length}개).");
         return root;
     }
 }

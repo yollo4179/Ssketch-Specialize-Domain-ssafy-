@@ -63,7 +63,7 @@ public sealed class HostWorldRunner : MonoBehaviour
 
         if (s_physicsOwner != null && s_physicsOwner != this)
         {
-            Debug.LogError(
+            LogPrinter.LogError(
                 "HostWorldRunner가 둘 이상 활성화되어 물리 이중 실행을 막았습니다.", this);
             enabled = false;
             return;

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 평가 갤러리(라운드 결과를 보고 평가하는 마을 한가운데 야외 전시장)의 배치 수치입니다.
@@ -189,7 +189,7 @@ public sealed class EvaluationGalleryConfig : ScriptableObject
         // 지날 때 마을 배경이 그대로 보입니다 — 벽이 덮어 주어야 하는 구간입니다.
         if (frameRowWidth + 1.2f > _displayWallWidth)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[EvaluationGallery] 액자 줄({frameRowWidth:0.##}m)에 견주어 전시 벽"
                 + $"({_displayWallWidth}m)이 좁습니다. 끝 액자가 벽 밖으로 나가거나 "
                 + "컷신에서 배경이 비칩니다.", this);
@@ -197,14 +197,14 @@ public sealed class EvaluationGalleryConfig : ScriptableObject
 
         if (_frameCenterHeight > _displayWallHeight)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[EvaluationGallery] 액자 높이({_frameCenterHeight}m)가 전시 벽"
                 + $"({_displayWallHeight}m)보다 높습니다.", this);
         }
 
         if (_sofaZ >= DisplayWallInnerZ)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[EvaluationGallery] 소파(z {_sofaZ})가 전시 벽(z {DisplayWallInnerZ:0.##}) "
                 + "너머에 있습니다. 앉으면 벽을 등지게 됩니다.", this);
         }
@@ -212,7 +212,7 @@ public sealed class EvaluationGalleryConfig : ScriptableObject
         // 마을 중앙은 아이템 링 4.5m · 화판 링 6m 이 이미 씁니다.
         if (Footprint > 6f)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[EvaluationGallery] 갤러리가 마을 중앙에서 {Footprint:0.##}m 를 차지합니다. "
                 + "화판 링(6m)과 겹칠 수 있습니다.", this);
         }

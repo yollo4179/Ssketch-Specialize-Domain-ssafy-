@@ -11,20 +11,23 @@ using UnityEngine.InputSystem;
 /// 존재해 동기화·Undo·재접속 복구가 전부 불가능했습니다. 지금은 이 클래스가 데이터만
 /// 만들고, 실제로 보이는 그림은 PaintingSurface가 그 데이터를 다시 그린 결과입니다.
 ///
-/// 조준은 <b>자유 커서</b>입니다(완전판 §2.1 "이젤 상호작용 → 전용 모드 전환"). 커서 잠금
-/// 해제는 <see cref="PaintingEasel"/>이 모드 진입/이탈에서 처리합니다.
+/// 조준은 <b>자유 커서</b>입니다(완전판 §2.1 "이젤 상호작용 → 전용 모드 전환"). 낮 이젤과
+/// 밤 보강 모두 <see cref="BeginEditing"/>/<see cref="EndEditing"/>이 같은 커서·HUD·카메라
+/// 수명을 관리합니다.
 /// </summary>
 public sealed class CanvasPainter : MonoBehaviour
 {
     [SerializeField] private Transform _canvas;
 
-    /// <summary>이젤이 아닌 곳(밤 보강 중인 Painting)에서 붓질을 켤 때 사용합니다.
-    /// 이젤 위에서는 <see cref="PaintingEasel.IsPainting"/>이 그대로 쓰입니다.</summary>
-    public bool ExternalPaintingActive { get; set; }
+    /// <summary>낮 이젤과 밤 보강이 함께 쓰는 단일 편집 세션 상태입니다.</summary>
+    public bool IsEditing { get; private set; }
 
     private DrawingConfig _config;
     private PaintingEasel _easel;
     private PaintingSurface _surface;
+    private Transform _editingViewTarget;
+    private bool _previousSuppressCursorLock;
+    private bool _previousSuppressViewToggle;
 
     /// <summary>캔버스를 떼어낸 뒤 다시 세울 자리입니다. <see cref="FinishPainting"/> 참고.</summary>
     private Transform _canvasPivot;
@@ -200,6 +203,56 @@ public sealed class CanvasPainter : MonoBehaviour
     }
 
     /// <summary>
+    /// 낮·밤 공통 그림 편집 세션을 시작합니다. 붓질, HUD, 자유 커서와 캔버스 고정 시점을
+    /// 한곳에서 열어 두 진입 경로가 같은 조작을 사용하게 합니다.
+    /// </summary>
+    public bool BeginEditing()
+    {
+        if (IsEditing)
+        {
+            return true;
+        }
+
+        EnsureSurface();
+        if (_surface == null || _config == null)
+        {
+            return false;
+        }
+
+        if (GetComponent<DrawingHud>() == null)
+        {
+            gameObject.AddComponent<DrawingHud>();
+        }
+
+        IsEditing = true;
+        _editingViewTarget = _surface.transform;
+        _previousSuppressCursorLock = PlayerCameraController.SuppressCursorLock;
+        _previousSuppressViewToggle = PlayerCameraController.SuppressViewToggle;
+        PaintingEasel.SetAnyPaintingActive(true);
+        PlayerCameraController.SuppressCursorLock = true;
+        PlayerCameraController.SuppressViewToggle = true;
+        PlayerCameraController.Local?.BeginFixedView(_editingViewTarget);
+        return true;
+    }
+
+    /// <summary>진행 중인 스트로크를 닫고 공통 편집 UI와 고정 시점을 함께 종료합니다.</summary>
+    public void EndEditing()
+    {
+        if (!IsEditing)
+        {
+            return;
+        }
+
+        EndStrokeIfActive();
+        IsEditing = false;
+        PlayerCameraController.Local?.EndFixedView(_editingViewTarget);
+        _editingViewTarget = null;
+        PlayerCameraController.SuppressCursorLock = _previousSuppressCursorLock;
+        PlayerCameraController.SuppressViewToggle = _previousSuppressViewToggle;
+        PaintingEasel.SetAnyPaintingActive(false);
+    }
+
+    /// <summary>
     /// 그리기 면을 확보합니다. 두 가지 경로가 있습니다.
     /// - 이젤: 빈 캔버스라 설정을 받아 면을 새로 만듭니다.
     /// - 밤 보강: 이미 그려진 그림이라 캔버스에 면이 붙어 있습니다. 그 면을 그대로 쓰고
@@ -238,9 +291,7 @@ public sealed class CanvasPainter : MonoBehaviour
             return;
         }
 
-        // 낮에는 이젤이, 밤에는 PaintingTouchUp이 붓질을 켠다.
-        bool isActive = (_easel != null && _easel.IsPainting) || ExternalPaintingActive;
-        if (!isActive)
+        if (!IsEditing)
         {
             EndStrokeIfActive();
             return;
@@ -581,7 +632,7 @@ public sealed class CanvasPainter : MonoBehaviour
 
     private void OnGUI()
     {
-        if (_easel == null || !_easel.IsPainting || _config == null)
+        if (!IsEditing || _config == null)
         {
             return;
         }
@@ -612,5 +663,10 @@ public sealed class CanvasPainter : MonoBehaviour
             case eBrushType.SteadyPen: return "스테디 펜";
             default: return "일반 붓";
         }
+    }
+
+    private void OnDisable()
+    {
+        EndEditing();
     }
 }

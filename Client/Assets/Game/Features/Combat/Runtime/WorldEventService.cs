@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -577,9 +577,16 @@ public sealed class WorldEventService : IWorldEventService
     private void OnEvaluationResult(EvaluationResultNotification notification)
     {
         if (_disposed || notification == null) return;
+        LogPrinter.Log(LogTag.Evaluation,
+            $"[Evaluation][S2C][2301][Received] loop={notification.GameLoopId} " +
+            $"round={notification.CurrentRound} count={notification.ArtworkResults.Count}");
         for (int i = 0; i < notification.ArtworkResults.Count; i++)
         {
             ArtworkEvaluationResult result = notification.ArtworkResults[i];
+            LogPrinter.Log(LogTag.Evaluation,
+                $"[Evaluation][S2C][2301][Received] loop={notification.GameLoopId} " +
+                $"round={notification.CurrentRound} artworkId={result.ArtworkIdentifier} " +
+                $"averageScore={result.AverageScore:R} commentCount={result.Comments.Count}");
             ReviewConfirmed?.Invoke(new ConfirmedReview(
                 notification.GameLoopId, result.ArtworkIdentifier,
                 notification.CurrentRound, result.AverageScore, result.Comments));

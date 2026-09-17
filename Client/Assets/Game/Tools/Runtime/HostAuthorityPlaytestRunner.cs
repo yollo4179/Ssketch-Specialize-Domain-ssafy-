@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -273,7 +273,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
             SpawnTestPaintings(phase);
             if (!phase.ForceBuildEvaluationForPlaytestRunner())
             {
-                Debug.LogWarning("[Playtest] 평가 전시를 열지 못했습니다. 명단에 그림이 "
+                LogPrinter.LogWarning("[Playtest] 평가 전시를 열지 못했습니다. 명단에 그림이 "
                     + "귀속되지 않았거나 마을에 전시장이 없습니다.");
             }
         }
@@ -289,7 +289,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         {
             if (!phase.ForceStartDeathmatchForTesting())
             {
-                Debug.LogWarning("[DuelArena] 결투를 시작하지 못했습니다. 명단이 2명 미만이거나 "
+                LogPrinter.LogWarning("[DuelArena] 결투를 시작하지 못했습니다. 명단이 2명 미만이거나 "
                     + "PrefabCatalog 에 DUEL_ARENA 가 없습니다.");
             }
         }
@@ -373,7 +373,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
         catch (Exception exception)
         {
             _status = "실패: " + exception.Message;
-            Debug.LogWarning($"[HostAuthorityPlaytest] {exception}");
+            LogPrinter.LogWarning($"[HostAuthorityPlaytest] {exception}");
         }
     }
 

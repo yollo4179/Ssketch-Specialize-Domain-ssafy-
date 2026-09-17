@@ -64,7 +64,7 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
             AttachmentIdentifier = attachmentIdentifier,
             Component = component
         };
-        Debug.Log($"[HostObject][호스트 등록] entity={replica.EntityIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][호스트 등록] entity={replica.EntityIdentifier} " +
             $"definition={definitionIdentifier} kind={kind} attachment={attachmentIdentifier}");
     }
 
@@ -109,7 +109,7 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
     {
         if (_disposed || !_session.Accepts(notification.Request.World)) return;
         ObjectInteractionRequest request = notification.Request;
-        Debug.Log($"[HostObject][호스트 판정 시작] request={request.RequestIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][호스트 판정 시작] request={request.RequestIdentifier} " +
             $"actor={notification.ActorEntityIdentifier} object={request.ObjectEntityIdentifier} " +
             $"action={request.Action}");
         if (!_weapons.TryGetValue(request.ObjectEntityIdentifier, out Weapon weapon))
@@ -123,7 +123,7 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
         // 이전 revision을 보고 승인할 수 있으므로 Object 단위로 판정을 직렬화합니다.
         if (!_processingObjectEntities.Add(request.ObjectEntityIdentifier))
         {
-            Debug.LogWarning($"[HostObject][호스트 판정 거절] 처리 중인 object={request.ObjectEntityIdentifier}");
+            LogPrinter.LogWarning($"[HostObject][호스트 판정 거절] 처리 중인 object={request.ObjectEntityIdentifier}");
             await SendResult(notification, HostObjectResultCode.Rejected, 0);
             return;
         }
@@ -173,13 +173,13 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
                 new[] { HostAuthorityObjectCodec.CreateObjectState(objectState),
                     HostAuthorityObjectCodec.CreateEquipmentState(equipment),
                     HostAuthorityObjectCodec.CreateInventoryState(inventory) }));
-            Debug.Log($"[HostObject][2408 전송] request={request.RequestIdentifier} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][2408 전송] request={request.RequestIdentifier} " +
                 $"commit={sequence} object={weapon.Replica.EntityIdentifier} revision={revision}");
             await SendResult(notification, HostObjectResultCode.Success, sequence);
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await SendResult(notification, HostObjectResultCode.Rejected, 0);
         }
         finally
@@ -196,10 +196,10 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
             await _objects.SendHostResultAsync(new HostObjectInteractionResultRequest(notification.Request.World,
                 notification.Request.RequestIdentifier, notification.ActorEntityIdentifier, result, sequence,
                 notification.Request.AttemptIdentifier, _session.EstimatedHostTick));
-            Debug.Log($"[HostObject][2406 전송] request={notification.Request.RequestIdentifier} " +
+            LogPrinter.Log(LogTag.HostObject, $"[HostObject][2406 전송] request={notification.Request.RequestIdentifier} " +
                 $"result={result} commit={sequence}");
         }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private uint NextSequence() => ++_commitSequence == 0 ? ++_commitSequence : _commitSequence;

@@ -48,14 +48,14 @@ public static class HeritageCareTmpFontAssetGenerator
             return existing;
         if (existing != null && importer != null && importer.userData != Marker)
         {
-            Debug.LogWarning($"문화재돌봄체 에셋이 자동 생성본이 아니므로 덮어쓰지 않습니다: {assetPath}");
+            LogPrinter.LogWarning($"문화재돌봄체 에셋이 자동 생성본이 아니므로 덮어쓰지 않습니다: {assetPath}");
             return existing;
         }
 
         Font source = AssetDatabase.LoadAssetAtPath<Font>(sourcePath);
         if (source == null)
         {
-            Debug.LogError($"문화재돌봄체 원본을 찾지 못했습니다: {sourcePath}");
+            LogPrinter.LogError($"문화재돌봄체 원본을 찾지 못했습니다: {sourcePath}");
             return null;
         }
 
@@ -68,7 +68,7 @@ public static class HeritageCareTmpFontAssetGenerator
         font.isMultiAtlasTexturesEnabled = true;
         font.TryAddCharacters(InitialCharacters, out string missing);
         if (!string.IsNullOrEmpty(missing))
-            Debug.LogWarning($"문화재돌봄체 초기 글리프 누락: {missing}");
+            LogPrinter.LogWarning($"문화재돌봄체 초기 글리프 누락: {missing}");
 
         Material material = font.material;
         Texture2D[] atlases = font.atlasTextures;

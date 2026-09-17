@@ -80,27 +80,27 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         GameObject player = FindLocalPlayer();
         if (player == null)
         {
-            Debug.LogWarning("[SkinMirror] 로컬 플레이어를 찾지 못했습니다.", this);
+            LogPrinter.LogWarning("[SkinMirror] 로컬 플레이어를 찾지 못했습니다.", this);
             return;
         }
 
         var rig = player.GetComponent<CharacterRig>();
         if (rig == null)
         {
-            Debug.LogWarning("[SkinMirror] 로컬 플레이어에 CharacterRig 가 없습니다.", player);
+            LogPrinter.LogWarning("[SkinMirror] 로컬 플레이어에 CharacterRig 가 없습니다.", player);
             return;
         }
 
         if (_prefabs == null)
         {
-            Debug.LogWarning("[SkinMirror] PrefabFactory 가 없습니다. Configure 가 호출되지 않았습니다.", this);
+            LogPrinter.LogWarning("[SkinMirror] PrefabFactory 가 없습니다. Configure 가 호출되지 않았습니다.", this);
             return;
         }
 
         GameObject source = _prefabs.Create(_skin);
         if (source == null)
         {
-            Debug.LogWarning($"[SkinMirror] {_skin} 프리팹을 만들지 못했습니다.", this);
+            LogPrinter.LogWarning($"[SkinMirror] {_skin} 프리팹을 만들지 못했습니다.", this);
             return;
         }
 
@@ -110,7 +110,7 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         var sourceRig = source.GetComponent<CharacterRig>();
         if (sourceRig == null || sourceRig.VisualRoot == null)
         {
-            Debug.LogWarning($"[SkinMirror] {_skin} 에 CharacterRig 가 없어 외형을 옮길 수 없습니다.", this);
+            LogPrinter.LogWarning($"[SkinMirror] {_skin} 에 CharacterRig 가 없어 외형을 옮길 수 없습니다.", this);
             Destroy(source);
             return;
         }
@@ -165,7 +165,7 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
 
         if (!_skinCatalog.TryResolveIdentifier(_skin, out uint skinIdentifier))
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[SkinMirror] {_skin} 이 스킨 표에 없어 방에 알리지 못했습니다. "
                 + "CharacterSkinCatalog 에 넣으면 남들 화면에도 반영됩니다.", this);
             return;
@@ -185,7 +185,7 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
 
             if (!result.IsSuccess)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[SkinMirror] 방에 스킨 {skinIdentifier} 를 알리지 못했습니다 "
                     + $"({result.Result}). 내 화면에서만 바뀐 상태입니다.", this);
             }
@@ -193,7 +193,7 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception, this);
+            LogPrinter.LogException(exception, this);
         }
     }
 

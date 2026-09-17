@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>인게임 집과 이젤을 구성합니다. 실제 참가자 순서에 따라 소유권을 배정하고 온라인 캔버스를 연결합니다.</summary>
@@ -61,7 +61,7 @@ public static class DrawingSliceBootstrap
 
             // 영영 오지 않을 수도 있습니다. 그때는 마을이 아예 없는 것보다 한 명이
             // 빠진 마을이 낫습니다 — 다만 조용히 넘어가지는 않습니다.
-            Debug.LogError(
+            LogPrinter.LogError(
                 $"[Match] EntityId를 {EntityWaitTimeoutSeconds:F0}초 기다렸지만 {notReadyReason} " +
                 "그대로 마을을 세웁니다. 그 참가자는 집과 이젤을 갖지 못합니다.");
         }
@@ -123,11 +123,6 @@ public static class DrawingSliceBootstrap
         // 잠금장치는 문 옆 작은 앵커라 눈에 보이는 것이 없습니다. 확인용 오버레이를
         // 함께 세워 둡니다(기본은 꺼져 있고 F9로 켭니다).
         DoorLockDebugOverlay.Ensure();
-
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        // 평가 페이즈를 기다리지 않고 목록 UI를 검증할 수 있는 F3 토글입니다.
-        EvaluationDebugToggle.Ensure();
-#endif
 
         // 예전에는 여기서 완성된 라이벌 그림을 집에 미리 걸었다. 지금은 이젤의 캔버스에
         // 색만 칠한다 — 이유는 FillRivalEaselsIfSolo 주석 참고. 밤에 훔칠 대상은 낮이
@@ -295,7 +290,7 @@ public static class DrawingSliceBootstrap
 
         if (match.LocalParticipant == null)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 "[Match] 방 명단에서 내 참가자를 찾지 못했습니다. EntityId가 아직 없을 수 있습니다.");
         }
     }
@@ -328,14 +323,14 @@ public static class DrawingSliceBootstrap
         {
             // 예전에는 경고만 남기고 있는 만큼만 지었습니다. 그러면 자리를 못 받은
             // 참가자가 집도 이젤도 없이 게임을 시작합니다.
-            Debug.LogError($"[Match] 마을 배치를 만들 수 없습니다 — {error}");
+            LogPrinter.LogError($"[Match] 마을 배치를 만들 수 없습니다 — {error}");
             return false;
         }
 
         if (!WorldLayoutPresenter.TryApply(
                 built, WorldLayoutBuilder.ComputeMapHash(layout), out string applyError))
         {
-            Debug.LogError($"[Match] 마을 배치를 적용할 수 없습니다 — {applyError}");
+            LogPrinter.LogError($"[Match] 마을 배치를 적용할 수 없습니다 — {applyError}");
             return false;
         }
 

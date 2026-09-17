@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 using System.Collections.Generic;
 
@@ -988,7 +988,7 @@ public sealed class PhaseController : MonoBehaviour
         int moved = GalleryClearanceDirector.ClearFootprint(
             FindFirstObjectByType<HostAuthorityWorldBridge>(), config, NetworkControlled);
         if (moved > 0)
-            Debug.Log($"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
+            LogPrinter.Log(LogTag.EvaluationGallery, $"[EvaluationGallery] 전시장 자리에 있던 {moved}명을 소파 뒤로 옮겼습니다.");
 
         EvaluationGalleryBootstrap.EnsureBuilt(services.Prefabs, config);
     }

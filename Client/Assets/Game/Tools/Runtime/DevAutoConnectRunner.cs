@@ -187,7 +187,7 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             Fail($"자동 접속 실패: {exception.Message}");
         }
     }
@@ -264,14 +264,14 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
     private void Report(string status)
     {
         Status = status;
-        Debug.Log($"[DevPlaytest] {status}");
+        LogPrinter.Log(LogTag.DevPlaytest, $"[DevPlaytest] {status}");
     }
 
     private void Fail(string status)
     {
         IsFailed = true;
         Status = status;
-        Debug.LogError($"[DevPlaytest] {status}");
+        LogPrinter.LogError($"[DevPlaytest] {status}");
     }
 
     /// <summary>

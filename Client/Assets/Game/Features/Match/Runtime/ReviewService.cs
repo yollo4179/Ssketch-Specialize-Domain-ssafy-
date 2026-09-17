@@ -71,8 +71,16 @@ public sealed class ReviewService
                 foreach (EvaluationEntry entry in _evaluations.Values)
                     snapshot[index++] = entry;
 
-                bool sent = await _send(
-                    new SubmitReviewRequest(gameLoopId, round, snapshot), cancellationToken);
+                var request = new SubmitReviewRequest(gameLoopId, round, snapshot);
+                LogPrinter.Log(LogTag.Evaluation,
+                    $"[Evaluation][C2S][2300][Created] loop={request.GameLoopId} " +
+                    $"round={request.CurrentRound} count={request.Evaluations.Count}");
+                foreach (EvaluationEntry entry in request.Evaluations)
+                    LogPrinter.Log(LogTag.Evaluation,
+                        $"[Evaluation][C2S][2300][Created] loop={request.GameLoopId} " +
+                        $"round={request.CurrentRound} artworkId={entry.ArtworkIdentifier} score={entry.Score}");
+
+                bool sent = await _send(request, cancellationToken);
                 if (sent)
                 {
                     SentCount++;

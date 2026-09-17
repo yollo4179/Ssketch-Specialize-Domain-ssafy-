@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -115,7 +115,7 @@ public sealed class ReviewGallery : MonoBehaviour
 
         if (rejectedRoundCount > 0)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[ReviewGallery] {roundNumber}라운드 게시에서 다른 라운드 그림 " +
                 $"{rejectedRoundCount}점을 제외했습니다.");
         }
@@ -126,7 +126,7 @@ public sealed class ReviewGallery : MonoBehaviour
         hangable.Sort(CompareIdentity);
         if (hangable.Count > SlotCount)
         {
-            Debug.LogError(
+            LogPrinter.LogError(
                 $"[ReviewGallery] 현재 라운드 그림이 {hangable.Count}점입니다. " +
                 $"슬롯 {SlotCount}개만 쓰고 나머지는 걸지 않습니다.");
             hangable.RemoveRange(SlotCount, hangable.Count - SlotCount);
@@ -137,7 +137,7 @@ public sealed class ReviewGallery : MonoBehaviour
         {
             // 전시장이 없으면 걸 곳이 없습니다. 조용히 넘어가면 아침이 통째로 사라지므로
             // 크게 남깁니다 — PrefabCatalog 등록이나 씬 부트스트랩을 봐야 합니다.
-            Debug.LogError(
+            LogPrinter.LogError(
                 "[ReviewGallery] 마을에 평가 전시장이 없어 그림을 걸지 못했습니다. "
                 + "EvaluationGalleryBootstrap 이 씬 시작에 불렸는지 확인하십시오.");
             return null;
@@ -165,7 +165,7 @@ public sealed class ReviewGallery : MonoBehaviour
             // 원장을 건드리지 않고 화면만 옮깁니다 — 소유권은 밤이 끝날 때 이미
             // 확정됐고(LockOwnership), 여기서 다시 정하면 두 값이 어긋납니다.
             ordered[i].Painting.ApplyEvaluationPlacement(stand.transform);
-            Debug.Log(
+            LogPrinter.Log(LogTag.ReviewGallery,
                 $"[ReviewGallery] slot={i + 1} round={ordered[i].RoundNumber} " +
                 $"paintingId={ordered[i].Painting.PaintingId} " +
                 $"canvasId={ordered[i].Painting.CanvasId}");

@@ -266,7 +266,7 @@ public sealed class SettingsService : IDisposable
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"음성 장치를 적용하지 못했습니다: {exception.Message}");
+            LogPrinter.LogWarning($"음성 장치를 적용하지 못했습니다: {exception.Message}");
         }
     }
 

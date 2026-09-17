@@ -33,7 +33,7 @@ internal sealed class LocalSettingsStore
             if (parsed == null || parsed.version != CurrentVersion ||
                 parsed.display == null || parsed.audio == null || parsed.gameplay == null)
             {
-                Debug.LogWarning("설정 파일 버전 또는 형식이 맞지 않아 기본값을 사용합니다.");
+                LogPrinter.LogWarning("설정 파일 버전 또는 형식이 맞지 않아 기본값을 사용합니다.");
                 return false;
             }
 
@@ -44,7 +44,7 @@ internal sealed class LocalSettingsStore
             exception is IOException || exception is UnauthorizedAccessException ||
             exception is ArgumentException || exception is OverflowException)
         {
-            Debug.LogWarning($"설정 파일을 읽지 못해 기본값을 사용합니다: {exception.Message}");
+            LogPrinter.LogWarning($"설정 파일을 읽지 못해 기본값을 사용합니다: {exception.Message}");
             return false;
         }
     }
