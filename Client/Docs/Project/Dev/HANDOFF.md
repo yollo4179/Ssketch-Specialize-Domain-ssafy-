@@ -1,6 +1,38 @@
 # AI Handoff
 
 
+## 2026-09-17 — 메인 화면 낮·밤 스킨별 배경음악
+
+- 메인 화면은 아무 곳이나 누르면 낮↔밤 그림이 바뀌는데(`MainPageSkin`) 곡은 하나뿐이라
+  밤 화면에 낮 피아노가 흘렀다. 밤 곡을 짝으로 붙였다 — `Locations/Moonlit Forest -
+  Main Loop`(126초, 달빛 숲).
+- `START_MENU`(100) 는 이름만 `START_MENU_DAY` 로 바꾸고 **번호는 그대로 뒀다.** 밤은
+  `START_MENU_NIGHT = 102` 로 받았다 — 101 이 이미 대기방이라 낮을 101 로 밀어 붙여
+  쓰려면 번호를 다시 매겨야 하고, 그러면 카탈로그가 물고 있는 곡이 조용히 뒤바뀐다.
+- `BgmPlan.TryResolve` 가 `mainPageNight` 를 받는다. **로비까지 밤을 따라간다** — 밤으로
+  바꿔 두고 방 목록에 들어갔을 때 곡만 낮으로 돌아오면 같은 화면인데 음악이 뒤바뀐
+  것처럼 들린다. 대기방·인게임·엔딩은 스킨과 무관하게 자기 곡을 쓴다(테스트로 고정).
+- `BgmDirector` 는 `MainPageSkin.IsNight` 를 관찰한다. **`FindObjectsInactive.Include` 로
+  찾는 것이 핵심** — 방 목록·방 만들기로 들어가면 `UI_StartBG` 가 통째로 꺼지고, 기본
+  탐색은 꺼진 것을 건너뛰어 그 순간 스킨을 잃고 곡이 낮으로 돌아간다. 찾은 참조는 들고
+  있다가 씬이 바뀔 때만 버린다.
+- 시작 화면을 지나지 않고 들어온 경우(개발 중 로비에서 바로 Play)를 위해
+  `MainPageSkin.PrefersNight` 정적 접근자를 추가했다 — 스킨이 `PlayerPrefs` 에 남겨 둔
+  취향을 컴포넌트 없이 읽는다.
+- 검증: EditMode `BgmPlanTests` **9/9** 통과(밤 곡 분리, 로비 승계, 게임 안까지 번지지
+  않음 포함). Play Mode 로 StartScene 에서 `skin.Toggle()` 을 실제로 불러
+  `START_MENU_DAY`(`Casual Menu PIANO LOOP` vol 0.48) → `START_MENU_NIGHT`
+  (`Moonlit Forest - Main Loop` vol 0.91) → 다시 낮으로 **양방향 전환을 확인했다.**
+  크로스페이드 후 소스는 한 개만 남고, Console 에러·경고 0. 테스트로 바뀐 PlayerPrefs
+  취향은 낮(0)으로 되돌려 두었다.
+- 바꾼 파일: `Core/IDs/eBgmId.cs`, `App/Runtime/Audio/BgmPlan.cs`,
+  `App/Runtime/Audio/BgmDirector.cs`, `UI/StartScene/Runtime/MainPageSkin.cs`,
+  `Infrastructure/Audio/Resources/AudioCatalog.asset`, `Tests/Editor/BgmPlanTests.cs`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_USED_LIST.md`.
+  새 파일: `ThirdPartyUsed/Ultimate Game Music Collection/Locations/Moonlit Forest -
+  Main Loop.ogg`.
+
+
 ## 2026-09-17 — 화면·페이즈별 배경음악 6곡
 
 - 비어 있던 `eBgmId` 에 번호 6개를 채우고(화면 100·101, 페이즈 200~202, 특수 300),

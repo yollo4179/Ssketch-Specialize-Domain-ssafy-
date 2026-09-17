@@ -1137,3 +1137,8 @@
   건드리지 않았다.
   *(검증: `BgmPlanTests` 6/6, Play Mode 로 StartScene 실제 재생 확인. 대기방·인게임·
   엔딩은 서버 세션이 필요해 못 들어봤다.)*
+- 메인 화면 낮·밤 스킨에 곡을 짝으로 붙였다. `START_MENU`(100) 는 이름만
+  `START_MENU_DAY` 로 바꾸고 밤은 `START_MENU_NIGHT = 102` 로 받았다(번호 재배치 금지).
+  밤 스킨은 로비까지 따라가고, 대기방·인게임·엔딩에는 번지지 않는다.
+  *(검증: `BgmPlanTests` 9/9, Play Mode 에서 `MainPageSkin.Toggle()` 로 낮↔밤 양방향
+  전환과 크로스페이드를 실제로 확인.)*

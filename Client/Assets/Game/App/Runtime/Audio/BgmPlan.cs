@@ -22,6 +22,12 @@ public static class BgmPlan
     /// <param name="phase">
     /// 인게임 씬의 현재 페이즈입니다. 인게임이 아니면 무시합니다.
     /// </param>
+    /// <param name="mainPageNight">
+    /// 메인 화면이 밤 스킨입니까(<see cref="MainPageSkin.IsNight"/>). 시작 화면과 로비에만
+    /// 씁니다 — <b>로비까지 따라가는 것은 의도입니다.</b> 밤으로 바꿔 두고 방 목록에
+    /// 들어갔을 때 곡만 낮으로 돌아오면 같은 화면인데 음악이 뒤바뀐 것처럼 들립니다.
+    /// 스킨 선택은 <c>PlayerPrefs</c>에 남으므로 다시 켜도 유지됩니다.
+    /// </param>
     /// <param name="id">흐를 곡입니다. 돌려주는 값이 false면 손대지 않은 값입니다.</param>
     /// <returns>
     /// 이 씬에 <b>정해진 곡이 있으면</b> true 입니다. false는 "조용히 하라"가 아니라
@@ -29,12 +35,13 @@ public static class BgmPlan
     /// 음악을 끊으면, 다음 씬이 같은 곡을 다시 거는 동안 짧은 무음이 생깁니다.
     /// 개발용 씬(<c>NetworkTest</c>, <c>Tools/Scenes</c>)도 여기로 떨어집니다.
     /// </returns>
-    public static bool TryResolve(string sceneName, GamePhase phase, out eBgmId id)
+    public static bool TryResolve(
+        string sceneName, GamePhase phase, bool mainPageNight, out eBgmId id)
     {
         if (sceneName == SceneCatalog.GetSceneName(eSceneId.Start) ||
             sceneName == SceneCatalog.GetSceneName(eSceneId.Lobby))
         {
-            id = eBgmId.START_MENU;
+            id = mainPageNight ? eBgmId.START_MENU_NIGHT : eBgmId.START_MENU_DAY;
             return true;
         }
 

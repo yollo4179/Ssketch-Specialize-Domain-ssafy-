@@ -7,7 +7,8 @@
 
 | 제목 | 카테고리 | 팩 안 경로 | `eBgmId` | 길이 |
 |---|---|---|---|---|
-| Casual Menu PIANO LOOP | 잔잔 / 메뉴 | `Titles/Casual/` | `START_MENU` (100) | 42.7s |
+| Casual Menu PIANO LOOP | 잔잔 / 메인 화면 낮 스킨 + 로비 | `Titles/Casual/` | `START_MENU_DAY` (100) | 42.7s |
+| Moonlit Forest - Main Loop | 잔잔 / 메인 화면 밤 스킨 | `Locations/` | `START_MENU_NIGHT` (102) | 126.0s |
 | Playtime LOOP | 신남 / 대기방 | `Titles/Casual/` | `WAITING_ROOM` (101) | 44.3s |
 | Calm Bright LOOP | 평화 / 낮 그리기 | `Puzzles/` | `DAY_DRAWING` (200) | 78.9s |
 | Lurking LOOP | 긴장 / 밤 | `Sneaking/` | `NIGHT_SABOTAGE` (201) | 48.0s |
@@ -17,21 +18,26 @@
 경로는 팩 구조를 그대로 미러링해 `Assets/ThirdPartyUsed/Ultimate Game Music Collection/`
 아래에 둔다.
 
-**이 여섯 개만 `MoveAsset`이 아니라 `.ogg`로 변환해 넣었다.** 원본은 44.1kHz 스테레오
-16bit wav 로 여섯 곡 합계 50.1MB 인데 **`.wav`는 LFS 대상이 아니라서**(`.gitattributes`는
+메인 화면은 아무 곳이나 누르면 낮↔밤 그림이 바뀌므로(`MainPageSkin`) 곡도 짝으로 둔다.
+밤 곡만 126초로 긴 것은 메뉴에 오래 머무는 화면이라 짧은 루프가 금방 티가 나기
+때문이다. 번호가 101 을 건너뛴 102 인 것은 101 이 이미 대기방이어서다 — 번호를 다시
+매기면 카탈로그가 물고 있는 곡이 조용히 뒤바뀐다.
+
+**이 일곱 개만 `MoveAsset`이 아니라 `.ogg`로 변환해 넣었다.** 원본은 44.1kHz 스테레오
+16bit wav 로 일곱 곡 합계 71.3MB 인데 **`.wav`는 LFS 대상이 아니라서**(`.gitattributes`는
 tga/fbx/psd/ai + 텍스처뿐) 그대로 커밋하면 저장소에 50MB 가 그대로 쌓인다. libvorbis
-`-q:a 5` 로 변환해 **합계 5.6MB** 가 됐다. Unity 가 어차피 빌드할 때 Vorbis 로 다시 굽고
+`-q:a 5` 로 변환해 **합계 7.7MB** 가 됐다. Unity 가 어차피 빌드할 때 Vorbis 로 다시 굽고
 (`Shared/Audio/README.md` 규칙: BGM 은 Streaming + Vorbis), 아직 이 클립을 참조하는
 프리팹·씬이 없어서 GUID 유지가 필요하지 않았기 때문에 변환을 골랐다. 새로 곡을 고를
 때도 같은 방식을 쓰면 된다 — 시스템에 ffmpeg 가 없으면 `pip install imageio-ffmpeg` 가
 들고 오는 바이너리를 쓸 수 있다.
 
-임포트 설정은 여섯 개 모두 `Streaming` / `Vorbis` / `quality 0.7` / `Preload Audio Data`
+임포트 설정은 일곱 개 모두 `Streaming` / `Vorbis` / `quality 0.7` / `Preload Audio Data`
 끔 / `Force To Mono` 끔이다. 벤더 기본값(`Decompress On Load` + preload + 3D)을 그대로
 두면 곡당 수십 MB 가 메모리에 올라온다.
 
 카탈로그의 `Volume` 은 눈대중이 아니라 ffmpeg `ebur128` 로 통합 라우드니스를 재서
-**-24 LUFS 로 맞춘 값**이다(0.45~0.63). `Lurking LOOP` 만 원본이 -26.1 LUFS 로 더 조용해서
+**-24 LUFS 로 맞춘 값**이다(0.45~0.91). `Lurking LOOP` 만 원본이 -26.1 LUFS 로 더 조용해서
 1.0 으로도 목표에 못 미치는데, 밤에 깔리는 소리라 그대로 뒀다.
 
 ## 2026-09-15 인게임 Synty 소품
