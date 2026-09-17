@@ -48,6 +48,37 @@ public sealed class RoomServiceTests
     }
 
     [Test]
+    public async Task CompletedMatch_ReturnsSameRoomToWaiting_AndAcceptsNextStart()
+    {
+        _network.Publish(new GameReadyNotification(20UL, true));
+        _network.Publish(new GameStartNotification(100u, 200u, 3));
+        int waitingChanges = 0;
+        _service.Changed += (_, change) =>
+        {
+            if (change is RoomStateChanged state && state.State == RoomState.Waiting)
+                waitingChanges++;
+        };
+        var ended = new GameLoopEndNotification(10, 8, GameLoopEndReason.Completed, 3, 31000);
+        _network.Publish(ended);
+        _network.Publish(ended);
+
+        Assert.AreEqual(RoomState.Waiting, _service.Current.State);
+        Assert.AreEqual(99UL, _service.Current.RoomId);
+        Assert.AreEqual(2, _service.Current.PlayerCount);
+        Assert.AreEqual(1, waitingChanges);
+        Assert.IsFalse(_service.Current.AreAllGuestsReady);
+
+        _network.Publish(new GameReadyNotification(20UL, true));
+        _network.Publish(ended);
+        Assert.IsTrue(_service.Current.AreAllGuestsReady, "A duplicate end must not undo new readiness.");
+
+        _network.Response = new GameStartResponse(PacketResultCode.Success);
+        Assert.IsTrue((await _service.StartAsync(TimeSpan.FromSeconds(1))).IsSuccess);
+        _network.Publish(new GameStartNotification(400u, 500u, 3));
+        Assert.AreEqual(RoomState.Loading, _service.Current.State);
+    }
+
+    [Test]
     public void RepeatedExitNotifications_RaiseExitedOnlyOnce()
     {
         int exited = 0;
