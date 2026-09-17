@@ -1,5 +1,32 @@
 # Development Log
 
+## 2026-09-18 — BGM 커밋이 이력에 두 벌 보이는 이유 (기록만, 조치 없음)
+
+`git log` 에서 배경음악 작업이 **같은 제목으로 두 번** 보인다. 헷갈릴 자리라 남긴다.
+
+```
+8d84446a  Merge branch 'feat/bgm-playlist' into 'develop'   ← MR !236
+├ f6037b8d  feat(audio): 화면·페이즈별 배경음악 6곡 연결      ┐ 최종본
+└ 70631c45  chore(assets): 음악 팩 ThirdParty 이동과 무시 규칙 ┘
+  b8bffbf0  feat(audio): 화면·페이즈별 배경음악 6곡 연결      ┐ 앞선 판
+  766cc0ec  chore(assets): 음악 팩 ThirdParty 이동과 무시 규칙 ┘
+```
+
+**복사본이 아니라 같은 패치의 재적용이다.** 하나의 워킹트리를 세 갈래(BGM·엔딩·데스매치)로
+나누는 과정에서, 브랜치에 `origin/develop` 을 들인 뒤(`c99ffc33`) 같은 변경을 그 위에 다시
+얹었다. `git patch-id` 가 서로 다르다 — 음원과 코드는 같고 `DEV_LOG.md` · `HANDOFF.md` 의
+hunk 만 문맥 차이로 갈린다(앞: 702/17줄, 뒤: 701/7줄).
+
+**결과 트리는 정상이다.** 머지가 트리를 하나로 합치므로 음원 8곡이 각각 하나씩만 들어가
+있다. 파일이 두 벌 들어간 것이 아니다.
+
+**이력은 재작성하지 않는다.** `develop` 은 보호 브랜치이고 force push 가 막혀 있으며
+(`push=No one`, `allow_force_push=false`), 고치려면 팀 전원이 clone 을 맞춰야 한다. 얻는 것이
+로그 가독성뿐이라 비용이 맞지 않는다. 브랜치를 갈라 푼 경위가 이력에 남는 편이 낫다.
+
+관련 작업 기록: S15P21D204-524(일반 BGM, MR !236) · S15P21D204-521(결투 BGM, MR !242).
+
+
 - 2026-09-17 — WaitingRoom 플레이어 목록을 `Extra/player-list.png` 세로형 메모장으로 교체하고
   좌우 폭·열 너비를 축소. 접힘 상태에 `player-list-collapsed.png`, 강제퇴장 버튼에 `kick.png`를
   적용. 방 상세 정보를 중앙 정렬 2행으로 바꾸고 Tab 전환에 위쪽 순차 슬라이드·페이드를 추가.
