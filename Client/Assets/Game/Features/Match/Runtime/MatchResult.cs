@@ -32,7 +32,8 @@ public sealed class ServerFinalScoreEntry
 public sealed class ServerFinalScoreSnapshot
 {
     public ServerFinalScoreSnapshot(
-        uint gameLoopId, IReadOnlyList<ServerFinalScoreEntry> scores)
+        uint gameLoopId, IReadOnlyList<ServerFinalScoreEntry> scores,
+        IReadOnlyList<ulong> deathmatchPlayers = null)
     {
         if (gameLoopId == 0) throw new ArgumentOutOfRangeException(nameof(gameLoopId));
         if (scores == null) throw new ArgumentNullException(nameof(scores));
@@ -51,12 +52,36 @@ public sealed class ServerFinalScoreSnapshot
             copy.Add(score);
         }
 
+        var fighters = new List<ulong>();
+        if (deathmatchPlayers != null)
+        {
+            for (int i = 0; i < deathmatchPlayers.Count; i++)
+            {
+                ulong fighter = deathmatchPlayers[i];
+                if (!playerIds.Contains(fighter))
+                    throw new ArgumentException(
+                        $"순위에 없는 데스매치 참가자입니다: {fighter}",
+                        nameof(deathmatchPlayers));
+                fighters.Add(fighter);
+            }
+        }
+
         GameLoopId = gameLoopId;
         Scores = copy.AsReadOnly();
+        DeathmatchPlayers = fighters.AsReadOnly();
     }
 
     public uint GameLoopId { get; }
     public IReadOnlyList<ServerFinalScoreEntry> Scores { get; }
+
+    /// <summary>
+    /// 서버가 고정한 데스매치 참가자 명단입니다. 데스매치가 없었으면 비어 있습니다.
+    ///
+    /// <b>순서는 경기 결과가 아닙니다.</b> 누가 이기고 졌는지는 오직
+    /// <see cref="ServerFinalScoreEntry.Rank"/>로 읽습니다 — 이 명단은 "이 판이
+    /// 데스매치로 갈렸다"는 사실과 그 대상이 누구였는지만 알려 줍니다.
+    /// </summary>
+    public IReadOnlyList<ulong> DeathmatchPlayers { get; }
 }
 
 /// <summary>
@@ -90,7 +115,46 @@ public static class MatchResult
         public int Round;
     }
     private static readonly Dictionary<string, Artwork> _artworks = new Dictionary<string, Artwork>();
-    public static Entry Champion => DeathmatchWinner ?? (RequiresDeathmatch ? null : Winner);
+    /// <summary>
+    /// 이 판의 우승자입니다. 없으면 null 이고, 엔딩은 발표 대신 안내 문구를 띄웁니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>서버가 확정한 판(<see cref="IsServerConfirmed"/>)에서는 서버만 봅니다.</b>
+    /// 프로토콜이 "우승자는 Status=3인 Entries의 Rank=1 항목"이라고 못박습니다
+    /// (<c>Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md</c>). 클라이언트가 결투장에서
+    /// 본 결과나 누적 점수로 다시 정하면 두 화면이 서로 다른 우승자를 발표할 수 있습니다 —
+    /// 점수 집계가 어긋났을 때 실제로 그런 일이 있었습니다.
+    ///
+    /// 서버 판이 아닌 오프라인 매치만 예전처럼 결투 결과와 1위를 씁니다.
+    /// </remarks>
+    public static Entry Champion => IsServerConfirmed
+        ? ServerRankedFirst
+        : DeathmatchWinner ?? (RequiresDeathmatch ? null : Winner);
+
+    /// <summary>
+    /// 순위를 서버가 확정해 주었습니까. 오프라인 매치에서는 false 입니다.
+    /// </summary>
+    public static bool IsServerConfirmed { get; private set; }
+
+    /// <summary>
+    /// 서버가 1위로 확정한 항목입니다. <b>1위가 없거나 둘 이상이면 null 입니다</b> —
+    /// 확정 통지에 공동 1위가 남아 있으면 그것은 아직 갈리지 않은 판이라, 아무나 골라
+    /// 발표하느니 발표하지 않는 편이 맞습니다.
+    /// </summary>
+    private static Entry ServerRankedFirst
+    {
+        get
+        {
+            Entry first = null;
+            for (int i = 0; i < Ranking.Count; i++)
+            {
+                if (Ranking[i].Rank != 1) continue;
+                if (first != null) return null;
+                first = Ranking[i];
+            }
+            return first;
+        }
+    }
     public static string DeathmatchLoserLabel { get; private set; }
     public static Artwork ChampionArtwork => Champion != null && Champion.ActorLabel != null &&
         _artworks.TryGetValue(Champion.ActorLabel, out Artwork art) ? art : null;
@@ -107,8 +171,24 @@ public static class MatchResult
         _artworks[actorLabel] = new Artwork { Texture = texture, AverageScore = average, Round = round };
     }
 
+    /// <summary>
+    /// 결투장에서 본 승패를 성적표에 싣습니다. <b>오프라인 매치 전용입니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// 서버가 확정한 판에서는 아무것도 하지 않고 경고만 남깁니다. 승패를 정하는 것은
+    /// 서버이고(2302 Rank), 클라이언트는 결과를 2303으로 제출할 뿐입니다. 여기서
+    /// 덮어쓰면 서버가 내려 준 순위와 화면이 어긋납니다.
+    /// </remarks>
     public static void SetDeathmatchOutcome(string winnerLabel, string loserLabel)
     {
+        if (IsServerConfirmed)
+        {
+            LogPrinter.LogWarning(
+                "[Match] 서버가 확정한 판의 우승자를 클라이언트가 덮어쓰려 했습니다. "
+                + $"무시합니다 (winner={winnerLabel}). 결투 결과는 2303으로 제출해야 합니다.");
+            return;
+        }
+
         DeathmatchWinner = string.IsNullOrEmpty(winnerLabel) ? null : Ranking.Find(entry => entry.ActorLabel == winnerLabel);
         DeathmatchLoserLabel = DeathmatchWinner != null && loserLabel != winnerLabel &&
             !string.IsNullOrEmpty(loserLabel) && Ranking.Exists(entry => entry.ActorLabel == loserLabel) ? loserLabel : null;
@@ -217,6 +297,10 @@ public static class MatchResult
     }
 
     /// <summary>매치가 끝날 때 순위를 확정합니다. 최고작 사진은 그대로 둡니다.</summary>
+    /// <remarks>
+    /// <b>오프라인 매치용입니다.</b> 서버가 내려 준 순위는
+    /// <see cref="SetServerRanking"/>으로 실어야 우승자 판정이 서버를 따릅니다.
+    /// </remarks>
     public static void SetRanking(
         List<Entry> ranking, int totalRounds,
         bool requiresDeathmatch = false, int tiedAtTopCount = 1)
@@ -227,6 +311,64 @@ public static class MatchResult
         TotalRounds = totalRounds;
         RequiresDeathmatch = requiresDeathmatch;
         TiedAtTopCount = tiedAtTopCount;
+        IsServerConfirmed = false;
+    }
+
+    /// <summary>
+    /// 서버가 확정한 순위를 싣습니다. 이 뒤로 우승자는 <b>Rank=1 항목 하나뿐</b>이고,
+    /// 클라이언트가 결투장에서 본 결과로 덮어쓸 수 없습니다.
+    /// </summary>
+    /// <param name="deathmatchPlayers">
+    /// 서버가 고정한 데스매치 참가자 명단입니다. 비어 있으면 데스매치가 없던 판입니다.
+    /// </param>
+    /// <remarks>
+    /// 데스매치 우승자·패자도 <b>명단이 아니라 등수로</b> 읽습니다. 프로토콜이 "순서
+    /// 자체는 경기 결과가 아니다"라고 적어 두었습니다 — 명단의 첫 번째를 우승자로 읽으면
+    /// 표시 순서를 승패로 오해하게 됩니다.
+    ///
+    /// 엔딩의 "사람 의자" 연출은 <b>데스매치 참가자 중 가장 낮은 등수</b>를 패자로 씁니다.
+    /// </remarks>
+    public static void SetServerRanking(
+        List<Entry> ranking, int totalRounds, IReadOnlyList<ulong> deathmatchPlayers)
+    {
+        Ranking = ranking ?? new List<Entry>();
+        TotalRounds = totalRounds;
+        IsServerConfirmed = true;
+
+        // 확정 통지에 공동 1위가 남아 있으면 아직 갈리지 않은 판입니다. Champion 이
+        // null 을 돌려주고 엔딩은 발표 대신 안내 문구를 띄웁니다.
+        int tiedAtTop = 0;
+        for (int i = 0; i < Ranking.Count; i++) if (Ranking[i].Rank == 1) tiedAtTop++;
+
+        int fighterCount = deathmatchPlayers != null ? deathmatchPlayers.Count : 0;
+
+        // 데스매치가 끝난 뒤에도 "동점이었다"는 사실은 남깁니다 — 지우면 엔딩이 평범한
+        // 우승과 결투 우승을 구분할 수 없습니다. 인원은 서버가 고정한 참가자 수입니다
+        // (프로토콜의 DeathmatchPlayerCount = 최상위 동점자 수).
+        RequiresDeathmatch = fighterCount > 0 || tiedAtTop > 1;
+        TiedAtTopCount = Mathf.Max(fighterCount > 0 ? fighterCount : tiedAtTop, 1);
+
+        DeathmatchWinner = null;
+        DeathmatchLoserLabel = null;
+        if (fighterCount == 0) return;
+
+        Entry champion = Champion;
+        Entry worst = null;
+        bool championFought = false;
+        for (int i = 0; i < fighterCount; i++)
+        {
+            Entry fighter = Ranking.Find(entry => entry.PlayerIdentifier == deathmatchPlayers[i]);
+            if (fighter == null) continue;
+            if (fighter == champion) championFought = true;
+            if (worst == null || fighter.Rank > worst.Rank) worst = fighter;
+        }
+
+        // 1위가 결투에 나가지 않았다면 우리가 명단이나 등수를 잘못 읽은 것입니다.
+        // 결투 연출을 세우지 않고 평범한 우승으로 둡니다.
+        if (!championFought) return;
+
+        DeathmatchWinner = champion;
+        DeathmatchLoserLabel = worst != null && worst != champion ? worst.ActorLabel : null;
     }
 
     /// <summary>
@@ -271,6 +413,7 @@ public static class MatchResult
         TiedAtTopCount = 1;
         DeathmatchWinner = null;
         DeathmatchLoserLabel = null;
+        IsServerConfirmed = false;
         foreach (Artwork art in _artworks.Values) if (art.Texture != null) ReleaseTexture(art.Texture);
         _artworks.Clear();
     }

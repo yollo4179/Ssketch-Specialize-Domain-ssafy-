@@ -136,6 +136,10 @@ public static class MatchResultBuilder
             {
                 PlayerIdentifier = participant.PlayerIdentifier,
                 Label = participant.DisplayName,
+                // 엔딩은 사람을 ActorLabel 로 찾습니다 — 대표작(ChampionArtwork)도,
+                // 세울 캐릭터 모델(SkinId)도 여기서 오지 않으면 빈 채로 그려집니다.
+                ActorLabel = participant.Label,
+                SkinId = SkinFor(participant),
                 Score = score.TotalScore,
                 Rank = score.Rank,
                 IsLocalPlayer = participant.IsLocalPlayer,
@@ -151,22 +155,28 @@ public static class MatchResultBuilder
                 : left.PlayerIdentifier.CompareTo(right.PlayerIdentifier);
         });
 
-        int tiedAtTopCount = 1;
-        while (tiedAtTopCount < ranking.Count &&
-               (ranking[0].Rank != 0 ? ranking[tiedAtTopCount].Rank == ranking[0].Rank : ranking[tiedAtTopCount].Score.Equals(ranking[0].Score)))
-        {
-            tiedAtTopCount++;
-        }
+        // 우승자는 서버가 정합니다 — 여기서 점수로 다시 매기지 않습니다
+        // (Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md: "우승자는 Status=3인
+        // Entries의 Rank=1 항목이다").
+        MatchResult.SetServerRanking(ranking, totalRounds, snapshot.DeathmatchPlayers);
 
-        MatchResult.SetRanking(
-            ranking, totalRounds,
-            requiresDeathmatch: tiedAtTopCount > 1,
-            tiedAtTopCount: tiedAtTopCount);
+        MatchResult.Entry champion = MatchResult.Champion;
+        if (champion == null)
+        {
+            // 확정 통지인데 1위가 없거나 둘 이상입니다. 성적표는 그대로 두고 — 점수와
+            // 등수는 서버가 준 그대로 맞습니다 — 우승자만 발표하지 않습니다.
+            LogPrinter.LogWarning(
+                $"[Evaluation][Final][Server] 확정 순위에 단독 1위가 없습니다. " +
+                $"loop={snapshot.GameLoopId} count={ranking.Count} " +
+                $"rank1={MatchResult.TiedAtTopCount}명");
+            return true;
+        }
 
         LogPrinter.Log(LogTag.Evaluation,
             $"[Evaluation][Final][ServerConfirmed] loop={snapshot.GameLoopId} " +
             $"rounds={totalRounds} count={ranking.Count} " +
-            $"winnerPlayerId={ranking[0].PlayerIdentifier} winnerScore={ranking[0].Score:R}");
+            $"winnerPlayerId={champion.PlayerIdentifier} winnerScore={champion.Score:R} " +
+            $"deathmatch={snapshot.DeathmatchPlayers.Count}명");
         return true;
     }
 
