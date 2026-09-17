@@ -1,6 +1,46 @@
 # AI Handoff
 
 
+## 2026-09-17 — 화면·페이즈별 배경음악 6곡
+
+- 비어 있던 `eBgmId` 에 번호 6개를 채우고(화면 100·101, 페이즈 200~202, 특수 300),
+  Ultimate Game Music Collection 에서 곡을 골라 `AudioCatalog.asset` 에 이었다.
+  시작 화면·로비=`Casual Menu PIANO LOOP`, 대기방=`Playtime LOOP`,
+  낮 그리기=`Calm Bright LOOP`, 밤=`Lurking LOOP`, 아침 평가=`Pizz Menu BASIC LOOP`,
+  엔딩 컷씬=`Calm Ambient MINIMAL LOOP`.
+- **재생 배선은 이미 다 있었다** — `AudioManager.PlayBgm`·`AudioRoot` 의 2소스 크로스페이드·
+  `AudioCatalog.BgmEntry` 가 전부 구현돼 있고 부르는 곳만 없었다. 새로 만든 것은
+  `App/Runtime/Audio/BgmPlan.cs`(어느 화면에 어떤 곡인지 정하는 순수 함수)와
+  `BgmDirector.cs`(씬 전환 구독 + 페이즈 관찰) 둘뿐이다.
+- **씬 에셋과 기존 스크립트를 하나도 고치지 않았다.** `BgmDirector` 는
+  `RuntimeInitializeOnLoadMethod` 로 스스로 일어나고(`HostAuthorityPlaytestRunner` 와 같은
+  이유), 페이즈는 `PhaseController` 를 고쳐 이벤트를 붙이는 대신 **밖에서 매 프레임
+  관찰**한다(`DayNightController` 가 하늘을 맞추는 방식). 씬 여섯 개를 저장하지 않아도
+  되고, 다른 세션이 편집 중인 `EndingScene`·`PhaseController.cs` 와 겹치지 않는다.
+  **`PhaseController.Current` 만 씁니다** — `Instance` 는 없으면 만들면서
+  `MatchResult.Clear` 를 불러 엔딩 성적표를 지운다.
+- 로비가 시작 화면과 같은 번호(`START_MENU`)인 것은 의도다. 번호가 다르면 방 목록을
+  열고 닫을 때마다 곡이 끊고 다시 시작한다. 로딩 화면과 개발용 씬(`NetworkTest`,
+  샌드박스)은 `TryResolve` 가 false 를 돌려주어 **음악을 건드리지 않는다**(멈추지도
+  않는다 — 멈추면 다음 씬에서 짧은 무음이 생긴다).
+- 곡 파일은 `.wav`(합계 50.1MB, LFS 대상 아님)를 그대로 커밋하지 않고 libvorbis
+  `-q:a 5` 로 변환해 `Assets/ThirdPartyUsed/Ultimate Game Music Collection/` 에 넣었다
+  (합계 5.6MB). 임포트 설정은 6개 모두 Streaming + Vorbis + preload 끔. 카탈로그 Volume
+  은 ffmpeg `ebur128` 로 -24 LUFS 에 맞춘 값이다. 근거와 절차는
+  `Docs/THIRD_PARTY_ASSETS.md` 의 "사용 중 — Ultimate Game Music Collection" 절.
+- 검증: EditMode `BgmPlanTests` 6/6 통과(씬별 매핑, 번호 구간 규약, **모든 번호가
+  카탈로그에 연결됐는지**). Play Mode 로 StartScene 을 띄워 `AudioRoot.CurrentBgm ==
+  START_MENU`, `Casual Menu PIANO LOOP` 가 `volume 0.48`·`loop` 로 실제 재생되는 것을
+  확인했다. Console 에러 0.
+  **대기방·인게임 낮/밤/평가·엔딩은 실제로 들어보지 못했다** — 방 입장과 서버 세션이
+  필요하다. 그 네 자리는 매핑 테스트와 카탈로그 연결까지만 확인된 상태다.
+- 새 파일: `App/Runtime/Audio/BgmPlan.cs`, `App/Runtime/Audio/BgmDirector.cs`,
+  `Tests/Editor/BgmPlanTests.cs`, `ThirdPartyUsed/Ultimate Game Music Collection/` 6곡.
+  바꾼 파일: `Core/IDs/eBgmId.cs`, `Infrastructure/Audio/Resources/AudioCatalog.asset`,
+  `Shared/Audio/README.md`, `Docs/THIRD_PARTY_ASSETS.md`,
+  `Docs/THIRD_PARTY_USED_LIST.md`.
+
+
 ## 2026-09-17 — Ultimate Game Music Collection 반입 위치 정리
 
 - 새로 받은 음악 팩이 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에
@@ -21,6 +61,7 @@
   *(검증: 이동 후 `FindAssets t:AudioClip` 505개, Console 에러 0, `git check-ignore` 통과.
   곡을 실제로 재생해 보지는 않았다.)*
 
+
 ## 2026-09-17 — 교체 가능한 캐릭터 슬롯 기반 축제 엔딩
 
 - EndingScene에 PF_EndingCelebration을 연결. 일반 우승은 황금 의자+무릎 꿇은3명, 데스매치 우승은 마지막 탈락자가 의자가 되고 다른2명이 무릎 꿇는다. 축제 장식/꽃가루,18초 카메라 이동,우승자의 대표작과 소수점 평점을 포함한다.
@@ -28,7 +69,6 @@
 - MatchResult에 참가자 ActorLabel/SkinId,직접 그린 최고 평균 평점 작품,최종 결투 패자를 보존한다. 점수 순위와 결투 우승자가 다르거나 닉네임이 중복돼도 식별자로 선택한다. 우승 작품은 매치 전체 최고작과 분리한다. 스킨 조회에서 GameInstance를 생성하지 않도록 수정했다.
 - 검증: EndingCelebrationTests+MatchWinnerTests+DuelArenaBoutTests 20/20 통과. 실제 Prefab의 두 분기 렌더4장/배우4명 확인,작품·평점은 카메라7시점 및16:9·3:2·4:3 화면 범위 통과. 새 모델 및 온라인 다중접속 미검증.
 - Tools > Ending > Preview Golden Throne / Preview Deathmatch Chair는 Editor 전용 임시 결과 미리보기. 자세한 설정은 [ENDING_CELEBRATION.md](ENDING_CELEBRATION.md). ProjectConfig.asset은 서버/음성 설정으로 이번 작업에서 변경하지 않았다.
-
 
 
 ## 2026-09-16 — 권위 호스트 백그라운드 성능 모드

@@ -1071,12 +1071,10 @@
 - `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
   씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
   *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*
-
-# 2026-09-17 — Ultimate Game Music Collection 서드파티 규칙대로 정리
-
-- Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`, wav 505개 5.1GB)로 풀린
-  음악 팩을 `Tools > Third Party` 이동 도구(`AssetDatabase.MoveAsset`)로
-  `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 내렸다. GUID 유지 확인.
-- `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
-  씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
-  *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*
+- 같은 팩에서 6곡을 골라 화면·페이즈별 배경음악을 붙였다. `eBgmId` 번호 6개와
+  `AudioCatalog` 연결, 그리고 `App/Runtime/Audio/` 의 `BgmPlan`(매핑)·`BgmDirector`(씬·
+  페이즈 관찰) 두 파일이 전부다 — 재생 배선(`AudioManager.PlayBgm`, `AudioRoot`
+  크로스페이드)은 이미 있었고 부르는 곳이 없었을 뿐이다. 씬 에셋과 `PhaseController` 는
+  건드리지 않았다.
+  *(검증: `BgmPlanTests` 6/6, Play Mode 로 StartScene 실제 재생 확인. 대기방·인게임·
+  엔딩은 서버 세션이 필요해 못 들어봤다.)*

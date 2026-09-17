@@ -128,13 +128,13 @@ CatBootstrap 참고)을 우선한다.
 - `Assets/ThirdParty/Town Music Pack Volume 2/` (218MB) — 배경음 팩, 미사용. 같은 날
   같은 방식으로 이동.
 - `Assets/ThirdParty/Cute Humanoid Animals/` — 마찬가지로 아직 미사용.
-- `Assets/ThirdParty/Ultimate Game Music Collection/` (wav 505개, 5.1GB) — 배경음 팩,
-  미사용. 2026-09-17 에 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에
-  풀려 있던 것을 위 이동 도구로 내렸습니다. 씬·프리팹·`AudioCatalog` 어디에서도 참조
-  0건(GUID 572개 전수 대조 확인). 오디오 클립만 들어 있어 `Packages/manifest.json` ·
-  `ProjectSettings.asset` 에 남기는 부작용이 없습니다. 갈래별 구성과 파일명 규칙,
-  **반입 시 고쳐야 하는 임포트 설정**은
-  [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 의 같은 항목에 적었습니다.
+- `Assets/ThirdParty/Ultimate Game Music Collection/` (wav 505개, 5.1GB) — 배경음 팩.
+  2026-09-17 에 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에 풀려
+  있던 것을 위 이동 도구로 내렸고, **같은 날 6곡을 반출해 쓰기 시작했습니다**(아래
+  "사용 중 — Ultimate Game Music Collection" 절). 나머지 499곡은 미사용입니다.
+  오디오 클립만 들어 있어 `Packages/manifest.json` · `ProjectSettings.asset` 에 남기는
+  부작용이 없습니다. 갈래별 구성과 파일명 규칙은
+  [THIRD_PARTY_ASSET_LIST.md](THIRD_PARTY_ASSET_LIST.md) 의 같은 항목에 있습니다.
 - `Assets/ThirdParty/ARTnGAME/` (Sky Master ULTIMATE + Common Tools + GI PROXY, 3.0GB)
   — 하늘/날씨/구름 팩. 임포트만 해둔 상태로 씬·프리팹·스크립트 어디에서도 참조 0건
   (GUID 2,970개 전수 대조 확인, 2026-08-28). 원래 `Assets/ARTnGAME/`에 바로 풀려
@@ -177,6 +177,26 @@ CatBootstrap 참고)을 우선한다.
   `Mobile/Particles/Additive`/`Alpha Blended`(Built-in RP)에서
   `Universal Render Pipeline/Particles/Unlit`로 변환·검증까지 끝난 상태라, 나머지도
   바로 재추출 절차만 적용하면 됩니다.
+
+## 사용 중 — Ultimate Game Music Collection (배경음악)
+
+**음악은 예외적으로 `MoveAsset`이 아니라 `.ogg` 변환으로 반출합니다.** `.wav` 는 LFS
+대상이 아니라서(루트 `.gitattributes` 는 tga/fbx/psd/ai, `Client/.gitattributes` 는 텍스처)
+원본을 그대로 커밋하면 곡당 7~14MB 가 저장소에 쌓입니다. 6곡 50.1MB → 5.6MB 가 됐습니다.
+
+- 변환: `ffmpeg -i <곡>.wav -c:a libvorbis -q:a 5 <곡>.ogg`. 시스템에 ffmpeg 가 없으면
+  `pip install imageio-ffmpeg` 가 들고 오는 바이너리를 쓰십시오.
+- 임포트 설정은 반드시 고칩니다 — 벤더 기본값은 `Decompress On Load` + `Preload Audio
+  Data` + `3D` 라서 BGM 으로 쓰면 곡당 수십 MB 가 메모리에 올라옵니다. BGM 은
+  `Streaming` + `Vorbis`(`Assets/Game/Shared/Audio/README.md`).
+- 볼륨은 `AudioCatalog` 의 `Volume` 에서 맞춥니다. 곡마다 마스터링 레벨이 달라
+  ffmpeg `ebur128` 로 통합 라우드니스를 재서 -24 LUFS 로 맞췄습니다.
+- **GUID 유지가 필요한 경우엔 변환하면 안 됩니다.** 변환은 새 에셋을 만드는 것이라
+  이미 그 클립을 물고 있는 프리팹·씬이 있으면 참조가 끊깁니다. 지금은 참조가 0인
+  상태에서 골랐기 때문에 안전했습니다.
+
+반출한 6곡과 어느 화면에 붙었는지는
+[THIRD_PARTY_USED_LIST.md](THIRD_PARTY_USED_LIST.md) 맨 위 절에 있습니다.
 
 ## 사용 중 — Low Poly Ultimate Pack (polyperfect)
 

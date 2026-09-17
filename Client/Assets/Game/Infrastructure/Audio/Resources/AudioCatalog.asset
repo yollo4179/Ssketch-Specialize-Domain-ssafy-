@@ -13,3 +13,34 @@ MonoBehaviour:
   m_Name: AudioCatalog
   m_EditorClassIdentifier: Assembly-CSharp::AudioCatalog
   _entries: []
+  _bgmEntries:
+  - _id: 100
+    _clip: {fileID: 8300000, guid: 5e7d519868651c641b73b1a10ab536d0, type: 3}
+    _volume: 0.48
+    _fadeSeconds: 2
+    _loop: 1
+  - _id: 101
+    _clip: {fileID: 8300000, guid: a3c4c27a9ab3cfc43a647399927befa8, type: 3}
+    _volume: 0.52
+    _fadeSeconds: 1.5
+    _loop: 1
+  - _id: 200
+    _clip: {fileID: 8300000, guid: 0f88ffaf63b5c474f8e3af2983054d0b, type: 3}
+    _volume: 0.63
+    _fadeSeconds: 2.5
+    _loop: 1
+  - _id: 201
+    _clip: {fileID: 8300000, guid: a922ef56cdd7fbb4e8aaea8cac7aac3e, type: 3}
+    _volume: 1
+    _fadeSeconds: 3
+    _loop: 1
+  - _id: 202
+    _clip: {fileID: 8300000, guid: a811fdca63690144792860cfff82c9b9, type: 3}
+    _volume: 0.45
+    _fadeSeconds: 1.5
+    _loop: 1
+  - _id: 300
+    _clip: {fileID: 8300000, guid: c044e91e4f338a14897441a3c018551e, type: 3}
+    _volume: 0.49
+    _fadeSeconds: 3
+    _loop: 1
