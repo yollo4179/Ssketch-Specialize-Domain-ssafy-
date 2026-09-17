@@ -74,6 +74,27 @@ namespace
 	}
 }
 
+bool EvaluationHandler::HandleDeathmatchResult(ClientSession& session,
+    const EvaluationPacket::C2SDeathmatchResultRequestPrefix& request, PacketBytes payload)
+{
+    if (request.GameLoopId == 0 || request.PlayerCount < 2 ||
+        request.PlayerCount > MaxRoomPlayerCount ||
+        payload.size() != request.PlayerCount * sizeof(PlayerId))
+        return false;
+    const auto player = session.GetPlayer();
+    if (!player) return false;
+    const auto room = RoomManager::GetInstance()->FindRoom(player->GetNowRoomId());
+    if (!room) return false;
+    std::vector<PlayerId> order(request.PlayerCount);
+    std::memcpy(order.data(), payload.data(), payload.size());
+    return room->PushJob([room, host = session.GetPlayerId(), loop = request.GameLoopId,
+        order = std::move(order)]() {
+        if (!room->SubmitDeathmatchResult(host, loop, order))
+            LogManager::ChannelWarn("game_loop", "deathmatch_result_rejected",
+                "loop=" + std::to_string(loop) + " player_id=" + std::to_string(host));
+    });
+}
+
 bool EvaluationHandler::HandleEvaluationSubmitRequest(
 	ClientSession& session,
 	const EvaluationPacket::C2SEvaluationSubmitRequestPrefix& request,

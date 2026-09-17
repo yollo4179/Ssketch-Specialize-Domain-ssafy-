@@ -245,6 +245,11 @@ public:
 	RoundEvaluationResult FinalizeEvaluationRound();
 
 	std::vector<PlayerEvaluationScore> GetPlayerEvaluationScores() const;
+	MatchRankingResult SealMatchRanking();
+	MatchRankingResult GetMatchRanking() const;
+	bool BeginDeathmatch(uint32 gameLoopId);
+	bool SubmitDeathmatchResult(PlayerId hostPlayerId, uint32 gameLoopId,
+		const std::vector<PlayerId>& orderedPlayers);
 
 	std::optional<BestArtworkRecord> GetBestArtwork() const;
 

@@ -622,6 +622,24 @@ std::vector<PlayerEvaluationScore> Room::GetPlayerEvaluationScores() const
 	return m_evaluationService.GetPlayerScores();
 }
 
+MatchRankingResult Room::SealMatchRanking() { return m_evaluationService.SealMatchRanking(); }
+MatchRankingResult Room::GetMatchRanking() const { return m_evaluationService.GetMatchRanking(); }
+bool Room::BeginDeathmatch(uint32 gameLoopId) { return m_evaluationService.BeginDeathmatch(gameLoopId); }
+
+bool Room::SubmitDeathmatchResult(PlayerId hostPlayerId, uint32 gameLoopId,
+	const std::vector<PlayerId>& orderedPlayers)
+{
+	const auto state = GetGameLoopState();
+	if (!IsHostAuthorityActive() || hostPlayerId != GetHostPlayerId() ||
+		GetState() != RoomState::Playing || state.GameLoopId != gameLoopId ||
+		state.Status != GameLoopStatus::Running || state.Phase != GameLoopPhase::Deathmatch)
+		return false;
+	if (!m_evaluationService.CompleteDeathmatch(gameLoopId, orderedPlayers))
+		return false;
+	m_gameLoopService.FinishDeathmatch();
+	return true;
+}
+
 std::optional<BestArtworkRecord> Room::GetBestArtwork() const
 {
 	return m_evaluationService.GetBestArtwork();

@@ -89,6 +89,9 @@ enum class PacketIdentifier : uint16
 	C2SEvaluationSubmitRequest=				2300,			//C2S
 	S2CEvaluationResultNotification=		2301,			//Broad
 
+	S2CMatchRankingNotification = 2302,
+	C2SDeathmatchResultRequest = 2303, // Current host only
+
 	// 2400~2499: Object
 	C2SHostObjectSpawnRequest =				2400,			// H2S (Host only)
 	S2CObjectSpawnNotification =			2401,			// S2C Broad

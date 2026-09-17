@@ -63,6 +63,9 @@ void GameLoopNetworkEvents::Publish(const GameLoopEvent& event)
             const auto host = _sessions.FindByPlayerId(room->GetHostPlayerId());
             if (host && host->IsConnected())
                 HostAuthorityRoomLifecycle::HandleMatchCompleted(*host, room, e.EndedInfo);
+        },
+        [&](const MatchRankingPublished& e) {
+            EvaluationBroadcaster::BroadcastMatchRanking(_sessions, *room, e.Result);
         }
     }, event);
 }

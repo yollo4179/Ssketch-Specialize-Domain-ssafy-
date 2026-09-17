@@ -15,6 +15,8 @@ struct EvaluationEntry;
 class EvaluationHandler final
 {
 public:
+	static bool HandleDeathmatchResult(ClientSession& session,
+		const EvaluationPacket::C2SDeathmatchResultRequestPrefix& request, PacketBytes payload);
 	static bool HandleEvaluationSubmitRequest(
 		ClientSession& session,
 		const EvaluationPacket::C2SEvaluationSubmitRequestPrefix& request,
