@@ -44,3 +44,12 @@ struct ArtworkSnapshot
 	std::vector<DrawStroke> Strokes;
 
 };
+
+struct ArtworkOwnershipState
+{
+	ArtworkId ArtworkIdentifier = InvalidArtworkId;
+	PlayerId OriginalOwner = InvalidPlayerId;
+	PlayerId CurrentOwner = InvalidPlayerId;
+	PlayerId Carrier = InvalidPlayerId;
+	PlayerId CurrentHouseOwner = InvalidPlayerId; // 0 = outside, does not clear CurrentOwner
+};

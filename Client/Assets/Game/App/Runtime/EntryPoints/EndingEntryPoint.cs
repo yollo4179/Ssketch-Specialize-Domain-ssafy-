@@ -226,7 +226,8 @@ public sealed class EndingEntryPoint : MonoBehaviour
             GUI.Label(
                 new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
                 "결투 우승 — " + MatchResult.DeathmatchWinner.Label + "   (동점 " +
-                MatchResult.TiedAtTopCount + "명, " + MatchResult.DeathmatchWinner.Score + "점)",
+                MatchResult.TiedAtTopCount + "명, " +
+                ScoreText(MatchResult.DeathmatchWinner.Score) + "점)",
                 _line);
         }
         // 최상위가 동점인데 결투를 못 한 경우입니다 (결투장을 세우지 못했거나 단독 씬).
@@ -237,14 +238,14 @@ public sealed class EndingEntryPoint : MonoBehaviour
             GUI.Label(
                 new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
                 "동점 " + MatchResult.TiedAtTopCount + "명 — 데스매치로 가립니다   (" +
-                winner.Score + "점)", _line);
+                ScoreText(winner.Score) + "점)", _line);
         }
         else
         {
             _line.normal.textColor = new Color(1f, 1f, 1f, fade);
             GUI.Label(
                 new Rect(0f, Screen.height * 0.13f, Screen.width, 30f),
-                "우승 — " + winner.Label + "   (" + winner.Score + "점)", _line);
+                "우승 — " + winner.Label + "   (" + ScoreText(winner.Score) + "점)", _line);
         }
 
         if (MatchResult.BestPainting != null)
@@ -256,6 +257,8 @@ public sealed class EndingEntryPoint : MonoBehaviour
                 "   (" + MatchResult.BestPaintingScore + "점)", _small);
         }
     }
+
+    private static string ScoreText(float score) => score.ToString("0.##");
 
     private void DrawRanking(Rect panel)
     {
@@ -272,7 +275,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
 
             GUI.Label(
                 new Rect(panel.x, panel.y + 26f + i * RankingRowHeight, panel.width, 22f),
-                (i + 1) + "위   " + entry.Label + "   —   " + entry.Score + "점",
+                (entry.Rank != 0 ? entry.Rank : i + 1) + "위   " + entry.Label + "   —   " + ScoreText(entry.Score) + "점",
                 _small);
         }
     }

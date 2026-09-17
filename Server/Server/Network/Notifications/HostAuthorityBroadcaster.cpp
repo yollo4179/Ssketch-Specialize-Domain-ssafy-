@@ -1,5 +1,33 @@
 #include "pch.h"
 #include "Network/Notifications/HostAuthorityBroadcaster.h"
+
+std::vector<BYTE> HostAuthorityBroadcaster::BuildArtworkOwnership(const ArtworkOwnershipPublished& event)
+{
+    if (event.Artworks.size() > MaxRoomPlayerCount) return {};
+    HostAuthorityPacket::S2CArtworkOwnershipPrefix prefix{};
+    prefix.GameLoopId = event.GameLoopId;
+    prefix.Round = event.Round;
+    prefix.ArtworkCount = static_cast<uint8>(event.Artworks.size());
+    PacketUtils::SetHeader(prefix.Header, PacketIdentifier::S2CArtworkOwnershipNotification,
+        sizeof(prefix) + event.Artworks.size() * sizeof(HostAuthorityPacket::ArtworkOwnershipRecord));
+    std::vector<BYTE> bytes;
+    PacketUtils::Append(bytes, prefix);
+    for (const auto& artwork : event.Artworks)
+        PacketUtils::Append(bytes, HostAuthorityPacket::ArtworkOwnershipRecord{
+            artwork.ArtworkIdentifier, artwork.OriginalOwner, artwork.CurrentOwner, artwork.Carrier,
+            artwork.CurrentHouseOwner});
+    return bytes;
+}
+
+void HostAuthorityBroadcaster::BroadcastArtworkOwnership(SessionManager& sessions, const Room& room,
+    const ArtworkOwnershipPublished& event)
+{
+    const auto bytes = BuildArtworkOwnership(event);
+    if (bytes.empty()) return;
+    for (const auto player : room.GetPlayerIds())
+        if (const auto session = sessions.FindByPlayerId(player))
+            PacketUtils::SendBytes(*session, bytes);
+}
 #include <algorithm>
 
 namespace

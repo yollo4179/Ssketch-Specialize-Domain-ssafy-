@@ -149,41 +149,32 @@ public sealed class MorningReviewStage
     {
         if (stand == null || stand.Review == null) return;
 
-        int selectedIndex = 0;
-        for (int i = 0; i < _gallery.Stands.Count; i++)
-        {
-            if (_gallery.Stands[i] != stand) continue;
-
-            selectedIndex = i;
-            break;
-        }
-
-        OpenCard(selectedIndex);
+        ShowCard(stand.Review);
     }
 
-    private void OpenCard(int initialIndex)
+    private void OpenFirstCard()
     {
         if (_gallery == null || _gallery.Stands.Count == 0) return;
 
-        List<PaintingReview> ordered = new List<PaintingReview>(_gallery.Stands.Count);
         for (int i = 0; i < _gallery.Stands.Count; i++)
         {
             PaintingReview review = _gallery.Stands[i].Review;
-            if (review != null) ordered.Add(review);
-        }
+            if (review == null) continue;
 
-        ShowCard(ordered, initialIndex);
+            ShowCard(review);
+            return;
+        }
     }
 
-    private void ShowCard(IReadOnlyList<PaintingReview> ordered, int initialIndex)
+    private void ShowCard(PaintingReview review)
     {
-        if (ordered == null || ordered.Count == 0) return;
+        if (review == null || review.Painting == null) return;
 
         EnsureCard();
         if (_card == null) return;
 
         _services.UI.Open<UI_MorningReview>();
-        _card.BeginReview(ordered, _prompt, initialIndex);
+        _card.BeginReview(review, _prompt);
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -197,7 +188,7 @@ public sealed class MorningReviewStage
     {
         if (_gallery != null)
         {
-            OpenCard(0);
+            OpenFirstCard();
             return IsCardOpen;
         }
 
@@ -211,7 +202,7 @@ public sealed class MorningReviewStage
         if (ordered.Count == 0) return false;
 
         _prompt = prompt;
-        ShowCard(ordered, 0);
+        ShowCard(ordered[0]);
         return IsCardOpen;
     }
 
@@ -256,9 +247,10 @@ public sealed class MorningReviewStage
 
     private void OnCardSubmitted(PaintingReview review)
     {
-        // 점수를 먼저 내보냅니다. 카드는 열어 두어 화살표로 다른 그림을 평가하거나
-        // 이미 제출한 점수를 수정할 수 있게 합니다.
+        // 점수를 먼저 내보낸 뒤 카드를 닫습니다. 다른 그림은 해당 전시물 앞에서 다시
+        // 상호작용해야 하며, 이미 평가한 그림도 같은 방법으로 다시 열어 수정합니다.
         Submitted?.Invoke(review);
+        CloseCard();
 
         if (_gallery != null && _gallery.AllReviewed) RaiseCompleted();
     }

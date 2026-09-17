@@ -1,5 +1,133 @@
 # AI Handoff
 
+## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
+
+- 서버 EvaluationPacket.h, EvaluationBroadcaster.cpp 및 Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md의 TCP 4바이트 헤더/7바이트 prefix/13바이트 entry 계약에 맞춰 DTO·codec·registry 추가.
+- GameLoopClientService가 같은 판의 Status=3 결과만 보관하고 InGamePhaseCoordinator가 PhaseController.ApplyServerFinalScores로 전달. 씬 진입 전 수신·2901 선행 수신을 처리하며 Reset/새 판에서 비운다.
+- 서버 누적 float 점수와 Rank를 MatchResult 및 Ending까지 반영. 데스매치 확정 순위를 점수로 재계산하거나 다시 로컬 데스매치를 시작하지 않는다.
+- Runtime/Editor dotnet 빌드 및 diff 공백 검사 수행. 바이너리 레이아웃·잘못된 길이·서버 Rank·종료 후 수신/Reset 회귀 테스트 추가. NUnit 실행·Unity Play Mode·실서버 왕복은 미실행.
+- 이번 범위는 최종 평가 점수 수신. Status=1/2는 최종 결과로 사용하지 않는다. 서버 Deathmatch 페이즈=4 및 호스트 2303 결과 제출은 미연결이므로 최상위 동점 판의 전체 진행은 후속 작업이 필요하다.
+- 루트 PACKET_SPEC.md의 평가 절은 구형 계약이며 새 2302는 위 서버 소유 명세를 기준으로 연결. DayNightV5 로컬 문서는 현재 체크아웃에 없다.
+
+
+## 2026-09-17 — 서버 최종 점수 패킷 연동 대기 경로
+
+- 최종 점수 패킷 DTO가 정해지면 수신 목록을 `ServerFinalScoreEntry` 목록으로 변환해
+  `new ServerFinalScoreSnapshot(gameLoopId, scores)`를 만들고
+  `PhaseController.Current.ApplyServerFinalScores(snapshot)`을 호출하면 된다.
+- 정상 2901은 서버 스냅샷이 없으면 Ending으로 이동하지 않는다. 최종 패킷은 마지막
+  EvaluationResult에서 2901보다 먼저 보낼 예정이므로 정상 운영에서는 대기가 발생하지 않는다.
+- 네트워크 최종 순위는 더 이상 `MatchParticipant.TotalScore`를 읽지 않는다. 로컬 누적과
+  `BuildRanking`은 오프라인/레거시 경로 보존용이다.
+- 서버 패킷에는 `GameLoopId`, `PlayerId`, 최종 누적 `float` 점수가 필요하다. 서버가 표시용
+  정수를 확정하는 계약으로 바뀌면 스냅샷 생성 어댑터에서 변환 정책을 명시해야 한다.
+- Runtime/Editor 빌드 성공. 실제 패킷 수신과 Unity Play Mode 검증은 패킷 추가 후 필요하다.
+
+## 2026-09-17 — 평가 버튼 중복 패킷 최적화
+
+- 확인: ReviewService, PaintingReview, ReviewMessages, UI_MorningReview.OnSubmitClicked,
+  InGameEntryPoint.SubmitReview 및 기존 ReviewSubmissionTests.
+- 변경: ReviewService의 마지막 성공 스냅샷 비교, 라운드/Reset 세대 검사 및 현재 입력과
+  일치할 때만 전송 상태 표시. PaintingReview의 동일 입력 상태 보존. 누적 목록 규격은 유지.
+- ReviewSubmissionTests에 동일 입력 반복·점수/한줄평 변경·전송 중 연타·이전 전송 완료 시
+  변경 내용 상태 보존·실패 재시도·라운드/루프/Reset 초기화 테스트 6개 추가.
+- 검증: dotnet build Client/Assembly-CSharp-Editor.csproj --no-restore -v quiet 성공,
+  오류 0/기존 경고 16개. diff 공백 검사 통과. NUnit 실행/Play Mode/서버 왕복 미실행.
+- Unity Editor 제어 도구는 제공되지 않았다. AGENTS의 DayNightV5 로컬 문서도 없어
+  해당 계획 문서는 갱신하지 않았다. 기존 사용자/Editor 변경은 보존했다.
+
+## 2026-09-17 — 메인 화면 낮·밤 스킨별 배경음악
+
+- 메인 화면은 아무 곳이나 누르면 낮↔밤 그림이 바뀌는데(`MainPageSkin`) 곡은 하나뿐이라
+  밤 화면에 낮 피아노가 흘렀다. 밤 곡을 짝으로 붙였다 — `Locations/Moonlit Forest -
+  Main Loop`(126초, 달빛 숲).
+- `START_MENU`(100) 는 이름만 `START_MENU_DAY` 로 바꾸고 **번호는 그대로 뒀다.** 밤은
+  `START_MENU_NIGHT = 102` 로 받았다 — 101 이 이미 대기방이라 낮을 101 로 밀어 붙여
+  쓰려면 번호를 다시 매겨야 하고, 그러면 카탈로그가 물고 있는 곡이 조용히 뒤바뀐다.
+- `BgmPlan.TryResolve` 가 `mainPageNight` 를 받는다. **로비까지 밤을 따라간다** — 밤으로
+  바꿔 두고 방 목록에 들어갔을 때 곡만 낮으로 돌아오면 같은 화면인데 음악이 뒤바뀐
+  것처럼 들린다. 대기방·인게임·엔딩은 스킨과 무관하게 자기 곡을 쓴다(테스트로 고정).
+- `BgmDirector` 는 `MainPageSkin.IsNight` 를 관찰한다. **`FindObjectsInactive.Include` 로
+  찾는 것이 핵심** — 방 목록·방 만들기로 들어가면 `UI_StartBG` 가 통째로 꺼지고, 기본
+  탐색은 꺼진 것을 건너뛰어 그 순간 스킨을 잃고 곡이 낮으로 돌아간다. 찾은 참조는 들고
+  있다가 씬이 바뀔 때만 버린다.
+- 시작 화면을 지나지 않고 들어온 경우(개발 중 로비에서 바로 Play)를 위해
+  `MainPageSkin.PrefersNight` 정적 접근자를 추가했다 — 스킨이 `PlayerPrefs` 에 남겨 둔
+  취향을 컴포넌트 없이 읽는다.
+- 검증: EditMode `BgmPlanTests` **9/9** 통과(밤 곡 분리, 로비 승계, 게임 안까지 번지지
+  않음 포함). Play Mode 로 StartScene 에서 `skin.Toggle()` 을 실제로 불러
+  `START_MENU_DAY`(`Casual Menu PIANO LOOP` vol 0.48) → `START_MENU_NIGHT`
+  (`Moonlit Forest - Main Loop` vol 0.91) → 다시 낮으로 **양방향 전환을 확인했다.**
+  크로스페이드 후 소스는 한 개만 남고, Console 에러·경고 0. 테스트로 바뀐 PlayerPrefs
+  취향은 낮(0)으로 되돌려 두었다.
+- 바꾼 파일: `Core/IDs/eBgmId.cs`, `App/Runtime/Audio/BgmPlan.cs`,
+  `App/Runtime/Audio/BgmDirector.cs`, `UI/StartScene/Runtime/MainPageSkin.cs`,
+  `Infrastructure/Audio/Resources/AudioCatalog.asset`, `Tests/Editor/BgmPlanTests.cs`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_USED_LIST.md`.
+  새 파일: `ThirdPartyUsed/Ultimate Game Music Collection/Locations/Moonlit Forest -
+  Main Loop.ogg`.
+
+
+## 2026-09-17 — 화면·페이즈별 배경음악 6곡
+
+- 비어 있던 `eBgmId` 에 번호 6개를 채우고(화면 100·101, 페이즈 200~202, 특수 300),
+  Ultimate Game Music Collection 에서 곡을 골라 `AudioCatalog.asset` 에 이었다.
+  시작 화면·로비=`Casual Menu PIANO LOOP`, 대기방=`Playtime LOOP`,
+  낮 그리기=`Calm Bright LOOP`, 밤=`Lurking LOOP`, 아침 평가=`Pizz Menu BASIC LOOP`,
+  엔딩 컷씬=`Calm Ambient MINIMAL LOOP`.
+- **재생 배선은 이미 다 있었다** — `AudioManager.PlayBgm`·`AudioRoot` 의 2소스 크로스페이드·
+  `AudioCatalog.BgmEntry` 가 전부 구현돼 있고 부르는 곳만 없었다. 새로 만든 것은
+  `App/Runtime/Audio/BgmPlan.cs`(어느 화면에 어떤 곡인지 정하는 순수 함수)와
+  `BgmDirector.cs`(씬 전환 구독 + 페이즈 관찰) 둘뿐이다.
+- **씬 에셋과 기존 스크립트를 하나도 고치지 않았다.** `BgmDirector` 는
+  `RuntimeInitializeOnLoadMethod` 로 스스로 일어나고(`HostAuthorityPlaytestRunner` 와 같은
+  이유), 페이즈는 `PhaseController` 를 고쳐 이벤트를 붙이는 대신 **밖에서 매 프레임
+  관찰**한다(`DayNightController` 가 하늘을 맞추는 방식). 씬 여섯 개를 저장하지 않아도
+  되고, 다른 세션이 편집 중인 `EndingScene`·`PhaseController.cs` 와 겹치지 않는다.
+  **`PhaseController.Current` 만 씁니다** — `Instance` 는 없으면 만들면서
+  `MatchResult.Clear` 를 불러 엔딩 성적표를 지운다.
+- 로비가 시작 화면과 같은 번호(`START_MENU`)인 것은 의도다. 번호가 다르면 방 목록을
+  열고 닫을 때마다 곡이 끊고 다시 시작한다. 로딩 화면과 개발용 씬(`NetworkTest`,
+  샌드박스)은 `TryResolve` 가 false 를 돌려주어 **음악을 건드리지 않는다**(멈추지도
+  않는다 — 멈추면 다음 씬에서 짧은 무음이 생긴다).
+- 곡 파일은 `.wav`(합계 50.1MB, LFS 대상 아님)를 그대로 커밋하지 않고 libvorbis
+  `-q:a 5` 로 변환해 `Assets/ThirdPartyUsed/Ultimate Game Music Collection/` 에 넣었다
+  (합계 5.6MB). 임포트 설정은 6개 모두 Streaming + Vorbis + preload 끔. 카탈로그 Volume
+  은 ffmpeg `ebur128` 로 -24 LUFS 에 맞춘 값이다. 근거와 절차는
+  `Docs/THIRD_PARTY_ASSETS.md` 의 "사용 중 — Ultimate Game Music Collection" 절.
+- 검증: EditMode `BgmPlanTests` 6/6 통과(씬별 매핑, 번호 구간 규약, **모든 번호가
+  카탈로그에 연결됐는지**). Play Mode 로 StartScene 을 띄워 `AudioRoot.CurrentBgm ==
+  START_MENU`, `Casual Menu PIANO LOOP` 가 `volume 0.48`·`loop` 로 실제 재생되는 것을
+  확인했다. Console 에러 0.
+  **대기방·인게임 낮/밤/평가·엔딩은 실제로 들어보지 못했다** — 방 입장과 서버 세션이
+  필요하다. 그 네 자리는 매핑 테스트와 카탈로그 연결까지만 확인된 상태다.
+- 새 파일: `App/Runtime/Audio/BgmPlan.cs`, `App/Runtime/Audio/BgmDirector.cs`,
+  `Tests/Editor/BgmPlanTests.cs`, `ThirdPartyUsed/Ultimate Game Music Collection/` 6곡.
+  바꾼 파일: `Core/IDs/eBgmId.cs`, `Infrastructure/Audio/Resources/AudioCatalog.asset`,
+  `Shared/Audio/README.md`, `Docs/THIRD_PARTY_ASSETS.md`,
+  `Docs/THIRD_PARTY_USED_LIST.md`.
+
+
+## 2026-09-17 — Ultimate Game Music Collection 반입 위치 정리
+
+- 새로 받은 음악 팩이 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에
+  풀려 있었다. `ThirdPartyPackRelocator` 의 `Moves` 에 항목을 추가하고 Dry Run(실패 0) 뒤
+  실행해 `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 옮겼다. `.wav` 505개 /
+  약 5.1GB, 12개 갈래 폴더. 최상위에 잔여 폴더·`.meta` 없음.
+- 팩 GUID 572개를 씬·프리팹·`.asset` 전체와 대조해 참조 0건을 확인했다(`AudioCatalog.asset`
+  은 아직 `_entries: []`). 따라서 이동으로 끊긴 참조도 없다. 오디오 클립만 들어 있어
+  `Packages/manifest.json`·`ProjectSettings.asset` 에 부작용도 없다.
+- `Client/.gitignore` 에 `/Assets/ThirdParty/Ultimate Game Music Collection/` 과 최상위
+  재임포트 방어 두 줄을 등록했다. **`.wav` 는 LFS 대상이 아니므로**(`git check-attr` 확인)
+  실제로 쓸 곡을 `ThirdPartyUsed/` 로 승격할 때 `.ogg` 변환이나 LFS 규칙 추가가 먼저다.
+- 벤더 임포트 기본값이 `Decompress On Load` + `Preload Audio Data` + `3D` 라서 BGM 으로
+  쓰려면 `Shared/Audio/README.md` 규칙(Streaming + Vorbis)대로 고쳐야 한다. 갈래별 구성과
+  파일명 규칙(`LOOP`/`STING`/`PARTS`)은 `Docs/THIRD_PARTY_ASSET_LIST.md` 에 적었다.
+- 바꾼 파일: `Assets/Game/Tools/Editor/ThirdPartyPackRelocator.cs`, `.gitignore`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_ASSET_LIST.md`.
+  *(검증: 이동 후 `FindAssets t:AudioClip` 505개, Console 에러 0, `git check-ignore` 통과.
+  곡을 실제로 재생해 보지는 않았다.)*
+
 ## 2026-09-17 — 로그 사용법 문서
 
 - Docs/log-system.md에 기본 비활성화, 코드·런타임 설정, 메서드 사용 예,

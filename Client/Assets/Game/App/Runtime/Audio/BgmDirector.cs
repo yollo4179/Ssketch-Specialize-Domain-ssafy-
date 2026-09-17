@@ -19,6 +19,11 @@ using UnityEngine.SceneManagement;
 /// <b><see cref="PhaseController.Instance"/>를 쓰지 않습니다.</b> 그쪽은 없으면 새로
 /// 만들고, 그 <c>Awake</c>가 <c>MatchResult.Clear</c>를 부릅니다 — 음악을 걸려다
 /// 엔딩 성적표를 지우게 됩니다. 아직 없으면 그냥 이번 프레임을 넘깁니다.
+///
+/// <b>메인 화면의 낮·밤 스킨도 같은 방식으로 봅니다.</b>
+/// <see cref="MainPageSkin.Changed"/> 이벤트가 있지만, 그 컴포넌트는 씬이 올라온 뒤
+/// <c>UI_StartBG</c> 프리팹과 함께 생기므로 구독하려면 "아직 없음"을 따로 다뤄야 합니다.
+/// 이미 매 프레임 도는 관찰이 있으니 <see cref="MainPageSkin.IsNight"/>를 같이 읽습니다.
 /// </remarks>
 [DisallowMultipleComponent]
 public sealed class BgmDirector : MonoBehaviour
@@ -36,6 +41,20 @@ public sealed class BgmDirector : MonoBehaviour
     private bool _sceneHasPlan;
 
     private string _sceneName = string.Empty;
+
+    /// <summary>메인 화면의 낮·밤 스킨입니다. 시작 화면이 아니면 null 입니다.</summary>
+    private MainPageSkin _mainPageSkin;
+
+    /// <summary>
+    /// 마지막으로 본 스킨 상태입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>로비로 넘어가도 들고 갑니다.</b> 로비에는 스킨 컴포넌트가 없으므로, 여기
+    /// 기억해 둔 값이 없으면 밤에 방 목록을 열 때마다 곡이 낮으로 돌아갑니다. 시작
+    /// 화면을 한 번도 지나지 않고 들어온 경우(개발 중 로비에서 바로 Play)에는
+    /// <see cref="MainPageSkin"/>이 저장해 둔 취향을 읽어 맞춥니다.
+    /// </remarks>
+    private bool _mainPageNight;
 
     /// <summary>
     /// 첫 씬이 올라온 뒤 스스로 일어납니다.
@@ -65,6 +84,7 @@ public sealed class BgmDirector : MonoBehaviour
         }
 
         _instance = this;
+        _mainPageNight = MainPageSkin.PrefersNight;
     }
 
     private void OnEnable()
@@ -92,7 +112,11 @@ public sealed class BgmDirector : MonoBehaviour
     private void AdoptScene(string sceneName)
     {
         _sceneName = sceneName;
-        _sceneHasPlan = BgmPlan.TryResolve(sceneName, GamePhase.Day, out _);
+        _sceneHasPlan = BgmPlan.TryResolve(sceneName, GamePhase.Day, _mainPageNight, out _);
+
+        // 씬이 바뀌면 앞 씬의 컴포넌트는 파괴됩니다. 들고 있던 참조를 그대로 두면
+        // 파괴된 객체를 계속 읽습니다.
+        _mainPageSkin = null;
         Apply();
     }
 
@@ -112,12 +136,39 @@ public sealed class BgmDirector : MonoBehaviour
             return;
         }
 
+        TrackMainPageSkin();
+
         GamePhase current = phase != null ? phase.CurrentPhase : GamePhase.Day;
-        if (!BgmPlan.TryResolve(_sceneName, current, out eBgmId id)) return;
+        if (!BgmPlan.TryResolve(_sceneName, current, _mainPageNight, out eBgmId id)) return;
         if (id == _applied) return;
 
         Audio?.PlayBgm(id);
         _applied = id;
+    }
+
+    /// <summary>
+    /// 메인 화면의 낮·밤 스킨을 따라갑니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>꺼진 오브젝트까지 찾습니다</b>(<see cref="FindObjectsInactive.Include"/>).
+    /// 방 목록·방 만들기로 들어가면 <c>UI_StartBG</c>가 통째로 꺼지는데, 기본 탐색은
+    /// 꺼진 것을 건너뛰어 그 순간 스킨을 잃고 곡이 낮으로 돌아갑니다.
+    ///
+    /// 찾은 뒤에는 참조를 들고 있습니다 — 매 프레임 탐색하지 않기 위해서입니다.
+    /// </remarks>
+    private void TrackMainPageSkin()
+    {
+        if (_sceneName != SceneCatalog.GetSceneName(eSceneId.Start)) return;
+
+        if (_mainPageSkin == null)
+        {
+            // 스킨은 씬이 올라온 뒤 UI 프리팹과 함께 생깁니다. 찾을 때까지 매 프레임
+            // 봅니다 — 시작 화면에서만 도는 탐색이고, 찾으면 멈춥니다.
+            _mainPageSkin = FindFirstObjectByType<MainPageSkin>(FindObjectsInactive.Include);
+            if (_mainPageSkin == null) return;
+        }
+
+        _mainPageNight = _mainPageSkin.IsNight;
     }
 
     /// <summary>

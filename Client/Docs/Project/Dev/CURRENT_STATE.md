@@ -1,5 +1,40 @@
 # Current Implementation State
 
+## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
+
+- 서버 EvaluationPacket.h, EvaluationBroadcaster.cpp 및 Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md의 TCP 4바이트 헤더/7바이트 prefix/13바이트 entry 계약에 맞춰 DTO·codec·registry 추가.
+- GameLoopClientService가 같은 판의 Status=3 결과만 보관하고 InGamePhaseCoordinator가 PhaseController.ApplyServerFinalScores로 전달. 씬 진입 전 수신·2901 선행 수신을 처리하며 Reset/새 판에서 비운다.
+- 서버 누적 float 점수와 Rank를 MatchResult 및 Ending까지 반영. 데스매치 확정 순위를 점수로 재계산하거나 다시 로컬 데스매치를 시작하지 않는다.
+- Runtime/Editor dotnet 빌드 및 diff 공백 검사 수행. 바이너리 레이아웃·잘못된 길이·서버 Rank·종료 후 수신/Reset 회귀 테스트 추가. NUnit 실행·Unity Play Mode·실서버 왕복은 미실행.
+- 이번 범위는 최종 평가 점수 수신. Status=1/2는 최종 결과로 사용하지 않는다. 서버 Deathmatch 페이즈=4 및 호스트 2303 결과 제출은 미연결이므로 최상위 동점 판의 전체 진행은 후속 작업이 필요하다.
+- 루트 PACKET_SPEC.md의 평가 절은 구형 계약이며 새 2302는 위 서버 소유 명세를 기준으로 연결. DayNightV5 로컬 문서는 현재 체크아웃에 없다.
+
+
+## 2026-09-17 — 서버 권위 최종 점수 표시 경로 선구현
+
+- 아직 정해지지 않은 최종 점수 패킷과 게임 로직을 분리하기 위해
+  `ServerFinalScoreSnapshot`/`ServerFinalScoreEntry` 모델을 추가했다. 점수는 PlayerId별
+  `float` 누적값이며 빈 목록·0 PlayerId·NaN/Infinity·음수·중복 PlayerId를 거부한다.
+- 네트워크 매치는 스냅샷을 `PhaseController.ApplyServerFinalScores`로 먼저 보관하고,
+  같은 GameLoopId의 정상 `2901 GameLoopEnd`까지 모두 확인한 뒤에만 서버 점수로
+  `MatchResult`를 만든다. 2901이 먼저 오면 로컬 점수로 대체하지 않고 스냅샷을 기다린다.
+- 기존 `MatchResultBuilder.BuildRanking` 로컬 계산은 오프라인/레거시용으로 유지했다.
+  네트워크 최종 순위·최상위 동점·데스매치 참가자는 `BuildRankingFromServer` 결과를 쓴다.
+- Ending 점수는 서버의 소수 누적 점수를 최대 소수 둘째 자리까지 표시한다.
+- Runtime/Editor C# 빌드 오류 0. 기존 경고 2/14개 유지. Unity Editor가 프로젝트를 열고
+  있어 별도 batch EditMode 실행은 하지 못했으며 실제 새 패킷 연동·Play Mode는 미검증이다.
+
+## 2026-09-17 — 평가 중복 전송 방지
+
+- ReviewService는 같은 게임 루프·라운드에서 마지막 전송 성공 목록과 점수·한줄평이
+  동일하면 2300을 보내지 않는다. 전송 중 연타도 전송 게이트 안에서 비교해 생략한다.
+- 점수나 한줄평 변경 시 기존 누적 목록 전체를 보내며, 실패한 내용은 재시도할 수 있다.
+  루프·라운드 변경 및 Reset 시 비교 이력을 비운다.
+- PaintingReview는 동일 입력 재제출 시 전송·확정 상태를 유지한다. 이전 전송 완료가
+  그동안 변경된 로컬 평가를 전송 완료로 표시하지 않는다.
+- 회귀 테스트 6개 추가. Runtime/Editor C# 빌드 오류 0(기존 경고 16개).
+  NUnit 실행·Unity Play Mode·실제 서버 왕복 검증은 미실행.
+
 ## 2026-09-17 — 공통 로그 처리
 
 - Core/Logging의 LogPrinter가 Assets/Game의 런타임·에디터 로그를 출력한다.

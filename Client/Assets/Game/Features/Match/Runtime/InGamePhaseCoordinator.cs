@@ -54,11 +54,11 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 _handledGameLoopId = state.GameLoopId;
                 _handledTransitionId = 0;
                 _phaseController.BeginServerGameLoop(
-                    state.CurrentRound, state.TotalRounds);
+                    state.GameLoopId, state.CurrentRound, state.TotalRounds);
                 break;
             case GameLoopChangeKind.RoundStarted:
                 _phaseController.ApplyServerRoundStarted(
-                    state.CurrentRound, state.TotalRounds);
+                    state.GameLoopId, state.CurrentRound, state.TotalRounds);
                 break;
             case GameLoopChangeKind.PhaseStarted:
                 _handledTransitionId = 0;
@@ -82,10 +82,14 @@ public sealed class InGamePhaseCoordinator : IDisposable
             case GameLoopChangeKind.RoundEnded:
                 _phaseController.ApplyServerRoundEnded(state.CurrentRound);
                 break;
+            case GameLoopChangeKind.FinalScoresChanged:
+                _phaseController.ApplyServerFinalScores(_gameLoop.FinalScores);
+                break;
             case GameLoopChangeKind.LoopEnded:
                 _setMovementEnabled?.Invoke(false);
                 _phaseController.ApplyServerGameLoopEnded(
-                    state.CurrentRound, state.EndReason ?? GameLoopEndReason.ServerError);
+                    state.GameLoopId, state.CurrentRound,
+                    state.EndReason ?? GameLoopEndReason.ServerError);
                 break;
             case GameLoopChangeKind.Reset:
                 _handledGameLoopId = 0;
@@ -98,12 +102,16 @@ public sealed class InGamePhaseCoordinator : IDisposable
     {
         if (state == null || state.Status == GameLoopClientStatus.Idle) return;
         _handledGameLoopId = state.GameLoopId;
-        _phaseController.BeginServerGameLoop(state.CurrentRound, state.TotalRounds);
+        _phaseController.BeginServerGameLoop(
+            state.GameLoopId, state.CurrentRound, state.TotalRounds);
 
+        if (_gameLoop.FinalScores != null)
+            _phaseController.ApplyServerFinalScores(_gameLoop.FinalScores);
         if (state.Status == GameLoopClientStatus.Finished)
         {
             _phaseController.ApplyServerGameLoopEnded(
-                state.CurrentRound, state.EndReason ?? GameLoopEndReason.ServerError);
+                state.GameLoopId, state.CurrentRound,
+                state.EndReason ?? GameLoopEndReason.ServerError);
             return;
         }
 

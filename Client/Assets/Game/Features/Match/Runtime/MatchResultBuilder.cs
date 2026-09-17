@@ -71,6 +71,7 @@ public static class MatchResultBuilder
                     $"totalScore={participant.TotalScore}");
                 ranking.Add(new MatchResult.Entry
                 {
+                    PlayerIdentifier = participant.PlayerIdentifier,
                     Label = participant.DisplayName,
                     ActorLabel = participant.Label,
                     SkinId = SkinFor(participant),
@@ -100,6 +101,73 @@ public static class MatchResultBuilder
             LogPrinter.Log(LogTag.Match, $"[Match] 성적표 {ranking.Count}명 / {totalRounds}라운드 · "
                 + $"1위 {ranking[0].Label} {ranking[0].Score}점");
         }
+    }
+
+    /// <summary>
+    /// 서버가 확정한 최종 누적 점수로 성적표를 만듭니다. 로컬 라운드 합산값은
+    /// 사용하지 않습니다.
+    /// </summary>
+    public static bool BuildRankingFromServer(
+        MatchDirector match, ServerFinalScoreSnapshot snapshot, int totalRounds)
+    {
+        if (match == null || snapshot == null) return false;
+        if (snapshot.Scores.Count != match.Participants.Count)
+        {
+            LogPrinter.LogError(
+                $"[Evaluation][Final][Server] 참가자 수 불일치: " +
+                $"scores={snapshot.Scores.Count} participants={match.Participants.Count}");
+            return false;
+        }
+
+        var ranking = new List<MatchResult.Entry>(snapshot.Scores.Count);
+        for (int i = 0; i < snapshot.Scores.Count; i++)
+        {
+            ServerFinalScoreEntry score = snapshot.Scores[i];
+            MatchParticipant participant = match.FindByPlayerIdentifier(score.PlayerIdentifier);
+            if (participant == null)
+            {
+                LogPrinter.LogError(
+                    $"[Evaluation][Final][Server] 명단에 없는 PlayerId입니다: " +
+                    $"playerId={score.PlayerIdentifier}");
+                return false;
+            }
+
+            ranking.Add(new MatchResult.Entry
+            {
+                PlayerIdentifier = participant.PlayerIdentifier,
+                Label = participant.DisplayName,
+                Score = score.TotalScore,
+                Rank = score.Rank,
+                IsLocalPlayer = participant.IsLocalPlayer,
+            });
+        }
+
+        ranking.Sort((left, right) =>
+        {
+            if (left.Rank != 0 && right.Rank != 0) return left.Rank.CompareTo(right.Rank);
+            int byScore = right.Score.CompareTo(left.Score);
+            return byScore != 0
+                ? byScore
+                : left.PlayerIdentifier.CompareTo(right.PlayerIdentifier);
+        });
+
+        int tiedAtTopCount = 1;
+        while (tiedAtTopCount < ranking.Count &&
+               (ranking[0].Rank != 0 ? ranking[tiedAtTopCount].Rank == ranking[0].Rank : ranking[tiedAtTopCount].Score.Equals(ranking[0].Score)))
+        {
+            tiedAtTopCount++;
+        }
+
+        MatchResult.SetRanking(
+            ranking, totalRounds,
+            requiresDeathmatch: tiedAtTopCount > 1,
+            tiedAtTopCount: tiedAtTopCount);
+
+        LogPrinter.Log(LogTag.Evaluation,
+            $"[Evaluation][Final][ServerConfirmed] loop={snapshot.GameLoopId} " +
+            $"rounds={totalRounds} count={ranking.Count} " +
+            $"winnerPlayerId={ranking[0].PlayerIdentifier} winnerScore={ranking[0].Score:R}");
+        return true;
     }
 
     /// <summary>

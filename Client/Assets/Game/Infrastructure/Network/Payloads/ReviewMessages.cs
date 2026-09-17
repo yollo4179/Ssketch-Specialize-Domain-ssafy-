@@ -1,6 +1,92 @@
 using System;
 using System.Collections.Generic;
 
+public enum MatchRankingStatus : byte { AwaitingDeathmatch = 1, Deathmatch = 2, Final = 3 }
+
+public sealed class MatchRankingNotification : INetworkMessage
+{
+    public MatchRankingNotification(uint gameLoopId, MatchRankingStatus status,
+        IReadOnlyList<ServerFinalScoreEntry> entries, IReadOnlyList<ulong> deathmatchPlayers)
+    {
+        GameLoopId = gameLoopId; Status = status;
+        Entries = new List<ServerFinalScoreEntry>(entries).AsReadOnly();
+        DeathmatchPlayers = new List<ulong>(deathmatchPlayers).AsReadOnly();
+    }
+    public uint GameLoopId { get; }
+    public MatchRankingStatus Status { get; }
+    public IReadOnlyList<ServerFinalScoreEntry> Entries { get; }
+    public IReadOnlyList<ulong> DeathmatchPlayers { get; }
+}
+
+public sealed class MatchRankingNotificationCodec : IPayloadCodec<MatchRankingNotification>
+{
+    public byte[] Encode(MatchRankingNotification message)
+    {
+        Validate(message);
+        var writer = new PacketWriter(7);
+        writer.WriteUInt32(message.GameLoopId);
+        writer.WriteUInt8((byte)message.Status);
+        writer.WriteUInt8((byte)message.Entries.Count);
+        writer.WriteUInt8((byte)message.DeathmatchPlayers.Count);
+        foreach (var entry in message.Entries)
+        {
+            writer.WriteUInt64(entry.PlayerIdentifier);
+            writer.WriteSingle(entry.TotalScore);
+            writer.WriteUInt8(entry.Rank);
+        }
+        foreach (var player in message.DeathmatchPlayers) writer.WriteUInt64(player);
+        return writer.ToArray();
+    }
+    public MatchRankingNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        var reader = new PacketReader(payload.Span);
+        uint loop = reader.ReadUInt32();
+        var status = (MatchRankingStatus)reader.ReadUInt8();
+        byte count = reader.ReadUInt8(), fighterCount = reader.ReadUInt8();
+        if (count == 0 || count > EvaluationProtocol.MaximumEvaluationCount || fighterCount > count)
+            throw new ProtocolViolationException("Invalid ranking counts.");
+        var entries = new ServerFinalScoreEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            ulong player = reader.ReadUInt64();
+            float score = reader.ReadFiniteSingle("TotalScore");
+            byte rank = reader.ReadUInt8();
+            if (player == 0 || score < 0 || rank == 0 || rank > count)
+                throw new ProtocolViolationException("Invalid ranking entry.");
+            entries[i] = new ServerFinalScoreEntry(player, score, rank);
+        }
+        var fighters = new ulong[fighterCount];
+        for (int i = 0; i < fighters.Length; i++) fighters[i] = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(MatchRankingNotification));
+        var message = new MatchRankingNotification(loop, status, entries, fighters);
+        Validate(message);
+        return message;
+    }
+    private static void Validate(MatchRankingNotification message)
+    {
+        if (message == null || message.GameLoopId == 0 || (byte)message.Status < 1 || (byte)message.Status > 3 ||
+            message.Entries.Count == 0 || message.Entries.Count > EvaluationProtocol.MaximumEvaluationCount ||
+            message.DeathmatchPlayers.Count > message.Entries.Count || message.DeathmatchPlayers.Count == 1 ||
+            (message.Status != MatchRankingStatus.Final && message.DeathmatchPlayers.Count < 2))
+            throw new ProtocolViolationException("Invalid ranking header.");
+        var ids = new HashSet<ulong>();
+        byte previous = 0;
+        foreach (var entry in message.Entries)
+        {
+            if (entry == null || !ids.Add(entry.PlayerIdentifier) || entry.Rank == 0 ||
+                entry.Rank > message.Entries.Count || entry.Rank < previous)
+                throw new ProtocolViolationException("Invalid ranking entry.");
+            previous = entry.Rank;
+        }
+        if (message.Entries[0].Rank != 1)
+            throw new ProtocolViolationException("Ranking must start at rank 1.");
+        var fighters = new HashSet<ulong>();
+        foreach (var player in message.DeathmatchPlayers)
+            if (!ids.Contains(player) || !fighters.Add(player))
+                throw new ProtocolViolationException("Invalid deathmatch participant.");
+    }
+}
+
 public static class EvaluationProtocol
 {
     // Server MaxRoomPlayerCount (RoomTypes.h). Keep this wire limit in sync with the server.
