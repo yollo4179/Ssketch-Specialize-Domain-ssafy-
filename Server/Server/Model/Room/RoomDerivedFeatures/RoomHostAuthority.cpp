@@ -49,21 +49,27 @@ bool Room::StartLegacyGame(std::span<const PlayerId> expectedPlayerIds)
 }
 
 bool Room::EndHostAuthority(
-	PlayerId expectedHostPlayerId,
-	HostAuthorityEndedInfo& endedInfo)
+    PlayerId expectedHostPlayerId, HostAuthorityEndedInfo& endedInfo, GameLoopEndReason reason)
 {
-	LockGuard lock(m_lock);
-	return m_hostAuthorityService.End(
-		GetHostAuthorityRoomAccessLocked(), expectedHostPlayerId, endedInfo);
+    {
+        LockGuard lock(m_lock);
+        if (!m_hostAuthorityService.End(GetHostAuthorityRoomAccessLocked(), expectedHostPlayerId, endedInfo))
+            return false;
+    }
+    FinalizeMatchState(reason);
+    return true;
 }
 
-bool Room::EndHostAuthorityIfStalled(
-	const HostAuthorityStallCheckRequest& request)
+bool Room::EndHostAuthorityIfStalled(const HostAuthorityStallCheckRequest& request)
 {
-	LockGuard lock(m_lock);
-	return m_hostAuthorityService.EndIfStalled(
-		GetHostAuthorityRoomAccessLocked(),
-		request.ServerTick, request.TimeoutMilliseconds, request.EndedInfo);
+    {
+        LockGuard lock(m_lock);
+        if (!m_hostAuthorityService.EndIfStalled(GetHostAuthorityRoomAccessLocked(),
+            request.ServerTick, request.TimeoutMilliseconds, request.EndedInfo))
+            return false;
+    }
+    FinalizeMatchState(GameLoopEndReason::HostStalled);
+    return true;
 }
 
 bool Room::IsHostAuthorityActive() const

@@ -10,7 +10,8 @@
 #include "Network/Socket/SocketUtils.h"
 #include "Packets/HostAuthority/HostAuthorityPacket.h"
 #include "Packets/PacketIdentifier.h"
-#include "Handler/HostAuthority/HostAuthorityHandler.h"
+#include "Application/HostAuthority/HostAuthorityRoomLifecycle.h"
+#include "Network/Notifications/HostAuthorityBroadcaster.h"
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
 
@@ -474,19 +475,21 @@ void UdpService::TickHostAuthority()
 			continue;
 
 		const uint32 now = GetTickCount();
-		
+
 		ReportRoomSilence(room->GetRoomId(), now);
-		
+
 		const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
-		
-		
+
 		if (host != nullptr &&
 			host->IsConnected())
 		{
-			HostAuthorityHandler::HandleAuthorityHostStall(
-				*host,
-				room,
-				now);
+            const auto context = room->GetHostAuthorityContext();
+            // Use execution time, not enqueue time: newer snapshots may arrive while queued.
+            // A rejected periodic check is logged by Room and retried on the next tick.
+            (void)room->PushJob([room, host, context]() {
+                if (room->GetHostAuthorityContext() == context)
+                    HostAuthorityRoomLifecycle::HandleAuthorityHostStall(*host, room, GetTickCount());
+            });
 		}
 
 		// Network broadcast 주소가 아니라 같은 Room의 각 UDP endpoint로 동일 snapshot을 보냅니다.

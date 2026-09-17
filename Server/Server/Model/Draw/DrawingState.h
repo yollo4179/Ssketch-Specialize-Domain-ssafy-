@@ -73,7 +73,8 @@ public:
 		ArtworkId artworkId
 	) const;
 
-	std::vector<ArtworkSnapshot> CreateArtworkSnapshots() const;
+	std::vector<ArtworkSnapshot> CreateArtworkSnapshots(
+		const std::vector<PlayerId>& participantIds) const;
 
 private:
 
