@@ -150,6 +150,7 @@ public enum PacketId : ushort
     GamePhaseUpdateNotification = 2800,       // S2C Broad
 
     // 2900~2999: Server Authoritative GameLoop
+    MatchRankingNotification = 2302,         // S2C Broad
     GameLoopStartNotification = 2900,         // S2C Broad
     GameLoopEndNotification = 2901,           // S2C Broad
     GameRoundStartNotification = 2902,        // S2C Broad
