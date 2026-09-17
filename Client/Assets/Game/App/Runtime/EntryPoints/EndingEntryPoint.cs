@@ -120,6 +120,35 @@ public sealed class EndingEntryPoint : MonoBehaviour
         DrawNavigationButtons(waitingRoomButtonRect, mainMenuButtonRect);
     }
 
+    // 축제 연출(_celebration) 화면에서만 쓰는 단일 "대기실로 돌아가기" 버튼입니다.
+    // develop 의 2버튼 경로(ButtonRects/DrawNavigationButtons)는 그대로 두고, 연출
+    // 화면에서는 이쪽만 그립니다 — 병합에서 이 두 메서드가 빠져 컴파일이 깨졌습니다.
+    private static Rect ButtonRect()
+    {
+        return new Rect(
+            Screen.width * 0.5f - ButtonWidth * 0.5f,
+            Screen.height - ButtonMargin - ButtonHeight,
+            ButtonWidth,
+            ButtonHeight);
+    }
+
+    private void DrawBackButton(Rect rect)
+    {
+        // 게임이 끝나는 순간 누르고 있던 키/클릭이 그대로 흘러들어와 엔딩이 한 프레임 만에
+        // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
+        bool acceptsInput = AcceptsInput;
+
+        DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
+        _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
+        GUI.Label(rect, "대기실로 돌아가기 (Enter)", _small);
+
+        // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
+        if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
+        {
+            ReturnToWaitingRoom();
+        }
+    }
+
     private static void ButtonRects(out Rect waitingRoom, out Rect mainMenu)
     {
         float rowWidth = ButtonWidth * 2f + ButtonGap;
