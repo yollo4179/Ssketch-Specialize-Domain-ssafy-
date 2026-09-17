@@ -52,6 +52,7 @@ public sealed class DuelArenaStage
 
     /// <summary>결투가 진행 중입니까. 진행 중이면 매치는 아직 끝나지 않은 것입니다.</summary>
     public bool IsRunning => _bout != null;
+    public string LastDefeatedLabel { get; private set; }
 
     /// <summary>승부가 났습니다. 이긴 사람의 라벨을 들고 옵니다.</summary>
     public event Action<DuelArenaBout.Fighter> Settled;
@@ -96,6 +97,7 @@ public sealed class DuelArenaStage
         }
 
         _bout = new DuelArenaBout(fighters, _config.MissingGraceSeconds);
+        LastDefeatedLabel = null;
         _settledSeconds = 0f;
 
         CloseArenaGates();
@@ -121,6 +123,8 @@ public sealed class DuelArenaStage
             if (_settledSeconds < _config.ResultHoldSeconds) return;
 
             DuelArenaBout.Fighter winner = _bout.Winner;
+            LastDefeatedLabel = _bout.Eliminated.Count > 0
+                ? _bout.Eliminated[_bout.Eliminated.Count - 1].Label : null;
             Close();
             Settled?.Invoke(winner);
             return;

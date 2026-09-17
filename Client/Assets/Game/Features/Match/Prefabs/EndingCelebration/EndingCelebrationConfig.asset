@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c83bb319224faca439f730a286f6758e, type: 3}
+  m_Name: EndingCelebrationConfig
+  m_EditorClassIdentifier: Assembly-CSharp::EndingCelebrationConfig
+  CameraSeconds: 18
+  CameraStart: {x: -6, y: 4, z: -13}
+  CameraFinish: {x: 1.5, y: 3.2, z: -12}
+  LookAt: {x: 0, y: 2, z: 1}
+  FieldOfView: 48
+  ConfettiSpeed: 0.65
+  CharacterModels: []
+  SeatedPose: {fileID: 11400000, guid: 40d710545caf8464ca6c59b9173972e3, type: 2}
+  KneelingPose: {fileID: 11400000, guid: 05179035d3ee22a4887ae486f2009628, type: 2}
+  ChairPose: {fileID: 11400000, guid: 2794623a9b77ec145a0c34584d1d0f68, type: 2}

@@ -918,9 +918,8 @@ public sealed class PhaseController : MonoBehaviour
     /// <summary>결투가 끝났습니다. 우승자를 성적표에 싣고 엔딩을 엽니다.</summary>
     private void OnDeathmatchSettled(DuelArenaBout.Fighter winner)
     {
-        MatchResult.SetDeathmatchWinner(
-            winner != null ? winner.DisplayName : null,
-            winner != null && winner.IsLocalPlayer);
+        MatchResult.SetDeathmatchOutcome(winner != null ? winner.Label : null,
+            _duelStage != null ? _duelStage.LastDefeatedLabel : null);
 
         GoToEnding();
     }

@@ -15,6 +15,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public sealed class EndingEntryPoint : MonoBehaviour
 {
+    [SerializeField] private EndingCelebration _celebration;
     private const float FadeInSeconds = 0.8f;
     private const float PaintingGrowSeconds = 1.0f;
     private const float RankingDelay = 1.6f;
@@ -46,6 +47,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         Application.runInBackground = true;
+        if (_celebration != null) _celebration.Initialize();
     }
 
     private void Update()
@@ -75,6 +77,13 @@ public sealed class EndingEntryPoint : MonoBehaviour
     private void OnGUI()
     {
         EnsureStyles();
+        if (_celebration != null)
+        {
+            float opacity = 1f - Mathf.Clamp01(_elapsed / FadeInSeconds);
+            if (opacity > 0) DrawRect(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,opacity));
+            DrawBackButton(ButtonRect());
+            return;
+        }
 
         // 배경 — 어두운 화면에서 서서히 밝아집니다.
         float fade = Mathf.Clamp01(_elapsed / FadeInSeconds);
@@ -277,7 +286,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
             return;
         }
 
-        GameInstance instance = GameInstance.Instance;
+        GameInstance instance = FindFirstObjectByType<GameInstance>();
         if (instance == null || instance.Services == null)
         {
             // 엔딩 씬만 단독으로 띄운 경우입니다 — 게임 흐름이 없으니 돌아갈 곳도 없습니다.

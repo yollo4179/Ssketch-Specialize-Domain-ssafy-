@@ -1,6 +1,15 @@
 # Development Log
 
 
+## 2026-09-17 — 교체 가능한 캐릭터 슬롯 기반 축제 엔딩
+
+- EndingScene에 PF_EndingCelebration을 연결. 일반 우승은 황금 의자+무릎 꿇은3명, 데스매치 우승은 마지막 탈락자가 의자가 되고 다른2명이 무릎 꿇는다. 축제 장식/꽃가루,18초 카메라 이동,우승자의 대표작과 소수점 평점을 포함한다.
+- 사용자 정정에 따라 기존 캐릭터별 포즈 베이킹 코드를 제거했다. 현재 캐릭터 에셋 참조 없이 중립 마네킹으로 구도를 표시한다. Character Models의 시각 전용 Humanoid 프리팹,모델별 키/자세별 위치,공유 EndingPoseProfile 세 자산으로 교체한다. 새 모델의 손발 접촉은 실제 모델 확보 후 보정 필요.
+- MatchResult에 참가자 ActorLabel/SkinId,직접 그린 최고 평균 평점 작품,최종 결투 패자를 보존한다. 점수 순위와 결투 우승자가 다르거나 닉네임이 중복돼도 식별자로 선택한다. 우승 작품은 매치 전체 최고작과 분리한다. 스킨 조회에서 GameInstance를 생성하지 않도록 수정했다.
+- 검증: EndingCelebrationTests+MatchWinnerTests+DuelArenaBoutTests 20/20 통과. 실제 Prefab의 두 분기 렌더4장/배우4명 확인,작품·평점은 카메라7시점 및16:9·3:2·4:3 화면 범위 통과. 새 모델 및 온라인 다중접속 미검증.
+- Tools > Ending > Preview Golden Throne / Preview Deathmatch Chair는 Editor 전용 임시 결과 미리보기. 자세한 설정은 [ENDING_CELEBRATION.md](ENDING_CELEBRATION.md). ProjectConfig.asset은 서버/음성 설정으로 이번 작업에서 변경하지 않았다.
+
+
 - 2026-09-16 — WaitingRoom부터 동작하는 로컬 권위 호스트에 Run In Background, VSync 비활성,
   최소 60FPS 목표를 역할 수명 동안 강제하고 종료 시 기존 값을 복원하도록 구현했다. 설정 UI와
   포커스 전환 뒤에도 조건을 유지한다. Runtime/Editor C# 빌드는 기존 경고만 남고 오류 0으로
@@ -1053,3 +1062,12 @@
 - 다음 낮 빈 캔버스 바인딩 복구와 2900 평가 종료 정리를 연결하고 EditMode 테스트 2개를
   추가했다. Unity 런타임/Editor 어셈블리 컴파일 및 domain reload 성공. Test Runner와
   Play Mode/멀티플레이는 미실행.
+
+# 2026-09-17 — Ultimate Game Music Collection 서드파티 규칙대로 정리
+
+- Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`, wav 505개 5.1GB)로 풀린
+  음악 팩을 `Tools > Third Party` 이동 도구(`AssetDatabase.MoveAsset`)로
+  `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 내렸다. GUID 유지 확인.
+- `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
+  씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
+  *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*

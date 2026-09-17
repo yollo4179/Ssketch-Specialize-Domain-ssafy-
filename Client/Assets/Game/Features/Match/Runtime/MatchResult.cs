@@ -19,6 +19,39 @@ public static class MatchResult
         public string Label;          // 화면에 보일 이름 (예: "나", "화가 2")
         public int Score;             // 누적 점수
         public bool IsLocalPlayer;
+        public string ActorLabel;
+        public uint SkinId;
+    }
+
+    public sealed class Artwork
+    {
+        public Texture2D Texture;
+        public float AverageScore;
+        public int Round;
+    }
+    private static readonly Dictionary<string, Artwork> _artworks = new Dictionary<string, Artwork>();
+    public static Entry Champion => DeathmatchWinner ?? (RequiresDeathmatch ? null : Winner);
+    public static string DeathmatchLoserLabel { get; private set; }
+    public static Artwork ChampionArtwork => Champion != null && Champion.ActorLabel != null &&
+        _artworks.TryGetValue(Champion.ActorLabel, out Artwork art) ? art : null;
+
+    public static void OfferParticipantPainting(string actorLabel, Texture2D texture, float average, int round)
+    {
+        if (texture == null) return;
+        if (string.IsNullOrEmpty(actorLabel)) { ReleaseTexture(texture); return; }
+        if (_artworks.TryGetValue(actorLabel, out Artwork previous))
+        {
+            if (previous.AverageScore >= average) { ReleaseTexture(texture); return; }
+            if (previous.Texture != null) ReleaseTexture(previous.Texture);
+        }
+        _artworks[actorLabel] = new Artwork { Texture = texture, AverageScore = average, Round = round };
+    }
+
+    public static void SetDeathmatchOutcome(string winnerLabel, string loserLabel)
+    {
+        DeathmatchWinner = string.IsNullOrEmpty(winnerLabel) ? null : Ranking.Find(entry => entry.ActorLabel == winnerLabel);
+        DeathmatchLoserLabel = DeathmatchWinner != null && loserLabel != winnerLabel &&
+            !string.IsNullOrEmpty(loserLabel) && Ranking.Exists(entry => entry.ActorLabel == loserLabel) ? loserLabel : null;
     }
 
     /// <summary>등수 순으로 정렬된 결과. 비어 있으면 엔딩 씬이 안내 문구만 띄웁니다.</summary>
@@ -121,6 +154,8 @@ public static class MatchResult
         bool requiresDeathmatch = false, int tiedAtTopCount = 1)
     {
         Ranking = ranking ?? new List<Entry>();
+        DeathmatchWinner = null;
+        DeathmatchLoserLabel = null;
         TotalRounds = totalRounds;
         RequiresDeathmatch = requiresDeathmatch;
         TiedAtTopCount = tiedAtTopCount;
@@ -167,5 +202,12 @@ public static class MatchResult
         RequiresDeathmatch = false;
         TiedAtTopCount = 1;
         DeathmatchWinner = null;
+        DeathmatchLoserLabel = null;
+        foreach (Artwork art in _artworks.Values) if (art.Texture != null) ReleaseTexture(art.Texture);
+        _artworks.Clear();
+    }
+    private static void ReleaseTexture(Texture2D texture)
+    {
+        if (Application.isPlaying) Object.Destroy(texture); else Object.DestroyImmediate(texture);
     }
 }

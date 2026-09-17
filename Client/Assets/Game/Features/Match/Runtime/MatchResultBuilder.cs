@@ -39,6 +39,8 @@ public static class MatchResultBuilder
             {
                 best = review;
             }
+            MatchResult.OfferParticipantPainting(review.ArtistLabel, Snapshot(review.Painting),
+                review.AverageScore, review.RoundNumber);
         }
 
         if (best == null)
@@ -63,6 +65,8 @@ public static class MatchResultBuilder
                 ranking.Add(new MatchResult.Entry
                 {
                     Label = participant.DisplayName,
+                    ActorLabel = participant.Label,
+                    SkinId = SkinFor(participant),
                     Score = participant.TotalScore,
                     IsLocalPlayer = participant.IsLocalPlayer,
                 });
@@ -95,6 +99,17 @@ public static class MatchResultBuilder
     /// 캔버스 텍스처를 복사해 씬 전환에도 살아남는 사진 한 장을 만듭니다.
     /// 원본은 인게임 씬을 떠날 때 사라지므로 참조만 들고 가면 안 됩니다.
     /// </summary>
+    private static uint SkinFor(MatchParticipant participant)
+    {
+        // Reading a result must not initialize services or create a GameInstance.
+        var instance = Object.FindFirstObjectByType<GameInstance>();
+        var room = instance != null ? instance.Services?.Room?.Current : null;
+        if (room != null)
+            foreach (var player in room.Players)
+                if (player.Id == participant.PlayerIdentifier) return player.SkinId;
+        return 0;
+    }
+
     private static Texture2D Snapshot(Painting painting)
     {
         PaintingSurface surface = painting.GetComponentInChildren<PaintingSurface>(true);
