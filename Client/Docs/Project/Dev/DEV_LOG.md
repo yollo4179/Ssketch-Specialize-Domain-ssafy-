@@ -1071,3 +1071,12 @@
 - `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
   씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
   *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*
+
+# 2026-09-17 — Ultimate Game Music Collection 서드파티 규칙대로 정리
+
+- Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`, wav 505개 5.1GB)로 풀린
+  음악 팩을 `Tools > Third Party` 이동 도구(`AssetDatabase.MoveAsset`)로
+  `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 내렸다. GUID 유지 확인.
+- `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
+  씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
+  *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*

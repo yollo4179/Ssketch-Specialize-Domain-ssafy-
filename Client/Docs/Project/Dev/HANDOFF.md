@@ -1,5 +1,26 @@
 # AI Handoff
 
+
+## 2026-09-17 — Ultimate Game Music Collection 반입 위치 정리
+
+- 새로 받은 음악 팩이 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에
+  풀려 있었다. `ThirdPartyPackRelocator` 의 `Moves` 에 항목을 추가하고 Dry Run(실패 0) 뒤
+  실행해 `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 옮겼다. `.wav` 505개 /
+  약 5.1GB, 12개 갈래 폴더. 최상위에 잔여 폴더·`.meta` 없음.
+- 팩 GUID 572개를 씬·프리팹·`.asset` 전체와 대조해 참조 0건을 확인했다(`AudioCatalog.asset`
+  은 아직 `_entries: []`). 따라서 이동으로 끊긴 참조도 없다. 오디오 클립만 들어 있어
+  `Packages/manifest.json`·`ProjectSettings.asset` 에 부작용도 없다.
+- `Client/.gitignore` 에 `/Assets/ThirdParty/Ultimate Game Music Collection/` 과 최상위
+  재임포트 방어 두 줄을 등록했다. **`.wav` 는 LFS 대상이 아니므로**(`git check-attr` 확인)
+  실제로 쓸 곡을 `ThirdPartyUsed/` 로 승격할 때 `.ogg` 변환이나 LFS 규칙 추가가 먼저다.
+- 벤더 임포트 기본값이 `Decompress On Load` + `Preload Audio Data` + `3D` 라서 BGM 으로
+  쓰려면 `Shared/Audio/README.md` 규칙(Streaming + Vorbis)대로 고쳐야 한다. 갈래별 구성과
+  파일명 규칙(`LOOP`/`STING`/`PARTS`)은 `Docs/THIRD_PARTY_ASSET_LIST.md` 에 적었다.
+- 바꾼 파일: `Assets/Game/Tools/Editor/ThirdPartyPackRelocator.cs`, `.gitignore`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_ASSET_LIST.md`.
+  *(검증: 이동 후 `FindAssets t:AudioClip` 505개, Console 에러 0, `git check-ignore` 통과.
+  곡을 실제로 재생해 보지는 않았다.)*
+
 ## 2026-09-17 — 교체 가능한 캐릭터 슬롯 기반 축제 엔딩
 
 - EndingScene에 PF_EndingCelebration을 연결. 일반 우승은 황금 의자+무릎 꿇은3명, 데스매치 우승은 마지막 탈락자가 의자가 되고 다른2명이 무릎 꿇는다. 축제 장식/꽃가루,18초 카메라 이동,우승자의 대표작과 소수점 평점을 포함한다.
