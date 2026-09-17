@@ -49,3 +49,8 @@ MonoBehaviour:
     _volume: 0.91
     _fadeSeconds: 2
     _loop: 1
+  - _id: 203
+    _clip: {fileID: 8300000, guid: 9257815093896644cbaf7fdf196b74ab, type: 3}
+    _volume: 0.45
+    _fadeSeconds: 2
+    _loop: 1
