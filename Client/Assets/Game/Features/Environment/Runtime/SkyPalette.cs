@@ -129,10 +129,10 @@ public sealed class SkyPalette
     }
 
     /// <summary>
-    /// 기본 하루입니다. 낮·밤은 넘겨받은 값을 그대로 쓰고, 그 사이 네 시점만 여기서
+    /// 기본 하루입니다. 낮·밤은 넘겨받은 값을 그대로 쓰고, 그 사이 다섯 시점만 여기서
     /// 정합니다. 시각은 <see cref="SkyClock"/>의 페이즈 구간과 맞춰 두었습니다 —
-    /// 저녁(17.8·19.2시)이 밤 페이즈 앞머리에, 새벽(5.2·6.6시)이 아침 페이즈 앞머리에
-    /// 오도록 한 것입니다. 밤 열쇠는 <see cref="SkyClock.NightSkyStartHour"/>보다
+    /// <b>저녁(17.8·19.2시)은 페이즈가 아니라 낮→밤 전환 컷씬이 지나가는 구간</b>이고,
+    /// 새벽(5.2시)은 밤→아침 컷씬, 일출(6.6시)은 아침 페이즈 안에 있습니다. 밤 열쇠는 <see cref="SkyClock.NightSkyStartHour"/>보다
     /// 앞이어야 합니다 — 이유는 그 상수 쪽에 적어 두었습니다.
     /// </summary>
     public static SkyPalette BuildDefault(SkyPaletteKey day, SkyPaletteKey night)
@@ -186,8 +186,8 @@ public sealed class SkyPalette
         SkyPaletteKey afternoon = day;
         afternoon.Hour = 16f;
 
-        // 저녁 황금빛 17:48 — 해가 낮아 빛이 길고 따뜻합니다. 밤 페이즈가 17시에
-        // 시작하므로, 밤으로 넘어가자마자 이 색이 옵니다.
+        // 저녁 황금빛 17:48 — 해가 낮아 빛이 길고 따뜻합니다. 낮 페이즈는 16시에
+        // 끝나므로 이 색은 전환 컷씬 안에서만 보입니다.
         SkyPaletteKey golden = day;
         golden.Hour = 17.8f;
         golden.SkyTint = Rgb(232f, 176f, 120f);
@@ -220,18 +220,36 @@ public sealed class SkyPalette
         sunset.FogStart = 26f;
         sunset.FogEnd = 290f;
 
-        // 밤 19:48 — 넘겨받은 값 그대로입니다. 여기서 다음 날 새벽(5.2시)까지 이어지므로
-        // 한밤중 내내 이 값이 유지됩니다.
+        // 밤 19:48 — 넘겨받은 값 그대로입니다. 밤 페이즈(21시)가 시작하기 전이라
+        // 플레이어는 이 열쇠를 전환 컷씬의 끝자락에서 지나칩니다.
         //
         // 20.8시가 아니라 19.8시인 이유는 하늘 사진 때문입니다. SkyClock.NightSkyStartHour
         // 가 밤 사진을 켜는 시점이고, 그 전에 팔레트가 밤에 닿아 있어야 별 사진에 일몰의
-        // 주황 틴트가 곱해지지 않습니다. 일몰(19.2시)에서 여기까지 0.6시간이고, 밤
-        // 페이즈 기본 길이(180초/12시간) 기준으로 실제 9초에 걸쳐 어두워집니다.
+        // 주황 틴트가 곱해지지 않습니다.
         night.Hour = 19.8f;
+
+        // 자정 23:30 — 하루에서 가장 어두운 때입니다.
+        //
+        // <b>이 열쇠가 없으면 밤이 갈수록 밝아집니다.</b> 밤(19.8시) 다음 열쇠가 새벽
+        // (5.2시)뿐이면 그 사이가 통째로 보간되어, 밤 페이즈(21~26시)가 새벽 쪽으로
+        // 꾸준히 올라갑니다 — 한밤중에 들어설수록 화면이 밝아지는 셈입니다.
+        //
+        // 값은 밤 열쇠를 눌러 만듭니다. 달빛(SunIntensity)을 0으로 떨어뜨리지 않는 것은
+        // 밤이 보강·사보타주를 하는 <b>플레이 구간</b>이기 때문입니다 — 형태가 안 보이면
+        // 어두운 게 아니라 못 하는 게 됩니다. 더 어둡게/밝게는 이 배율만 만지면 됩니다.
+        SkyPaletteKey midnight = night;
+        midnight.Hour = 23.5f;
+        midnight.SkyTint = night.SkyTint * 0.7f;
+        midnight.GroundColor = night.GroundColor * 0.6f;
+        midnight.Exposure = night.Exposure * 0.62f;
+        midnight.SunIntensity = night.SunIntensity * 0.45f;
+        midnight.FillIntensity = night.FillIntensity * 0.5f;
+        midnight.AmbientColor = night.AmbientColor * 0.55f;
+        midnight.FogColor = night.FogColor * 0.6f;
 
         return new SkyPalette(new SkyPaletteKey[]
         {
-            dawn, sunrise, morning, day, afternoon, golden, sunset, night,
+            dawn, sunrise, morning, day, afternoon, golden, sunset, night, midnight,
         });
     }
 }

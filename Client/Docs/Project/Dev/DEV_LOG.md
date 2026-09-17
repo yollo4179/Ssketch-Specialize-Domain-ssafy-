@@ -34,6 +34,34 @@
 - 2026-09-15 — 인게임 HUD 리뷰 반영 및 화구 팔레트 v3. 실제 DrawingConfig/CanvasPainter와
   색 1~8, B/X/휠/Ctrl+Z를 맞추고 연속 굵기·도구 선반·독립 색 좌표로 재설계.
   HeritageCare Regular/Bold 연결, Unity CanvasScaler 동일 배율, 상단 세로 흐름도 적용.
+
+- 2026-09-17 — WaitingRoom 플레이어 목록을 `Extra/player-list.png` 세로형 메모장으로 교체하고
+  좌우 폭·열 너비를 축소. 접힘 상태에 `player-list-collapsed.png`, 강제퇴장 버튼에 `kick.png`를
+  적용. 방 상세 정보를 중앙 정렬 2행으로 바꾸고 Tab 전환에 위쪽 순차 슬라이드·페이드를 추가.
+  Collapsed 문구를 27pt로 키워 10px 내리고 목록 텍스트를 5pt 확대·Bold 처리했으며 행 상태색을
+  기존 색으로 복구하고 하단 StatusLabel을 `#EE3400`으로 변경. 강퇴 아이콘은 110:90 비율을
+  유지하도록 보정하고 메모장 배경만 Left -26/Right -15만큼 확장. 강제퇴장 이벤트는 유지.
+  Runtime/Editor C# 빌드 오류 0, 기존 경고
+  2/16개, diff 검사 통과. Play Mode 미실행.
+
+- 2026-09-17 — WaitingRoom 우측 상단 방 코드에 전용 `Extra/room-code.png` 걸이식 목재
+  명패를 적용하고 원본 비율을 보존한 채 22pt 기울임 캡션과 45pt 6자리 숫자를 종이에 배치.
+  코드 유효성·숨김 동작은 유지. Runtime/Editor C# 빌드 오류 0, 기존 경고 2/16개, diff 검사 통과.
+  Play Mode 미실행.
+
+- 2026-09-17 — WaitingRoom 음성 UI를 왼쪽 고정 목재 명패 오버레이로 개편. 참가자 이니셜·이름·
+  마이크를 평상시 반투명으로 표시하고 Vivox 발화 중 선명도·연두색 강조를 적용했으며,
+  원격/로컬 음소거와 미연결 상태에 금지선을 표시. Runtime C# 빌드 오류 0, 기존 경고 2개,
+  diff 검사 통과. Unity Play Mode 외관·발화 검증은 미실행.
+
+- 2026-09-17 — WaitingRoom에 인게임과 같은 ESC 메뉴 설치 프리팹을 적용하고 메뉴 중
+  대기방 입력·커서 충돌을 차단. RoomLeavePad 배치·런타임·테스트와 전용 퇴장 이벤트 제거.
+  채팅 차단을 `PlayerInputReader.enabled` 변경에서 공통 `PlayerActionGate` 상태로 교체하고,
+  메뉴 진입 시 채팅 포커스를 정리하며 지연된 메뉴 차단 해제의 재활성화 경합을 방지.
+  채팅 세션을 명시적 상태로 변경해 T 시작, Enter 전송·종료, 빈 Enter 종료, ESC 취소·종료를
+  단일 경로로 처리하고 TMP 포커스 코루틴 경합과 다음 프레임 재차단을 제거.
+  Runtime/Editor C# 빌드 오류 0, 기존 경고 2/14개, diff 검사 통과. Play Mode 미실행.
+
 - 2026-09-17 — DrawingHud에 v8-art 나무 팔레트 이미지·원형 색상 8개·선택 체크·숫자 배지 적용, 기존 색상 인덱스와 단축키 유지 및 팔레트 클릭 붓질 차단. Unity Play Mode 미실행.
 
 

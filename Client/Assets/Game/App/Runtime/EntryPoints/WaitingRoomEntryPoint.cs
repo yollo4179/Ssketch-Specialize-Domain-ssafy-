@@ -48,14 +48,6 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     [SerializeField] private float _skinPadYaw;
     [SerializeField] private bool _skinPadSnapToTerrain = true;
 
-    [Header("Room Leave Pad Placement")]
-    [Tooltip("켜면 다른 Pad와 겹치지 않는 빈 평지를 자동으로 찾고, 끄면 아래 로컬 위치를 사용합니다.")]
-    [SerializeField] private bool _leavePadUseAutomaticPlacement;
-    [Tooltip("WillowCreekForest 루트 기준 위치입니다. Y는 Terrain 표면으로부터의 높이 오프셋입니다.")]
-    [SerializeField] private Vector3 _leavePadLocalPosition = new(-12f, .6f, 6.75f);
-    [SerializeField] private float _leavePadYaw;
-    [SerializeField] private bool _leavePadSnapToTerrain = true;
-
     private SceneFlowManager _sceneFlow;
     private LoginService _loginService;
     private RoomService _room;
@@ -68,7 +60,6 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private CancellationTokenSource _commandCancellation;
     private AppServices _services;
     private UI_InteractionPrompt _interactionPrompt;
-    private PlayerInputReader _chatSuppressedInputReader;
     private GameInstance _gameInstance;
     private Func<bool> _escapeHandler;
 
@@ -76,14 +67,14 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     {
         PlayerCameraController.SuppressViewToggle = true;
         ApplyPlayerListCursorState(_view != null && _view.IsPlayerListExpanded);
-        if (_gameInstance != null && _escapeHandler != null)
+        if (_gameInstance != null && _escapeHandler != null && !InGameMenuController.OwnsEscape)
             _gameInstance.EscapeHandler = _escapeHandler;
     }
 
     private void OnDisable()
     {
         ReleaseEscapeHandler();
-        ReleaseChatInputSuppression();
+        ReleaseChatInputBlocking();
         PlayerActionGate.IsUIBlocking = false;
         PlayerCameraController.SuppressCursorLock = false;
         PlayerCameraController.SuppressViewToggle = false;
@@ -93,9 +84,15 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     {
         if (_services == null) return;
 
+        if (PlayerActionGate.IsMenuBlocking)
+        {
+            _chatView?.ReleaseInputFocus();
+            ReleaseChatInputBlocking();
+            return;
+        }
+
         if (_chatView != null && _chatView.HasInputFocus)
         {
-            EnsureChatInputSuppressed();
             if (_services.Input.GetKeyState(Key.Escape) == eKeyState.Down)
                 _chatView.ReleaseInputFocus();
             return;
@@ -103,8 +100,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
 
         if (_services.Input.GetKeyState(Key.T) == eKeyState.Down)
         {
-            if (_chatView != null && _chatView.FocusInput())
-                EnsureChatInputSuppressed();
+            _chatView?.FocusInput();
             return;
         }
 
@@ -121,6 +117,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (PlayerActionGate.IsMenuBlocking) return;
         ApplyPlayerListCursorState(_view != null && _view.IsPlayerListExpanded);
     }
 
@@ -152,8 +149,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _readyPadYaw,
             _readyPadSnapToTerrain);
 
-        // 대기방에서만 사용하는 이동 가능한 창이므로 WindowRoot 아래에 생성합니다.
-        _voiceView = UI_RoomVoice.Create(services.UI.Root.WindowRoot);
+        // 플레이 중에도 계속 보이는 음성 참가자 오버레이이므로 FixedRoot 아래에 생성합니다.
+        _voiceView = UI_RoomVoice.Create(services.UI.Root.FixedRoot);
         _voiceView.Configure(services.VoiceChat, services.Room);
         if (_viewPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint에 UI_WaitingRoom Prefab을 연결해 주세요.");
@@ -161,6 +158,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         _view.ConfigureSkins(_skinCatalog);
         _escapeHandler = TryClosePlayerList;
         _gameInstance.EscapeHandler = _escapeHandler;
+        InGameMenuController.Install(transform);
         _interactionPrompt = CreateInteractionPromptUI(services);
         stage.ConfigureStartPad(
             _view.TryRequestGameStart,
@@ -174,23 +172,13 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             _skinPadLocalPosition,
             _skinPadYaw,
             _skinPadSnapToTerrain);
-        stage.ConfigureRoomLeavePad(
-            _view.TryRequestLeave,
-            GetWaitingRoomKeyState,
-            _interactionPrompt,
-            _leavePadUseAutomaticPlacement,
-            _leavePadLocalPosition,
-            _leavePadYaw,
-            _leavePadSnapToTerrain);
         if (_chatPrefab == null)
             throw new InvalidOperationException("WaitingRoomEntryPoint requires a UI_RoomChat prefab.");
         _chatView = Instantiate(_chatPrefab, services.UI.Root.FixedRoot, false);
         _chatView.ConfigureSettings(services.Settings);
         _chatView.SendRequested += OnChatSendRequested;
-        _chatView.InputFocusReleased += ReleaseChatInputSuppression;
         _chat.MessageReceived += OnChatMessageReceived;
         _view.CommandRequested += OnCommandRequested;
-        _view.LeaveRequested += OnLeaveRequested;
         _view.KickRequested += OnKickRequested;
         _view.SkinChangeRequested += OnSkinChangeRequested;
         _room.Changed += OnRoomChanged;
@@ -212,9 +200,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         if (_chatView != null)
         {
             _chatView.ReleaseInputFocus();
-            ReleaseChatInputSuppression();
             _chatView.SendRequested -= OnChatSendRequested;
-            _chatView.InputFocusReleased -= ReleaseChatInputSuppression;
             Destroy(_chatView.gameObject);
         }
         if (_voiceView != null) Destroy(_voiceView.gameObject);
@@ -225,7 +211,6 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         }
         if (_view == null) return;
         _view.CommandRequested -= OnCommandRequested;
-        _view.LeaveRequested -= OnLeaveRequested;
         _view.KickRequested -= OnKickRequested;
         _view.SkinChangeRequested -= OnSkinChangeRequested;
         Destroy(_view.gameObject);
@@ -249,21 +234,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             ? eKeyState.None
             : _services.Input.GetKeyState(key);
 
-    private void EnsureChatInputSuppressed()
-    {
-        if (_chatSuppressedInputReader != null) return;
-        PlayerInputReader reader = PlayerInputReader.Local;
-        if (reader == null || !reader.enabled) return;
-        _chatSuppressedInputReader = reader;
-        reader.enabled = false;
-    }
-
-    private void ReleaseChatInputSuppression()
-    {
-        if (_chatSuppressedInputReader != null)
-            _chatSuppressedInputReader.enabled = true;
-        _chatSuppressedInputReader = null;
-    }
+    private static void ReleaseChatInputBlocking() => PlayerActionGate.IsChatBlocking = false;
 
     private bool TryClosePlayerList()
     {
@@ -304,8 +275,6 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
                 _config.RequestTimeout, CommandToken), "대기실 상태를 변경했습니다.");
     }
 
-    private void OnLeaveRequested() => RunCommand(
-        () => _room.LeaveAsync(_config.RequestTimeout, CommandToken), "방을 나갑니다.");
     private void OnKickRequested(ulong playerId) => RunCommand(
         () => _room.KickAsync(playerId, _config.RequestTimeout, CommandToken),
         $"플레이어 {playerId} 강퇴를 요청했습니다.");

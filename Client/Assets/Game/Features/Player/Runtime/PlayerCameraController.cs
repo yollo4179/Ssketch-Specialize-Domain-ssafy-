@@ -286,11 +286,13 @@ public sealed class PlayerCameraController : MonoBehaviour
     private void Update()
     {
         // The shared ESC dispatcher owns this frame while the in-game menu is installed.
-        if (PlayerActionGate.IsMenuBlocking ||
+        // 페이즈 전환 컷신도 같은 자리에서 막습니다 — 컷신 카메라가 하늘을 보는 동안
+        // 뒤에서 플레이어 카메라가 따라 돌면, 컷신이 끝나는 순간 엉뚱한 방향이 드러납니다.
+        if (PlayerActionGate.IsInputSuspended ||
             (InGameMenuController.OwnsEscape &&
              Keyboard.current?.escapeKey.wasPressedThisFrame == true))
         {
-            if (PlayerActionGate.IsMenuBlocking && _isFreeLookHeld)
+            if (PlayerActionGate.IsInputSuspended && _isFreeLookHeld)
             {
                 _isFreeLookHeld = false;
                 _freeLookReturnRemaining = _freeLookReturnSeconds;

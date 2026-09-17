@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -6,8 +7,18 @@ using UnityEngine.UI;
 
 public sealed class UI_WaitingRoom : MonoBehaviour
 {
-    private const float StandardFontSize = 25f;
     private const float PlayerRowSpacing = 6f;
+    private const float PanelTransitionDuration = .14f;
+    private const float PanelTransitionOffset = 72f;
+    private const string RoomCodeBackgroundTexturePath =
+        "Art/UI/Extra/room-code";
+    private const string PlayerListTexturePath =
+        "Art/UI/Extra/player-list";
+    private const string PlayerListCollapsedTexturePath =
+        "Art/UI/Extra/player-list-collapsed";
+    private static readonly Color WoodInk = new Color32(58, 42, 26, 255);
+    private static readonly Color WoodInkDim = new Color32(92, 72, 51, 255);
+    private static readonly Color StatusAccent = new Color32(238, 52, 0, 255);
 
     [SerializeField] private TextMeshProUGUI _title;
     [SerializeField] private TextMeshProUGUI _details;
@@ -27,9 +38,15 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private string _toggleSummary = "대기방";
     private bool _expanded;
     private bool _canRequestGameStart;
+    private RectTransform _contentRect;
+    private RectTransform _toggleRect;
+    private CanvasGroup _contentCanvasGroup;
+    private CanvasGroup _toggleCanvasGroup;
+    private Vector2 _contentRestPosition;
+    private Vector2 _toggleRestPosition;
+    private Coroutine _panelTransition;
 
     public event Action CommandRequested;
-    public event Action LeaveRequested;
     public event Action<ulong> KickRequested;
     public event Action<uint> SkinChangeRequested;
     public bool IsPlayerListExpanded => _expanded;
@@ -47,12 +64,12 @@ public sealed class UI_WaitingRoom : MonoBehaviour
 
         CreateRoomCodeLabel();
         ApplyCompactLayout();
-        _leaveButton.onClick.AddListener(OnLeave);
-        // 방 나가기는 월드의 RoomLeavePad가 대체합니다. 버튼의 상태와 이벤트는 Pad가
-        // 기존 명령 경로를 그대로 사용할 수 있도록 유지하고 화면에서만 숨깁니다.
+        ApplyNotebookStyle();
+        InitializePanelTransition();
+        // 방 나가기는 ESC 공통 메뉴에서 처리하므로 기존 Actions 영역은 표시하지 않습니다.
         _leaveButton.transform.parent.gameObject.SetActive(false);
         // 플레이어 목록은 마우스 클릭 대신 WaitingRoomEntryPoint의 Tab 입력으로 엽니다.
-        SetExpanded(false);
+        SetExpanded(false, false);
     }
 
     /// <summary>스킨 번호를 캐릭터 이름으로 보여 주기 위해 표를 받습니다.</summary>
@@ -76,13 +93,14 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         bool hasRoomCode = RoomCodes.IsValid(room.RoomCode);
         _roomCodePanel.SetActive(hasRoomCode);
         _roomCodeLabel.text = hasRoomCode
-            ? $"방 코드  {RoomCodes.ToDisplayString(room.RoomCode)}"
+            ? RoomCodes.ToDisplayString(room.RoomCode)
             : string.Empty;
         _canChangeLocalSkin = !busy && me != null;
         if (me != null) _localSkinId = me.SkinId;
         _title.text = string.IsNullOrWhiteSpace(room.Title) ? "제목 없는 방" : room.Title;
-        _details.text = $"방 ID  {room.RoomId}     인원  {room.PlayerCount}/{room.MaximumPlayers}     " +
-            $"라운드  {room.MaxDay}     공개  {(room.IsPrivate ? "비공개" : "공개")}     상태  {StateText(room.State)}";
+        _details.text = $"방 ID  {room.RoomId}     인원  {room.PlayerCount}/{room.MaximumPlayers}\n" +
+            $"라운드  {room.MaxDay}     공개  {(room.IsPrivate ? "비공개" : "공개")}     " +
+            $"상태  {StateText(room.State)}";
 
         LayoutElement playersLayout = _playersRoot.GetComponent<LayoutElement>();
         if (playersLayout != null)
@@ -113,7 +131,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     public void ShowStatus(string message, bool isError = false)
     {
         _status.text = message ?? string.Empty;
-        _status.color = isError ? new Color(1f, .45f, .4f) : new Color(.65f, .8f, 1f);
+        _status.color = StatusAccent;
     }
 
     /// <summary>
@@ -146,14 +164,6 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         return true;
     }
 
-    /// <summary>RoomLeavePad의 Q 입력을 기존 방 나가기 버튼과 같은 이벤트로 전달합니다.</summary>
-    public bool TryRequestLeave()
-    {
-        if (_leaveButton == null || !_leaveButton.interactable) return false;
-        OnLeave();
-        return true;
-    }
-
     /// <summary>Tab 단축키가 현재 플레이어 목록을 펼치거나 접습니다.</summary>
     public void TogglePlayerList() => SetExpanded(!_expanded);
 
@@ -176,45 +186,51 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _rows.Clear();
     }
     private void OnCommand() => CommandRequested?.Invoke();
-    private void OnLeave() => LeaveRequested?.Invoke();
     private void OnKickRequested(ulong id) => KickRequested?.Invoke(id);
-    private void SetExpanded(bool expanded)
+    private void SetExpanded(bool expanded, bool animate = true)
     {
+        if (_panelTransition != null)
+        {
+            StopCoroutine(_panelTransition);
+            _panelTransition = null;
+        }
+
         _expanded = expanded;
-        _contentRoot.SetActive(expanded);
         RefreshToggleLabel();
+
+        if (!animate || !isActiveAndEnabled)
+        {
+            ApplyPanelStateImmediately(expanded);
+            return;
+        }
+
+        _panelTransition = StartCoroutine(AnimatePanelTransition(expanded));
     }
 
     private void RefreshToggleLabel()
     {
         if (_toggleLabel != null)
-            _toggleLabel.text = $"[Tab]  {_toggleSummary}  {(_expanded ? "▲" : "▼")}";
+            _toggleLabel.text = $"[Tab]  {_toggleSummary}";
     }
 
     private void ApplyCompactLayout()
     {
-        float panelWidth = 800f;
-        float panelHeight = 440f;
-        if (transform is RectTransform rootRect)
-        {
-            // 25pt 텍스트에서 이름·역할·스킨 칸과 네 명의 행이 읽히는 크기입니다.
-            panelWidth = Mathf.Clamp(rootRect.rect.width * .46f, 760f, 980f);
-            panelHeight = Mathf.Clamp(rootRect.rect.height * .4f, 420f, 500f);
-        }
+        const float panelWidth = 620f;
+        const float panelHeight = 695f;
 
         // 캐릭터가 가려지지 않도록 방 정보는 상단 드롭다운 아래의 작은 패널로 제한합니다.
         if (_contentRoot.transform is RectTransform contentRect)
         {
             contentRect.anchorMin = contentRect.anchorMax = new Vector2(.5f, 1f);
             contentRect.pivot = new Vector2(.5f, 1f);
-            contentRect.anchoredPosition = new Vector2(0f, -68f);
+            contentRect.anchoredPosition = new Vector2(0f, -12f);
             contentRect.sizeDelta = new Vector2(panelWidth, panelHeight);
 
             VerticalLayoutGroup layout = _contentRoot.GetComponent<VerticalLayoutGroup>();
             if (layout != null)
             {
-                layout.padding = new RectOffset(12, 12, 10, 10);
-                layout.spacing = 6f;
+                layout.padding = new RectOffset(52, 52, 132, 42);
+                layout.spacing = 4f;
             }
         }
 
@@ -223,23 +239,35 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             toggleRect.anchorMin = toggleRect.anchorMax = new Vector2(.5f, 1f);
             toggleRect.pivot = new Vector2(.5f, 1f);
             toggleRect.anchoredPosition = new Vector2(0f, -12f);
-            toggleRect.sizeDelta = new Vector2(panelWidth, 48f);
+            toggleRect.sizeDelta = new Vector2(560f, 103f);
         }
 
         // 방 제목은 드롭다운 헤더에 이미 표시하므로 펼친 패널에서는 중복 표시하지 않습니다.
         _title.gameObject.SetActive(false);
-        _toggleLabel.fontSize = StandardFontSize;
+        _toggleLabel.fontSize = 27f;
+        _toggleLabel.fontStyle = FontStyles.Bold;
+        _toggleLabel.alignment = TextAlignmentOptions.MidlineLeft;
         _toggleLabel.overflowMode = TextOverflowModes.Ellipsis;
-        _details.fontSize = StandardFontSize;
-        _status.fontSize = StandardFontSize;
-        SetPreferredHeight(_details, 40f);
+        _details.fontSize = 26f;
+        _details.fontStyle = FontStyles.Bold;
+        _details.color = WoodInkDim;
+        _details.alignment = TextAlignmentOptions.Center;
+        _status.fontSize = 25f;
+        _status.fontStyle = FontStyles.Bold;
+        _status.color = StatusAccent;
+        SetPreferredHeight(_details, 64f);
         SetPreferredHeight(_status, 36f);
 
         Transform playersHeader = _playersRoot.parent.Find("PlayersHeaderLabel");
         if (playersHeader != null)
         {
             TextMeshProUGUI headerLabel = playersHeader.GetComponent<TextMeshProUGUI>();
-            if (headerLabel != null) headerLabel.fontSize = StandardFontSize;
+            if (headerLabel != null)
+            {
+                headerLabel.fontSize = 27f;
+                headerLabel.fontStyle = FontStyles.Bold;
+                headerLabel.color = WoodInk;
+            }
             SetPreferredHeight(playersHeader, 38f);
         }
 
@@ -252,21 +280,190 @@ public sealed class UI_WaitingRoom : MonoBehaviour
 
     }
 
+    private void InitializePanelTransition()
+    {
+        _contentRect = (RectTransform)_contentRoot.transform;
+        _toggleRect = (RectTransform)_toggleButton.transform;
+        _contentCanvasGroup = GetOrAddCanvasGroup(_contentRoot);
+        _toggleCanvasGroup = GetOrAddCanvasGroup(_toggleButton.gameObject);
+        _contentRestPosition = _contentRect.anchoredPosition;
+        _toggleRestPosition = _toggleRect.anchoredPosition;
+    }
+
+    private IEnumerator AnimatePanelTransition(bool showExpanded)
+    {
+        RectTransform outgoingRect = showExpanded ? _toggleRect : _contentRect;
+        CanvasGroup outgoingCanvas = showExpanded ? _toggleCanvasGroup : _contentCanvasGroup;
+        GameObject outgoingObject = showExpanded ? _toggleButton.gameObject : _contentRoot;
+        Vector2 outgoingRest = showExpanded ? _toggleRestPosition : _contentRestPosition;
+
+        RectTransform incomingRect = showExpanded ? _contentRect : _toggleRect;
+        CanvasGroup incomingCanvas = showExpanded ? _contentCanvasGroup : _toggleCanvasGroup;
+        GameObject incomingObject = showExpanded ? _contentRoot : _toggleButton.gameObject;
+        Vector2 incomingRest = showExpanded ? _contentRestPosition : _toggleRestPosition;
+        Vector2 upwardOffset = Vector2.up * PanelTransitionOffset;
+
+        incomingObject.SetActive(false);
+        outgoingObject.SetActive(true);
+        SetPanelVisual(outgoingRect, outgoingCanvas, outgoingRest, 1f, false);
+        yield return AnimatePanel(
+            outgoingRect,
+            outgoingCanvas,
+            outgoingRest,
+            outgoingRest + upwardOffset,
+            1f,
+            0f);
+        outgoingObject.SetActive(false);
+
+        incomingObject.SetActive(true);
+        SetPanelVisual(incomingRect, incomingCanvas, incomingRest + upwardOffset, 0f, false);
+        yield return AnimatePanel(
+            incomingRect,
+            incomingCanvas,
+            incomingRest + upwardOffset,
+            incomingRest,
+            0f,
+            1f);
+        SetPanelVisual(incomingRect, incomingCanvas, incomingRest, 1f, true);
+        _panelTransition = null;
+    }
+
+    private static IEnumerator AnimatePanel(
+        RectTransform rect,
+        CanvasGroup canvasGroup,
+        Vector2 from,
+        Vector2 to,
+        float fromAlpha,
+        float toAlpha)
+    {
+        float elapsed = 0f;
+        while (elapsed < PanelTransitionDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float progress = Mathf.Clamp01(elapsed / PanelTransitionDuration);
+            float eased = Mathf.SmoothStep(0f, 1f, progress);
+            rect.anchoredPosition = Vector2.LerpUnclamped(from, to, eased);
+            canvasGroup.alpha = Mathf.LerpUnclamped(fromAlpha, toAlpha, eased);
+            yield return null;
+        }
+
+        rect.anchoredPosition = to;
+        canvasGroup.alpha = toAlpha;
+    }
+
+    private void ApplyPanelStateImmediately(bool showExpanded)
+    {
+        _contentRoot.SetActive(showExpanded);
+        _toggleButton.gameObject.SetActive(!showExpanded);
+        SetPanelVisual(_contentRect, _contentCanvasGroup, _contentRestPosition,
+            showExpanded ? 1f : 0f, showExpanded);
+        SetPanelVisual(_toggleRect, _toggleCanvasGroup, _toggleRestPosition,
+            showExpanded ? 0f : 1f, !showExpanded);
+    }
+
+    private static void SetPanelVisual(
+        RectTransform rect,
+        CanvasGroup canvasGroup,
+        Vector2 position,
+        float alpha,
+        bool interactable)
+    {
+        rect.anchoredPosition = position;
+        canvasGroup.alpha = alpha;
+        canvasGroup.interactable = interactable;
+        canvasGroup.blocksRaycasts = interactable;
+    }
+
+    private static CanvasGroup GetOrAddCanvasGroup(GameObject target)
+    {
+        CanvasGroup canvasGroup = target.GetComponent<CanvasGroup>();
+        return canvasGroup != null ? canvasGroup : target.AddComponent<CanvasGroup>();
+    }
+
+    private void ApplyNotebookStyle()
+    {
+        Image contentImage = _contentRoot.GetComponent<Image>();
+        if (contentImage != null) contentImage.color = Color.clear;
+        RawImage notebookBackground = CreateTextureBackground(
+            _contentRoot.transform,
+            "PlayerListNotebookBackground",
+            PlayerListTexturePath);
+        RectTransform notebookRect = notebookBackground.rectTransform;
+        notebookRect.offsetMin = new Vector2(-26f, notebookRect.offsetMin.y);
+        notebookRect.offsetMax = new Vector2(15f, notebookRect.offsetMax.y);
+
+        Image toggleImage = _toggleButton.GetComponent<Image>();
+        if (toggleImage != null) toggleImage.color = Color.clear;
+        RawImage collapsedBackground = CreateTextureBackground(
+            _toggleButton.transform,
+            "PlayerListCollapsedBackground",
+            PlayerListCollapsedTexturePath);
+        _toggleButton.targetGraphic = collapsedBackground;
+        _toggleLabel.color = WoodInk;
+
+        RectTransform labelRect = _toggleLabel.rectTransform;
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(58f, -2f);
+        labelRect.offsetMax = new Vector2(-82f, -18f);
+    }
+
+    private RawImage CreateTextureBackground(Transform parent, string objectName, string resourcePath)
+    {
+        GameObject backgroundObject = new GameObject(
+            objectName,
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(RawImage),
+            typeof(LayoutElement));
+        backgroundObject.layer = gameObject.layer;
+        backgroundObject.transform.SetParent(parent, false);
+        backgroundObject.transform.SetAsFirstSibling();
+
+        RectTransform rect = backgroundObject.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+
+        RawImage image = backgroundObject.GetComponent<RawImage>();
+        image.texture = Resources.Load<Texture2D>(resourcePath);
+        image.color = Color.white;
+        image.raycastTarget = false;
+
+        LayoutElement layout = backgroundObject.GetComponent<LayoutElement>();
+        layout.ignoreLayout = true;
+        return image;
+    }
+
     private void CreateRoomCodeLabel()
     {
         _roomCodePanel = new GameObject(
-            "RoomCodePanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            "RoomCodePanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
         _roomCodePanel.layer = gameObject.layer;
         RectTransform panelRect = _roomCodePanel.GetComponent<RectTransform>();
         panelRect.SetParent(transform, false);
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 1f);
         panelRect.pivot = new Vector2(1f, 1f);
-        panelRect.anchoredPosition = new Vector2(-24f, -20f);
-        panelRect.sizeDelta = new Vector2(340f, 56f);
+        panelRect.anchoredPosition = new Vector2(-22f, -15f);
+        panelRect.sizeDelta = new Vector2(420f, 140f);
 
-        Image background = _roomCodePanel.GetComponent<Image>();
-        background.color = new Color(.025f, .045f, .075f, .82f);
+        RawImage background = _roomCodePanel.GetComponent<RawImage>();
+        background.texture = Resources.Load<Texture2D>(RoomCodeBackgroundTexturePath);
+        background.uvRect = new Rect(0f, 0f, 1f, 1f);
+        background.color = Color.white;
         background.raycastTarget = false;
+
+        TextMeshProUGUI caption = CreateRoomCodeText(
+            panelRect, "RoomCodeCaption", 22f, FontStyles.Normal);
+        RectTransform captionRect = caption.rectTransform;
+        captionRect.anchorMin = captionRect.anchorMax = new Vector2(0f, 1f);
+        captionRect.pivot = new Vector2(0f, .5f);
+        captionRect.anchoredPosition = new Vector2(84f, -80f);
+        captionRect.sizeDelta = new Vector2(88f, 38f);
+        captionRect.localRotation = Quaternion.Euler(0f, 0f, 10.6f);
+        caption.text = "방 코드";
+        caption.alignment = TextAlignmentOptions.MidlineLeft;
+        caption.color = WoodInkDim;
 
         GameObject labelObject = new GameObject(
             "RoomCodeLabel", typeof(RectTransform), typeof(CanvasRenderer),
@@ -274,20 +471,42 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         labelObject.layer = gameObject.layer;
         RectTransform labelRect = labelObject.GetComponent<RectTransform>();
         labelRect.SetParent(panelRect, false);
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(16f, 0f);
-        labelRect.offsetMax = new Vector2(-16f, 0f);
+        labelRect.anchorMin = labelRect.anchorMax = new Vector2(0f, 1f);
+        labelRect.pivot = new Vector2(0f, .5f);
+        labelRect.anchoredPosition = new Vector2(115f, -90f);
+        labelRect.sizeDelta = new Vector2(190f, 60f);
 
         _roomCodeLabel = labelObject.GetComponent<TextMeshProUGUI>();
         _roomCodeLabel.font = _details.font;
         _roomCodeLabel.fontSharedMaterial = _details.fontSharedMaterial;
-        _roomCodeLabel.fontSize = StandardFontSize;
+        _roomCodeLabel.fontSize = 40f;
         _roomCodeLabel.fontStyle = FontStyles.Bold;
-        _roomCodeLabel.alignment = TextAlignmentOptions.MidlineRight;
-        _roomCodeLabel.color = Color.white;
+        _roomCodeLabel.alignment = TextAlignmentOptions.Center;
+        _roomCodeLabel.color = WoodInk;
+        _roomCodeLabel.characterSpacing = 4f;
+        _roomCodeLabel.overflowMode = TextOverflowModes.Ellipsis;
         _roomCodeLabel.raycastTarget = false;
         _roomCodePanel.SetActive(false);
+    }
+
+    private TextMeshProUGUI CreateRoomCodeText(
+        Transform parent,
+        string objectName,
+        float fontSize,
+        FontStyles fontStyle)
+    {
+        GameObject textObject = new GameObject(
+            objectName, typeof(RectTransform), typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI));
+        textObject.layer = gameObject.layer;
+        textObject.transform.SetParent(parent, false);
+        TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
+        text.font = _details.font;
+        text.fontSharedMaterial = _details.fontSharedMaterial;
+        text.fontSize = fontSize;
+        text.fontStyle = fontStyle;
+        text.raycastTarget = false;
+        return text;
     }
 
     private static void SetPreferredHeight(Component component, float height)
@@ -297,8 +516,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     }
     private void OnDestroy()
     {
+        if (_panelTransition != null) StopCoroutine(_panelTransition);
         ClearRows();
-        if (_leaveButton != null) _leaveButton.onClick.RemoveListener(OnLeave);
     }
     private static RoomPlayer Find(RoomSnapshot room, ulong id)
     { for (int i = 0; i < room.Players.Count; i++) if (room.Players[i].Id == id) return room.Players[i]; return null; }

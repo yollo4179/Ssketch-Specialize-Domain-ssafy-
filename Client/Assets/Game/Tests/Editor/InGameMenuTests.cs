@@ -8,6 +8,7 @@ public sealed class InGameMenuTests
     public void 메뉴를_닫아도_다른_UI의_차단은_유지된다()
     {
         bool previousMenu = PlayerActionGate.IsMenuBlocking;
+        bool previousChat = PlayerActionGate.IsChatBlocking;
         bool previousUI = PlayerActionGate.IsUIBlocking;
         try
         {
@@ -18,11 +19,18 @@ public sealed class InGameMenuTests
             PlayerActionGate.IsMenuBlocking = true;
             PlayerActionGate.IsUIBlocking = false;
             Assert.IsTrue(PlayerActionGate.IsUIBlocking);
+            PlayerActionGate.IsMenuBlocking = false;
+            PlayerActionGate.IsChatBlocking = true;
+            Assert.IsTrue(PlayerActionGate.IsUIBlocking);
+            PlayerActionGate.IsUIBlocking = false;
+            Assert.IsTrue(PlayerActionGate.IsUIBlocking);
         }
         finally
         {
             PlayerActionGate.IsMenuBlocking = false;
+            PlayerActionGate.IsChatBlocking = false;
             PlayerActionGate.IsUIBlocking = previousUI;
+            PlayerActionGate.IsChatBlocking = previousChat;
             PlayerActionGate.IsMenuBlocking = previousMenu;
         }
     }

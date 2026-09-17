@@ -247,7 +247,12 @@ public sealed class RoomService : IRoomService
         if (Current == null || Current.State == RoomState.Waiting) return;
 
         RoomState previous = Current.State;
-        Replace(state: RoomState.Waiting);
+        var players = new List<RoomPlayer>(Current.Players.Count);
+        foreach (RoomPlayer player in Current.Players)
+            players.Add(new RoomPlayer(player.Id, player.EntityIdentifier,
+                player.Nickname, false, player.SkinId));
+        _pendingReadyStates.Clear();
+        Replace(players: players, state: RoomState.Waiting);
         Raise(Changed, Current, new RoomStateChanged(previous, RoomState.Waiting));
     }
 

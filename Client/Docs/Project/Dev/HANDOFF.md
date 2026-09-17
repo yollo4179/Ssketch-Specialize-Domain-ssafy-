@@ -26,6 +26,87 @@
   CanvasPainter/카메라/PadBase/EndingEntryPoint 동작을 변경하지 않고 Visuals를 중첩하는 방식으로 진행한다.
   프리팹 Build 도구는 생성본을 덮어쓰므로 수동 수정본은 Variant로 분리한다.
 
+## 2026-09-17 — WaitingRoom 플레이어 목록 메모장 UI 적용
+
+- `UI_WaitingRoom`은 펼친 `ContentRoot`의 기존 단색 `Image`를 투명화하고 런타임 `RawImage`로
+  `Extra/player-list.png`를 표시한다. 패널은 원본 비율에 맞춘 520×635이며 메모장 장식 아래의
+  필기 영역에 콘텐츠가 들어가도록 좌우 52, 상단 132, 하단 42 여백을 둔다.
+- 접힌 `ToggleButton`은 560×103의 `player-list-collapsed.png`를 사용한다. 펼친 동안 접힘 바를
+  숨기고 메모장이 같은 상단 위치를 차지하며, Tab으로 닫으면 접힘 바가 다시 표시된다.
+- `UI_WaitingRoomPlayerRow`는 배경을 투명하게 하고 20pt 잉크색 텍스트를 사용한다. 역할 82,
+  스킨 88, 강퇴 58 너비로 줄였으며 강퇴 버튼의 텍스트를 숨기고 `kick.png`를 표시한다.
+- `RoomDetailsLabel`은 중앙 정렬하고 `방 ID·인원\n라운드·공개·상태`의 두 줄 문자열을 사용한다.
+  `LayoutElement.preferredHeight`는 40에서 64로 늘렸다.
+- 전환 효과는 `UI_WaitingRoom` 내부 코루틴과 런타임 `CanvasGroup` 두 개로만 구성했다. 현재
+  패널을 0.14초/72px 위쪽으로 슬라이드·페이드 아웃한 뒤 대상 패널을 같은 위치에서 원위치로
+  슬라이드·페이드 인한다. 연속 Tab 입력은 기존 코루틴을 중단하고 최신 목표 상태로 전환하며,
+  최초 `Awake`에서는 즉시 접힌 상태를 적용한다.
+- 가독성 보정: Collapsed 문구는 27pt Bold로 키우고 Y를 10px 내렸다. 메모장 내부의 Details는
+  26pt, Status와 플레이어 행은 25pt, `PlayersHeaderLabel`은 27pt로 올리고 모두 Bold를 적용했다.
+  행의 상태 표시 요소인 `RoleLabel`은 너비만 82에서 110으로 늘리고 기존 녹색/황갈색 상태색을
+  복구했다. 요청한 `#EE3400`은 정보창 하단의 강퇴 결과용 `StatusLabel`에 적용하며
+  `ShowStatus` 호출 후에도 같은 색을 유지한다.
+- `kick.png`는 버튼 자식 `RawImage`에 `AspectRatioFitter.FitInParent`와 110:90 비율을 적용했다.
+  버튼 클릭 영역과 가로 레이아웃 크기가 달라져도 이미지는 찌그러지지 않고 내부에 맞춰진다.
+- 메모장 `RawImage`에만 Inspector 기준 Left `-26`, Right `-15`를 적용했다. 코드상 값은
+  `offsetMin.x = -26`, `offsetMax.x = 15`이며 ContentRoot와 내부 행의 폭은 바꾸지 않는다.
+- 새 PNG 3개의 `.meta`를 기존 Extra Texture 설정과 동일하게 추가했다. PNG는 현재 Git attribute
+  조회에서 LFS filter가 지정되지 않은 상태다.
+- 검증: Runtime/Editor C# 빌드 오류 0, 기존 경고 2/16개, `git diff --check` 통과.
+  Unity Editor가 열려 있어 Play Mode 외관 검증은 실행하지 않았다.
+
+## 2026-09-17 — WaitingRoom 방 코드 Wood Style 적용
+
+- 변경: `UI_WaitingRoom.CreateRoomCodeLabel`이 만들던 우측 상단 남청색 `Image`를 전용
+  `Resources/Art/UI/Extra/room-code.png` 기반 `RawImage` 명패로 교체했다.
+- 레이아웃: 원본 2172×724의 약 3:1 비율과 걸이대 전체를 보존하는 420×140 명패 안에서
+  22pt `방 코드` 캡션을 `(84, -80)`에 10.6도 기울여 배치하고, 45pt Bold 코드 숫자를
+  `(137, -85)`에서 하단 종이 중앙에 표시한다. 패널은 우측 상단에서 22×15만큼 안쪽에 둔다.
+  숫자에는 4pt 글자 간격과 말줄임 안전 처리를 적용하며 이미지 자체 그림자를 사용한다.
+- 유지: `RoomCodes.IsValid` 판정, 6자리 `ToDisplayString`, 유효 코드가 없을 때 패널을 숨기는
+  동작은 변경하지 않았다. 입력·음성·ESC 메뉴 경로에는 영향이 없다.
+- 검증: Runtime/Editor C# 빌드 오류 0, 기존 경고 2/16개. `git diff --check` 통과.
+  Unity Editor가 열려 있어 Play Mode의 실제 해상도별 외관은 확인하지 않았다.
+
+## 2026-09-17 — WaitingRoom 음성 참가자 오버레이 개편
+
+- 변경: `UI_RoomVoice`를 이동식 `UIDraggable` 창에서 `UIFixed` HUD로 바꾸고
+  `WaitingRoomEntryPoint`가 `FixedRoot`에 생성하도록 했다. 화면 왼쪽 중앙에 고정되며 다른
+  플레이 창처럼 포커스·드래그를 차지하지 않는다.
+- 표시: `UI_RoomVoiceAccountRow`는 방장/준비 문구를 제거하고 목재 명패, 닉네임 이니셜,
+  닉네임, 조립식 마이크 아이콘을 표시한다. 평상시 52% 알파, 음소거 70%, 발화 중 100%로
+  전환하고 발화 중에는 연두색 강조선·아이콘·마이크를 사용한다.
+- 상태: 원격 참가자는 기존 `VoiceParticipantSnapshot.IsSpeaking/IsMuted`를 사용한다. 로컬
+  참가자는 `VoiceChatSnapshot.IsInputMuted`를 추가 합성해 V 단축키와 버튼 음소거가 즉시
+  금지선으로 보인다. 음성 참가자 정보가 아직 없으면 연결 안 됨 상태로 흐리게 표시한다.
+- 아트: 새 이미지 없이 `Resources/Art/UI/Export/DayTheme/button_wood_blank` 텍스처를
+  `RawImage`에서 잘라 재사용했다. 기존 Vivox 서비스·이벤트·V 단축키 동작은 변경하지 않았다.
+- 검증: `dotnet build Assembly-CSharp.csproj --no-restore` 오류 0, 기존 Combat 경고 2개.
+  `git diff --check` 통과. Unity Editor가 열려 있어 Play Mode의 실제 배치·발화·음소거 외관은
+  확인하지 않았다.
+
+## 2026-09-17 — WaitingRoom ESC 공통 메뉴 적용
+
+- 확인: `WaitingRoomEntryPoint`, `DevWaitingRoomStage`, `InGameEntryPoint`,
+  `InGameMenuController`, `GameInstance`의 ESC 처리, 대기방 UI·씬과 관련 테스트·문서를 확인했다.
+- 변경: 인게임 메뉴 설치를 `InGameMenuController.Install`로 공통화하고 WaitingRoom에서도
+  같은 설치 프리팹을 생성한다. 메뉴가 열린 동안 대기방 단축키와 `LateUpdate` 커서 잠금을
+  중단하며, 플레이어 목록의 선행 ESC 처리와 채팅 입력 포커스 해제는 유지한다.
+- 입력 차단 보정: 채팅이 `PlayerInputReader.enabled`를 직접 끄던 경로를 제거하고
+  `PlayerActionGate.IsChatBlocking`을 메뉴·다른 UI 차단과 합성했다. 메뉴 차단을 채팅 포커스보다
+  먼저 검사하며, 메뉴가 열리면 남아 있는 채팅 포커스도 즉시 해제한다. 메뉴 닫기 다음 프레임의
+  지연 해제 코루틴은 메뉴가 다시 활성화되면 취소하고 현재 `_active` 상태를 재검사한다.
+- 채팅 상태 전이: `UI_RoomChat`만 채팅 세션과 `IsChatBlocking`을 소유한다. T로 시작하며 Enter는
+  유효한 메시지를 전송한 뒤 종료하고 빈 메시지도 그대로 종료한다. ESC는 전송 없이 같은 종료
+  함수를 호출한다. 활성화·해제 코루틴을 추적해 반대 전이가 오면 취소하고, TMP 및 EventSystem
+  선택을 즉시와 다음 프레임에 정리한다. 대기방은 TMP 포커스 값으로 차단을 다시 켜지 않는다.
+- 제거: WaitingRoom의 RoomLeavePad 직렬화 배치값, Stage 구성·생성 경로, 런타임 컴포넌트와
+  bootstrap, 전용 테스트·meta 및 로그 태그를 제거했다. 숨겨진 기존 Actions UI는 ESC 메뉴가
+  방 나가기를 담당한다는 용도로만 남아 있고 퇴장 이벤트 경로는 제거했다.
+- 검증: 입력 차단 보정 후 Runtime C# 빌드 오류 0(기존 Combat 경고 2개), Editor C# 빌드
+  오류 0(기존 경고 14개), `git diff --check`와 제거 대상 참조 검색 통과. 열린 Unity Editor 때문에 별도
+  batch Play Mode 및 실제 ESC 메뉴 클릭 검증은 실행하지 않았다.
+
 ## 2026-09-17 — 왼쪽 그리기 팔레트 이미지 적용
 
 - 확인: DrawingHud/CanvasPainter 및 meta, DrawingConfig.asset, v8-art의 palette.svg·palette@2x.png·meta·unity-sprites.json, 사용자 예시 이미지, UI 개발 규칙과 현재 상태. DayNightV5 로컬 문서는 없음. Unity 제어 도구가 없어 활성 씬·Console 확인은 수행하지 못함.

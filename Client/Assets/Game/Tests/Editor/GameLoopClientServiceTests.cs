@@ -137,6 +137,35 @@ public sealed class GameLoopClientServiceTests
     }
 
     [Test]
+    public async Task RematchStart_ClearsFinishedSnapshotBeforeSceneSubscriberRuns()
+    {
+        _network.Response = new RoomJoinResponse(PacketResultCode.Success,
+            99UL, 42UL, 1, 4, RoomState.Waiting, 3, false, "Rematch",
+            new[] { new PlayerSummary(42UL, 1, false, 0u, "Tester") });
+        await _room.JoinAsync(99UL, string.Empty, TimeSpan.FromSeconds(1));
+        StartDaytime();
+        _network.Publish(new GameLoopEndNotification(10, 8, GameLoopEndReason.Completed, 3, 31000));
+        _network.Publish(new MatchRankingNotification(10, MatchRankingStatus.Final,
+            new[] { new ServerFinalScoreEntry(42UL, 9f, 1) }, Array.Empty<ulong>()));
+        Assert.AreEqual(GameLoopClientStatus.Finished, _service.Current.Status);
+
+        bool sceneRequested = false;
+        _room.GameStarted += _ =>
+        {
+            sceneRequested = true;
+            Assert.AreEqual(GameLoopClientStatus.Idle, _service.Current.Status);
+            Assert.IsNull(_service.FinalScores);
+        };
+        _network.Publish(new GameStartNotification(400u, 500u, 3));
+        Assert.IsTrue(sceneRequested);
+        Assert.AreEqual(GameLoopClientStatus.Idle, _service.Current.Status);
+        _network.Publish(new GameLoopStartNotification(
+            11, 1, 3, 1, ServerGameLoopPhase.Daytime, 40000, 50000));
+        Assert.AreEqual(11u, _service.Current.GameLoopId);
+        Assert.AreEqual(GameLoopClientStatus.Running, _service.Current.Status);
+    }
+
+    [Test]
     public void NewLoop_ReplacesPreviousGeneration()
     {
         StartDaytime();
@@ -161,6 +190,7 @@ public sealed class GameLoopClientServiceTests
     {
         private readonly FakeMessageDispatcher _messages = new FakeMessageDispatcher();
         public readonly List<INetworkMessage> Sent = new List<INetworkMessage>();
+        public object Response;
         public NetworkConnectionState State => NetworkConnectionState.Connected;
         public IMessageDispatcher Messages => _messages;
         public event Action<NetworkConnectionState> StateChanged;
@@ -179,7 +209,7 @@ public sealed class GameLoopClientServiceTests
             TRequest request, TimeSpan timeout, CancellationToken token = default)
             where TRequest : class, INetworkMessage
             where TResponse : class, INetworkMessage =>
-            throw new NotSupportedException();
+            Task.FromResult((TResponse)Response);
         public void Pump(int maxMessagesPerFrame = 200) { }
         public ValueTask DisposeAsync() => default;
         public void Publish<TMessage>(TMessage message)
