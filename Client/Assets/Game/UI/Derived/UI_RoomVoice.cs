@@ -4,15 +4,24 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>대기방의 음성 상태와 참가자 계정 목록을 표시하는 창입니다.</summary>
-public sealed class UI_RoomVoice : UIDraggable
+/// <summary>대기방 왼쪽에 음성 참가자와 발화 상태를 표시하는 고정 오버레이입니다.</summary>
+public sealed class UI_RoomVoice : UIFixed
 {
-    internal const float StandardFontSize = 25f;
-    internal const float AccountNicknameFontSize = 30f;
-    internal const float AccountRowHeight = 42f;
-    private const float PanelWidth = 440f;
-    private const float ListWidth = 416f;
-    private const float ListHeight = 168f;
+    internal const float AccountRowHeight = 66f;
+    internal const float AccountRowGap = 6f;
+    internal const float AccountNicknameFontSize = 27f;
+
+    private const float PanelWidth = 366f;
+    private const float PanelHeight = 390f;
+    private const float ListWidth = 342f;
+    private const float ListHeight = 282f;
+    private const string WoodTexturePath = "Art/UI/Export/DayTheme/button_wood_blank";
+
+    internal static readonly Color Ink = new Color32(58, 42, 26, 255);
+    internal static readonly Color InkDim = new Color32(92, 72, 51, 255);
+    internal static readonly Color Leaf = new Color32(173, 213, 126, 255);
+    internal static readonly Color Muted = new Color32(196, 69, 47, 255);
+    internal static readonly Color Cream = new Color32(246, 230, 190, 255);
 
     private enum Buttons { MuteButton }
     private enum Texts { TitleLabel, StatusLabel, MuteLabel }
@@ -26,17 +35,29 @@ public sealed class UI_RoomVoice : UIDraggable
     private Button _muteButton;
     private RectTransform _accountListRoot;
 
-    public static UI_RoomVoice Create(Transform windowWidgetRoot)
+    internal static Texture2D WoodTexture { get; private set; }
+
+    public static UI_RoomVoice Create(Transform fixedRoot)
     {
-        if (windowWidgetRoot == null) throw new ArgumentNullException(nameof(windowWidgetRoot));
-        GameObject panelObject = new GameObject("UI_RoomVoice", typeof(RectTransform),
-            typeof(CanvasRenderer), typeof(Image), typeof(UI_RoomVoice));
+        if (fixedRoot == null) throw new ArgumentNullException(nameof(fixedRoot));
+
+        WoodTexture ??= Resources.Load<Texture2D>(WoodTexturePath);
+
+        GameObject panelObject = new GameObject(
+            "UI_RoomVoice",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image),
+            typeof(UI_RoomVoice));
         RectTransform panel = panelObject.GetComponent<RectTransform>();
-        panel.SetParent(windowWidgetRoot, false);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
-        panel.anchoredPosition = new Vector2(24f, -24f);
-        panel.sizeDelta = new Vector2(PanelWidth, 300f);
-        panelObject.GetComponent<Image>().color = new Color(.035f, .075f, .12f, .4f);
+        panel.SetParent(fixedRoot, false);
+        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, .5f);
+        panel.anchoredPosition = new Vector2(24f, 0f);
+        panel.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+
+        Image panelHitArea = panelObject.GetComponent<Image>();
+        panelHitArea.color = Color.clear;
+        panelHitArea.raycastTarget = false;
 
         UI_RoomVoice view = panelObject.GetComponent<UI_RoomVoice>();
         view.Build(panel);
@@ -71,42 +92,51 @@ public sealed class UI_RoomVoice : UIDraggable
 
     private void Build(RectTransform parent)
     {
-        TextMeshProUGUI title = CreateLabel(
-            parent, nameof(Texts.TitleLabel), StandardFontSize, FontStyles.Bold);
+        TextMeshProUGUI title = CreateLabel(parent, nameof(Texts.TitleLabel), 29f, FontStyles.Bold);
         title.text = "음성 채팅";
-        SetRect(title.rectTransform, new Vector2(12f, -8f), new Vector2(132f, 36f));
-        TextMeshProUGUI status = CreateLabel(
-            parent, nameof(Texts.StatusLabel), StandardFontSize, FontStyles.Normal);
-        status.overflowMode = TextOverflowModes.Ellipsis;
-        SetRect(status.rectTransform, new Vector2(148f, -8f), new Vector2(280f, 36f));
+        title.color = Cream;
+        title.alignment = TextAlignmentOptions.MidlineLeft;
+        SetRect(title.rectTransform, new Vector2(12f, 0f), new Vector2(145f, 42f));
 
-        GameObject viewportObject = new GameObject("AccountViewport", typeof(RectTransform),
-            typeof(CanvasRenderer), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
-        RectTransform viewportRect = viewportObject.GetComponent<RectTransform>();
-        viewportRect.SetParent(parent, false);
-        SetRect(viewportRect, new Vector2(12f, -50f), new Vector2(ListWidth, ListHeight));
-        viewportObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, .01f);
+        TextMeshProUGUI status = CreateLabel(parent, nameof(Texts.StatusLabel), 19f, FontStyles.Normal);
+        status.alignment = TextAlignmentOptions.MidlineRight;
+        status.overflowMode = TextOverflowModes.Ellipsis;
+        SetRect(status.rectTransform, new Vector2(157f, 2f), new Vector2(197f, 38f));
 
         GameObject listObject = new GameObject(nameof(Objects.AccountListRoot), typeof(RectTransform));
         RectTransform listRect = listObject.GetComponent<RectTransform>();
-        listRect.SetParent(viewportRect, false);
-        SetRect(listRect, Vector2.zero, new Vector2(ListWidth, ListHeight));
-        ScrollRect scroll = viewportObject.GetComponent<ScrollRect>();
-        scroll.viewport = viewportRect;
-        scroll.content = listRect;
-        scroll.horizontal = false;
-        scroll.vertical = true;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
+        listRect.SetParent(parent, false);
+        SetRect(listRect, new Vector2(12f, -44f), new Vector2(ListWidth, ListHeight));
 
-        GameObject buttonObject = new GameObject(nameof(Buttons.MuteButton), typeof(RectTransform),
-            typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        GameObject buttonObject = new GameObject(
+            nameof(Buttons.MuteButton),
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(RawImage),
+            typeof(Button));
         RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
         buttonRect.SetParent(parent, false);
-        SetRect(buttonRect, new Vector2(12f, -228f), new Vector2(ListWidth, 56f));
-        buttonObject.GetComponent<Image>().color = new Color(.12f, .38f, .58f, 1f);
+        SetRect(buttonRect, new Vector2(98f, -337f), new Vector2(256f, 48f));
+
+        RawImage buttonImage = buttonObject.GetComponent<RawImage>();
+        buttonImage.texture = WoodTexture;
+        buttonImage.uvRect = new Rect(0f, .2f, 1f, .58f);
+        buttonImage.color = new Color(1f, 1f, 1f, .86f);
+
+        Button button = buttonObject.GetComponent<Button>();
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1f, .94f, .72f, 1f);
+        colors.pressedColor = new Color(.72f, .56f, .37f, 1f);
+        colors.disabledColor = new Color(.45f, .45f, .45f, .55f);
+        colors.colorMultiplier = 1f;
+        button.colors = colors;
+        button.targetGraphic = buttonImage;
+
         TextMeshProUGUI label = CreateLabel(
-            buttonRect, nameof(Texts.MuteLabel), StandardFontSize, FontStyles.Bold);
+            buttonRect, nameof(Texts.MuteLabel), 22f, FontStyles.Bold);
         label.alignment = TextAlignmentOptions.Center;
+        label.color = Ink;
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
@@ -132,38 +162,42 @@ public sealed class UI_RoomVoice : UIDraggable
 
     private void Render()
     {
-        if (_voice == null) return;
+        if (_voice == null || _room == null) return;
+
         VoiceChatSnapshot state = _voice.Current;
         _statusLabel.text = state.State == VoiceChatState.Faulted
-            ? $"연결 오류: {state.Error}" : $"상태: {StateText(state.State)}";
+            ? "연결 오류"
+            : StateText(state.State);
         _statusLabel.color = state.State == VoiceChatState.Faulted
-            ? new Color(1f, .45f, .4f) : new Color(.65f, .8f, 1f);
-        RenderAccountRows(_room.Current, _voice.Participants);
-        _muteLabel.text = state.IsInputMuted ? "V : 마이크 켜기" : "V : 마이크 끄기";
+            ? new Color(1f, .48f, .4f, .95f)
+            : new Color(Cream.r, Cream.g, Cream.b, .78f);
+
+        RenderAccountRows(_room.Current, _voice.Participants, state.IsInputMuted);
+        _muteLabel.text = state.IsInputMuted ? "V  마이크 켜기" : "V  마이크 끄기";
         _muteButton.interactable = state.IsInChannel;
     }
 
     private void RenderAccountRows(
         RoomSnapshot room,
-        IReadOnlyList<VoiceParticipantSnapshot> voiceParticipants)
+        IReadOnlyList<VoiceParticipantSnapshot> voiceParticipants,
+        bool localInputMuted)
     {
         int accountCount = room?.Players.Count ?? 0;
-        _accountListRoot.sizeDelta = new Vector2(
-            ListWidth, Mathf.Max(ListHeight, accountCount * AccountRowHeight));
         while (_accountRows.Count < accountCount)
             _accountRows.Add(UI_RoomVoiceAccountRow.Create(_accountListRoot));
+
         for (int i = 0; i < _accountRows.Count; i++)
         {
             bool visible = i < accountCount;
             _accountRows[i].gameObject.SetActive(visible);
             if (!visible) continue;
+
             RoomPlayer account = room.Players[i];
-            _accountRows[i].Configure(
-                account,
-                account.Id == room.HostPlayerId,
-                FindVoiceParticipant(voiceParticipants, account.Id));
+            VoiceParticipantSnapshot participant = FindVoiceParticipant(voiceParticipants, account.Id);
+            bool isLocal = participant?.IsSelf == true || account.Id == _voice.Current.PlayerId;
+            _accountRows[i].Configure(account, participant, isLocal && localInputMuted);
             ((RectTransform)_accountRows[i].transform).anchoredPosition =
-                new Vector2(0f, -AccountRowHeight * i);
+                new Vector2(0f, -(AccountRowHeight + AccountRowGap) * i);
         }
     }
 
@@ -181,17 +215,24 @@ public sealed class UI_RoomVoice : UIDraggable
         VoiceChatState.Initializing => "초기화 중",
         VoiceChatState.LoggingIn => "로그인 중",
         VoiceChatState.Ready => "채널 대기",
-        VoiceChatState.JoiningChannel => "채널 참가 중",
-        VoiceChatState.JoinedChannel => "음성 연결됨",
-        VoiceChatState.LeavingChannel => "채널 퇴장 중",
+        VoiceChatState.JoiningChannel => "연결 중",
+        VoiceChatState.JoinedChannel => "연결됨",
+        VoiceChatState.LeavingChannel => "연결 종료 중",
         VoiceChatState.LoggedOut => "로그아웃",
-        _ => state.ToString()
+        _ => string.Empty
     };
 
-    internal static TextMeshProUGUI CreateLabel(Transform parent, string name, float size, FontStyles style)
+    internal static TextMeshProUGUI CreateLabel(
+        Transform parent,
+        string name,
+        float size,
+        FontStyles style)
     {
-        GameObject labelObject = new GameObject(name, typeof(RectTransform),
-            typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        GameObject labelObject = new GameObject(
+            name,
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI));
         labelObject.transform.SetParent(parent, false);
         TextMeshProUGUI label = labelObject.GetComponent<TextMeshProUGUI>();
         label.fontSize = size;
@@ -200,6 +241,19 @@ public sealed class UI_RoomVoice : UIDraggable
         label.raycastTarget = false;
         UIFonts.TryApplyDefault(label);
         return label;
+    }
+
+    internal static Image CreateImage(Transform parent, string name)
+    {
+        GameObject imageObject = new GameObject(
+            name,
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image));
+        imageObject.transform.SetParent(parent, false);
+        Image image = imageObject.GetComponent<Image>();
+        image.raycastTarget = false;
+        return image;
     }
 
     internal static void SetRect(RectTransform rect, Vector2 position, Vector2 size)

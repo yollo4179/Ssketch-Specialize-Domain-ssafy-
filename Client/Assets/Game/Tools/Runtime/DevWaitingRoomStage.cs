@@ -75,13 +75,6 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     private Vector3 _skinPadLocalPosition = new(3.33f, .6f, 11.32f);
     private float _skinPadYaw;
     private bool _skinPadSnapToTerrain = true;
-    private Func<bool> _requestRoomLeave;
-    private Func<Key, eKeyState> _leavePadGetKeyState;
-    private UI_InteractionPrompt _leavePadPrompt;
-    private bool _leavePadUseAutomaticPlacement = true;
-    private Vector3 _leavePadLocalPosition = new(-12f, .6f, 6.75f);
-    private float _leavePadYaw;
-    private bool _leavePadSnapToTerrain = true;
 
     /// <summary>설정 에셋이 없어도 뜨도록 코드 기본값으로 만든 인스턴스를 씁니다.</summary>
     private PlayerNetworkConfig NetworkConfig
@@ -166,25 +159,6 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         BuildReadyOrStartPadIfReady();
     }
 
-    public void ConfigureRoomLeavePad(
-        Func<bool> requestRoomLeave,
-        Func<Key, eKeyState> getKeyState,
-        UI_InteractionPrompt prompt,
-        bool useAutomaticPlacement,
-        Vector3 localPosition,
-        float localYaw,
-        bool snapToTerrain)
-    {
-        _requestRoomLeave = requestRoomLeave ?? throw new ArgumentNullException(nameof(requestRoomLeave));
-        _leavePadGetKeyState = getKeyState ?? throw new ArgumentNullException(nameof(getKeyState));
-        _leavePadPrompt = prompt;
-        _leavePadUseAutomaticPlacement = useAutomaticPlacement;
-        _leavePadLocalPosition = localPosition;
-        _leavePadYaw = localYaw;
-        _leavePadSnapToTerrain = snapToTerrain;
-        BuildRoomLeavePadIfReady();
-    }
-
     /// <summary>
     /// 프로젝트에 있는 Player 설정 에셋을 찾아 무대를 세웁니다.
     /// </summary>
@@ -266,7 +240,6 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             {
                 BuildReadyOrStartPadIfReady();
                 BuildSkinChangePadIfReady();
-                BuildRoomLeavePadIfReady();
             }
             AttachNetworking(services);
 
@@ -321,26 +294,6 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
             _skinPadLocalPosition,
             _skinPadYaw,
             _skinPadSnapToTerrain);
-    }
-
-    private void BuildRoomLeavePadIfReady()
-    {
-        if (_environmentRoot == null || _localPlayer == null ||
-            _requestRoomLeave == null || _leavePadGetKeyState == null)
-            return;
-
-        AppServices services = GameInstance.Instance.Services;
-        WaitingRoomLeavePadBootstrap.EnsureBuilt(
-            services.Prefabs,
-            _environmentRoot,
-            _localPlayer.transform,
-            _requestRoomLeave,
-            _leavePadGetKeyState,
-            _leavePadPrompt,
-            _leavePadUseAutomaticPlacement,
-            _leavePadLocalPosition,
-            _leavePadYaw,
-            _leavePadSnapToTerrain);
     }
 
     /// <summary>

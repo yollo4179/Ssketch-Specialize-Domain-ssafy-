@@ -182,10 +182,6 @@ MonoBehaviour:
   _skinPadLocalPosition: {x: 12, y: 0.6, z: 6.75}
   _skinPadYaw: 0
   _skinPadSnapToTerrain: 1
-  _leavePadUseAutomaticPlacement: 0
-  _leavePadLocalPosition: {x: -12, y: 0, z: 6.75}
-  _leavePadYaw: 0
-  _leavePadSnapToTerrain: 1
 --- !u!4 &882210224
 Transform:
   m_ObjectHideFlags: 0
