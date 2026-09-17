@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Network/Notifications/GameLoopBroadcaster.h"
 #include "Network/Notifications/EvaluationBroadcaster.h"
+#include "Network/Notifications/HostAuthorityBroadcaster.h"
 #include "Packets/Evaluation/EvaluationPacket.h"
 #include <stdexcept>
 
@@ -98,11 +99,25 @@ void MatchRankingWireFormat()
     Check(EvaluationBroadcaster::BuildMatchRanking(result).empty(), "oversized ranking accepted");
 }
 
+void ArtworkOwnershipWireFormat()
+{
+    ArtworkOwnershipPublished event{7, 2, {{2, 2, 3, 1, 0}}};
+    const auto bytes = HostAuthorityBroadcaster::BuildArtworkOwnership(event);
+    Check(bytes.size() == 50 && bytes[2] == 0x6f && bytes[3] == 9 && bytes[8] == 2 && bytes[9] == 1,
+        "ownership header wrong");
+    HostAuthorityPacket::ArtworkOwnershipRecord record{};
+    std::memcpy(&record, bytes.data() + 10, sizeof(record));
+    Check(record.ArtworkIdentifier == 2 && record.OriginalOwner == 2 && record.CurrentOwner == 3 && record.Carrier == 1 && record.CurrentHouseOwner == 0,
+        "owner and carrier wire fields conflated");
+}
+
 int main()
 {
     try
     {
         GameLoopWireFormat();
+        ArtworkOwnershipWireFormat();
+        std::cout << "PASS artwork ownership packet\n";
         MatchRankingWireFormat();
         std::cout << "PASS ranking and deathmatch packet byte fixtures\n";
         std::cout << "PASS all eight game-loop packet byte fixtures\n";

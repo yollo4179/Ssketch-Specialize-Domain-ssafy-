@@ -66,6 +66,9 @@ void GameLoopNetworkEvents::Publish(const GameLoopEvent& event)
         },
         [&](const MatchRankingPublished& e) {
             EvaluationBroadcaster::BroadcastMatchRanking(_sessions, *room, e.Result);
+        },
+        [&](const ArtworkOwnershipPublished& e) {
+            HostAuthorityBroadcaster::BroadcastArtworkOwnership(_sessions, *room, e);
         }
     }, event);
 }

@@ -104,6 +104,9 @@ enum class PacketIdentifier : uint16
 	C2SHostObjectStateCommitRequest =		2408,			// C2S (Host only)
 	S2CObjectStateCommitNotification =		2409,			// S2C Broad / owner-filtered records
 
+	C2SArtworkHouseEntryRequest = 2414, // Current host's house trigger decision
+	S2CArtworkOwnershipNotification = 2415,
+
 	// 2500~2599: Host
 	C2SProtocolCapabilityRequest =			2500,			// C2S
 	S2CProtocolCapabilityResponse =			2501,			// S2C
