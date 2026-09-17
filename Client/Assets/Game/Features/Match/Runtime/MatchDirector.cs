@@ -39,6 +39,15 @@ public sealed class MatchDirector
 
     public IReadOnlyList<MatchParticipant> Participants => _participants;
 
+    /// <summary>서버 PlayerId와 일치하는 참가자를 찾습니다.</summary>
+    public MatchParticipant FindByPlayerIdentifier(ulong playerIdentifier)
+    {
+        if (playerIdentifier == 0) return null;
+        for (int i = 0; i < _participants.Count; i++)
+            if (_participants[i].PlayerIdentifier == playerIdentifier) return _participants[i];
+        return null;
+    }
+
     /// <summary>로컬 플레이어의 참가자입니다. 명단에 없으면 null입니다.</summary>
     public MatchParticipant LocalParticipant
     {

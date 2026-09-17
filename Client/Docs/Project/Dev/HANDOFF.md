@@ -1,5 +1,28 @@
 # AI Handoff
 
+## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
+
+- 서버 EvaluationPacket.h, EvaluationBroadcaster.cpp 및 Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md의 TCP 4바이트 헤더/7바이트 prefix/13바이트 entry 계약에 맞춰 DTO·codec·registry 추가.
+- GameLoopClientService가 같은 판의 Status=3 결과만 보관하고 InGamePhaseCoordinator가 PhaseController.ApplyServerFinalScores로 전달. 씬 진입 전 수신·2901 선행 수신을 처리하며 Reset/새 판에서 비운다.
+- 서버 누적 float 점수와 Rank를 MatchResult 및 Ending까지 반영. 데스매치 확정 순위를 점수로 재계산하거나 다시 로컬 데스매치를 시작하지 않는다.
+- Runtime/Editor dotnet 빌드 및 diff 공백 검사 수행. 바이너리 레이아웃·잘못된 길이·서버 Rank·종료 후 수신/Reset 회귀 테스트 추가. NUnit 실행·Unity Play Mode·실서버 왕복은 미실행.
+- 이번 범위는 최종 평가 점수 수신. Status=1/2는 최종 결과로 사용하지 않는다. 서버 Deathmatch 페이즈=4 및 호스트 2303 결과 제출은 미연결이므로 최상위 동점 판의 전체 진행은 후속 작업이 필요하다.
+- 루트 PACKET_SPEC.md의 평가 절은 구형 계약이며 새 2302는 위 서버 소유 명세를 기준으로 연결. DayNightV5 로컬 문서는 현재 체크아웃에 없다.
+
+
+## 2026-09-17 — 서버 최종 점수 패킷 연동 대기 경로
+
+- 최종 점수 패킷 DTO가 정해지면 수신 목록을 `ServerFinalScoreEntry` 목록으로 변환해
+  `new ServerFinalScoreSnapshot(gameLoopId, scores)`를 만들고
+  `PhaseController.Current.ApplyServerFinalScores(snapshot)`을 호출하면 된다.
+- 정상 2901은 서버 스냅샷이 없으면 Ending으로 이동하지 않는다. 최종 패킷은 마지막
+  EvaluationResult에서 2901보다 먼저 보낼 예정이므로 정상 운영에서는 대기가 발생하지 않는다.
+- 네트워크 최종 순위는 더 이상 `MatchParticipant.TotalScore`를 읽지 않는다. 로컬 누적과
+  `BuildRanking`은 오프라인/레거시 경로 보존용이다.
+- 서버 패킷에는 `GameLoopId`, `PlayerId`, 최종 누적 `float` 점수가 필요하다. 서버가 표시용
+  정수를 확정하는 계약으로 바뀌면 스냅샷 생성 어댑터에서 변환 정책을 명시해야 한다.
+- Runtime/Editor 빌드 성공. 실제 패킷 수신과 Unity Play Mode 검증은 패킷 추가 후 필요하다.
+
 ## 2026-09-17 — 평가 버튼 중복 패킷 최적화
 
 - 확인: ReviewService, PaintingReview, ReviewMessages, UI_MorningReview.OnSubmitClicked,
