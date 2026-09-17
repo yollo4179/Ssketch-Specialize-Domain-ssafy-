@@ -123,7 +123,7 @@ public sealed class DuelArenaMood : MonoBehaviour
         {
             // 음원이 없는 것은 정상입니다(아직 고르지 않음). 조용히 넘어가면 "음악이
             // 왜 안 나오지"를 코드에서 찾게 되므로 한 줄 남깁니다.
-            Debug.Log("[DuelArena] 결투 음악이 설정에 없어 화면만 바꿉니다. "
+            LogPrinter.Log(LogTag.DuelArena, "[DuelArena] 결투 음악이 설정에 없어 화면만 바꿉니다. "
                 + "DuelArenaConfig 의 Mood Music 에 넣으면 함께 납니다.");
             return;
         }

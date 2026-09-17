@@ -85,7 +85,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
         int remaining = Mathf.Max(0, _stands.Count - (_index + 1));
         if (remaining > 0)
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[EvaluationCutscene] 그림 {remaining}장을 못 보고 잘렸습니다 "
                 + $"({_index + 1}/{_stands.Count}). 결과 페이즈가 컷신보다 짧습니다 — "
                 + $"한 장에 {TravelSeconds + HoldSeconds:0.0}초가 드니 "

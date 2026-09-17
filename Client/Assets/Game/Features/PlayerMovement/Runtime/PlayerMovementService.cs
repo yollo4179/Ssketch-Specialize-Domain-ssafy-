@@ -193,7 +193,7 @@ public sealed class PlayerMovementService : IPlayerMovementService
 
             // 30Hz로 실패하면 로그가 도배되므로 처음 몇 번만 남깁니다.
             if (Diagnostics.LocalSendFailures <= 3)
-                Debug.LogWarning($"[PlayerMovement] 상태 전송 실패: {exception.Message}");
+                LogPrinter.LogWarning($"[PlayerMovement] 상태 전송 실패: {exception.Message}");
         }
     }
 

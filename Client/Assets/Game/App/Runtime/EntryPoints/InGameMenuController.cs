@@ -1,0 +1,157 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+// Lives on the scene entry point; UIManager moves its views to the persistent UI root.
+[DefaultExecutionOrder(-20000)]
+public sealed class InGameMenuController : MonoBehaviour
+{
+    public static bool OwnsEscape { get; private set; }
+    [SerializeField] private UI_InGameMenu _menuPrefab;
+    [SerializeField] private UI_Settings _settingsPrefab;
+    [SerializeField] private UI_SettingsModal _modalPrefab;
+    [SerializeField] private UI_SettingsToast _toastPrefab;
+    private readonly List<UIBase> _views = new List<UIBase>();
+    private GameInstance _instance;
+    private AppServices _services;
+    private UI_InGameMenu _menu;
+    private UI_Settings _settings;
+    private UI_SettingsToast _toast;
+    private Func<bool> _previousEscape;
+    private Func<bool> _escape;
+    private bool _busy;
+    private bool _active;
+    private bool _returning;
+    private CursorLockMode _cursorLock;
+    private bool _cursorVisible;
+
+    private void Start()
+    {
+        _instance = GameInstance.Instance;
+        _services = _instance.Services;
+        _menu = Create(_menuPrefab);
+        _settings = Create(_settingsPrefab);
+        UI_SettingsModal modal = Create(_modalPrefab);
+        _toast = Create(_toastPrefab);
+        _settings.Configure(_services.Settings, _services.UI, modal, _toast);
+        _toast.DismissRequested += DismissToast;
+        _menu.ResumeRequested += Resume;
+        _menu.SettingsRequested += OpenSettings;
+        _menu.LeaveRequested += Leave;
+        _previousEscape = _instance.EscapeHandler;
+        _escape = HandleEscape;
+        _instance.EscapeHandler = _escape;
+        OwnsEscape = true;
+        _services.Room.Exited += OnRoomExited;
+    }
+
+    private T Create<T>(T prefab) where T : UIBase
+    {
+        if (prefab == null) throw new InvalidOperationException("인게임 메뉴 프리팹의 UI 참조가 비어 있습니다.");
+        T view = Instantiate(prefab);
+        _views.Add(view);
+        _services.UI.RegisterAll(new List<UIBase> { view });
+        return view;
+    }
+
+    private bool HandleEscape()
+    {
+        if (_busy) return true;
+        if (_services.UI.TopModal != null || _settings.IsOpen) return false;
+        if (_active) { Resume(); return true; }
+        // Drawing, evaluation and other windows retain their existing ESC behavior.
+        if (PaintingEasel.AnyPaintingActive || PlayerActionGate.IsUIBlocking ||
+            _services.UI.TopWindow != null || _services.UI.TopPopup != null)
+            return _previousEscape?.Invoke() == true;
+        _cursorLock = Cursor.lockState;
+        _cursorVisible = Cursor.visible;
+        _active = true;
+        PlayerActionGate.IsMenuBlocking = true;
+        _services.UI.Open<UI_InGameMenu>();
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        return true;
+    }
+
+    private void LateUpdate()
+    {
+        if (!_active) return;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private void OpenSettings() { if (!_busy) _services.UI.Open<UI_Settings>(); }
+    private void DismissToast() => _services.UI.Close<UI_SettingsToast>();
+    private void Resume()
+    {
+        if (_busy || !_active || _settings.IsOpen) return;
+        _services.UI.Close<UI_InGameMenu>();
+        _active = false;
+        // Keep the continue click from becoming a weapon/action input in the same frame.
+        StartCoroutine(ReleaseInputNextFrame());
+        Cursor.lockState = _cursorLock;
+        Cursor.visible = _cursorVisible;
+    }
+
+    private IEnumerator ReleaseInputNextFrame()
+    {
+        yield return null;
+        PlayerActionGate.IsMenuBlocking = false;
+    }
+
+    private async void Leave()
+    {
+        if (_busy) return;
+        _busy = true;
+        _menu.SetBusy(true, "방을 나갑니다…");
+        try
+        {
+            if (_services.Room.Current != null)
+            {
+                RoomCommandResult result = await _services.Room.LeaveAsync(
+                    _services.ProjectConfig.RequestTimeout, destroyCancellationToken);
+                if (!result.IsSuccess) throw new InvalidOperationException($"방 퇴장 실패: {result.Result}");
+            }
+            ReturnToStart();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            LogPrinter.LogException(exception);
+            if (this == null) return;
+            _busy = false;
+            _menu.SetBusy(false, "나가지 못했습니다. 다시 시도해 주세요.");
+        }
+    }
+
+    private void OnRoomExited(RoomExitedInfo info) => ReturnToStart();
+
+    private async void ReturnToStart()
+    {
+        if (_returning) return;
+        _returning = true;
+        _busy = true;
+        try { await _services.Login.DisconnectAsync(DisconnectReason.UserRequested); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
+        finally { if (this != null) _services.SceneFlow.Load(eSceneId.Start); }
+    }
+
+    private void OnDestroy()
+    {
+        if (_services != null) _services.Room.Exited -= OnRoomExited;
+        if (_instance != null && _instance.EscapeHandler == _escape)
+        {
+            _instance.EscapeHandler = _previousEscape;
+            OwnsEscape = false;
+        }
+        PlayerActionGate.IsMenuBlocking = false;
+        foreach (UIBase view in _views)
+        {
+            if (view == null) continue;
+            _services?.UI.Unregister(view);
+            Destroy(view.gameObject);
+        }
+        if (_active) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+    }
+}

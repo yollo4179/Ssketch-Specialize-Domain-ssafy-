@@ -81,7 +81,7 @@ public static class MainMapWetlandsBuilder
             settings.FindProperty("_environmentPrefab").objectReferenceValue = saved;
             settings.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
-            Debug.Log($"[MainMapWetlands] Creeks={waterways.childCount}, solid cover={coverCount}, bank props={bankCount}, submerged scatter removed={cleared}.");
+            LogPrinter.Log(LogTag.MainMapWetlands, $"[MainMapWetlands] Creeks={waterways.childCount}, solid cover={coverCount}, bank props={bankCount}, submerged scatter removed={cleared}.");
         }
         finally { PrefabUtility.UnloadPrefabContents(map); }
     }

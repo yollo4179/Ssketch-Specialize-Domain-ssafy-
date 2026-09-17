@@ -7,6 +7,13 @@ using UnityEngine.UI;
 /// <summary>대기방의 음성 상태와 참가자 계정 목록을 표시하는 창입니다.</summary>
 public sealed class UI_RoomVoice : UIDraggable
 {
+    internal const float StandardFontSize = 25f;
+    internal const float AccountNicknameFontSize = 30f;
+    internal const float AccountRowHeight = 42f;
+    private const float PanelWidth = 440f;
+    private const float ListWidth = 416f;
+    private const float ListHeight = 168f;
+
     private enum Buttons { MuteButton }
     private enum Texts { TitleLabel, StatusLabel, MuteLabel }
     private enum Objects { AccountListRoot }
@@ -28,7 +35,7 @@ public sealed class UI_RoomVoice : UIDraggable
         panel.SetParent(windowWidgetRoot, false);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
         panel.anchoredPosition = new Vector2(24f, -24f);
-        panel.sizeDelta = new Vector2(240f, 152f);
+        panel.sizeDelta = new Vector2(PanelWidth, 300f);
         panelObject.GetComponent<Image>().color = new Color(.035f, .075f, .12f, .4f);
 
         UI_RoomVoice view = panelObject.GetComponent<UI_RoomVoice>();
@@ -64,23 +71,26 @@ public sealed class UI_RoomVoice : UIDraggable
 
     private void Build(RectTransform parent)
     {
-        TextMeshProUGUI title = CreateLabel(parent, nameof(Texts.TitleLabel), 18f, FontStyles.Bold);
+        TextMeshProUGUI title = CreateLabel(
+            parent, nameof(Texts.TitleLabel), StandardFontSize, FontStyles.Bold);
         title.text = "음성 채팅";
-        SetRect(title.rectTransform, new Vector2(8f, -6f), new Vector2(88f, 24f));
-        SetRect(CreateLabel(parent, nameof(Texts.StatusLabel), 13f, FontStyles.Normal).rectTransform,
-            new Vector2(96f, -7f), new Vector2(136f, 22f));
+        SetRect(title.rectTransform, new Vector2(12f, -8f), new Vector2(132f, 36f));
+        TextMeshProUGUI status = CreateLabel(
+            parent, nameof(Texts.StatusLabel), StandardFontSize, FontStyles.Normal);
+        status.overflowMode = TextOverflowModes.Ellipsis;
+        SetRect(status.rectTransform, new Vector2(148f, -8f), new Vector2(280f, 36f));
 
         GameObject viewportObject = new GameObject("AccountViewport", typeof(RectTransform),
             typeof(CanvasRenderer), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
         RectTransform viewportRect = viewportObject.GetComponent<RectTransform>();
         viewportRect.SetParent(parent, false);
-        SetRect(viewportRect, new Vector2(8f, -34f), new Vector2(224f, 72f));
+        SetRect(viewportRect, new Vector2(12f, -50f), new Vector2(ListWidth, ListHeight));
         viewportObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, .01f);
 
         GameObject listObject = new GameObject(nameof(Objects.AccountListRoot), typeof(RectTransform));
         RectTransform listRect = listObject.GetComponent<RectTransform>();
         listRect.SetParent(viewportRect, false);
-        SetRect(listRect, Vector2.zero, new Vector2(224f, 72f));
+        SetRect(listRect, Vector2.zero, new Vector2(ListWidth, ListHeight));
         ScrollRect scroll = viewportObject.GetComponent<ScrollRect>();
         scroll.viewport = viewportRect;
         scroll.content = listRect;
@@ -92,9 +102,10 @@ public sealed class UI_RoomVoice : UIDraggable
             typeof(CanvasRenderer), typeof(Image), typeof(Button));
         RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
         buttonRect.SetParent(parent, false);
-        SetRect(buttonRect, new Vector2(8f, -114f), new Vector2(224f, 28f));
+        SetRect(buttonRect, new Vector2(12f, -228f), new Vector2(ListWidth, 56f));
         buttonObject.GetComponent<Image>().color = new Color(.12f, .38f, .58f, 1f);
-        TextMeshProUGUI label = CreateLabel(buttonRect, nameof(Texts.MuteLabel), 14f, FontStyles.Bold);
+        TextMeshProUGUI label = CreateLabel(
+            buttonRect, nameof(Texts.MuteLabel), StandardFontSize, FontStyles.Bold);
         label.alignment = TextAlignmentOptions.Center;
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
@@ -112,7 +123,7 @@ public sealed class UI_RoomVoice : UIDraggable
             _voice.SetInputMuted(!_voice.Current.IsInputMuted);
             return true;
         }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
         return false;
     }
 
@@ -137,7 +148,8 @@ public sealed class UI_RoomVoice : UIDraggable
         IReadOnlyList<VoiceParticipantSnapshot> voiceParticipants)
     {
         int accountCount = room?.Players.Count ?? 0;
-        _accountListRoot.sizeDelta = new Vector2(224f, Mathf.Max(72f, accountCount * 20f));
+        _accountListRoot.sizeDelta = new Vector2(
+            ListWidth, Mathf.Max(ListHeight, accountCount * AccountRowHeight));
         while (_accountRows.Count < accountCount)
             _accountRows.Add(UI_RoomVoiceAccountRow.Create(_accountListRoot));
         for (int i = 0; i < _accountRows.Count; i++)
@@ -150,7 +162,8 @@ public sealed class UI_RoomVoice : UIDraggable
                 account,
                 account.Id == room.HostPlayerId,
                 FindVoiceParticipant(voiceParticipants, account.Id));
-            ((RectTransform)_accountRows[i].transform).anchoredPosition = new Vector2(0f, -20f * i);
+            ((RectTransform)_accountRows[i].transform).anchoredPosition =
+                new Vector2(0f, -AccountRowHeight * i);
         }
     }
 

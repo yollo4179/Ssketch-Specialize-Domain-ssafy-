@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 /// Trigger 이벤트 순서에 의존하지 않고 매 Update에서 실제 Collider 겹침을 확인합니다.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class ReadyPad : MonoBehaviour
+public sealed class ReadyPad : PadBase
 {
     [SerializeField] private Renderer[] _statusRenderers = Array.Empty<Renderer>();
     [SerializeField] private Color _idleColor = new Color(.95f, .55f, .12f, 1f);
@@ -18,10 +18,6 @@ public sealed class ReadyPad : MonoBehaviour
     [SerializeField] private Color _errorColor = new Color(1f, .2f, .18f, 1f);
     [SerializeField] private bool _logOverlapDiagnostics = true;
 
-    private readonly MaterialPropertyBlock _propertyBlock = new();
-    private Transform _localPlayer;
-    private Collider[] _padTriggers = Array.Empty<Collider>();
-    private Collider[] _playerColliders = Array.Empty<Collider>();
     private Func<bool, CancellationToken, Task<RoomCommandResult>> _setReady;
     private Func<bool> _canSetReady;
     private Func<bool> _requestGameStart;
@@ -47,12 +43,11 @@ public sealed class ReadyPad : MonoBehaviour
         Func<bool> canSetReady,
         bool initialReady)
     {
-        _localPlayer = localPlayer != null
-            ? localPlayer
-            : throw new ArgumentNullException(nameof(localPlayer));
+        if (localPlayer == null) throw new ArgumentNullException(nameof(localPlayer));
         _setReady = setReady ?? throw new ArgumentNullException(nameof(setReady));
         _canSetReady = canSetReady ?? throw new ArgumentNullException(nameof(canSetReady));
-        CacheColliders();
+        ConfigurePad(localPlayer);
+        LogCachedColliderCounts();
         _appliedReady = initialReady;
         _desiredReady = initialReady;
         _overlapInitialized = false;
@@ -70,21 +65,21 @@ public sealed class ReadyPad : MonoBehaviour
         Func<Key, eKeyState> getKeyState,
         UI_InteractionPrompt promptUI)
     {
-        _localPlayer = localPlayer != null
-            ? localPlayer
-            : throw new ArgumentNullException(nameof(localPlayer));
+        if (localPlayer == null) throw new ArgumentNullException(nameof(localPlayer));
         _requestGameStart = requestGameStart ?? throw new ArgumentNullException(nameof(requestGameStart));
         _getKeyState = getKeyState ?? throw new ArgumentNullException(nameof(getKeyState));
         _promptUI = promptUI;
         _isStartPad = true;
-        CacheColliders();
+        ConfigurePad(localPlayer);
+        LogCachedColliderCounts();
         _overlapInitialized = false;
         _configured = true;
         ApplyStatusColor(_idleColor);
     }
 
-    private void Awake()
+    protected override void Awake()
     {
+        base.Awake();
         ApplyStatusColor(_idleColor);
     }
 
@@ -92,7 +87,7 @@ public sealed class ReadyPad : MonoBehaviour
     {
         if (!_configured) return;
 
-        bool overlapping = IsPlayerOverlappingPad();
+        bool overlapping = IsLocalPlayerOverlapping();
         bool overlapChanged = !_overlapInitialized || overlapping != _isOverlapping;
 
         if (_isStartPad)
@@ -118,7 +113,7 @@ public sealed class ReadyPad : MonoBehaviour
         _overlapInitialized = true;
         Log(
             $"Overlap changed: previous={previous}, current={_isOverlapping}, " +
-            $"padTriggers={_padTriggers.Length}, playerColliders={_playerColliders.Length}");
+            $"padTriggers={PadTriggerCount}, playerColliders={PlayerColliderCount}");
         SetDesiredReady(_isOverlapping);
     }
 
@@ -129,84 +124,16 @@ public sealed class ReadyPad : MonoBehaviour
         _isOverlapping = false;
     }
 
-    private void CacheColliders()
-    {
-        Collider[] padColliders = GetComponentsInChildren<Collider>(true);
-        int triggerCount = 0;
-        for (int i = 0; i < padColliders.Length; i++)
-            if (padColliders[i] != null && padColliders[i].isTrigger) triggerCount++;
-
-        _padTriggers = new Collider[triggerCount];
-        int targetIndex = 0;
-        for (int i = 0; i < padColliders.Length; i++)
-        {
-            Collider candidate = padColliders[i];
-            if (candidate == null || !candidate.isTrigger) continue;
-            _padTriggers[targetIndex++] = candidate;
-        }
-
-        CharacterController controller = _localPlayer.GetComponentInChildren<CharacterController>(true);
-        if (controller != null)
-        {
-            _playerColliders = new Collider[] { controller };
-        }
-        else
-        {
-            Collider[] candidates = _localPlayer.GetComponentsInChildren<Collider>(true);
-            int playerColliderCount = 0;
-            for (int i = 0; i < candidates.Length; i++)
-                if (candidates[i] != null && !candidates[i].isTrigger) playerColliderCount++;
-
-            _playerColliders = new Collider[playerColliderCount];
-            targetIndex = 0;
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                Collider candidate = candidates[i];
-                if (candidate == null || candidate.isTrigger) continue;
-                _playerColliders[targetIndex++] = candidate;
-            }
-        }
-
-        Log(
-            $"Colliders cached: padTriggers={_padTriggers.Length}, " +
-            $"playerColliders={_playerColliders.Length}");
-    }
-
-    private bool IsPlayerOverlappingPad()
-    {
-        for (int triggerIndex = 0; triggerIndex < _padTriggers.Length; triggerIndex++)
-        {
-            Collider trigger = _padTriggers[triggerIndex];
-            if (!IsUsable(trigger)) continue;
-
-            for (int playerIndex = 0; playerIndex < _playerColliders.Length; playerIndex++)
-            {
-                Collider playerCollider = _playerColliders[playerIndex];
-                if (!IsUsable(playerCollider) || !trigger.bounds.Intersects(playerCollider.bounds))
-                    continue;
-
-                if (Physics.ComputePenetration(
-                        trigger,
-                        trigger.transform.position,
-                        trigger.transform.rotation,
-                        playerCollider,
-                        playerCollider.transform.position,
-                        playerCollider.transform.rotation,
-                        out _,
-                        out _))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsUsable(Collider collider) =>
-        collider != null && collider.enabled && collider.gameObject.activeInHierarchy;
-
     private void Log(string message)
     {
-        if (_logOverlapDiagnostics) Debug.Log($"[ReadyPad] {message}", this);
+        if (_logOverlapDiagnostics) LogPrinter.Log(LogTag.ReadyPad, $"[ReadyPad] {message}", this);
+    }
+
+    private void LogCachedColliderCounts()
+    {
+        Log(
+            $"Colliders cached: padTriggers={PadTriggerCount}, " +
+            $"playerColliders={PlayerColliderCount}");
     }
 
     private void SetDesiredReady(bool ready)
@@ -263,7 +190,7 @@ public sealed class ReadyPad : MonoBehaviour
 
                 if (!result.IsSuccess)
                 {
-                    Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"[ReadyPad] 준비 상태 변경이 거절되었습니다: {result.Result}", this);
                     ApplyStatusColor(_errorColor);
                     return;
@@ -277,7 +204,7 @@ public sealed class ReadyPad : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception, this);
+            LogPrinter.LogException(exception, this);
             if (this != null) ApplyStatusColor(_errorColor);
         }
         finally
@@ -291,17 +218,6 @@ public sealed class ReadyPad : MonoBehaviour
 
     private void ApplyStatusColor(Color color)
     {
-        if (_statusRenderers == null) return;
-
-        for (int i = 0; i < _statusRenderers.Length; i++)
-        {
-            Renderer target = _statusRenderers[i];
-            if (target == null) continue;
-
-            target.GetPropertyBlock(_propertyBlock);
-            _propertyBlock.SetColor("_BaseColor", color);
-            _propertyBlock.SetColor("_EmissionColor", color * 1.6f);
-            target.SetPropertyBlock(_propertyBlock);
-        }
+        SetStatusColor(_statusRenderers, color);
     }
 }

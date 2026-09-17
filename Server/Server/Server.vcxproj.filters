@@ -125,7 +125,7 @@
     <ClCompile Include="Model\Player\PlayerManager.cpp" />
     <ClCompile Include="Handler\PacketHandler.cpp" />
     <ClCompile Include="Handler\Connect\ConnectHandler.cpp" />
-    <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
+    <None Include="Handler\Utils\PacketUtils.cpp" />
     <ClCompile Include="Handler\Utils\StringUtils.cpp" />
     <ClCompile Include="Handler\Voice\VoiceHandler.cpp">
       <Filter>Protocol\Voice</Filter>
@@ -251,5 +251,24 @@
     <ClInclude Include="Model\Room\Services\Evaluation\EvaluationService.h" />
     <ClInclude Include="Handler\Evaluation\EvaluationHandler.h" />
     <ClInclude Include="Packets\Evaluation\EvaluationPacket.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Application"><UniqueIdentifier>{55ca7e22-67fe-4c34-af5b-0bac9c2723f0}</UniqueIdentifier></Filter>
+    <ClCompile Include="Application\GameLoop\GameLoopNetworkEvents.cpp"><Filter>Application</Filter></ClCompile>
+    <ClInclude Include="Application\GameLoop\GameLoopNetworkEvents.h"><Filter>Application</Filter></ClInclude>
+    <ClInclude Include="Model\Room\Services\GameLoop\GameLoopEvents.h"><Filter>GameObjects\Room\Services\GameLoop</Filter></ClInclude>
+    <ClInclude Include="Model\Room\Types\GameLoopTypes.h"><Filter>GameObjects\Room\Types</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Network\Packet\PacketUtils.cpp" />
+    <ClInclude Include="Network\Packet\PacketUtils.h" />
+    <ClCompile Include="Network\Notifications\GameLoopBroadcaster.cpp" />
+    <ClInclude Include="Network\Notifications\GameLoopBroadcaster.h" />
+    <ClCompile Include="Network\Notifications\EvaluationBroadcaster.cpp" />
+    <ClInclude Include="Network\Notifications\EvaluationBroadcaster.h" />
+    <ClCompile Include="Network\Notifications\HostAuthorityBroadcaster.cpp" />
+    <ClInclude Include="Network\Notifications\HostAuthorityBroadcaster.h" />
+    <ClCompile Include="Application\HostAuthority\HostAuthorityRoomLifecycle.cpp" />
+    <ClInclude Include="Application\HostAuthority\HostAuthorityRoomLifecycle.h" />
   </ItemGroup>
 </Project>

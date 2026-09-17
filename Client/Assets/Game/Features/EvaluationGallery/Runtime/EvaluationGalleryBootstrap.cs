@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 평가 갤러리를 마을 한가운데에 세웁니다.
@@ -71,7 +71,7 @@ public static class EvaluationGalleryBootstrap
 
         if (prefabs == null)
         {
-            Debug.LogWarning("[EvaluationGallery] PrefabFactory 가 없어 갤러리를 세우지 않습니다.");
+            LogPrinter.LogWarning("[EvaluationGallery] PrefabFactory 가 없어 갤러리를 세우지 않습니다.");
             return null;
         }
 
@@ -86,13 +86,13 @@ public static class EvaluationGalleryBootstrap
         }
         catch (System.Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             return null;
         }
 
         if (gallery == null)
         {
-            Debug.LogWarning("[EvaluationGallery] EVALUATION_GALLERY 프리팹을 만들지 못했습니다. "
+            LogPrinter.LogWarning("[EvaluationGallery] EVALUATION_GALLERY 프리팹을 만들지 못했습니다. "
                 + "PrefabCatalog 등록을 확인하십시오.");
             return null;
         }

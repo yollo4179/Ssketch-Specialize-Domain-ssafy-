@@ -75,7 +75,7 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
         _canvasPainter != null && _canvasPainter.NetworkBinding != null
             ? "F : 그리기 시작 · " + _canvasPainter.NetworkBinding.Status : "F : 그리기 시작";
 
-    public bool HoldsInteractorInPlace => IsPainting;
+    public bool HoldsInteractorInPlace => IsPainting || _opening;
 
     private CanvasPainter _canvasPainter;
     private bool _opening;
@@ -120,6 +120,8 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     /// 끝낸 것과 동일하게 마무리해, 밤이 시작될 때 반쯤 그려진 채로 남지 않게 합니다.</summary>
     public void ForceFinishIfPainting()
     {
+        ++_editGeneration;
+        _opening = false;
         if (IsPainting)
         {
             StopPainting();
@@ -174,12 +176,13 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
                 return;
             }
         }
-        IsPainting = true;
-        AnyPaintingActive = true;
+        if (!_canvasPainter.BeginEditing())
+        {
+            if (_canvasPainter.NetworkBinding != null) _canvasPainter.NetworkBinding.Close();
+            return;
+        }
 
-        // 붓질 중 차단은 PlayerActionGate가 AnyPaintingActive를 직접 보고 판단합니다.
-        // 예전처럼 여기서 별도 bool을 켜면 종료할 때 무기의 상태까지 덮어씁니다.
-        PlayerCameraController.SuppressCursorLock = true;
+        IsPainting = true;
     }
 
     /// <summary>그리기를 멈추기만 합니다. 예전에는 여기서 캔버스를 떼어내 Painting으로
@@ -191,11 +194,9 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     private void StopPainting()
     {
         ++_editGeneration;
-        if (_canvasPainter != null && _canvasPainter.NetworkBinding != null) _canvasPainter.NetworkBinding.Close();
         IsPainting = false;
-        AnyPaintingActive = false;
-
-        PlayerCameraController.SuppressCursorLock = false;
+        if (_canvasPainter != null) _canvasPainter.EndEditing();
+        if (_canvasPainter != null && _canvasPainter.NetworkBinding != null) _canvasPainter.NetworkBinding.Close();
     }
 
     private void OnDisable()

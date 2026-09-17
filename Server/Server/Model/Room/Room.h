@@ -24,7 +24,6 @@
 #include <chrono>
 
 class Scheduler;
-class SessionManager;
 
 class Room final :public std::enable_shared_from_this<Room>
 {
@@ -107,8 +106,7 @@ public:
 			Game Loop
 	-----------------------------*/
 	void StartGameLoop(uint32 startServerTick);
-	void StartGameLoop(SessionManager& sessionManager);
-	void StartGameLoop(SessionManager& sessionManager, uint32 startServerTick);
+    void StartGameLoop(std::shared_ptr<IGameLoopEventSink> events = {});
 	void StopGameLoop();
 
 	void ResetMatchState();
@@ -117,7 +115,6 @@ public:
 	bool SetGameLoopTotalRound(uint32 totalRound);
 	bool IsGameLoopRunning() const;
 	GameLoopState GetGameLoopState() const;
-	void SyncLegacyGamePhase(GameLoopPhase phase);
 	bool AcceptGameLoopTransitionReady(
 		PlayerId playerId,
 		uint32 gameLoopId,
@@ -139,7 +136,8 @@ public:
 
 	bool EndHostAuthority(
 		PlayerId expectedHostPlayerId,
-		HostAuthorityEndedInfo& endedInfo);
+		HostAuthorityEndedInfo& endedInfo,
+		GameLoopEndReason reason = GameLoopEndReason::Aborted);
 
 	bool EndHostAuthorityIfStalled(
 		const HostAuthorityStallCheckRequest& request);
@@ -226,6 +224,12 @@ public:
 	);
 
 	void ClearAllDrawingBoards();
+	void BeginPaintingNight();
+	void EndPaintingNight();
+	std::vector<ArtworkOwnershipState> GetArtworkOwnershipStates() const;
+	void PublishArtworkOwnership();
+	bool AcceptArtworkHouseEntry(PlayerId host, const HostAuthorityWorldContext& context,
+		uint32 gameLoopId, uint8 round, EntityId objectId, PlayerId houseOwner, uint32 sequence);
 	
 /*------------------------------
 		Evaluation	
@@ -247,6 +251,11 @@ public:
 	RoundEvaluationResult FinalizeEvaluationRound();
 
 	std::vector<PlayerEvaluationScore> GetPlayerEvaluationScores() const;
+	MatchRankingResult SealMatchRanking();
+	MatchRankingResult GetMatchRanking() const;
+	bool BeginDeathmatch(uint32 gameLoopId);
+	bool SubmitDeathmatchResult(PlayerId hostPlayerId, uint32 gameLoopId,
+		const std::vector<PlayerId>& orderedPlayers);
 
 	std::optional<BestArtworkRecord> GetBestArtwork() const;
 
@@ -256,21 +265,9 @@ public:
 public:
 	GamePhase GetGamePhase() const;
 
-	void StartPhase(
-		GamePhase phase,
-		std::chrono::milliseconds duration
-	);
-
-	void NextPhase(
-		GamePhase expectedPhase,
-		uint32 expectedSequence
-	);
-
-private:
-	bool SetGamePhase(GamePhase gamePhase);
-	
 private:
 	friend class RoomManager;
+	friend class GameLoopService;
 	Room(
 		RoomId roomId,
 		uint32 roomCode,
@@ -287,7 +284,10 @@ private:
 	Room& operator=(const Room&) = delete;
 
 public:
-		bool PushJob(JobQueue::Job job);
+    // State mutations must execute in this room's queue.
+    [[nodiscard]] bool PushJob(JobQueue::Job job);
+    // Reserved for server-generated timers and disconnect cleanup, never client input.
+    [[nodiscard]] bool PushControlJob(JobQueue::Job job);
 
 
 private:
@@ -296,6 +296,7 @@ private:
 	HostAuthorityRoomAccess GetHostAuthorityRoomAccessLocked() const;
 	EntityId AllocateEntityIdLocked();
 	bool TryCloseIfEmpty();
+	void FinalizeMatchState(GameLoopEndReason reason);
 
 private:
 	RoomId m_roomId = InvalidRoomId;
@@ -329,14 +330,15 @@ private:
 
 
 private:
-	GamePhase m_gamePhase = GamePhase::Phase1;
-
-	uint32 m_phaseSequence = 0;
-	
-	uint64 m_phaseEndServerTimeMs = 0;
-
-private:
 	DrawingState m_drawingState;
+	struct PaintingObjectBinding
+	{
+		ArtworkId Artwork;
+		uint32 GameLoopId;
+		uint8 Round;
+		uint32 HouseSequence = 0;
+	};
+	std::unordered_map<EntityId, PaintingObjectBinding> m_paintingObjects;
 
 	EvaluationService m_evaluationService;
 private:

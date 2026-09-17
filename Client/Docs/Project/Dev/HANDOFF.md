@@ -1,5 +1,325 @@
 # AI Handoff
 
+## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
+
+- 서버 EvaluationPacket.h, EvaluationBroadcaster.cpp 및 Server/docs/MATCH_RANKING_DEATHMATCH_PROTOCOL.md의 TCP 4바이트 헤더/7바이트 prefix/13바이트 entry 계약에 맞춰 DTO·codec·registry 추가.
+- GameLoopClientService가 같은 판의 Status=3 결과만 보관하고 InGamePhaseCoordinator가 PhaseController.ApplyServerFinalScores로 전달. 씬 진입 전 수신·2901 선행 수신을 처리하며 Reset/새 판에서 비운다.
+- 서버 누적 float 점수와 Rank를 MatchResult 및 Ending까지 반영. 데스매치 확정 순위를 점수로 재계산하거나 다시 로컬 데스매치를 시작하지 않는다.
+- Runtime/Editor dotnet 빌드 및 diff 공백 검사 수행. 바이너리 레이아웃·잘못된 길이·서버 Rank·종료 후 수신/Reset 회귀 테스트 추가. NUnit 실행·Unity Play Mode·실서버 왕복은 미실행.
+- 이번 범위는 최종 평가 점수 수신. Status=1/2는 최종 결과로 사용하지 않는다. 서버 Deathmatch 페이즈=4 및 호스트 2303 결과 제출은 미연결이므로 최상위 동점 판의 전체 진행은 후속 작업이 필요하다.
+- 루트 PACKET_SPEC.md의 평가 절은 구형 계약이며 새 2302는 위 서버 소유 명세를 기준으로 연결. DayNightV5 로컬 문서는 현재 체크아웃에 없다.
+
+
+## 2026-09-17 — 서버 최종 점수 패킷 연동 대기 경로
+
+- 최종 점수 패킷 DTO가 정해지면 수신 목록을 `ServerFinalScoreEntry` 목록으로 변환해
+  `new ServerFinalScoreSnapshot(gameLoopId, scores)`를 만들고
+  `PhaseController.Current.ApplyServerFinalScores(snapshot)`을 호출하면 된다.
+- 정상 2901은 서버 스냅샷이 없으면 Ending으로 이동하지 않는다. 최종 패킷은 마지막
+  EvaluationResult에서 2901보다 먼저 보낼 예정이므로 정상 운영에서는 대기가 발생하지 않는다.
+- 네트워크 최종 순위는 더 이상 `MatchParticipant.TotalScore`를 읽지 않는다. 로컬 누적과
+  `BuildRanking`은 오프라인/레거시 경로 보존용이다.
+- 서버 패킷에는 `GameLoopId`, `PlayerId`, 최종 누적 `float` 점수가 필요하다. 서버가 표시용
+  정수를 확정하는 계약으로 바뀌면 스냅샷 생성 어댑터에서 변환 정책을 명시해야 한다.
+- Runtime/Editor 빌드 성공. 실제 패킷 수신과 Unity Play Mode 검증은 패킷 추가 후 필요하다.
+
+## 2026-09-17 — 평가 버튼 중복 패킷 최적화
+
+- 확인: ReviewService, PaintingReview, ReviewMessages, UI_MorningReview.OnSubmitClicked,
+  InGameEntryPoint.SubmitReview 및 기존 ReviewSubmissionTests.
+- 변경: ReviewService의 마지막 성공 스냅샷 비교, 라운드/Reset 세대 검사 및 현재 입력과
+  일치할 때만 전송 상태 표시. PaintingReview의 동일 입력 상태 보존. 누적 목록 규격은 유지.
+- ReviewSubmissionTests에 동일 입력 반복·점수/한줄평 변경·전송 중 연타·이전 전송 완료 시
+  변경 내용 상태 보존·실패 재시도·라운드/루프/Reset 초기화 테스트 6개 추가.
+- 검증: dotnet build Client/Assembly-CSharp-Editor.csproj --no-restore -v quiet 성공,
+  오류 0/기존 경고 16개. diff 공백 검사 통과. NUnit 실행/Play Mode/서버 왕복 미실행.
+- Unity Editor 제어 도구는 제공되지 않았다. AGENTS의 DayNightV5 로컬 문서도 없어
+  해당 계획 문서는 갱신하지 않았다. 기존 사용자/Editor 변경은 보존했다.
+
+## 2026-09-17 — 메인 화면 낮·밤 스킨별 배경음악
+
+- 메인 화면은 아무 곳이나 누르면 낮↔밤 그림이 바뀌는데(`MainPageSkin`) 곡은 하나뿐이라
+  밤 화면에 낮 피아노가 흘렀다. 밤 곡을 짝으로 붙였다 — `Locations/Moonlit Forest -
+  Main Loop`(126초, 달빛 숲).
+- `START_MENU`(100) 는 이름만 `START_MENU_DAY` 로 바꾸고 **번호는 그대로 뒀다.** 밤은
+  `START_MENU_NIGHT = 102` 로 받았다 — 101 이 이미 대기방이라 낮을 101 로 밀어 붙여
+  쓰려면 번호를 다시 매겨야 하고, 그러면 카탈로그가 물고 있는 곡이 조용히 뒤바뀐다.
+- `BgmPlan.TryResolve` 가 `mainPageNight` 를 받는다. **로비까지 밤을 따라간다** — 밤으로
+  바꿔 두고 방 목록에 들어갔을 때 곡만 낮으로 돌아오면 같은 화면인데 음악이 뒤바뀐
+  것처럼 들린다. 대기방·인게임·엔딩은 스킨과 무관하게 자기 곡을 쓴다(테스트로 고정).
+- `BgmDirector` 는 `MainPageSkin.IsNight` 를 관찰한다. **`FindObjectsInactive.Include` 로
+  찾는 것이 핵심** — 방 목록·방 만들기로 들어가면 `UI_StartBG` 가 통째로 꺼지고, 기본
+  탐색은 꺼진 것을 건너뛰어 그 순간 스킨을 잃고 곡이 낮으로 돌아간다. 찾은 참조는 들고
+  있다가 씬이 바뀔 때만 버린다.
+- 시작 화면을 지나지 않고 들어온 경우(개발 중 로비에서 바로 Play)를 위해
+  `MainPageSkin.PrefersNight` 정적 접근자를 추가했다 — 스킨이 `PlayerPrefs` 에 남겨 둔
+  취향을 컴포넌트 없이 읽는다.
+- 검증: EditMode `BgmPlanTests` **9/9** 통과(밤 곡 분리, 로비 승계, 게임 안까지 번지지
+  않음 포함). Play Mode 로 StartScene 에서 `skin.Toggle()` 을 실제로 불러
+  `START_MENU_DAY`(`Casual Menu PIANO LOOP` vol 0.48) → `START_MENU_NIGHT`
+  (`Moonlit Forest - Main Loop` vol 0.91) → 다시 낮으로 **양방향 전환을 확인했다.**
+  크로스페이드 후 소스는 한 개만 남고, Console 에러·경고 0. 테스트로 바뀐 PlayerPrefs
+  취향은 낮(0)으로 되돌려 두었다.
+- 바꾼 파일: `Core/IDs/eBgmId.cs`, `App/Runtime/Audio/BgmPlan.cs`,
+  `App/Runtime/Audio/BgmDirector.cs`, `UI/StartScene/Runtime/MainPageSkin.cs`,
+  `Infrastructure/Audio/Resources/AudioCatalog.asset`, `Tests/Editor/BgmPlanTests.cs`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_USED_LIST.md`.
+  새 파일: `ThirdPartyUsed/Ultimate Game Music Collection/Locations/Moonlit Forest -
+  Main Loop.ogg`.
+
+
+## 2026-09-17 — 화면·페이즈별 배경음악 6곡
+
+- 비어 있던 `eBgmId` 에 번호 6개를 채우고(화면 100·101, 페이즈 200~202, 특수 300),
+  Ultimate Game Music Collection 에서 곡을 골라 `AudioCatalog.asset` 에 이었다.
+  시작 화면·로비=`Casual Menu PIANO LOOP`, 대기방=`Playtime LOOP`,
+  낮 그리기=`Calm Bright LOOP`, 밤=`Lurking LOOP`, 아침 평가=`Pizz Menu BASIC LOOP`,
+  엔딩 컷씬=`Calm Ambient MINIMAL LOOP`.
+- **재생 배선은 이미 다 있었다** — `AudioManager.PlayBgm`·`AudioRoot` 의 2소스 크로스페이드·
+  `AudioCatalog.BgmEntry` 가 전부 구현돼 있고 부르는 곳만 없었다. 새로 만든 것은
+  `App/Runtime/Audio/BgmPlan.cs`(어느 화면에 어떤 곡인지 정하는 순수 함수)와
+  `BgmDirector.cs`(씬 전환 구독 + 페이즈 관찰) 둘뿐이다.
+- **씬 에셋과 기존 스크립트를 하나도 고치지 않았다.** `BgmDirector` 는
+  `RuntimeInitializeOnLoadMethod` 로 스스로 일어나고(`HostAuthorityPlaytestRunner` 와 같은
+  이유), 페이즈는 `PhaseController` 를 고쳐 이벤트를 붙이는 대신 **밖에서 매 프레임
+  관찰**한다(`DayNightController` 가 하늘을 맞추는 방식). 씬 여섯 개를 저장하지 않아도
+  되고, 다른 세션이 편집 중인 `EndingScene`·`PhaseController.cs` 와 겹치지 않는다.
+  **`PhaseController.Current` 만 씁니다** — `Instance` 는 없으면 만들면서
+  `MatchResult.Clear` 를 불러 엔딩 성적표를 지운다.
+- 로비가 시작 화면과 같은 번호(`START_MENU`)인 것은 의도다. 번호가 다르면 방 목록을
+  열고 닫을 때마다 곡이 끊고 다시 시작한다. 로딩 화면과 개발용 씬(`NetworkTest`,
+  샌드박스)은 `TryResolve` 가 false 를 돌려주어 **음악을 건드리지 않는다**(멈추지도
+  않는다 — 멈추면 다음 씬에서 짧은 무음이 생긴다).
+- 곡 파일은 `.wav`(합계 50.1MB, LFS 대상 아님)를 그대로 커밋하지 않고 libvorbis
+  `-q:a 5` 로 변환해 `Assets/ThirdPartyUsed/Ultimate Game Music Collection/` 에 넣었다
+  (합계 5.6MB). 임포트 설정은 6개 모두 Streaming + Vorbis + preload 끔. 카탈로그 Volume
+  은 ffmpeg `ebur128` 로 -24 LUFS 에 맞춘 값이다. 근거와 절차는
+  `Docs/THIRD_PARTY_ASSETS.md` 의 "사용 중 — Ultimate Game Music Collection" 절.
+- 검증: EditMode `BgmPlanTests` 6/6 통과(씬별 매핑, 번호 구간 규약, **모든 번호가
+  카탈로그에 연결됐는지**). Play Mode 로 StartScene 을 띄워 `AudioRoot.CurrentBgm ==
+  START_MENU`, `Casual Menu PIANO LOOP` 가 `volume 0.48`·`loop` 로 실제 재생되는 것을
+  확인했다. Console 에러 0.
+  **대기방·인게임 낮/밤/평가·엔딩은 실제로 들어보지 못했다** — 방 입장과 서버 세션이
+  필요하다. 그 네 자리는 매핑 테스트와 카탈로그 연결까지만 확인된 상태다.
+- 새 파일: `App/Runtime/Audio/BgmPlan.cs`, `App/Runtime/Audio/BgmDirector.cs`,
+  `Tests/Editor/BgmPlanTests.cs`, `ThirdPartyUsed/Ultimate Game Music Collection/` 6곡.
+  바꾼 파일: `Core/IDs/eBgmId.cs`, `Infrastructure/Audio/Resources/AudioCatalog.asset`,
+  `Shared/Audio/README.md`, `Docs/THIRD_PARTY_ASSETS.md`,
+  `Docs/THIRD_PARTY_USED_LIST.md`.
+
+
+## 2026-09-17 — Ultimate Game Music Collection 반입 위치 정리
+
+- 새로 받은 음악 팩이 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에
+  풀려 있었다. `ThirdPartyPackRelocator` 의 `Moves` 에 항목을 추가하고 Dry Run(실패 0) 뒤
+  실행해 `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 옮겼다. `.wav` 505개 /
+  약 5.1GB, 12개 갈래 폴더. 최상위에 잔여 폴더·`.meta` 없음.
+- 팩 GUID 572개를 씬·프리팹·`.asset` 전체와 대조해 참조 0건을 확인했다(`AudioCatalog.asset`
+  은 아직 `_entries: []`). 따라서 이동으로 끊긴 참조도 없다. 오디오 클립만 들어 있어
+  `Packages/manifest.json`·`ProjectSettings.asset` 에 부작용도 없다.
+- `Client/.gitignore` 에 `/Assets/ThirdParty/Ultimate Game Music Collection/` 과 최상위
+  재임포트 방어 두 줄을 등록했다. **`.wav` 는 LFS 대상이 아니므로**(`git check-attr` 확인)
+  실제로 쓸 곡을 `ThirdPartyUsed/` 로 승격할 때 `.ogg` 변환이나 LFS 규칙 추가가 먼저다.
+- 벤더 임포트 기본값이 `Decompress On Load` + `Preload Audio Data` + `3D` 라서 BGM 으로
+  쓰려면 `Shared/Audio/README.md` 규칙(Streaming + Vorbis)대로 고쳐야 한다. 갈래별 구성과
+  파일명 규칙(`LOOP`/`STING`/`PARTS`)은 `Docs/THIRD_PARTY_ASSET_LIST.md` 에 적었다.
+- 바꾼 파일: `Assets/Game/Tools/Editor/ThirdPartyPackRelocator.cs`, `.gitignore`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_ASSET_LIST.md`.
+  *(검증: 이동 후 `FindAssets t:AudioClip` 505개, Console 에러 0, `git check-ignore` 통과.
+  곡을 실제로 재생해 보지는 않았다.)*
+
+## 2026-09-17 — 로그 사용법 문서
+
+- Docs/log-system.md에 기본 비활성화, 코드·런타임 설정, 메서드 사용 예,
+  context 전달, 기존 진단 토글 및 새 태그 등록·미등록 경고 동작을 정리했다.
+- LogPrinter 구현과 문서 내용 대조 확인. 문서만 변경하여 빌드/Play Mode 미실행.
+
+
+## 2026-09-17 — 로그 맵 기능별 분류 및 기본 비활성화
+
+- LogPrinter의 70개 태그 맵을 기능별 빈 줄·한 줄 주석으로 분류하고 모두 false로 변경했다.
+- 패킷, 동기화, 게임 루프·정산, 평가 정보, 오디오·음성 및 개발 네트워크 로그에는
+  주석에 `[Infra]`를 표시했다. 경고·오류·예외와 미등록 경고는 기존 동작을 유지한다.
+- enum/맵 전체 일치, 중복 없음, 모든 초기값 false 및 diff 공백 검사 통과.
+  이번 변경은 상수·주석·순서 변경으로 재빌드/Play Mode 미실행.
+
+
+## 2026-09-17 — 태그 출력 설정 명시적 매핑
+
+- LogPrinter.TagEnabled를 70개 `{ LogTag.X, true }` 항목으로 직접 나열했다.
+  코드에서 true/false를 편집하거나 기존 런타임 인덱서로 설정할 수 있다.
+- Log의 TryGetValue 실패 시 일반 로그를 생략하고 context와 함께
+  `[LogPrinter] (Tag Enabled 미등록) tag=...` 경고를 출력한다. 등록된 false는 경고 없이 생략한다.
+- 확인·변경: LogPrinter 및 개발 문서. enum 70개와 등록 항목의 일치 및 diff 공백 검사 통과.
+  이번 변경의 C# 재빌드·Unity Play Mode 검증은 미실행.
+
+
+## 2026-09-17 — LogPrinter 및 LogTag 도입
+
+- Core/Logging/LogPrinter.cs와 LogTag.cs 및 meta 추가. 70개 enum 값에 대해
+  public static readonly Dictionary<LogTag,bool> TagEnabled를 true로 초기화한다.
+- 사용 예: LogPrinter.TagEnabled[LogTag.Evaluation] = false;
+  LogPrinter.Log(LogTag.Evaluation, message); 경고·오류·예외에는 태그 인자를 받지 않는다.
+- Assets/Game의 직접 호출 및 DrawingService/GameLoopClientService 콜백을 이전했다.
+  기존 문자열·Unity context는 보존한다. 동적 경고 태그는 출력 문구 그대로 유지한다.
+- 확인: 로그 호출 전체, NetworkWireLog, ReadyPad, AppServices, GameLoopClientService,
+  UIBase. 변경: 로그 호출이 있는 120개 기존 스크립트, Core/Logging 및 개발 문서.
+- 실제 LogPrinter/LogTag 소스와 Unity Debug 대체 구현으로 독립 실행 검증 통과:
+  enum 전체 기본 설정, 일반 로그 필터, 태그 독립성, 경고·오류·예외 무조건 출력,
+  context·예외 객체 보존, Action 콜백 호환. Unity Play Mode 미실행.
+- 새 소스를 포함한 Runtime/Editor C# 빌드 오류 0, 기존 경고 16개.
+
+
+## 2026-09-17 — 평가 패킷 및 최종 점수 로그
+
+- ReviewService에서 2300 SubmitReviewRequest 생성 직후 loop/round/count 및 전체
+  artworkId/score를 Debug.Log로 기록한다. Created는 전송 성공 여부와 별개다.
+- WorldEventService.OnEvaluationResult에서 2301 수신 시 loop/round/count와 작품별
+  artworkId/averageScore/commentCount를 기록한다. artworkId는 그린 사람의 PlayerId다.
+- 최종 사람별 점수는 서버 종료 패킷(2901)에 없다. MatchResultBuilder.BuildRanking에서
+  클라이언트가 누적한 playerId/name/roundScores/totalScore를 ClientCalculated로 기록한다.
+- 확인: ReviewMessages, GameLoopMessages/ClientService, MatchDirector/Participant,
+  PhaseController의 정산·종료 호출 및 관련 meta. 변경: 위 로그 스크립트 3개 및 개발 문서.
+- 검증: diff 공백 검사 통과. Unity Play Mode·실제 서버 왕복 로그 확인은 미실행.
+- Runtime 포함 Editor C# 빌드 오류 0(기존 경고 16개). NuGet 설정 읽기 권한을 높여 빌드했다.
+
+
+## 2026-09-17 — 방 입장 오류 알림 가독성
+
+- UI_RoomJoin.ShowJoinErrorToast는 런타임 생성 JoinErrorToast(Image)/JoinErrorToastLabel을
+  재사용한다. 기존 RoomCountLabel의 부모에 목록 위 오버레이로 배치, 배경 #3A2A1A(250/255),
+  글자 #F5EDDA, 최대 33pt/최소 21pt 및 내부 여백으로 가독성을 확보한다.
+- CanvasGroup.alpha와 Time.unscaledTime으로 페이드 인 0.15초·유지·페이드 아웃
+  0.25초(총 1.5초)를 처리한다. CanvasGroup도 클릭을 차단하지 않는다.
+  반복 표시·새 코드 요청·OnClosed/OnDisable에서
+  기존 코루틴을 정리한다. Image/TMP raycastTarget=false로 입력을 차단하지 않는다.
+- MainMenuEntryPoint의 코드 조회 오류 및 일반 참가 오류를 토스트로 연결했다. 목록 재조회
+  및 비밀번호 모달 오류는 기존 경로 유지. 프리팹/프로토콜 변경 없음.
+- Runtime 포함 Editor 빌드 오류 0(기존 경고 16). Play Mode/서버 왕복 및 외관 검증 미실행.
+- 사용자 변경 `JoinErrorToastDuration = 2f`를 확인하고 문서 표시 시간을 2초로 맞췄다.
+
+## 2026-09-17 — 방 목록/코드 입력 결합 제거
+
+- `UI_RoomJoin.ShowRooms → RenderRooms`는 코드 입력란을 읽지 않고 null 이외의 전체 항목을
+  표시한다. RoomCodeFilter와 코드/제목별 빈 목록 안내를 제거했다.
+- `RefreshRequested → RefreshRooms → LoadRoomsAsync`는 유지했다. 코드 입력값은 유지하며
+  `SubmitCodeJoin`에서만 읽는다. 기존 목록 캐시 조회는 명시적 입장 요청의 메타데이터 재사용용이다.
+- 확인 파일: UI_RoomJoin, MainMenuEntryPoint. 변경 파일: UI_RoomJoin 및 개발 상태 문서.
+  Unity Play Mode 재현 검증은 미실행이다.
+- 검증: Editor 프로젝트 `dotnet build --no-restore`(Runtime 포함) 오류 0, 기존 경고 16개.
+  변경 파일 `git diff --check` 통과. 입력값 읽기는 SubmitCodeJoin에만 남은 것을 확인했다.
+
+## 2026-09-17 — 방 코드 입장 버튼 표시
+
+- `UI_RoomJoin.ApplyCodeJoinButtonPresentation`이 기존 SearchButtonIcon을 숨기고
+  CodeJoinLabel(입장)을 생성/재사용한다. 가로 앵커는 버튼 0.88~0.995, 입력란 0.64~0.86이다.
+- `RoomBrowserUIBuilder`도 같은 표시 함수를 호출한다. 프리팹 YAML/GUID는 변경하지 않았다.
+- `SubmitCodeJoin`/`CodeJoinRequested`/`OnRoomCodeJoinRequested`로 입장 의도를 명시했다.
+  잘못된 코드는 필터링하지 않고 안내한다. 새로고침 입장 증상 원인은 이번 변경 범위 밖이다.
+- 확인: UI/EntryPoint/Builder와 기존 프리팹 및 아이콘 GUID. Unity Play Mode 검증은 미실행.
+- 검증: Runtime/Editor `dotnet build --no-restore` 오류 0, 기존 경고 2/14.
+
+## 2026-09-16 — WaitingRoom 목록·음성 UI 25pt 및 방 코드 패널
+
+- `UI_WaitingRoomPlayerRow.ApplyCompactLayout`에서 가로 레이아웃의 자식 폭 제어를 켰다.
+  기존에는 꺼져 있어 Player/Role/Skin/Kick 자식의 기본 RectTransform 폭 합계가 목록보다 커도
+  축소되지 않았다. 이제 Player 칸의 flexible width가 남는 공간을 쓰고 각 TMP 라벨은 넘칠 때
+  말줄임된다.
+- 생성 직후 `StretchToParentWidth`를 호출해 행 루트의 앵커와 `LayoutElement`도 부모 목록 폭을
+  따르게 했다. `PlayersRoot`의 기존 여백과 세로 높이 계산은 유지했다.
+- 플레이어 목록은 `UI_WaitingRoom`/`UI_WaitingRoomPlayerRow`, 음성 창은 런타임 생성되는
+  `UI_RoomVoice`/`UI_RoomVoiceAccountRow`로 서로 분리되어 있다. 양쪽의 표시 글자를 25pt로
+  통일하되 음성 참가자 닉네임은 30pt로 두었다. 플레이어 행은 58px, 음성 참가자 행은 42px이며,
+  각 패널과 뷰포트·버튼·고정 폭 칸도 같은 비율로 키웠다. 긴 플레이어명과 음성 상태는
+  말줄임된다.
+- 런타임 생성 방 코드 UI는 `RoomCodePanel(Image) → RoomCodeLabel` 구조다. 배경색은 하단 채팅
+  패널과 같은 어두운 남청 계열 `(0.025, 0.045, 0.075)`이며 alpha는 0.82다. 코드가 무효이면
+  패널 전체를 숨긴다. 방 코드 글자도 25pt다.
+- 검증: Runtime/Editor C# 빌드 오류 0, 기존 경고 2/14. `git diff --check`도 통과했다.
+  Unity Play Mode 및 여러 화면비의 시각 검증은 미실행이다.
+
+## 2026-09-16 — 그림 편집 캐릭터 가림 디더 페이드
+
+- `PlayerCameraController`가 고정 시점 중 모든 활성 `CharacterRig`를 0.35초 간격으로 찾고,
+  캐릭터의 합산 Renderer 화면 경계가 캔버스와 겹치는지와 캔버스보다 앞에 있는지를 매 프레임
+  검사한다. 조건을 만족한 로컬·원격 캐릭터만 4x4 Bayer 패턴으로 0.14초 동안 visible pixel
+  ratio를 1↔0.22로 바꾸며, 경계 깜빡임 방지용 0.12초 linger가 있다.
+- 카메라 뒤쪽은 화면 좌표로 투영할 수 없으므로 카메라 로컬 축의 후방 안전 구역으로 보완한다.
+  기본 범위는 깊이 0.75m, 좌우 0.6m, 상하 1.0m이며, Renderer 합산 월드 경계를 카메라 로컬
+  AABB로 바꿔 교차 여부를 검사한다. 이 결과는 기존 화면 가림 결과와 같은 페이드 상태로 합친다.
+- 전용 `Game/Player/DrawingDitherFade` URP 셰이더는
+  `Features/Player/Resources/Shaders`에 있다. 원본 Renderer의 BaseMap/BaseColor/Cull만 런타임
+  머티리얼에 복사하며 sharedMaterial 원본은 변경하지 않는다. 일반 런타임 핸들인
+  `CharacterDitherFade`를 써서 원격 프리팹에 로컬 전용 컴포넌트를 붙이지 않으며, 종료·비활성화·
+  스킨 재구성 시 원래 머티리얼 배열 복원과 임시 머티리얼 파괴를 보장한다.
+- C# Runtime/Editor 빌드와 `git diff --check`는 통과했다. 현재 Editor.log는 같은 프로젝트를
+  가리키지만 새 셰이더 작성 뒤의 자동 임포트 기록이 없어, Unity 포커스 복귀 후 셰이더 오류
+  0건과 실제 낮/밤 F 진입, 로컬·원격 캐릭터의 앞/뒤·부분 겹침을 확인해야 한다.
+
+## 2026-09-16 — 낮·밤 그림 편집 세션 및 고정 카메라 통합
+
+- `CanvasPainter.BeginEditing/EndEditing`이 낮 `PaintingEasel`과 밤 `PaintingTouchUp`의
+  공통 진입점이다. HUD 생성·표시, 자유 커서, 시점 전환 차단, 무기 차단, 스트로크 종료를
+  여기서 함께 관리한다. 밤에도 낮과 같은 팔레트와 하단 도구 안내가 표시된다.
+- `PlayerCameraController.BeginFixedView/EndFixedView`가 `PaintingSurface`의 정면에 카메라를
+  고정한다. 현재 FOV와 화면 종횡비에 맞춰 캔버스 전체를 18% 여백으로 프레이밍하고 종료 시
+  `SnapToTarget`으로 기존 시점에 복귀한다.
+- 네트워크 `OpenAsync` 대기 중에는 `HoldsInteractorInPlace`가 `_opening`도 포함한다. 권한
+  응답 전에 이동 잠금이 풀리던 기존 비동기 간격을 막았다.
+- `DrawingSandboxBootstrap`도 제거된 밤 전용 플래그 대신 공통 편집 API를 사용한다.
+- 검증: `dotnet build Assembly-CSharp.csproj --no-restore`,
+  `dotnet build Assembly-CSharp-Editor.csproj --no-restore`, `git diff --check` 통과. 기존 경고만
+  남았다. Unity Play Mode와 실제 온라인 다중 클라이언트 검증은 수행하지 않았다.
+
+
+## 2026-09-16 — WaitingRoom Pad 베이스 클래스 추출
+
+- `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 캐시·실제 겹침 판정·상태등
+  `MaterialPropertyBlock` 처리를 `PadBase`로 이동했다.
+- `_propertyBlock`은 `PadBase`의 private 인스턴스 필드이며 자식에는 setter 없는 protected
+  getter만 제공한다. lazy init 없이 `Awake`에서 생성하고 `ReadyPad.Awake`는 `base.Awake`를
+  먼저 호출한다. MonoBehaviour 필드 초기화 중 발생하던 `MaterialPropertyBlock.CreateImpl`
+  예외를 제거한다.
+- 리팩터링 전후의 입력, 콜백 조건, Collider 필터와 순서, 상태 색상, Ready 진단 로그 및 인자
+  검증 순서를 대조해 유지했다. 직렬화 필드는 기존 자식 클래스에 그대로 남겼다.
+- 검증: Unity가 생성한 Roslyn 응답 파일에 신규 소스를 포함해 Runtime 및 Editor 전체 소스를
+  직접 컴파일했고 오류 0(기존 경고만 유지)을 확인했다. 기존 Pad 테스트도 Editor 소스 컴파일을
+  통과했다. Unity Test Runner와 Play Mode 동작 검증은 실행하지 않았다.
+
+## 2026-09-16 — 설치 프리팹 fileID/GUID 오류 실제 원인 수정
+
+- Unity Editor.log에서 설치 프리팹에 `unexpected file IDs and is likely to be corrupt` 오류를 확인했다. 기존 1/2/3 fileID를 정상 범위의 고유 64비트 ID로 변경하고 내부 참조를 함께 갱신했다. Resources.Load의 문자열/경로 문제가 아니라 PrefabImporter가 에셋을 거부한 문제였다.
+- 재임포트 도구 .meta는 줄바꿈이 리터럴로 기록되고 GUID도 33자리여서 Unity가 스크립트를 무시했다. 실제 줄바꿈과 유효한 32자리 GUID로 수정했다. 앞선 폴더 메타 수정만으로 원인이 해결됐다는 추정을 정정한다.
+- 검증: 신규 .meta GUID/줄바꿈 및 설치 프리팹 내부 참조 검사 성공. 수정 후 Unity 로그에서 설치 프리팹 PrefabImporter가 오류 없이 artifact를 생성한 것을 확인했다. 실제 Play Mode 메뉴/퇴장 재검증은 미실행.
+
+## 2026-09-16 — 인게임 메뉴 Resources 임포트 수정
+
+- 설치 프리팹 파일과 Resources.Load 경로는 존재하지만 생성한 InGame/Resources 폴더 .meta에서 `folderAsset: yes`가 누락되어 있었다. 두 폴더 메타데이터를 수정했다.
+- `InGameMenuImportRepair`가 에디터 코드 로드 뒤 설치 프리팹을 찾지 못하면 동기 재임포트한다. 수동 재시도는 `Tools > UI > Repair In Game Menu Imports`. 씬/프리팹 카탈로그에 직접 등록할 필요 없다.
+- 프리팹 참조 테스트에 실제 Resources.Load 경로 검증을 추가했다. 파일/메타데이터 확인 완료. 이 수정 후 실제 Unity Resources 로드와 Play Mode는 아직 검증하지 않았다.
+
+## 2026-09-16 — 인게임 ESC 메뉴 구현
+
+- `InGameEntryPoint`가 Resources의 `UI_InGameMenuInstaller`를 생성한다. 설치 프리팹은 메뉴·기존 설정 창/모달/토스트 프리팹 참조를 보유한다. 메뉴 디자인 수정 위치는 `Assets/Game/UI/Prefabs/UI_InGameMenu.prefab`이다.
+- `InGameMenuController`가 ESC, 계속하기, 설정, 나가기를 연결한다. 그림 작업·평가·다른 창/모달은 기존 ESC 동작을 우선한다. 설정을 닫으면 아래에 열린 메뉴로 돌아온다.
+- 메뉴 중 로컬 이동/행동/카메라 입력을 차단하며 서버·호스트 시뮬레이션은 계속된다. 평가 UI의 차단과 메뉴 차단을 별도로 보유한다. 호스트의 이미 저장된 입력도 FixedUpdate에서 비운다. 계속하기 클릭은 다음 프레임까지 입력 차단을 유지해 공격으로 재사용되지 않게 한다.
+- 방 퇴장 성공 또는 Room.Exited 발생 시 연결을 정리하고 Start 씬으로 이동한다. 실패하면 메뉴에서 재시도할 수 있다. 씬 종료 시 UI 등록·ESC 처리기·메뉴 차단을 정리한다.
+- 검증: Unity 생성 프로젝트를 복사한 임시 프로젝트로 런타임 및 Editor 테스트 코드 컴파일 성공(오류 0, 기존 경고 16). 신규 프리팹 내부 fileID 및 외부 설정 프리팹 GUID/fileID 참조 검사 성공. diff 공백 검사 성공.
+- `InGameMenuTests`에 중첩 UI 차단, 중립 입력, 프리팹 설정 참조 테스트 추가. **Unity Test Runner 실행, Play Mode 버튼/화면 확인, 서버 퇴장 왕복은 미실행**이다. 특히 방장 퇴장, 설정 저장/취소, 평가 전환 중 메뉴 유지, 재입장 시 UI 중복 여부를 실제 멀티플레이에서 확인해야 한다.
+- 기존 사용자 변경과 작업 중 에디터가 갱신한 폰트 에셋은 보존했다. 서버 코드는 수정하지 않았다.
+
+## 2026-09-16 — 평가 디버그 UI 활성화 트리거 제거
+
+- 확인: `DrawingSliceBootstrap`, `EvaluationDebugToggle`, `PhaseController`, `MorningReviewStage`,
+  `DoorLockDebugOverlay`와 토글 스크립트 `.meta` 및 씬·프리팹 GUID 참조(직접 참조 없음).
+- 변경: `MorningReviewStage.Open`의 카드 자동 표시, 부트스트랩의 F3 토글 생성,
+  `EvaluationDebugToggle.Update`의 F3 입력 처리, 오버레이의 F3 안내 제거.
+- UI·프리팹·테스트용 API와 전시장·결과 컷신·E 상호작용은 보존했다.
+  `CURRENT_STATE.md`와 `DEV_LOG.md`에 변경을 기록했다.
+- 검증: `dotnet build Client/Assembly-CSharp.csproj --no-restore -v quiet` 성공(오류 0,
+  변경과 무관한 `VisionEffectState`·`BareHandAttack` CS0162 경고 2). Unity Editor 연결 도구가
+  없어 활성 씬·Console 및 Play Mode 동작은 확인하지 못했다.
+
 
 ## 2026-09-16 — 권위 호스트 백그라운드 성능 모드
 
@@ -3255,6 +3575,19 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 2. Unity를 열어 `CURRENT_STATE.md`의 "검증되지 않은 것" 절을 실제 실행 결과로 채울 것.
 3. 미사용으로 판명되면 `Infrastructure/Network/Fusion/` 스텁과 `MyWorldEntryPoint`를
    정리할 것.
+
+## 2026-09-17 — 재매치 시 아침 평가 UI 중복 등록 수정
+
+- 원인: `UIManager`와 `UIRoot`는 `GameInstance` 아래에서 씬보다 오래 사는데,
+  `MorningReviewStage.Dispose()`가 `UI_MorningReview`의 이벤트만 해제하고 UI 등록과
+  GameObject를 남겼다. 다음 매치가 같은 타입을 등록하면 중복 등록 예외가 발생했다.
+- 수정: `Dispose()`가 카드를 `UIManager.Unregister()`한 뒤 파괴한다.
+- 방어: `EnsureCard()`는 등록 성공 후에만 `_card`를 확정하며, 등록 도중 실패하면 부분
+  등록을 되돌리고 생성한 GameObject를 파괴한다. 따라서 실패 뒤 초기화되지 않은 카드의
+  `_titleLabel`을 접근하던 후속 `NullReferenceException`도 차단한다.
+- 검증: `dotnet build Client/Assembly-CSharp.csproj --no-restore` 오류 0. 기존 전투 코드의
+  CS0162 경고 2건은 유지. Unity Play Mode에서 실제 게임 완료→메인→방 재생성 경로는
+  아직 미검증이다.
 # 2026-09-15 — 그림 오브젝트 광장→집→평가 이동
 
 - `CanvasPainter.FinishPainting`의 온라인 복제를 제거했다. 낮에 보던 CanvasFrame/Canvas와

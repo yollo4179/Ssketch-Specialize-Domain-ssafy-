@@ -39,6 +39,116 @@ public sealed class ReviewSubmissionTests
         new PaintingReview(null, "Rival1", 0, targetPlayerIdentifier);
 
     [Test]
+    public async Task UnchangedReviewDoesNotSendAgain()
+    {
+        var sender = new FakeSender();
+        var service = new ReviewService(sender.SendAsync);
+        PaintingReview review = Review();
+        review.SubmitLocalReview(5, null);
+        Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 5));
+        for (int i = 0; i < 5; i++)
+        {
+            review.SubmitLocalReview(5, string.Empty);
+            Assert.IsTrue(review.IsLocalReviewSent);
+            Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 5));
+        }
+        Assert.AreEqual(1, sender.Sent.Count);
+        Assert.AreEqual(1, service.SentCount);
+        Assert.AreEqual(0, service.PendingCount);
+    }
+
+    [Test]
+    public async Task ScoreOrCommentChangeSendsUpdatedCumulativeList()
+    {
+        var sender = new FakeSender();
+        var service = new ReviewService(sender.SendAsync);
+        PaintingReview first = Review(100);
+        PaintingReview second = Review(200);
+        first.SubmitLocalReview(5, "first");
+        second.SubmitLocalReview(6, "second");
+        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 5));
+        Assert.IsTrue(await service.SubmitAsync(second, 1u, 1, 6));
+        first.SubmitLocalReview(7, "first");
+        Assert.IsFalse(first.IsLocalReviewSent);
+        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 7));
+        first.SubmitLocalReview(7, "changed");
+        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 7));
+        Assert.AreEqual(4, sender.Sent.Count);
+        Assert.AreEqual(2, sender.Sent[3].Evaluations.Count);
+        EvaluationEntry entry = new List<EvaluationEntry>(sender.Sent[3].Evaluations)
+            .Find(value => value.ArtworkIdentifier == 100);
+        Assert.AreEqual(7, entry.Score);
+        Assert.AreEqual("changed", entry.Comment);
+    }
+
+    [Test]
+    public async Task RepeatedClicksDuringSendAreDeduplicated()
+    {
+        var sender = new FakeSender { Gate = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously) };
+        var service = new ReviewService(sender.SendAsync);
+        PaintingReview review = Review();
+        review.SubmitLocalReview(5, "same");
+        Task<bool> first = service.SubmitAsync(review, 1u, 1, 5);
+        Task<bool> second = service.SubmitAsync(review, 1u, 1, 5);
+        Task<bool> third = service.SubmitAsync(review, 1u, 1, 5);
+        sender.Gate.SetResult(true);
+        Assert.IsTrue(await first);
+        Assert.IsTrue(await second);
+        Assert.IsTrue(await third);
+        Assert.AreEqual(1, sender.Sent.Count);
+        Assert.AreEqual(0, service.PendingCount);
+    }
+
+    [Test]
+    public async Task ChangedReviewIsNotMarkedSentByOlderInFlightRequest()
+    {
+        var sender = new FakeSender { Gate = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously) };
+        var service = new ReviewService(sender.SendAsync);
+        PaintingReview review = Review();
+        review.SubmitLocalReview(5, "old");
+        Task<bool> first = service.SubmitAsync(review, 1u, 1, 5);
+        review.SubmitLocalReview(6, "new");
+        sender.Gate.SetResult(true);
+        Assert.IsTrue(await first);
+        Assert.IsFalse(review.IsLocalReviewSent);
+        Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 6));
+        Assert.IsTrue(review.IsLocalReviewSent);
+        Assert.AreEqual(2, sender.Sent.Count);
+    }
+
+    [Test]
+    public async Task FailedSendCanRetryUnchangedReview()
+    {
+        var sender = new FakeSender { Accept = false };
+        var service = new ReviewService(sender.SendAsync);
+        PaintingReview review = Review();
+        review.SubmitLocalReview(5, "retry");
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, 1, 5));
+        sender.Accept = true;
+        Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 5));
+        Assert.AreEqual(2, sender.Sent.Count);
+        Assert.AreEqual(1, service.FailedCount);
+        Assert.AreEqual(1, service.SentCount);
+    }
+
+    [Test]
+    public async Task RoundLoopAndResetAllowSameReviewToSendAgain()
+    {
+        var sender = new FakeSender();
+        var service = new ReviewService(sender.SendAsync);
+        PaintingReview review = Review();
+        review.SubmitLocalReview(5, "same");
+        Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 5));
+        Assert.IsTrue(await service.SubmitAsync(review, 1u, 2, 5));
+        Assert.IsTrue(await service.SubmitAsync(review, 2u, 2, 5));
+        service.Reset();
+        Assert.IsTrue(await service.SubmitAsync(review, 2u, 2, 5));
+        Assert.AreEqual(4, sender.Sent.Count);
+    }
+
+    [Test]
     public async Task 제출은_게임루프_라운드와_누적_평가목록을_보낸다()
     {
         FakeSender sender = new FakeSender();

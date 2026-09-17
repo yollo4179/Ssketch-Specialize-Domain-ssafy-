@@ -150,8 +150,14 @@ public sealed class PaintingReview
     /// <summary>이 클라이언트의 점수를 기록합니다. 아직 호스트 확정은 아닙니다.</summary>
     public void SubmitLocalReview(int score, string comment)
     {
-        LocalScore = Mathf.Clamp(score, 0, MaximumScore);
-        LocalComment = comment ?? string.Empty;
+        int clampedScore = Mathf.Clamp(score, 0, MaximumScore);
+        string normalizedComment = comment ?? string.Empty;
+        if (HasLocalReview && LocalScore == clampedScore &&
+            string.Equals(LocalComment, normalizedComment, System.StringComparison.Ordinal))
+            return;
+
+        LocalScore = clampedScore;
+        LocalComment = normalizedComment;
         IsLocalReviewSent = false;
         IsLocalReviewConfirmed = false;
     }

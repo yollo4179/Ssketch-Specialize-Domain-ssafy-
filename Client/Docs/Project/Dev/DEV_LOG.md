@@ -1,6 +1,79 @@
 # Development Log
 
 
+- 2026-09-17 — 서버 권위 최종 점수용 패킷 독립 스냅샷과 GameLoopEnd 결합 경로 추가.
+  네트워크 최종 순위의 로컬 누적 의존 제거, float 점수 표시·PlayerId 매핑·동점 처리 및
+  검증 테스트 추가. Runtime/Editor C# 빌드 오류 0, Unity batch 테스트는 열린 Editor로 미실행.
+
+- 2026-09-17 — 평가 2300을 마지막 성공 목록과 비교해 동일 점수/한줄평 및 연타 전송 생략.
+  변경 시 누적 목록 전송·실패 재시도 유지, 회귀 테스트 6개 추가. C# 빌드 오류 0,
+  기존 경고 16개 및 diff 검사 통과. NUnit 실행/Play Mode/서버 왕복 미실행.
+
+
+- 2026-09-17 — LogPrinter 태그 맵을 기능별 주석으로 분류, 시스템 그룹 `[Infra]` 표시 및
+  70개 일반 로그 초기값 false 적용. 맵 완전성·중복·초기값·diff 검사 통과.
+
+
+- 2026-09-17 — LogPrinter의 태그 설정을 명시적 true/false 맵으로 변경하고 미등록 태그는
+  출력 생략 및 경고 처리. enum/맵 일치·diff 검사 통과, 이번 변경 재빌드/Play Mode 미실행.
+
+
+- 2026-09-17 — LogPrinter/LogTag 도입 및 Assets/Game 로그 호출 공통화. 일반 로그만
+  TagEnabled로 필터하며 모든 태그 기본 true. 경고·오류·예외 전달 및 필터 독립 검증 통과.
+
+
+- 2026-09-17 — 평가 목록(2300) 생성·라운드 결과(2301) 수신·클라이언트 최종 누적 점수에
+  `[Evaluation]` Unity 로그 추가. 그림/참가자 ID와 점수 기록. Play Mode/서버 왕복 미검증.
+
+
+- 2026-09-17 — 방 입장 오류 토스트에 0.15초 페이드 인· 유지·0.25초 페이드 아웃을
+  적용했다(전체 1.5초/실시간). 글자 자동 크기 범위를 18~30pt에서 21~33pt로 확대했다.
+  Runtime 포함 Editor 빌드 오류 0(기존 경고 16), Play Mode 외관 미검증.
+
+- 2026-09-17 — 방 코드/참가 오류를 갈색 배경·크림색 글자의 토스트로 분리했다.
+  표시 시간은 최초 4초에서 사용자 조정으로 2초로 단축했다.
+  반복 오류 타이머 갱신, 창 닫힘 정리, 클릭 통과 적용. 목록/비밀번호 오류는 기존 처리 유지.
+  Runtime 포함 Editor 빌드 오류 0(기존 경고 16), Play Mode 미검증.
+
+- 2026-09-17 — 방 코드 입력란을 방 목록 표시에서 분리했다. RenderRooms는 서버 목록 전체를
+  표시하며 코드/제목 필터와 관련 안내를 제거했다. 코드 입력은 입장 버튼/Enter 전용이고,
+  새로고침은 입력을 유지한 채 전체 목록만 갱신한다. Play Mode 재현은 미실행.
+
+- 2026-09-17 — 방 코드 돋보기 버튼을 넓은 `입장` 텍스트 버튼으로 대체하고,
+  코드 오류 안내 및 내부 CodeJoin 요청 이름을 정리했다. 기존 입장·새로고침·프로토콜은 유지.
+  프리팹은 런타임 표시 갱신, Builder도 동일 처리. Unity Play Mode 검증은 미실행.
+
+- 2026-09-16 — 별도 스크립트로 관리되는 WaitingRoom 플레이어 목록과 음성 채팅의 글자를
+  25pt로 통일하고 음성 참가자 닉네임만 30pt로 키웠다. 패널·행·뷰포트·버튼도 함께 조정하고,
+  플레이어 행은 목록 폭에 맞추며 긴 문구는 말줄임 처리한다. 우측 상단 방 코드도 25pt와
+  어두운 남청색 반투명 패널을 사용하며,
+  코드가 없으면 패널도 숨긴다. Runtime/Editor C# 빌드 오류 0, 기존 경고 2/14;
+  Play Mode 시각 검증은 미실행.
+
+- 2026-09-16 — 그림 편집 고정 카메라와 캔버스 사이를 실제로 가리는 모든 로컬·원격
+  `CharacterRig`에 22% 도트 실루엣을 적용하도록 URP 디더 페이드를 확장했다. 화면 경계 겹침과
+  깊이로 대상을 고르고, 후보 재탐색과 짧은 판정 유지로 입장·스킨 교체·경계 깜빡임을 처리한다.
+  원본 sharedMaterials 보존과 런타임 복제본 정리는 `CharacterDitherFade`가 담당한다. C# 양
+  어셈블리 빌드와 diff 검사 통과; Unity 셰이더 임포트 및 다중 Play Mode 외관은 미검증.
+- 2026-09-16 — 화면 투영이 불가능한 카메라 뒤쪽 0.75m에 좁은 후방 안전 구역을 추가했다.
+  캐릭터 Renderer 합산 경계가 이 구역에 닿으면 기존 가림 판정과 같은 디더 상태를 사용해,
+  외형이 카메라 평면을 통과하기 전에 미리 페이드한다.
+
+- 2026-09-16 — 낮 이젤과 밤 보강/훼손을 `CanvasPainter` 공통 편집 세션으로 통합했다.
+  F 진입 시 캔버스 전체가 보이는 정면 고정 카메라, 자유 커서, 팔레트·붓 커서·하단 도구
+  안내를 동일하게 적용하고 종료 시 기존 시점으로 복귀한다. 온라인 편집 승인 대기 중 이동
+  잠금도 유지한다. Runtime/Editor C# 빌드 및 diff 공백 검사 통과, Play Mode 미실행.
+
+- 2026-09-16 — `ReadyPad`, `SkinChangePad`, `RoomLeavePad`의 공통 Collider 겹침 판정과 상태등
+  처리를 `PadBase`로 추출했다. `MaterialPropertyBlock`은 private 인스턴스 필드와 setter 없는
+  protected getter로 두고 lazy init 없이 `Awake`에서 생성한다. 기존 입력·콜백·색상·로그 동작은
+  유지했으며 Runtime/Editor 전체 소스 컴파일 오류 0, Unity Test Runner와 Play Mode는 미실행이다.
+
+
+- 2026-09-16 — 평가 카드의 페이즈 진입 자동 표시와 F3 입력·자동 생성·안내를 제거했다.
+  UI·프리팹과 전시장·E 상호작용은 보존. Runtime C# 빌드 오류 0, 기존 경고 2; Play Mode 미실행.
+
+
 - 2026-09-16 — WaitingRoom부터 동작하는 로컬 권위 호스트에 Run In Background, VSync 비활성,
   최소 60FPS 목표를 역할 수명 동안 강제하고 종료 시 기존 값을 복원하도록 구현했다. 설정 UI와
   포커스 전환 뒤에도 조건을 유지한다. Runtime/Editor C# 빌드는 기존 경고만 남고 오류 0으로
@@ -1053,3 +1126,31 @@
 - 다음 낮 빈 캔버스 바인딩 복구와 2900 평가 종료 정리를 연결하고 EditMode 테스트 2개를
   추가했다. Unity 런타임/Editor 어셈블리 컴파일 및 domain reload 성공. Test Runner와
   Play Mode/멀티플레이는 미실행.
+2026-09-16: 인게임 ESC 메뉴 프리팹/설정 재사용/로컬 입력 차단/방 퇴장 연결 구현. 런타임·Editor 코드 컴파일과 프리팹 참조 검사 완료, Play Mode·서버 검증 미실행.
+2026-09-16: 인게임 메뉴 Resources 폴더 메타데이터 누락 수정, 에디터 재임포트/로드 확인 도구와 Resources 경로 회귀 검사 추가. 실제 Unity 실행 미검증.
+
+2026-09-16: Unity 로그로 설치 프리팹의 잘못된 fileID와 재임포트 도구의 잘못된 GUID/줄바꿈 확인 및 수정. 수정 후 PrefabImporter 정상 임포트 확인.
+2026-09-17: `MorningReviewStage.Dispose()`가 평가 카드를 UIManager에서 해제하고 파괴하도록 수정. 카드 생성은 등록 성공 후 필드에 확정하고 실패 시 부분 등록과 GameObject를 정리해, 재매치의 중복 등록 및 후속 null 바인딩 예외를 차단. Runtime C# 빌드 오류 0, Unity Play Mode 미검증.
+
+- 2026-09-17: 서버 2302 최종 평가 점수 TCP 수신 연결. 서버 Rank 엔딩 반영 및 회귀 테스트 추가. 데스매치 2303 전송은 미연결.
+
+# 2026-09-17 — Ultimate Game Music Collection 서드파티 규칙대로 정리
+
+- Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`, wav 505개 5.1GB)로 풀린
+  음악 팩을 `Tools > Third Party` 이동 도구(`AssetDatabase.MoveAsset`)로
+  `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 내렸다. GUID 유지 확인.
+- `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
+  씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
+  *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*
+- 같은 팩에서 6곡을 골라 화면·페이즈별 배경음악을 붙였다. `eBgmId` 번호 6개와
+  `AudioCatalog` 연결, 그리고 `App/Runtime/Audio/` 의 `BgmPlan`(매핑)·`BgmDirector`(씬·
+  페이즈 관찰) 두 파일이 전부다 — 재생 배선(`AudioManager.PlayBgm`, `AudioRoot`
+  크로스페이드)은 이미 있었고 부르는 곳이 없었을 뿐이다. 씬 에셋과 `PhaseController` 는
+  건드리지 않았다.
+  *(검증: `BgmPlanTests` 6/6, Play Mode 로 StartScene 실제 재생 확인. 대기방·인게임·
+  엔딩은 서버 세션이 필요해 못 들어봤다.)*
+- 메인 화면 낮·밤 스킨에 곡을 짝으로 붙였다. `START_MENU`(100) 는 이름만
+  `START_MENU_DAY` 로 바꾸고 밤은 `START_MENU_NIGHT = 102` 로 받았다(번호 재배치 금지).
+  밤 스킨은 로비까지 따라가고, 대기방·인게임·엔딩에는 번지지 않는다.
+  *(검증: `BgmPlanTests` 9/9, Play Mode 에서 `MainPageSkin.Toggle()` 로 낮↔밤 양방향
+  전환과 크로스페이드를 실제로 확인.)*

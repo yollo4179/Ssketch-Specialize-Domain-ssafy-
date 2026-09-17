@@ -40,6 +40,10 @@ public:
 	void Reset();
 
 	bool IsFinalized() const;
+	MatchRankingResult SealMatchRanking();
+	MatchRankingResult GetMatchRanking() const;
+	bool BeginDeathmatch(uint32 gameLoopId);
+	bool CompleteDeathmatch(uint32 gameLoopId, const std::vector<PlayerId>& orderedPlayers);
 
 
 private:
@@ -64,6 +68,7 @@ private:
 	std::unordered_map<PlayerId,float> _playerTotalScores;
 
 	std::optional <BestArtworkRecord> _bestArtwork;
+	MatchRankingResult _matchRanking;
 
 };
 

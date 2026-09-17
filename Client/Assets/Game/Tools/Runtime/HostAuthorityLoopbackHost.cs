@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Net;
@@ -214,11 +214,11 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
             _receiveThread = new Thread(ReceiveLoop) { IsBackground = true, Name = "LoopbackHost-Udp" };
             _receiveThread.Start();
 
-            Debug.Log($"[LoopbackHost] TCP {_tcpPort} / UDP {_udpPort}에서 대기합니다.");
+            LogPrinter.Log(LogTag.LoopbackHost, $"[LoopbackHost] TCP {_tcpPort} / UDP {_udpPort}에서 대기합니다.");
         }
         catch (Exception exception)
         {
-            Debug.LogError($"[LoopbackHost] 시작 실패: {exception.Message}");
+            LogPrinter.LogError($"[LoopbackHost] 시작 실패: {exception.Message}");
             enabled = false;
         }
     }
@@ -463,11 +463,11 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
                 // 피어별 읽기 루프를 여기서 시작합니다.
                 if (_acceptReviews) StartTcpReader(peer);
 
-                Debug.Log($"[LoopbackHost] Entity {peer.EntityIdentifier} 접속.");
+                LogPrinter.Log(LogTag.LoopbackHost, $"[LoopbackHost] Entity {peer.EntityIdentifier} 접속.");
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"[LoopbackHost] 접속 처리 실패: {exception.Message}");
+                LogPrinter.LogWarning($"[LoopbackHost] 접속 처리 실패: {exception.Message}");
             }
         }
     }
@@ -897,7 +897,7 @@ public sealed class HostAuthorityLoopbackHost : MonoBehaviour
             try { Handle(datagram, sender); }
             catch (Exception exception)
             {
-                Debug.LogWarning($"[LoopbackHost] datagram 처리 실패: {exception.Message}");
+                LogPrinter.LogWarning($"[LoopbackHost] datagram 처리 실패: {exception.Message}");
             }
         }
     }

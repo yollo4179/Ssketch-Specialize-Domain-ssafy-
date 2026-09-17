@@ -22,6 +22,7 @@
 class HostAuthorityPacket final
 {
 public:
+	inline static constexpr uint32 PaintingPrefabDefinitionIdentifier = 646;
 	inline static constexpr uint8 MaximumInputCommandsPerBatch = 8;
 	inline static constexpr uint8 MaximumSnapshotParts = 32;
 	inline static constexpr uint8 MaximumCharactersPerRoom = 4;
@@ -509,6 +510,32 @@ public:
 		float LinearVelocityX; float LinearVelocityY; float LinearVelocityZ;
 		float AngularVelocityX; float AngularVelocityY; float AngularVelocityZ;
 	};
+	struct C2SArtworkHouseEntryPacket
+	{
+		TCPPacketHeader Header;
+		WorldContext Context;
+		uint32 GameLoopId;
+		uint8 Round;
+		EntityId ObjectEntityIdentifier;
+		PlayerId HouseOwnerPlayerIdentifier;
+		// House owner 0 means outside. Sequence orders both entry and exit events.
+		uint32 Sequence;
+	};
+	struct S2CArtworkOwnershipPrefix
+	{
+		TCPPacketHeader Header;
+		uint32 GameLoopId;
+		uint8 Round;
+		uint8 ArtworkCount;
+	};
+	struct ArtworkOwnershipRecord
+	{
+		uint64 ArtworkIdentifier;
+		PlayerId OriginalOwner;
+		PlayerId CurrentOwner;
+		PlayerId Carrier;
+		PlayerId CurrentHouseOwner;
+	};
 
 	struct EquipmentStateRecord
 	{
@@ -607,6 +634,9 @@ static_assert(sizeof(HostAuthorityPacket::ObjectChangeHeader) == 8);
 static_assert(sizeof(HostAuthorityPacket::ObjectStateRecord) == 86);
 static_assert(sizeof(HostAuthorityPacket::EquipmentStateRecord) == 16);
 static_assert(sizeof(HostAuthorityPacket::InventoryStateRecord) == 16);
+static_assert(sizeof(HostAuthorityPacket::C2SArtworkHouseEntryPacket) == 35);
+static_assert(sizeof(HostAuthorityPacket::S2CArtworkOwnershipPrefix) == 10);
+static_assert(sizeof(HostAuthorityPacket::ArtworkOwnershipRecord) == 40);
 static_assert(sizeof(HostAuthorityPacket::C2HAttackResultRequestPrefix) == 44);
 static_assert(sizeof(HostAuthorityPacket::AttackChangeHeader) == 8);
 static_assert(sizeof(HostAuthorityPacket::AttackResultRecord) == 72);

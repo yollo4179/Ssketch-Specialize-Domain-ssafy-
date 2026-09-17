@@ -2,69 +2,13 @@
 
 #include "Types.h"
 #include "Threading/Scheduler/Scheduler.h"
-#include "Model/Room/Types/RoomTypes.h"
+#include "Model/Room/Services/GameLoop/GameLoopEvents.h"
 
 #include <mutex>
+#include <memory>
 #include <unordered_set>
 
 class Room;
-class SessionManager;
-
-enum class GameLoopPhase : uint8 
-{ 
-	Daytime =			0,
-	Night =				1,
-	Dawn =				2,
-	EvaluationResult =	3
-};
-
-enum class GameLoopStatus : uint8
-{
-	Idle =			0,
-	Running =		1,
-	Transition =	2,
-	Finished =		3 
-};
-
-enum class GameLoopPhaseEndReason : uint8
-{ 
-	TimerExpired =		0,
-	AllPlayersReady =	1,
-	DebugSkip =			2,
-	MatchAborted =		3 
-};
-
-enum class GameLoopEndReason : uint8 
-{ 
-	Completed =		0,
-	HostLeft =		1,
-	HostStalled =	2,
-	ServerError =	3, 
-	Aborted =		4 
-};
-
-enum class GameLoopTransitionStep : uint8 
-{
-	None =				0, 
-	ClosingInput =		1, 
-	FlushingDrawing =	2,
-	SealingCanvas =		3,
-	MovingHome =		4, 
-	WaitingClients =	5,
-	Completed =			6 
-};
-
-struct GameLoopState
-{
-	uint32 GameLoopId = 0;
-	uint32 Revision = 0;
-	GameLoopPhase Phase = GameLoopPhase::Daytime;
-	GameLoopStatus Status = GameLoopStatus::Idle;
-	uint8 CurrentRound = 1;
-	uint8 TotalRounds = 3;
-	uint32 PhaseStartServerTimeMs = 0;
-	uint32 PhaseEndServerTimeMs = 0;
-};
 
 class GameLoopService final
 {
@@ -80,14 +24,18 @@ public:
 	GameLoopService(const GameLoopService&) = delete;
 	GameLoopService& operator=(const GameLoopService&) = delete;
 
+	// Mutations run on the owning Room queue; mutex protects read snapshots.
+	void BindRoom(Room& room);
 	bool Start();
 	void Start(uint32 legacyStartServerTick);
-	void SetBroadcastContext(Room& room, SessionManager& sessionManager);
-	void Stop(GameLoopEndReason reason = GameLoopEndReason::Aborted);
+	void SetEventSink(std::shared_ptr<IGameLoopEventSink> sink);
+	void Stop(GameLoopEndReason reason = GameLoopEndReason::Aborted, bool notifyClients = true);
 	bool SetTotalRounds(uint8 totalRounds);
-	bool SetTotalRound(uint32 totalRound) { return SetTotalRounds(static_cast<uint8>(totalRound)); }
+	bool SetTotalRound(uint32 totalRound) { return (totalRound == 3 || totalRound == 5) && SetTotalRounds(static_cast<uint8>(totalRound)); }
 	bool IsRunning() const;
 	GameLoopState GetState() const;
+	void FinishDeathmatch();
+	void PublishArtworkOwnership();
 
 	bool CompleteTransition(uint32 transitionId);
 	bool AcceptTransitionReady(PlayerId playerId, uint32 gameLoopId, uint32 transitionId, uint32 revision, bool isReady);
@@ -117,6 +65,7 @@ private:
 	void SchedulePhaseEnd();
 	void ProcessPhaseEnd(uint32 gameLoopId, uint32 revision);
 
+	void Publish(const GameLoopEvent& event);
 	void NotifyGameLoopStart(const GameLoopState& state);
 	void NotifyGameLoopEnd(const GameLoopState& state, GameLoopEndReason reason);
 	void NotifyRoundStart(const GameLoopState& state);
@@ -141,6 +90,6 @@ private:
 	std::unordered_set<PlayerId> _transitionReadyPlayers;
 	Scheduler::TaskId _scheduledTaskId = Scheduler::InvalidTaskId;
 	Scheduler::TaskId _transitionTaskId = Scheduler::InvalidTaskId;
-	Room* _room = nullptr;
-	SessionManager* _sessionManager = nullptr;
+	std::weak_ptr<Room> _room;
+	std::shared_ptr<IGameLoopEventSink> _eventSink;
 };

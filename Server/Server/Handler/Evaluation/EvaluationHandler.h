@@ -9,25 +9,18 @@
 #include <vector>
 
 class ClientSession;
-class Room;
-class SessionManager;
 
 struct EvaluationEntry;
-struct RoundEvaluationResult;
 
 class EvaluationHandler final
 {
 public:
+	static bool HandleDeathmatchResult(ClientSession& session,
+		const EvaluationPacket::C2SDeathmatchResultRequestPrefix& request, PacketBytes payload);
 	static bool HandleEvaluationSubmitRequest(
 		ClientSession& session,
 		const EvaluationPacket::C2SEvaluationSubmitRequestPrefix& request,
 		PacketBytes payload
-	);
-
-	static void BroadcastEvaluationResult(
-		SessionManager& sessionManager,
-		Room& room,
-		const RoundEvaluationResult& result
 	);
 
 private:

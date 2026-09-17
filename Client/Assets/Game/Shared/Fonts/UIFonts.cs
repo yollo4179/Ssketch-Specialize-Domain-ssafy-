@@ -20,7 +20,7 @@ public static class UIFonts
 
         if (_default == null)
         {
-            Debug.LogError(
+            LogPrinter.LogError(
                 $"Common TMP font was not found at Resources/{DefaultFontResourcePath}.");
         }
     }

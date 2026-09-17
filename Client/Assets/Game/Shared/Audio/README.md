@@ -18,6 +18,16 @@ Shared/Audio/
 
 갈래는 `eSfxId` 의 번호 구간과 같습니다 — 번호만 봐도 어느 폴더인지 압니다.
 
+## 서드파티 곡은 여기 두지 않습니다
+
+Asset Store 팩에서 고른 곡은 `Assets/ThirdPartyUsed/<팩 이름>/` 에 팩 구조를 유지해
+둡니다(`Docs/THIRD_PARTY_ASSETS.md`). 여기는 **우리가 만든 소리**의 자리입니다.
+카탈로그가 번호로 물고 있으니 어느 쪽에 있어도 재생 코드는 같습니다.
+
+지금 흐르는 배경음악 6곡은 전부 `ThirdPartyUsed/Ultimate Game Music Collection/` 에
+있고, 어느 화면·페이즈에서 어떤 곡이 흐르는지는
+`Assets/Game/App/Runtime/Audio/BgmPlan.cs` 가 정합니다.
+
 ## Resources 에 넣지 마십시오
 
 `Infrastructure/Audio/Resources/` 에는 믹서와 `AudioCatalog` 에셋만 둡니다. 소리 파일을

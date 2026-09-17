@@ -18,6 +18,45 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     // 권위 actor 를 어떤 캐릭터로 세웠는지. 스킨이 바뀜으면 이 값과 달라집니다.
     private readonly Dictionary<uint, ePrefabId> _actorPrefabByEntity = new();
     private readonly List<uint> _staleActors = new();
+
+    /// <summary>
+    /// 스킨 교체로 잠시 내렸다가 다시 세우는 actor 의 <b>서 있던 자리</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="RegisterRemoteActors"/>는 본래 새로 들어온 사람을 세우는 곳이라 스폰
+    /// 지점에 놓습니다. 스킨 교체에도 그 경로를 그대로 쓰면 <b>서 있던 자리를 잃고
+    /// 대기방 중앙으로 순간이동</b>합니다 — 호스트가 권위라 그 좌표가 다음 스냅샷으로
+    /// 나가고, 당사자 화면에서는 자기가 끌려간 것으로 보입니다.
+    ///
+    /// 그래서 교체일 때만 좌표를 남겨 두고, 재등록이 끝나면 비웁니다. 진짜 입장은
+    /// 여기에 값이 없으므로 예전처럼 스폰 지점에 섭니다.
+    /// </remarks>
+    private readonly Dictionary<uint, StandingPlacement> _placementBeforeSkinSwap = new();
+
+    /// <summary>
+    /// 스킨 교체로 다시 세울 때 물려받을 자리와 <b>바라보던 방향</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// 위치와 시선이 <b>서로 다른 Transform</b>에 있습니다. 위치는 루트
+    /// (<see cref="CharacterController"/>)가 갖고, 시선은
+    /// <see cref="CharacterRig.VisualRoot"/>가 갖습니다
+    /// (<see cref="CharacterMotor.VisualYaw"/>). 루트만 물려받으면 제자리에 서기는 하지만
+    /// <b>프리팹 기본 방향</b>을 보고 서 있습니다 — 처음에 이걸 빠뜨려 스킨을 바꾼
+    /// 게스트가 한 방향으로 돌아갔습니다.
+    /// </remarks>
+    private readonly struct StandingPlacement
+    {
+        public StandingPlacement(Vector3 position, Quaternion rotation, float visualYaw)
+        {
+            Position = position;
+            Rotation = rotation;
+            VisualYaw = visualYaw;
+        }
+
+        public Vector3 Position { get; }
+        public Quaternion Rotation { get; }
+        public float VisualYaw { get; }
+    }
     private readonly List<GameObject> _remoteActors = new();
     private readonly HashSet<uint> _registeredCharacterEntities = new();
     private readonly Dictionary<uint, bool> _stunStateByEntity = new();
@@ -204,7 +243,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         if (_runner == null) _runner = gameObject.AddComponent<HostWorldRunner>();
         if (_runner == null)
         {
-            Debug.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
+            LogPrinter.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
             return;
         }
 
@@ -269,8 +308,15 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 : _characterPrefab;
             GameObject instance = _prefabs.Create(characterPrefab);
             instance.name = $"HostAuthorityActor_{entityIdentifier}";
+
+            // 스킨 교체로 다시 세우는 경우에는 서 있던 자리를 물려받습니다. 진짜 입장이면
+            // 남겨 둔 값이 없으므로 스폰 지점에 섭니다. 시선은 VisualRoot 에 있어
+            // 모터를 조립한 뒤에 따로 되돌립니다(아래).
+            bool inherited = _placementBeforeSkinSwap.TryGetValue(
+                entityIdentifier, out StandingPlacement kept);
             instance.transform.SetPositionAndRotation(
-                _spawnPoint(index), Quaternion.identity);
+                inherited ? kept.Position : _spawnPoint(index),
+                inherited ? kept.Rotation : Quaternion.identity);
             DisableLocalOnlyComponents(instance);
 
             CharacterController controller = instance.GetComponent<CharacterController>();
@@ -279,7 +325,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             PlayerAnimatorDriver animator = instance.GetComponent<PlayerAnimatorDriver>();
             if (controller == null || rig == null || motor == null || animator == null)
             {
-                Debug.LogError($"[HostAuthority] {_characterPrefab}에 권위 캐릭터 필수 컴포넌트가 없습니다.");
+                LogPrinter.LogError($"[HostAuthority] {_characterPrefab}에 권위 캐릭터 필수 컴포넌트가 없습니다.");
                 Destroy(instance);
                 continue;
             }
@@ -302,6 +348,11 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 _animationConfig.CharacterModeCatalog, observeLocalEquipment: false);
 
             motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
+
+            // 모터가 VisualRoot 를 잡은 뒤에 되돌립니다. 앞에서 돌려도 결과는 같지만,
+            // 시선의 주인이 모터라는 것을 호출 순서로 드러냅니다.
+            if (inherited)
+                rig.VisualRoot.rotation = Quaternion.Euler(0f, kept.VisualYaw, 0f);
             EnsureAuthorityStunnable(instance);
 
             HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
@@ -404,7 +455,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority] 2507 시계 응답 전송 실패: {exception.Message}");
+            LogPrinter.LogWarning($"[HostAuthority] 2507 시계 응답 전송 실패: {exception.Message}");
         }
     }
 
@@ -525,7 +576,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"[HostAuthority] 2002 snapshot 전송 실패: {exception.Message}");
+            LogPrinter.LogWarning($"[HostAuthority] 2002 snapshot 전송 실패: {exception.Message}");
         }
     }
 
@@ -576,7 +627,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (stunned && !wasStunned)
             {
                 string playerName = ResolvePlayerName(entityIdentifier);
-                Debug.Log($"[Stun] 플레이어 {playerName}이(가) 기절했습니다. " +
+                LogPrinter.Log(LogTag.Stun, $"[Stun] 플레이어 {playerName}이(가) 기절했습니다. " +
                     $"(EntityId={entityIdentifier})");
             }
         }
@@ -636,8 +687,32 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         if (_staleActors.Count == 0) return;
 
-        for (int i = 0; i < _staleActors.Count; i++) UnregisterAuthorityActor(_staleActors[i]);
+        // 내리기 전에 서 있던 자리를 남깁니다. UnregisterAuthorityActor 가 인스턴스를
+        // 파괴하므로 그 뒤에는 읽을 수 없습니다.
+        _placementBeforeSkinSwap.Clear();
+        for (int i = 0; i < _staleActors.Count; i++)
+        {
+            uint entityIdentifier = _staleActors[i];
+            if (_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter standing)
+                && standing != null)
+            {
+                // 시선은 모터에게 묻습니다. VisualRoot 를 직접 뒤지는 것과 같은 값이지만,
+                // 어느 Transform 이 시선을 갖는지를 모터만 알면 되게 둡니다.
+                CharacterMotor standingMotor = standing.GetComponent<CharacterMotor>();
+                _placementBeforeSkinSwap[entityIdentifier] = new StandingPlacement(
+                    standing.transform.position,
+                    standing.transform.rotation,
+                    standingMotor != null ? standingMotor.VisualYaw : 0f);
+            }
+
+            UnregisterAuthorityActor(entityIdentifier);
+        }
+
         RegisterRemoteActors();
+
+        // 남겨 둔 자리는 이번 교체에만 씁니다. 두면 다음에 같은 번호로 진짜 입장한
+        // 사람이 지난 사람의 자리에 섭니다.
+        _placementBeforeSkinSwap.Clear();
     }
 
     private void SyncKnownCharacterEntities()
@@ -731,7 +806,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _previousTargetFrameRate = Application.targetFrameRate;
             _hostPerformanceModeApplied = true;
 
-            Debug.Log(
+            LogPrinter.Log(LogTag.HostAuthority,
                 $"[HostAuthority] 호스트 성능 모드 적용: " +
                 $"runInBackground=true, vSync=0, targetFrameRate=" +
                 $"{Mathf.Max(MinimumHostFrameRate, _session.SimulationHz)}");
@@ -761,7 +836,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         Application.targetFrameRate = _previousTargetFrameRate;
         _hostPerformanceModeApplied = false;
 
-        Debug.Log(
+        LogPrinter.Log(LogTag.HostAuthority,
             $"[HostAuthority] 호스트 성능 모드 해제: " +
             $"vSync={_previousVSyncCount}, targetFrameRate={_previousTargetFrameRate}");
     }

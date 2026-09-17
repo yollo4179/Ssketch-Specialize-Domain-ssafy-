@@ -89,6 +89,9 @@ enum class PacketIdentifier : uint16
 	C2SEvaluationSubmitRequest=				2300,			//C2S
 	S2CEvaluationResultNotification=		2301,			//Broad
 
+	S2CMatchRankingNotification = 2302,
+	C2SDeathmatchResultRequest = 2303, // Current host only
+
 	// 2400~2499: Object
 	C2SHostObjectSpawnRequest =				2400,			// H2S (Host only)
 	S2CObjectSpawnNotification =			2401,			// S2C Broad
@@ -100,6 +103,9 @@ enum class PacketIdentifier : uint16
 	S2CObjectInteractionResponse =			2407,			// S2C (requester only)
 	C2SHostObjectStateCommitRequest =		2408,			// C2S (Host only)
 	S2CObjectStateCommitNotification =		2409,			// S2C Broad / owner-filtered records
+
+	C2SArtworkHouseEntryRequest = 2414, // Current host's house trigger decision
+	S2CArtworkOwnershipNotification = 2415,
 
 	// 2500~2599: Host
 	C2SProtocolCapabilityRequest =			2500,			// C2S

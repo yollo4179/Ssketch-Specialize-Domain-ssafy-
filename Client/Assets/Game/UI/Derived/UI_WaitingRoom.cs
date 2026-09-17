@@ -6,6 +6,9 @@ using UnityEngine.UI;
 
 public sealed class UI_WaitingRoom : MonoBehaviour
 {
+    private const float StandardFontSize = 25f;
+    private const float PlayerRowSpacing = 6f;
+
     [SerializeField] private TextMeshProUGUI _title;
     [SerializeField] private TextMeshProUGUI _details;
     [SerializeField] private TextMeshProUGUI _status;
@@ -19,6 +22,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private uint _localSkinId;
     private bool _canChangeLocalSkin;
     private TextMeshProUGUI _toggleLabel;
+    private GameObject _roomCodePanel;
     private TextMeshProUGUI _roomCodeLabel;
     private string _toggleSummary = "대기방";
     private bool _expanded;
@@ -61,7 +65,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         {
             _canChangeLocalSkin = false;
             _canRequestGameStart = false;
-            _roomCodeLabel.gameObject.SetActive(false);
+            _roomCodePanel.SetActive(false);
             _title.text = "방 정보가 없습니다"; _details.text = "대기실 정보를 불러올 수 없습니다.";
             _toggleSummary = "대기방 정보 없음";
             RefreshToggleLabel();
@@ -70,7 +74,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         bool localIsHost = room.HostPlayerId == localPlayerId;
         RoomPlayer me = Find(room, localPlayerId);
         bool hasRoomCode = RoomCodes.IsValid(room.RoomCode);
-        _roomCodeLabel.gameObject.SetActive(hasRoomCode);
+        _roomCodePanel.SetActive(hasRoomCode);
         _roomCodeLabel.text = hasRoomCode
             ? $"방 코드  {RoomCodes.ToDisplayString(room.RoomCode)}"
             : string.Empty;
@@ -82,8 +86,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
 
         LayoutElement playersLayout = _playersRoot.GetComponent<LayoutElement>();
         if (playersLayout != null)
-            playersLayout.preferredHeight = room.MaximumPlayers * 42f
-                + Mathf.Max(0, room.MaximumPlayers - 1) * 4f + 8f;
+            playersLayout.preferredHeight = room.MaximumPlayers * UI_WaitingRoomPlayerRow.PreferredHeight
+                + Mathf.Max(0, room.MaximumPlayers - 1) * PlayerRowSpacing + 16f;
 
         int readyPlayers = 0;
         for (int i = 0; i < room.Players.Count; i++)
@@ -95,6 +99,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         for (int i = 0; i < room.MaximumPlayers; i++)
         {
             UI_WaitingRoomPlayerRow row = Instantiate(_playerRowPrefab, _playersRoot, false);
+            row.StretchToParentWidth();
             row.KickRequested += OnKickRequested;
             row.Render(i < room.Players.Count ? room.Players[i] : null, i + 1,
                 room.HostPlayerId, localPlayerId, localIsHost, busy, _skinCatalog);
@@ -188,14 +193,13 @@ public sealed class UI_WaitingRoom : MonoBehaviour
 
     private void ApplyCompactLayout()
     {
-        float panelWidth = 560f;
-        float panelHeight = 340f;
+        float panelWidth = 800f;
+        float panelHeight = 440f;
         if (transform is RectTransform rootRect)
         {
-            // 요청한 비율: 화면의 약 1/3 × 1/3. 극단적인 해상도에서만 최소/최대값으로
-            // 눌러서 버튼과 네 명의 준비 상태가 읽히도록 합니다.
-            panelWidth = Mathf.Clamp(rootRect.rect.width / 3f, 480f, 640f);
-            panelHeight = Mathf.Clamp(rootRect.rect.height / 3f, 300f, 380f);
+            // 25pt 텍스트에서 이름·역할·스킨 칸과 네 명의 행이 읽히는 크기입니다.
+            panelWidth = Mathf.Clamp(rootRect.rect.width * .46f, 760f, 980f);
+            panelHeight = Mathf.Clamp(rootRect.rect.height * .4f, 420f, 500f);
         }
 
         // 캐릭터가 가려지지 않도록 방 정보는 상단 드롭다운 아래의 작은 패널로 제한합니다.
@@ -203,7 +207,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         {
             contentRect.anchorMin = contentRect.anchorMax = new Vector2(.5f, 1f);
             contentRect.pivot = new Vector2(.5f, 1f);
-            contentRect.anchoredPosition = new Vector2(0f, -58f);
+            contentRect.anchoredPosition = new Vector2(0f, -68f);
             contentRect.sizeDelta = new Vector2(panelWidth, panelHeight);
 
             VerticalLayoutGroup layout = _contentRoot.GetComponent<VerticalLayoutGroup>();
@@ -219,55 +223,71 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             toggleRect.anchorMin = toggleRect.anchorMax = new Vector2(.5f, 1f);
             toggleRect.pivot = new Vector2(.5f, 1f);
             toggleRect.anchoredPosition = new Vector2(0f, -12f);
-            toggleRect.sizeDelta = new Vector2(panelWidth, 36f);
+            toggleRect.sizeDelta = new Vector2(panelWidth, 48f);
         }
 
         // 방 제목은 드롭다운 헤더에 이미 표시하므로 펼친 패널에서는 중복 표시하지 않습니다.
         _title.gameObject.SetActive(false);
-        _details.fontSize = 14f;
-        _status.fontSize = 14f;
-        SetPreferredHeight(_details, 32f);
-        SetPreferredHeight(_status, 24f);
+        _toggleLabel.fontSize = StandardFontSize;
+        _toggleLabel.overflowMode = TextOverflowModes.Ellipsis;
+        _details.fontSize = StandardFontSize;
+        _status.fontSize = StandardFontSize;
+        SetPreferredHeight(_details, 40f);
+        SetPreferredHeight(_status, 36f);
 
         Transform playersHeader = _playersRoot.parent.Find("PlayersHeaderLabel");
         if (playersHeader != null)
         {
             TextMeshProUGUI headerLabel = playersHeader.GetComponent<TextMeshProUGUI>();
-            if (headerLabel != null) headerLabel.fontSize = 15f;
-            SetPreferredHeight(playersHeader, 26f);
+            if (headerLabel != null) headerLabel.fontSize = StandardFontSize;
+            SetPreferredHeight(playersHeader, 38f);
         }
 
         VerticalLayoutGroup playersLayout = _playersRoot.GetComponent<VerticalLayoutGroup>();
         if (playersLayout != null)
         {
             playersLayout.padding = new RectOffset(4, 4, 4, 4);
-            playersLayout.spacing = 4f;
+            playersLayout.spacing = PlayerRowSpacing;
         }
 
     }
 
     private void CreateRoomCodeLabel()
     {
+        _roomCodePanel = new GameObject(
+            "RoomCodePanel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        _roomCodePanel.layer = gameObject.layer;
+        RectTransform panelRect = _roomCodePanel.GetComponent<RectTransform>();
+        panelRect.SetParent(transform, false);
+        panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 1f);
+        panelRect.pivot = new Vector2(1f, 1f);
+        panelRect.anchoredPosition = new Vector2(-24f, -20f);
+        panelRect.sizeDelta = new Vector2(340f, 56f);
+
+        Image background = _roomCodePanel.GetComponent<Image>();
+        background.color = new Color(.025f, .045f, .075f, .82f);
+        background.raycastTarget = false;
+
         GameObject labelObject = new GameObject(
             "RoomCodeLabel", typeof(RectTransform), typeof(CanvasRenderer),
             typeof(TextMeshProUGUI));
         labelObject.layer = gameObject.layer;
-        RectTransform rect = labelObject.GetComponent<RectTransform>();
-        rect.SetParent(transform, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
-        rect.pivot = new Vector2(1f, 1f);
-        rect.anchoredPosition = new Vector2(-24f, -20f);
-        rect.sizeDelta = new Vector2(320f, 44f);
+        RectTransform labelRect = labelObject.GetComponent<RectTransform>();
+        labelRect.SetParent(panelRect, false);
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(16f, 0f);
+        labelRect.offsetMax = new Vector2(-16f, 0f);
 
         _roomCodeLabel = labelObject.GetComponent<TextMeshProUGUI>();
         _roomCodeLabel.font = _details.font;
         _roomCodeLabel.fontSharedMaterial = _details.fontSharedMaterial;
-        _roomCodeLabel.fontSize = 24f;
+        _roomCodeLabel.fontSize = StandardFontSize;
         _roomCodeLabel.fontStyle = FontStyles.Bold;
-        _roomCodeLabel.alignment = TextAlignmentOptions.TopRight;
+        _roomCodeLabel.alignment = TextAlignmentOptions.MidlineRight;
         _roomCodeLabel.color = Color.white;
         _roomCodeLabel.raycastTarget = false;
-        _roomCodeLabel.gameObject.SetActive(false);
+        _roomCodePanel.SetActive(false);
     }
 
     private static void SetPreferredHeight(Component component, float height)

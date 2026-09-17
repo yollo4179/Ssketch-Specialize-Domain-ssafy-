@@ -79,6 +79,9 @@ public sealed class HostLocalInputSource : MonoBehaviour
     private void FixedUpdate()
     {
         if (!_configured || _runner.Simulation == null) return;
+        // Update가 입력을 잡은 뒤 UI가 열릴 수도 있습니다. 이미 래치된 이동과 버튼 edge도
+        // 비워 평가 카드를 연 직후 마지막 명령 하나가 전송되는 것을 막습니다.
+        if (PlayerActionGate.IsUIBlocking) ClearInput();
 
         uint inputTick = _runner.Simulation.NextTick;
         Vector2 worldMove = ToWorldMove(_latestMove);

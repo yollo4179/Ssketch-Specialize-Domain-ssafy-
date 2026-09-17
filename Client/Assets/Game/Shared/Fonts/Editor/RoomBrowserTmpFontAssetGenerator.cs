@@ -39,7 +39,7 @@ public static class RoomBrowserTmpFontAssetGenerator
         Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>(SourceFontPath);
         if (sourceFont == null)
         {
-            Debug.LogError($"Room browser source font was not found: {SourceFontPath}");
+            LogPrinter.LogError($"Room browser source font was not found: {SourceFontPath}");
             return;
         }
 
@@ -55,7 +55,7 @@ public static class RoomBrowserTmpFontAssetGenerator
 
         if (fontAsset == null)
         {
-            Debug.LogError("Failed to generate the KCC-Ganpan TMP Font Asset.");
+            LogPrinter.LogError("Failed to generate the KCC-Ganpan TMP Font Asset.");
             return;
         }
 
@@ -63,7 +63,7 @@ public static class RoomBrowserTmpFontAssetGenerator
         fontAsset.isMultiAtlasTexturesEnabled = true;
         fontAsset.TryAddCharacters(InitialCharacters, out string missingCharacters);
         if (!string.IsNullOrEmpty(missingCharacters))
-            Debug.LogWarning($"KCC-Ganpan initial characters missing: {missingCharacters}");
+            LogPrinter.LogWarning($"KCC-Ganpan initial characters missing: {missingCharacters}");
 
         Material material = fontAsset.material;
         Texture2D[] atlasTextures = fontAsset.atlasTextures;
@@ -97,6 +97,6 @@ public static class RoomBrowserTmpFontAssetGenerator
             generatedImporter.SaveAndReimport();
         }
 
-        Debug.Log($"Generated room browser TMP Font Asset: {FontAssetPath}");
+        LogPrinter.Log(LogTag.Fonts, $"Generated room browser TMP Font Asset: {FontAssetPath}");
     }
 }

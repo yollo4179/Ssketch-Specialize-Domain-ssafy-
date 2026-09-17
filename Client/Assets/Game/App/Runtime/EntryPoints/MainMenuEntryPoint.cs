@@ -74,7 +74,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _createRoomView.CreateRequested += OnCreateRoomRequested;
         _createRoomView.BackRequested += OnCreateRoomBackRequested;
         _roomJoinView.JoinRequested += OnRoomJoinRequested;
-        _roomJoinView.CodeSearchRequested += OnRoomCodeSearchRequested;
+        _roomJoinView.CodeJoinRequested += OnRoomCodeJoinRequested;
         _roomJoinView.RefreshRequested += OnRefreshRoomsRequested;
         _roomJoinView.BackRequested += OnRoomJoinBackRequested;
         _roomPasswordModal.JoinRequested += OnPasswordJoinRequested;
@@ -109,7 +109,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         if (_roomJoinView != null)
         {
             _roomJoinView.JoinRequested -= OnRoomJoinRequested;
-            _roomJoinView.CodeSearchRequested -= OnRoomCodeSearchRequested;
+            _roomJoinView.CodeJoinRequested -= OnRoomCodeJoinRequested;
             _roomJoinView.RefreshRequested -= OnRefreshRoomsRequested;
             _roomJoinView.BackRequested -= OnRoomJoinBackRequested;
         }
@@ -170,7 +170,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             _startView.ShowProfileSaveError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요.");
         }
     }
@@ -250,7 +250,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     /// 비공개는 미리 물어보지 못하고, 입장을 시도해 서버가 <c>PasswordRequired</c> 를
     /// 돌려주면 그때 비밀번호 창을 엽니다.
     /// </remarks>
-    private async void OnRoomCodeSearchRequested(uint roomCode)
+    private async void OnRoomCodeJoinRequested(uint roomCode)
     {
         if (_loginCancellation != null) return;
 
@@ -270,7 +270,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
             if (!found.IsSuccess)
             {
-                _roomJoinView.ShowError(found.Result == PacketResultCode.RoomNotFound
+                _roomJoinView.ShowJoinErrorToast(found.Result == PacketResultCode.RoomNotFound
                     ? $"코드 {roomCode} 인 방이 없습니다."
                     : $"방을 찾지 못했습니다. ({found.Result})");
 
@@ -290,8 +290,8 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
-            _roomJoinView.ShowError("방을 찾는 중 오류가 발생했습니다.");
+            LogPrinter.LogException(exception);
+            _roomJoinView.ShowJoinErrorToast("방을 찾는 중 오류가 발생했습니다.");
         }
 
         ClearLoginCancellation();
@@ -367,7 +367,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await DisconnectAfterLoginFailureAsync();
             if (_createRoomView != null)
                 _createRoomView.ShowError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
@@ -407,7 +407,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         catch (OperationCanceledException) { await _loginService.DisconnectAsync(DisconnectReason.UserRequested); }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await DisconnectAfterLoginFailureAsync();
             if (_startView != null) _startView.ShowConnectionError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
         }
@@ -443,7 +443,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             await ShowRandomJoinFailureAndDisconnectAsync(
                 "랜덤 참가 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.");
         }
@@ -514,7 +514,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
 
         ShowRandomJoinFailureNotice(message);
@@ -595,7 +595,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _loginCancellation = new CancellationTokenSource();
         try { await LoadRoomsAsync(_loginCancellation.Token); }
         catch (OperationCanceledException) { }
-        catch (Exception exception) { Debug.LogException(exception); _roomJoinView.ShowError("방 목록을 갱신하지 못했습니다."); }
+        catch (Exception exception) { LogPrinter.LogException(exception); _roomJoinView.ShowError("방 목록을 갱신하지 못했습니다."); }
         finally { ReleaseOperation(); }
     }
 
@@ -633,18 +633,18 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
             if (_roomPasswordModal.IsOpen)
                 _uiManager.Close<UI_RoomPasswordModal>();
-            _roomJoinView.ShowError(message);
+            _roomJoinView.ShowJoinErrorToast(message);
             if (result.Result == PacketResultCode.RoomNotFound || result.Result == PacketResultCode.RoomFull || result.Result == PacketResultCode.InvalidState)
                 await LoadRoomsAsync(_loginCancellation.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
             if (fromPasswordModal)
                 _roomPasswordModal.ShowError("방 참가 요청에 실패했습니다.");
             else
-                _roomJoinView.ShowError("방 참가 요청에 실패했습니다.");
+                _roomJoinView.ShowJoinErrorToast("방 참가 요청에 실패했습니다.");
         }
         finally { ReleaseOperation(); }
     }
@@ -653,7 +653,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     {
         if (_loginCancellation != null) return;
         try { await _loginService.DisconnectAsync(DisconnectReason.UserRequested); }
-        catch (Exception exception) { Debug.LogException(exception); }
+        catch (Exception exception) { LogPrinter.LogException(exception); }
     }
 
     private void ReleaseOperation()

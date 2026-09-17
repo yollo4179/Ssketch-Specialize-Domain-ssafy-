@@ -75,75 +75,27 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         _skin != ePrefabId.NONE
         && Vector3.Distance(interactorPosition, transform.position) <= _interactionRange;
 
+    /// <summary>
+    /// 외형을 갈아입고 방에도 알립니다.
+    /// </summary>
+    /// <remarks>
+    /// 교체 절차 자체는 <see cref="CharacterSkinSwapper"/>가 갖고 있습니다 — 대기방의
+    /// 스킨 패드도 같은 절차를 써야 하기 때문입니다. 거울에 남는 몫은 "어느 스킨인가"와
+    /// "방에 알리기"뿐입니다.
+    /// </remarks>
     public void Interact()
     {
         GameObject player = FindLocalPlayer();
         if (player == null)
         {
-            Debug.LogWarning("[SkinMirror] 로컬 플레이어를 찾지 못했습니다.", this);
+            LogPrinter.LogWarning("[SkinMirror] 로컬 플레이어를 찾지 못했습니다.", this);
             return;
         }
 
-        var rig = player.GetComponent<CharacterRig>();
-        if (rig == null)
-        {
-            Debug.LogWarning("[SkinMirror] 로컬 플레이어에 CharacterRig 가 없습니다.", player);
-            return;
-        }
-
-        if (_prefabs == null)
-        {
-            Debug.LogWarning("[SkinMirror] PrefabFactory 가 없습니다. Configure 가 호출되지 않았습니다.", this);
-            return;
-        }
-
-        GameObject source = _prefabs.Create(_skin);
-        if (source == null)
-        {
-            Debug.LogWarning($"[SkinMirror] {_skin} 프리팹을 만들지 못했습니다.", this);
-            return;
-        }
-
-        // 원본에서 "무엇이 외형이고 어느 것이 머리·손인지"를 읽습니다. 계층 이름을
-        // 문자열로 뒤지지 않는 이유는 캐릭터마다 이름이 다르기 때문입니다
-        // (UnityChanVisual / CatVisual / DogVisual ...).
-        var sourceRig = source.GetComponent<CharacterRig>();
-        if (sourceRig == null || sourceRig.VisualRoot == null)
-        {
-            Debug.LogWarning($"[SkinMirror] {_skin} 에 CharacterRig 가 없어 외형을 옮길 수 없습니다.", this);
-            Destroy(source);
-            return;
-        }
-
-        Transform newVisual = sourceRig.VisualRoot;
-        Animator newAnimator = sourceRig.Animator;
-        Transform newHead = sourceRig.Head;
-        Transform newLeftHand = sourceRig.LeftHand;
-        Transform newRightHand = sourceRig.RightHand;
-
-        Transform oldVisual = rig.VisualRoot;
-        Vector3 localPosition = oldVisual != null ? oldVisual.localPosition : Vector3.zero;
-        Quaternion localRotation = oldVisual != null ? oldVisual.localRotation : Quaternion.identity;
-        Vector3 localScale = oldVisual != null ? oldVisual.localScale : Vector3.one;
-
-        // 새 외형을 먼저 옮겨 붙이고 나서 옛 외형을 버립니다. 순서를 바꾸면 한 프레임
-        // 동안 외형이 없는 캐릭터가 보입니다.
-        newVisual.SetParent(player.transform, false);
-        newVisual.localPosition = localPosition;
-        newVisual.localRotation = localRotation;
-        newVisual.localScale = localScale;
-
-        if (oldVisual != null) Destroy(oldVisual.gameObject);
-        Destroy(source);
-
-        rig.Rebind(newVisual, newAnimator, newHead, newLeftHand, newRightHand);
-
-        // 1인칭에서 Renderer 를 꺼도 뼈가 계속 돌도록. DevWaitingRoomStage.BuildLocalPlayer 와
-        // 같은 이유입니다.
-        newAnimator.applyRootMotion = false;
-        newAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-        RebindDependents(player, rig, newAnimator);
+        // 이미 그 모습이면 TrySwapVisual 이 false 를 돌려줍니다. 그래도 방에는 알립니다 —
+        // 내 화면과 방 명단이 어긋난 상태에서 눌렀을 때 맞춰 줄 길이 필요합니다.
+        CharacterSkinSwapper.TrySwapVisual(
+            player, _skin, _prefabs, _animationConfig, _movementConfig, this);
 
         AnnounceToRoom();
     }
@@ -159,13 +111,35 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
     /// 스킨 변경이 <c>InvalidState</c> 로 막힙니다(RoomHandler). 게임이 시작된 뒤에는
     /// 거울이 로컬 외형만 바꾸게 되는데, 그것이 지금의 서버 규칙입니다.
     /// </remarks>
+    /// <summary>
+    /// 로컬 플레이어를 찾습니다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="PlayerInteractor"/>를 가진 유일한 캐릭터가 로컬 플레이어입니다 — 원격
+    /// 캐릭터에는 붙지 않습니다.
+    ///
+    /// <b>대기방에서는 null 입니다.</b> 대기방 무대(<c>DevWaitingRoomStage</c>)는 로컬
+    /// 플레이어에 <see cref="PlayerInteractor"/>를 붙이지 않습니다 — 인게임
+    /// (<c>InGameEntryPoint</c>)만 붙입니다. 그래서 대기방에 세워진 거울은 눌러도 아무
+    /// 일도 일어나지 않습니다. 스킨 변경은 대기방에서는 스킨 패드가 담당하고, 그쪽은
+    /// 무대가 들고 있는 캐릭터를 직접 넘기므로 이 함수를 쓰지 않습니다.
+    ///
+    /// 이 찾기를 공용 <see cref="CharacterSkinSwapper"/>에 두지 않는 이유가 그것입니다 —
+    /// 대기방에서 부르면 null 이라, 공용에 두면 잘못 쓰기를 부릅니다.
+    /// </remarks>
+    private static GameObject FindLocalPlayer()
+    {
+        var interactor = FindFirstObjectByType<PlayerInteractor>();
+        return interactor != null ? interactor.gameObject : null;
+    }
+
     private async void AnnounceToRoom()
     {
         if (_skinCatalog == null) return;
 
         if (!_skinCatalog.TryResolveIdentifier(_skin, out uint skinIdentifier))
         {
-            Debug.LogWarning(
+            LogPrinter.LogWarning(
                 $"[SkinMirror] {_skin} 이 스킨 표에 없어 방에 알리지 못했습니다. "
                 + "CharacterSkinCatalog 에 넣으면 남들 화면에도 반영됩니다.", this);
             return;
@@ -185,7 +159,7 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
 
             if (!result.IsSuccess)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[SkinMirror] 방에 스킨 {skinIdentifier} 를 알리지 못했습니다 "
                     + $"({result.Result}). 내 화면에서만 바뀐 상태입니다.", this);
             }
@@ -193,39 +167,8 @@ public sealed class SkinMirror : MonoBehaviour, IInteractable
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
-            Debug.LogException(exception, this);
+            LogPrinter.LogException(exception, this);
         }
     }
 
-    /// <summary>외형을 참조하던 부품들을 새 외형으로 다시 겁니다.</summary>
-    private void RebindDependents(GameObject player, CharacterRig rig, Animator animator)
-    {
-        var animatorDriver = player.GetComponent<PlayerAnimatorDriver>();
-        if (animatorDriver != null && _animationConfig != null)
-            animatorDriver.Configure(animator, _animationConfig);
-
-        // 상체 레이어(운반·그리기·아이템)도 Animator를 따로 들고 있습니다. 빠뜨리면
-        // 파괴된 Animator를 계속 가리키는데, Update가 null을 검사해 예외 없이 조용히
-        // 멈춥니다 — 스킨을 바꾼 뒤 상체 모션만 안 나오는 형태로 나타납니다.
-        // 인자는 InGameEntryPoint가 로컬 플레이어에 거는 것과 같습니다(기본값).
-        var upperBody = player.GetComponent<PlayerUpperBodyAnimator>();
-        if (upperBody != null) upperBody.Configure(animator);
-
-        var visibility = player.GetComponent<LocalFirstPersonVisibility>();
-        if (visibility != null) visibility.Configure(rig.VisualRoot);
-
-        var motor = player.GetComponent<CharacterMotor>();
-        var controller = player.GetComponent<CharacterController>();
-        Camera camera = Camera.main;
-        if (motor != null && controller != null && camera != null && _movementConfig != null)
-            motor.Configure(controller, rig.VisualRoot, camera.transform, _movementConfig);
-    }
-
-    /// <summary>로컬 플레이어는 <see cref="PlayerInteractor"/>를 가진 유일한 캐릭터입니다
-    /// — 원격 캐릭터에는 붙지 않습니다.</summary>
-    private static GameObject FindLocalPlayer()
-    {
-        var interactor = FindFirstObjectByType<PlayerInteractor>();
-        return interactor != null ? interactor.gameObject : null;
-    }
 }

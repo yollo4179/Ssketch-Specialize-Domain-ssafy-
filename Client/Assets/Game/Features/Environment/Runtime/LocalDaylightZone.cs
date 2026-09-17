@@ -89,7 +89,7 @@ public sealed class LocalDaylightZone : MonoBehaviour
         if (height > 0f) return;
 
         float elevation = Mathf.Asin(Mathf.Clamp(height, -1f, 1f)) * Mathf.Rad2Deg;
-        Debug.LogWarning(
+        LogPrinter.LogWarning(
             $"[LocalDaylightZone] 고정 시각 {_hourOfDay:0.0}시에는 해가 지평선 아래입니다"
             + $"(고도 {elevation:0}도). 하늘은 낮 사진으로 고정이라 땅만 어두워집니다.", this);
     }

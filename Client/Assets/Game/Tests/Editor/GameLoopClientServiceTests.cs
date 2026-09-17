@@ -31,6 +31,21 @@ public sealed class GameLoopClientServiceTests
     }
 
     [Test]
+    public void FinalRanking_IsRetainedAfterLoopEndAndClearedOnReset()
+    {
+        _network.Publish(new GameLoopStartNotification(
+            10, 7, 3, 1, ServerGameLoopPhase.Daytime, 1000, 31000));
+        var entries = new[] { new ServerFinalScoreEntry(42UL, 8.25f, 1) };
+        _network.Publish(new MatchRankingNotification(9, MatchRankingStatus.Final, entries, Array.Empty<ulong>()));
+        Assert.IsNull(_service.FinalScores);
+        _network.Publish(new GameLoopEndNotification(10, 8, GameLoopEndReason.Completed, 3, 31000));
+        _network.Publish(new MatchRankingNotification(10, MatchRankingStatus.Final, entries, Array.Empty<ulong>()));
+        Assert.AreEqual(8.25f, _service.FinalScores.Scores[0].TotalScore);
+        _service.Reset();
+        Assert.IsNull(_service.FinalScores);
+    }
+
+    [Test]
     public void SameRevisionBundle_AppliesEveryDistinctEvent()
     {
         var kinds = new List<GameLoopChangeKind>();

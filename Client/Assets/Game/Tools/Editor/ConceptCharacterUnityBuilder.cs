@@ -55,7 +55,7 @@ public static class ConceptCharacterUnityBuilder
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
-            Debug.LogWarning("[ConceptCharacters] Play Mode가 끝난 뒤 다시 실행하세요.");
+            LogPrinter.LogWarning("[ConceptCharacters] Play Mode가 끝난 뒤 다시 실행하세요.");
             return;
         }
 
@@ -79,11 +79,11 @@ public static class ConceptCharacterUnityBuilder
             UpdateCatalog();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[ConceptCharacters] V3 컨트롤러·마스크·플레이어 프리팹 5종 생성 완료.");
+            LogPrinter.Log(LogTag.ConceptCharacters, "[ConceptCharacters] V3 컨트롤러·마스크·플레이어 프리팹 5종 생성 완료.");
         }
         catch (Exception exception)
         {
-            Debug.LogException(exception);
+            LogPrinter.LogException(exception);
         }
     }
 

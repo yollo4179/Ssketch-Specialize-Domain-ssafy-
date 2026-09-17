@@ -71,7 +71,7 @@ public static class MainMapNatureBuilder
             config.FindProperty("_environmentPrefab").objectReferenceValue = saved;
             config.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
-            Debug.Log("[MainMapNature] Authored waiting-style terrain, groves, rock groups and mountain enclosure.");
+            LogPrinter.Log(LogTag.MainMapNature, "[MainMapNature] Authored waiting-style terrain, groves, rock groups and mountain enclosure.");
         }
         finally { Object.DestroyImmediate(root); }
     }

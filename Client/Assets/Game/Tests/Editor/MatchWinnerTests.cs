@@ -11,6 +11,47 @@
 /// </remarks>
 public sealed class MatchWinnerTests
 {
+    [Test]
+    public void Ranking2302_DecodesServerPackedLayoutAndRejectsTrailingBytes()
+    {
+        // Body: loop=7, final, two entries, no deathmatch history.
+        byte[] body = {
+            7, 0, 0, 0, 3, 2, 0,
+            20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65, 1,
+            10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 192, 63, 2
+        };
+        var codec = new MatchRankingNotificationCodec();
+        var message = codec.Decode(body);
+        Assert.AreEqual(7u, message.GameLoopId);
+        Assert.AreEqual(MatchRankingStatus.Final, message.Status);
+        Assert.AreEqual(20UL, message.Entries[0].PlayerIdentifier);
+        Assert.AreEqual(8f, message.Entries[0].TotalScore);
+        Assert.AreEqual(1.5f, message.Entries[1].TotalScore);
+        CollectionAssert.AreEqual(body, codec.Encode(message));
+        var extra = new byte[body.Length + 1];
+        System.Array.Copy(body, extra, body.Length);
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(extra));
+        body[6] = 3;
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(body));
+    }
+
+    [Test]
+    public void ServerRankResolvesEqualScoresWithoutStartingAnotherDeathmatch()
+    {
+        var match = new MatchDirector(new[] {
+            new MatchParticipant("A", "가", true, 10UL),
+            new MatchParticipant("B", "나", false, 20UL)
+        });
+        var snapshot = new ServerFinalScoreSnapshot(7u, new[] {
+            new ServerFinalScoreEntry(10UL, 20f, 2),
+            new ServerFinalScoreEntry(20UL, 20f, 1)
+        });
+        Assert.IsTrue(MatchResultBuilder.BuildRankingFromServer(match, snapshot, 3));
+        Assert.AreEqual(20UL, MatchResult.Winner.PlayerIdentifier);
+        Assert.AreEqual(1, MatchResult.Winner.Rank);
+        Assert.IsFalse(MatchResult.RequiresDeathmatch);
+        MatchResult.Clear("테스트 정리");
+    }
     private static MatchDirector Offline() => MatchDirector.CreateOffline();
 
     private static void Score(MatchDirector match, string label, params int[] rounds)
@@ -151,6 +192,38 @@ public sealed class MatchWinnerTests
         Assert.AreEqual(9, MatchResult.Winner.Score);
 
         MatchResult.Clear("테스트 정리");
+    }
+
+    [Test]
+    public void 서버_최종_점수는_로컬_누적값보다_우선한다()
+    {
+        var first = new MatchParticipant("A", "가", true, 10UL);
+        var second = new MatchParticipant("B", "나", false, 20UL);
+        first.AddRoundScore(100);
+        second.AddRoundScore(0);
+        var match = new MatchDirector(new[] { first, second });
+        var snapshot = new ServerFinalScoreSnapshot(7u, new[]
+        {
+            new ServerFinalScoreEntry(10UL, 1.5f),
+            new ServerFinalScoreEntry(20UL, 8.25f),
+        });
+
+        Assert.IsTrue(MatchResultBuilder.BuildRankingFromServer(match, snapshot, 3));
+        Assert.AreEqual(20UL, MatchResult.Winner.PlayerIdentifier);
+        Assert.AreEqual(8.25f, MatchResult.Winner.Score);
+        Assert.IsFalse(MatchResult.RequiresDeathmatch);
+
+        MatchResult.Clear("테스트 정리");
+    }
+
+    [Test]
+    public void 서버_최종_점수는_중복_PlayerId를_거부한다()
+    {
+        Assert.Throws<System.ArgumentException>(() => new ServerFinalScoreSnapshot(7u, new[]
+        {
+            new ServerFinalScoreEntry(10UL, 1f),
+            new ServerFinalScoreEntry(10UL, 2f),
+        }));
     }
 
     private static string[] Order(MatchDirector match)

@@ -107,7 +107,7 @@ public static class RoomBrowserUIBuilder
         BuildFlowPrefab(font);
 
         AssetDatabase.SaveAssets();
-        Debug.Log("[RoomBrowserUIBuilder] 방 UI 프리팹을 갱신했습니다.");
+        LogPrinter.Log(LogTag.RoomBrowserUIBuilder, "[RoomBrowserUIBuilder] 방 UI 프리팹을 갱신했습니다.");
     }
 
     /*==================== 텍스처 임포트 ====================*/
@@ -492,10 +492,10 @@ public static class RoomBrowserUIBuilder
         ConfigureLabel(codeLabel, FieldFontSize, TextAlignmentOptions.Right, Ink);
 
         CreateInput(content, "RoomCodeInput", font, out Image codeBackground);
-        SetAnchors(codeBackground.rectTransform, 0.64f, 0.81f, 0.92f, 0.92f);
+        SetAnchors(codeBackground.rectTransform, 0.64f, 0.81f, 0.86f, 0.92f);
 
         Button search = CreatePaperIconButton(content, "SearchButton", IconSearchPath);
-        SetAnchors((RectTransform)search.transform, 0.945f, 0.81f, 0.995f, 0.92f);
+        UI_RoomJoin.ApplyCodeJoinButtonPresentation(search);
 
         TextMeshProUGUI count = GetOrCreateText(content, "RoomCountLabel", font);
         // 빈 목록/검색 실패/오류 안내는 표 본문 한가운데에서 읽히게 합니다.

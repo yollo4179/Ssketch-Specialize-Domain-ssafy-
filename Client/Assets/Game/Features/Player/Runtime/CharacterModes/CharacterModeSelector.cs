@@ -53,7 +53,7 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
                         definition.ItemPrefabId,
                         new ConfiguredCharacterModeStrategy(definition)))
                 {
-                    Debug.LogWarning(
+                    LogPrinter.LogWarning(
                         $"CharacterModeCatalog에 {definition.ItemPrefabId}가 중복되어 첫 정의를 사용합니다.",
                         this);
                 }
@@ -136,8 +136,13 @@ public sealed class CharacterModeSelector : MonoBehaviour, IAttackable
     /// </summary>
     public bool TryAttack(ePrefabId weaponPrefabId)
     {
-        // 무기 정의 0(ePrefabId.NONE)은 맨손입니다. 2708이 그대로 실어 보냅니다.
-        if (weaponPrefabId == ePrefabId.NONE)
+        // 맨손입니다. 2708 이 무기 정의 번호를 그대로 실어 보내므로 그 번호로 갈립니다.
+        //
+        // NONE(0)도 함께 받습니다. 네트워크로 오는 맨손은 이제 BARE_HAND 이지만,
+        // 무기를 들지 않은 로컬 경로가 0을 넘길 수 있고 그 뜻도 "무기 없음"이라
+        // 맨손이 맞는 답입니다. 여기서 빠지면 아래로 흘러가
+        // SetNetworkEquipment(true)가 불려 <b>손에 없는 무기를 든 자세</b>가 됩니다.
+        if (weaponPrefabId == ePrefabId.BARE_HAND || weaponPrefabId == ePrefabId.NONE)
         {
             return TryBareHandAttack();
         }

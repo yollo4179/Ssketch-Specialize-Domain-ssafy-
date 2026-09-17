@@ -39,6 +39,10 @@ public static class ThirdPartyPackRelocator
             "Assets/ThirdParty/YummyGames"),
         ("Assets/asset_store/key_lock",
             "Assets/ThirdParty/key_lock"),
+
+        // 2026-09-17 추가분. 음악 팩 하나(wav 505개, 5.1GB)가 최상위로 풀려 있었다.
+        ("Assets/Ultimate Game Music Collection",
+            "Assets/ThirdParty/Ultimate Game Music Collection"),
     };
 
     /// <summary>이동이 끝나면 비어서 남는 폴더들. 안이 비었을 때만 지운다.</summary>
@@ -161,11 +165,11 @@ public static class ThirdPartyPackRelocator
 
         if (failed > 0)
         {
-            Debug.LogError(body);
+            LogPrinter.LogError(body);
         }
         else
         {
-            Debug.Log(body);
+            LogPrinter.Log(LogTag.ThirdPartyPackRelocator, body);
         }
     }
 

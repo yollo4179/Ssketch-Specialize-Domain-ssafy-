@@ -444,7 +444,7 @@ public static class HeldItemUtility
         foreach (Action<ePrefabId> handler in handlers.GetInvocationList())
         {
             try { handler(active); }
-            catch (Exception exception) { Debug.LogException(exception); }
+            catch (Exception exception) { LogPrinter.LogException(exception); }
         }
     }
 

@@ -39,6 +39,7 @@ void EvaluationService::StartGame(
 	}
 
 	_bestArtwork.reset();
+	_matchRanking = {};
 }
 
 void EvaluationService::StartRound(
@@ -48,6 +49,8 @@ void EvaluationService::StartRound(
 )
 {
 	std::lock_guard<std::mutex> lock(_mutex);
+	if (_matchRanking.Status != MatchRankingStatus::None)
+		return;
 
 	_gameLoopId = gameLoopId;
 	_round = round;
@@ -269,6 +272,82 @@ void EvaluationService::Reset()
 
 	_playerTotalScores.clear();
 	_bestArtwork.reset();
+	_matchRanking = {};
+}
+
+MatchRankingResult EvaluationService::SealMatchRanking()
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	if (!_finalized || _gameLoopId == 0 || _playerTotalScores.empty())
+		return {};
+	if (_matchRanking.Status != MatchRankingStatus::None)
+		return _matchRanking;
+	_matchRanking.GameLoopId = _gameLoopId;
+	for (const auto& [player, score] : _playerTotalScores)
+		_matchRanking.Entries.push_back({player, score, 0});
+	std::sort(_matchRanking.Entries.begin(), _matchRanking.Entries.end(),
+		[](const auto& a, const auto& b) {
+			return a.TotalScore != b.TotalScore ? a.TotalScore > b.TotalScore
+				: a.PlayerIdentifier < b.PlayerIdentifier;
+		});
+	uint8 rank = 1;
+	for (size_t i = 0; i < _matchRanking.Entries.size(); ++i)
+	{
+		auto& entry = _matchRanking.Entries[i];
+		if (i && entry.TotalScore != _matchRanking.Entries[i - 1].TotalScore)
+			rank = static_cast<uint8>(i + 1);
+		entry.Rank = rank;
+		if (rank == 1) _matchRanking.DeathmatchPlayers.push_back(entry.PlayerIdentifier);
+	}
+	if (_matchRanking.DeathmatchPlayers.size() > 1)
+		_matchRanking.Status = MatchRankingStatus::AwaitingDeathmatch;
+	else
+	{
+		_matchRanking.Status = MatchRankingStatus::Final;
+		_matchRanking.DeathmatchPlayers.clear();
+	}
+	return _matchRanking;
+}
+
+MatchRankingResult EvaluationService::GetMatchRanking() const
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	return _matchRanking;
+}
+
+bool EvaluationService::BeginDeathmatch(uint32 gameLoopId)
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	if (_matchRanking.GameLoopId != gameLoopId ||
+		_matchRanking.Status != MatchRankingStatus::AwaitingDeathmatch)
+		return false;
+	_matchRanking.Status = MatchRankingStatus::Deathmatch;
+	return true;
+}
+
+bool EvaluationService::CompleteDeathmatch(uint32 gameLoopId,
+	const std::vector<PlayerId>& orderedPlayers)
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	if (_matchRanking.GameLoopId != gameLoopId ||
+		_matchRanking.Status != MatchRankingStatus::Deathmatch ||
+		orderedPlayers.size() != _matchRanking.DeathmatchPlayers.size())
+		return false;
+	auto expected = _matchRanking.DeathmatchPlayers;
+	auto actual = orderedPlayers;
+	std::sort(expected.begin(), expected.end());
+	std::sort(actual.begin(), actual.end());
+	if (actual != expected) return false;
+	for (size_t i = 0; i < orderedPlayers.size(); ++i)
+		for (auto& entry : _matchRanking.Entries)
+			if (entry.PlayerIdentifier == orderedPlayers[i])
+				entry.Rank = static_cast<uint8>(i + 1);
+	std::sort(_matchRanking.Entries.begin(), _matchRanking.Entries.end(),
+		[](const auto& a, const auto& b) {
+			return a.Rank != b.Rank ? a.Rank < b.Rank : a.PlayerIdentifier < b.PlayerIdentifier;
+		});
+	_matchRanking.Status = MatchRankingStatus::Final;
+	return true;
 }
 
 bool EvaluationService::IsFinalized() const

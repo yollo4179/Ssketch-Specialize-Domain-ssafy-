@@ -22,14 +22,14 @@ public static class WaitingRoomSkinChangePadBootstrap
         if (prefabs == null || forest == null || localPlayer == null ||
             requestSkinStep == null || getKeyState == null)
         {
-            Debug.LogWarning("[SkinChangePad] 생성에 필요한 대기방 의존성이 없습니다.");
+            LogPrinter.LogWarning("[SkinChangePad] 생성에 필요한 대기방 의존성이 없습니다.");
             return null;
         }
 
         TerrainCollider terrain = forest.GetComponentInChildren<TerrainCollider>(true);
         if (terrain == null)
         {
-            Debug.LogWarning("[SkinChangePad] 개울 숲에서 TerrainCollider를 찾지 못했습니다.");
+            LogPrinter.LogWarning("[SkinChangePad] 개울 숲에서 TerrainCollider를 찾지 못했습니다.");
             return null;
         }
 
@@ -44,10 +44,10 @@ public static class WaitingRoomSkinChangePadBootstrap
         else
         {
             if (!useAutomaticPlacement)
-                Debug.LogWarning("[SkinChangePad] 지정 위치를 Terrain에 맞출 수 없어 자동 배치로 전환합니다.");
+                LogPrinter.LogWarning("[SkinChangePad] 지정 위치를 Terrain에 맞출 수 없어 자동 배치로 전환합니다.");
             if (!WaitingRoomReadyPadBootstrap.TryFindPlacement(forest.transform, terrain, out position))
             {
-                Debug.LogWarning("[SkinChangePad] 개울 숲에서 발판을 놓을 평지를 찾지 못했습니다.");
+                LogPrinter.LogWarning("[SkinChangePad] 개울 숲에서 발판을 놓을 평지를 찾지 못했습니다.");
                 return null;
             }
             rotation = WaitingRoomReadyPadBootstrap.GetAutomaticRotation(forest.transform, position);

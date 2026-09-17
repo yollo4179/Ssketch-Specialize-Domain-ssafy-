@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -38,6 +38,15 @@ public sealed class MatchDirector
     public MatchDirector() : this(CreateOfflineParticipants()) { }
 
     public IReadOnlyList<MatchParticipant> Participants => _participants;
+
+    /// <summary>서버 PlayerId와 일치하는 참가자를 찾습니다.</summary>
+    public MatchParticipant FindByPlayerIdentifier(ulong playerIdentifier)
+    {
+        if (playerIdentifier == 0) return null;
+        for (int i = 0; i < _participants.Count; i++)
+            if (_participants[i].PlayerIdentifier == playerIdentifier) return _participants[i];
+        return null;
+    }
 
     /// <summary>로컬 플레이어의 참가자입니다. 명단에 없으면 null입니다.</summary>
     public MatchParticipant LocalParticipant
@@ -92,7 +101,7 @@ public sealed class MatchDirector
             RoomPlayer player = room.Players[i];
             if (player.EntityIdentifier == 0)
             {
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Match] PlayerId {player.Id}에 EntityId가 없어 매치 명단에서 제외합니다.");
                 continue;
             }
@@ -257,7 +266,7 @@ public sealed class MatchDirector
             {
                 Painting preferred = PreferEvaluationPainting(existing, painting);
                 paintingsByArtist[artistLabel] = preferred;
-                Debug.LogWarning(
+                LogPrinter.LogWarning(
                     $"[Match] {artistLabel}의 {roundNumber}라운드 그림이 중복되었습니다. " +
                     $"paintingId={preferred.PaintingId} 한 점만 평가합니다.");
                 continue;

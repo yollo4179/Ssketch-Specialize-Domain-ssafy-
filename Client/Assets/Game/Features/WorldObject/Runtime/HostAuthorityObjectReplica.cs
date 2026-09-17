@@ -91,7 +91,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
             _session.World, requestIdentifier, _session.EstimatedHostTick, action,
             _entityIdentifier, _revision, 0, targetEntityIdentifier, placementSlotIdentifier,
             requestIdentifier);
-        Debug.Log($"[HostObject][Replica 요청] name={name} entity={_entityIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][Replica 요청] name={name} entity={_entityIdentifier} " +
             $"revision={_revision} action={action}");
         try
         {
@@ -120,7 +120,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
 
     private void Apply(HostObjectStateRecord state)
     {
-        Debug.Log($"[HostObject][Replica 적용] name={name} entity={state.ObjectEntityIdentifier} " +
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][Replica 적용] name={name} entity={state.ObjectEntityIdentifier} " +
             $"revision={state.ObjectRevision} mode={state.Mode} holder={state.HolderEntityIdentifier} " +
             $"attachment={state.AttachmentIdentifier}");
         _revision = state.ObjectRevision;
