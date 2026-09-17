@@ -2,6 +2,39 @@
 
 #include "Model/Draw/DrawingState.h"
 
+void DrawingState::BeginNight(const std::vector<PlayerId>& playerIds)
+{
+    ClearAllCarryState();
+    for (const auto player : playerIds)
+    {
+        if (player == InvalidPlayerId) continue;
+        m_boards.try_emplace(player);
+        m_currentArtworkOwners[player] = player;
+        m_currentHouses[player] = player;
+    }
+}
+
+std::vector<ArtworkOwnershipState> DrawingState::GetOwnershipStates() const
+{
+    std::vector<ArtworkOwnershipState> result;
+    for (const auto& [artwork, owner] : m_currentArtworkOwners)
+        result.push_back({artwork, artwork, owner, GetArtworkCarrier(artwork), m_currentHouses.contains(artwork) ? m_currentHouses.at(artwork) : InvalidPlayerId});
+    return result;
+}
+
+bool DrawingState::CanPickupArtwork(PlayerId player, ArtworkId artwork) const
+{
+    return player != InvalidPlayerId && artwork != InvalidArtworkId &&
+        !m_carriedArtworkByPlayer.contains(player) && !m_artworkCarrierByArtwork.contains(artwork) &&
+        m_currentArtworkOwners.contains(artwork);
+}
+
+bool DrawingState::CanDropArtwork(PlayerId player, ArtworkId artwork) const
+{
+    return player != InvalidPlayerId && artwork != InvalidArtworkId &&
+        GetCarriedArtwork(player) == artwork && GetArtworkCarrier(artwork) == player;
+}
+
 bool DrawingState::AppendChunk(
 	PlayerId drawerPlayerId,
 	PlayerId targetPlayerId,
@@ -138,8 +171,16 @@ bool DrawingState::EnterArtworkHouse(
 		return false;
 
 	owner->second = houseOwnerPlayerId;
+	m_currentHouses[artworkId] = houseOwnerPlayerId;
 
 	return true;
+}
+
+bool DrawingState::ExitArtworkHouse(ArtworkId artworkId)
+{
+    if (!m_currentArtworkOwners.contains(artworkId)) return false;
+    m_currentHouses[artworkId] = InvalidPlayerId;
+    return true;
 }
 
 void DrawingState::ClearAllCarryState()
@@ -187,6 +228,7 @@ void DrawingState::ClearAll()
 {
 	m_boards.clear();
 	m_currentArtworkOwners.clear();
+	m_currentHouses.clear();
 
 	m_carriedArtworkByPlayer.clear();
 	m_artworkCarrierByArtwork.clear();

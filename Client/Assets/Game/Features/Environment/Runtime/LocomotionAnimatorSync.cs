@@ -50,11 +50,13 @@ public sealed class LocomotionAnimatorSync : MonoBehaviour
 
     private bool _hasWalkParameter;
 
+    /// <summary>한 번이라도 움직임의 주인을 찾은 적이 있는지입니다.</summary>
+    private bool _hadOwner;
+
     private void Awake()
     {
         _animator = GetComponent<Animator>();
-        _body = GetComponentInParent<Rigidbody>();
-        _controller = GetComponentInParent<CharacterController>();
+        RebindOwner();
 
         foreach (AnimatorControllerParameter parameter in _animator.parameters)
         {
@@ -78,9 +80,35 @@ public sealed class LocomotionAnimatorSync : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 움직임을 읽어 올 주인을 (다시) 찾습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>부모가 바뀔 수 있습니다.</b> 스킨 교체는 캐릭터를 새로 만들지 않고 외형 계층만
+    /// 다른 부모 밑으로 옮깁니다(<see cref="CharacterSkinSwapper"/>). 이 컴포넌트는 외형
+    /// 쪽에 붙어 있어 함께 옮겨지는데, <c>Awake</c> 때 잡아 둔 참조는 <b>옮기기 전 부모</b>
+    /// — 즉 곧 파괴되는 원본 프리팹의 루트 — 를 가리킵니다.
+    ///
+    /// 그 참조가 죽으면 속도를 0으로 읽고, 걷기 배속이 0이 되어 <b>걸음이 0프레임에
+    /// 얼어붙습니다</b>. 애니메이터는 정상이고 파라미터도 흐르는데 발만 멈추는, 원인을
+    /// 찾기 어려운 모양으로 나타납니다.
+    /// </remarks>
+    public void RebindOwner()
+    {
+        _body = GetComponentInParent<Rigidbody>();
+        _controller = GetComponentInParent<CharacterController>();
+        _hadOwner = _body != null || _controller != null;
+    }
+
     /// <summary>수평 이동 속도(m/s)입니다. 점프·낙하는 걸음걸이와 무관하므로 뺍니다.</summary>
     private float HorizontalSpeed()
     {
+        // 옮겨진 뒤 아무도 알려 주지 않았더라도 스스로 회복합니다.
+        //
+        // <b>주인이 있었는데 사라진 경우만</b> 다시 찾습니다. 처음부터 없는 모델(장식용
+        // 등)에서는 매 프레임 계층을 훑게 되므로, 그 경우는 건너뜁니다.
+        if (_hadOwner && _body == null && _controller == null) RebindOwner();
+
         Vector3 velocity;
         if (_body != null) velocity = _body.linearVelocity;
         else if (_controller != null) velocity = _controller.velocity;

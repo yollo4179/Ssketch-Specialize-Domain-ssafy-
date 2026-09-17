@@ -12,6 +12,8 @@ class Room;
 class HostAuthorityHandler final
 {
 public:
+	static bool HandleArtworkHouseEntry(ClientSession& session,
+		const HostAuthorityPacket::C2SArtworkHouseEntryPacket& packet);
 	static bool HandleProtocolCapability(
 		ClientSession& session,
 		const HostAuthorityPacket::C2SProtocolCapabilityRequestPacket& packet);

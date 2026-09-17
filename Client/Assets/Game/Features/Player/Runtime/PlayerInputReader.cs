@@ -99,13 +99,13 @@ public sealed class PlayerInputReader : MonoBehaviour
     }
 
     public bool WasPressedThisFrame(string actionName) =>
-        !PlayerActionGate.IsMenuBlocking && FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
+        !PlayerActionGate.IsUIBlocking && FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
 
     public bool WasReleasedThisFrame(string actionName) =>
-        !PlayerActionGate.IsMenuBlocking && FindRuntimeAction(actionName)?.WasReleasedThisFrame() == true;
+        !PlayerActionGate.IsUIBlocking && FindRuntimeAction(actionName)?.WasReleasedThisFrame() == true;
 
     public bool IsPressed(string actionName) =>
-        !PlayerActionGate.IsMenuBlocking && FindRuntimeAction(actionName)?.IsPressed() == true;
+        !PlayerActionGate.IsUIBlocking && FindRuntimeAction(actionName)?.IsPressed() == true;
 
     /// <summary>
     /// 이번 프레임의 이동 벡터와 Down/Pressing/Up 플래그를 한 번만 읽어 반환합니다.
@@ -113,7 +113,10 @@ public sealed class PlayerInputReader : MonoBehaviour
     /// </summary>
     public PlayerInputFrame ReadFrame()
     {
-        if (PlayerActionGate.IsMenuBlocking) return PlayerInputFrame.Empty;
+        // 아침 평가 카드 같은 전체 화면 UI가 열려 있으면 키보드 입력은 UI만 받습니다.
+        // 오프라인·호스트 권위 컨트롤러 어느 쪽에도 이동, 점프, 행동 키가 새지 않도록
+        // 중립 프레임을 반환합니다.
+        if (PlayerActionGate.IsUIBlocking) return PlayerInputFrame.Empty;
         if (_actionMap == null)
         {
             throw new InvalidOperationException(

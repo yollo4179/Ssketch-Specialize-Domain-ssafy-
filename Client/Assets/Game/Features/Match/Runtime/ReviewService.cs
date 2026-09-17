@@ -14,6 +14,9 @@ public sealed class ReviewService
     private readonly Dictionary<ulong, EvaluationEntry> _evaluations =
         new Dictionary<ulong, EvaluationEntry>();
     private readonly SemaphoreSlim _sendGate = new SemaphoreSlim(1, 1);
+    private readonly Dictionary<ulong, EvaluationEntry> _sentEvaluations =
+        new Dictionary<ulong, EvaluationEntry>();
+    private int _generation;
     private uint _gameLoopId;
     private byte _currentRound;
     private int _pendingCount;
@@ -30,6 +33,8 @@ public sealed class ReviewService
     public void Reset()
     {
         _evaluations.Clear();
+        _sentEvaluations.Clear();
+        _generation++;
         _gameLoopId = 0;
         _currentRound = 0;
     }
@@ -49,6 +54,8 @@ public sealed class ReviewService
         if (_gameLoopId != gameLoopId || _currentRound != round)
         {
             _evaluations.Clear();
+            _sentEvaluations.Clear();
+            _generation++;
             _gameLoopId = gameLoopId;
             _currentRound = round;
         }
@@ -59,6 +66,7 @@ public sealed class ReviewService
 
         _evaluations[review.TargetPlayerIdentifier] = new EvaluationEntry(
             review.TargetPlayerIdentifier, (byte)score, review.LocalComment);
+        int generation = _generation;
 
         Interlocked.Increment(ref _pendingCount);
         try
@@ -66,6 +74,15 @@ public sealed class ReviewService
             await _sendGate.WaitAsync(cancellationToken);
             try
             {
+                // A queued submission must not send evaluations from a different round/reset.
+                if (generation != _generation) return false;
+
+                if (MatchesLastSentEvaluations())
+                {
+                    MarkSentIfCurrent(review);
+                    return true;
+                }
+
                 EvaluationEntry[] snapshot = new EvaluationEntry[_evaluations.Count];
                 int index = 0;
                 foreach (EvaluationEntry entry in _evaluations.Values)
@@ -84,7 +101,13 @@ public sealed class ReviewService
                 if (sent)
                 {
                     SentCount++;
-                    review.MarkLocalReviewSent();
+                    if (generation == _generation)
+                    {
+                        _sentEvaluations.Clear();
+                        foreach (EvaluationEntry entry in snapshot)
+                            _sentEvaluations[entry.ArtworkIdentifier] = entry;
+                        MarkSentIfCurrent(review);
+                    }
                 }
                 else
                 {
@@ -106,5 +129,26 @@ public sealed class ReviewService
         {
             Interlocked.Decrement(ref _pendingCount);
         }
+    }
+
+    private bool MatchesLastSentEvaluations()
+    {
+        if (_evaluations.Count != _sentEvaluations.Count) return false;
+        foreach (EvaluationEntry entry in _evaluations.Values)
+        {
+            if (!_sentEvaluations.TryGetValue(entry.ArtworkIdentifier, out EvaluationEntry sent) ||
+                entry.Score != sent.Score ||
+                !string.Equals(entry.Comment, sent.Comment, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private void MarkSentIfCurrent(PaintingReview review)
+    {
+        if (_sentEvaluations.TryGetValue(review.TargetPlayerIdentifier, out EvaluationEntry sent) &&
+            review.LocalScore == sent.Score &&
+            string.Equals(review.LocalComment, sent.Comment, StringComparison.Ordinal))
+            review.MarkLocalReviewSent();
     }
 }

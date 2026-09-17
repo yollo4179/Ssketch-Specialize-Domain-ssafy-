@@ -8,6 +8,9 @@
 class HostAuthorityBroadcaster final
 {
 public:
+	static std::vector<BYTE> BuildArtworkOwnership(const ArtworkOwnershipPublished& event);
+	static void BroadcastArtworkOwnership(SessionManager& sessions, const Room& room,
+		const ArtworkOwnershipPublished& event);
     template<typename Packet>
     static void BroadcastFixed(
 		ClientSession& source,

@@ -22,6 +22,7 @@ public enum GameLoopChangeKind
     TransitionChanged,
     TransitionReadyChanged,
     Reset,
+    FinalScoresChanged,
 }
 
 /// <summary>서버 GameLoop의 현재 상태를 씬과 무관하게 보존한 읽기 전용 값입니다.</summary>
@@ -86,6 +87,7 @@ public interface IGameLoopClientService : IDisposable
 {
     bool HasState { get; }
     GameLoopSnapshot Current { get; }
+    ServerFinalScoreSnapshot FinalScores { get; }
     event Action<GameLoopChange> Changed;
     ValueTask MarkTransitionReadyAsync(
         uint transitionId, CancellationToken cancellationToken = default);
@@ -153,8 +155,19 @@ public sealed class GameLoopClientService : IGameLoopClientService
         _subscriptions.Add(network.Messages.Subscribe<GamePhaseEndNotification>(OnPhaseEnded));
         _subscriptions.Add(network.Messages.Subscribe<GamePhaseTransitionNotification>(OnTransition));
         _subscriptions.Add(network.Messages.Subscribe<GamePhaseTransitionReadyNotification>(OnReadyChanged));
+        _subscriptions.Add(network.Messages.Subscribe<MatchRankingNotification>(OnMatchRanking));
         network.StateChanged += OnNetworkStateChanged;
         room.Exited += OnRoomExited;
+    }
+
+    public ServerFinalScoreSnapshot FinalScores { get; private set; }
+
+    private void OnMatchRanking(MatchRankingNotification message)
+    {
+        if (_disposed || !HasState || message.GameLoopId != _gameLoopId ||
+            message.Status != MatchRankingStatus.Final || FinalScores != null) return;
+        FinalScores = new ServerFinalScoreSnapshot(message.GameLoopId, message.Entries);
+        Raise(GameLoopChangeKind.FinalScoresChanged);
     }
 
     public bool HasState => _gameLoopId != 0 && _status != GameLoopClientStatus.Idle;
@@ -465,6 +478,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
     private void ResetState()
     {
         CancelReadyRetry();
+        FinalScores = null;
         _gameLoopId = 0;
         _revision = 0;
         _hasRevision = false;

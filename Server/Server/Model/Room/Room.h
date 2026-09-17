@@ -224,6 +224,12 @@ public:
 	);
 
 	void ClearAllDrawingBoards();
+	void BeginPaintingNight();
+	void EndPaintingNight();
+	std::vector<ArtworkOwnershipState> GetArtworkOwnershipStates() const;
+	void PublishArtworkOwnership();
+	bool AcceptArtworkHouseEntry(PlayerId host, const HostAuthorityWorldContext& context,
+		uint32 gameLoopId, uint8 round, EntityId objectId, PlayerId houseOwner, uint32 sequence);
 	
 /*------------------------------
 		Evaluation	
@@ -325,6 +331,14 @@ private:
 
 private:
 	DrawingState m_drawingState;
+	struct PaintingObjectBinding
+	{
+		ArtworkId Artwork;
+		uint32 GameLoopId;
+		uint8 Round;
+		uint32 HouseSequence = 0;
+	};
+	std::unordered_map<EntityId, PaintingObjectBinding> m_paintingObjects;
 
 	EvaluationService m_evaluationService;
 private:

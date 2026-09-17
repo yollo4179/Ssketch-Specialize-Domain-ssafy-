@@ -164,6 +164,7 @@ void Room::ResetMatchState()
 {
 	{
 		LockGuard lock(m_lock);
+		m_paintingObjects.clear();
 
 		for (auto& [playerId, isReady] : m_readyStates)
 		{
@@ -572,6 +573,49 @@ bool Room::ChangeArtworkOwner(
 void Room::ClearAllDrawingBoards()
 {
 	m_drawingState.ClearAll();
+	m_paintingObjects.clear();
+}
+
+void Room::BeginPaintingNight()
+{
+	m_drawingState.BeginNight(GetPlayerIds());
+	PublishArtworkOwnership();
+}
+
+void Room::EndPaintingNight()
+{
+	m_drawingState.ClearAllCarryState();
+	PublishArtworkOwnership();
+}
+
+std::vector<ArtworkOwnershipState> Room::GetArtworkOwnershipStates() const
+{
+	return m_drawingState.GetOwnershipStates();
+}
+
+void Room::PublishArtworkOwnership() { m_gameLoopService.PublishArtworkOwnership(); }
+
+bool Room::AcceptArtworkHouseEntry(PlayerId host, const HostAuthorityWorldContext& context,
+	uint32 gameLoopId, uint8 round, EntityId objectId, PlayerId houseOwner, uint32 sequence)
+{
+	const auto state = GetGameLoopState();
+	if (sequence == 0 || state.GameLoopId != gameLoopId || state.CurrentRound != round ||
+		state.Status != GameLoopStatus::Running || state.Phase != GameLoopPhase::Night ||
+		(houseOwner != InvalidPlayerId && !Contains(houseOwner)) || !ValidateHostAuthoritySource({.Context = context,
+			.PlayerIdentifier = host, .Requirement = HostAuthoritySourceRequirement::CurrentHost}))
+		return false;
+	const auto binding = m_paintingObjects.find(objectId);
+	if (binding == m_paintingObjects.end() || binding->second.GameLoopId != gameLoopId ||
+		binding->second.Round != round || sequence <= binding->second.HouseSequence)
+		return false;
+	const bool applied = houseOwner == InvalidPlayerId
+		? m_drawingState.ExitArtworkHouse(binding->second.Artwork)
+		: m_drawingState.EnterArtworkHouse(binding->second.Artwork, houseOwner);
+	if (!applied)
+		return false;
+	binding->second.HouseSequence = sequence;
+	PublishArtworkOwnership();
+	return true;
 }
 
 
@@ -698,11 +742,16 @@ Room::LeaveResult Room::Leave(PlayerId playerId)
 	if (playerId == InvalidPlayerId)
 		return LeaveResult::InvalidPlayer;
 
+	ArtworkId carried = InvalidArtworkId;
+	{
 	LockGuard lock(m_lock);
 	const auto player = std::find(m_playerIds.begin(), m_playerIds.end(), playerId);
 	if (player == m_playerIds.end())
 		return LeaveResult::NotInRoom;
 
+	carried = m_drawingState.GetCarriedArtwork(playerId);
+	if (carried != InvalidArtworkId)
+		m_drawingState.DropArtwork(playerId, carried);
 	m_playerIds.erase(player);
 	m_readyStates.erase(playerId);
 	const auto entity = m_entityIdsByPlayer.find(playerId);
@@ -715,6 +764,8 @@ Room::LeaveResult Room::Leave(PlayerId playerId)
 
 	if (m_hostPlayerId == playerId)
 		m_hostPlayerId = m_playerIds.empty() ? InvalidPlayerId : m_playerIds.front();
+	}
+	if (carried != InvalidArtworkId) PublishArtworkOwnership();
 
 	return LeaveResult::Success;
 }

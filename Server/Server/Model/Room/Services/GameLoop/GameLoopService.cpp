@@ -401,7 +401,9 @@ void GameLoopService::HandlePhaseStarted(const GameLoopState& state)
     switch (state.Phase)
     {
     case GameLoopPhase::Daytime:
+        break;
     case GameLoopPhase::Night:
+        room->BeginPaintingNight();
         break;
     case GameLoopPhase::Dawn:
         room->StartEvaluationRound(state.GameLoopId, state.CurrentRound);
@@ -487,6 +489,8 @@ void GameLoopService::BeginTransition(
 		state = _state;
 	}
 	NotifyPhaseEnd(state, reason);
+	if (state.Phase == GameLoopPhase::Night && room)
+		room->EndPaintingNight();
 	NotifyTransition(state, nextPhase);
 	ScheduleTransitionTimeout(transitionId);
 }
@@ -595,6 +599,15 @@ void GameLoopService::ProcessPhaseEnd(uint32 gameLoopId, uint32 revision)
 		_scheduledTaskId = Scheduler::InvalidTaskId;
 	}
 	EndPhase(nowMs, GameLoopPhaseEndReason::TimerExpired);
+}
+
+void GameLoopService::PublishArtworkOwnership()
+{
+    const auto room = _room.lock();
+    const auto state = GetState();
+    if (room && state.Status != GameLoopStatus::Idle && state.Status != GameLoopStatus::Finished)
+        Publish(ArtworkOwnershipPublished{state.GameLoopId, state.CurrentRound,
+            room->GetArtworkOwnershipStates()});
 }
 
 void GameLoopService::FinishDeathmatch()
