@@ -1,0 +1,33 @@
+/* v6 changes the lock UI only; approved paint kit remains byte-for-byte in v4/v5. */
+@import url('hud-v5.css');
+#qte,#lock-choice{position:absolute;left:50%;bottom:88px;transform:translateX(-50%);width:780px;padding:23px 30px 22px;display:block;gap:0;color:#433c31;background:repeating-linear-gradient(0deg,#a7936c06 0 1px,transparent 1px 4px),#f3ead7;border:1px solid #cabda5;border-radius:3px 7px 5px 2px;box-shadow:0 4px 0 #ddd0b9,0 12px 24px #11152238}
+.lock-note:before{content:'';position:absolute;left:37px;top:-9px;width:74px;height:20px;transform:rotate(-5deg);background:#c3b789b8;clip-path:polygon(2% 0,100% 3%,96% 32%,100% 53%,97% 75%,100% 100%,0 97%,3% 63%,0 41%)}
+.lock-note header{display:flex;align-items:center;gap:14px;margin-bottom:17px}
+.lock-note h2{font-size:28px;font-weight:700;line-height:1.25;margin:4px 0 0}
+.lock-note .eyebrow{font-size:18px;color:#786e5c}
+.lock-sketch{width:48px;height:56px;display:grid;place-items:center;transform:rotate(-9deg);color:#766951}
+.lock-sketch svg{width:34px;height:34px}
+#cancel-qte,#cancel-choice{position:static;margin-left:auto;padding:0;background:none;border:none;border-radius:0;font-size:18px;color:#766b58;box-shadow:none}
+.lock-note kbd{background:#faf5e9;border:1px solid #978975;border-bottom-width:2px;border-radius:4px;font-size:18px}
+.qte-clock{display:flex;align-items:baseline;gap:8px;margin-left:auto;color:#586f50}
+.qte-clock strong{font-size:30px;font-variant-numeric:tabular-nums;min-width:78px}.qte-clock span{font-size:18px}
+#qte #cancel-qte{margin-left:8px}
+#qte-keys{display:flex;justify-content:space-between;gap:9px;padding:4px 0 10px}
+#qte .qte-key{position:relative;width:60px;height:62px;border:1px solid #ac9f88;border-bottom-width:2px;border-radius:4px 6px 3px 5px;background:#fcf8ef;color:#544c40;font:700 32px Heritage,sans-serif;box-shadow:none;outline:0;transform:none}
+#qte .qte-key:nth-child(3n+1){border-radius:6px 3px 5px 4px}
+#qte .qte-key.done{background:#e0e6d4;border-color:#a6b197;color:#70815c}
+#qte .qte-key.done b{opacity:.65}#qte .qte-key.done i{position:absolute;right:2px;bottom:0;font:700 18px Heritage;color:#486438}
+#qte .qte-key.next{color:#344e35;background:#dae5c6;border:2px solid #63814d;transform:translateY(-3px)}
+#qte .qte-key.next:after{content:'';position:absolute;bottom:-8px;left:2px;right:0;height:4px;background:#658348;transform:rotate(-2deg);border-radius:35% 10% 40% 5%}
+#qte .qte-meter{height:7px;background:#d7ccba;margin-top:15px;border-radius:50% 4px 40% 3px;overflow:hidden}
+#qte-meter-fill{background:repeating-linear-gradient(100deg,#718356 0 3px,#809162 3px 5px);border-radius:2px;height:100%}
+.qte-caption{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:15px;color:#7b715f}
+#qte .qte-main p{margin:0;font-size:19px}#qte-step{font-size:20px;color:#5c6f48}
+#qte.urgent .qte-clock{color:#a6533c}#qte.urgent #qte-meter-fill{background:#a65d44}
+#lock-feedback{font-size:20px;color:#7b715f;margin:0 0 17px}#lock-feedback.retry{color:#a14f3a}
+.lock-options{display:flex;gap:14px}.lock-options button{position:relative;isolation:isolate;overflow:hidden;flex:1;display:flex;align-items:center;gap:12px;min-height:89px;padding:14px 15px;text-align:left;border:1px solid #b8af96;border-radius:4px 7px 4px 5px;background:#fbf7ed}
+.lock-options button strong{display:block;font-size:24px}.lock-options button small{display:block;font-size:18px;margin-top:7px;white-space:nowrap}
+#quiet-open{border:2px solid #899b70;background:#e7ebd8}#quiet-open strong{color:#48623c}.pencil-arrow{font-size:27px;margin-left:auto;color:#6a8251}
+#force-open{color:#775542}#force-open svg{width:24px;height:24px;margin-left:auto;color:#a27757}
+#force-fill{position:absolute;bottom:0;left:0;width:0;height:5px;background:#ab7050;pointer-events:none}
+.lock-options button:active{transform:translateY(1px)}

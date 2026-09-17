@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SSketch · 그림 도둑 HUD v9</title><link rel="stylesheet" href="hud-v9.css"></head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-brush" viewBox="0 0 48 48"><path d="m18 29 17-23 7 5-18 22M18 29c-9-1-7 10-13 12 14 5 23-1 19-8" fill="currentColor"/></symbol>
+<symbol id="i-spray" viewBox="0 0 48 48"><path d="M12 19h21v23H12zM16 13h13v7M19 6h8v7M33 8h3m3-3 3-1m-3 7 3 1" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></symbol>
+<symbol id="i-pen" viewBox="0 0 48 48"><path d="m8 39 5-15L33 4l11 11-20 20-16 4 16-16M13 24l11 11" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></symbol>
+<symbol id="i-eraser" viewBox="0 0 48 48"><path d="m6 29 21-23 16 14-21 23h-6zm10-11 16 15M23 43h20" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></symbol>
+<symbol id="i-sun" viewBox="0 0 48 48"><circle cx="24" cy="24" r="9" fill="currentColor"/><path d="M24 2v8m0 28v8M2 24h8m28 0h8M8 8l6 6m20 20 6 6M40 8l-6 6M14 34l-6 6" stroke="currentColor" stroke-width="4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 48 48"><path d="M36 35C16 43 5 24 15 9c-1 17 11 21 24 15z" fill="currentColor"/><path d="M35 3v10m-5-5h10" stroke="currentColor" stroke-width="3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 48 48"><rect x="10" y="21" width="28" height="23" rx="5" fill="currentColor"/><path d="M16 21V13a8 8 0 0 1 16 0v8" stroke="currentColor" stroke-width="5" fill="none"/><circle cx="24" cy="31" r="3" fill="#f5dfac"/><path d="M24 31v7" stroke="#f5dfac" stroke-width="3"/></symbol>
+<symbol id="i-check" viewBox="0 0 48 48"><path d="m8 25 10 10 23-25" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+<symbol id="i-bell" viewBox="0 0 48 48"><path d="M10 33h28l-5-8V16a9 9 0 0 0-18 0v9zM20 40h8M24 3v5" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></symbol>
+<symbol id="i-undo" viewBox="0 0 48 48"><path d="m17 8-12 12 12 10M6 20h22c19 0 18 22 1 22" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-star" viewBox="0 0 48 48"><path d="m24 3 6 14 15 1-12 10 4 16-13-9-13 9 4-16L3 18l15-1z" fill="currentColor"/></symbol>
+<symbol id="i-gun" viewBox="0 0 48 48"><path d="M4 11h39v12H25l-3 17H11l3-17H4z" fill="currentColor"/></symbol>
+</defs></svg>
+<main id="stage" data-scene="draw">
+<div class="world"></div><div class="world-shade"></div><div class="world-effect"></div>
+<div id="world-surface"><canvas id="painting" width="820" height="1060" aria-label="Unity 월드 이젤 표면에서 그리기"></canvas><span id="brush-cursor"></span></div>
+<div id="ui-root">
+  <header class="top-stack">
+    <div class="phase-board wood"><span class="phase-icon"><svg><use href="#i-sun"/></svg></span><div><span class="eyebrow" id="round-label">첫 번째 라운드 · 1 / 3</span><h1 id="phase-name">낮 · 그림 그리기</h1></div><div class="time-token"><span>남은 시간</span><strong id="time">0:36</strong></div></div>
+    <div class="topic paper"><span>오늘의 주제</span><strong id="topic">잠든 찻잔</strong></div>
+  <aside class="progress-panel paper">
+    <span class="eyebrow" id="progress-label">그림 준비</span>
+    <div class="progress-tokens" id="progress-tokens"></div>
+    <p id="progress-detail">완료 2 / 4 · 내 그림은 그리는 중</p>
+  </aside>
+    <div id="toasts" aria-live="polite"></div>
+  </header>
+  <aside class="self-tag paper"><span class="self-dot"></span><div><strong id="self-label">내 작업실</strong><span id="self-detail">직접 그린 한 점이 오늘의 시작</span></div></aside>
+
+  <div id="drawing-rail">
+  <aside id="paint-kit">
+    <div class="palette-title"><svg><use href="#i-brush"/></svg><strong>나의 화구</strong><span id="color-name">검정 · 1</span></div>
+    <div class="palette wood" id="palette"><div class="thumb-hole"></div><span class="palette-stamp">SSketch</span></div>
+
+  </aside>
+
+    <section id="drawing-toolbar" class="tool-card paper">
+      <div class="card-line"><strong>도구</strong><span><kbd data-binding="brush"></kbd> 바꾸기</span></div>
+      <div class="tool-buttons" id="tool-buttons"></div>
+      <div class="selected-tool"><strong id="tool-name">일반 붓</strong><span id="tool-description">부드럽게 이어 그리기</span></div>
+      <button class="eraser-toggle" id="eraser"><svg><use href="#i-eraser"/></svg><span>지우개</span><kbd data-binding="eraser"></kbd><i>OFF</i></button>
+      <div class="card-line width-label"><label for="width">다음 선 굵기</label><output id="width-value">20%</output></div>
+      <input id="width" type="range" min="8" max="120" step="1" value="30">
+      <div class="stroke-preview"><span id="stroke-sample"></span><small>휠로 조절</small></div>
+      <button class="undo" id="undo"><svg><use href="#i-undo"/></svg>한 획 되돌리기 <kbd>Ctrl+Z</kbd></button>
+  </section>
+  </div>
+  <section id="drawing-area" class="paper"><div><strong>이젤에 직접 그리기</strong><span id="drawing-status">마우스 왼쪽 버튼 · 월드 캔버스 위에서 붓질</span></div><button class="primary" id="finish"><kbd data-binding="finish"></kbd>편집 종료</button></section>
+
+  <div id="crosshair" aria-hidden="true"></div>
+  <section id="objective" class="paper"><svg><use href="#i-brush"/></svg><div><strong id="objective-title">내 이젤로 가세요</strong><p id="objective-detail">이젤 앞에서 그리기를 시작할 수 있어요.</p></div></section>
+  <button id="interaction" class="paper"><kbd data-binding="interact"></kbd><span>내 이젤 · 그림 그리기</span></button>
+  <aside id="equipment" class="paper"><div class="equipment-icon"><svg><use href="#i-gun"/></svg></div><div><span class="eyebrow">들고 있는 도구</span><strong id="weapon-name">권총</strong><span id="cooldown-label">6 / 8발</span><div class="bar"><i id="cooldown-bar"></i></div></div><button id="use-weapon" aria-label="장비 사용 시뮬레이션">사용</button></aside>
+  <section id="lock-choice" class="lock-note" aria-label="잠금장치 해제 방법">
+    <header><span class="lock-sketch"><svg><use href="#i-lock"/></svg></span><div><span class="eyebrow">살금살금, 남의 집 앞</span><h2 id="lock-title">자물쇠가 걸려 있어요</h2></div><button id="cancel-choice"><kbd>Esc</kbd> 그만두기</button></header>
+    <p id="lock-feedback" role="status">조용히 풀까요, 힘으로 열까요?</p>
+    <div class="lock-options"><button id="quiet-open"><kbd>E</kbd><span><strong>조용히 풀기</strong><small id="quiet-detail">5초 안에 10글자 · 경보 없이</small></span><span class="pencil-arrow">→</span></button><button id="force-open"><kbd>G</kbd><span><strong>억지로 열기</strong><small id="force-detail">G를 1초 유지 · 집주인에게 경보</small></span><svg><use href="#i-bell"/></svg><i id="force-fill"></i></button></div>
+  </section>
+  <section id="qte" class="lock-note" aria-label="잠금 해제 키 입력">
+    <header><span class="lock-sketch"><svg><use href="#i-lock"/></svg></span><div><span class="eyebrow">조용히, 차례대로</span><h2 id="qte-title">자물쇠 풀기</h2></div><div class="qte-clock"><strong id="qte-seconds">5.0초</strong><span>남은 시간</span></div><button id="cancel-qte"><kbd>Esc</kbd> 그만두기</button></header>
+    <div class="qte-main"><div id="qte-keys" aria-label="왼쪽부터 입력"></div><div class="qte-meter"><i id="qte-meter-fill"></i></div><div class="qte-caption"><p id="qte-hint">밑줄 친 글자부터 차례대로 눌러요</p><span id="qte-step">0 / 10</span></div></div>
+  </section>
+  <section id="review-card" class="wood">
+    <header><span class="eyebrow">아침 · 상호 평가</span><h2 id="review-topic">잠든 찻잔</h2><span>누가 그렸는지는 공개되지 않아요</span><button id="close-review" aria-label="평가 창 닫기">×</button></header>
+    <div class="review-body"><div class="review-art paper"><div class="review-nav"><button id="previous-review" aria-label="이전 그림">‹</button><strong>그림 <b id="review-number">1</b> / 4</strong><button id="next-review" aria-label="다음 그림">›</button></div><canvas id="review-painting" width="820" height="1060"></canvas><span>아직 평가하지 않은 그림</span></div><div class="review-form paper"><span id="review-progress">등록 0 / 4</span><label for="score">내가 주는 점수</label><div class="score-value"><svg><use href="#i-star"/></svg><output id="score-output">5</output><span>/ 10</span></div><input id="score" type="range" min="0" max="10" step="1" value="5"><div class="score-ends"><span>0점</span><span>10점</span></div><label for="comment">한 줄 감상</label><textarea id="comment" maxlength="100" placeholder="어떤 부분이 마음에 들었나요?"></textarea><span id="comment-count">0 / 100</span><button id="submit-review" class="primary">평가 등록</button><p id="review-feedback" role="status">등록하면 다음 미평가 그림으로 이동해요.</p><small>Esc 닫기 · 등록한 평가는 다시 수정 가능</small></div></div>
+  </section>
+  <section id="cinematic"><span class="eyebrow" id="cinema-eyebrow">아침의 전시 결과</span><h2 id="cinema-title">세 번째 그림 이야기</h2><div class="result-stand paper"><svg><use href="#i-star"/></svg><strong id="cinema-main">그림 1 · 평균 8.0점</strong><span id="cinema-sub">현재 소유자의 점수에 반영됩니다</span></div></section>
+  <div id="menu-scrim" hidden></div>
+  <section id="game-menu" hidden aria-label="인게임 메뉴">
+    <div class="menu-heading"><h2>메뉴</h2><span>게임은 계속 진행됩니다</span></div>
+    <button id="resume-game" class="wood">계속하기 <kbd>Esc</kbd></button>
+    <button id="open-settings" class="wood">설정</button>
+    <button id="leave-game" class="wood">방 나가기</button>
+    <p id="menu-status" role="status"></p>
+  </section>
+  <div id="menu-hint"><kbd>Esc</kbd> 메뉴</div>
+  <section id="ending-links" hidden><button id="return-waiting" class="wood">대기방으로</button><button id="return-main" class="wood">메인화면으로</button><small>엔딩 연결 예시 · 실제 씬 이동 없음</small></section>
+  <div id="transition-label" class="paper" role="status"></div>
+</div>
+</main>
+<nav class="preview-controls" aria-label="시안 상태 선택"><span>SSketch · 신규 목재 UI v8</span><div id="scene-buttons"></div><div class="test-options"><button id="preview-menu">인게임 메뉴</button><button id="preview-ending">종료 버튼</button><button id="alerts-three">알림 3개</button><button id="binding-demo">종료 키 F / P</button><button id="time-warning">10초 경고</button><button id="show-alert">경보</button><button id="show-neutral">일반 알림</button><button id="show-effect">섬광</button><button id="long-topic">긴 주제</button><button id="enter-morning">평가 페이즈 진입</button><button id="next-painting">평가 목록 열기</button><button id="toggle-aim">조준 켜기</button><button id="lock-kind">종류 바꾸기 · 현재 자물쇠</button><button id="review-mode">평가 모드 · 오프라인</button><button id="toggle-weapon">근접 장비 보기</button></div><small id="preview-note">HTML 조작 시뮬레이션 · Unity 데이터 연결 전</small></nav>
+<script src="hud-v8.js"></script>
+<script src="hud-v9.js"></script>
+</body></html>

@@ -1,0 +1,13 @@
+/* Same approved v8 art, updated safe lanes for develop's front-on fixed camera. */
+@import url('hud-v8.css');
+#stage[data-scene=draw] .top-stack{left:auto;right:32px;transform:none;width:420px;gap:10px}
+#stage[data-scene=draw] .phase-board{height:70px;border-width:12px;border-image-width:12px;padding:0 6px}
+#stage[data-scene=draw] .topic{height:auto;min-height:108px;display:block;border-width:12px;border-image-width:12px;padding:0 6px}
+#stage[data-scene=draw] .topic>span{display:block;font-size:20px;line-height:23px}
+#stage[data-scene=draw] .topic strong{font-size:27px;line-height:32px;display:block;white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;overflow-wrap:anywhere}
+#stage[data-scene=draw] .progress-panel{min-height:40px;display:flex;align-items:center;border-width:6px;border-image-width:6px}
+#stage[data-scene=draw] .progress-panel p{font-size:21px}
+#stage[data-scene=draw] #toasts{width:420px}
+#stage[data-scene=draw] #drawing-area{bottom:12px}
+.fixed-view-hint{color:#fff2d3;font-size:21px;line-height:28px;text-shadow:0 2px 2px #342b21;align-self:flex-start;order:1}
+#stage:not([data-scene=draw]) .fixed-view-hint{display:none}

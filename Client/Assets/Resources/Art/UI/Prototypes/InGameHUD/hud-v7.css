@@ -1,0 +1,104 @@
+/* Project art, not a new generic card system. PNG originals are referenced unchanged. */
+@import url('hud-v4.css');
+:root{--wood-art:url('../../../../Assets/Game/UI/RoomBrowser/Textures/button_wood_blank.png');--main-wood:url('../../../../Assets/Game/UI/StartScene/Textures/MainPage/select_blank_v4.png');--frame-art:url('../../../../Assets/Game/UI/RoomBrowser/Textures/window_frame_9slice.png');--paper-art:url('../../../../Assets/Game/UI/RoomBrowser/Textures/input_paper_blank.png');--phase:#FFD966}
+.world{background-size:100% 100%;transform:none}.world-shade,#stage[data-phase=night] .world-shade,#stage[data-scene=draw] .world-shade{background:none;backdrop-filter:none}
+#stage[data-phase=night]{--phase:#9EB8FF}#stage[data-phase=morning]{--phase:#FFA6BF}
+.wood{background:var(--main-wood) center 52%/108% 151% no-repeat;border:0;border-radius:0;box-shadow:none;filter:drop-shadow(0 4px 2px #21180d60)}
+.paper{background:var(--frame-art) center/160% 180%;border:0;border-radius:0;box-shadow:none;clip-path:polygon(0 4%,3% 1%,7% 3%,12% 0,22% 2%,36% 0,48% 2%,61% 0,75% 3%,88% 0,97% 2%,100% 6%,99% 21%,100% 39%,99% 60%,100% 78%,99% 96%,96% 100%,82% 97%,67% 100%,49% 98%,32% 100%,17% 97%,4% 100%,0 96%,1% 70%,0 46%,1% 24%)}
+kbd{border-radius:2px;border:1px solid #8f7958;border-bottom-width:2px;background:#f9f1df;color:#4a3523;height:26px;min-width:27px;padding:0 5px}
+/* A1/A2/A3 and T have a single flow owner. No independent toast y coordinates. */
+.top-stack{top:24px;width:520px;gap:8px}.phase-board{width:420px;height:48px;padding:2px 27px;gap:10px;border-radius:0}
+.phase-icon{width:30px;height:30px;border:0;border-radius:0;background:var(--phase);color:#53442e;clip-path:polygon(8% 3%,92% 0,100% 80%,79% 100%,0 90%)}.phase-icon svg{width:24px;height:24px}
+.phase-board .eyebrow{font-size:18px;line-height:18px}.phase-board h1{font-size:21px;line-height:23px;margin:0}
+.time-token{width:77px;padding-left:10px;border-left:1px solid #88663d80}.time-token span{display:none}.time-token strong{font-size:30px;color:#422b1c}
+.time-token.urgent{background:none;border-radius:0}.time-token.urgent strong{color:#ac3227}
+.topic{width:420px;min-height:34px;padding:6px 15px;gap:12px;align-items:flex-start}.topic>span{font-size:18px;line-height:23px}.topic strong{font-size:20px;line-height:23px;word-break:keep-all}
+.progress-panel{position:static;width:420px;height:30px;padding:4px 15px;display:flex;align-items:center;gap:8px;background-color:transparent;border:none;border-radius:0;box-shadow:none}
+.progress-panel .eyebrow,.progress-tokens{display:none}.progress-panel p{font-size:18px;margin:0;line-height:22px}
+#toasts{width:520px;gap:6px;transform:none;align-self:center;margin-top:4px}
+.toast{min-height:44px;padding:9px 18px;background:var(--frame-art) center/160% 180%;border:0;border-radius:0;box-shadow:0 4px 5px #21181130;gap:10px;clip-path:polygon(1% 0,98% 3%,100% 90%,96% 100%,1% 96%,0 14%)}
+.toast strong{font-size:20px}.toast svg{width:24px;height:24px}.toast span{font-size:18px;line-height:1.3}.toast.alarm{background:linear-gradient(#a9422edc,#a9422edc),var(--frame-art) center/160% 180%;color:#fff4d9}
+.toast.leaving{opacity:0;transition:opacity .12s}
+.self-tag{display:none!important}
+/* D: same eight paint blobs, a narrower physical palette. F: tools are a separate dock. */
+#paint-kit{left:24px;top:50%;transform:translateY(-50%);width:168px}
+.palette-title{margin:0 0 10px;gap:6px}.palette-title svg{width:21px;height:21px}.palette-title strong{font-size:21px}.palette-title span{display:none}
+.palette{width:168px;height:316px;background:var(--main-wood) center/360% 180%;border:4px solid #8a603c;border-radius:38% 44% 36% 32%/18% 18% 38% 36%;box-shadow:inset 2px 3px 5px #f4d291,4px 7px 0 #5c3f2866;transform:rotate(-2deg);filter:none}
+.thumb-hole{width:44px;height:38px;top:18px;right:27px;border-width:3px}.palette-stamp{left:17px;top:34px;font-size:16px;color:#7b532b;transform:rotate(-4deg)}
+.swatch{width:44px;height:44px;border-width:2px;left:var(--x);top:var(--y);box-shadow:inset 3px 5px 5px #ffffff25,1px 3px 0 #73492480}
+.swatch kbd{left:-5px;top:-6px;right:auto;bottom:auto;width:22px;min-width:22px;height:21px;font-size:16px}.swatch[aria-pressed=true]{outline-width:3px;outline-offset:3px}
+#drawing-toolbar{position:absolute;left:24px;bottom:24px;width:420px;height:80px;padding:9px 14px;margin:0;overflow:visible;background:var(--main-wood) center 52%/108% 155%;clip-path:none;filter:drop-shadow(0 4px 3px #1d140f60)}
+#drawing-toolbar>.card-line:first-child{position:absolute;right:19px;top:11px}.tool-card>.card-line:first-child>strong{display:none}.tool-card .card-line>span{font-size:18px}
+.tool-buttons{position:absolute;left:17px;top:8px;margin:0;gap:5px}.tool-choice{width:34px;height:30px;flex:none;border:0;box-shadow:none;background:none;border-radius:0;padding:2px;color:#6c4928}.tool-choice svg{width:26px;height:26px}
+.tool-choice[aria-pressed=true]{background:#f7e5bc;outline:0;border:0;color:#a33e28;box-shadow:0 3px #b1452d}
+.selected-tool{position:absolute;left:143px;top:12px;margin:0}.selected-tool strong{font-size:19px}.selected-tool span,.width-label{display:none}
+#width{display:none}.stroke-preview{position:absolute;left:18px;bottom:10px;width:97px;height:25px;padding:0;gap:8px;background:none;border-radius:0}.stroke-preview>span{width:27px;max-height:16px}.stroke-preview small{font-size:16px}
+#width-value{position:absolute;left:116px;bottom:15px;font-size:16px}.width-label{display:contents}.width-label label{display:none}
+.eraser-toggle{position:absolute;left:156px;bottom:9px;width:114px;padding:0;height:28px;border:0;box-shadow:none;background:none;border-radius:0;margin:0;gap:4px;font-size:16px}.eraser-toggle svg{display:none}.eraser-toggle kbd{height:23px;font-size:16px}.eraser-toggle i{font-size:16px;margin:0}.eraser-toggle.active{background:#eed493}
+.undo{position:absolute;right:19px;bottom:11px;width:auto;border:0;padding:0;margin:0;font-size:0;gap:6px}.undo svg{width:18px;height:18px}.undo kbd{font-size:16px!important}
+#drawing-area{position:absolute;left:50%;top:auto;bottom:24px;transform:translateX(-50%);width:260px;height:44px;padding:4px 10px;display:flex;justify-content:center;background:var(--main-wood) center 52%/108% 155%;clip-path:none;filter:drop-shadow(0 4px 2px #25191160)}
+#drawing-area>div{display:none}#finish{font-size:21px;background:none;border:0;border-radius:0;box-shadow:none;color:var(--ink);padding:0 10px}
+#world-surface{position:absolute;inset:0;z-index:2;pointer-events:none}#world-surface[hidden]{display:none}
+#painting{position:absolute;left:0;top:0;width:820px;height:1060px;aspect-ratio:auto;transform-origin:0 0;background:transparent;box-shadow:none;pointer-events:auto}
+#stage:not([data-scene=draw]) #painting{pointer-events:none}#brush-cursor{position:fixed;z-index:4}
+/* C/G: no clickable fake "use weapon" controls in the real HUD. */
+#objective{display:none!important}#interaction{top:56%;bottom:auto;min-height:48px;max-width:520px;padding:10px 20px;font-size:22px;background:var(--paper-art) center 52%/110% 205%;clip-path:none;box-shadow:none;filter:drop-shadow(0 3px 2px #1a151b70)}
+#equipment{right:24px;bottom:24px;width:240px;min-height:80px;padding:12px 17px;gap:12px;background:var(--main-wood) center 52%/108% 155%;clip-path:none;filter:drop-shadow(0 4px 2px #241b1360)}
+.equipment-icon{width:44px;height:44px;border:0;border-radius:0;background:none}.equipment-icon svg{width:38px;height:38px}.equipment-icon+div>.eyebrow{display:none}#equipment strong{font-size:22px;margin:0 0 4px}#cooldown-label{font-size:18px}.bar{height:5px;border-radius:0;margin-top:5px}#use-weapon{display:none}
+/* B: exact 520 x 96 footprint; no oversized apparatus or modal-style card. */
+#qte{left:50%;bottom:96px;width:520px;height:96px;padding:6px 18px;display:block;background:var(--main-wood) center 52%/108% 151%;border:0;border-radius:0;filter:drop-shadow(0 5px 2px #17101370)}
+#qte header{display:flex;align-items:center;height:24px;gap:8px;margin:0 0 4px}.lock-sketch{color:#5c4328;display:flex}.lock-sketch svg{width:22px;height:22px}
+#qte .eyebrow,#qte .qte-clock span,#cancel-qte,.qte-caption{display:none}#qte h2{font-size:20px;margin:0;line-height:24px}.qte-clock{margin-left:auto}.qte-clock strong{font-size:21px}
+#qte-keys{display:flex;gap:6px;justify-content:center}#qte .qte-key{position:relative;width:40px;height:40px;font-size:25px;color:#37352e;background:#9EA3AE;border:1px solid #615449;border-bottom-width:3px;border-radius:2px;box-shadow:inset 0 1px #ffffff66;transform:none;outline:0}
+#qte .qte-key.done{background:#5CC773;color:#234d2e}#qte .qte-key.next{background:#FFDB52;color:#5a391d;border-color:#9a6230}
+#qte .qte-key.next:after{content:'';position:absolute;left:4px;right:3px;bottom:0;height:3px;background:#ac452d;transform:rotate(-3deg)}
+#qte .qte-key i{position:absolute;bottom:-1px;right:1px;font-size:13px;font-style:normal}
+#qte .qte-meter{height:6px;margin-top:5px;background:#705539;border-radius:0}#qte-meter-fill{background:#e5cd7c}#qte.urgent .qte-clock{color:#a23d2a}
+#lock-choice{position:absolute;bottom:96px;left:50%;transform:translateX(-50%);width:520px;padding:16px 22px;background:var(--frame-art) center/110% 130%;filter:drop-shadow(0 5px 3px #251a1560)}
+#lock-choice header{display:flex;gap:8px;align-items:center;margin-bottom:8px}#lock-choice .eyebrow{display:none}#lock-title{font-size:24px;margin:0}#cancel-choice{display:none}#lock-feedback{font-size:18px;line-height:22px;margin:8px 0 14px}#lock-feedback.retry{color:#a23d2a}
+.lock-options{display:flex;flex-direction:column;gap:12px}.lock-options button{position:relative;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;padding:0 0 6px;border-bottom:1px solid #af997366}.lock-options strong{display:block;font-size:22px}.lock-options small{display:block;font-size:18px;margin-top:4px}.lock-options svg{width:24px;height:24px;margin-left:auto}.pencil-arrow{margin-left:auto}
+#force-fill{position:absolute;bottom:0;left:0;height:4px;background:#a85237;width:0}
+/* Existing review UIWindow: preserve one-column art / score / comment / submit ordering. */
+#stage[data-scene=review] .world-shade{background:#4a464060;backdrop-filter:none}
+#review-card{top:190px;width:640px;height:824px;padding:44px 56px 28px;background:var(--frame-art) center/110% 130%;border:0;border-radius:0;filter:drop-shadow(0 8px 4px #231a1260)}
+#review-card header{margin:0 0 12px}#review-card header>.eyebrow{display:none}#review-card h2{font-size:28px;line-height:1.25;margin:0 35px 7px}#review-card header>span:last-of-type{font-size:18px}
+#close-review{right:-15px;top:-12px;width:32px;height:32px;font-size:25px;border:0;border-radius:0;background:none}
+.review-body{display:block}.review-art{position:relative;padding:0;background:none;clip-path:none}.review-nav{display:flex;align-items:center;justify-content:center;height:27px;gap:15px}.review-nav strong{font-size:21px}.review-nav button{position:absolute;top:146px;left:10px;width:48px;height:48px;font-size:38px;background:var(--wood-art) center/115% 218%;border:0;border-radius:0}.review-nav #next-review{left:auto;right:10px}
+.review-art canvas{height:277px;width:auto;aspect-ratio:820/1060;object-fit:contain;margin:8px auto;background:#f4eddf}.review-art>span{font-size:18px;margin:8px 0}
+.review-form{position:relative;padding:8px 12px 0;background:none;clip-path:none;gap:0}
+#review-progress{font-size:18px;position:absolute;right:12px;top:10px;color:#728250}.review-form label{font-size:20px}.score-value{gap:8px;margin:4px 0}.score-value output{font-size:31px}.score-value svg{width:22px;height:22px}.score-value span{font-size:18px}.review-form #score{height:20px;margin:0}
+.score-ends{font-size:16px;margin:0 0 8px}.review-form textarea{height:48px;margin-top:6px;padding:8px 12px;font-size:19px;background:var(--paper-art) center/111% 207%;border:0;border-radius:0}
+#comment-count{font-size:16px;margin:3px 0}#submit-review{height:54px;font-size:22px;background:var(--main-wood) center 52%/108% 155%;color:var(--ink);border:0;border-radius:0;box-shadow:none;padding:6px 24px}
+#review-feedback{font-size:17px;margin:4px 0;line-height:21px;min-height:0}.review-form small{font-size:16px;color:#76664e;line-height:20px}
+/* Existing menu actions, main page's wooden sign silhouette. HUD remains above the world. */
+#menu-hint{position:absolute;left:24px;top:24px;color:#fff4d9;text-shadow:0 1px 3px #20150e;font-size:18px;display:flex;gap:8px;align-items:center}
+#menu-scrim{position:absolute;inset:0;background:rgba(74,70,64,.60);pointer-events:auto;z-index:5}
+#game-menu{position:absolute;top:260px;left:50%;transform:translateX(-50%);width:400px;display:flex;flex-direction:column;gap:20px;z-index:6;text-align:center}
+.menu-heading{color:#fff4dd;text-shadow:0 3px 4px #291c14}.menu-heading h2{font-size:43px;margin:0 0 8px}.menu-heading span{font-size:20px}
+#game-menu>.wood{height:84px;font-size:29px;font-weight:700;letter-spacing:2px;padding:8px 46px;position:relative}#game-menu kbd{position:absolute;right:42px;top:30px;font-size:17px}
+#game-menu button:hover:after{content:'';position:absolute;left:33%;right:26%;bottom:17px;height:4px;background:#c8452f;border-radius:60%;transform:rotate(-2deg)}#game-menu button:active{transform:translateY(2px)}
+#menu-status{font-size:19px;line-height:1.4;color:#fff3dc}
+.top-stack{z-index:7}#stage[data-menu=true] #menu-hint{display:none}
+#stage[data-menu=true] #interaction,#stage[data-menu=true] #crosshair{display:none}
+#ending-links{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:18px;justify-content:center;width:540px;z-index:6}
+#ending-links button{width:250px;height:66px;font-size:24px}#ending-links small{display:block;width:100%;font-size:17px;text-align:center;color:#fff1d9}
+#cinematic{inset:45px 0 0}#cinematic h2{font-size:44px}.result-stand{bottom:160px;width:520px;padding:18px 25px;background:var(--frame-art) center/110% 130%;clip-path:none}.result-stand strong{font-size:27px}.result-stand span{font-size:19px}.result-stand svg{width:32px;height:32px}
+/* Only palette and real UIWindow controls capture the pointer; toolbar/QTE prompts are read-only. */
+#drawing-toolbar button,#drawing-toolbar input,#drawing-area button,#interaction,#lock-choice button,#qte button,#equipment button{pointer-events:none!important}
+.preview-controls{z-index:30}
+.palette{background-size:400% 350%}
+#drawing-toolbar{padding-left:25px;padding-right:25px}
+#drawing-toolbar .stroke-preview{left:40px;width:58px}
+#drawing-toolbar .stroke-preview small{font-size:16px;color:#49341e}
+#drawing-toolbar .stroke-preview>span{width:18px}
+#drawing-toolbar #width-value{left:114px;color:#49341e}
+#drawing-toolbar .eraser-toggle{color:#49341e}
+#drawing-toolbar .eraser-toggle i{color:#49341e}
+#drawing-toolbar .undo{right:30px}
+#qte header{padding:0 10px}
+#qte .lock-sketch{display:none}
+.review-art canvas{height:230px}
+.review-nav button{top:122px}
+#review-feedback,.review-form small{color:#55422e}
+#equipment #cooldown-label{color:#493821}
+.stroke-preview small{white-space:nowrap}
