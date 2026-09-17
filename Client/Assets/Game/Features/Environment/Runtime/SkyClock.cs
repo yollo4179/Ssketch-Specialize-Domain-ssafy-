@@ -6,35 +6,49 @@
 /// 때문입니다. 모든 클라이언트가 같은 페이즈와 같은 진행률에서 같은 시각을 계산해 내면
 /// 따로 동기화할 것이 없습니다.
 ///
-/// 페이즈가 시계 구간을 <b>빈틈없이</b> 나눠 갖는 것이 핵심입니다. 낮을 08~17시,
-/// 밤을 19~05시로 잡는 식으로 사이를 비워 두면 페이즈가 바뀌는 순간 시각이 17시에서
-/// 19시로 튀어 일몰이 통째로 사라집니다. 그래서 밤 페이즈가 17시에 시작합니다 —
-/// 저녁·일몰이 밤의 앞부분이고, 새벽이 아침의 앞부분입니다.
+/// <b>페이즈는 하루의 '머무는 구간'만 맡고, 사이는 컷씬이 건너뜁니다.</b> 예전에는
+/// 페이즈가 24시간을 빈틈없이 나눠 가졌는데, 그러면 저녁·일몰이 밤 페이즈의 앞부분에
+/// 들어앉아 <b>밤이 시작해도 30초쯤은 아직 저녁</b>이었습니다. 게임 규칙은 밤인데 화면은
+/// 노을이라 "밤이 밝다"는 인상이 남았습니다.
+///
+/// 지금은 노을을 페이즈 <b>사이</b>로 옮겼습니다. 낮은 한낮만, 밤은 한밤중만 맡고,
+/// 그 사이의 시간(16~21시 등)은 <see cref="TransitionSpan"/>이 돌려주는 구간으로
+/// 페이즈 전환 컷씬이 3.5초에 몰아서 지나갑니다 — 사이가 비어도 시각이 튀지 않는 것은
+/// 컷씬이 그 구간을 실제로 걸어가기 때문입니다.
 ///
 /// 기본 설정(비율 2:3:1, 기준 60초) 기준으로 실제 초는 이렇습니다.
 /// <list type="bullet">
-/// <item>아침 60초 = 05~08시 → 20초/시간. 일출(06시)이 시작 20초 뒤</item>
-/// <item>낮 120초 = 08~17시 → 13.3초/시간. 정오가 시작 53초 뒤</item>
-/// <item>밤 180초 = 17~29시 → 15초/시간. 저녁(17~19시)이 30초, 일몰이 그 한가운데</item>
+/// <item>아침 60초 = 06.0~07.5시 → 40초/시간. 일출(06.6시)이 시작 24초 뒤</item>
+/// <item>낮 120초 = 09~16시 → 17초/시간. 정오가 시작 51초 뒤</item>
+/// <item>밤 180초 = 21~26시 → 36초/시간. 자정(가장 어두운 때)이 한가운데</item>
+/// <item>컷씬 3.5초 = 16→21시 / 26→30(=06)시 / 07.5→09시</item>
 /// </list>
 /// </summary>
 public static class SkyClock
 {
     public const float HoursPerDay = 24f;
 
-    /// <summary>아침 페이즈가 시작하는 시각입니다. 일출(06시)보다 앞이라 새벽부터 엽니다.</summary>
-    public const float MorningStartHour = 5f;
+    /// <summary>아침(평가) 페이즈가 시작하는 시각입니다. 일출(06.6시) 직전이라 평가하는
+    /// 동안 해가 뜹니다 — 그림을 보는 페이즈라 빛이 들어와야 합니다.</summary>
+    public const float MorningStartHour = 6f;
+
+    /// <summary>아침 페이즈가 끝나는 시각입니다. 이 뒤 09시까지는 컷씬이 지나갑니다.</summary>
+    public const float MorningEndHour = 7.5f;
 
     /// <summary>낮 페이즈가 시작하는 시각입니다.</summary>
-    public const float DayStartHour = 8f;
+    public const float DayStartHour = 9f;
 
-    /// <summary>밤 페이즈가 시작하는 시각입니다. 아직 해가 떠 있습니다 — 저녁이 밤
-    /// 페이즈의 앞부분이어야 일몰을 볼 시간이 생깁니다.</summary>
-    public const float NightStartHour = 17f;
+    /// <summary>낮 페이즈가 끝나는 시각입니다. <b>해가 아직 높습니다</b> — 노을은 여기서
+    /// 시작하는 컷씬이 맡습니다.</summary>
+    public const float DayEndHour = 16f;
 
-    /// <summary>밤 페이즈가 끝나는 시각입니다. 자정을 넘기므로 29시(= 다음 날 05시)로
-    /// 적습니다. 5로 적으면 구간이 거꾸로라 보간이 하루를 되감습니다.</summary>
-    public const float NightEndHour = 29f;
+    /// <summary>밤 페이즈가 시작하는 시각입니다. <b>일몰(19.2시)과 밤 하늘 교체(19.9시)를
+    /// 모두 지난 뒤</b>라, 밤 페이즈는 첫 프레임부터 한밤중입니다.</summary>
+    public const float NightStartHour = 21f;
+
+    /// <summary>밤 페이즈가 끝나는 시각입니다. 자정을 넘기므로 26시(= 다음 날 02시)로
+    /// 적습니다. 2로 적으면 구간이 거꾸로라 보간이 하루를 되감습니다.</summary>
+    public const float NightEndHour = 26f;
 
     /// <summary>해가 지평선에 걸리는 시각입니다. 일출·일몰 판정에만 씁니다.</summary>
     public const float SunriseHour = 6f;
@@ -109,17 +123,45 @@ public static class SkyClock
         {
             case GamePhase.Morning:
                 startHour = MorningStartHour;
-                endHour = DayStartHour;
+                endHour = MorningEndHour;
                 break;
             case GamePhase.Day:
                 startHour = DayStartHour;
-                endHour = NightStartHour;
+                endHour = DayEndHour;
                 break;
             default:
                 startHour = NightStartHour;
                 endHour = NightEndHour;
                 break;
         }
+    }
+
+    /// <summary>
+    /// 두 페이즈 <b>사이</b>의 구간입니다. 컷씬이 이 구간을 몰아서 지나갑니다.
+    /// </summary>
+    /// <remarks>
+    /// 끝 시각은 시작보다 항상 <b>앞으로</b> 갑니다 — 밤이 끝나는 26시(=새벽 2시)에서
+    /// 아침이 시작하는 06시로 갈 때 4시간을 앞으로 가야지, 20시간을 되감으면 해가
+    /// 거꾸로 뜹니다. 그래서 끝 시각이 24를 넘겨 30시로 나올 수 있습니다.
+    /// </remarks>
+    public static void TransitionSpan(
+        GamePhase from, GamePhase to, out float startHour, out float endHour)
+    {
+        SpanFor(from, out _, out startHour);
+        SpanFor(to, out float nextStart, out _);
+
+        endHour = startHour + ForwardHours(startHour, nextStart);
+    }
+
+    /// <summary>
+    /// <paramref name="from"/>에서 <paramref name="to"/>까지 <b>앞으로만</b> 간 시간입니다.
+    /// 같은 시각이면 0이 아니라 24시간입니다 — 제자리는 전환이 아니기 때문입니다.
+    /// </summary>
+    public static float ForwardHours(float from, float to)
+    {
+        float delta = Normalize(to) - Normalize(from);
+        if (delta <= 0f) delta += HoursPerDay;
+        return delta;
     }
 
     /// <summary>페이즈 진행률(0=시작, 1=끝)을 시각으로 옮깁니다.</summary>
