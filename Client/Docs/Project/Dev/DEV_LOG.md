@@ -1121,3 +1121,12 @@
 
 2026-09-16: Unity 로그로 설치 프리팹의 잘못된 fileID와 재임포트 도구의 잘못된 GUID/줄바꿈 확인 및 수정. 수정 후 PrefabImporter 정상 임포트 확인.
 2026-09-17: `MorningReviewStage.Dispose()`가 평가 카드를 UIManager에서 해제하고 파괴하도록 수정. 카드 생성은 등록 성공 후 필드에 확정하고 실패 시 부분 등록과 GameObject를 정리해, 재매치의 중복 등록 및 후속 null 바인딩 예외를 차단. Runtime C# 빌드 오류 0, Unity Play Mode 미검증.
+
+# 2026-09-17 — Ultimate Game Music Collection 서드파티 규칙대로 정리
+
+- Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`, wav 505개 5.1GB)로 풀린
+  음악 팩을 `Tools > Third Party` 이동 도구(`AssetDatabase.MoveAsset`)로
+  `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 내렸다. GUID 유지 확인.
+- `.gitignore` 에 `ThirdParty/` 경로와 최상위 재임포트 방어 경로를 등록했다. 참조는
+  씬·프리팹·`AudioCatalog` 전체에서 0건이라 끊긴 것은 없다.
+  *(검증: Dry Run 실패 0 → 이동 후 클립 505개 재확인, Console 에러 0. Play Mode 미실행.)*
