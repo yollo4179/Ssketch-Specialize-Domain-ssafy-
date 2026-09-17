@@ -9,11 +9,8 @@
 #include <vector>
 
 class ClientSession;
-class Room;
-class SessionManager;
 
 struct EvaluationEntry;
-struct RoundEvaluationResult;
 
 class EvaluationHandler final
 {
@@ -22,12 +19,6 @@ public:
 		ClientSession& session,
 		const EvaluationPacket::C2SEvaluationSubmitRequestPrefix& request,
 		PacketBytes payload
-	);
-
-	static void BroadcastEvaluationResult(
-		SessionManager& sessionManager,
-		Room& room,
-		const RoundEvaluationResult& result
 	);
 
 private:

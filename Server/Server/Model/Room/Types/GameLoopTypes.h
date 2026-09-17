@@ -1,0 +1,60 @@
+#pragma once
+
+#include "Model/Room/Types/RoomTypes.h"
+
+enum class GameLoopPhase : uint8 
+{ 
+	Daytime =			0,
+	Night =				1,
+	Dawn =				2,
+	EvaluationResult =	3
+};
+
+enum class GameLoopStatus : uint8
+{
+	Idle =			0,
+	Running =		1,
+	Transition =	2,
+	Finished =		3 
+};
+
+enum class GameLoopPhaseEndReason : uint8
+{ 
+	TimerExpired =		0,
+	AllPlayersReady =	1,
+	DebugSkip =			2,
+	MatchAborted =		3 
+};
+
+enum class GameLoopEndReason : uint8 
+{ 
+	Completed =		0,
+	HostLeft =		1,
+	HostStalled =	2,
+	ServerError =	3, 
+	Aborted =		4 
+};
+
+enum class GameLoopTransitionStep : uint8 
+{
+	None =				0, 
+	ClosingInput =		1, 
+	FlushingDrawing =	2,
+	SealingCanvas =		3,
+	MovingHome =		4, 
+	WaitingClients =	5,
+	Completed =			6 
+};
+
+struct GameLoopState
+{
+	uint32 GameLoopId = 0;
+	uint32 Revision = 0;
+	GameLoopPhase Phase = GameLoopPhase::Daytime;
+	GameLoopStatus Status = GameLoopStatus::Idle;
+	uint8 CurrentRound = 1;
+	uint8 TotalRounds = 3;
+	uint32 PhaseStartServerTimeMs = 0;
+	uint32 PhaseEndServerTimeMs = 0;
+};
+

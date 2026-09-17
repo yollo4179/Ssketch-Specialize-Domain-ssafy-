@@ -1,0 +1,415 @@
+#include <future>
+#include <stdexcept>
+#include "pch.h"
+#include "Model/Room/Room.h"
+#include "Threading/Scheduler/Scheduler.h"
+
+using namespace std::chrono_literals;
+
+void Check(bool condition, const char* message)
+{
+    if (!condition) throw std::runtime_error(message);
+}
+
+template<class F> void InRoom(const std::shared_ptr<Room>& room, F function)
+{
+    auto result = std::make_shared<std::promise<void>>();
+    auto ready = result->get_future();
+    Check(room->PushControlJob([result, function]() {
+        try { function(); result->set_value(); }
+        catch (...) { result->set_exception(std::current_exception()); }
+    }), "room rejected test command");
+    Check(ready.wait_for(5s) == std::future_status::ready, "room command timed out");
+    ready.get();
+}
+
+std::shared_ptr<Room> Create(Scheduler& scheduler)
+{
+    auto room = Room::CreateRoom(1, 123456, L"regression", 6, 3, false, L"", 1, scheduler);
+    Check(room != nullptr, "room creation failed");
+    return room;
+}
+
+class RecordingEvents final : public IGameLoopEventSink
+{
+public:
+    std::weak_ptr<Room> Owner;
+    std::vector<GameLoopEvent> Events;
+
+    void Publish(const GameLoopEvent& event) override
+    {
+        // A synchronous state read would deadlock if Publish held the service mutex.
+        if (const auto room = Owner.lock())
+            (void)room->GetGameLoopState();
+        Events.push_back(event);
+    }
+};
+
+void Start(const std::shared_ptr<Room>& room, std::shared_ptr<IGameLoopEventSink> events = {})
+{
+    InRoom(room, [&]() {
+        const auto ids = room->GetPlayerIds();
+        for (auto id : ids) if (id != 1) room->SetReady(id, true);
+        HostAuthorityWorldContext context{};
+        Check(room->StartHostAuthority({.ContentHash = 42, .RandomSeed = 1,
+            .ExpectedPlayerIds = ids, .Context = context}), "authority start failed");
+        bool started = false;
+        uint32 seed = 0;
+        for (auto id : ids)
+            Check(room->AcceptHostSimulationReady({.Context = context, .PlayerIdentifier = id,
+                .ContentHash = 42, .SimulationStarted = started, .RandomSeed = seed}), "ready failed");
+        Check(started, "simulation did not start");
+        room->SetState(RoomState::Playing);
+        room->StartGameLoop(events);
+        Check(room->IsGameLoopRunning(), "game loop did not start");
+    });
+}
+
+void QueueCapacityAndFifo()
+{
+    JobQueue queue;
+    std::promise<void> entered, release;
+    auto released = release.get_future().share();
+    std::thread worker([&]() { queue.Push([&]() { entered.set_value(); released.wait(); }); });
+    entered.get_future().wait();
+    int executed = 0;
+    bool ordered = true;
+    for (size_t i = 0; i < JobQueue::MaximumPendingJobs; ++i)
+        Check(queue.Push([&, i]() { ordered &= executed++ == static_cast<int>(i); }), "ordinary capacity wrong");
+    const bool rejected = !queue.Push([]() {});
+    bool cleanup = false;
+    const bool accepted = queue.PushControl([&]() { cleanup = true; ordered &= executed == 1024; });
+    release.set_value();
+    worker.join();
+    Check(rejected && accepted && cleanup && ordered, "control work lost or reordered at capacity");
+    queue.Shutdown();
+    Check(!queue.PushControl([]() {}), "shutdown accepted control work");
+}
+
+void MatchTerminationAndRestart()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Check(!room->CanDraw(1, 1), "waiting room accepted drawing");
+    Check(!room->SetGameLoopTotalRound(259), "round count truncated before validation");
+    Start(room);
+    auto firstId = room->GetGameLoopState().GameLoopId;
+    InRoom(room, [&]() {
+        Check(room->CanDraw(1, 1), "daytime owner cannot draw");
+        Check(!room->CanDraw(1, 99), "unknown drawing target accepted");
+        Check(room->AppendDrawChunk(1, 1, 1, 0, true, true, 0, 1, {{1, 2}}), "draw append failed");
+        HostAuthorityEndedInfo ended{};
+        Check(!room->EndHostAuthority(99, ended, GameLoopEndReason::HostLeft), "non-host ended match");
+        Check(room->IsGameLoopRunning(), "invalid end stopped loop");
+        Check(room->EndHostAuthority(1, ended, GameLoopEndReason::HostLeft), "host departure failed");
+        Check(!room->IsGameLoopRunning() && !room->IsHostAuthorityActive(), "match partially stopped");
+        Check(room->GetState() == RoomState::Waiting && !room->CanDraw(1, 1), "room not reset");
+        Check(!room->EndHostAuthority(1, ended), "duplicate termination applied twice");
+    });
+    Start(room);
+    Check(room->GetGameLoopState().GameLoopId != firstId, "restart reused loop generation");
+    InRoom(room, [&]() {
+        HostAuthorityEndedInfo ended{};
+        Check(room->CompleteMatch(ended), "normal completion failed");
+        Check(room->GetState() == RoomState::Waiting && !room->IsGameLoopRunning(), "normal completion partial");
+    });
+    Start(room);
+    InRoom(room, [&]() {
+        HostAuthorityEndedInfo ended{};
+        Check(room->EndHostAuthorityIfStalled({.ServerTick = GetTickCount() + 10001,
+            .TimeoutMilliseconds = 10000, .EndedInfo = ended}), "host stall not detected");
+        Check(!room->IsGameLoopRunning() && room->GetState() == RoomState::Waiting, "stall left running loop");
+    });
+}
+
+void ObjectStateAcrossMatchRestart()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Start(room);
+    InRoom(room, [&]() {
+        const auto first = room->GetHostAuthorityContext();
+        const auto actor = room->GetEntityId(1);
+        const auto object = static_cast<EntityId>(1028);
+        EntityId resolvedActor = InvalidEntityId;
+        uint64 ingress = 0;
+        const auto interact = [&](HostAuthorityWorldContext context) {
+            return room->AcceptObjectInteractionRequest({.Context = context,
+                .PlayerIdentifier = 1, .RequestIdentifier = 123, .Fingerprint = 456,
+                .ActorEntityIdentifier = resolvedActor, .IngressOrder = ingress});
+        };
+        const auto spawn = [&](HostAuthorityWorldContext context) {
+            return room->AcceptHostObjectSpawn({.Context = context, .HostPlayerId = 1,
+                .EntityIdentifier = object, .Revision = 1, .Fingerprint = 789});
+        };
+        HostAuthorityObjectStateCommitRequest commit{.Context = first,
+            .HostPlayerIdentifier = 1, .ActorEntityIdentifier = actor,
+            .RequestIdentifier = 123, .CommittedSequence = 12,
+            .ObjectEntityIdentifier = object, .ObjectRevision = 8, .Fingerprint = 111};
+        Check(spawn(first) == HostAuthorityMutationResult::Accepted, "first object spawn failed");
+        Check(interact(first) == HostAuthorityMutationResult::Accepted, "first interaction failed");
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Accepted,
+            "first object commit failed");
+        HostAuthorityEndedInfo ended{};
+        Check(room->CompleteMatch(ended), "completion failed");
+        const auto ids = room->GetPlayerIds();
+        HostAuthorityWorldContext waiting{}, second{};
+        Check(room->ConfigureWaitingRoomAuthority({.ContentHash = 42,
+            .ExpectedPlayerIds = ids, .Context = waiting}), "waiting authority failed");
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Rejected,
+            "waiting room accepted previous match commit");
+        Check(spawn(waiting) == HostAuthorityMutationResult::Accepted, "waiting spawn failed");
+        Check(interact(waiting) == HostAuthorityMutationResult::Accepted, "waiting interaction failed");
+        commit.Context = waiting;
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Accepted,
+            "waiting commit failed");
+        Check(room->StartHostAuthority({.ContentHash = 42,
+            .ExpectedPlayerIds = ids, .Context = second}), "second authority failed");
+        Check(second != first && second != waiting, "restart reused world context");
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Rejected,
+            "new match accepted waiting world commit");
+        commit.Context = second;
+        commit.CommittedSequence = 1;
+        commit.ObjectRevision = 1;
+        commit.Fingerprint = 222;
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Rejected,
+            "new match retained previous object registration");
+        Check(spawn(second) == HostAuthorityMutationResult::Accepted, "second spawn retained old mirror");
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Rejected,
+            "new match retained previous interaction");
+        Check(interact(second) == HostAuthorityMutationResult::Accepted, "second interaction retained old request");
+        Check(ingress == 1 && resolvedActor == actor, "ingress or actor incorrect after restart");
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Accepted,
+            "new match retained old revision or sequence");
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Duplicate,
+            "identical retry not idempotent");
+        commit.Fingerprint = 333;
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Rejected,
+            "conflicting revision accepted");
+        commit.ObjectRevision = 2;
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Accepted,
+            "newer revision rejected");
+        commit.ObjectRevision = 1;
+        Check(room->AcceptHostObjectStateCommit(commit) == HostAuthorityMutationResult::Rejected,
+            "stale revision accepted");
+    });
+}
+
+void TimerQueueAndStaleGeneration()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Start(room);
+    scheduler.Start();
+    std::promise<void> entered, release;
+    auto released = release.get_future().share();
+    std::thread worker([&]() { (void)room->PushControlJob([&]() { entered.set_value(); released.wait(); }); });
+    entered.get_future().wait();
+    const auto oldState = room->GetGameLoopState();
+    // Restart is queued before the old timer expires, but both execute after it expires.
+    bool restarted = false;
+    Check(room->PushControlJob([&]() {
+        HostAuthorityEndedInfo ended{};
+        restarted = room->CompleteMatch(ended);
+        // Start directly here: this callback already owns the room queue.
+        auto ids = room->GetPlayerIds();
+        HostAuthorityWorldContext context{};
+        restarted &= room->StartHostAuthority({.ContentHash=42, .ExpectedPlayerIds=ids, .Context=context});
+        room->SetState(RoomState::Playing);
+        room->StartGameLoop();
+    }), "restart enqueue failed");
+    for (size_t i = 0; i < JobQueue::MaximumPendingJobs; ++i)
+        (void)room->PushJob([]() {});
+    // A scheduler sentinel confirms the phase timer has already attempted its dispatch.
+    std::promise<void> timerDispatched;
+    scheduler.ScheduleAfter(10200ms, [&]() { timerDispatched.set_value(); });
+    const bool timerRan = timerDispatched.get_future().wait_for(15s) == std::future_status::ready;
+    const bool stayedSerialized = room->GetGameLoopState().Status == GameLoopStatus::Running &&
+        room->GetGameLoopState().Revision == oldState.Revision;
+    release.set_value();
+    worker.join();
+    Check(timerRan && stayedSerialized, "scheduler mutated room outside its queue");
+    Check(restarted, "queued restart failed");
+    Check(room->GetGameLoopState().GameLoopId != oldState.GameLoopId &&
+        room->GetGameLoopState().Status == GameLoopStatus::Running, "old timer advanced new match");
+    scheduler.Stop();
+}
+
+void TransitionPermissionsAndDuplicateReady()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Check(room->Enter(2, L"") == JoinRoomResult::Success, "guest join failed");
+    Check(room->Enter(3, L"") == JoinRoomResult::Success, "second guest join failed");
+    auto events = std::make_shared<RecordingEvents>();
+    events->Owner = room;
+    Start(room, events);
+    scheduler.Start();
+    std::promise<void> entered, release;
+    auto released = release.get_future().share();
+    std::thread worker([&]() { (void)room->PushControlJob([&]() { entered.set_value(); released.wait(); }); });
+    entered.get_future().wait();
+    for (size_t i = 0; i < JobQueue::MaximumPendingJobs; ++i)
+        Check(room->PushJob([]() {}), "could not fill room input queue");
+    std::promise<void> phaseExpired;
+    scheduler.ScheduleAfter(10200ms, [&]() { phaseExpired.set_value(); });
+    const bool timerRan = phaseExpired.get_future().wait_for(15s) == std::future_status::ready;
+    release.set_value();
+    worker.join();
+    Check(timerRan, "phase did not expire");
+    InRoom(room, [&]() {
+        const auto state = room->GetGameLoopState();
+        Check(state.Status == GameLoopStatus::Transition, "phase end missing");
+        Check(events->Events.size() == 5 && std::holds_alternative<GamePhaseEnded>(events->Events[3]) &&
+            std::holds_alternative<GamePhaseTransitionStarted>(events->Events[4]), "transition event order changed");
+        const auto& transition = std::get<GamePhaseTransitionStarted>(events->Events[4]);
+        Check(transition.State.Revision == state.Revision && transition.TransitionId == 1 &&
+            transition.NextPhase == GameLoopPhase::Night, "transition payload changed");
+        Check(!room->CanDraw(1, 1) && !room->CanUndo(1, 1) && !room->CanClear(1, 1), "transition accepted input");
+        Check(!room->AppendDrawChunk(1, 1, 1, 0, true, true, 0, 1, {{1, 2}}), "model bypassed phase gate");
+        Check(room->AcceptGameLoopTransitionReady(2, state.GameLoopId, 1, state.Revision, true), "guest ready failed");
+        Check(room->Leave(2) == LeaveRoomResult::Success, "ready guest leave failed");
+        Check(room->AcceptGameLoopTransitionReady(1, state.GameLoopId, 1, state.Revision, true), "ready failed");
+        Check(room->GetGameLoopState().Status == GameLoopStatus::Transition, "departed guest counted as ready");
+        Check(room->AcceptGameLoopTransitionReady(3, state.GameLoopId, 1, state.Revision, true), "remaining guest ready failed");
+        Check(!room->AcceptGameLoopTransitionReady(1, state.GameLoopId, 1, state.Revision, true), "duplicate advanced twice");
+        Check(room->GetGameLoopState().Phase == GameLoopPhase::Night && room->CanDraw(1, 1), "next phase not committed");
+        Check(events->Events.size() == 9, "duplicate ready emitted an extra event");
+        Check(std::get<GamePhaseTransitionReady>(events->Events[6]).ReadyPlayerCount == 1 &&
+            std::get<GamePhaseTransitionReady>(events->Events[7]).ReadyPlayerCount == 2,
+            "ready event contains departed players");
+        Check(std::get<GamePhaseStarted>(events->Events[8]).State.Phase == GameLoopPhase::Night,
+            "phase start event missing after ready barrier");
+    });
+    scheduler.Stop();
+}
+
+void DestroyRoomsWithTimers()
+{
+    Scheduler scheduler;
+    scheduler.Start();
+    for (int i = 0; i < 100; ++i)
+    {
+        auto room = Create(scheduler);
+        Start(room);
+        const std::weak_ptr<Room> weak = room;
+        room.reset();
+        Check(weak.expired(), "timer retained deleted room");
+    }
+    auto room = Create(scheduler);
+    const std::weak_ptr<Room> weak = room;
+    // Last outside owner can disappear while a queued job is executing.
+    Check(room->PushJob([&room]() { room.reset(); }), "last-owner job rejected");
+    Check(weak.expired(), "queue owner leaked");
+    scheduler.Stop();
+}
+
+void EventSinkOrderSnapshotsAndLifetime()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    auto events = std::make_shared<RecordingEvents>();
+    events->Owner = room;
+    Start(room, events);
+    Check(events->Events.size() == 3 && std::holds_alternative<GameLoopStarted>(events->Events[0]) &&
+        std::holds_alternative<GameRoundStarted>(events->Events[1]) &&
+        std::holds_alternative<GamePhaseStarted>(events->Events[2]), "start event order changed");
+    const auto initial = std::get<GameLoopStarted>(events->Events[0]).State;
+    auto replacement = std::make_shared<RecordingEvents>();
+    InRoom(room, [&]() {
+        room->StartGameLoop(replacement); // Duplicate start must not steal this match's sink.
+        HostAuthorityEndedInfo ended{};
+        Check(room->EndHostAuthority(1, ended, GameLoopEndReason::HostLeft), "event test termination failed");
+        Check(!room->EndHostAuthority(1, ended), "duplicate termination succeeded");
+    });
+    Check(replacement->Events.empty() && events->Events.size() == 4, "sink replaced or end duplicated");
+    const auto& ended = std::get<GameLoopEnded>(events->Events.back());
+    Check(ended.Reason == GameLoopEndReason::HostLeft && ended.State.Status == GameLoopStatus::Finished,
+        "end event payload changed");
+    Check(std::get<GameLoopStarted>(events->Events[0]).State.Status == GameLoopStatus::Running &&
+        initial.Revision < ended.State.Revision, "events alias mutable state");
+    Start(room, replacement);
+    Check(events->Events.size() == 4 && replacement->Events.size() == 3, "restart kept previous sink");
+    const std::weak_ptr<Room> weakRoom = room;
+    room.reset();
+    Check(weakRoom.expired() && replacement->Events.size() == 3, "sink owns room or destructor broadcasts");
+}
+
+void EvaluateUntouchedAndEmptyArtworks()
+{
+    DrawingState drawings;
+    const std::vector<PlayerId> players{1, 2, 3, 4};
+    // Player 1 never sends a drawing packet. Player 2 draws, player 3 clears,
+    // and player 4 has only an unfinished stroke.
+    Check(drawings.AppendChunk(2, 2, 1, 0, true, true, 0, 1, {{1, 2}}), "draw failed");
+    Check(drawings.AppendChunk(3, 3, 1, 0, true, true, 0, 1, {{1, 2}}), "erasable draw failed");
+    Check(drawings.ClearBoard(3), "clear failed");
+    Check(drawings.ChangeArtworkOwner(3, 2), "blank artwork owner change failed");
+    Check(drawings.AppendChunk(4, 4, 1, 0, true, false, 0, 1, {{1, 2}}), "unfinished draw failed");
+    const auto artworks = drawings.CreateArtworkSnapshots(players);
+    Check(artworks.size() == 4, "empty or untouched artwork omitted");
+    for (const auto& artwork : artworks)
+    {
+        Check(artwork.Strokes.size() == (artwork.ArtworkIdentifier == 2 ? 1 : 0),
+            "snapshot included unfinished strokes or lost finished drawing");
+        if (artwork.ArtworkIdentifier == 3)
+            Check(artwork.CurrentOwnerPlayerIdentifier == 2, "blank artwork lost ownership");
+    }
+    EvaluationService evaluation;
+    evaluation.StartGame(players);
+    evaluation.StartRound(1, 1, artworks);
+    Check(evaluation.Submit(2, 1, 1, {{2, 6, "drawn"}}), "initial evaluation failed");
+    Check(evaluation.Submit(2, 1, 1, {{2, 7, "updated"}, {1, 10, "untouched"},
+        {3, 8, "erased"}, {4, 9, "unfinished"}}), "mixed evaluation rejected");
+    Check(!evaluation.Submit(2, 1, 1, {{99, 10, "unknown"}}), "unknown artwork accepted");
+    const auto result = evaluation.FinalizeRound();
+    Check(result.ArtworkResults.size() == 4, "result lost blank artwork");
+    for (const auto& artwork : result.ArtworkResults)
+    {
+        const float expected = artwork.ArtworkIdentifier == 1 ? 10.0f
+            : static_cast<float>(artwork.ArtworkIdentifier + 5);
+        Check(artwork.EvaluationCount == 1 && artwork.AverageScore == expected,
+            "mixed submission score not reflected");
+    }
+    for (const auto& player : result.TotalPlayerScores)
+    {
+        const float expected = player.PlayerIdentifier == 1 ? 10.0f
+            : player.PlayerIdentifier == 2 ? 15.0f : player.PlayerIdentifier == 4 ? 9.0f : 0.0f;
+        Check(player.TotalScore == expected, "blank artwork score credited incorrectly");
+    }
+    const auto best = evaluation.GetBestArtwork();
+    Check(best && best->Artwork.ArtworkIdentifier == 1 && best->Artwork.Strokes.empty(),
+        "untouched artwork cannot win evaluation");
+
+    // Exercise the room wiring too: no drawing packets from either participant.
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Check(room->Enter(2, L"") == JoinRoomResult::Success, "guest join failed");
+    Start(room);
+    InRoom(room, [&]() {
+        room->StartEvaluationRound(room->GetGameLoopState().GameLoopId, 1);
+        Check(room->FinalizeEvaluationRound().ArtworkResults.size() == 2,
+            "room did not register untouched participant artworks");
+    });
+}
+
+int main()
+{
+    try
+    {
+        QueueCapacityAndFifo(); std::cout << "PASS queue capacity and FIFO\n";
+        EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation\n";
+        MatchTerminationAndRestart(); std::cout << "PASS termination, restart, authority validation\n";
+        ObjectStateAcrossMatchRestart(); std::cout << "PASS object state reset across match, waiting room, restart\n";
+        TimerQueueAndStaleGeneration(); std::cout << "PASS timer serialization and stale generation\n";
+        TransitionPermissionsAndDuplicateReady(); std::cout << "PASS transition permissions and duplicate ready\n";
+        DestroyRoomsWithTimers(); std::cout << "PASS pending timer and queue owner lifetime\n";
+        EventSinkOrderSnapshotsAndLifetime(); std::cout << "PASS domain events: ordering, snapshots, sink lifetime\n";
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "FAIL " << error.what() << '\n';
+        return 1;
+    }
+}

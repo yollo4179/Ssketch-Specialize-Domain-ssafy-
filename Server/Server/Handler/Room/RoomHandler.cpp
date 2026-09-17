@@ -10,7 +10,8 @@
 #include "Session/SessionManager.h"
 #include "Handler/Utils/PacketUtils.h"
 #include "Handler/Utils/StringUtils.h"
-#include "Handler/HostAuthority/HostAuthorityHandler.h"
+#include "Application/HostAuthority/HostAuthorityRoomLifecycle.h"
+#include "Network/Notifications/HostAuthorityBroadcaster.h"
 #include "Utils/UUIDUtils.h"
 #include "Network/UDP/UdpService.h"
 
@@ -327,11 +328,11 @@ namespace
         const auto room = RoomManager::GetInstance()->FindRoom(roomId);
 
         auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
-    
+
         if (room == nullptr)
         {
             sessionRef->GetUdpService().RemoveByPlayerId(playerId);
-            
+
             if (player->GetNowRoomId() == roomId)
                 player->LeaveRoom(roomId);
 
@@ -356,10 +357,14 @@ namespace
                 std::to_string(static_cast<int16>(reason))
             );
             return;
-        
+
         }
 
-        room->PushJob(
+        const auto enqueue = [&room, sendResponse](JobQueue::Job job) {
+            return sendResponse ? room->PushJob(std::move(job))
+                : room->PushControlJob(std::move(job));
+        };
+        (void)enqueue(
             [
                 room,
                 sessionRef,
@@ -374,14 +379,13 @@ namespace
                 /*----------------
                     Validation
                 ------------------*/
-                
+
                 if (room->Contains(playerId) == false)
                 {
                     sessionRef->GetUdpService().RemoveByPlayerId(playerId);
-                
+
                     if (player->GetNowRoomId() == roomId)
                         player->LeaveRoom(roomId);
-
 
                     if (sendResponse)
                     {
@@ -424,14 +428,14 @@ namespace
                 }
                 else if (oldHostPlayerId == playerId)
                 {
-                    HostAuthorityHandler::HandleAuthorityHostDeparture(
+                    HostAuthorityRoomLifecycle::HandleAuthorityHostDeparture(
                         *sessionRef,
                         room,
                         playerId);
                 }
                 else
                 {
-                    HostAuthorityHandler::SendMembershipDeparture(
+                    HostAuthorityRoomLifecycle::SendMembershipDeparture(
                         *sessionRef,
                         room,
                         playerId);
@@ -465,7 +469,6 @@ namespace
                     return;
                 }
 
-
                 /*-----------------------------
                         Player/UDP
                 ----------------------------*/
@@ -473,7 +476,7 @@ namespace
                 player->LeaveRoom(roomId);
 
                 sessionRef->GetUdpService().RemoveByPlayerId(playerId);
-            
+
                 /*------------------------
                         response
                 ------------------------*/
@@ -490,7 +493,6 @@ namespace
                         response
                     );
                 }
-
 
                 /*----------------------------
                         Broadcast
@@ -530,7 +532,7 @@ namespace
                 /*---------------------------
                         Empty Room
                 --------------------------*/
-                
+
                 if (remainingPlayers.empty())
                 {
                     if (RoomManager::GetInstance()->RemoveRoomIfEmpty(roomId))
@@ -596,7 +598,7 @@ namespace
 
                 // WaitingRoom의 참가 명단이 바뀌었으므로 이전 UDP 세대를 폐기하고
                 // 남은 참가자/새 방장을 기준으로 2502+2600를 다시 배포합니다.
-                HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+                HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                     *sessionRef,
                     room,
                     true);
@@ -796,7 +798,7 @@ bool RoomHandler::HandleRoomCreateRequest(
 
     // 생성 직후부터 WaitingRoom도 2000 입력 → Unity 방장 물리 → 2003 확정 위치를
     // 사용합니다. 씬 로딩 barrier는 필요 없으므로 2502과 2600를 연속 전송합니다.
-    HostAuthorityHandler::ConfigureWaitingRoomAuthority(session, room, false);
+    HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(session, room, false);
     return true;
 }
 
@@ -922,7 +924,6 @@ bool RoomHandler::HandleRoomJoinRequest(
         return true;
     }
 
-
     //이미 다른 방에 들어가 있는 플레이어는 참가할 수 없습니다.
     if (player->IsInRoom())
     {
@@ -938,7 +939,7 @@ bool RoomHandler::HandleRoomJoinRequest(
 
     //요청한 방 번호로 참가할 방을 찾습니다.
     const RoomId requestedRoomId = packet.RoomIdentifier;
-    
+
     const auto room = RoomManager::GetInstance()->FindRoom(requestedRoomId);
 
     if (room == nullptr)
@@ -956,7 +957,7 @@ bool RoomHandler::HandleRoomJoinRequest(
 
     auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
 
-    room->PushJob(
+    (void)room->PushJob(
         [
             room,
             sessionRef,
@@ -1021,7 +1022,7 @@ bool RoomHandler::HandleRoomJoinRequest(
             /*-------------------------------
                       Player Enter
             ------------------------------*/
-        
+
             const PlayerRoomResult playerResult =
                 player->EnterRoom(
                     requestedRoomId
@@ -1066,7 +1067,7 @@ bool RoomHandler::HandleRoomJoinRequest(
                 PacketResultCode::Success,
                 room
             );
-            
+
             BroadcastJoin(
                 *sessionRef,
                 room,
@@ -1075,7 +1076,7 @@ bool RoomHandler::HandleRoomJoinRequest(
 
             // 새 참가자가 들어오면 actor 집합이 달라집니다. 새 context를 발급해야
             // 호스트가 권위 actor를 다시 만들고 이전 명단의 UDP가 섞이지 않습니다.
-            HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+            HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                 *sessionRef,
                 room,
                 true);
@@ -1204,7 +1205,7 @@ bool RoomHandler::HandleGameReadyRequest(
                     Room Job
     ---------------------------------------*/
 
-    room->PushJob(
+    (void)room->PushJob(
         [
             room,
             sessionRef,
@@ -1251,7 +1252,6 @@ bool RoomHandler::HandleGameReadyRequest(
     return true;
 }
 
-
 //방장의 플레이어 강퇴 요청을 처리하고 참가자들에게 결과를 알립니다.
 bool RoomHandler::HandlePlayerKickRequest(
     ClientSession& session,
@@ -1259,7 +1259,6 @@ bool RoomHandler::HandlePlayerKickRequest(
 {
     const auto hostPlayer = GetPlayer(session);
     const auto room = GetCurrentRoom(hostPlayer);
-
 
     if (hostPlayer == nullptr || room == nullptr)
     {
@@ -1283,7 +1282,7 @@ bool RoomHandler::HandlePlayerKickRequest(
 
     auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
 
-    room->PushJob(
+    (void)room->PushJob(
         [
             room,
             sessionRef,
@@ -1334,15 +1333,15 @@ bool RoomHandler::HandlePlayerKickRequest(
             /*-------------------------------
                         Target
             -------------------------------*/
-            
+
             const auto targetSession = sessionRef->GetSessionManager().FindByPlayerId(targetPlayerId);
-            
+
             const auto targetPlayer = targetSession == nullptr ? nullptr : targetSession->GetPlayer();
-        
+
             /*-------------------------------
                     Room Leave
             -------------------------------*/
-        
+
             if (room->Leave(targetPlayerId) != LeaveRoomResult::Success)
             {
                 response.Result = PacketResultCode::InvalidState;
@@ -1359,14 +1358,13 @@ bool RoomHandler::HandlePlayerKickRequest(
             /*----------------------------
                     Player/UDP
             -----------------------------*/
-            
+
             if (targetPlayer != nullptr)
             {
                 targetPlayer->LeaveRoom(roomId);
             }
 
             sessionRef->GetUdpService().RemoveByPlayerId(targetPlayerId);
-
 
             /*----------------------------
                     Host Response
@@ -1380,7 +1378,7 @@ bool RoomHandler::HandlePlayerKickRequest(
             /*----------------------------
                     Notification
             ----------------------------*/
-            
+
             LogRoomSuccess(
                 "room_left",
                 targetPlayerId,
@@ -1423,7 +1421,7 @@ bool RoomHandler::HandlePlayerKickRequest(
                 );
             }
 
-            HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+            HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                 *sessionRef,
                 room,
                 true);
@@ -1464,7 +1462,7 @@ bool RoomHandler::HandleGameStartRequest(
 
     auto sessionRef = std::static_pointer_cast<ClientSession>(session.shared_from_this());
 
-    room->PushJob(
+    (void)room->PushJob(
         [
             room,
             sessionRef,
@@ -1543,7 +1541,6 @@ bool RoomHandler::HandleGameStartRequest(
                 }
             }
 
-
             /*--------------------------------
                         Response
             ---------------------------------*/
@@ -1582,7 +1579,7 @@ bool RoomHandler::HandleGameStartRequest(
 
             if (room->IsHostAuthorityActive())
             {
-                HostAuthorityHandler::SendAuthorityContextNotifications(
+                HostAuthorityBroadcaster::SendAuthorityContextNotifications(
                     *sessionRef,
                     room);
             }
@@ -1623,7 +1620,7 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
             session.shared_from_this()
         );
 
-    room->PushJob(
+    (void)room->PushJob(
         [
             room,
             sessionRef,
@@ -1663,7 +1660,6 @@ bool RoomHandler::HandlePlayerSkinChangeRequest(
 
             if (response.Result != PacketResultCode::Success)
                 return;
-
 
             RoomPacket::BroadPlayerSkinChangeNotificationPacket notification{};
 

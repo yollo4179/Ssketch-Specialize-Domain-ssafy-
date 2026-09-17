@@ -180,7 +180,7 @@
     <ClCompile Include="Handler\Chat\ChatHandler.cpp" />
     <ClCompile Include="Handler\PacketHandler.cpp" />
     <ClCompile Include="Handler\Room\RoomHandler.cpp" />
-    <ClCompile Include="Handler\Utils\PacketUtils.cpp" />
+    <None Include="Handler\Utils\PacketUtils.cpp" />
     <ClCompile Include="Handler\Utils\StringUtils.cpp" />
     <ClCompile Include="Handler\Voice\VoiceHandler.cpp" />
     <ClCompile Include="Handler\Heartbeat\HeartbeatHandler.cpp" />
@@ -265,7 +265,25 @@
       <Project>{b64852f3-e8e9-4486-ac48-8c31b0761f84}</Project>
     </ProjectReference>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Application\GameLoop\GameLoopNetworkEvents.cpp" />
+    <ClInclude Include="Application\GameLoop\GameLoopNetworkEvents.h" />
+    <ClInclude Include="Model\Room\Services\GameLoop\GameLoopEvents.h" />
+    <ClInclude Include="Model\Room\Types\GameLoopTypes.h" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <ItemGroup>
+    <ClCompile Include="Network\Packet\PacketUtils.cpp" />
+    <ClInclude Include="Network\Packet\PacketUtils.h" />
+    <ClCompile Include="Network\Notifications\GameLoopBroadcaster.cpp" />
+    <ClInclude Include="Network\Notifications\GameLoopBroadcaster.h" />
+    <ClCompile Include="Network\Notifications\EvaluationBroadcaster.cpp" />
+    <ClInclude Include="Network\Notifications\EvaluationBroadcaster.h" />
+    <ClCompile Include="Network\Notifications\HostAuthorityBroadcaster.cpp" />
+    <ClInclude Include="Network\Notifications\HostAuthorityBroadcaster.h" />
+    <ClCompile Include="Application\HostAuthority\HostAuthorityRoomLifecycle.cpp" />
+    <ClInclude Include="Application\HostAuthority\HostAuthorityRoomLifecycle.h" />
+  </ItemGroup>
 </Project>

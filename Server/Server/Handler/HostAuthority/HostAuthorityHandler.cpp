@@ -1,7 +1,10 @@
 #include "pch.h"
+#include "Application/GameLoop/GameLoopNetworkEvents.h"
 
 #include "Handler/HostAuthority/HostAuthorityHandler.h"
-#include "Handler/Utils/PacketUtils.h"
+#include "Network/Packet/PacketUtils.h"
+#include "Network/Notifications/HostAuthorityBroadcaster.h"
+#include "Application/HostAuthority/HostAuthorityRoomLifecycle.h"
 
 #include "Model/Player/Player.h"
 #include "Model/Room/Room.h"
@@ -14,7 +17,6 @@
 
 #include "Session/ClientSession.h"
 #include "Session/SessionManager.h"
-
 
 #include <cmath>
 #include <cstddef>
@@ -56,16 +58,6 @@ namespace
 		};
 	}
 
-	HostAuthorityPacket::WorldContext ToWire(
-		const HostAuthorityWorldContext& context)
-	{
-		return {
-			.RoomIdentifier = static_cast<uint32>(context.RoomIdentifier),
-			.WorldEpoch = context.WorldEpoch,
-			.AuthorityEpoch = context.AuthorityEpoch
-		};
-	}
-
 	template <typename Value>
 	uint64 Fingerprint(const Value& value)
 	{
@@ -89,64 +81,6 @@ namespace
 			hash *= 1099511628211ull;
 		}
 		return hash;
-	}
-
-	template <typename Packet>
-	void BroadcastFixed(
-		ClientSession& source,
-		const std::shared_ptr<Room>& room,
-		PlayerId excludedPlayerId,
-		PacketIdentifier identifier,
-		const Packet& packet)
-	{
-		if (room == nullptr)
-			return;
-		for (const PlayerId playerId : room->GetPlayerIds())
-		{
-			if (playerId == excludedPlayerId)
-				continue;
-			const auto target = source.GetSessionManager().FindByPlayerId(playerId);
-			if (target != nullptr && target->IsConnected())
-				PacketUtils::SendFixed(*target, identifier, packet);
-		}
-	}
-
-	void SendObjectCommit(
-		ClientSession& target,
-		const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& sourcePrefix,
-		PacketBytes payload,
-		uint32 targetEntityIdentifier)
-	{
-		HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix prefix = sourcePrefix;
-		prefix.Header.packetId = static_cast<uint16>(
-			PacketIdentifier::S2CObjectStateCommitNotification);
-		prefix.ChangeCount = 0;
-		prefix.PayloadBytes = 0;
-
-		std::vector<BYTE> bytes(sizeof(prefix));
-		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
-		std::size_t offset = 0;
-		while (offset < payload.size())
-		{
-			HostAuthorityPacket::ObjectChangeHeader change{};
-			std::memcpy(&change, payload.data() + offset, sizeof(change));
-			const std::size_t changeSize = sizeof(change) + change.PayloadBytes;
-			if (change.AudienceEntityIdentifier == 0 ||
-				change.AudienceEntityIdentifier == targetEntityIdentifier)
-			{
-				bytes.insert(
-					bytes.end(),
-					payload.begin() + static_cast<std::ptrdiff_t>(offset),
-					payload.begin() + static_cast<std::ptrdiff_t>(offset + changeSize));
-				++prefix.ChangeCount;
-				prefix.PayloadBytes = static_cast<uint16>(
-					prefix.PayloadBytes + changeSize);
-			}
-			offset += changeSize;
-		}
-		prefix.Header.size = static_cast<uint16>(bytes.size());
-		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
-		PacketUtils::SendBytes(target, bytes);
 	}
 
 	bool ParseObjectCommit(
@@ -344,51 +278,6 @@ namespace
 			static_cast<int32>(phase.PhaseEndTick - prefix.HostTick) > 0;
 	}
 
-	void BroadcastWorldTransaction(
-		ClientSession& source,
-		const std::shared_ptr<Room>& room,
-		const HostAuthorityPacket::C2HWorldTransactionRequestPrefix& sourcePrefix,
-		PacketBytes payload)
-	{
-		HostAuthorityPacket::C2HWorldTransactionRequestPrefix prefix = sourcePrefix;
-		prefix.Header.packetId = static_cast<uint16>(
-			PacketIdentifier::H2CWorldTransactionNotification);
-		prefix.Header.size = static_cast<uint16>(sizeof(prefix) + payload.size());
-
-		std::vector<BYTE> bytes(sizeof(prefix));
-		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
-		bytes.insert(bytes.end(), payload.begin(), payload.end());
-		for (const PlayerId playerId : room->GetPlayerIds())
-		{
-			const auto target = source.GetSessionManager().FindByPlayerId(playerId);
-			if (target != nullptr && target->IsConnected())
-				PacketUtils::SendBytes(*target, bytes);
-		}
-	}
-
-	void SendAttackCommit(
-		ClientSession& target,
-		const HostAuthorityPacket::C2HAttackResultRequestPrefix& sourcePrefix,
-		const HostAuthorityPacket::AttackChangeHeader& change,
-		PacketBytes payload,
-		uint32 targetEntityIdentifier)
-	{
-		HostAuthorityPacket::C2HAttackResultRequestPrefix prefix = sourcePrefix;
-		prefix.Header.packetId = static_cast<uint16>(
-			PacketIdentifier::S2CAttackResultNotification);
-		const bool visible = change.AudienceEntityIdentifier == 0 ||
-			change.AudienceEntityIdentifier == targetEntityIdentifier;
-		prefix.ChangeCount = visible ? 1 : 0;
-		prefix.PayloadBytes = visible ? static_cast<uint16>(payload.size()) : 0;
-
-		std::vector<BYTE> bytes(sizeof(prefix));
-		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
-		if (visible) bytes.insert(bytes.end(), payload.begin(), payload.end());
-		prefix.Header.size = static_cast<uint16>(bytes.size());
-		std::memcpy(bytes.data(), &prefix, sizeof(prefix));
-		PacketUtils::SendBytes(target, bytes);
-	}
-
 	bool IsFinite(float value)
 	{
 		return std::isfinite(value);
@@ -432,23 +321,6 @@ namespace
 			" room_id=" + std::to_string(roomId));
 	}
 
-	void BroadcastSimulationEnded(
-		ClientSession& source,
-		const std::shared_ptr<Room>& room,
-		const HostAuthorityWorldContext& context,
-		HostAuthorityPacket::SimulationEndReason reason,
-		PlayerId excludedPlayerId)
-	{
-		HostAuthorityPacket::S2CSimulationEndedNotificationPacket notification{};
-		notification.Context = ToWire(context);
-		notification.Reason = reason;
-		BroadcastFixed(
-			source,
-			room,
-			excludedPlayerId,
-			PacketIdentifier::S2CSimulationEndedNotification,
-			notification);
-	}
 }
 
 // 2500 capability는 로그인/TCP 연결 직후 처리합니다. 이 값을 ClientSession에 보관해
@@ -487,9 +359,9 @@ bool HostAuthorityHandler::HandleProtocolCapability(
 			const auto sessionRef =
 				std::static_pointer_cast<ClientSession>(session.shared_from_this());
 			const auto room = resolved.Room;
-			room->PushJob([sessionRef, room]()
+			(void)room->PushJob([sessionRef, room]()
 			{
-				HostAuthorityHandler::ConfigureWaitingRoomAuthority(
+				HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
 					*sessionRef,
 					room,
 					false);
@@ -542,7 +414,7 @@ bool HostAuthorityHandler::HandleSimulationReady(
 		notification.StartHostTick = 1;
 		notification.RandomSeed = randomSeed;
 
-		BroadcastFixed(
+		HostAuthorityBroadcaster::BroadcastFixed(
 			*sessionRef,
 			room,
 			InvalidPlayerId,
@@ -550,9 +422,8 @@ bool HostAuthorityHandler::HandleSimulationReady(
 			notification);
 		room->SetState(RoomState::Playing);
 
-		SessionManager* sessionManager = &sessionRef->GetSessionManager();
-
-		room->StartGameLoop(*sessionManager);
+        room->StartGameLoop(std::make_shared<GameLoopNetworkEvents>(
+            room, sessionRef->GetSessionManager()));
 	});
 }
 
@@ -616,7 +487,7 @@ bool HostAuthorityHandler::HandleCharacterInteraction(
 		notification.TargetKind = packet.TargetKind;
 		notification.TargetIdentifier = packet.TargetIdentifier;
 		notification.Action = packet.Action;
-		BroadcastFixed(
+		HostAuthorityBroadcaster::BroadcastFixed(
 			*sessionRef,
 			room,
 			InvalidPlayerId,
@@ -824,17 +695,7 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 			room->AcceptHostObjectStateCommit(request);
 		if (accepted != HostAuthorityMutationResult::Accepted)
 		{
-			if (accepted == HostAuthorityMutationResult::Rejected)
-			{
-				LogManager::ChannelWarn(
-					"host_authority",
-					"object_state_commit_rejected",
-					"host_player_id=" + std::to_string(hostPlayerId) +
-					" room_id=" + std::to_string(room->GetRoomId()) +
-					" object_id=" + std::to_string(objectState.ObjectEntityIdentifier) +
-					" request_id=" + std::to_string(prefix.RequestIdentifier) +
-					" commit_sequence=" + std::to_string(prefix.CommitSequence));
-			}
+			// The service logs the rejection reason and compared state under the room lock.
 			return;
 		}
 		LogManager::ChannelInfo(
@@ -844,7 +705,10 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 			" room_id=" + std::to_string(room->GetRoomId()) +
 			" object_id=" + std::to_string(objectState.ObjectEntityIdentifier) +
 			" request_id=" + std::to_string(prefix.RequestIdentifier) +
-			" commit_sequence=" + std::to_string(prefix.CommitSequence));
+			" commit_sequence=" + std::to_string(prefix.CommitSequence) +
+			" object_revision=" + std::to_string(objectState.ObjectRevision) +
+			" world_epoch=" + std::to_string(prefix.Context.WorldEpoch) +
+			" authority_epoch=" + std::to_string(prefix.Context.AuthorityEpoch));
 
 		const PacketBytes committedPayload{
 			payloadCopy.data(), payloadCopy.size() };
@@ -853,7 +717,7 @@ bool HostAuthorityHandler::HandleObjectStateCommit(
 			const auto target = sessionRef->GetSessionManager().FindByPlayerId(playerId);
 			if (target == nullptr || target->IsConnected() == false)
 				continue;
-			SendObjectCommit(
+			HostAuthorityBroadcaster::SendObjectCommit(
 				*target,
 				prefix,
 				committedPayload,
@@ -937,7 +801,7 @@ bool HostAuthorityHandler::HandleAttackResult(
 			const auto target = sessionRef->GetSessionManager().FindByPlayerId(playerId);
 			if (target == nullptr || target->IsConnected() == false)
 				continue;
-			SendAttackCommit(
+			HostAuthorityBroadcaster::SendAttackCommit(
 				*target,
 				prefix,
 				change,
@@ -1007,7 +871,7 @@ bool HostAuthorityHandler::HandleWorldTransaction(
 
 		// 송신 완료가 아니라 방 전체가 받은 2710 확정이 페이즈 변경의 근거입니다.
 		// 호스트 자신도 포함해야 모든 참가자가 같은 경계를 적용합니다.
-		BroadcastWorldTransaction(
+		HostAuthorityBroadcaster::BroadcastWorldTransaction(
 			*sessionRef, room, prefix, committedPayload);
 	});
 }
@@ -1055,7 +919,7 @@ bool HostAuthorityHandler::HandleObjectSpawn(
 			" definition_id=" + std::to_string(packet.Record.PrefabDefinitionIdentifier));
 
 		HostAuthorityPacket::HostObjectSpawnPacket notification = packet;
-		BroadcastFixed(
+		HostAuthorityBroadcaster::BroadcastFixed(
 			*sessionRef,
 			room,
 			InvalidPlayerId,
@@ -1093,7 +957,7 @@ bool HostAuthorityHandler::HandleObjectDespawn(
 			return;
 
 		HostAuthorityPacket::HostObjectDespawnPacket notification = packet;
-		BroadcastFixed(
+		HostAuthorityBroadcaster::BroadcastFixed(
 			*sessionRef,
 			room,
 			playerId,
@@ -1137,7 +1001,7 @@ bool HostAuthorityHandler::HandleStateEffectApply(
 			return;
 
 		HostAuthorityPacket::HostStateEffectApplyPacket notification = packet;
-		BroadcastFixed(
+		HostAuthorityBroadcaster::BroadcastFixed(
 			*sessionRef,
 			room,
 			playerId,
@@ -1178,258 +1042,11 @@ bool HostAuthorityHandler::HandleStateEffectRemove(
 			return;
 
 		HostAuthorityPacket::HostStateEffectRemovePacket notification = packet;
-		BroadcastFixed(
+		HostAuthorityBroadcaster::BroadcastFixed(
 			*sessionRef,
 			room,
 			playerId,
 			PacketIdentifier::S2CStateEffectRemovedNotification,
 			notification);
 	});
-}
-
-// 게임 phase 역시 호스트가 제안하지만 Room의 단일 writer가 revision/epoch를 확정합니다.
-// Teardown은 권위 세대를 닫아 이후 도착하는 UDP snapshot도 즉시 무효화합니다.
-void HostAuthorityHandler::HandleAuthorityHostDeparture(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room,
-	PlayerId departingPlayerId)
-{
-	if (room == nullptr || departingPlayerId == InvalidPlayerId)
-		return;
-
-	HostAuthorityEndedInfo ended{};
-	if (room->EndHostAuthority(departingPlayerId, ended) == false)
-		return;
-
-	BroadcastSimulationEnded(
-		sourceSession,
-		room,
-		ended.Context,
-		HostAuthorityPacket::SimulationEndReason::HostLeft,
-		departingPlayerId);
-	sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
-}
-
-bool HostAuthorityHandler::HandleAuthorityHostStall(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room,
-	uint32 serverTick)
-{
-	if (room == nullptr)
-		return false;
-	// 기획 수치가 확정되기 전의 보수적인 초기 운용값입니다.
-	constexpr uint32 HostSnapshotStallTimeoutMilliseconds = 10'000;
-	const RoomId roomIdentifier = room->GetRoomId();
-	const PlayerId hostPlayerIdentifier = room->GetHostPlayerId();
-	HostAuthorityEndedInfo ended{};
-	const HostAuthorityStallCheckRequest request{
-		.ServerTick = serverTick,
-		.TimeoutMilliseconds = HostSnapshotStallTimeoutMilliseconds,
-		.EndedInfo = ended
-	};
-	if (room->EndHostAuthorityIfStalled(request) == false)
-	{
-		return false;
-	}
-
-	LogManager::ChannelError(
-		"host_authority",
-		"host_snapshot_stalled",
-		"room_id=" + std::to_string(roomIdentifier) +
-		" host_player_id=" + std::to_string(hostPlayerIdentifier) +
-		" world_epoch=" + std::to_string(ended.Context.WorldEpoch) +
-		" authority_epoch=" + std::to_string(ended.Context.AuthorityEpoch) +
-		" last_host_tick=" + std::to_string(ended.LastHostTick) +
-		" timeout_ms=" +
-			std::to_string(HostSnapshotStallTimeoutMilliseconds));
-
-	BroadcastSimulationEnded(
-		sourceSession,
-		room,
-		ended.Context,
-		HostAuthorityPacket::SimulationEndReason::HostStalled,
-		InvalidPlayerId);
-	sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
-	return true;
-}
-
-// 2502은 플레이어별 SelfEntityIdentifier만 달라지는 개인화 notification입니다.
-// HostPlayerIdentifier와 WorldContext는 방 전체가 같아야 하며, 이후 모든 2000/2700
-// 패킷이 이 context를 그대로 반향해야 합니다.
-void HostAuthorityHandler::SendAuthorityContextNotifications(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room)
-{
-	if (room == nullptr || room->IsHostAuthorityActive() == false)
-		return;
-	const HostAuthorityWorldContext context = room->GetHostAuthorityContext();
-	const PlayerId hostPlayerId = room->GetHostPlayerId();
-	for (const PlayerId playerId : room->GetPlayerIds())
-	{
-		const auto target = sourceSession.GetSessionManager().FindByPlayerId(playerId);
-		if (target == nullptr || target->IsConnected() == false ||
-			target->HasHostAuthorityCapability() == false)
-		{
-			continue;
-		}
-
-		HostAuthorityPacket::S2CAuthorityContextNotificationPacket notification{};
-		notification.Context = ToWire(context);
-		notification.HostPlayerIdentifier = static_cast<uint32>(hostPlayerId);
-		notification.SelfEntityIdentifier =
-			static_cast<uint32>(room->GetEntityId(playerId));
-		notification.SimulationFrequency = HostAuthorityPacket::SimulationHz;
-		notification.InputSendFrequency = HostAuthorityPacket::InputSendHz;
-		notification.SnapshotFrequency = HostAuthorityPacket::SnapshotHz;
-		notification.DynamicEntityIdentifierBase =
-			static_cast<uint32>(HostAuthorityPacket::DynamicEntityBase);
-		notification.ContentHash = HostAuthorityPacket::ContentHash;
-		notification.MaximumPlayers = static_cast<uint8>(
-			std::min<uint32>(4, room->GetMaxPlayerCount()));
-		PacketUtils::SendFixed(
-			*target,
-			PacketIdentifier::S2CAuthorityContextNotification,
-			notification);
-	}
-}
-
-void HostAuthorityHandler::SendSimulationStartedNotifications(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room,
-	uint32 startHostTick,
-	uint32 randomSeed)
-{
-	if (room == nullptr || room->IsHostAuthorityActive() == false)
-		return;
-
-	HostAuthorityPacket::S2CSimulationStartedNotificationPacket notification{};
-	notification.Context = ToWire(room->GetHostAuthorityContext());
-	notification.StartHostTick = startHostTick;
-	notification.RandomSeed = randomSeed;
-	BroadcastFixed(
-		sourceSession,
-		room,
-		InvalidPlayerId,
-		PacketIdentifier::S2CSimulationStartedNotification,
-		notification);
-}
-
-bool HostAuthorityHandler::ConfigureWaitingRoomAuthority(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room,
-	bool forceNewContext)
-{
-	if (room == nullptr || room->GetState() != RoomState::Waiting ||
-		room->GetRoomId() > std::numeric_limits<uint32>::max())
-	{
-		return false;
-	}
-
-	const std::vector<PlayerId> playerIds = room->GetPlayerIds();
-	if (playerIds.empty() || playerIds.size() > 4)
-		return false;
-
-	// 구형 좌표 fallback은 없습니다. 모두 같은 v3 schema를 협상한 방만 2000~2003를
-	// 열고, 혼합 버전 방은 정적 대기실로 남겨 GameStart 검증에서 명확히 거절합니다.
-	for (const PlayerId playerId : playerIds)
-	{
-		const auto target = sourceSession.GetSessionManager().FindByPlayerId(playerId);
-		if (target == nullptr || target->IsConnected() == false ||
-			target->HasHostAuthorityCapability() == false)
-		{
-			return false;
-		}
-	}
-
-	HostAuthorityWorldContext context{};
-	const uint32 waitingRoomSeed = static_cast<uint32>(room->GetRoomId());
-	const HostAuthorityWaitingRoomConfigurationRequest request{
-		.ContentHash = HostAuthorityPacket::ContentHash,
-		.RandomSeed = waitingRoomSeed,
-		.ExpectedPlayerIds = playerIds,
-		.ForceNewContext = forceNewContext,
-		.Context = context
-	};
-	if (room->ConfigureWaitingRoomAuthority(request) == false)
-	{
-		return false;
-	}
-
-	// context가 바뀌면 이전 호스트 endpoint를 기다리던 입력도 같은 세대가 아니므로
-	// 제거합니다. 다음 2000부터 현재 호스트 endpoint로 다시 큐잉됩니다.
-	if (forceNewContext)
-		sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
-
-	SendAuthorityContextNotifications(sourceSession, room);
-	SendSimulationStartedNotifications(sourceSession, room, 1, waitingRoomSeed);
-	return true;
-}
-
-bool HostAuthorityHandler::HandleMatchCompleted(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room,
-	const HostAuthorityEndedInfo& endedInfo
-)
-{
-	if (room == nullptr ||
-		room->GetState() != RoomState::Waiting)
-	{
-		return false;
-	}
-
-	if (endedInfo.Context.RoomIdentifier != room->GetRoomId())
-		return false;
-
-	BroadcastSimulationEnded(
-		sourceSession,
-		room,
-		endedInfo.Context,
-		HostAuthorityPacket::SimulationEndReason::Normal,
-		InvalidPlayerId
-	);
-
-	sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
-
-	return ConfigureWaitingRoomAuthority(
-		sourceSession,
-		room,
-		false
-	);
-}
-
-void HostAuthorityHandler::SendMembershipDeparture(
-	ClientSession& sourceSession,
-	const std::shared_ptr<Room>& room,
-	PlayerId departingPlayerId)
-{
-	if (room == nullptr || room->IsHostAuthorityActive() == false ||
-		departingPlayerId == room->GetHostPlayerId())
-	{
-		return;
-	}
-	const HostAuthorityWorldContext context = room->GetHostAuthorityContext();
-	const EntityId actorEntityId = room->GetEntityId(departingPlayerId);
-	const HostAuthorityIngressOrderRequest request{
-		.Context = context,
-		.PlayerIdentifier = departingPlayerId
-	};
-	const uint64 ingressOrder = room->NextHostAuthorityIngressOrder(request);
-	if (actorEntityId == InvalidEntityId || ingressOrder == 0)
-		return;
-
-	const auto host = sourceSession.GetSessionManager().FindByPlayerId(
-		room->GetHostPlayerId());
-	if (host == nullptr || host->IsConnected() == false)
-		return;
-
-	HostAuthorityPacket::S2CMembershipChangeNotificationPacket notification{};
-	notification.Context = ToWire(context);
-	notification.ActorEntityIdentifier = static_cast<uint32>(actorEntityId);
-	notification.PlayerIdentifier = static_cast<uint32>(departingPlayerId);
-	notification.State = HostAuthorityPacket::MembershipState::Disconnected;
-	notification.IngressOrder = ingressOrder;
-	PacketUtils::SendFixed(
-		*host,
-		PacketIdentifier::S2CMembershipChangeNotification,
-		notification);
 }
