@@ -2,6 +2,26 @@
 
 > **작성 2026-08-31 · 클라이언트(Unity) 작성 · 서버(C++) 합의 필요**
 
+## 서버 추가 계약 — 밤 아이템 지급 (2026-09-18)
+
+서버에 구현된 `S2CNightItemGrantedNotification = 2200`을 클라이언트가 수신한다.
+TCP Little Endian 4B 헤더(`size u16`, `packetId u16`)를 사용하며 sequence는 없다.
+전체 크기는 21B, payload는 17B다.
+
+| Payload offset | 필드 | 타입 |
+|---|---|---|
+| 0 | GameLoopId | u32 |
+| 4 | Round | u8 |
+| 5 | PlayerIdentifier | u64 |
+| 13 | ItemDefinitionId | u32 |
+
+서버는 밤 PhaseStart 통지 후 방 전체에 플레이어별 한 패킷씩 방송한다.
+라운드마다 플레이어에게 정의 ID 1~11 중 하나를 무작위 배정한다.
+GameLoopId·Round·PlayerIdentifier는 0이 아니다. ACK나 지급 요청은 없다.
+클라이언트는 같은 게임 루프·라운드·플레이어의 최초 배정을 보관한다.
+클라이언트는 배정을 플레이어별 생성·자동 획득 요청 및 호스트 장착 확정으로 연결한다.
+밤 종료 시 지급 오브젝트는 해제·숨김 처리한다. 기존 2400/2404/2408 계약을 사용한다.
+
 ## 0. 이 문서의 지위
 
 이 문서가 **Wire 계약의 유일한 원본**이다. 코드와 이 문서가 다르면 코드가 틀린 것이 아니라

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 /// <summary>참가자 한 명의 이름, 발화 강조, 마이크 상태를 표시합니다.</summary>
 public sealed class UI_RoomVoiceAccountRow : MonoBehaviour
 {
-    private static readonly Color WoodIdle = new Color(1f, 1f, 1f, .62f);
+    private static readonly Color WoodIdle = new Color(1f, 1f, 1f, .86f);
     private static readonly Color WoodSpeaking = new Color(1f, .96f, .74f, .98f);
     private static readonly Color WoodMuted = new Color(.86f, .8f, .7f, .72f);
     private static readonly Color Disconnected = new Color32(110, 103, 93, 255);
@@ -85,7 +85,7 @@ public sealed class UI_RoomVoiceAccountRow : MonoBehaviour
         UI_RoomVoice.SetRect(
             row._accountLabel.rectTransform,
             new Vector2(80f, -10f),
-            new Vector2(205f, 45f));
+            new Vector2(185f, 45f));
 
         row.BuildMicrophone(rowRect);
         return row;
@@ -106,7 +106,7 @@ public sealed class UI_RoomVoiceAccountRow : MonoBehaviour
         _accountLabel.text = nickname;
         _avatarInitial.text = nickname[0].ToString();
 
-        _canvasGroup.alpha = speaking ? 1f : muted ? .7f : connected ? .52f : .34f;
+        _canvasGroup.alpha = speaking ? 1f : muted ? .7f : connected ? .85f : .65f;
         _woodBackground.color = speaking ? WoodSpeaking : muted ? WoodMuted : WoodIdle;
         _speakingAccent.color = speaking ? UI_RoomVoice.Leaf : Color.clear;
         _avatarDisc.color = speaking ? UI_RoomVoice.Leaf : UI_RoomVoice.Cream;
@@ -126,16 +126,16 @@ public sealed class UI_RoomVoiceAccountRow : MonoBehaviour
     private void BuildMicrophone(RectTransform parent)
     {
         _micHead = UI_RoomVoice.CreateImage(parent, "MicrophoneHead");
-        UI_RoomVoice.SetRect(_micHead.rectTransform, new Vector2(303f, -16f), new Vector2(12f, 23f));
+        UI_RoomVoice.SetRect(_micHead.rectTransform, new Vector2(279f, -16f), new Vector2(12f, 23f));
 
         _micStem = UI_RoomVoice.CreateImage(parent, "MicrophoneStem");
-        UI_RoomVoice.SetRect(_micStem.rectTransform, new Vector2(308f, -39f), new Vector2(3f, 9f));
+        UI_RoomVoice.SetRect(_micStem.rectTransform, new Vector2(284f, -39f), new Vector2(3f, 9f));
 
         _micBase = UI_RoomVoice.CreateImage(parent, "MicrophoneBase");
-        UI_RoomVoice.SetRect(_micBase.rectTransform, new Vector2(302f, -48f), new Vector2(15f, 3f));
+        UI_RoomVoice.SetRect(_micBase.rectTransform, new Vector2(278f, -48f), new Vector2(15f, 3f));
 
         _muteSlash = UI_RoomVoice.CreateImage(parent, "MuteSlash");
-        UI_RoomVoice.SetRect(_muteSlash.rectTransform, new Vector2(298f, -18f), new Vector2(4f, 39f));
+        UI_RoomVoice.SetRect(_muteSlash.rectTransform, new Vector2(274f, -18f), new Vector2(4f, 39f));
         _muteSlash.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -43f);
     }
 }

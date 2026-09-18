@@ -40,6 +40,7 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
     private readonly IHostAuthoritySession _session;
     private readonly Dictionary<uint, Weapon> _weapons = new();
     private readonly HashSet<uint> _processingObjectEntities = new();
+    private readonly Dictionary<uint, uint> _expiredWeapons = new();
     private uint _commitSequence;
     private bool _disposed;
 
@@ -66,6 +67,13 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
         };
         LogPrinter.Log(LogTag.HostObject, $"[HostObject][호스트 등록] entity={replica.EntityIdentifier} " +
             $"definition={definitionIdentifier} kind={kind} attachment={attachmentIdentifier}");
+    }
+
+    public void Expire(uint entityIdentifier, uint assignedActor) => _expiredWeapons[entityIdentifier] = assignedActor;
+    public void Unregister(uint entityIdentifier)
+    {
+        _weapons.Remove(entityIdentifier);
+        _expiredWeapons.Remove(entityIdentifier);
     }
 
     public bool TryGet(uint entityIdentifier, out Registration registration)
@@ -102,6 +110,7 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
         _disposed = true;
         _objects.HostInteractionReceived -= OnInteraction;
         _weapons.Clear();
+        _expiredWeapons.Clear();
         _processingObjectEntities.Clear();
     }
 
@@ -132,6 +141,12 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
         {
             bool pickup = request.Action == HostObjectAction.PickupWeapon || request.Action == HostObjectAction.EquipWeapon;
             bool drop = request.Action == HostObjectAction.DropWeapon || request.Action == HostObjectAction.UnequipWeapon;
+            bool expired = _expiredWeapons.TryGetValue(request.ObjectEntityIdentifier, out uint assignedActor);
+            if (pickup && expired)
+            {
+                await SendResult(notification, HostObjectResultCode.InvalidState, 0);
+                return;
+            }
             if (!pickup && !drop)
             {
                 await SendResult(notification, HostObjectResultCode.InvalidState, 0);
@@ -142,7 +157,8 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
                 await SendResult(notification, HostObjectResultCode.Rejected, 0);
                 return;
             }
-            if (drop && weapon.Replica.HolderEntityIdentifier != notification.ActorEntityIdentifier)
+            if (drop && !(expired && assignedActor == notification.ActorEntityIdentifier) &&
+                weapon.Replica.HolderEntityIdentifier != notification.ActorEntityIdentifier)
             {
                 await SendResult(notification, HostObjectResultCode.Rejected, 0);
                 return;
@@ -158,6 +174,8 @@ public sealed class HostAuthorityWeaponObjectController : IDisposable
                     weapon.Kind, HostObjectMode.Equipped, actor, weapon.AttachmentIdentifier, 0, 0, 0, 0,
                     0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0)
                 : new HostObjectStateRecord(weapon.Replica.EntityIdentifier, revision, weapon.DefinitionIdentifier,
+                    // 서버 2408은 Equipped/Carried/WorldDynamic만 허용합니다.
+                    // 만료 아이템의 숨김은 씬 Binder가 처리하고 네트워크에는 정상 Drop을 확정합니다.
                     weapon.Kind, HostObjectMode.WorldDynamic, 0, 0, 0, 0, 0, 0,
                     transform.position.x, transform.position.y, transform.position.z,
                     transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w,

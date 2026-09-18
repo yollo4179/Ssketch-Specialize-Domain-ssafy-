@@ -23,16 +23,13 @@ public sealed class UI_RoomVoice : UIFixed
     internal static readonly Color Muted = new Color32(196, 69, 47, 255);
     internal static readonly Color Cream = new Color32(246, 230, 190, 255);
 
-    private enum Buttons { MuteButton }
-    private enum Texts { TitleLabel, StatusLabel, MuteLabel }
+    private enum Texts { StatusLabel }
     private enum Objects { AccountListRoot }
 
     private readonly List<UI_RoomVoiceAccountRow> _accountRows = new();
     private VoiceChatService _voice;
     private IRoomService _room;
     private TextMeshProUGUI _statusLabel;
-    private TextMeshProUGUI _muteLabel;
-    private Button _muteButton;
     private RectTransform _accountListRoot;
 
     internal static Texture2D WoodTexture { get; private set; }
@@ -68,14 +65,11 @@ public sealed class UI_RoomVoice : UIFixed
     protected override void OnInitialize()
     {
         base.OnInitialize();
-        Bind<Button>(typeof(Buttons));
         Bind<TextMeshProUGUI>(typeof(Texts));
         Bind<GameObject>(typeof(Objects));
-        _muteButton = GetButton((int)Buttons.MuteButton);
         _statusLabel = Get<TextMeshProUGUI>((int)Texts.StatusLabel);
-        _muteLabel = Get<TextMeshProUGUI>((int)Texts.MuteLabel);
         _accountListRoot = GetObject((int)Objects.AccountListRoot)?.GetComponent<RectTransform>();
-        if (_muteButton == null || _statusLabel == null || _muteLabel == null || _accountListRoot == null)
+        if (_statusLabel == null || _accountListRoot == null)
             throw new InvalidOperationException("UI_RoomVoice 필수 컴포넌트 바인딩이 누락되었습니다.");
     }
 
@@ -86,65 +80,23 @@ public sealed class UI_RoomVoice : UIFixed
         _voice.Changed += OnVoiceChanged;
         _voice.ParticipantsChanged += Render;
         _room.Changed += OnRoomChanged;
-        _muteButton.onClick.AddListener(ToggleMute);
         Render();
     }
 
     private void Build(RectTransform parent)
     {
-        TextMeshProUGUI title = CreateLabel(parent, nameof(Texts.TitleLabel), 29f, FontStyles.Bold);
-        title.text = "음성 채팅";
-        title.color = Cream;
-        title.alignment = TextAlignmentOptions.MidlineLeft;
-        SetRect(title.rectTransform, new Vector2(12f, 0f), new Vector2(145f, 42f));
-
         TextMeshProUGUI status = CreateLabel(parent, nameof(Texts.StatusLabel), 19f, FontStyles.Normal);
-        status.alignment = TextAlignmentOptions.MidlineRight;
+        status.alignment = TextAlignmentOptions.MidlineLeft;
         status.overflowMode = TextOverflowModes.Ellipsis;
-        SetRect(status.rectTransform, new Vector2(157f, 2f), new Vector2(197f, 38f));
+        SetRect(status.rectTransform, new Vector2(12f, -44f), new Vector2(ListWidth, AccountRowHeight));
 
         GameObject listObject = new GameObject(nameof(Objects.AccountListRoot), typeof(RectTransform));
         RectTransform listRect = listObject.GetComponent<RectTransform>();
         listRect.SetParent(parent, false);
         SetRect(listRect, new Vector2(12f, -44f), new Vector2(ListWidth, ListHeight));
-
-        GameObject buttonObject = new GameObject(
-            nameof(Buttons.MuteButton),
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(RawImage),
-            typeof(Button));
-        RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
-        buttonRect.SetParent(parent, false);
-        SetRect(buttonRect, new Vector2(98f, -337f), new Vector2(256f, 48f));
-
-        RawImage buttonImage = buttonObject.GetComponent<RawImage>();
-        buttonImage.texture = WoodTexture;
-        buttonImage.uvRect = new Rect(0f, .2f, 1f, .58f);
-        buttonImage.color = new Color(1f, 1f, 1f, .86f);
-
-        Button button = buttonObject.GetComponent<Button>();
-        ColorBlock colors = button.colors;
-        colors.normalColor = Color.white;
-        colors.highlightedColor = new Color(1f, .94f, .72f, 1f);
-        colors.pressedColor = new Color(.72f, .56f, .37f, 1f);
-        colors.disabledColor = new Color(.45f, .45f, .45f, .55f);
-        colors.colorMultiplier = 1f;
-        button.colors = colors;
-        button.targetGraphic = buttonImage;
-
-        TextMeshProUGUI label = CreateLabel(
-            buttonRect, nameof(Texts.MuteLabel), 22f, FontStyles.Bold);
-        label.alignment = TextAlignmentOptions.Center;
-        label.color = Ink;
-        label.rectTransform.anchorMin = Vector2.zero;
-        label.rectTransform.anchorMax = Vector2.one;
-        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
     }
 
-    private void ToggleMute() => TryToggleMute();
-
-    /// <summary>버튼과 WaitingRoom V 단축키가 공유하는 마이크 토글 경로입니다.</summary>
+    /// <summary>WaitingRoom V 단축키로 마이크를 토글합니다.</summary>
     public bool TryToggleMute()
     {
         if (_voice == null || !_voice.Current.IsInChannel) return false;
@@ -165,16 +117,18 @@ public sealed class UI_RoomVoice : UIFixed
         if (_voice == null || _room == null) return;
 
         VoiceChatSnapshot state = _voice.Current;
+        bool connected = state.IsInChannel;
+        _accountListRoot.gameObject.SetActive(connected);
+        _statusLabel.gameObject.SetActive(!connected);
         _statusLabel.text = state.State == VoiceChatState.Faulted
-            ? "연결 오류"
-            : StateText(state.State);
+            ? "음성채팅 연결 오류"
+            : "음성채팅 연결 중";
         _statusLabel.color = state.State == VoiceChatState.Faulted
             ? new Color(1f, .48f, .4f, .95f)
-            : new Color(Cream.r, Cream.g, Cream.b, .78f);
+            : Cream;
 
-        RenderAccountRows(_room.Current, _voice.Participants, state.IsInputMuted);
-        _muteLabel.text = state.IsInputMuted ? "V  마이크 켜기" : "V  마이크 끄기";
-        _muteButton.interactable = state.IsInChannel;
+        if (connected)
+            RenderAccountRows(_room.Current, _voice.Participants, state.IsInputMuted);
     }
 
     private void RenderAccountRows(
@@ -209,18 +163,6 @@ public sealed class UI_RoomVoice : UIFixed
             if (participants[i].GamePlayerId == playerId) return participants[i];
         return null;
     }
-
-    private static string StateText(VoiceChatState state) => state switch
-    {
-        VoiceChatState.Initializing => "초기화 중",
-        VoiceChatState.LoggingIn => "로그인 중",
-        VoiceChatState.Ready => "채널 대기",
-        VoiceChatState.JoiningChannel => "연결 중",
-        VoiceChatState.JoinedChannel => "연결됨",
-        VoiceChatState.LeavingChannel => "연결 종료 중",
-        VoiceChatState.LoggedOut => "로그아웃",
-        _ => string.Empty
-    };
 
     internal static TextMeshProUGUI CreateLabel(
         Transform parent,
@@ -271,6 +213,5 @@ public sealed class UI_RoomVoice : UIFixed
             _voice.ParticipantsChanged -= Render;
         }
         if (_room != null) _room.Changed -= OnRoomChanged;
-        _muteButton?.onClick.RemoveListener(ToggleMute);
     }
 }

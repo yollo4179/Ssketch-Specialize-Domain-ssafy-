@@ -24,6 +24,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         new InteractionPromptHint(eInteractionPromptKey.Shift, "달리기"),
         new InteractionPromptHint(eInteractionPromptKey.Space, "점프"),
         new InteractionPromptHint(eInteractionPromptKey.T, "채팅"),
+        new InteractionPromptHint(eInteractionPromptKey.V, "마이크 켜기/끄기"),
         new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 보기"),
         new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
     };
@@ -31,6 +32,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private static readonly InteractionPromptHint[] PlayerListHints =
     {
         new InteractionPromptHint(eInteractionPromptKey.T, "채팅"),
+        new InteractionPromptHint(eInteractionPromptKey.V, "마이크 켜기/끄기"),
         new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 닫기"),
         new InteractionPromptHint(eInteractionPromptKey.Escape, "플레이어 목록 닫기")
     };

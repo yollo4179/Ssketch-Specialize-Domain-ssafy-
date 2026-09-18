@@ -249,6 +249,8 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
 
     private void Update()
     {
+        // 2401 뒤에 붙는 Replica도 자동 지급 전에 구독해야 장착 표현·입력이 활성화됩니다.
+        ResolveNetworkReplica();
         if (_player == null || !_held)
         {
             return;
@@ -323,6 +325,16 @@ public sealed class HitscanGun : MonoBehaviour, IHeldItem, IInteractable, IWeapo
             return;
         }
         ApplyDrop();
+    }
+
+    public void DiscardForNightEnd()
+    {
+        if (_held && _player != null) ApplyDrop();
+        else HeldItemUtility.NotifyDropped(this);
+        _held = false;
+        StopAllCoroutines();
+        transform.SetParent(null, true);
+        gameObject.SetActive(false);
     }
 
     private void ApplyDrop()

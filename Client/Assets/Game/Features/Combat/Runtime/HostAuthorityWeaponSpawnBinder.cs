@@ -11,14 +11,36 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
     private readonly Dictionary<uint, uint> _holderByObject = new();
     private readonly HashSet<uint> _remoteHoldersScratch = new();
     private bool _spawnRequested;
+    private bool _grantedOnly;
+    private readonly Dictionary<uint, Component> _grantedWeapons = new();
 
-    public void Configure(AppServices services, Func<uint, Transform> resolveCharacter)
+    public void Configure(AppServices services, Func<uint, Transform> resolveCharacter, bool grantedOnly = false)
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _resolveCharacter = resolveCharacter ?? throw new ArgumentNullException(nameof(resolveCharacter));
+        _grantedOnly = grantedOnly;
         _services.HostObjects.ObjectSpawned += OnSpawned;
         LogPrinter.Log(LogTag.HostObject, $"[HostObject][Binder] 준비 완료 player={_services.UserSession.PlayerId} " +
             $"host={_services.HostSession.HostPlayerIdentifier} simulating={_services.HostSession.IsSimulating}");
+    }
+
+    public void RegisterGrantedWeapon(uint entity, Component weapon) => _grantedWeapons[entity] = weapon;
+
+    public void ForgetGrantedWeapon(uint entity, bool unregister = true)
+    {
+        if (_grantedWeapons.TryGetValue(entity, out var weapon) && weapon != null)
+        {
+            var replica = weapon.GetComponent<HostAuthorityObjectReplica>();
+            if (replica != null && _observedReplicas.Remove(replica))
+                replica.StateApplied -= OnWeaponStateApplied;
+        }
+        if (unregister) _grantedWeapons.Remove(entity);
+        if (_holderByObject.TryGetValue(entity, out uint holder))
+        {
+            _holderByObject.Remove(entity);
+            RefreshRemoteEquipmentMode(holder);
+        }
+        if (unregister) _services.HostWeaponObjects.Unregister(entity);
     }
 
     private void OnDestroy()
@@ -40,7 +62,7 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         // Animator Controller 재바인딩이 매 프레임 발생하지 않습니다.
         RefreshAllRemoteEquipmentModes();
 
-        if (_spawnRequested || _services == null || !_services.HostSession.IsSimulating ||
+        if (_grantedOnly || _spawnRequested || _services == null || !_services.HostSession.IsSimulating ||
             _services.UserSession.PlayerId != _services.HostSession.HostPlayerIdentifier) return;
         _spawnRequested = true;
         LogPrinter.Log(LogTag.HostObject, "[HostObject] 호스트 무기 스폰 요청을 전송합니다.");
@@ -118,12 +140,15 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         LogPrinter.Log(LogTag.HostObject, $"[HostObject][2400 전송] definition={definition} entity={entity}");
     }
 
+    public void BindGrantedSpawn(ObjectSpawnNotification notification) => OnSpawned(notification);
+
     private void OnSpawned(ObjectSpawnNotification notification)
     {
         HostObjectSpawnRequest spawn = notification.Spawn;
         LogPrinter.Log(LogTag.HostObject, $"[HostObject][2401 수신] definition={spawn.PrefabDefinitionIdentifier} " +
             $"entity={spawn.EntityIdentifier}");
-        Component weapon = FindWeaponByDefinition(spawn.PrefabDefinitionIdentifier);
+        Component weapon = _grantedWeapons.TryGetValue(spawn.EntityIdentifier, out var granted)
+            ? granted : (_grantedOnly ? null : FindWeaponByDefinition(spawn.PrefabDefinitionIdentifier));
         if (weapon == null) return;
         HostAuthorityObjectReplica replica = weapon.GetComponent<HostAuthorityObjectReplica>();
         if (replica == null) replica = weapon.gameObject.AddComponent<HostAuthorityObjectReplica>();

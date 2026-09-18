@@ -19,7 +19,8 @@ public enum eInteractionPromptKey
     Tab,
     Escape,
     MouseLeft,
-    MouseRight
+    MouseRight,
+    V
 }
 
 /// <summary>우측 조작 안내 목록에 제출하는 항목 하나입니다.</summary>
@@ -63,6 +64,7 @@ public sealed class UI_InteractionPrompt : UIFixed
         eInteractionPromptKey.Shift,
         eInteractionPromptKey.Space,
         eInteractionPromptKey.T,
+        eInteractionPromptKey.V,
         eInteractionPromptKey.Tab,
         eInteractionPromptKey.Escape,
         eInteractionPromptKey.E,
@@ -79,7 +81,7 @@ public sealed class UI_InteractionPrompt : UIFixed
     private const float RowHeight = 48f;
     private const float HorizontalPadding = 20f;
     private const float VerticalPadding = 14f;
-    private const int BasicKeyCount = 6;
+    private const int BasicKeyCount = 7;
     private const float SectionGap = 20f;
 
     private readonly Dictionary<object, SourceHints> _sources =

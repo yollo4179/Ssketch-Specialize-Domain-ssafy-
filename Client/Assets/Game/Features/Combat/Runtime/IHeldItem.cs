@@ -12,4 +12,7 @@ public interface IHeldItem
     ePrefabId ItemPrefabId { get; }
 
     void Drop();
+
+    /// <summary>페이즈 종료 시 요청 없이 로컬 표현을 해제하고 숨깁니다.</summary>
+    void DiscardForNightEnd();
 }
