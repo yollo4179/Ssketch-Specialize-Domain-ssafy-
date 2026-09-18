@@ -37,6 +37,7 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
     private StunnableActor _localStunnable;
     private Func<uint, Transform> _resolveEntity;
     private HostAuthorityWeaponObjectController _weapons;
+    private PoolScope _poolScope;
 
     private bool _configured;
 
@@ -63,8 +64,12 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
         HostAuthorityLocalCharacter localCharacter,
         StunnableActor localStunnable,
         Func<uint, Transform> resolveEntity,
-        HostAuthorityWeaponObjectController weapons)
+        HostAuthorityWeaponObjectController weapons,
+        PoolScope poolScope = null)
     {
+        // 맨손 타격 이펙트를 빌리는 데 씁니다. 없으면 PooledParticleEffect 가 조용히
+        // 넘어가므로, 풀을 주지 않는 샌드박스에서도 그대로 동작합니다.
+        _poolScope = poolScope;
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _localCharacter = localCharacter;
@@ -192,6 +197,15 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
 
         Transform target = _resolveEntity(shot.HitEntityIdentifier);
         if (target == null) return;
+
+        // 맨손 타격은 무기 오브젝트가 없어 PresentWeaponResult 가 찾지 못합니다
+        // (2708 의 무기 엔티티 자리에 공격자 본인의 엔티티가 실립니다). 그래서 여기서
+        // 직접 냅니다 — 예전에는 호스트의 판정 경로에서만 내고 있어 <b>호스트 화면에만</b>
+        // 보였습니다.
+        if (shot.WeaponDefinitionIdentifier == (uint)ePrefabId.BARE_HAND)
+        {
+            BareHandAttack.PresentHit(target.position, _poolScope);
+        }
 
         Debug.DrawLine(shot.EndPoint, target.position, Color.red, 0.1f);
     }

@@ -1095,7 +1095,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             local,
             stunnable,
             ResolveHostEntityTransform,
-            services.HostWeaponObjects);
+            services.HostWeaponObjects,
+            _poolScope);
 
         HostAuthorityAttackController attack =
             gameObject.AddComponent<HostAuthorityAttackController>();

@@ -82,19 +82,9 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
     {
         List<WeaponEntry> found = new List<WeaponEntry>();
 
-        HitscanGun gun = FindFirstObjectByType<HitscanGun>();
-        if (gun != null) found.Add(new WeaponEntry(gun, ePrefabId.PICKUP_PISTOL));
-
-        foreach (PickupStunWeapon melee in
-            FindObjectsByType<PickupStunWeapon>(FindObjectsSortMode.None))
-        {
-            if (melee.ItemPrefabId == ePrefabId.PICKUP_CLUB)
-                found.Add(new WeaponEntry(melee, ePrefabId.PICKUP_CLUB));
-        }
-
-        BazookaWeapon bazooka = FindFirstObjectByType<BazookaWeapon>();
-        if (bazooka != null) found.Add(new WeaponEntry(bazooka, ePrefabId.PICKUP_BAZOOKA));
-
+        // **무기 종류를 묻는 분기가 없습니다.** 구현된 무기 6종이 전부 공용 픽업 +
+        // 카탈로그 정의로 통일되어, 정의의 NetworkDefinitionId 하나로 모입니다.
+        // 새 무기는 카탈로그에 번호만 넣으면 여기를 고치지 않아도 멀티에 올라갑니다.
         foreach (CatalogWeapon catalog in
             FindObjectsByType<CatalogWeapon>(FindObjectsSortMode.None))
         {
@@ -260,10 +250,4 @@ public sealed class HostAuthorityWeaponSpawnBinder : MonoBehaviour
         return null;
     }
 
-    private static PickupStunWeapon FindClub()
-    {
-        foreach (PickupStunWeapon weapon in FindObjectsByType<PickupStunWeapon>(FindObjectsSortMode.None))
-            if (weapon.ItemPrefabId == ePrefabId.PICKUP_CLUB) return weapon;
-        return null;
-    }
 }
