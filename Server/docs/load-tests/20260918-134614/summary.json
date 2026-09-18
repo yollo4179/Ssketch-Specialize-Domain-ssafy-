@@ -1,0 +1,111 @@
+{
+  "logical_cpus": 22,
+  "build": "Debug x64",
+  "results": [
+    {
+      "clients": 4,
+      "rooms": 1,
+      "duration_seconds": 15.005,
+      "setup_seconds": 0.124,
+      "actual_send_hz_per_stream": 29.99,
+      "measured_udp_inbound_packets": 1950,
+      "snapshot_expected": 1560,
+      "snapshot_received": 1560,
+      "snapshot_missing_percent": 0.0,
+      "input_expected": 1560,
+      "input_received": 1560,
+      "input_missing_percent": 0.0,
+      "snapshot_relay_ms": {
+        "count": 1560,
+        "mean": 0.296,
+        "p95": 0.551,
+        "p99": 0.775,
+        "max": 1.227
+      },
+      "input_relay_ms": {
+        "count": 1560,
+        "mean": 0.312,
+        "p95": 0.62,
+        "p99": 0.816,
+        "max": 1.169
+      },
+      "tcp_request_ms": {
+        "900": {
+          "count": 4,
+          "mean": 0.612,
+          "p95": 0.611,
+          "p99": 0.611,
+          "max": 0.696
+        },
+        "2500": {
+          "count": 4,
+          "mean": 0.462,
+          "p95": 0.456,
+          "p99": 0.456,
+          "max": 0.625
+        },
+        "1000": {
+          "count": 1,
+          "mean": 3.933,
+          "p95": 3.933,
+          "p99": 3.933,
+          "max": 3.933
+        },
+        "1004": {
+          "count": 3,
+          "mean": 0.66,
+          "p95": 0.41,
+          "p99": 0.41,
+          "max": 1.174
+        },
+        "1010": {
+          "count": 3,
+          "mean": 0.568,
+          "p95": 0.348,
+          "p99": 0.348,
+          "max": 1.097
+        },
+        "1016": {
+          "count": 1,
+          "mean": 0.37,
+          "p95": 0.37,
+          "p99": 0.37,
+          "max": 0.37
+        }
+      },
+      "grant_notifications": 16,
+      "grant_after_night_ms": {
+        "count": 16,
+        "mean": 0.362,
+        "p95": 0.513,
+        "p99": 0.513,
+        "max": 0.533
+      },
+      "errors": {},
+      "server_cpu_percent_one_core": {
+        "count": 31,
+        "mean": 2.714,
+        "p95": 9.363,
+        "p99": 12.513,
+        "max": 12.532
+      },
+      "server_rss_mb": {
+        "count": 31,
+        "mean": 10.783,
+        "p95": 10.863,
+        "p99": 10.863,
+        "max": 10.863
+      },
+      "load_generator_schedule_lag_ms": {
+        "count": 450,
+        "mean": 8.389,
+        "p95": 15.396,
+        "p99": 16.354,
+        "max": 16.743
+      },
+      "server_alive": true,
+      "server_pid": 5332,
+      "log_directory": "C:\\01_D204\\S15P21D204\\Server\\docs\\load-tests\\20260918-134614\\clients-4"
+    }
+  ]
+}

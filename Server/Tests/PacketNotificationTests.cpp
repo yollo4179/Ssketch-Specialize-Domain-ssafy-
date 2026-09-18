@@ -116,10 +116,20 @@ void ArtworkOwnershipWireFormat()
         "owner and carrier wire fields conflated");
 }
 
-int main()
+void SessionManagerIndexTests();
+void SessionLookupBenchmark();
+
+int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string(argv[1]) == "--session-lookup-benchmark")
+    {
+        SessionLookupBenchmark();
+        return 0;
+    }
     try
     {
+        SessionManagerIndexTests();
+        std::cout << "PASS player-session index lifecycle, duplicate identity and concurrent removal\n";
         GameLoopWireFormat();
         ArtworkOwnershipWireFormat();
         std::cout << "PASS artwork ownership packet\n";

@@ -1,0 +1,105 @@
+{
+  "clients": 40,
+  "rooms": 10,
+  "duration_seconds": 20.01,
+  "setup_seconds": 0.164,
+  "actual_send_hz_per_stream": 29.99,
+  "measured_udp_inbound_packets": 27000,
+  "snapshot_expected": 21600,
+  "snapshot_received": 21600,
+  "snapshot_missing_percent": 0.0,
+  "input_expected": 21600,
+  "input_received": 21600,
+  "input_missing_percent": 0.0,
+  "snapshot_relay_ms": {
+    "count": 21600,
+    "mean": 1.694,
+    "p95": 3.222,
+    "p99": 4.731,
+    "max": 29.443
+  },
+  "input_relay_ms": {
+    "count": 21600,
+    "mean": 2.142,
+    "p95": 3.817,
+    "p99": 5.646,
+    "max": 16.641
+  },
+  "tcp_request_ms": {
+    "900": {
+      "count": 40,
+      "mean": 2.456,
+      "p95": 2.816,
+      "p99": 3.162,
+      "max": 3.702
+    },
+    "2500": {
+      "count": 40,
+      "mean": 3.485,
+      "p95": 4.853,
+      "p99": 4.858,
+      "max": 4.978
+    },
+    "1000": {
+      "count": 10,
+      "mean": 15.52,
+      "p95": 19.213,
+      "p99": 19.213,
+      "max": 20.1
+    },
+    "1004": {
+      "count": 30,
+      "mean": 1.766,
+      "p95": 9.839,
+      "p99": 10.837,
+      "max": 12.857
+    },
+    "1010": {
+      "count": 30,
+      "mean": 1.766,
+      "p95": 2.473,
+      "p99": 2.536,
+      "max": 2.609
+    },
+    "1016": {
+      "count": 10,
+      "mean": 2.596,
+      "p95": 3.32,
+      "p99": 3.32,
+      "max": 3.345
+    }
+  },
+  "grant_notifications": 160,
+  "grant_after_night_ms": {
+    "count": 160,
+    "mean": 0.008,
+    "p95": 0.015,
+    "p99": 0.072,
+    "max": 0.085
+  },
+  "errors": {},
+  "server_cpu_percent_one_core": {
+    "count": 41,
+    "mean": 15.26,
+    "p95": 34.446,
+    "p99": 34.448,
+    "max": 35.458
+  },
+  "server_rss_mb": {
+    "count": 41,
+    "mean": 12.004,
+    "p95": 12.102,
+    "p99": 12.105,
+    "max": 12.129
+  },
+  "load_generator_schedule_lag_ms": {
+    "count": 600,
+    "mean": 7.716,
+    "p95": 16.209,
+    "p99": 18.066,
+    "max": 19.031
+  },
+  "server_alive": true,
+  "server_pid": 25088,
+  "log_directory": "C:\\01_D204\\S15P21D204\\Server\\docs\\load-tests\\20260918-134646\\clients-40"
+}
