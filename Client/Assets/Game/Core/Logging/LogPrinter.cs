@@ -42,6 +42,7 @@ public static class LogPrinter
         { LogTag.HousePaintingDisplay, false },
 
         // 전투, 무기 및 기절
+        { LogTag.NightItem, false },
         { LogTag.전투, false },
         { LogTag.무기, false },
         { LogTag.Stun, false },

@@ -178,6 +178,82 @@ public sealed class GameLoopClientServiceTests
             "새 세대의 2904가 오기 전에는 이전 PhaseStart를 재생하면 안 됩니다.");
     }
 
+    [Test]
+    public void NightItems_RetainEveryPlayerAndSuppressDuplicateOrConflictingGrants()
+    {
+        using var items = new NightItemGrantService(_network, _service, _session);
+        int granted = 0;
+        items.Granted += _ => granted++;
+        StartDaytime();
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 1));
+        Assert.IsNull(items.LocalGrant);
+        _network.Publish(new GamePhaseStartNotification(10, 8, 1, ServerGameLoopPhase.Night, 31000, 211000));
+        _network.Publish(new NightItemGrantedNotification(9, 1, 42, 1));
+        _network.Publish(new NightItemGrantedNotification(10, 2, 42, 1));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 12));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 3));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 3));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 4));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 43, 11));
+        Assert.AreEqual(2, granted);
+        Assert.AreEqual(3u, items.LocalGrant.ItemDefinitionId);
+        Assert.IsTrue(items.TryGetGrant(43, out var remote));
+        Assert.AreEqual(11u, remote.ItemDefinitionId);
+        _network.Publish(new GamePhaseStartNotification(10, 9, 1, ServerGameLoopPhase.Dawn, 211000, 241000));
+        Assert.AreEqual(2, items.Grants.Count);
+        _network.Publish(new GameRoundStartNotification(10, 10, 2, 3, 241000));
+        Assert.IsEmpty(items.Grants);
+        _network.Publish(new GamePhaseStartNotification(10, 11, 2, ServerGameLoopPhase.Night, 271000, 451000));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 1));
+        Assert.IsEmpty(items.Grants);
+        _network.Publish(new NightItemGrantedNotification(10, 2, 42, 5));
+        Assert.AreEqual(5u, items.LocalGrant.ItemDefinitionId);
+        _service.Reset();
+        Assert.IsEmpty(items.Grants);
+    }
+
+    [Test]
+    public void NightItems_ClearOnLoopEndAndDisposeUnsubscribes()
+    {
+        var items = new NightItemGrantService(_network, _service, _session);
+        StartDaytime();
+        _network.Publish(new GamePhaseStartNotification(10, 8, 1, ServerGameLoopPhase.Night, 31000, 211000));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 3));
+        int cleared = 0;
+        items.Cleared += () => cleared++;
+        _network.Publish(new GameLoopEndNotification(10, 9, GameLoopEndReason.Completed, 1, 211000));
+        Assert.IsEmpty(items.Grants);
+        Assert.AreEqual(1, cleared);
+        items.Dispose();
+        items.Dispose();
+        _network.Publish(new GameLoopStartNotification(20, 1, 3, 1, ServerGameLoopPhase.Night, 1, 2));
+        _network.Publish(new GamePhaseStartNotification(20, 1, 1, ServerGameLoopPhase.Night, 1, 2));
+        _network.Publish(new NightItemGrantedNotification(20, 1, 42, 3));
+        Assert.IsEmpty(items.Grants);
+    }
+
+    [Test]
+    public void NightItems_ClearOnNewLoopAndConnectionLoss()
+    {
+        using var items = new NightItemGrantService(_network, _service, _session);
+        StartDaytime();
+        _network.Publish(new GamePhaseStartNotification(10, 8, 1, ServerGameLoopPhase.Night, 31000, 211000));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 3));
+        _network.Publish(new GameLoopStartNotification(20, 1, 3, 1, ServerGameLoopPhase.Night, 1, 2));
+        Assert.IsEmpty(items.Grants);
+        _network.Publish(new GamePhaseStartNotification(20, 1, 1, ServerGameLoopPhase.Night, 1, 2));
+        _network.Publish(new NightItemGrantedNotification(10, 1, 42, 3));
+        Assert.IsEmpty(items.Grants);
+        _network.Publish(new NightItemGrantedNotification(20, 1, 42, 5));
+        _network.ChangeState(NetworkConnectionState.Disconnected);
+        Assert.IsEmpty(items.Grants);
+        _network.Publish(new GameLoopStartNotification(30, 1, 3, 1, ServerGameLoopPhase.Night, 1, 2));
+        _network.Publish(new GamePhaseStartNotification(30, 1, 1, ServerGameLoopPhase.Night, 1, 2));
+        _network.Publish(new NightItemGrantedNotification(30, 1, 42, 5));
+        _network.ChangeState(NetworkConnectionState.Faulted);
+        Assert.IsEmpty(items.Grants);
+    }
+
     private void StartDaytime()
     {
         _network.Publish(new GameLoopStartNotification(
@@ -194,6 +270,7 @@ public sealed class GameLoopClientServiceTests
         public NetworkConnectionState State => NetworkConnectionState.Connected;
         public IMessageDispatcher Messages => _messages;
         public event Action<NetworkConnectionState> StateChanged;
+        public void ChangeState(NetworkConnectionState state) => StateChanged?.Invoke(state);
         public event Action<NetworkError> Faulted;
         public Task ConnectAsync(NetworkEndpoint endpoint, CancellationToken token = default) =>
             Task.CompletedTask;

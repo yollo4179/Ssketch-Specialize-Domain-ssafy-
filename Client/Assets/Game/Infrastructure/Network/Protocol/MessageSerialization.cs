@@ -239,6 +239,9 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.AttackResultNotification,
             new AttackResultNotificationCodec(), NetworkMessageTransport.Tcp)
 
+        .Register(PacketId.NightItemGrantedNotification,
+            new NightItemGrantedNotificationCodec(), NetworkMessageTransport.Tcp)
+
         // Server authoritative GameLoop (2900~2999)
         .Register(PacketId.GameLoopStartNotification,
             new GameLoopStartNotificationCodec(), NetworkMessageTransport.Tcp)

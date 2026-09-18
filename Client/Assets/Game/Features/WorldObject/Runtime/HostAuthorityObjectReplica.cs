@@ -17,6 +17,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
     private uint _entityIdentifier;
     private uint _revision;
     private bool _configured;
+    private bool _nightEnded;
     private Task<ObjectInteractionResponse> _pendingInteraction;
 
     public uint EntityIdentifier => _entityIdentifier;
@@ -29,7 +30,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
     public bool IsHeld => _lastState != null &&
         (_lastState.Mode == HostObjectMode.Equipped ||
          _lastState.Mode == HostObjectMode.Carried);
-    public bool IsHeldByLocalPlayer => _configured && _session != null && IsHeld &&
+    public bool IsHeldByLocalPlayer => _configured && !_nightEnded && _session != null && IsHeld &&
         _lastState.HolderEntityIdentifier == _session.SelfEntityIdentifier;
 
     /// <summary>2409로 확정된 이 Object의 최신 상태입니다.</summary>
@@ -53,6 +54,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
         _entityIdentifier = entityIdentifier;
         _revision = initialRevision;
         _lastState = null;
+        _nightEnded = false;
         _objectService = objectService;
         _session = session;
         _resolveAttachment = resolveAttachment;
@@ -103,7 +105,29 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
         }
     }
 
-    private void OnDestroy() => Unsubscribe();
+    /// <summary>밤 종료 후 늦게 도착한 장착 확정이 아이템을 되살리지 않도록 합니다.</summary>
+    public void StopForNightEnd()
+    {
+        _nightEnded = true;
+    }
+
+    /// <summary>지급 장착 요청이 진행 중이면 확정을 기다린 뒤 종료 드롭을 보냅니다.</summary>
+    public async Task RequestNightEndDropAsync(TimeSpan timeout)
+    {
+        var pending = _pendingInteraction;
+        if (pending != null)
+        {
+            try { await pending; }
+            catch (Exception) { /* 종료 해제는 장착 요청 실패와 무관하게 진행합니다. */ }
+        }
+        if (_configured && _session.HasWorld) await RequestDropAsync(timeout);
+    }
+
+    private void OnDestroy()
+    {
+        _configured = false;
+        Unsubscribe();
+    }
 
     private void OnStateCommitted(ObjectStateCommitNotification notification)
     {
@@ -114,6 +138,12 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
             if (change.Kind != HostObjectChangeKind.ObjectState) continue;
             HostObjectStateRecord state = HostAuthorityObjectCodec.ReadObjectState(change);
             if (state.ObjectEntityIdentifier != _entityIdentifier || state.ObjectRevision < _revision) continue;
+            if (_nightEnded)
+            {
+                _revision = state.ObjectRevision;
+                _lastState = state;
+                continue;
+            }
             Apply(state);
         }
     }
@@ -162,7 +192,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!_configured || _lastState == null || _resolveAttachment == null) return;
+        if (!_configured || _nightEnded || _lastState == null || _resolveAttachment == null) return;
 
         bool held = _lastState.Mode == HostObjectMode.Equipped || _lastState.Mode == HostObjectMode.Carried;
         if (!held || _lastState.HolderEntityIdentifier == 0)

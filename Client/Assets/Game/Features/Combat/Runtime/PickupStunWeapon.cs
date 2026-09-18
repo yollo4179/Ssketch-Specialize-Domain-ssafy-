@@ -231,6 +231,8 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
 
     private void Update()
     {
+        // E 상호작용이 없는 자동 지급에서도 늦게 붙는 Replica를 구독합니다.
+        ResolveNetworkReplica();
         if (_player == null || !_held)
         {
             return;
@@ -353,6 +355,16 @@ public sealed class PickupStunWeapon : MonoBehaviour, IHeldItem, IInteractable, 
             return;
         }
         ApplyDrop();
+    }
+
+    public void DiscardForNightEnd()
+    {
+        if (_held && _player != null) ApplyDrop();
+        else HeldItemUtility.NotifyDropped(this);
+        _held = false;
+        StopAllCoroutines();
+        transform.SetParent(null, true);
+        gameObject.SetActive(false);
     }
 
     private void ApplyDrop()
