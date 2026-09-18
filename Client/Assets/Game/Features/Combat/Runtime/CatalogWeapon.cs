@@ -64,6 +64,15 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public bool IsTrap => _trapKind != eTrapKind.None;
 
     /// <summary>
+    /// 정의에 Model 이 없어 프리팹의 임시 원기둥(<c>Visual</c>)이 그대로 보이는 상태입니다.
+    /// </summary>
+    /// <remarks>
+    /// 장착 자세의 90도 보정은 이 형상 하나를 위한 것이라, 여기서만 걸어야 합니다.
+    /// 함정은 원판을 코드로 만들어 올리므로(<c>BuildDisc</c>) 이 값이 false 입니다.
+    /// </remarks>
+    private bool UsesPlaceholderShape => _modelInstance == null;
+
+    /// <summary>
     /// 함정 세 종류의 정의를 받습니다. 스포너가 스폰 직후 한 번 부릅니다.
     /// </summary>
     /// <remarks>
@@ -266,7 +275,18 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public bool HostUsesStunGauge => true;
 
     public float HostCooldownSeconds => CooldownDuration;
-    public Vector3 HostMuzzlePosition => transform.position;
+    /// <summary>
+    /// 호스트가 판정 레이를 시작하는 지점입니다.
+    /// </summary>
+    /// <remarks>
+    /// 투사체는 클라이언트가 실제로 쏘는 자리와 같아야 합니다. 호스트만 몸에서 시작하면
+    /// 화면의 로켓과 호스트가 계산한 착탄 지점이 어긋나고, 발밑 폭발이 쏜 사람을 날립니다.
+    /// 근접·히트스캔은 판정을 카메라에서 하므로 예전처럼 무기 위치를 그대로 씁니다.
+    /// </remarks>
+    public Vector3 HostMuzzlePosition => _weapon != null
+        && _weapon.Behavior == eWeaponBehavior.Projectile
+            ? transform.position + transform.forward * MuzzleForwardOffset
+            : transform.position;
     public ePrefabId HostNetworkDefinitionId => NetworkDefinitionId;
 
     /// <summary>쏘는 순간 자기 화면에 총구·탄도·투사체를 이미 그립니다.</summary>
@@ -289,7 +309,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         if (direction.sqrMagnitude > 0.0001f) direction.Normalize();
         else direction = transform.forward;
 
-        CatalogWeaponFx.Play(_weapon.MuzzleEffect, from, Quaternion.LookRotation(direction));
+        PlayMuzzleEffect(from, direction);
 
         if (_weapon.Behavior == eWeaponBehavior.Hitscan)
         {
@@ -309,8 +329,8 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         if (hasHit)
         {
-            CatalogWeaponFx.Play(_weapon.ImpactEffect, endPoint,
-                Quaternion.LookRotation(hitNormal.sqrMagnitude > 0.0001f ? hitNormal : -direction));
+            PlayImpactEffect(endPoint,
+                hitNormal.sqrMagnitude > 0.0001f ? hitNormal : -direction);
         }
     }
 
@@ -626,13 +646,23 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         transform.SetParent(_socket, false);
         transform.localPosition = Vector3.zero;
 
-        // 원기둥 프리미티브는 기본 축이 세로(Y)라, 소켓 앞(Z)을 겨누게 90도 눕힙니다.
+        // 90도 눕히기는 <b>임시 원기둥 전용</b> 보정입니다 — 원기둥 프리미티브의 긴 축이
+        // 세로(Y)라 소켓 앞(Z)을 겨누게 돌려 주는 것입니다.
         //
-        // 함정은 예외입니다. 그 보정은 <b>길쭉한 물건</b>을 앞으로 겨누게 하려는 것인데,
-        // 함정은 납작한 원판이라 같은 보정을 걸면 접시를 세워 든 모양이 됩니다.
-        transform.localRotation = IsTrap
-            ? Quaternion.identity
-            : Quaternion.Euler(90f, 0f, 0f);
+        // 정의에 Model 이 있으면 그 임시 형상은 숨겨지므로(WeaponModelBuilder.Build) 이
+        // 보정은 겨눌 대상이 없고, 대신 <b>모델만 90도 눕습니다.</b> 권총을 공용 픽업으로
+        // 옮겼을 때 총이 누워서 들린 원인이 이것이었습니다. 원격 화면은 이 경로를 타지
+        // 않아 멀쩡해 보였고, 그래서 든 사람에게만 이상하게 보였습니다.
+        //
+        // 모델이 있으면 자세의 기준은 정의의 ModelLocalEuler 하나입니다. 함정의 원판도
+        // 코드로 만든 모델이라 여기 해당합니다(예전 IsTrap 예외를 대신합니다).
+        //
+        // 임시 형상이라도 <b>근접 무기는 눕히지 않습니다.</b> 눕히기는 총열을 앞으로
+        // 겨누게 하려는 것인데, 방망이·곤봉은 손에 세워 쥐는 것이 맞는 자세입니다
+        // (전용 프리팹 시절의 클럽도 회전 없이 들었습니다).
+        transform.localRotation = UsesPlaceholderShape && IsRanged
+            ? Quaternion.Euler(90f, 0f, 0f)
+            : Quaternion.identity;
         transform.localScale = Vector3.one;
         _restingLocalRotation = transform.localRotation;
     }
@@ -779,12 +809,17 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
             && modeSelector.TryUsePrimaryAction(ItemPrefabId);
 
         Vector3 origin = AimOrigin();
-        Vector3 aim = AimDirection();
+        Vector3 aim = ApplySpread(AimDirection());
 
         // 이펙트는 조준 원점(카메라 앞)이 아니라 총구에서 터져야 합니다 — 3인칭에서 카메라는
         // 캐릭터 뒤에 있어서, 거기서 터뜨리면 화면 앞쪽 허공에서 불꽃이 납니다.
         Vector3 muzzle = MuzzleWorldPosition(aim);
-        CatalogWeaponFx.Play(_weapon.MuzzleEffect, muzzle, Quaternion.LookRotation(aim));
+        PlayMuzzleEffect(muzzle, aim);
+
+        // 발사 반동·화면 흔들림·발사음입니다. 셋 다 기본값이 0이라 값을 넣지 않은 무기는
+        // 예전과 똑같이 동작합니다 — 전용 프리팹에만 있던 감각을 카탈로그로 옮기면서도
+        // 기존 무기의 손맛을 건드리지 않기 위한 기본값입니다.
+        ApplyFireFeedback(origin, aim);
 
         switch (_weapon.Behavior)
         {
@@ -836,8 +871,19 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         if (best == null) return;
 
-        CatalogWeaponFx.Play(_weapon.ImpactEffect,
-            best.transform.position + Vector3.up * 0.45f, Quaternion.LookRotation(-flat));
+        PlayImpactEffect(best.transform.position + Vector3.up * 0.45f, -flat);
+
+        // 권위 세션에서는 기절·넉백을 여기서 걸지 않습니다.
+        //
+        // 같은 공격을 호스트가 2707/2708 경로로 한 번 더 확정하기 때문입니다. 그대로 두면
+        // <b>호스트가 때릴 때만</b> 두 번 쌓입니다 — 호스트에서는 이 로컬 판정의 대상이
+        // 곧 권위 액터라서, 게이지가 15 짜리 방망이가 7대가 아니라 4대에 기절했습니다
+        // (게스트가 때릴 때는 로컬 대상이 예측 사본이라 증상이 보이지 않습니다).
+        //
+        // 연출은 위에서 이미 냈습니다. HostDrawsOwnShotLocally 가 true 라 확정 알림에서
+        // 다시 그리지 않으므로, 여기서 연출까지 건너뛰면 때린 사람 화면이 비어 버립니다.
+        if (IsHostJudged) return;
+
         CatalogWeaponDamage.ApplyDirect(_weapon, best, flat);
     }
 
@@ -851,18 +897,40 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     /// </summary>
     private void Hitscan(Vector3 origin, Vector3 muzzle, Vector3 aim)
     {
-        bool struck = Physics.Raycast(origin, aim, out RaycastHit hit, _weapon.Range, ~0,
+        // 쏜 사람 자신과 무기를 빼고 가장 가까운 것을 고릅니다. 단순 Raycast로는 조준
+        // 원점이 카메라 앞이라 3인칭에서 자기 몸이나 손에 든 무기가 먼저 걸립니다.
+        RaycastHit[] hits = Physics.RaycastAll(origin, aim, _weapon.Range, ~0,
             QueryTriggerInteraction.Ignore);
 
-        Vector3 endPoint = struck ? hit.point : origin + aim * _weapon.Range;
+        RaycastHit? best = null;
+        float nearest = float.MaxValue;
+        foreach (RaycastHit candidate in hits)
+        {
+            if (_player != null && candidate.transform.root == _player.root) continue;
+            if (candidate.transform.IsChildOf(transform)) continue;
+            if (candidate.distance >= nearest) continue;
+
+            nearest = candidate.distance;
+            best = candidate;
+        }
+
+        Vector3 endPoint = best.HasValue ? best.Value.point : origin + aim * _weapon.Range;
         SpawnTracer(muzzle, endPoint);
 
-        if (!struck) return;
+        if (!best.HasValue) return;
 
-        CatalogWeaponFx.Play(_weapon.ImpactEffect, hit.point, Quaternion.LookRotation(hit.normal));
+        RaycastHit hit = best.Value;
+        PlayImpactEffect(hit.point, hit.normal);
+
+        // 근접과 같은 이유로, 권위 세션에서는 월드 상태를 여기서 바꾸지 않습니다
+        // (기절·넉백·그림 떨어뜨리기). 호스트의 2707/2708 확정이 한 번만 적용합니다.
+        if (IsHostJudged) return;
+
+        // 집에 걸린 그림도 총격에 반응해야 합니다(kinematic 해제).
+        Painting.KnockLoose(hit.rigidbody);
 
         StunnableActor target = hit.collider.GetComponentInParent<StunnableActor>();
-        if (target != null && !target.transform.IsChildOf(_player))
+        if (target != null && (_player == null || !target.transform.IsChildOf(_player)))
         {
             CatalogWeaponDamage.ApplyDirect(_weapon, target, aim);
         }
@@ -889,8 +957,10 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         part.transform.position = from + delta * 0.5f;
         part.transform.rotation = Quaternion.FromToRotation(Vector3.up, delta / length);
 
-        const float width = 0.05f;
-        part.duration = 0.06f;
+        // 굵기·지속은 정의가 정합니다. 예전에는 여기 상수로 박혀 있어서, 전용 프리팹
+        // 무기를 카탈로그로 옮기면 탄도 두께가 조용히 달라졌습니다.
+        float width = _weapon != null ? _weapon.TracerWidth : 0.05f;
+        part.duration = _weapon != null ? _weapon.TracerSeconds : 0.06f;
         part.startScale = new Vector3(width, length * 0.5f, width);
         part.endScale = new Vector3(width * 0.2f, length * 0.5f, width * 0.2f);
         part.scaleEase = 1f;
@@ -905,7 +975,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     private void Launch(Vector3 muzzle, Vector3 aim)
     {
-        SpawnProjectile(muzzle, aim, _player, IsHostJudged);
+        SpawnProjectile(muzzle, ProjectileLaunchDirection(muzzle, aim), _player, IsHostJudged);
     }
 
     /// <summary>
@@ -921,6 +991,8 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     private void SpawnProjectile(Vector3 origin, Vector3 direction, Transform holder,
         bool hostJudgesActors)
     {
+        if (TrySpawnPooledProjectile(origin, direction, holder, hostJudgesActors)) return;
+
         GameObject projectileObject = new GameObject("Projectile_" + _weapon.DisplayName);
         projectileObject.AddComponent<CatalogWeaponProjectile>()
             .Launch(_weapon, holder, origin, direction, hostJudgesActors);
@@ -928,6 +1000,40 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         // 쏜 본인과 남의 화면이 이 코드를 함께 씁니다 — 여기서 내면 모두에게 같은
         // 자리에서 들립니다.
         WeaponAudio.PlayFlightWhoosh(origin);
+    }
+
+    /// <summary>
+    /// 정의가 전용 투사체를 지목했으면 그것을 풀에서 빌려 쏩니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 로켓이 여기 해당합니다. <see cref="RocketProjectile"/>은 자기 Pool·연기 트레일·
+    /// 폭발 연출을 이미 들고 있어서, 공용 투사체로 갈아끼우면 그 연출을 다시 만들어야
+    /// 합니다. 무기를 공용 픽업으로 옮기면서도 투사체는 쓰던 것을 그대로 쓰기 위한
+    /// 갈림길입니다.
+    /// </para>
+    /// <para>
+    /// 풀이 없거나(오프라인 샌드박스) 빌린 것이 전용 투사체가 아니면 <c>false</c>를
+    /// 돌려 공용 투사체로 물러납니다 — 연출이 없는 것이 아무것도 안 나가는 것보다 낫습니다.
+    /// </para>
+    /// </remarks>
+    private bool TrySpawnPooledProjectile(Vector3 origin, Vector3 direction, Transform holder,
+        bool hostJudgesActors)
+    {
+        if (_weapon.PooledProjectileId == ePrefabId.NONE || _poolScope == null) return false;
+
+        PoolableObject pooled = _poolScope.Rent(_weapon.PooledProjectileId);
+        if (pooled == null) return false;
+
+        RocketProjectile projectile = pooled.GetComponent<RocketProjectile>();
+        if (projectile == null) return false;
+
+        // Rent 는 위치 인자를 받지 않아 월드 원점에서 활성화됩니다. Launch 전에 총구로
+        // 옮겨 두지 않으면 원점에서 한 프레임 보였다가 날아갑니다.
+        pooled.transform.SetPositionAndRotation(origin, LookAlong(direction));
+        projectile.Launch(direction, _weapon.ProjectileSpeed,
+            holder != null ? holder.gameObject : null, _poolScope, hostJudgesActors);
+        return true;
     }
 
     /// <summary>
@@ -953,9 +1059,44 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     /// <summary>이펙트와 탄도가 시작되는 지점입니다. 들고 있는 무기의 앞쪽 끝이라,
     /// 3인칭에서도 캐릭터 손에서 나가는 것으로 보입니다.</summary>
+    /// <summary>총구가 몸에서 앞으로 나와 있는 거리(m)입니다.</summary>
+    /// <remarks>
+    /// 투사체는 더 멀리서 출발해야 합니다. 몸에 붙어 출발하면 쏘자마자 자기 주변 지형에
+    /// 걸려 발밑에서 터지고, 폭발 반경(로켓 4.5m) 안에 쏜 사람이 들어갑니다. 전용
+    /// 프리팹 시절 바주카도 총구를 <b>0.6m</b> 앞에 두고 있었습니다.
+    /// </remarks>
+    private float MuzzleForwardOffset =>
+        _weapon != null && _weapon.Behavior == eWeaponBehavior.Projectile ? 0.6f : 0.35f;
+
     private Vector3 MuzzleWorldPosition(Vector3 aim)
     {
-        return transform.position + aim.normalized * 0.35f;
+        return transform.position + aim.normalized * MuzzleForwardOffset;
+    }
+
+    /// <summary>
+    /// 총구에서 십자선이 가리키는 지점으로 수렴하는 발사 방향입니다.
+    /// </summary>
+    /// <remarks>
+    /// 카메라 전방을 그대로 쓰면 총구가 카메라보다 아래에 있으므로 <b>착탄이 십자선보다
+    /// 아래에 생깁니다.</b> 히트스캔은 판정을 카메라에서 하므로 티가 안 나지만, 투사체는
+    /// 총구에서 실제로 날아가 그 차이가 그대로 보입니다. 전용 프리팹 시절 바주카가
+    /// 쓰던 것과 같은 계산입니다.
+    ///
+    /// 호스트도 같은 <see cref="WeaponAiming"/> 수렴을 쓰므로, 이 보정이 없으면 화면의
+    /// 로켓과 호스트가 계산한 착탄 지점이 서로 다른 곳으로 갑니다.
+    /// </remarks>
+    private Vector3 ProjectileLaunchDirection(Vector3 muzzle, Vector3 aim)
+    {
+        Camera camera = Camera.main;
+        if (camera == null || _player == null) return aim;
+
+        if (!WeaponAiming.TryResolveAimPoint(camera, _player.gameObject,
+                out Vector3 aimPoint, out Vector3 rayDirection))
+        {
+            return aim;
+        }
+
+        return WeaponAiming.ResolveLaunchDirection(muzzle, aimPoint, rayDirection);
     }
 
     private Vector3 AimDirection()
@@ -963,6 +1104,102 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         Camera camera = Camera.main;
         if (camera != null) return camera.transform.forward;
         return _player.forward;
+    }
+
+    /// <summary>
+    /// 조준 방향을 정의의 <see cref="WeaponDefinition.SpreadDegrees"/>만큼 흩뜨립니다.
+    /// </summary>
+    /// <remarks>
+    /// 0이면 들어온 방향을 그대로 돌려줍니다 — 기존 카탈로그 무기가 전부 0이라 이 함수가
+    /// 끼어들어도 동작이 바뀌지 않습니다. 세 동작(근접·히트스캔·투사체) 앞에서 한 번만
+    /// 적용하므로, 새 무기가 늘어도 흩뿌리는 코드가 갈라지지 않습니다.
+    /// </remarks>
+    private Vector3 ApplySpread(Vector3 aim)
+    {
+        float spread = _weapon != null ? _weapon.SpreadDegrees : 0f;
+        if (spread <= 0f) return aim;
+
+        return (Quaternion.Euler(
+            UnityEngine.Random.Range(-spread, spread),
+            UnityEngine.Random.Range(-spread, spread),
+            0f) * aim).normalized;
+    }
+
+    /// <summary>
+    /// 쏜 쪽에서 느끼는 반응입니다 — 화면 흔들림, 자체 반동, 발사음.
+    /// </summary>
+    /// <remarks>
+    /// 맞은 쪽에 일어나는 일(<see cref="CatalogWeaponDamage"/>)과 갈라 둡니다. 빗나가도
+    /// 이것들은 나야 하고, 반대로 명중 연출은 맞았을 때만 나야 하기 때문입니다.
+    /// </remarks>
+    private void ApplyFireFeedback(Vector3 origin, Vector3 aim)
+    {
+        if (_weapon == null) return;
+
+        if (_weapon.CameraShakeStrength > 0f)
+        {
+            CameraShake.ShakeAt(origin, _weapon.CameraShakeStrength);
+        }
+
+        if (_weapon.FireAudioVolume > 0f)
+        {
+            ExplosionAudio.Play(origin, _weapon.FireAudioVolume, _weapon.FireAudioPitch);
+        }
+
+        if (_weapon.SelfRecoil <= 0f || _player == null) return;
+
+        Rigidbody playerBody = _player.GetComponent<Rigidbody>();
+        if (playerBody != null)
+        {
+            playerBody.AddForce(-aim.normalized * _weapon.SelfRecoil, ForceMode.VelocityChange);
+        }
+    }
+
+    /// <summary>총구 화염입니다. 풀 번호가 있으면 그쪽이 이깁니다.</summary>
+    private void PlayMuzzleEffect(Vector3 position, Vector3 direction)
+    {
+        if (_weapon == null) return;
+
+        if (_weapon.PooledMuzzleEffectId != ePrefabId.NONE)
+        {
+            PooledParticleEffect.Spawn(_poolScope, _weapon.PooledMuzzleEffectId, position,
+                LookAlong(direction), _weapon.PooledMuzzleEffectSeconds);
+            return;
+        }
+
+        CatalogWeaponFx.Play(_weapon.MuzzleEffect, position, LookAlong(direction));
+    }
+
+    /// <summary>
+    /// 명중·착탄 이펙트입니다. 풀 번호가 있으면 그쪽이 이깁니다.
+    /// </summary>
+    /// <remarks>
+    /// 서드파티 팩 참조가 <b>끊겨도 조용히 사라지면 안 되는</b> 자리입니다 — 맞았다는
+    /// 신호가 사라지면 무기가 고장 난 것처럼 보입니다. 실제로 권총을 카탈로그로 옮겼을 때
+    /// 팩이 없는 저장소에서 착탄 이펙트가 통째로 사라졌습니다.
+    /// </remarks>
+    private void PlayImpactEffect(Vector3 point, Vector3 normal)
+    {
+        if (_weapon == null) return;
+
+        if (_weapon.PooledImpactEffectId != ePrefabId.NONE)
+        {
+            // 면에 딱 붙이면 파티클이 벽에 파묻혀 보이지 않습니다.
+            Vector3 offset = normal.sqrMagnitude > 0.0001f ? normal.normalized * 0.05f : Vector3.zero;
+            PooledParticleEffect.Spawn(_poolScope, _weapon.PooledImpactEffectId, point + offset,
+                LookAlong(normal), _weapon.PooledImpactEffectSeconds);
+            return;
+        }
+
+        CatalogWeaponFx.Play(_weapon.ImpactEffect, point, LookAlong(normal));
+    }
+
+    /// <summary>방향이 0이면 <see cref="Quaternion.LookRotation(Vector3)"/>가 경고를 냅니다.</summary>
+    private static Quaternion LookAlong(Vector3 direction)
+    {
+        return direction.sqrMagnitude > 0.0001f
+            ? Quaternion.LookRotation(direction, Vector3.up)
+            : Quaternion.identity;
     }
 
     private IEnumerator SwingAnimation()

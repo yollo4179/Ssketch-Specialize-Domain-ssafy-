@@ -119,6 +119,20 @@ public static class WeaponModelBuilder
             collider.enabled = false;
         }
 
+        // LOD 가 붙은 팩 프리팹은 <b>항상 최고 단계로 고정</b>합니다.
+        //
+        // LODGroup 은 화면에서 차지하는 비율로 단계를 고릅니다. 손에 든 무기는 대개 그
+        // 비율이 작아, 그대로 두면 3인칭에서 낮은 단계로 떨어지거나 마지막 단계의
+        // 임계값 아래로 내려가 <b>통째로 사라집니다.</b> (야구방망이 팩은 LOD_0 의
+        // 임계가 0.8 이라 손에 들면 거의 확실히 걸립니다.)
+        //
+        // 컴포넌트를 지우지 않고 고정하는 이유는, 지우면 LOD 자식이 전부 살아나
+        // 같은 자리에 메시 여러 개가 겹쳐 그려지기 때문입니다.
+        foreach (LODGroup lodGroup in instance.GetComponentsInChildren<LODGroup>(true))
+        {
+            lodGroup.ForceLOD(0);
+        }
+
         return instance;
     }
 }

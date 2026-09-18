@@ -67,14 +67,22 @@ public static class CombatSliceBootstrap
         WeaponCatalog weapons)
     {
         PrepareSharedCombat(poolScope);
-        SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_CLUB,
-            layout.ItemPickupPosition(2), weapons);
-        SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_PISTOL,
-            layout.ItemPickupPosition(3), weapons);
+        // 야구방망이도 공용 픽업 + 카탈로그 정의로 옮겼습니다(양식 통일 2/3).
+        // 수치는 옮기기 전 실제 동작 그대로입니다(사거리 2.2 · 넉백 2.2 · 쿨 0.8 ·
+        // 기절 2초 · 게이지 15). 명중 이펙트는 전용 프리팹과 같은 FX_HOVL_HIT 입니다.
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, ClubDisplayName,
+            layout.ItemPickupPosition(2));
+        // 권총은 전용 프리팹(HitscanGun)에서 공용 픽업 + 카탈로그 정의로 옮겼습니다.
+        // 산탄·반동·화면 흔들림·발사음·탄도 굵기가 전부 카탈로그 값이 되었고, 수치는
+        // 옮기기 전 실제 동작을 그대로 복사했습니다(사거리 120 · 탄창 8 · 재장전 1.5).
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, PistolDisplayName,
+            layout.ItemPickupPosition(3));
 
-        // 바주카는 전용 프리팹(BazookaWeapon)과 로켓 Pool 을 그대로 씁니다.
-        SpawnTestPickupIfMissing(poolScope, prefabs, ePrefabId.PICKUP_BAZOOKA,
-            layout.ItemPickupPosition(4), weapons);
+        // 로켓런처도 공용 픽업 + 카탈로그 정의로 옮겼습니다(양식 통일 3/3).
+        // 로켓 자체는 그대로 전용 투사체(ROCKET Pool · 연기 트레일 · 폭발 연출)를 쓰며,
+        // 정의의 PooledProjectileId 가 그것을 지목합니다.
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, RocketLauncherDisplayName,
+            layout.ItemPickupPosition(4));
 
         // 스턴건은 전용 프리팹이 없습니다. 공용 픽업에 카탈로그 정의를 얹는 쪽이
         // 이 프로젝트의 규약입니다(PICKUP_CATALOG_WEAPON 주석 참고).
@@ -99,6 +107,9 @@ public static class CombatSliceBootstrap
 
     /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
     /// DisplayName 과 <b>정확히</b> 같아야 합니다 — 이름이 어긋나면 조용히 안 깔립니다.</summary>
+    private const string ClubDisplayName = "야구방망이";
+    private const string PistolDisplayName = "권총";
+    private const string RocketLauncherDisplayName = "로켓런처";
     private const string StunGunDisplayName = "스턴건";
     private const string FlashbangDisplayName = "섬광탄";
     private const string SmokeGrenadeDisplayName = "연막탄";
@@ -158,25 +169,10 @@ public static class CombatSliceBootstrap
         if (definition.TrapKind != eTrapKind.None) weapon.ConfigureTraps(weapons);
     }
 
-    private static void SpawnTestPickupIfMissing(PoolScope poolScope, PrefabFactory prefabs,
-        ePrefabId id, Vector3 position, WeaponCatalog weapons)
-    {
-        if (id == ePrefabId.PICKUP_PISTOL && Object.FindFirstObjectByType<HitscanGun>() != null)
-            return;
-
-        if (id == ePrefabId.PICKUP_BAZOOKA && Object.FindFirstObjectByType<BazookaWeapon>() != null)
-            return;
-
-        if (id == ePrefabId.PICKUP_CLUB)
-        {
-            PickupStunWeapon[] meleeWeapons =
-                Object.FindObjectsByType<PickupStunWeapon>(FindObjectsSortMode.None);
-            for (int i = 0; i < meleeWeapons.Length; i++)
-                if (meleeWeapons[i].ItemPrefabId == ePrefabId.PICKUP_CLUB) return;
-        }
-
-        SpawnLegacyPickup(poolScope, prefabs, id, position, weapons);
-    }
+    // SpawnTestPickupIfMissing 은 없앴습니다. 인게임에 까는 6종이 전부 공용 픽업으로
+    // 옮겨져 무기 종류를 묻던 중복 검사가 필요 없어졌습니다. 전용 프리팹 경로
+    // (SpawnLegacyPickup)는 아직 옮기지 않은 전기 충격기 때문에 남아 있으며,
+    // 아래 SpawnWeaponPickups(샌드박스 전체 배치)에서만 쓰입니다.
 
     public static void PrepareSharedCombat(PoolScope poolScope)
     {
@@ -206,8 +202,7 @@ public static class CombatSliceBootstrap
         WeaponCatalog weapons,
         bool onlyPistolAndClub)
     {
-        if (Object.FindFirstObjectByType<PickupStunWeapon>() != null
-            || Object.FindFirstObjectByType<CatalogWeapon>() != null)
+        if (Object.FindFirstObjectByType<CatalogWeapon>() != null)
         {
             return;
         }
@@ -232,12 +227,9 @@ public static class CombatSliceBootstrap
 
             Vector3 position = layout.ItemPickupPosition(i);
 
-            if (weapon.LegacyPickupId != ePrefabId.NONE)
-            {
-                SpawnLegacyPickup(poolScope, prefabs, weapon.LegacyPickupId, position, weapons);
-                continue;
-            }
-
+            // 전용 프리팹 분기는 없습니다 — 모든 무기가 공용 픽업 하나로 스폰됩니다.
+            // LegacyPickupId 는 이제 <b>아이템 번호</b>로만 쓰입니다
+            // (CatalogWeapon.ItemPrefabId → 장착 애니메이션 전환).
             GameObject pickup = SpawnPickup(prefabs, ePrefabId.PICKUP_CATALOG_WEAPON, position);
             CatalogWeapon catalogWeapon = pickup.GetComponent<CatalogWeapon>();
             catalogWeapon.Configure(weapon);
@@ -245,68 +237,32 @@ public static class CombatSliceBootstrap
         }
     }
 
-    /// <summary>전용 스크립트가 붙은 기존 픽업입니다. Configure의 인자가 서로 달라
-    /// 한 줄로 못 묶고 종류별로 나눕니다.</summary>
-    private static void SpawnLegacyPickup(PoolScope poolScope, PrefabFactory prefabs,
-        ePrefabId id, Vector3 position, WeaponCatalog weapons)
-    {
-        GameObject pickup = SpawnPickup(prefabs, id, position);
-
-        PickupStunWeapon melee = pickup.GetComponent<PickupStunWeapon>();
-        if (melee != null) melee.Configure(poolScope);
-
-        HitscanGun gun = pickup.GetComponent<HitscanGun>();
-        if (gun != null) gun.Configure(poolScope);
-
-        BazookaWeapon bazooka = pickup.GetComponent<BazookaWeapon>();
-        if (bazooka != null) bazooka.Configure(poolScope);
-
-        ApplyCatalogTuning(pickup, id, weapons);
-    }
-
-    /// <summary>서버 배정용 무기를 생성하고 기존 카탈로그 수치·풀을 적용합니다.</summary>
+    /// <summary>
+    /// 서버가 배정한 밤 아이템을 무기 오브젝트로 만듭니다.
+    /// </summary>
+    /// <remarks>
+    /// 전용 프리팹 분기가 없습니다 — 구현된 무기가 전부 공용 픽업 + 카탈로그 정의로
+    /// 통일되어, 정의만 주면 종류를 묻지 않고 만들 수 있습니다. 예전에는 LegacyPickupId
+    /// 로 전용 프리팹을 고른 뒤 종류별로 Configure 를 나눠 불렀는데, 그 프리팹들은
+    /// 이제 없습니다(PrefabCatalog 의 603~606 항목도 함께 제거).
+    /// </remarks>
     public static Component CreateGrantedWeapon(PoolScope poolScope, PrefabFactory prefabs,
         WeaponDefinition definition, Vector3 position)
     {
-        var pickup = prefabs.Create(definition.LegacyPickupId != ePrefabId.NONE
-            ? definition.LegacyPickupId : ePrefabId.PICKUP_CATALOG_WEAPON, position, Quaternion.identity);
-        if (pickup.TryGetComponent<CatalogWeapon>(out var catalog))
+        if (definition == null) throw new System.ArgumentNullException(nameof(definition));
+
+        GameObject pickup = SpawnPickup(prefabs, ePrefabId.PICKUP_CATALOG_WEAPON, position);
+        CatalogWeapon catalog = pickup.GetComponent<CatalogWeapon>();
+        if (catalog == null)
         {
-            catalog.Configure(definition);
-            catalog.Configure(poolScope);
-            return catalog;
+            Object.Destroy(pickup);
+            throw new System.InvalidOperationException(
+                "공용 픽업 프리팹에 CatalogWeapon 이 없습니다.");
         }
-        if (pickup.TryGetComponent<PickupStunWeapon>(out var melee)) melee.Configure(poolScope);
-        if (pickup.TryGetComponent<HitscanGun>(out var gun)) gun.Configure(poolScope);
-        if (pickup.TryGetComponent<BazookaWeapon>(out var bazooka)) bazooka.Configure(poolScope);
-        foreach (var component in pickup.GetComponents<MonoBehaviour>())
-        {
-            if (component is ICatalogTunedWeapon tuned) tuned.ApplyCatalogDefinition(definition);
-            if (component is IHeldItem) return component;
-        }
-        Object.Destroy(pickup);
-        throw new System.InvalidOperationException("지급 프리팹에 IHeldItem이 없습니다.");
-    }
 
-    /// <summary>
-    /// 전용 프리팹의 수치를 카탈로그 값으로 맞춥니다.
-    /// </summary>
-    /// <remarks>
-    /// 무기 종류를 묻지 않습니다 — <see cref="ICatalogTunedWeapon"/> 하나만 봅니다.
-    /// 종류를 물으면 무기가 늘 때마다 여기에 갈래가 생기고, 하나를 빠뜨리면 그 무기만
-    /// 조용히 프리팹의 옛 값을 씁니다.
-    ///
-    /// 카탈로그에 해당 항목이 없으면 아무것도 하지 않습니다. 카탈로그에 올리지 않은
-    /// 실험용 프리팹이 그 경우이고, 그런 무기는 프리팹 값으로 계속 동작해야 합니다.
-    /// </remarks>
-    private static void ApplyCatalogTuning(GameObject pickup, ePrefabId id, WeaponCatalog weapons)
-    {
-        if (weapons == null) return;
-
-        ICatalogTunedWeapon tuned = pickup.GetComponent<ICatalogTunedWeapon>();
-        if (tuned == null) return;
-
-        tuned.ApplyCatalogDefinition(weapons.FindByLegacyPickup(id));
+        catalog.Configure(definition);
+        catalog.Configure(poolScope);
+        return catalog;
     }
 
     /// <summary>Pool.md: "총알/투사체/이펙트"는 반복 생성-제거 대상이라 Pool 대상입니다.

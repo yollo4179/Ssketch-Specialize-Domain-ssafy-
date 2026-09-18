@@ -32,6 +32,10 @@ public sealed class WeaponCatalog : ScriptableObject
     /// 로 자기 프리팹을 적어 둡니다. 스포너가 그 번호로 정의를 찾아 얹어 주면, 수치가
     /// 프리팹과 카탈로그 두 곳으로 갈라지지 않습니다.
     /// </remarks>
+    /// <summary>
+    /// <b>쓰이지 않습니다.</b> 전용 프리팹이 모두 없어져 이 조회의 호출부도 사라졌습니다.
+    /// <see cref="WeaponDefinition.LegacyPickupId"/>는 이제 아이템 번호로만 쓰입니다.
+    /// </summary>
     public WeaponDefinition FindByLegacyPickup(ePrefabId pickupId)
     {
         if (pickupId == ePrefabId.NONE) return null;
@@ -74,9 +78,10 @@ public sealed class WeaponCatalog : ScriptableObject
         _weapons = new List<WeaponDefinition>
         {
             // ── 완전판 §4.2 아이템 로스터 ──────────────────────────────────
+            // 전기 충격기는 전용 프리팹이 없습니다 — 아직 구현되지 않았고, 다른 무기와
+            // 같은 양식(공용 픽업 + 이 정의)으로 만들 것이라 legacyPickup 을 비웁니다.
             Spec("전기 충격기", eWeaponGrade.B, eWeaponBehavior.Melee, "Lightning",
-                cooldown: 3f, stun: 2f, knockback: 1.5f, range: 2.2f,
-                legacyPickup: ePrefabId.PICKUP_TASER),
+                cooldown: 3f, stun: 2f, knockback: 1.5f, range: 2.2f),
             Spec("스턴건", eWeaponGrade.A, eWeaponBehavior.Hitscan, "Lightning",
                 cooldown: 6f, stun: 3f, knockback: 1.8f, range: 30f),
             Spec("야구방망이", eWeaponGrade.C, eWeaponBehavior.Melee, "Sharp",
