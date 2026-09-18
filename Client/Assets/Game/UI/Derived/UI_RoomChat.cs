@@ -50,7 +50,9 @@ public sealed class UI_RoomChat : MonoBehaviour
         string visible = _settings != null && _settings.Current.gameplay.profanityFilter && _profanityWords != null
             ? _profanityWords.Mask(content) : content;
         row.text = $"<b>{Escape(sender)}</b>  {Escape(visible)}";
-        row.color = isLocalPlayer ? new Color(.55f, .9f, 1f) : Color.white;
+        row.color = isLocalPlayer
+            ? new Color32(139, 80, 55, 255)
+            : new Color32(61, 52, 43, 255);
         _messages.Enqueue(row);
         while (_messages.Count > Mathf.Max(1, _maximumVisibleMessages))
             Destroy(_messages.Dequeue().gameObject);

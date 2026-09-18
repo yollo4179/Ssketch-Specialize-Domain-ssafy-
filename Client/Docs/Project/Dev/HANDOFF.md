@@ -4027,3 +4027,13 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 - EditMode 회귀 테스트 2개를 `ReviewPillarTests`에 추가했다. 열려 있던 Unity Editor에서
   런타임·Editor 테스트 어셈블리 재컴파일과 domain reload 성공을 확인했다. 별도 batch Test
   Runner, Unity Play Mode, 실제 멀티플레이는 미검증이다.
+
+## 2026-09-18 — WaitingRoom 채팅창 아트 교체
+
+- `UI_RoomChat`을 우하단 460×410 목재 외곽/종이 안쪽 프레임 구조로 변경했다.
+- 입력창은 `Resources/Art/UI/Export/DayTheme/room_row_paper_blank.png`의 투명 여백을
+  제외한 스프라이트를 9-slice로 사용하고, 전송 버튼과 텍스트를 갈색 계열로 맞췄다.
+- 프리팹 로컬 참조에 누락·중복 ID가 없고 `git diff --check`를 통과했다.
+  `dotnet build Assembly-CSharp.csproj`는 이번 변경과 무관하게 생성된 csproj가
+  `EndingCelebration`, `PhaseTransitionCutscene` 소스를 포함하지 않아 실패했다.
+  Unity Play Mode 및 실제 해상도별 육안 검증은 아직 하지 않았다.
