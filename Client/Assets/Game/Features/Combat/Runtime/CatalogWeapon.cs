@@ -924,6 +924,10 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         GameObject projectileObject = new GameObject("Projectile_" + _weapon.DisplayName);
         projectileObject.AddComponent<CatalogWeaponProjectile>()
             .Launch(_weapon, holder, origin, direction, hostJudgesActors);
+
+        // 쏜 본인과 남의 화면이 이 코드를 함께 씁니다 — 여기서 내면 모두에게 같은
+        // 자리에서 들립니다.
+        WeaponAudio.PlayFlightWhoosh(origin);
     }
 
     /// <summary>

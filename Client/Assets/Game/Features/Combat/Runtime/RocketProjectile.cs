@@ -152,6 +152,11 @@ public sealed class RocketProjectile : MonoBehaviour
         // 재사용 인스턴스에 남아 있던 회전을 지웁니다.
         _rb.angularVelocity = Vector3.zero;
         _rb.linearVelocity = launchDirection * speed;
+
+        // 날아가는 소리는 총구 자리에서 한 번만 냅니다. 로켓을 따라다니게 하려면
+        // 인스턴스마다 AudioSource 가 필요한데, 풀에서 돌려 쓰는 오브젝트라 소리가
+        // 끝나기 전에 반납되면 그 자리에서 뚝 끊깁니다.
+        WeaponAudio.PlayFlightWhoosh(transform.position);
     }
 
     private void Update()
