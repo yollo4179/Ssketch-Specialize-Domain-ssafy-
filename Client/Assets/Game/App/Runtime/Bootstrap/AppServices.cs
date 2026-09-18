@@ -65,6 +65,7 @@ public sealed class AppServices : IDisposable
         Lobby = lobby ?? throw new ArgumentNullException(nameof(lobby));
         Room = room ?? throw new ArgumentNullException(nameof(room));
         GameLoop = gameLoop ?? throw new ArgumentNullException(nameof(gameLoop));
+        NightItems = new NightItemGrantService(network, GameLoop, UserSession);
         Room.Exited += OnDrawingRoomExited;
         Room.Changed += OnDrawingRoomChanged;
         EntityIds = entityIds ?? throw new ArgumentNullException(nameof(entityIds));
@@ -104,6 +105,7 @@ public sealed class AppServices : IDisposable
     public RoomService Room { get; }
     /// <summary>서버 권위 2900~2908 GameLoop의 앱 수명 스냅샷입니다.</summary>
     public GameLoopClientService GameLoop { get; }
+    public INightItemGrantService NightItems { get; }
 
     /// <summary>Room 내부 EntityId ↔ PlayerId 대응표입니다. 원격 캐릭터 조회에 씁니다.</summary>
     public RoomEntityIdRegistry EntityIds { get; }
@@ -176,6 +178,7 @@ public sealed class AppServices : IDisposable
         PlayerMovement.Dispose();
         EntityIds.Dispose();
         Chat.Dispose();
+        NightItems.Dispose();
         GameLoop.Dispose();
         Room.Dispose();
         Login.Dispose();

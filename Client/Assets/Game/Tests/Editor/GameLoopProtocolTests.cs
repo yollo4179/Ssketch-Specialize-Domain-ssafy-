@@ -3,6 +3,47 @@ using NUnit.Framework;
 public sealed class GameLoopProtocolTests
 {
     [Test]
+    public void NightItemGrant_MatchesServerFrameAndRegisteredCodec()
+    {
+        byte[] frame = { 21, 0, 152, 8, 4, 3, 2, 1, 2,
+            8, 7, 6, 5, 4, 3, 2, 1, 11, 0, 0, 0 };
+        var decoder = new PacketDecoder();
+        decoder.Append(frame);
+        Assert.IsTrue(decoder.TryRead(out var envelope));
+        var registry = MessageRegistry.CreateDefault();
+        Assert.IsTrue(registry.IsAllowed(PacketId.NightItemGrantedNotification, NetworkMessageTransport.Tcp));
+        Assert.IsFalse(registry.IsAllowed(PacketId.NightItemGrantedNotification, NetworkMessageTransport.Udp));
+        var grant = (NightItemGrantedNotification)registry.Deserialize(envelope.PacketId, envelope.Payload);
+        Assert.AreEqual(0x01020304u, grant.GameLoopId);
+        Assert.AreEqual(2, grant.Round);
+        Assert.AreEqual(0x0102030405060708UL, grant.PlayerIdentifier);
+        Assert.AreEqual(11u, grant.ItemDefinitionId);
+        CollectionAssert.AreEqual(frame, new PacketEncoder().Encode(
+            new PacketEnvelope(PacketId.NightItemGrantedNotification, registry.Serialize(grant), 0)));
+    }
+
+    [Test]
+    public void NightItemGrant_RejectsMalformedPayload()
+    {
+        var codec = new NightItemGrantedNotificationCodec();
+        var valid = codec.Encode(new NightItemGrantedNotification(1, 1, 42, 1));
+        for (int length = 0; length < valid.Length; length++)
+        {
+            byte[] truncated = new byte[length];
+            System.Array.Copy(valid, truncated, length);
+            Assert.Throws<ProtocolViolationException>(() => codec.Decode(truncated));
+        }
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(new byte[18]));
+        foreach (var invalid in new[] {
+            new NightItemGrantedNotification(0, 1, 42, 1),
+            new NightItemGrantedNotification(1, 0, 42, 1),
+            new NightItemGrantedNotification(1, 1, 0, 1),
+            new NightItemGrantedNotification(1, 1, 42, 0),
+            new NightItemGrantedNotification(1, 1, 42, 12) })
+            Assert.Throws<ProtocolViolationException>(() => codec.Encode(invalid));
+    }
+
+    [Test]
     public void EnumBearingNotifications_RoundTripWithoutTrailingBytes()
     {
         var loopStart = new GameLoopStartNotification(

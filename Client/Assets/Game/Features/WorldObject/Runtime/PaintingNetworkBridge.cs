@@ -271,6 +271,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         while (_nextPaintingEntityIdentifier <= EntityIdRange.WorldObjectEnd)
         {
             uint candidate = _nextPaintingEntityIdentifier++;
+            if (NightItemEntityIds.IsReserved(_hostSession.DynamicEntityBase, candidate)) continue;
             if (_spawnsByEntity.ContainsKey((ushort)candidate)) continue;
             entityIdentifier = (ushort)candidate;
             return true;

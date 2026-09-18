@@ -178,7 +178,7 @@ public static class CombatSliceBootstrap
         SpawnLegacyPickup(poolScope, prefabs, id, position, weapons);
     }
 
-    private static void PrepareSharedCombat(PoolScope poolScope)
+    public static void PrepareSharedCombat(PoolScope poolScope)
     {
         Camera mainCamera = Camera.main;
         if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
@@ -262,6 +262,30 @@ public static class CombatSliceBootstrap
         if (bazooka != null) bazooka.Configure(poolScope);
 
         ApplyCatalogTuning(pickup, id, weapons);
+    }
+
+    /// <summary>서버 배정용 무기를 생성하고 기존 카탈로그 수치·풀을 적용합니다.</summary>
+    public static Component CreateGrantedWeapon(PoolScope poolScope, PrefabFactory prefabs,
+        WeaponDefinition definition, Vector3 position)
+    {
+        var pickup = prefabs.Create(definition.LegacyPickupId != ePrefabId.NONE
+            ? definition.LegacyPickupId : ePrefabId.PICKUP_CATALOG_WEAPON, position, Quaternion.identity);
+        if (pickup.TryGetComponent<CatalogWeapon>(out var catalog))
+        {
+            catalog.Configure(definition);
+            catalog.Configure(poolScope);
+            return catalog;
+        }
+        if (pickup.TryGetComponent<PickupStunWeapon>(out var melee)) melee.Configure(poolScope);
+        if (pickup.TryGetComponent<HitscanGun>(out var gun)) gun.Configure(poolScope);
+        if (pickup.TryGetComponent<BazookaWeapon>(out var bazooka)) bazooka.Configure(poolScope);
+        foreach (var component in pickup.GetComponents<MonoBehaviour>())
+        {
+            if (component is ICatalogTunedWeapon tuned) tuned.ApplyCatalogDefinition(definition);
+            if (component is IHeldItem) return component;
+        }
+        Object.Destroy(pickup);
+        throw new System.InvalidOperationException("지급 프리팹에 IHeldItem이 없습니다.");
     }
 
     /// <summary>
