@@ -45,6 +45,7 @@ public enum LogTag
     ReadyPad,
     ReadyPadBuilder,
     ReviewGallery,
+    RubberBanding,
     RoomBrowserUIBuilder,
     SceneBuilder,
     Settings,

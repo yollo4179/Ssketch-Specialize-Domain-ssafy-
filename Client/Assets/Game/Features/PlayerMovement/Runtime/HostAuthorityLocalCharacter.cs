@@ -506,6 +506,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 확정 tick 이후의 입력만 다시 실행합니다. history는 이미 그만큼만 남아 있습니다
         // — WorldSnapshotService가 lastResolvedInputTick으로 앞을 잘라 냈습니다.
         float deltaTime = FixedDeltaTime;
+        int replayedCount = 0;
+        uint latestReplayedTick = 0;
+        sbyte latestMoveX = 0;
+        sbyte latestMoveZ = 0;
         for (int i = 0; i < unresolved.Count; i++)
         {
             PlayerInputCommand command = unresolved[i];
@@ -516,6 +520,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
                 continue;
 
             _motor.Step(command, deltaTime);
+            replayedCount++;
+            latestReplayedTick = command.InputTick;
+            latestMoveX = command.MoveX;
+            latestMoveZ = command.MoveZ;
         }
 
         ReconcileCount++;
@@ -526,6 +534,44 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 보정 offset을 두지 않습니다. 과거 확정 위치와의 거리는 정상 선행 예측량까지
         // 포함하므로 teleport 판정에 쓰면 안 됩니다.
         bool teleport = confirmed.State.IsTeleport || correctionDistance > SnapDistance;
+
+        if (Debug.isDebugBuild &&
+            (confirmed.State.IsTeleport || correctionDistance > ReconcileThreshold))
+        {
+            HostWorldContext world = _session.World;
+            Vector3 reconciledPosition = transform.position;
+            Vector3 correction = reconciledPosition - predictedBefore;
+            Vector3 nextVisualOffset = teleport
+                ? Vector3.zero
+                : visualBefore - reconciledPosition;
+            float roundTripMilliseconds = _session.RoundTripSeconds >= 0f
+                ? _session.RoundTripSeconds * 1000f
+                : -1f;
+            float snapshotAgeMilliseconds =
+                Mathf.Max(0f, Time.unscaledTime - confirmed.ReceivedAt) * 1000f;
+            string mode = confirmed.State.IsTeleport
+                ? "authoritative-teleport"
+                : teleport
+                    ? "distance-snap"
+                    : "smooth";
+
+            LogPrinter.Log(
+                LogTag.RubberBanding,
+                $"[rubber-banding][guest-reconcile] time={Time.unscaledTime:F3} frame={Time.frameCount} " +
+                $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+                $"entity={_session.SelfEntityIdentifier} hostTick={confirmed.HostTick} " +
+                $"ackTick={confirmed.State.LastResolvedInputTick} lastRecordedTick={_input.LastRecordedTick} " +
+                $"replayLatestTick={latestReplayedTick} move=({latestMoveX},{latestMoveZ}) " +
+                $"predictedBefore={predictedBefore.ToString("F3")} " +
+                $"confirmed={confirmed.State.Position.ToString("F3")} " +
+                $"replayed={reconciledPosition.ToString("F3")} " +
+                $"visualBefore={visualBefore.ToString("F3")} " +
+                $"correction={correction.ToString("F3")} distance={correctionDistance:F3} " +
+                $"unresolved={unresolved.Count} replayedCount={replayedCount} " +
+                $"nextVisualOffset={nextVisualOffset.ToString("F3")} mode={mode} " +
+                $"rttMs={roundTripMilliseconds:F1} snapshotAgeMs={snapshotAgeMilliseconds:F1}",
+                this);
+        }
 
         if (teleport)
         {
