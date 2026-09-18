@@ -100,6 +100,38 @@ public sealed class House : MonoBehaviour
         _initialized = true;
     }
 
+    /// <summary>
+    /// 그림이 이 집에 들어왔음을 서버에 알립니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>들고 있는 그림도 알립니다.</b> <see cref="OnTriggerStay"/>는 들려 있는 그림을
+    /// 걸러 내는데, 그것은 "들고 지나가는 그림을 전시대에 빨아들이지 않기" 위한 화면
+    /// 규칙입니다. 소유권은 반대입니다 — <b>남의 그림을 들고 자기 집에 들어오는 것</b>이
+    /// 바로 소유권이 넘어가는 순간이라, 여기서 거르면 기능 자체가 없어집니다.
+    ///
+    /// 소유권을 여기서 정하지 않습니다. 서버가 정하고 2415로 알려 줍니다.
+    /// </remarks>
+    private void OnTriggerEnter(Collider other)
+    {
+        Painting painting = other.GetComponentInParent<Painting>();
+        if (painting == null) return;
+
+        ArtworkHouseReporter.ReportEntered(this, painting);
+    }
+
+    /// <summary>그림이 이 집에서 나갔음을 알립니다.</summary>
+    /// <remarks>
+    /// <b>나감을 안 보내면 서버가 계속 집 안이라고 믿습니다.</b> 훔쳐 온 그림을 다시
+    /// 들고 나가도 소유권이 그대로 남아, 들고 튀는 쪽이 일방적으로 이깁니다.
+    /// </remarks>
+    private void OnTriggerExit(Collider other)
+    {
+        Painting painting = other.GetComponentInParent<Painting>();
+        if (painting == null) return;
+
+        ArtworkHouseReporter.ReportExited(this, painting);
+    }
+
     private void OnTriggerStay(Collider other)
     {
         Painting painting = other.GetComponentInParent<Painting>();

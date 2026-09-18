@@ -167,6 +167,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private HostAuthorityLocalCharacter _hostLocalCharacter;
     private OfflinePlayerController _offlinePlayerController;
     private PaintingNetworkBridge _paintingBridge;
+    private StolenArtworkBeaconDirector _stolenArtworkBeacons;
     private NetworkedCarryArbiter _carryArbiter;
 
     private void Start()
@@ -1002,7 +1003,22 @@ public sealed class InGameEntryPoint : MonoBehaviour
             () => services.UserSession.PlayerId == services.HostSession.HostPlayerIdentifier,
             ResolveHolderAnchor,
             ResolveHouse,
-            ApplyNetworkCarrying);
+            ApplyNetworkCarrying,
+            // 서버는 그림 등록을 밤에만 받습니다(Room::AcceptHostObjectSpawn). 낮에
+            // 보내면 응답 없이 버려지므로 같은 조건을 여기서 봅니다.
+            () =>
+            {
+                GameLoopSnapshot loop = services.GameLoop.Current;
+                return loop != null && loop.Phase == ServerGameLoopPhase.Night;
+            });
+
+        // (1-1) 밖에 떨어져 있는 그림에 빛기둥을 세웁니다. 들려 있거나 집 안에 있는
+        // 동안에는 켜지 않습니다. 어디에 있는지는 서버가 2415로 확정해 주고 여기서는
+        // 보여만 줍니다.
+        _stolenArtworkBeacons = gameObject.AddComponent<StolenArtworkBeaconDirector>();
+        _stolenArtworkBeacons.Configure(
+            services.ArtworkOwnership,
+            services.EntityIds);
 
         // (2) 집기·놓기를 서버 확정 경로로 돌립니다.
         _carryArbiter = new NetworkedCarryArbiter(
