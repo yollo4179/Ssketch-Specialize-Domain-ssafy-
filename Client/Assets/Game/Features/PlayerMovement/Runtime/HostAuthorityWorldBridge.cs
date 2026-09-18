@@ -496,7 +496,37 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     private void OnActorInputResolved(
         HostAuthoritativeCharacter actor,
-        HostResolvedInput input) => AuthorityInputResolved?.Invoke(actor, input);
+        HostResolvedInput input)
+    {
+        if (Debug.isDebugBuild && input.UsedFallback)
+        {
+            int pending = -1;
+            int receivedResolved = -1;
+            int heldFallbacks = -1;
+            int neutralFallbacks = -1;
+            if (_runner != null && _runner.Simulation != null &&
+                _runner.Simulation.TryGetInputBuffer(actor.EntityIdentifier, out HostInputBuffer buffer))
+            {
+                pending = buffer.Count;
+                receivedResolved = buffer.Diagnostics.ReceivedResolved;
+                heldFallbacks = buffer.Diagnostics.HeldFallbacks;
+                neutralFallbacks = buffer.Diagnostics.NeutralFallbacks;
+            }
+
+            HostWorldContext world = _session.World;
+            LogPrinter.Log(
+                LogTag.RubberBanding,
+                $"[rubber-banding][host-input] time={Time.unscaledTime:F3} " +
+                $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+                $"entity={actor.EntityIdentifier} hostTick={input.Command.InputTick} " +
+                $"source={input.Source} move=({input.Command.MoveX},{input.Command.MoveZ}) " +
+                $"pending={pending} receivedResolved={receivedResolved} " +
+                $"heldFallbacks={heldFallbacks} neutralFallbacks={neutralFallbacks}",
+                this);
+        }
+
+        AuthorityInputResolved?.Invoke(actor, input);
+    }
 
     private void OnSnapshotCaptured(HostWorldSnapshotFrame frame)
     {
