@@ -1,5 +1,41 @@
 # AI Handoff
 
+
+## 2026-09-18 — 평가 ESC 커서 재해제 방지
+
+- 코드 확인: OnEscape→CloseRequested→CloseCard→OnClosed 연결은 존재. 메뉴가 ESC를 소유하지 않는 경우 카메라 Update도 ESC로 UnlockCursor를 호출하여 UI 종료 후 같은 프레임에 잠금을 다시 풀 수 있음.
+- PlayerCameraController.RestoreGameplayCursor 추가: 잠금 억제 해제·잠금·숨김과 복귀 프레임 기록. 해당 프레임에는 카메라 ESC 잠금 해제 무시. UI_MorningReview.OnClosed에서 사용하여 Update 순서와 무관하게 종료 상태 유지.
+- 검증: Runtime 빌드 및 변경 파일 diff 검사 수행. Unity Play Mode에서 재현·시각 검증 미실행.
+
+- 2026-09-18: 밤 로고 가로 크기를 직전 결과의 0.8배(DaySize.x×0.8)로 추가 조정. 세로 크기·위치 유지. 변경 diff 검사 수행, Unity 시각 확인 미실행.
+
+## 2026-09-18 — 낮·밤 메인 로고 크기 통일
+
+- MainPageSkin에서 MainPageLogoDog의 표시 영역을 DaySize 기준으로 통일. 밤은 preserveAspect를 해제하여 낮 크기(현재 750×250)에 맞게 가로·세로 비율 보정, 낮은 원본 비율 유지.
+- 기존 스킨별 위치 유지. 최초 밤 스킨 로드와 반복 토글 모두 Apply에서 같은 크기 적용. 프리팹 재생성 없이 기존 직렬화된 DaySize 사용.
+- 검증: Runtime 빌드·변경 파일 diff 검사 수행. 실제 Unity 화면 확인 미실행.
+
+## 2026-09-18 — 평가 카드 공통 ESC 처리
+
+- UI_MorningReview.OnEscape를 재정의하여 GameInstance의 공통 ESC 처리에서도 CloseRequested→CloseCard→OnClosed(커서 잠금·숨김)으로 연결.
+- 기존 Update의 ESC 입력도 OnEscape로 통일. 닫힌 상태는 무시하여 같은 프레임 중복 요청 방지.
+- 검증: Runtime 빌드·변경 파일 diff 검사 수행. 실제 Unity Play Mode 미실행.
+
+## 2026-09-18 — 평가 UI 종료 시 커서 복귀
+
+- 확인: UI_MorningReview, MorningReviewStage, PlayerCameraController, CanvasPainter, InGameMenuController, UIBase의 종료·커서 처리.
+- 원인: 평가 카드 종료는 SuppressCursorLock만 해제하여 카메라가 다음 좌클릭까지 커서를 잠그지 않았음.
+- 변경: UI_MorningReview.OnClosed에서 Cursor.lockState=Locked, Cursor.visible=false를 즉시 적용. 제출·ESC·페이즈 종료 모두 공통 CloseCard 경로로 적용.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 파일 diff --check 통과. Unity Play Mode 미실행.
+
+## 2026-09-18 — 평가 UI 5점 만점·컷씬 제목 위치
+
+- UI_MorningReview 런타임 슬라이더 최대값 5, 기존 평가를 다시 열 때 표시값도 0~5로 제한. 기본 선택값 5 유지.
+- UI_MorningReview.prefab의 슬라이더·만점 문구(`/ 5`, `5점`) 및 MorningReviewArtBuilder 재생성 설정 동기화. 기존 GUID·참조 유지.
+- EvaluationCutscene 그림 번호 제목 Y를 화면 높이 6%에서 18%로 내려 그림 위에 배치.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), Editor 빌드와 변경 diff 검사 수행. Unity Play Mode 시각 확인 미실행. 네트워크 점수 규격·서버 집계는 변경하지 않음.
+
+
 > ## ✅ 임시 변경 모두 원복됨 (2026-09-18)
 >
 > 무기 검증용으로 잠시 바꿨던 둘을 모두 되돌렸습니다. **남은 임시 변경 없음.**

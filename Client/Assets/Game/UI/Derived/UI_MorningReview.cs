@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 아침 상호 평가 카드입니다. 마을 한가운데 <see cref="ReviewGallery"/>에서 상호작용한
-/// 그림 한 점에 대해 0~10점과 한줄평을 받습니다.
+/// 그림 한 점에 대해 0~5점과 한줄평을 받습니다.
 ///
 /// 다른 그림을 평가하려면 카드를 닫고 그 그림 앞에서 다시 상호작용해야 합니다. 완료 판정은
 /// <see cref="MorningReviewStage"/>가 관리합니다.
@@ -21,6 +21,8 @@ using UnityEngine.UI;
 /// </summary>
 public sealed class UI_MorningReview : UIWindow
 {
+    public const int MaximumScore = 5;
+
     [SerializeField] private TMP_FontAsset _presentationFont;
     private enum eTexts
     {
@@ -128,7 +130,7 @@ public sealed class UI_MorningReview : UIWindow
         _commentInput.richText = false;
 
         _scoreSlider.minValue = 0f;
-        _scoreSlider.maxValue = PaintingReview.MaximumScore;
+        _scoreSlider.maxValue = MaximumScore;
         _scoreSlider.wholeNumbers = true;
 
         _submitButton.onClick.AddListener(OnSubmitClicked);
@@ -219,7 +221,7 @@ public sealed class UI_MorningReview : UIWindow
         // 이미 점수를 낸 그림이면 낸 값을 그대로 되살립니다 — 고치러 다시 온 사람에게
         // 기본값 5를 보여 주면 "내가 몇 점 줬더라"를 화면이 지워 버립니다.
         int score = review.HasLocalReview
-            ? review.LocalScore
+            ? Mathf.Clamp(review.LocalScore, 0, MaximumScore)
             : DefaultScore;
 
         _scoreSlider.SetValueWithoutNotify(score);
@@ -249,8 +251,8 @@ public sealed class UI_MorningReview : UIWindow
     {
         base.OnClosed();
 
-        PlayerCameraController.SuppressCursorLock = false;
         PlayerActionGate.IsUIBlocking = false;
+        PlayerCameraController.RestoreGameplayCursor();
         ClearPreview();
     }
 
@@ -270,8 +272,15 @@ public sealed class UI_MorningReview : UIWindow
 
         if (keyboard.escapeKey.wasPressedThisFrame)
         {
-            CloseRequested?.Invoke();
+            OnEscape();
         }
+    }
+
+    public override void OnEscape()
+    {
+        if (!IsOpen) return;
+
+        CloseRequested?.Invoke();
     }
 
     private void OnScoreChanged(float value)
