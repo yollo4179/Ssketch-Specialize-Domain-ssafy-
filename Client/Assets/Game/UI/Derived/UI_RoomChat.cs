@@ -8,6 +8,8 @@ using UnityEngine.UI;
 
 public sealed class UI_RoomChat : MonoBehaviour
 {
+    private const float PanelTransitionDuration = .14f;
+    private const float PanelTransitionOffset = 72f;
     [SerializeField] private RectTransform _messagesRoot;
     [SerializeField] private ScrollRect _scrollRect;
     [SerializeField] private TMP_InputField _input;
@@ -20,6 +22,10 @@ public sealed class UI_RoomChat : MonoBehaviour
     private bool _isChatting;
     private Coroutine _activateCoroutine;
     private Coroutine _releaseCoroutine;
+    private RectTransform _panelRect;
+    private CanvasGroup _panelCanvasGroup;
+    private Vector2 _panelRestPosition;
+    private Coroutine _panelTransition;
 
     public event Action<string> SendRequested;
     public bool HasInputFocus => _isChatting;
@@ -41,6 +47,11 @@ public sealed class UI_RoomChat : MonoBehaviour
         _sendButton.onClick.AddListener(SubmitAndRelease);
         _input.onSubmit.AddListener(OnInputSubmit);
         _input.onDeselect.AddListener(OnInputDeselected);
+        _panelRect = (RectTransform)transform;
+        _panelRestPosition = _panelRect.anchoredPosition;
+        _panelCanvasGroup = GetComponent<CanvasGroup>();
+        if (_panelCanvasGroup == null) _panelCanvasGroup = gameObject.AddComponent<CanvasGroup>();
+        ApplyHiddenPanelState();
     }
 
     public void AddMessage(string sender, string content, bool isLocalPlayer)
@@ -74,6 +85,7 @@ public sealed class UI_RoomChat : MonoBehaviour
         StopReleaseCoroutine();
         _isChatting = true;
         PlayerActionGate.IsChatBlocking = true;
+        SetPanelVisible(true);
         EventSystem.current?.SetSelectedGameObject(_input.gameObject);
         _activateCoroutine = StartCoroutine(ActivateInputNextFrame());
         return true;
@@ -98,6 +110,7 @@ public sealed class UI_RoomChat : MonoBehaviour
         PlayerActionGate.IsChatBlocking = false;
         StopActivateCoroutine();
         ForceReleaseInputField();
+        if (wasChatting) SetPanelVisible(false);
         if (wasChatting && isActiveAndEnabled)
             _releaseCoroutine = StartCoroutine(EnsureReleasedNextFrame());
     }
@@ -147,6 +160,56 @@ public sealed class UI_RoomChat : MonoBehaviour
         _releaseCoroutine = null;
     }
 
+    private void SetPanelVisible(bool visible)
+    {
+        StopPanelTransition();
+        // 숨긴 상태에서도 수신 메시지는 계속 쌓이고 T로 다시 입력할 수 있어야 합니다.
+        _panelCanvasGroup.interactable = visible;
+        _panelCanvasGroup.blocksRaycasts = visible;
+        if (!isActiveAndEnabled)
+        {
+            ApplyHiddenPanelState();
+            return;
+        }
+        _panelTransition = StartCoroutine(AnimatePanelTransition(visible));
+    }
+
+    private IEnumerator AnimatePanelTransition(bool visible)
+    {
+        Vector2 from = _panelRect.anchoredPosition;
+        Vector2 to = visible ? _panelRestPosition : _panelRestPosition + Vector2.down * PanelTransitionOffset;
+        float fromAlpha = _panelCanvasGroup.alpha;
+        float toAlpha = visible ? 1f : 0f;
+        float elapsed = 0f;
+        while (elapsed < PanelTransitionDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / PanelTransitionDuration));
+            _panelRect.anchoredPosition = Vector2.LerpUnclamped(from, to, eased);
+            _panelCanvasGroup.alpha = Mathf.LerpUnclamped(fromAlpha, toAlpha, eased);
+            yield return null;
+        }
+        _panelRect.anchoredPosition = to;
+        _panelCanvasGroup.alpha = toAlpha;
+        _panelTransition = null;
+    }
+
+    private void StopPanelTransition()
+    {
+        if (_panelTransition == null) return;
+        StopCoroutine(_panelTransition);
+        _panelTransition = null;
+    }
+
+    private void ApplyHiddenPanelState()
+    {
+        if (_panelRect == null || _panelCanvasGroup == null) return;
+        _panelRect.anchoredPosition = _panelRestPosition + Vector2.down * PanelTransitionOffset;
+        _panelCanvasGroup.alpha = 0f;
+        _panelCanvasGroup.interactable = false;
+        _panelCanvasGroup.blocksRaycasts = false;
+    }
+
     private static string Escape(string value) => (value ?? string.Empty)
         .Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
@@ -154,6 +217,8 @@ public sealed class UI_RoomChat : MonoBehaviour
     {
         StopActivateCoroutine();
         StopReleaseCoroutine();
+        StopPanelTransition();
+        ApplyHiddenPanelState();
         _isChatting = false;
         PlayerActionGate.IsChatBlocking = false;
         ForceReleaseInputField();

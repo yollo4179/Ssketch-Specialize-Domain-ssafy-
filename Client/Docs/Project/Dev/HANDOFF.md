@@ -1,5 +1,36 @@
 # AI Handoff
 
+## 2026-09-18 — V 키 안내 표시 누락 수정
+
+- 확인: WaitingRoomEntryPoint의 V 안내 요청은 존재했으나 UI_InteractionPrompt.DisplayOrder에서
+  V가 빠져 RenderHints가 해당 요청을 제외했다.
+- 변경: DisplayOrder에 T 다음 V 추가, BasicKeyCount를 7로 조정해 기본 안내 구간에 포함.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 파일 diff --check.
+  실제 Unity Play Mode 표시 확인은 미실행.
+
+## 2026-09-18 — WaitingRoom 음성 목록 정리
+
+- 확인: UI_RoomVoice.cs·UI_RoomVoiceAccountRow.cs 및 meta, VoiceChatContracts.cs,
+  WaitingRoomEntryPoint.cs, UI_InteractionPrompt.cs. 음성 오버레이는 코드로 생성된다.
+- 변경: 음성 제목·마이크 버튼 제거, 연결 전 목록 숨김 및 목록 위치에 연결 중 상태 표시.
+  IsInChannel 시 목록만 표시, 오류 상태 문구 유지. 우측 Default/PlayerList 키 안내에 V 토글 추가.
+  eInteractionPromptKey.V는 기존 enum 값 보존을 위해 끝에 추가했다.
+  마이크 그림 24 UI 단위 왼쪽 이동·닉네임 폭 축소, 비발화 alpha 및 배경 alpha 완화.
+- 검증: Runtime dotnet build --no-restore 성공(오류 0, 기존 경고 2개), 변경 파일 diff --check.
+  Unity 제어 도구 없음. 실제 Play Mode 레이아웃·Vivox 연결 전환·V 조작은 미검증.
+- 문서: CURRENT_STATE.md·DEV_LOG.md 갱신. 기존 사용자 폰트/이미지 변경 보존.
+
+## 2026-09-18 — WaitingRoom 채팅창 슬라이드
+
+- 확인: UI_RoomChat.cs 및 meta·prefab, UI_WaitingRoom.cs의 플레이어 리스트 전환,
+  WaitingRoomEntryPoint.cs의 T/ESC/메뉴 처리. Unity 제어 도구는 제공되지 않음.
+- 변경: UI_RoomChat.cs에 기본 숨김 및 입력 포커스에 따른 상하 슬라이드·페이드 추가.
+  0.14초·72 UI 단위, unscaledDeltaTime 사용. 재전환은 현재 위치/투명도에서 이어진다.
+  숨김 중 수신·ESC 작성 내용 유지·다음 프레임 입력 활성화는 기존 흐름을 유지한다.
+- 검증: dotnet build Client/Assembly-CSharp.csproj --no-restore 성공(오류 0, 기존 경고 2개).
+  변경 파일 git diff --check 확인. Unity Console·Play Mode 시각/키 입력 검증은 미실행.
+- 문서: CURRENT_STATE.md, DEV_LOG.md 갱신. 프리팹·씬·meta 변경 없음.
+
 
 ## 2026-09-18 — 미구현 밤 지급 아이템 교체
 
