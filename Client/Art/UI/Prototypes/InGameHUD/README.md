@@ -1,5 +1,18 @@
 # 인게임 HUD v9 — develop 대응 Unity 에셋
 
+## 2026-09-18 — 평가 입력 Unity 적용
+
+develop의 단일 그림 평가를 승인받아 적용하고, 최신 fc9896bf 기반 `feat/morning-review-ui`로 분리했다.
+HTML 평가 입력도 이전/다음·자동 이동 없이 60자/제출 후 닫기/같은 그림 재평가로 갱신했다.
+현재 평가는 `verify-review-ui.cjs` 기본 25검사, `review-browser-verification.json`이 기준이다.
+별도 로컬 크레용 예시가 있을 때만 `--include-crayon`으로 추가 검증한다(이 MR에는 포함하지 않는다).
+Unity 적용/전달은 `Client/Docs/UI/WOODLAND_UI_INTEGRATION.md` 최신 절을 따른다.
+
+- `review-unity-normal-1920x1080.png`, `review-unity-long-1280x720.png`: 실제 프리팹 Unity 렌더, 배경은 기존 월드 캡처.
+- `review-unity-verification.json`: 5해상도×3상태, 넘침/화면 이탈/내부 여백/입력 간 겹침 검사.
+- `review-current-*.png`: HTML 비교용. `review-sample-painting.png`: 시안 찻잔, 실서버 그림 아님.
+- 공용 v8 JS/CSS의 평가 부분만 현행화했다. 다른 화면 전체가 최신 develop과 일치함을 뜻하지 않는다.
+
 2026-09-17 현재 진입점: `unity-assets-gallery.html` (Unity 렌더 비교),
 `ingame-hud-prototype.html?scene=draw&sample=1` (조작 시안, hud-v9.css/js + v8 입력 로직).
 develop bfd56c7b를 현재 브랜치에 병합했다(890e9335). 새 목재/종이/팔레트를 유지하면서
