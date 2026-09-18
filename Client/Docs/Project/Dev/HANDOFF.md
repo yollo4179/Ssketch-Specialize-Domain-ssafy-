@@ -1,6 +1,70 @@
 # AI Handoff
 
 
+## 2026-09-18 — 로딩 진행률 나무 판자 표시
+
+- 메인 화면 환영 UI가 사용하는 `select_blank_v4.png` Sprite를 LoadingScene에서도 직접 참조해 이젤 앞 하단에 배치했다.
+- 판자 위 TextMeshPro 문구는 실제 UI_Loading.SetProgress 값에 맞춰 `로딩 중... 0%`부터 `로딩 중... 100%`까지 갱신된다.
+- 무작위로 밤 배경이 선택되면 메인 화면의 낮 전용 판자를 밤에 재사용하는 것과 같은 `A7A3B4` 틴트를 적용한다.
+- LoadingSceneBuilder도 씬 재생성 시 판자 Sprite 참조를 자동 연결한다.
+- Runtime·Editor 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 진행률 5초 미리보기 도구
+
+- Unity 메뉴 `Tools/Game UI/Preview Loading Progress (5 Seconds)`를 추가했다. 수정 중인 씬의 저장 여부를 확인한 뒤 LoadingScene을 열고 Play Mode에 진입한다.
+- 미리보기 세션에서는 실제 pending scene을 로드하지 않고 unscaled time 기준 5초 동안 UI_Loading.SetProgress를 0→1로 호출한다. 100% 도달 후 화면을 유지하므로 최종 상태를 확인한 뒤 Play Mode를 직접 종료하면 된다.
+- SessionState 플래그는 미리보기 시작 시 한 번 소비한다. 일반 LoadingScene 진입은 기존 실제 SceneFlowManager 진행률을 계속 사용한다.
+- Runtime·Editor 빌드와 변경 파일 diff 검사를 수행. 메뉴를 직접 눌러 보는 Unity Play Mode 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 이젤 확대·배경 회색 베일
+
+- UI_Loading의 LoadingArtwork 그룹을 1.3배 확대했다. 이젤과 그 자식인 paint 마스크·그림·붓이 함께 확대되어 정렬과 진행 경계는 유지된다.
+- 낮/밤 메인 배경 위, 이젤 아래에 밝은 회색 30% 알파의 BackdropVeil을 추가해 배경 대비를 낮추고 로딩 표시가 더 잘 보이게 했다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 해상도별 잘림·시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 낮·밤 배경 무작위 선택
+
+- UI_Loading은 MainPageSkin의 저장된 낮·밤 선택을 읽지 않고, 초기화할 때마다 메인 화면 낮/밤 배경을 50% 확률로 선택한다.
+- 로딩 화면의 무작위 선택은 PlayerPrefs를 변경하지 않아 메인 화면에서 사용자가 고른 스킨에는 영향을 주지 않는다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 반복 진입 분포·시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 배경을 메인 화면과 통일
+
+- UI_Loading에 StartScene의 MainPageBackdrop이 사용하는 낮 `back_ground.png`와 밤 `night_background.png`를 직접 참조했다. 중복 리소스 복사 없이 같은 Sprite 에셋을 사용한다.
+- 최초에는 MainPageSkin.PrefersNight를 따랐으나, 이후 요청에 따라 로딩 진입마다 낮/밤 중 하나를 무작위로 표시한다.
+- 메인 화면과 동일하게 AspectRatioFitter.EnvelopeParent를 사용하여 원본 비율을 유지하면서 화면 전체를 덮는다. 이젤·paint·붓은 배경 위에 표시된다.
+- LoadingSceneBuilder도 씬 재생성 시 두 배경 참조를 자동 연결하도록 갱신했다.
+- Runtime·Editor 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 이젤 배경 제거·도화지 맞춤
+
+- UI_Loading의 화면 전체 청회색 LoadingBackdrop을 제거하고 LoadingScene 카메라의 파란 Skybox 클리어도 투명 SolidColor로 교체했다.
+- loading-background 원본의 도화지 경계(x 152~934, y 249~952)를 720×960 UI 좌표로 환산했다. loading-paint는 원본 비율을 유지한 채 해당 도화지 안에 맞춰 축소·중앙 배치한다.
+- 페인트 공개 마스크와 붓의 좌우 이동 범위도 축소된 paint 폭에 맞췄고, 붓의 상하 왕복 중심은 도화지 중앙으로 이동했다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 씬 인게임 낮 조명 적용
+
+- LoadingSceneEntryPoint 시작 시 해당 씬의 주 방향광을 인게임 DayNightController 낮 팔레트(낮 시작 09시의 태양 방향, 따뜻한 태양색 1.7)로 맞춘다.
+- 인게임과 같은 푸른 보조 방향광 0.55, Flat 환경광, 낮 선형 안개 값을 적용한다. 로딩 씬에 방향광이 없으면 씬 수명에 종속된 태양광을 생성한다.
+- Screen Space Overlay UI는 씬 Light를 받지 않는다. 이후 요청에 따라 이젤 바깥 UI 배경은 제거했다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 화면 페인트 진행 연출
+
+- UI_Loading이 loading-background를 화면 중앙에 표시하고, 실제 씬 로드 진행률에 따라 loading-paint를 왼쪽에서 오른쪽으로 마스킹해 드러낸다.
+- 진행 경계에는 공용 붓 아이콘에서 만든 loading-brush를 배치했다. 붓은 진행률을 따라 좌우로 이동하며 unscaled time 기준으로 위아래 왕복·미세 회전한다.
+- 기존 LoadingScene의 임시 Background/Slider/Label은 런타임 초기화 때 비활성화한다. LoadingSceneBuilder도 이후 재생성 시 빈 UI_Loading 루트만 만들도록 정리했다.
+- Runtime 및 Editor dotnet build 오류 0. 기존 경고는 유지. Unity Play Mode 시각 검증은 미실행.
+
+
 ## 2026-09-18 — 평가 ESC 커서 재해제 방지
 
 - 코드 확인: OnEscape→CloseRequested→CloseCard→OnClosed 연결은 존재. 메뉴가 ESC를 소유하지 않는 경우 카메라 Update도 ESC로 UnlockCursor를 호출하여 UI 종료 후 같은 프레임에 잠금을 다시 풀 수 있음.
