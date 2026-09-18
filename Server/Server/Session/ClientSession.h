@@ -23,7 +23,7 @@ public:
 
 	uint64 GetSessionId() const
 	{
-		return _sessionId;
+		return _sessionId.load();
 	}
 	std::shared_ptr<Player> GetPlayer() const;
 	SessionManager& GetSessionManager() const;
@@ -31,12 +31,12 @@ public:
 
 	PlayerId GetPlayerId() const
 	{
-		return _playerId;
+		return _playerId.load();
 	}
 
 	bool IsLoggedIn() const
 	{
-		return _playerId != InvalidPlayerId;
+		return GetPlayerId() != InvalidPlayerId;
 	}
 
 	PlayerManager& GetPlayerManager()
@@ -44,17 +44,7 @@ public:
 		return _playerManager;
 	}
 
-	bool BindPlayer(PlayerId playerId)
-	{
-		if (playerId == InvalidPlayerId)
-			return false;
-
-		if (_playerId != InvalidPlayerId)
-			return false;
-
-		_playerId = playerId;
-		return true;
-	}
+	bool BindPlayer(PlayerId playerId);
 
 	VoiceSessionState GetVoiceState() const;
 	void BindVoiceIdentity(const std::string& vivoxUserUri, uint64 issuedAt);
@@ -73,15 +63,16 @@ protected:
 	)override;
 
 private:
+	friend class SessionManager;
 	SessionManager& _sessionManager;
 	PlayerManager& _playerManager;
 	UdpService& _udpService;
 
-	PlayerId _playerId = InvalidPlayerId;
+	std::atomic<PlayerId> _playerId = InvalidPlayerId;
 	VoiceSessionState _voice;
 	mutable Mutex _voiceLock;
 	std::atomic<bool> _hostAuthorityCapability = false;
 
-	uint64 _sessionId = 0;
+	std::atomic<uint64> _sessionId = 0;
 };
 

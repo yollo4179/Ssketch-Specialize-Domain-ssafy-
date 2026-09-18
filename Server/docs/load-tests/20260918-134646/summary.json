@@ -1,0 +1,321 @@
+{
+  "logical_cpus": 22,
+  "build": "Debug x64",
+  "results": [
+    {
+      "clients": 40,
+      "rooms": 10,
+      "duration_seconds": 20.01,
+      "setup_seconds": 0.164,
+      "actual_send_hz_per_stream": 29.99,
+      "measured_udp_inbound_packets": 27000,
+      "snapshot_expected": 21600,
+      "snapshot_received": 21600,
+      "snapshot_missing_percent": 0.0,
+      "input_expected": 21600,
+      "input_received": 21600,
+      "input_missing_percent": 0.0,
+      "snapshot_relay_ms": {
+        "count": 21600,
+        "mean": 1.694,
+        "p95": 3.222,
+        "p99": 4.731,
+        "max": 29.443
+      },
+      "input_relay_ms": {
+        "count": 21600,
+        "mean": 2.142,
+        "p95": 3.817,
+        "p99": 5.646,
+        "max": 16.641
+      },
+      "tcp_request_ms": {
+        "900": {
+          "count": 40,
+          "mean": 2.456,
+          "p95": 2.816,
+          "p99": 3.162,
+          "max": 3.702
+        },
+        "2500": {
+          "count": 40,
+          "mean": 3.485,
+          "p95": 4.853,
+          "p99": 4.858,
+          "max": 4.978
+        },
+        "1000": {
+          "count": 10,
+          "mean": 15.52,
+          "p95": 19.213,
+          "p99": 19.213,
+          "max": 20.1
+        },
+        "1004": {
+          "count": 30,
+          "mean": 1.766,
+          "p95": 9.839,
+          "p99": 10.837,
+          "max": 12.857
+        },
+        "1010": {
+          "count": 30,
+          "mean": 1.766,
+          "p95": 2.473,
+          "p99": 2.536,
+          "max": 2.609
+        },
+        "1016": {
+          "count": 10,
+          "mean": 2.596,
+          "p95": 3.32,
+          "p99": 3.32,
+          "max": 3.345
+        }
+      },
+      "grant_notifications": 160,
+      "grant_after_night_ms": {
+        "count": 160,
+        "mean": 0.008,
+        "p95": 0.015,
+        "p99": 0.072,
+        "max": 0.085
+      },
+      "errors": {},
+      "server_cpu_percent_one_core": {
+        "count": 41,
+        "mean": 15.26,
+        "p95": 34.446,
+        "p99": 34.448,
+        "max": 35.458
+      },
+      "server_rss_mb": {
+        "count": 41,
+        "mean": 12.004,
+        "p95": 12.102,
+        "p99": 12.105,
+        "max": 12.129
+      },
+      "load_generator_schedule_lag_ms": {
+        "count": 600,
+        "mean": 7.716,
+        "p95": 16.209,
+        "p99": 18.066,
+        "max": 19.031
+      },
+      "server_alive": true,
+      "server_pid": 25088,
+      "log_directory": "C:\\01_D204\\S15P21D204\\Server\\docs\\load-tests\\20260918-134646\\clients-40"
+    },
+    {
+      "clients": 100,
+      "rooms": 25,
+      "duration_seconds": 20.039,
+      "setup_seconds": 0.277,
+      "actual_send_hz_per_stream": 29.99,
+      "measured_udp_inbound_packets": 67625,
+      "snapshot_expected": 54100,
+      "snapshot_received": 54100,
+      "snapshot_missing_percent": 0.0,
+      "input_expected": 54100,
+      "input_received": 54100,
+      "input_missing_percent": 0.0,
+      "snapshot_relay_ms": {
+        "count": 54100,
+        "mean": 3.982,
+        "p95": 8.312,
+        "p99": 11.386,
+        "max": 34.4
+      },
+      "input_relay_ms": {
+        "count": 54100,
+        "mean": 5.069,
+        "p95": 9.421,
+        "p99": 11.99,
+        "max": 35.564
+      },
+      "tcp_request_ms": {
+        "900": {
+          "count": 100,
+          "mean": 8.241,
+          "p95": 8.699,
+          "p99": 8.942,
+          "max": 9.112
+        },
+        "2500": {
+          "count": 100,
+          "mean": 8.014,
+          "p95": 8.74,
+          "p99": 8.975,
+          "max": 8.978
+        },
+        "1000": {
+          "count": 25,
+          "mean": 47.417,
+          "p95": 87.493,
+          "p99": 87.718,
+          "max": 88.451
+        },
+        "1004": {
+          "count": 75,
+          "mean": 3.895,
+          "p95": 13.974,
+          "p99": 14.335,
+          "max": 14.459
+        },
+        "1010": {
+          "count": 75,
+          "mean": 0.864,
+          "p95": 1.946,
+          "p99": 2.043,
+          "max": 2.071
+        },
+        "1016": {
+          "count": 25,
+          "mean": 1.114,
+          "p95": 1.794,
+          "p99": 2.054,
+          "max": 2.085
+        }
+      },
+      "grant_notifications": 400,
+      "grant_after_night_ms": {
+        "count": 400,
+        "mean": 0.085,
+        "p95": 0.02,
+        "p99": 0.496,
+        "max": 6.814
+      },
+      "errors": {},
+      "server_cpu_percent_one_core": {
+        "count": 41,
+        "mean": 44.999,
+        "p95": 88.658,
+        "p99": 90.419,
+        "max": 126.63
+      },
+      "server_rss_mb": {
+        "count": 41,
+        "mean": 13.404,
+        "p95": 13.508,
+        "p99": 13.543,
+        "max": 13.543
+      },
+      "load_generator_schedule_lag_ms": {
+        "count": 601,
+        "mean": 6.62,
+        "p95": 17.875,
+        "p99": 19.471,
+        "max": 21.508
+      },
+      "server_alive": true,
+      "server_pid": 23744,
+      "log_directory": "C:\\01_D204\\S15P21D204\\Server\\docs\\load-tests\\20260918-134646\\clients-100"
+    },
+    {
+      "clients": 200,
+      "rooms": 50,
+      "duration_seconds": 20.016,
+      "setup_seconds": 0.612,
+      "actual_send_hz_per_stream": 30.03,
+      "measured_udp_inbound_packets": 135000,
+      "snapshot_expected": 108000,
+      "snapshot_received": 108000,
+      "snapshot_missing_percent": 0.0,
+      "input_expected": 108000,
+      "input_received": 108000,
+      "input_missing_percent": 0.0,
+      "snapshot_relay_ms": {
+        "count": 108000,
+        "mean": 11.081,
+        "p95": 25.42,
+        "p99": 56.833,
+        "max": 131.438
+      },
+      "input_relay_ms": {
+        "count": 108000,
+        "mean": 14.497,
+        "p95": 34.428,
+        "p99": 81.647,
+        "max": 148.325
+      },
+      "tcp_request_ms": {
+        "900": {
+          "count": 200,
+          "mean": 18.434,
+          "p95": 21.214,
+          "p99": 21.366,
+          "max": 21.692
+        },
+        "2500": {
+          "count": 200,
+          "mean": 18.275,
+          "p95": 19.513,
+          "p99": 19.58,
+          "max": 19.769
+        },
+        "1000": {
+          "count": 50,
+          "mean": 49.416,
+          "p95": 154.272,
+          "p99": 166.677,
+          "max": 166.748
+        },
+        "1004": {
+          "count": 150,
+          "mean": 34.115,
+          "p95": 86.703,
+          "p99": 91.069,
+          "max": 91.606
+        },
+        "1010": {
+          "count": 150,
+          "mean": 27.845,
+          "p95": 46.47,
+          "p99": 47.528,
+          "max": 50.656
+        },
+        "1016": {
+          "count": 50,
+          "mean": 37.747,
+          "p95": 47.979,
+          "p99": 48.141,
+          "max": 48.281
+        }
+      },
+      "grant_notifications": 800,
+      "grant_after_night_ms": {
+        "count": 800,
+        "mean": 0.007,
+        "p95": 0.014,
+        "p99": 0.028,
+        "max": 0.047
+      },
+      "errors": {},
+      "server_cpu_percent_one_core": {
+        "count": 40,
+        "mean": 101.374,
+        "p95": 210.769,
+        "p99": 280.762,
+        "max": 373.233
+      },
+      "server_rss_mb": {
+        "count": 40,
+        "mean": 15.91,
+        "p95": 16.035,
+        "p99": 16.035,
+        "max": 16.062
+      },
+      "load_generator_schedule_lag_ms": {
+        "count": 601,
+        "mean": 35.755,
+        "p95": 307.862,
+        "p99": 550.947,
+        "max": 612.416
+      },
+      "server_alive": true,
+      "server_pid": 30880,
+      "log_directory": "C:\\01_D204\\S15P21D204\\Server\\docs\\load-tests\\20260918-134646\\clients-200"
+    }
+  ]
+}

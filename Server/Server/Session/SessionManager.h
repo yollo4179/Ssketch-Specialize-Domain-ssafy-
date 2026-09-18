@@ -16,6 +16,7 @@ class SessionManager
 
 public:
 	uint64 Add(const ClientSessionRef& session);
+	bool BindPlayer(uint64 sessionId, uint64 playerId);
 
 	void Remove(uint64 sessionId);
 
@@ -29,6 +30,8 @@ private:
 	mutable std::mutex _mutex;
 
 	std::unordered_map<uint64, ClientSessionRef> _sessions;
+	// Updated together with _sessions and login identity under _mutex.
+	std::unordered_map<uint64, ClientSessionRef> _sessionsByPlayerId;
 
 	uint64 _nextSessionId = 1;
 };
