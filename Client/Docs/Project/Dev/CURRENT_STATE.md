@@ -1,5 +1,20 @@
 # Current Implementation State
 
+## 2026-09-18 — 반복 자갈 바닥을 자연스러운 혼합 지면으로 변경
+
+- MainMapGroundPaletteBuilder가 메인 Wetlands 전용 TerrainData/레이어를 만들어 잔디·흙·낙엽·소량 자갈 4종으로 칠한다. 이전 길의 83% 자갈 타일을 흙 중심으로 교체했다.
+- 길 경계는 위치 노이즈로 흐트러뜨리고, 물가와 나무 아래에 다른 비율을 적용한다. 낙엽은 작은 군집으로 제한한다. 공유 서드파티/대기실 레이어는 수정하지 않는다.
+- Tools > Main Map > Paint Organic Ground Palette에서 재적용한다. Wetlands 전체 재생성에도 포함된다.
+- 검증: 높이 샘플 변경 0, TerrainCollider 데이터 일치, 4개 레이어 정상, 알파맵 가중치 합 오차 최대 1/255(저장 양자화), 실제 InGameSandbox Play 콘솔 오류 0. 물가/길 렌더 확인. 지형 충돌과 소품 배치는 유지한다.
+- 캡처: Client/Art/references/MainMap_OrganicGround.png 및 MainMap_OrganicGround_Path.png.
+
+## 2026-09-18 — 메인맵 생활 소품과 야생 정원 확장
+
+- 현재 연결된 PF_MainVillageWetlands에 6종 테마 구역 15곳(화가 작업터·약초 좌판·목재 적치장·퍼골라 쉼터·우물·유적 정원), 꽃/버섯/허브류 326개 추가.
+- MainMapVillageDressingBuilder가 고정 시드로 길·집·랜드마크·개울을 피해서 배치한다. 기존 환경 생성기도 이 단계를 호출한다. 지형과 기존 소품은 유지한다.
+- 직접 조립한 차양·이젤·수레·통·상자·벤치·우물은 재질별 메시로 굽는다. 추가 렌더러 883→545개, 충돌체 228개. 기존 ThirdPartyUsed 식생/유적을 재사용했고 신규 패키지는 없다.
+- 실제 InGameSandbox Play 및 작업터/좌판 이미지 확인. 길 위 캡슐 검사 108지점의 추가 장애물 0, 목재 엄폐벽 레이캐스트 3/3, 콘솔 오류 0. 온라인 다인/목표 기기 FPS 측정은 미실행.
+- 재생성: Tools > Main Map > Dress Village with Workshops and Gardens. 결과 캡처: Client/Art/references/MainMap_Dressing_Workshop.png, MainMap_Dressing_Market.png.
 - 2026-09-18: 우측 키 안내를 오른쪽으로 28 UI 단위 이동(오프셋 -48→-20).
   이젤의 그리기 시작 안내에서 서버 연결 상태 접미사를 제거했다.
   Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
