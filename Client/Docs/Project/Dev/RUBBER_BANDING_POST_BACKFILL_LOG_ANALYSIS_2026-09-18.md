@@ -163,3 +163,109 @@ fallback을 매 tick 출력하지 말고 1초 단위 집계와 no-stacktrace 출
 8칸 snapshot 버퍼에 남은 새 항목을 오래된 순서로 모두 집계한다. `guest-reconcile`,
 `host-input`, `remote-render`는 stack trace 없이 출력해 진단 로그가 프레임을 흔드는 영향을
 줄였다.
+
+## 11. 수신·렌더 진단으로 확인한 수정 전 원인
+
+수정 전 4클라이언트 로그(`*-before-tick-interpolation-20260918-165436.log`)에서 소켓은
+대체로 30Hz 주기를 유지했지만 Unity pump가 한 프레임에 여러 snapshot을 처리했다.
+연속 snapshot의 `tickGapMax`는 정상 stride인 2였으므로 일반적인 packet 유실이 원인은
+아니었다. 문제 클라이언트에서는 다음과 같은 큰 화면 이동이 반복됐다.
+
+```text
+step=72.88cm, fromTick=..., toTick=..., t=3.409
+step=73.47cm, fromTick=..., toTick=..., t=2.401
+```
+
+기존 보간은 각 snapshot의 로컬 `ReceivedAt` 차이를 시간 폭으로 사용했다. 같은 pump에서
+snapshot이 몰리면 호스트상 2tick(33.3ms) 간격인 상태가 로컬에서는 8~16ms 간격으로
+기록됐다. 화면 시계는 정상 속도로 진행하는데 보간 구간만 짧아져 `t`가 2~3을 넘었고,
+그 결과 두 호스트 상태 사이를 몇 배 빠르게 재생했다. 이것이 상대 화면에서 보인
+“뒤로 끌렸다가 앞으로 튀는” 현상의 직접 원인이다.
+
+## 12. HostTick 시간축 수정
+
+원격 화면 시계를 packet 도착 시각과 분리했다.
+
+```text
+세션 EstimatedHostTick
+  -> 로컬 프레임 시간으로 소수 tick을 연속 진행
+  -> 80ms에 해당하는 tick만큼 과거를 renderTick으로 선택
+  -> HostSnapshotBuffer를 HostTick 기준으로 샘플링
+  -> 최신 HostTick 이후일 때만 실제 외삽
+```
+
+- `HostSnapshotBuffer.TrySampleHostTick`: `HostAuthorityModels.cs`
+- `HostTickRenderClock`: `HostAuthorityModels.cs`
+- 실제 적용: `HostAuthorityRemoteCharacter.LateUpdate`
+- 세션 시계 전달: `HostAuthorityCharacterSpawner`
+
+`HostTickRenderClock`은 세션의 정수 tick 사이를 로컬 프레임 시간으로 연속 진행한다.
+정수 내림으로 생기는 1tick 이내 차이는 무시하고, 작은 시계 오차는 초당 최대 2tick만
+보정한다. 0.5초 이상 벌어진 월드 전환·재동기화만 즉시 맞춘다. uint wrap-around도
+현재 render tick에 가장 가까운 연속 값으로 펼쳐 처리한다.
+
+외삽 시간도 `renderTime - ReceivedAt`이 아니라 `(renderTick - latestHostTick) / SimulationHz`
+로 계산한다. 따라서 Unity pump가 늦게 실행됐다는 이유만으로 외삽 시간이 늘어나지 않는다.
+
+## 13. 수정 전후 동일 이동 구간 비교
+
+수정 후 로그는 `*-after-hosttick-20260918-172004.log`이다. 로딩과 결투장 전환을 제외하고,
+entity 4가 약 21초 동안 연속 이동한 구간을 비교했다.
+
+| 구분 | 관찰 클라이언트 | 평균 FPS | arrival p95 | sameArrival | 외삽 frame | movingFrozen | 평균 step | 최대 step | 25cm 이상 step |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 수정 전 | host 이름 로그 | 45.7 | 69.1ms | 28 | 3/971 | 7 | 7.92cm | **73.47cm** | **37회** |
+| 수정 전 | guest3 | 48.0 | 54.1ms | 16 | 0/1,023 | 7 | 7.50cm | 24.91cm | 0회 |
+| 수정 후 | guest3 | 41.7 | 65.7ms | **76** | 1/887 | 0 | 8.71cm | **23.06cm** | **0회** |
+| 수정 후 | guest4 | 42.5 | 63.9ms | **67** | 1/861 | 0 | 8.63cm | **21.32cm** | **0회** |
+
+수정 후가 FPS는 더 낮고 같은 pump에서 처리된 snapshot 수는 더 많았다. 그럼에도 두 관찰
+클라이언트 모두 25cm 이상 큰 step이 0회였다. `tickGapMax=2`도 전후 동일했다. 따라서
+개선은 packet 유실이나 실행 환경이 좋아진 결과가 아니라 HostTick 시간축 적용의 결과로
+판단한다.
+
+수정 전 큰 step 37회 중 `t > 1`로 기록된 최악 구간은 최대 `t=3.409`였다. 수정 후 동일
+이동 구간에는 large-step 로그 자체가 없었다. 별도의 두 번째 이동 구간에서 28.41cm step이
+한 번 있었으며, 이는 실제 snapshot 공백으로 37.4ms 외삽한 경우(`t=2.122`)였다.
+
+## 14. fallback과 로컬 reconciliation 비교
+
+동일 21초 구간에서 entity 4의 호스트 입력 fallback은 다음과 같다.
+
+| 구분 | fallback | 60Hz tick 대비 | 이동 입력 fallback |
+|---|---:|---:|---:|
+| 수정 전 | 182 | 14.4% | 134 |
+| 수정 후 | 233 | 18.5% | 207 |
+
+fallback은 오히려 증가했지만 원격 화면의 25cm 이상 step은 37회에서 0회로 줄었다. 따라서
+fallback은 방향 전환 궤적을 다소 부자연스럽게 만들 수 있는 별도 문제이지만, 이번에 관찰한
+큰 순간 가속의 직접 원인은 아니었다.
+
+로컬 entity 4의 reconciliation은 수정 전 10회, 수정 후 31회였다. 평균 보정 거리는
+5.16cm에서 4.49cm로 감소했고 최대는 5.70cm에서 10.40cm로 증가했다. 모든 보정은
+`smooth`였고 `distance-snap`은 0회였다. 즉 로컬 캐릭터가 즉시 확정 위치로 순간이동한
+사례는 없으며 기존 0.15초 visual offset 감쇠가 적용됐다.
+
+## 15. 결투장 이후와 남은 현상
+
+월드 전환 시각 약 169초에는 캐릭터들이 40m 떨어진 결투장 spawn으로 이동해 38~41m
+step이 기록됐다. 이것은 의도된 위치 전환이므로 이동 러버밴딩 통계에서 제외했다.
+
+전환 직후 안정화 구간을 제외한 결투장 이동에서는 최대 step이 관찰자별 약 30.41cm와
+31.96cm였다. 이때 FPS는 약 37~41이고 large-step의 보간계수는 모두 `t <= 1`이었다.
+기존처럼 packet 도착 간격을 압축 재생한 것이 아니라, 한 PC에서 비활성 창 4개를 동시에
+실행한 낮은 FPS와 빠른 이동·점프가 합쳐진 프레임 간 이동이다.
+
+추가로 한 비활성 클라이언트에서 정지 중 `tickGapMax=28`, `arrivalMax=701.8ms`가 한 번
+관찰됐다. 해당 1초의 entity 4 화면 이동은 0cm였고 동일 이동 재현 구간에서는
+`tickGapMax=2`였으므로 이번 끊김과 직접 연결되지는 않는다. 실제 여러 PC 환경에서도
+반복된다면 네트워크 또는 비활성 창 scheduling을 별도로 조사해야 한다.
+
+## 16. 최종 판정
+
+- 수신 시각 기반 보간이 만든 급가속·되감기형 원격 러버밴딩: **해결 확인**
+- 중간 입력 tick backfill: 유지, 서버 변경 없음
+- 방향 전환 때의 HeldFallback: 일부 남음, 별도 최적화 대상
+- 한 PC 4창의 저FPS 프레임 step: 남음, 네트워크 보간 문제와 구분 필요
+- Unity EditMode 관련 테스트: develop 병합 후 **22/22 통과**
+- 적용 커밋: `7c871d1d fix: 원격 캐릭터 러버밴딩 보간 안정화`
