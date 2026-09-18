@@ -115,6 +115,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private uint _confirmedHostRuleRevision;
     private float _nextHostPhaseSendAt;
     private InGamePhaseCoordinator _phaseCoordinator;
+    private NightItemEquipmentBinder _nightItemBinder;
     private bool _simulationReadySent;
     private UI_InteractionPrompt _interactionPrompt;
     private eBasicPromptState _basicPromptState;
@@ -398,17 +399,16 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     ComputeDrawingContentHash(mapLayout, ResolveDrawingConfig()),
                     allowDevelopmentContentHash: true);
             }
-            // INACTIVE: 전체 무기 카탈로그와 핵 버튼 스폰. 현재 인게임 검증 범위는
-            // 실제 방 참가자끼리 권총·야구방망이 두 종류만 확인하는 것입니다.
-            // CombatSliceBootstrap.EnsureBuilt(
-            //     _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
-            CombatSliceBootstrap.EnsurePistolAndClubTestBuilt(
-                _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
+            // 필드 테스트 배치를 대신해 서버 밤 배정으로 무기를 생성합니다.
+            CombatSliceBootstrap.PrepareSharedCombat(_poolScope);
             HostAuthorityWeaponSpawnBinder weaponSpawnBinder =
                 gameObject.GetComponent<HostAuthorityWeaponSpawnBinder>();
             if (weaponSpawnBinder == null)
                 weaponSpawnBinder = gameObject.AddComponent<HostAuthorityWeaponSpawnBinder>();
-            weaponSpawnBinder.Configure(services, ResolveHostEntityTransform);
+            weaponSpawnBinder.Configure(services, ResolveHostEntityTransform, grantedOnly: true);
+            _nightItemBinder = gameObject.AddComponent<NightItemEquipmentBinder>();
+            _nightItemBinder.Configure(services, _poolScope, _weaponCatalog,
+                weaponSpawnBinder, ResolveHostEntityTransform);
             // 나무·산은 Random.Range로 배치되므로 시드를 맞추지 않으면 참가자마다
             // 다른 숲을 보게 된다. 서버가 GameStart로 준 시드를 쓴다.
             //
@@ -538,6 +538,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void OnDestroy()
     {
+        _nightItemBinder?.DisposeBindings();
         ReleaseSceneUI();
 
         // 씬과 함께 사라지지 않는 static 상태입니다. 나가는 쪽에서도 비워 두어야

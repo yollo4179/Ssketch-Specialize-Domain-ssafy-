@@ -36,11 +36,14 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     private readonly object _pendingGate = new();
     private readonly Dictionary<ulong, TaskCompletionSource<ObjectInteractionResponse>> _pending = new();
     private bool _disposed;
+    private readonly Dictionary<uint, ObjectSpawnNotification> _spawns = new();
+    private readonly Dictionary<uint, ObjectStateCommitNotification> _states = new();
 
     public HostAuthorityObjectService(INetworkClient network, IHostAuthoritySession session)
     {
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _session.WorldChanged += OnWorldChanged;
         _subscriptions.Add(_network.Messages.Subscribe<HostObjectInteractionNotification>(OnHostInteraction));
         _subscriptions.Add(_network.Messages.Subscribe<ObjectStateCommitNotification>(OnStateCommit));
         _subscriptions.Add(_network.Messages.Subscribe<ObjectSpawnNotification>(OnObjectSpawn));
@@ -50,6 +53,19 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     public event Action<HostObjectInteractionNotification> HostInteractionReceived;
     public event Action<ObjectStateCommitNotification> StateCommitted;
     public event Action<ObjectSpawnNotification> ObjectSpawned;
+
+    public bool TryGetSpawn(uint entity, out ObjectSpawnNotification spawn) => _spawns.TryGetValue(entity, out spawn);
+
+    public void ReplayState(uint entity)
+    {
+        if (_states.TryGetValue(entity, out var state)) StateCommitted?.Invoke(state);
+    }
+
+    private void OnWorldChanged(HostWorldContext _)
+    {
+        _spawns.Clear();
+        _states.Clear();
+    }
 
     public async Task<ObjectInteractionResponse> RequestAsync(ObjectInteractionRequest request,
         TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -121,6 +137,9 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     {
         if (_disposed) return;
         _disposed = true;
+        _session.WorldChanged -= OnWorldChanged;
+        _spawns.Clear();
+        _states.Clear();
         _subscriptions.Dispose();
         FailAllPending(new ObjectDisposedException(nameof(HostAuthorityObjectService)));
     }
@@ -136,6 +155,18 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     private void OnStateCommit(ObjectStateCommitNotification notification)
     {
         if (_disposed || notification == null || !_session.Accepts(notification.Commit.World)) return;
+        var commit = notification.Commit;
+        foreach (var change in commit.Changes)
+        {
+            if (change.Kind != HostObjectChangeKind.ObjectState) continue;
+            var state = HostAuthorityObjectCodec.ReadObjectState(change);
+            if (_states.TryGetValue(state.ObjectEntityIdentifier, out var previous) &&
+                HostAuthorityObjectCodec.ReadObjectState(previous.Commit.Changes[0]).ObjectRevision > state.ObjectRevision)
+                continue;
+            _states[state.ObjectEntityIdentifier] = new ObjectStateCommitNotification(
+                new HostObjectStateCommitRequest(commit.World, commit.CommitSequence, commit.HostTick,
+                    commit.ActorEntityIdentifier, commit.RequestIdentifier, new[] { change }));
+        }
         LogPrinter.Log(LogTag.HostObject, $"[HostObject][2409 수신] request={notification.Commit.RequestIdentifier} " +
             $"commit={notification.Commit.CommitSequence} changes={notification.Commit.Changes.Count}");
         StateCommitted?.Invoke(notification);
@@ -144,6 +175,7 @@ public sealed class HostAuthorityObjectService : IHostAuthorityObjectService
     private void OnObjectSpawn(ObjectSpawnNotification notification)
     {
         if (_disposed || notification == null || !_session.Accepts(notification.Spawn.World)) return;
+        _spawns[notification.Spawn.EntityIdentifier] = notification;
         ObjectSpawned?.Invoke(notification);
     }
 

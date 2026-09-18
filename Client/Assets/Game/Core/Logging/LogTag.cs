@@ -45,6 +45,7 @@ public enum LogTag
     ReadyPad,
     ReadyPadBuilder,
     ReviewGallery,
+    RubberBanding,
     RoomBrowserUIBuilder,
     SceneBuilder,
     Settings,
@@ -70,4 +71,5 @@ public enum LogTag
     귀가,
     무기,
     전투,
+    NightItem,
 }

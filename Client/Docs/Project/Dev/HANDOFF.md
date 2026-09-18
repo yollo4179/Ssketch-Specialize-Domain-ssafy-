@@ -12,6 +12,160 @@
 > 참고로 밤 시간은 **서버를 고쳐도 되는 유일한 예외**입니다. 다른 서버 변경은 범위 밖입니다.
 > 클라이언트는 서버가 준 남은 시간을 그대로 쓰므로(`PhaseController.ApplyServerPhaseStarted`)
 > 이 값 때문에 클라이언트를 고칠 일은 없습니다.
+## 2026-09-18 — 키 안내 여백·그리기 문구 정리
+
+- UI_InteractionPrompt.cs: 오른쪽 위치 오프셋 -48→-20으로 조정(오른쪽으로 28 UI 단위 이동).
+- PaintingEasel.cs: 그리기 시작 안내의 NetworkBinding.Status 접미사 제거.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 파일 diff --check 통과.
+  Unity Play Mode 시각 검증 미실행. 기존 사용자 변경 보존.
+
+
+## 2026-09-18 — 우측 키 안내 간소화
+
+- 확인·변경: UI_InteractionPrompt.cs, InteractionPromptUITests.cs. 이동·달리기·점프·ESC 행을
+  공통 표시 목록에서 제외하고, 기본/추가 안내 구분선과 구간 간격을 제거했다.
+- 배경 Panel을 초기화 시 비활성화하고 글자 최대 크기를 28→24, 최소 크기를 18→16,
+  행 높이를 48→40으로 줄였다. 프리팹·키 입력 동작은 변경하지 않았다.
+- 검증: Runtime/Editor dotnet build --no-restore 오류 0(Runtime 기존 경고 2개,
+  Editor 경고 21개), 변경 파일 diff --check 통과.
+  기존 UI 테스트의 표시/배치 기대값 수정. Unity Test Runner·Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — V 키 안내 표시 누락 수정
+
+- 확인: WaitingRoomEntryPoint의 V 안내 요청은 존재했으나 UI_InteractionPrompt.DisplayOrder에서
+  V가 빠져 RenderHints가 해당 요청을 제외했다.
+- 변경: DisplayOrder에 T 다음 V 추가, BasicKeyCount를 7로 조정해 기본 안내 구간에 포함.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 파일 diff --check.
+  실제 Unity Play Mode 표시 확인은 미실행.
+
+## 2026-09-18 — WaitingRoom 음성 목록 정리
+
+- 확인: UI_RoomVoice.cs·UI_RoomVoiceAccountRow.cs 및 meta, VoiceChatContracts.cs,
+  WaitingRoomEntryPoint.cs, UI_InteractionPrompt.cs. 음성 오버레이는 코드로 생성된다.
+- 변경: 음성 제목·마이크 버튼 제거, 연결 전 목록 숨김 및 목록 위치에 연결 중 상태 표시.
+  IsInChannel 시 목록만 표시, 오류 상태 문구 유지. 우측 Default/PlayerList 키 안내에 V 토글 추가.
+  eInteractionPromptKey.V는 기존 enum 값 보존을 위해 끝에 추가했다.
+  마이크 그림 24 UI 단위 왼쪽 이동·닉네임 폭 축소, 비발화 alpha 및 배경 alpha 완화.
+- 검증: Runtime dotnet build --no-restore 성공(오류 0, 기존 경고 2개), 변경 파일 diff --check.
+  Unity 제어 도구 없음. 실제 Play Mode 레이아웃·Vivox 연결 전환·V 조작은 미검증.
+- 문서: CURRENT_STATE.md·DEV_LOG.md 갱신. 기존 사용자 폰트/이미지 변경 보존.
+
+## 2026-09-18 — WaitingRoom 채팅창 슬라이드
+
+- 확인: UI_RoomChat.cs 및 meta·prefab, UI_WaitingRoom.cs의 플레이어 리스트 전환,
+  WaitingRoomEntryPoint.cs의 T/ESC/메뉴 처리. Unity 제어 도구는 제공되지 않음.
+- 변경: UI_RoomChat.cs에 기본 숨김 및 입력 포커스에 따른 상하 슬라이드·페이드 추가.
+  0.14초·72 UI 단위, unscaledDeltaTime 사용. 재전환은 현재 위치/투명도에서 이어진다.
+  숨김 중 수신·ESC 작성 내용 유지·다음 프레임 입력 활성화는 기존 흐름을 유지한다.
+- 검증: dotnet build Client/Assembly-CSharp.csproj --no-restore 성공(오류 0, 기존 경고 2개).
+  변경 파일 git diff --check 확인. Unity Console·Play Mode 시각/키 입력 검증은 미실행.
+- 문서: CURRENT_STATE.md, DEV_LOG.md 갱신. 프리팹·씬·meta 변경 없음.
+
+
+## 2026-09-18 — 미구현 밤 지급 아이템 교체
+
+- 클라이언트 생성 시 1·2·3·4·5·9·10만 사용한다. 나머지는 `(기존 번호 + 2) % 10 + 1`로
+  교체한다: 6→9(연막탄), 7→10(섬광탄), 8→1(전기 충격기), 11→4(권총).
+- 수신 DTO/배정 서비스의 원본 번호는 보존한다. 생성·스폰·장착은 교체된 카탈로그 정의를 사용한다.
+  등록 성공 시 기존/교체 번호를 LogWarning으로 한 번 남기고 지급 로그에도 두 번호를 출력한다.
+- NightItemEquipmentTests에 전체 11개 번호 매핑 사례 추가. Unity 실제 지급 실행은 미검증.
+
+## 2026-09-18 — 자동 지급 무기 장착 이벤트 구독 누락 수정
+
+- 확정 원인: 2401 후 추가되는 Replica를 권총·방망이·바주카가 자동 지급 경로에서 구독하지 않았다.
+  E 상호작용은 ResolveNetworkReplica를 호출하지만 자동 지급은 Replica에 직접 Pickup을 요청한다.
+  따라서 모델 부착만 되고 PickUp/TryPickUp의 손 위치 보정·held 상태·장착 등록이 누락될 수 있었다.
+- HitscanGun/PickupStunWeapon/BazookaWeapon의 Update에서 조기 반환 전에 Replica를 확인한다.
+  NightItemEquipmentBinder는 생성 시점과 스폰 확정 시점 모두를 기준으로 한 프레임을 기다려
+  구독 이후에 캐시 상태 재생과 자동 획득을 진행한다.
+- 늦게 추가된 Replica 구독 및 중복 구독 방지 회귀 테스트 3종 추가.
+  Runtime/Editor 빌드 오류 0. Unity Test Runner 실행과 실제 손 위치·클릭 사용 검증은 미실행.
+
+## 2026-09-18 — 밤 지급 무기 로그
+
+- NightItemEquipmentBinder의 신규 지급 오브젝트 등록 직후 로그 추가. 루프·라운드·
+  플레이어·로컬 여부·아이템 정의 ID·무기 이름·actor/object EntityId를 출력한다.
+  기존 중복 검사 이후 위치여서 매 프레임 출력하지 않는다. 장착 완료를 의미하는 로그는 아니다.
+- LogTag/LogPrinter에 기본 활성화된 NightItem 카테고리를 추가했다. 다른 무기 로그 설정은 유지.
+- 검증: Runtime dotnet 빌드 오류 0(기존 경고 2개), 변경 파일 diff --check.
+  로그만 추가하여 별도 테스트는 추가하지 않았다. 실제 Unity 로그 출력은 미확인.
+
+## 2026-09-18 — 밤 지급 EntityId·종료 commit 오류 원인 수정
+
+- 확정 원인 1: 기존 계산 `base+2048+round*1024+actor`는 base=1024, round=1,
+  actor=2일 때 로그와 같은 5122를 생성한다. EntityIdRange.WorldObjectEnd=4999라
+  WorldObjectService.IsAcceptable에서 거부한다. 서버가 이 ID를 허용하더라도 클라이언트 계약 밖이다.
+- 확정 원인 2: 만료 Drop을 OwnedHidden으로 보내지만 현재 서버 ParseObjectCommit는
+  Equipped/Carried/WorldDynamic 분기만 승인한다. 나머지는 false를 반환하므로 2408 실패가 된다.
+  뒤이은 2406 성공 결과의 sequence는 서버 interaction의 recorded sequence=0과 불일치해
+  ValidateHostObjectInteractionResult에서 거부된다. 이 경로는 2407 응답을 보내지 않아 timeout으로 이어진다.
+- 제공된 클라이언트 timeout request ID와 서버 거부 request ID는 다르므로 해당 첫 timeout의
+  개별 요청 연관성은 확정하지 않았다. 2415는 분석·수정에서 제외했다.
+- 수정: NightItemEntityIds와 meta, NightItemEquipmentBinder의 최초 참가자별 compact 슬롯,
+  PaintingNetworkBridge의 예약 슬롯 건너뛰기, HostAuthorityWeaponObjectController의 종료
+  WorldDynamic Drop, NightItemEquipmentTests의 서버 호환 기대값, NightItemEntityIdTests와 meta.
+  숨김·만료 후 재획득 거부는 유지하고 서버/와이어 규격/EntityId 구간은 변경하지 않았다.
+- 검증: Runtime/Editor dotnet 빌드 오류 0(기존 경고), 신규 ID NUnit 테스트 2개 독립 실행 통과,
+  변경 파일 diff --check 통과. 실제 클라이언트 코덱으로 두 186B 프레임을 생성하고 서버의
+  ParseObjectCommit 함수·packed record/enum 정의를 그대로 추출한 C++ harness에서
+  OwnedHidden 거부/WorldDynamic 승인 재현. 임시 runner/harness는 제거했다.
+- 미검증: 실제 서버 네트워크 왕복·Unity 장착/숨김 테스트 실행. 기존 ID 5122 오브젝트가
+  남아 있는 진행 중 월드에서는 정상 ID로 자동 이관하지 않으므로 새 경기에서 재확인한다.
+
+## 2026-09-18 — 밤 배정의 실제 획득·종료 숨김 연결
+
+- 확인: CombatSliceBootstrap·WeaponCatalog/asset·IHeldItem·무기 4종·HeldItemUtility,
+  HostAuthorityWeaponSpawnBinder/WeaponObjectController, ObjectReplica/ObjectService,
+  EntityIdRegistry/Range, 서버 2408 handler의 요청 식별자·pending 요청 검증.
+- 변경: NightItemEquipmentBinder와 meta, InGameEntryPoint, CombatSliceBootstrap,
+  HostAuthorityWeaponSpawnBinder/WeaponObjectController, IHeldItem·무기 4종,
+  ObjectReplica/ObjectService, NightItemEquipmentTests와 meta, 개발 문서 및 PACKET_SPEC의 구현 상태.
+- 지급 시 각 플레이어/라운드별 무기를 생성한다. 호스트가 2400 스폰 → 2401 확정,
+  해당 플레이어가 자동 2404 Pickup 요청 → 기존 호스트 2408/2409 확정으로 장착한다.
+  직접 만든 requestId=0 장착 commit은 서버가 거부하므로 사용하지 않는다.
+- 밤 PhaseEnd부터 모든 지급 오브젝트를 로컬 해제·비활성화한다. 만료 등록은 다음
+  라운드까지 유지해 pending 장착 완료 후 보내는 Drop을 OwnedHidden으로 확정하고
+  재획득을 거절한다. 홀스터/바닥에 놓인 무기도 포함하며 다음 라운드·월드·씬에서 파괴한다.
+- 앱 ObjectService에 현재 월드 Spawn/최신 ObjectState 보관·재생을 추가했다.
+  씬보다 패킷이 먼저 도착해도 캐릭터와 무기 초기화 후 장착을 재생한다.
+- ID 이름표는 서버에 없어 카탈로그 앞 11개 슬롯을 현재 가정으로 사용한다.
+  사용자에게 대응표 질문을 보냈으나 미응답. 매핑은 NightItemEquipmentBinder의 카탈로그
+  조회 한 곳에 있다. 실제 이름표가 다르면 이 부분을 맞춰야 한다.
+- 검증: Runtime/Editor dotnet 빌드 오류 0(기존 경고), 신규 Unity Editor 테스트 6개
+  컴파일 확인, 변경 파일 git diff --check 확인. 임시 Editor 자동 실행 스크립트는 결과를
+  받지 못해 제거했다. 테스트 실제 실행·활성 씬/Console 확인·Play Mode·서버 E2E는 미검증.
+  신규 파일/기존 누락 파일은 임시 MSBuild targets로 포함했으며 생성 csproj는 수정하지 않았다.
+
+## 2026-09-18 — 서버 밤 아이템 지급 수신
+
+- 확인: 서버 GameLoopPacket.h·PacketIdentifier.h·GameLoopTypes.h·GameLoopService.cpp의
+  2200 규격·정의 ID 1~11·PhaseStart 이후 지급 순서, 클라이언트 GameLoop 서비스·
+  레지스트리·AppServices·기존 테스트.
+- 변경: NightItemGrantedNotification.cs, NightItemGrantService.cs와 각 .meta,
+  PacketModels.cs, MessageSerialization.cs, AppServices.cs, 기존 GameLoopProtocol/
+  ClientService 테스트, PACKET_SPEC.md, 개발 상태·이력 문서.
+- 서버에 이미 추가된 계약을 PACKET_SPEC에 기록했다. 서버 와이어 규격은 변경하지 않았다.
+- 후속 연결: 소비자에 `INightItemGrantService`를 주입하여 `LocalGrant`/`Grants`를 조회하거나
+  `Granted`/`Cleared`를 구독한다. 값은 현재 라운드 배정이며 소비 상태를 나타내지 않는다.
+  인게임 생성·장착·인벤토리는 이번 범위 밖이다.
+- 검증: Runtime/Editor dotnet 빌드 오류 0(기존 경고), 신규 NUnit 테스트 5개를 임시
+  독립 .NET runner에서 실행하여 통과. 서버 21B 프레임·64비트 ID·TCP 전용 등록·
+  잘못된 payload 거부, 플레이어별 배정·중복/충돌·이전 루프/라운드 차단·종료·
+  Reset·새 루프·연결 종료/실패·Dispose 검증. 변경 파일 git diff --check 통과.
+- 생성 csproj에 이번 파일과 기존 InteractionOutlineHighlight.cs가 누락되어 임시
+  MSBuild targets로 포함하여 빌드했다. 생성 csproj는 수정하지 않았다.
+  Unity 제어 도구가 없어 활성 씬·Console·Test Runner·Play Mode는 확인하지 못했다.
+  실제 서버 수신은 미검증. AGENTS가 참조한 로컬 DayNightV5 문서는 없다.
+
+## 2026-09-18 — feat/morning-review-ui 인계
+
+- 최신 원격 develop fc9896bf에서 분기. 이전 에셋 브랜치는 원격 병합 완료. 평가 변경만 선별 커밋/푸시/Draft MR 대상으로 준비.
+- 최신 코드에서 평가 테스트 32/32, 기본 HTML 25검사 통과. 이전 Unity 15렌더/격리 Play Mode 기록은 아래 절 참조.
+- 확대 실행 50개 중 develop의 ReviewGallery 그림 강조 대상 테스트 1개 NullReferenceException. 원본 테스트/런타임 변경하지 않음.
+- Server/Server.vcxproj Debug x64 빌드 성공. SolutionDir를 저장소의 Server/로 명시해야 include 경로가 맞는다. C4828 경고는 기존 소스.
+- 코드/프리팹 충돌 없음. 개발 문서 3개는 양쪽 기록 보존. v10 시안/공용 폰트/캐릭터/무기/아트 메타는 커밋 제외.
+- 남은 폰트 임포트/실서버 검증과 위 확대 테스트는 MR 해제 전 확인. 실제 develop 병합은 수행하지 않는다.
 
 
 - 우측 안내의 기본 키 6종을 상단으로 정렬하고 두 섹션이 모두 있을 때만 HintSeparator를 표시한다.
@@ -398,6 +552,20 @@ null이면 조용히 넘어가므로 오류 없이 이펙트만 사라집니다(
 - 검증: Runtime 빌드 오류 0(기존 Combat 경고 2개), 신규 테스트를 포함한 Editor 빌드 오류 0
   (기존 경고 15개), 이번 변경 파일 대상 `git diff --check` 통과. Unity가 열린 상태여서 Editor 테스트 실행,
   Play Mode 배치 및 실제 URP 외곽선 외관은 확인하지 않았다.
+
+## 2026-09-18 — 평가 입력 UI 적용
+
+- develop e3e6fa19와 HEAD 15b81b02 평가 경로 동일 확인. 사용자 승인: 한 점 선택, 제출 후 닫기, 60자 유지.
+- UI_MorningReview.cs/기존 prefab을 함께 전달한다. 새 CommentCountLabel/_presentationFont 바인딩 포함.
+  생성/검증: MorningReviewArtBuilder.cs, MorningReviewPreviewRenderer.cs. PrefabCatalog/GUID 유지, 씬 수정 없음.
+- 기존 테스트의 Collider 없는 Painting 생성을 보정. 추가 검증: 복원/취소/빈 상태/60자 실제 문자 입력/종횡비/패딩/겹침.
+- Unity 15렌더, HTML49검사, EditMode32/32 통과. 격리 Play Mode 실제 Raycaster 트랙 클릭8점, 80자→60자,
+  등록 닫힘/입력 차단 해제, QA 재오픈 복원, 가상 Keyboard ESC 닫힘 확인.
+- 사용자 레이아웃 지적에 두 내부 패널 높이 통일, 버튼/안내 내부 배치, 안전 여백·컨트롤 겹침 검사 추가.
+- 실서버/전체 게임 E2E/OS IME/Player 빌드는 미검증. 전달은 Docs/UI/WOODLAND_UI_INTEGRATION.md 최신 절.
+- StartScene/Play Off/dirty=false 복원. 기존 폰트/캐릭터/무기/아트 메타 변경 보존. 전달 상태는 위 별도 브랜치 절 기준.
+- 공용 HeritageCare SDF NativeFormatImporter 일관성 오류 기록/대상 재임포트 후 재발. 캐시 삭제/재생성하지 않음.
+  컴파일/렌더/테스트 통과와 별개인 남은 환경 이슈로 전달한다. 상세는 적용 가이드에 기록.
 
 ## 2026-09-18 — 목재 대기실 시안 제거
 

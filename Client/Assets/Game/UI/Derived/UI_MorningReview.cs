@@ -21,13 +21,15 @@ using UnityEngine.UI;
 /// </summary>
 public sealed class UI_MorningReview : UIWindow
 {
+    [SerializeField] private TMP_FontAsset _presentationFont;
     private enum eTexts
     {
         TitleLabel,
         ProgressLabel,
         ScoreLabel,
         AnonymityLabel,
-        SubmitLabel
+        SubmitLabel,
+        CommentCountLabel
     }
 
     private enum eButtons
@@ -58,6 +60,7 @@ public sealed class UI_MorningReview : UIWindow
     private TextMeshProUGUI _scoreLabel;
     private TextMeshProUGUI _anonymityLabel;
     private TextMeshProUGUI _submitLabel;
+    private TextMeshProUGUI _commentCountLabel;
     private Button _submitButton;
     private RawImage _paintingImage;
     private Slider _scoreSlider;
@@ -95,6 +98,7 @@ public sealed class UI_MorningReview : UIWindow
         _scoreLabel = Get<TextMeshProUGUI>((int)eTexts.ScoreLabel);
         _anonymityLabel = Get<TextMeshProUGUI>((int)eTexts.AnonymityLabel);
         _submitLabel = Get<TextMeshProUGUI>((int)eTexts.SubmitLabel);
+        _commentCountLabel = Get<TextMeshProUGUI>((int)eTexts.CommentCountLabel);
         _submitButton = Get<Button>((int)eButtons.SubmitButton);
         _paintingImage = Get<RawImage>((int)eRawImages.PaintingImage);
         _scoreSlider = Get<Slider>((int)eSliders.ScoreSlider);
@@ -102,23 +106,26 @@ public sealed class UI_MorningReview : UIWindow
 
         ValidateBindings();
 
-        UIFonts.TryApplyDefault(_titleLabel);
-        UIFonts.TryApplyDefault(_progressLabel);
-        UIFonts.TryApplyDefault(_scoreLabel);
-        UIFonts.TryApplyDefault(_anonymityLabel);
-        UIFonts.TryApplyDefault(_submitLabel);
+        ApplyFont(_titleLabel);
+        ApplyFont(_progressLabel);
+        ApplyFont(_scoreLabel);
+        ApplyFont(_anonymityLabel);
+        ApplyFont(_submitLabel);
+        ApplyFont(_commentCountLabel);
         if (_commentInput.textComponent != null)
         {
-            UIFonts.TryApplyDefault(_commentInput.textComponent);
+            ApplyFont(_commentInput.textComponent);
         }
 
         if (_commentInput.placeholder is TextMeshProUGUI placeholder)
         {
-            UIFonts.TryApplyDefault(placeholder);
+            ApplyFont(placeholder);
         }
 
-        _titleLabel.text = "아침 — 상호 평가";
-        _anonymityLabel.text = "누가 그렸는지는 공개되지 않습니다.   ·   ESC : 닫기";
+        _titleLabel.text = "오늘의 그림";
+        _anonymityLabel.text = "누가 그렸는지는 공개되지 않아요";
+        _titleLabel.richText = false;
+        _commentInput.richText = false;
 
         _scoreSlider.minValue = 0f;
         _scoreSlider.maxValue = PaintingReview.MaximumScore;
@@ -126,6 +133,8 @@ public sealed class UI_MorningReview : UIWindow
 
         _submitButton.onClick.AddListener(OnSubmitClicked);
         _scoreSlider.onValueChanged.AddListener(OnScoreChanged);
+        _commentInput.onValueChanged.AddListener(OnCommentChanged);
+        OnCommentChanged(_commentInput.text);
     }
 
     private void HideLegacyNavigationButtons()
@@ -143,7 +152,7 @@ public sealed class UI_MorningReview : UIWindow
     private void ValidateBindings()
     {
         if (_titleLabel == null || _progressLabel == null || _scoreLabel == null
-            || _anonymityLabel == null || _submitLabel == null)
+            || _anonymityLabel == null || _submitLabel == null || _commentCountLabel == null)
         {
             throw new InvalidOperationException("아침 평가 화면의 텍스트 바인딩에 실패했습니다.");
         }
@@ -183,8 +192,8 @@ public sealed class UI_MorningReview : UIWindow
         _review = review != null && review.Painting != null ? review : null;
 
         _titleLabel.text = string.IsNullOrEmpty(prompt)
-            ? "아침 — 상호 평가"
-            : "아침 — 상호 평가   ·   주제: " + prompt;
+            ? "오늘의 그림"
+            : prompt;
 
         ShowCurrent();
     }
@@ -198,6 +207,7 @@ public sealed class UI_MorningReview : UIWindow
             _scoreSlider.SetValueWithoutNotify(DefaultScore);
             _scoreLabel.text = DefaultScore + " 점";
             _commentInput.SetTextWithoutNotify(string.Empty);
+            OnCommentChanged(string.Empty);
             _submitLabel.text = "평가 등록";
             _submitButton.interactable = false;
             ClearPreview();
@@ -215,6 +225,7 @@ public sealed class UI_MorningReview : UIWindow
         _scoreSlider.SetValueWithoutNotify(score);
         _scoreLabel.text = score + " 점";
         _commentInput.SetTextWithoutNotify(review.LocalComment);
+        OnCommentChanged(_commentInput.text);
 
         _submitLabel.text = review.HasLocalReview ? "평가 수정" : "평가 등록";
         _submitButton.interactable = true;
@@ -247,8 +258,7 @@ public sealed class UI_MorningReview : UIWindow
     /// ESC로 점수를 내지 않고 나갑니다.
     /// </summary>
     /// <remarks>
-    /// 닫기 버튼을 따로 두지 않은 것은 프리팹 구조를 건드리지 않기 위해서입니다. ESC는
-    /// 이 프로젝트에서 이미 "지금 하던 것 취소"입니다(<c>DoorLock</c>의 QTE 취소).
+    /// develop의 ESC 닫기 동작을 유지합니다. 다른 그림으로 이동하려면 닫고 다시 접근합니다.
     /// 카드가 닫히면 커서 잠금은 <see cref="OnClosed"/>가 되돌립니다.
     /// </remarks>
     private void Update()
@@ -267,6 +277,21 @@ public sealed class UI_MorningReview : UIWindow
     private void OnScoreChanged(float value)
     {
         _scoreLabel.text = Mathf.RoundToInt(value) + " 점";
+    }
+
+    private void ApplyFont(TMP_Text label)
+    {
+        UIFonts.TryApplyDefault(label);
+        if (_presentationFont != null)
+        {
+            label.font = _presentationFont;
+            label.fontSharedMaterial = _presentationFont.material;
+        }
+    }
+
+    private void OnCommentChanged(string value)
+    {
+        _commentCountLabel.text = (value?.Length ?? 0) + " / " + _commentInput.characterLimit;
     }
 
     private void OnSubmitClicked()
@@ -311,7 +336,8 @@ public sealed class UI_MorningReview : UIWindow
             fitter = _paintingImage.gameObject.AddComponent<AspectRatioFitter>();
         }
 
-        fitter.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+        // 전용 PreviewBounds 안에 가로/세로 그림을 모두 원본 비율로 맞춥니다.
+        fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
         fitter.aspectRatio = surface.Texture.width / (float)surface.Texture.height;
     }
 
@@ -320,6 +346,7 @@ public sealed class UI_MorningReview : UIWindow
         if (_paintingImage != null)
         {
             _paintingImage.texture = null;
+            _paintingImage.color = Color.clear;
         }
     }
 
@@ -338,6 +365,11 @@ public sealed class UI_MorningReview : UIWindow
         if (_scoreSlider != null)
         {
             _scoreSlider.onValueChanged.RemoveListener(OnScoreChanged);
+        }
+
+        if (_commentInput != null)
+        {
+            _commentInput.onValueChanged.RemoveListener(OnCommentChanged);
         }
 
         Submitted = null;

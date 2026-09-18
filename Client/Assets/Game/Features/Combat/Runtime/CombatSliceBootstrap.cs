@@ -174,7 +174,7 @@ public static class CombatSliceBootstrap
     // (SpawnLegacyPickup)는 아직 옮기지 않은 전기 충격기 때문에 남아 있으며,
     // 아래 SpawnWeaponPickups(샌드박스 전체 배치)에서만 쓰입니다.
 
-    private static void PrepareSharedCombat(PoolScope poolScope)
+    public static void PrepareSharedCombat(PoolScope poolScope)
     {
         Camera mainCamera = Camera.main;
         if (mainCamera != null && mainCamera.GetComponent<CameraShake>() == null)
@@ -235,6 +235,34 @@ public static class CombatSliceBootstrap
             catalogWeapon.Configure(weapon);
             catalogWeapon.Configure(poolScope);  // 탄도(FX_TRACER) 대여용
         }
+    }
+
+    /// <summary>
+    /// 서버가 배정한 밤 아이템을 무기 오브젝트로 만듭니다.
+    /// </summary>
+    /// <remarks>
+    /// 전용 프리팹 분기가 없습니다 — 구현된 무기가 전부 공용 픽업 + 카탈로그 정의로
+    /// 통일되어, 정의만 주면 종류를 묻지 않고 만들 수 있습니다. 예전에는 LegacyPickupId
+    /// 로 전용 프리팹을 고른 뒤 종류별로 Configure 를 나눠 불렀는데, 그 프리팹들은
+    /// 이제 없습니다(PrefabCatalog 의 603~606 항목도 함께 제거).
+    /// </remarks>
+    public static Component CreateGrantedWeapon(PoolScope poolScope, PrefabFactory prefabs,
+        WeaponDefinition definition, Vector3 position)
+    {
+        if (definition == null) throw new System.ArgumentNullException(nameof(definition));
+
+        GameObject pickup = SpawnPickup(prefabs, ePrefabId.PICKUP_CATALOG_WEAPON, position);
+        CatalogWeapon catalog = pickup.GetComponent<CatalogWeapon>();
+        if (catalog == null)
+        {
+            Object.Destroy(pickup);
+            throw new System.InvalidOperationException(
+                "공용 픽업 프리팹에 CatalogWeapon 이 없습니다.");
+        }
+
+        catalog.Configure(definition);
+        catalog.Configure(poolScope);
+        return catalog;
     }
 
     /// <summary>Pool.md: "총알/투사체/이펙트"는 반복 생성-제거 대상이라 Pool 대상입니다.

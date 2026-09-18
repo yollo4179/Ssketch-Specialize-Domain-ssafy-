@@ -61,3 +61,23 @@
 #drawing-area{border-image-width:8px}#equipment{border-image-width:12px}#interaction{border-image-width:8px}
 #qte{border-image-width:12px}#review-card{border-image-width:24px}#game-menu>.wood{border-image-width:16px}#ending-links button{border-image-width:12px}
 @keyframes flash{from{opacity:.9}to{opacity:0}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+/* 2026-09-18: single-artwork evaluation, matching the Unity runtime prefab. */
+#review-card{top:160px;width:1120px;height:760px;padding:12px 28px;border-image-width:24px}
+#review-card header{height:126px;margin:0;text-align:left}
+#review-card header>.eyebrow{height:30px;font-size:22px}
+#review-card h2{margin:12px 0 0;font-size:36px;line-height:41px;max-height:82px;overflow-wrap:anywhere}
+#review-card header>span:last-of-type{position:absolute;left:504px;top:532px;font-size:19px;z-index:1}
+.review-body{grid-template-columns:450px 512px;gap:24px;height:558px}
+.review-art{border:0;padding:0;background:#ded2b4;border-radius:8px;position:relative;height:548px}
+.review-art canvas{height:448px;max-width:414px;object-fit:contain;margin:18px auto;border:0}
+.review-art>span{position:absolute;top:472px;left:0;width:100%;font-size:24px;line-height:35px}
+.review-form{padding:18px 24px 0;background:#fbf2dc;height:548px;border-radius:8px}
+.review-form label{font-size:28px;line-height:36px}
+.score-value{height:66px}.score-value output{font-size:44px}
+#score{height:48px;margin:0}.score-ends{line-height:32px;margin-bottom:14px}
+.review-form textarea{height:112px;min-height:112px;font-size:25px;line-height:30px;margin-top:10px}
+#comment-count{height:38px;line-height:30px;font-size:20px}
+#submit-review{height:48px;min-height:48px;margin-top:24px;font-size:27px}
+#review-feedback{position:absolute;top:492px;left:24px;width:464px;font-size:20px;line-height:25px}
+.review-form small{position:absolute;top:508px;left:-458px;width:418px;font-size:17px;line-height:28px;text-align:center}
+#stage[data-scene=review] .top-stack,#stage[data-scene=review] #objective{visibility:hidden}

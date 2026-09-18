@@ -1,0 +1,95 @@
+{
+    "baseline": "e3e6fa19",
+    "frames": [
+        {
+            "state": "normal",
+            "width": 1280,
+            "height": 720,
+            "labels": 16
+        },
+        {
+            "state": "long",
+            "width": 1280,
+            "height": 720,
+            "labels": 16
+        },
+        {
+            "state": "empty",
+            "width": 1280,
+            "height": 720,
+            "labels": 16
+        },
+        {
+            "state": "normal",
+            "width": 1920,
+            "height": 1080,
+            "labels": 16
+        },
+        {
+            "state": "long",
+            "width": 1920,
+            "height": 1080,
+            "labels": 16
+        },
+        {
+            "state": "empty",
+            "width": 1920,
+            "height": 1080,
+            "labels": 16
+        },
+        {
+            "state": "normal",
+            "width": 2560,
+            "height": 1440,
+            "labels": 16
+        },
+        {
+            "state": "long",
+            "width": 2560,
+            "height": 1440,
+            "labels": 16
+        },
+        {
+            "state": "empty",
+            "width": 2560,
+            "height": 1440,
+            "labels": 16
+        },
+        {
+            "state": "normal",
+            "width": 1280,
+            "height": 960,
+            "labels": 16
+        },
+        {
+            "state": "long",
+            "width": 1280,
+            "height": 960,
+            "labels": 16
+        },
+        {
+            "state": "empty",
+            "width": 1280,
+            "height": 960,
+            "labels": 16
+        },
+        {
+            "state": "normal",
+            "width": 2560,
+            "height": 1080,
+            "labels": 16
+        },
+        {
+            "state": "long",
+            "width": 2560,
+            "height": 1080,
+            "labels": 16
+        },
+        {
+            "state": "empty",
+            "width": 2560,
+            "height": 1080,
+            "labels": 16
+        }
+    ]
+}

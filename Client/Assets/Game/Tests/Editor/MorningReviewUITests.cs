@@ -100,6 +100,84 @@ public sealed class MorningReviewUITests
         Assert.IsFalse(reader.IsPressed("Aim"));
     }
 
+    [Test]
+    public void 재평가하면_기존점수와_60자_한줄평을_복원한다()
+    {
+        var review = Reviews(1)[0];
+        var comment = new string('림',60);
+        review.SubmitLocalReview(10,comment);
+        _card.BeginReview(review,"긴 주제와 평가 입력");
+        Assert.AreEqual(10,Find<Slider>("ScoreSlider").value);
+        Assert.AreEqual(comment,Find<TMP_InputField>("CommentInput").text);
+        Assert.AreEqual("60 / 60",Find<TextMeshProUGUI>("CommentCountLabel").text);
+        Assert.AreEqual("평가 수정",Find<TextMeshProUGUI>("SubmitLabel").text);
+        Find<TMP_InputField>("CommentInput").text = "저장하지 않음";
+        _ui.Close<UI_MorningReview>();
+        _ui.Open<UI_MorningReview>();
+        _card.BeginReview(review,"긴 주제와 평가 입력");
+        Assert.AreEqual(comment,Find<TMP_InputField>("CommentInput").text);
+    }
+
+    [Test]
+    public void 그림이_없으면_등록하지_않고_미리보기를_지운다()
+    {
+        _card.BeginReview(null,null);
+        Assert.IsFalse(Find<Button>("SubmitButton").interactable);
+        Assert.IsNull(Find<RawImage>("PaintingImage").texture);
+        Assert.AreEqual(0,Find<RawImage>("PaintingImage").color.a);
+        Assert.AreEqual("0 / 60",Find<TextMeshProUGUI>("CommentCountLabel").text);
+    }
+
+    [Test]
+    public void 입력은_60자_평문이며_점수는_0부터10까지_정수다()
+    {
+        _card.BeginReview(Reviews(1)[0],"<b>태그도 주제의 일부</b>");
+        var input = Find<TMP_InputField>("CommentInput");
+        Assert.AreEqual(60,input.characterLimit);
+        Assert.IsFalse(input.richText);
+        Assert.IsFalse(Find<TextMeshProUGUI>("TitleLabel").richText);
+        // text 프로퍼티 대입은 TMP의 사용자 입력 제한을 우회하므로 실제 문자 입력 경로를 쓴다.
+        input.text = string.Empty;
+        for (int i=0;i<80;i++)
+            input.ProcessEvent(new Event { type = EventType.KeyDown, character = '가' });
+        Assert.AreEqual(60,input.text.Length);
+        Assert.AreEqual("60 / 60",Find<TextMeshProUGUI>("CommentCountLabel").text);
+        var slider = Find<Slider>("ScoreSlider");
+        Assert.AreEqual(0,slider.minValue);
+        Assert.AreEqual(10,slider.maxValue);
+        Assert.IsTrue(slider.wholeNumbers);
+        slider.value = 0;
+        Assert.AreEqual("0 점",Find<TextMeshProUGUI>("ScoreLabel").text);
+        slider.value = 10;
+        Assert.AreEqual("10 점",Find<TextMeshProUGUI>("ScoreLabel").text);
+    }
+
+    [TestCase(3f)]
+    [TestCase(.3f)]
+    public void 그림_종횡비가_달라도_미리보기_경계를_넘지_않는다(float aspect)
+    {
+        var image = Find<RawImage>("PaintingImage");
+        var fitter = image.GetComponent<AspectRatioFitter>();
+        Assert.AreEqual(AspectRatioFitter.AspectMode.FitInParent,fitter.aspectMode);
+        fitter.aspectRatio = aspect;
+        Canvas.ForceUpdateCanvases();
+        var parent = (RectTransform)image.transform.parent;
+        Assert.LessOrEqual(image.rectTransform.rect.width,parent.rect.width+.1f);
+        Assert.LessOrEqual(image.rectTransform.rect.height,parent.rect.height+.1f);
+        Assert.AreEqual(aspect,image.rectTransform.rect.width/image.rectTransform.rect.height,.01f);
+    }
+
+    [Test]
+    public void 입력영역은_종이안에_서로_겹치지_않고_트랙전체가_클릭된다()
+    {
+        Canvas.ForceUpdateCanvases();
+        MorningReviewPreviewRenderer.VerifyLayout(_card.gameObject);
+        var hit = Find<Slider>("ScoreSlider").GetComponent<Image>();
+        Assert.IsNotNull(hit);
+        Assert.IsTrue(hit.raycastTarget);
+        Assert.GreaterOrEqual(hit.rectTransform.rect.height,48);
+    }
+
     private List<PaintingReview> Reviews(int count)
     {
         List<PaintingReview> reviews = new List<PaintingReview>(count);
@@ -107,7 +185,9 @@ public sealed class MorningReviewUITests
         {
             GameObject paintingObject = new GameObject("Painting_" + i);
             _created.Add(paintingObject);
+            paintingObject.AddComponent<BoxCollider>();
             Painting painting = paintingObject.AddComponent<Painting>();
+            Assert.IsNotNull(painting, "평가 테스트 그림을 생성하지 못했습니다.");
             reviews.Add(new PaintingReview(
                 painting, "Owner_" + i, autoScore: 0,
                 targetPlayerIdentifier: (ulong)(i + 1)));

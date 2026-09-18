@@ -88,14 +88,14 @@ function updateProgress(){
  $('progress-tokens').hidden=true;
 }
 function showReview(){
- document.querySelector('.review-form small').textContent=state.reviewMode==='offline'?'Esc 닫기 · 네 점 모두 등록하면 다음 라운드':'Esc 닫기 · 서버 페이즈가 끝나기 전 수정 가능';
+ document.querySelector('.review-form small').textContent='Esc 닫기 · 등록 전 변경은 저장되지 않아요';
  const saved=state.reviews[state.slot];$('score').value=saved?saved.score:5;$('score-output').textContent=$('score').value;$('comment').value=saved?saved.comment:'';
- $('review-number').textContent=state.slot+1;document.querySelector('.review-art span').textContent=saved?'평가 등록됨 · 수정 가능':'아직 평가하지 않은 그림';
- $('previous-review').disabled=state.slot===0;$('next-review').disabled=state.slot===3;
- $('submit-review').textContent=saved?'평가 수정':'평가 등록';$('review-progress').textContent='등록 '+state.reviewed+' / 4';
+ document.querySelector('.review-art span').textContent=saved?'평가 등록됨 · 수정 가능':'이 그림 평가';
+ $('submit-review').textContent=saved?'평가 수정':'평가 등록';$('review-progress').textContent='';
  $('review-topic').textContent=$('topic').textContent;updateComment();updateReviewImage();updateProgress();
 }
 function setScene(scene){
+ if(scene!=='review'&&document.activeElement?.closest('#review-card'))document.activeElement.blur();
  document.querySelector('.preview-controls').classList.remove('open');previewToggle.setAttribute('aria-expanded','false');previewToggle.textContent='시안 조작 · 상태 펼치기';
  closeMenu();state.ending=false;show('ending-links',false);if(!scenes.includes(scene))scene='draw';commitStroke();state.scene=scene;clearToasts();state.warning=false;$('time').parentElement.classList.remove('urgent');$('brush-cursor').style.display='none';
  const night=['night','carry','lock-choice','qte','duel'].includes(scene),morning=['morning','review','result'].includes(scene),cinema=['result','duel'].includes(scene),drawing=scene==='draw';
@@ -109,15 +109,15 @@ function setScene(scene){
  $('self-detail').textContent=drawing?'시점 고정 · 커서로 붓질':night?'잠금 해제 · 운반 · 보강':morning?'E로 선택한 그림부터 다시 열기':'F로 언제든 이어 그리기';
  show('drawing-rail',drawing);show('paint-kit',drawing);show('drawing-toolbar',drawing);show('menu-hint',!drawing&&!['qte','lock-choice','review'].includes(scene)&&!cinema);show('drawing-area',drawing);show('world-surface',drawing||scene==='stopped');show('qte',scene==='qte');show('lock-choice',scene==='lock-choice');show('review-card',scene==='review');show('cinematic',cinema);
  const exploring=['explore','stopped','night','carry','morning'].includes(scene);show('objective',exploring);show('interaction',exploring);show('equipment',night&&!['qte','lock-choice'].includes(scene));updateEquipment();
- $('objective-title').textContent=night?'밤에는 그림이 집에 걸려 있어요':morning?'평가 목록을 다시 열 수 있어요':scene==='stopped'?'그리기를 멈췄어요':'이젤의 캔버스에 직접 그려요';
- $('objective-detail').textContent=night?'내 그림은 보강, 다른 그림은 훼손 대상입니다.':morning?'그림 앞에서 E · 평가 창에서는 좌우로 이동':scene==='stopped'?'캔버스는 그대로 남아요. 준비는 월드 콘솔에서 별도로 합니다.':'F는 편집 시작·종료입니다. 준비 완료와 다릅니다.';
+ $('objective-title').textContent=night?'밤에는 그림이 집에 걸려 있어요':morning?'전시장에서 한 점씩 평가해요':scene==='stopped'?'그리기를 멈췄어요':'이젤의 캔버스에 직접 그려요';
+ $('objective-detail').textContent=night?'내 그림은 보강, 다른 그림은 훼손 대상입니다.':morning?'그림 앞에서 E · 등록하면 창이 닫혀요':scene==='stopped'?'캔버스는 그대로 남아요. 준비는 월드 콘솔에서 별도로 합니다.':'F는 편집 시작·종료입니다. 준비 완료와 다릅니다.';
  $('interaction').querySelector('span').textContent=scene==='carry'?'그림 놓기 · R 던지기':night?lockRule().name+' · 상대하기':morning?'그림 '+(state.slot+1)+' · 평가 열기':'그리기 시작';
  $('interaction').querySelector('kbd').textContent=['explore','stopped'].includes(scene)?bindings.finish:bindings.interact;
  if(scene==='carry'){$('objective-title').textContent='그림 운반 중';$('objective-detail').textContent='운반 중에는 장비를 사용할 수 없어요.'}
  updateProgress();document.querySelectorAll('button[data-scene]').forEach(b=>b.classList.toggle('active',b.dataset.scene===scene));
  if(scene==='qte'){state.qteIndex=0;state.qteStage=1;state.qteRemaining=1;state.qteLast=performance.now();renderQte()}
  state.forceHold=0;state.forceHeld=false;renderLockChoice();$('round-label').textContent='Round '+state.round+' / 3';
- if(scene==='review'){showReview();$('review-feedback').textContent='등록하면 다음 미평가 그림으로 이동해요.'}
+ if(scene==='review'){showReview();$('review-feedback').textContent='다른 그림은 창을 닫고 전시장에서 선택해 주세요.'}
  if(cinema){$('cinema-title').textContent=scene==='duel'?'동점 · 결투':'평가 결과';$('cinema-main').textContent=scene==='duel'?'남은 참가자 2 / 2':'그림 1 · 평균 8.0점';$('cinema-sub').textContent='표시 예시 · 실제 결과 데이터 연결 전'}
  $('preview-note').textContent='v8 · 신규 목재 UI / 첨부 팔레트 형태 / Unity 이식 설계 · 로컬 HTML 시안 / 입력·네트워크 미연결';
  fitSurface();
@@ -164,26 +164,22 @@ $('force-open').addEventListener('pointerdown',e=>{if(e.button!==0)return;e.curr
 for(const event of ['pointerup','pointercancel','lostpointercapture'])$('force-open').addEventListener(event,()=>holdForce(false));
 window.addEventListener('blur',()=>holdForce(false));
 document.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='g')holdForce(false)});
-$('review-mode').onclick=()=>{state.reviewMode=state.reviewMode==='offline'?'online':'offline';$('review-mode').textContent='평가 모드 · '+(state.reviewMode==='offline'?'오프라인':'온라인 대기');showReview()};
+// develop e3e6fa19: 목록 탐색/자동 이동을 제거하고 선택한 한 점만 평가한다.
+document.querySelector('.review-nav').remove();
+$('close-review').remove();
+$('review-mode').remove();
+$('comment').maxLength=60;
+$('next-painting').textContent='선택한 그림 평가 열기';
 $('interaction').onclick=()=>setScene(state.scene==='carry'?'night':state.scene==='night'?'lock-choice':state.scene==='morning'?'review':'draw');
 $('finish').onclick=()=>{setScene('stopped')};
 $('cancel-qte').onclick=cancelLock;
-$('close-review').onclick=()=>setScene('morning');
 $('score').oninput=e=>$('score-output').textContent=e.target.value;
-function updateComment(){$('comment-count').textContent=$('comment').value.length+' / 100'}
+function updateComment(){$('comment-count').textContent=$('comment').value.length+' / 60'}
 $('comment').oninput=updateComment;
 $('submit-review').onclick=()=>{
  const submittedSlot=state.slot;state.reviews[submittedSlot]={score:Number($('score').value),comment:$('comment').value};state.reviewed=state.reviews.filter(Boolean).length;
- // Current UI_MorningReview list behavior; offline PhaseController advances after AllReviewed.
- if(state.reviewed===4&&state.reviewMode==='offline'){
-  if(state.round>=3){setScene('result');toast('마지막 평가를 마쳤어요',false,'최종 결과 수치는 연결 전인 표시 예시입니다');return}
-  state.round++;state.reviews=[null,null,null,null];state.reviewed=0;state.slot=0;state.strokes=[];repaint();$('topic').textContent=['','잠든 찻잔','비 오는 날의 고양이','달빛 아래 작은 정원'][state.round];setScene('explore');toast('다음 라운드가 시작됐어요',false,'오프라인 평가 완료 · 주제와 결과는 시안용 예시');return
- }
- for(let offset=1;offset<4;offset++){const candidate=(state.slot+offset)%4;if(!state.reviews[candidate]){state.slot=candidate;break}}
- showReview();$('review-feedback').textContent='그림 '+(submittedSlot+1)+' 평가를 등록했어요'+(state.reviewed===4?' · 결과 페이즈 전까지 수정 가능':'');
+ setScene('morning');toast('평가를 등록했어요',false,'같은 그림 앞에서 다시 열면 수정할 수 있어요');
 };
-$('previous-review').onclick=()=>{if(state.slot>0){state.slot--;showReview();$('review-feedback').textContent='등록하지 않은 변경은 저장되지 않아요'}};
-$('next-review').onclick=()=>{if(state.slot<3){state.slot++;showReview();$('review-feedback').textContent='등록하지 않은 변경은 저장되지 않아요'}};
 $('next-painting').onclick=()=>{state.slot=0;setScene('review')};
 $('enter-morning').onclick=()=>{state.slot=0;setScene('morning')};
 
@@ -208,7 +204,7 @@ $('long-topic').onclick=()=>{$('topic').textContent=$('topic').textContent.lengt
 document.addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea')&&e.key!=='Escape')return;
  if(state.menu){if(e.key==='Escape'){e.preventDefault();closeMenu()}return}
- if(state.scene==='review'){if(e.key==='Escape'&&!e.target.matches('input,textarea'))setScene('morning');return}
+ if(state.scene==='review'){if(e.key==='Escape')setScene('morning');return}
  if(['lock-choice','qte'].includes(state.scene)){
   if(e.repeat)return;
   if(e.key==='Escape'){e.preventDefault();cancelLock();return}

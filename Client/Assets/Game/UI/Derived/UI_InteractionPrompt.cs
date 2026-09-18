@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 public enum eInteractionPromptKey
 {
@@ -19,7 +18,8 @@ public enum eInteractionPromptKey
     Tab,
     Escape,
     MouseLeft,
-    MouseRight
+    MouseRight,
+    V
 }
 
 /// <summary>우측 조작 안내 목록에 제출하는 항목 하나입니다.</summary>
@@ -59,12 +59,9 @@ public sealed class UI_InteractionPrompt : UIFixed
 
     private static readonly eInteractionPromptKey[] DisplayOrder =
     {
-        eInteractionPromptKey.Move,
-        eInteractionPromptKey.Shift,
-        eInteractionPromptKey.Space,
         eInteractionPromptKey.T,
+        eInteractionPromptKey.V,
         eInteractionPromptKey.Tab,
-        eInteractionPromptKey.Escape,
         eInteractionPromptKey.E,
         eInteractionPromptKey.F,
         eInteractionPromptKey.Q,
@@ -76,11 +73,9 @@ public sealed class UI_InteractionPrompt : UIFixed
     };
 
     private const float ListWidth = 390f;
-    private const float RowHeight = 48f;
+    private const float RowHeight = 40f;
     private const float HorizontalPadding = 20f;
     private const float VerticalPadding = 14f;
-    private const int BasicKeyCount = 6;
-    private const float SectionGap = 20f;
 
     private readonly Dictionary<object, SourceHints> _sources =
         new Dictionary<object, SourceHints>();
@@ -92,7 +87,6 @@ public sealed class UI_InteractionPrompt : UIFixed
 
     private TextMeshProUGUI _promptText;
     private RectTransform _panel;
-    private RectTransform _separator;
 
     public int ActiveHintCount { get; private set; }
 
@@ -118,13 +112,7 @@ public sealed class UI_InteractionPrompt : UIFixed
 
         ConfigureRoot();
         BuildHintRows();
-        GameObject separator = new GameObject("HintSeparator", typeof(RectTransform), typeof(Image));
-        _separator = separator.GetComponent<RectTransform>();
-        _separator.SetParent(transform, false);
-        _separator.anchorMin = new Vector2(0f, 1f);
-        _separator.anchorMax = new Vector2(1f, 1f);
-        separator.GetComponent<Image>().color = new Color(1f, 1f, 1f, .35f);
-        separator.GetComponent<Image>().raycastTarget = false;
+        _panel.gameObject.SetActive(false);
         RenderHints();
     }
 
@@ -174,7 +162,7 @@ public sealed class UI_InteractionPrompt : UIFixed
         root.anchorMin = new Vector2(1f, .5f);
         root.anchorMax = new Vector2(1f, .5f);
         root.pivot = new Vector2(1f, .5f);
-        root.anchoredPosition = new Vector2(-48f, 0f);
+        root.anchoredPosition = new Vector2(20f, -200f);
         root.sizeDelta = new Vector2(ListWidth, VerticalPadding * 2f);
     }
 
@@ -187,10 +175,10 @@ public sealed class UI_InteractionPrompt : UIFixed
                 ? _promptText
                 : Instantiate(_promptText, transform, false);
             row.name = "Hint_" + KeyLabel(key);
-            row.fontSize = 28f;
+            row.fontSize = 24f;
             row.enableAutoSizing = true;
-            row.fontSizeMin = 18f;
-            row.fontSizeMax = 28f;
+            row.fontSizeMin = 16f;
+            row.fontSizeMax = 24f;
             row.alignment = TextAlignmentOptions.MidlineLeft;
             row.raycastTarget = false;
 
@@ -224,27 +212,9 @@ public sealed class UI_InteractionPrompt : UIFixed
             }
         }
 
-        bool hasBasic = false;
-        bool hasAdditional = false;
-        for (int i = 0; i < DisplayOrder.Length; i++)
-        {
-            if (!_hasResolved[i]) continue;
-            if (i < BasicKeyCount) hasBasic = true;
-            else hasAdditional = true;
-        }
-        bool separated = hasBasic && hasAdditional;
-        _separator.gameObject.SetActive(separated);
-        float sectionOffset = 0f;
         ActiveHintCount = 0;
         for (int i = 0; i < DisplayOrder.Length; i++)
         {
-            if (i == BasicKeyCount && separated)
-            {
-                float lineY = -(VerticalPadding + ActiveHintCount * RowHeight + SectionGap * .5f);
-                _separator.offsetMin = new Vector2(HorizontalPadding, lineY - 1f);
-                _separator.offsetMax = new Vector2(-HorizontalPadding, lineY + 1f);
-                sectionOffset = SectionGap;
-            }
             TextMeshProUGUI row = _rows[DisplayOrder[i]];
             bool active = _hasResolved[i];
             row.gameObject.SetActive(active);
@@ -252,7 +222,7 @@ public sealed class UI_InteractionPrompt : UIFixed
 
             row.text = Format(DisplayOrder[i], _resolved[i].Description);
             RectTransform rowTransform = row.rectTransform;
-            float top = -(VerticalPadding + ActiveHintCount * RowHeight + sectionOffset);
+            float top = -(VerticalPadding + ActiveHintCount * RowHeight);
             rowTransform.offsetMin = new Vector2(HorizontalPadding, top - RowHeight);
             rowTransform.offsetMax = new Vector2(-HorizontalPadding, top);
             ActiveHintCount++;
@@ -260,8 +230,7 @@ public sealed class UI_InteractionPrompt : UIFixed
 
         RectTransform.sizeDelta = new Vector2(
             ListWidth,
-            VerticalPadding * 2f + ActiveHintCount * RowHeight + sectionOffset);
-        _panel.gameObject.SetActive(ActiveHintCount > 0);
+            VerticalPadding * 2f + ActiveHintCount * RowHeight);
     }
 
     private static string Format(eInteractionPromptKey key, string description)

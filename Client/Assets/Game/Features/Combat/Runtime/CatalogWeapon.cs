@@ -679,6 +679,16 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         ApplyDrop();
     }
 
+    public void DiscardForNightEnd()
+    {
+        if (_held && _player != null) ApplyDrop();
+        else HeldItemUtility.NotifyDropped(this);
+        _held = false;
+        StopAllCoroutines();
+        transform.SetParent(null, true);
+        gameObject.SetActive(false);
+    }
+
     private void ApplyDrop()
     {
         _held = false;
