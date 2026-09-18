@@ -200,7 +200,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
         if (review == null) return;
 
         GUI.Label(
-            new Rect(0f, Screen.height * 0.06f, Screen.width, 40f),
+            new Rect(0f, Screen.height * 0.25f, Screen.width, 40f),
             stand.SlotLabel, _title);
 
         GUI.Label(

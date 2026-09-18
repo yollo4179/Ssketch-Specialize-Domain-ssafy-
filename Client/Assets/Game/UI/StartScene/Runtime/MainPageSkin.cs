@@ -210,6 +210,7 @@ public sealed class MainPageSkin : MonoBehaviour
             }
 
             SyncAspect(swap.Target);
+            MatchLogoSize(swap, night);
         }
 
         if (remember)
@@ -223,6 +224,19 @@ public sealed class MainPageSkin : MonoBehaviour
 
     /// <summary>알파가 0인 색은 "지정 안 함"으로 보고 원본 그대로(흰색) 씁니다.</summary>
     private static Color Resolve(Color tint) => tint.a > 0f ? tint : Color.white;
+
+    private static void MatchLogoSize(Swap swap, bool night)
+    {
+        if (!swap.MoveRect || swap.Target.name != "MainPageLogoDog" ||
+            swap.DaySize.x <= 0f || swap.DaySize.y <= 0f)
+            return;
+
+        // 밤 원본은 더 세로로 길어 비율을 유지하면 낮보다 폭이 좁아집니다.
+        // 낮 상자를 기준으로 밤 그림을 채워 두 스킨의 표시 크기를 맞춥니다.
+        swap.Target.rectTransform.sizeDelta = new Vector2(
+            swap.DaySize.x * (night ? 0.96f : 1f), swap.DaySize.y * (night ? 1.1f : 1f));
+        swap.Target.preserveAspect = !night || swap.Night == null;
+    }
 
     /// <summary>
     /// 배경처럼 <see cref="AspectRatioFitter"/>로 화면을 덮는 이미지는 스프라이트가 바뀌면

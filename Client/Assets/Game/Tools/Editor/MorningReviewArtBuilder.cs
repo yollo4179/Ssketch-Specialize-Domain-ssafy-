@@ -49,9 +49,9 @@ public static class MorningReviewArtBuilder
             Pic("FormPaper", decor, "paper-frame", 526, 176, 542, 548);
             Label("ScoreCaption", decor, "내가 주는 점수", 556, 194, 290, 36, 28);
             Pic("ScoreStar", decor, "icon-star", 556, 242, 32, 32).color = Accent;
-            Label("ScoreMaximum", decor, "/ 10", 756, 240, 110, 50, 27, Muted);
+            Label("ScoreMaximum", decor, "/ " + UI_MorningReview.MaximumScore, 756, 240, 110, 50, 27, Muted);
             Label("ScoreMin", decor, "0점", 556, 350, 75, 32, 20, Muted);
-            Label("ScoreMax", decor, "10점", 970, 350, 70, 32, 20, Muted, TextAlignmentOptions.MidlineRight);
+            Label("ScoreMax", decor, UI_MorningReview.MaximumScore + "점", 970, 350, 70, 32, 20, Muted, TextAlignmentOptions.MidlineRight);
             Label("CommentCaption", decor, "한 줄 감상", 556, 387, 310, 36, 28);
             Label("CommentCountLabel", decor, "0 / 60", 914, 547, 124, 26, 20, Muted, TextAlignmentOptions.MidlineRight);
             Label("ReviewHelp", decor, "다른 그림은 전시장에서 선택해 주세요.", 556, 678, 482, 30, 20, Muted);
@@ -83,6 +83,7 @@ public static class MorningReviewArtBuilder
             Position(score.rectTransform, panel, 602, 234, 140, 58);
             TextStyle(score, 44, Accent);
             var slider = Find<Slider>(root, "ScoreSlider");
+            slider.maxValue = UI_MorningReview.MaximumScore;
             Position(slider.GetComponent<RectTransform>(), panel, 556, 296, 482, 48);
             // 얇은 선/손잡이뿐 아니라 48px 트랙 전체에서 클릭과 드래그를 받는다.
             var hitArea = slider.GetComponent<Image>();
