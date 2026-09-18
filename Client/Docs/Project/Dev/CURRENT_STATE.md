@@ -1,5 +1,13 @@
 # Current Implementation State
 
+## 2026-09-18 — 목재 대기실 시안 제거 (develop 대기실 기준)
+
+대기실(참가자 목록·방 코드·음성·채팅)은 develop 구현이 기준이며 다른 작업자가 맡는다.
+이 브랜치의 목재 대기실 시각 프리팹 4개(Roster/RoomCode/Voice/Chat)와 meta, 해당 Unity 렌더 PNG 6개를 삭제했다.
+FrontendUiArtBuilder는 엔딩 이동·그리기 상태·편집 종료 3종만 생성한다(기본 3종 포함 총 6개). 미리보기는 3상태 × 3해상도 9개.
+develop의 대기실 런타임 코드·프리팹·씬은 변경하지 않았다. 방 나가기는 develop의 ESC 공통 메뉴 소유다.
+Editor dotnet 빌드 오류 0, Unity 재컴파일 후 Console 에러·경고 0. 미리보기 재렌더·Play Mode는 미실행.
+
 ## 2026-09-17 — 범위 정정 및 에셋 전달
 
 방 목록·코드 입장·코드 입장 오류는 완료된 별도 UI이므로 이번 작업에서 제외했다.

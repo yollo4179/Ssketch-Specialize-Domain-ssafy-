@@ -23,7 +23,7 @@ public static class UiArtPreviewRenderer
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Play Mode를 종료한 뒤 실행해 주세요.");
         var report = new Report();
-        foreach (string scene in new[] { "draw", "draw-long-topic", "waiting", "waiting-collapsed", "ending" })
+        foreach (string scene in new[] { "draw", "draw-long-topic", "ending" })
             foreach (int width in new[] { 1280, 1920, 2560 })
                 report.frames.Add(Render(scene, width, width * 9 / 16));
         File.WriteAllText(FrontendUiArtBuilder.ArtFolder + "unity-v9-verification.json", JsonUtility.ToJson(report, true));
@@ -77,25 +77,16 @@ public static class UiArtPreviewRenderer
                 bg.texture = background; bg.raycastTarget = false;
                 Instance(InGame + "PF_InGamePaletteVisual.prefab", root, 32, 202);
                 Instance(InGame + "PF_InGameDrawingToolbarVisual.prefab", root, 32, 564);
-                var session = Instance(FrontendUiArtBuilder.Paths[5], root, 1468, 24);
+                var session = Instance(FrontendUiArtBuilder.Paths[1], root, 1468, 24);
                 if (mode == "draw-long-topic")
                     session.transform.Find("DrawingTopicLabel").GetComponent<TMP_Text>().text = "비 오는 날 우산을 잃어버린 고양이와 그 친구들";
-                Instance(FrontendUiArtBuilder.Paths[6], root, 836, 1016);
-            }
-            else if (mode.StartsWith("waiting"))
-            {
-                var roster = Instance(FrontendUiArtBuilder.Paths[0], root, 520, 24);
-                roster.transform.Find("RosterExpandedBody").gameObject.SetActive(mode != "waiting-collapsed");
-                Instance(FrontendUiArtBuilder.Paths[1], root, 1548, 24);
-                Instance(FrontendUiArtBuilder.Paths[2], root, 32, 24);
-                Instance(FrontendUiArtBuilder.Paths[3], root, 1488, 704);
-                InGameHudArtBuilder.Label("WorldSpaceExplanation", root, "월드 캐릭터 · 준비/시작/퇴장 패드 영역", 480, 690, 900, 60, 30, false, InGameHudArtBuilder.Hex("b8bea6"), TextAlignmentOptions.Center);
+                Instance(FrontendUiArtBuilder.Paths[2], root, 836, 1016);
             }
             else
             {
                 InGameHudArtBuilder.Label("EndingTitle", root, "오늘의 전시가 끝났습니다", 460, 256, 1000, 100, 48, true, InGameHudArtBuilder.Hex("fff2d3"), TextAlignmentOptions.Center);
                 InGameHudArtBuilder.Label("EndingDescription", root, "최고 작품과 순위 표시 영역 · 기존 결과 데이터 유지", 460, 388, 1000, 60, 28, false, InGameHudArtBuilder.Hex("d5c9ad"), TextAlignmentOptions.Center);
-                Instance(FrontendUiArtBuilder.Paths[4], root, 650, 920);
+                Instance(FrontendUiArtBuilder.Paths[0], root, 650, 920);
             }
             regular = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(Fonts + "HeritageCare-Regular.ttf"));
             bold = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(Fonts + "HeritageCare-Bold.ttf"));

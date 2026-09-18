@@ -1,5 +1,23 @@
 # AI Handoff
 
+## 2026-09-18 — 목재 대기실 시안 제거
+
+- 결정: 대기실은 develop 구현이 기준(사용자 결정, 다른 작업자 담당). Woodland 에셋 범위에서 제외한다.
+- 확인: develop 7615be57 병합 상태의 UI_WaitingRoom·UI_RoomVoice·UI_RoomChat·UI_WaitingRoomPlayerRow, WaitingRoomScene,
+  Resources/Art/UI/Extra, 대기실 Visual 프리팹 4종의 참조처(씬·프리팹·코드 0곳), FrontendUiArtBuilder·UiArtPreviewRenderer, README·통합 가이드.
+- 삭제: `Assets/Game/UI/WaitingRoom/Prefabs/Visuals/` 프리팹 4개와 meta, 폴더 meta,
+  `Art/UI/Prototypes/InGameHUD/unity-v9-waiting{,-collapsed}-{1280,1920,2560}.png` 6개.
+  develop의 UI_WaitingRoom·UI_RoomChat·UI_WaitingRoomPlayerRow 프리팹은 유지. 작업 시작 시 Unity가 꺼져 있어
+  AssetDatabase 대신 git rm으로 prefab과 meta를 함께 지웠다. 참조 0곳을 먼저 확인했다.
+- 코드: FrontendUiArtBuilder에서 Roster/RoomCode/Voice/Chat 생성, ActionVisual, Names 제거. Paths는 Ending/Session/Finish 3개.
+  UiArtPreviewRenderer의 Paths 인덱스를 [0]=Ending, [1]=Session, [2]=Finish로 보정하고 waiting 모드를 제거했다.
+- 문서: InGame/README.md와 WOODLAND_UI_INTEGRATION.md의 대기실 표·연결 절차·체크리스트를 제거하고 범위 제외에 대기실을 추가했다.
+- 검증: Assembly-CSharp-Editor.csproj dotnet 빌드 오류 0(수정 파일 경고는 기존 CS0649 1건). Unity refresh 후
+  Editor 어셈블리 재컴파일, Console 에러·경고 0, 에셋 DB의 WaitingRoom 프리팹은 develop 3개만 남음.
+  삭제 에셋 GUID 잔존 참조 0, 고아 meta 0. 미실행: Build Develop UI Extensions, Render All Develop UI Previews(9개 예상), Play Mode.
+- 남은 것: `unity-v9-verification.json`은 대기실 포함 15개 과거 실행 기록이며 재렌더 시 덮어쓴다.
+  Woodland 아이콘(key/users/mic 등)은 공유 텍스처라 유지했다.
+
 ## 2026-09-17 — 최종 적용 범위 / 전달
 
 - 방 목록·코드 입장·오류 UI는 수정/이식 금지. 기존 완료 구현 보존, 신규 RoomJoinVisual/관련 6개 PNG 제거.
