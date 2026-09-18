@@ -151,6 +151,7 @@ public enum PacketId : ushort
 
     // 2900~2999: Server Authoritative GameLoop
     MatchRankingNotification = 2302,         // S2C Broad
+    DeathmatchResultRequest = 2303,          // C2S (현재 호스트만)
     GameLoopStartNotification = 2900,         // S2C Broad
     GameLoopEndNotification = 2901,           // S2C Broad
     GameRoundStartNotification = 2902,        // S2C Broad

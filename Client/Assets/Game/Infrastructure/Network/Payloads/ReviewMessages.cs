@@ -18,6 +18,77 @@ public sealed class MatchRankingNotification : INetworkMessage
     public IReadOnlyList<ulong> DeathmatchPlayers { get; }
 }
 
+/// <summary>
+/// 결투가 끝난 순서를 서버에 제출합니다(2303). <b>현재 호스트만 보냅니다.</b>
+/// </summary>
+/// <remarks>
+/// 서버는 이 순서를 검증한 뒤 최상위 동점 그룹만 1..N위로 확정하고 2302(Status=3)를
+/// 내려 준 다음 2901로 판을 닫습니다. 승패를 서버가 다시 시뮬레이션하지는 않습니다 —
+/// <b>호스트의 판정을 그대로 받되 명단 일치만 엄격히 봅니다.</b> 누락·중복·비참가자·
+/// 이전 판·조기 제출은 거절됩니다.
+/// </remarks>
+public sealed class DeathmatchResultRequest : INetworkMessage
+{
+    public DeathmatchResultRequest(uint gameLoopId, IReadOnlyList<ulong> orderedPlayers)
+    {
+        GameLoopId = gameLoopId;
+        OrderedPlayers = new List<ulong>(orderedPlayers).AsReadOnly();
+    }
+
+    public uint GameLoopId { get; }
+
+    /// <summary>1위부터 최하위까지입니다. 시작 시 고정된 참가자 전원이 빠짐없이 들어갑니다.</summary>
+    public IReadOnlyList<ulong> OrderedPlayers { get; }
+}
+
+public sealed class DeathmatchResultRequestCodec : IPayloadCodec<DeathmatchResultRequest>
+{
+    public byte[] Encode(DeathmatchResultRequest message)
+    {
+        Validate(message);
+        var writer = new PacketWriter(5);
+        writer.WriteUInt32(message.GameLoopId);
+        writer.WriteUInt8((byte)message.OrderedPlayers.Count);
+        foreach (var player in message.OrderedPlayers) writer.WriteUInt64(player);
+        return writer.ToArray();
+    }
+
+    public DeathmatchResultRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        var reader = new PacketReader(payload.Span);
+        uint loop = reader.ReadUInt32();
+        byte count = reader.ReadUInt8();
+        var players = new ulong[count];
+        for (int i = 0; i < count; i++) players[i] = reader.ReadUInt64();
+        reader.EnsureFullyConsumed(nameof(DeathmatchResultRequest));
+        var message = new DeathmatchResultRequest(loop, players);
+        Validate(message);
+        return message;
+    }
+
+    private static void Validate(DeathmatchResultRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        if (message.GameLoopId == 0)
+            throw new ProtocolViolationException("Deathmatch result needs a game loop id.");
+        int count = message.OrderedPlayers.Count;
+        if (count < 2 || count > 6)
+            throw new ProtocolViolationException("Deathmatch result needs 2~6 players.");
+
+        // 중복은 서버가 거절합니다. 보내기 전에 잡아야 원인이 드러납니다 — 서버는
+        // deathmatch_result_rejected 한 줄만 남기고 판은 계속 멈춰 있습니다.
+        var seen = new HashSet<ulong>();
+        foreach (var player in message.OrderedPlayers)
+        {
+            if (player == 0)
+                throw new ProtocolViolationException("Deathmatch result has an empty player id.");
+            if (!seen.Add(player))
+                throw new ProtocolViolationException(
+                    $"Duplicate deathmatch player {player}.");
+        }
+    }
+}
+
 public sealed class MatchRankingNotificationCodec : IPayloadCodec<MatchRankingNotification>
 {
     public byte[] Encode(MatchRankingNotification message)

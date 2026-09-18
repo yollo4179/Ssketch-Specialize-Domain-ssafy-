@@ -52,6 +52,20 @@ public sealed class DuelArenaStage
 
     /// <summary>결투가 진행 중입니까. 진행 중이면 매치는 아직 끝나지 않은 것입니다.</summary>
     public bool IsRunning => _bout != null;
+    public string LastDefeatedLabel { get; private set; }
+
+    /// <summary>
+    /// 떨어진 순서입니다 — 먼저 떨어진 사람이 앞입니다. 결투 전이면 비어 있습니다.
+    /// </summary>
+    /// <remarks>
+    /// 서버에 제출할 최종 순서(2303)를 만들 때 씁니다. <b>승부가 난 시점에 복사해
+    /// 둡니다</b> — <see cref="Close"/>가 판을 버리고 나면 원본을 읽을 수 없는데,
+    /// <see cref="Settled"/>를 받는 쪽은 그 뒤에 불립니다.
+    /// </remarks>
+    public IReadOnlyList<DuelArenaBout.Fighter> EliminationOrder => _eliminationOrder;
+
+    private readonly List<DuelArenaBout.Fighter> _eliminationOrder =
+        new List<DuelArenaBout.Fighter>();
 
     /// <summary>승부가 났습니다. 이긴 사람의 라벨을 들고 옵니다.</summary>
     public event Action<DuelArenaBout.Fighter> Settled;
@@ -96,6 +110,8 @@ public sealed class DuelArenaStage
         }
 
         _bout = new DuelArenaBout(fighters, _config.MissingGraceSeconds);
+        LastDefeatedLabel = null;
+        _eliminationOrder.Clear();
         _settledSeconds = 0f;
 
         CloseArenaGates();
@@ -121,6 +137,10 @@ public sealed class DuelArenaStage
             if (_settledSeconds < _config.ResultHoldSeconds) return;
 
             DuelArenaBout.Fighter winner = _bout.Winner;
+            LastDefeatedLabel = _bout.Eliminated.Count > 0
+                ? _bout.Eliminated[_bout.Eliminated.Count - 1].Label : null;
+            _eliminationOrder.Clear();
+            _eliminationOrder.AddRange(_bout.Eliminated);
             Close();
             Settled?.Invoke(winner);
             return;

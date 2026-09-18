@@ -50,6 +50,15 @@ public enum eBgmId
     /// <summary>아침 평가의 간단한 곡입니다.</summary>
     MORNING_REVIEW = 202,
 
+    /// <summary>최상위 동점을 가리는 결투장의 곡입니다.</summary>
+    /// <remarks>
+    /// 결투는 서버 페이즈(<see cref="ServerGameLoopPhase.Deathmatch"/>)라 낮·밤·아침
+    /// 어디에도 속하지 않습니다. 그래서 <see cref="BgmPlan.ForPhase"/>의 기본값(낮)으로
+    /// 떨어지지 않도록 따로 받습니다 — <b>그냥 두면 결투 내내 아침 평가 곡이
+    /// 흐릅니다.</b>
+    /// </remarks>
+    DEATHMATCH = 203,
+
     // 300~399: 특수 — 결투장, 엔딩처럼 한 장면 전용입니다.
 
     /// <summary>엔딩 축제의 카메라가 도는 동안 흐르는 매우 잔잔한 곡입니다.</summary>

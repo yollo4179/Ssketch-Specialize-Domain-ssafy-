@@ -16,6 +16,7 @@ using System;
 /// </summary>
 public sealed class EndingEntryPoint : MonoBehaviour
 {
+    [SerializeField] private EndingCelebration _celebration;
     private const float FadeInSeconds = 0.8f;
     private const float PaintingGrowSeconds = 1.0f;
     private const float RankingDelay = 1.6f;
@@ -48,6 +49,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         Application.runInBackground = true;
+        if (_celebration != null) _celebration.Initialize();
     }
 
     private void Update()
@@ -77,6 +79,13 @@ public sealed class EndingEntryPoint : MonoBehaviour
     private void OnGUI()
     {
         EnsureStyles();
+        if (_celebration != null)
+        {
+            float opacity = 1f - Mathf.Clamp01(_elapsed / FadeInSeconds);
+            if (opacity > 0) DrawRect(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,opacity));
+            DrawBackButton(ButtonRect());
+            return;
+        }
 
         // 배경 — 어두운 화면에서 서서히 밝아집니다.
         float fade = Mathf.Clamp01(_elapsed / FadeInSeconds);
@@ -109,6 +118,35 @@ public sealed class EndingEntryPoint : MonoBehaviour
         }
 
         DrawNavigationButtons(waitingRoomButtonRect, mainMenuButtonRect);
+    }
+
+    // 축제 연출(_celebration) 화면에서만 쓰는 단일 "대기실로 돌아가기" 버튼입니다.
+    // develop 의 2버튼 경로(ButtonRects/DrawNavigationButtons)는 그대로 두고, 연출
+    // 화면에서는 이쪽만 그립니다 — 병합에서 이 두 메서드가 빠져 컴파일이 깨졌습니다.
+    private static Rect ButtonRect()
+    {
+        return new Rect(
+            Screen.width * 0.5f - ButtonWidth * 0.5f,
+            Screen.height - ButtonMargin - ButtonHeight,
+            ButtonWidth,
+            ButtonHeight);
+    }
+
+    private void DrawBackButton(Rect rect)
+    {
+        // 게임이 끝나는 순간 누르고 있던 키/클릭이 그대로 흘러들어와 엔딩이 한 프레임 만에
+        // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
+        bool acceptsInput = AcceptsInput;
+
+        DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
+        _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
+        GUI.Label(rect, "대기실로 돌아가기 (Enter)", _small);
+
+        // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
+        if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
+        {
+            ReturnToWaitingRoom();
+        }
     }
 
     private static void ButtonRects(out Rect waitingRoom, out Rect mainMenu)
@@ -288,7 +326,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
             return;
         }
 
-        GameInstance instance = GameInstance.Instance;
+        GameInstance instance = FindFirstObjectByType<GameInstance>();
         if (instance == null || instance.Services == null)
         {
             // 엔딩 씬만 단독으로 띄운 경우입니다 — 게임 흐름이 없으니 돌아갈 곳도 없습니다.

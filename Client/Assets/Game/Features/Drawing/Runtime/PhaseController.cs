@@ -70,6 +70,7 @@ public sealed class PhaseController : MonoBehaviour
             _serverGameLoopEnded = false;
             _serverCompletedRounds = 0;
             _serverEndReason = null;
+            _deathmatchOpened = false;
         }
         _totalRounds = totalRounds;
         RoundNumber = currentRound;
@@ -93,6 +94,15 @@ public sealed class PhaseController : MonoBehaviour
         float secondsRemaining, uint revision)
     {
         if (!NetworkControlled || currentRound < 1) return;
+
+        // 결투 페이즈는 그리기 페이즈가 아닙니다. ToDrawingSessionPhase 로 넘기면
+        // 대응하는 값이 없어 예외가 납니다 — 여기서 갈라 보냅니다.
+        if (phase == ServerGameLoopPhase.Deathmatch)
+        {
+            RoundNumber = currentRound;
+            OpenServerDeathmatch();
+            return;
+        }
 
         DrawingSessionPhase next = ToDrawingSessionPhase(phase);
         DrawingSessionPhase previous = _hasNetworkPhase ? _networkPhase : next;
@@ -474,6 +484,9 @@ public sealed class PhaseController : MonoBehaviour
     private int _observedRounds;
     private uint _serverGameLoopId;
     private ServerFinalScoreSnapshot _serverFinalScores;
+
+    /// <summary>결투장을 이미 열었습니까. 2904 가 재전송돼도 두 번 열지 않습니다.</summary>
+    private bool _deathmatchOpened;
     private bool _serverGameLoopEnded;
     private byte _serverCompletedRounds;
     private GameLoopEndReason? _serverEndReason;
@@ -928,7 +941,17 @@ public sealed class PhaseController : MonoBehaviour
         // 최상위가 동점이면 엔딩으로 가지 않고 결투장으로 내려갑니다 (팀 결정 d6:
         // 동점은 데스매치로). 결투를 시작했으면 엔딩은 승부가 난 뒤에 열립니다 —
         // 여기서 씬을 넘기면 방금 내려보낸 사람들이 그대로 사라집니다.
-        if (MatchResult.RequiresDeathmatch && TryStartDeathmatch(topTied)) return;
+        //
+        // <b>서버가 확정한 판은 제외합니다.</b> 그쪽에서 결투는 서버가 여는
+        // 데스매치 페이즈(2904 Phase=4)로만 시작하고, 여기까지 왔다는 것은 이미
+        // 승부가 나고 2302(Status=3)로 등수까지 확정됐다는 뜻입니다.
+        //
+        // <see cref="MatchResult.RequiresDeathmatch"/>는 "동점이었다"는 <b>사실</b>이라
+        // 결투가 끝나도 참으로 남습니다. 그것을 "아직 결투를 해야 한다"로 읽어
+        // 확정된 판을 결투장으로 다시 내려보냈고, 2303 이 한 번 더 나가 서버가
+        // "종료 후 재제출"로 거절했습니다.
+        if (!MatchResult.IsServerConfirmed &&
+            MatchResult.RequiresDeathmatch && TryStartDeathmatch(topTied)) return;
 
         GoToEnding();
     }
@@ -1028,12 +1051,136 @@ public sealed class PhaseController : MonoBehaviour
         return _duelStage.TryOpen(fighters);
     }
 
+    /// <summary>
+    /// 서버가 데스매치 페이즈(2904 Phase=4)를 열었습니다. 동점자들을 결투장으로
+    /// 내려보냅니다.
+    /// </summary>
+    /// <remarks>
+    /// 싸울 사람은 <b>서버가 고정한 명단</b>(2302 의 DeathmatchPlayers)으로 정합니다.
+    /// 클라이언트가 점수를 다시 비교해 뽑으면, 집계가 한 곳이라도 어긋난 순간 서버가
+    /// 기다리는 사람과 우리가 내려보낸 사람이 달라집니다 — 그러면 제출한 2303 이
+    /// 명단 불일치로 거절되고 판은 그대로 멈춥니다.
+    /// </remarks>
+    private void OpenServerDeathmatch()
+    {
+        if (_deathmatchOpened) return;
+
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        IReadOnlyList<ulong> roster = services != null && services.GameLoop != null
+            ? services.GameLoop.DeathmatchPlayers
+            : null;
+        if (roster == null || roster.Count < 2)
+        {
+            LogPrinter.LogError(
+                "[Deathmatch] 서버가 결투 페이즈를 열었는데 참가자 명단이 없습니다. "
+                + "2302(Status=1)를 놓쳤을 수 있습니다. 결투장을 열지 못합니다.");
+            return;
+        }
+
+        var fighters = new List<MatchParticipant>(roster.Count);
+        for (int i = 0; i < roster.Count; i++)
+        {
+            MatchParticipant participant = Match.FindByPlayerIdentifier(roster[i]);
+            if (participant == null)
+            {
+                LogPrinter.LogError(
+                    $"[Deathmatch] 명단의 playerId={roster[i]} 가 참가자 목록에 없습니다.");
+                return;
+            }
+            fighters.Add(participant);
+        }
+
+        _deathmatchOpened = true;
+        LogPrinter.Log(LogTag.Match, $"[Deathmatch] 서버 지시로 결투 시작 — {fighters.Count}명");
+        if (!TryStartDeathmatch(fighters))
+        {
+            // 결투장을 못 세우면 서버는 영원히 2303 을 기다립니다. 세우지 못한 것을
+            // 조용히 넘기지 않습니다.
+            LogPrinter.LogError("[Deathmatch] 결투장을 세우지 못했습니다. 판이 멈춥니다.");
+            _deathmatchOpened = false;
+        }
+    }
+
+    /// <summary>
+    /// 결투 결과를 서버에 제출합니다(2303). <b>현재 호스트만 보냅니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// 순서는 <b>1위부터 최하위까지 전원</b>입니다. 우승자를 맨 앞에 두고, 나머지는
+    /// 탈락의 역순으로 놓습니다 — 마지막에 떨어진 사람이 2위입니다.
+    ///
+    /// 서버는 시작할 때 고정한 명단과 <b>완전히 일치</b>할 것을 요구합니다. 하나라도
+    /// 빠지거나 겹치면 거절하고, 거절은 판을 멈춘 채로 둡니다.
+    /// </remarks>
+    private void SubmitDeathmatchResult(DuelArenaBout.Fighter winner)
+    {
+        AppServices services = GameInstance.Instance != null ? GameInstance.Instance.Services : null;
+        if (services == null || services.GameLoop == null) return;
+
+        HostAuthorityWorldBridge bridge =
+            UnityEngine.Object.FindFirstObjectByType<HostAuthorityWorldBridge>();
+        if (bridge == null || !bridge.IsLocalAuthorityHost)
+        {
+            // 게스트는 보내지 않습니다. 서버가 호스트 것만 받습니다.
+            return;
+        }
+
+        IReadOnlyList<ulong> roster = services.GameLoop.DeathmatchPlayers;
+        if (roster == null || roster.Count < 2) return;
+
+        var order = new List<ulong>(roster.Count);
+        var seen = new HashSet<ulong>();
+
+        ulong winnerIdentifier = IdentifierOf(winner != null ? winner.Label : null);
+        if (winnerIdentifier != 0 && seen.Add(winnerIdentifier)) order.Add(winnerIdentifier);
+
+        if (_duelStage != null)
+        {
+            IReadOnlyList<DuelArenaBout.Fighter> eliminated = _duelStage.EliminationOrder;
+            for (int i = eliminated.Count - 1; i >= 0; i--)
+            {
+                ulong identifier = IdentifierOf(eliminated[i].Label);
+                if (identifier != 0 && seen.Add(identifier)) order.Add(identifier);
+            }
+        }
+
+        // 결투 도중 나간 사람처럼 순서를 모르는 참가자는 뒤에 붙입니다. 서버는 이탈자를
+        // 포함해 명단 전원을 요구하므로, 빼면 통째로 거절됩니다.
+        for (int i = 0; i < roster.Count; i++)
+            if (seen.Add(roster[i])) order.Add(roster[i]);
+
+        LogPrinter.Log(LogTag.Match,
+            $"[Deathmatch] 2303 제출 — {string.Join(", ", order)}");
+        _ = services.GameLoop.SubmitDeathmatchResultAsync(order);
+    }
+
+    private ulong IdentifierOf(string label)
+    {
+        if (string.IsNullOrEmpty(label) || Match == null) return 0;
+        MatchParticipant participant = Match.FindByLabel(label);
+        return participant != null ? participant.PlayerIdentifier : 0UL;
+    }
+
     /// <summary>결투가 끝났습니다. 우승자를 성적표에 싣고 엔딩을 엽니다.</summary>
+    /// <remarks>
+    /// <b>여기서 정한 승패가 유효한 것은 오프라인 매치뿐입니다.</b> 서버가 붙은 판에서는
+    /// 호스트가 2303으로 순서를 제출하고 서버가 2302(Status=3)로 등수를 확정합니다 —
+    /// <see cref="MatchResult.SetDeathmatchOutcome"/>가 그 판을 알아보고 무시합니다.
+    /// 2303 송신은 아직 구현돼 있지 않습니다.
+    /// </remarks>
     private void OnDeathmatchSettled(DuelArenaBout.Fighter winner)
     {
-        MatchResult.SetDeathmatchWinner(
-            winner != null ? winner.DisplayName : null,
-            winner != null && winner.IsLocalPlayer);
+        if (NetworkControlled)
+        {
+            // 서버 판에서는 여기서 엔딩으로 가지 않습니다. 2303 을 제출하면 서버가
+            // 2302(Status=3)로 등수를 확정하고 2901 로 판을 닫습니다. 그 흐름이
+            // TryCompleteServerMatch 를 거쳐 엔딩을 엽니다 — 먼저 넘어가면 아직
+            // 확정되지 않은 순위로 우승자를 발표하게 됩니다.
+            SubmitDeathmatchResult(winner);
+            return;
+        }
+
+        MatchResult.SetDeathmatchOutcome(winner != null ? winner.Label : null,
+            _duelStage != null ? _duelStage.LastDefeatedLabel : null);
 
         GoToEnding();
     }

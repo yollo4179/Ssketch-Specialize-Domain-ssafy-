@@ -112,7 +112,7 @@ public sealed class BgmDirector : MonoBehaviour
     private void AdoptScene(string sceneName)
     {
         _sceneName = sceneName;
-        _sceneHasPlan = BgmPlan.TryResolve(sceneName, GamePhase.Day, _mainPageNight, out _);
+        _sceneHasPlan = BgmPlan.TryResolve(sceneName, GamePhase.Day, _mainPageNight, false, out _);
 
         // 씬이 바뀌면 앞 씬의 컴포넌트는 파괴됩니다. 들고 있던 참조를 그대로 두면
         // 파괴된 객체를 계속 읽습니다.
@@ -139,12 +139,27 @@ public sealed class BgmDirector : MonoBehaviour
         TrackMainPageSkin();
 
         GamePhase current = phase != null ? phase.CurrentPhase : GamePhase.Day;
-        if (!BgmPlan.TryResolve(_sceneName, current, _mainPageNight, out eBgmId id)) return;
+        if (!BgmPlan.TryResolve(
+                _sceneName, current, _mainPageNight, IsDeathmatchRunning(), out eBgmId id))
+            return;
         if (id == _applied) return;
 
         Audio?.PlayBgm(id);
         _applied = id;
     }
+
+    /// <summary>
+    /// 결투가 도는 중입니까.
+    /// </summary>
+    /// <remarks>
+    /// <b>무대가 실제로 서 있는지로 봅니다.</b> 서버 페이즈만 보면 2904 를 받은 순간부터
+    /// 참이 되는데, 결투장을 세우지 못하는 경우(참가자를 못 찾는 등)에도 곡만 바뀌어
+    /// 화면과 어긋납니다. 무대가 없으면 곡도 바꾸지 않습니다.
+    ///
+    /// <see cref="DuelArenaMood"/> 는 결투장이 서는 동안에만 씬에 존재합니다.
+    /// </remarks>
+    private static bool IsDeathmatchRunning() =>
+        UnityEngine.Object.FindFirstObjectByType<DuelArenaMood>() != null;
 
     /// <summary>
     /// 메인 화면의 낮·밤 스킨을 따라갑니다.

@@ -114,6 +114,75 @@
 - CanvasPainter.HandlePaintInput에서 팔레트 영역으로 진입하면 스트로크를 닫아 UI 클릭이 캔버스에 그려지지 않게 함. 같은 영역에서는 붓 커서를 숨김.
 - 실제 검증: Runtime C# 빌드 오류 0, 기존 Combat 경고 2개. git diff --check 통과. Unity Play Mode의 외관·클릭·숫자 키 전환 검증은 미실행.
 - 씬·프리팹·이미지·meta는 수정하지 않음. 기존 CanvasPainter가 DrawingHud를 자동으로 추가하므로 별도 Inspector 연결 없이 적용됨.
+## 2026-09-17 — 대기실 복귀 후 재경기 상태 초기화
+
+- 실제 로컬 서버 재경기에서 새 씬이 이전 Finished 스냅샷을 재생해 엔딩으로 되돌아가는 문제를 발견했다.
+- Room.GameStarted에서 GameLoop 상태를 먼저 비우고, 종료 시 참가자 준비 표시도 서버와 같이 초기화했다.
+- 클라이언트 회귀 테스트 14개, 서버 도메인 테스트 9개 그룹 통과. 실제 재생 결과와 범위는 [REMATCH_VERIFICATION.md](REMATCH_VERIFICATION.md)에 기록한다.
+
+## 2026-09-17 — 엔딩 미리보기 Play 검증 완료
+
+- 황금 의자/데스매치 의자 미리보기에서 4명 배치, 승자 식별, 의자 분기, 평점 9.4 표시와 카메라 이동을 확인했다. 최종 실행 콘솔 오류 0.
+- Quick Playtest 자동 접속은 미리보기 동안만 끄고 종료 시 기존 설정으로 복원한다. 복원도 확인했다.
+- 병행 반영된 캐릭터 카탈로그 연결은 유지했다. 신규 캐릭터 체형 보정과 온라인 전체 경기 검증은 이 시점에 미실행이었다.
+
+
+## 2026-09-17 — 페이즈 전환 컷신과 극적인 하루
+
+- **노을을 페이즈 안에서 사이로 옮겼다.** 밤 페이즈가 17시에 시작하는데 일몰이 19.2시,
+  밤하늘 사진 교체가 19.9시라 **규칙상 밤인데 화면은 30초쯤 저녁**이었다("밤이 밝다"의
+  정체). 이제 페이즈는 머무는 구간만 맡는다 — 낮 09~16시, 밤 21~26시, 아침(평가)
+  06~07.5시. 그 사이(16→21, 26→30, 7.5→9)는 전환 컷신이 3.5초에 지나간다.
+- `SkyPalette` 에 **자정(23.5시) 열쇠**를 추가했다. 밤 열쇠(19.8) 다음이 새벽(5.2)뿐이면
+  그 사이가 통째로 보간되어 **밤이 갈수록 밝아진다.** 자정을 가장 어둡게 눌러(달빛 ×0.45,
+  노출 ×0.62, 앰비언트 ×0.55) 밤 페이즈 한가운데가 바닥이 되게 했다. 보강·사보타주를
+  하는 플레이 구간이라 형태는 보이는 선에서 멈췄다 — 더 어둡게/밝게는 그 배율만 만진다.
+- `PhaseTransitionCutscene`(신규, `Features/Environment/Runtime/`)이 전환을 보여 준다.
+  깊이가 더 높은 카메라를 따로 띄우고(플레이어 카메라를 뺏지 않는다 —
+  `EvaluationCutscene` 과 같은 방식), 레터박스와 자막("해가 집니다" 등)을 얹고,
+  `DayNightController.SweepTo` 로 하늘이 그 시간대를 **실제로 걸어가게** 한다.
+- **하늘 스윕은 컷신이 끝나도 바로 놓지 않는다.** 온라인 전환에서는 컷신이 끝난 뒤에야
+  서버에 준비를 알리고 다음 페이즈는 더 뒤에 시작하므로, 놓아 버리면 그 틈에 하늘이
+  낮의 끝(16시)으로 되감긴다. `SweepTo(…, releaseOnPhase)` 가 페이즈가 바뀌는 것을 보고
+  놓는다(6초 상한).
+- **준비 신호는 컷신보다 먼저(2.6초) 보낸다.** 서버의 전환 대기 상한 5초는 *전환 시작*
+  부터 도는데(`GameLoopService.cpp ScheduleTransitionTimeout`), 컷신 끝(3.5초)까지
+  미루면 2906 전파·준비 왕복·페이즈 경계의 무거운 작업에 쓸 여유가 1.5초뿐이다. 화면은
+  3.5초를 다 쓰되 준비만 앞당겨 여유를 2.4초로 벌렸다.
+- 조작은 `PlayerActionGate.IsCutscenePlaying` 으로 막는다(이동·시선·행동). **메뉴
+  플래그를 재활용하지 않았다** — 컷신 중 ESC 로 메뉴를 열었다 닫으면 메뉴 쪽이 그것을
+  꺼서 잠금이 풀린다. `PhaseController.OnGUI` 도 컷신 동안 그리지 않는다. IMGUI 는
+  카메라보다 뒤에 그려져 레터박스를 뚫고 올라온다(실제로 그렇게 나왔다).
+- 붙인 자리: 온라인 `InGamePhaseCoordinator.CompleteTransitionAsync`, 오프라인
+  `PhaseController.AdvancePhase`. `Dawn→EvaluationResult` 처럼 `GamePhase` 가 그대로인
+  전환에서는 열지 않는다 — 하늘이 아무 데도 안 가는 3.5초를 기다리게 된다.
+- 검증: EditMode `SkyClockTests` 7개 신규 + 기존과 함께 19/19 통과. 전체 602개 중 11개가
+  실패하지만 **내 변경을 stash 하고 돌려도 같은 11개**라 기존 실패다(엔딩 프리팹, 애니
+  경로, MorningReviewUI, 패드 4종). `InGameSandbox` 에서 오프라인 전환을 실제로 실행해
+  레터박스·자막·HUD 숨김·조작 잠금·하늘 스윕(16→21시)·종료 후 해제를 스크린샷으로
+  확인했다. **온라인(서버 전환)에서는 아직 못 돌려 봤다** — 2906 경로와 3.5초 대기가
+  실제 매치에서 어떻게 보이는지는 확인 전.
+- 컷신 카메라 각도는 -6도다. -18도로 두었더니 지평선이 화면 밖으로 밀려나고 하늘 사진의
+  어두운 밑면이 화면 절반을 채웠다.
+
+### 멀미 — 카메라를 돌리지 않는다 (사용자 피드백 반영)
+
+- 첫 판은 카메라를 해가 지는 쪽으로 **천천히 돌렸다가 끝에서 되돌렸는데 멀미가 났다.**
+  돌아오는 구간이 가는 구간보다 짧아(70% 가고 30% 만에 복귀) 마지막에 휙 채는 것이
+  특히 나빴다.
+- 지금은 **검은 화면 뒤에서 컷**한다. 0.3초 동안 어두워지고, 그 뒤에서 시점을 한 번 바꾸고,
+  0.4초에 걸쳐 밝아진다. 보이는 동안 카메라는 **완전히 정지**(회전·이동 0)하고, 끝에서
+  다시 어두워진 뒤 원래 각도로 돌려놓고 밝힌다 — 그래야 컷신 카메라가 사라질 때 드러나는
+  플레이어 카메라의 그림과 같아 튀지 않는다.
+- 레터박스도 스르륵 늘이지 않고 검은 화면 뒤에서 켜고 끈다. 막대가 자라는 것도 시야가
+  움직이는 느낌을 준다.
+- 검증(Play Mode, InGameSandbox): 고정 구간에서 15초 간격으로 카메라 회전을 두 번 읽어
+  `(354.000, 160.038, 0.000)`으로 **소수점 셋째 자리까지 동일**함을 확인했다. 시각을 직접
+  찍어 본 타임라인도 의도대로다 — `t=0.15 검은판 0.54 / 카메라 원위치`,
+  `t=0.50 카메라 하늘(컷 완료)`, `t=중간 검은판 0`, `t=끝-0.4 검은판 0.40`,
+  `t=끝-0.1 카메라 원위치 복귀`.
+- 레터박스 높이는 앵커 비율로 잡는다. `Screen.height * 0.12`를 `sizeDelta`에 넣었더니
+  `CanvasScaler`가 한 번 더 축소해 12%가 5.6%로 나왔다.
 
 ## 2026-09-17 — 서버 최종 평가 점수 2302 수신 연결
 
@@ -483,6 +552,76 @@
 - 검증: `dotnet build Client/Assembly-CSharp.csproj --no-restore -v quiet` 성공(오류 0,
   변경과 무관한 `VisionEffectState`·`BareHandAttack` CS0162 경고 2). Unity Editor 연결 도구가
   없어 활성 씬·Console 및 Play Mode 동작은 확인하지 못했다.
+
+
+## 2026-09-17 — 화면·페이즈별 배경음악 6곡
+
+- 비어 있던 `eBgmId` 에 번호 6개를 채우고(화면 100·101, 페이즈 200~202, 특수 300),
+  Ultimate Game Music Collection 에서 곡을 골라 `AudioCatalog.asset` 에 이었다.
+  시작 화면·로비=`Casual Menu PIANO LOOP`, 대기방=`Playtime LOOP`,
+  낮 그리기=`Calm Bright LOOP`, 밤=`Lurking LOOP`, 아침 평가=`Pizz Menu BASIC LOOP`,
+  엔딩 컷씬=`Calm Ambient MINIMAL LOOP`.
+- **재생 배선은 이미 다 있었다** — `AudioManager.PlayBgm`·`AudioRoot` 의 2소스 크로스페이드·
+  `AudioCatalog.BgmEntry` 가 전부 구현돼 있고 부르는 곳만 없었다. 새로 만든 것은
+  `App/Runtime/Audio/BgmPlan.cs`(어느 화면에 어떤 곡인지 정하는 순수 함수)와
+  `BgmDirector.cs`(씬 전환 구독 + 페이즈 관찰) 둘뿐이다.
+- **씬 에셋과 기존 스크립트를 하나도 고치지 않았다.** `BgmDirector` 는
+  `RuntimeInitializeOnLoadMethod` 로 스스로 일어나고(`HostAuthorityPlaytestRunner` 와 같은
+  이유), 페이즈는 `PhaseController` 를 고쳐 이벤트를 붙이는 대신 **밖에서 매 프레임
+  관찰**한다(`DayNightController` 가 하늘을 맞추는 방식). 씬 여섯 개를 저장하지 않아도
+  되고, 다른 세션이 편집 중인 `EndingScene`·`PhaseController.cs` 와 겹치지 않는다.
+  **`PhaseController.Current` 만 씁니다** — `Instance` 는 없으면 만들면서
+  `MatchResult.Clear` 를 불러 엔딩 성적표를 지운다.
+- 로비가 시작 화면과 같은 번호(`START_MENU`)인 것은 의도다. 번호가 다르면 방 목록을
+  열고 닫을 때마다 곡이 끊고 다시 시작한다. 로딩 화면과 개발용 씬(`NetworkTest`,
+  샌드박스)은 `TryResolve` 가 false 를 돌려주어 **음악을 건드리지 않는다**(멈추지도
+  않는다 — 멈추면 다음 씬에서 짧은 무음이 생긴다).
+- 곡 파일은 `.wav`(합계 50.1MB, LFS 대상 아님)를 그대로 커밋하지 않고 libvorbis
+  `-q:a 5` 로 변환해 `Assets/ThirdPartyUsed/Ultimate Game Music Collection/` 에 넣었다
+  (합계 5.6MB). 임포트 설정은 6개 모두 Streaming + Vorbis + preload 끔. 카탈로그 Volume
+  은 ffmpeg `ebur128` 로 -24 LUFS 에 맞춘 값이다. 근거와 절차는
+  `Docs/THIRD_PARTY_ASSETS.md` 의 "사용 중 — Ultimate Game Music Collection" 절.
+- 검증: EditMode `BgmPlanTests` 6/6 통과(씬별 매핑, 번호 구간 규약, **모든 번호가
+  카탈로그에 연결됐는지**). Play Mode 로 StartScene 을 띄워 `AudioRoot.CurrentBgm ==
+  START_MENU`, `Casual Menu PIANO LOOP` 가 `volume 0.48`·`loop` 로 실제 재생되는 것을
+  확인했다. Console 에러 0.
+  **대기방·인게임 낮/밤/평가·엔딩은 실제로 들어보지 못했다** — 방 입장과 서버 세션이
+  필요하다. 그 네 자리는 매핑 테스트와 카탈로그 연결까지만 확인된 상태다.
+- 새 파일: `App/Runtime/Audio/BgmPlan.cs`, `App/Runtime/Audio/BgmDirector.cs`,
+  `Tests/Editor/BgmPlanTests.cs`, `ThirdPartyUsed/Ultimate Game Music Collection/` 6곡.
+  바꾼 파일: `Core/IDs/eBgmId.cs`, `Infrastructure/Audio/Resources/AudioCatalog.asset`,
+  `Shared/Audio/README.md`, `Docs/THIRD_PARTY_ASSETS.md`,
+  `Docs/THIRD_PARTY_USED_LIST.md`.
+
+
+## 2026-09-17 — Ultimate Game Music Collection 반입 위치 정리
+
+- 새로 받은 음악 팩이 Asset Store 기본 경로(`Assets/Ultimate Game Music Collection/`)에
+  풀려 있었다. `ThirdPartyPackRelocator` 의 `Moves` 에 항목을 추가하고 Dry Run(실패 0) 뒤
+  실행해 `Assets/ThirdParty/Ultimate Game Music Collection/` 으로 옮겼다. `.wav` 505개 /
+  약 5.1GB, 12개 갈래 폴더. 최상위에 잔여 폴더·`.meta` 없음.
+- 팩 GUID 572개를 씬·프리팹·`.asset` 전체와 대조해 참조 0건을 확인했다(`AudioCatalog.asset`
+  은 아직 `_entries: []`). 따라서 이동으로 끊긴 참조도 없다. 오디오 클립만 들어 있어
+  `Packages/manifest.json`·`ProjectSettings.asset` 에 부작용도 없다.
+- `Client/.gitignore` 에 `/Assets/ThirdParty/Ultimate Game Music Collection/` 과 최상위
+  재임포트 방어 두 줄을 등록했다. **`.wav` 는 LFS 대상이 아니므로**(`git check-attr` 확인)
+  실제로 쓸 곡을 `ThirdPartyUsed/` 로 승격할 때 `.ogg` 변환이나 LFS 규칙 추가가 먼저다.
+- 벤더 임포트 기본값이 `Decompress On Load` + `Preload Audio Data` + `3D` 라서 BGM 으로
+  쓰려면 `Shared/Audio/README.md` 규칙(Streaming + Vorbis)대로 고쳐야 한다. 갈래별 구성과
+  파일명 규칙(`LOOP`/`STING`/`PARTS`)은 `Docs/THIRD_PARTY_ASSET_LIST.md` 에 적었다.
+- 바꾼 파일: `Assets/Game/Tools/Editor/ThirdPartyPackRelocator.cs`, `.gitignore`,
+  `Docs/THIRD_PARTY_ASSETS.md`, `Docs/THIRD_PARTY_ASSET_LIST.md`.
+  *(검증: 이동 후 `FindAssets t:AudioClip` 505개, Console 에러 0, `git check-ignore` 통과.
+  곡을 실제로 재생해 보지는 않았다.)*
+
+
+## 2026-09-17 — 교체 가능한 캐릭터 슬롯 기반 축제 엔딩
+
+- EndingScene에 PF_EndingCelebration을 연결. 일반 우승은 황금 의자+무릎 꿇은3명, 데스매치 우승은 마지막 탈락자가 의자가 되고 다른2명이 무릎 꿇는다. 축제 장식/꽃가루,18초 카메라 이동,우승자의 대표작과 소수점 평점을 포함한다.
+- 사용자 정정에 따라 기존 캐릭터별 포즈 베이킹 코드를 제거했다. 현재 캐릭터 에셋 참조 없이 중립 마네킹으로 구도를 표시한다. Character Models의 시각 전용 Humanoid 프리팹,모델별 키/자세별 위치,공유 EndingPoseProfile 세 자산으로 교체한다. 새 모델의 손발 접촉은 실제 모델 확보 후 보정 필요.
+- MatchResult에 참가자 ActorLabel/SkinId,직접 그린 최고 평균 평점 작품,최종 결투 패자를 보존한다. 점수 순위와 결투 우승자가 다르거나 닉네임이 중복돼도 식별자로 선택한다. 우승 작품은 매치 전체 최고작과 분리한다. 스킨 조회에서 GameInstance를 생성하지 않도록 수정했다.
+- 검증: EndingCelebrationTests+MatchWinnerTests+DuelArenaBoutTests 20/20 통과. 실제 Prefab의 두 분기 렌더4장/배우4명 확인,작품·평점은 카메라7시점 및16:9·3:2·4:3 화면 범위 통과. 새 모델 및 온라인 다중접속 미검증.
+- Tools > Ending > Preview Golden Throne / Preview Deathmatch Chair는 Editor 전용 임시 결과 미리보기. 자세한 설정은 [ENDING_CELEBRATION.md](ENDING_CELEBRATION.md). ProjectConfig.asset은 서버/음성 설정으로 이번 작업에서 변경하지 않았다.
 
 
 ## 2026-09-16 — 권위 호스트 백그라운드 성능 모드

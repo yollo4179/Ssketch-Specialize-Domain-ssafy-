@@ -5,7 +5,18 @@ public enum ServerGameLoopPhase : byte
     Daytime = 0,
     Night = 1,
     Dawn = 2,
-    EvaluationResult = 3
+    EvaluationResult = 3,
+
+    /// <summary>
+    /// 최상위 동점을 결투로 가리는 페이즈입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>이 페이즈에는 타이머가 없습니다.</b> 서버는 호스트가 2303으로 순서를 제출할
+    /// 때까지 무기한 기다립니다(<c>GameLoopService::StartPhase(Deathmatch)</c> 뒤에
+    /// <c>SchedulePhaseEnd</c>가 없습니다). 클라이언트가 결투를 끝내고 제출하지 않으면
+    /// 판이 그 자리에서 멈춥니다 — 실제로 그렇게 멈춰 있었습니다.
+    /// </remarks>
+    Deathmatch = 4
 }
 
 public enum GameLoopPhaseEndReason : byte

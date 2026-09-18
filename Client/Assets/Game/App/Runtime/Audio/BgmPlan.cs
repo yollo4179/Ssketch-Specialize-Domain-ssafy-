@@ -36,8 +36,29 @@ public static class BgmPlan
     /// 개발용 씬(<c>NetworkTest</c>, <c>Tools/Scenes</c>)도 여기로 떨어집니다.
     /// </returns>
     public static bool TryResolve(
-        string sceneName, GamePhase phase, bool mainPageNight, out eBgmId id)
+        string sceneName, GamePhase phase, bool mainPageNight, out eBgmId id) =>
+        TryResolve(sceneName, phase, mainPageNight, false, out id);
+
+    /// <param name="deathmatch">
+    /// 최상위 동점을 가리는 결투가 도는 중입니까.
+    /// </param>
+    /// <remarks>
+    /// 결투는 서버 페이즈라 낮·밤·아침 어디에도 속하지 않습니다. 이것을 따로 받지 않으면
+    /// <see cref="ForPhase"/>가 직전 페이즈(아침)의 곡을 그대로 돌려주어 <b>결투 내내
+    /// 평가 곡이 흐릅니다.</b>
+    /// </remarks>
+    public static bool TryResolve(
+        string sceneName, GamePhase phase, bool mainPageNight, bool deathmatch,
+        out eBgmId id)
     {
+        // 결투는 씬이 아니라 페이즈로 옵니다 — 인게임 씬에 그대로 머문 채 무대만
+        // 바뀝니다. 그래서 씬 판정보다 먼저 봅니다.
+        if (deathmatch)
+        {
+            id = eBgmId.DEATHMATCH;
+            return true;
+        }
+
         if (sceneName == SceneCatalog.GetSceneName(eSceneId.Start) ||
             sceneName == SceneCatalog.GetSceneName(eSceneId.Lobby))
         {

@@ -62,7 +62,10 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 break;
             case GameLoopChangeKind.PhaseStarted:
                 _handledTransitionId = 0;
-                _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
+                // 결투 페이즈는 그리기 페이즈로 옮길 값이 없습니다. PhaseController 가
+                // 결투장을 여는 쪽으로 따로 갈라 받습니다.
+                if (IsDrawingPhase(state.Phase))
+                    _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
                 _phaseController.ApplyServerPhaseStarted(
                     state.Phase, state.CurrentRound,
                     state.DisplaySecondsRemaining, state.Revision);
@@ -125,13 +128,18 @@ public sealed class InGamePhaseCoordinator : IDisposable
 
         if (state.HasStartedPhase)
         {
-            _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
+            if (IsDrawingPhase(state.Phase))
+                _applyDrawingPhase?.Invoke(ToDrawingSessionPhase(state.Phase));
             _phaseController.ApplyServerPhaseStarted(
                 state.Phase, state.CurrentRound,
                 state.DisplaySecondsRemaining, state.Revision);
             _setMovementEnabled?.Invoke(true);
         }
     }
+
+    /// <summary>그리기 슬라이스가 아는 페이즈입니까. 결투(4)만 아닙니다.</summary>
+    private static bool IsDrawingPhase(ServerGameLoopPhase phase) =>
+        phase != ServerGameLoopPhase.Deathmatch;
 
     private static DrawingSessionPhase ToDrawingSessionPhase(ServerGameLoopPhase phase)
     {
@@ -173,6 +181,10 @@ public sealed class InGamePhaseCoordinator : IDisposable
     /// </remarks>
     private static PhaseTransitionCutscene BeginTransitionCutscene(GameLoopSnapshot state)
     {
+        // 결투는 낮·밤·아침 어디에도 속하지 않습니다. 하늘을 바꿀 것이 없으니 컷신도
+        // 열지 않습니다 — 열면 아무 데도 안 가는 전환을 3.5초 기다리게 됩니다.
+        if (!IsDrawingPhase(state.Phase) || !IsDrawingPhase(state.NextPhase)) return null;
+
         GamePhase from = MatchPhaseMap.ToGamePhase(ToDrawingSessionPhase(state.Phase));
         GamePhase to = MatchPhaseMap.ToGamePhase(ToDrawingSessionPhase(state.NextPhase));
 

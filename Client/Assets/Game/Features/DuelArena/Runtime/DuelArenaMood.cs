@@ -19,9 +19,11 @@ using UnityEngine;
 /// 낫습니다. 그리고 결투가 끝나면 곧바로 엔딩으로 넘어갑니다.
 /// </para>
 /// <para>
-/// 음악은 <see cref="DuelArenaConfig.MoodMusic"/> 에 넣어 줘야 납니다. 저장소에 올라와
-/// 있는 음원이 마을 분위기뿐이라 기본값은 비어 있습니다 — <b>비어 있으면 화면만
-/// 바뀌고 소리는 그대로</b>입니다.
+/// 음악은 <see cref="BgmPlan"/>이 <see cref="eBgmId.DEATHMATCH"/>로 정하고
+/// <see cref="BgmDirector"/>가 겁니다. 이 컴포넌트가 씬에 있는 동안이 곧 "결투 중"이라,
+/// <b>여기서 소리를 직접 틀 필요가 없습니다.</b>
+/// <see cref="DuelArenaConfig.MoodMusic"/> 은 카탈로그를 거치지 않고 특정 곡을 시험할 때
+/// 쓰는 덮어쓰기이고, 평소에는 비워 둡니다.
 /// </para>
 /// </remarks>
 [DisallowMultipleComponent]
@@ -117,16 +119,28 @@ public sealed class DuelArenaMood : MonoBehaviour
 
     private void OnDestroy() => Restore();
 
+    /// <summary>
+    /// 결투 음악을 겁니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>평소에는 아무것도 하지 않습니다.</b> 결투 곡은 <see cref="BgmPlan"/>이
+    /// <see cref="eBgmId.DEATHMATCH"/>로 정하고 <see cref="BgmDirector"/>가 겁니다 —
+    /// 이 컴포넌트가 씬에 있는 동안이 곧 "결투 중"입니다. 그쪽을 거치면 크로스페이드가
+    /// 걸리고, 결투가 끝나 무대가 사라지면 다음 곡으로 저절로 돌아갑니다.
+    ///
+    /// 여기서 <see cref="AudioSource"/>를 따로 만들어 틀면 <b>두 곡이 겹칩니다</b> —
+    /// 배경음악은 계속 흐르는 채로 그 위에 결투 곡이 얹힙니다.
+    ///
+    /// <see cref="DuelArenaConfig.MoodMusic"/>이 채워져 있을 때만 예전처럼 직접 틉니다.
+    /// 카탈로그를 거치지 않고 특정 곡을 시험해 보고 싶을 때를 위한 <b>덮어쓰기</b>이고,
+    /// 그때는 배경음악을 멈춰 겹치지 않게 합니다.
+    /// </remarks>
     private void PlayMusic(DuelArenaConfig config)
     {
-        if (config.MoodMusic == null)
-        {
-            // 음원이 없는 것은 정상입니다(아직 고르지 않음). 조용히 넘어가면 "음악이
-            // 왜 안 나오지"를 코드에서 찾게 되므로 한 줄 남깁니다.
-            LogPrinter.Log(LogTag.DuelArena, "[DuelArena] 결투 음악이 설정에 없어 화면만 바꿉니다. "
-                + "DuelArenaConfig 의 Mood Music 에 넣으면 함께 납니다.");
-            return;
-        }
+        if (config.MoodMusic == null) return;
+
+        // 덮어쓰기 경로입니다. 배경음악을 먼저 멈춰야 두 곡이 겹치지 않습니다.
+        AudioRoot.Instance?.StopBgm(0.4f);
 
         if (_music == null)
         {
@@ -141,5 +155,9 @@ public sealed class DuelArenaMood : MonoBehaviour
         _music.clip = config.MoodMusic;
         _music.volume = config.MoodMusicVolume;
         _music.Play();
+
+        LogPrinter.Log(LogTag.DuelArena,
+            "[DuelArena] DuelArenaConfig 의 Mood Music 으로 덮어씁니다. 평소에는 비워 두면 "
+            + "BgmDirector 가 eBgmId.DEATHMATCH 를 크로스페이드로 겁니다.");
     }
 }
