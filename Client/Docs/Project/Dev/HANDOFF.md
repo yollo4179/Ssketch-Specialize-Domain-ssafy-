@@ -1,5 +1,24 @@
 # AI Handoff
 
+## 2026-09-18 — 키 안내 여백·그리기 문구 정리
+
+- UI_InteractionPrompt.cs: 오른쪽 위치 오프셋 -48→-20으로 조정(오른쪽으로 28 UI 단위 이동).
+- PaintingEasel.cs: 그리기 시작 안내의 NetworkBinding.Status 접미사 제거.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 파일 diff --check 통과.
+  Unity Play Mode 시각 검증 미실행. 기존 사용자 변경 보존.
+
+
+## 2026-09-18 — 우측 키 안내 간소화
+
+- 확인·변경: UI_InteractionPrompt.cs, InteractionPromptUITests.cs. 이동·달리기·점프·ESC 행을
+  공통 표시 목록에서 제외하고, 기본/추가 안내 구분선과 구간 간격을 제거했다.
+- 배경 Panel을 초기화 시 비활성화하고 글자 최대 크기를 28→24, 최소 크기를 18→16,
+  행 높이를 48→40으로 줄였다. 프리팹·키 입력 동작은 변경하지 않았다.
+- 검증: Runtime/Editor dotnet build --no-restore 오류 0(Runtime 기존 경고 2개,
+  Editor 경고 21개), 변경 파일 diff --check 통과.
+  기존 UI 테스트의 표시/배치 기대값 수정. Unity Test Runner·Play Mode 시각 검증은 미실행.
+
+
 ## 2026-09-18 — V 키 안내 표시 누락 수정
 
 - 확인: WaitingRoomEntryPoint의 V 안내 요청은 존재했으나 UI_InteractionPrompt.DisplayOrder에서

@@ -1,5 +1,18 @@
 # Current Implementation State
 
+- 2026-09-18: 우측 키 안내를 오른쪽으로 28 UI 단위 이동(오프셋 -48→-20).
+  이젤의 그리기 시작 안내에서 서버 연결 상태 접미사를 제거했다.
+  Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
+
+
+## 2026-09-18 — 우측 키 안내 간소화
+
+UI_InteractionPrompt는 이동·달리기·점프·ESC 행을 표시하지 않는다. 나머지 안내는 구분선과
+구간 간격 없이 한 목록으로 표시한다. 어두운 배경 Panel은 비활성화하며 글자 최대 크기는
+24(기존 28), 최소 크기는 16(기존 18), 행 높이는 40(기존 48)이다. 키 입력 동작은 유지한다.
+Runtime 빌드 오류 0(기존 경고 2개). Unity Play Mode 시각 검증 미실행.
+
+
 ## 2026-09-18 — WaitingRoom 음성 목록 정리
 
 V 키 표시 누락 수정: UI_InteractionPrompt.DisplayOrder에 V를 추가하고 기본 키 구간을 7개로 조정했다.

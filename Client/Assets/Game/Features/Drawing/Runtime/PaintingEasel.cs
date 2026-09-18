@@ -74,8 +74,7 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     public string InteractPromptText =>
         IsPainting ? "F : 그리기 종료" : _opening ? "편집 허가 요청 중" :
-        _canvasPainter != null && _canvasPainter.NetworkBinding != null
-            ? "F : 그리기 시작 · " + _canvasPainter.NetworkBinding.Status : "F : 그리기 시작";
+        "F : 그리기 시작";
 
     public bool HoldsInteractorInPlace => IsPainting || _opening;
 
