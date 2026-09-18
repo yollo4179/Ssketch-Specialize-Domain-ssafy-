@@ -1,5 +1,19 @@
 # Current Implementation State
 
+- 2026-09-18: LoadingScene은 이젤 앞 하단의 메인 화면 나무 판자 위에 `로딩 중... N%`를 표시하고 실제·미리보기 진행률과 동기화한다. 밤 배경에서는 판자에 메인 화면과 같은 밤 틴트를 적용한다. Unity Play Mode 시각 검증 미실행.
+
+- 2026-09-18: Unity 메뉴 `Tools/Game UI/Preview Loading Progress (5 Seconds)`로 LoadingScene을 열어 실제 씬 전환 없이 5초 동안 0→100% 로딩 연출을 확인할 수 있다. 100% 상태는 Play Mode 종료 전까지 유지된다. 메뉴 수동 검증 미실행.
+
+- 2026-09-18: LoadingScene의 이젤·paint·붓은 기존 대비 1.3배 크기이며, 낮/밤 메인 배경 위에는 밝은 회색 30% 반투명 베일을 표시한다. Unity Play Mode 해상도별 시각 검증 미실행.
+
+- 2026-09-18: LoadingScene은 진입할 때마다 메인 화면의 낮/밤 배경 Sprite 중 하나를 50% 확률로 선택해 비율 유지 화면 채우기로 표시한다. MainPageSkin 저장값은 변경하지 않으며, 이젤·paint·붓은 배경 위에 표시한다. Unity Play Mode 시각 검증 미실행.
+
+- 2026-09-18: LoadingScene의 전체 색 배경과 파란 카메라 클리어를 제거했다. loading-paint는 비율을 유지하며 이젤 도화지 안에 배치되고, 공개 마스크와 붓 이동 범위도 paint 폭을 사용한다. Unity Play Mode 시각 검증 미실행.
+
+- 2026-09-18: LoadingScene은 인게임 낮 시작 시점과 같은 태양 방향·색·세기, 보조광, 환경광, 안개를 적용한다. Unity Play Mode 시각 검증 미실행.
+
+- 2026-09-18: LoadingScene은 중앙 loading-background 위에서 loading-paint가 실제 로드 진행률만큼 왼쪽부터 드러난다. 붓이 진행 경계를 따라 좌우 이동하고 위아래 왕복한다. Unity Play Mode 시각 검증 미실행.
+
 - 2026-09-18: 평가 UI 종료 시 RestoreGameplayCursor로 커서 잠금·숨김 적용 및 복귀 프레임 기록. 같은 프레임의 카메라 ESC 재해제 방지. Unity Play Mode 검증 미실행.
 
 - 2026-09-18: 메인 화면 밤 로고 표시 영역은 (DaySize.x×0.8, DaySize.y). 밤은 비율을 조정해 채우고 낮은 preserveAspect 유지. 최초 로드·토글 공통 적용, 위치 유지. Unity 시각 확인 미실행.
