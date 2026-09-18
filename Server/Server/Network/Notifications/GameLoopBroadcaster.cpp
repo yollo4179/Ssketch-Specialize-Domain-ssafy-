@@ -4,6 +4,30 @@
 #include "Model/Room/Room.h"
 #include "Session/SessionManager.h"
 
+GameLoopPacket::S2CNightItemGrantedNotificationPacket GameLoopBroadcaster::BuildNightItemGranted(const NightItemGrant& grant)
+{
+    GameLoopPacket::S2CNightItemGrantedNotificationPacket packet{};
+    packet.GameLoopId = grant.GameLoopId;
+    packet.Round = grant.Round;
+    packet.PlayerIdentifier = grant.PlayerIdentifier;
+    packet.ItemDefinitionId = grant.ItemDefinitionId;
+    PacketUtils::SetHeader(packet.Header, PacketIdentifier::S2CNightItemGrantedNotification, sizeof(packet));
+    return packet;
+}
+
+void GameLoopBroadcaster::BroadcastNightItemGranted(SessionManager& sessions, const Room& room,
+    const NightItemGrant& grant)
+{
+    const auto packet = BuildNightItemGranted(grant);
+    LogManager::ChannelInfo("game_loop", "night_item_granted_2200",
+        "room_id=" + std::to_string(room.GetRoomId()) +
+        " loop=" + std::to_string(grant.GameLoopId) +
+        " round=" + std::to_string(grant.Round) +
+        " player_id=" + std::to_string(grant.PlayerIdentifier) +
+        " item_definition_id=" + std::to_string(grant.ItemDefinitionId));
+    BroadcastFixed(sessions, room, PacketIdentifier::S2CNightItemGrantedNotification, &packet, sizeof(packet));
+}
+
 GameLoopPacket::S2CGameLoopStartNotificationPacket GameLoopBroadcaster::BuildGameLoopStart(const GameLoopState& state)
 {
 	GameLoopPacket::S2CGameLoopStartNotificationPacket packet{};

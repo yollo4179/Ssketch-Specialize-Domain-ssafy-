@@ -82,7 +82,7 @@ enum class PacketIdentifier : uint16
 	S2CDrawUndoNotification=				2105,			//Broad
 	
 	// 2200-2299: Night Phase
-	//guilty
+	S2CNightItemGrantedNotification = 2200, // S2C TCP Broad, one grant per player
 	
 
 	// 2300-2399: Dawn Phase(evaluation)

@@ -9,6 +9,7 @@ struct GameLoopStarted { GameLoopState State; };
 struct GameRoundStarted { GameLoopState State; };
 struct GameRoundEnded { GameLoopState State; };
 struct GamePhaseStarted { GameLoopState State; };
+struct NightItemsGranted { std::vector<NightItemGrant> Grants; };
 struct GamePhaseEnded { GameLoopState State; GameLoopPhaseEndReason Reason; };
 struct GameLoopEnded { GameLoopState State; GameLoopEndReason Reason; };
 struct GamePhaseTransitionStarted
@@ -38,7 +39,7 @@ struct ArtworkOwnershipPublished
 using GameLoopEvent = std::variant<GameLoopStarted, GameRoundStarted, GameRoundEnded,
     GamePhaseStarted, GamePhaseEnded, GameLoopEnded, GamePhaseTransitionStarted,
     GamePhaseTransitionReady, EvaluationRoundFinalized, MatchCompleted, MatchRankingPublished,
-    ArtworkOwnershipPublished>;
+    ArtworkOwnershipPublished, NightItemsGranted>;
 
 class IGameLoopEventSink
 {

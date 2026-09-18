@@ -7,6 +7,15 @@ class GameLoopPacket final
 {
 public:
 #pragma pack(push, 1)
+	struct S2CNightItemGrantedNotificationPacket
+	{
+		TCPPacketHeader Header;
+		uint32 GameLoopId;
+		uint8 Round;
+		PlayerId PlayerIdentifier;
+		uint32 ItemDefinitionId;
+	};
+
 	struct S2CGameLoopStartNotificationPacket
 	{
 		TCPPacketHeader Header;
@@ -108,6 +117,7 @@ private:
 };
 
 static_assert(sizeof(GameLoopPacket::S2CGameLoopStartNotificationPacket) == 23);
+static_assert(sizeof(GameLoopPacket::S2CNightItemGrantedNotificationPacket) == 21);
 static_assert(sizeof(GameLoopPacket::S2CGameLoopEndNotificationPacket) == 18);
 static_assert(sizeof(GameLoopPacket::S2CGameRoundStartNotificationPacket) == 18);
 static_assert(sizeof(GameLoopPacket::S2CGameRoundEndNotificationPacket) == 18);
