@@ -101,6 +101,7 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
     private TextMeshProUGUI _caption;
 
     private Image _fade;
+    private UI_TimeTransition _timeTransition;
 
     private float _elapsed;
     private float _seconds = DefaultSeconds;
@@ -205,6 +206,14 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
         _skyRotation = SkyRotation(source.transform.rotation);
 
         BuildOverlay(CaptionFor(from, to));
+        if ((from == GamePhase.Day && to == GamePhase.Night) ||
+            (from == GamePhase.Night && to == GamePhase.Morning) ||
+            (from == GamePhase.Morning && to == GamePhase.Day))
+        {
+            _timeTransition = new UI_TimeTransition(_overlay.transform, from, to);
+            // 시간 표시도 컷씬의 검은 화면 아래에서 등장하고 사라지게 합니다.
+            _fade.transform.SetAsLastSibling();
+        }
     }
 
     /// <summary>
@@ -363,6 +372,7 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
         UpdateCamera(restoreAt);
         UpdateFade(blackOutAt, restoreAt);
         UpdateFrame(blackOutAt);
+        _timeTransition?.Render(Mathf.Clamp01(_elapsed / _seconds));
 
         if (_elapsed >= _seconds) Stop();
     }

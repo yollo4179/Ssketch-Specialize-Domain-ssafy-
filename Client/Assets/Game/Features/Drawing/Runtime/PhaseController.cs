@@ -1376,141 +1376,23 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     // ---------------------------------------------------------------------
-    // 프로토타입 HUD — AGENTS.md 기준 OnGUI는 디버그/프로토타입 UI다. 실제 화면은
-    // 밀레스톤 4(아침 상호 평가 UI)에서 UI_DEVELOPMENT_RULES.md 절차대로 다시 만든다.
-    // ---------------------------------------------------------------------
-
-    private void OnGUI()
+    /// <summary>페이즈별 안내와 실제 준비/평가 진행 상태입니다.</summary>
+    public string CurrentGoal
     {
-        if (IsMatchOver)
+        get
         {
-            // 최종 순위는 엔딩 씬(EndingEntryPoint)이 그립니다.
-            return;
-        }
-
-        // 전환 컷신 동안에는 아무것도 그리지 않습니다. IMGUI 는 카메라보다 뒤에 그려져
-        // 컷신의 레터박스 위로 올라오므로, 막지 않으면 라운드 표시와 주제 간판이 검은
-        // 띠를 뚫고 뜹니다 — 컷신이 아니라 화면이 고장 난 것처럼 보입니다.
-        if (PhaseTransitionCutscene.IsPlaying)
-        {
-            return;
-        }
-
-        DrawPhaseBar();
-        DrawPromptBar();
-
-        if (CurrentPhase == GamePhase.Day)
-        {
-            DrawReadyBar();
-        }
-        else if (CurrentPhase == GamePhase.Morning)
-        {
-            DrawReviewBar();
-        }
-    }
-
-    /// <summary>아침 평가 진행 현황입니다. 기둥에 몇 점이 걸렸고 그중 몇 점을 봤는지
-    /// 보여 줍니다 — 전체 화면 창이 아니라 마을을 돌아다니며 평가하므로, 남은 것이
-    /// 있는지를 화면 어딘가에서는 알 수 있어야 합니다.</summary>
-    private void DrawReviewBar()
-    {
-        if (_reviewStage == null || !_reviewStage.IsOpen)
-        {
-            return;
-        }
-
-        bool done = _reviewStage.ReviewedCount >= _reviewStage.SlotCount;
-
-        GUIStyle style = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 14,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        style.normal.textColor = done
-            ? new Color(0.55f, 0.95f, 0.6f)
-            : new Color(0.88f, 0.88f, 0.9f);
-
-        string label = "평가 " + _reviewStage.ReviewedCount + " / " + _reviewStage.SlotCount +
-            (done ? "   ·   평가 완료" : "   ·   마을 한가운데 기둥의 그림에 다가가 E");
-
-        GUI.Box(new Rect(Screen.width * 0.5f - 210f, 86f, 420f, 26f), label, style);
-    }
-
-    /// <summary>완전판 §2.1의 준비 현황입니다. 낮에만 띄웁니다 — 다른 페이즈에는 준비라는
-    /// 개념이 없습니다.</summary>
-    private void DrawReadyBar()
-    {
-        MatchParticipant local = Match.FindByLabel(MatchDirector.LocalPlayerLabel);
-        bool localReady = local != null && local.IsReady;
-
-        GUIStyle style = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 14,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        style.normal.textColor = localReady
-            ? new Color(0.55f, 0.95f, 0.6f)
-            : new Color(0.88f, 0.88f, 0.9f);
-
-        string label = "준비 " + Match.ReadyCount + " / " + Match.Participants.Count +
-            (localReady ? "   ·   준비 완료 (콘솔에서 해제)" : "   ·   다 그렸으면 콘솔에서 준비");
-
-        GUI.Box(new Rect(Screen.width * 0.5f - 210f, 86f, 420f, 26f), label, style);
-    }
-
-    /// <summary>완전판 §2.1의 주제를 페이즈 바 바로 아래에 띄웁니다. 낮에만이 아니라
-    /// 라운드 내내 보여 줍니다 — 밤에 무엇을 훔칠지, 아침에 무엇을 기준으로 평가할지가
-    /// 같은 주제에서 나오기 때문입니다.</summary>
-    private void DrawPromptBar()
-    {
-        GUIStyle style = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 15,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        style.normal.textColor = new Color(0.95f, 0.92f, 0.75f);
-
-        GUI.Box(
-            new Rect(Screen.width * 0.5f - 210f, 54f, 420f, 30f),
-            "오늘의 주제 — " + CurrentPrompt,
-            style);
-    }
-
-    private void DrawPhaseBar()
-    {
-        GUIStyle style = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 18,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        style.normal.textColor = PhaseColor();
-
-        int totalSeconds = Mathf.Max(0, Mathf.CeilToInt(TimeRemaining));
-        int minutes = totalSeconds / 60;
-        int seconds = totalSeconds % 60;
-        string label = "Round " + RoundNumber + "/" + _totalRounds + " · " + PhaseLabel() +
-            " · " + minutes.ToString("0") + ":" + seconds.ToString("00");
-
-        GUI.Box(new Rect(Screen.width * 0.5f - 210f, 10f, 420f, 42f), label, style);
-    }
-
-    private string PhaseLabel()
-    {
-        switch (CurrentPhase)
-        {
-            case GamePhase.Day: return "낮 (그리기)";
-            case GamePhase.Night: return "밤 (도둑질)";
-            default: return "아침 (평가)";
-        }
-    }
-
-    private Color PhaseColor()
-    {
-        switch (CurrentPhase)
-        {
-            case GamePhase.Day: return new Color(1f, 0.85f, 0.4f);
-            case GamePhase.Night: return new Color(0.62f, 0.72f, 1f);
-            default: return new Color(1f, 0.65f, 0.75f);
+            if (CurrentPhase == GamePhase.Day)
+            {
+                MatchParticipant local = Match.FindByLabel(MatchDirector.LocalPlayerLabel);
+                return (local != null && local.IsReady ? "준비 완료!" : "주제에 맞게 그림을 완성하고\n콘솔에서 준비하세요.") +
+                    $"\n준비 {Match.ReadyCount} / {Match.Participants.Count}";
+            }
+            if (CurrentPhase == GamePhase.Night)
+                return "내 그림을 지키고\n다른 그림을 훔쳐보세요!";
+            if (_reviewStage != null && _reviewStage.IsOpen)
+                return (_reviewStage.ReviewedCount >= _reviewStage.SlotCount ? "평가 완료!" : "마을 중앙에서 그림을\n평가하세요.") +
+                    $"\n평가 {_reviewStage.ReviewedCount} / {_reviewStage.SlotCount}";
+            return "그림의 평가 결과를\n확인하세요.";
         }
     }
 }

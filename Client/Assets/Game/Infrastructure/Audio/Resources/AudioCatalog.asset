@@ -12,7 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8d16abafed5b42d4a8bf2e25eb67fbd8, type: 3}
   m_Name: AudioCatalog
   m_EditorClassIdentifier: Assembly-CSharp::AudioCatalog
-  _entries: []
+  _entries:
+  - _id: 400
+    _clip: {fileID: 8300000, guid: e974dc46583a420180a4164e96510fcc, type: 3}
+    _volume: 0.8
+    _pitchJitter: 0.08
   _bgmEntries:
   - _id: 100
     _clip: {fileID: 8300000, guid: 5e7d519868651c641b73b1a10ab536d0, type: 3}

@@ -28,6 +28,30 @@ Asset Store 팩에서 고른 곡은 `Assets/ThirdPartyUsed/<팩 이름>/` 에 �
 있고, 어느 화면·페이즈에서 어떤 곡이 흐르는지는
 `Assets/Game/App/Runtime/Audio/BgmPlan.cs` 가 정합니다.
 
+## 팩 소리를 가공해 쓴 것은 출처를 적습니다
+
+서드파티 팩에서 가져다 **가공한** 소리는 팩에 없는 파일이라 `ThirdPartyUsed/` 에
+두지 않고 여기 둡니다. 대신 **원본과 레시피를 남깁니다** — 원본 팩은 `.gitignore`
+대상이라(`Docs/THIRD_PARTY_ASSETS.md` 규칙 3) 다른 PC 에는 아예 없고, 적어 두지
+않으면 다시 만들 수 없습니다.
+
+| 파일 | 원본 | eSfxId |
+|---|---|---|
+| `SFX/Combat/WeaponWhoosh.wav` | `Assets/Epic Toon FX/Sound/etfx_shoot_grenade.wav` | `WEAPON_FLIGHT_WHOOSH` |
+
+원본은 때리고 사라지는 발사음이라 **피치만 낮추면 "휙" 이 아니라 둔한 총성**이 됩니다.
+다가오는 구간(피치 0.78, 뒤집기)과 지나가는 구간(피치 0.64)을 크로스페이드해
+도플러와 부풀림을 만들었습니다.
+
+```bash
+SRC="Assets/Epic Toon FX/Sound/etfx_shoot_grenade.wav"
+F="lowpass=f=1900,highpass=f=170,atrim=0:0.30,asetpts=PTS-STARTPTS"
+ffmpeg -i "$SRC" -af "asetrate=48000*0.78,aresample=48000,$F,areverse" -ac 1 -ar 44100 _r.wav
+ffmpeg -i "$SRC" -af "asetrate=48000*0.64,aresample=48000,$F"          -ac 1 -ar 44100 _b.wav
+ffmpeg -i _r.wav -i _b.wav -filter_complex \
+  "[0][1]acrossfade=d=0.13:c1=tri:c2=tri[x];[x]silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,afade=t=in:st=0:d=0.07,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,areverse,loudnorm=I=-15:TP=-2:LRA=11" \
+  -ac 1 -ar 44100 -c:a pcm_s16le WeaponWhoosh.wav
+```
 ## Resources 에 넣지 마십시오
 
 `Infrastructure/Audio/Resources/` 에는 믹서와 `AudioCatalog` 에셋만 둡니다. 소리 파일을

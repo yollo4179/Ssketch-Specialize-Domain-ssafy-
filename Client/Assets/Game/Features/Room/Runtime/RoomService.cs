@@ -264,7 +264,24 @@ public sealed class RoomService : IRoomService
     private List<RoomPlayer> CopyPlayers() => new List<RoomPlayer>(Current.Players);
     private void Replace(List<RoomPlayer> players = null, ulong? hostId = null,
         RoomState? state = null) { RoomSnapshot c = Current; Current = new RoomSnapshot(c.RoomId, hostId ?? c.HostPlayerId, c.MaximumPlayers, state ?? c.State, c.MaxDay, c.IsPrivate, c.Title, (players ?? CopyPlayers()).AsReadOnly(), c.RoomCode); }
-    private void Exit(LeaveReasonCode reason) { if (Current == null) return; _pendingReadyStates.Clear(); Current = null; Raise(Exited, new RoomExitedInfo(reason)); }
+    /// <summary>
+    /// 방을 잃습니다. 서버가 "너는 나갔다"고 했거나, 방이 없어졌거나, 연결이 끊겼을 때입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>반드시 남깁니다.</b> 예전에는 아무 기록 없이 <c>Current</c> 만 지웠습니다.
+    /// 그러면 방이 사라진 뒤 대기방이 "대기방 정보 없음"만 띄우는데, 셋 중 어느
+    /// 이유였는지 알 길이 없어 매번 처음부터 뒤져야 했습니다. 이유 코드만 있으면
+    /// 퇴장·강퇴·연결 끊김·방 삭제가 바로 갈립니다.
+    /// </remarks>
+    private void Exit(LeaveReasonCode reason)
+    {
+        if (Current == null) return;
+
+        LogPrinter.LogWarning($"[Room] 방을 벗어났습니다 — roomId={Current.RoomId} reason={reason}");
+        _pendingReadyStates.Clear();
+        Current = null;
+        Raise(Exited, new RoomExitedInfo(reason));
+    }
     private static RoomSnapshot Map(RoomJoinResponse r, uint roomCode) { List<RoomPlayer> players = new List<RoomPlayer>(); if (r.Players != null) foreach (PlayerSummary p in r.Players) players.Add(new RoomPlayer(p.PlayerIdentifier, p.EntityIdentifier, p.Nickname, p.IsReady, p.SkinIdentifier)); return new RoomSnapshot(r.RoomIdentifier, r.HostPlayerIdentifier, r.MaximumPlayers, r.State, r.MaxDay, r.IsPrivateRoom, r.RoomTitle, players.AsReadOnly(), roomCode); }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(RoomService)); }
     private static void Raise<T>(Action<T> handlers, T value) { if (handlers == null) return; foreach (Action<T> handler in handlers.GetInvocationList()) try { handler(value); } catch (Exception e) { LogPrinter.LogException(e); } }
