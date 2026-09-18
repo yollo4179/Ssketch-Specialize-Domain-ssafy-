@@ -141,6 +141,29 @@ public sealed class ReviewGalleryTests
     }
 
     [Test]
+    public void 평가_자리의_강조_대상은_콜라이더_앵커가_아니라_실제_그림이다()
+    {
+        GameObject pillar = new GameObject("PillarForHighlightTest");
+        GameObject paintingObject = new GameObject("PaintingForHighlightTest");
+        try
+        {
+            Painting painting = paintingObject.AddComponent<Painting>();
+            PaintingReview review = new PaintingReview(
+                painting, "Rival1", autoScore: 4, targetPlayerIdentifier: 22);
+            ReviewStand stand = ReviewStand.Attach(
+                pillar.transform, Vector3.zero, Quaternion.identity, review, slotNumber: 1);
+
+            Assert.AreSame(painting.transform, stand.InteractionHighlightTarget);
+            Assert.AreNotSame(stand.transform, stand.InteractionHighlightTarget);
+        }
+        finally
+        {
+            Object.DestroyImmediate(paintingObject);
+            Object.DestroyImmediate(pillar);
+        }
+    }
+
+    [Test]
     public void 낮의_실제_캔버스가_복제되지_않고_Painting으로_이동한다()
     {
         GameObject station = new GameObject("StationForIdentityTest");

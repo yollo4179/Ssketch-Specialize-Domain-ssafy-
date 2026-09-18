@@ -68,6 +68,8 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
 
     public bool IsPainting { get; private set; }
 
+    public bool IsEditing => IsPainting;
+
     public float InteractionRange => _interactionRange;
 
     public string InteractPromptText =>

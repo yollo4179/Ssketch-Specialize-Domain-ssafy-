@@ -21,6 +21,8 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
 
     public bool IsTouchingUp { get; private set; }
 
+    public bool IsEditing => IsTouchingUp;
+
     public float InteractionRange => _interactionRange;
 
     public string InteractPromptText => IsTouchingUp ? "F : 편집 종료" :

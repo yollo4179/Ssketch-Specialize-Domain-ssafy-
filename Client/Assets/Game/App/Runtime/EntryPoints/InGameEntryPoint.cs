@@ -4,6 +4,27 @@ using UnityEngine;
 // InGameScene 진입 시 로컬 플레이어와 카메라를 런타임에서 조립하는 역할
 public sealed class InGameEntryPoint : MonoBehaviour
 {
+    private enum eBasicPromptState
+    {
+        None,
+        Default,
+        Menu,
+        Hidden
+    }
+
+    private static readonly InteractionPromptHint[] DefaultHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Move, "이동"),
+        new InteractionPromptHint(eInteractionPromptKey.Shift, "달리기"),
+        new InteractionPromptHint(eInteractionPromptKey.Space, "점프"),
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
+    };
+
+    private static readonly InteractionPromptHint[] MenuHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴 닫기")
+    };
+
     [SerializeField] private PoolRegistrationInfo[] _poolRegistrations =
         Array.Empty<PoolRegistrationInfo>();
     [Tooltip("조종할 캐릭터입니다. 부품 구성이 같은 프리팹이면 무엇이든 됩니다 — "
@@ -95,9 +116,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private float _nextHostPhaseSendAt;
     private InGamePhaseCoordinator _phaseCoordinator;
     private bool _simulationReadySent;
+    private UI_InteractionPrompt _interactionPrompt;
+    private eBasicPromptState _basicPromptState;
 
     private void Update()
     {
+        RefreshBasicInteractionHints();
 
         // EntityId가 늦게 오는 참가자를 기다리느라 마을을 못 세웠으면 여기서 다시
         // 시도합니다. 기다리는 중이 아니면 곧바로 돌아옵니다.
@@ -324,6 +348,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             }
 
             UI_InteractionPrompt promptUI = CreateInteractionPromptUI(services);
+            _interactionPrompt = promptUI;
+            RefreshBasicInteractionHints();
             CreateWeaponCooldownUI(services);
             // 이동 잠금을 OfflinePlayerController.enabled로 처리하면 안 됩니다.
             // 호스트 권위 세션에서는 그 컨트롤러가 이미 꺼져 있어서, 그리기를 끝낼 때
@@ -1401,6 +1427,36 @@ public sealed class InGameEntryPoint : MonoBehaviour
         RegisterSceneUI(services, promptUI);
         services.UI.Open<UI_InteractionPrompt>();
         return promptUI;
+    }
+
+    /// <summary>이동 가능한 평상시와 메뉴 상태에 맞춰 기본 조작 안내를 교체합니다.</summary>
+    private void RefreshBasicInteractionHints()
+    {
+        if (_interactionPrompt == null) return;
+
+        eBasicPromptState next;
+        if (PlayerActionGate.IsMenuBlocking)
+            next = eBasicPromptState.Menu;
+        else if (PlayerActionGate.IsCutscenePlaying || PlayerActionGate.IsUIBlocking ||
+                 PlayerActionGate.IsPainting)
+            next = eBasicPromptState.Hidden;
+        else
+            next = eBasicPromptState.Default;
+
+        if (_basicPromptState == next) return;
+        _basicPromptState = next;
+        switch (next)
+        {
+            case eBasicPromptState.Menu:
+                _interactionPrompt.SetHints(this, MenuHints);
+                break;
+            case eBasicPromptState.Hidden:
+                _interactionPrompt.ClearHints(this);
+                break;
+            default:
+                _interactionPrompt.SetHints(this, DefaultHints);
+                break;
+        }
     }
 
     /// <summary>무기 쿨타임 HUD를 등록/오픈합니다. 상호작용 프롬프트와 같은 Fixed 레이어라
