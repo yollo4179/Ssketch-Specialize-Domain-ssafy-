@@ -26,6 +26,11 @@ void GameLoopWireFormat()
     state.Phase = GameLoopPhase::Night;
     state.PhaseStartServerTimeMs = 0x0c0b0a09;
     state.PhaseEndServerTimeMs = 0x100f0e0d;
+    Golden(GameLoopBroadcaster::BuildNightItemGranted(
+        {state.GameLoopId, 2, 0x0807060504030201ULL, 11}),
+        {21,0,0x98,0x08, 1,2,3,4, 2, 1,2,3,4,5,6,7,8, 11,0,0,0});
+    Check(GameLoopBroadcaster::BuildNightItemGranted({1,1,1,1}).ItemDefinitionId == 1,
+        "item one must be valid");
     // Fixed bytes pin packet IDs, field order/width, enum values, and little-endian encoding.
     Golden(GameLoopBroadcaster::BuildGameLoopStart(state),
         {23,0,0x54,0x0b, 1,2,3,4, 5,6,7,8, 5,2,1, 9,10,11,12, 13,14,15,16});

@@ -35,6 +35,8 @@ bool GameLoopService::Start()
 		_running = true;
 
 		_state = {};
+		_nightItemGrants.clear();
+		_lastItemGrantRound = 0;
 		_state.GameLoopId = _nextGameLoopId++;
 
 		if (_state.GameLoopId == 0)
@@ -111,6 +113,8 @@ void GameLoopService::Stop(
 
 		_transitionId = 0;
 		_transitionReadyPlayers.clear();
+		_nightItemGrants.clear();
+		_lastItemGrantRound = 0;
 	}
 	if (phaseTaskId != Scheduler::InvalidTaskId)
 		_scheduler.Cancel(phaseTaskId);
@@ -144,6 +148,12 @@ GameLoopState GameLoopService::GetState() const
 {
 	std::lock_guard<std::mutex> lock(_mutex);
 	return _state;
+}
+
+std::vector<NightItemGrant> GameLoopService::GetNightItemGrants() const
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	return _nightItemGrants;
 }
 
 bool GameLoopService::CompleteTransition(
@@ -370,6 +380,10 @@ void GameLoopService::StartRound(uint8 round, uint32 nowMs)
 void GameLoopService::EndRound(uint32 nowMs)
 {
     static_cast<void>(nowMs);
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _nightItemGrants.clear();
+    }
     NotifyRoundEnd(GetState());
     if (const auto room = _room.lock())
         room->ClearAllDrawingBoards();
@@ -427,6 +441,29 @@ void GameLoopService::HandlePhaseStarted(const GameLoopState& state)
         break;
     }
     NotifyPhaseStart(state);
+    if (state.Phase == GameLoopPhase::Night)
+        GrantNightItems(state, room->GetPlayerIds());
+}
+
+void GameLoopService::GrantNightItems(const GameLoopState& state,
+    const std::vector<PlayerId>& players)
+{
+    NightItemsGranted event;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (!_running || _state.GameLoopId != state.GameLoopId ||
+            _state.Revision != state.Revision || _state.Status != GameLoopStatus::Running ||
+            _state.Phase != GameLoopPhase::Night || _lastItemGrantRound == state.CurrentRound)
+            return;
+
+        std::uniform_int_distribution<uint32> choose(MinimumNightItemDefinitionId, MaximumNightItemDefinitionId);
+        _nightItemGrants.clear();
+        for (const PlayerId player : players)
+            _nightItemGrants.push_back({state.GameLoopId, state.CurrentRound, player, choose(_itemRandom)});
+        _lastItemGrantRound = state.CurrentRound;
+        event.Grants = _nightItemGrants;
+    }
+    Publish(event);
 }
 
 void GameLoopService::EndPhase(uint32 nowMs, GameLoopPhaseEndReason reason)

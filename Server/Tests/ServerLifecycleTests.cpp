@@ -276,7 +276,7 @@ void TransitionPermissionsAndDuplicateReady()
         Check(room->AcceptGameLoopTransitionReady(3, state.GameLoopId, 1, state.Revision, true), "remaining guest ready failed");
         Check(!room->AcceptGameLoopTransitionReady(1, state.GameLoopId, 1, state.Revision, true), "duplicate advanced twice");
         Check(room->GetGameLoopState().Phase == GameLoopPhase::Night && room->CanDraw(1, 1), "next phase not committed");
-        Check(events->Events.size() == 10, "duplicate ready emitted an extra event");
+        Check(events->Events.size() == 11, "duplicate ready emitted an extra event");
         Check(std::get<GamePhaseTransitionReady>(events->Events[6]).ReadyPlayerCount == 1 &&
             std::get<GamePhaseTransitionReady>(events->Events[7]).ReadyPlayerCount == 2,
             "ready event contains departed players");
@@ -284,6 +284,17 @@ void TransitionPermissionsAndDuplicateReady()
             "night artwork initialization not published");
         Check(std::get<GamePhaseStarted>(events->Events[9]).State.Phase == GameLoopPhase::Night,
             "phase start event missing after ready barrier");
+        const auto& grants = std::get<NightItemsGranted>(events->Events[10]).Grants;
+        const auto stored = room->GetNightItemGrants();
+        Check(grants.size() == 2 && stored.size() == 2, "night must grant once to remaining players");
+        for (size_t i = 0; i < grants.size(); ++i) {
+            Check(grants[i].PlayerIdentifier == (i == 0 ? 1 : 3), "departed player received item");
+            Check(grants[i].GameLoopId == state.GameLoopId && grants[i].Round == 1 &&
+                grants[i].ItemDefinitionId >= 1 && grants[i].ItemDefinitionId <= 11,
+                "invalid grant identity or range");
+            Check(stored[i].ItemDefinitionId == grants[i].ItemDefinitionId &&
+                stored[i].PlayerIdentifier == grants[i].PlayerIdentifier, "published grant differs from stored decision");
+        }
     });
     scheduler.Stop();
 }
@@ -620,10 +631,73 @@ void PaintingTheftLifecycle()
     });
 }
 
+void NightItemLifecycle()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    Check(room->Enter(2, L"") == JoinRoomResult::Success, "item guest join failed");
+    auto events = std::make_shared<RecordingEvents>();
+    events->Owner = room;
+    std::promise<void> secondNight;
+    const std::weak_ptr<Room> weak = room;
+    events->AfterPublished = [weak, &secondNight](const GameLoopEvent& event) {
+        const auto owner = weak.lock();
+        if (!owner) return;
+        if (const auto* transition = std::get_if<GamePhaseTransitionStarted>(&event)) {
+            const auto copy = *transition;
+            Check(owner->PushControlJob([owner, copy]() {
+                for (const auto player : owner->GetPlayerIds())
+                    Check(owner->AcceptGameLoopTransitionReady(player, copy.State.GameLoopId,
+                        copy.TransitionId, copy.State.Revision, true), "item transition ready failed");
+            }), "item transition job rejected");
+        }
+        if (const auto* phase = std::get_if<GamePhaseStarted>(&event);
+            phase && phase->State.Phase == GameLoopPhase::Daytime)
+            Check(owner->GetNightItemGrants().empty(), "items carried into next round");
+        if (const auto* ended = std::get_if<GameRoundEnded>(&event))
+            Check(owner->GetNightItemGrants().empty(), "round end retained grants");
+        if (const auto* grants = std::get_if<NightItemsGranted>(&event)) {
+            Check(grants->Grants.size() == 2, "missing player grant");
+            const auto state = owner->GetGameLoopState();
+            const auto stored = owner->GetNightItemGrants();
+            Check(stored.size() == 2 && state.Phase == GameLoopPhase::Night, "grant outside night");
+            for (size_t i = 0; i < stored.size(); ++i)
+                Check(stored[i].Round == state.CurrentRound && stored[i].GameLoopId == state.GameLoopId &&
+                    stored[i].PlayerIdentifier == i + 1 &&
+                    stored[i].ItemDefinitionId >= 1 && stored[i].ItemDefinitionId <= 11 &&
+                    stored[i].ItemDefinitionId == grants->Grants[i].ItemDefinitionId, "incorrect stored grant");
+            if (state.CurrentRound == 2) secondNight.set_value();
+        }
+    };
+    Start(room, events);
+    Check(room->GetNightItemGrants().empty(), "daytime granted an item");
+    scheduler.Start();
+    const bool reached = secondNight.get_future().wait_for(80s) == std::future_status::ready;
+    scheduler.Stop();
+    Check(reached, "second night did not grant items");
+    InRoom(room, [&]() {
+        size_t grants = 0;
+        for (const auto& event : events->Events)
+            if (std::holds_alternative<NightItemsGranted>(event)) ++grants;
+        Check(grants == 2, "night granted more than once per round");
+        HostAuthorityEndedInfo ended{};
+        Check(room->EndHostAuthority(1, ended, GameLoopEndReason::HostLeft), "item match end failed");
+        Check(room->GetNightItemGrants().empty(), "match end retained grants");
+    });
+    const auto previousLoop = room->GetGameLoopState().GameLoopId;
+    Start(room);
+    Check(room->GetGameLoopState().GameLoopId != previousLoop && room->GetNightItemGrants().empty(),
+        "restarted match retained grants");
+}
+
 int main(int argc, char** argv)
 {
     try
     {
+        if (argc > 1 && std::string(argv[1]) == "--night-items") {
+            NightItemLifecycle(); std::cout << "PASS night item grants, round cleanup and restart\n";
+            return 0;
+        }
         if (argc > 1 && std::string(argv[1]) == "--painting-flow") {
             PaintingTheftLifecycle(); std::cout << "PASS painting theft lifecycle, ownership and scoring\n";
             return 0;

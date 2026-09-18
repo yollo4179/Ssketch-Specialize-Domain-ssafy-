@@ -59,3 +59,15 @@ struct GameLoopState
 	uint32 PhaseEndServerTimeMs = 0;
 };
 
+// Definition IDs are shared with the client catalog; 0 is reserved for no item.
+inline constexpr uint32 MinimumNightItemDefinitionId = 1;
+inline constexpr uint32 MaximumNightItemDefinitionId = 11;
+
+struct NightItemGrant
+{
+	uint32 GameLoopId = 0;
+	uint8 Round = 0;
+	PlayerId PlayerIdentifier = InvalidPlayerId;
+	uint32 ItemDefinitionId = 0;
+};
+

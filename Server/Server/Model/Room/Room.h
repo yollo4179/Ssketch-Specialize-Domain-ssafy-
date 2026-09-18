@@ -115,6 +115,7 @@ public:
 	bool SetGameLoopTotalRound(uint32 totalRound);
 	bool IsGameLoopRunning() const;
 	GameLoopState GetGameLoopState() const;
+	std::vector<NightItemGrant> GetNightItemGrants() const;
 	bool AcceptGameLoopTransitionReady(
 		PlayerId playerId,
 		uint32 gameLoopId,

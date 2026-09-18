@@ -42,6 +42,10 @@ void GameLoopNetworkEvents::Publish(const GameLoopEvent& event)
         [&](const GamePhaseStarted& e) {
             GameLoopBroadcaster::BroadcastGamePhaseStart(_sessions, *room, e.State);
         },
+        [&](const NightItemsGranted& e) {
+            for (const auto& grant : e.Grants)
+                GameLoopBroadcaster::BroadcastNightItemGranted(_sessions, *room, grant);
+        },
         [&](const GamePhaseEnded& e) {
             GameLoopBroadcaster::BroadcastGamePhaseEnd(_sessions, *room, e.State, e.Reason);
         },

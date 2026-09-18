@@ -214,6 +214,11 @@ GameLoopState Room::GetGameLoopState() const
 	return m_gameLoopService.GetState();
 }
 
+std::vector<NightItemGrant> Room::GetNightItemGrants() const
+{
+	return m_gameLoopService.GetNightItemGrants();
+}
+
 
 
 bool Room::AcceptGameLoopTransitionReady(

@@ -9,6 +9,8 @@ class SessionManager;
 class GameLoopBroadcaster final
 {
 public:
+    static GameLoopPacket::S2CNightItemGrantedNotificationPacket BuildNightItemGranted(const NightItemGrant& grant);
+    static void BroadcastNightItemGranted(SessionManager&, const Room&, const NightItemGrant&);
     static GameLoopPacket::S2CGameLoopStartNotificationPacket BuildGameLoopStart(const GameLoopState& state);
     static GameLoopPacket::S2CGameLoopEndNotificationPacket BuildGameLoopEnd(const GameLoopState& state, GameLoopEndReason reason);
     static GameLoopPacket::S2CGameRoundStartNotificationPacket BuildGameRoundStart(const GameLoopState& state);

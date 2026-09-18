@@ -7,6 +7,7 @@
 #include <mutex>
 #include <memory>
 #include <unordered_set>
+#include <random>
 
 class Room;
 
@@ -34,6 +35,7 @@ public:
 	bool SetTotalRound(uint32 totalRound) { return (totalRound == 3 || totalRound == 5) && SetTotalRounds(static_cast<uint8>(totalRound)); }
 	bool IsRunning() const;
 	GameLoopState GetState() const;
+	std::vector<NightItemGrant> GetNightItemGrants() const;
 	void FinishDeathmatch();
 	void PublishArtworkOwnership();
 
@@ -59,6 +61,7 @@ private:
 	void EndRound(uint32 nowMs);
 	void StartPhase(GameLoopPhase phase, uint32 nowMs);
 	void HandlePhaseStarted(const GameLoopState& state);
+	void GrantNightItems(const GameLoopState& state, const std::vector<PlayerId>& players);
 	void EndPhase(uint32 nowMs, GameLoopPhaseEndReason reason);
 	void BeginTransition(uint32 nowMs, GameLoopPhaseEndReason reason);
 	void AdvancePhase(uint32 nowMs);
@@ -79,6 +82,9 @@ private:
 	uint8 _totalRounds = 3;
 	mutable std::mutex _mutex;
 	GameLoopState _state{};
+	std::vector<NightItemGrant> _nightItemGrants;
+	uint8 _lastItemGrantRound = 0;
+	std::mt19937 _itemRandom{std::random_device{}()};
 	bool _running = false;
 	uint32 _nextGameLoopId = 1;
 	uint32 _transitionId = 0;
