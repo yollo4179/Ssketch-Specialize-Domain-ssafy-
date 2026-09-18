@@ -1,5 +1,23 @@
 # Prefab / 설정 에셋 제작·검증 규칙
 
+## 메인맵 혼합 바닥 (2026-09-18)
+
+`Tools > Main Map > Paint Organic Ground Palette`는 현재 환경의 지형 높이를 복사한
+`Wetlands/OrganicGroundTerrain.asset`과 전용 `Ground_*.terrainlayer` 4개를 적용한다.
+잔디/흙/낙엽/자갈을 길·물가·나무 위치와 노이즈로 혼합한다. 원본 공유 레이어를
+수정하지 않는다. MainMapWetlandsBuilder의 마지막 단계에서도 호출된다.
+수동 페인팅은 재실행 시 덮이므로 패턴 변경은 MainMapGroundPaletteBuilder에 반영한다.
+
+## 메인맵 생활 소품 확장 (2026-09-18)
+
+`Tools > Main Map > Dress Village with Workshops and Gardens`는 현재 환경 프리팹의
+`Village_Life_and_Wild_Gardens` 그룹만 교체한다. 6종 테마 구역과 12종 야생 식생을
+고정 시드로 배치하며 기존 길·집·랜드마크·개울을 피한다. `MainMapWetlandsBuilder`도
+동일 단계를 호출하므로 물길을 재생성해도 소품이 반영된다. 생성 그룹을 수동으로
+편집하면 다음 실행에서 덮이므로 변경은 `MainMapVillageDressingBuilder`에 반영한다.
+직접 조립한 소품 메시와 재질은 Wetlands/VillageDressingMeshes 및 Dressing_*.mat에
+저장한다. 기본 통·목재·상자와 벤치에는 고정 충돌체가 있고, 꽃·화분·차양 천은 장식이다.
+
 ## 메인 맵 물길/엄폐물 확장 (2026-09-16)
 
 현재 MapLayoutConfig.EnvironmentPrefab은 MainVillageNature/Wetlands/PF_MainVillageWetlands를 사용한다.

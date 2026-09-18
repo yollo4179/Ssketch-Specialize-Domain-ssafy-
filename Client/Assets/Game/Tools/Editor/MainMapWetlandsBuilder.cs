@@ -74,6 +74,12 @@ public static class MainMapWetlandsBuilder
             int coverCount = BuildCover(covers);
             Transform banks = Group(map.transform, "Reeds_Ferns_and_River_Stones");
             int bankCount = BuildBanks(banks);
+            // 관목·고사리도 사람이 지나가면 흔들려야 합니다. 풀보다 얕게, 더 느리게
+            // 돌아옵니다 — 덤불이 풀처럼 넘어가면 부러진 것처럼 보입니다.
+            (banks.GetComponent<GrassSway>() ?? banks.gameObject.AddComponent<GrassSway>())
+                .Configure(1.7f, 24f, 1.8f);
+            MainMapVillageDressingBuilder.BuildDetails(map);
+            MainMapGroundPaletteBuilder.Paint(map);
             EditorUtility.SetDirty(data);
             var saved = PrefabUtility.SaveAsPrefabAsset(map, Folder + "/PF_MainVillageWetlands.prefab");
             if (saved == null) throw new System.InvalidOperationException("Wetland prefab save failed.");
@@ -242,17 +248,26 @@ public static class MainMapWetlandsBuilder
 
     private static int BuildCover(Transform parent)
     {
-        string[] models = { "Rocks/SM_Rock_Boulder_01", "Rocks/SM_Rock_Rounded_01", "Props/SM_Prop_StoneWall_03", "Trees/SM_Tree_Log_01" };
+        // Nine shapes instead of three. The previous list cycled four models with count % 4, so
+        // every fourth cover was the same silhouette at the same interval — rotation and scale
+        // jitter cannot hide that, because the eye reads the repeated outline, not the angle.
+        // All of these are already exported to ThirdPartyUsed, so no new pack import is needed.
+        string[] models = {
+            "Rocks/SM_Rock_Boulder_01", "Rocks/SM_Rock_Rounded_01", "Rocks/SM_Rock_Cluster_Large_01",
+            "Rocks/SM_Rock_Pile_02", "Rocks/SM_Rock_Pile_03", "Rocks/SM_Rock_Pile_04",
+            "Rocks/SM_Rock_Pile_05", "Rocks/SM_Rock_Pile_Curved_02",
+            "Props/SM_Prop_StoneWall_03", "Trees/SM_Tree_Log_01" };
         int count = 0;
         for (int attempt = 0; count < 84 && attempt < 12000; attempt++)
         {
             Vector3 p = MapLayoutConfig.PositionOnRing(Mathf.Sqrt(Next(16f * 16f, 59f * 59f)), Next(0, 360));
             if (Protected(p, 1.8f) || RiverDistance(p) < 3f || NearCrossing(p, 2.8f) || !Clear(p, 3f)) continue;
-            int kind = count % models.Length;
+            // Random rather than round robin: an even spread of kinds is its own regularity.
+            int kind = random.Next(models.Length);
             var go = Place(models[kind], parent, p, Next(0, 360), 1f);
             go.name = "Cover_" + count.ToString("00") + "_" + go.name;
             Bounds b = BoundsOf(go);
-            float height = kind == 3 ? 1.35f : Next(1.9f, 2.6f);
+            float height = models[kind].Contains("Tree_Log") ? 1.35f : Next(1.9f, 2.6f);
             go.transform.localScale *= height / Mathf.Max(.1f, b.size.y);
             b = BoundsOf(go);
             // Avoid enormous horizontal logs: compact dimensions retain flanking routes.
@@ -277,7 +292,16 @@ public static class MainMapWetlandsBuilder
 
     private static int BuildBanks(Transform parent)
     {
-        string[] plants = { "Plants/SM_Plant_Reeds_01", "Plants/SM_Plant_Fern_Leaves_01", "Plants/SM_Plant_Bush_01", "Rocks/SM_Rock_Small_01" };
+        // Same reasoning as the cover list: more shapes, picked at random. SM_Rock_Small_01 alone
+        // accounted for 105 of the 164 rocks on the map.
+        // SM_Plant_Bush_01 and _02 are out: they are faceted lumps with no foliage — on screen
+        // they read as blobs of clay rather than plants, and _02 sits on thin sticks so it looks
+        // broken. The Bush_Leaves_* meshes are the leafy ones and carry the same silhouette the
+        // rest of the village uses.
+        string[] plants = {
+            "Plants/SM_Plant_Reeds_01", "Plants/SM_Plant_Fern_Leaves_01", "Plants/SM_Plant_Fern_Leaves_02",
+            "Plants/SM_Plant_Bush_Leaves_01", "Plants/SM_Plant_Bush_Leaves_02", "Plants/SM_Plant_Bush_Leaves_03",
+            "Rocks/SM_Rock_Small_01", "Rocks/SM_Rock_Small_02" };
         int count = 0;
         for (int attempt = 0; count < 420 && attempt < 10000; attempt++)
         {
@@ -289,7 +313,7 @@ public static class MainMapWetlandsBuilder
             }
             else p = MapLayoutConfig.PositionOnRing(Next(17, 59), Next(0, 360));
             if (Protected(p, .6f) || RiverDistance(p) < .4f || !Clear(p, .45f)) continue;
-            GameObject go = Place(plants[count % plants.Length], parent, p, Next(0, 360), Next(.7f, 1.25f));
+            GameObject go = Place(plants[random.Next(plants.Length)], parent, p, Next(0, 360), Next(.7f, 1.25f));
             foreach (Collider c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
             count++;
         }
