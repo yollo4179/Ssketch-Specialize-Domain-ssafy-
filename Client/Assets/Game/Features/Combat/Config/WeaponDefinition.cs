@@ -138,6 +138,13 @@ public sealed class WeaponDefinition
         + "것은 기존 투사체 무기들이 직선으로 날던 동작을 그대로 두기 위해서입니다.")]
     [Min(0f)] public float ProjectileGravityScale;
 
+    [Tooltip("전용 투사체의 풀 번호입니다. NONE이면 이 정의의 수치대로 굴러가는 공용 "
+        + "투사체(CatalogWeaponProjectile)를 만듭니다.\n\n"
+        + "로켓처럼 전용 Pool·연기 트레일·폭발 연출이 이미 붙어 있는 투사체를 그대로 "
+        + "쓰기 위한 자리입니다. 그 연출을 공용 투사체로 다시 만들면 같은 무기가 예전과 "
+        + "다르게 보이고, 만드는 값도 두 곳으로 갈립니다.")]
+    public ePrefabId PooledProjectileId = ePrefabId.NONE;
+
     [Tooltip("착탄 지점에서 효과가 미치는 반경(m). 0이면 맞은 대상에게만 적용합니다.")]
     [Min(0f)] public float BlastRadius;
 
@@ -148,6 +155,54 @@ public sealed class WeaponDefinition
     [Tooltip("폭발의 수직 성분에 곱하는 배율입니다. 클수록 높이 뜨고, 0이면 로켓 "
         + "기본값(2)을 씁니다. 중력이 무거워 1로 두면 거의 뜨지 않습니다.")]
     [Min(0f)] public float BlastUpwardBoost;
+
+    [Header("사격 감각")]
+    [Tooltip("탄이 흩어지는 각도(도)입니다. 0이면 조준한 그대로 나갑니다. 전용 프리팹에만 "
+        + "있던 값을 카탈로그로 옮긴 것이라 기존 무기는 전부 0이고, 값을 넣은 무기만 "
+        + "흩어집니다.")]
+    [Min(0f)] public float SpreadDegrees;
+
+    [Tooltip("쏜 사람이 뒤로 밀리는 세기입니다(VelocityChange). 0이면 반동이 없습니다.")]
+    [Min(0f)] public float SelfRecoil;
+
+    [Tooltip("발사 순간 화면이 흔들리는 세기입니다. 0이면 흔들지 않습니다. "
+        + "이름이 CameraShake가 아닌 것은 같은 이름의 연출 컴포넌트와 헷갈리지 않기 "
+        + "위해서입니다.")]
+    [Min(0f)] public float CameraShakeStrength;
+
+    [Tooltip("발사음 크기입니다. 0이면 소리를 내지 않습니다 — 근접·설치 아이템이 그렇습니다.")]
+    [Min(0f)] public float FireAudioVolume;
+
+    [Tooltip("발사음 피치 배율입니다. 같은 폭발음 클립을 높여 총성으로 씁니다. "
+        + "FireAudioVolume이 0이면 쓰이지 않습니다.")]
+    [Min(0.01f)] public float FireAudioPitch = 1f;
+
+    [Tooltip("총구에서 탄착점까지 남는 선이 보이는 시간(초)입니다. 히트스캔에서만 씁니다.")]
+    [Min(0f)] public float TracerSeconds = 0.06f;
+
+    [Tooltip("그 선의 굵기(m)입니다.")]
+    [Min(0f)] public float TracerWidth = 0.05f;
+
+    [Header("풀 이펙트 (저장소 내장)")]
+    // 아래 Epic Toon FX 참조와 <b>둘 중 하나</b>를 씁니다. 이쪽이 채워져 있으면 이쪽이
+    // 이깁니다.
+    //
+    // Epic Toon FX 팩은 `.gitignore` 대상이라 팀원 저장소에는 없을 수 있습니다. 없으면
+    // 프리팹 참조가 끊겨 이펙트가 조용히 사라지고, 팩을 가진 사람과 아닌 사람이 서로 다른
+    // 화면을 보게 됩니다. Hovl 계열은 `ThirdPartyUsed/`로 커밋되어 풀에 등록돼 있으므로
+    // (`CombatSliceBootstrap.RegisterPools`) 누구 저장소에서든 똑같이 나옵니다.
+
+    [Tooltip("총구 화염으로 쓸 풀 프리팹 번호입니다. NONE이면 아래 MuzzleEffect를 씁니다.")]
+    public ePrefabId PooledMuzzleEffectId = ePrefabId.NONE;
+
+    [Tooltip("그 총구 화염이 남아 있는 시간(초)입니다.")]
+    [Min(0f)] public float PooledMuzzleEffectSeconds = 0.5f;
+
+    [Tooltip("명중·착탄 이펙트로 쓸 풀 프리팹 번호입니다. NONE이면 아래 ImpactEffect를 씁니다.")]
+    public ePrefabId PooledImpactEffectId = ePrefabId.NONE;
+
+    [Tooltip("그 명중 이펙트가 남아 있는 시간(초)입니다.")]
+    [Min(0f)] public float PooledImpactEffectSeconds = 1f;
 
     [Header("이펙트 (Epic Toon FX)")]
     [Tooltip("Muzzleflash/Missiles/Explosions에서 공통으로 쓰는 원소 이름입니다. "

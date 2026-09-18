@@ -25,7 +25,12 @@ ClientSession::ClientSession(
 
 std::shared_ptr<Player> ClientSession::GetPlayer() const
 {
-	return _playerManager.FindPlayer(_playerId);
+	return _playerManager.FindPlayer(GetPlayerId());
+}
+
+bool ClientSession::BindPlayer(PlayerId playerId)
+{
+	return _sessionManager.BindPlayer(GetSessionId(), playerId);
 }
 
 SessionManager& ClientSession::GetSessionManager() const
@@ -83,12 +88,12 @@ void ClientSession::OnConnected()
 	auto session =
 		std::static_pointer_cast<ClientSession>(shared_from_this());
 
-	_sessionId = _sessionManager.Add(session);
+	const uint64 sessionId = _sessionManager.Add(session);
 
 	std::cout
 		<< "ClientSession Connected"
 		<< "/SessionId: "
-		<< _sessionId
+		<< sessionId
 		<<"/SessionCount : "
 		<<_sessionManager.GetSessionCount()
 		<< std::endl;
@@ -96,23 +101,21 @@ void ClientSession::OnConnected()
 
 void ClientSession::OnDisconnected()
 {
+	// Serialize removal with login binding before reading the identity for cleanup.
+	// Keep PlayerId available until room departure has captured it.
+	const uint64 sessionId = GetSessionId();
+	_sessionManager.Remove(sessionId);
+	_sessionId.store(0);
+	const PlayerId playerId = GetPlayerId();
 	SetHostAuthorityCapability(false);
 	ResetVoiceState();
-	_udpService.RemoveByPlayerId(_playerId);
+	_udpService.RemoveByPlayerId(playerId);
 	RoomHandler::HandleDisconnect(*this);
 
-	if (_playerId != InvalidPlayerId)
+	if (playerId != InvalidPlayerId)
 	{
-		_playerManager.RemovePlayer(_playerId);
-		_playerId = InvalidPlayerId;
-	}
-
-	const uint64 sessionId = _sessionId;
-
-	if (_sessionId != 0)
-	{
-		_sessionManager.Remove(_sessionId);
-		_sessionId = 0;
+		_playerManager.RemovePlayer(playerId);
+		_playerId.store(InvalidPlayerId);
 	}
 
 	std::cout

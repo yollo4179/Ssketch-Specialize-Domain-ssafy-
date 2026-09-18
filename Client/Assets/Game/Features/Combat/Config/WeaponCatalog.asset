@@ -17,7 +17,7 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 1
     Behavior: 0
-    LegacyPickupId: 603
+    LegacyPickupId: 0
     Model: {fileID: 0}
     NetworkDefinitionId: 0
     ModelScale: 1
@@ -51,8 +51,8 @@ MonoBehaviour:
     Model: {fileID: 5789703485367661094, guid: 9c5ac491f264de345bd534069d892997, type: 3}
     NetworkDefinitionId: 655
     ModelScale: 1.1
-    ModelLocalPosition: {x: 0, y: 0, z: -0.1}
-    ModelLocalEuler: {x: 270, y: 0, z: 0}
+    ModelLocalPosition: {x: 0, y: 0.1, z: 0}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 0.5
     MagazineSize: 1
     ReloadSeconds: 5
@@ -78,27 +78,29 @@ MonoBehaviour:
     Grade: 0
     Behavior: 0
     LegacyPickupId: 604
-    Model: {fileID: 0}
-    NetworkDefinitionId: 0
+    Model: {fileID: 9123681797893705362, guid: 1a3588c093ba8e74fa25f9822468fdb2, type: 3}
+    NetworkDefinitionId: 604
     ModelScale: 1
-    ModelLocalPosition: {x: 0, y: 0, z: 0}
+    ModelLocalPosition: {x: 0, y: 0, z: 0.05}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 0.8
     MagazineSize: 1
     ReloadSeconds: 0
     StunSeconds: 2
     StunImpact: 15
-    KnockbackSpeed: 4
+    KnockbackSpeed: 2.2
     BlindSeconds: 0
     SmokeSeconds: 0
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
-    Range: 3
+    Range: 2.2
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    PooledImpactEffectId: 306
+    PooledImpactEffectSeconds: 1
     FxFamily: Sharp
     MuzzleEffect: {fileID: 1668480529526046, guid: 547c0eca96ede3142b594e4be6255053, type: 3}
     ProjectileEffect: {fileID: 1550477657380252, guid: b754cb6e007692245bcdfa629b37e171, type: 3}
@@ -109,13 +111,13 @@ MonoBehaviour:
     Behavior: 1
     LegacyPickupId: 605
     Model: {fileID: 88317814946030486, guid: ea1ad08618ee1794b816f11a5aebd849, type: 3}
-    NetworkDefinitionId: 0
+    NetworkDefinitionId: 605
     ModelScale: 1.1
-    ModelLocalPosition: {x: 0, y: 0.1, z: 0.08}
+    ModelLocalPosition: {x: 0, y: 0.1, z: -0.02}
     ModelLocalEuler: {x: 0, y: 15, z: 0}
     CooldownSeconds: 0.3
-    MagazineSize: 1
-    ReloadSeconds: 0
+    MagazineSize: 8
+    ReloadSeconds: 1.5
     StunSeconds: 2
     StunImpact: 15
     KnockbackSpeed: 1.8
@@ -123,12 +125,23 @@ MonoBehaviour:
     SmokeSeconds: 0
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
-    Range: 60
+    Range: 120
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0.8
+    SelfRecoil: 0.35
+    CameraShakeStrength: 0.09
+    FireAudioVolume: 0.35
+    FireAudioPitch: 2.9
+    TracerSeconds: 0.055
+    TracerWidth: 0.07
+    PooledMuzzleEffectId: 305
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 306
+    PooledImpactEffectSeconds: 1
     FxFamily: Bullet
     MuzzleEffect: {fileID: 145172, guid: dbc886d3433d6aa4786fa9807aed6a71, type: 3}
     ProjectileEffect: {fileID: 185492, guid: ab277be0b43f1824090ab10e4ce64cef, type: 3}
@@ -138,27 +151,29 @@ MonoBehaviour:
     Grade: 2
     Behavior: 2
     LegacyPickupId: 606
-    Model: {fileID: 0}
-    NetworkDefinitionId: 0
-    ModelScale: 1
-    ModelLocalPosition: {x: 0, y: 0, z: 0}
-    ModelLocalEuler: {x: 0, y: 0, z: 0}
+    Model: {fileID: 1411512464560164, guid: 02baef62b1bfedf40bb369fb7542b9e7, type: 3}
+    NetworkDefinitionId: 606
+    ModelScale: 2
+    ModelLocalPosition: {x: 0, y: 0.2, z: -0.1}
+    ModelLocalEuler: {x: 0, y: 180, z: 0}
     CooldownSeconds: 3
     MagazineSize: 1
     ReloadSeconds: 0
     StunSeconds: 1.5
     StunImpact: 100
-    KnockbackSpeed: 9
+    KnockbackSpeed: 4
     BlindSeconds: 0
     SmokeSeconds: 0
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
+    SelfRecoil: 0.8
     Range: 80
     ProjectileSpeed: 22
     ProjectileGravityScale: 0
+    PooledProjectileId: 500
     BlastRadius: 4.5
-    BlastForce: 0
-    BlastUpwardBoost: 0
+    BlastForce: 35
+    BlastUpwardBoost: 2
     FxFamily: Nuke
     MuzzleEffect: {fileID: 178120, guid: 134acf54a988c0641bd67617d5ab5a9e, type: 3}
     ProjectileEffect: {fileID: 165292, guid: 0be5aadc5891ed24688334e31db5abcd, type: 3}
@@ -264,8 +279,8 @@ MonoBehaviour:
     Model: {fileID: 1062895056798360, guid: 8b4cba336c093ff41ae9321f9f8433d6, type: 3}
     NetworkDefinitionId: 657
     ModelScale: 3
-    ModelLocalPosition: {x: 0, y: 0.05, z: 0.1}
-    ModelLocalEuler: {x: 0, y: 0, z: 0}
+    ModelLocalPosition: {x: 0, y: -0.1, z: 0.05}
+    ModelLocalEuler: {x: 90, y: 0, z: 0}
     CooldownSeconds: 8
     MagazineSize: 1
     ReloadSeconds: 0
@@ -294,8 +309,8 @@ MonoBehaviour:
     Model: {fileID: 1516097666562846, guid: c0f110e4459b675489b7db1e686d5bc3, type: 3}
     NetworkDefinitionId: 656
     ModelScale: 3
-    ModelLocalPosition: {x: 0, y: 0.05, z: 0.1}
-    ModelLocalEuler: {x: 0, y: 0, z: 0}
+    ModelLocalPosition: {x: 0, y: -0.1, z: 0.05}
+    ModelLocalEuler: {x: 90, y: 0, z: 0}
     CooldownSeconds: 8
     MagazineSize: 1
     ReloadSeconds: 0

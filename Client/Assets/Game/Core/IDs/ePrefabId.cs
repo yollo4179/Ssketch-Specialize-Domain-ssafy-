@@ -97,6 +97,14 @@
     COTTAGE = 600,
     PAINTING_STATION = 601,
     DAY_NIGHT_CONSOLE = 602,
+    // 전기 충격기 — <b>아직 구현되지 않았습니다.</b> 전용 프리팹(PF_PickupTaser)은
+    // 2026-09-18에 삭제했습니다. 다른 무기가 전부 공용 픽업 + 카탈로그 정의로 통일된
+    // 뒤에도 이것만 전용 프리팹으로 남아 있으면, 나중에 구현할 때 어느 쪽이 기준인지
+    // 헷갈리기 때문입니다.
+    //
+    // 구현할 때는 다른 무기와 같은 양식을 따르십시오 — 카탈로그 항목에 수치와
+    // NetworkDefinitionId 를 넣고 CombatSliceBootstrap 에 배치 한 줄을 더하면 됩니다.
+    // 번호는 재사용되지 않도록 여기 남겨 둡니다.
     PICKUP_TASER = 603,
     PICKUP_CLUB = 604,
     PICKUP_PISTOL = 605,

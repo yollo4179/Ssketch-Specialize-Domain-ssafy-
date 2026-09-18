@@ -109,40 +109,38 @@ public sealed class InteractionPromptUITests
     }
 
     [Test]
-    public void 기본_이동키와_ESC도_우측_목록에_표시한다()
+    public void 이동_달리기_점프_ESC는_요청되어도_표시하지_않는다()
     {
         _prompt.SetHints(this, new[]
         {
             new InteractionPromptHint(eInteractionPromptKey.Move, "이동"),
+            new InteractionPromptHint(eInteractionPromptKey.Shift, "달리기"),
+            new InteractionPromptHint(eInteractionPromptKey.Space, "점프"),
             new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
         });
 
-        Assert.That(_prompt.ActiveHintCount, Is.EqualTo(2));
-        Assert.That(FindText("Hint_WASD").text, Does.Contain("[W] [A] [S] [D]"));
-        Assert.That(FindText("Hint_WASD").text, Does.Contain("이동"));
-        Assert.That(FindText("Hint_ESC").text, Does.Contain("[ESC]"));
-        Assert.That(FindText("Hint_ESC").text, Does.Contain("메뉴"));
+        Assert.That(_prompt.ActiveHintCount, Is.Zero);
     }
 
     [Test]
-    public void 기본_안내_아래에_구분선과_마우스_상호작용을_배치한다()
+    public void 모든_안내를_배경과_구분선_없이_연속으로_배치한다()
     {
         _prompt.SetHints(this, new[]
         {
             new InteractionPromptHint(eInteractionPromptKey.MouseLeft, "발사"),
-            new InteractionPromptHint(eInteractionPromptKey.Move, "이동")
+            new InteractionPromptHint(eInteractionPromptKey.T, "채팅")
         });
         Transform separator = _prompt.transform.Find("HintSeparator");
-        Assert.That(separator.gameObject.activeSelf, Is.True);
-        Assert.That(FindText("Hint_WASD").rectTransform.offsetMax.y,
-            Is.GreaterThan(FindText("Hint_좌클릭").rectTransform.offsetMax.y));
+        Assert.That(separator, Is.Null);
+        Assert.That(_prompt.transform.Find("Panel").gameObject.activeSelf, Is.False);
+        Assert.That(FindText("Hint_T").rectTransform.offsetMin.y,
+            Is.EqualTo(FindText("Hint_좌클릭").rectTransform.offsetMax.y));
         Assert.That(FindText("Hint_좌클릭").text, Does.Contain("발사"));
 
         _prompt.SetHints(this, new[]
         {
             new InteractionPromptHint(eInteractionPromptKey.MouseRight, "조준")
         });
-        Assert.That(separator.gameObject.activeSelf, Is.False);
         Assert.That(FindText("Hint_우클릭").gameObject.activeSelf, Is.True);
     }
 

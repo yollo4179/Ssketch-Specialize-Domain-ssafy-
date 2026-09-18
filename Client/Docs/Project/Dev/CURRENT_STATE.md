@@ -20,6 +20,91 @@
   감소했다. guest2·guest3의 잔여 보정 125건은 모두 같은 tick 또는 직전 tick의 호스트
   fallback과 연결됐다. 상대 화면의 간헐적 끊김은 원격 snapshot 도착/보간 계측이 추가로
   필요하며 자세한 내용은 `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md`에 기록했다.
+## 2026-09-18 — 아침→낮 시간 전환 UI
+
+- PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.
+  기존 등장·퇴장 타이밍을 사용하며 화살표는 아침(오른쪽)에서 낮(왼쪽)으로 이동.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode 시각 확인 미실행.
+
+## 2026-09-18 — 컷씬 시간 전환 UI
+
+- UI_TimeTransition.cs와 meta 추가. PhaseTransitionCutscene의 낮→밤·밤→아침에서
+  전용 오버레이 자식으로 생성하고 컷씬 진행률로 동기화, 컷씬 파괴 시 함께 정리.
+- change-time-background 위에 time-icon UV 3등분과 낮/밤/아침 문구 배치.
+  change-time-arrow를 180도 회전하여 아래에서 현재 시간 아이콘을 가리킴.
+- 기본 3.5초 기준 0.70~1.19초 상단 등장, 1.26~2.31초 다음 시간으로 화살표 이동,
+  2.56~2.98초 상단 퇴장. 마지막 검은 화면 전 UI 퇴장 완료.
+- 방 생성 폰트 사용, 입력 차단 없음. 기존 컷씬 길이·서버 준비 게이트 동작 유지.
+- 사용 에셋 2종의 mipmap/NPOT/alpha/Clamp 설정 정리, 기존 GUID 보존.
+- 검증: 신규 소스를 포함한 Runtime dotnet build --no-restore 오류 0(기존 경고 2개),
+  컷씬 코드 diff --check 통과. 실제 Unity Play Mode 애니메이션·해상도 시각 검증 미실행.
+
+## 2026-09-18 — 인게임 HUD 배치 조정
+
+- UI_DayStatus: TimeBackground 낮 (26,-21), 밤 (26,-85), DayBackground (33,-21),
+  GoalBackground (-3.3,265) 적용. 기존 앵커/피벗 기준 anchoredPosition 좌표 사용.
+- ThemeTitle·ThemeLabel Z 회전 낮 5.7도, 밤 10도. 밤 ThemeTitle 왼쪽 정렬,
+  낮/아침에는 중앙 정렬과 낮 회전 복원. 제목을 enum 바인딩에 추가.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode 시각 검증 미실행.
+
+## 2026-09-18 — 밤 인게임 HUD 배경
+
+- UI_DayStatus에서 날짜·시간·목표·주제 배경의 -night 텍스처를 초기화 시 캐싱하고
+  GamePhase.Night 진입 시 교체, 낮/아침에 기존 배경 복원. 매 프레임 Resources 로딩 없음.
+- 밤 시간 배경은 3:1 비율에 맞춰 높이와 아이콘/문구 위치 조정. 밤 DAY 글자는 밝은 크림색 적용.
+- 밤 PNG 4종에 기존 UI 임포트 설정을 사용한 새 meta 추가(기존 meta가 있으면 보존).
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode의 페이즈 전환·레이아웃 시각 검증은 미실행.
+
+## 2026-09-18 — 인게임 HUD 폰트 변경
+
+- UI_DayStatus의 모든 텍스트에 방 생성 UI와 같은 RoomBrowserFonts(KCC-Ganpan SDF)를 적용.
+- 검증: 신규 소스 포함 Runtime dotnet build --no-restore 오류 0, 기존 경고 2개.
+  Unity Play Mode 시각 검증 미실행.
+
+## 2026-09-18 — 인게임 날짜·시간·주제·목표 HUD
+
+- UI_DayStatus.cs와 meta 추가, InGameEntryPoint에서 Fixed 레이어 등록 및 기존 씬 UI 정리 경로 연결.
+- Resources/Art/UI/Extra의 제공된 배경 4종 사용. 좌측 상단 DAY 현재/전체와 페이즈 남은 시간,
+  중앙 상단 오늘의 주제, 좌측 하단 오늘의 목표 배치. time-icon은 UV 3등분으로 낮/밤/아침 전환.
+- PhaseController의 기존 IMGUI 표시 제거. CurrentGoal에 낮 준비 수와 아침 평가 수를 연결하며,
+  목표 문구는 페이즈별 안내다. 별도 목표 할당 시스템은 추가하지 않았다.
+- 컷신·매치 종료·컨트롤러 부재 시 숨김. 공용 TMP 폰트, 자동 글자 크기, raycastTarget=false 적용.
+- 제공된 PNG meta GUID 유지, mipmap 해제·NPOT 원본 크기 유지·Clamp·alpha transparency 설정.
+- 검증: 신규 소스를 임시 MSBuild targets로 포함한 Runtime dotnet build --no-restore 오류 0,
+  기존 경고 2개. 수정 코드 diff --check 통과. Unity 제어 도구 없음: Console·Play Mode 시각 검증 미실행.
+- 기존 사용자 폰트/서버/기타 파일 변경 보존.
+
+
+## 2026-09-18 — 반복 자갈 바닥을 자연스러운 혼합 지면으로 변경
+
+- MainMapGroundPaletteBuilder가 메인 Wetlands 전용 TerrainData/레이어를 만들어 잔디·흙·낙엽·소량 자갈 4종으로 칠한다. 이전 길의 83% 자갈 타일을 흙 중심으로 교체했다.
+- 길 경계는 위치 노이즈로 흐트러뜨리고, 물가와 나무 아래에 다른 비율을 적용한다. 낙엽은 작은 군집으로 제한한다. 공유 서드파티/대기실 레이어는 수정하지 않는다.
+- Tools > Main Map > Paint Organic Ground Palette에서 재적용한다. Wetlands 전체 재생성에도 포함된다.
+- 검증: 높이 샘플 변경 0, TerrainCollider 데이터 일치, 4개 레이어 정상, 알파맵 가중치 합 오차 최대 1/255(저장 양자화), 실제 InGameSandbox Play 콘솔 오류 0. 물가/길 렌더 확인. 지형 충돌과 소품 배치는 유지한다.
+- 캡처: Client/Art/references/MainMap_OrganicGround.png 및 MainMap_OrganicGround_Path.png.
+
+## 2026-09-18 — 메인맵 생활 소품과 야생 정원 확장
+
+- 현재 연결된 PF_MainVillageWetlands에 6종 테마 구역 15곳(화가 작업터·약초 좌판·목재 적치장·퍼골라 쉼터·우물·유적 정원), 꽃/버섯/허브류 326개 추가.
+- MainMapVillageDressingBuilder가 고정 시드로 길·집·랜드마크·개울을 피해서 배치한다. 기존 환경 생성기도 이 단계를 호출한다. 지형과 기존 소품은 유지한다.
+- 직접 조립한 차양·이젤·수레·통·상자·벤치·우물은 재질별 메시로 굽는다. 추가 렌더러 883→545개, 충돌체 228개. 기존 ThirdPartyUsed 식생/유적을 재사용했고 신규 패키지는 없다.
+- 실제 InGameSandbox Play 및 작업터/좌판 이미지 확인. 길 위 캡슐 검사 108지점의 추가 장애물 0, 목재 엄폐벽 레이캐스트 3/3, 콘솔 오류 0. 온라인 다인/목표 기기 FPS 측정은 미실행.
+- 재생성: Tools > Main Map > Dress Village with Workshops and Gardens. 결과 캡처: Client/Art/references/MainMap_Dressing_Workshop.png, MainMap_Dressing_Market.png.
+
+- 2026-09-18: 우측 키 안내를 오른쪽으로 28 UI 단위 이동(오프셋 -48→-20).
+  이젤의 그리기 시작 안내에서 서버 연결 상태 접미사를 제거했다.
+  Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
+
+
+## 2026-09-18 — 우측 키 안내 간소화
+
+UI_InteractionPrompt는 이동·달리기·점프·ESC 행을 표시하지 않는다. 나머지 안내는 구분선과
+구간 간격 없이 한 목록으로 표시한다. 어두운 배경 Panel은 비활성화하며 글자 최대 크기는
+24(기존 28), 최소 크기는 16(기존 18), 행 높이는 40(기존 48)이다. 키 입력 동작은 유지한다.
+Runtime 빌드 오류 0(기존 경고 2개). Unity Play Mode 시각 검증 미실행.
 
 ## 2026-09-18 — WaitingRoom 음성 목록 정리
 
@@ -99,6 +184,233 @@ Runtime C# 빌드 오류 0(기존 경고 2개). 실제 Unity Play Mode 시각 �
 - 우측 조작 안내는 기본 키(WASD/Shift/Space/T/Tab/ESC)를 위에, 추가 상호작용을 아래에 배치한다.
   두 묶음이 모두 활성화된 경우에만 가로 구분선을 표시한다. 그림 편집에는 좌클릭 드래그,
   전투에는 맨손 공격/아이템 사용 또는 조준 중 발사, 3인칭 원거리 장착 시 우클릭 조준을 안내한다.
+
+## 2026-09-18 — 무기 양식 통일 3/3 완료: 로켓런처 이관, 타입 분기 제거
+
+구현된 무기 6종(야구방망이·권총·로켓런처·스턴건·섬광탄·연막탄)이 **전부 같은 양식**이
+되었습니다 — 공용 픽업 `PICKUP_CATALOG_WEAPON` + `CatalogWeapon` + 카탈로그 정의.
+
+- `WeaponDefinition`에 **`PooledProjectileId`** 추가. 로켓은 `ROCKET`(500)을 지목해
+  전용 Pool·연기 트레일·폭발 연출을 **그대로 씁니다**. `CatalogWeapon.SpawnProjectile`이
+  이 값이 있으면 풀에서 빌려 `RocketProjectile.Launch`로 쏘고, 풀이 없거나 전용 투사체가
+  아니면 공용 투사체로 물러납니다.
+- 카탈로그 로켓런처는 이관 전 실제 동작 그대로입니다 — `NetworkDefinitionId` 606,
+  넉백 9→**4**(`_hostKnockbackSpeed`), `BlastForce` 0→**35**, `BlastUpwardBoost` 0→**2**,
+  `SelfRecoil` **0.8**. 뒤의 셋은 전용 스크립트가 `BlastProfile.Rocket` 기본값과 발사
+  반동으로 쓰던 값인데, 그대로 두면 `ResolveBlastForce()`가 `넉백 × PlayerMass(3)` = 12로
+  계산해 폭발이 35에서 12로 **약해졌을** 것입니다.
+- **스폰 바인더에서 무기 종류를 묻는 분기가 완전히 사라졌습니다.** 이제
+  `CollectNetworkWeapons`는 `CatalogWeapon` 순회 하나뿐이고, 새 무기는 카탈로그에
+  `NetworkDefinitionId`만 넣으면 이 코드를 고치지 않아도 멀티에 올라갑니다.
+- 죽은 코드 제거: `CombatSliceBootstrap.SpawnTestPickupIfMissing`,
+  `HostAuthorityWeaponSpawnBinder.FindClub`.
+
+`CatalogWeaponProjectile`의 폭발 이펙트가 팩 참조만 쓰는 문제는 **이번에는 걸리지
+않습니다** — 로켓이 전용 투사체를 쓰기 때문입니다. 다만 앞으로 공용 투사체를 쓰면서
+팩 이펙트를 쓰려는 무기가 생기면 그때 풀 경로를 태워야 합니다.
+
+**외형 — 쓰던 RPG7 모델을 그대로 옮겼습니다.**
+
+**정정:** `PF_PickupBazooka`의 `Visual` 실린더는 **비활성(`m_IsActive: 0`)** 이고, 실제
+외형은 루트에 중첩된 프리팹 인스턴스 `RPG7`이었습니다. 앞서 "내장 실린더"라고 적은 것은
+비활성 자식만 보고 판단한 오류입니다.
+
+- `Model` ← `ThirdParty/Low Poly Weapons VOL.1/Prefabs/RPG7.prefab`
+  (`02baef62b1bfedf40bb369fb7542b9e7`, 루트 `1411512464560164`). 이 팩은 `.gitignore`
+  대상이 아니라 커밋됩니다(권총·스턴건도 같은 계열 팩에서 가져왔습니다).
+- 인스턴스가 쓰던 값 그대로: `ModelScale` **2**, `ModelLocalEuler` **(0,180,0)**.
+  `ModelLocalPosition`은 원거리 루트 오프셋 `(0,0,0.1)`을 상쇄해 **(0,0,-0.1)** 입니다.
+- 이 프리팹에는 `LODGroup`이 없어 방망이 때의 `ForceLOD` 처리는 해당하지 않습니다.
+
+> **프리팹을 볼 때 주의.** 이 저장소의 전용 픽업 프리팹은 **임시 실린더 `Visual`을
+> 꺼 두고 실제 모델을 중첩 프리팹으로 붙이는** 구조입니다. `m_Mesh`만 grep하면 꺼져 있는
+> 실린더가 잡혀 "모델이 없다"고 오해합니다. 또 `PICKUP_CLUB`(604)처럼 **파일 이름과
+> 실제 매핑이 다른** 경우가 있으니 `PrefabCatalog.asset`에서 확인하십시오.
+
+### 전기 충격기 — 전용 프리팹 삭제 (2026-09-18)
+
+아직 구현되지 않은 무기입니다. 다른 무기가 전부 공용 픽업으로 통일된 뒤 이것만 전용
+프리팹으로 남으면 나중에 구현할 때 어느 쪽이 기준인지 헷갈리므로 지웠습니다.
+
+- 삭제: `Features/Combat/Prefabs/PF_PickupTaser.prefab`(+`.meta`). 참조는
+  `PrefabCatalog.asset`의 `_id: 603` 한 곳뿐이었고 그 항목도 지웠습니다.
+- 카탈로그의 전기 충격기 `LegacyPickupId`를 **0**으로 비웠고,
+  `WeaponCatalog.ResetToDefaultRoster`의 기본값에서도 `legacyPickup`을 뺐습니다.
+- `ePrefabId.PICKUP_TASER = 603` 번호는 재사용 방지를 위해 남기고, 구현 시 공용 양식을
+  따르라는 주석을 달았습니다. `PickupStunWeapon`의 Taser 분기 코드는 그대로 있습니다.
+
+**결과로 `CombatSliceBootstrap.SpawnLegacyPickup`은 도달 불가능해졌습니다** —
+`LegacyPickupId`가 있는 무기 셋(방망이·권총·로켓런처)은 전부 `NetworkDefinitionId`도
+있어 전용 프리팹 분기 조건이 성립하지 않습니다. 제거 여부는 판단이 필요합니다.
+
+## 2026-09-18 — 호스트 공격 기절 2배 누적 수정, 돼지 방망이 모션 수정
+
+### 호스트가 때릴 때만 기절이 두 배로 쌓이던 문제
+
+증상: 방망이로 **호스트가 게스트를 때리면** 첫 기절 4대·다음 2대(정상은 7대·4대).
+게스트가 호스트를 때릴 때는 정상.
+
+원인: `CatalogWeapon`이 근접·히트스캔에서 **로컬 판정을 그대로 적용**하고 있었습니다.
+`HitscanGun`과 `PickupStunWeapon`은 권위 세션이면 `RequiresAuthorityReplica()`로 로컬
+판정을 통째로 건너뛰는데, `CatalogWeapon`은 같은 가드(`IsHostJudged`)가 **투사체에만**
+걸려 있었습니다. 호스트에서는 로컬 판정의 대상이 곧 권위 액터라, 같은 타격이
+`CatalogWeaponDamage.ApplyDirect`(로컬)와 2707/2708 확정(권위) 두 번 적용됐습니다.
+게스트에서는 로컬 대상이 예측 사본이라 증상이 보이지 않습니다.
+
+수정: `Melee`·`Hitscan`에서 `IsHostJudged`면 기절·넉백·`Painting.KnockLoose`를 건너뜁니다.
+**연출은 그대로 냅니다** — `HostDrawsOwnShotLocally`가 true라 확정 알림이 다시 그리지
+않으므로, 연출까지 건너뛰면 때린 사람 화면이 비어 버립니다.
+
+> ⚠️ 이 결함은 **이관 이전부터 `CatalogWeapon`에 있던 것**입니다. 스턴건은 게이지
+> 값이 100(한 방)이라 두 배가 되어도 티가 나지 않았고, 섬광탄·연막탄은 `StunSeconds`가
+> 0이라 게이지를 올리지 않습니다. 게이지 15짜리 방망이가 옮겨 오면서 처음 드러났습니다.
+> 권총(15)도 같은 증상이었을 것입니다.
+
+### 돼지 스킨만 방망이 휘두르는 모션이 없던 문제
+
+원인: `animator_motion_bat.controller`(돼지용)의 `BasicAttack` 상태가
+`BatAttack_PigRig_Humanoid.anim`을 가리키는데, **그 클립에는 본 경로 바인딩이 0개**라
+아무것도 움직이지 않습니다. 같은 폴더의 `BatAttack_PigRig.anim`은 다른 리그의 정상
+클립과 동일한 20개 본 경로(`PigRig/root/...`)를 갖고 있으면서 **참조되지 않고**
+있었습니다.
+
+수정: `BasicAttack`의 모션 참조를 `BatAttack_PigRig.anim`
+(`0626cec5c54ec454eacdceda8f979547`)으로 바꿨습니다. 바꾼 것은 guid 한 개뿐입니다.
+
+확인한 것(원인 후보에서 제외): 카탈로그에 돼지 항목은 **있습니다**
+(`PigPlayer.controller → animator_motion_bat.controller`), `PF_PigPlayer`도 그 컨트롤러를
+씁니다. 레이어 이름도 다른 컨트롤러와 같은 `Base Layer`/`UpperBody`이고,
+`OnBaseAttack` 파라미터와 전이도 정상입니다.
+
+`BatAttack_PigRig_Humanoid.anim`은 이제 참조하는 곳이 없습니다. 지울지는 판단이 필요합니다.
+
+## 2026-09-18 — 무기 양식 통일 2/3: 야구방망이를 공용 픽업으로 이관
+
+권총 이관이 Play Mode(양쪽 화면 이펙트 포함)로 확인된 뒤 같은 절차를 적용했습니다.
+
+- 카탈로그 야구방망이: `NetworkDefinitionId` 0→**604**, 사거리 3→**2.2**, 넉백 4→**2.2**.
+  쿨타임 0.8·기절 2초·게이지 15는 이미 카탈로그가 진실이라 그대로입니다. 바꾼 두 값은
+  전용 프리팹(`_attackRange` 2.2 · `_clubPushStrength` 2.2)이 실제로 쓰던 값이고,
+  카탈로그 쪽 3·4는 한 번도 적용된 적이 없는 값이었습니다.
+- 명중 이펙트를 `PooledImpactEffectId: 306`(`FX_HOVL_HIT`, 1초)으로 지정했습니다 —
+  전용 프리팹이 쓰던 것과 같습니다. 카탈로그의 Epic Toon FX `Sharp` 참조는 팩이 없어
+  해소되지 않으므로, 권총과 같은 이유로 풀 경로를 씁니다.
+- 배치를 `SpawnCatalogPickupIfMissing(…, "야구방망이", …)`으로 교체하고, 스폰 바인더의
+  `PickupStunWeapon` 분기와 `SpawnTestPickupIfMissing`의 클럽 중복 검사를 제거했습니다.
+  **바인더에 남은 타입 분기는 바주카 하나뿐입니다.**
+- `CatalogWeapon.PickUp`의 90도 눕히기를 `UsesPlaceholderShape && IsRanged`로 좁혔습니다.
+  눕히기는 총열을 앞으로 겨누게 하려는 보정이라 **근접 무기에는 걸면 안 됩니다** —
+  전용 프리팹 시절 클럽도 회전 없이(`_clubHoldEuler` 0) 들었습니다. 현재 임시 형상을 쓰는
+  무기는 전부 원거리(샌드박스 데모 변형)라 기존 동작에는 영향이 없습니다.
+
+**외형 — 쓰던 실제 방망이 모델을 카탈로그에 넣었습니다(사용자 요청).**
+
+**중요한 정정:** `ePrefabId.PICKUP_CLUB`(604)이 가리키는 프리팹은 `PF_PickupClub`이 아니라
+**`PF_Temp_PickupClub`** 입니다(`PrefabCatalog.asset` 실측). 앞의 것은 내장 실린더지만
+실제로 쓰이는 뒤의 것은 **Baseball Bats 팩의 LOD_0 메시**를 씁니다. `PF_PickupClub`은
+매핑되지 않은 미사용 프리팹입니다.
+
+- 카탈로그 `Model`을 `Baseball_Bat_03.prefab`
+  (`guid 1a3588c093ba8e74fa25f9822468fdb2`)로 지정했습니다. 그 프리팹의 LOD_0은
+  기존 Visual과 **메시 fileID·머티리얼(`M_Baseball_Bat_03`)이 완전히 동일**합니다.
+- **이 팩은 `.gitignore` 대상이 아닙니다.** 무시 규칙은 팩 이름별인데 `Baseball Bats`는
+  목록에 없어 커밋되는 에셋입니다 — Epic Toon FX와 달리 참조해도 안전합니다.
+- `ModelLocalPosition`을 `(0,0,0.05)`로 두어 근접 무기 루트 오프셋
+  `(0,0,-0.05)`(`LateUpdate`)을 상쇄했습니다. 최종 위치·회전·크기가 이관 전과 같습니다.
+- `WeaponModelBuilder.Build`가 모델 안의 `LODGroup`을 **`ForceLOD(0)`으로 고정**합니다.
+  LOD는 화면 점유 비율로 단계를 고르는데 손에 든 무기는 그 비율이 작아, 그대로 두면 낮은
+  단계로 떨어지거나 마지막 임계 아래에서 **통째로 사라집니다**(이 팩은 LOD_0 임계가 0.8).
+  컴포넌트를 지우지 않는 것은 지우면 LOD 자식이 전부 살아나 메시가 겹쳐 그려지기 때문입니다.
+
+## 2026-09-18 — 무기 양식 통일 1/3: 권총을 공용 픽업으로 이관
+
+**배경.** 구현된 무기 6종 중 방망이·권총·로켓런처만 전용 프리팹 + 전용 스크립트를 쓰고,
+스턴건·섬광탄·연막탄은 공용 픽업(`PICKUP_CATALOG_WEAPON`) + `CatalogWeapon` + 카탈로그
+정의를 씁니다. 두 방식이 섞여 있어 스폰 바인더에 타입 분기가 남아 있었습니다. 후자로
+통일하며, 가장 복잡한 권총을 먼저 옮겨 양식을 확정했습니다.
+
+- `WeaponDefinition`에 **7개 필드 추가** — `SpreadDegrees` `SelfRecoil`
+  `CameraShakeStrength` `FireAudioVolume` `FireAudioPitch` `TracerSeconds` `TracerWidth`.
+  전부 전용 프리팹에만 있던 값입니다. 기본값이 0(탄도만 0.06/0.05 = 기존 하드코딩값)이라
+  **값을 넣지 않은 기존 무기의 동작은 바뀌지 않습니다.**
+- `CatalogWeapon` 보강 — `ApplySpread`(세 동작 앞에서 한 번만 적용), `ApplyFireFeedback`
+  (흔들림·반동·발사음), `SpawnTracer`가 상수 대신 정의값 사용, `Hitscan`이
+  **RaycastAll + 자기/무기 제외 필터**와 `Painting.KnockLoose` 수행. 뒤 둘은 전용 권총에는
+  있었고 공용 경로에는 없던 동작이라, 없으면 3인칭에서 자기 몸을 맞히고 집에 걸린 그림이
+  총격에 반응하지 않습니다.
+- 카탈로그 권총 항목을 **이관 전 실제 동작 그대로** 맞췄습니다(사용자 결정: 손맛 보존).
+  사거리 60→**120**, 탄창 1→**8**, 재장전 0→**1.5**, `NetworkDefinitionId` 0→**605**.
+  쿨타임 0.3·기절 2초·게이지 15·넉백 1.8은 이미 카탈로그가 진실이라 그대로입니다.
+- 배치는 `SpawnCatalogPickupIfMissing(…, "권총", …)`으로 교체했고, 스폰 바인더의
+  **HitscanGun 타입 분기를 제거**했습니다 — 이제 `CatalogWeapon` 순회가 605로 함께 잡습니다.
+- `LegacyPickupId`는 **두 뜻을 겸합니다** — 아이템 번호(`CatalogWeapon.ItemPrefabId` →
+  장착 애니메이션 전환)와 "전용 프리팹을 쓰라"는 표시. 권총은 번호로만 남겨야 하므로
+  605를 유지하고, `SpawnWeaponPickups`의 전용 프리팹 분기에
+  `NetworkDefinitionId == NONE` 조건을 더해 옮긴 무기가 그 경로에서 되살아나지 않게 했습니다.
+
+**이펙트 — 풀 참조로 되돌렸습니다(같은 날 수정).** 처음에는 카탈로그의 Epic Toon FX
+`Bullet` 세트를 쓰게 했는데, **그 팩이 `.gitignore` 대상이라 이 저장소에 없어** 프리팹
+참조(guid)가 끊겼고 `CatalogWeaponFx.Play`가 조용히 넘어가 **착탄 이펙트가 통째로 사라졌습니다.**
+`WeaponDefinition`에 `PooledMuzzleEffectId`/`PooledImpactEffectId`(+ 각 지속 시간)를 추가해
+저장소에 커밋된 풀 이펙트를 가리킬 수 있게 하고, 권총을 원래대로 `FX_HOVL_MUZZLE`(305)·
+`FX_HOVL_HIT`(306)로 되돌렸습니다. **풀 번호가 채워져 있으면 팩 참조보다 우선합니다** —
+팩을 가진 사람과 아닌 사람이 서로 다른 화면을 보는 것을 막기 위해서입니다.
+`CatalogWeapon`의 이펙트 재생은 로컬 발사·근접·**2708 확정 연출** 네 자리 모두
+`PlayMuzzleEffect`/`PlayImpactEffect`를 지나갑니다.
+
+**장착 자세 — 90도 보정의 조건을 고쳤습니다(같은 날 수정).** `CatalogWeapon.PickUp`이
+장착 시 루트를 `Euler(90,0,0)`으로 눕히고 있었는데, 이는 **모델이 없을 때 쓰는 임시
+원기둥**(긴 축이 Y)을 앞으로 겨누게 하려는 보정입니다. 정의에 `Model`이 있으면 그 임시
+형상은 숨겨지므로(`WeaponModelBuilder.Build`) 보정할 대상이 없고 **모델만 90도 누웠습니다** —
+권총을 옮긴 뒤 총이 옆으로 누워 들린 원인입니다. 원격 표시는 이 경로를 타지 않아
+**든 사람 화면에서만** 이상했습니다.
+
+조건을 `UsesPlaceholderShape`(`_modelInstance == null`)로 바꿔, 모델이 있으면 루트는
+단위 회전이고 **자세의 기준은 정의의 `ModelLocalEuler` 하나**가 됩니다. 함정은 원판을
+코드로 만들어 올리므로 자동으로 이쪽에 들어가 기존 `IsTrap` 예외를 대신합니다.
+
+그 결과 기준이 바뀌므로, 옛 기준(+90도)에 맞춰 적혀 있던 나머지 세 무기의 모델 자세를
+**현재 외형이 그대로 나오도록 환산**했습니다(`Rx(90)`을 좌표에 적용, `(x,y,z)→(x,-z,y)`).
+
+| 무기 | 위치 | 회전 |
+|---|---|---|
+| 스턴건 | `(0,0,-0.1)` → `(0,0.1,0)` | `(270,0,0)` → `(0,0,0)` |
+| 섬광탄·연막탄 | `(0,0.05,0.1)` → `(0,-0.1,0.05)` | `(0,0,0)` → `(90,0,0)` |
+| 권총 | 그대로 `(0,0.1,0.08)` | 그대로 `(0,15,0)` — 이관 전 `HitscanGun`의 값 |
+
+⚠️ 세 무기는 **수치로만 환산했고 눈으로 확인하지 못했습니다.** 스턴건·섬광탄·연막탄을
+들어 외형이 이전과 같은지 봐 주십시오.
+
+**손에서 뜨는 문제도 정리했습니다(같은 날).** `LateUpdate`는 원거리 무기 루트에
+`(0,0,0.1)`을 주는데, 이관 전 `HitscanGun`은 루트가 `Vector3.zero`였습니다. 그래서 총이
+0.1m 앞에 떠 보였습니다. 공용 오프셋은 스턴건·섬광탄·연막탄이 이미 그 값에 맞춰져 있어
+그대로 두고, **권총의 `ModelLocalPosition.z`를 `0.08` → `-0.02`로** 내려 최종 위치를
+이관 전(`z = 0.08`)과 같게 맞췄습니다.
+
+> **무기를 추가할 때:** 원거리 무기의 루트에는 `(0,0,0.1)`이 이미 들어갑니다.
+> 최종 위치는 `ModelLocalPosition`으로 맞추면 되고, 이 오프셋을 따로 의식할 필요는
+> 없습니다 — 눈으로 보며 맞춘 값이 곧 정답입니다.
+
+**바뀌는 것.** 조준은 `WeaponAiming`(총구→조준점 수렴) 대신 `CatalogWeapon`의 카메라 전방
+레이를 씁니다 — 히트스캔이라 명중 지점은 사실상 같지만, 실사격 확인이 필요합니다.
+
+### Play Mode 확인됨 (사용자, 2026-09-18)
+
+- 착탄·총구 이펙트가 정상 출력됩니다(풀 이펙트 복원 뒤).
+- 권총 장착 자세가 정상입니다(90도 보정 조건 수정 뒤).
+- **스턴건·섬광탄·연막탄 외형에 이상이 없습니다** — 위 모델 자세 환산이 맞았습니다.
+- 손에서 뜨는 문제는 위 `-0.02` 수정으로 대응했고 **재확인 전입니다.**
+- 여전히 미확인: C# 컴파일 로그, EditMode, **2인 멀티 왕복**(원격 화면의 픽업·발사 연출은
+  "다른 사람 화면에서는 정상"이라는 제보로 일부만 확인됨).
+
+⚠️ **검증되지 않았습니다.** 이 저장소에 `Library/`가 없어(Unity 미기동) C# 컴파일조차
+돌리지 못했습니다. 컴파일·EditMode·Play Mode 사격 감각·2인 멀티 왕복이 전부 미실행입니다.
+`HitscanGun`·`PF_PickupPistol`은 **지우지 않고 남겨** 두었으므로, 문제가 있으면
+`CombatSliceBootstrap`의 배치 한 줄과 바인더 분기를 되돌리면 복구됩니다.
+
+**남은 것:** 방망이(`PickupStunWeapon`)·로켓런처(`BazookaWeapon`) 이관. 로켓은 사용자 결정에
+따라 `WeaponDefinition`에 전용 투사체 프리팹 필드를 추가해 `RocketProjectile`의 Pool·트레일·
+핵 연출을 보존하는 방식으로 옮깁니다.
 
 ## 2026-09-18 — 상호작용 키 안내 목록·그림 대상 강조
 

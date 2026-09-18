@@ -352,6 +352,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
             _interactionPrompt = promptUI;
             RefreshBasicInteractionHints();
             CreateWeaponCooldownUI(services);
+            UI_DayStatus dayStatus = UI_DayStatus.Create();
+            RegisterSceneUI(services, dayStatus);
+            services.UI.Open<UI_DayStatus>();
             // 이동 잠금을 OfflinePlayerController.enabled로 처리하면 안 됩니다.
             // 호스트 권위 세션에서는 그 컨트롤러가 이미 꺼져 있어서, 그리기를 끝낼 때
             // 잠금 해제가 그것을 <b>켜 버리고</b> 권위 경로와 동시에 캐릭터를 움직여
@@ -1096,7 +1099,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             local,
             stunnable,
             ResolveHostEntityTransform,
-            services.HostWeaponObjects);
+            services.HostWeaponObjects,
+            _poolScope);
 
         HostAuthorityAttackController attack =
             gameObject.AddComponent<HostAuthorityAttackController>();

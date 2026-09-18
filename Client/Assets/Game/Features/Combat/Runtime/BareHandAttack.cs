@@ -108,8 +108,9 @@ public static class BareHandAttack
 
         PushBack(target, pushDirection);
 
-        PlayHitEffect(target.transform.position, poolScope);
-
+        // 타격 이펙트는 여기서 내지 않습니다. 이 메서드는 <b>호스트에서만</b> 돌아가므로
+        // 여기서 내면 호스트 화면에만 보입니다. 연출은 2708 확정을 받은 모든 클라이언트가
+        // PresentHit 로 한 번씩 냅니다.
         bool stunned = target.ApplyStunImpact(
             StunGauge.BareHandImpact, StunSeconds, StunnableActor.StunKind.Generic);
 
@@ -150,6 +151,20 @@ public static class BareHandAttack
         if (body == null || body.isKinematic) return;
 
         body.AddForce(push, ForceMode.VelocityChange);
+    }
+
+    /// <summary>
+    /// 확정된 맨손 타격을 <b>내 화면에</b> 그립니다.
+    /// </summary>
+    /// <remarks>
+    /// 맨손은 무기 오브젝트가 없어 <c>HostAuthorityWeaponObjectController</c>에 등록되지
+    /// 않습니다. 그래서 무기가 있는 공격과 달리 <c>PresentWeaponResult</c>가 이 타격을
+    /// 찾지 못하고, 확정 처리 쪽(<c>HostAuthorityCombatPresenter.PresentImpact</c>)에서
+    /// 직접 불러 줘야 합니다.
+    /// </remarks>
+    public static void PresentHit(Vector3 targetPosition, PoolScope poolScope)
+    {
+        PlayHitEffect(targetPosition, poolScope);
     }
 
     /// <summary>

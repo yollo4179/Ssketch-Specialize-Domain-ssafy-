@@ -230,6 +230,22 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         _room.Changed += OnRoomChanged;
         _room.GameStarted += OnGameStarted;
         _room.Exited += OnRoomExited;
+
+        // 들어와 보니 방이 이미 없는 경우입니다. 여기서 그냥 Render 하면 "대기방 정보
+        // 없음"이 뜬 채로 <b>아무 버튼도 듣지 않는 막다른 화면</b>이 됩니다 — 방을 잃은
+        // 순간의 Exited 는 이 씬이 구독하기 전에 이미 지나갔으므로 OnRoomExited 도
+        // 영영 안 불립니다(매치가 끝나고 돌아왔을 때 이렇게 됐습니다).
+        //
+        // 방이 없으면 대기방은 할 일이 없습니다. 방을 잃었을 때와 똑같이 처리합니다.
+        if (_room.Current == null)
+        {
+            LogPrinter.LogWarning(
+                "[WaitingRoom] 들어왔는데 방이 없습니다 — 메인 화면으로 돌아갑니다. " +
+                "방을 잃은 이유는 앞선 [Room] 경고에 있습니다.");
+            OnRoomExited(new RoomExitedInfo(LeaveReasonCode.RoomClosed));
+            return;
+        }
+
         Render();
         RefreshBasicInteractionHints();
     }

@@ -7,6 +7,87 @@
   일반 보정 빈도 약 58% 감소를 확인했다. 잔여 fallback 및 상대 화면 끊김 분석은
   `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md` 참고. 열린 Unity 인스턴스 때문에
   배치 Test Runner는 실행하지 못했다.
+## 2026-09-18 — 아침→낮 시간 전환 UI
+
+- PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.
+  기존 등장·퇴장 타이밍을 사용하며 화살표는 아침(오른쪽)에서 낮(왼쪽)으로 이동.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode 시각 확인 미실행.
+
+## 2026-09-18 — 컷씬 시간 전환 UI
+
+- UI_TimeTransition.cs와 meta 추가. PhaseTransitionCutscene의 낮→밤·밤→아침에서
+  전용 오버레이 자식으로 생성하고 컷씬 진행률로 동기화, 컷씬 파괴 시 함께 정리.
+- change-time-background 위에 time-icon UV 3등분과 낮/밤/아침 문구 배치.
+  change-time-arrow를 180도 회전하여 아래에서 현재 시간 아이콘을 가리킴.
+- 기본 3.5초 기준 0.70~1.19초 상단 등장, 1.26~2.31초 다음 시간으로 화살표 이동,
+  2.56~2.98초 상단 퇴장. 마지막 검은 화면 전 UI 퇴장 완료.
+- 방 생성 폰트 사용, 입력 차단 없음. 기존 컷씬 길이·서버 준비 게이트 동작 유지.
+- 사용 에셋 2종의 mipmap/NPOT/alpha/Clamp 설정 정리, 기존 GUID 보존.
+- 검증: 신규 소스를 포함한 Runtime dotnet build --no-restore 오류 0(기존 경고 2개),
+  컷씬 코드 diff --check 통과. 실제 Unity Play Mode 애니메이션·해상도 시각 검증 미실행.
+
+## 2026-09-18 — 인게임 HUD 배치 조정
+
+- UI_DayStatus: TimeBackground 낮 (26,-21), 밤 (26,-85), DayBackground (33,-21),
+  GoalBackground (-3.3,265) 적용. 기존 앵커/피벗 기준 anchoredPosition 좌표 사용.
+- ThemeTitle·ThemeLabel Z 회전 낮 5.7도, 밤 10도. 밤 ThemeTitle 왼쪽 정렬,
+  낮/아침에는 중앙 정렬과 낮 회전 복원. 제목을 enum 바인딩에 추가.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode 시각 검증 미실행.
+
+## 2026-09-18 — 밤 인게임 HUD 배경
+
+- UI_DayStatus에서 날짜·시간·목표·주제 배경의 -night 텍스처를 초기화 시 캐싱하고
+  GamePhase.Night 진입 시 교체, 낮/아침에 기존 배경 복원. 매 프레임 Resources 로딩 없음.
+- 밤 시간 배경은 3:1 비율에 맞춰 높이와 아이콘/문구 위치 조정. 밤 DAY 글자는 밝은 크림색 적용.
+- 밤 PNG 4종에 기존 UI 임포트 설정을 사용한 새 meta 추가(기존 meta가 있으면 보존).
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode의 페이즈 전환·레이아웃 시각 검증은 미실행.
+
+## 2026-09-18 — 인게임 HUD 폰트 변경
+
+- UI_DayStatus의 모든 텍스트에 방 생성 UI와 같은 RoomBrowserFonts(KCC-Ganpan SDF)를 적용.
+- 검증: 신규 소스 포함 Runtime dotnet build --no-restore 오류 0, 기존 경고 2개.
+  Unity Play Mode 시각 검증 미실행.
+
+## 2026-09-18 — 인게임 날짜·시간·주제·목표 HUD
+
+- UI_DayStatus.cs와 meta 추가, InGameEntryPoint에서 Fixed 레이어 등록 및 기존 씬 UI 정리 경로 연결.
+- Resources/Art/UI/Extra의 제공된 배경 4종 사용. 좌측 상단 DAY 현재/전체와 페이즈 남은 시간,
+  중앙 상단 오늘의 주제, 좌측 하단 오늘의 목표 배치. time-icon은 UV 3등분으로 낮/밤/아침 전환.
+- PhaseController의 기존 IMGUI 표시 제거. CurrentGoal에 낮 준비 수와 아침 평가 수를 연결하며,
+  목표 문구는 페이즈별 안내다. 별도 목표 할당 시스템은 추가하지 않았다.
+- 컷신·매치 종료·컨트롤러 부재 시 숨김. 공용 TMP 폰트, 자동 글자 크기, raycastTarget=false 적용.
+- 제공된 PNG meta GUID 유지, mipmap 해제·NPOT 원본 크기 유지·Clamp·alpha transparency 설정.
+- 검증: 신규 소스를 임시 MSBuild targets로 포함한 Runtime dotnet build --no-restore 오류 0,
+  기존 경고 2개. 수정 코드 diff --check 통과. Unity 제어 도구 없음: Console·Play Mode 시각 검증 미실행.
+- 기존 사용자 폰트/서버/기타 파일 변경 보존.
+
+
+## 2026-09-18 — 반복 자갈 바닥을 자연스러운 혼합 지면으로 변경
+
+- MainMapGroundPaletteBuilder가 메인 Wetlands 전용 TerrainData/레이어를 만들어 잔디·흙·낙엽·소량 자갈 4종으로 칠한다. 이전 길의 83% 자갈 타일을 흙 중심으로 교체했다.
+- 길 경계는 위치 노이즈로 흐트러뜨리고, 물가와 나무 아래에 다른 비율을 적용한다. 낙엽은 작은 군집으로 제한한다. 공유 서드파티/대기실 레이어는 수정하지 않는다.
+- Tools > Main Map > Paint Organic Ground Palette에서 재적용한다. Wetlands 전체 재생성에도 포함된다.
+- 검증: 높이 샘플 변경 0, TerrainCollider 데이터 일치, 4개 레이어 정상, 알파맵 가중치 합 오차 최대 1/255(저장 양자화), 실제 InGameSandbox Play 콘솔 오류 0. 물가/길 렌더 확인. 지형 충돌과 소품 배치는 유지한다.
+- 캡처: Client/Art/references/MainMap_OrganicGround.png 및 MainMap_OrganicGround_Path.png.
+
+## 2026-09-18 — 메인맵 생활 소품과 야생 정원 확장
+
+- 현재 연결된 PF_MainVillageWetlands에 6종 테마 구역 15곳(화가 작업터·약초 좌판·목재 적치장·퍼골라 쉼터·우물·유적 정원), 꽃/버섯/허브류 326개 추가.
+- MainMapVillageDressingBuilder가 고정 시드로 길·집·랜드마크·개울을 피해서 배치한다. 기존 환경 생성기도 이 단계를 호출한다. 지형과 기존 소품은 유지한다.
+- 직접 조립한 차양·이젤·수레·통·상자·벤치·우물은 재질별 메시로 굽는다. 추가 렌더러 883→545개, 충돌체 228개. 기존 ThirdPartyUsed 식생/유적을 재사용했고 신규 패키지는 없다.
+- 실제 InGameSandbox Play 및 작업터/좌판 이미지 확인. 길 위 캡슐 검사 108지점의 추가 장애물 0, 목재 엄폐벽 레이캐스트 3/3, 콘솔 오류 0. 온라인 다인/목표 기기 FPS 측정은 미실행.
+- 재생성: Tools > Main Map > Dress Village with Workshops and Gardens. 결과 캡처: Client/Art/references/MainMap_Dressing_Workshop.png, MainMap_Dressing_Market.png.
+
+- 2026-09-18 — 우측 키 안내 오른쪽으로 28 UI 단위 이동, 그리기 시작 안내의 서버 연결 상태 제거.
+  Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
+
+
+- 2026-09-18 — 우측 이동·달리기·점프·ESC 안내 행 제거, 기본/추가 목록 통합,
+  구분선·어두운 배경 제거 및 글자 크기 28→24·행 높이 48→40 축소.
+  Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
 
 - 2026-09-18 — 우측 키 안내 DisplayOrder의 V 누락 수정 및 기본 키 구간 7개로 조정.
   Runtime 빌드 오류 0(기존 경고 2개), Play Mode 미검증.
@@ -46,6 +127,75 @@
 - 2026-09-18 — 최신 develop fc9896bf 기반 feat/morning-review-ui 분리. 평가 32/32·HTML25검사·서버 Debug 빌드 통과.
   확대 검사에서는 develop ReviewGallery 강조 대상 테스트 1개 NRE 발생. Draft MR에 제약 기록, 무관 변경 제외.
 
+
+- 2026-09-18 — **[임시 원복]** 서버 `NightDurationSeconds`를 300 → **10**으로 되돌림.
+  무기 검증이 끝나 임시 변경을 모두 정리했다. 코드에 `TEMP_TEST_NIGHT_DURATION` 잔존 0건.
+  반영에는 서버 재빌드 필요. 진단 로그 채널도 앞서 `false`로 원복했다.
+
+- 2026-09-18 — 전기 충격기 전용 프리팹(`PF_PickupTaser`) 삭제. 미구현 무기라 통일된 양식과
+  섞이면 헷갈리기 때문. `PrefabCatalog`의 603 항목, 카탈로그 `LegacyPickupId`, 기본 로스터의
+  `legacyPickup`까지 함께 정리. 번호 603은 재사용 방지로 enum에 남김. 잔존 참조·고아 meta 0건.
+  부수 효과로 `SpawnLegacyPickup`이 도달 불가능해짐(제거 여부 미결).
+
+- 2026-09-18 — 로켓런처 카탈로그 `Model`에 실제 `RPG7` 프리팹 지정(스케일 2 · Y 180°).
+  `PF_PickupBazooka`는 임시 실린더를 끄고 RPG7을 중첩 프리팹으로 붙여 쓰고 있었다
+  (앞선 "내장 실린더" 기록은 비활성 자식만 보고 판단한 오류).
+
+- 2026-09-18 — 로켓런처를 공용 픽업 + 카탈로그 정의로 이관(양식 통일 3/3 완료). `WeaponDefinition`에
+  `PooledProjectileId`를 추가해 전용 로켓 투사체(Pool·트레일·폭발 연출)를 데이터로 지목.
+  폭발 세기·반동을 명시값(35/2/0.8)으로 옮겨 이관 전과 동일하게 유지. 스폰 바인더의
+  무기 타입 분기가 전부 사라져 `CatalogWeapon` 순회 하나만 남음. 죽은 코드
+  `SpawnTestPickupIfMissing`·`FindClub` 제거. 외형은 공용 임시 형상으로 바뀜(전용 쪽도
+  실제 모델이 아닌 실린더였음). **컴파일·Play Mode 미실행.**
+
+- 2026-09-18 — 돼지 스킨 방망이 공격 모션 수정. `animator_motion_bat.controller`의
+  `BasicAttack`이 본 경로 바인딩 0개인 `BatAttack_PigRig_Humanoid.anim`을 가리키고 있었다.
+  정상 클립 `BatAttack_PigRig.anim`으로 교체(guid 1개 변경). Play Mode 미확인.
+
+- 2026-09-18 — 호스트가 때릴 때 기절 게이지가 2배로 쌓이던 문제 수정. `CatalogWeapon`의
+  근접·히트스캔에 권위 세션 가드(`IsHostJudged`)가 없어 로컬 판정과 2707/2708 확정이
+  중복 적용됐다(호스트에서는 로컬 대상이 곧 권위 액터). 연출은 유지하고 기절·넉백·
+  그림 떨어뜨리기만 건너뛴다. 이관 이전부터 있던 결함이며 게이지 15인 방망이에서 처음 드러남.
+
+- 2026-09-18 — **[임시]** 멀티플레이 무기 검증을 위해 서버 `NightDurationSeconds`를
+  10 → 300으로 상향. `GameLoopService.h`의 `TEMP_TEST_NIGHT_DURATION` 표시. 원본 줄을 주석으로
+  남겨 두었고 **커밋 전 되돌려야 함**. 반영에는 서버 재빌드 필요. 클라이언트 변경 없음.
+
+- 2026-09-18 — 야구방망이 카탈로그 `Model`에 실제 방망이 프리팹(`Baseball_Bat_03`) 지정.
+  `PICKUP_CLUB`(604)이 `PF_PickupClub`이 아니라 `PF_Temp_PickupClub`에 매핑돼 있어 원래부터
+  팩 메시를 쓰고 있었음(앞선 "회색 원기둥" 기록은 미사용 프리팹을 본 오류). 해당 팩은
+  `.gitignore` 대상이 아님을 확인. 근접 루트 오프셋 상쇄로 `ModelLocalPosition (0,0,0.05)`,
+  `WeaponModelBuilder`에 `LODGroup.ForceLOD(0)` 추가(손에 든 무기가 LOD로 사라지는 것 방지).
+
+- 2026-09-18 — 야구방망이를 공용 픽업 + 카탈로그 정의로 이관(양식 통일 2/3). 카탈로그에만
+  있고 적용된 적 없던 사거리 3·넉백 4를 실제 유효값 2.2·2.2로 맞추고, 명중 이펙트를
+  `FX_HOVL_HIT`(306) 풀 경로로 지정. 90도 눕히기를 원거리 임시 형상에만 걸도록 축소.
+  스폰 바인더의 `PickupStunWeapon` 분기 제거 — 남은 타입 분기는 바주카 하나.
+  외형은 공용 임시 형상이라 0.15m 위로 올라가고 색이 달라짐(실제 모델 도입은 사용자 판단).
+  **컴파일·Play Mode 미실행.**
+
+- 2026-09-18 — 권총이 손에서 0.1m 앞으로 뜨던 문제 수정. `LateUpdate`가 원거리 무기 루트에
+  주는 `(0,0,0.1)`을 `HitscanGun`(루트 0)이 쓰지 않았던 차이. 공용 오프셋은 두고 권총
+  `ModelLocalPosition.z`만 0.08 → -0.02. 사용자 Play Mode로 이펙트·장착 자세·기존 3종
+  외형은 정상 확인, 이 수정은 재확인 전.
+
+- 2026-09-18 — 장착 시 총이 누워 들리던 문제 수정. `CatalogWeapon.PickUp`의 90도 보정은
+  모델이 없을 때의 임시 원기둥 전용인데 모델 무기에도 걸려 모델만 눕고 있었다. 조건을
+  `_modelInstance == null`로 바꾸고(함정 예외 흡수), 옛 기준에 맞춰 적혀 있던 스턴건·
+  섬광탄·연막탄의 모델 위치/회전을 현재 외형이 유지되도록 환산. 원격 화면은 이 경로를
+  타지 않아 정상이었다. **컴파일·Play Mode 미실행, 세 무기 외형 육안 확인 필요.**
+
+- 2026-09-18 — 권총 착탄/머즐 이펙트 소실 수정. 카탈로그가 참조하던 Epic Toon FX 팩이
+  `.gitignore` 대상이라 저장소에 없어 guid 참조가 끊긴 것이 원인. `WeaponDefinition`에
+  풀 이펙트 번호·지속 4개 필드를 추가하고(팩 참조보다 우선) 권총을 `FX_HOVL_MUZZLE`(305)·
+  `FX_HOVL_HIT`(306)로 복원. `CatalogWeapon`의 이펙트 재생 4곳을 헬퍼 둘로 통합(2708 확정
+  연출 포함). **컴파일·Play Mode 미실행.**
+
+- 2026-09-18 — 권총을 전용 프리팹(HitscanGun)에서 공용 픽업 + 카탈로그 정의로 이관(무기 양식
+  통일 1/3). `WeaponDefinition`에 산탄·자체반동·화면흔들림·발사음·탄도 7개 필드를 추가하고
+  `CatalogWeapon`이 히트스캔에서 자기 제외 필터와 `Painting.KnockLoose`를 수행하도록 보강.
+  카탈로그 권총 수치는 이관 전 실제 동작을 복사(사거리 120·탄창 8·재장전 1.5). 스폰 바인더의
+  HitscanGun 타입 분기 제거. **C# 컴파일·Play Mode 모두 미실행**(Library 없음, Unity 미기동).
 
 - 2026-09-18 — 기본 조작을 상단, 추가 상호작용을 하단으로 정렬하고 조건부 가로 구분선 추가.
   그림 편집 좌클릭 드래그와 전투 공격·발사·우클릭 조준 안내 및 Editor 회귀 테스트 추가.
