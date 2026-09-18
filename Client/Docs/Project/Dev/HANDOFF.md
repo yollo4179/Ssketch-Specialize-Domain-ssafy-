@@ -1,5 +1,64 @@
 # AI Handoff
 
+
+## 2026-09-18 — 아침→낮 시간 전환 UI
+
+- PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.
+  기존 등장·퇴장 타이밍을 사용하며 화살표는 아침(오른쪽)에서 낮(왼쪽)으로 이동.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode 시각 확인 미실행.
+
+## 2026-09-18 — 컷씬 시간 전환 UI
+
+- UI_TimeTransition.cs와 meta 추가. PhaseTransitionCutscene의 낮→밤·밤→아침에서
+  전용 오버레이 자식으로 생성하고 컷씬 진행률로 동기화, 컷씬 파괴 시 함께 정리.
+- change-time-background 위에 time-icon UV 3등분과 낮/밤/아침 문구 배치.
+  change-time-arrow를 180도 회전하여 아래에서 현재 시간 아이콘을 가리킴.
+- 기본 3.5초 기준 0.70~1.19초 상단 등장, 1.26~2.31초 다음 시간으로 화살표 이동,
+  2.56~2.98초 상단 퇴장. 마지막 검은 화면 전 UI 퇴장 완료.
+- 방 생성 폰트 사용, 입력 차단 없음. 기존 컷씬 길이·서버 준비 게이트 동작 유지.
+- 사용 에셋 2종의 mipmap/NPOT/alpha/Clamp 설정 정리, 기존 GUID 보존.
+- 검증: 신규 소스를 포함한 Runtime dotnet build --no-restore 오류 0(기존 경고 2개),
+  컷씬 코드 diff --check 통과. 실제 Unity Play Mode 애니메이션·해상도 시각 검증 미실행.
+
+## 2026-09-18 — 인게임 HUD 배치 조정
+
+- UI_DayStatus: TimeBackground 낮 (26,-21), 밤 (26,-85), DayBackground (33,-21),
+  GoalBackground (-3.3,265) 적용. 기존 앵커/피벗 기준 anchoredPosition 좌표 사용.
+- ThemeTitle·ThemeLabel Z 회전 낮 5.7도, 밤 10도. 밤 ThemeTitle 왼쪽 정렬,
+  낮/아침에는 중앙 정렬과 낮 회전 복원. 제목을 enum 바인딩에 추가.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode 시각 검증 미실행.
+
+## 2026-09-18 — 밤 인게임 HUD 배경
+
+- UI_DayStatus에서 날짜·시간·목표·주제 배경의 -night 텍스처를 초기화 시 캐싱하고
+  GamePhase.Night 진입 시 교체, 낮/아침에 기존 배경 복원. 매 프레임 Resources 로딩 없음.
+- 밤 시간 배경은 3:1 비율에 맞춰 높이와 아이콘/문구 위치 조정. 밤 DAY 글자는 밝은 크림색 적용.
+- 밤 PNG 4종에 기존 UI 임포트 설정을 사용한 새 meta 추가(기존 meta가 있으면 보존).
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 코드 diff --check 통과.
+  Unity Play Mode의 페이즈 전환·레이아웃 시각 검증은 미실행.
+
+## 2026-09-18 — 인게임 HUD 폰트 변경
+
+- UI_DayStatus의 모든 텍스트에 방 생성 UI와 같은 RoomBrowserFonts(KCC-Ganpan SDF)를 적용.
+- 검증: 신규 소스 포함 Runtime dotnet build --no-restore 오류 0, 기존 경고 2개.
+  Unity Play Mode 시각 검증 미실행.
+
+## 2026-09-18 — 인게임 날짜·시간·주제·목표 HUD
+
+- UI_DayStatus.cs와 meta 추가, InGameEntryPoint에서 Fixed 레이어 등록 및 기존 씬 UI 정리 경로 연결.
+- Resources/Art/UI/Extra의 제공된 배경 4종 사용. 좌측 상단 DAY 현재/전체와 페이즈 남은 시간,
+  중앙 상단 오늘의 주제, 좌측 하단 오늘의 목표 배치. time-icon은 UV 3등분으로 낮/밤/아침 전환.
+- PhaseController의 기존 IMGUI 표시 제거. CurrentGoal에 낮 준비 수와 아침 평가 수를 연결하며,
+  목표 문구는 페이즈별 안내다. 별도 목표 할당 시스템은 추가하지 않았다.
+- 컷신·매치 종료·컨트롤러 부재 시 숨김. 공용 TMP 폰트, 자동 글자 크기, raycastTarget=false 적용.
+- 제공된 PNG meta GUID 유지, mipmap 해제·NPOT 원본 크기 유지·Clamp·alpha transparency 설정.
+- 검증: 신규 소스를 임시 MSBuild targets로 포함한 Runtime dotnet build --no-restore 오류 0,
+  기존 경고 2개. 수정 코드 diff --check 통과. Unity 제어 도구 없음: Console·Play Mode 시각 검증 미실행.
+- 기존 사용자 폰트/서버/기타 파일 변경 보존.
+
+
 ## 2026-09-18 — 반복 자갈 바닥을 자연스러운 혼합 지면으로 변경
 
 - MainMapGroundPaletteBuilder가 메인 Wetlands 전용 TerrainData/레이어를 만들어 잔디·흙·낙엽·소량 자갈 4종으로 칠한다. 이전 길의 83% 자갈 타일을 흙 중심으로 교체했다.
@@ -15,6 +74,7 @@
 - 직접 조립한 차양·이젤·수레·통·상자·벤치·우물은 재질별 메시로 굽는다. 추가 렌더러 883→545개, 충돌체 228개. 기존 ThirdPartyUsed 식생/유적을 재사용했고 신규 패키지는 없다.
 - 실제 InGameSandbox Play 및 작업터/좌판 이미지 확인. 길 위 캡슐 검사 108지점의 추가 장애물 0, 목재 엄폐벽 레이캐스트 3/3, 콘솔 오류 0. 온라인 다인/목표 기기 FPS 측정은 미실행.
 - 재생성: Tools > Main Map > Dress Village with Workshops and Gardens. 결과 캡처: Client/Art/references/MainMap_Dressing_Workshop.png, MainMap_Dressing_Market.png.
+
 ## 2026-09-18 — 키 안내 여백·그리기 문구 정리
 
 - UI_InteractionPrompt.cs: 오른쪽 위치 오프셋 -48→-20으로 조정(오른쪽으로 28 UI 단위 이동).
