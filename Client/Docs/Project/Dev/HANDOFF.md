@@ -1,5 +1,14 @@
 # AI Handoff
 
+## 2026-09-18 — feat/morning-review-ui 인계
+
+- 최신 원격 develop fc9896bf에서 분기. 이전 에셋 브랜치는 원격 병합 완료. 평가 변경만 선별 커밋/푸시/Draft MR 대상으로 준비.
+- 최신 코드에서 평가 테스트 32/32, 기본 HTML 25검사 통과. 이전 Unity 15렌더/격리 Play Mode 기록은 아래 절 참조.
+- 확대 실행 50개 중 develop의 ReviewGallery 그림 강조 대상 테스트 1개 NullReferenceException. 원본 테스트/런타임 변경하지 않음.
+- Server/Server.vcxproj Debug x64 빌드 성공. SolutionDir를 저장소의 Server/로 명시해야 include 경로가 맞는다. C4828 경고는 기존 소스.
+- 코드/프리팹 충돌 없음. 개발 문서 3개는 양쪽 기록 보존. v10 시안/공용 폰트/캐릭터/무기/아트 메타는 커밋 제외.
+- 남은 폰트 임포트/실서버 검증과 위 확대 테스트는 MR 해제 전 확인. 실제 develop 병합은 수행하지 않는다.
+
 
 - 우측 안내의 기본 키 6종을 상단으로 정렬하고 두 섹션이 모두 있을 때만 HintSeparator를 표시한다.
   PlayerInteractor는 편집 UI의 좌클릭 드래그와 전투 상태의 공격/발사/3인칭 우클릭 조준을 추가한다.
@@ -31,6 +40,20 @@
 - 검증: Runtime 빌드 오류 0(기존 Combat 경고 2개), 신규 테스트를 포함한 Editor 빌드 오류 0
   (기존 경고 15개), 이번 변경 파일 대상 `git diff --check` 통과. Unity가 열린 상태여서 Editor 테스트 실행,
   Play Mode 배치 및 실제 URP 외곽선 외관은 확인하지 않았다.
+
+## 2026-09-18 — 평가 입력 UI 적용
+
+- develop e3e6fa19와 HEAD 15b81b02 평가 경로 동일 확인. 사용자 승인: 한 점 선택, 제출 후 닫기, 60자 유지.
+- UI_MorningReview.cs/기존 prefab을 함께 전달한다. 새 CommentCountLabel/_presentationFont 바인딩 포함.
+  생성/검증: MorningReviewArtBuilder.cs, MorningReviewPreviewRenderer.cs. PrefabCatalog/GUID 유지, 씬 수정 없음.
+- 기존 테스트의 Collider 없는 Painting 생성을 보정. 추가 검증: 복원/취소/빈 상태/60자 실제 문자 입력/종횡비/패딩/겹침.
+- Unity 15렌더, HTML49검사, EditMode32/32 통과. 격리 Play Mode 실제 Raycaster 트랙 클릭8점, 80자→60자,
+  등록 닫힘/입력 차단 해제, QA 재오픈 복원, 가상 Keyboard ESC 닫힘 확인.
+- 사용자 레이아웃 지적에 두 내부 패널 높이 통일, 버튼/안내 내부 배치, 안전 여백·컨트롤 겹침 검사 추가.
+- 실서버/전체 게임 E2E/OS IME/Player 빌드는 미검증. 전달은 Docs/UI/WOODLAND_UI_INTEGRATION.md 최신 절.
+- StartScene/Play Off/dirty=false 복원. 기존 폰트/캐릭터/무기/아트 메타 변경 보존. 전달 상태는 위 별도 브랜치 절 기준.
+- 공용 HeritageCare SDF NativeFormatImporter 일관성 오류 기록/대상 재임포트 후 재발. 캐시 삭제/재생성하지 않음.
+  컴파일/렌더/테스트 통과와 별개인 남은 환경 이슈로 전달한다. 상세는 적용 가이드에 기록.
 
 ## 2026-09-18 — 목재 대기실 시안 제거
 

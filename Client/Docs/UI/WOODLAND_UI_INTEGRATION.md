@@ -1,5 +1,59 @@
 # Woodland UI v9 적용 인계 가이드
 
+## 2026-09-18 — 평가 입력 UI 실제 적용
+
+머지 준비: 최신 `origin/develop fc9896bf`에서 `feat/morning-review-ui`를 생성했다.
+기존 `feat/ingame-ui-assets`는 develop에 병합 완료되어 재사용하지 않는다.
+새 브랜치의 평가 코드/프리팹/도구/검증 자료만 함께 받는다. 별도 로컬 v10 시안과 공용 폰트 캐시는 이 MR에서 제외한다.
+최신 기준 재검증: 평가 3개 suite 32/32, 기본 HTML 25검사 통과. 서버 Debug x64 빌드 완료(기존 C4828 경고).
+확대 검사 50개 중 `ReviewGalleryTests.평가_자리의_강조_대상은_콜라이더_앵커가_아니라_실제_그림이다`에서
+NullReferenceException 발생. 해당 테스트/그림 런타임은 develop 원본이며 이번 MR에서 변경하지 않았다.
+전체 검사 통과로 간주하지 않으며 이 항목과 아래 폰트/서버 왕복 검증은 Draft MR 해제 전 확인한다.
+
+원격 develop `e3e6fa19`와 작업 HEAD `15b81b02`의 평가 코드는 동일했다. 사용자 승인으로 단일 그림 평가를 유지했다.
+아래 시각 전용 6종 안내와 별개로 **평가 입력 카드만 실제 런타임 적용**했다. 결과 컷신/정산/방 목록/대기실은 미변경.
+
+### 다른 작업자의 적용 순서
+
+1. `UI/Derived/UI_MorningReview.cs`와 `UI/Prefabs/UI_MorningReview.prefab` 및 기존 meta를 **함께** 받는다.
+   코드만 받으면 새 `CommentCountLabel` 바인딩이 없어 초기화에 실패한다.
+2. 의존 에셋은 `UI/Shared/Textures/Woodland/` Sprite와 기존 `Shared/Fonts/Resources/Fonts/HeritageCare SDF.asset`.
+   메타/GUID를 보존한다. 새 Canvas나 평가 카드를 씬에 추가하지 않는다.
+3. 기존 PrefabCatalog의 MORNING_REVIEW는 같은 GUID `cd1a6e8c2d45a364fa8253b0c295da47`을 참조한다.
+   MorningReviewStage → PrefabFactory → UIManager 경로로 적용되므로 씬/카탈로그 재연결이 필요 없다.
+4. 아침에 그림 앞 E → 점수/한줄평 → 등록 후 닫힘 → 같은 그림 E로 수정 → 입력 중 ESC 닫기를 확인한다.
+   0~10 정수/기본 5/60자/작성자 비공개/단일 그림/기존 서버 제출 및 페이즈 흐름을 유지했다.
+5. 재현: `Tools > SSketch > Evaluation > Render and Verify Review`.
+   Editor 렌더에만 `Art/UI/Prototypes/InGameHUD/review-sample-painting.png`, `prototype-background-clean.png`가 필요하다.
+   제품은 이 샘플이 아닌 실제 PaintingSurface.Texture를 표시한다.
+
+### 레이아웃 재편집
+
+- 생성 원본: `Tools/Editor/MorningReviewArtBuilder.cs`. `Apply Woodland Review Style` 메뉴는 스타일을 다시 굽는다.
+  수동 수정은 덮이므로 먼저 생성기에 반영한다. 기존 프리팹 GUID/입력 컴포넌트 참조를 유지한다.
+- 1920×1080/Match .5 기준 1120×760, 주제 2줄 공간, 그림과 입력 종이 높이를 통일했다.
+- 입력 종이 좌우 24/상하 8px, 그림 매트 좌우 16/상하 10px 안전 여백 및 컨트롤/라벨 간 겹침을 검사한다.
+  버튼과 안내는 종이 내부에 포함한다. PreviewBounds의 FitInParent로 그림 종횡비를 유지한다.
+- 한줄평은 60자를 화면에서 줄바꿈 표시하며 Enter는 입력 확정이다. 동적 문구는 TMP 평문이다.
+- 슬라이더 트랙 전체 48px 높이가 클릭 영역이다. 장식은 raycast를 받지 않는다.
+- 기존 신규 제작 Woodland 키트/공용 HeritageCare 사용. MainPage/RoomBrowser 아트 재사용 없음.
+
+### 검증 범위
+
+- Unity 15렌더: 1280×720, 1920×1080, 2560×1440, 1280×960, 2560×1080 × 기본/긴 주제+60자/빈 그림.
+  결과는 `review-unity-verification.json`, `review-unity-*.png`. 글자 넘침/잘림/누락 스크립트/화면 이탈/내부 여백/겹침 검사.
+- EditMode: MorningReviewUITests, PaintingReviewTests, ReviewSubmissionTests **32/32 통과**. 기존 Collider 없는 테스트 그림 생성 보정.
+- 격리 임시 씬의 실제 Play Mode: GraphicRaycaster 트랙 클릭 8점, 80자 입력→60자 제한, 제출 이벤트/창 닫힘/입력 차단 해제,
+  QA 재오픈 시 값 복원/평가 수정 표시, 가상 Keyboard ESC 닫힘 확인. 제품 Stage의 제출 후 닫힘은 변경하지 않았다.
+- HTML의 이전/다음/자동 이동/100자 입력 제거. `node verify-review-ui.cjs <node_modules>` 기본 25검사.
+  이전 로컬 크레용 예시까지 포함한 49검사는 `--include-crayon` 옵션이며 해당 시안은 별도 미커밋 작업이다.
+  옛 v8~v10 검증 JSON/목록 평가 전제 스크립트는 과거 기록이며 현 평가 검증에 쓰지 않는다.
+- 미검증: 실서버/다중 클라이언트 왕복, 인게임 전체 페이즈 E2E, 한국어 OS IME 조합 입력, Player 빌드.
+  StartScene/Play Off/dirty=false 복원. 기존 무관한 변경/공용 폰트 캐시 보존. 평가 변경만 새 브랜치로 전달한다.
+- 남은 환경 이슈: 검증 후 공용 HeritageCare SDF.asset에 `NativeFormatImporter generated inconsistent result` 오류가 기록됐다.
+  해당 에셋만 ForceUpdate 재임포트해도 재발한다. 폰트/atlas/원본 참조는 존재하고 최종 렌더/32테스트/Play 입력은 통과했다.
+  기존 dirty 폰트 변경을 보존하기 위해 캐시 초기화·에셋 재생성·Library 삭제는 하지 않았다. 배포 전 별도 확인 필요.
+
 2026-09-17 · 에셋 브랜치 `feat/ingame-ui-assets` · 통합된 develop `bfd56c7b`.
 
 ## 범위 제외 — 수정하지 않을 화면

@@ -1,5 +1,8 @@
 # Development Log
 
+- 2026-09-18 — 최신 develop fc9896bf 기반 feat/morning-review-ui 분리. 평가 32/32·HTML25검사·서버 Debug 빌드 통과.
+  확대 검사에서는 develop ReviewGallery 강조 대상 테스트 1개 NRE 발생. Draft MR에 제약 기록, 무관 변경 제외.
+
 
 - 2026-09-18 — 기본 조작을 상단, 추가 상호작용을 하단으로 정렬하고 조건부 가로 구분선 추가.
   그림 편집 좌클릭 드래그와 전투 공격·발사·우클릭 조준 안내 및 Editor 회귀 테스트 추가.
@@ -21,6 +24,11 @@
 - 2026-09-18 — 대기방·인게임 우측 안내에 WASD 이동, Shift 달리기, Space 점프, ESC 메뉴를
   추가하고 대기방 T 채팅·Tab 명단 안내를 연결. 채팅/명단/메뉴 진입에 따라 닫기 안내로 교체하고
   인게임 편집·평가·컷신에는 이동 안내를 숨긴다. Runtime/Editor 빌드 오류 0, Play Mode 미실행.
+
+- 2026-09-18 — develop 단일 그림 평가를 유지해 UI_MorningReview를 목재/종이 스타일로 적용.
+  60자 카운터/원본 비율/내부 여백·겹침 검사 추가, HTML 목록 탐색 제거. Unity15렌더·HTML49검사,
+  격리 Play Mode 제출·재평가·ESC 확인. 실서버/전체 게임 E2E/Player 빌드 미검증.
+  최종 EditMode32/32 통과. 공용 HeritageCare 폰트 임포트 일관성 오류는 재임포트 후에도 남아 인계에 기록.
 
 - 2026-09-18 — develop 대기실을 기준으로 삼아 목재 대기실 시안 프리팹 4개·렌더 PNG 6개와 생성/미리보기 코드를 제거.
   Editor dotnet 빌드 오류 0, Unity Console 에러·경고 0. 미리보기 재렌더·Play Mode 미실행.

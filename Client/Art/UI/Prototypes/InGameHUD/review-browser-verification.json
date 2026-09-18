@@ -1,0 +1,105 @@
+{
+  "checks": [
+    {
+      "name": "ingame-hud-prototype.html obsolete controls removed",
+      "passed": true
+    },
+    {
+      "name": "60 character contract",
+      "passed": true
+    },
+    {
+      "name": "counter updates",
+      "passed": true
+    },
+    {
+      "name": "layout ingame-hud-prototype.html 1280: ",
+      "passed": true
+    },
+    {
+      "name": "submit closes without navigation",
+      "passed": true
+    },
+    {
+      "name": "reopen restores submitted values",
+      "passed": true
+    },
+    {
+      "name": "Escape closes while typing",
+      "passed": true
+    },
+    {
+      "name": "unsubmitted edits discarded",
+      "passed": true
+    },
+    {
+      "name": "ingame-hud-prototype.html obsolete controls removed",
+      "passed": true
+    },
+    {
+      "name": "60 character contract",
+      "passed": true
+    },
+    {
+      "name": "counter updates",
+      "passed": true
+    },
+    {
+      "name": "layout ingame-hud-prototype.html 1920: ",
+      "passed": true
+    },
+    {
+      "name": "submit closes without navigation",
+      "passed": true
+    },
+    {
+      "name": "reopen restores submitted values",
+      "passed": true
+    },
+    {
+      "name": "Escape closes while typing",
+      "passed": true
+    },
+    {
+      "name": "unsubmitted edits discarded",
+      "passed": true
+    },
+    {
+      "name": "ingame-hud-prototype.html obsolete controls removed",
+      "passed": true
+    },
+    {
+      "name": "60 character contract",
+      "passed": true
+    },
+    {
+      "name": "counter updates",
+      "passed": true
+    },
+    {
+      "name": "layout ingame-hud-prototype.html 2560: ",
+      "passed": true
+    },
+    {
+      "name": "submit closes without navigation",
+      "passed": true
+    },
+    {
+      "name": "reopen restores submitted values",
+      "passed": true
+    },
+    {
+      "name": "Escape closes while typing",
+      "passed": true
+    },
+    {
+      "name": "unsubmitted edits discarded",
+      "passed": true
+    },
+    {
+      "name": "no browser errors",
+      "passed": true
+    }
+  ],
+  "errors": []
+}
