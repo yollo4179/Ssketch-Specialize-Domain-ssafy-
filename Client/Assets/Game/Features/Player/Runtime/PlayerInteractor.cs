@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -35,6 +36,10 @@ public sealed class PlayerInteractor : MonoBehaviour
     private CharacterMotor _motor;
     private Transform _holdPoint;
     private UI_InteractionPrompt _promptUI;
+    private readonly List<InteractionPromptHint> _promptHints =
+        new List<InteractionPromptHint>(4);
+    private readonly InteractionOutlineHighlight _interactionHighlight =
+        new InteractionOutlineHighlight();
 
     private IInteractable _lockedInteractable;
 
@@ -107,8 +112,10 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             if (_promptUI != null)
             {
-                _promptUI.HidePrompt();
+                _promptUI.ClearHints(this);
             }
+
+            _interactionHighlight.SetTarget(null);
 
             return;
         }
@@ -125,25 +132,37 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     // ---- Interaction prompt HUD ----
 
-    /// <summary>매 프레임 "지금 뭘 누르면 뭐가 되는지" 안내 문구를 갱신합니다. 우선순위:
-    /// 그리는 중이면 종료 안내 > 범위 내 IInteractable > 범위 내 CarryableObject(F) >
-    /// 들고 있는 중이면 놓기 안내 > 없으면 숨김.</summary>
-    /// <summary>지금 어떤 키로 무엇이 되는지 안내합니다.
-    ///
-    /// E(집기/상호작용)와 F(그리기/보강)는 동시에 가능할 수 있으므로 각각의 문구를 모아
-    /// 한 줄로 합칩니다 — 밤에 자기 그림 앞이면 "E 들기"와 "F 보강"이 둘 다 됩니다.
-    /// 아이템 안내는 주변에 아무 대상도 없을 때만 띄우는 최후순위입니다. 밤에는 거의 항상
-    /// 아이템을 들고 있어서, 이걸 위로 두면 그림 안내를 완전히 가려버립니다.</summary>
+    /// <summary>지금 어떤 키로 무엇이 되는지 우측 목록에 제출합니다.
+    /// E와 F는 동시에 활성화할 수 있습니다. 낮 이젤도 밤 그림처럼 F 항목으로 표시하고,
+    /// 낮 이젤·밤 그림·아침 평가 그림은 선택 중 외곽선을 표시합니다.
+    /// 아이템 안내는 주변 대상보다 낮은 우선순위입니다.</summary>
     private void UpdateInteractionPrompt()
     {
         if (_promptUI == null)
         {
+            _interactionHighlight.SetTarget(null);
             return;
         }
 
+        _promptHints.Clear();
+        Transform highlightTarget = null;
+
         if (_lockedInteractable != null)
         {
-            _promptUI.ShowPrompt(_lockedInteractable.InteractPromptText);
+            highlightTarget = ResolveHighlightTarget(_lockedInteractable);
+            eInteractionPromptKey key = _lockedInteractable is IDrawInteractable
+                ? eInteractionPromptKey.F
+                : eInteractionPromptKey.E;
+            _promptHints.Add(new InteractionPromptHint(
+                key,
+                WithoutKeyPrefix(_lockedInteractable.InteractPromptText, KeyText(key)),
+                priority: 100));
+
+            if (_lockedInteractable is IDrawInteractable drawing && drawing.IsEditing)
+                _promptHints.Add(new InteractionPromptHint(
+                    eInteractionPromptKey.MouseLeft, "드래그하여 그리기", 100));
+
+            ApplyPromptState(highlightTarget);
             return;
         }
 
@@ -151,44 +170,126 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 문구가 "그림"으로 고정이었지만, 이제 고양이·고래도 들 수 있어 대상 이름을 씁니다.
         if (_heldCarryable != null)
         {
-            _promptUI.ShowPrompt(
-                "E : " + HeldCarryableName() + " 놓기 · R : 던지기");
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.E, HeldCarryableName() + " 놓기", 80));
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.R, "던지기", 80));
+            ApplyPromptState(null);
             return;
         }
 
         Vector3 origin = transform.position + _searchOriginOffset;
 
-        string drawHint = null;
         IInteractable surface = FindNearestInteractable(origin, drawSurfacesOnly: true);
         if (surface != null)
         {
-            drawHint = surface.InteractPromptText;
+            highlightTarget = ResolveHighlightTarget(surface);
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.F,
+                WithoutKeyPrefix(surface.InteractPromptText, "F"),
+                priority: 60));
         }
 
-        string interactHint = ResolveInteractHint(origin);
-
-        if (interactHint != null || drawHint != null)
+        string interactHint = ResolveInteractHint(origin, out IInteractable interactable);
+        if (interactHint != null)
         {
-            _promptUI.ShowPrompt(
-                interactHint != null && drawHint != null
-                    ? interactHint + " · " + drawHint
-                    : interactHint ?? drawHint);
-            return;
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.E,
+                WithoutKeyPrefix(interactHint, "E"),
+                priority: 70));
+
+            Transform interactHighlight = ResolveHighlightTarget(interactable);
+            if (interactHighlight != null) highlightTarget = interactHighlight;
         }
 
         if (HeldItemUtility.IsEquipped)
         {
-            _promptUI.ShowPrompt("E : 아이템 내려놓기 · 1 : 맨손 · 2 : 아이템");
-            return;
-        }
+            if (interactHint == null)
+            {
+                _promptHints.Add(new InteractionPromptHint(
+                    eInteractionPromptKey.E, "아이템 내려놓기", 20));
+            }
 
-        if (HeldItemUtility.IsHolstered)
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.One, "맨손", 20));
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.Two, "아이템", 20));
+        }
+        else if (HeldItemUtility.IsHolstered)
         {
-            _promptUI.ShowPrompt("2 : 아이템 다시 들기");
-            return;
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.Two, "아이템 다시 들기", 20));
         }
 
-        _promptUI.HidePrompt();
+        if (PlayerActionGate.IsCombatPhase && PlayerActionGate.CanUseHeldItem)
+        {
+            if (HeldItemUtility.IsRangedEquipped)
+            {
+                if (PlayerCameraController.Local != null &&
+                    PlayerCameraController.Local.CurrentMode != eCameraViewMode.FirstPerson)
+                    _promptHints.Add(new InteractionPromptHint(
+                        eInteractionPromptKey.MouseRight, "누르고 조준", 20));
+                if (PlayerActionGate.IsAiming)
+                    _promptHints.Add(new InteractionPromptHint(
+                        eInteractionPromptKey.MouseLeft, "발사", 20));
+            }
+            else
+                _promptHints.Add(new InteractionPromptHint(
+                    eInteractionPromptKey.MouseLeft, HeldItemUtility.IsEquipped ? "아이템 사용" : "맨손 공격", 20));
+        }
+
+        ApplyPromptState(highlightTarget);
+    }
+
+    private void ApplyPromptState(Transform highlightTarget)
+    {
+        _promptUI.SetHints(this, _promptHints);
+        _interactionHighlight.SetTarget(highlightTarget);
+    }
+
+    private static Transform ResolveHighlightTarget(IInteractable interactable)
+    {
+        // 접근 가능한 대상을 알리는 효과이므로, 캔버스 편집 UI에 들어간 뒤에는 제거합니다.
+        // 온라인 편집 허가를 기다리는 동안에는 IsEditing이 아직 false라 강조가 유지됩니다.
+        if (interactable is IDrawInteractable drawInteractable && drawInteractable.IsEditing)
+            return null;
+
+        if (interactable is PaintingEasel easel) return easel.transform;
+        if (interactable is PaintingTouchUp touchUp) return touchUp.transform;
+        if (interactable is ReviewStand reviewStand) return reviewStand.InteractionHighlightTarget;
+        return null;
+    }
+
+    private static string WithoutKeyPrefix(string message, string key)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return string.Empty;
+
+        string trimmed = message.Trim();
+        string colonPrefix = key + " :";
+        if (trimmed.StartsWith(colonPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed.Substring(colonPrefix.Length).TrimStart();
+        }
+
+        string plainPrefix = key + " ";
+        return trimmed.StartsWith(plainPrefix, StringComparison.OrdinalIgnoreCase)
+            ? trimmed.Substring(plainPrefix.Length).TrimStart()
+            : trimmed;
+    }
+
+    private static string KeyText(eInteractionPromptKey key)
+    {
+        switch (key)
+        {
+            case eInteractionPromptKey.One: return "1";
+            case eInteractionPromptKey.Two: return "2";
+            default: return key.ToString();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        _interactionHighlight.Dispose();
     }
 
     /// <summary>들고 있는 것의 이름입니다. 그림은 Painting이 있으면 바로 알 수 있고,
@@ -204,9 +305,9 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// <summary>E 키로 지금 무엇이 되는지 한 줄로 돌려줍니다. 없으면 null입니다.
     /// 일반 상호작용 대상이 그림 집기보다 우선인데, 이는 UpdateInteract의 실제 처리
     /// 순서와 같아야 안내와 동작이 어긋나지 않습니다.</summary>
-    private string ResolveInteractHint(Vector3 origin)
+    private string ResolveInteractHint(Vector3 origin, out IInteractable interactable)
     {
-        IInteractable interactable = FindNearestInteractable(origin, drawSurfacesOnly: false);
+        interactable = FindNearestInteractable(origin, drawSurfacesOnly: false);
         if (interactable != null)
         {
             return interactable.InteractPromptText;
@@ -819,6 +920,12 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_promptUI != null)
+        {
+            _promptUI.ClearHints(this);
+        }
+
+        _interactionHighlight.SetTarget(null);
         if (_heldCarryable != null)
         {
             Drop();

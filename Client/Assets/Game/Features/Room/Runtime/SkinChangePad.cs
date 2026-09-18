@@ -10,6 +10,11 @@ using UnityEngine.InputSystem;
 public sealed class SkinChangePad : PadBase
 {
     public const string PromptText = "Q / E : 스킨 변경";
+    private static readonly InteractionPromptHint[] PromptHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Q, "이전 스킨"),
+        new InteractionPromptHint(eInteractionPromptKey.E, "다음 스킨")
+    };
 
     [SerializeField] private Renderer _statusRenderer;
     [SerializeField] private Color _idleColor = new(.55f, .25f, .85f, 1f);
@@ -49,8 +54,8 @@ public sealed class SkinChangePad : PadBase
         {
             _containsLocalPlayer = overlapping;
             ApplyStatusColor(overlapping ? _activeColor : _idleColor);
-            if (overlapping) _promptUI?.ShowPrompt(PromptText);
-            else _promptUI?.HidePrompt();
+            if (overlapping) _promptUI?.SetHints(this, PromptHints);
+            else _promptUI?.ClearHints(this);
         }
 
         if (!overlapping) return;
@@ -62,7 +67,7 @@ public sealed class SkinChangePad : PadBase
 
     private void OnDisable()
     {
-        if (_containsLocalPlayer) _promptUI?.HidePrompt();
+        _promptUI?.ClearHints(this);
         _containsLocalPlayer = false;
     }
 

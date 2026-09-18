@@ -56,6 +56,11 @@ public sealed class ReviewStand : MonoBehaviour, IInteractable
     /// <summary>이 클라이언트가 이 그림에 점수를 냈습니까.</summary>
     public bool IsReviewed => _review != null && _review.HasLocalReview;
 
+    /// <summary>상호작용 강조 효과를 입힐 실제 그림입니다. ReviewStand 자체는 콜라이더만
+    /// 가진 앵커라 렌더러가 없으므로 PlayerInteractor가 이 대상을 사용합니다.</summary>
+    public Transform InteractionHighlightTarget =>
+        _review != null && _review.Painting != null ? _review.Painting.transform : null;
+
     /// <summary>E를 받았습니다. 평가 카드를 여는 것은 상위 흐름의 몫입니다.</summary>
     public event Action<ReviewStand> Selected;
 

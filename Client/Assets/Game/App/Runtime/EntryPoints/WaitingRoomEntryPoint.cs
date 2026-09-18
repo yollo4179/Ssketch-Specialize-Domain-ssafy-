@@ -9,6 +9,42 @@ using UnityEngine.InputSystem;
 [DisallowMultipleComponent]
 public sealed class WaitingRoomEntryPoint : MonoBehaviour
 {
+    private enum eBasicPromptState
+    {
+        None,
+        Default,
+        PlayerList,
+        Chat,
+        Menu
+    }
+
+    private static readonly InteractionPromptHint[] DefaultHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Move, "이동"),
+        new InteractionPromptHint(eInteractionPromptKey.Shift, "달리기"),
+        new InteractionPromptHint(eInteractionPromptKey.Space, "점프"),
+        new InteractionPromptHint(eInteractionPromptKey.T, "채팅"),
+        new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 보기"),
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
+    };
+
+    private static readonly InteractionPromptHint[] PlayerListHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.T, "채팅"),
+        new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 닫기"),
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "플레이어 목록 닫기")
+    };
+
+    private static readonly InteractionPromptHint[] ChatHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "채팅 나가기")
+    };
+
+    private static readonly InteractionPromptHint[] MenuHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴 닫기")
+    };
+
     [SerializeField] private UI_WaitingRoom _viewPrefab;
     [SerializeField] private UI_RoomChat _chatPrefab;
 
@@ -62,6 +98,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private UI_InteractionPrompt _interactionPrompt;
     private GameInstance _gameInstance;
     private Func<bool> _escapeHandler;
+    private eBasicPromptState _basicPromptState;
 
     private void OnEnable()
     {
@@ -84,6 +121,8 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     {
         if (_services == null) return;
 
+        RefreshBasicInteractionHints();
+
         if (PlayerActionGate.IsMenuBlocking)
         {
             _chatView?.ReleaseInputFocus();
@@ -94,13 +133,17 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         if (_chatView != null && _chatView.HasInputFocus)
         {
             if (_services.Input.GetKeyState(Key.Escape) == eKeyState.Down)
+            {
                 _chatView.ReleaseInputFocus();
+                RefreshBasicInteractionHints();
+            }
             return;
         }
 
         if (_services.Input.GetKeyState(Key.T) == eKeyState.Down)
         {
             _chatView?.FocusInput();
+            RefreshBasicInteractionHints();
             return;
         }
 
@@ -108,6 +151,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         {
             _view?.TogglePlayerList();
             ApplyPlayerListCursorState(_view != null && _view.IsPlayerListExpanded);
+            RefreshBasicInteractionHints();
             return;
         }
 
@@ -185,6 +229,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         _room.GameStarted += OnGameStarted;
         _room.Exited += OnRoomExited;
         Render();
+        RefreshBasicInteractionHints();
     }
 
     private void OnDestroy()
@@ -235,6 +280,38 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             : _services.Input.GetKeyState(key);
 
     private static void ReleaseChatInputBlocking() => PlayerActionGate.IsChatBlocking = false;
+
+    /// <summary>대기방의 기본 키 안내를 현재 열린 UI에 맞게 원자적으로 교체합니다.</summary>
+    private void RefreshBasicInteractionHints()
+    {
+        if (_interactionPrompt == null) return;
+
+        eBasicPromptState next = PlayerActionGate.IsMenuBlocking
+            ? eBasicPromptState.Menu
+            : _chatView != null && _chatView.HasInputFocus
+                ? eBasicPromptState.Chat
+                : _view != null && _view.IsPlayerListExpanded
+                    ? eBasicPromptState.PlayerList
+                    : eBasicPromptState.Default;
+        if (_basicPromptState == next) return;
+
+        _basicPromptState = next;
+        switch (next)
+        {
+            case eBasicPromptState.Menu:
+                _interactionPrompt.SetHints(this, MenuHints);
+                break;
+            case eBasicPromptState.Chat:
+                _interactionPrompt.SetHints(this, ChatHints);
+                break;
+            case eBasicPromptState.PlayerList:
+                _interactionPrompt.SetHints(this, PlayerListHints);
+                break;
+            default:
+                _interactionPrompt.SetHints(this, DefaultHints);
+                break;
+        }
+    }
 
     private bool TryClosePlayerList()
     {

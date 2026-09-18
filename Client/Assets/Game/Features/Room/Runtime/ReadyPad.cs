@@ -11,6 +11,11 @@ using UnityEngine.InputSystem;
 [DisallowMultipleComponent]
 public sealed class ReadyPad : PadBase
 {
+    private static readonly InteractionPromptHint[] StartPromptHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.E, "게임 시작")
+    };
+
     [SerializeField] private Renderer[] _statusRenderers = Array.Empty<Renderer>();
     [SerializeField] private Color _idleColor = new Color(.95f, .55f, .12f, 1f);
     [SerializeField] private Color _busyColor = new Color(.35f, .75f, 1f, 1f);
@@ -97,8 +102,8 @@ public sealed class ReadyPad : PadBase
                 _isOverlapping = overlapping;
                 _overlapInitialized = true;
                 ApplyStatusColor(overlapping ? _readyColor : _idleColor);
-                if (overlapping) _promptUI?.ShowPrompt("E 키를 눌러 시작");
-                else _promptUI?.HidePrompt();
+                if (overlapping) _promptUI?.SetHints(this, StartPromptHints);
+                else _promptUI?.ClearHints(this);
             }
 
             if (overlapping && _getKeyState(Key.E) == eKeyState.Down)
@@ -120,7 +125,7 @@ public sealed class ReadyPad : PadBase
     private void OnDisable()
     {
         if (!_isStartPad) return;
-        if (_isOverlapping) _promptUI?.HidePrompt();
+        _promptUI?.ClearHints(this);
         _isOverlapping = false;
     }
 

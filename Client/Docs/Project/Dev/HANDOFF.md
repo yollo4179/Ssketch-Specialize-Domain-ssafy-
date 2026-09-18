@@ -1,5 +1,37 @@
 # AI Handoff
 
+
+- 우측 안내의 기본 키 6종을 상단으로 정렬하고 두 섹션이 모두 있을 때만 HintSeparator를 표시한다.
+  PlayerInteractor는 편집 UI의 좌클릭 드래그와 전투 상태의 공격/발사/3인칭 우클릭 조준을 추가한다.
+  구분선 표시·단일 섹션 숨김 및 마우스 행의 Editor 회귀 테스트를 추가했다. Play Mode는 미실행.
+
+## 2026-09-18 — 상호작용 키 안내 목록·그림 대상 강조
+
+- `UI_InteractionPrompt`는 `SetHints(source, hints)`로 호출 주체별 활성 키 목록을 원자적으로
+  교체한다. UI는 E/F/Q/R/1/2 카탈로그 순서로 활성 항목만 우측에 렌더링하고, 같은 키는
+  높은 priority 설명을 선택한다. `ClearHints(source)`는 해당 주체의 요청만 제거한다.
+- `PlayerInteractor`는 기존 `·` 연결 문자열을 구조화된 항목으로 바꿨다. 낮 `PaintingEasel`의
+  시작·종료 F 안내도 밤 보강과 같은 우측 목록을 사용한다. 월드 마커와 카메라 투영 코드는
+  `UI_InteractionPrompt`에서 제거해 인게임 공간 안에 별도 UI를 배치하지 않는다.
+- 기본 목록은 대기방·인게임 모두 WASD 이동, Shift 달리기, Space 점프, ESC 메뉴를 표시한다.
+  대기방에는 T 채팅과 Tab 플레이어 목록도 추가되며, 채팅 입력 중에는 ESC 채팅 나가기만,
+  목록에서는 Tab/ESC 닫기, 메뉴에서는 ESC 메뉴 닫기로 상태에 맞게 원자 교체한다. 인게임은
+  그림 편집·평가 UI·컷신 동안 사용할 수 없는 기본 이동 묶음을 숨긴다.
+- 외곽선은 `InteractionOutlineHighlight.cs`가 원본 sharedMaterials를
+  저장하고 런타임 외곽선 머티리얼을 추가한다. 대상 변경·비활성화·파괴 시 원래 배열로 복구한다.
+  셰이더는 `Shared/Resources/Shaders/InteractionOutline.shader`에서 로드한다.
+- 외곽선 폭은 0.05, HDR 흰색 강도는 2.2다. `PlayerInteractor.ResolveHighlightTarget`이 낮
+  `PaintingEasel`, 밤 `PaintingTouchUp`, 아침 `ReviewStand.InteractionHighlightTarget`을 같은
+  강조 경로로 연결한다. ReviewStand는 렌더러 없는 트리거 앵커 대신 실제 평가 그림을 반환한다.
+  `IDrawInteractable.IsEditing`이 true가 되는 실제 편집 UI 진입 뒤에는 강조 대상을 null로 바꿔
+  원본 머티리얼을 복구한다. 온라인 편집 허가를 기다리는 `_opening` 동안은 강조를 유지한다.
+- `ReadyPad`와 `SkinChangePad`도 자기 인스턴스를 source로 사용하므로 두 영역의 숨김 요청이
+  서로 간섭하지 않는다. 신규 `InteractionPromptUITests`는 활성 행, 소스별 해제, 우선순위와
+  이젤 F 및 WASD/ESC 기본 안내의 우측 목록 표시를 검사한다.
+- 검증: Runtime 빌드 오류 0(기존 Combat 경고 2개), 신규 테스트를 포함한 Editor 빌드 오류 0
+  (기존 경고 15개), 이번 변경 파일 대상 `git diff --check` 통과. Unity가 열린 상태여서 Editor 테스트 실행,
+  Play Mode 배치 및 실제 URP 외곽선 외관은 확인하지 않았다.
+
 ## 2026-09-18 — 목재 대기실 시안 제거
 
 - 결정: 대기실은 develop 구현이 기준(사용자 결정, 다른 작업자 담당). Woodland 에셋 범위에서 제외한다.
@@ -43,6 +75,7 @@
 - 실제 OnGUI 교체와 네트워크 바인딩은 아직 하지 않았다. 다음 이식은 기존 enum 바인딩/리스너 해제 규칙대로,
   CanvasPainter/카메라/PadBase/EndingEntryPoint 동작을 변경하지 않고 Visuals를 중첩하는 방식으로 진행한다.
   프리팹 Build 도구는 생성본을 덮어쓰므로 수동 수정본은 Variant로 분리한다.
+
 
 ## 2026-09-17 — WaitingRoom 플레이어 목록 메모장 UI 적용
 
