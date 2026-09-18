@@ -1,5 +1,94 @@
 # Current Implementation State
 
+## 2026-09-18 — 목재 대기실 시안 제거 (develop 대기실 기준)
+
+대기실(참가자 목록·방 코드·음성·채팅)은 develop 구현이 기준이며 다른 작업자가 맡는다.
+이 브랜치의 목재 대기실 시각 프리팹 4개(Roster/RoomCode/Voice/Chat)와 meta, 해당 Unity 렌더 PNG 6개를 삭제했다.
+FrontendUiArtBuilder는 엔딩 이동·그리기 상태·편집 종료 3종만 생성한다(기본 3종 포함 총 6개). 미리보기는 3상태 × 3해상도 9개.
+develop의 대기실 런타임 코드·프리팹·씬은 변경하지 않았다. 방 나가기는 develop의 ESC 공통 메뉴 소유다.
+Editor dotnet 빌드 오류 0, Unity 재컴파일 후 Console 에러·경고 0. 미리보기 재렌더·Play Mode는 미실행.
+
+## 2026-09-17 — 범위 정정 및 에셋 전달
+
+방 목록·코드 입장·코드 입장 오류는 완료된 별도 UI이므로 이번 작업에서 제외했다.
+추가했던 RoomJoinVisual/생성 코드/미리보기 6개/적용 지침을 제거했고 기존 구현은 변경하지 않았다.
+최종 시각 프리팹은 10개, PNG 42개. 제외 후 Unity 렌더 15개와 Sprite/기본 3종 검증 재통과.
+사용자 요청으로 에셋·관련 코드·문서만 선별 커밋/푸시한다. 캐릭터/무기/공용 폰트 캐시 등 기존 변경은 제외.
+아래 11개/21개 및 미커밋 표시는 범위 정정 전 작업 기록이다.
+
+## 2026-09-17 — develop 병합 / Woodland UI 에셋 v9 검증 완료
+
+- `feat/ingame-ui-assets`에 origin/develop `bfd56c7b`를 pull, 병합 커밋 `890e9335` 생성.
+  코드/에셋 충돌 없음. 겹친 개발 문서는 양쪽 기록을 보존해 해결했다. UI 작업 커밋/푸시는 하지 않았다.
+- 변경 전 215개 파일을 별도 백업했고 병합 직후 문서 외 파일 해시가 모두 유지됨을 확인했다.
+- 사용자 폰트 캐시 갱신 승인 후 아래 9/16 보류 항목을 해결했다. 높이 수정 프리팹 재생성·렌더 완료.
+- PNG 42개를 GUID 유지하여 `UI/Shared/Textures/Woodland`로 공유, 기능별 시각 프리팹 총 11개.
+  코드 입장/Tab 대기실/음성/채팅/방 코드/종료 이동/고정 시점 HUD를 포함한다.
+- 고정 카메라를 Play Mode에서 실측해 주제·상태를 우측으로 이동. 긴 주제는 말줄임 없이 표시.
+  Unity 21개 렌더와 HTML 189개 검사 통과. 기존 런타임 UI/OnGUI는 교체하지 않았다.
+- 설치/연결 경계: `Assets/Game/UI/InGame/README.md`; 비교: `unity-assets-gallery.html`.
+  멀티플레이 투명화/마이크/네트워크 왕복/Player 빌드는 미검증이다.
+
+## 2026-09-16 — Unity HUD 에셋 분리 (검증 일부 보류)
+
+Client/AGENTS 기능 브랜치 규칙으로 `feat/ingame-ui-assets` 생성. 기존 미커밋 변경은 함께 유지, 커밋/푸시 없음.
+Assets/Game/UI/InGame/Textures/Woodland에 v8 신규 벡터 기반 PNG 34개 및 Unity Sprite 메타를 추가했다.
+PPU 200 / FullRect / 알파 / 비압축 / 9-slice 검증 통과. 공용 게임 UI PNG 재사용 없음.
+팔레트/도구 카드/QTE 시각 전용 프리팹 3종과 Editor 재생성 도구 추가, 기존 씬/게임 로직 미교체.
+Image 71 / TMP 36 참조 검사 통과. 실제 TMP 렌더 검사에서 도구명·QTE 시간 표시 높이 부족을 발견하여
+생성 코드는 수정했으나 재생성 전 안전 검토 차단. 기존 공용 TMP 캐시 3개 변경 관찰로 사용자 승인 요청 중.
+임의 폰트 복원/저장/캐시 삭제하지 않음. 현재 프리팹은 최종 렌더 승인본이 아님.
+상세: Assets/Game/UI/InGame/README.md. 개발 중인 기존 OnGUI/UIRoot/입력 흐름은 유지한다.
+
+## 2026-09-16 — HUD v8: 새 목재 UI와 첨부 팔레트 (프로토타입)
+
+사용자가 v7의 기존 UI 에셋 재사용/좁은 팔레트/레이아웃 품질을 지적하여 새 방향으로 제작했다.
+현재 HTML은 hud-v8.js/css. 기존 MainPage/RoomBrowser PNG 및 구버전 CSS 상속 없이 신규 SVG 목재/종이/팔레트와
+투명 2배 PNG를 제공한다. 공용 폰트·붓 아이콘·실제 월드 캡처는 유지했다.
+넓은 팔레트+하단 도구 카드는 320폭 단일 좌측 묶음. A1/QTE 높이 등은 가독성을 위한 명세 변경안이며
+기존 INGAME_UI.md 치수 그대로가 아니다. 이식 설정/변경표는 Art/UI/Prototypes/InGameHUD/README.md 소유.
+Chrome 188검사 통과(13상태·3해상도, 긴 주제/3알림, 내부 요소·텍스트 경계, 입력 회귀, 투명 PNG).
+Unity Assets/C#/씬/프리팹 미변경. 이번 턴에는 Unity Play/원격 fetch를 다시 수행하지 않았으며 기준은 d788788.
+
+## 2026-09-16 — HUD v7: d788788 명세와 메인 페이지 테마 반영 (프로토타입)
+
+현재 HTML은 hud-v7.js/css를 사용한다. fetch한 origin/develop d788788이 HEAD 913763d에 포함됨을 확인했다.
+INGAME_UI.md의 A/T 공통 스택, 168 팔레트, 420×80 도구, 520×96 QTE 배치를 적용하고,
+실제 메인 페이지/RoomBrowser의 나무판·종이 PNG를 직접 참조했다. 기존 붓/팔레트 조작은 유지했다.
+아침 평가 자동 오픈은 제거된 현재 코드에 맞춰 E 상호작용으로 변경. 새 Esc 메뉴와 종료 이동 버튼 연결 예시 포함.
+연결 Unity에서 메뉴 EscapeHandler/MenuBlocking, Morning 진입 시 카드 미생성 → ReviewStand.Interact 뒤 생성 확인.
+아래 v6의 ‘평가 자동 오픈’ 기록은 당시 버전 이력이며 현재 동작이 아니다.
+Chrome 149개 검사 통과(13상태·3해상도). Unity C#/씬/프리팹 미변경. StartScene/Play Off/dirty=false 복원.
+설정·퇴장·네트워크는 HTML 연결 안내만 존재하며 QTE Esc 단일 소비도 아직 Unity 통합 제안이다.
+산출물·측정 조건·검증 한계는 Art/UI/Prototypes/InGameHUD/README.md 참고.
+
+## 2026-09-16 — HUD v6: 최신 develop 및 실제 잠금장치/평가 흐름 반영 (프로토타입)
+
+로컬/원격 develop 4892bbd와 연결 Unity를 확인했다. 평가 목록 UI와 EvaluationGallery 명칭 변경이
+현재 로드되어 있다. Play Mode에서 평가 자동 오픈 → 다음 미평가 → 제출한 8점 복원 → 네 점 완료 시
+오프라인 Day/Round 2 전환을 관찰했다. 전날의 ‘최신 평가 UI 미로드’ 기록은 현재에는 해당하지 않는다.
+
+HTML QTE는 실제 DoorLock/SecurityRules 기준 10문자, 자물쇠 5초/도어락 3초, 단일 단계,
+실패 시 선택 복귀, 선택 중 G 홀드 1초/2초 경보로 수정했다. 금속 다이얼 대신 종이·연필 표현을 사용하며
+기존 팔레트/붓 UI는 유지했다. 오프라인 평가 완료와 온라인 서버 대기를 구분했다.
+Chrome 119개 검사 통과. Unity 런타임 C#/씬/프리팹 미수정, StartScene/Play Off 복원.
+자세한 관찰 조건·산출물·미검증 경계: Art/UI/Prototypes/InGameHUD/README.md.
+
+## 2026-09-15 — 인게임 HUD v5 (프로토타입, 원격 평가 변경 포함)
+
+HTML은 실제 Unity 월드 세로 이젤 캡처에 화구 UI를 배치하며 F를 준비가 아닌 편집 종료로 처리한다.
+원격 develop 588d66a의 평가 자동 오픈/최대 4점 좌우 이동/다음 미평가 전환을 시안에 반영했다.
+현재 로컬 HEAD f43e3d1에는 해당 원격 변경을 병합하지 않았다. 따라서 최신 평가 UI는 소스와 HTML로
+확인한 상태이며 현재 Unity 실행 검증이 아니다. HTML 검사 92개 통과. Unity 런타임 수정 없음.
+산출물/근거/한계: Art/UI/Prototypes/InGameHUD/README.md.
+
+## 2026-09-15 — 인게임 HUD 프로토타입 v4 (런타임 미적용)
+
+`Art/UI/Prototypes/InGameHUD/ingame-hud-prototype.html`에서 10개 플레이 상태와
+그리기·QTE·익명 평가·탄약/재장전의 로컬 조작 시뮬레이션이 가능하다.
+Chrome 3해상도 검사 116개가 통과했다. Unity uGUI 전환·네트워크 연결·실제 밤 검증은
+아직 완료되지 않았다. 디자인 제안과 검증 한계는 같은 폴더의 README를 따른다.
+
 ## 2026-09-17 — WaitingRoom 플레이어 목록 메모장 UI 적용
 
 - 펼친 플레이어 목록 배경을 `Resources/Art/UI/Extra/player-list.png` 세로형 메모장으로

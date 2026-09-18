@@ -1,0 +1,344 @@
+{
+  "version": 2,
+  "source": "SSketch v9 / develop bfd56c7b",
+  "pixelsPerUnit": 200,
+  "canvasReferencePixelsPerUnit": 100,
+  "sprites": [
+    {
+      "name": "wood-frame",
+      "width": 640,
+      "height": 320,
+      "border": 40,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paper-frame",
+      "width": 640,
+      "height": 320,
+      "border": 36,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "palette",
+      "width": 640,
+      "height": 600,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-black",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-red",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-orange",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-yellow",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-green",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-blue",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-purple",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-white",
+      "width": 100,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "paint-selected-ring",
+      "width": 132,
+      "height": 128,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "keycap",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "tool-normal",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "tool-selected",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "qte-pending",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "qte-done",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "qte-next",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "button-primary",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "inset",
+      "width": 96,
+      "height": 96,
+      "border": 24,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "rounded-white",
+      "width": 48,
+      "height": 48,
+      "border": 12,
+      "kind": "Sliced",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "circle-white",
+      "width": 64,
+      "height": 64,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-brush",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-spray",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-pen",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-eraser",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-sun",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-moon",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-lock",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-check",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-bell",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-undo",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-star",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-gun",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-home",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-key",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-users",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-mic",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-mic-muted",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-chevron",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-refresh",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    },
+    {
+      "name": "icon-camera",
+      "width": 96,
+      "height": 96,
+      "border": 0,
+      "kind": "Simple",
+      "cornerAlpha": 0
+    }
+  ]
+}
