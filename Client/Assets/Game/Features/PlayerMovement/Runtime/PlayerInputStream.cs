@@ -51,7 +51,11 @@ public interface IPlayerInputStream : IDisposable
     /// 부르면 <b>먼저 기록한 것이 남습니다.</b> 한 tick의 명령이 불변이어야 하기
     /// 때문이며, 이것이 렌더 FPS와 네트워크 주기를 분리하는 지점입니다.
     /// </remarks>
-    void Publish(in PlayerInputSample sample);
+    /// <returns>
+    /// 이번 호출에서 새로 기록한 연속 tick 명령 수입니다. 렌더 프레임이 밀려 중간
+    /// tick을 채운 경우 2 이상일 수 있습니다.
+    /// </returns>
+    int Publish(in PlayerInputSample sample);
 
     /// <summary>
     /// 확정 tick 이후의 명령들을 오래된 순서로 돌려줍니다. 재실행(replay)이 씁니다.
@@ -165,6 +169,13 @@ public sealed class PlayerInputStream : IPlayerInputStream
     /// </remarks>
     public const uint MaximumResolvedTickLead = 12;
 
+    /// <summary>한 렌더 프레임에서 직전 held 입력으로 메울 수 있는 중간 tick 상한입니다.</summary>
+    /// <remarks>
+    /// 60Hz에서 3 tick은 50ms입니다. 일반적인 30~60 FPS 흔들림은 복구하되, 씬 로딩이나
+    /// 긴 정체 뒤의 오래된 입력을 한 프레임에 대량 재실행하지 않도록 제한합니다.
+    /// </remarks>
+    public const uint MaximumBackfilledMissingTicks = 3;
+
     private readonly IUdpNetworkClient _udp;
     private readonly IHostAuthoritySession _session;
     private readonly Func<float> _clock;
@@ -196,6 +207,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
     /// 않습니다 — 던지고 바로 조준을 푸는 수류탄에서 특히 자주 걸렸습니다.
     /// </remarks>
     private bool _pendingFireAiming;
+    private PlayerInputSample _latestSample;
+    private bool _hasLatestSample;
+    private bool _hasRecordedTick;
     private bool _hasResolvedTick;
     private bool _disposed;
 
@@ -235,14 +249,14 @@ public sealed class PlayerInputStream : IPlayerInputStream
         });
     }
 
-    public void Publish(in PlayerInputSample sample)
+    public int Publish(in PlayerInputSample sample)
     {
-        if (_disposed) return;
+        if (_disposed) return 0;
 
         // 시뮬레이션 밖이거나 내 Entity를 모르면 보낼 근거가 없습니다. 확인하지 않고
         // 보내면 파이프라인이 30Hz로 예외를 던져 로그가 그것만으로 가득 찹니다.
-        if (!_session.IsSimulating || _session.SelfEntityIdentifier == 0) return;
-        if (_udp.State != NetworkConnectionState.Connected) return;
+        if (!_session.IsSimulating || _session.SelfEntityIdentifier == 0) return 0;
+        if (_udp.State != NetworkConnectionState.Connected) return 0;
 
         // Jump/Fire는 한 렌더 프레임만 true인 edge입니다. 같은 host tick의 명령이 이미
         // 기록돼 있으면 그 명령은 불변이라 고칠 수 없으므로, 다음 새 tick까지 붙잡아
@@ -257,10 +271,15 @@ public sealed class PlayerInputStream : IPlayerInputStream
             _pendingFireAiming = sample.IsAiming;
         }
 
-        Record(sample);
+        int recordedCount = Record(sample);
+
+        // 같은 tick이라 새 명령을 만들지 못했더라도 held 입력의 최신 상태는 보존합니다.
+        // 다음 렌더 프레임에서 tick이 여러 칸 진행되면 이 값으로 중간 tick을 채웁니다.
+        _latestSample = sample;
+        _hasLatestSample = true;
 
         float now = _clock();
-        if (now < _nextSendAt) return;
+        if (now < _nextSendAt) return recordedCount;
 
         float interval = 1f / Mathf.Max((ushort)1, _session.InputSendHz);
 
@@ -273,6 +292,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         if (_nextSendAt < now) _nextSendAt = now + interval;
 
         SendBatch();
+        return recordedCount;
     }
 
     public IReadOnlyList<PlayerInputCommand> GetUnresolvedCommands() => _history;
@@ -324,6 +344,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _pendingJumpPressed = false;
         _pendingFirePressed = false;
         _pendingFireAiming = false;
+        _latestSample = default;
+        _hasLatestSample = false;
+        _hasRecordedTick = false;
 
         // shotId는 <b>비우지 않습니다.</b> actor별로 단조 증가해야 하며, 새 월드에서
         // 1부터 다시 시작하면 이전 월드의 늦은 확정 결과와 번호가 겹칩니다.
@@ -351,7 +374,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
     // ------------------------------------------------------------------ 기록
 
-    private void Record(in PlayerInputSample sample)
+    private int Record(in PlayerInputSample sample)
     {
         // 호스트는 같은 프로세스의 Runner가 곧 실행할 tick을 정확히 압니다. 게스트만
         // 네트워크 편도 지연을 고려한 선행 tick을 사용합니다.
@@ -369,13 +392,72 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 주기보다 높으면 흔히 일어나는 일이고, 나중 값으로 덮으면 "같은 tick의 명령은
         // 불변"이라는 계약이 깨집니다 — 이미 보낸 batch와 다음 batch의 같은 tick이
         // 서로 다른 내용을 담게 됩니다.
-        if (_history.Count > 0 && _history[_history.Count - 1].InputTick == tick) return;
+        if (_hasRecordedTick && LastRecordedTick == tick) return 0;
 
         // tick 추정이 뒤로 갔다면(시계 재보정 직후) 기록하지 않습니다. 순서가 뒤집힌
         // history는 확정 tick으로 잘라 내는 규칙을 무너뜨립니다.
-        if (_history.Count > 0 &&
-            !SequenceComparison.IsNewer(tick, _history[_history.Count - 1].InputTick))
-            return;
+        if (_hasRecordedTick && !SequenceComparison.IsNewer(tick, LastRecordedTick))
+            return 0;
+
+        int recordedCount = 0;
+        if (_hasRecordedTick && _hasLatestSample)
+        {
+            // 호스트가 fallback으로 내가 마지막으로 만든 명령보다 앞선 tick까지 이미
+            // 확정했을 수 있습니다. 그 구간을 뒤늦게 만들고 로컬에서 다시 실행하면 확정
+            // 상태 위에 같은 시간을 두 번 예측하므로, 생성·확정 중 더 최신인 경계 뒤부터
+            // 채웁니다.
+            uint backfillBaseline = LastRecordedTick;
+            if (_hasResolvedTick &&
+                SequenceComparison.IsNewer(LastResolvedInputTick, backfillBaseline))
+            {
+                backfillBaseline = LastResolvedInputTick;
+            }
+
+            // 권위 tick provider나 시계가 이미 확정된 tick을 가리키면 새 명령으로 만들지
+            // 않습니다. pending edge는 그대로 남아 다음 유효 tick에서 기록됩니다.
+            if (!SequenceComparison.IsNewer(tick, backfillBaseline)) return 0;
+
+            uint distance = unchecked(tick - backfillBaseline);
+            uint missingTicks = distance - 1u;
+
+            // 짧은 렌더 지연만 직전 held 입력으로 복구합니다. 제한보다 긴 정체는 입력
+            // 시점을 신뢰할 수 없으므로 과거 이동을 대량 재생하지 않고 현재 tick만 만듭니다.
+            if (missingTicks <= MaximumBackfilledMissingTicks)
+            {
+                uint backfillTick = unchecked(backfillBaseline + 1u);
+                for (uint i = 0; i < missingTicks; i++)
+                {
+                    AddCommand(BuildCommand(backfillTick, _latestSample, includePressedEdges: false));
+                    recordedCount++;
+                    backfillTick = unchecked(backfillTick + 1u);
+                }
+            }
+        }
+
+        AddCommand(BuildCommand(tick, sample, includePressedEdges: true));
+        recordedCount++;
+
+        // edge는 현재 프레임의 목표 tick에 실제로 기록된 뒤에만 비웁니다. 중간 tick에는
+        // 넣지 않으므로 Jump/Fire가 렌더 지연 횟수만큼 반복되지 않습니다.
+        _pendingJumpPressed = false;
+        _pendingFirePressed = false;
+        _pendingFireAiming = false;
+
+        if (_history.Count > MaximumHistory)
+        {
+            _history.RemoveRange(0, _history.Count - MaximumHistory);
+            Diagnostics.InputHistoryOverflows++;
+        }
+
+        Diagnostics.UnresolvedCommands = _history.Count;
+        return recordedCount;
+    }
+
+    private PlayerInputCommand BuildCommand(
+        uint tick,
+        in PlayerInputSample sample,
+        bool includePressedEdges)
+    {
 
         Vector2 move = Vector2.ClampMagnitude(sample.WorldMove, 1f);
 
@@ -384,18 +466,21 @@ public sealed class PlayerInputStream : IPlayerInputStream
         if (sample.IsInteractHeld) held |= HeldInputButtons.InteractHold;
         // 붙잡아 둔 발사를 함께 보내는 명령이면, 그 순간 조준 중이었다는 사실이 지금
         // 조준 중인지보다 우선합니다.
-        if (sample.IsAiming || (_pendingFirePressed && _pendingFireAiming))
+        if (sample.IsAiming ||
+            (includePressedEdges && _pendingFirePressed && _pendingFireAiming))
             held |= HeldInputButtons.Aiming;
 
         PressedInputButtons pressed = PressedInputButtons.None;
-        if (_pendingJumpPressed) pressed |= PressedInputButtons.Jump;
-        if (_pendingFirePressed) pressed |= PressedInputButtons.Fire;
+        if (includePressedEdges && _pendingJumpPressed) pressed |= PressedInputButtons.Jump;
+        if (includePressedEdges && _pendingFirePressed) pressed |= PressedInputButtons.Fire;
 
         // shotId는 Fire edge일 때만 발급합니다. 그 외에 0이 아닌 값을 실으면 호스트가
         // 같은 발사를 두 번 처리할 수 있습니다.
-        uint shotIdentifier = _pendingFirePressed ? NextShotIdentifier() : 0u;
+        uint shotIdentifier = includePressedEdges && _pendingFirePressed
+            ? NextShotIdentifier()
+            : 0u;
 
-        PlayerInputCommand command = new PlayerInputCommand(
+        return new PlayerInputCommand(
             tick,
             HostAuthorityProtocol.EncodeMoveAxis(move.x),
             HostAuthorityProtocol.EncodeMoveAxis(move.y),
@@ -413,24 +498,14 @@ public sealed class PlayerInputStream : IPlayerInputStream
             HostAuthorityProtocol.EncodeViewOrigin(sample.ViewOriginOffset.x),
             HostAuthorityProtocol.EncodeViewOrigin(sample.ViewOriginOffset.y),
             HostAuthorityProtocol.EncodeViewOrigin(sample.ViewOriginOffset.z));
+    }
+
+    private void AddCommand(in PlayerInputCommand command)
+    {
         _history.Add(command);
-
-        // 새 tick에 edge가 실제로 기록된 뒤에만 latch를 비웁니다. 같은 tick이라 Record가
-        // 위에서 반환한 경우에는 다음 tick까지 그대로 남습니다.
-        _pendingJumpPressed = false;
-        _pendingFirePressed = false;
-        _pendingFireAiming = false;
-
-        LastRecordedTick = tick;
+        LastRecordedTick = command.InputTick;
+        _hasRecordedTick = true;
         CommandRecorded?.Invoke(command);
-
-        if (_history.Count > MaximumHistory)
-        {
-            _history.RemoveRange(0, _history.Count - MaximumHistory);
-            Diagnostics.InputHistoryOverflows++;
-        }
-
-        Diagnostics.UnresolvedCommands = _history.Count;
     }
 
     private uint ConstrainGuestTick(uint estimatedTick)

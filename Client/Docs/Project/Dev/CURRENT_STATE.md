@@ -1,5 +1,26 @@
 # Current Implementation State
 
+## 2026-09-18 — 렌더 지연 시 입력 tick 1~3개 backfill
+
+- `PlayerInputStream`은 연속된 목표 입력 사이에 최대 3개 tick이 비면 직전에 관찰한 held
+  입력(이동·달리기·상호작용 유지·조준)을 각 중간 tick의 불변 명령으로 생성한다.
+- 현재 프레임 입력은 마지막 목표 tick에만 기록한다. Jump/Fire와 shotId도 그 tick에만
+  한 번 기록하므로 backfill 횟수만큼 반복되지 않는다.
+- `Publish`는 새로 생성한 명령 수를 반환하고, 게스트 로컬 예측은 그 명령들을 오래된
+  순서대로 모두 `_motor.Step`한다. 생성 명령은 기존 history/batch 재전송 경로로 서버를
+  거쳐 Unity 물리 호스트에 전달된다. 와이어 규격과 C++ 서버는 변경하지 않았다.
+- 호스트가 fallback으로 이미 확정한 tick은 backfill하거나 로컬에서 다시 실행하지 않는다.
+  마지막 생성 tick과 마지막 확정 tick 중 더 최신인 경계 다음부터만 채운다.
+- 3개보다 긴 공백은 오래된 입력을 대량 재실행하지 않고 현재 목표 tick 하나만 생성한다.
+- 회귀 테스트 5개(연속 tick·전송 batch, edge 단일 기록, 긴 공백 제한, uint wrap,
+  확정 tick 재실행 방지)를 추가했다.
+  Unity Roslyn으로 Runtime/Editor 전체 소스 컴파일 오류 0(기존 경고만 확인). 프로젝트가 다른
+  Unity Editor에서 열려 있어 배치 Test Runner 실행은 차단됐다.
+- 수정 DLL이 포함된 4클라이언트 빌드 실행에서 guest2의 일반 보정 빈도는 이전 대비 약 58%
+  감소했다. guest2·guest3의 잔여 보정 125건은 모두 같은 tick 또는 직전 tick의 호스트
+  fallback과 연결됐다. 상대 화면의 간헐적 끊김은 원격 snapshot 도착/보간 계측이 추가로
+  필요하며 자세한 내용은 `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md`에 기록했다.
+
 ## 2026-09-18 — WaitingRoom 음성 목록 정리
 
 V 키 표시 누락 수정: UI_InteractionPrompt.DisplayOrder에 V를 추가하고 기본 키 구간을 7개로 조정했다.

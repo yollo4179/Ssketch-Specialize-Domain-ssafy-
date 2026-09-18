@@ -210,19 +210,18 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         PlayerInputFrame frame = _inputReader.ReadFrame();
         PlayerInputSample sample = CreateSample(frame);
 
-        // 기록 전의 마지막 tick을 기억합니다. Publish가 새 tick을 기록했는지 이 값으로
-        // 판단하며, 기록되지 않았다면(같은 tick) 예측을 한 번 더 돌리지 않습니다 —
-        // 렌더 FPS가 높을 때 같은 입력으로 여러 번 움직이는 것을 막습니다.
-        uint before = _input.LastRecordedTick;
-        _input.Publish(sample);
-        bool recorded = _input.LastRecordedTick != before;
+        int recordedCount = _input.Publish(sample);
 
-        if (recorded && !_isLocalAuthorityHost() &&
-            _input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
+        if (recordedCount > 0 && !_isLocalAuthorityHost())
         {
             // 물리 호스트는 PlayerInputStream.CommandRecorded를 통해 같은 명령을 권위
-            // Runner에 즉시 넣습니다. 게스트만 여기서 예측합니다.
-            _motor.Step(command, FixedDeltaTime);
+            // Runner에 즉시 넣습니다. 게스트는 렌더 지연 중 채운 tick까지 여기서 모두
+            // 예측해야 호스트와 같은 60Hz 이동량을 유지합니다.
+            IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
+            int firstRecordedIndex = Math.Max(0, unresolved.Count - recordedCount);
+            for (int i = firstRecordedIndex; i < unresolved.Count; i++)
+                _motor.Step(unresolved[i], FixedDeltaTime);
+
             ApplyYaw(_motor.State.Yaw);
         }
 

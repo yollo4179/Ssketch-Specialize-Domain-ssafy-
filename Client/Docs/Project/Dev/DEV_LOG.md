@@ -1,5 +1,13 @@
 # Development Log
 
+- 2026-09-18 — 렌더 지연으로 목표 입력 tick이 건너뛸 때 최대 3개 중간 tick을 직전 held
+  입력으로 생성하고, Jump/Fire는 현재 목표 tick에만 한 번 기록하도록 수정. 게스트 예측도
+  생성 명령 전체를 순서대로 실행하되 이미 확정된 tick은 재실행하지 않는다. 회귀 테스트
+  5개 추가, Runtime/Editor 소스 컴파일 오류 0. 수정 빌드의 4클라이언트 로그에서 guest2
+  일반 보정 빈도 약 58% 감소를 확인했다. 잔여 fallback 및 상대 화면 끊김 분석은
+  `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md` 참고. 열린 Unity 인스턴스 때문에
+  배치 Test Runner는 실행하지 못했다.
+
 - 2026-09-18 — 우측 키 안내 DisplayOrder의 V 누락 수정 및 기본 키 구간 7개로 조정.
   Runtime 빌드 오류 0(기존 경고 2개), Play Mode 미검증.
 
