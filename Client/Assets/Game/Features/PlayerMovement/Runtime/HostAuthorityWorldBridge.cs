@@ -514,7 +514,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             }
 
             HostWorldContext world = _session.World;
-            LogPrinter.Log(
+            LogPrinter.LogNoStacktrace(
                 LogTag.RubberBanding,
                 $"[rubber-banding][host-input] time={Time.unscaledTime:F3} " +
                 $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +

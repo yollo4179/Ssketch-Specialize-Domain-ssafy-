@@ -2,6 +2,7 @@ using System;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using UnityEngine;
 
 /// <summary>
 /// 전송 방식과 무관한 메시지 파이프라인입니다.
@@ -36,6 +37,7 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     private long _generation;
     private int _sequence;
     private bool _disposed;
+    private UdpSnapshotPumpDiagnostics _udpSnapshotPumpDiagnostics;
 
     internal NetworkMessagePipeline(INetworkTransport transport, IPacketEncoder encoder,
         IPacketDecoder decoder, IMessageSerializer serializer, IMessageRegistry registry,
@@ -85,6 +87,7 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         _decoder.Reset();
         _queue.Clear();
         _unknownPacketCount = 0;
+        _udpSnapshotPumpDiagnostics = null;
         try
         {
             await _transport.ConnectAsync(endpoint.Host, endpoint.Port,
@@ -152,6 +155,19 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     {
         if (maxMessagesPerFrame < 1) throw new ArgumentOutOfRangeException(nameof(maxMessagesPerFrame));
 
+        bool observeSnapshotPump =
+            Debug.isDebugBuild && _messageTransport == NetworkMessageTransport.Udp;
+        float pumpedAtSeconds = observeSnapshotPump ? Time.unscaledTime : 0f;
+        DateTimeOffset pumpedAt = observeSnapshotPump ? DateTimeOffset.Now : default;
+        int pumpedAtFrame = observeSnapshotPump ? Time.frameCount : 0;
+        int queueDepthAtStart = observeSnapshotPump ? _queue.Count : 0;
+        int snapshotPacketsThisPump = 0;
+        if (observeSnapshotPump && _udpSnapshotPumpDiagnostics == null)
+        {
+            _udpSnapshotPumpDiagnostics =
+                new UdpSnapshotPumpDiagnostics(pumpedAtSeconds, pumpedAtFrame);
+        }
+
         for (int i = 0; i < maxMessagesPerFrame && _queue.TryDequeue(out InboundEvent item); i++)
         {
             if (item.Generation != Volatile.Read(ref _generation)) continue;
@@ -163,6 +179,16 @@ internal sealed class NetworkMessagePipeline : INetworkClient
             {
                 PacketEnvelope packet = received.Packet;
                 NetworkWireLog.DumpHeader("recv", packet);
+
+                if (observeSnapshotPump &&
+                    packet.PacketId == PacketId.WorldSnapshotNotification)
+                {
+                    _udpSnapshotPumpDiagnostics.ObserveSnapshot(
+                        received.ReceivedAt,
+                        pumpedAt,
+                        pumpedAtSeconds);
+                    snapshotPacketsThisPump++;
+                }
 
                 // 서버가 새 패킷을 추가해도 세션을 끊지 않는다. 프레임은 이미 size만큼
                 // 소비했으므로 건너뛰어도 스트림 동기는 유지된다.
@@ -217,6 +243,26 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                 HandleClosed(exception is NetworkException networkException
                     ? networkException.Error
                     : new NetworkError(NetworkErrorKind.ProtocolViolation, exception.Message, exception));
+            }
+        }
+
+        if (observeSnapshotPump)
+        {
+            _udpSnapshotPumpDiagnostics.ObservePump(
+                snapshotPacketsThisPump,
+                queueDepthAtStart,
+                Time.unscaledDeltaTime * 1000f);
+            if (_udpSnapshotPumpDiagnostics.TryFlush(
+                    pumpedAtSeconds,
+                    pumpedAtFrame,
+                    out UdpSnapshotPumpMetrics metrics))
+            {
+                LogPrinter.LogNoStacktrace(
+                    LogTag.RubberBanding,
+                    metrics.ToLogLine(
+                        pumpedAtSeconds,
+                        pumpedAtFrame,
+                        Application.isFocused));
             }
         }
     }

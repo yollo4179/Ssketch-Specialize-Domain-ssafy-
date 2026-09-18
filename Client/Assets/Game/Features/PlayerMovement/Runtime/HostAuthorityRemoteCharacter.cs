@@ -26,6 +26,10 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
     private Transform _visualRoot;
     private CapsuleCollider _predictionCollider;
     private Func<float> _clock;
+    private Func<uint> _estimatedHostTick;
+    private ushort _simulationHz;
+    private readonly HostTickRenderClock _renderClock = new HostTickRenderClock();
+    private RemoteRenderDiagnostics _diagnostics;
 
     private bool _hasRendered;
 
@@ -43,6 +47,8 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         PlayerAnimatorDriver animator,
         Transform visualRoot,
         Func<float> clock = null,
+        Func<uint> estimatedHostTick = null,
+        ushort simulationHz = 60,
         CapsuleCollider predictionCollider = null)
     {
         _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
@@ -51,6 +57,10 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         _animatorDriver = new RemoteAnimatorDriver(animator, config);
         _predictionCollider = predictionCollider;
         _clock = clock ?? (() => Time.unscaledTime);
+        _estimatedHostTick = estimatedHostTick ?? (() => _buffer.LatestHostTick);
+        _simulationHz = simulationHz == 0 ? (ushort)60 : simulationHz;
+        _renderClock.Reset();
+        _diagnostics = new RemoteRenderDiagnostics(_clock());
         _hasRendered = false;
     }
 
@@ -88,12 +98,21 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         if (_buffer == null || !_buffer.HasAny) return;
 
         float now = _clock();
-        float renderTime = now - _config.InterpolationDelaySeconds;
-        if (!_buffer.TrySample(renderTime,
+        _diagnostics.ObserveSnapshots(_buffer);
+        double renderTick = _renderClock.Advance(
+            now,
+            _estimatedHostTick(),
+            _simulationHz,
+            _config.InterpolationDelaySeconds);
+        if (!_buffer.TrySampleHostTick(renderTick,
                 out HostCharacterSnapshot from, out HostCharacterSnapshot to, out float t))
             return;
 
-        HostCharacterState state = Blend(from, to, t, renderTime);
+        bool hadPreviousRender = _hasRendered;
+        Vector3 previousRenderedPosition = LastRenderedState.Position;
+        double toTick = HostTickRenderClock.UnwrapNear(to.HostTick, renderTick);
+        float renderOffsetSeconds = (float)((renderTick - toTick) / _simulationHz);
+        HostCharacterState state = Blend(from, to, t, renderOffsetSeconds);
 
         // root는 최신 확정 위치의 충돌 프록시입니다. 보이는 모델만 보간 위치로 옮겨
         // 로컬 플레이어가 화면상 상대를 뚫고 갔다가 snapshot에서 돌아오는 현상을 막습니다.
@@ -106,6 +125,42 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         LastRenderedState = state;
         _hasRendered = true;
 
+        _diagnostics.ObserveRender(
+            _buffer,
+            from,
+            to,
+            t,
+            renderOffsetSeconds,
+            state,
+            hadPreviousRender,
+            previousRenderedPosition,
+            _config.MaximumExtrapolationSeconds,
+            _config.AnimatorIdleThreshold);
+        if (_diagnostics.TryFlush(now, out RemoteRenderMetrics metrics))
+        {
+            LogPrinter.LogNoStacktrace(
+                LogTag.RubberBanding,
+                metrics.ToLogLine(
+                    now,
+                    Time.frameCount,
+                    EntityIdentifier,
+                    _buffer.LatestHostTick,
+                    _buffer.Count),
+                this);
+            if (metrics.LargeStepFrames > 0)
+            {
+                LogPrinter.LogNoStacktrace(
+                    LogTag.RubberBanding,
+                    metrics.ToLargeStepLogLine(
+                        now,
+                        Time.frameCount,
+                        EntityIdentifier,
+                        _buffer.Count,
+                        Application.isFocused),
+                    this);
+            }
+        }
+
         // Animator는 기존 3003/3004 경로의 상태 타입을 받습니다. 호스트 확정 상태를
         // 그 모양으로 옮겨 넘깁니다 — 애니메이션 규칙까지 두 벌로 만들 이유는 없습니다.
         _animatorDriver.Apply(state, to.HostTick);
@@ -115,7 +170,10 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
     /// 두 확정 상태 사이를 잇습니다.
     /// </summary>
     private HostCharacterState Blend(
-        in HostCharacterSnapshot from, in HostCharacterSnapshot to, float t, float renderTime)
+        in HostCharacterSnapshot from,
+        in HostCharacterSnapshot to,
+        float t,
+        float renderOffsetSeconds)
     {
         // 호스트가 순간이동이라고 표시했으면 이어 그리지 않습니다.
         if (to.State.IsTeleport) return to.State;
@@ -136,7 +194,7 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
 
         // 외삽 구간입니다. 상한을 두지 않으면 연결이 끊긴 캐릭터가 끝없이 날아갑니다.
         float overshoot = Mathf.Min(
-            renderTime - to.ReceivedAt, _config.MaximumExtrapolationSeconds);
+            renderOffsetSeconds, _config.MaximumExtrapolationSeconds);
         if (overshoot < 0f) overshoot = 0f;
 
         return WithPositionAndYaw(

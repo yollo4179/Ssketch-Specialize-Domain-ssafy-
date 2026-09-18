@@ -134,3 +134,32 @@ fallback을 매 tick 출력하지 말고 1초 단위 집계와 no-stacktrace 출
 - 각 프로세스에 미처리 packet 로그가 1건씩 있으나 현재 이동 packet과 직접 연결된 근거는 없다.
 - 신규 빌드의 평균 렌더 FPS는 보정 이벤트 구간 기준 guest2 약 91.4, guest3 약 78.8이었다.
 - 현재 자료만으로 원격 보간 문제를 확정할 수는 없다. 다음 실행에서 위 지표를 추가해야 한다.
+
+## 10. 원격 렌더 계측 적용
+
+`HostAuthorityRemoteCharacter`에 엔티티별 1초 집계 로그를 추가했다. 캐릭터 위치와 보간
+결과는 변경하지 않고 이미 결정된 snapshot과 화면 위치를 관찰하기만 한다.
+
+```text
+[rubber-banding][remote-render]
+```
+
+| 필드 | 의미 | 정상 기대값 |
+|---|---|---|
+| `snapshots` | 1초 동안 관찰한 새 snapshot | 약 30 |
+| `arrivalAvgMs` | 평균 도착 간격 | 약 33ms |
+| `arrivalP95Ms`, `arrivalMaxMs` | 도착 지터와 긴 공백 | 낮을수록 좋음 |
+| `sameArrival` | 같은 수신 시각으로 들어온 연속 snapshot | 0 |
+| `tickGapMax` | 연속 snapshot의 최대 host tick 차이 | snapshot stride 기준 2 |
+| `interpolation` | 앞뒤 상태 사이를 정상 보간한 frame | 대부분의 frame |
+| `extrapolation` | 최신 상태보다 미래를 추정한 frame | 적을수록 좋음 |
+| `extrapolationCapped` | 150ms 외삽 상한에 걸린 frame | 0 |
+| `oldestHeld` | 버퍼가 부족해 가장 오래된 위치에 고정된 frame | 0 |
+| `zeroSpan` | 보간 상태 두 개의 수신 시각 차이가 0인 frame | 0 |
+| `movingFrozen` | 권위 속도는 있는데 화면 이동이 1mm 이하인 frame | 0에 가까움 |
+| `visualStepAvgCm`, `visualStepMaxCm` | 프레임당 평균·최대 화면 이동 거리 | 최대값이 반복적으로 튀지 않아야 함 |
+
+한 Update에서 여러 snapshot이 처리되는 경우를 놓치지 않도록 최신값 하나만 보는 대신
+8칸 snapshot 버퍼에 남은 새 항목을 오래된 순서로 모두 집계한다. `guest-reconcile`,
+`host-input`, `remote-render`는 stack trace 없이 출력해 진단 로그가 프레임을 흔드는 영향을
+줄였다.

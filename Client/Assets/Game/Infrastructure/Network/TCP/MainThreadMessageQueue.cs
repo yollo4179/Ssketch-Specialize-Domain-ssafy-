@@ -45,6 +45,7 @@ internal sealed class MainThreadMessageQueue
     private readonly int _capacity;
     private int _count;
     public MainThreadMessageQueue(int capacity = 4096) => _capacity = capacity;
+    public int Count => System.Threading.Volatile.Read(ref _count);
     public bool TryEnqueue(InboundEvent item)
     {
         if (System.Threading.Interlocked.Increment(ref _count) > _capacity)

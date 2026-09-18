@@ -554,7 +554,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
                     ? "distance-snap"
                     : "smooth";
 
-            LogPrinter.Log(
+            LogPrinter.LogNoStacktrace(
                 LogTag.RubberBanding,
                 $"[rubber-banding][guest-reconcile] time={Time.unscaledTime:F3} frame={Time.frameCount} " +
                 $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
