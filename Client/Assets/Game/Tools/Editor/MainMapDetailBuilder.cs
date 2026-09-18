@@ -237,13 +237,36 @@ public static class MainMapDetailBuilder
         var g = new GameObject(name); g.transform.SetParent(root, false); return g.transform;
     }
 
+    /// <summary>
+    /// Assets that may be nudged out of alignment: rocks, walls, logs, stumps and pillars.
+    /// </summary>
+    /// <remarks>
+    /// Fences, signs, campfires and chests are left exact. A fence row bent by a few degrees
+    /// reads as broken rather than natural, and a leaning signpost looks like a bug.
+    /// </remarks>
+    private static readonly int[] Natural = { 5, 6, 7, 8, 9, 10, 11 };
+
     private static void Put(int asset, Transform parent, Vector3 p, float yaw, float scale)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Vendor + Assets[asset] + ".prefab");
         if (prefab == null) throw new System.InvalidOperationException("Missing scenic asset " + Assets[asset]);
         var g = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+
+        // Identical copies on a grid are what makes a hand-placed map look machine-made: the eye
+        // catches the repeat long before it reads the shapes. Nudging rotation, size and tilt
+        // per instance breaks that without moving anything, so layout and clearances hold.
+        // The jitter is hashed from the position, so a rebuild reproduces the same village.
+        if (System.Array.IndexOf(Natural, asset) >= 0)
+        {
+            float hash = Mathf.Abs(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f);
+            float spin = hash % 1f, size = (hash * 7.13f) % 1f, tilt = (hash * 31.7f) % 1f;
+            yaw += (spin - .5f) * 30f;
+            scale *= .9f + size * .22f;
+            g.transform.localRotation = Quaternion.Euler((tilt - .5f) * 5f, yaw, (spin - .5f) * 4f);
+        }
+        else g.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+
         g.transform.localPosition = p;
-        g.transform.localRotation = Quaternion.Euler(0, yaw, 0);
         g.transform.localScale = Vector3.one * scale;
         // Seat each prop on the real terrain, accounting for vendor pivots.
         Bounds b = g.GetComponentInChildren<Renderer>().bounds;
