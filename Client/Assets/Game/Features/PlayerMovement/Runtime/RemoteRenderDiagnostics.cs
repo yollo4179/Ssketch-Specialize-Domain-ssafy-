@@ -16,6 +16,7 @@ public sealed class RemoteRenderDiagnostics
     public const float SameArrivalEpsilonSeconds = 0.00001f;
     public const float FrozenVisualStepMetres = 0.001f;
     public const float LargeVisualStepMetres = 0.25f;
+    public const float JumpVisualStepMetres = 0.10f;
 
     // 30Hz snapshot의 1초 집계에는 30개 정도가 들어옵니다. 64개면 짧은 burst까지 담으면서
     // 매 보고 때 List/배열을 새로 할당하지 않고 95백분위를 구할 수 있습니다.
@@ -47,15 +48,9 @@ public sealed class RemoteRenderDiagnostics
     private float _visualStepMaximumMetres;
     private float _maximumExtrapolationMilliseconds;
     private int _largeStepFrames;
-    private float _largeStepMaximumMetres;
-    private uint _largeStepFromTick;
-    private uint _largeStepToTick;
-    private float _largeStepReceivedSpanMilliseconds;
-    private float _largeStepInterpolationFactor;
-    private float _largeStepRenderOffsetMilliseconds;
-    private Vector3 _largeStepPreviousPosition;
-    private Vector3 _largeStepRenderedPosition;
-    private bool _largeStepWasTeleport;
+    private RemoteRenderStepDetails _largeStep;
+    private int _jumpStepFrames;
+    private RemoteRenderStepDetails _jumpStep;
 
     public RemoteRenderDiagnostics(float startedAt) => _windowStartedAt = startedAt;
 
@@ -124,7 +119,9 @@ public sealed class RemoteRenderDiagnostics
         bool hadPreviousRender,
         Vector3 previousRenderedPosition,
         float maximumExtrapolationSeconds,
-        float movingSpeedThreshold)
+        float movingSpeedThreshold,
+        float frameDeltaSeconds = 0f,
+        double renderTickDelta = 0.0)
     {
         if (buffer == null) throw new ArgumentNullException(nameof(buffer));
 
@@ -159,7 +156,8 @@ public sealed class RemoteRenderDiagnostics
 
         if (!hadPreviousRender) return;
 
-        float visualStep = Vector3.Distance(previousRenderedPosition, rendered.Position);
+        Vector3 visualDelta = rendered.Position - previousRenderedPosition;
+        float visualStep = visualDelta.magnitude;
         _visualStepSamples++;
         _visualStepTotalMetres += visualStep;
         if (visualStep > _visualStepMaximumMetres) _visualStepMaximumMetres = visualStep;
@@ -167,20 +165,20 @@ public sealed class RemoteRenderDiagnostics
         if (visualStep >= LargeVisualStepMetres)
         {
             _largeStepFrames++;
-            if (visualStep > _largeStepMaximumMetres)
-            {
-                _largeStepMaximumMetres = visualStep;
-                _largeStepFromTick = from.HostTick;
-                _largeStepToTick = to.HostTick;
-                _largeStepReceivedSpanMilliseconds =
-                    Mathf.Max(0f, to.ReceivedAt - from.ReceivedAt) * 1000f;
-                _largeStepInterpolationFactor = interpolationFactor;
-                _largeStepRenderOffsetMilliseconds =
-                    renderOffsetSeconds * 1000f;
-                _largeStepPreviousPosition = previousRenderedPosition;
-                _largeStepRenderedPosition = rendered.Position;
-                _largeStepWasTeleport = to.State.IsTeleport;
-            }
+            if (visualStep > _largeStep.TotalStepMetres)
+                _largeStep = CaptureStep(
+                    from, to, interpolationFactor, renderOffsetSeconds, rendered,
+                    previousRenderedPosition, visualDelta, frameDeltaSeconds, renderTickDelta);
+        }
+
+        float verticalStep = Mathf.Abs(visualDelta.y);
+        if (verticalStep >= JumpVisualStepMetres)
+        {
+            _jumpStepFrames++;
+            if (verticalStep > _jumpStep.VerticalStepMetres)
+                _jumpStep = CaptureStep(
+                    from, to, interpolationFactor, renderOffsetSeconds, rendered,
+                    previousRenderedPosition, visualDelta, frameDeltaSeconds, renderTickDelta);
         }
 
         Vector3 velocity = to.State.TotalVelocity;
@@ -190,6 +188,40 @@ public sealed class RemoteRenderDiagnostics
         {
             _movingFrozenFrames++;
         }
+    }
+
+    private static RemoteRenderStepDetails CaptureStep(
+        in HostCharacterSnapshot from,
+        in HostCharacterSnapshot to,
+        float interpolationFactor,
+        float renderOffsetSeconds,
+        in HostCharacterState rendered,
+        Vector3 previousRenderedPosition,
+        Vector3 visualDelta,
+        float frameDeltaSeconds,
+        double renderTickDelta)
+    {
+        Vector3 sourceDelta = to.State.Position - from.State.Position;
+        return new RemoteRenderStepDetails(
+            visualDelta.magnitude,
+            new Vector2(visualDelta.x, visualDelta.z).magnitude,
+            Mathf.Abs(visualDelta.y),
+            Mathf.Max(0f, frameDeltaSeconds) * 1000f,
+            renderTickDelta,
+            from.HostTick,
+            to.HostTick,
+            Mathf.Max(0f, to.ReceivedAt - from.ReceivedAt) * 1000f,
+            interpolationFactor,
+            renderOffsetSeconds * 1000f,
+            new Vector2(sourceDelta.x, sourceDelta.z).magnitude,
+            Mathf.Abs(sourceDelta.y),
+            from.State.IsGrounded,
+            to.State.IsGrounded,
+            to.State.TotalVelocity,
+            to.State.TotalVelocity.magnitude * Mathf.Max(0f, frameDeltaSeconds),
+            previousRenderedPosition,
+            rendered.Position,
+            to.State.IsTeleport);
     }
 
     /// <summary>보고 주기가 지났으면 수치를 돌려주고 구간 카운터를 비웁니다.</summary>
@@ -226,15 +258,9 @@ public sealed class RemoteRenderDiagnostics
             _visualStepSamples > 0 ? _visualStepMaximumMetres : 0f,
             _maximumExtrapolationMilliseconds,
             _largeStepFrames,
-            _largeStepMaximumMetres,
-            _largeStepFromTick,
-            _largeStepToTick,
-            _largeStepReceivedSpanMilliseconds,
-            _largeStepInterpolationFactor,
-            _largeStepRenderOffsetMilliseconds,
-            _largeStepPreviousPosition,
-            _largeStepRenderedPosition,
-            _largeStepWasTeleport);
+            _largeStep,
+            _jumpStepFrames,
+            _jumpStep);
 
         ResetWindow(now);
         return true;
@@ -272,16 +298,76 @@ public sealed class RemoteRenderDiagnostics
         _visualStepMaximumMetres = 0f;
         _maximumExtrapolationMilliseconds = 0f;
         _largeStepFrames = 0;
-        _largeStepMaximumMetres = 0f;
-        _largeStepFromTick = 0u;
-        _largeStepToTick = 0u;
-        _largeStepReceivedSpanMilliseconds = 0f;
-        _largeStepInterpolationFactor = 0f;
-        _largeStepRenderOffsetMilliseconds = 0f;
-        _largeStepPreviousPosition = Vector3.zero;
-        _largeStepRenderedPosition = Vector3.zero;
-        _largeStepWasTeleport = false;
+        _largeStep = default;
+        _jumpStepFrames = 0;
+        _jumpStep = default;
     }
+}
+
+/// <summary>한 보고 구간에서 가장 큰 화면 이동 한 건의 원인 판별용 상세 값입니다.</summary>
+public readonly struct RemoteRenderStepDetails
+{
+    public RemoteRenderStepDetails(
+        float totalStepMetres,
+        float horizontalStepMetres,
+        float verticalStepMetres,
+        float frameDeltaMilliseconds,
+        double renderTickDelta,
+        uint fromTick,
+        uint toTick,
+        float receivedSpanMilliseconds,
+        float interpolationFactor,
+        float renderOffsetMilliseconds,
+        float sourceHorizontalMetres,
+        float sourceVerticalMetres,
+        bool fromGrounded,
+        bool toGrounded,
+        Vector3 velocity,
+        float expectedVelocityTravelMetres,
+        Vector3 previousPosition,
+        Vector3 renderedPosition,
+        bool wasTeleport)
+    {
+        TotalStepMetres = totalStepMetres;
+        HorizontalStepMetres = horizontalStepMetres;
+        VerticalStepMetres = verticalStepMetres;
+        FrameDeltaMilliseconds = frameDeltaMilliseconds;
+        RenderTickDelta = renderTickDelta;
+        FromTick = fromTick;
+        ToTick = toTick;
+        ReceivedSpanMilliseconds = receivedSpanMilliseconds;
+        InterpolationFactor = interpolationFactor;
+        RenderOffsetMilliseconds = renderOffsetMilliseconds;
+        SourceHorizontalMetres = sourceHorizontalMetres;
+        SourceVerticalMetres = sourceVerticalMetres;
+        FromGrounded = fromGrounded;
+        ToGrounded = toGrounded;
+        Velocity = velocity;
+        ExpectedVelocityTravelMetres = expectedVelocityTravelMetres;
+        PreviousPosition = previousPosition;
+        RenderedPosition = renderedPosition;
+        WasTeleport = wasTeleport;
+    }
+
+    public float TotalStepMetres { get; }
+    public float HorizontalStepMetres { get; }
+    public float VerticalStepMetres { get; }
+    public float FrameDeltaMilliseconds { get; }
+    public double RenderTickDelta { get; }
+    public uint FromTick { get; }
+    public uint ToTick { get; }
+    public float ReceivedSpanMilliseconds { get; }
+    public float InterpolationFactor { get; }
+    public float RenderOffsetMilliseconds { get; }
+    public float SourceHorizontalMetres { get; }
+    public float SourceVerticalMetres { get; }
+    public bool FromGrounded { get; }
+    public bool ToGrounded { get; }
+    public Vector3 Velocity { get; }
+    public float ExpectedVelocityTravelMetres { get; }
+    public Vector3 PreviousPosition { get; }
+    public Vector3 RenderedPosition { get; }
+    public bool WasTeleport { get; }
 }
 
 /// <summary>원격 캐릭터의 한 보고 구간에 대한 불변 진단 결과입니다.</summary>
@@ -308,15 +394,9 @@ public readonly struct RemoteRenderMetrics
         float visualStepMaximumMetres,
         float maximumExtrapolationMilliseconds,
         int largeStepFrames,
-        float largeStepMaximumMetres,
-        uint largeStepFromTick,
-        uint largeStepToTick,
-        float largeStepReceivedSpanMilliseconds,
-        float largeStepInterpolationFactor,
-        float largeStepRenderOffsetMilliseconds,
-        Vector3 largeStepPreviousPosition,
-        Vector3 largeStepRenderedPosition,
-        bool largeStepWasTeleport)
+        RemoteRenderStepDetails largeStep,
+        int jumpStepFrames,
+        RemoteRenderStepDetails jumpStep)
     {
         DurationSeconds = durationSeconds;
         Snapshots = snapshots;
@@ -338,15 +418,9 @@ public readonly struct RemoteRenderMetrics
         VisualStepMaximumMetres = visualStepMaximumMetres;
         MaximumExtrapolationMilliseconds = maximumExtrapolationMilliseconds;
         LargeStepFrames = largeStepFrames;
-        LargeStepMaximumMetres = largeStepMaximumMetres;
-        LargeStepFromTick = largeStepFromTick;
-        LargeStepToTick = largeStepToTick;
-        LargeStepReceivedSpanMilliseconds = largeStepReceivedSpanMilliseconds;
-        LargeStepInterpolationFactor = largeStepInterpolationFactor;
-        LargeStepRenderOffsetMilliseconds = largeStepRenderOffsetMilliseconds;
-        LargeStepPreviousPosition = largeStepPreviousPosition;
-        LargeStepRenderedPosition = largeStepRenderedPosition;
-        LargeStepWasTeleport = largeStepWasTeleport;
+        LargeStep = largeStep;
+        JumpStepFrames = jumpStepFrames;
+        JumpStep = jumpStep;
     }
 
     public float DurationSeconds { get; }
@@ -369,15 +443,18 @@ public readonly struct RemoteRenderMetrics
     public float VisualStepMaximumMetres { get; }
     public float MaximumExtrapolationMilliseconds { get; }
     public int LargeStepFrames { get; }
-    public float LargeStepMaximumMetres { get; }
-    public uint LargeStepFromTick { get; }
-    public uint LargeStepToTick { get; }
-    public float LargeStepReceivedSpanMilliseconds { get; }
-    public float LargeStepInterpolationFactor { get; }
-    public float LargeStepRenderOffsetMilliseconds { get; }
-    public Vector3 LargeStepPreviousPosition { get; }
-    public Vector3 LargeStepRenderedPosition { get; }
-    public bool LargeStepWasTeleport { get; }
+    public RemoteRenderStepDetails LargeStep { get; }
+    public float LargeStepMaximumMetres => LargeStep.TotalStepMetres;
+    public uint LargeStepFromTick => LargeStep.FromTick;
+    public uint LargeStepToTick => LargeStep.ToTick;
+    public float LargeStepReceivedSpanMilliseconds => LargeStep.ReceivedSpanMilliseconds;
+    public float LargeStepInterpolationFactor => LargeStep.InterpolationFactor;
+    public float LargeStepRenderOffsetMilliseconds => LargeStep.RenderOffsetMilliseconds;
+    public Vector3 LargeStepPreviousPosition => LargeStep.PreviousPosition;
+    public Vector3 LargeStepRenderedPosition => LargeStep.RenderedPosition;
+    public bool LargeStepWasTeleport => LargeStep.WasTeleport;
+    public int JumpStepFrames { get; }
+    public RemoteRenderStepDetails JumpStep { get; }
 
     public string ToLogLine(
         float now,
@@ -431,29 +508,73 @@ public readonly struct RemoteRenderMetrics
         int bufferCount,
         bool focused)
     {
-        uint tickSpan = unchecked(LargeStepToTick - LargeStepFromTick);
+        return ToStepLogLine(
+            "large-step", "maxStepCm", LargeStepFrames, LargeStep,
+            now, frame, entityIdentifier, bufferCount, focused);
+    }
+
+    public string ToJumpStepLogLine(
+        float now,
+        int frame,
+        uint entityIdentifier,
+        int bufferCount,
+        bool focused)
+    {
+        return ToStepLogLine(
+            "jump-step", "maxVerticalCm", JumpStepFrames, JumpStep,
+            now, frame, entityIdentifier, bufferCount, focused);
+    }
+
+    private static string ToStepLogLine(
+        string tag,
+        string maximumLabel,
+        int count,
+        in RemoteRenderStepDetails step,
+        float now,
+        int frame,
+        uint entityIdentifier,
+        int bufferCount,
+        bool focused)
+    {
+        uint tickSpan = unchecked(step.ToTick - step.FromTick);
+        float maximum = tag == "jump-step" ? step.VerticalStepMetres : step.TotalStepMetres;
         return string.Format(
             CultureInfo.InvariantCulture,
-            "[rubber-banding][large-step] time={0:F3} frame={1} focused={2} " +
-            "entity={3} buffer={4} count={5} maxStepCm={6:F2} " +
-            "fromTick={7} toTick={8} tickSpan={9} receivedSpanMs={10:F1} " +
-            "t={11:F3} renderOffsetMs={12:F1} teleport={13} " +
-            "previous={14} rendered={15}",
+            "[rubber-banding][{0}] time={1:F3} frame={2} focused={3} " +
+            "entity={4} buffer={5} count={6} {7}={8:F2} " +
+            "horizontalCm={9:F2} verticalCm={10:F2} frameDeltaMs={11:F1} " +
+            "renderTickDelta={12:F3} fromTick={13} toTick={14} tickSpan={15} " +
+            "receivedSpanMs={16:F1} t={17:F3} renderOffsetMs={18:F1} " +
+            "sourceHorizontalCm={19:F2} sourceVerticalCm={20:F2} " +
+            "fromGrounded={21} toGrounded={22} velocity={23} expectedTravelCm={24:F2} " +
+            "teleport={25} previous={26} rendered={27}",
+            tag,
             now,
             frame,
             focused ? 1 : 0,
             entityIdentifier,
             bufferCount,
-            LargeStepFrames,
-            LargeStepMaximumMetres * 100f,
-            LargeStepFromTick,
-            LargeStepToTick,
+            count,
+            maximumLabel,
+            maximum * 100f,
+            step.HorizontalStepMetres * 100f,
+            step.VerticalStepMetres * 100f,
+            step.FrameDeltaMilliseconds,
+            step.RenderTickDelta,
+            step.FromTick,
+            step.ToTick,
             tickSpan,
-            LargeStepReceivedSpanMilliseconds,
-            LargeStepInterpolationFactor,
-            LargeStepRenderOffsetMilliseconds,
-            LargeStepWasTeleport ? 1 : 0,
-            LargeStepPreviousPosition.ToString("F3"),
-            LargeStepRenderedPosition.ToString("F3"));
+            step.ReceivedSpanMilliseconds,
+            step.InterpolationFactor,
+            step.RenderOffsetMilliseconds,
+            step.SourceHorizontalMetres * 100f,
+            step.SourceVerticalMetres * 100f,
+            step.FromGrounded ? 1 : 0,
+            step.ToGrounded ? 1 : 0,
+            step.Velocity.ToString("F3"),
+            step.ExpectedVelocityTravelMetres * 100f,
+            step.WasTeleport ? 1 : 0,
+            step.PreviousPosition.ToString("F3"),
+            step.RenderedPosition.ToString("F3"));
     }
 }

@@ -32,6 +32,8 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
     private RemoteRenderDiagnostics _diagnostics;
 
     private bool _hasRendered;
+    private float _lastRenderedAt;
+    private double _lastRenderTick;
 
     public uint EntityIdentifier => _buffer?.EntityIdentifier ?? 0u;
 
@@ -62,6 +64,8 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         _renderClock.Reset();
         _diagnostics = new RemoteRenderDiagnostics(_clock());
         _hasRendered = false;
+        _lastRenderedAt = 0f;
+        _lastRenderTick = 0.0;
     }
 
     /// <summary>
@@ -110,6 +114,8 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
 
         bool hadPreviousRender = _hasRendered;
         Vector3 previousRenderedPosition = LastRenderedState.Position;
+        float frameDeltaSeconds = hadPreviousRender ? Mathf.Max(0f, now - _lastRenderedAt) : 0f;
+        double renderTickDelta = hadPreviousRender ? renderTick - _lastRenderTick : 0.0;
         double toTick = HostTickRenderClock.UnwrapNear(to.HostTick, renderTick);
         float renderOffsetSeconds = (float)((renderTick - toTick) / _simulationHz);
         HostCharacterState state = Blend(from, to, t, renderOffsetSeconds);
@@ -135,7 +141,11 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
             hadPreviousRender,
             previousRenderedPosition,
             _config.MaximumExtrapolationSeconds,
-            _config.AnimatorIdleThreshold);
+            _config.AnimatorIdleThreshold,
+            frameDeltaSeconds,
+            renderTickDelta);
+        _lastRenderedAt = now;
+        _lastRenderTick = renderTick;
         if (_diagnostics.TryFlush(now, out RemoteRenderMetrics metrics))
         {
             LogPrinter.LogNoStacktrace(
@@ -152,6 +162,18 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
                 LogPrinter.LogNoStacktrace(
                     LogTag.RubberBanding,
                     metrics.ToLargeStepLogLine(
+                        now,
+                        Time.frameCount,
+                        EntityIdentifier,
+                        _buffer.Count,
+                        Application.isFocused),
+                    this);
+            }
+            if (metrics.JumpStepFrames > 0)
+            {
+                LogPrinter.LogNoStacktrace(
+                    LogTag.RubberBanding,
+                    metrics.ToJumpStepLogLine(
                         now,
                         Time.frameCount,
                         EntityIdentifier,

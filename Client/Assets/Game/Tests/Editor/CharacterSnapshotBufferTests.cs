@@ -284,7 +284,9 @@ public sealed class CharacterSnapshotBufferTests
             true,
             Vector3.zero,
             0.15f,
-            0.15f);
+            0.15f,
+            0.04f,
+            2.4);
 
         Assert.IsTrue(diagnostics.TryFlush(2.01f, out RemoteRenderMetrics metrics));
         Assert.AreEqual(1, metrics.LargeStepFrames);
@@ -297,6 +299,63 @@ public sealed class CharacterSnapshotBufferTests
         StringAssert.Contains("[rubber-banding][large-step]", line);
         StringAssert.Contains("tickSpan=2", line);
         StringAssert.Contains("focused=0", line);
+        StringAssert.Contains("horizontalCm=70.00", line);
+        StringAssert.Contains("verticalCm=0.00", line);
+        StringAssert.Contains("frameDeltaMs=40.0", line);
+        StringAssert.Contains("renderTickDelta=2.400", line);
+    }
+
+    [Test]
+    public void 원격_진단은_수직_화면이동을_jump_step으로_별도_기록한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(10u);
+        HostCharacterState fromState = HostState(
+            Vector3.zero,
+            Vector3.up * 6f,
+            HostCharacterFlags.Jumping);
+        HostCharacterState toState = HostState(
+            new Vector3(0.1f, 0.2f, 0f),
+            Vector3.up * 5f,
+            HostCharacterFlags.Jumping);
+        HostCharacterSnapshot from = new HostCharacterSnapshot(300u, 3f, fromState);
+        HostCharacterSnapshot to = new HostCharacterSnapshot(302u, 3.033f, toState);
+        buffer.TryPush(from);
+        buffer.TryPush(to);
+
+        RemoteRenderDiagnostics diagnostics = new RemoteRenderDiagnostics(2f);
+        diagnostics.ObserveSnapshots(buffer);
+        HostCharacterState rendered = HostState(
+            new Vector3(0.05f, 0.15f, 0f),
+            Vector3.up * 5f,
+            HostCharacterFlags.Jumping);
+        diagnostics.ObserveRender(
+            buffer,
+            from,
+            to,
+            0.75f,
+            -0.0083f,
+            rendered,
+            true,
+            Vector3.zero,
+            0.15f,
+            0.15f,
+            0.025f,
+            1.5);
+
+        Assert.IsTrue(diagnostics.TryFlush(3.01f, out RemoteRenderMetrics metrics));
+        Assert.AreEqual(1, metrics.JumpStepFrames);
+        Assert.AreEqual(0.15f, metrics.JumpStep.VerticalStepMetres, 0.0001f);
+        Assert.AreEqual(0.05f, metrics.JumpStep.HorizontalStepMetres, 0.0001f);
+        Assert.AreEqual(25f, metrics.JumpStep.FrameDeltaMilliseconds, 0.001f);
+        Assert.AreEqual(1.5, metrics.JumpStep.RenderTickDelta, 0.0001);
+        Assert.IsFalse(metrics.JumpStep.FromGrounded);
+        Assert.IsFalse(metrics.JumpStep.ToGrounded);
+
+        string line = metrics.ToJumpStepLogLine(3.01f, 180, 10u, buffer.Count, true);
+        StringAssert.Contains("[rubber-banding][jump-step]", line);
+        StringAssert.Contains("maxVerticalCm=15.00", line);
+        StringAssert.Contains("sourceVerticalCm=20.00", line);
+        StringAssert.Contains("fromGrounded=0 toGrounded=0", line);
     }
 
     [Test]
