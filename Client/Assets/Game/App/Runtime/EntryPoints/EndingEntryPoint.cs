@@ -83,7 +83,13 @@ public sealed class EndingEntryPoint : MonoBehaviour
         {
             float opacity = 1f - Mathf.Clamp01(_elapsed / FadeInSeconds);
             if (opacity > 0) DrawRect(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,opacity));
-            DrawBackButton(ButtonRect());
+
+            // 연출 화면에서도 두 버튼을 다 그립니다. 예전에는 여기서 "대기실로
+            // 돌아가기" 하나만 그려, 축제 연출이 붙은 뒤로 <b>메인 화면으로 나가는 길이
+            // 사라졌습니다</b> — 아래 일반 경로에는 계속 있었지만 연출이 켜지면 그쪽을
+            // 아예 그리지 않기 때문입니다.
+            ButtonRects(out Rect celebrationWaitingRoom, out Rect celebrationMainMenu);
+            DrawNavigationButtons(celebrationWaitingRoom, celebrationMainMenu);
             return;
         }
 
@@ -120,34 +126,10 @@ public sealed class EndingEntryPoint : MonoBehaviour
         DrawNavigationButtons(waitingRoomButtonRect, mainMenuButtonRect);
     }
 
-    // 축제 연출(_celebration) 화면에서만 쓰는 단일 "대기실로 돌아가기" 버튼입니다.
-    // develop 의 2버튼 경로(ButtonRects/DrawNavigationButtons)는 그대로 두고, 연출
-    // 화면에서는 이쪽만 그립니다 — 병합에서 이 두 메서드가 빠져 컴파일이 깨졌습니다.
-    private static Rect ButtonRect()
-    {
-        return new Rect(
-            Screen.width * 0.5f - ButtonWidth * 0.5f,
-            Screen.height - ButtonMargin - ButtonHeight,
-            ButtonWidth,
-            ButtonHeight);
-    }
-
-    private void DrawBackButton(Rect rect)
-    {
-        // 게임이 끝나는 순간 누르고 있던 키/클릭이 그대로 흘러들어와 엔딩이 한 프레임 만에
-        // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
-        bool acceptsInput = AcceptsInput;
-
-        DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
-        _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
-        GUI.Label(rect, "대기실로 돌아가기 (Enter)", _small);
-
-        // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
-        if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
-        {
-            ReturnToWaitingRoom();
-        }
-    }
+    // 연출 화면 전용이던 단일 버튼(ButtonRect/DrawBackButton)은 지웠습니다. 두 경로가
+    // 서로 다른 버튼을 그리는 바람에 연출이 켜진 화면에서만 "메인화면으로"가 사라졌고,
+    // 그 상태로 한동안 아무도 눈치채지 못했습니다. 이제 양쪽 다 ButtonRects/
+    // DrawNavigationButtons 하나만 씁니다.
 
     private static void ButtonRects(out Rect waitingRoom, out Rect mainMenu)
     {
@@ -286,7 +268,8 @@ public sealed class EndingEntryPoint : MonoBehaviour
         // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
         bool acceptsInput = AcceptsInput;
 
-        DrawNavigationButton(waitingRoomRect, "대기방으로", acceptsInput, ReturnToWaitingRoom);
+        // Enter 힌트는 대기방 쪽에만 답니다 — Update 가 Enter 를 그쪽으로 보냅니다.
+        DrawNavigationButton(waitingRoomRect, "대기방으로 (Enter)", acceptsInput, ReturnToWaitingRoom);
         DrawNavigationButton(mainMenuRect, "메인화면으로", acceptsInput, ReturnToMainMenu);
     }
 
