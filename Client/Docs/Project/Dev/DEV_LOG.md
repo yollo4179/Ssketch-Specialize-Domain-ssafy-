@@ -7,6 +7,35 @@
   일반 보정 빈도 약 58% 감소를 확인했다. 잔여 fallback 및 상대 화면 끊김 분석은
   `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md` 참고. 열린 Unity 인스턴스 때문에
   배치 Test Runner는 실행하지 못했다.
+- 2026-09-18: 메인 화면의 빈 나무 판자를 로딩 진행률 표시에 재사용. `로딩 중... N%`를 SetProgress와 동기화하고 밤 배경에는 기존 NightPaperTint 적용. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: `Tools/Game UI/Preview Loading Progress (5 Seconds)` 추가. LoadingScene Play Mode에서 실제 씬 전환 없이 5초간 0→100% 재생 후 최종 상태 유지. 메뉴 수동 검증 미실행.
+
+- 2026-09-18: 로딩 이젤·paint·붓 그룹을 1.3배 확대하고 메인 배경 위에 밝은 회색 30% 반투명 베일 추가. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: 로딩 진입마다 메인 화면 낮/밤 배경을 50% 확률로 선택하도록 변경. 저장된 MainPageSkin 선택에는 영향 없음. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: LoadingScene 배경을 MainPageSkin 선택 상태와 같은 낮/밤 메인 화면 배경으로 연결. 동일 Sprite 에셋과 EnvelopeParent 화면 채우기 사용. Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: 로딩 화면의 청회색 전체 배경과 카메라 파란 클리어 제거. loading-paint를 이젤 도화지 안에 비율 유지 배치하고 마스크·붓 이동 범위 동기화. Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: LoadingScene의 태양·보조광·환경광·안개 및 UI 바깥 배경을 인게임 낮 조명 팔레트에 맞춤. Runtime 빌드 수행, Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: LoadingScene을 중앙 이젤 배경과 좌→우 페인트 공개 방식으로 교체. 진행 경계를 따라 위아래로 움직이는 붓 추가. Runtime·Editor 빌드 오류 0, Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: 평가 UI ESC 종료 후 카메라가 같은 ESC 입력으로 커서를 다시 풀 수 있는 실행 순서 문제 보완. RestoreGameplayCursor 및 프레임 검사 추가. Unity Play Mode 미실행.
+
+- 2026-09-18: 밤 로고 가로 크기만 직전 결과의 0.8배로 조정. 세로·위치 유지, Unity 시각 확인 미실행.
+
+- 2026-09-18: MainPageSkin에 밤 로고 크기 보정 추가. 낮 DaySize를 기준으로 밤 비율 조정, 낮 복귀 시 원본 비율 유지. Unity 시각 확인 미실행.
+
+- 2026-09-18: 평가 UI OnEscape 재정의 및 직접 ESC 처리 통일로 공통 ESC 종료에도 커서 잠금·숨김 적용. Unity Play Mode 미실행.
+
+- 2026-09-18: 평가 UI OnClosed에 커서 잠금·숨김을 명시하여 닫은 후 다음 좌클릭까지 커서가 남던 문제 수정. Runtime 빌드 오류 0(기존 경고 2개), 변경 diff 검사 통과, Unity Play Mode 미실행.
+
+- 2026-09-18: 평가 카드 슬라이더·만점 문구·재생성 도구를 5점 기준으로 동기화, 평가 컷씬 제목 Y 6%→18%. Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미실행.
+
+
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 
 - PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.
