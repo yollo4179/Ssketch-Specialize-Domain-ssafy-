@@ -530,6 +530,146 @@ Accepted·1건 RejectedStale였다. 즉 관찰 증상은 해결됐지만, “모
 호스트 평균 `stepHz=59.48`, 최저 25.8이었고 최대 프레임 정체는 789.9ms였다. 전체 게스트
 fallback은 점프 전용 조기 송신의 직접 목표가 아니며 21.95~24.14%로 별도 개선 대상으로 남는다.
 
+#### 게스트 일반 입력 2001 pre-tick 전달 적용
+
+점프 조기 송신 뒤 남은 게스트 일반 이동 fallback을 줄이기 위해, 이미 호스트 소켓에 도착한
+`PlayerInputBatchNotification(2001)`만 권위 tick 확정 전에 전달하는 경로를 추가했다. fallback
+held 시간을 늘리거나 입력 tick의 의미를 바꾼 것이 아니다.
+
+```text
+UDP 백그라운드 수신
+  ├─ 2001 PlayerInputBatchNotification
+  │    → 2001 전용 수신 큐에 한 번만 보관
+  └─ 그 밖의 메시지
+       → 기존 메인 스레드 큐
+
+HostWorldSimulation.Step(T)
+  → TickPreparing(T)
+  → 2001 전용 큐를 최대 64 batch 처리
+  → 기존 World·Authority·Entity 검사
+  → 기존 SubmitInput으로 명령별 삽입
+  → 기존 호스트 로컬 pre-tick 입력 준비
+  → ResolveTick(T)
+  → 권위 물리 실행
+```
+
+백그라운드 수신 스레드는 큐에 넣기만 하고 Unity actor, 입력 버퍼 및 물리를 실행하지 않는다.
+한 batch 안에 오래된 명령과 미래 명령이 함께 있으면 batch 전체를 버리지 않고 기존
+`SubmitInput` 계약에 따라 각 명령을 별도로 판정한다. 이미 확정된 과거는 기존대로
+`RejectedStale`이며 재실행하지 않는다.
+
+웨이팅룸과 인게임룸은 같은 UDP 클라이언트를 사용하지만 2001만 전용 큐로 분리된다. 호스트
+권위 시뮬레이션이 활성화된 동안에는 pre-tick이 먼저 처리하고, 권위 pre-tick이 없는 웨이팅룸이나
+일반 게스트에서는 기존 `Update` Pump가 같은 전용 큐를 보조적으로 처리한다. 한 이벤트는 큐에서
+한 번 꺼내므로 두 경로에서 중복 발행되지 않는다. 다른 룸·월드·채팅·스냅샷 메시지는 기존 큐와
+처리 순서를 유지한다. 재연결 시 전용 큐를 비우고, 월드 전환 뒤 도착한 이전 월드 2001은 기존
+`Accepts(world)` 검사로 거절한다. wire 본문과 서버 계약은 변경하지 않았다.
+
+호출당 처리 상한은 64 batch다. 상한 때문에 남은 입력은 버리지 않고 다음 pre-tick 또는 Update
+Pump로 이월한다. 큐 대기시간과 Pump 실행시간은 서로 다른 지표로 기록한다.
+
+| 로그 필드 | 가리키는 값 |
+|---|---|
+| `batches`, `commands` | pre-tick에서 실제 구독자와 기존 입력 처리 경로까지 전달한 양 |
+| `budgetExhausted` | 64 batch 상한 때문에 처리를 중단한 pre-tick 호출 수 |
+| `maximumRemaining` | 상한 도달 뒤 전용 큐에 남은 최대 batch 수 |
+| `maximumQueueWaitMs` | 처리한 batch 중 소켓 수신 큐 대기시간 최댓값 |
+| `maximumPumpElapsedMs` | 한 번의 전용 Pump가 메인 스레드를 사용한 실제 시간 최댓값 |
+| `oldestRemainingWaitMs` | 처리 후 남은 가장 오래된 batch의 대기시간 최댓값 |
+| `queuedBeforeResolveStale` | 수신 큐에는 해당 명령이 있었지만 그 tick 확정 뒤 삽입되어 stale이 된 고유 명령 수 |
+| `hostQueueWaitAvgMs`, `hostQueueWaitMaxMs` | 같은 호스트 단조 시계로 계산한 수신 큐 진입→버퍼 삽입 대기시간 |
+| `maxFallbackRun` | Entity별 연속 fallback tick의 구간 최댓값 |
+| `movingNeutralTicks` | 마지막 실제 명령이 이동 중이었는데 Neutral fallback을 선택한 tick 수 |
+
+명령 상세 로그는 같은 호스트 프로세스의 `receiveQueueTimestamp`, `lastResolvedTimestamp`,
+`bufferInsertTimestamp`를 함께 기록한다. 서로 다른 게스트·호스트 프로세스의 시각을 빼지 않고
+`A < B <= C`인 `queuedBeforeResolve`만 구분하기 위한 값이다.
+
+자동 검증 결과는 다음과 같다.
+
+| 테스트 | 결과 | 검증 범위 |
+|---|---:|---|
+| `HostAuthorityServiceTests` | 71/71 통과 | Update 없는 pre-tick 소비, 확정 후 stale, 혼합 batch 미래 명령 보존, 상한·반복 Pump·월드 전환 격리 |
+| `HostWorldSimulationTests` | 6/6 통과 | 기존 TickPreparing→ResolveTick→권위 물리 순서 유지 |
+| `UdpTransportRecoveryTests` | 2/2 통과 | 실제 UDP datagram 2001이 전용 Pump에서 먼저 한 번만 발행되고 기존 Update에서 중복되지 않음 |
+
+이 결과는 전달 순서와 기존 계약 유지에 대한 코드 검증이다. fallback 감소 폭은 아직 실측하지
+않았다. 다음 4인 테스트에서는 전원을 처음부터 연결하고 같은 창 모드 조건에서 다음을 비교한다.
+
+- 게스트별 `receivedResolved / (receivedResolved + heldFallback + neutralFallback)` 증가 여부
+- 전체 fallback과 지속 이동 중 `NeutralFallback` 감소 여부
+- 고유 명령 첫 삽입 `RejectedStale` 및 `queuedBeforeResolveStale` 감소 여부
+- 연속 fallback 최댓값 감소 여부
+- `budgetExhausted=0`, 잔여 큐 비증가 및 `maximumPumpElapsedMs`가 물리 tick을 지연시키지 않는지
+- 이동 해제와 방향 전환이 오래된 held 입력 때문에 늦어지지 않는지
+
+이번 단계에서는 Jump 조기 송신, 게스트 lead, ACK +12 상한, 3틱 backfill, fallback held 시간,
+CharacterMotor 및 HostTick 보간을 변경하지 않았다.
+
+##### 2001 pre-tick 전달 빌드 4인 실측 결과
+
+실행 식별자는 다음과 같다.
+
+```text
+versionId: v0.1.0-4870c107708a-dirty-asm-2e1d4f9794fa
+runId:     20260919-171354-pre-tick-input-queue-4player-ac
+room:      Input4P-20260919-171354
+```
+
+실행 직전에 `GetSystemPowerStatus`로 `ACLineStatus=1`, 배터리 34%를 확인했다. 같은 PC에서
+창 모드 클라이언트 4개를 실행했고 실제 호스트는 `host.log`, Entity 1이었다. 최종
+`room=11`, `world=5`, `authority=5`, `actors=4`, `summaryValid=1`, `partial=0`인 204개
+요약 창을 합산했다. 네 프로세스는 사용자가 테스트를 마친 뒤 모두 종료됐고 로그 파일은
+버전 디렉터리에 보존됐다.
+
+| Entity | 권위 처리 tick | 실제 명령 소비 | Held fallback | Neutral fallback | 전체 fallback |
+|---:|---:|---:|---:|---:|---:|
+| 1 — 호스트 | 12,354 | 12,354, 100.00% | 0 | 0 | 0.00% |
+| 2 — 게스트 | 12,354 | 11,789, 95.43% | 475 | 90, 0.73% | 4.57% |
+| 3 — 게스트 | 12,354 | 11,804, 95.55% | 446 | 104, 0.84% | 4.45% |
+| 4 — 게스트 | 12,354 | 11,972, 96.91% | 329 | 53, 0.43% | 3.09% |
+
+직전 Jump 조기 송신 빌드의 같은 한 PC·4인·AC 연결 실행에서는 게스트 전체 fallback이
+21.95~24.14%였다. 이번 실행은 입력 동작을 완전히 자동 재생한 일대일 비교는 아니지만,
+호스트 최대 프레임 정체가 오히려 789.9ms에서 1,115ms로 커진 조건에서도 fallback이
+3.09~4.57%로 감소했다. 세 게스트 모두 P1 임시 목표인 실제 입력 소비율 95% 이상과
+Neutral fallback 1% 미만을 충족했다. 따라서 이미 수신한 2001을 `ResolveTick` 전에 전달한
+변경이 일반 이동 입력 소비를 늘렸다는 근거가 있다.
+
+| 첫 삽입·fallback 진단 | Entity 2 | Entity 3 | Entity 4 |
+|---|---:|---:|---:|
+| 고유 명령 첫 도착 | 12,136 | 12,080 | 12,241 |
+| 첫 삽입 stale | 346, 2.85% | 275, 2.28% | 268, 2.19% |
+| 수신 큐에는 있었지만 확정 뒤 삽입 | 4 | 17 | 32 |
+| 최대 연속 fallback | 18틱 | 14틱 | 20틱 |
+| 이동 중 Neutral tick | 19 | 49 | 0 |
+
+`queuedBeforeResolveStale`은 전체 고유 도착 36,457건 중 53건, 약 0.15%였다. 대표 사례는
+수신 큐 진입 뒤 2~16ms 사이에 대상 tick이 확정되고 삽입된 명령이었다. 처리 상한 적체는
+아니었다. 204개 전 구간에서 `budgetExhausted=0`, `maximumRemaining=0`이었고 총 20,242
+batch·73,232 command를 pre-tick 경로가 전달했다.
+
+호스트 로컬 정확성은 `eligibleSteps=12,354`, `preparedTicks=12,354`,
+`localFirstSubmitStale=0`, `heldMismatchTicks=0`, `avoidableNeutral=0`으로 유지됐다. 게스트 Jump는
+65건 모두 호스트 첫 삽입이 Accepted였고 stale은 0건이었다. 게스트 로컬 진단에서도 65건 모두
+`Attached → FirstSendRequested`로 연결됐고 `ResolvedBeforeFirstSend=0`이었다. 따라서 일반 이동
+큐 변경이 이전 Jump 조기 송신 개선을 깨뜨린 징후는 없다.
+
+호스트는 206.8초 동안 12,354 tick을 처리해 가중 평균 59.74Hz를 유지했다. 최저 1초 구간은
+6.9Hz, 최대 프레임 정체는 1,115ms였으며 100ms 초과 구간은 8개, 250ms 초과 구간은 2개였다.
+
+pre-tick Pump의 1초 구간별 최대 실행시간은 중앙값 16.091ms, P95 30.452ms, 최댓값
+72.680ms였다. 이 값은 처리 함수의 CPU 시간만이 아니라 호출 중 OS 스케줄링 정체도 포함한
+실시간 경과시간이다. 큐 적체 없이 fallback은 크게 줄었지만, 입력을 앞당기는 과정이 권위 tick의
+긴 정체를 추가하지 않는다는 성능 목표까지 통과했다고 보기는 어렵다. 다음 최적화에서는 입력
+의미나 fallback 시간을 바꾸지 않고, 2001 역직렬화·debug record·구독자 발행·명령별 삽입 중
+어느 구간이 Pump 경과시간을 차지하는지 좁은 계측으로 분리한다.
+
+Guest2에서 `Object request ... timed out` 예외가 1회 기록됐다. 스택은
+`RequestNightEndDropAsync → HostAuthorityObjectService.RequestAsync`로, 2001 입력이나 캐릭터 이동
+경로가 아닌 밤 종료 아이템 반환 요청이다. 다른 세 로그에는 예외가 없었고 네트워크 이동 연결
+종료·ProtocolViolation·입력 송신 실패는 관찰되지 않았다.
+
 ## 입력 로그 버전 관리
 
 앞으로 4인 입력 로그는 파일명을 재사용해 덮어쓰지 않고 아래 식별자로 실행별 보관한다.

@@ -86,6 +86,48 @@ public sealed class HostAuthorityServiceTests
             input.ViewOriginY,
             input.ViewOriginZ);
 
+    private static PlayerInputCommand MovementCommand(uint inputTick, sbyte moveX = 127) =>
+        new PlayerInputCommand(
+            inputTick,
+            moveX,
+            0,
+            0,
+            0,
+            HeldInputButtons.None,
+            PressedInputButtons.None,
+            0u,
+            inputTick);
+
+    /// <summary>
+    /// 프로덕션 Bridge와 같은 월드·Entity 검사 뒤 기존 SubmitInput 경로로 전달하는 과정입니다.
+    /// 테스트에서는 Update를 호출하지 않고 TickPreparing에서 전용 큐만 처리합니다.
+    /// </summary>
+    private IDisposable BindGuestInputPreTickPump(
+        HostWorldSimulation simulation,
+        uint entityIdentifier,
+        List<HostInputInsertResult> insertResults,
+        int maximumBatchesPerTick = 64)
+    {
+        IDisposable subscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(batch =>
+        {
+            if (!_session.Accepts(batch.World) ||
+                batch.ActorEntityIdentifier != entityIdentifier)
+            {
+                return;
+            }
+
+            for (int index = 0; index < batch.Commands.Count; index++)
+            {
+                insertResults.Add(simulation.SubmitInput(
+                    entityIdentifier,
+                    ToHostInput(batch.Commands[index])));
+            }
+        });
+        simulation.TickPreparing += _ =>
+            _udp.PumpPlayerInputBatches(maximumBatchesPerTick);
+        return subscription;
+    }
+
     private static Action<uint> CreateLocalPreTickPipeline(
         PlayerInputStream input,
         HostWorldSimulation world,
@@ -642,6 +684,155 @@ public sealed class HostAuthorityServiceTests
             Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(1f), actor.Inputs[i].Command.MoveX);
             Assert.IsTrue((actor.Inputs[i].Command.HeldButtons & HostHeldButtons.Sprint) != 0);
         }
+    }
+
+    [Test]
+    public void 게스트_입력_전용_큐는_Update없이_pre_tick에서_실제_입력으로_소비된다()
+    {
+        BeginSimulation(World, 1000u);
+        HostWorldSimulation simulation = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(3u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        simulation.RegisterActor(actor);
+
+        PlayerInputCommand[] commands = new PlayerInputCommand[6];
+        for (int index = 0; index < commands.Length; index++)
+            commands[index] = MovementCommand(1000u + (uint)index);
+
+        using (BindGuestInputPreTickPump(
+                   simulation,
+                   actor.EntityIdentifier,
+                   insertResults))
+        {
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                actor.EntityIdentifier,
+                commands));
+
+            // 일반 Update/Pump를 호출하지 않아도 각 권위 tick의 Resolve 전에 입력을 준비하는 과정입니다.
+            for (int index = 0; index < commands.Length; index++)
+                simulation.Step();
+        }
+
+        Assert.AreEqual(6, insertResults.Count);
+        Assert.That(insertResults, Has.All.EqualTo(HostInputInsertResult.Accepted));
+        Assert.AreEqual(6, actor.Inputs.Count);
+        Assert.That(actor.Inputs, Has.All.Matches<HostResolvedInput>(
+            input => input.Source == HostInputResolutionSource.Received));
+    }
+
+    [Test]
+    public void 확정한_tick의_게스트_입력은_pre_tick_큐에서도_stale이고_재실행되지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        HostWorldSimulation simulation = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(3u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        simulation.RegisterActor(actor);
+
+        using (BindGuestInputPreTickPump(
+                   simulation,
+                   actor.EntityIdentifier,
+                   insertResults))
+        {
+            simulation.Step();
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                actor.EntityIdentifier,
+                new[] { MovementCommand(1000u) }));
+            simulation.Step();
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { HostInputInsertResult.RejectedStale },
+            insertResults);
+        Assert.AreEqual(2, actor.Inputs.Count);
+        Assert.AreEqual(1000u, actor.Inputs[0].Command.InputTick);
+        Assert.AreEqual(1001u, actor.Inputs[1].Command.InputTick);
+        Assert.IsTrue(actor.Inputs[0].UsedFallback);
+        Assert.IsTrue(actor.Inputs[1].UsedFallback);
+    }
+
+    [Test]
+    public void 한_batch의_stale_명령은_거절하고_유효한_미래_명령은_보존한다()
+    {
+        BeginSimulation(World, 1000u);
+        HostWorldSimulation simulation = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(3u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        simulation.RegisterActor(actor);
+
+        using (BindGuestInputPreTickPump(
+                   simulation,
+                   actor.EntityIdentifier,
+                   insertResults))
+        {
+            simulation.Step();
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                actor.EntityIdentifier,
+                new[] { MovementCommand(1000u), MovementCommand(1002u) }));
+            simulation.Step();
+            simulation.Step();
+        }
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                HostInputInsertResult.RejectedStale,
+                HostInputInsertResult.Accepted
+            },
+            insertResults);
+        Assert.AreEqual(HostInputResolutionSource.Received, actor.Inputs[2].Source);
+        Assert.AreEqual(1002u, actor.Inputs[2].Command.InputTick);
+    }
+
+    [Test]
+    public void 전용_큐는_상한과_반복_Pump를_지키고_이전_월드_입력을_발행하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        int acceptedBatches = 0;
+        using IDisposable subscription =
+            _udp.Messages.Subscribe<PlayerInputBatchNotification>(batch =>
+            {
+                if (_session.Accepts(batch.World)) acceptedBatches++;
+            });
+
+        for (uint index = 0; index < 5u; index++)
+        {
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                3u,
+                new[] { MovementCommand(1000u + index) }));
+        }
+
+        PlayerInputBatchPumpResult first = _udp.PumpPlayerInputBatches(2);
+        PlayerInputBatchPumpResult second = _udp.PumpPlayerInputBatches(2);
+        PlayerInputBatchPumpResult third = _udp.PumpPlayerInputBatches(2);
+
+        Assert.AreEqual(2, first.ProcessedBatches);
+        Assert.AreEqual(3, first.RemainingBatches);
+        Assert.IsTrue(first.BudgetExhausted);
+        Assert.AreEqual(2, second.ProcessedBatches);
+        Assert.AreEqual(1, second.RemainingBatches);
+        Assert.IsTrue(second.BudgetExhausted);
+        Assert.AreEqual(1, third.ProcessedBatches);
+        Assert.AreEqual(0, third.RemainingBatches);
+        Assert.IsFalse(third.BudgetExhausted);
+        Assert.AreEqual(5, acceptedBatches);
+
+        // 같은 항목은 이미 제거됐으므로 기존 Update Pump가 다시 발행하지 않는 상태입니다.
+        _udp.Pump();
+        Assert.AreEqual(5, acceptedBatches);
+
+        _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+            World,
+            3u,
+            new[] { MovementCommand(1006u) }));
+        BeginSimulation(NextWorld, 2000u);
+        _udp.PumpPlayerInputBatches();
+
+        Assert.AreEqual(5, acceptedBatches, "이전 월드 입력이 새 월드 구독자에게 적용됐다.");
     }
 
     [Test]

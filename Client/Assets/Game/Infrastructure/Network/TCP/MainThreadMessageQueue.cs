@@ -9,11 +9,21 @@ internal abstract class InboundEvent
 }
 internal sealed class MessageReceivedEvent : InboundEvent
 {
-    public MessageReceivedEvent(long generation, PacketEnvelope packet, DateTimeOffset receivedAt)
+    public MessageReceivedEvent(
+        long generation,
+        PacketEnvelope packet,
+        DateTimeOffset receivedAt,
+        long receivedTimestamp)
         : base(generation)
-    { Packet = packet; ReceivedAt = receivedAt; }
+    {
+        Packet = packet;
+        ReceivedAt = receivedAt;
+        ReceivedTimestamp = receivedTimestamp;
+    }
     public PacketEnvelope Packet { get; }
     public DateTimeOffset ReceivedAt { get; }
+    /// <summary>프로세스 단조 시계로 소켓 수신 큐에 들어온 시점을 나타내는 상태입니다.</summary>
+    public long ReceivedTimestamp { get; }
 }
 internal sealed class TransportClosedEvent : InboundEvent
 {
@@ -75,6 +85,9 @@ internal sealed class MainThreadMessageQueue
         System.Threading.Interlocked.Decrement(ref _count);
         return true;
     }
+
+    /// <summary>제거하지 않고 가장 오래 대기한 이벤트를 확인하는 상태입니다.</summary>
+    public bool TryPeek(out InboundEvent item) => _queue.TryPeek(out item);
 
     /// <summary>
     /// 이전 연결에서 남은 <b>수신 메시지만</b> 버립니다. 아직 전달되지 않은 상태 전이·오류

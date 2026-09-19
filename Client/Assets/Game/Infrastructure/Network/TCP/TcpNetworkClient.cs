@@ -19,6 +19,11 @@ internal sealed class NetworkMessagePipeline : INetworkClient
     private readonly MessageDispatcher _dispatcher;
     private readonly IMessagePublisher _publisher;
     private readonly MainThreadMessageQueue _queue;
+    /// <summary>
+    /// 2001 게스트 입력만 보관해 권위 FixedUpdate의 Resolve 직전에 전달하는 전용 큐입니다.
+    /// 일반 UDP Pump와 같은 이벤트를 공유하지 않아 pre-tick에서 월드 메시지를 실행하지 않습니다.
+    /// </summary>
+    private readonly MainThreadMessageQueue _playerInputQueue = new(1024);
     private readonly NetworkRequestManager _requests;
     private readonly NetworkDebugStream _debug;
     private readonly NetworkDebugTransport _debugTransport;
@@ -86,6 +91,7 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         _states.TransitionTo(NetworkConnectionState.Connecting);
         _decoder.Reset();
         _queue.Clear();
+        _playerInputQueue.Clear();
         _unknownPacketCount = 0;
         _udpSnapshotPumpDiagnostics = null;
         try
@@ -121,6 +127,7 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         DetachTransportCallbacks();
         _decoder.Reset();
         _queue.Clear();
+        _playerInputQueue.Clear();
         if (State == NetworkConnectionState.Disconnecting)
             _states.TransitionTo(NetworkConnectionState.Disconnected);
     }
@@ -160,7 +167,9 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         float pumpedAtSeconds = observeSnapshotPump ? Time.unscaledTime : 0f;
         DateTimeOffset pumpedAt = observeSnapshotPump ? DateTimeOffset.Now : default;
         int pumpedAtFrame = observeSnapshotPump ? Time.frameCount : 0;
-        int queueDepthAtStart = observeSnapshotPump ? _queue.Count : 0;
+        int queueDepthAtStart = observeSnapshotPump
+            ? _queue.Count + _playerInputQueue.Count
+            : 0;
         int snapshotPacketsThisPump = 0;
         if (observeSnapshotPump && _udpSnapshotPumpDiagnostics == null)
         {
@@ -168,7 +177,14 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                 new UdpSnapshotPumpDiagnostics(pumpedAtSeconds, pumpedAtFrame);
         }
 
-        for (int i = 0; i < maxMessagesPerFrame && _queue.TryDequeue(out InboundEvent item); i++)
+        // Update Pump도 전용 입력 큐를 먼저 비웁니다. 호스트 pre-tick이 비활성인 로비나
+        // 게스트에서도 메시지가 영구 대기하지 않으며, 한 이벤트를 두 경로가 중복 처리하지 않습니다.
+        PumpPlayerInputBatchesCore(
+            maxMessagesPerFrame,
+            out int inputEventsDequeued);
+
+        int remainingBudget = Math.Max(0, maxMessagesPerFrame - inputEventsDequeued);
+        for (int i = 0; i < remainingBudget && _queue.TryDequeue(out InboundEvent item); i++)
         {
             if (item.Generation != Volatile.Read(ref _generation)) continue;
             if (item is TransportClosedEvent closed) { HandleClosed(closed.Error); continue; }
@@ -177,72 +193,16 @@ internal sealed class NetworkMessagePipeline : INetworkClient
             if (!(item is MessageReceivedEvent received)) continue;
             try
             {
-                PacketEnvelope packet = received.Packet;
-                NetworkWireLog.DumpHeader("recv", packet);
-
-                if (observeSnapshotPump &&
-                    packet.PacketId == PacketId.WorldSnapshotNotification)
-                {
-                    _udpSnapshotPumpDiagnostics.ObserveSnapshot(
-                        received.ReceivedAt,
-                        pumpedAt,
-                        pumpedAtSeconds);
-                    snapshotPacketsThisPump++;
-                }
-
-                // 서버가 새 패킷을 추가해도 세션을 끊지 않는다. 프레임은 이미 size만큼
-                // 소비했으므로 건너뛰어도 스트림 동기는 유지된다.
-                if (!_registry.IsRegistered(packet.PacketId))
-                {
-                    _unknownPacketCount++;
-                    if (_unknownPacketCount > MaximumUnknownPacketsPerConnection)
-                        throw new ProtocolViolationException(
-                            $"Received {_unknownPacketCount} unregistered packets on this connection " +
-                            $"(last id {(ushort)packet.PacketId}). Treating it as a protocol mismatch.");
-
-                    _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
-                        packet.Payload, null, NetworkDebugRecordStatus.Received,
-                        "등록되지 않은 PacketId라 DTO 역직렬화를 건너뛰었습니다.", received.ReceivedAt);
-                    LogPrinter.LogWarning(
-                        $"[Network] Unhandled packet id {(ushort)packet.PacketId} " +
-                        $"({packet.Payload.Length} byte payload). Skipped.");
-                    continue;
-                }
-
-                if (!_registry.IsAllowed(packet.PacketId, _messageTransport))
-                    throw new ProtocolViolationException(
-                        $"Packet {packet.PacketId} is not allowed over {_messageTransport}.");
-
-                INetworkMessage message;
-                try
-                {
-                    message = _serializer.Deserialize(packet.PacketId, packet.Payload);
-                }
-                catch (Exception exception)
-                {
-                    _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
-                        packet.Payload, null, NetworkDebugRecordStatus.DeserializationFailed,
-                        exception.Message, received.ReceivedAt);
-                    throw;
-                }
-
-                _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
-                    packet.Payload, message, NetworkDebugRecordStatus.Received,
-                    timestamp: received.ReceivedAt);
-
-                // 4-byte TCP 헤더에는 sequence가 없으므로 DTO 타입으로 대기 요청을 찾는다.
-                // 대기 요청이 없으면 서버 push 또는 SendAsync 응답으로 보고 구독자에게 전달한다.
-                if (_requests.TryComplete(message)) { }
-                else
-                {
-                    _publisher.Publish(message);
-                }
+                DispatchReceivedMessage(
+                    received,
+                    observeSnapshotPump,
+                    pumpedAt,
+                    pumpedAtSeconds,
+                    ref snapshotPacketsThisPump);
             }
             catch (Exception exception)
             {
-                HandleClosed(exception is NetworkException networkException
-                    ? networkException.Error
-                    : new NetworkError(NetworkErrorKind.ProtocolViolation, exception.Message, exception));
+                HandleInboundException(exception);
             }
         }
 
@@ -265,6 +225,164 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                         Application.isFocused));
             }
         }
+    }
+
+    public PlayerInputBatchPumpResult PumpPlayerInputBatches(int maxBatchesPerTick = 64)
+    {
+        if (maxBatchesPerTick < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxBatchesPerTick));
+
+        // 2001은 UDP 전용입니다. TCP 파이프라인에서는 항상 빈 결과를 반환합니다.
+        if (_messageTransport != NetworkMessageTransport.Udp)
+            return default;
+
+        return PumpPlayerInputBatchesCore(maxBatchesPerTick, out _);
+    }
+
+    private PlayerInputBatchPumpResult PumpPlayerInputBatchesCore(
+        int maxBatches,
+        out int dequeuedEvents)
+    {
+        long pumpStartedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        dequeuedEvents = 0;
+        int processedBatches = 0;
+        double maximumQueueWaitMilliseconds = 0d;
+
+        while (dequeuedEvents < maxBatches &&
+               _playerInputQueue.TryDequeue(out InboundEvent item))
+        {
+            dequeuedEvents++;
+            if (item.Generation != Volatile.Read(ref _generation)) continue;
+            if (!(item is MessageReceivedEvent received)) continue;
+
+            maximumQueueWaitMilliseconds = Math.Max(
+                maximumQueueWaitMilliseconds,
+                ElapsedMilliseconds(received.ReceivedTimestamp));
+            try
+            {
+                int ignoredSnapshotCount = 0;
+                DispatchReceivedMessage(
+                    received,
+                    observeSnapshotPump: false,
+                    default,
+                    0f,
+                    ref ignoredSnapshotCount);
+                processedBatches++;
+            }
+            catch (Exception exception)
+            {
+                HandleInboundException(exception);
+            }
+        }
+
+        double oldestRemainingQueueWaitMilliseconds = 0d;
+        if (_playerInputQueue.TryPeek(out InboundEvent oldest) &&
+            oldest is MessageReceivedEvent oldestReceived)
+        {
+            oldestRemainingQueueWaitMilliseconds =
+                ElapsedMilliseconds(oldestReceived.ReceivedTimestamp);
+        }
+
+        double pumpElapsedMilliseconds =
+            ElapsedMilliseconds(pumpStartedTimestamp);
+        int remainingBatches = _playerInputQueue.Count;
+        bool budgetExhausted =
+            dequeuedEvents >= maxBatches && remainingBatches > 0;
+
+        return new PlayerInputBatchPumpResult(
+            processedBatches,
+            remainingBatches,
+            maximumQueueWaitMilliseconds,
+            oldestRemainingQueueWaitMilliseconds,
+            pumpElapsedMilliseconds,
+            budgetExhausted);
+    }
+
+    private void DispatchReceivedMessage(
+        MessageReceivedEvent received,
+        bool observeSnapshotPump,
+        DateTimeOffset pumpedAt,
+        float pumpedAtSeconds,
+        ref int snapshotPacketsThisPump)
+    {
+        PacketEnvelope packet = received.Packet;
+        NetworkWireLog.DumpHeader("recv", packet);
+
+        if (observeSnapshotPump &&
+            packet.PacketId == PacketId.WorldSnapshotNotification)
+        {
+            _udpSnapshotPumpDiagnostics.ObserveSnapshot(
+                received.ReceivedAt,
+                pumpedAt,
+                pumpedAtSeconds);
+            snapshotPacketsThisPump++;
+        }
+
+        // 서버가 새 패킷을 추가해도 세션을 끊지 않는다. 프레임은 이미 size만큼
+        // 소비했으므로 건너뛰어도 스트림 동기는 유지된다.
+        if (!_registry.IsRegistered(packet.PacketId))
+        {
+            _unknownPacketCount++;
+            if (_unknownPacketCount > MaximumUnknownPacketsPerConnection)
+                throw new ProtocolViolationException(
+                    $"Received {_unknownPacketCount} unregistered packets on this connection " +
+                    $"(last id {(ushort)packet.PacketId}). Treating it as a protocol mismatch.");
+
+            _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
+                packet.Payload, null, NetworkDebugRecordStatus.Received,
+                "등록되지 않은 PacketId라 DTO 역직렬화를 건너뛰었습니다.", received.ReceivedAt);
+            LogPrinter.LogWarning(
+                $"[Network] Unhandled packet id {(ushort)packet.PacketId} " +
+                $"({packet.Payload.Length} byte payload). Skipped.");
+            return;
+        }
+
+        if (!_registry.IsAllowed(packet.PacketId, _messageTransport))
+            throw new ProtocolViolationException(
+                $"Packet {packet.PacketId} is not allowed over {_messageTransport}.");
+
+        INetworkMessage message;
+        try
+        {
+            message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+        }
+        catch (Exception exception)
+        {
+            _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
+                packet.Payload, null, NetworkDebugRecordStatus.DeserializationFailed,
+                exception.Message, received.ReceivedAt);
+            throw;
+        }
+
+        if (message is PlayerInputBatchNotification inputBatch)
+        {
+            inputBatch.MarkInboundTiming(
+                received.ReceivedTimestamp,
+                System.Diagnostics.Stopwatch.GetTimestamp());
+        }
+
+        _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
+            packet.Payload, message, NetworkDebugRecordStatus.Received,
+            timestamp: received.ReceivedAt);
+
+        // 4-byte TCP 헤더에는 sequence가 없으므로 DTO 타입으로 대기 요청을 찾는다.
+        // 대기 요청이 없으면 서버 push 또는 SendAsync 응답으로 보고 구독자에게 전달한다.
+        if (!_requests.TryComplete(message))
+            _publisher.Publish(message);
+    }
+
+    private void HandleInboundException(Exception exception)
+    {
+        HandleClosed(exception is NetworkException networkException
+            ? networkException.Error
+            : new NetworkError(NetworkErrorKind.ProtocolViolation, exception.Message, exception));
+    }
+
+    private static double ElapsedMilliseconds(long startedTimestamp)
+    {
+        if (startedTimestamp <= 0) return 0d;
+        long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - startedTimestamp;
+        return elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency;
     }
 
     public async ValueTask DisposeAsync()
@@ -352,7 +470,21 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                         continue;
                     }
 
-                    if (!_queue.TryEnqueue(new MessageReceivedEvent(generation, packet, DateTimeOffset.Now)))
+                    DateTimeOffset receivedAt = DateTimeOffset.Now;
+                    long receivedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+                    MainThreadMessageQueue targetQueue =
+                        _messageTransport == NetworkMessageTransport.Udp &&
+                        packet.PacketId == PacketId.PlayerInputBatchNotification
+                            ? _playerInputQueue
+                            : _queue;
+
+                    // 2001만 전용 큐로 분리하는 과정입니다. 소켓 스레드에서는 역직렬화나
+                    // 게임 로직을 실행하지 않고, 권위 pre-tick이 같은 이벤트를 가져갑니다.
+                    if (!targetQueue.TryEnqueue(new MessageReceivedEvent(
+                            generation,
+                            packet,
+                            receivedAt,
+                            receivedTimestamp)))
                         throw new ProtocolViolationException("Main-thread network queue overflow.");
                 }
             }
