@@ -19,6 +19,12 @@ stages:
   before_script:
     - $ErrorActionPreference = "Stop"
 
+.windows_deploy_job:
+  tags:
+    - deployer
+  before_script:
+    - $ErrorActionPreference = "Stop"
+
 # Only develop may open a merge request targeting master.
 # To enforce the failed pipeline at merge time, the project must require
 # successful pipelines before merge.
@@ -50,7 +56,7 @@ server:build:
     - when: never
 
 server:deploy:
-  extends: .windows_job
+  extends: .windows_deploy_job
   stage: deploy
   needs:
     - job: server:build
