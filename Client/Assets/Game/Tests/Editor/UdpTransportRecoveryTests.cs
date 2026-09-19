@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
@@ -13,9 +14,14 @@ public sealed class UdpTransportRecoveryTests
     {
         UdpClient server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         int port = ((IPEndPoint)server.Client.LocalEndPoint).Port;
+        NetworkDebugStream debug = new NetworkDebugStream
+        {
+            IsHighFrequencyCaptureEnabled = false,
+            IsPlayerInputBatchDetailCaptureEnabled = false
+        };
         IUdpNetworkClient client = NetworkClientFactory.CreateUdp(new NetworkLimits(
             UdpPacketHeader.RecommendedMaxPayloadSize,
-            UdpPacketHeader.RecommendedMaxDatagramSize));
+            UdpPacketHeader.RecommendedMaxDatagramSize), debug);
 
         try
         {
@@ -87,10 +93,41 @@ public sealed class UdpTransportRecoveryTests
             Assert.GreaterOrEqual(
                 received.MainThreadDispatchedTimestamp,
                 received.ReceiveQueueEnteredTimestamp);
+            Assert.AreEqual(0, debug.GetSnapshot().Count(record =>
+                record.PacketId == PacketId.PlayerInputBatchNotification &&
+                record.Status == NetworkDebugRecordStatus.Received));
 
             // 전용 큐에서 제거된 같은 이벤트가 기존 Update Pump에서 다시 발행되지 않는 상태입니다.
             client.Pump();
             Assert.AreEqual(1, published);
+
+            // 일반 고빈도 캡처는 끈 채 2001 전용 opt-in만 켜도 기록되며,
+            // 디버그 정책과 관계없이 같은 입력은 동일하게 발행됩니다.
+            debug.IsPlayerInputBatchDetailCaptureEnabled = true;
+            byte[] optedInDatagram = new UdpPacketEncoder().Encode(new PacketEnvelope(
+                PacketId.PlayerInputBatchNotification,
+                payload,
+                2u));
+            server.Send(optedInDatagram, optedInDatagram.Length, probe.RemoteEndPoint);
+
+            pumpResult = default;
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+            while (DateTime.UtcNow < deadline && pumpResult.ProcessedBatches == 0)
+            {
+                pumpResult = client.PumpPlayerInputBatches(1);
+                if (pumpResult.ProcessedBatches == 0)
+                    System.Threading.Thread.Sleep(5);
+            }
+
+            Assert.AreEqual(1, pumpResult.ProcessedBatches);
+            Assert.AreEqual(2, published);
+            Assert.AreEqual(1000u, received.Commands[0].InputTick);
+            Assert.AreEqual(1, debug.GetSnapshot().Count(record =>
+                record.PacketId == PacketId.PlayerInputBatchNotification &&
+                record.Status == NetworkDebugRecordStatus.Received));
+
+            client.Pump();
+            Assert.AreEqual(2, published);
         }
         finally
         {

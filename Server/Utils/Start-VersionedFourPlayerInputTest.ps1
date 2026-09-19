@@ -5,7 +5,12 @@ param(
     [string]$LogRoot = "C:\ssafy\S15P21D204\Client\Build\InputLogs",
     [string]$RunLabel = "four-player-input",
     [string]$ImportFrom = "",
-    [string]$ActualHostLogName = "host.log"
+    [string]$ActualHostLogName = "host.log",
+    [int]$LaunchDelayMilliseconds = 4000,
+    [switch]$DisableRubberBandingDetail,
+    [switch]$ProfileHost,
+    [int]$ProfilerCaptureFrameCount = 30000,
+    [long]$ProfilerMaxUsedMemoryBytes = 268435456
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,7 +43,8 @@ $runTimestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $safeRunLabel = $RunLabel -replace '[^A-Za-z0-9._-]', '-'
 $runId = "$runTimestamp-$safeRunLabel"
 $runDirectory = Join-Path (Join-Path $LogRoot $versionId) $runId
-$roomName = "Input4P-$runTimestamp"
+# 서버 방 제목 길이 제한 안에서 실행 시각과 4인 테스트를 구분하는 이름입니다.
+$roomName = "I4P$($runTimestamp -replace '-', '')"
 
 New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
 
@@ -113,6 +119,23 @@ public static class VersionedInputLogWindow
             "-room", $roomName
         )
 
+        if ($DisableRubberBandingDetail) {
+            # 입력 규칙과 1초 요약은 유지하고 고빈도 상세 문자열만 끄는 실행 상태를 나타냅니다.
+            $arguments += "-disable-rubber-banding-detail"
+        }
+
+        if ($IsHost -and $ProfileHost) {
+            $profilerPath = Join-Path $runDirectory "host-profiler.raw"
+            # Development Player의 기존 ProfilerMarker를 파일로 수집하는 호스트 전용 인자입니다.
+            $arguments += @(
+                "-profiler-enable",
+                "-profiler-log-file", $profilerPath,
+                "-profiler-capture-frame-count", $ProfilerCaptureFrameCount,
+                "-profiler-maxusedmemory", $ProfilerMaxUsedMemoryBytes,
+                "-connection-id", "SSketch-4P-Host-$runTimestamp"
+            )
+        }
+
         if ($IsHost) {
             $arguments += @("-autohost", "-autostart", "4")
         }
@@ -126,11 +149,14 @@ public static class VersionedInputLogWindow
 
     $clientProcesses = @()
     $clientProcesses += Start-TestClient -Definition $logDefinitions[0] -IsHost $true
-    Start-Sleep -Seconds 2
+    # 여러 Unity Player의 그래픽·입력 초기화가 한꺼번에 겹치지 않도록 실행 간격을 나타내는 대기입니다.
+    Start-Sleep -Milliseconds $LaunchDelayMilliseconds
 
     for ($index = 1; $index -lt $logDefinitions.Count; $index++) {
         $clientProcesses += Start-TestClient -Definition $logDefinitions[$index] -IsHost $false
-        Start-Sleep -Milliseconds 500
+        if ($index -lt $logDefinitions.Count - 1) {
+            Start-Sleep -Milliseconds $LaunchDelayMilliseconds
+        }
     }
 
     Start-Sleep -Seconds 4
@@ -187,6 +213,15 @@ $manifest = [ordered]@{
     runLabel = $RunLabel
     createdAt = (Get-Date).ToString("o")
     roomName = if ($mode -eq "Launch") { $roomName } else { $null }
+    rubberBandingDetailEnabled = -not [bool]$DisableRubberBandingDetail
+    profiler = [ordered]@{
+        enabled = [bool]$ProfileHost
+        hostOnly = [bool]$ProfileHost
+        deepProfiling = $false
+        captureFrameCount = if ($ProfileHost) { $ProfilerCaptureFrameCount } else { 0 }
+        maxUsedMemoryBytes = if ($ProfileHost) { $ProfilerMaxUsedMemoryBytes } else { 0 }
+        rawFile = if ($ProfileHost) { (Join-Path $runDirectory "host-profiler.raw") } else { $null }
+    }
     bundleVersion = $bundleVersion
     gitCommit = $gitCommit
     gitDirty = $isDirty

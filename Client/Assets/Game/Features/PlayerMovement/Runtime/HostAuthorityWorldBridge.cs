@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>
@@ -12,6 +13,23 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HostAuthorityWorldBridge : MonoBehaviour
 {
+    private const string DisableDetailedInputDiagnosticsArgument =
+        "-disable-rubber-banding-detail";
+
+    /// <summary>일반 입력별 삽입과 tick별 fallback 상세 문자열을 출력할지를 나타내는 상태입니다.</summary>
+    private static readonly bool DetailedInputDiagnosticsEnabled =
+        ReadDetailedInputDiagnosticsEnabled();
+
+    /// <summary>게스트 입력 batch의 월드 검증부터 명령별 처리가 끝날 때까지를 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker GuestInputHandlerProfilerMarker =
+        new ProfilerMarker("HostAuthority.PlayerInputBatch.Handler");
+    /// <summary>게스트 명령 하나를 권위 입력 버퍼에 삽입하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker GuestInputSubmitProfilerMarker =
+        new ProfilerMarker("HostAuthority.PlayerInputBatch.SubmitInput");
+    /// <summary>게스트 명령의 최초 삽입 통계와 상세 로그를 기록하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker GuestInputDiagnosticsProfilerMarker =
+        new ProfilerMarker("HostAuthority.PlayerInputBatch.Diagnostics");
+
     private const int MinimumHostFrameRate = 60;
     private const float DiagnosticsIntervalSeconds = 1f;
     private const int MaximumGuestInputBatchesPerTick = 64;
@@ -231,6 +249,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private int _preTickGuestInputBatches;
     /// <summary>pre-tick 전용 큐에서 실제 전달한 게스트 입력 command 수를 나타내는 상태입니다.</summary>
     private int _preTickGuestInputCommands;
+    /// <summary>빈 큐 확인을 포함해 pre-tick 입력 Pump를 호출한 횟수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputPumpCalls;
+    /// <summary>한 개 이상의 batch를 실제 전달한 pre-tick 입력 Pump 호출 횟수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputNonEmptyPumpCalls;
+    /// <summary>빈 큐 확인을 포함한 모든 pre-tick 입력 Pump 호출 경과시간 합계를 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputTotalPumpElapsedMilliseconds;
+    /// <summary>batch를 실제 전달한 pre-tick 입력 Pump 호출 경과시간 합계를 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputNonEmptyPumpElapsedMilliseconds;
     /// <summary>틱별 처리 상한 때문에 전용 큐를 남긴 횟수를 나타내는 상태입니다.</summary>
     private int _preTickGuestInputBudgetExhausted;
     /// <summary>상한 도달 때 남은 전용 입력 batch 수의 최댓값을 나타내는 상태입니다.</summary>
@@ -517,10 +543,15 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
             $"windowMs={duration * 1000d:F1} batches={_preTickGuestInputBatches} " +
             $"commands={_preTickGuestInputCommands} " +
+            $"detailOutput={(DetailedInputDiagnosticsEnabled ? 1 : 0)} " +
+            $"pumpCalls={_preTickGuestInputPumpCalls} " +
+            $"nonEmptyPumpCalls={_preTickGuestInputNonEmptyPumpCalls} " +
+            $"pumpTotalElapsedMs={_preTickGuestInputTotalPumpElapsedMilliseconds:F3} " +
+            $"nonEmptyPumpTotalElapsedMs={_preTickGuestInputNonEmptyPumpElapsedMilliseconds:F3} " +
             $"budgetExhausted={_preTickGuestInputBudgetExhausted} " +
             $"maximumRemaining={_preTickGuestInputMaximumRemaining} " +
             $"maximumQueueWaitMs={_preTickGuestInputMaximumQueueWaitMilliseconds:F3} " +
-            $"maximumPumpElapsedMs={_preTickGuestInputMaximumPumpElapsedMilliseconds:F3} " +
+            $"pumpMaxElapsedMs={_preTickGuestInputMaximumPumpElapsedMilliseconds:F3} " +
             $"oldestRemainingWaitMs={_preTickGuestInputOldestRemainingWaitMilliseconds:F3}",
             this);
 
@@ -556,6 +587,10 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _localAvoidableNeutral = 0;
         _preTickGuestInputBatches = 0;
         _preTickGuestInputCommands = 0;
+        _preTickGuestInputPumpCalls = 0;
+        _preTickGuestInputNonEmptyPumpCalls = 0;
+        _preTickGuestInputTotalPumpElapsedMilliseconds = 0d;
+        _preTickGuestInputNonEmptyPumpElapsedMilliseconds = 0d;
         _preTickGuestInputBudgetExhausted = 0;
         _preTickGuestInputMaximumRemaining = 0;
         _preTickGuestInputMaximumQueueWaitMilliseconds = 0d;
@@ -754,6 +789,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     private void OnInputBatch(PlayerInputBatchNotification batch)
     {
+        using ProfilerMarker.AutoScope handlerScope = GuestInputHandlerProfilerMarker.Auto();
         if (!_running || !IsLocalAuthorityHost || !_session.Accepts(batch.World)) return;
         if (!_actors.ContainsKey(batch.ActorEntityIdentifier)) return;
         if (_isPumpingGuestInputsBeforeTick)
@@ -786,9 +822,13 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             // insertSlackTicks는 네트워크 왕복 시간이 아니라, 호스트 버퍼에 실제로
             // 처음 도착했을 때 해당 명령에 남아 있던 tick 기한을 나타내는 상태입니다.
             long bufferInsertTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
-            HostInputInsertResult insertResult = _runner.SubmitInput(
-                batch.ActorEntityIdentifier,
-                ToHostInput(guestCommand));
+            HostInputInsertResult insertResult;
+            using (GuestInputSubmitProfilerMarker.Auto())
+            {
+                insertResult = _runner.SubmitInput(
+                    batch.ActorEntityIdentifier,
+                    ToHostInput(guestCommand));
+            }
 
             if (!isFirstArrival) continue;
 
@@ -803,18 +843,21 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             double queueWaitMilliseconds = TimestampDeltaMilliseconds(
                 batch.ReceiveQueueEnteredTimestamp,
                 bufferInsertTimestamp);
-            RecordGuestFirstInsert(
-                batch.ActorEntityIdentifier,
-                guestCommand,
-                insertResult,
-                hadResolvedBoundary,
-                lastResolvedAtInsert,
-                insertSlackTicks,
-                batch.ReceiveQueueEnteredTimestamp,
-                lastResolvedTimestamp,
-                bufferInsertTimestamp,
-                queueWaitMilliseconds,
-                queuedBeforeResolve);
+            using (GuestInputDiagnosticsProfilerMarker.Auto())
+            {
+                RecordGuestFirstInsert(
+                    batch.ActorEntityIdentifier,
+                    guestCommand,
+                    insertResult,
+                    hadResolvedBoundary,
+                    lastResolvedAtInsert,
+                    insertSlackTicks,
+                    batch.ReceiveQueueEnteredTimestamp,
+                    lastResolvedTimestamp,
+                    bufferInsertTimestamp,
+                    queueWaitMilliseconds,
+                    queuedBeforeResolve);
+            }
         }
     }
 
@@ -877,9 +920,18 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (insertSlackTicks == 1) window.OneTickSlack++;
         }
 
-        // 평상시 모든 이동 명령을 상세 출력하면 초당 수백 줄이 생깁니다. 첫 도착이
-        // 거절됐거나 Jump/Fire가 든 명령만 상세 출력하고, 나머지는 1초 요약으로 남깁니다.
-        if (!hasEdge && insertResult == HostInputInsertResult.Accepted) return;
+        // 상세 출력 OFF에서도 Jump/Fire 연결과 예상하지 못한 검증 거절은 남깁니다.
+        // 일반 Accepted·Duplicate·stale은 위 집계를 유지하고 문자열 생성부터 건너뜁니다.
+        bool unexpectedRejection =
+            insertResult == HostInputInsertResult.RejectedConflict ||
+            insertResult == HostInputInsertResult.RejectedInvalid ||
+            insertResult == HostInputInsertResult.RejectedCapacity;
+        bool shouldWriteDetail =
+            hasEdge ||
+            unexpectedRejection ||
+            (DetailedInputDiagnosticsEnabled &&
+             insertResult != HostInputInsertResult.Accepted);
+        if (!shouldWriteDetail) return;
 
         HostWorldContext world = _session.World;
         LogPrinter.LogNoStacktrace(
@@ -1029,7 +1081,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _isPumpingGuestInputsBeforeTick = false;
         }
 
+        _preTickGuestInputPumpCalls++;
         _preTickGuestInputBatches += result.ProcessedBatches;
+        _preTickGuestInputTotalPumpElapsedMilliseconds += result.PumpElapsedMilliseconds;
+        if (result.ProcessedBatches > 0)
+        {
+            _preTickGuestInputNonEmptyPumpCalls++;
+            _preTickGuestInputNonEmptyPumpElapsedMilliseconds += result.PumpElapsedMilliseconds;
+        }
         _preTickGuestInputMaximumQueueWaitMilliseconds = Math.Max(
             _preTickGuestInputMaximumQueueWaitMilliseconds,
             result.MaximumProcessedQueueWaitMilliseconds);
@@ -1181,7 +1240,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _expectedFireEventIdentifier = 0;
         }
 
-        if (input.UsedFallback)
+        // 상세 출력 OFF에서는 fallback 통계 집계는 유지하고 tick별 문자열 생성부터 생략합니다.
+        if (input.UsedFallback && DetailedInputDiagnosticsEnabled)
         {
             int pending = -1;
             int receivedResolved = -1;
@@ -1216,6 +1276,23 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         command.MoveZ != 0 ||
         command.HeldButtons != HostHeldButtons.None ||
         command.PressedButtons != HostPressedButtons.None;
+
+    private static bool ReadDetailedInputDiagnosticsEnabled()
+    {
+        string[] arguments = Environment.GetCommandLineArgs();
+        for (int index = 0; index < arguments.Length; index++)
+        {
+            if (string.Equals(
+                    arguments[index],
+                    DisableDetailedInputDiagnosticsArgument,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private void LogLocalResolvedMismatch(in HostResolvedInput input, string reason)
     {

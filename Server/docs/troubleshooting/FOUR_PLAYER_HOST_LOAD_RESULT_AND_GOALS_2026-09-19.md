@@ -536,6 +536,82 @@ fallback은 점프 전용 조기 송신의 직접 목표가 아니며 21.95~24.1
 `PlayerInputBatchNotification(2001)`만 권위 tick 확정 전에 전달하는 경로를 추가했다. fallback
 held 시간을 늘리거나 입력 tick의 의미를 바꾼 것이 아니다.
 
+##### Unity에서 FixedUpdate가 몰아서 실행될 수 있는 이유
+
+`Update`와 `FixedUpdate`가 서로 다른 스레드에서 동시에 실행되는 것은 아니다. 둘 다 기본적으로
+Unity 메인 스레드에서 순차 실행된다. 그러나 `FixedUpdate`는 운영체제 타이머가 실제 시간마다
+정확히 한 번 호출하는 함수가 아니다. Unity 메인 루프가 이전 프레임 이후 누적된 시간을 확인하고,
+고정 시간 간격을 따라잡는 데 필요한 횟수만큼 `FixedUpdate`를 먼저 연속 실행한다.
+
+한 렌더 프레임의 개념적인 순서는 다음과 같다.
+
+```text
+누적 시간이 fixedDeltaTime 이상인 동안
+  → FixedUpdate
+  → 물리 step
+
+Update 1회
+LateUpdate 1회
+렌더링
+```
+
+예를 들어 `fixedDeltaTime=1/60초`, 약 16.67ms인데 한 렌더 프레임이 100ms 걸렸다면 다음
+렌더링 전에 약 6개의 고정 update를 연속 실행할 수 있다.
+
+```text
+FixedUpdate(T)
+FixedUpdate(T+1)
+FixedUpdate(T+2)
+FixedUpdate(T+3)
+FixedUpdate(T+4)
+FixedUpdate(T+5)
+Update 1회
+렌더링 1회
+```
+
+여기서 “몰아서 실행한다”는 여러 `FixedUpdate`를 병렬 실행한다는 뜻이 아니다. 같은 메인
+스레드에서 `Update`나 렌더링을 사이에 두지 않고 연속 실행한다는 뜻이다. 반대로 렌더링이
+120FPS이고 물리가 60Hz라면 어떤 렌더 프레임에는 `FixedUpdate`가 한 번도 없고 다음 프레임에
+한 번 실행될 수도 있다.
+
+정체가 너무 길 때 Unity가 무한정 따라잡는 것은 아니다. `maximumDeltaTime` 등 고정 update
+따라잡기 상한에 도달하면 한 프레임에서 처리할 시간을 제한하므로, 이때는 물리 시뮬레이션의
+진행 자체가 실제 시간보다 뒤처질 수 있다.
+
+비동기적으로 진행되는 경계는 `Update`와 `FixedUpdate` 사이가 아니라 UDP 소켓 수신 스레드와
+Unity 메인 스레드 사이다.
+
+```text
+백그라운드 UDP 수신
+  → 스레드 안전 수신 큐에 2001 저장
+
+Unity 메인 스레드
+  → 필요한 FixedUpdate를 연속 실행
+  → Update
+  → 렌더링
+```
+
+기존에는 백그라운드가 이미 2001을 큐에 넣었더라도 일반 `Update`에서만 그 큐를 게임 입력
+버퍼로 전달했다. 따라서 낮은 FPS에서 다음 순서가 가능했다.
+
+```text
+2001이 수신 큐에 존재
+→ FixedUpdate(T)에서 입력을 보지 못하고 fallback 확정
+→ FixedUpdate(T+1)도 fallback 확정
+→ FixedUpdate(T+2)도 fallback 확정
+→ 뒤늦은 Update에서 2001 처리
+→ 이미 확정된 명령은 stale
+```
+
+실제 4인 로그에도 같은 1초 구간에서 `Update`는 14회, `FixedUpdate`와 권위 simulation은
+62회 실행된 사례가 있었다. 해당 구간의 `updateHz=12.3`, `fixedHz=54.7`, `stepHz=54.7`이었다.
+즉 렌더 `Update` 한 번 사이에 여러 권위 tick이 진행될 수 있었고, 일반 Update만 기다리는 입력
+전달 순서는 이 실행 모델과 맞지 않았다.
+
+이번 변경은 UDP 수신 스레드에서 Unity 게임 로직을 직접 실행하지 않는다. 백그라운드는 전용
+큐에 보관만 하고, 메인 스레드의 각 권위 `TickPreparing`이 `ResolveTick` 직전에 이미 도착한
+2001을 꺼내 기존 입력 버퍼로 전달한다.
+
 ```text
 UDP 백그라운드 수신
   ├─ 2001 PlayerInputBatchNotification
@@ -571,10 +647,14 @@ Pump로 이월한다. 큐 대기시간과 Pump 실행시간은 서로 다른 지
 | 로그 필드 | 가리키는 값 |
 |---|---|
 | `batches`, `commands` | pre-tick에서 실제 구독자와 기존 입력 처리 경로까지 전달한 양 |
+| `pumpCalls` | 빈 큐 확인을 포함해 pre-tick Pump를 호출한 횟수 |
+| `nonEmptyPumpCalls` | 한 개 이상의 batch를 실제 전달한 Pump 호출 횟수 |
+| `pumpTotalElapsedMs` | 빈 호출을 포함한 모든 Pump 호출의 경과시간 합계 |
+| `nonEmptyPumpTotalElapsedMs` | batch를 실제 전달한 Pump 호출의 경과시간 합계 |
 | `budgetExhausted` | 64 batch 상한 때문에 처리를 중단한 pre-tick 호출 수 |
 | `maximumRemaining` | 상한 도달 뒤 전용 큐에 남은 최대 batch 수 |
 | `maximumQueueWaitMs` | 처리한 batch 중 소켓 수신 큐 대기시간 최댓값 |
-| `maximumPumpElapsedMs` | 한 번의 전용 Pump가 메인 스레드를 사용한 실제 시간 최댓값 |
+| `pumpMaxElapsedMs` | 집계 구간에서 가장 오래 걸린 단일 Pump 호출의 경과시간 |
 | `oldestRemainingWaitMs` | 처리 후 남은 가장 오래된 batch의 대기시간 최댓값 |
 | `queuedBeforeResolveStale` | 수신 큐에는 해당 명령이 있었지만 그 tick 확정 뒤 삽입되어 stale이 된 고유 명령 수 |
 | `hostQueueWaitAvgMs`, `hostQueueWaitMaxMs` | 같은 호스트 단조 시계로 계산한 수신 큐 진입→버퍼 삽입 대기시간 |
@@ -593,14 +673,14 @@ Pump로 이월한다. 큐 대기시간과 Pump 실행시간은 서로 다른 지
 | `HostWorldSimulationTests` | 6/6 통과 | 기존 TickPreparing→ResolveTick→권위 물리 순서 유지 |
 | `UdpTransportRecoveryTests` | 2/2 통과 | 실제 UDP datagram 2001이 전용 Pump에서 먼저 한 번만 발행되고 기존 Update에서 중복되지 않음 |
 
-이 결과는 전달 순서와 기존 계약 유지에 대한 코드 검증이다. fallback 감소 폭은 아직 실측하지
-않았다. 다음 4인 테스트에서는 전원을 처음부터 연결하고 같은 창 모드 조건에서 다음을 비교한다.
+이 결과는 전달 순서와 기존 계약 유지에 대한 코드 검증이다. 이후 아래 조건으로 4인 실측을
+진행했다.
 
 - 게스트별 `receivedResolved / (receivedResolved + heldFallback + neutralFallback)` 증가 여부
 - 전체 fallback과 지속 이동 중 `NeutralFallback` 감소 여부
 - 고유 명령 첫 삽입 `RejectedStale` 및 `queuedBeforeResolveStale` 감소 여부
 - 연속 fallback 최댓값 감소 여부
-- `budgetExhausted=0`, 잔여 큐 비증가 및 `maximumPumpElapsedMs`가 물리 tick을 지연시키지 않는지
+- `budgetExhausted=0`, 잔여 큐 비증가 및 `pumpMaxElapsedMs`가 물리 tick을 지연시키지 않는지
 - 이동 해제와 방향 전환이 오래된 held 입력 때문에 늦어지지 않는지
 
 이번 단계에서는 Jump 조기 송신, 게스트 lead, ACK +12 상한, 3틱 backfill, fallback held 시간,
@@ -631,10 +711,15 @@ room:      Input4P-20260919-171354
 
 직전 Jump 조기 송신 빌드의 같은 한 PC·4인·AC 연결 실행에서는 게스트 전체 fallback이
 21.95~24.14%였다. 이번 실행은 입력 동작을 완전히 자동 재생한 일대일 비교는 아니지만,
-호스트 최대 프레임 정체가 오히려 789.9ms에서 1,115ms로 커진 조건에서도 fallback이
-3.09~4.57%로 감소했다. 세 게스트 모두 P1 임시 목표인 실제 입력 소비율 95% 이상과
+fallback은 3.09~4.57%로 감소했다. 처리 건수 기준 상대 감소율은 Entity 2 약 79.2%, Entity 3
+약 80.6%, Entity 4 약 87.2%다. 세 게스트 모두 P1 임시 목표인 실제 입력 소비율 95% 이상과
 Neutral fallback 1% 미만을 충족했다. 따라서 이미 수신한 2001을 `ResolveTick` 전에 전달한
 변경이 일반 이동 입력 소비를 늘렸다는 근거가 있다.
+
+이 결과를 “이전보다 더 나쁜 전체 부하에서도 개선됐다”고 단정하지는 않는다. 1,115ms 최대
+프레임은 `world=5`, `lastCompletedTick=7`인 첫 요약 창에서 발생했다. 이 초기 월드 전환 창을
+제외한 나머지 203개 창의 최대 프레임은 257.8ms였다. 큰 정체가 포함된 실행에서도 입력 소비율
+목표를 충족했다는 사실과, 두 실행 전체의 부하 우열은 구분해서 해석한다.
 
 | 첫 삽입·fallback 진단 | Entity 2 | Entity 3 | Entity 4 |
 |---|---:|---:|---:|
@@ -656,19 +741,226 @@ batch·73,232 command를 pre-tick 경로가 전달했다.
 큐 변경이 이전 Jump 조기 송신 개선을 깨뜨린 징후는 없다.
 
 호스트는 206.8초 동안 12,354 tick을 처리해 가중 평균 59.74Hz를 유지했다. 최저 1초 구간은
-6.9Hz, 최대 프레임 정체는 1,115ms였으며 100ms 초과 구간은 8개, 250ms 초과 구간은 2개였다.
+6.9Hz였고, 100ms 초과 구간은 8개, 250ms 초과 구간은 2개였다. 최대 프레임 1,115ms는 위에서
+구분한 초기 월드 전환 창의 값이다.
 
-pre-tick Pump의 1초 구간별 최대 실행시간은 중앙값 16.091ms, P95 30.452ms, 최댓값
-72.680ms였다. 이 값은 처리 함수의 CPU 시간만이 아니라 호출 중 OS 스케줄링 정체도 포함한
-실시간 경과시간이다. 큐 적체 없이 fallback은 크게 줄었지만, 입력을 앞당기는 과정이 권위 tick의
-긴 정체를 추가하지 않는다는 성능 목표까지 통과했다고 보기는 어렵다. 다음 최적화에서는 입력
-의미나 fallback 시간을 바꾸지 않고, 2001 역직렬화·debug record·구독자 발행·명령별 삽입 중
-어느 구간이 Pump 경과시간을 차지하는지 좁은 계측으로 분리한다.
+기존 로그의 `maximumPumpElapsedMs` 표본은 개별 Pump 호출 전체가 아니라, 각 1초 집계 창에서
+가장 오래 걸린 호출 하나씩을 뽑은 204개 값이다. 이 204개 최대값의 가운데 두 값은 16.091ms와
+16.211ms이므로 일반적인 두 값 평균 중앙값은 16.151ms다. P95는 30.452ms, 전체 최댓값은
+72.680ms였다. 따라서 이를 “Pump 한 번이 보통 16ms 걸린다”거나 개별 호출의 중앙값·P95·평균을
+나타내는 값으로 해석할 수 없다. 72.680ms 호출이 기록된 사실은 유효하지만, 이 경과시간에는
+처리 함수의 CPU 계산뿐 아니라 호출 중 OS 스케줄링 정체도 포함된다.
+
+다음 계측은 기존 pre-tick 전달과 입력 의미를 그대로 유지하면서 1초 요약에 `pumpCalls`,
+`nonEmptyPumpCalls`, `pumpTotalElapsedMs`, `nonEmptyPumpTotalElapsedMs`, `pumpMaxElapsedMs`를 남긴다.
+호출당 전체 평균은 `pumpTotalElapsedMs / pumpCalls`, 실제 batch가 있었던 호출의 평균은
+`nonEmptyPumpTotalElapsedMs / nonEmptyPumpCalls`로 계산한다. 빈 큐 확인과 실제 처리 호출을
+분리하되, 호출별 P95가 필요하면 별도 히스토그램이나 원표본이 여전히 필요하다.
+
+Unity Profiler에는 다음 좁은 구간을 추가한다. Deep Profiling은 사용하지 않는다.
+
+| ProfilerMarker | 가리키는 구간 |
+|---|---|
+| `Network.PlayerInputBatch.Pump` | 전용 큐 Pump 호출 전체 |
+| `Network.PlayerInputBatch.Dequeue` | 전용 큐에서 수신 이벤트를 꺼내는 구간 |
+| `Network.PlayerInputBatch.Deserialize` | 2001 본문 역직렬화 구간 |
+| `Network.PlayerInputBatch.Diagnostics` | wire/debug 진단 기록 구간 |
+| `Network.PlayerInputBatch.Publish` | 구독자 발행과 그 아래 Bridge 처리 전체 |
+| `HostAuthority.PlayerInputBatch.Handler` | 월드·Entity 검증과 명령별 처리 전체 |
+| `HostAuthority.PlayerInputBatch.SubmitInput` | 명령을 권위 입력 버퍼에 삽입하는 구간 |
+| `HostAuthority.PlayerInputBatch.Diagnostics` | 최초 삽입 통계와 상세 출력 구간 |
+
+`Publish` 안에 `Handler`, 그 안에 `SubmitInput`과 Bridge `Diagnostics`가 포함되므로 중첩된 시간을
+서로 더하지 않는다. 상세 진단 출력을 켠 실행과 끈 실행을 비교할 때도 입력 검증·삽입·통계
+카운터와 모든 tick 규칙은 유지하고 문자열 생성·출력 비용만 분리해서 판단한다.
+
+이 호출별 통계와 ProfilerMarker를 추가한 뒤 `HostAuthorityServiceTests` 71/71,
+`HostWorldSimulationTests` 6/6, `UdpTransportRecoveryTests` 2/2를 다시 통과했다. 이번 계측 패치는
+pre-tick 처리 상한, fallback 규칙, Jump 조기 송신, lead, ACK 상한, backfill, 모터 및 보간을
+변경하지 않았다.
 
 Guest2에서 `Object request ... timed out` 예외가 1회 기록됐다. 스택은
-`RequestNightEndDropAsync → HostAuthorityObjectService.RequestAsync`로, 2001 입력이나 캐릭터 이동
-경로가 아닌 밤 종료 아이템 반환 요청이다. 다른 세 로그에는 예외가 없었고 네트워크 이동 연결
+`RequestNightEndDropAsync → HostAuthorityObjectService.RequestAsync`로, 2001 입력이나 캐릭터 이동과
+다른 기능 경로다. 다만 경로가 다르다는 사실만으로 공통 메인 스레드 정체의 영향을 받지 않았다고
+단정할 수는 없어 별도 기능 이슈로 추적한다. 다른 세 로그에는 예외가 없었고 네트워크 이동 연결
 종료·ProtocolViolation·입력 송신 실패는 관찰되지 않았다.
+
+##### 호출별 Pump 계측 빌드 4인 실측 — 상세 진단 ON
+
+실행 식별자는 다음과 같다.
+
+```text
+versionId: v0.1.0-035fcee324b8-dirty-asm-fdac5bd2d1a3
+runId:     20260919-181526-pump-cost-metrics-detail-on-4player-ac-retry
+room:      Input4P-20260919-181526
+```
+
+처음 실행한 `20260919-180508-pump-cost-metrics-detail-on-4player-ac`는 Guest3가 Unity 입력 초기화
+중 종료되어 유효한 4인 실행으로 사용하지 않았다. 테스트 도구의 클라이언트 실행 간격을 기본
+4초로 늘린 뒤 새 방에서 다시 실행했다. 재시도 로그의 `room=15`, `world=5`, `authority=5`,
+`actors=4`이며 네 Entity 모두 `summaryValid=1`, `partial=0`인 253개 공통 요약 창만 합산했다.
+
+| Entity | 권위 처리 tick | 실제 명령 소비 | Held fallback | Neutral fallback | 전체 fallback |
+|---:|---:|---:|---:|---:|---:|
+| 1 — 호스트 | 15,420 | 15,420, 100.00% | 0 | 0 | 0.00% |
+| 2 — 게스트 | 15,420 | 14,592, 94.63% | 690, 4.48% | 138, 0.90% | 5.37% |
+| 3 — 게스트 | 15,420 | 14,615, 94.78% | 709, 4.60% | 96, 0.62% | 5.22% |
+| 4 — 게스트 | 15,420 | 14,684, 95.23% | 571, 3.70% | 165, 1.07% | 4.77% |
+
+직전 pre-tick 실행의 3.09~4.57%보다 이번 fallback은 조금 높지만, pre-tick 이전 기준인
+21.95~24.14%보다는 여전히 약 75.5~80.2% 낮다. 입력 유지시간을 늘린 결과가 아니라 실제 명령
+소비가 늘어난 상태도 유지됐다. Entity 4의 Neutral 1.07%는 임시 목표 1%를 소폭 넘었다.
+
+호스트 로컬은 `eligibleSteps=15,420`, `preparedTicks=15,420`이었고
+`localFirstSubmitStale`, `heldMismatchTicks`, `avoidableNeutral`은 모두 0이었다. 게스트 점프 116건은
+모두 로컬 `Attached → FirstSendRequested`와 호스트 첫 삽입 `Accepted`로 연결됐다. 점프 첫 삽입
+stale과 `ResolvedBeforeFirstSend`는 0건이다. 이는 삽입 단계까지의 성공이며 모터가 116건을 모두
+실행했다는 계측은 아니다.
+
+| 항목 | 상세 진단 ON 결과 |
+|---|---:|
+| 유효 4인 구간 | 257.478초, 15,420 tick |
+| 전체 Pump 호출 | 15,420회 |
+| batch가 있었던 Pump 호출 | 10,605회 |
+| 모든 Pump 호출 경과시간 합계·평균 | 32,805.213ms · 2.127ms/호출 |
+| batch가 있었던 호출 합계·평균 | 32,790.297ms · 3.092ms/호출 |
+| 1초 창별 단일 호출 최대값의 중앙값·P95 | 18.142ms · 48.162ms |
+| 단일 Pump 호출 전체 최댓값 | 88.333ms |
+| 처리 batch·command | 25,136 · 93,712 |
+| 처리 상한 도달·최대 잔여 큐 | 0 · 0 |
+
+Pump 경과시간 합계는 유효 구간 실시간의 약 12.74%다. 이는 Profiler의 CPU 전용 시간이 아니라
+각 호출의 단조 시계 경과시간 합계다. 실제 계산·대기·스케줄링 중 무엇이 포함됐는지는 이 값만으로
+구분할 수 없다. 그래도 평균 2.127ms와 비어 있지 않은 호출 평균 3.092ms는 입력 의미를
+유지하면서 내부 구간을 조사할 근거가 된다.
+최대 Pump 88.333ms가 포함된 창은 최대 프레임 100.4ms였고, 긴 Pump 창들은 대체로 긴 프레임과
+같이 나타났다. 상세 로그가 원인이라고 아직 확정하지는 않는다.
+
+이 구간에서 호스트가 출력한 명령 삽입·fallback 상세 로그는 3,936줄이었다. 다음 비교 실행은
+요약·입력 검증·삽입·통계 카운터·tick 규칙을 그대로 유지하고 이 상세 문자열 생성과 출력만 끈다.
+상세 OFF에서 호출 평균·단일 최대·fallback이 함께 낮아지면 진단 출력 비용을 줄일 근거가 생긴다.
+비슷하면 ProfilerMarker로 역직렬화·Publish·SubmitInput 구간을 다음 대상으로 좁힌다.
+
+같은 실행파일에서 `-disable-rubber-banding-detail`을 전달하면 다음 항목만 OFF가 된다.
+
+- 일반 명령의 Accepted·Duplicate·stale 삽입 상세 문자열과 출력
+- tick마다 발생하는 `[host-input]` fallback 상세 문자열과 출력
+
+입력 삽입·소비·stale·fallback 카운터, 1초 요약, Pump 시간, 오류와 예상하지 못한 검증 거절은
+그대로 남는다. Jump/Fire가 연결된 명령은 저빈도 사건 추적을 위해 상세 OFF에서도
+`[guest-input-insert]`를 남긴다. `[host-input-pre-tick-pump]`의 `detailOutput=0|1`로 실제 적용
+상태를 확인한다.
+
+프레임 통계는 첫 월드 구간의 730.8ms 정체와 이후 구간을 구분한다. 첫 구간을 제외한 최대
+프레임은 301.0ms였다. Entity 2의 `maxFallbackRun=59`는 Guest1 창이 포커스를 잃으며 1초 요약
+구간이 1.688초로 늘어난 시점과 겹쳤고 다음 구간에서 정상 송신으로 복귀했다.
+
+Guest2와 Guest3에는 밤 종료 아이템 반환의 `Object request ... timed out`이 각각 1회 있었다.
+호스트와 Guest1에는 예외 헤더가 없었다. 이 timeout은 입력 경로와 다른 기능이지만 공통 메인
+스레드 정체의 영향을 배제하지 않고 별도 항목으로 유지한다.
+
+##### 호출별 Pump 계측 빌드 4인 실측 — 상세 진단 OFF
+
+실행 식별자는 다음과 같다.
+
+```text
+versionId: v0.1.0-035fcee324b8-dirty-asm-29ec57deef4f
+runId:     20260919-194243-pump-cost-metrics-detail-off-4player-ac
+room:      Input4P-20260919-194243
+```
+
+실행 시작 때 `ACLineStatus=1`, 배터리 50%를 확인했다. manifest의
+`rubberBandingDetailEnabled=false`와 모든 호스트 Pump 요약의 `detailOutput=0`을 확인했다.
+`room=17`, `world=5`, `authority=5`, `actors=4`이며 네 Entity 모두 `summaryValid=1`,
+`partial=0`인 288개 공통 구간을 합산했다.
+
+| Entity | 권위 처리 tick | 실제 명령 소비 | Held fallback | Neutral fallback | 전체 fallback |
+|---:|---:|---:|---:|---:|---:|
+| 1 — 호스트 | 17,605 | 17,605, 100.00% | 0 | 0 | 0.00% |
+| 2 — 게스트 | 17,605 | 16,674, 94.71% | 690, 3.92% | 241, 1.37% | 5.29% |
+| 3 — 게스트 | 17,605 | 16,691, 94.81% | 679, 3.86% | 235, 1.33% | 5.19% |
+| 4 — 게스트 | 17,605 | 16,513, 93.80% | 709, 4.03% | 383, 2.18% | 6.20% |
+
+호스트 로컬은 `eligibleSteps=17,605`, `preparedTicks=17,605`였고
+`localFirstSubmitStale`, `heldMismatchTicks`, `avoidableNeutral`은 모두 0이었다. 처리 상한 도달과
+잔여 큐도 0이었다. 따라서 상세 OFF가 호스트 로컬 준비·입력 계약·큐 상한을 바꾼 징후는 없다.
+
+| Pump 항목 | 상세 ON | 상세 OFF | 관측 차이 |
+|---|---:|---:|---:|
+| 전체 호출 평균 | 2.127ms | 2.498ms | 17.4% 증가 |
+| batch가 있었던 호출 평균 | 3.092ms | 3.809ms | 23.2% 증가 |
+| 빈 큐 호출 평균 | 약 0.0031ms | 약 0.0030ms | 사실상 동일 |
+| 1초 창별 단일 최대값 중앙값 | 18.142ms | 22.342ms | 23.2% 증가 |
+| 1초 창별 단일 최대값 P95 | 48.162ms | 65.474ms | 35.9% 증가 |
+| 단일 Pump 전체 최댓값 | 88.333ms | 306.594ms | 증가 |
+| Pump 경과시간/유효 구간 실시간 | 12.74% | 14.95% | 증가 |
+| 처리 batch·command | 25,136 · 93,712 | 28,652 · 111,981 | 실행 길이·처리량 다름 |
+| Pump 경과시간/command | 0.350ms | 0.393ms | 12.2% 증가 |
+
+일반 삽입·fallback 상세 줄은 3,936줄에서 123줄로 96.9% 감소했고, OFF 실행의 틱별
+`[host-input]` fallback 상세는 0줄이었다. 남은 123줄은 Jump/Fire 또는 예상하지 못한 거절을
+추적하기 위한 저빈도 로그다. 즉 OFF 스위치는 의도한 출력 범위를 실제로 제거했다.
+
+두 실행은 같은 Git 커밋을 기반으로 하지만 Assembly-CSharp 해시가 다르다. ON은
+`fdac5bd2d1a3`, OFF는 상세 스위치를 추가해 재빌드한 `29ec57deef4f`다. 따라서 동일 실행파일에서
+옵션만 바꾼 엄밀한 A/B는 아니다. 비어 있지 않은 Pump 호출당 평균 command도 ON 약 8.84개,
+OFF 약 9.71개로 OFF가 약 9.8% 많았다. 다음 반복에서는 한 번 만든 동일 Development Player를
+ON/OFF 양쪽에 사용하고 manifest의 어셈블리 해시가 같은지 확인한다.
+
+그런데 Pump 비용은 낮아지지 않았다. OFF 실행에는 단일 Pump 306.594ms·255.266ms와 최대 프레임
+310.9ms·368.5ms가 같은 창에 나타나는 긴 경과시간이 있었다. 첫 월드 구간의 최대 프레임
+710.9ms를 제외해도 이후 최대 프레임은 403.0ms였다. Pump 계산이 프레임을 길게 만들었는지,
+Pump 도중 대기했는지, 실행 가능하지만 CPU를 받지 못했는지는 로그만으로 구분할 수 없다.
+따라서 확인된 결론은 “상세 출력 감소에 따른 Pump 경과시간 개선이 이번 비교에서는 관측되지
+않았다”까지다. 로그 비용이 0이라거나 나머지가 OS 스케줄링 원인이라고 확정하지 않는다.
+
+게스트 Jump는 122건 모두 `Attached → FirstSendRequested`였고
+`ResolvedBeforeFirstSend=0`이었다. 그중 120건은 호스트 첫 삽입 Accepted, Entity 4의 2건은
+RejectedStale이었다. 두 stale은 생성→첫 송신 요청 대기가 0ms였지만, 게스트가 받은 확정 경계보다
+1틱 앞에 배정된 명령이 호스트 삽입 시 `insertSlackTicks=0`이 된 경우다. 상세 OFF로 Jump 자료를
+잃지 않았다. 두 건 모두 `receiveQueueTimestamp > lastResolvedTimestamp`, `queuedBeforeResolve=0`이므로
+수신 큐에 기록될 때부터 해당 tick은 이미 확정된 상태였다. 일반 Pump 큐 대기 최적화와 구분해
+큐 진입 이전 전달 경로·수신 처리·입력 선행 여유 대상으로 남긴다.
+
+이번 실행의 실제 입력 소비율은 93.80~94.81%, Neutral fallback은 1.33~2.18%로 임시 목표인
+95% 이상·1% 미만을 충족하지 못했다. pre-tick 이전보다 개선된 구조의 효과는 유지됐지만,
+상세 OFF가 회귀를 만들었다고 확정할 수 없고 부하 내성 목표는 반복 검증이 필요하다.
+
+Guest2·Guest3에는 밤 종료 아이템 반환 timeout이 각각 1회, 호스트에는 Vivox 표시 이름
+`ArgumentException`이 1회 있었다. 별도 기능 경로로 관리하되 공통 메인 스레드 정체 영향은
+배제하지 않는다.
+
+다음 판단은 입력 규칙을 바꾸는 것이 아니라 기존 ProfilerMarker로
+Deserialize·Diagnostics·Publish·SubmitInput 구간을 캡처하는 것이다. ON/OFF 차이를 더 확실히
+보려면 실행 순서를 바꾼 반복도 필요하다. 상세 OFF는 측정 옵션으로 유지하되, 이번 결과만으로
+운영 기본값을 OFF로 확정하지 않는다.
+
+##### Development Player Profiler 캡처 계획
+
+`ProfilerPlayerBuilder.BuildWindowsDevelopmentPlayer`는 `BuildOptions.Development`와
+`BuildOptions.StrictMode`로 Windows Player를 만들고 Deep Profiling은 포함하지 않는다.
+Development Build는 Profiler를 활성화하며, 실행 도구의 `-ProfileHost`는 호스트에만 다음 인자를
+전달한다.
+
+```text
+-profiler-enable
+-profiler-log-file <runDirectory>/host-profiler.raw
+-profiler-capture-frame-count 30000
+-profiler-maxusedmemory 268435456
+```
+
+게스트 세 개는 같은 Development Player를 사용하지만 profiler raw 수집은 하지 않는다. manifest는
+`profiler.enabled`, `hostOnly`, `deepProfiling=false`, 캡처 프레임 수·메모리·raw 경로를 기록한다.
+공식 Unity 6 문서 기준으로 Development Build는 Profiler를 활성화하며, 위 커맨드 라인 인자는
+시작부터 `.raw` 파일로 프로파일 데이터를 스트리밍한다.
+
+- Development Build: https://docs.unity3d.com/6000.0/Documentation/ScriptReference/BuildOptions.Development.html
+- Profiler 커맨드 라인: https://docs.unity3d.com/6000.0/Documentation/Manual/profiler-command-line-arguments.html
+
+캡처에서는 `Time ms`, `Self ms`, `Calls`, `GC Alloc`을 함께 보고, 중첩된
+`Publish → Handler → SubmitInput/Diagnostics` 시간은 더하지 않는다. 느린 Pump 프레임과 평상시
+프레임을 각각 비교한다. Unity 타임라인으로도 실제 계산과 대기의 원인이 분명하지 않을 때만
+호스트 메인 스레드를 WPR/WPA로 이어서 확인한다.
 
 ## 입력 로그 버전 관리
 
@@ -698,8 +990,14 @@ v0.1.0-53ceccfae690-dirty-asm-37ae4c79d449/
 
 4인 실행과 기존 로그 가져오기는 `Start-VersionedFourPlayerInputTest.ps1`로 통일한다. 새 실행은
 각 창에 고정된 역할별 `-logFile`을 전달하고, 1/4 화면 크기와 위치를 적용한 뒤 PID와 역할을
-manifest에 남긴다. 이미 끝난 실행은 `-ImportFrom`과 `-ActualHostLogName`으로 같은 구조에
-가져올 수 있다.
+manifest에 남긴다. 여러 Unity Player의 그래픽·입력 초기화가 겹치지 않도록 기본 실행 간격은
+4초이며 `-LaunchDelayMilliseconds`로 조절한다. 이미 끝난 실행은 `-ImportFrom`과
+`-ActualHostLogName`으로 같은 구조에 가져올 수 있다.
+
+상세 OFF 비교 실행은 같은 스크립트에 `-DisableRubberBandingDetail`을 전달한다. manifest의
+`rubberBandingDetailEnabled=false`와 호스트 Pump 요약의 `detailOutput=0`을 둘 다 확인한다.
+옵션 추가 뒤 `HostAuthorityServiceTests` 71/71, `HostWorldSimulationTests` 6/6,
+`UdpTransportRecoveryTests` 2/2를 다시 통과했다.
 
 ### P1. 게스트 입력 지연 내성 개선
 
@@ -774,3 +1072,93 @@ manifest에 남긴다. 이미 끝난 실행은 `-ImportFrom`과 `-ActualHostLogN
 점프의 실행 여부 및 권위 시뮬레이션 결과는 가능한 한 유지돼야 한다. 호스트가 실제로 장시간
 정지한 경우에만 구조적 한계를 허용하고, 짧은 프레임 정체가 게임 입력 소실로 바뀌지 않는
 상태를 목표로 한다.
+## 2026-09-19 Development Profiler 4인 캡처 결과
+
+실행 식별자는 다음과 같습니다.
+
+```text
+versionId: v0.1.0-035fcee324b8-dirty-asm-b83b6d5810a7
+runId:     20260919-201537-profiler-marker-detail-off-4player-ac-valid
+room:      I4P20260919201537
+```
+
+동일한 Development Player 네 개를 2×2 창모드로 실행했고, 호스트에만 Unity Profiler 원본 수집 옵션을 적용했다.
+상세 입력 문자열 출력은 OFF이고 Deep Profiling은 사용하지 않았다. `host-profiler.raw`는 약 1.46GB로 정상 마감됐다.
+아래 입력 통계는 `room=19`, `world=5`, `authority=5`, `actors=4`, `summaryValid=1`인 234개 공통 구간만 합산한 값이다.
+
+| Entity | 권위 처리 tick | 실제 명령 소비 | Held fallback | Neutral fallback | 전체 fallback | 첫 도착 stale |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2 — 게스트 | 14,889 | 7,704, 51.74% | 3,651, 24.52% | 3,534, 23.74% | 7,185, 48.26% | 249 / 7,953 |
+| 3 — 게스트 | 14,889 | 9,253, 62.15% | 2,675, 17.97% | 2,961, 19.89% | 5,636, 37.85% | 247 / 9,504 |
+| 4 — 게스트 | 14,889 | 11,707, 78.63% | 1,862, 12.51% | 1,320, 8.87% | 3,182, 21.37% | 200 / 11,908 |
+
+이 수치는 일반 빌드의 fallback 회귀로 해석하지 않는다. Development Profiler 캡처 중 게스트별 입력 `Update` 처리량이 크게 달랐다. 요약 창 하나가 정확히 1초는 아니므로, 처리율은 요약 개수가 아니라 각 로그의 `windowMs` 합계를 시간 분모로 사용해 다시 계산했다.
+
+| 게스트 로그 | 실제 집계시간 | Update 횟수 | Update/s | 생성 명령 | 생성 명령/s | 목표 tick 조정(`clamped`) |
+|---|---:|---:|---:|---:|---:|---:|
+| guest1.log — Entity 2 | 248.815초 | 2,205 | 8.86 | 7,907 | 31.78 | 300 |
+| guest2.log — Entity 3 | 251.597초 | 7,758 | 30.84 | 9,615 | 38.22 | 1,739 |
+| guest3.log — Entity 4 | 251.577초 | 15,711 | 62.45 | 12,045 | 47.88 | 4,867 |
+
+`clamped`는 최대 3틱 backfill 제한 횟수가 아니다. `PlayerInputStream.ConstrainGuestTick()`이 목표 tick을 수신한 확정 경계보다 뒤로 끌어오거나, 확정 경계 `+12` 선행 상한으로 낮췄을 때 증가하는 진단값이다. 최대 3개의 이전 tick 보충은 별도 `Math.Min()`으로 제한되며 이 카운터를 증가시키지 않는다.
+
+현재 `Record()`는 한 번의 입력 갱신에서 큰 tick 공백이 생겨도 이전 tick부터 최대 3개를 보충하고 현재 목표 tick 한 개를 기록한다. 따라서 Entity 2는 `8.86 Update/s × 최대 4개 = 약 35.45개 명령/s`가 이론상 상한이어서, 호스트의 60 tick/s를 모두 채울 수 없다. Entity 2의 낮은 Update 처리율은 명확한 입력 공급 한계다.
+
+다만 Entity 3·4의 fallback을 평균 Update 처리율만으로 설명하면 안 된다. 예를 들어 Entity 4는 `time=211.149`의 약 1초 창에서 `updates=57`, `commands=8`, `noCommandUpdates=55`, `clamped=57`을 기록했다. 이때 `lastResolvedTick=12130`, `lastRecordedTick=12142`, `nextInputTick=12169`으로, 마지막 기록 tick은 확정 경계 `+12` 상한에 붙어 있었다. 즉 Update가 실행돼도 이미 기록한 constrained tick과 같아 `Record()`가 새 명령을 만들지 않는 구간이 존재한다. 3틱 backfill 제한과 ACK 기반 선행 상한은 서로 다른 제한으로 분리해 분석한다.
+
+따라서 이번 캡처의 큰 게스트 fallback은 pre-tick Pump 잔여 큐가 아니라, Entity 2에서는 낮은 Update 처리율과 호출당 생성 상한, Entity 3·4에서는 그 영향에 더해 목표 tick 제한으로 명령 생성이 생략된 구간이 함께 나타난 결과다. Development Build 비용, 호스트 Profiler 캡처 부하, 동일 PC의 자원 경쟁 중 어느 것이 게스트 처리율 저하를 얼마나 만들었는지는 이 집계만으로 분리할 수 없다.
+
+호스트 로컬 입력은 `eligibleSteps=14,889`, `preparedTicks=14,889`로 100% 준비됐다.
+`localFirstSubmitStale`, `heldMismatchTicks`, `avoidableNeutral`은 모두 0이므로 기존 호스트 pre-tick 계약은 유지됐다.
+게스트 Jump는 131건 모두 `Attached → FirstSendRequested`였고 `ResolvedBeforeFirstSend=0`이었다.
+호스트 첫 삽입도 Entity 3의 61건과 Entity 4의 70건, 총 131건 모두 `Accepted`였다.
+
+텍스트 계측 기준 pre-tick Pump 결과는 다음과 같다.
+
+| 항목 | 결과 |
+|---|---:|
+| Pump 호출 | 14,889 |
+| 배치를 처리한 호출 | 2,828 |
+| 전체 호출 평균 | 0.765ms |
+| 배치를 처리한 호출 평균 | 4.019ms |
+| 1초 구간별 최대값의 중앙값 | 8.418ms |
+| 1초 구간별 최대값의 P95 | 13.048ms |
+| 단일 호출 최대 | 23.230ms |
+| 처리 상한 도달 / 잔여 큐 | 0 / 0 |
+
+전체 호출 평균 `0.765ms`는 Pump가 빨라졌다는 뜻이 아니다. 전체 14,889회 중 2,828회만 실제 batch를 처리했고, 약 81%는 빈 큐 확인 호출이었다. 따라서 이 평균은 약 19%의 비어 있지 않은 호출 평균 `4.019ms`와 약 81%의 빈 호출 약 `0.002ms`가 섞인 가중값이다. 처리량·빌드 조건이 다른 일반 Player 실행과 이 수치만 비교해 내부 처리 성능을 판단하지 않는다.
+
+이 경과시간만으로 계산과 스레드 대기를 구분할 수 없다는 기존 제한은 그대로다. Development 캡처에서 호스트 최대 프레임은 555.4ms였으므로 절대 성능 수치를 일반 Player와 직접 비교하지 않는다.
+
+### Profiler 원본 분석 상태
+
+원본 위치:
+
+```text
+C:/ssafy/S15P21D204/Client/Build/InputLogs/
+  v0.1.0-035fcee324b8-dirty-asm-b83b6d5810a7/
+  20260919-201537-profiler-marker-detail-off-4player-ac-valid/
+  host-profiler.raw
+```
+
+원본은 정상 생성됐지만 자동 분석용 Unity Editor를 batch mode로 실행할 때 이 PC에서 유효한 Editor 라이선스를 찾지 못해 마커별 `Time ms`, `Self ms`, `Calls`, `GC Alloc` 추출은 완료하지 못했다.
+이는 캡처 실패나 raw 손상을 뜻하지 않는다. Unity Editor 라이선스가 활성화된 환경에서 원본을 열고 다음 계층을 확인해야 한다.
+
+```text
+Network.PlayerInputBatch.Pump
+ ├─ Dequeue
+ ├─ Deserialize
+ ├─ Diagnostics
+ └─ Publish
+      └─ HostAuthority.PlayerInputBatch.Handler
+           ├─ SubmitInput
+           └─ Diagnostics
+```
+
+이번 실행에서 확정할 수 있는 결론은 다음과 같다.
+
+- 호스트 로컬 pre-tick 준비와 Jump 조기 송신의 정확성은 유지됐다.
+- 처리 상한 때문에 전용 큐가 남은 구간은 없었다.
+- 캡처 중 큰 일반 이동 fallback은 Entity 2의 낮은 입력 Update 처리율과 호출당 생성 상한, Entity 3·4의 목표 tick 제한을 함께 분리해서 읽어야 한다. `clamped`를 3틱 backfill 제한으로 해석하지 않는다.
+- 이 Development 캡처만으로 pre-tick Pump 내부의 주 비용이 Deserialize, Publish, SubmitInput 중 어디인지 확정할 수 없다.
+- 일반 빌드의 성능 개선 수치와 이번 Development Profiler 수치는 분리해 관리하며, 새 재테스트보다 보존된 raw의 마커별 Time/Self/Calls/GC Alloc 분석을 먼저 수행한다.

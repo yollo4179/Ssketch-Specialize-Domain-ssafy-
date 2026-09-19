@@ -2,6 +2,7 @@ using System;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>
@@ -11,6 +12,22 @@ using UnityEngine;
 /// </summary>
 internal sealed class NetworkMessagePipeline : INetworkClient
 {
+    /// <summary>2001 전용 큐 Pump 호출 전체의 실행 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker PlayerInputPumpProfilerMarker =
+        new ProfilerMarker("Network.PlayerInputBatch.Pump");
+    /// <summary>2001 전용 큐에서 수신 이벤트를 꺼내는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker PlayerInputDequeueProfilerMarker =
+        new ProfilerMarker("Network.PlayerInputBatch.Dequeue");
+    /// <summary>2001 패킷 본문을 입력 batch 객체로 역직렬화하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker PlayerInputDeserializeProfilerMarker =
+        new ProfilerMarker("Network.PlayerInputBatch.Deserialize");
+    /// <summary>2001 wire/debug 진단을 기록하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker PlayerInputDiagnosticsProfilerMarker =
+        new ProfilerMarker("Network.PlayerInputBatch.Diagnostics");
+    /// <summary>2001 구독자 발행과 그 아래 입력 삽입 처리를 포함하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker PlayerInputPublishProfilerMarker =
+        new ProfilerMarker("Network.PlayerInputBatch.Publish");
+
     private readonly INetworkTransport _transport;
     private readonly IPacketEncoder _encoder;
     private readonly IPacketDecoder _decoder;
@@ -243,14 +260,20 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         int maxBatches,
         out int dequeuedEvents)
     {
+        using ProfilerMarker.AutoScope pumpScope = PlayerInputPumpProfilerMarker.Auto();
         long pumpStartedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         dequeuedEvents = 0;
         int processedBatches = 0;
         double maximumQueueWaitMilliseconds = 0d;
 
-        while (dequeuedEvents < maxBatches &&
-               _playerInputQueue.TryDequeue(out InboundEvent item))
+        while (dequeuedEvents < maxBatches)
         {
+            InboundEvent item;
+            using (PlayerInputDequeueProfilerMarker.Auto())
+            {
+                if (!_playerInputQueue.TryDequeue(out item)) break;
+            }
+
             dequeuedEvents++;
             if (item.Generation != Volatile.Read(ref _generation)) continue;
             if (!(item is MessageReceivedEvent received)) continue;
@@ -306,7 +329,17 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         ref int snapshotPacketsThisPump)
     {
         PacketEnvelope packet = received.Packet;
-        NetworkWireLog.DumpHeader("recv", packet);
+        bool isPlayerInputBatch =
+            packet.PacketId == PacketId.PlayerInputBatchNotification;
+        if (isPlayerInputBatch)
+        {
+            using (PlayerInputDiagnosticsProfilerMarker.Auto())
+                NetworkWireLog.DumpHeader("recv", packet);
+        }
+        else
+        {
+            NetworkWireLog.DumpHeader("recv", packet);
+        }
 
         if (observeSnapshotPump &&
             packet.PacketId == PacketId.WorldSnapshotNotification)
@@ -344,7 +377,15 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         INetworkMessage message;
         try
         {
-            message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+            if (isPlayerInputBatch)
+            {
+                using (PlayerInputDeserializeProfilerMarker.Auto())
+                    message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+            }
+            else
+            {
+                message = _serializer.Deserialize(packet.PacketId, packet.Payload);
+            }
         }
         catch (Exception exception)
         {
@@ -361,14 +402,37 @@ internal sealed class NetworkMessagePipeline : INetworkClient
                 System.Diagnostics.Stopwatch.GetTimestamp());
         }
 
-        _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
-            packet.Payload, message, NetworkDebugRecordStatus.Received,
-            timestamp: received.ReceivedAt);
+        if (isPlayerInputBatch)
+        {
+            using (PlayerInputDiagnosticsProfilerMarker.Auto())
+            {
+                _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
+                    packet.Payload, message, NetworkDebugRecordStatus.Received,
+                    timestamp: received.ReceivedAt);
+            }
+        }
+        else
+        {
+            _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
+                packet.Payload, message, NetworkDebugRecordStatus.Received,
+                timestamp: received.ReceivedAt);
+        }
 
         // 4-byte TCP 헤더에는 sequence가 없으므로 DTO 타입으로 대기 요청을 찾는다.
         // 대기 요청이 없으면 서버 push 또는 SendAsync 응답으로 보고 구독자에게 전달한다.
         if (!_requests.TryComplete(message))
-            _publisher.Publish(message);
+        {
+            if (isPlayerInputBatch)
+            {
+                // Publish는 Bridge의 검증·SubmitInput·진단을 포함하는 상위 구간을 나타내는 상태입니다.
+                using (PlayerInputPublishProfilerMarker.Auto())
+                    _publisher.Publish(message);
+            }
+            else
+            {
+                _publisher.Publish(message);
+            }
+        }
     }
 
     private void HandleInboundException(Exception exception)

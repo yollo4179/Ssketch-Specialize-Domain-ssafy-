@@ -65,6 +65,7 @@ public sealed class NetworkDebugCategorizer
             case PacketId.RoomCharacterSnapshotNotification:
             // 호스트 권위 경로의 입력·스냅샷도 같은 30Hz 고빈도라 같은 도메인입니다.
             case PacketId.PlayerInputBatchRequest:
+            case PacketId.PlayerInputBatchNotification:
             case PacketId.WorldSnapshotNotification:
             // 시계 왕복은 1Hz지만 이동 tick의 시간축을 맞추는 값이라 여기서 함께 봅니다.
             case PacketId.HostClockProbeRequest:
