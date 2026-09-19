@@ -68,6 +68,45 @@ public sealed class HostAuthorityServiceTests
         new PlayerInputSample(new Vector2(1f, 0f), 90f, 0f,
             isSprinting: true, isInteractHeld: false, jumpPressed: jump, firePressed: fire);
 
+    private static HostInputCommand ToHostInput(PlayerInputCommand input) =>
+        new HostInputCommand(
+            input.InputTick,
+            input.MoveX,
+            input.MoveZ,
+            input.AimYaw,
+            input.AimPitch,
+            (HostHeldButtons)input.HeldButtons,
+            (HostPressedButtons)input.PressedButtons,
+            input.ShotIdentifier,
+            input.ViewTick,
+            input.EquippedObjectEntityIdentifier,
+            input.EquipmentRevision,
+            input.ViewOriginX,
+            input.ViewOriginY,
+            input.ViewOriginZ);
+
+    private static Action<uint> CreateLocalPreTickPipeline(
+        PlayerInputStream input,
+        HostWorldSimulation world,
+        uint entityIdentifier,
+        List<HostInputInsertResult> insertResults = null,
+        bool submitRelayDuplicate = false)
+    {
+        return tick =>
+        {
+            AuthorityInputPreparationResult preparation = input.PrepareAuthorityTick(tick);
+            Assert.IsTrue(preparation.HasCommand, $"tick={tick}, status={preparation.Status}");
+
+            HostInputCommand command = ToHostInput(preparation.Command);
+            insertResults?.Add(world.SubmitInput(entityIdentifier, command));
+            if (insertResults == null)
+                world.SubmitInput(entityIdentifier, command);
+
+            if (submitRelayDuplicate)
+                insertResults?.Add(world.SubmitInput(entityIdentifier, command));
+        };
+    }
+
     /// <summary>권위 구성과 시작 알림을 보내 입력을 낼 수 있는 상태로 만듭니다.</summary>
     private void BeginSimulation(HostWorldContext world, uint startHostTick = 1000u)
     {
@@ -368,9 +407,7 @@ public sealed class HostAuthorityServiceTests
     }
 
     /// <summary>
-    /// Update가 FixedUpdate보다 여러 번 돌면 첫 Update가 해당 tick의 이동 명령을 먼저
-    /// 만들 수 있습니다. 뒤의 Update에서 들어온 Jump edge를 다음 tick까지 보존해야
-    /// 짧게 누른 점프가 유실되거나 다시 누를 때까지 늦어지지 않습니다.
+    /// 이미 준비한 tick 뒤에 들어온 Jump edge가 다음 유효 tick까지 보존되는지 검증합니다.
     /// </summary>
     [Test]
     public void 같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다()
@@ -382,13 +419,14 @@ public sealed class HostAuthorityServiceTests
         using (input.BindAuthorityTickSource(() => runnerNextTick))
         {
             input.Publish(Sample());
+            input.PrepareAuthorityTick(runnerNextTick);
             input.Publish(Sample(jump: true));
 
             Assert.IsTrue(input.TryGetCommand(1000u, out PlayerInputCommand first));
-            Assert.IsFalse(first.HasJump, "이미 기록한 같은 tick 명령을 바꿨다.");
+            Assert.IsFalse(first.HasJump, "이미 준비한 같은 tick 명령을 바꿨다.");
 
             runnerNextTick = 1001u;
-            input.Publish(Sample());
+            input.PrepareAuthorityTick(runnerNextTick);
 
             Assert.IsTrue(input.TryGetCommand(1001u, out PlayerInputCommand next));
             Assert.IsTrue(next.HasJump, "한 프레임짜리 Jump edge를 잃었다.");
@@ -410,27 +448,22 @@ public sealed class HostAuthorityServiceTests
             isSprinting: false, isInteractHeld: false,
             jumpPressed: false, firePressed: false);
 
-        uint targetTick = 1000u;
-        using (input.BindAuthorityTickSource(() => targetTick))
-        {
-            Assert.AreEqual(1, input.Publish(heldLeft));
-
-            targetTick = 1004u;
-            _now += 0.04f;
-            Assert.AreEqual(4, input.Publish(released));
-        }
+        uint firstTick = _session.NextInputTick;
+        Assert.AreEqual(1, input.Publish(heldLeft));
+        _now += 4.01f / _session.SimulationHz;
+        Assert.AreEqual(4, input.Publish(released));
 
         IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
         Assert.AreEqual(5, commands.Count);
         for (int i = 1; i <= 3; i++)
         {
-            Assert.AreEqual(1000u + (uint)i, commands[i].InputTick);
+            Assert.AreEqual(firstTick + (uint)i, commands[i].InputTick);
             Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(-1f), commands[i].MoveX);
             Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.Sprint) != 0);
             Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.InteractHold) != 0);
         }
 
-        Assert.AreEqual(1004u, commands[4].InputTick);
+        Assert.AreEqual(firstTick + 4u, commands[4].InputTick);
         Assert.AreEqual(0, commands[4].MoveX, "현재 목표 tick에는 새로 읽은 released 입력이 들어가야 한다.");
         Assert.AreEqual(HeldInputButtons.None, commands[4].HeldButtons);
 
@@ -438,7 +471,7 @@ public sealed class HostAuthorityServiceTests
             (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
         Assert.AreEqual(5, latestBatch.Commands.Count);
         for (int i = 0; i < latestBatch.Commands.Count; i++)
-            Assert.AreEqual(1000u + (uint)i, latestBatch.Commands[i].InputTick);
+            Assert.AreEqual(firstTick + (uint)i, latestBatch.Commands[i].InputTick);
     }
 
     [Test]
@@ -447,17 +480,14 @@ public sealed class HostAuthorityServiceTests
         BeginSimulation(World, 1000u);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
 
-        uint targetTick = 1000u;
-        using (input.BindAuthorityTickSource(() => targetTick))
-        {
-            input.Publish(Sample());
-            targetTick = 1004u;
-            input.Publish(new PlayerInputSample(
-                Vector2.zero, 90f, 0f,
-                isSprinting: false, isInteractHeld: false,
-                jumpPressed: true, firePressed: true,
-                isAiming: true));
-        }
+        uint firstTick = _session.NextInputTick;
+        input.Publish(Sample());
+        _now += 5.01f / _session.SimulationHz;
+        input.Publish(new PlayerInputSample(
+            Vector2.zero, 90f, 0f,
+            isSprinting: false, isInteractHeld: false,
+            jumpPressed: true, firePressed: true,
+            isAiming: true));
 
         IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
         for (int i = 1; i <= 3; i++)
@@ -468,45 +498,53 @@ public sealed class HostAuthorityServiceTests
         }
 
         PlayerInputCommand target = commands[4];
-        Assert.AreEqual(1004u, target.InputTick);
+        Assert.AreEqual(firstTick + 5u, target.InputTick);
         Assert.IsTrue(target.HasJump);
         Assert.IsTrue(target.HasFire);
         Assert.AreNotEqual(0u, target.ShotIdentifier);
     }
 
     [Test]
-    public void 세_tick보다_긴_공백은_과거_입력을_대량_backfill하지_않는다()
+    public void 세_tick보다_긴_공백도_앞쪽_세_tick은_직전_held_입력으로_채운다()
     {
         BeginSimulation(World, 1000u);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
 
-        uint targetTick = 1000u;
-        using (input.BindAuthorityTickSource(() => targetTick))
-        {
-            input.Publish(Sample());
-            targetTick = 1005u; // 중간 1001~1004: 상한(3)을 넘는 4개
-            Assert.AreEqual(1, input.Publish(PlayerInputSample.Empty));
-        }
+        PlayerInputSample heldLeft = new PlayerInputSample(
+            new Vector2(-1f, 0f), 45f, 0f,
+            isSprinting: true, isInteractHeld: true,
+            jumpPressed: false, firePressed: false);
+
+        uint firstTick = _session.NextInputTick;
+        input.Publish(heldLeft);
+        _now += 5.01f / _session.SimulationHz;
+        Assert.AreEqual(4, input.Publish(PlayerInputSample.Empty));
 
         IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
-        Assert.AreEqual(2, commands.Count);
-        Assert.AreEqual(1000u, commands[0].InputTick);
-        Assert.AreEqual(1005u, commands[1].InputTick);
+        Assert.AreEqual(5, commands.Count);
+        Assert.AreEqual(firstTick, commands[0].InputTick);
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.AreEqual(firstTick + (uint)i, commands[i].InputTick);
+            Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(-1f), commands[i].MoveX);
+            Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.Sprint) != 0);
+            Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.InteractHold) != 0);
+        }
+
+        Assert.AreEqual(firstTick + 5u, commands[4].InputTick);
+        Assert.AreEqual(0, commands[4].MoveX);
+        Assert.AreEqual(HeldInputButtons.None, commands[4].HeldButtons);
     }
 
     [Test]
     public void backfill은_uint_tick_wraparound에서도_연속된다()
     {
-        BeginSimulation(World, uint.MaxValue - 1u);
+        BeginSimulation(World, uint.MaxValue - 3u);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
 
-        uint targetTick = uint.MaxValue - 1u;
-        using (input.BindAuthorityTickSource(() => targetTick))
-        {
-            input.Publish(Sample());
-            targetTick = 2u;
-            Assert.AreEqual(4, input.Publish(Sample()));
-        }
+        input.Publish(Sample());
+        _now += 4.01f / _session.SimulationHz;
+        Assert.AreEqual(4, input.Publish(Sample()));
 
         IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
         Assert.AreEqual(uint.MaxValue - 1u, commands[0].InputTick);
@@ -522,30 +560,26 @@ public sealed class HostAuthorityServiceTests
         BeginSimulation(World, 1000u);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
 
-        uint targetTick = 1000u;
-        using (input.BindAuthorityTickSource(() => targetTick))
-        {
-            input.Publish(Sample());
+        uint firstTick = _session.NextInputTick;
+        input.Publish(Sample());
 
-            // 1001~1002는 호스트가 입력 없이 fallback으로 이미 처리했다고 가정합니다.
-            input.MarkResolved(1002u);
-            targetTick = 1004u;
-            Assert.AreEqual(2, input.Publish(Sample()));
-        }
+        // 다음 두 tick은 호스트가 입력 없이 fallback으로 이미 처리했다고 가정합니다.
+        input.MarkResolved(firstTick + 2u);
+        _now += 4.01f / _session.SimulationHz;
+        Assert.AreEqual(2, input.Publish(Sample()));
 
         IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
         Assert.AreEqual(2, commands.Count);
-        Assert.AreEqual(1003u, commands[0].InputTick);
-        Assert.AreEqual(1004u, commands[1].InputTick);
+        Assert.AreEqual(firstTick + 3u, commands[0].InputTick);
+        Assert.AreEqual(firstTick + 4u, commands[1].InputTick);
     }
 
     /// <summary>
-    /// 물리 호스트는 네트워크 왕복이나 선행 tick을 기다리지 않고 Runner가 다음에 실행할
-    /// tick으로 명령을 넣습니다. 같은 tick을 여러 렌더 프레임에서 읽어도 빠른 경로는
-    /// 한 번만 호출돼야 합니다.
+    /// 물리 호스트는 Update에서 샘플만 보관하고 Runner의 pre-tick에서 정확한 tick 명령을
+    /// 한 번만 준비하는지 검증합니다.
     /// </summary>
     [Test]
-    public void 호스트_로컬_명령은_Runner_tick으로_즉시_한번만_발행된다()
+    public void 호스트_로컬_명령은_Runner_pre_tick에서_한번만_발행된다()
     {
         BeginSimulation(World, 1000u);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
@@ -557,16 +591,23 @@ public sealed class HostAuthorityServiceTests
         {
             input.Publish(Sample());
             input.Publish(Sample(fire: true));
+            Assert.AreEqual(0, recorded.Count, "Update가 호스트 명령을 미리 확정했다.");
 
-            Assert.AreEqual(1, recorded.Count, "같은 tick의 빠른 입력을 두 번 발행했다.");
+            AuthorityInputPreparationResult first = input.PrepareAuthorityTick(runnerNextTick);
+            AuthorityInputPreparationResult duplicate = input.PrepareAuthorityTick(runnerNextTick);
+            Assert.AreEqual(AuthorityInputPreparationStatus.Prepared, first.Status);
+            Assert.AreEqual(AuthorityInputPreparationStatus.AlreadyPrepared, duplicate.Status);
+            Assert.AreEqual(1, recorded.Count, "같은 tick의 명령을 두 번 발행했다.");
             Assert.AreEqual(1000u, recorded[0].InputTick);
+            Assert.AreEqual(1000u, recorded[0].ViewTick);
+            Assert.IsTrue(recorded[0].HasFire);
 
             runnerNextTick = 1001u;
-            _now += 0.04f;
-            input.Publish(Sample());
+            input.PrepareAuthorityTick(runnerNextTick);
 
             Assert.AreEqual(2, recorded.Count);
             Assert.AreEqual(1001u, recorded[1].InputTick);
+            Assert.IsFalse(recorded[1].HasFire, "발사 edge가 다음 tick에 반복됐다.");
         }
 
         _now += 0.04f;
@@ -575,6 +616,157 @@ public sealed class HostAuthorityServiceTests
         Assert.GreaterOrEqual(recorded.Count, 3);
         Assert.Greater(recorded[recorded.Count - 1].InputTick, 1001u,
             "바인딩 해제 뒤에도 Runner tick provider가 남았다.");
+    }
+
+    [Test]
+    public void 호스트_pre_tick은_한번_읽은_W를_추가_Update없이_6틱_공급한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            input.Publish(Sample());
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            for (int i = 0; i < 6; i++) world.Step();
+        }
+
+        Assert.AreEqual(6, actor.Inputs.Count);
+        for (int i = 0; i < actor.Inputs.Count; i++)
+        {
+            Assert.AreEqual(HostInputResolutionSource.Received, actor.Inputs[i].Source);
+            Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(1f), actor.Inputs[i].Command.MoveX);
+            Assert.IsTrue((actor.Inputs[i].Command.HeldButtons & HostHeldButtons.Sprint) != 0);
+        }
+    }
+
+    [Test]
+    public void 호스트_pre_tick은_점프_edge를_6틱_중_정확히_한번만_소비한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            input.Publish(Sample(jump: true));
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            for (int i = 0; i < 6; i++) world.Step();
+        }
+
+        Assert.AreEqual(1, actor.JumpCount);
+    }
+
+    [Test]
+    public void 호스트_pre_tick은_이동_해제_샘플을_다음_tick에_반영한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            input.Publish(Sample());
+            world.Step();
+
+            input.Publish(PlayerInputSample.Empty);
+            world.Step();
+        }
+
+        Assert.AreNotEqual(0, actor.Inputs[0].Command.MoveX);
+        Assert.AreEqual(0, actor.Inputs[1].Command.MoveX);
+        Assert.AreEqual(HostHeldButtons.None, actor.Inputs[1].Command.HeldButtons);
+    }
+
+    [Test]
+    public void 입력_잠금으로_취소한_점프는_나중_tick에_실행되지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            input.Publish(Sample(jump: true));
+            input.CancelPendingEdges();
+            input.Publish(PlayerInputSample.Empty);
+            world.Step();
+        }
+
+        Assert.AreEqual(0, actor.JumpCount);
+        Assert.AreEqual(1, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Cancelled).Count);
+    }
+
+    [Test]
+    public void 소비_전_두_점프는_정책대로_하나로_합쳐지고_한번만_실행된다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            input.Publish(Sample(jump: true));
+            input.Publish(Sample(jump: true));
+            world.Step();
+            world.Step();
+        }
+
+        Assert.AreEqual(2, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Captured).Count);
+        Assert.AreEqual(1, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Coalesced).Count);
+        Assert.AreEqual(1, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Attached).Count);
+        Assert.AreEqual(1, actor.JumpCount);
+    }
+
+    [Test]
+    public void 로컬_명령의_중계_Duplicate는_점프를_두번_실행하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(
+                input,
+                world,
+                actor.EntityIdentifier,
+                insertResults,
+                submitRelayDuplicate: true);
+            input.Publish(Sample(jump: true));
+            world.Step();
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { HostInputInsertResult.Accepted, HostInputInsertResult.Duplicate },
+            insertResults);
+        Assert.AreEqual(1, actor.JumpCount);
+        Assert.AreEqual(1, actor.Inputs.Count);
     }
 
     /// <summary>
@@ -1305,5 +1497,26 @@ public sealed class HostAuthorityServiceTests
 
         Assert.AreEqual(0, phases, "모르는 페이즈를 발행했습니다.");
         Assert.AreEqual(1, spawns, "모르는 페이즈 하나 때문에 Spawn까지 버렸습니다.");
+    }
+
+    private sealed class RecordingInputActor : IHostAuthoritativeActor
+    {
+        public RecordingInputActor(uint entityIdentifier)
+        {
+            EntityIdentifier = entityIdentifier;
+        }
+
+        public uint EntityIdentifier { get; }
+        public uint StateRevision => 0;
+        public List<HostResolvedInput> Inputs { get; } = new List<HostResolvedInput>();
+        public int JumpCount { get; private set; }
+
+        public void Simulate(in HostResolvedInput input, float fixedDeltaTime)
+        {
+            Inputs.Add(input);
+            if (input.Command.JumpPressed) JumpCount++;
+        }
+
+        public CharacterMotorState CaptureMotorState() => default;
     }
 }

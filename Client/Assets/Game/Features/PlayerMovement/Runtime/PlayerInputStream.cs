@@ -3,6 +3,109 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
+/// <summary>호스트 로컬 입력의 권위 tick 준비 결과를 나타내는 상태입니다.</summary>
+public enum AuthorityInputPreparationStatus
+{
+    /// <summary>권위 tick 공급자가 연결되지 않은 상태입니다.</summary>
+    NotBound,
+    /// <summary>시뮬레이션 또는 최신 입력 샘플이 아직 준비되지 않은 상태입니다.</summary>
+    NotReady,
+    /// <summary>Runner가 요청한 tick과 입력 공급자가 가리키는 tick이 다른 상태입니다.</summary>
+    TickMismatch,
+    /// <summary>이미 더 새로운 명령을 기록하여 요청 tick을 새로 만들 수 없는 상태입니다.</summary>
+    OutOfOrder,
+    /// <summary>요청 tick의 명령을 이번 호출에서 새로 기록한 상태입니다.</summary>
+    Prepared,
+    /// <summary>요청 tick의 동일한 명령이 이미 기록되어 있는 상태입니다.</summary>
+    AlreadyPrepared,
+}
+
+/// <summary>호스트 로컬 입력을 권위 tick 직전에 준비한 결과를 나타내는 상태입니다.</summary>
+public readonly struct AuthorityInputPreparationResult
+{
+    public AuthorityInputPreparationResult(
+        AuthorityInputPreparationStatus status,
+        PlayerInputCommand command = default,
+        uint jumpEventIdentifier = 0,
+        uint fireEventIdentifier = 0)
+    {
+        Status = status;
+        Command = command;
+        JumpEventIdentifier = jumpEventIdentifier;
+        FireEventIdentifier = fireEventIdentifier;
+    }
+
+    /// <summary>권위 tick 준비 결과를 나타내는 상태입니다.</summary>
+    public AuthorityInputPreparationStatus Status { get; }
+    /// <summary>요청 tick에 준비됐거나 이미 존재하는 명령을 나타내는 상태입니다.</summary>
+    public PlayerInputCommand Command { get; }
+    /// <summary>명령에 연결된 점프 진단 이벤트 번호를 나타내는 상태입니다.</summary>
+    public uint JumpEventIdentifier { get; }
+    /// <summary>명령에 연결된 발사 진단 이벤트 번호를 나타내는 상태입니다.</summary>
+    public uint FireEventIdentifier { get; }
+    /// <summary>입력 공급 규칙을 검사할 수 있는 실행 tick인지 나타내는 상태입니다.</summary>
+    public bool IsEligible => Status != AuthorityInputPreparationStatus.NotBound &&
+                              Status != AuthorityInputPreparationStatus.NotReady;
+    /// <summary>요청 tick에 사용할 명령이 실제로 준비되어 있는지 나타내는 상태입니다.</summary>
+    public bool HasCommand => Status == AuthorityInputPreparationStatus.Prepared ||
+                              Status == AuthorityInputPreparationStatus.AlreadyPrepared;
+    /// <summary>이번 호출이 해당 tick 명령의 최초 기록인지 나타내는 상태입니다.</summary>
+    public bool WasRecordedNow => Status == AuthorityInputPreparationStatus.Prepared;
+}
+
+/// <summary>한 번만 처리해야 하는 입력 edge의 종류를 나타내는 상태입니다.</summary>
+public enum InputEdgeKind
+{
+    /// <summary>점프 입력 edge를 나타내는 상태입니다.</summary>
+    Jump,
+    /// <summary>발사 입력 edge를 나타내는 상태입니다.</summary>
+    Fire,
+}
+
+/// <summary>입력 edge가 진단 추적에서 도달한 단계를 나타내는 상태입니다.</summary>
+public enum InputEdgeTraceStage
+{
+    /// <summary>입력 장치에서 edge를 수집한 상태입니다.</summary>
+    Captured,
+    /// <summary>소비 전 같은 종류의 edge가 이미 있어 기존 이벤트로 합친 상태입니다.</summary>
+    Coalesced,
+    /// <summary>edge를 특정 권위 tick 명령에 연결한 상태입니다.</summary>
+    Attached,
+    /// <summary>edge가 들어 있는 명령을 호스트 입력 버퍼가 실제로 소비한 상태입니다.</summary>
+    Consumed,
+    /// <summary>입력 잠금이나 포커스 상실로 아직 연결되지 않은 edge를 취소한 상태입니다.</summary>
+    Cancelled,
+}
+
+/// <summary>입력 edge의 수집·합침·명령 연결을 추적하는 진단 이벤트를 나타내는 상태입니다.</summary>
+public readonly struct InputEdgeTrace
+{
+    public InputEdgeTrace(
+        uint eventIdentifier,
+        InputEdgeKind kind,
+        InputEdgeTraceStage stage,
+        uint relatedEventIdentifier = 0,
+        uint inputTick = 0)
+    {
+        EventIdentifier = eventIdentifier;
+        Kind = kind;
+        Stage = stage;
+        RelatedEventIdentifier = relatedEventIdentifier;
+        InputTick = inputTick;
+    }
+
+    /// <summary>수집된 개별 edge를 식별하는 번호를 나타내는 상태입니다.</summary>
+    public uint EventIdentifier { get; }
+    /// <summary>점프 또는 발사 중 어느 edge인지 나타내는 상태입니다.</summary>
+    public InputEdgeKind Kind { get; }
+    /// <summary>edge가 현재 도달한 추적 단계를 나타내는 상태입니다.</summary>
+    public InputEdgeTraceStage Stage { get; }
+    /// <summary>합침 대상이 된 기존 edge 번호를 나타내는 상태입니다.</summary>
+    public uint RelatedEventIdentifier { get; }
+    /// <summary>edge가 연결된 권위 입력 tick을 나타내는 상태입니다.</summary>
+    public uint InputTick { get; }
+}
+
 /// <summary>
 /// 로컬 입력을 tick 단위 명령으로 기록하고 2000로 올리는 앱 수명 서비스입니다.
 /// </summary>
@@ -37,11 +140,26 @@ public interface IPlayerInputStream : IDisposable
     /// </summary>
     event Action<PlayerInputCommand> CommandRecorded;
 
+    /// <summary>Jump/Fire edge가 수집·합침·명령 연결될 때 발생하는 진단 이벤트입니다.</summary>
+    event Action<InputEdgeTrace> EdgeTraced;
+
     /// <summary>
     /// 로컬 권위 Runner가 다음에 실행할 정확한 tick을 입력 기록에 사용합니다. 반환된
     /// 수명을 해제하면 일반 참가자의 네트워크 선행 tick 계산으로 돌아갑니다.
     /// </summary>
     IDisposable BindAuthorityTickSource(Func<uint> nextTick);
+
+    /// <summary>
+    /// 바인딩된 호스트 Runner가 실행할 tick의 로컬 명령을 바로 준비합니다.
+    /// 이 메서드는 해당 tick을 Resolve하기 직전에 호출해야 합니다.
+    /// </summary>
+    AuthorityInputPreparationResult PrepareAuthorityTick(uint inputTick);
+
+    /// <summary>
+    /// 아직 권위 tick 명령에 연결되지 않은 Jump/Fire edge를 취소하는 상태 변경입니다.
+    /// UI 잠금이나 포커스 상실 뒤에 오래된 단발 입력이 실행되는 것을 막을 때 사용합니다.
+    /// </summary>
+    void CancelPendingEdges();
 
     /// <summary>
     /// 이번 프레임의 입력을 기록하고, 송신 주기가 되면 batch로 올립니다.
@@ -150,6 +268,21 @@ public readonly struct PlayerInputSample
 /// <summary>2000 송신을 담당하는 <see cref="IPlayerInputStream"/> 구현입니다.</summary>
 public sealed class PlayerInputStream : IPlayerInputStream
 {
+    /// <summary>특정 입력 tick에 연결된 edge 이벤트 번호를 나타내는 상태입니다.</summary>
+    private readonly struct EdgeAttachment
+    {
+        public EdgeAttachment(uint jumpEventIdentifier, uint fireEventIdentifier)
+        {
+            JumpEventIdentifier = jumpEventIdentifier;
+            FireEventIdentifier = fireEventIdentifier;
+        }
+
+        /// <summary>해당 tick 명령에 연결된 점프 이벤트 번호를 나타내는 상태입니다.</summary>
+        public uint JumpEventIdentifier { get; }
+        /// <summary>해당 tick 명령에 연결된 발사 이벤트 번호를 나타내는 상태입니다.</summary>
+        public uint FireEventIdentifier { get; }
+    }
+
     /// <summary>
     /// history에 남겨 두는 명령 수의 상한입니다.
     /// </summary>
@@ -187,12 +320,23 @@ public sealed class PlayerInputStream : IPlayerInputStream
     private readonly List<PlayerInputCommand> _batch =
         new(HostAuthorityProtocol.MaximumCommandsPerBatch);
 
+    /// <summary>입력 tick별로 연결된 edge 진단 번호를 나타내는 상태입니다.</summary>
+    private readonly Dictionary<uint, EdgeAttachment> _edgeAttachments = new();
+    /// <summary>확정된 edge 연결 정보를 제거할 tick 목록을 나타내는 임시 버퍼입니다.</summary>
+    private readonly List<uint> _edgeAttachmentRemoveScratch = new();
+
     private float _nextSendAt;
     private uint _nextShotIdentifier = 1;
+    /// <summary>다음에 발급할 edge 진단 이벤트 번호의 기준값을 나타내는 상태입니다.</summary>
+    private uint _nextEdgeEventIdentifier;
     private Func<uint> _authorityTickSource;
     private object _authorityTickSourceOwner;
     private bool _pendingJumpPressed;
     private bool _pendingFirePressed;
+    /// <summary>아직 명령에 연결되지 않은 점프 이벤트 번호를 나타내는 상태입니다.</summary>
+    private uint _pendingJumpEventIdentifier;
+    /// <summary>아직 명령에 연결되지 않은 발사 이벤트 번호를 나타내는 상태입니다.</summary>
+    private uint _pendingFireEventIdentifier;
 
     /// <summary>
     /// 붙잡아 둔 발사 edge 가 생긴 그 순간에 조준 중이었는지입니다.
@@ -230,6 +374,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
     public uint LastRecordedTick { get; private set; }
     public HostAuthorityDiagnostics Diagnostics => _session.Diagnostics;
     public event Action<PlayerInputCommand> CommandRecorded;
+    public event Action<InputEdgeTrace> EdgeTraced;
 
     public IDisposable BindAuthorityTickSource(Func<uint> nextTick)
     {
@@ -249,6 +394,81 @@ public sealed class PlayerInputStream : IPlayerInputStream
         });
     }
 
+    public AuthorityInputPreparationResult PrepareAuthorityTick(uint inputTick)
+    {
+        if (_authorityTickSource == null)
+            return new AuthorityInputPreparationResult(AuthorityInputPreparationStatus.NotBound);
+
+        // 세션·소켓·최신 샘플이 모두 준비되어 입력 공급 규칙을 검사할 수 있는지를 나타내는 상태입니다.
+        if (_disposed ||
+            !_session.IsSimulating ||
+            _session.SelfEntityIdentifier == 0 ||
+            _udp.State != NetworkConnectionState.Connected ||
+            !_hasLatestSample)
+        {
+            return new AuthorityInputPreparationResult(AuthorityInputPreparationStatus.NotReady);
+        }
+
+        // Runner가 곧 실행할 tick과 호출자가 준비하려는 tick이 같은지를 나타내는 검사입니다.
+        if (_authorityTickSource() != inputTick)
+            return new AuthorityInputPreparationResult(AuthorityInputPreparationStatus.TickMismatch);
+
+        if (TryGetCommand(inputTick, out PlayerInputCommand existing))
+        {
+            _edgeAttachments.TryGetValue(inputTick, out EdgeAttachment existingEdges);
+            return new AuthorityInputPreparationResult(
+                AuthorityInputPreparationStatus.AlreadyPrepared,
+                existing,
+                existingEdges.JumpEventIdentifier,
+                existingEdges.FireEventIdentifier);
+        }
+
+        // 이미 더 최신 tick을 만든 뒤에는 history 정렬을 깨뜨리지 않도록 과거 tick을 새로 만들지 않는 상태입니다.
+        if (_hasRecordedTick && !SequenceComparison.IsNewer(inputTick, LastRecordedTick))
+            return new AuthorityInputPreparationResult(AuthorityInputPreparationStatus.OutOfOrder);
+
+        uint jumpEventIdentifier = _pendingJumpEventIdentifier;
+        uint fireEventIdentifier = _pendingFireEventIdentifier;
+        PlayerInputCommand command = BuildCommand(
+            inputTick,
+            _latestSample,
+            includePressedEdges: true,
+            viewTickOverride: inputTick);
+
+        AddCommand(command);
+        AttachPendingEdges(inputTick);
+        ClearPendingEdges();
+        TrimHistory();
+        Diagnostics.UnresolvedCommands = _history.Count;
+
+        return new AuthorityInputPreparationResult(
+            AuthorityInputPreparationStatus.Prepared,
+            command,
+            jumpEventIdentifier,
+            fireEventIdentifier);
+    }
+
+    public void CancelPendingEdges()
+    {
+        if (_pendingJumpEventIdentifier != 0)
+        {
+            EdgeTraced?.Invoke(new InputEdgeTrace(
+                _pendingJumpEventIdentifier,
+                InputEdgeKind.Jump,
+                InputEdgeTraceStage.Cancelled));
+        }
+
+        if (_pendingFireEventIdentifier != 0)
+        {
+            EdgeTraced?.Invoke(new InputEdgeTrace(
+                _pendingFireEventIdentifier,
+                InputEdgeKind.Fire,
+                InputEdgeTraceStage.Cancelled));
+        }
+
+        ClearPendingEdges();
+    }
+
     public int Publish(in PlayerInputSample sample)
     {
         if (_disposed) return 0;
@@ -262,16 +482,21 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 기록돼 있으면 그 명령은 불변이라 고칠 수 없으므로, 다음 새 tick까지 붙잡아
         // 둡니다. 이동은 held 값이라 다음 프레임에도 다시 읽히지만 edge는 여기서 놓치면
         // 키를 다시 누를 때까지 영영 전달되지 않습니다.
-        _pendingJumpPressed |= sample.JumpPressed;
+        if (sample.JumpPressed)
+            CaptureEdge(InputEdgeKind.Jump);
 
         // 발사 edge 를 붙잡을 때 그 순간의 조준 상태도 함께 붙잡습니다.
         if (sample.FirePressed)
         {
-            _pendingFirePressed = true;
-            _pendingFireAiming = sample.IsAiming;
+            bool hadPendingFire = _pendingFireEventIdentifier != 0;
+            CaptureEdge(InputEdgeKind.Fire);
+            if (!hadPendingFire)
+                _pendingFireAiming = sample.IsAiming;
         }
 
-        int recordedCount = Record(sample);
+        // 호스트 바인딩 상태에서는 Update가 명령을 확정하지 않는 상태입니다. 최신 샘플만 보관하고
+        // Runner의 pre-tick 호출이 정확한 Simulation.NextTick 명령을 만들도록 합니다.
+        int recordedCount = _authorityTickSource == null ? Record(sample) : 0;
 
         // 같은 tick이라 새 명령을 만들지 못했더라도 held 입력의 최신 상태는 보존합니다.
         // 다음 렌더 프레임에서 tick이 여러 칸 진행되면 이 값으로 중간 tick을 채웁니다.
@@ -330,6 +555,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
             removed++;
 
         if (removed > 0) _history.RemoveRange(0, removed);
+        RemoveEdgeAttachmentsAtOrBefore(lastResolvedInputTick);
 
         Diagnostics.UnresolvedCommands = _history.Count;
     }
@@ -341,9 +567,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
         LastRecordedTick = 0;
         _hasResolvedTick = false;
         _nextSendAt = 0f;
-        _pendingJumpPressed = false;
-        _pendingFirePressed = false;
-        _pendingFireAiming = false;
+        ClearPendingEdges();
+        _edgeAttachments.Clear();
+        _edgeAttachmentRemoveScratch.Clear();
         _latestSample = default;
         _hasLatestSample = false;
         _hasRecordedTick = false;
@@ -368,6 +594,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _disposed = true;
         _session.WorldChanged -= OnWorldChanged;
         _history.Clear();
+        _edgeAttachments.Clear();
+        _edgeAttachmentRemoveScratch.Clear();
         _authorityTickSourceOwner = null;
         _authorityTickSource = null;
     }
@@ -420,12 +648,15 @@ public sealed class PlayerInputStream : IPlayerInputStream
             uint distance = unchecked(tick - backfillBaseline);
             uint missingTicks = distance - 1u;
 
-            // 짧은 렌더 지연만 직전 held 입력으로 복구합니다. 제한보다 긴 정체는 입력
-            // 시점을 신뢰할 수 없으므로 과거 이동을 대량 재생하지 않고 현재 tick만 만듭니다.
-            if (missingTicks <= MaximumBackfilledMissingTicks)
+            // 공백 크기와 무관하게 앞쪽 최대 3 tick은 직전 held 입력으로 복구합니다.
+            // 이전 구현은 4 tick 이상 비면 backfill을 하나도 만들지 않아, 프레임이 크게
+            // 밀릴수록 이동 시간이 통째로 사라졌습니다. 상한은 유지해 긴 정체 뒤 과거
+            // 입력을 한 프레임에 대량 재생하지 않되, 복구 가능한 3 tick은 항상 보장합니다.
+            uint backfilledTicks = Math.Min(missingTicks, MaximumBackfilledMissingTicks);
+            if (backfilledTicks > 0u)
             {
                 uint backfillTick = unchecked(backfillBaseline + 1u);
-                for (uint i = 0; i < missingTicks; i++)
+                for (uint i = 0; i < backfilledTicks; i++)
                 {
                     AddCommand(BuildCommand(backfillTick, _latestSample, includePressedEdges: false));
                     recordedCount++;
@@ -439,15 +670,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
         // edge는 현재 프레임의 목표 tick에 실제로 기록된 뒤에만 비웁니다. 중간 tick에는
         // 넣지 않으므로 Jump/Fire가 렌더 지연 횟수만큼 반복되지 않습니다.
-        _pendingJumpPressed = false;
-        _pendingFirePressed = false;
-        _pendingFireAiming = false;
-
-        if (_history.Count > MaximumHistory)
-        {
-            _history.RemoveRange(0, _history.Count - MaximumHistory);
-            Diagnostics.InputHistoryOverflows++;
-        }
+        AttachPendingEdges(tick);
+        ClearPendingEdges();
+        TrimHistory();
 
         Diagnostics.UnresolvedCommands = _history.Count;
         return recordedCount;
@@ -456,7 +681,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
     private PlayerInputCommand BuildCommand(
         uint tick,
         in PlayerInputSample sample,
-        bool includePressedEdges)
+        bool includePressedEdges,
+        uint? viewTickOverride = null)
     {
 
         Vector2 move = Vector2.ClampMagnitude(sample.WorldMove, 1f);
@@ -492,7 +718,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
             // viewTick은 "발사 순간 원격 대상을 어느 시간축으로 보고 있었는가"입니다.
             // 지연 보상이 꺼져 있는 지금은 진단값이며, 추정 tick을 그대로 적습니다.
-            _session.EstimatedHostTick,
+            viewTickOverride ?? _session.EstimatedHostTick,
             sample.EquippedObjectEntityIdentifier,
             sample.EquipmentRevision,
             HostAuthorityProtocol.EncodeViewOrigin(sample.ViewOriginOffset.x),
@@ -506,6 +732,113 @@ public sealed class PlayerInputStream : IPlayerInputStream
         LastRecordedTick = command.InputTick;
         _hasRecordedTick = true;
         CommandRecorded?.Invoke(command);
+    }
+
+    private void CaptureEdge(InputEdgeKind kind)
+    {
+        uint eventIdentifier = NextEdgeEventIdentifier();
+        EdgeTraced?.Invoke(new InputEdgeTrace(
+            eventIdentifier,
+            kind,
+            InputEdgeTraceStage.Captured));
+
+        uint pendingEventIdentifier = kind == InputEdgeKind.Jump
+            ? _pendingJumpEventIdentifier
+            : _pendingFireEventIdentifier;
+
+        // 같은 종류의 edge가 소비 전에 이미 대기 중인지를 나타내는 상태입니다.
+        // 현재 정책은 연타를 나중에 모두 실행하지 않고 최초 이벤트 하나로 합치는 방식입니다.
+        if (pendingEventIdentifier != 0)
+        {
+            EdgeTraced?.Invoke(new InputEdgeTrace(
+                eventIdentifier,
+                kind,
+                InputEdgeTraceStage.Coalesced,
+                relatedEventIdentifier: pendingEventIdentifier));
+            return;
+        }
+
+        if (kind == InputEdgeKind.Jump)
+        {
+            _pendingJumpPressed = true;
+            _pendingJumpEventIdentifier = eventIdentifier;
+            return;
+        }
+
+        _pendingFirePressed = true;
+        _pendingFireEventIdentifier = eventIdentifier;
+    }
+
+    private void AttachPendingEdges(uint inputTick)
+    {
+        uint jumpEventIdentifier = _pendingJumpEventIdentifier;
+        uint fireEventIdentifier = _pendingFireEventIdentifier;
+        if (jumpEventIdentifier == 0 && fireEventIdentifier == 0) return;
+
+        _edgeAttachments[inputTick] = new EdgeAttachment(
+            jumpEventIdentifier,
+            fireEventIdentifier);
+
+        if (jumpEventIdentifier != 0)
+        {
+            EdgeTraced?.Invoke(new InputEdgeTrace(
+                jumpEventIdentifier,
+                InputEdgeKind.Jump,
+                InputEdgeTraceStage.Attached,
+                inputTick: inputTick));
+        }
+
+        if (fireEventIdentifier != 0)
+        {
+            EdgeTraced?.Invoke(new InputEdgeTrace(
+                fireEventIdentifier,
+                InputEdgeKind.Fire,
+                InputEdgeTraceStage.Attached,
+                inputTick: inputTick));
+        }
+    }
+
+    private void ClearPendingEdges()
+    {
+        _pendingJumpPressed = false;
+        _pendingFirePressed = false;
+        _pendingFireAiming = false;
+        _pendingJumpEventIdentifier = 0;
+        _pendingFireEventIdentifier = 0;
+    }
+
+    private void TrimHistory()
+    {
+        if (_history.Count <= MaximumHistory) return;
+
+        int removeCount = _history.Count - MaximumHistory;
+        for (int i = 0; i < removeCount; i++)
+            _edgeAttachments.Remove(_history[i].InputTick);
+
+        _history.RemoveRange(0, removeCount);
+        Diagnostics.InputHistoryOverflows++;
+    }
+
+    private void RemoveEdgeAttachmentsAtOrBefore(uint inputTick)
+    {
+        _edgeAttachmentRemoveScratch.Clear();
+        foreach (KeyValuePair<uint, EdgeAttachment> pair in _edgeAttachments)
+        {
+            if (!SequenceComparison.IsNewer(pair.Key, inputTick))
+                _edgeAttachmentRemoveScratch.Add(pair.Key);
+        }
+
+        for (int i = 0; i < _edgeAttachmentRemoveScratch.Count; i++)
+            _edgeAttachments.Remove(_edgeAttachmentRemoveScratch[i]);
+        _edgeAttachmentRemoveScratch.Clear();
+    }
+
+    private uint NextEdgeEventIdentifier()
+    {
+        _nextEdgeEventIdentifier = unchecked(_nextEdgeEventIdentifier + 1u);
+        if (_nextEdgeEventIdentifier == 0)
+            _nextEdgeEventIdentifier = 1;
+        return _nextEdgeEventIdentifier;
     }
 
     private uint ConstrainGuestTick(uint estimatedTick)

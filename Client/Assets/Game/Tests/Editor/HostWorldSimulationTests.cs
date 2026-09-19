@@ -12,11 +12,13 @@ public sealed class HostWorldSimulationTests
         FakeActor actor10 = new FakeActor(10, order);
         world.RegisterActor(actor20);
         world.RegisterActor(actor10);
+        world.TickPreparing += tick => order.Add($"prepare:{tick}");
 
         HostWorldSnapshotFrame snapshot = world.Step(_ => order.Add("physics"));
 
         CollectionAssert.AreEqual(new[]
         {
+            "prepare:7",
             "simulate:10",
             "simulate:20",
             "physics",

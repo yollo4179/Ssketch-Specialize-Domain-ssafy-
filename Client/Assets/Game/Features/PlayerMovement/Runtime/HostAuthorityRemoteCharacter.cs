@@ -103,9 +103,10 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
 
         float now = _clock();
         _diagnostics.ObserveSnapshots(_buffer);
+        uint estimatedHostTick = _estimatedHostTick();
         double renderTick = _renderClock.Advance(
             now,
-            _estimatedHostTick(),
+            estimatedHostTick,
             _simulationHz,
             _config.InterpolationDelaySeconds);
         if (!_buffer.TrySampleHostTick(renderTick,
@@ -148,6 +149,10 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
         _lastRenderTick = renderTick;
         if (_diagnostics.TryFlush(now, out RemoteRenderMetrics metrics))
         {
+            double latestSnapshotTick =
+                HostTickRenderClock.UnwrapNear(_buffer.LatestHostTick, renderTick);
+            double estimatedTick =
+                HostTickRenderClock.UnwrapNear(estimatedHostTick, renderTick);
             LogPrinter.LogNoStacktrace(
                 LogTag.RubberBanding,
                 metrics.ToLogLine(
@@ -155,7 +160,12 @@ public sealed class HostAuthorityRemoteCharacter : MonoBehaviour
                     Time.frameCount,
                     EntityIdentifier,
                     _buffer.LatestHostTick,
-                    _buffer.Count),
+                    _buffer.Count) +
+                $" estimatedHostTick={estimatedHostTick} renderTick={renderTick:F3} " +
+                $"latestSnapshotTick={latestSnapshotTick:F3} " +
+                $"renderMinusLatestTicks={renderTick - latestSnapshotTick:F3} " +
+                $"estimatedMinusLatestTicks={estimatedTick - latestSnapshotTick:F3} " +
+                $"sampleT={t:F3}",
                 this);
             if (metrics.LargeStepFrames > 0)
             {
