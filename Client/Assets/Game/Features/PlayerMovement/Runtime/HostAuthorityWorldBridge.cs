@@ -227,6 +227,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private uint _nextSnapshotIdentifier = 1;
     private int _snapshotStride = 2;
     private bool _running;
+    private bool _guestVisualInterpolationEnabled;
+    private bool _guestVisualMeasurementEnabled;
     private bool _hostPerformanceModeApplied;
     private int _previousVSyncCount;
     private int _previousTargetFrameRate;
@@ -330,6 +332,12 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 대기실은 개울이 원점을 가로지르므로 권위 actor도 맵이 정한 자리에 세웁니다.
         _spawnPoint = spawnPoint ?? NetworkCharacterSpawner.DefaultSpawnPoint;
         _characters = characters;
+        string[] commandLineArguments = Environment.GetCommandLineArgs();
+        _guestVisualInterpolationEnabled =
+            HostAuthorityGuestVisualInterpolator.IsEnabledFromArguments(commandLineArguments);
+        _guestVisualMeasurementEnabled =
+            HostAuthorityGuestVisualInterpolator.IsMeasurementEnabledFromArguments(
+                commandLineArguments);
 
         // 2001는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 2000을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
@@ -641,6 +649,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         RegisterLocalActor();
         RegisterRemoteActors();
 
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-authority-guest-visual-interpolation] " +
+            $"enabled={(_guestVisualInterpolationEnabled ? 1 : 0)} " +
+            $"measurement={(_guestVisualMeasurementEnabled ? 1 : 0)} " +
+            $"mode=position-only renderBoundary=srp-camera delayTicks=1",
+            this);
+
         // PlayerInputStream이 추정 시계가 아니라 이 Runner의 실제 다음 tick을 사용하게
         // 합니다. 명령 생성은 TickPreparing에서 일어나므로 같은 tick의 Resolve보다 항상 앞섭니다.
         _localTickBinding?.Dispose();
@@ -743,6 +759,24 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
             if (actor == null) actor = instance.AddComponent<HostAuthoritativeCharacter>();
             actor.Configure(entityIdentifier, motor, animator);
+
+            if (_guestVisualMeasurementEnabled)
+            {
+                HostAuthorityGuestVisualInterpolator visualInterpolation =
+                    instance.GetComponent<HostAuthorityGuestVisualInterpolator>();
+                if (visualInterpolation == null)
+                {
+                    visualInterpolation =
+                        instance.AddComponent<HostAuthorityGuestVisualInterpolator>();
+                }
+
+                visualInterpolation.Configure(
+                    actor,
+                    rig.VisualRoot,
+                    _runner.Simulation.FixedDeltaTime,
+                    _guestVisualInterpolationEnabled);
+            }
+
             actor.InputResolved += OnActorInputResolved;
             _runner.RegisterActor(actor);
             _actors.Add(entityIdentifier, actor);
