@@ -224,16 +224,16 @@ Jump/Fire에는 `eventId`를 붙여 `Captured → Coalesced/Cancelled 또는 Att
 | 호스트 로컬 공급 지표 | 결과 |
 |---|---:|
 | 1초 요약 구간 | 255 |
-| `eligibleSteps` 합계 | 15,495 |
-| `preparedTicks` 합계 | 15,495 |
+| 전체 실행 `eligibleSteps / preparedTicks` | 15,495 / 15,495 |
+| `actors=4`인 world 4·5 `eligibleSteps / preparedTicks` | 14,121 / 14,121 |
 | 두 값이 달랐던 구간 | 0 |
 | `localFirstSubmitStale` | 0 |
 | `heldMismatchTicks` | 0 |
 | `avoidableNeutral` | 0 |
 
-따라서 이번 변경의 핵심 검증식 네 개는 실제 4인 부하에서도 모두 통과했다. 기존 실행에서
-호스트 로컬 입력의 전체 fallback이 48.4%였던 것과 달리, 이번 실행에서 검사 가능한 호스트
-로컬 tick 15,495개는 모두 해당 tick 소비 전에 준비됐다.
+따라서 이번 변경의 핵심 검증식 네 개는 실제 4인 부하에서도 모두 통과했다. 전체 실행
+15,495개뿐 아니라 4명이 모인 구간만 분리한 14,121개 tick도 모두 해당 tick 소비 전에
+준비됐다.
 
 월드 초기화 직후 첫 tick에는 입력 소스가 아직 `NotReady`여서
 `host-local-pre-tick-failure`와 `NeutralFallback`이 각각 1회 기록됐다. 이 tick은 최신 입력 샘플이
@@ -265,13 +265,24 @@ Jump/Fire에는 `eventId`를 붙여 `Captured → Coalesced/Cancelled 또는 Att
 상한 도달이 나타났다. 이는 pre-tick 입력 공급으로 제거할 수 있는 입력 누락과, 호스트가 새
 권위 결과를 만들지 못하는 출력 공백이 서로 다른 문제임을 보여준다.
 
-| 호스트가 소비한 게스트 입력 | Entity 2 | Entity 3 | Entity 4 |
-|---|---:|---:|---:|
-| 전체 fallback | 16.7% | 16.9% | 18.5% |
-| Neutral fallback | 4.0% | 3.3% | 3.4% |
+전체 실행 단순 합계에는 actor 재등록 때 진단 누계 기준선이 유지되어 음수 차이가 생긴 구간이
+섞여 있었다. 예를 들어 `time=45.145`, world 4, Entity 4에는 `receivedResolved=-253`,
+`heldFallback=-35`, `neutralFallback=-52`가 기록됐다. 실제 입력 처리량이 음수라는 뜻이 아니라
+새 입력 버퍼 누계에서 이전 버퍼 누계를 뺀 진단 오류다. 따라서 기존 전체 실행 기준
+16.7~18.5% 수치는 전후 비교 기준으로 사용하지 않는다.
 
-호스트 로컬 P0 수정은 게스트가 네트워크를 거쳐 보내는 입력 공급까지 바꾸지 않는다. 따라서
-다음 입력 개선 대상은 위 게스트 fallback, 특히 3.3~4.0%의 Neutral 전환이다.
+음수 창이 없는 world 5의 완료된 195개 공통 요약 구간만 합산하면 Entity별 처리 tick은 모두
+11,889개이며 결과는 다음과 같다.
+
+| 역할 | 실제 명령 소비 | 전체 fallback | Neutral fallback |
+|---|---:|---:|---:|
+| Entity 1 — 호스트 | 100.00% | 0.00% | 0.00% |
+| Entity 2 — 게스트 | 80.41% | 19.59% | 4.59% |
+| Entity 3 — 게스트 | 80.53% | 19.47% | 3.54% |
+| Entity 4 — 게스트 | 79.15% | 20.85% | 3.90% |
+
+호스트 로컬 P0 수정은 게스트가 네트워크를 거쳐 보내는 입력 공급까지 바꾸지 않는다. 다음
+입력 개선 대상은 같은 world·같은 완료 구간에서 측정한 게스트 첫 도착 기한과 Neutral 전환이다.
 
 원격 표시 로그에서도 부하 영향이 확인됐다.
 
@@ -290,29 +301,234 @@ Jump/Fire에는 `eventId`를 붙여 `Captured → Coalesced/Cancelled 또는 Att
 `InvalidOperationException`이 1회씩 기록됐다. 세 로그 모두 `reason=HostLeft` 직후 발생했으므로
 이번 이동 끊김이나 pre-tick 입력 공급 실패와는 별도의 종료/씬 전환 문제다.
 
-#### 게스트 로컬 점프와 조작 끊김 증거
+#### 9087 tick 주변의 확인 사실과 해석 한계
 
-이번 재빌드 실행에는 사용자가 관찰한 “게스트 화면에서는 점프했지만 곧바로 아래로 보정되고
-다른 화면에는 점프가 보이지 않는” 현상과 일치하는 구간이 한 건 있다.
+Entity 4의 로컬 요약에는 `estimatedHostTick=9084`, `lastResolvedTick=9086`,
+`nextInputTick=9087`, `lastRecordedTick=9087`, `nextLead=3`, `jump=1`이 함께 기록됐다. 같은
+프레임의 원격 버퍼 최신 스냅샷도 9086이었다.
 
-- 게스트 Entity 4는 로컬 시간 230.923초에 `jump=1`, `lastRecordedTick=9087`을 기록했다.
-- 같은 실제 시각에 권위 호스트는 Entity 4의 HostTick 9084~9090을 연속
-  `NeutralFallback`으로 소비했다. HostTick 9087도 실제 입력이 아니라 Neutral이었다.
-- 다른 관찰 게스트의 Entity 4 원격 수직 이동 진단에는 이 tick 부근의 점프가 나타나지 않았다.
-- 같은 호스트 요약 구간에는 Entity 4의 `accepted=32`, `stale=60`, `neutralFallback=17`이
-  기록됐다.
-- 직전 구간의 호스트 최대 프레임 시간은 251.3ms였고 이후에도 195.4ms, 101.8ms 정체가
-  이어졌다. 게스트의 tick lead clamp 누계도 이 부근에서 26회에서 60회로 증가했다.
+여기서 `nextLead=3`은 추정치 9084를 기준으로 한 값이다. 이미 수신한 확정 경계 9086을
+기준으로 보면 9087 명령은 번호상 1tick 앞일 뿐이며, 실제 시간 16.7ms의 여유가 남았다는
+보장도 없다. 권위 호스트가 Entity 4의 9084~9090을 `NeutralFallback`으로 소비한 사실은
+확인됐다.
 
-이 정황은 게스트가 먼저 로컬 예측 점프를 실행했지만 호스트가 해당 tick에 명령을 받지 못해
-Neutral로 확정하고, 이후 권위 스냅샷이 게스트를 바닥으로 복원한 경우와 맞는다. 따라서 이
-증상은 목표 동작으로서 정상이라고 볼 수 없다. 호스트가 느릴 때 발생 확률이 높아지는 것은
-구조적으로 설명되지만, 유효한 게스트 입력이 권위 소비 전에 전달되도록 개선해야 한다.
+다만 `jump=1`은 요약 구간의 점프 횟수나 9087 명령의 Jump 비트가 아니라 마지막으로 읽은
+입력 샘플 값이다. 같은 tick 명령이 이미 불변으로 생성된 뒤 새 Jump를 읽었다면 Jump는 다음
+새 명령까지 pending일 수 있다. 또한 다른 게스트에 `jump-step`이 없다는 사실도 화면 수직
+이동량이 진단 임계값을 넘지 않았다는 뜻일 수 있어 점프 미실행의 증거로 쓰지 않는다.
 
-다만 현재 `jump=1`은 1초 로컬 요약이고 게스트에는 명령 단위 eventId 추적이 아직 없다.
-따라서 InputTick 9087 명령 자체에 Jump가 포함됐는지와 그 명령이 나중에 stale로 분류됐는지는
-이번 로그만으로 마지막 한 단계까지 확정할 수 없다. 다음 빌드에서는 P1 점프 진단을 게스트
-생성·송신·호스트 삽입까지 연결해야 한다.
+따라서 이번 로그로 확인한 범위는 “해당 구간에 호스트가 실제 입력을 소비하지 못했다”까지다.
+9087 명령 자체의 Jump 비트, 첫 송신 시각, 첫 호스트 삽입 결과와 특정 점프 취소의 인과관계는
+다음 진단 빌드에서 연결한다.
+
+#### 다음 진단 패치 범위
+
+호스트 로컬 pre-tick과 게임 물리는 바꾸지 않고 다음 관측 경계만 추가했다.
+
+1. 게스트 edge를 `Captured → Attached → FirstSendRequested`로 같은 eventId에 연결한다.
+2. 확정 경계가 명령을 지울 때 첫 송신 요청이 없었다면 `ResolvedBeforeFirstSend`를 남긴다.
+   확정된 Jump를 새 tick으로 옮기거나 다시 실행하지 않는다.
+3. `FirstSendRequested` 상태와 상세 edge 로그는 실제 `SendAsync` 호출이 동기 예외 없이
+   반환된 뒤에만 기록한다. 호출 자체의 실패는 `phase=invoke`, 비동기 완료 실패는
+   `phase=await`로 월드·Entity·첫/마지막 InputTick·명령 수와 함께 기록한다. 진단 구독자와
+   문자열 로그가 실제 송신 호출보다 먼저 실행되어 송신 기한을 줄이지 않도록 한 경계다.
+   `phase=invoke`의 예외 범위에는 `SendAsync` 호출만 포함한다. 비동기 완료 관찰을 먼저
+   등록하고 모든 batch 명령의 최초 송신 상태를 메모리에 반영한 뒤 edge 진단을 출력한다.
+   진단 구독자 예외는 별도 `입력 edge 진단 실패` 로그로 제한해 남기며 송신 실패 수에는
+   포함하지 않는다.
+4. `Attached`와 `FirstSendRequested`에는 실제 `PressedButtons`, `createdAt`,
+   `firstSendRequestedAt`, clamp 전후 tick, 생성 당시 확정 경계·호스트 추정치와 clamp 이유를
+   기록한다.
+5. 호스트는 고유 EntityId·InputTick의 첫 도착만 구분해 삽입 결과와
+   `insertSlackTicks = inputTick - lastResolvedTickAtInsert`를 기록한다. 재전송 Duplicate는 첫
+   도착 통계에 다시 넣지 않는다.
+6. 일반 이동 명령은 1초 요약으로 집계하고, Jump/Fire 또는 첫 삽입 거절만 상세 출력한다.
+7. actor 제거 시 입력 진단 기준선도 제거한다. 누계가 역행한 창은
+   `host-input-summary-reset`으로 표시하고 합산하지 않는다. actor 교체·제거가 집계 창 중간에
+   발생하면 reset 로그에 `reason=actor-replaced` 또는 `reason=actor-removed`를 남기고, 같은
+   Entity가 다시 등록된 다음 요약을 `summaryValid=0 partial=1`로 표시한다. 이 요약은
+   `windowMs` 전체 구간의 입력 처리율 계산에서 제외한다.
+
+게스트 프로세스 내부에서는 `firstSendRequestedAt - createdAt`만 계산한다. 게스트와 호스트의
+서로 다른 `time=` 값을 빼서 네트워크 지연으로 해석하지 않는다. 현재 UDP 메시지에는 소켓
+수신 큐 진입 시각이 없으므로 큐 대기시간은 이번 패치에서 측정하지 않는다.
+
+`ResolvedBeforeFirstSend`는 해당 명령에 대해 동기 예외 없이 반환된 최초 송신 요청이 기록되기
+전에 확정 제거됐다는 뜻이다. `SendAsync` 호출 자체가 `phase=invoke`로 실패한 시도도 이 상태로
+남을 수 있으므로, 이를 곧바로 “API를 한 번도 호출하지 않았다”로 해석하지 않는다. 같은
+월드·Entity·틱 범위의 `phase=invoke` 로그를 함께 확인한다.
+
+새 분기 테스트는 첫 송신 전 확정, 실제 송신 API 호출 뒤 최초 송신 1회 집계, 동기 송신
+예외가 최초 송신으로 잘못 기록되지 않는 조건, 송신은 정상인데 진단 구독자만 실패하는 조건,
+ACK 12tick 상한의 clamp 전후 값을 검증한다. `HostAuthorityServiceTests` 66/66과 호스트
+pre-tick 순서를 고정하는
+`HostWorldSimulationTests` 6/6이 통과했다.
+
+#### 송신 경계 진단 빌드 4인 실행 결과
+
+실행 식별자는 다음과 같다.
+
+```text
+versionId: v0.1.0-2ef05998fa83-dirty-asm-754274e3ae74
+runId:     20260919-120104-guest-send-trace-v6-4player
+room:      Input4P-20260919-120104
+```
+
+사용자는 실제 조작 테스트 구간에 전원 어댑터를 연결했다고 확인했다. 다만 최초 실행 시점에는
+어댑터가 빠져 있었고 로그에 전원 연결 시각 자체는 기록되지 않으므로, 전체 실행을 엄격한
+AC-only 성능 표본으로 보지는 않는다. 입력 정확성 집계는 `world=5`, `actors=4`,
+`summaryValid=1`이 동시에 성립한 93개 공통 요약만 사용했다. 첫 창은 월드 전환 직후
+`steps=0`, `maxFrameMs=1594.4`인 전환 창이며, 정상 진행 성능 92개 창과 분리해 읽는다.
+
+92개 진행 창에서 호스트는 평균 `stepHz=60.0`, 최저 `57.6`을 유지했다. 렌더 Update는 평균
+38.63Hz, 최저 13.2Hz였고 최대 프레임 시간은 286.7ms였다. 렌더 부하는 컸지만 실행된 권위
+물리 tick 수는 따라잡은 형태다.
+
+| Entity | 권위 처리 tick | 실제 명령 소비 | Held fallback | Neutral fallback | 전체 fallback | 고유 첫 도착 stale |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 — 호스트 | 5,594 | 5,594 | 0 | 0 | 0.00% | 해당 없음 |
+| 2 — 게스트 | 5,594 | 4,476 | 934 | 184 | 19.99% | 975 / 5,451, 17.89% |
+| 3 — 게스트 | 5,594 | 4,338 | 1,037 | 219 | 22.45% | 1,191 / 5,530, 21.54% |
+| 4 — 게스트 | 5,594 | 4,435 | 948 | 211 | 20.72% | 1,108 / 5,544, 19.99% |
+
+호스트 로컬 입력은 같은 구간에서 `eligibleSteps=5,594`, `preparedTicks=5,594`,
+`localFirstSubmitStale=0`, `heldMismatchTicks=0`, `avoidableNeutral=0`이었다. 호스트 pre-tick
+수정은 이번 실행에서도 유지됐다.
+
+4인 공통 구간에서 실제로 반복 조작한 Guest2, Entity 2의 Jump 37건은 다음과 같이 연결됐다.
+
+| 경계 | 결과 |
+|---|---:|
+| Captured | 37 |
+| Attached | 37 |
+| FirstSendRequested | 37 |
+| ResolvedBeforeFirstSend | 0 |
+| `phase=invoke` / `phase=await` 송신 실패 | 0 / 0 |
+| 호스트 첫 삽입 Accepted | 32 |
+| 호스트 첫 삽입 RejectedStale | 5 |
+
+RejectedStale은 InputTick `2086`, `2255`, `2419`, `2575`, `5110`에서 발생했다. 삽입 당시
+`insertSlackTicks`는 각각 `-1`, `0`, `0`, `0`, `0`이었다. 게스트 생성 당시 추정 HostTick
+기준 선행량은 각각 `3`, `5`, `3`, `3`, `3`tick이었고, 생성부터 첫 송신 요청까지의 지연은
+각각 28.580ms, 8.423ms, 16.174ms, 23.376ms, 24.246ms였다. 평균 20.160ms로 60Hz 기준 약
+1.21tick을 정기 송신 예약을 기다리는 데 사용했다.
+
+다섯 목표 tick 모두 호스트에서 `HeldFallback`으로 처리됐다. 이전 이동 입력은 유지됐지만
+fallback이 Jump edge를 복제하지 않으므로 점프는 실행되지 않았고, 뒤늦게 도착한 명령은 이미
+확정된 tick이라 거절됐다. 다섯 명령 모두 `clampReason=None`, `desiredTick=assignedTick`이어서
+ACK +12tick 상한이 목표 tick을 낮춘 사례도 아니다.
+
+따라서 이번 점프 누락은 “명령이 첫 송신 전에 확정 제거됨”이나 “송신 API 실패”로 설명되지
+않는다. 적어도 5건은 호스트 입력 버퍼의 첫 관측 시점에 이미 확정 경계를 지난 것이 직접
+확인됐다. 다음 개선 판단은 게스트 생성·송신 예약, 네트워크 전달, 호스트 수신 Pump를 거쳐
+삽입될 때까지 줄어든 tick 여유를 대상으로 해야 한다. 현재 로그에는 소켓 수신 큐 진입 시각이
+없으므로 네트워크 전달과 호스트 메인 스레드 대기를 아직 분리할 수 없다.
+
+Entity 2 제거 이후의 Entity 4·3 점프 조작과 테스트 종료 구간은 `actors=4` 공통 집계에서
+제외했다. actor 제거 뒤의 원격 `jump-step`은 화면 표시 관측이며, 권위 모터의 점프 허용
+자체를 증명하는 값으로 사용하지 않는다.
+
+#### Jump 명령 조기 송신 실험 패치
+
+첫 동작 변경은 게스트가 **새 불변 InputTick 명령에 Jump를 실제로 연결한 경우**에만 해당
+batch의 송신 요청을 정기 시각보다 앞당기는 것으로 한정했다.
+
+처리 의도는 다음과 같다.
+
+1. 단순히 최신 입력 샘플의 `JumpPressed`가 켜진 상태가 아니라, `Record()`가 새 명령을 만들고
+   그 명령의 `HasJump`가 참인 상태를 조기 송신 조건으로 사용한다.
+2. 같은 tick 명령이 이미 만들어져 있으면 기존 명령을 덮어쓰지 않는다. Jump edge는 다음 유효
+   tick까지 pending 상태로 보존되고, 실제 새 명령에 연결된 시점에만 조기 송신한다.
+3. 조기 송신 전에 배정된 InputTick, 명령 내용, 로컬 예측 Step 수, 재조정 이력은 바꾸지 않는다.
+4. 정기 송신 예정 시각 `_nextSendAt`은 조기 송신 때문에 뒤로 밀지 않는다. 조기 송신과 정기
+   시각이 같은 `Publish()`에 겹치면 같은 batch를 연속 두 번 보내지 않고, 다음 정기 시각 계산은
+   기존 규칙대로 진행한다.
+5. Fire 단독 명령은 기존 정기 송신을 사용한다. Jump와 Fire가 같은 불변 명령에 함께 들어 있으면
+   Jump 조건으로 보낸 batch에 Fire도 자연스럽게 포함되지만 Fire 자체가 조기 송신을 유발하지는
+   않는다.
+
+이번 패치에서는 게스트 선행 tick, ACK 상한, 3tick backfill, 호스트 수신 Pump 순서, fallback
+유지 시간, CharacterMotor, 원격 보간을 변경하지 않았다. 따라서 다음 4인 비교에서 나타나는
+Jump 첫 송신 대기와 첫 삽입 지각 변화만 이 패치의 직접 효과로 본다.
+
+자동 검증 결과는 다음과 같다.
+
+| 테스트 | 결과 | 확인 내용 |
+|---|---:|---|
+| `HostAuthorityServiceTests` | 67/67 통과 | Jump 조기 송신, Fire 정기 송신 유지, 정기 시각 비드리프트, 최초 송신 추적과 예외 경계 |
+| `HostWorldSimulationTests` | 6/6 통과 | 호스트 pre-tick 공급과 권위 월드 실행 순서 유지 |
+
+다음 4인 테스트는 시작 전부터 전원 어댑터를 연결하고 같은 창 모드·같은 입력 시나리오로
+수행한다. 비교 기준은 아래와 같다.
+
+| 지표 | 변경 전 기준 | 조기 송신 빌드에서 확인할 값 |
+|---|---:|---|
+| 호스트 로컬 준비 | 5,594 / 5,594 | 정확성 유지 |
+| Guest2 Jump 첫 삽입 지각 거절 | 5 / 37, 13.51% | 감소 여부 |
+| 거절된 Jump 생성→첫 송신 대기 | 8.423~28.580ms, 평균 20.160ms | 정기 시각 대기 제거 여부 |
+| 게스트 전체 fallback | 19.99~22.45% | 별도 추적하며 점프 전용 수정 효과로 단정하지 않음 |
+
+조기 송신 뒤에도 `RejectedStale`이 남으면 다음 실험에서만 호스트의
+`receiveQueueEnteredAt → bufferInsertedAt`을 연결해 Pump 대기와 도착 전 지연을 분리한다. 이번
+패치에는 해당 계측이나 실행 순서 변경을 섞지 않았다.
+
+#### Jump 조기 송신 빌드 4인 검증 결과
+
+실행 식별자는 다음과 같다.
+
+```text
+versionId: v0.1.0-2ef05998fa83-dirty-asm-767d77950ef9
+runId:     20260919-123516-jump-early-send-4player-ac
+room:      Input4P-20260919-123516
+```
+
+실행 직전에 Windows `GetSystemPowerStatus`로 `ACLineStatus=1`, 배터리 93%를 확인했다. 실제
+호스트는 `host.log`였고, 네 클라이언트가 모두 참가한 최종 `world=5`, `authority=5`에서
+`actors=4`, `summaryValid=1`, `partial=0`이 같은 시각에 성립한 170개 요약 창만 합산했다.
+
+사용자는 이 실행에서 기존의 “게스트가 점프한 직후 바닥으로 내려오는 현상”이 재현되지 않아
+체감 문제는 해결됐다고 확인했다. 명령 단위 수치는 다음과 같다.
+
+| Jump 경계 | 변경 전 | 조기 송신 빌드 |
+|---|---:|---:|
+| Attached | 37 | 172 |
+| FirstSendRequested | 37 | 172 |
+| ResolvedBeforeFirstSend | 0 | 0 |
+| 생성→첫 송신 대기 | 8.423~28.580ms, 평균 20.160ms | 전부 0.000ms |
+| 호스트 첫 삽입 Accepted | 32 / 37 | 169 / 172 |
+| 호스트 첫 삽입 RejectedStale | 5 / 37, 13.51% | 3 / 172, 1.74% |
+| 송신 `phase=invoke` / `phase=await` 실패 | 0 / 0 | 0 / 0 |
+
+Entity별로 Entity 2는 122건 중 120건 Accepted·2건 RejectedStale, Entity 3은 50건 중 49건
+Accepted·1건 RejectedStale였다. 즉 관찰 증상은 해결됐지만, “모든 Jump 명령이 제때 삽입됐다”는
+정확성 기준까지 0건으로 만든 것은 아니다.
+
+남은 지각 삽입은 InputTick `3519`, `4996`, `6499`이며 모두 다음 특징을 보였다.
+
+- 새 명령 생성과 첫 송신 요청은 같은 게스트 시각으로 기록되어 대기시간이 0.000ms였다.
+- `clampReason=None`, `desiredTick=assignedTick`이었다.
+- 호스트 첫 삽입 시 `lastResolvedAtInsert=inputTick`, `insertSlackTicks=0`으로 거절됐다.
+- tick 3519와 4996은 해당 Entity가 `NeutralFallback`, tick 6499는 `HeldFallback`으로 먼저
+  확정된 뒤 Jump 명령이 도착했다.
+
+따라서 조기 송신은 이번에 직접 겨냥한 정기 예약 대기를 제거했고 지각 거절률을 크게 낮췄다.
+남은 3건은 같은 수정의 송신 예약 대기로 설명되지 않으므로, 추가 개선이 필요할 때는 계획대로
+호스트 `receiveQueueEnteredAt → bufferInsertedAt` 대기를 먼저 분리한다. 지금 커밋에는 Pump 순서나
+게스트 선행 tick 변경을 추가하지 않는다.
+
+같은 170개 창의 회귀 지표는 다음과 같다.
+
+| Entity | 권위 처리 tick | 실제 명령 소비 | Held fallback | Neutral fallback | 전체 fallback |
+|---|---:|---:|---:|---:|---:|
+| 1 — 호스트 | 10,310 | 10,310 | 0 | 0 | 0.00% |
+| 2 — 게스트 | 10,310 | 8,047 | 1,842 | 421 | 21.95% |
+| 3 — 게스트 | 10,310 | 7,945 | 1,920 | 445 | 22.94% |
+| 4 — 게스트 | 10,310 | 7,821 | 2,056 | 433 | 24.14% |
+
+호스트 로컬은 `eligibleSteps=10,310`, `preparedTicks=10,310`,
+`localFirstSubmitStale=0`, `heldMismatchTicks=0`, `avoidableNeutral=0`으로 기존 정확성을 유지했다.
+호스트 평균 `stepHz=59.48`, 최저 25.8이었고 최대 프레임 정체는 789.9ms였다. 전체 게스트
+fallback은 점프 전용 조기 송신의 직접 목표가 아니며 21.95~24.14%로 별도 개선 대상으로 남는다.
 
 ## 입력 로그 버전 관리
 

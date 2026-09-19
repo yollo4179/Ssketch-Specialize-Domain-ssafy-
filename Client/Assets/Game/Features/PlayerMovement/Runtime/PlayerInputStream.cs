@@ -71,10 +71,27 @@ public enum InputEdgeTraceStage
     Coalesced,
     /// <summary>edge를 특정 권위 tick 명령에 연결한 상태입니다.</summary>
     Attached,
+    /// <summary>edge가 들어 있는 불변 명령을 첫 송신 batch에 포함하도록 요청한 상태입니다.</summary>
+    FirstSendRequested,
+    /// <summary>첫 송신 요청 전에 호스트 확정 경계가 명령 tick을 지나 이력에서 제거한 상태입니다.</summary>
+    ResolvedBeforeFirstSend,
     /// <summary>edge가 들어 있는 명령을 호스트 입력 버퍼가 실제로 소비한 상태입니다.</summary>
     Consumed,
     /// <summary>입력 잠금이나 포커스 상실로 아직 연결되지 않은 edge를 취소한 상태입니다.</summary>
     Cancelled,
+}
+
+/// <summary>게스트 목표 tick이 확정 경계 기반 범위에 맞춰진 이유를 나타내는 상태입니다.</summary>
+public enum GuestInputTickClampReason
+{
+    /// <summary>목표 tick을 바꾸지 않은 상태입니다.</summary>
+    None,
+    /// <summary>목표 tick이 확정 경계보다 새롭지 않아 첫 미확정 tick으로 올린 상태입니다.</summary>
+    NotNewerThanResolved,
+    /// <summary>목표 tick이 확정 경계의 최대 선행 상한보다 앞서 상한으로 내린 상태입니다.</summary>
+    MaximumResolvedLead,
+    /// <summary>긴 렌더 공백의 앞쪽 tick을 직전 held 입력으로 보충한 상태입니다.</summary>
+    Backfill,
 }
 
 /// <summary>입력 edge의 수집·합침·명령 연결을 추적하는 진단 이벤트를 나타내는 상태입니다.</summary>
@@ -85,13 +102,29 @@ public readonly struct InputEdgeTrace
         InputEdgeKind kind,
         InputEdgeTraceStage stage,
         uint relatedEventIdentifier = 0,
-        uint inputTick = 0)
+        uint inputTick = 0,
+        PressedInputButtons pressedButtons = PressedInputButtons.None,
+        float commandCreatedAt = -1f,
+        float firstSendRequestedAt = -1f,
+        uint desiredTickBeforeClamp = 0,
+        uint assignedTickAfterClamp = 0,
+        uint lastResolvedTickAtCreation = 0,
+        uint estimatedHostTickAtCreation = 0,
+        GuestInputTickClampReason clampReason = GuestInputTickClampReason.None)
     {
         EventIdentifier = eventIdentifier;
         Kind = kind;
         Stage = stage;
         RelatedEventIdentifier = relatedEventIdentifier;
         InputTick = inputTick;
+        PressedButtons = pressedButtons;
+        CommandCreatedAt = commandCreatedAt;
+        FirstSendRequestedAt = firstSendRequestedAt;
+        DesiredTickBeforeClamp = desiredTickBeforeClamp;
+        AssignedTickAfterClamp = assignedTickAfterClamp;
+        LastResolvedTickAtCreation = lastResolvedTickAtCreation;
+        EstimatedHostTickAtCreation = estimatedHostTickAtCreation;
+        ClampReason = clampReason;
     }
 
     /// <summary>수집된 개별 edge를 식별하는 번호를 나타내는 상태입니다.</summary>
@@ -104,6 +137,22 @@ public readonly struct InputEdgeTrace
     public uint RelatedEventIdentifier { get; }
     /// <summary>edge가 연결된 권위 입력 tick을 나타내는 상태입니다.</summary>
     public uint InputTick { get; }
+    /// <summary>실제 불변 명령에 기록된 pressed 비트를 나타내는 상태입니다.</summary>
+    public PressedInputButtons PressedButtons { get; }
+    /// <summary>게스트 프로세스 내부 시계로 명령을 만든 시각을 나타내는 상태입니다.</summary>
+    public float CommandCreatedAt { get; }
+    /// <summary>게스트 프로세스 내부 시계로 첫 송신을 요청한 시각을 나타내는 상태입니다.</summary>
+    public float FirstSendRequestedAt { get; }
+    /// <summary>ACK 상한을 적용하기 전 목표 tick을 나타내는 상태입니다.</summary>
+    public uint DesiredTickBeforeClamp { get; }
+    /// <summary>ACK 상한을 적용해 실제 명령에 배정한 tick을 나타내는 상태입니다.</summary>
+    public uint AssignedTickAfterClamp { get; }
+    /// <summary>명령 생성 당시 마지막으로 수신한 확정 tick을 나타내는 상태입니다.</summary>
+    public uint LastResolvedTickAtCreation { get; }
+    /// <summary>명령 생성 당시 게스트가 추정한 호스트 tick을 나타내는 상태입니다.</summary>
+    public uint EstimatedHostTickAtCreation { get; }
+    /// <summary>목표 tick을 변경한 이유를 나타내는 상태입니다.</summary>
+    public GuestInputTickClampReason ClampReason { get; }
 }
 
 /// <summary>
@@ -283,6 +332,43 @@ public sealed class PlayerInputStream : IPlayerInputStream
         public uint FireEventIdentifier { get; }
     }
 
+    /// <summary>게스트 명령의 생성부터 첫 송신 요청까지의 진단 상태를 나타내는 상태입니다.</summary>
+    private struct CommandTraceState
+    {
+        public float CreatedAt;
+        public float FirstSendRequestedAt;
+        public bool HasFirstSendRequest;
+        public uint DesiredTickBeforeClamp;
+        public uint AssignedTickAfterClamp;
+        public uint LastResolvedTickAtCreation;
+        public uint EstimatedHostTickAtCreation;
+        public GuestInputTickClampReason ClampReason;
+    }
+
+    /// <summary>게스트 tick 배정 시점의 확정 경계와 제한 이유를 나타내는 상태입니다.</summary>
+    private readonly struct GuestTickAssignment
+    {
+        public GuestTickAssignment(
+            uint desiredTick,
+            uint assignedTick,
+            uint lastResolvedTick,
+            uint estimatedHostTick,
+            GuestInputTickClampReason clampReason)
+        {
+            DesiredTick = desiredTick;
+            AssignedTick = assignedTick;
+            LastResolvedTick = lastResolvedTick;
+            EstimatedHostTick = estimatedHostTick;
+            ClampReason = clampReason;
+        }
+
+        public uint DesiredTick { get; }
+        public uint AssignedTick { get; }
+        public uint LastResolvedTick { get; }
+        public uint EstimatedHostTick { get; }
+        public GuestInputTickClampReason ClampReason { get; }
+    }
+
     /// <summary>
     /// history에 남겨 두는 명령 수의 상한입니다.
     /// </summary>
@@ -322,8 +408,13 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
     /// <summary>입력 tick별로 연결된 edge 진단 번호를 나타내는 상태입니다.</summary>
     private readonly Dictionary<uint, EdgeAttachment> _edgeAttachments = new();
+    /// <summary>입력 tick별 생성·첫 송신 시각과 clamp 근거를 나타내는 상태입니다.</summary>
+    private readonly Dictionary<uint, CommandTraceState> _commandTraceByTick = new();
     /// <summary>확정된 edge 연결 정보를 제거할 tick 목록을 나타내는 임시 버퍼입니다.</summary>
     private readonly List<uint> _edgeAttachmentRemoveScratch = new();
+    /// <summary>최초 송신 상태 반영 뒤 진단 이벤트를 출력할 tick 목록을 나타내는 임시 버퍼입니다.</summary>
+    private readonly List<uint> _firstSendTraceScratch =
+        new(HostAuthorityProtocol.MaximumCommandsPerBatch);
 
     private float _nextSendAt;
     private uint _nextShotIdentifier = 1;
@@ -356,6 +447,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
     private bool _hasRecordedTick;
     private bool _hasResolvedTick;
     private bool _disposed;
+    /// <summary>송신 실패와 분리해 출력 제한에 사용할 edge 진단 예외 수를 나타내는 상태입니다.</summary>
+    private int _edgeTraceFailureCount;
 
     public PlayerInputStream(
         IUdpNetworkClient udp,
@@ -504,6 +597,16 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _hasLatestSample = true;
 
         float now = _clock();
+        bool hasNewJumpCommand =
+            recordedCount > 0 &&
+            TryGetCommand(LastRecordedTick, out PlayerInputCommand latestCommand) &&
+            latestCommand.HasJump;
+
+        // 실제 새 InputTick 명령에 Jump가 연결된 경우에만 정기 예약을 기다리지 않고 같은
+        // 불변 batch를 한 번 먼저 보내는 과정입니다. 입력 샘플만 Jump인 같은 tick에서는
+        // 명령이 아직 만들어지지 않았으므로 다음 유효 tick까지 edge를 보존합니다.
+        if (hasNewJumpCommand) SendBatch();
+
         if (now < _nextSendAt) return recordedCount;
 
         float interval = 1f / Mathf.Max((ushort)1, _session.InputSendHz);
@@ -516,7 +619,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 밀린 횟수만큼 매 프레임 몰아 보내게 되므로 현재 기준으로 다시 잡습니다.
         if (_nextSendAt < now) _nextSendAt = now + interval;
 
-        SendBatch();
+        // 조기 송신과 정기 예약이 같은 Publish에 겹치면 같은 batch를 연속 두 번 보내지
+        // 않는 과정입니다. 예약 시각 계산은 그대로 진행해 다음 정기 송신을 뒤로 밀지 않습니다.
+        if (!hasNewJumpCommand) SendBatch();
         return recordedCount;
     }
 
@@ -554,6 +659,40 @@ public sealed class PlayerInputStream : IPlayerInputStream
                !SequenceComparison.IsNewer(_history[removed].InputTick, lastResolvedInputTick))
             removed++;
 
+        // 제거 대상 명령을 먼저 검사하는 과정입니다. 여기서 첫 송신 요청이 없었던
+        // Jump/Fire를 기록하되, 이미 확정된 명령을 새 tick으로 옮기거나 다시 예측하지는
+        // 않습니다. 진단 추가가 권위 확정 계약을 바꾸지 않게 하는 경계입니다.
+        for (int index = 0; index < removed; index++)
+        {
+            uint resolvedTick = _history[index].InputTick;
+            if (_commandTraceByTick.TryGetValue(
+                    resolvedTick, out CommandTraceState commandTrace) &&
+                !commandTrace.HasFirstSendRequest &&
+                _edgeAttachments.TryGetValue(
+                    resolvedTick, out EdgeAttachment attachment))
+            {
+                if (attachment.JumpEventIdentifier != 0)
+                {
+                    TraceAttachedEdge(
+                        attachment.JumpEventIdentifier,
+                        InputEdgeKind.Jump,
+                        InputEdgeTraceStage.ResolvedBeforeFirstSend,
+                        resolvedTick);
+                }
+
+                if (attachment.FireEventIdentifier != 0)
+                {
+                    TraceAttachedEdge(
+                        attachment.FireEventIdentifier,
+                        InputEdgeKind.Fire,
+                        InputEdgeTraceStage.ResolvedBeforeFirstSend,
+                        resolvedTick);
+                }
+            }
+
+            _commandTraceByTick.Remove(resolvedTick);
+        }
+
         if (removed > 0) _history.RemoveRange(0, removed);
         RemoveEdgeAttachmentsAtOrBefore(lastResolvedInputTick);
 
@@ -570,6 +709,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
         ClearPendingEdges();
         _edgeAttachments.Clear();
         _edgeAttachmentRemoveScratch.Clear();
+        _firstSendTraceScratch.Clear();
+        _commandTraceByTick.Clear();
+        _edgeTraceFailureCount = 0;
         _latestSample = default;
         _hasLatestSample = false;
         _hasRecordedTick = false;
@@ -596,6 +738,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _history.Clear();
         _edgeAttachments.Clear();
         _edgeAttachmentRemoveScratch.Clear();
+        _firstSendTraceScratch.Clear();
+        _commandTraceByTick.Clear();
         _authorityTickSourceOwner = null;
         _authorityTickSource = null;
     }
@@ -607,13 +751,17 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 호스트는 같은 프로세스의 Runner가 곧 실행할 tick을 정확히 압니다. 게스트만
         // 네트워크 편도 지연을 고려한 선행 tick을 사용합니다.
         uint tick;
+        GuestTickAssignment? tickAssignment = null;
         if (_authorityTickSource != null)
         {
             tick = _authorityTickSource();
         }
         else
         {
-            tick = ConstrainGuestTick(_session.NextInputTick);
+            GuestTickAssignment guestAssignment =
+                ConstrainGuestTick(_session.NextInputTick);
+            tick = guestAssignment.AssignedTick;
+            tickAssignment = guestAssignment;
         }
 
         // 같은 tick으로 두 번 들어오면 먼저 기록한 것을 남깁니다. 렌더 FPS가 송신
@@ -658,14 +806,21 @@ public sealed class PlayerInputStream : IPlayerInputStream
                 uint backfillTick = unchecked(backfillBaseline + 1u);
                 for (uint i = 0; i < backfilledTicks; i++)
                 {
-                    AddCommand(BuildCommand(backfillTick, _latestSample, includePressedEdges: false));
+                    AddCommand(
+                        BuildCommand(backfillTick, _latestSample, includePressedEdges: false),
+                        new GuestTickAssignment(
+                            backfillTick,
+                            backfillTick,
+                            _hasResolvedTick ? LastResolvedInputTick : _session.StartHostTick,
+                            _session.EstimatedHostTick,
+                            GuestInputTickClampReason.Backfill));
                     recordedCount++;
                     backfillTick = unchecked(backfillTick + 1u);
                 }
             }
         }
 
-        AddCommand(BuildCommand(tick, sample, includePressedEdges: true));
+        AddCommand(BuildCommand(tick, sample, includePressedEdges: true), tickAssignment);
         recordedCount++;
 
         // edge는 현재 프레임의 목표 tick에 실제로 기록된 뒤에만 비웁니다. 중간 tick에는
@@ -726,11 +881,30 @@ public sealed class PlayerInputStream : IPlayerInputStream
             HostAuthorityProtocol.EncodeViewOrigin(sample.ViewOriginOffset.z));
     }
 
-    private void AddCommand(in PlayerInputCommand command)
+    private void AddCommand(
+        in PlayerInputCommand command,
+        GuestTickAssignment? tickAssignment = null)
     {
         _history.Add(command);
         LastRecordedTick = command.InputTick;
         _hasRecordedTick = true;
+
+        if (tickAssignment.HasValue)
+        {
+            GuestTickAssignment assignment = tickAssignment.Value;
+            _commandTraceByTick[command.InputTick] = new CommandTraceState
+            {
+                CreatedAt = _clock(),
+                FirstSendRequestedAt = -1f,
+                HasFirstSendRequest = false,
+                DesiredTickBeforeClamp = assignment.DesiredTick,
+                AssignedTickAfterClamp = assignment.AssignedTick,
+                LastResolvedTickAtCreation = assignment.LastResolvedTick,
+                EstimatedHostTickAtCreation = assignment.EstimatedHostTick,
+                ClampReason = assignment.ClampReason,
+            };
+        }
+
         CommandRecorded?.Invoke(command);
     }
 
@@ -781,21 +955,48 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
         if (jumpEventIdentifier != 0)
         {
-            EdgeTraced?.Invoke(new InputEdgeTrace(
+            TraceAttachedEdge(
                 jumpEventIdentifier,
                 InputEdgeKind.Jump,
                 InputEdgeTraceStage.Attached,
-                inputTick: inputTick));
+                inputTick);
         }
 
         if (fireEventIdentifier != 0)
         {
-            EdgeTraced?.Invoke(new InputEdgeTrace(
+            TraceAttachedEdge(
                 fireEventIdentifier,
                 InputEdgeKind.Fire,
                 InputEdgeTraceStage.Attached,
-                inputTick: inputTick));
+                inputTick);
         }
+    }
+
+    private void TraceAttachedEdge(
+        uint eventIdentifier,
+        InputEdgeKind kind,
+        InputEdgeTraceStage stage,
+        uint inputTick)
+    {
+        TryGetCommand(inputTick, out PlayerInputCommand command);
+        bool hasCommandTrace = _commandTraceByTick.TryGetValue(
+            inputTick, out CommandTraceState commandTrace);
+
+        EdgeTraced?.Invoke(new InputEdgeTrace(
+            eventIdentifier,
+            kind,
+            stage,
+            inputTick: inputTick,
+            pressedButtons: command.PressedButtons,
+            commandCreatedAt: hasCommandTrace ? commandTrace.CreatedAt : -1f,
+            firstSendRequestedAt: hasCommandTrace && commandTrace.HasFirstSendRequest
+                ? commandTrace.FirstSendRequestedAt
+                : -1f,
+            desiredTickBeforeClamp: commandTrace.DesiredTickBeforeClamp,
+            assignedTickAfterClamp: commandTrace.AssignedTickAfterClamp,
+            lastResolvedTickAtCreation: commandTrace.LastResolvedTickAtCreation,
+            estimatedHostTickAtCreation: commandTrace.EstimatedHostTickAtCreation,
+            clampReason: commandTrace.ClampReason));
     }
 
     private void ClearPendingEdges()
@@ -813,7 +1014,10 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
         int removeCount = _history.Count - MaximumHistory;
         for (int i = 0; i < removeCount; i++)
+        {
             _edgeAttachments.Remove(_history[i].InputTick);
+            _commandTraceByTick.Remove(_history[i].InputTick);
+        }
 
         _history.RemoveRange(0, removeCount);
         Diagnostics.InputHistoryOverflows++;
@@ -841,7 +1045,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         return _nextEdgeEventIdentifier;
     }
 
-    private uint ConstrainGuestTick(uint estimatedTick)
+    private GuestTickAssignment ConstrainGuestTick(uint desiredTick)
     {
         // 첫 2003 확정이 오기 전에도 시작 tick을 임시 기준선으로 씁니다. 이전에는 이
         // 구간만 상한이 없어서 호스트 스냅샷이 거절되거나 에디터가 버벅이면 게스트의
@@ -851,16 +1055,28 @@ public sealed class PlayerInputStream : IPlayerInputStream
             : _session.StartHostTick;
         uint firstUnresolvedTick = unchecked(baselineTick + 1u);
         uint maximumTick = unchecked(baselineTick + MaximumResolvedTickLead);
-        uint constrained = estimatedTick;
+        uint constrained = desiredTick;
+        GuestInputTickClampReason clampReason = GuestInputTickClampReason.None;
 
         if (!SequenceComparison.IsNewer(constrained, baselineTick))
+        {
             constrained = firstUnresolvedTick;
+            clampReason = GuestInputTickClampReason.NotNewerThanResolved;
+        }
         else if (SequenceComparison.IsNewer(constrained, maximumTick))
+        {
             constrained = maximumTick;
+            clampReason = GuestInputTickClampReason.MaximumResolvedLead;
+        }
 
-        if (constrained != estimatedTick)
+        if (constrained != desiredTick)
             Diagnostics.InputTicksClamped++;
-        return constrained;
+        return new GuestTickAssignment(
+            desiredTick,
+            constrained,
+            baselineTick,
+            _session.EstimatedHostTick,
+            clampReason);
     }
 
     // ------------------------------------------------------------------ 송신
@@ -883,18 +1099,128 @@ public sealed class PlayerInputStream : IPlayerInputStream
         int start = Math.Max(0, _history.Count - HostAuthorityProtocol.MaximumCommandsPerBatch);
         for (int i = start; i < _history.Count; i++) _batch.Add(_history[i]);
 
+        HostWorldContext world = _session.World;
+        uint entityIdentifier = _session.SelfEntityIdentifier;
+        uint firstInputTick = _batch[0].InputTick;
+        uint lastInputTick = _batch[_batch.Count - 1].InputTick;
+        int commandCount = _batch.Count;
         PlayerInputBatchRequest request = new PlayerInputBatchRequest(
-            _session.World, _session.SelfEntityIdentifier, _batch.ToArray());
+            world, entityIdentifier, _batch.ToArray());
+        // 외부 구독자를 호출하지 않고 메모리의 시도 시각만 확보하는 과정입니다.
+        // 실제 SendAsync 호출이 성공적으로 시작된 뒤 이 값을 명령 진단 상태에 반영합니다.
+        float firstSendRequestedAt = _clock();
+
+        ValueTask send;
+        try
+        {
+            // 실제 전송 API 호출이 시작됐음을 먼저 확보하는 과정입니다. 이 호출보다
+            // 앞에서 상세 로그나 외부 구독자를 실행하면 진단 자체가 송신을 늦출 수 있습니다.
+            send = _udp.SendAsync(request);
+        }
+        catch (Exception exception)
+        {
+            // SendAsync 호출 자체가 동기적으로 실패해 실제 요청 경계에 진입하지 못한
+            // 상태입니다. 이 경우 명령을 FirstSendRequested로 표시하지 않습니다.
+            RecordSendFailure(
+                exception, "invoke", world, entityIdentifier,
+                firstInputTick, lastInputTick, commandCount);
+            return;
+        }
 
         Diagnostics.InputBatchesSent++;
-        Diagnostics.InputCommandsSent += _batch.Count;
+        Diagnostics.InputCommandsSent += commandCount;
 
-        // SendAsync는 로컬 소켓에 넘기는 것까지만 기다립니다. 그 완료를 호출자의
-        // Update가 기다릴 이유가 없으므로 결과만 관찰하고 흘려보냅니다.
-        _ = ObserveSendAsync(_udp.SendAsync(request));
+        // 진단 구독자가 실패해도 비동기 송신 완료를 놓치지 않도록 관찰을 먼저 등록하는
+        // 과정입니다. 이후 예외는 phase=invoke 송신 실패로 분류되지 않습니다.
+        _ = ObserveSendAsync(
+            send, world, entityIdentifier, firstInputTick, lastInputTick, commandCount);
+
+        _firstSendTraceScratch.Clear();
+        for (int index = 0; index < _batch.Count; index++)
+        {
+            uint inputTick = _batch[index].InputTick;
+            if (MarkFirstSendRequested(inputTick, firstSendRequestedAt))
+                _firstSendTraceScratch.Add(inputTick);
+        }
+
+        // 모든 명령의 메모리 상태를 먼저 반영한 뒤 외부 진단 이벤트를 출력하는 과정입니다.
+        // 한 구독자의 예외가 같은 batch의 다른 명령을 미송신 상태로 남기지 않게 합니다.
+        for (int index = 0; index < _firstSendTraceScratch.Count; index++)
+            TraceFirstSendRequestedSafely(_firstSendTraceScratch[index]);
     }
 
-    private async Task ObserveSendAsync(ValueTask send)
+    private bool MarkFirstSendRequested(uint inputTick, float requestedAt)
+    {
+        if (!_commandTraceByTick.TryGetValue(
+                inputTick, out CommandTraceState commandTrace) ||
+            commandTrace.HasFirstSendRequest)
+        {
+            return false;
+        }
+
+        // 재전송 batch에도 같은 명령이 반복해서 포함되므로 최초 한 번만 상태를 바꾸는
+        // 과정입니다. 이 기준이 있어야 중복 재전송을 여러 번의 생성·송신으로 세지 않습니다.
+        commandTrace.HasFirstSendRequest = true;
+        commandTrace.FirstSendRequestedAt = requestedAt;
+        _commandTraceByTick[inputTick] = commandTrace;
+        return true;
+    }
+
+    private void TraceFirstSendRequestedSafely(uint inputTick)
+    {
+        if (!_edgeAttachments.TryGetValue(inputTick, out EdgeAttachment attachment))
+            return;
+
+        if (attachment.JumpEventIdentifier != 0)
+        {
+            TryTraceFirstSendRequested(
+                attachment.JumpEventIdentifier,
+                InputEdgeKind.Jump,
+                inputTick);
+        }
+
+        if (attachment.FireEventIdentifier != 0)
+        {
+            TryTraceFirstSendRequested(
+                attachment.FireEventIdentifier,
+                InputEdgeKind.Fire,
+                inputTick);
+        }
+    }
+
+    private void TryTraceFirstSendRequested(
+        uint eventIdentifier,
+        InputEdgeKind kind,
+        uint inputTick)
+    {
+        try
+        {
+            TraceAttachedEdge(
+                eventIdentifier,
+                kind,
+                InputEdgeTraceStage.FirstSendRequested,
+                inputTick);
+        }
+        catch (Exception exception)
+        {
+            _edgeTraceFailureCount++;
+
+            // 진단 구독 실패를 실제 UDP 송신 실패와 분리해 처음 몇 번만 남기는 과정입니다.
+            if (_edgeTraceFailureCount > 3) return;
+            LogPrinter.LogWarning(
+                $"[HostAuthority] 입력 edge 진단 실패: stage=FirstSendRequested " +
+                $"eventId={eventIdentifier} kind={kind} inputTick={inputTick} " +
+                $"error={exception.Message}");
+        }
+    }
+
+    private async Task ObserveSendAsync(
+        ValueTask send,
+        HostWorldContext world,
+        uint entityIdentifier,
+        uint firstInputTick,
+        uint lastInputTick,
+        int commandCount)
     {
         try
         {
@@ -902,12 +1228,33 @@ public sealed class PlayerInputStream : IPlayerInputStream
         }
         catch (Exception exception)
         {
-            Diagnostics.InputSendFailures++;
-
-            // 30Hz로 실패하면 로그가 도배되므로 처음 몇 번만 남깁니다.
-            if (Diagnostics.InputSendFailures <= 3)
-                LogPrinter.LogWarning($"[HostAuthority] 입력 batch 전송 실패: {exception.Message}");
+            // SendAsync 호출은 시작됐지만 비동기 완료가 실패한 상태입니다.
+            RecordSendFailure(
+                exception, "await", world, entityIdentifier,
+                firstInputTick, lastInputTick, commandCount);
         }
+    }
+
+    private void RecordSendFailure(
+        Exception exception,
+        string phase,
+        HostWorldContext world,
+        uint entityIdentifier,
+        uint firstInputTick,
+        uint lastInputTick,
+        int commandCount)
+    {
+        Diagnostics.InputSendFailures++;
+
+        // 30Hz로 실패하면 로그가 도배되므로 처음 몇 번만 남기는 과정입니다.
+        if (Diagnostics.InputSendFailures > 3) return;
+
+        LogPrinter.LogWarning(
+            $"[HostAuthority] 입력 batch 전송 실패: phase={phase} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} " +
+            $"authority={world.AuthorityEpoch} entity={entityIdentifier} " +
+            $"firstTick={firstInputTick} lastTick={lastInputTick} count={commandCount} " +
+            $"error={exception.Message}");
     }
 
     private void OnWorldChanged(HostWorldContext world) => Reset();

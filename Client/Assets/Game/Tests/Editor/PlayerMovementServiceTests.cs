@@ -360,6 +360,8 @@ internal sealed class FakeUdpNetworkClient : IUdpNetworkClient
     public NetworkConnectionState State { get; set; } = NetworkConnectionState.Connected;
     public IMessageDispatcher Messages => _dispatcher;
     public List<INetworkMessage> Sent { get; } = new List<INetworkMessage>();
+    /// <summary>SendAsync 호출 경계의 동기 실패를 재현할 예외를 나타내는 상태입니다.</summary>
+    public Exception SendException { get; set; }
 
     public event Action<NetworkConnectionState> StateChanged;
     public event Action<NetworkError> Faulted;
@@ -393,6 +395,7 @@ internal sealed class FakeUdpNetworkClient : IUdpNetworkClient
     public ValueTask SendAsync<TMessage>(TMessage message, CancellationToken cancellationToken = default)
         where TMessage : class, INetworkMessage
     {
+        if (SendException != null) throw SendException;
         if (State != NetworkConnectionState.Connected)
             throw new NetworkDisconnectedException("UDP transport is not active.");
         Sent.Add(message);

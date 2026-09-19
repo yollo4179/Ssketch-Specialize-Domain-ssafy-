@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 /// <summary>
 /// 호스트 권위 기능 서비스 테스트입니다 (<c>GameEventWithNetwork.md</c> §12).
@@ -767,6 +768,223 @@ public sealed class HostAuthorityServiceTests
             insertResults);
         Assert.AreEqual(1, actor.JumpCount);
         Assert.AreEqual(1, actor.Inputs.Count);
+    }
+
+    [Test]
+    public void 게스트_새_점프_명령은_정기_송신_전에도_즉시_보낸다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+
+        // 첫 Publish가 다음 30Hz 송신 예약 시각을 잡는 과정입니다.
+        input.Publish(Sample());
+        int batchesBeforeJump = _udp.Sent.Count;
+
+        // 20ms는 60Hz 입력 tick은 전진하지만 30Hz 정기 송신 예약에는 아직 이른 구간입니다.
+        // 새 Jump 명령은 예약을 기다리지 않고 바로 같은 불변 batch에 포함돼야 합니다.
+        _now += 0.02f;
+        Assert.AreEqual(1, input.Publish(Sample(jump: true)));
+        uint jumpTick = input.LastRecordedTick;
+        Assert.AreEqual(batchesBeforeJump + 1, _udp.Sent.Count);
+        PlayerInputBatchRequest jumpBatch =
+            (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
+        Assert.IsTrue(jumpBatch.Commands[jumpBatch.Commands.Count - 1].HasJump);
+
+        uint jumpEventIdentifier = 0;
+        int firstSendRequested = 0;
+        int resolvedBeforeFirstSend = 0;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            InputEdgeTrace trace = traces[index];
+            if (trace.Kind != InputEdgeKind.Jump) continue;
+            if (trace.Stage == InputEdgeTraceStage.Attached)
+                jumpEventIdentifier = trace.EventIdentifier;
+            if (trace.Stage == InputEdgeTraceStage.FirstSendRequested)
+            {
+                firstSendRequested++;
+                Assert.AreEqual(jumpTick, trace.InputTick);
+            }
+            if (trace.Stage == InputEdgeTraceStage.ResolvedBeforeFirstSend)
+                resolvedBeforeFirstSend++;
+        }
+
+        Assert.AreNotEqual(0u, jumpEventIdentifier);
+        Assert.AreEqual(1, firstSendRequested);
+        Assert.AreEqual(0, resolvedBeforeFirstSend);
+
+        // 조기 송신이 기존 예약을 now+interval로 밀지 않았으므로 원래 30Hz 경계에서는
+        // 다음 정기 재전송이 그대로 한 번 발생해야 합니다.
+        _now += 0.014f;
+        input.Publish(Sample());
+        Assert.AreEqual(batchesBeforeJump + 2, _udp.Sent.Count);
+    }
+
+    [Test]
+    public void 게스트_Fire_명령은_점프_전용_조기_송신을_사용하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+        int batchesBeforeFire = _udp.Sent.Count;
+
+        _now += 0.02f;
+        Assert.AreEqual(1, input.Publish(Sample(fire: true)));
+        Assert.AreEqual(batchesBeforeFire, _udp.Sent.Count,
+            "Fire까지 제한 없이 조기 송신 경로에 포함됐다.");
+
+        _now += 0.014f;
+        input.Publish(Sample());
+        Assert.AreEqual(batchesBeforeFire + 1, _udp.Sent.Count);
+        PlayerInputBatchRequest regularBatch =
+            (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
+        bool containsFire = false;
+        for (int index = 0; index < regularBatch.Commands.Count; index++)
+            containsFire |= regularBatch.Commands[index].HasFire;
+        Assert.IsTrue(containsFire);
+    }
+
+    [Test]
+    public void 게스트_점프의_첫_batch_포함은_재전송해도_한번만_기록한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        bool firstSendObservedAfterApiInvocation = false;
+        input.EdgeTraced += trace =>
+        {
+            traces.Add(trace);
+            if (trace.Stage == InputEdgeTraceStage.FirstSendRequested)
+                firstSendObservedAfterApiInvocation = _udp.Sent.Count > 0;
+        };
+
+        input.Publish(Sample(jump: true));
+        Assert.AreEqual(1, _udp.Sent.Count,
+            "조기 송신과 정기 송신 경계가 겹친 Publish에서 같은 batch를 두 번 보냈다.");
+        _now += 0.04f;
+        input.Publish(Sample());
+
+        int firstSendRequested = 0;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            InputEdgeTrace trace = traces[index];
+            if (trace.Kind != InputEdgeKind.Jump ||
+                trace.Stage != InputEdgeTraceStage.FirstSendRequested)
+            {
+                continue;
+            }
+
+            firstSendRequested++;
+            Assert.AreEqual(PressedInputButtons.Jump, trace.PressedButtons);
+            Assert.GreaterOrEqual(trace.FirstSendRequestedAt, trace.CommandCreatedAt);
+        }
+
+        Assert.AreEqual(1, firstSendRequested,
+            "같은 불변 명령의 재전송을 새 첫 송신으로 다시 집계했다.");
+        Assert.IsTrue(firstSendObservedAfterApiInvocation,
+            "상세 진단 구독자가 실제 SendAsync 호출보다 먼저 실행됐다.");
+    }
+
+    [Test]
+    public void 게스트_송신_API가_동기_실패하면_첫_송신으로_표시하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+        _udp.SendException = new InvalidOperationException("synchronous send failure");
+        LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
+            "입력 batch 전송 실패: phase=invoke.*firstTick=.*lastTick=.*count=.*"));
+
+        // 실제 SendAsync 호출 경계에서 예외가 발생한 명령을 송신 완료처럼 표시하지 않는
+        // 과정입니다. 이후 확정되면 ResolvedBeforeFirstSend로 원인이 연결돼야 합니다.
+        input.Publish(Sample(jump: true));
+        uint jumpTick = input.LastRecordedTick;
+        input.MarkResolved(jumpTick);
+
+        int firstSendRequested = 0;
+        int resolvedBeforeFirstSend = 0;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            if (traces[index].Stage == InputEdgeTraceStage.FirstSendRequested)
+                firstSendRequested++;
+            if (traces[index].Stage == InputEdgeTraceStage.ResolvedBeforeFirstSend)
+                resolvedBeforeFirstSend++;
+        }
+
+        Assert.AreEqual(1, input.Diagnostics.InputSendFailures);
+        Assert.AreEqual(0, _udp.Sent.Count);
+        Assert.AreEqual(0, firstSendRequested);
+        Assert.AreEqual(1, resolvedBeforeFirstSend);
+    }
+
+    [Test]
+    public void 게스트_진단_구독자_예외는_정상_송신을_invoke_실패로_바꾸지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        int resolvedBeforeFirstSend = 0;
+        input.EdgeTraced += trace =>
+        {
+            if (trace.Stage == InputEdgeTraceStage.FirstSendRequested)
+                throw new InvalidOperationException("diagnostic subscriber failure");
+            if (trace.Stage == InputEdgeTraceStage.ResolvedBeforeFirstSend)
+                resolvedBeforeFirstSend++;
+        };
+        LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
+            "입력 edge 진단 실패: stage=FirstSendRequested.*inputTick=.*"));
+
+        // UDP 호출은 정상 반환하고 외부 진단 구독자만 실패하는 조건입니다. 구독 예외를
+        // SendAsync의 phase=invoke 실패로 세지 않고 최초 송신 메모리 상태는 유지해야 합니다.
+        Assert.DoesNotThrow(() => input.Publish(Sample(jump: true)));
+        uint jumpTick = input.LastRecordedTick;
+        input.MarkResolved(jumpTick);
+
+        Assert.AreEqual(1, _udp.Sent.Count);
+        Assert.AreEqual(1, input.Diagnostics.InputBatchesSent);
+        Assert.AreEqual(0, input.Diagnostics.InputSendFailures);
+        Assert.AreEqual(0, resolvedBeforeFirstSend,
+            "정상 반환된 송신 명령이 첫 송신 전 확정으로 잘못 분류됐다.");
+    }
+
+    [Test]
+    public void 게스트_점프_trace는_ACK_상한_전후_tick과_제한_이유를_남긴다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+
+        input.MarkResolved(1005u);
+        _now += 100f;
+        input.Publish(Sample(jump: true));
+
+        InputEdgeTrace attached = default;
+        bool found = false;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            if (traces[index].Kind != InputEdgeKind.Jump ||
+                traces[index].Stage != InputEdgeTraceStage.Attached)
+            {
+                continue;
+            }
+
+            attached = traces[index];
+            found = true;
+            break;
+        }
+
+        Assert.IsTrue(found);
+        Assert.AreEqual(1005u, attached.LastResolvedTickAtCreation);
+        Assert.Greater(attached.DesiredTickBeforeClamp, attached.AssignedTickAfterClamp);
+        Assert.AreEqual(
+            1005u + PlayerInputStream.MaximumResolvedTickLead,
+            attached.AssignedTickAfterClamp);
+        Assert.AreEqual(
+            GuestInputTickClampReason.MaximumResolvedLead,
+            attached.ClampReason);
     }
 
     /// <summary>
