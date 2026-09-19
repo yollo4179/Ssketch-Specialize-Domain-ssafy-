@@ -31,6 +31,7 @@ public sealed class AppServices : IDisposable
         WorldObjectService worldObjects,
         HostAuthorityObjectService hostObjects,
         HostAuthorityWeaponObjectController hostWeaponObjects,
+        ArtworkOwnershipService artworkOwnership,
         ChatService chat,
         IVivoxSdkGateway vivox,
         VoiceChatService voiceChat,
@@ -78,6 +79,7 @@ public sealed class AppServices : IDisposable
         WorldObjects = worldObjects ?? throw new ArgumentNullException(nameof(worldObjects));
         HostObjects = hostObjects ?? throw new ArgumentNullException(nameof(hostObjects));
         HostWeaponObjects = hostWeaponObjects ?? throw new ArgumentNullException(nameof(hostWeaponObjects));
+        ArtworkOwnership = artworkOwnership ?? throw new ArgumentNullException(nameof(artworkOwnership));
         Chat = chat ?? throw new ArgumentNullException(nameof(chat));
         Vivox = vivox ?? throw new ArgumentNullException(nameof(vivox));
         VoiceChat = voiceChat ?? throw new ArgumentNullException(nameof(voiceChat));
@@ -137,6 +139,9 @@ public sealed class AppServices : IDisposable
     public HostAuthorityObjectService HostObjects { get; }
     public HostAuthorityWeaponObjectController HostWeaponObjects { get; }
 
+    /// <summary>2414/2415 그림 소유권입니다 — 점수가 누구에게 가는지를 서버가 정합니다.</summary>
+    public ArtworkOwnershipService ArtworkOwnership { get; }
+
     public ChatService Chat { get; }
     public IVivoxSdkGateway Vivox { get; }
     public VoiceChatService VoiceChat { get; }
@@ -163,6 +168,7 @@ public sealed class AppServices : IDisposable
         Vivox.Dispose();
         // Room의 이벤트를 구독하는 쪽부터 정리한다.
         HostWeaponObjects.Dispose();
+        ArtworkOwnership.Dispose();
         HostObjects.Dispose();
         WorldObjects.Dispose();
         Interaction.Dispose();
