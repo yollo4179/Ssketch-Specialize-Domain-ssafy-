@@ -1,5 +1,11 @@
 # Development Log
 
+- 2026-09-18: 실제 평가 프리팹을 격리된 UIRoot/UIManager로 렌더하는 `Open Review UI Preview` 에디터 창 추가. 상태 3종·해상도 5종 지원, 인게임 로직 변경 없음. Runtime/Editor 빌드 오류 0, 메뉴 직접 실행 미검증.
+- 2026-09-18: 평가 UI 전용 임시 씬 Play Mode 메뉴 추가. 현재 씬 저장/복원, 실제 UIRoot·UIManager·EventSystem 기반 슬라이더·한줄평·등록·ESC 입력 체험을 제공하며 런타임 로직과 씬 에셋은 변경하지 않음. Runtime/Editor 빌드 오류 0, Unity 직접 실행 미검증.
+- 2026-09-18: 평가 UI 미리보기의 ScoreMin 텍스트 높이 검증 예외로 빈 창이 뜨던 문제 수정. 창은 검증 경고와 무관하게 캡처하고 전체 검증 메뉴는 기존 엄격 검사를 유지.
+
+- 2026-09-18: 평가 UI를 제공된 evaluate 전용 아트 5종 기반의 세로형 보고서로 교체. 그림은 배경 알파 구멍 뒤에 배치하고 기존 완료 버튼·0~5점·60자 입력 동작 유지. Runtime/Editor 빌드 오류 0, Unity 시각 검증 미실행.
+
 - 2026-09-18: 메인 화면의 빈 나무 판자를 로딩 진행률 표시에 재사용. `로딩 중... N%`를 SetProgress와 동기화하고 밤 배경에는 기존 NightPaperTint 적용. Unity Play Mode 확인 미실행.
 
 - 2026-09-18: `Tools/Game UI/Preview Loading Progress (5 Seconds)` 추가. LoadingScene Play Mode에서 실제 씬 전환 없이 5초간 0→100% 재생 후 최종 상태 유지. 메뉴 수동 검증 미실행.

@@ -11,9 +11,10 @@ public static class MorningReviewArtBuilder
 {
     public const string PrefabPath = "Assets/Game/UI/Prefabs/UI_MorningReview.prefab";
     private const string FontPath = "Assets/Game/Shared/Fonts/Resources/Fonts/HeritageCare SDF.asset";
+    private const string EvaluateTextureFolder = "Assets/Resources/Art/UI/Extra/evaluate/";
     private static readonly Color Ink = InGameHudArtBuilder.Hex("443525");
     private static readonly Color Muted = InGameHudArtBuilder.Hex("78664e");
-    private static readonly Color Accent = InGameHudArtBuilder.Hex("a5573d");
+    private static readonly Color Accent = InGameHudArtBuilder.Hex("c4312a");
 
     [MenuItem("Tools/SSketch/Evaluation/Apply Woodland Review Style")]
     public static void Build()
@@ -30,47 +31,38 @@ public static class MorningReviewArtBuilder
             var panel = root.transform.Find("Panel") as RectTransform;
             panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, .5f);
             panel.anchoredPosition = Vector2.zero;
-            panel.sizeDelta = new Vector2(1120, 760);
-            StyleImage(panel.GetComponent<Image>(), "wood-frame", Color.white, true);
-            root.transform.Find("Dim").GetComponent<Image>().color = new Color(.12f, .16f, .12f, .64f);
+            panel.sizeDelta = new Vector2(720, 900);
+            var panelImage = panel.GetComponent<Image>();
+            panelImage.sprite = null;
+            panelImage.color = Color.clear;
+            panelImage.raycastTarget = true;
+            root.transform.Find("Dim").GetComponent<Image>().color = new Color(.06f, .07f, .06f, .72f);
 
-            // 이 도구의 장식만 갱신하고 기존 입력 부품과 참조는 유지한다.
+            // 이 도구의 장식만 갱신하고 기존 입력 부품과 참조는 유지한다. 실제 그림은
+            // 배경보다 먼저 그려서 evaluate-background의 투명한 구멍 안에서만 보이게 한다.
             var old = panel.Find("ReviewDecor");
             if (old) UnityEngine.Object.DestroyImmediate(old.gameObject);
-            var decor = InGameHudArtBuilder.Rect("ReviewDecor", panel, 0, 0, 1120, 760);
-            decor.SetAsFirstSibling();
-            Pic("ReviewPaper", decor, "paper-frame", 22, 22, 1076, 716);
-            Label("ReviewEyebrow", decor, "아침의 전시회  /  오늘의 주제", 52, 35, 500, 30, 22);
-            var underline = Pic("PaintUnderline", decor, "paint-orange", 52, 67, 150, 6);
-            underline.preserveAspect = false; underline.color = new Color(1,1,1,.65f);
-            Pic("ReviewBrush", decor, "icon-brush", 992, 40, 32, 32).color = Accent;
-            Pic("ReviewPencil", decor, "icon-pen", 1030, 40, 32, 32).color = Muted;
-            Pic("ArtworkMat", decor, "inset", 52, 176, 450, 548).color = InGameHudArtBuilder.Hex("ded2b4");
-            Pic("FormPaper", decor, "paper-frame", 526, 176, 542, 548);
-            Label("ScoreCaption", decor, "내가 주는 점수", 556, 194, 290, 36, 28);
-            Pic("ScoreStar", decor, "icon-star", 556, 242, 32, 32).color = Accent;
-            Label("ScoreMaximum", decor, "/ " + UI_MorningReview.MaximumScore, 756, 240, 110, 50, 27, Muted);
-            Label("ScoreMin", decor, "0점", 556, 350, 75, 32, 20, Muted);
-            Label("ScoreMax", decor, UI_MorningReview.MaximumScore + "점", 970, 350, 70, 32, 20, Muted, TextAlignmentOptions.MidlineRight);
-            Label("CommentCaption", decor, "한 줄 감상", 556, 387, 310, 36, 28);
-            Label("CommentCountLabel", decor, "0 / 60", 914, 547, 124, 26, 20, Muted, TextAlignmentOptions.MidlineRight);
-            Label("ReviewHelp", decor, "다른 그림은 전시장에서 선택해 주세요.", 556, 678, 482, 30, 20, Muted);
-            Label("CloseHint", decor, "ESC 닫기 · 등록 전 변경은 저장되지 않아요", 68, 684, 418, 28, 17, Muted, TextAlignmentOptions.Center);
+            var decor = InGameHudArtBuilder.Rect("ReviewDecor", panel, 0, 0, 720, 900);
+            var artworkMat = InGameHudArtBuilder.Rect("ArtworkMat", decor, 77, 297, 252, 319);
+            var formPaper = InGameHudArtBuilder.Rect("FormPaper", decor, 329, 297, 256, 326);
+            artworkMat.gameObject.SetActive(false);
+            formPaper.gameObject.SetActive(false);
 
             var title = Find<TextMeshProUGUI>(root, "TitleLabel");
-            Position(title.rectTransform, panel, 52, 78, 1016, 82);
-            TextStyle(title, 36, Ink); title.enableAutoSizing = true; title.fontSizeMin = 24; title.fontSizeMax = 36;
+            Position(title.rectTransform, panel, 90, 268, 493, 31);
+            TextStyle(title, 22, Ink, TextAlignmentOptions.Center);
+            title.enableAutoSizing = true; title.fontSizeMin = 16; title.fontSizeMax = 22;
             var progress = Find<TextMeshProUGUI>(root, "ProgressLabel");
-            Position(progress.rectTransform, panel, 70, 648, 414, 32);
-            TextStyle(progress, 24, Ink, TextAlignmentOptions.Center);
+            Position(progress.rectTransform, panel, 94, 565, 214, 20);
+            TextStyle(progress, 14, Ink, TextAlignmentOptions.Center);
             var anonymity = Find<TextMeshProUGUI>(root, "AnonymityLabel");
-            Position(anonymity.rectTransform, panel, 556, 579, 482, 26);
-            TextStyle(anonymity, 19, Muted);
+            anonymity.gameObject.SetActive(false);
 
             // 별도 경계 안에서만 FitInParent: 가로로 긴 그림도 입력 영역을 침범하지 않는다.
             var bounds = panel.Find("PreviewBounds") as RectTransform;
-            if (!bounds) bounds = InGameHudArtBuilder.Rect("PreviewBounds", panel, 70, 194, 414, 448);
-            Position(bounds, panel, 70, 194, 414, 448);
+            if (!bounds) bounds = InGameHudArtBuilder.Rect("PreviewBounds", panel, 94, 315, 214, 250);
+            Position(bounds, panel, 94, 315, 214, 250);
+            bounds.SetAsFirstSibling();
             var painting = Find<RawImage>(root, "PaintingImage");
             painting.transform.SetParent(bounds, false);
             painting.raycastTarget = false;
@@ -79,54 +71,73 @@ public static class MorningReviewArtBuilder
             fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fitter.aspectRatio = 820f / 1060f;
 
+            decor.SetSiblingIndex(1);
+            var background = EvaluatePic("EvaluateBackground", decor, "evaluate-background", 0, 0, 720, 900);
+            background.preserveAspect = true;
+            background.raycastTarget = false;
+            Label("ScoreCaption", decor, "내가 주는 점수", 351, 320, 189, 25, 19);
+            Pic("ScoreStar", decor, "icon-star", 351, 355, 27, 27).color = Accent;
+            Label("ScoreMaximum", decor, "/ " + UI_MorningReview.MaximumScore, 504, 354, 59, 36, 19, Muted,
+                TextAlignmentOptions.MidlineRight);
+            Label("ScoreMin", decor, "0점", 351, 443, 50, 20, 14, Muted);
+            Label("ScoreMax", decor, UI_MorningReview.MaximumScore + "점", 513, 443, 50, 20, 14, Muted,
+                TextAlignmentOptions.MidlineRight);
+            Label("CommentCaption", decor, "한 줄 감상", 351, 463, 189, 21, 19);
+            Label("CommentCountLabel", decor, "0 / 60", 482, 554, 81, 18, 14, Muted,
+                TextAlignmentOptions.MidlineRight);
+            var help = Label("ReviewHelp", decor, "다른 그림은 전시장에서 선택해 주세요.", 351, 610, 212, 16, 12,
+                Muted, TextAlignmentOptions.Center);
+            help.gameObject.SetActive(false);
+            Label("CloseHint", decor, "ESC 닫기", 101, 589, 200, 16, 13, Muted, TextAlignmentOptions.Center);
+
             var score = Find<TextMeshProUGUI>(root, "ScoreLabel");
-            Position(score.rectTransform, panel, 602, 234, 140, 58);
-            TextStyle(score, 44, Accent);
+            Position(score.rectTransform, panel, 382, 347, 119, 47);
+            TextStyle(score, 33, Accent);
             var slider = Find<Slider>(root, "ScoreSlider");
             slider.maxValue = UI_MorningReview.MaximumScore;
-            Position(slider.GetComponent<RectTransform>(), panel, 556, 296, 482, 48);
+            Position(slider.GetComponent<RectTransform>(), panel, 351, 394, 212, 48);
             // 얇은 선/손잡이뿐 아니라 48px 트랙 전체에서 클릭과 드래그를 받는다.
             var hitArea = slider.GetComponent<Image>();
             if (!hitArea) hitArea = slider.gameObject.AddComponent<Image>();
-            StyleImage(hitArea, "rounded-white", Color.clear, true);
+            hitArea.sprite = null; hitArea.color = Color.clear; hitArea.raycastTarget = true;
             var sliderBg = slider.transform.Find("Background").GetComponent<Image>();
-            StyleImage(sliderBg, "rounded-white", InGameHudArtBuilder.Hex("c8b997"));
-            Stretch(sliderBg.rectTransform, 0, 19, 0, 19);
+            StyleEvaluateImage(sliderBg, "evaluate-slider-background", Color.white);
+            Stretch(sliderBg.rectTransform, 0, 0, 0, 0);
             var fill = slider.fillRect.GetComponent<Image>();
-            StyleImage(fill, "rounded-white", Accent);
+            StyleEvaluateImage(fill, "evaluate-slider-progress", Color.white);
             var fillArea = slider.fillRect.parent as RectTransform;
-            Stretch(fillArea, 14, 19, 14, 19);
+            Stretch(fillArea, 12, 0, 12, 0);
             var handleArea = slider.handleRect.parent as RectTransform;
-            Stretch(handleArea, 14, 8, 14, 8);
+            Stretch(handleArea, 12, 0, 12, 0);
             var handle = slider.handleRect.GetComponent<Image>();
-            StyleImage(handle, "paint-orange", Color.white, true);
-            slider.handleRect.sizeDelta = new Vector2(32, 0);
+            StyleEvaluateImage(handle, "evaluate-slider-button", Color.white, true);
+            slider.handleRect.sizeDelta = new Vector2(44, 44);
             slider.targetGraphic = handle;
 
             var input = Find<TMP_InputField>(root, "CommentInput");
-            Position(input.GetComponent<RectTransform>(), panel, 556, 433, 482, 112);
-            StyleImage(input.GetComponent<Image>(), "inset", InGameHudArtBuilder.Hex("fff8e9"), true);
-            Stretch(input.textViewport, 16, 10, 16, 10);
+            Position(input.GetComponent<RectTransform>(), panel, 351, 486, 212, 67);
+            StyleEvaluateImage(input.GetComponent<Image>(), "evaluate-input", Color.white, true);
+            Stretch(input.textViewport, 14, 9, 14, 9);
             input.characterLimit = 60;
             // 한줄평을 화면에서 줄바꿈 표시한다. Enter는 기존처럼 입력을 확정한다.
             input.lineType = TMP_InputField.LineType.MultiLineSubmit;
             input.richText = false;
-            TextStyle(input.textComponent, 25, Ink, TextAlignmentOptions.TopLeft);
+            TextStyle(input.textComponent, 17, Ink, TextAlignmentOptions.TopLeft);
             input.textComponent.richText = false;
             var placeholder = input.placeholder as TMP_Text;
-            TextStyle(placeholder, 25, Muted, TextAlignmentOptions.TopLeft);
+            TextStyle(placeholder, 15, Muted, TextAlignmentOptions.TopLeft);
             placeholder.text = "어떤 부분이 마음에 들었나요?";
-            input.pointSize = 25;
+            input.pointSize = 17;
             input.caretColor = Ink; input.customCaretColor = true;
             input.selectionColor = new Color(.74f,.48f,.27f,.3f);
             var button = Find<Button>(root, "SubmitButton");
-            Position(button.GetComponent<RectTransform>(), panel, 556, 612, 482, 48);
+            Position(button.GetComponent<RectTransform>(), panel, 351, 572, 212, 34);
             StyleImage(button.GetComponent<Image>(), "button-primary", Color.white, true);
             var colors = button.colors;
             colors.highlightedColor = new Color(1f,.92f,.75f); colors.pressedColor = new Color(.78f,.68f,.54f);
             colors.selectedColor = colors.highlightedColor; colors.disabledColor = new Color(.6f,.6f,.6f,.6f);
             button.colors = colors;
-            TextStyle(Find<TextMeshProUGUI>(root, "SubmitLabel"), 27, InGameHudArtBuilder.Hex("fff4dc"), TextAlignmentOptions.Center);
+            TextStyle(Find<TextMeshProUGUI>(root, "SubmitLabel"), 19, InGameHudArtBuilder.Hex("fff4dc"), TextAlignmentOptions.Center);
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = LayerMask.NameToLayer("UI");
             root.SetActive(true);
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -153,6 +164,22 @@ public static class MorningReviewArtBuilder
         if (!image.sprite) throw new InvalidOperationException("평가 화면 스프라이트가 없습니다: " + sprite);
         image.type = image.sprite.border.sqrMagnitude > 0 ? Image.Type.Sliced : Image.Type.Simple;
         image.color = color; image.raycastTarget = raycast;
+    }
+    private static void StyleEvaluateImage(Image image, string sprite, Color color, bool raycast = false)
+    {
+        image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(EvaluateTextureFolder + sprite + ".png");
+        if (!image.sprite) throw new InvalidOperationException("평가 전용 스프라이트가 없습니다: " + sprite);
+        image.type = Image.Type.Simple;
+        image.preserveAspect = false;
+        image.color = color;
+        image.raycastTarget = raycast;
+    }
+    private static Image EvaluatePic(string name, Transform parent, string sprite, float x, float y, float w, float h)
+    {
+        var rect = InGameHudArtBuilder.Rect(name, parent, x, y, w, h);
+        var image = rect.gameObject.AddComponent<Image>();
+        StyleEvaluateImage(image, sprite, Color.white);
+        return image;
     }
     private static Image Pic(string name, Transform parent, string sprite, float x, float y, float w, float h) =>
         InGameHudArtBuilder.Pic(name, parent, sprite, x,y,w,h);
