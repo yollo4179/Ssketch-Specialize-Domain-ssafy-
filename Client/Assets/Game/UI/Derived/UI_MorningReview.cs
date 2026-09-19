@@ -26,12 +26,10 @@ public sealed class UI_MorningReview : UIWindow
     [SerializeField] private TMP_FontAsset _presentationFont;
     private enum eTexts
     {
-        TitleLabel,
-        ProgressLabel,
+        PromptLabel,
         ScoreLabel,
-        AnonymityLabel,
-        SubmitLabel,
-        CommentCountLabel
+        CommentCountLabel,
+        RatorLabel
     }
 
     private enum eButtons
@@ -57,12 +55,10 @@ public sealed class UI_MorningReview : UIWindow
     /// <summary>점수를 아직 안 낸 그림의 슬라이더 기본값입니다.</summary>
     private const int DefaultScore = 5;
 
-    private TextMeshProUGUI _titleLabel;
-    private TextMeshProUGUI _progressLabel;
+    private TextMeshProUGUI _promptLabel;
     private TextMeshProUGUI _scoreLabel;
-    private TextMeshProUGUI _anonymityLabel;
-    private TextMeshProUGUI _submitLabel;
     private TextMeshProUGUI _commentCountLabel;
+    private TextMeshProUGUI _ratorLabel;
     private Button _submitButton;
     private RawImage _paintingImage;
     private Slider _scoreSlider;
@@ -95,12 +91,10 @@ public sealed class UI_MorningReview : UIWindow
         Bind<Slider>(typeof(eSliders));
         Bind<TMP_InputField>(typeof(eInputFields));
 
-        _titleLabel = Get<TextMeshProUGUI>((int)eTexts.TitleLabel);
-        _progressLabel = Get<TextMeshProUGUI>((int)eTexts.ProgressLabel);
+        _promptLabel = Get<TextMeshProUGUI>((int)eTexts.PromptLabel);
         _scoreLabel = Get<TextMeshProUGUI>((int)eTexts.ScoreLabel);
-        _anonymityLabel = Get<TextMeshProUGUI>((int)eTexts.AnonymityLabel);
-        _submitLabel = Get<TextMeshProUGUI>((int)eTexts.SubmitLabel);
         _commentCountLabel = Get<TextMeshProUGUI>((int)eTexts.CommentCountLabel);
+        _ratorLabel = Get<TextMeshProUGUI>((int)eTexts.RatorLabel);
         _submitButton = Get<Button>((int)eButtons.SubmitButton);
         _paintingImage = Get<RawImage>((int)eRawImages.PaintingImage);
         _scoreSlider = Get<Slider>((int)eSliders.ScoreSlider);
@@ -108,11 +102,8 @@ public sealed class UI_MorningReview : UIWindow
 
         ValidateBindings();
 
-        ApplyFont(_titleLabel);
-        ApplyFont(_progressLabel);
+        ApplyFont(_promptLabel);
         ApplyFont(_scoreLabel);
-        ApplyFont(_anonymityLabel);
-        ApplyFont(_submitLabel);
         ApplyFont(_commentCountLabel);
         if (_commentInput.textComponent != null)
         {
@@ -124,9 +115,6 @@ public sealed class UI_MorningReview : UIWindow
             ApplyFont(placeholder);
         }
 
-        _titleLabel.text = "오늘의 그림";
-        _anonymityLabel.text = "누가 그렸는지는 공개되지 않아요";
-        _titleLabel.richText = false;
         _commentInput.richText = false;
 
         _scoreSlider.minValue = 0f;
@@ -153,8 +141,7 @@ public sealed class UI_MorningReview : UIWindow
 
     private void ValidateBindings()
     {
-        if (_titleLabel == null || _progressLabel == null || _scoreLabel == null
-            || _anonymityLabel == null || _submitLabel == null || _commentCountLabel == null)
+        if (_promptLabel == null || _scoreLabel == null || _commentCountLabel == null || _ratorLabel == null)
         {
             throw new InvalidOperationException("아침 평가 화면의 텍스트 바인딩에 실패했습니다.");
         }
@@ -189,13 +176,12 @@ public sealed class UI_MorningReview : UIWindow
     /// 않는다는 UI_DEVELOPMENT_RULES.md의 원칙 때문입니다.
     ///
     /// </summary>
-    public void BeginReview(PaintingReview review, string prompt)
+    public void BeginReview(PaintingReview review, string prompt, string raterName)
     {
         _review = review != null && review.Painting != null ? review : null;
 
-        _titleLabel.text = string.IsNullOrEmpty(prompt)
-            ? "오늘의 그림"
-            : prompt;
+        _promptLabel.text = prompt == null ? "주제:" : $"주제: {prompt}";
+        _ratorLabel.text = raterName == null ? "평가자: 익명" : $"평가자: {raterName}";
 
         ShowCurrent();
     }
@@ -205,18 +191,15 @@ public sealed class UI_MorningReview : UIWindow
         PaintingReview review = _review;
         if (review == null)
         {
-            _progressLabel.text = "평가할 그림이 없습니다";
             _scoreSlider.SetValueWithoutNotify(DefaultScore);
             _scoreLabel.text = DefaultScore + " 점";
             _commentInput.SetTextWithoutNotify(string.Empty);
             OnCommentChanged(string.Empty);
-            _submitLabel.text = "평가 등록";
             _submitButton.interactable = false;
             ClearPreview();
             return;
         }
 
-        _progressLabel.text = "이 그림 평가";
 
         // 이미 점수를 낸 그림이면 낸 값을 그대로 되살립니다 — 고치러 다시 온 사람에게
         // 기본값 5를 보여 주면 "내가 몇 점 줬더라"를 화면이 지워 버립니다.
@@ -229,7 +212,6 @@ public sealed class UI_MorningReview : UIWindow
         _commentInput.SetTextWithoutNotify(review.LocalComment);
         OnCommentChanged(_commentInput.text);
 
-        _submitLabel.text = review.HasLocalReview ? "평가 수정" : "평가 등록";
         _submitButton.interactable = true;
 
         ShowPainting(review.Painting);

@@ -46,7 +46,7 @@ public sealed class MorningReviewUITests
     public void 선택한_그림_하나만_열고_좌우_전환_버튼을_표시하지_않는다()
     {
         List<PaintingReview> reviews = Reviews(3);
-        _card.BeginReview(reviews[1], "테스트 주제");
+        _card.BeginReview(reviews[1], "테스트 주제", "테스트 평가자");
 
         TextMeshProUGUI progress = Find<TextMeshProUGUI>("ProgressLabel");
         Transform previous = _card.transform.Find("Panel/PreviousButton");
@@ -68,16 +68,16 @@ public sealed class MorningReviewUITests
             submitted = review;
             _ui.Close<UI_MorningReview>();
         };
-        _card.BeginReview(selected, null);
+        _card.BeginReview(selected, null, null);
 
         Slider score = Find<Slider>("ScoreSlider");
         Button submit = Find<Button>("SubmitButton");
 
-        score.value = 8f;
+        score.value = 4f;
         submit.onClick.Invoke();
 
         Assert.AreSame(selected, submitted);
-        Assert.AreEqual(8, selected.LocalScore);
+        Assert.AreEqual(4, selected.LocalScore);
         Assert.IsFalse(reviews[0].HasLocalReview);
         Assert.IsFalse(reviews[2].HasLocalReview);
         Assert.IsFalse(_card.IsOpen);
@@ -105,23 +105,23 @@ public sealed class MorningReviewUITests
     {
         var review = Reviews(1)[0];
         var comment = new string('림',60);
-        review.SubmitLocalReview(10,comment);
-        _card.BeginReview(review,"긴 주제와 평가 입력");
-        Assert.AreEqual(10,Find<Slider>("ScoreSlider").value);
+        review.SubmitLocalReview(UI_MorningReview.MaximumScore,comment);
+        _card.BeginReview(review,"긴 주제와 평가 입력", "테스트 평가자");
+        Assert.AreEqual(UI_MorningReview.MaximumScore,Find<Slider>("ScoreSlider").value);
         Assert.AreEqual(comment,Find<TMP_InputField>("CommentInput").text);
         Assert.AreEqual("60 / 60",Find<TextMeshProUGUI>("CommentCountLabel").text);
         Assert.AreEqual("평가 수정",Find<TextMeshProUGUI>("SubmitLabel").text);
         Find<TMP_InputField>("CommentInput").text = "저장하지 않음";
         _ui.Close<UI_MorningReview>();
         _ui.Open<UI_MorningReview>();
-        _card.BeginReview(review,"긴 주제와 평가 입력");
+        _card.BeginReview(review,"긴 주제와 평가 입력", "테스트 평가자");
         Assert.AreEqual(comment,Find<TMP_InputField>("CommentInput").text);
     }
 
     [Test]
     public void 그림이_없으면_등록하지_않고_미리보기를_지운다()
     {
-        _card.BeginReview(null,null);
+        _card.BeginReview(null,null,null);
         Assert.IsFalse(Find<Button>("SubmitButton").interactable);
         Assert.IsNull(Find<RawImage>("PaintingImage").texture);
         Assert.AreEqual(0,Find<RawImage>("PaintingImage").color.a);
@@ -129,9 +129,9 @@ public sealed class MorningReviewUITests
     }
 
     [Test]
-    public void 입력은_60자_평문이며_점수는_0부터10까지_정수다()
+    public void 입력은_60자_평문이며_점수는_0부터5까지_정수다()
     {
-        _card.BeginReview(Reviews(1)[0],"<b>태그도 주제의 일부</b>");
+        _card.BeginReview(Reviews(1)[0],"<b>태그도 주제의 일부</b>", "테스트 평가자");
         var input = Find<TMP_InputField>("CommentInput");
         Assert.AreEqual(60,input.characterLimit);
         Assert.IsFalse(input.richText);
@@ -144,12 +144,12 @@ public sealed class MorningReviewUITests
         Assert.AreEqual("60 / 60",Find<TextMeshProUGUI>("CommentCountLabel").text);
         var slider = Find<Slider>("ScoreSlider");
         Assert.AreEqual(0,slider.minValue);
-        Assert.AreEqual(10,slider.maxValue);
+        Assert.AreEqual(UI_MorningReview.MaximumScore,slider.maxValue);
         Assert.IsTrue(slider.wholeNumbers);
         slider.value = 0;
         Assert.AreEqual("0 점",Find<TextMeshProUGUI>("ScoreLabel").text);
-        slider.value = 10;
-        Assert.AreEqual("10 점",Find<TextMeshProUGUI>("ScoreLabel").text);
+        slider.value = UI_MorningReview.MaximumScore;
+        Assert.AreEqual(UI_MorningReview.MaximumScore + " 점",Find<TextMeshProUGUI>("ScoreLabel").text);
     }
 
     [TestCase(3f)]

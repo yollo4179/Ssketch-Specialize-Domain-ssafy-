@@ -1,5 +1,10 @@
 # Current Implementation State
 
+- 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 추가했다. 저장된 현재 씬 구성을 보관하고 빈 임시 씬에서 실제 `UIRoot`/`UIManager`/`UI_MorningReview`와 EventSystem을 Play Mode로 구동해 슬라이더, 60자 한줄평, 등록, ESC 닫기를 입력으로 확인한다. 종료하면 이전 씬 구성을 복원하며 런타임 코드는 변경하지 않았다. Runtime/Editor 빌드 오류 0, Unity 메뉴 직접 실행은 미검증.
+- 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Open Review UI Preview`에서 실제 `UI_MorningReview` 프리팹을 런타임과 같은 UIRoot/UIManager 경로로 렌더해 에디터 창에 표시한다. 일반·긴 주제/60자·그림 없음 상태와 5개 해상도를 전환할 수 있으며 인게임 상태는 변경하지 않는다. Runtime/Editor 빌드 오류 0. Unity 메뉴 직접 실행은 미검증.
+
+- 2026-09-18: 평가 입력 UI를 `Resources/Art/UI/Extra/evaluate`의 전용 배경·입력·슬라이더 에셋으로 교체했다. 실제 그림은 배경보다 뒤에서 좌측 투명 구멍에 표시하며, 0~5점 슬라이더·60자 한줄평·기존 평가 완료 버튼 동작은 유지한다. Runtime/Editor 빌드 오류 0. Unity가 다른 인스턴스에서 프로젝트를 점유해 Play Mode 렌더 검증은 미실행.
+
 - 2026-09-18: LoadingScene은 이젤 앞 하단의 메인 화면 나무 판자 위에 `로딩 중... N%`를 표시하고 실제·미리보기 진행률과 동기화한다. 밤 배경에서는 판자에 메인 화면과 같은 밤 틴트를 적용한다. Unity Play Mode 시각 검증 미실행.
 
 - 2026-09-18: Unity 메뉴 `Tools/Game UI/Preview Loading Progress (5 Seconds)`로 LoadingScene을 열어 실제 씬 전환 없이 5초 동안 0→100% 로딩 연출을 확인할 수 있다. 100% 상태는 Play Mode 종료 전까지 유지된다. 메뉴 수동 검증 미실행.
