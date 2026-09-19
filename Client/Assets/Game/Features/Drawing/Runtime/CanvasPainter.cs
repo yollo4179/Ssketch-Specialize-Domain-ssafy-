@@ -90,8 +90,37 @@ public sealed class CanvasPainter : MonoBehaviour
     /// <summary>지금 붓 종류입니다(일반·스프레이·스테디 펜).</summary>
     public eBrushType Brush => _brush;
 
+    /// <summary>현재 캔버스에서 이 플레이어가 되돌릴 수 있는 확정 스트로크가 있는지 반환합니다.</summary>
+    public bool CanUndo => NetworkBinding != null
+        ? NetworkBinding.CanUndo
+        : _surface != null && _surface.CanUndoLastStrokeBy(ArtistLabel);
+
+    /// <summary>굵기 슬라이더가 표시하고 변경하는 0~1 값입니다.</summary>
+    public float StrokeWidthNormalized
+    {
+        get
+        {
+            if (_config == null || Mathf.Approximately(_config.MinStrokeWidth, _config.MaxStrokeWidth))
+                return 0f;
+
+            return Mathf.InverseLerp(_config.MinStrokeWidth, _config.MaxStrokeWidth, _pendingWidth);
+        }
+        set
+        {
+            if (_config == null) return;
+            _pendingWidth = Mathf.Lerp(_config.MinStrokeWidth, _config.MaxStrokeWidth, Mathf.Clamp01(value));
+        }
+    }
+
     /// <summary>붓을 다음 종류로 넘깁니다. B 키와 같은 일을 합니다.</summary>
     public void CycleBrush() => _brush = (eBrushType)(((int)_brush + 1) % 3);
+
+    /// <summary>도구 패널에서 붓을 직접 선택합니다. 붓을 고르면 지우개 모드는 해제됩니다.</summary>
+    public void SelectBrush(eBrushType brush)
+    {
+        _brush = brush;
+        _isEraserActive = false;
+    }
 
     /// <summary>내가 그린 마지막 스트로크를 무릅니다. Ctrl+Z 와 같은 일을 합니다.</summary>
     /// <remarks>
@@ -110,6 +139,30 @@ public sealed class CanvasPainter : MonoBehaviour
     {
         screenPoint = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
         return _surface != null && TryGetCursorUv(out _);
+    }
+
+    /// <summary>그림 면이 지금 화면에서 차지하는 픽셀 영역입니다. HUD가 그림 면을 피해 자리를 잡을 때 씁니다.</summary>
+    public bool TryGetSurfaceScreenRect(out Rect screenRect)
+    {
+        screenRect = default;
+        Camera activeCamera = Camera.main;
+        if (_surface == null || activeCamera == null) return false;
+
+        // PaintingSurface 로컬 (-0.5~0.5)이 UV 0~1과 같습니다(TryGetUv 참고).
+        Transform surfaceTransform = _surface.transform;
+        Vector2 min = new Vector2(float.MaxValue, float.MaxValue);
+        Vector2 max = new Vector2(float.MinValue, float.MinValue);
+        for (int corner = 0; corner < 4; corner++)
+        {
+            Vector3 local = new Vector3(corner % 2 == 0 ? -0.5f : 0.5f, corner < 2 ? -0.5f : 0.5f, 0f);
+            Vector3 screen = activeCamera.WorldToScreenPoint(surfaceTransform.TransformPoint(local));
+            if (screen.z <= 0f) return false;
+            min = Vector2.Min(min, screen);
+            max = Vector2.Max(max, screen);
+        }
+
+        screenRect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        return true;
     }
 
     private Color[] _paletteCache;
@@ -232,6 +285,7 @@ public sealed class CanvasPainter : MonoBehaviour
         PlayerCameraController.SuppressCursorLock = true;
         PlayerCameraController.SuppressViewToggle = true;
         PlayerCameraController.Local?.BeginFixedView(_editingViewTarget);
+        GetComponent<DrawingHud>()?.Show();
         return true;
     }
 
@@ -245,6 +299,7 @@ public sealed class CanvasPainter : MonoBehaviour
 
         EndStrokeIfActive();
         IsEditing = false;
+        GetComponent<DrawingHud>()?.Hide();
         PlayerCameraController.Local?.EndFixedView(_editingViewTarget);
         _editingViewTarget = null;
         PlayerCameraController.SuppressCursorLock = _previousSuppressCursorLock;
@@ -629,47 +684,6 @@ public sealed class CanvasPainter : MonoBehaviour
         canvasRenderer.receiveShadows = false;
 
         return canvasObject.transform;
-    }
-
-    // -- 프로토타입 HUD ---------------------------------------------------
-    // 완전판 §1.3이 요구하는 "실제 물감 팔레트 형태"의 UI는 UI_DEVELOPMENT_RULES.md
-    // 절차대로 따로 만들 슬라이스다. 그전까지는 지금 도구 상태가 보이지 않으면 조작
-    // 자체를 확인할 수 없으므로, AGENTS.md가 허용하는 범위(프로토타입/디버그 UI)에서
-    // OnGUI로 최소한만 띄운다.
-
-    private void OnGUI()
-    {
-        if (!IsEditing || _config == null)
-        {
-            return;
-        }
-
-        GUIStyle style = new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 14,
-            alignment = TextAnchor.UpperLeft,
-            padding = new RectOffset(12, 12, 10, 10),
-        };
-        style.normal.textColor = Color.white;
-
-        string tool = _isEraserActive ? "지우개" : BrushLabel();
-        string text =
-            (NetworkBinding != null ? NetworkBinding.Status + "\n" : string.Empty) +
-            "도구: " + tool + "   굵기: " + _pendingWidth.ToString("0.000") + "\n" +
-            "색: " + (_selectedColorIndex + 1) + " / " + _config.PaletteCount + "\n" +
-            "1~8 색   B 브러쉬   X 지우개   휠 굵기   Ctrl+Z 되돌리기   F 종료";
-
-        GUI.Box(new Rect(16f, Screen.height - 96f, 420f, 80f), text, style);
-    }
-
-    private string BrushLabel()
-    {
-        switch (_brush)
-        {
-            case eBrushType.Spray: return "스프레이";
-            case eBrushType.SteadyPen: return "스테디 펜";
-            default: return "일반 붓";
-        }
     }
 
     private void OnDisable()

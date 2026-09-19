@@ -25,6 +25,22 @@
 
 - 2026-09-18: 평가 UI 공통 OnEscape 처리 추가. 직접 ESC 감지와 GameInstance 공통 디스패치가 동일한 종료·커서 복귀 경로 사용. Unity Play Mode 미실행.
 
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- 그림 편집 HUD를 승인된 RightPanelUI 패키지(목재 판·주제 카드·8색·붓/지우개·굵기·Undo)로
+  교체했다. Sprite는 `Assets/Game/UI/InGame/Textures/DrawingTool/RightPanel`, 프리팹은
+  `Resources/Drawing/PF_InGameDrawingPanel`(600x958 설계 단위, 오른쪽 가운데 고정).
+- `DrawingHud`가 매 프레임 실제 그림 면의 화면 영역(`CanvasPainter.TryGetSurfaceScreenRect`)을
+  읽어 패널을 그림 면 오른쪽 여백에 균일 축소(0.5~1.0)한다. 16:9에서 약 0.95배.
+- 화면 색 순서는 빨·주·노·초/파·보·흰·검이며 DrawingConfig 팔레트 인덱스(0=검정)로 매핑한다.
+  네트워크 인덱스와 숫자키 1~8 대응은 그대로다.
+- 붓 버튼: 지우개 중이면 붓으로 복귀, 이미 붓이면 다음 붓 종류(B 키와 동일). 기본 붓이 아닐 때만
+  붓 아래 종이 꼬리표로 종류를 표시한다. 지우개 버튼은 지우개를 켠다(X 키는 기존대로 토글).
+- 그림 편집 중(`PaintingEasel.AnyPaintingActive`)에는 `UI_DayStatus` 가운데 "오늘의 주제" 카드를 숨긴다.
+- 검증: 컴파일 오류 0, `DrawingToolUITests` 4/4 통과. InGameSandbox Play Mode(2560x1440)에서
+  이젤 진입, 가운데 주제 숨김, 8칸 색 매핑, 붓/지우개/붓 종류, 슬라이더, 획 후 Undo 활성을 확인.
+  16:9 외 화면비, 온라인 매치, 밤 보강 경로는 미확인.
+
 ## 2026-09-18 — 평가 UI 종료 시 커서 복귀
 
 - 평가 UI가 제출·ESC·페이즈 종료로 닫히면 커서를 즉시 Locked/숨김 상태로 복귀한다. 추가 좌클릭 불필요.
