@@ -140,6 +140,19 @@
 > 아니라 **유지되는 변경**입니다. 서버는 여전히 역할 A 소유이므로 손대기 전에 승인을 받되,
 > "밤 시간 하나뿐"은 더 이상 맞지 않습니다.
 
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- `feat/ingame-drawing-ui`. 09-18의 원본 시안 분리판을 사용자가 준 RightPanelUI 패키지
+  (`Downloads/unity_paint_tool_ui_package`) 기반으로 다시 만들었다(커밋 전 작업 교체).
+- 재생성: `Tools/SSketch/InGame/Build Drawing Tool UI` → `Render Drawing Tool Preview`.
+  선택 링 두 장은 `Art/UI/Source/DrawingPanel/make_selection_rings.py <패키지 RightPanelUI> <프로젝트 RightPanel>`로
+  만든다. 패키지 원본 `Tools/selection_ring.png`는 알파가 0/255뿐이고 검정·순노랑 테두리 잔여가
+  있어 그대로 쓰면 계단 현상이 난다.
+- 붓 아이콘은 사용자 요청으로 지우개보다 작게(148 vs 184 단위) 둔다.
+- 이전 판 잔여물(`Textures/DrawingTool/reference-tool-parts.png`, `drawing-panel-reference.png`)은 사용자 요청으로 삭제했다.
+- 미확인: 16:9 외 화면비 실측, 온라인 매치, 밤 보강(Painting) 진입 시 패널 위치.
+- 작업 전부터 있던 폰트/ProjectConfig/전투/캐릭터/시작 화면 meta 변경은 건드리지 않았다.
+
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 
 - PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.

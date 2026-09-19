@@ -35,6 +35,13 @@
 - 2026-09-18: 평가 카드 슬라이더·만점 문구·재생성 도구를 5점 기준으로 동기화, 평가 컷씬 제목 Y 6%→18%. Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미실행.
 
 
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- 그림 도구 HUD를 RightPanelUI 에셋 패널로 교체, 그림 면 오른쪽 여백 자동 맞춤, 편집 중 가운데 주제 카드 숨김.
+- 패키지 selection_ring의 이진 알파·배경 잔여 픽셀을 정리하고 같은 색 프로파일로 팔레트 선택 링을 생성.
+- 컴파일 오류 0, DrawingToolUITests 4/4, InGameSandbox Play Mode 2560x1440 확인.
+
+
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 
 - PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.
