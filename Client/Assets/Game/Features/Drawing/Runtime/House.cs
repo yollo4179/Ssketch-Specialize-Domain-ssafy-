@@ -129,6 +129,17 @@ public sealed class House : MonoBehaviour
         Painting painting = other.GetComponentInParent<Painting>();
         if (painting == null) return;
 
+        // <b>이 집에 전시된 그림이 존을 벗어나는 것은 "나감"이 아닙니다.</b>
+        //
+        // 배달 존은 문 앞 반경 4m 인데, ReceivePainting 은 그림을 <b>실내 이젤</b>로
+        // 순간이동시킵니다(TryPlaceSlotOnInteriorEasel). 그 자리가 존 밖이면 배달하는
+        // 순간 OnTriggerExit 가 나면서 서버에 "집 밖" 으로 보고됩니다 — 들어가자마자
+        // 나갔다고 하는 셈이라 소유권이 넘어가지 않고, 밖에 있는 것으로 판정돼
+        // 빛기둥까지 섭니다.
+        //
+        // 실제 로그가 그랬습니다: house=10 → house=0, house=15 → house=0 …
+        if (painting.CurrentHouse == this) return;
+
         ArtworkHouseReporter.ReportExited(this, painting);
     }
 
