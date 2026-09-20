@@ -21,6 +21,9 @@ public:
 	static bool HandleSimulationReady(
 		ClientSession& session,
 		const HostAuthorityPacket::C2SSimulationReadyRequestPacket& packet);
+	static bool HandleMigrationReady(
+		ClientSession& session,
+		const HostAuthorityPacket::C2SHostMigrationReadyRequestPacket& packet);
 
 	static bool HandleCharacterInteraction(
 		ClientSession& session,

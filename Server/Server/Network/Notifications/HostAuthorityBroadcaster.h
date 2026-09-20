@@ -38,6 +38,9 @@ public:
 	const std::shared_ptr<Room>& room,
 	uint32 startHostTick,
 	uint32 randomSeed);
+	static bool SendMigrationSeed(
+		ClientSession& sourceSession,
+		const HostAuthorityMigrationInfo& migration);
     static void SendObjectCommit(
 		ClientSession& target,
 		const HostAuthorityPacket::C2SHostObjectStateCommitRequestPrefix& sourcePrefix,

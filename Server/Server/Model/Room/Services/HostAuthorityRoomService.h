@@ -4,6 +4,7 @@
 #include "Model/Room/Types/Host/HostAuthorityInputTypes.h"
 
 #include <span>
+#include <array>
 #include <unordered_map>
 #include <unordered_set>
 class HostAuthorityRoomService final
@@ -23,6 +24,9 @@ public:
 	bool EndIfStalled(const HostAuthorityRoomAccess& room,
 		uint32 serverTick, uint32 timeoutMilliseconds,
 		HostAuthorityEndedInfo& endedInfo);
+	bool EndMigrationIfTimedOut(const HostAuthorityRoomAccess& room,
+		uint32 serverTick, uint32 timeoutMilliseconds,
+		HostAuthorityEndedInfo& endedInfo);
 public:
 /*---------- 권한 상태 및 검증 ----------*/
 public:
@@ -32,6 +36,7 @@ public:
 	bool IsWaitingRoomActive() const;
 	HostAuthorityWorldContext GetContext() const;
 	uint32 GetLatestHostTick() const;
+	bool TryGetMigrationInfo(HostAuthorityMigrationInfo& info) const;
 	bool ValidateInput(const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId, EntityId actorEntityId) const;
@@ -45,7 +50,11 @@ public:
 		const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
 		uint32 snapshotId, uint32 hostTick, uint8 partIndex, uint8 partCount,
-		std::span<const EntityId> characterEntityIds);
+		std::span<const EntityId> characterEntityIds,
+		std::span<const HostAuthorityCharacterMigrationSeed> characterSeeds);
+	bool AcceptMigrationReady(
+		const HostAuthorityRoomAccess& room,
+		const HostAuthorityMigrationReadyRequest& request);
 	HostAuthorityMutationResult AcceptObjectSpawn(
 		const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context, PlayerId hostPlayerId,
@@ -126,6 +135,14 @@ private:
 	uint32 _latestSnapshotId = 0;
 	uint8 _latestSnapshotPartCount = 0;
 	uint32 _latestSnapshotPartMask = 0;
+	std::array<std::vector<HostAuthorityCharacterMigrationSeed>, 32>
+		_snapshotCharacterSeedsByPart{};
+	std::vector<HostAuthorityCharacterMigrationSeed> _latestCompleteCharacterSeeds;
+	bool _migrationPending = false;
+	uint64 _migrationIdentifier = 0;
+	uint64 _nextMigrationIdentifier = 1;
+	PlayerId _migrationHostPlayerId = InvalidPlayerId;
+	std::vector<HostAuthorityCharacterMigrationSeed> _migrationCharacterSeeds;
 	std::unordered_map<EntityId, HostAuthorityEntityMirror> _entities;
 	std::unordered_map<uint32, HostAuthorityEffectMirror> _effects;
 	std::unordered_map<uint64, HostAuthorityObjectInteractionMirror> _objectInteractions;

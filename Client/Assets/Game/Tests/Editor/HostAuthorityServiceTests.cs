@@ -196,6 +196,52 @@ public sealed class HostAuthorityServiceTests
         Assert.AreEqual(1, worldChanges, "재전송으로 상태를 두 번 비웠다.");
     }
 
+    [Test]
+    public void 호스트_교체_seed는_현재_context에서만_전달된다()
+    {
+        int received = 0;
+        HostMigrationSeedNotification latest = null;
+        _session.MigrationSeedReceived += seed =>
+        {
+            received++;
+            latest = seed;
+        };
+
+        _tcp.Receive(new HostMigrationSeedNotification(
+            World, 1UL, false, Array.Empty<HostMigrationCharacterSeed>()));
+        Assert.AreEqual(0, received, "2502 전에 migration seed를 받았다.");
+
+        _tcp.Receive(Context(World));
+        _tcp.Receive(new HostMigrationSeedNotification(
+            NextWorld, 2UL, false, Array.Empty<HostMigrationCharacterSeed>()));
+        Assert.AreEqual(0, received, "다른 context의 migration seed를 받았다.");
+
+        _tcp.Receive(new HostMigrationSeedNotification(
+            World,
+            3UL,
+            true,
+            new[] { new HostMigrationCharacterSeed(2u, 1f, 2f, 3f, 90f) }));
+        Assert.AreEqual(1, received);
+        Assert.AreEqual(3UL, latest.MigrationIdentifier);
+    }
+
+    [Test]
+    public void 호스트_교체_복원_완료는_현재_context와_disposition을_보낸다()
+    {
+        _tcp.Receive(Context(World));
+
+        _session.MarkMigrationReadyAsync(
+            9UL,
+            HostMigrationRestoreDisposition.SeedApplied).GetAwaiter().GetResult();
+
+        Assert.AreEqual(1, _tcp.Sent.Count);
+        Assert.IsInstanceOf<HostMigrationReadyRequest>(_tcp.Sent[0]);
+        var request = (HostMigrationReadyRequest)_tcp.Sent[0];
+        Assert.AreEqual(World, request.World);
+        Assert.AreEqual(9UL, request.MigrationIdentifier);
+        Assert.AreEqual(HostMigrationRestoreDisposition.SeedApplied, request.Disposition);
+    }
+
     /// <summary>
     /// 시계 왕복이 아직 없어도 추정 tick은 흘러야 합니다. 얼어붙으면 입력이 한 tick만
     /// 기록되고, 화면에서는 캐릭터가 첫 걸음만 떼고 멈춥니다.

@@ -142,6 +142,8 @@ public:
 
 	bool EndHostAuthorityIfStalled(
 		const HostAuthorityStallCheckRequest& request);
+	bool EndHostAuthorityMigrationIfTimedOut(
+		const HostAuthorityStallCheckRequest& request);
 
 	bool IsHostAuthorityActive() const;
 
@@ -149,6 +151,7 @@ public:
 
 	HostAuthorityWorldContext GetHostAuthorityContext() const;
 	uint32 GetHostAuthorityLatestHostTick() const;
+	bool TryGetHostAuthorityMigrationInfo(HostAuthorityMigrationInfo& info) const;
 
 	bool ValidateHostAuthorityInput(
 		const HostAuthorityInputValidationRequest& request) const;
@@ -157,6 +160,7 @@ public:
 		const HostAuthoritySourceValidationRequest& request) const;
 
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthoritySnapshotRequest& request);
+	bool AcceptHostMigrationReady(const HostAuthorityMigrationReadyRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityObjectSpawnRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityObjectDespawnRequest& request);
 	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityStateEffectRequest& request);

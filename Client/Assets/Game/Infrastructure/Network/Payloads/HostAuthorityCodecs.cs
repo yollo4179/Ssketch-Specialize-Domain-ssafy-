@@ -624,6 +624,122 @@ public sealed class SimulationReadyRequestCodec : IPayloadCodec<SimulationReadyR
     }
 }
 
+public sealed class HostMigrationSeedNotificationCodec :
+    IPayloadCodec<HostMigrationSeedNotification>
+{
+    public byte[] Encode(HostMigrationSeedNotification message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        if (message.MigrationIdentifier == 0)
+            throw new ProtocolViolationException("Migration identifier cannot be zero.");
+        if (message.Characters.Count > 4)
+            throw new ProtocolViolationException("Migration seed cannot contain more than four characters.");
+        if (message.HasSeed != (message.Characters.Count > 0))
+            throw new ProtocolViolationException("Migration hasSeed and character count disagree.");
+
+        PacketWriter writer = new PacketWriter(
+            HostAuthorityProtocol.MigrationSeedPrefixBodySize +
+            HostAuthorityProtocol.MigrationCharacterSeedSize * message.Characters.Count);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt64(message.MigrationIdentifier);
+        writer.WriteUInt8(message.HasSeed ? (byte)1 : (byte)0);
+        writer.WriteUInt8((byte)message.Characters.Count);
+        for (int index = 0; index < message.Characters.Count; index++)
+        {
+            HostMigrationCharacterSeed seed = message.Characters[index];
+            if (seed.EntityIdentifier == 0 ||
+                !IsFinite(seed.PositionX) || !IsFinite(seed.PositionY) ||
+                !IsFinite(seed.PositionZ) || !IsFinite(seed.VisualYaw))
+            {
+                throw new ProtocolViolationException("Migration seed contains an invalid character state.");
+            }
+            writer.WriteUInt32(seed.EntityIdentifier);
+            writer.WriteSingle(seed.PositionX);
+            writer.WriteSingle(seed.PositionY);
+            writer.WriteSingle(seed.PositionZ);
+            writer.WriteSingle(seed.VisualYaw);
+        }
+        return writer.ToArray();
+    }
+
+    public HostMigrationSeedNotification Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        ulong migrationIdentifier = reader.ReadUInt64();
+        byte hasSeedRaw = reader.ReadUInt8();
+        byte count = reader.ReadUInt8();
+        if (migrationIdentifier == 0 || hasSeedRaw > 1 || count > 4 ||
+            (hasSeedRaw == 1) != (count > 0))
+        {
+            throw new ProtocolViolationException("Invalid host migration seed header.");
+        }
+        if (reader.Remaining != count * HostAuthorityProtocol.MigrationCharacterSeedSize)
+            throw new ProtocolViolationException("Host migration seed length does not match its count.");
+
+        var characters = new List<HostMigrationCharacterSeed>(count);
+        var entities = new HashSet<uint>();
+        for (int index = 0; index < count; index++)
+        {
+            uint entityIdentifier = reader.ReadUInt32();
+            if (entityIdentifier == 0 || !entities.Add(entityIdentifier))
+                throw new ProtocolViolationException("Migration seed contains an invalid or duplicate entity.");
+            characters.Add(new HostMigrationCharacterSeed(
+                entityIdentifier,
+                reader.ReadFiniteSingle("migration.positionX"),
+                reader.ReadFiniteSingle("migration.positionY"),
+                reader.ReadFiniteSingle("migration.positionZ"),
+                reader.ReadFiniteSingle("migration.visualYaw")));
+        }
+        reader.EnsureFullyConsumed(nameof(HostMigrationSeedNotification));
+        return new HostMigrationSeedNotification(
+            world, migrationIdentifier, hasSeedRaw == 1, characters);
+    }
+
+    private static bool IsFinite(float value) =>
+        !float.IsNaN(value) && !float.IsInfinity(value);
+}
+
+public sealed class HostMigrationReadyRequestCodec :
+    IPayloadCodec<HostMigrationReadyRequest>
+{
+    public byte[] Encode(HostMigrationReadyRequest message)
+    {
+        if (message == null) throw new ArgumentNullException(nameof(message));
+        if (message.MigrationIdentifier == 0 ||
+            (message.Disposition != HostMigrationRestoreDisposition.SeedApplied &&
+             message.Disposition != HostMigrationRestoreDisposition.SpawnFallback))
+        {
+            throw new ProtocolViolationException("Invalid host migration ready request.");
+        }
+
+        PacketWriter writer = new PacketWriter(HostAuthorityProtocol.MigrationReadyBodySize);
+        HostAuthorityCodecUtility.WriteWorldContext(writer, message.World);
+        writer.WriteUInt64(message.MigrationIdentifier);
+        writer.WriteUInt8((byte)message.Disposition);
+        return writer.ToArray();
+    }
+
+    public HostMigrationReadyRequest Decode(ReadOnlyMemory<byte> payload)
+    {
+        PacketReader reader = new PacketReader(payload.Span);
+        HostWorldContext world = HostAuthorityCodecUtility.ReadWorldContext(ref reader);
+        ulong migrationIdentifier = reader.ReadUInt64();
+        byte dispositionRaw = reader.ReadUInt8();
+        reader.EnsureFullyConsumed(nameof(HostMigrationReadyRequest));
+        if (migrationIdentifier == 0 ||
+            (dispositionRaw != (byte)HostMigrationRestoreDisposition.SeedApplied &&
+             dispositionRaw != (byte)HostMigrationRestoreDisposition.SpawnFallback))
+        {
+            throw new ProtocolViolationException("Invalid host migration ready request.");
+        }
+        return new HostMigrationReadyRequest(
+            world,
+            migrationIdentifier,
+            (HostMigrationRestoreDisposition)dispositionRaw);
+    }
+}
+
 public sealed class SimulationStartedNotificationCodec : IPayloadCodec<SimulationStartedNotification>
 {
     public byte[] Encode(SimulationStartedNotification message)

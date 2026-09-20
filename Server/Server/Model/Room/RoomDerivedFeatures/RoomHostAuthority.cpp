@@ -90,10 +90,32 @@ HostAuthorityWorldContext Room::GetHostAuthorityContext() const
 	return m_hostAuthorityService.GetContext();
 }
 
+bool Room::EndHostAuthorityMigrationIfTimedOut(
+	const HostAuthorityStallCheckRequest& request)
+{
+	{
+		LockGuard lock(m_lock);
+		if (!m_hostAuthorityService.EndMigrationIfTimedOut(
+			GetHostAuthorityRoomAccessLocked(), request.ServerTick,
+			request.TimeoutMilliseconds, request.EndedInfo))
+		{
+			return false;
+		}
+	}
+	FinalizeMatchState(GameLoopEndReason::HostStalled);
+	return true;
+}
+
 uint32 Room::GetHostAuthorityLatestHostTick() const
 {
 	LockGuard lock(m_lock);
 	return m_hostAuthorityService.GetLatestHostTick();
+}
+
+bool Room::TryGetHostAuthorityMigrationInfo(HostAuthorityMigrationInfo& info) const
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.TryGetMigrationInfo(info);
 }
 
 bool Room::ValidateHostAuthorityInput(
@@ -121,7 +143,14 @@ HostAuthorityMutationResult Room::AcceptHostSnapshot(const HostAuthoritySnapshot
 	return m_hostAuthorityService.AcceptSnapshot(
 		GetHostAuthorityRoomAccessLocked(), request.Context, request.HostPlayerId,
 		request.SnapshotId, request.HostTick, request.PartIndex, request.PartCount,
-		request.CharacterEntityIds);
+		request.CharacterEntityIds, request.CharacterSeeds);
+}
+
+bool Room::AcceptHostMigrationReady(const HostAuthorityMigrationReadyRequest& request)
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.AcceptMigrationReady(
+		GetHostAuthorityRoomAccessLocked(), request);
 }
 
 HostAuthorityMutationResult Room::AcceptHostObjectSpawn(const HostAuthorityObjectSpawnRequest& request)

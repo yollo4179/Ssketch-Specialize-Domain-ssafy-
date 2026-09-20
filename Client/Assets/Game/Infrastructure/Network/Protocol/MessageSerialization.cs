@@ -207,6 +207,10 @@ public sealed class MessageRegistry : IMessageRegistry
             new AuthorityContextNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationReadyRequest,
             new SimulationReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostMigrationSeedNotification,
+            new HostMigrationSeedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostMigrationReadyRequest,
+            new HostMigrationReadyRequestCodec(), NetworkMessageTransport.Tcp)
         // 구독자가 아직 없어도 등록은 필요합니다 — 등록되지 않은 번호는 Pump가
         // "Unhandled packet"으로 세고, 한 연결에 64번 쌓이면 연결을 끊습니다.
         .Register(PacketId.MembershipChangeNotification,
