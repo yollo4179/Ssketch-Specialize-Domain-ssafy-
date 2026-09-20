@@ -52,6 +52,15 @@ public sealed class PhaseController : MonoBehaviour
 
     /// <summary>현재 페이즈의 전체 길이(초)입니다. <see cref="TimeRemaining"/>과 짝을
     /// 이뤄 진행률이 됩니다 - 하늘이 이 진행률로 시각을 계산합니다.</summary>
+    /// <remarks>
+    /// <b>이 값은 언제나 로컬 <see cref="PhaseConfig"/> 기준입니다.</b>
+    /// <see cref="NetworkControlled"/>인 판에서는 실제 페이즈 길이를 서버가 정하므로
+    /// (2904의 남은 초) 이 값과 어긋날 수 있습니다 — 서버가 10초인데 에셋이 120초면
+    /// 하늘이 120초 페이스로 움직이다가 10초 만에 다음 페이즈로 끊깁니다.
+    /// <c>DayNightController</c>는 그래서 네트워크 판에서 이 진행률을 쓰지 않고 구간을
+    /// 스스로 걸어갑니다. 자세한 내용은
+    /// <c>Client/Docs/Project/Dev/PHASE_TIMING.md</c>의 "알려진 어긋남"을 보십시오.
+    /// </remarks>
     public float CurrentPhaseDuration => DurationFor(CurrentPhase);
     public bool NetworkControlled { get; set; }
 
@@ -522,8 +531,19 @@ public sealed class PhaseController : MonoBehaviour
 
     public int TotalRounds => _totalRounds;
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // 페이즈 길이 — 여기는 세 갈래 중 "오프라인" 갈래입니다.
+    //
     // 이 값들은 PhaseConfig 에셋에서 주입됩니다(Configure). 에셋이 연결되지 않은 씬에서도
-    // 페이즈가 돌아야 하므로 완전판 기본값을 그대로 들고 있습니다.
+    // 페이즈가 돌아야 하므로 완전판 기본값(2:3:1 × 60초)을 그대로 들고 있습니다.
+    //
+    // NetworkControlled == true 인 판(= 방에 들어가서 하는 멀티플레이)에서는 아래 값이
+    // 타이머에 쓰이지 않습니다. 그때 TimeRemaining 은 서버가 2904로 내려준 남은 초이고,
+    // 페이즈 전환도 서버만 합니다(Update 의 NetworkControlled 갈래 참고).
+    //
+    // 그래서 "여기를 고쳤는데 게임 시간이 안 바뀐다"면 고쳐야 할 곳은 여기가 아닙니다.
+    // 세 갈래 표: Client/Docs/Project/Dev/PHASE_TIMING.md
+    // ─────────────────────────────────────────────────────────────────────────
     private float _baseSecondsPerRatioUnit = 60f;
     private int _dayRatio = 2;
     private int _nightRatio = 3;
@@ -755,6 +775,12 @@ public sealed class PhaseController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 완전판 §7.3: 절대 시간 = 비율 × 기준값. 오프라인 판의 페이즈 길이입니다.
+    /// 값을 바꾸려면 이 함수가 아니라 <see cref="PhaseConfig"/> 에셋
+    /// (<c>Assets/Game/Features/Match/Config/PhaseConfig.asset</c>)을 고치십시오.
+    /// 멀티플레이 판은 이 함수를 타이머에 쓰지 않습니다.
+    /// </summary>
     private float DurationFor(GamePhase phase)
     {
         int ratio = phase == GamePhase.Day ? _dayRatio

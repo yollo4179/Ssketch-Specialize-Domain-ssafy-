@@ -431,6 +431,62 @@ bool HostAuthorityHandler::HandleSimulationReady(
 	});
 }
 
+bool HostAuthorityHandler::HandleMigrationReady(
+	ClientSession& session,
+	const HostAuthorityPacket::C2SHostMigrationReadyRequestPacket& packet)
+{
+	const SessionRoom resolved = ResolveSessionRoom(session);
+	if (resolved.Room == nullptr || session.HasHostAuthorityCapability() == false)
+		return false;
+
+	const auto sessionRef =
+		std::static_pointer_cast<ClientSession>(session.shared_from_this());
+	const auto room = resolved.Room;
+	const PlayerId playerId = resolved.PlayerIdentifier;
+	return room->PushJob([sessionRef, room, playerId, packet]()
+	{
+		HostAuthorityMigrationRestoreDisposition disposition{};
+		switch (packet.Disposition)
+		{
+		case HostAuthorityPacket::MigrationRestoreDisposition::SeedApplied:
+			disposition = HostAuthorityMigrationRestoreDisposition::SeedApplied;
+			break;
+		case HostAuthorityPacket::MigrationRestoreDisposition::SpawnFallback:
+			disposition = HostAuthorityMigrationRestoreDisposition::SpawnFallback;
+			break;
+		default:
+			return;
+		}
+
+		bool simulationStarted = false;
+		uint32 randomSeed = 0;
+		const HostAuthorityMigrationReadyRequest request{
+			.Context = ToDomain(packet.Context),
+			.MigrationIdentifier = packet.MigrationIdentifier,
+			.PlayerIdentifier = playerId,
+			.Disposition = disposition,
+			.SimulationStarted = simulationStarted,
+			.RandomSeed = randomSeed
+		};
+		if (room->AcceptHostMigrationReady(request) == false ||
+			simulationStarted == false)
+		{
+			return;
+		}
+
+		LogManager::ChannelInfo(
+			"host_authority",
+			"waiting_room_host_migration_restored",
+			"room_id=" + std::to_string(room->GetRoomId()) +
+			" player_id=" + std::to_string(playerId) +
+			" migration_id=" + std::to_string(packet.MigrationIdentifier) +
+			" disposition=" + std::to_string(static_cast<uint8>(packet.Disposition)));
+
+		HostAuthorityBroadcaster::SendSimulationStartedNotifications(
+			*sessionRef, room, 1, randomSeed);
+	});
+}
+
 bool HostAuthorityHandler::HandleCharacterInteraction(
 	ClientSession& session,
 	const HostAuthorityPacket::C2SCharacterInteractionRequestPacket& packet)

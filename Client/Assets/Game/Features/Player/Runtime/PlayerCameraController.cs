@@ -135,6 +135,16 @@ public sealed class PlayerCameraController : MonoBehaviour
     /// OfflinePlayerController.SuppressBasicAttack과 같은 성격의 정적 게이트입니다.</summary>
     public static bool SuppressCursorLock { get; set; }
 
+    private static int _cursorRestoredFrame = -1;
+
+    /// <summary>UI 종료 후 커서를 복귀하고 같은 프레임의 ESC 재처리를 막습니다.</summary>
+    public static void RestoreGameplayCursor()
+    {
+        SuppressCursorLock = false;
+        _cursorRestoredFrame = Time.frameCount;
+        LockCursor();
+    }
+
     /// <summary>커서 잠금 상태와 별개로 단일 시점 전환 입력을 막습니다.</summary>
     public static bool SuppressViewToggle { get; set; }
 
@@ -325,7 +335,8 @@ public sealed class PlayerCameraController : MonoBehaviour
                     : eCameraViewMode.FirstPerson);
             }
 
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            if (keyboard.escapeKey.wasPressedThisFrame &&
+                _cursorRestoredFrame != Time.frameCount)
             {
                 UnlockCursor();
             }

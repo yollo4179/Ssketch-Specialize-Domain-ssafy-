@@ -27,6 +27,7 @@ public sealed class HostInputBuffer
     private bool _hasLastReceived;
     private uint _lastResolvedTick;
     private bool _hasResolved;
+    private long _lastResolvedTimestamp;
     private int _consecutiveMissingTicks;
 
     public HostInputBuffer(
@@ -45,6 +46,8 @@ public sealed class HostInputBuffer
     public int Capacity => _capacity;
     public bool HasResolvedTick => _hasResolved;
     public uint LastResolvedTick => _lastResolvedTick;
+    /// <summary>프로세스 단조 시계로 마지막 tick을 확정한 시점을 나타내는 상태입니다.</summary>
+    public long LastResolvedTimestamp => _lastResolvedTimestamp;
     public HostInputDiagnostics Diagnostics { get; } = new HostInputDiagnostics();
 
     /// <summary>같은 tick의 동일 재전송은 허용하고, 다른 내용으로 바뀐 재전송은 거절합니다.</summary>
@@ -154,6 +157,7 @@ public sealed class HostInputBuffer
 
         _lastResolvedTick = inputTick;
         _hasResolved = true;
+        _lastResolvedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         RemoveTicksAtOrBefore(inputTick);
         return resolved;
     }
@@ -166,6 +170,7 @@ public sealed class HostInputBuffer
         _hasLastReceived = false;
         _lastResolvedTick = 0;
         _hasResolved = false;
+        _lastResolvedTimestamp = 0;
         _consecutiveMissingTicks = 0;
     }
 

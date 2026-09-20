@@ -104,6 +104,11 @@ public sealed class MessageRegistry : IMessageRegistry
         .Register(PacketId.HostCommandResultRequest, new DrawingControlCodec<HostCommandResultRequest>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.ProtocolCapabilityRequest, new DrawingControlCodec<ProtocolCapabilityRequest>(), NetworkMessageTransport.Tcp)
         .Register(PacketId.ProtocolCapabilityResponse, new DrawingControlCodec<ProtocolCapabilityResponse>(), NetworkMessageTransport.Tcp)
+        // 그림 소유권. 헤더가 4바이트라 위 2404~2409 계열(8바이트)과 배치가 다릅니다.
+        .Register(PacketId.ArtworkHouseEntryRequest,
+            new ArtworkHouseEntryRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.ArtworkOwnershipNotification,
+            new ArtworkOwnershipNotificationCodec(), NetworkMessageTransport.Tcp)
         // 연결 관리
         .Register(PacketId.HeartbeatRequest, new HeartbeatRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.HeartbeatResponse, new HeartbeatResponseCodec(), NetworkMessageTransport.Tcp)
@@ -202,6 +207,10 @@ public sealed class MessageRegistry : IMessageRegistry
             new AuthorityContextNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.SimulationReadyRequest,
             new SimulationReadyRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostMigrationSeedNotification,
+            new HostMigrationSeedNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostMigrationReadyRequest,
+            new HostMigrationReadyRequestCodec(), NetworkMessageTransport.Tcp)
         // 구독자가 아직 없어도 등록은 필요합니다 — 등록되지 않은 번호는 Pump가
         // "Unhandled packet"으로 세고, 한 연결에 64번 쌓이면 연결을 끊습니다.
         .Register(PacketId.MembershipChangeNotification,

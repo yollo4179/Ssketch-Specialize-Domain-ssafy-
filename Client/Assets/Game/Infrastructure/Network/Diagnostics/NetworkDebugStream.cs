@@ -23,6 +23,7 @@ public sealed class NetworkDebugStream : INetworkDebugStream
     private volatile bool _isCaptureEnabled;
     private volatile bool _isPaused;
     private volatile bool _isHighFrequencyCaptureEnabled;
+    private volatile bool _isPlayerInputBatchDetailCaptureEnabled;
     private int _highFrequencySampleCounter;
 
     public NetworkDebugStream(int capacity = 2000)
@@ -53,6 +54,16 @@ public sealed class NetworkDebugStream : INetworkDebugStream
     }
 
     /// <summary>
+    /// 정상 수신된 2001 입력 batch의 상세 payload를 기록할지입니다.
+    /// 일반 고빈도 캡처와 분리해, 이 값을 켰을 때는 해당 필터로 다시 차단하지 않습니다.
+    /// </summary>
+    public bool IsPlayerInputBatchDetailCaptureEnabled
+    {
+        get => _isPlayerInputBatchDetailCaptureEnabled;
+        set => _isPlayerInputBatchDetailCaptureEnabled = value;
+    }
+
+    /// <summary>
     /// 고빈도 기록을 켰을 때 몇 건 중 하나를 남길지입니다. 1이면 전부 남깁니다.
     /// 기본 30은 30Hz 기준으로 초당 약 1건입니다.
     /// </summary>
@@ -69,7 +80,7 @@ public sealed class NetworkDebugStream : INetworkDebugStream
     {
         if (!IsCaptureEnabled) return null;
         NetworkDebugDomain domain = _categorizer.GetDomain(packetId);
-        if (!ShouldCapture(domain)) return null;
+        if (!ShouldCaptureRecord(packetId, status, domain)) return null;
         string detail = _formatter.Format(message, 8000);
         string summary = detail.Length <= 240 ? detail : detail.Substring(0, 239) + "…";
         NetworkDebugRecord record = new NetworkDebugRecord(
@@ -125,10 +136,26 @@ public sealed class NetworkDebugStream : INetworkDebugStream
     /// <summary>
     /// 고빈도 도메인을 솎아 냅니다. 다른 도메인은 항상 통과합니다.
     ///
-    /// 카운터는 도메인별이 아니라 하나만 씁니다. 지금 고빈도로 분류되는 것이
-    /// 3003/3004 한 쌍뿐이고, 둘은 같은 주기로 오가므로 나누어 세도 결과가 같습니다.
+    /// 카운터는 도메인별이 아니라 하나만 씁니다. 정상 2001은 전용 opt-in 정책으로
+    /// 먼저 결정되므로 이 일반 샘플 카운터에는 들어오지 않습니다.
     /// </summary>
-    private bool ShouldCapture(NetworkDebugDomain domain)
+    private bool ShouldCaptureRecord(
+        PacketId packetId,
+        NetworkDebugRecordStatus status,
+        NetworkDebugDomain domain)
+    {
+        if (packetId == PacketId.PlayerInputBatchNotification)
+        {
+            // 정상 2001은 전용 opt-in만 따릅니다. 실패 상태는 전용 opt-in과
+            // 일반 고빈도 샘플링에 관계없이 남기되, 전역 캡처 OFF는 위에서 유지합니다.
+            return status != NetworkDebugRecordStatus.Received ||
+                   IsPlayerInputBatchDetailCaptureEnabled;
+        }
+
+        return ShouldCaptureHighFrequencyDomain(domain);
+    }
+
+    private bool ShouldCaptureHighFrequencyDomain(NetworkDebugDomain domain)
     {
         if (domain != NetworkDebugDomain.PlayerMovement) return true;
         if (!_isHighFrequencyCaptureEnabled) return false;

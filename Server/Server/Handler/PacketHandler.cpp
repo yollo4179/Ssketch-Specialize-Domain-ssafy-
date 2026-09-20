@@ -147,6 +147,10 @@ void PacketHandler::RegisterHostAuthority()
 		PacketIdentifier::C2SSimulationReadyRequest,
 		HostAuthorityHandler::HandleSimulationReady);
 
+	RegisterFixed<HostAuthorityPacket::C2SHostMigrationReadyRequestPacket>(
+		PacketIdentifier::C2SHostMigrationReadyRequest,
+		HostAuthorityHandler::HandleMigrationReady);
+
 	RegisterFixed<HostAuthorityPacket::C2SCharacterInteractionRequestPacket>(
 		PacketIdentifier::C2SCharacterInteractionRequest,
 		HostAuthorityHandler::HandleCharacterInteraction);

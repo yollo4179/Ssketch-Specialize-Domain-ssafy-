@@ -96,6 +96,12 @@ public sealed class HostWorldSimulation
     public uint LastCompletedTick { get; private set; }
     public HostWorldSnapshotFrame LastSnapshot { get; private set; }
 
+    /// <summary>
+    /// 다음 권위 tick의 입력을 Resolve 직전에 준비하도록 알리는 시점을 나타내는 상태입니다.
+    /// 구독자는 물리 실행 횟수를 늘리지 않고 전달받은 tick의 명령만 동기적으로 제출해야 합니다.
+    /// </summary>
+    public event Action<uint> TickPreparing;
+
     /// <summary>물리 후 snapshot이 완성됐을 때만 호출됩니다.</summary>
     public event Action<HostWorldSnapshotFrame> TickCompleted;
 
@@ -172,6 +178,7 @@ public sealed class HostWorldSimulation
         try
         {
             uint tick = _nextTick;
+            TickPreparing?.Invoke(tick);
             foreach (ActorSlot slot in _actors.Values)
             {
                 HostResolvedInput input = slot.Inputs.ResolveTick(tick);

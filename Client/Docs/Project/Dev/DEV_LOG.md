@@ -8,6 +8,67 @@
   번호가 직렬화된 곳은 `WeaponCatalog.asset`·`CharacterModeCatalog.asset` 둘뿐.
   **Unity 컴파일·Play Mode 미실행. 서버 재빌드 필요.**
 
+- 2026-09-18 — 렌더 지연으로 목표 입력 tick이 건너뛸 때 최대 3개 중간 tick을 직전 held
+  입력으로 생성하고, Jump/Fire는 현재 목표 tick에만 한 번 기록하도록 수정. 게스트 예측도
+  생성 명령 전체를 순서대로 실행하되 이미 확정된 tick은 재실행하지 않는다. 회귀 테스트
+  5개 추가, Runtime/Editor 소스 컴파일 오류 0. 수정 빌드의 4클라이언트 로그에서 guest2
+  일반 보정 빈도 약 58% 감소를 확인했다. 잔여 fallback 및 상대 화면 끊김 분석은
+  `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md` 참고. 열린 Unity 인스턴스 때문에
+  배치 Test Runner는 실행하지 못했다.
+- 2026-09-18: 실제 평가 프리팹을 격리된 UIRoot/UIManager로 렌더하는 `Open Review UI Preview` 에디터 창 추가. 상태 3종·해상도 5종 지원, 인게임 로직 변경 없음. Runtime/Editor 빌드 오류 0, 메뉴 직접 실행 미검증.
+- 2026-09-18: 평가 UI 전용 임시 씬 Play Mode 메뉴 추가. 현재 씬 저장/복원, 실제 UIRoot·UIManager·EventSystem 기반 슬라이더·한줄평·등록·ESC 입력 체험을 제공하며 런타임 로직과 씬 에셋은 변경하지 않음. Runtime/Editor 빌드 오류 0, Unity 직접 실행 미검증.
+- 2026-09-18: 평가 UI 미리보기의 ScoreMin 텍스트 높이 검증 예외로 빈 창이 뜨던 문제 수정. 창은 검증 경고와 무관하게 캡처하고 전체 검증 메뉴는 기존 엄격 검사를 유지.
+
+- 2026-09-18: 평가 UI를 제공된 evaluate 전용 아트 5종 기반의 세로형 보고서로 교체. 그림은 배경 알파 구멍 뒤에 배치하고 기존 완료 버튼·0~5점·60자 입력 동작 유지. Runtime/Editor 빌드 오류 0, Unity 시각 검증 미실행.
+
+- 2026-09-18: 메인 화면의 빈 나무 판자를 로딩 진행률 표시에 재사용. `로딩 중... N%`를 SetProgress와 동기화하고 밤 배경에는 기존 NightPaperTint 적용. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: `Tools/Game UI/Preview Loading Progress (5 Seconds)` 추가. LoadingScene Play Mode에서 실제 씬 전환 없이 5초간 0→100% 재생 후 최종 상태 유지. 메뉴 수동 검증 미실행.
+
+- 2026-09-18: 로딩 이젤·paint·붓 그룹을 1.3배 확대하고 메인 배경 위에 밝은 회색 30% 반투명 베일 추가. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: 로딩 진입마다 메인 화면 낮/밤 배경을 50% 확률로 선택하도록 변경. 저장된 MainPageSkin 선택에는 영향 없음. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: LoadingScene 배경을 MainPageSkin 선택 상태와 같은 낮/밤 메인 화면 배경으로 연결. 동일 Sprite 에셋과 EnvelopeParent 화면 채우기 사용. Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: 로딩 화면의 청회색 전체 배경과 카메라 파란 클리어 제거. loading-paint를 이젤 도화지 안에 비율 유지 배치하고 마스크·붓 이동 범위 동기화. Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: LoadingScene의 태양·보조광·환경광·안개 및 UI 바깥 배경을 인게임 낮 조명 팔레트에 맞춤. Runtime 빌드 수행, Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: LoadingScene을 중앙 이젤 배경과 좌→우 페인트 공개 방식으로 교체. 진행 경계를 따라 위아래로 움직이는 붓 추가. Runtime·Editor 빌드 오류 0, Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: 평가 UI ESC 종료 후 카메라가 같은 ESC 입력으로 커서를 다시 풀 수 있는 실행 순서 문제 보완. RestoreGameplayCursor 및 프레임 검사 추가. Unity Play Mode 미실행.
+
+- 2026-09-18: 밤 로고 가로 크기만 직전 결과의 0.8배로 조정. 세로·위치 유지, Unity 시각 확인 미실행.
+
+- 2026-09-18: MainPageSkin에 밤 로고 크기 보정 추가. 낮 DaySize를 기준으로 밤 비율 조정, 낮 복귀 시 원본 비율 유지. Unity 시각 확인 미실행.
+
+- 2026-09-18: 평가 UI OnEscape 재정의 및 직접 ESC 처리 통일로 공통 ESC 종료에도 커서 잠금·숨김 적용. Unity Play Mode 미실행.
+
+- 2026-09-18: 평가 UI OnClosed에 커서 잠금·숨김을 명시하여 닫은 후 다음 좌클릭까지 커서가 남던 문제 수정. Runtime 빌드 오류 0(기존 경고 2개), 변경 diff 검사 통과, Unity Play Mode 미실행.
+
+- 2026-09-18: 평가 카드 슬라이더·만점 문구·재생성 도구를 5점 기준으로 동기화, 평가 컷씬 제목 Y 6%→18%. Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미실행.
+
+
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- 그림 도구 HUD를 RightPanelUI 에셋 패널로 교체, 그림 면 오른쪽 여백 자동 맞춤, 편집 중 가운데 주제 카드 숨김.
+- 패키지 selection_ring의 이진 알파·배경 잔여 픽셀을 정리하고 같은 색 프로파일로 팔레트 선택 링을 생성.
+- 컴파일 오류 0, DrawingToolUITests 4/4, InGameSandbox Play Mode 2560x1440 확인.
+
+
+## 2026-09-20 — 설정 창 동작 검증 · 해상도 드롭다운 · 페이즈 시간 문서화
+
+- 설정 창 전 항목을 Play Mode에서 확인. 잠긴 행을 마우스로 바꿀 수 있던 버그와
+  테두리 없는 창이 저장 해상도를 넘기던 버그 2건 수정.
+- 해상도를 16:9 표준 5칸(HD/HD+/FHD/QHD/UHD, + 필요 시 바탕화면 네이티브)으로 줄이고
+  선택기 → 드롭다운으로 교체. 신규 `DisplayResolutions.cs`가 목록의 유일한 원본.
+  펼친 목록은 스크롤 뷰 마스크에 잘리지 않도록 창 루트에 하나만 두고 행들이 돌려 쓴다.
+  불러온 해상도는 목록 값으로 스냅한다(직렬화된 값이 바뀔 수 있음).
+- 페이즈 시간의 주인이 세 곳(C++ `GameLoopService.h` / `PhaseConfig.asset` 두 경로)임을
+  주석과 신규 `Docs/Project/Dev/PHASE_TIMING.md`로 정리.
+- 검증: EditMode 667개 중 656 통과(`SettingsServiceTests` 23/23, 실패 11건은 기존 실패).
+  서버는 전부 컴파일 성공, 링크만 실행 중인 exe 때문에 LNK1104.
 
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 
@@ -90,7 +151,6 @@
 - 2026-09-18 — 우측 이동·달리기·점프·ESC 안내 행 제거, 기본/추가 목록 통합,
   구분선·어두운 배경 제거 및 글자 크기 28→24·행 높이 48→40 축소.
   Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
-
 
 - 2026-09-18 — 우측 키 안내 DisplayOrder의 V 누락 수정 및 기본 키 구간 7개로 조정.
   Runtime 빌드 오류 0(기존 경고 2개), Play Mode 미검증.

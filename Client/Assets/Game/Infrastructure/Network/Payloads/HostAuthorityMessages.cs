@@ -299,7 +299,7 @@ public static class HostAuthorityProtocol
     public const ushort SchemaVersion = 3;
 
     /// <summary>서버 <c>HostAuthorityPacket::SchemaHash</c>와 반드시 같아야 합니다.</summary>
-    public const ulong SchemaHash = 0x53534B4452370003UL;
+    public const ulong SchemaHash = 0x53534B4452370004UL;
 
     public const int WorldContextSize = 12;
     public const int Vector3Size = 12;
@@ -343,6 +343,15 @@ public static class HostAuthorityProtocol
 
     /// <summary>2503 payload입니다.</summary>
     public const int SimulationReadyBodySize = WorldContextSize + 8;
+
+    /// <summary>2509 payload 고정부입니다 — world + migrationId + hasSeed + count.</summary>
+    public const int MigrationSeedPrefixBodySize = WorldContextSize + 8 + 1 + 1;
+
+    /// <summary>2509 캐릭터 seed 한 건입니다 — entity + position + visualYaw.</summary>
+    public const int MigrationCharacterSeedSize = 4 + Vector3Size + 4;
+
+    /// <summary>2510 payload입니다 — world + migrationId + disposition.</summary>
+    public const int MigrationReadyBodySize = WorldContextSize + 8 + 1;
 
     /// <summary>2600 payload입니다.</summary>
     public const int SimulationStartedBodySize = WorldContextSize + 4 + 4;
@@ -570,6 +579,21 @@ public sealed class PlayerInputBatchNotification : INetworkMessage
     public HostWorldContext World { get; }
     public uint ActorEntityIdentifier { get; }
     public IReadOnlyList<PlayerInputCommand> Commands { get; }
+
+    /// <summary>호스트 프로세스 단조 시계로 datagram을 수신 큐에 넣은 시점을 나타내는 상태입니다.</summary>
+    public long ReceiveQueueEnteredTimestamp { get; private set; }
+    /// <summary>호스트 프로세스 단조 시계로 메인 스레드 구독자에게 전달한 시점을 나타내는 상태입니다.</summary>
+    public long MainThreadDispatchedTimestamp { get; private set; }
+
+    /// <summary>
+    /// wire 본문에는 넣지 않는 호스트 내부 진단 시각을 연결하는 과정입니다.
+    /// 서로 다른 프로세스의 시계를 빼지 않고 수신 큐 대기만 계산하는 데 사용합니다.
+    /// </summary>
+    internal void MarkInboundTiming(long receiveQueueEnteredTimestamp, long dispatchedTimestamp)
+    {
+        ReceiveQueueEnteredTimestamp = receiveQueueEnteredTimestamp;
+        MainThreadDispatchedTimestamp = dispatchedTimestamp;
+    }
 }
 
 // ------------------------------------------------------------------ 2003 월드 스냅샷
@@ -1005,6 +1029,76 @@ public sealed class SimulationReadyRequest : INetworkMessage
 
     /// <summary>실제로 로딩한 정의/맵의 hash입니다.</summary>
     public ulong ContentHash { get; }
+}
+
+public enum HostMigrationRestoreDisposition : byte
+{
+    SeedApplied = 1,
+    SpawnFallback = 2
+}
+
+public readonly struct HostMigrationCharacterSeed
+{
+    public HostMigrationCharacterSeed(
+        uint entityIdentifier,
+        float positionX,
+        float positionY,
+        float positionZ,
+        float visualYaw)
+    {
+        EntityIdentifier = entityIdentifier;
+        PositionX = positionX;
+        PositionY = positionY;
+        PositionZ = positionZ;
+        VisualYaw = visualYaw;
+    }
+
+    public uint EntityIdentifier { get; }
+    public float PositionX { get; }
+    public float PositionY { get; }
+    public float PositionZ { get; }
+    public float VisualYaw { get; }
+}
+
+/// <summary>
+/// 2509 — 선택된 새 호스트가 actor를 구성하고 첫 tick 전에 적용할 복구 상태입니다.
+/// </summary>
+public sealed class HostMigrationSeedNotification : INetworkMessage
+{
+    public HostMigrationSeedNotification(
+        HostWorldContext world,
+        ulong migrationIdentifier,
+        bool hasSeed,
+        IReadOnlyList<HostMigrationCharacterSeed> characters)
+    {
+        World = world;
+        MigrationIdentifier = migrationIdentifier;
+        HasSeed = hasSeed;
+        Characters = characters ?? throw new ArgumentNullException(nameof(characters));
+    }
+
+    public HostWorldContext World { get; }
+    public ulong MigrationIdentifier { get; }
+    public bool HasSeed { get; }
+    public IReadOnlyList<HostMigrationCharacterSeed> Characters { get; }
+}
+
+/// <summary>2510 — seed를 actor의 물리 root에 실제 적용한 뒤 보내는 완료 응답입니다.</summary>
+public sealed class HostMigrationReadyRequest : INetworkMessage
+{
+    public HostMigrationReadyRequest(
+        HostWorldContext world,
+        ulong migrationIdentifier,
+        HostMigrationRestoreDisposition disposition)
+    {
+        World = world;
+        MigrationIdentifier = migrationIdentifier;
+        Disposition = disposition;
+    }
+
+    public HostWorldContext World { get; }
+    public ulong MigrationIdentifier { get; }
+    public HostMigrationRestoreDisposition Disposition { get; }
 }
 
 /// <summary>2600 — 시뮬레이션이 시작됐습니다. 클라이언트 tick 시간축의 원점입니다.</summary>

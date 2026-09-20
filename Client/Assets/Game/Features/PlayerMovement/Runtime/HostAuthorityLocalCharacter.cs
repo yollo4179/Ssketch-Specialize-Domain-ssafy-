@@ -40,6 +40,8 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// <summary>보정 offset이 0으로 줄어드는 데 걸리는 시간(초)입니다.</summary>
     private const float VisualCorrectionSeconds = 0.15f;
 
+    private const float DiagnosticsIntervalSeconds = 1f;
+
     private IHostAuthoritySession _session;
     private IPlayerInputStream _input;
     private IWorldSnapshotService _snapshots;
@@ -87,6 +89,15 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// <summary>상호작용 잠금(이젤 그리기 등)으로 이동을 막아 둔 상태입니다.</summary>
     private bool _movementEnabled = true;
 
+    private float _diagnosticsWindowStartedAt;
+    private int _diagnosticsUpdateCalls;
+    private int _diagnosticsFixedUpdateCalls;
+    private int _diagnosticsCommandsRecorded;
+    private int _diagnosticsPredictionSteps;
+    private int _diagnosticsNoCommandUpdates;
+    private int _diagnosticsLastInputTicksClamped;
+    private PlayerInputSample _diagnosticsLatestSample;
+
     /// <summary>
     /// 호스트 권위 세션이라 <c>OfflinePlayerController</c>를 꺼 둔 상태인지입니다.
     ///
@@ -99,7 +110,12 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// 이동 잠금을 겁니다. 컨트롤러를 끄지 않고 입력만 중립으로 만듭니다 — 잠긴 동안에도
     /// 호스트에는 tick이 계속 올라가야 예측이 어긋나지 않습니다.
     /// </summary>
-    public void SetMovementEnabled(bool enabled) => _movementEnabled = enabled;
+    public void SetMovementEnabled(bool enabled)
+    {
+        _movementEnabled = enabled;
+        if (!enabled)
+            _input?.CancelPendingEdges();
+    }
 
     /// <summary>마지막으로 예측한 상태입니다. 진단 HUD가 읽습니다.</summary>
     public HostCharacterState PredictedState => _motor?.State ?? default;
@@ -157,6 +173,8 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         _snapshots.LocalStateConfirmed += OnLocalStateConfirmed;
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
+        ResetDiagnosticsWindow(Time.unscaledTime);
+        _diagnosticsLastInputTicksClamped = _session.Diagnostics.InputTicksClamped;
         _configured = true;
 
         // 이미 시작된 뒤에 붙었을 수도 있습니다(씬 재진입).
@@ -187,6 +205,46 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// </summary>
     private void OnSimulationEnded(SimulationEndReason reason) => SetSuspended(false);
 
+    /// <summary>
+    /// 호스트 교체 seed를 권위 물리 root에 적용한 직후 로컬 예측과 표시 보정도 같은
+    /// 기준으로 맞춥니다. 이 메서드 자체는 시뮬레이션 tick을 진행하지 않습니다.
+    /// </summary>
+    public void ResetForAuthorityRestore(Vector3 position, float yawDegrees)
+    {
+        if (!_configured || _motor == null) return;
+
+        _motor.Restore(new HostCharacterState(
+            position,
+            yawDegrees,
+            Vector3.zero,
+            Vector3.zero,
+            HostCharacterFlags.Grounded,
+            HostMovementMode.Normal,
+            1f,
+            0u,
+            0u,
+            0u,
+            0u,
+            0u,
+            0u));
+        _visualOffset = Vector3.zero;
+        _visualOffsetRemaining = 0f;
+        LastCorrectionDistance = 0f;
+        ApplyYaw(yawDegrees);
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus)
+            _input?.CancelPendingEdges();
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus)
+            _input?.CancelPendingEdges();
+    }
+
     private void SetSuspended(bool suspended)
     {
         if (_suspended == suspended) return;
@@ -207,22 +265,32 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 상태 머신이 캐릭터를 움직이고 있으므로, 여기서 같이 움직이면 두 배로 갑니다.
         if (!_session.IsSimulating) return;
 
+        _diagnosticsUpdateCalls++;
+
         PlayerInputFrame frame = _inputReader.ReadFrame();
         PlayerInputSample sample = CreateSample(frame);
+        _diagnosticsLatestSample = sample;
 
-        // 기록 전의 마지막 tick을 기억합니다. Publish가 새 tick을 기록했는지 이 값으로
-        // 판단하며, 기록되지 않았다면(같은 tick) 예측을 한 번 더 돌리지 않습니다 —
-        // 렌더 FPS가 높을 때 같은 입력으로 여러 번 움직이는 것을 막습니다.
-        uint before = _input.LastRecordedTick;
-        _input.Publish(sample);
-        bool recorded = _input.LastRecordedTick != before;
+        // UI가 입력을 막은 상태는 이미 수집한 단발 edge도 취소해야 하는 상태입니다.
+        // 그렇지 않으면 메뉴를 닫은 다음 HostTick에서 예전 Jump/Fire가 실행될 수 있습니다.
+        if (PlayerActionGate.IsUIBlocking)
+            _input.CancelPendingEdges();
 
-        if (recorded && !_isLocalAuthorityHost() &&
-            _input.TryGetCommand(_input.LastRecordedTick, out PlayerInputCommand command))
+        int recordedCount = _input.Publish(sample);
+        _diagnosticsCommandsRecorded += recordedCount;
+        if (recordedCount == 0) _diagnosticsNoCommandUpdates++;
+
+        if (recordedCount > 0 && !_isLocalAuthorityHost())
         {
-            // 물리 호스트는 PlayerInputStream.CommandRecorded를 통해 같은 명령을 권위
-            // Runner에 즉시 넣습니다. 게스트만 여기서 예측합니다.
-            _motor.Step(command, FixedDeltaTime);
+            // 물리 호스트는 Runner의 pre-tick 경로에서 같은 명령을 권위 입력 버퍼에
+            // 먼저 넣습니다. 게스트는 렌더 지연 중 채운 tick까지 여기서 모두
+            // 예측해야 호스트와 같은 60Hz 이동량을 유지합니다.
+            IReadOnlyList<PlayerInputCommand> unresolved = _input.GetUnresolvedCommands();
+            int firstRecordedIndex = Math.Max(0, unresolved.Count - recordedCount);
+            for (int i = firstRecordedIndex; i < unresolved.Count; i++)
+                _motor.Step(unresolved[i], FixedDeltaTime);
+            _diagnosticsPredictionSteps += recordedCount;
+
             ApplyYaw(_motor.State.Yaw);
         }
 
@@ -230,6 +298,59 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         // 드라이버와 권위 actor가 같은 Animator를 번갈아 쓰면 Speed가 0/1 사이를 오가며
         // 떨리고 입력보다 늦게 반응합니다. 로컬 표시의 단일 writer는 이 프레임 입력입니다.
         ApplyLocalAnimation(frame);
+        TryLogInputDiagnostics(Time.unscaledTime);
+    }
+
+    private void FixedUpdate()
+    {
+        if (!_configured || !_session.IsSimulating) return;
+        _diagnosticsFixedUpdateCalls++;
+    }
+
+    private void TryLogInputDiagnostics(float now)
+    {
+        float duration = now - _diagnosticsWindowStartedAt;
+        if (duration < DiagnosticsIntervalSeconds) return;
+
+        HostAuthorityDiagnostics diagnostics = _session.Diagnostics;
+        int clampedDelta = diagnostics.InputTicksClamped - _diagnosticsLastInputTicksClamped;
+        uint estimatedHostTick = _session.EstimatedHostTick;
+        uint nextInputTick = _session.NextInputTick;
+        int recordedLead = unchecked((int)(_input.LastRecordedTick - estimatedHostTick));
+        int nextLead = unchecked((int)(nextInputTick - estimatedHostTick));
+        Vector2 move = _diagnosticsLatestSample.WorldMove;
+        HostWorldContext world = _session.World;
+
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][local-input] time={now:F3} frame={Time.frameCount} " +
+            $"focused={(Application.isFocused ? 1 : 0)} host={(_isLocalAuthorityHost() ? 1 : 0)} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={_session.SelfEntityIdentifier} windowMs={duration * 1000f:F1} " +
+            $"updates={_diagnosticsUpdateCalls} fixedCalls={_diagnosticsFixedUpdateCalls} " +
+            $"commands={_diagnosticsCommandsRecorded} predictionSteps={_diagnosticsPredictionSteps} " +
+            $"noCommandUpdates={_diagnosticsNoCommandUpdates} " +
+            $"estimatedHostTick={estimatedHostTick} nextInputTick={nextInputTick} " +
+            $"lastRecordedTick={_input.LastRecordedTick} lastResolvedTick={_input.LastResolvedInputTick} " +
+            $"nextLead={nextLead} recordedLead={recordedLead} unresolved={_input.UnresolvedCount} " +
+            $"clamped={clampedDelta} clampedTotal={diagnostics.InputTicksClamped} " +
+            $"batchesSent={diagnostics.InputBatchesSent} commandsSent={diagnostics.InputCommandsSent} " +
+            $"sendFailures={diagnostics.InputSendFailures} move=({move.x:F2},{move.y:F2}) " +
+            $"jump={(_diagnosticsLatestSample.JumpPressed ? 1 : 0)}",
+            this);
+
+        _diagnosticsLastInputTicksClamped = diagnostics.InputTicksClamped;
+        ResetDiagnosticsWindow(now);
+    }
+
+    private void ResetDiagnosticsWindow(float now)
+    {
+        _diagnosticsWindowStartedAt = now;
+        _diagnosticsUpdateCalls = 0;
+        _diagnosticsFixedUpdateCalls = 0;
+        _diagnosticsCommandsRecorded = 0;
+        _diagnosticsPredictionSteps = 0;
+        _diagnosticsNoCommandUpdates = 0;
     }
 
     /// <summary>
@@ -555,7 +676,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
                     ? "distance-snap"
                     : "smooth";
 
-            LogPrinter.Log(
+            LogPrinter.LogNoStacktrace(
                 LogTag.RubberBanding,
                 $"[rubber-banding][guest-reconcile] time={Time.unscaledTime:F3} frame={Time.frameCount} " +
                 $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +

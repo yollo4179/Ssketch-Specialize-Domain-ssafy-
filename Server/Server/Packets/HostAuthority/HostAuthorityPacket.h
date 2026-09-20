@@ -39,7 +39,7 @@ public:
 	inline static constexpr uint16 SchemaVersion = 3;
 	// 클라이언트/서버가 같은 고정 크기 schema로 빌드됐는지 2500에서 비교합니다.
 	// 값이 다르면 게임을 시작하지 않으며, 부분 호환으로 억지 진행하지 않습니다.
-	inline static constexpr uint64 SchemaHash = 0x53534B4452370003ull;
+	inline static constexpr uint64 SchemaHash = 0x53534B4452370004ull;
 	inline static constexpr uint16 SimulationHz = 60;
 	inline static constexpr uint16 InputSendHz = 30;
 	inline static constexpr uint16 SnapshotHz = 30;
@@ -129,6 +129,12 @@ public:
 		Joined = 0,
 		Disconnected = 1,
 		Resumed = 2
+	};
+
+	enum class MigrationRestoreDisposition : uint8
+	{
+		SeedApplied = 1,
+		SpawnFallback = 2
 	};
 
 #pragma pack(push, 1)
@@ -432,6 +438,32 @@ public:
 		uint64 ContentHash;
 	};
 
+	struct S2CHostMigrationSeedNotificationPrefix
+	{
+		HostTCPPacketHeader Header;
+		WorldContext Context;
+		uint64 MigrationIdentifier;
+		uint8 HasSeed;
+		uint8 CharacterCount;
+	};
+
+	struct HostMigrationCharacterSeedRecord
+	{
+		uint32 EntityIdentifier;
+		float PositionX;
+		float PositionY;
+		float PositionZ;
+		float VisualYaw;
+	};
+
+	struct C2SHostMigrationReadyRequestPacket
+	{
+		HostTCPPacketHeader Header;
+		WorldContext Context;
+		uint64 MigrationIdentifier;
+		MigrationRestoreDisposition Disposition;
+	};
+
 	struct S2CSimulationStartedNotificationPacket
 	{
 		HostTCPPacketHeader Header;
@@ -655,6 +687,9 @@ static_assert(sizeof(HostAuthorityPacket::C2SProtocolCapabilityRequestPacket) ==
 static_assert(sizeof(HostAuthorityPacket::S2CProtocolCapabilityResponsePacket) == 22);
 static_assert(sizeof(HostAuthorityPacket::S2CAuthorityContextNotificationPacket) == 47);
 static_assert(sizeof(HostAuthorityPacket::C2SSimulationReadyRequestPacket) == 28);
+static_assert(sizeof(HostAuthorityPacket::S2CHostMigrationSeedNotificationPrefix) == 30);
+static_assert(sizeof(HostAuthorityPacket::HostMigrationCharacterSeedRecord) == 20);
+static_assert(sizeof(HostAuthorityPacket::C2SHostMigrationReadyRequestPacket) == 29);
 static_assert(sizeof(HostAuthorityPacket::S2CSimulationStartedNotificationPacket) == 28);
 static_assert(sizeof(HostAuthorityPacket::S2CSimulationEndedNotificationPacket) == 22);
 static_assert(sizeof(HostAuthorityPacket::S2CMembershipChangeNotificationPacket) == 37);

@@ -24,6 +24,12 @@ public sealed class HostWorldRunner : MonoBehaviour
     public bool OwnsPhysics => _ownsPhysics;
     public ulong LastCompletedTickEndMicroseconds { get; private set; }
 
+    /// <summary>진단용 FixedUpdate 호출 누계입니다. 시뮬레이션 동작에는 사용하지 않습니다.</summary>
+    public ulong FixedUpdateCalls { get; private set; }
+
+    /// <summary>실제로 완료한 권위 물리 step 누계입니다.</summary>
+    public ulong SimulationSteps { get; private set; }
+
     public event Action<HostWorldSnapshotFrame> SnapshotCaptured;
 
     /// <summary>
@@ -47,6 +53,8 @@ public sealed class HostWorldRunner : MonoBehaviour
         Simulation = new HostWorldSimulation(firstHostTick, 1f / tickRate);
         Simulation.TickCompleted += OnTickCompleted;
         LastCompletedTickEndMicroseconds = 0;
+        FixedUpdateCalls = 0;
+        SimulationSteps = 0;
 
         if (_ownsPhysics)
             Time.fixedDeltaTime = Simulation.FixedDeltaTime;
@@ -81,12 +89,15 @@ public sealed class HostWorldRunner : MonoBehaviour
     {
         if (!_ownsPhysics || Simulation == null) return;
 
+        FixedUpdateCalls++;
+
         // 다른 FixedUpdate가 바꾼 Transform을 물리 월드에 반영한 뒤 정확히 한 번 진행합니다.
         Simulation.Step(deltaTime =>
         {
             Physics.SyncTransforms();
             Physics.Simulate(deltaTime);
         });
+        SimulationSteps++;
     }
 
     private void OnDisable()

@@ -356,10 +356,13 @@ internal sealed class FakeRoomService : IRoomService
 internal sealed class FakeUdpNetworkClient : IUdpNetworkClient
 {
     private readonly MessageDispatcher _dispatcher = new MessageDispatcher();
+    private readonly Queue<PlayerInputBatchNotification> _playerInputBatches = new();
 
     public NetworkConnectionState State { get; set; } = NetworkConnectionState.Connected;
     public IMessageDispatcher Messages => _dispatcher;
     public List<INetworkMessage> Sent { get; } = new List<INetworkMessage>();
+    /// <summary>SendAsync 호출 경계의 동기 실패를 재현할 예외를 나타내는 상태입니다.</summary>
+    public Exception SendException { get; set; }
 
     public event Action<NetworkConnectionState> StateChanged;
     public event Action<NetworkError> Faulted;
@@ -379,6 +382,10 @@ internal sealed class FakeUdpNetworkClient : IUdpNetworkClient
         catch (TargetInvocationException exception) { throw exception.InnerException ?? exception; }
     }
 
+    /// <summary>실제 UDP 수신 스레드처럼 2001을 pre-tick 전용 큐에 넣는 과정입니다.</summary>
+    public void EnqueuePlayerInputBatch(PlayerInputBatchNotification batch) =>
+        _playerInputBatches.Enqueue(batch);
+
     public void RaiseStateChanged(NetworkConnectionState state)
     {
         State = state;
@@ -393,12 +400,35 @@ internal sealed class FakeUdpNetworkClient : IUdpNetworkClient
     public ValueTask SendAsync<TMessage>(TMessage message, CancellationToken cancellationToken = default)
         where TMessage : class, INetworkMessage
     {
+        if (SendException != null) throw SendException;
         if (State != NetworkConnectionState.Connected)
             throw new NetworkDisconnectedException("UDP transport is not active.");
         Sent.Add(message);
         return default;
     }
 
-    public void Pump(int maxMessagesPerFrame = 200) { }
+    public PlayerInputBatchPumpResult PumpPlayerInputBatches(int maxBatchesPerTick = 64)
+    {
+        if (maxBatchesPerTick < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxBatchesPerTick));
+
+        int processed = 0;
+        while (processed < maxBatchesPerTick && _playerInputBatches.Count > 0)
+        {
+            Receive(_playerInputBatches.Dequeue());
+            processed++;
+        }
+
+        return new PlayerInputBatchPumpResult(
+            processed,
+            _playerInputBatches.Count,
+            0d,
+            0d,
+            0d,
+            processed >= maxBatchesPerTick && _playerInputBatches.Count > 0);
+    }
+
+    public void Pump(int maxMessagesPerFrame = 200) =>
+        PumpPlayerInputBatches(maxMessagesPerFrame);
     public ValueTask DisposeAsync() => default;
 }

@@ -127,9 +127,9 @@ public:
 	-----------------------------*/
 
 
-	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
-	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
-	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
+	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 일반 게스트의
+	// 입장·퇴장은 기존 actor와 위치를 보존한 채 같은 context에서 반영하고, 호스트
+	// 교체처럼 권위 주체가 바뀌는 경우에만 새 world/authority epoch를 발급합니다.
 	bool ConfigureWaitingRoomAuthority(
 		const HostAuthorityWaitingRoomConfigurationRequest& request);
 
@@ -142,12 +142,16 @@ public:
 
 	bool EndHostAuthorityIfStalled(
 		const HostAuthorityStallCheckRequest& request);
+	bool EndHostAuthorityMigrationIfTimedOut(
+		const HostAuthorityStallCheckRequest& request);
 
 	bool IsHostAuthorityActive() const;
 
 	bool IsWaitingRoomAuthorityActive() const;
 
 	HostAuthorityWorldContext GetHostAuthorityContext() const;
+	uint32 GetHostAuthorityLatestHostTick() const;
+	bool TryGetHostAuthorityMigrationInfo(HostAuthorityMigrationInfo& info) const;
 
 	bool ValidateHostAuthorityInput(
 		const HostAuthorityInputValidationRequest& request) const;
@@ -156,6 +160,7 @@ public:
 		const HostAuthoritySourceValidationRequest& request) const;
 
 	HostAuthorityMutationResult AcceptHostSnapshot(const HostAuthoritySnapshotRequest& request);
+	bool AcceptHostMigrationReady(const HostAuthorityMigrationReadyRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectSpawn(const HostAuthorityObjectSpawnRequest& request);
 	HostAuthorityMutationResult AcceptHostObjectDespawn(const HostAuthorityObjectDespawnRequest& request);
 	HostAuthorityMutationResult AcceptHostStateEffect(const HostAuthorityStateEffectRequest& request);

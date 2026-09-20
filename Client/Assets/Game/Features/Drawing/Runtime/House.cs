@@ -100,6 +100,49 @@ public sealed class House : MonoBehaviour
         _initialized = true;
     }
 
+    /// <summary>
+    /// 그림이 이 집에 들어왔음을 서버에 알립니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>들고 있는 그림도 알립니다.</b> <see cref="OnTriggerStay"/>는 들려 있는 그림을
+    /// 걸러 내는데, 그것은 "들고 지나가는 그림을 전시대에 빨아들이지 않기" 위한 화면
+    /// 규칙입니다. 소유권은 반대입니다 — <b>남의 그림을 들고 자기 집에 들어오는 것</b>이
+    /// 바로 소유권이 넘어가는 순간이라, 여기서 거르면 기능 자체가 없어집니다.
+    ///
+    /// 소유권을 여기서 정하지 않습니다. 서버가 정하고 2415로 알려 줍니다.
+    /// </remarks>
+    private void OnTriggerEnter(Collider other)
+    {
+        Painting painting = other.GetComponentInParent<Painting>();
+        if (painting == null) return;
+
+        ArtworkHouseReporter.ReportEntered(this, painting);
+    }
+
+    /// <summary>그림이 이 집에서 나갔음을 알립니다.</summary>
+    /// <remarks>
+    /// <b>나감을 안 보내면 서버가 계속 집 안이라고 믿습니다.</b> 훔쳐 온 그림을 다시
+    /// 들고 나가도 소유권이 그대로 남아, 들고 튀는 쪽이 일방적으로 이깁니다.
+    /// </remarks>
+    private void OnTriggerExit(Collider other)
+    {
+        Painting painting = other.GetComponentInParent<Painting>();
+        if (painting == null) return;
+
+        // <b>이 집에 전시된 그림이 존을 벗어나는 것은 "나감"이 아닙니다.</b>
+        //
+        // 배달 존은 문 앞 반경 4m 인데, ReceivePainting 은 그림을 <b>실내 이젤</b>로
+        // 순간이동시킵니다(TryPlaceSlotOnInteriorEasel). 그 자리가 존 밖이면 배달하는
+        // 순간 OnTriggerExit 가 나면서 서버에 "집 밖" 으로 보고됩니다 — 들어가자마자
+        // 나갔다고 하는 셈이라 소유권이 넘어가지 않고, 밖에 있는 것으로 판정돼
+        // 빛기둥까지 섭니다.
+        //
+        // 실제 로그가 그랬습니다: house=10 → house=0, house=15 → house=0 …
+        if (painting.CurrentHouse == this) return;
+
+        ArtworkHouseReporter.ReportExited(this, painting);
+    }
+
     private void OnTriggerStay(Collider other)
     {
         Painting painting = other.GetComponentInParent<Painting>();

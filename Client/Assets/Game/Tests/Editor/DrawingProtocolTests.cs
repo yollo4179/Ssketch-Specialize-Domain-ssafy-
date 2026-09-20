@@ -66,6 +66,8 @@ public sealed class DrawingProtocolTests
 
         // 호스트 권위 계열은 그대로 8바이트입니다 — 함께 밀려나지 않았는지 봅니다.
         Assert.AreEqual(8, HostDrawingProtocol.HeaderSize(PacketId.AuthorityContextNotification));
+        Assert.AreEqual(8, HostDrawingProtocol.HeaderSize(PacketId.HostMigrationSeedNotification));
+        Assert.AreEqual(8, HostDrawingProtocol.HeaderSize(PacketId.HostMigrationReadyRequest));
     }
 
     [Test]

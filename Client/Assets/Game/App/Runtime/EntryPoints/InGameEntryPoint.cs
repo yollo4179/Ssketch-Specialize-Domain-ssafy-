@@ -167,6 +167,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private HostAuthorityLocalCharacter _hostLocalCharacter;
     private OfflinePlayerController _offlinePlayerController;
     private PaintingNetworkBridge _paintingBridge;
+    private StolenArtworkBeaconDirector _stolenArtworkBeacons;
     private NetworkedCarryArbiter _carryArbiter;
 
     private void Start()
@@ -862,6 +863,20 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 페이즈 길이 세 갈래 중 <b>"Unity 호스트 권위"</b> 갈래입니다. 2900 세대를 지원하지
+    /// 않는 구형 서버에서만 돕니다 — 그때는 Unity 호스트가 여기서 계산한 초를
+    /// HostWorldTransaction(Phase)으로 방 전체에 알립니다.
+    ///
+    /// 값의 원본은 <see cref="PhaseConfig"/> 에셋이므로, 이 함수를 고치지 말고 에셋을
+    /// 고치십시오. 신규 서버에서는 이 경로가 아예 돌지 않고 C++
+    /// <c>GameLoopService.h</c>의 상수가 쓰입니다.
+    /// 세 갈래 표: <c>Client/Docs/Project/Dev/PHASE_TIMING.md</c>
+    /// </summary>
+    /// <remarks>
+    /// EvaluationResult 의 5초만 에셋이 아니라 여기 박혀 있습니다(점수 표시 시간).
+    /// 조정이 필요해지면 <see cref="PhaseConfig"/>로 옮기는 편이 맞습니다.
+    /// </remarks>
     private float ResolveHostPhaseSeconds(DrawingSessionPhase phase)
     {
         float unit = _phaseConfig != null
@@ -1005,7 +1020,22 @@ public sealed class InGameEntryPoint : MonoBehaviour
             () => services.UserSession.PlayerId == services.HostSession.HostPlayerIdentifier,
             ResolveHolderAnchor,
             ResolveHouse,
-            ApplyNetworkCarrying);
+            ApplyNetworkCarrying,
+            // 서버는 그림 등록을 밤에만 받습니다(Room::AcceptHostObjectSpawn). 낮에
+            // 보내면 응답 없이 버려지므로 같은 조건을 여기서 봅니다.
+            () =>
+            {
+                GameLoopSnapshot loop = services.GameLoop.Current;
+                return loop != null && loop.Phase == ServerGameLoopPhase.Night;
+            });
+
+        // (1-1) 밖에 떨어져 있는 그림에 빛기둥을 세웁니다. 들려 있거나 집 안에 있는
+        // 동안에는 켜지 않습니다. 어디에 있는지는 서버가 2415로 확정해 주고 여기서는
+        // 보여만 줍니다.
+        _stolenArtworkBeacons = gameObject.AddComponent<StolenArtworkBeaconDirector>();
+        _stolenArtworkBeacons.Configure(
+            services.ArtworkOwnership,
+            services.EntityIds);
 
         // (2) 집기·놓기를 서버 확정 경로로 돌립니다.
         _carryArbiter = new NetworkedCarryArbiter(

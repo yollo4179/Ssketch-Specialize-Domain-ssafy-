@@ -16,6 +16,10 @@ public:
 	ClientSession& sourceSession,
 	const std::shared_ptr<Room>& room,
 	uint32 serverTick);
+	static bool HandleWaitingRoomMigrationTimeout(
+		ClientSession& sourceSession,
+		const std::shared_ptr<Room>& room,
+		uint32 serverTick);
     static bool ConfigureWaitingRoomAuthority(
 	ClientSession& sourceSession,
 	const std::shared_ptr<Room>& room,

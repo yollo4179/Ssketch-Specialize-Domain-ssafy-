@@ -59,6 +59,8 @@ public sealed class HostAuthorityProtocolTests
         Assert.AreEqual(2506, (ushort)PacketId.HostClockProbeNotification);
         Assert.AreEqual(2507, (ushort)PacketId.HostClockReplyRequest);
         Assert.AreEqual(2508, (ushort)PacketId.HostClockProbeResponse);
+        Assert.AreEqual(2509, (ushort)PacketId.HostMigrationSeedNotification);
+        Assert.AreEqual(2510, (ushort)PacketId.HostMigrationReadyRequest);
 
         Assert.AreEqual(2500, (ushort)PacketId.ProtocolCapabilityRequest);
         Assert.AreEqual(2501, (ushort)PacketId.ProtocolCapabilityResponse);
@@ -611,6 +613,53 @@ public sealed class HostAuthorityProtocolTests
         SimulationReadyRequest ready = RoundTrip(
             new SimulationReadyRequest(SampleWorld, 0xAABBCCDDUL));
         Assert.AreEqual(0xAABBCCDDUL, ready.ContentHash);
+    }
+
+    [Test]
+    public void 호스트_교체_seed와_복원_완료는_왕복해도_보존된다()
+    {
+        Assert.AreEqual(22, HostAuthorityProtocol.MigrationSeedPrefixBodySize);
+        Assert.AreEqual(20, HostAuthorityProtocol.MigrationCharacterSeedSize);
+        Assert.AreEqual(21, HostAuthorityProtocol.MigrationReadyBodySize);
+
+        HostMigrationSeedNotification seed = RoundTrip(
+            new HostMigrationSeedNotification(
+                SampleWorld,
+                77UL,
+                true,
+                new[]
+                {
+                    new HostMigrationCharacterSeed(2u, 1f, 2f, 3f, 120f),
+                    new HostMigrationCharacterSeed(3u, -4f, 5f, 6f, 270f)
+                }));
+        Assert.IsTrue(seed.HasSeed);
+        Assert.AreEqual(77UL, seed.MigrationIdentifier);
+        Assert.AreEqual(2, seed.Characters.Count);
+        Assert.AreEqual(3u, seed.Characters[1].EntityIdentifier);
+        Assert.AreEqual(-4f, seed.Characters[1].PositionX);
+        Assert.AreEqual(270f, seed.Characters[1].VisualYaw);
+
+        HostMigrationReadyRequest ready = RoundTrip(
+            new HostMigrationReadyRequest(
+                SampleWorld,
+                77UL,
+                HostMigrationRestoreDisposition.SeedApplied));
+        Assert.AreEqual(77UL, ready.MigrationIdentifier);
+        Assert.AreEqual(HostMigrationRestoreDisposition.SeedApplied, ready.Disposition);
+    }
+
+    [Test]
+    public void 호스트_교체_seed의_표시와_개수가_다르면_거부한다()
+    {
+        HostMigrationSeedNotificationCodec codec = new HostMigrationSeedNotificationCodec();
+        byte[] body = codec.Encode(new HostMigrationSeedNotification(
+            SampleWorld,
+            1UL,
+            true,
+            new[] { new HostMigrationCharacterSeed(2u, 1f, 2f, 3f, 4f) }));
+
+        body[HostAuthorityProtocol.WorldContextSize + 8] = 0;
+        Assert.Throws<ProtocolViolationException>(() => codec.Decode(body));
     }
 
     /// <summary>

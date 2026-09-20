@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 
-// Explicit LE codecs below follow the v4.1 manifest. Host control uses 2500~2504 and
-// 2600~2601, while common world commands use 2707~2712.
+// Explicit LE codecs below follow the v4.1 manifest. Host control uses 2500~2504,
+// 2509~2510 and 2600~2601, while common world commands use 2707~2712.
 //
 // 그리기(2100~2105)는 더 이상 여기 있지 않습니다. 서버가 그 번호를 C2S 중계로 구현했고
 // 클라이언트를 거기 맞추면서 `Payloads/DrawingMessages.cs` 로 옮겼습니다. 헤더도 이쪽의
@@ -23,6 +23,7 @@ public static class HostDrawingProtocol
     public static int HeaderSize(PacketId id) =>
         ((ushort)id >= 2404 && (ushort)id <= 2409) ||
         ((ushort)id >= 2500 && (ushort)id <= 2504) ||
+        ((ushort)id >= 2509 && (ushort)id <= 2510) ||
         ((ushort)id >= 2600 && (ushort)id <= 2601) ||
         ((ushort)id >= 2707 && (ushort)id <= 2712) ? 8 : 4;
 }

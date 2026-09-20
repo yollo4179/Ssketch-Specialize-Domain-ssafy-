@@ -1,5 +1,150 @@
 # AI Handoff
 
+## 2026-09-18 — 입력 tick 1~3개 누락 backfill
+
+- 원인: 렌더 `Update()` 사이에 목표 입력 tick이 여러 칸 전진해도 `PlayerInputStream.Record`가
+  마지막 목표 tick 하나만 만들었고, 게스트 예측도 마지막 명령 하나만 실행했다.
+- 변경: 직전 입력과 새 목표 사이의 중간 tick을 최대 3개까지 직전 held 상태로 생성한다.
+  현재 프레임 상태와 Jump/Fire edge는 마지막 목표 tick에만 넣는다. `Publish`가 생성 수를
+  반환하며 `HostAuthorityLocalCharacter`는 게스트에서 생성된 모든 명령을 순서대로 예측한다.
+- 이미 호스트가 fallback으로 확정한 tick은 늦게 만들거나 예측하지 않는다. 생성 tick과
+  확정 tick 중 더 최신인 경계 다음부터만 backfill한다.
+- 네트워크: 기존 2000 batch/history 재전송을 그대로 사용한다. C++ 서버는 중계 역할을
+  유지하고 Unity 호스트가 tick 차례에 물리를 확정한다. 패킷·서버 변경 없음.
+- 테스트: `HostAuthorityServiceTests`에 3개 중간 tick 연속 생성 및 batch 포함, edge 단일
+  기록, 4개 이상 공백 제한, uint wrap-around, 확정 tick 재실행 방지 사례를 추가했다.
+- 검증: Unity가 생성한 Roslyn 응답 파일로 Runtime/Editor 전체 소스를 컴파일했고 오류 0,
+  기존 경고만 확인했다. 수정 DLL이 포함된 빌드를 4클라이언트로 실행했고 guest2 일반 보정
+  빈도가 이전 대비 약 58% 감소했다. guest2·guest3의 잔여 일반 보정 125건은 모두 같은 tick
+  또는 직전 tick의 호스트 fallback과 연결됐다. Unity 프로젝트가 다른 인스턴스에서 열려
+  있어 배치 Test Runner는 실행하지 못했다.
+- 후속: 상대 화면에서 보이는 간헐적 끊김을 확정하려면 상세 fallback 로그를 1초 집계로
+  경량화하고 snapshot 도착 간격·같은 프레임 수신·외삽 비율을 추가해야 한다. 전체 분석은
+  `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md`에 있다.
+- 보존: 기존 폰트·UI texture meta·렌더 설정·서버 헤더 변경은 건드리지 않았다.
+
+## 2026-09-18 — 평가 UI 임시 씬 Play Mode 체험
+
+- `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 누르면 현재 씬 구성을 기록하고 저장되지 않는 빈 씬으로 전환한 뒤 Play Mode에서 실제 평가 프리팹을 연다.
+- 실제 `UIRoot`, `UIManager`, `EventSystem`을 사용하므로 슬라이더 드래그, 한줄평 입력과 글자 수, 평가 등록, ESC 닫기 흐름을 확인할 수 있다. 등록 결과는 Console에도 점수와 한줄평으로 남는다.
+- Play Mode 종료 시 원래 열려 있던 씬 구성을 자동 복원한다. 게임 런타임 코드·씬 에셋·네트워크는 변경하지 않았으며, 저장되지 않은 씬은 안전한 복원이 불가능해 실행 전에 저장을 요구한다.
+- Runtime/Editor dotnet 빌드 오류 0. 실제 Unity 메뉴 진입과 입력 체험은 아직 미검증이다.
+
+## 2026-09-18 — 평가 UI 에디터 미리보기 창
+
+- `Tools > SSketch > Evaluation > Open Review UI Preview` 메뉴를 추가했다. 별도 인게임 진입 없이 실제 평가 프리팹을 격리된 PreviewScene에서 UIRoot/UIManager로 열어 에디터 창에 표시한다.
+- 일반, 긴 주제·60자 입력, 그림 없음 상태와 1280×720·1920×1080·2560×1440·1280×960·2560×1080 해상도를 선택할 수 있다.
+- 미리보기는 테스트용 PaintingReview와 샘플 그림만 주입하며 현재 씬·게임 상태·네트워크를 수정하지 않는다. 기존 `Render and Verify Review`의 누락 스크립트·레이아웃·화면 이탈 검사도 그대로 수행한다.
+- 후속 수정: ScoreMin/ScoreMax 높이 부족으로 캡처 전에 텍스트 검증 예외가 발생해 창이 비던 문제를 수정했다. 창 미리보기는 현재 화면을 우선 렌더하고, 엄격한 검증 실패는 기존 전체 검증 메뉴에서만 차단한다.
+- Runtime/Editor 빌드 오류 0(기존 Editor 경고 21개). 프로젝트가 다른 Unity 인스턴스에 점유되어 메뉴 직접 실행은 미검증.
+
+## 2026-09-18 — 평가 UI 전용 아트 적용
+
+- `evaluate-background`를 720×900 세로형 카드 전면에 배치하고 실제 `PaintingImage`를 그보다 먼저 렌더해 좌측 알파 구멍 안에서만 보이도록 했다.
+- `evaluate-input`, `evaluate-slider-background`, `evaluate-slider-progress`, `evaluate-slider-button`을 각각 한줄평과 Slider 구성요소에 연결했다. PNG 5종은 Sprite/No Mipmap/Clamp/NPOT None/Alpha Transparency로 정리했다.
+- 평가 완료 버튼의 기존 Woodland 이미지와 제출 이벤트는 유지했다. 점수 0~5, 60자 제한, 재평가 복원, ESC 종료도 변경하지 않았다.
+- `MorningReviewArtBuilder`와 프리팹을 같은 레이아웃으로 동기화하고, 렌더 검증기의 전후 계층 검사 및 5점 테스트 기대값을 정리했다.
+- Runtime 빌드 오류 0, Editor 빌드 오류 0(기존 경고 21개). 프로젝트를 점유한 다른 Unity 인스턴스 때문에 Test Runner·Play Mode 렌더는 실행하지 못했다.
+
+## 2026-09-18 — 로딩 진행률 나무 판자 표시
+
+- 메인 화면 환영 UI가 사용하는 `select_blank_v4.png` Sprite를 LoadingScene에서도 직접 참조해 이젤 앞 하단에 배치했다.
+- 판자 위 TextMeshPro 문구는 실제 UI_Loading.SetProgress 값에 맞춰 `로딩 중... 0%`부터 `로딩 중... 100%`까지 갱신된다.
+- 무작위로 밤 배경이 선택되면 메인 화면의 낮 전용 판자를 밤에 재사용하는 것과 같은 `A7A3B4` 틴트를 적용한다.
+- LoadingSceneBuilder도 씬 재생성 시 판자 Sprite 참조를 자동 연결한다.
+- Runtime·Editor 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 진행률 5초 미리보기 도구
+
+- Unity 메뉴 `Tools/Game UI/Preview Loading Progress (5 Seconds)`를 추가했다. 수정 중인 씬의 저장 여부를 확인한 뒤 LoadingScene을 열고 Play Mode에 진입한다.
+- 미리보기 세션에서는 실제 pending scene을 로드하지 않고 unscaled time 기준 5초 동안 UI_Loading.SetProgress를 0→1로 호출한다. 100% 도달 후 화면을 유지하므로 최종 상태를 확인한 뒤 Play Mode를 직접 종료하면 된다.
+- SessionState 플래그는 미리보기 시작 시 한 번 소비한다. 일반 LoadingScene 진입은 기존 실제 SceneFlowManager 진행률을 계속 사용한다.
+- Runtime·Editor 빌드와 변경 파일 diff 검사를 수행. 메뉴를 직접 눌러 보는 Unity Play Mode 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 이젤 확대·배경 회색 베일
+
+- UI_Loading의 LoadingArtwork 그룹을 1.3배 확대했다. 이젤과 그 자식인 paint 마스크·그림·붓이 함께 확대되어 정렬과 진행 경계는 유지된다.
+- 낮/밤 메인 배경 위, 이젤 아래에 밝은 회색 30% 알파의 BackdropVeil을 추가해 배경 대비를 낮추고 로딩 표시가 더 잘 보이게 했다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 해상도별 잘림·시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 낮·밤 배경 무작위 선택
+
+- UI_Loading은 MainPageSkin의 저장된 낮·밤 선택을 읽지 않고, 초기화할 때마다 메인 화면 낮/밤 배경을 50% 확률로 선택한다.
+- 로딩 화면의 무작위 선택은 PlayerPrefs를 변경하지 않아 메인 화면에서 사용자가 고른 스킨에는 영향을 주지 않는다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 반복 진입 분포·시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 배경을 메인 화면과 통일
+
+- UI_Loading에 StartScene의 MainPageBackdrop이 사용하는 낮 `back_ground.png`와 밤 `night_background.png`를 직접 참조했다. 중복 리소스 복사 없이 같은 Sprite 에셋을 사용한다.
+- 최초에는 MainPageSkin.PrefersNight를 따랐으나, 이후 요청에 따라 로딩 진입마다 낮/밤 중 하나를 무작위로 표시한다.
+- 메인 화면과 동일하게 AspectRatioFitter.EnvelopeParent를 사용하여 원본 비율을 유지하면서 화면 전체를 덮는다. 이젤·paint·붓은 배경 위에 표시된다.
+- LoadingSceneBuilder도 씬 재생성 시 두 배경 참조를 자동 연결하도록 갱신했다.
+- Runtime·Editor 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 이젤 배경 제거·도화지 맞춤
+
+- UI_Loading의 화면 전체 청회색 LoadingBackdrop을 제거하고 LoadingScene 카메라의 파란 Skybox 클리어도 투명 SolidColor로 교체했다.
+- loading-background 원본의 도화지 경계(x 152~934, y 249~952)를 720×960 UI 좌표로 환산했다. loading-paint는 원본 비율을 유지한 채 해당 도화지 안에 맞춰 축소·중앙 배치한다.
+- 페인트 공개 마스크와 붓의 좌우 이동 범위도 축소된 paint 폭에 맞췄고, 붓의 상하 왕복 중심은 도화지 중앙으로 이동했다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 씬 인게임 낮 조명 적용
+
+- LoadingSceneEntryPoint 시작 시 해당 씬의 주 방향광을 인게임 DayNightController 낮 팔레트(낮 시작 09시의 태양 방향, 따뜻한 태양색 1.7)로 맞춘다.
+- 인게임과 같은 푸른 보조 방향광 0.55, Flat 환경광, 낮 선형 안개 값을 적용한다. 로딩 씬에 방향광이 없으면 씬 수명에 종속된 태양광을 생성한다.
+- Screen Space Overlay UI는 씬 Light를 받지 않는다. 이후 요청에 따라 이젤 바깥 UI 배경은 제거했다.
+- Runtime 빌드와 변경 파일 diff 검사를 수행. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 로딩 화면 페인트 진행 연출
+
+- UI_Loading이 loading-background를 화면 중앙에 표시하고, 실제 씬 로드 진행률에 따라 loading-paint를 왼쪽에서 오른쪽으로 마스킹해 드러낸다.
+- 진행 경계에는 공용 붓 아이콘에서 만든 loading-brush를 배치했다. 붓은 진행률을 따라 좌우로 이동하며 unscaled time 기준으로 위아래 왕복·미세 회전한다.
+- 기존 LoadingScene의 임시 Background/Slider/Label은 런타임 초기화 때 비활성화한다. LoadingSceneBuilder도 이후 재생성 시 빈 UI_Loading 루트만 만들도록 정리했다.
+- Runtime 및 Editor dotnet build 오류 0. 기존 경고는 유지. Unity Play Mode 시각 검증은 미실행.
+
+
+## 2026-09-18 — 평가 ESC 커서 재해제 방지
+
+- 코드 확인: OnEscape→CloseRequested→CloseCard→OnClosed 연결은 존재. 메뉴가 ESC를 소유하지 않는 경우 카메라 Update도 ESC로 UnlockCursor를 호출하여 UI 종료 후 같은 프레임에 잠금을 다시 풀 수 있음.
+- PlayerCameraController.RestoreGameplayCursor 추가: 잠금 억제 해제·잠금·숨김과 복귀 프레임 기록. 해당 프레임에는 카메라 ESC 잠금 해제 무시. UI_MorningReview.OnClosed에서 사용하여 Update 순서와 무관하게 종료 상태 유지.
+- 검증: Runtime 빌드 및 변경 파일 diff 검사 수행. Unity Play Mode에서 재현·시각 검증 미실행.
+
+- 2026-09-18: 밤 로고 가로 크기를 직전 결과의 0.8배(DaySize.x×0.8)로 추가 조정. 세로 크기·위치 유지. 변경 diff 검사 수행, Unity 시각 확인 미실행.
+
+## 2026-09-18 — 낮·밤 메인 로고 크기 통일
+
+- MainPageSkin에서 MainPageLogoDog의 표시 영역을 DaySize 기준으로 통일. 밤은 preserveAspect를 해제하여 낮 크기(현재 750×250)에 맞게 가로·세로 비율 보정, 낮은 원본 비율 유지.
+- 기존 스킨별 위치 유지. 최초 밤 스킨 로드와 반복 토글 모두 Apply에서 같은 크기 적용. 프리팹 재생성 없이 기존 직렬화된 DaySize 사용.
+- 검증: Runtime 빌드·변경 파일 diff 검사 수행. 실제 Unity 화면 확인 미실행.
+
+## 2026-09-18 — 평가 카드 공통 ESC 처리
+
+- UI_MorningReview.OnEscape를 재정의하여 GameInstance의 공통 ESC 처리에서도 CloseRequested→CloseCard→OnClosed(커서 잠금·숨김)으로 연결.
+- 기존 Update의 ESC 입력도 OnEscape로 통일. 닫힌 상태는 무시하여 같은 프레임 중복 요청 방지.
+- 검증: Runtime 빌드·변경 파일 diff 검사 수행. 실제 Unity Play Mode 미실행.
+
+## 2026-09-18 — 평가 UI 종료 시 커서 복귀
+
+- 확인: UI_MorningReview, MorningReviewStage, PlayerCameraController, CanvasPainter, InGameMenuController, UIBase의 종료·커서 처리.
+- 원인: 평가 카드 종료는 SuppressCursorLock만 해제하여 카메라가 다음 좌클릭까지 커서를 잠그지 않았음.
+- 변경: UI_MorningReview.OnClosed에서 Cursor.lockState=Locked, Cursor.visible=false를 즉시 적용. 제출·ESC·페이즈 종료 모두 공통 CloseCard 경로로 적용.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), 변경 파일 diff --check 통과. Unity Play Mode 미실행.
+
+## 2026-09-18 — 평가 UI 5점 만점·컷씬 제목 위치
+
+- UI_MorningReview 런타임 슬라이더 최대값 5, 기존 평가를 다시 열 때 표시값도 0~5로 제한. 기본 선택값 5 유지.
+- UI_MorningReview.prefab의 슬라이더·만점 문구(`/ 5`, `5점`) 및 MorningReviewArtBuilder 재생성 설정 동기화. 기존 GUID·참조 유지.
+- EvaluationCutscene 그림 번호 제목 Y를 화면 높이 6%에서 18%로 내려 그림 위에 배치.
+- 검증: Runtime dotnet build --no-restore 오류 0(기존 경고 2개), Editor 빌드와 변경 diff 검사 수행. Unity Play Mode 시각 확인 미실행. 네트워크 점수 규격·서버 집계는 변경하지 않음.
+
+
 > ## ✅ 임시 변경 모두 원복됨 (2026-09-18)
 >
 > 무기 검증용으로 잠시 바꿨던 둘을 모두 되돌렸습니다. **남은 임시 변경 없음.**
@@ -16,6 +161,141 @@
 > 승인으로 `MaximumNightItemDefinitionId`(밤 아이템 지급 범위)도 고쳤습니다. 이쪽은 임시가
 > 아니라 **유지되는 변경**입니다. 서버는 여전히 역할 A 소유이므로 손대기 전에 승인을 받되,
 > "밤 시간 하나뿐"은 더 이상 맞지 않습니다.
+
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- `feat/ingame-drawing-ui`. 09-18의 원본 시안 분리판을 사용자가 준 RightPanelUI 패키지
+  (`Downloads/unity_paint_tool_ui_package`) 기반으로 다시 만들었다(커밋 전 작업 교체).
+- 재생성: `Tools/SSketch/InGame/Build Drawing Tool UI` → `Render Drawing Tool Preview`.
+  선택 링 두 장은 `Art/UI/Source/DrawingPanel/make_selection_rings.py <패키지 RightPanelUI> <프로젝트 RightPanel>`로
+  만든다. 패키지 원본 `Tools/selection_ring.png`는 알파가 0/255뿐이고 검정·순노랑 테두리 잔여가
+  있어 그대로 쓰면 계단 현상이 난다.
+- 붓 아이콘은 사용자 요청으로 지우개보다 작게(148 vs 184 단위) 둔다.
+- 이전 판 잔여물(`Textures/DrawingTool/reference-tool-parts.png`, `drawing-panel-reference.png`)은 사용자 요청으로 삭제했다.
+- 미확인: 16:9 외 화면비 실측, 온라인 매치, 밤 보강(Painting) 진입 시 패널 위치.
+- 작업 전부터 있던 폰트/ProjectConfig/전투/캐릭터/시작 화면 meta 변경은 건드리지 않았다.
+
+## 2026-09-20 — 설정 창 동작 검증 · 해상도 드롭다운 · 페이즈 시간 문서화
+
+### 설정 창이 실제로 반영되는지 확인했다
+
+Play Mode(StartScene)에서 설정 창을 열어 행을 직접 조작하고 결과를 확인했다.
+
+- 화면 모드 선택기 → `windowMode` 반영. 해상도 드롭다운 5칸 → `1280×720 / 1600×900 /
+  1920×1080 / 2560×1440 / 2880×1800` 저장 대상이 칸마다 정확히 대응.
+- `적용` → `Apply()`가 `true`(15초 확인 필요)를 반환하고 `ConfirmDisplay()` 후
+  `QualitySettings` 레벨이 `높음`, `vSyncCount`가 1로 실제 변경.
+- 음량: `master 0 → -80dB`, `bgm 50 → -6.02dB`, `sfx 100 → 0dB`로 `GameAudioMixer`에
+  반영. `AudioListener.volume`은 믹서가 있을 때 1로 고정되는 설계대로 동작.
+- `Client/json/gameSettings.json`이 실제로 갱신되고, 검증 후 원래 값으로 복원했다
+  (복원 결과가 원본 JSON과 동일함을 확인).
+- 품질 3레벨(`낮음`/`보통`/`높음`)은 이름·shadow·전용 URP 에셋(`Low_RPAsset` /
+  `PC_RPAsset` / `High_RPAsset`)까지 실제로 다르다.
+
+**에디터에서는 화면 모드·해상도가 반영되지 않는 것이 정상이다.**
+`SettingsService.ApplyDisplay`가 `Application.isEditor`에서 `Screen.SetResolution`
+앞에 반환한다(에디터 창을 흔들지 않기 위함). 수직동기화·그래픽 품질은 그 앞에 있어
+에디터에서도 즉시 반영된다. 주석으로 명시해 두었다.
+
+### 찾아서 고친 버그 2건
+
+1. **잠긴 설정 행을 마우스로는 그대로 바꿀 수 있었다.**
+   `UI_SettingsRowBase.SetInteractable`이 포커스 버튼만 껐기 때문에, 테두리 없는 창에서
+   비활성·자물쇠 표시된 해상도 행의 `‹ ›` 화살표가 계속 클릭됐다. 방향키만 막히고
+   마우스는 통했다. `UI_SettingsRowSelector` / `UI_SettingsRowSlider` /
+   `UI_SettingsRowToggle`이 `SetInteractable`을 덮어써 각자의 조작부까지 끈다.
+2. **테두리 없는 창이 안내와 다르게 동작했다.**
+   설정 창은 "테두리 없는 창에서는 바탕화면 해상도를 사용합니다"라고 안내하고 행을
+   잠그는데, `Screen.SetResolution`에는 저장된 해상도를 그대로 넘기고 있었다. 이제
+   `FullScreenWindow`일 때 `Screen.currentResolution`을 넘긴다.
+
+### 해상도 설정을 16:9 표준 + 드롭다운으로 바꿨다
+
+- 신규 `Assets/Game/App/Runtime/Settings/DisplayResolutions.cs`가 목록의 유일한 원본이다.
+  `Standards` 배열: HD 1280×720 / HD+ 1600×900 / FHD 1920×1080 / QHD 2560×1440 /
+  UHD 3840×2160.
+- 이전에는 `Screen.resolutions`를 그대로 써서 **개발 PC에서 27칸**(4:3·5:4·16:10 혼재)이
+  나왔다. 이제 **5칸**이다.
+- 바탕화면보다 큰 표준은 뺀다. **바탕화면 해상도가 표준에 없으면 `모니터 기본` 한 칸을
+  덧붙인다** — 개발 PC는 2880×1800(16:10)이라 이게 없으면 네이티브를 고를 수 없고 화면이
+  늘어난다. 목록은 항상 폭 오름차순이다.
+- 행 타입을 선택기 → **드롭다운**으로 바꿨다. 칸마다 `1920 × 1080 (FHD)`처럼 크기와 등급을
+  함께 찍는다 — 선택기 값 칸(332px)에도 슬라이더 값 칸(58px)에도 이 문구는 안 들어간다.
+- **펼친 목록은 행이 아니라 창이 들고 있다**(`UI_SettingsDropdownList`). 설정 행은 스크롤
+  뷰 안이고 뷰포트에 `RectMask2D`가 걸려 있어서, 목록을 행의 자식으로 두면 아래로 펼친
+  부분이 잘린다. TMP의 `TMP_Dropdown`도 같은 이유로 못 쓴다(펼친 목록을 드롭다운 자신의
+  부모 아래에 붙인다). `UI_Settings`가 창 루트 아래에 목록 하나를 만들어 행들이 돌려 쓴다.
+- **키보드는 목록을 열지 않는다.** 선택기와 같이 `←`/`→`로 값을 옮기고 양 끝에서 멈춘다.
+  목록은 마우스로 펼치는 길이다.
+- 신규 프리팹 2종을 `SettingsUIBuilder`가 만든다(`UI_SettingsRowDropdown.prefab`,
+  `UI_SettingsDropdownList.prefab`). 이번에는 전체 재생성(`Tools/SSketch/설정 UI 재생성`)을
+  돌리지 않고 **새 프리팹 2개만 생성하고 `UI_Settings.prefab`에 참조 두 줄만 추가**했다 —
+  나머지 7개 프리팹의 fileID churn을 피하기 위해서다.
+- **직렬화된 값이 바뀔 수 있다**: `SettingsService.Normalize`가 불러온 해상도를 목록 안의
+  가장 가까운 값으로 스냅한다(`DisplayResolutions.Snap`). 목록에 없는 값이 남으면
+  드롭다운이 가리키는 칸과 저장값이 어긋나 `변경됨`이 뜨지 않는데 화면은 다른 크기로
+  뜬다. `SettingsValues.CreateDefaults`도 같은 스냅을 거친다. 예: 1366×768 → 1280×720.
+- 규칙 소유 문서 `Docs/UI/SETTINGS_UI.md` §6.3·§7.1·신규 §9.2와 검증 체크리스트를 함께
+  고쳤다(이전 규칙 "해상도 목록은 하드코딩하지 않는다"를 대체).
+
+#### 만들면서 걸린 함정 둘 (다시 밟지 않기)
+
+1. `UI_SettingsDropdownList.Awake`에서 `gameObject.SetActive(false)`를 불렀더니 **목록이
+   열리자마자 닫혔다.** 프리팹이 이미 비활성으로 저장돼 있어 `Awake`는 `Open`이 켜는
+   순간에야 처음 돌기 때문이다.
+2. `SettingsUIBuilder.Panel` 헬퍼는 안쪽 면을 **만들 때의 크기로 고정**한다. 목록 상자는
+   항목 수에 따라 열 때 높이가 정해지므로, 테두리만 길어지고 종이색은 처음 높이(100px)
+   까지만 칠해졌다. 드롭다운 목록에서만 안쪽 면과 `Content`를 부모에 맞춰 늘어나게 바꿨다.
+
+### 아침·점심·저녁 페이즈 시간이 어디서 정해지는지 문서화했다
+
+시간의 주인이 **세 군데**다. 공동 작업자가 `PhaseConfig.asset`만 보고 헷갈리던 원인이다.
+
+| 언제 | 주인 |
+|---|---|
+| 방에 들어가서 하는 멀티플레이 (기본 경로) | **C++ `GameLoopService.h`의 `constexpr` 4개** |
+| 2900 미지원 구형 서버 fallback | `PhaseConfig.asset` → `InGameEntryPoint.ResolveHostPhaseSeconds` |
+| 오프라인·단독 씬 | `PhaseConfig.asset` → `PhaseController.DurationFor` |
+
+- 신규 문서 `Docs/Project/Dev/PHASE_TIMING.md` — 세 경로 표, 이름 대응표(서버 `Dawn` =
+  클라이언트 `Morning` = 아침), 증상→원인 표, 관련 파일 목록.
+- 주석을 넣은 곳: `GameLoopService.h`(영문 — 서버 소스는 전부 ASCII이고 `/utf-8`
+  플래그가 없어 한글을 넣으면 C4828이 난다), `PhaseConfig.cs`, `PhaseController.cs`
+  (`CurrentPhaseDuration` / 비율 필드 / `DurationFor`), `GamePhase.cs`(이름 대응표),
+  `InGameEntryPoint.ResolveHostPhaseSeconds`.
+- 서버 현재 값 10/10/20/10초는 **테스트 값**이고 기획 예산은 2:3:1 × 60초 = 120/180/60초다.
+  `constexpr`이라 서버 재빌드가 필요하다는 점을 주석과 문서에 명시했다.
+- **고치지 않고 문서에만 적어 둔 어긋남**: `PhaseController.CurrentPhaseDuration`이
+  멀티플레이에서도 로컬 `PhaseConfig` 기준이라, 서버가 10초인데 에셋이 120초면 하늘이
+  120초 페이스로 움직이다 10초에 끊긴다(노을이 거의 안 보인다). 고치는 방법은
+  `PHASE_TIMING.md` §4에 적었다 — 연출 속도가 눈에 띄게 바뀌는 변경이라 합의 전에는
+  손대지 않았다.
+
+### 검증
+
+- **Play Mode에서 드롭다운을 실제로 열어 확인했다.** 상자를 누르면 목록이 펼쳐지고
+  **스크롤 뷰 경계에서 잘리지 않는다**(창 루트에 띄우므로). 5칸이 뜨고 고른 칸이 굵게 +
+  잎색으로 표시되며, 고르면 값이 바뀌고 닫힌다. `←`/`→`는 목록 없이 값만 옮기고 양 끝에서
+  멈춘다. Esc는 목록만 닫고 창은 남는다. 탭을 옮기면 닫힌다. 테두리 없는 창에서는 상자를
+  마우스로도 못 펼친다. 스크린샷으로도 확인했다(저장소에는 남기지 않음).
+- **EditMode 테스트 667개 중 656 통과.** `SettingsServiceTests`는 23/23 통과
+  (기존 4건 + 신규 19건). 실패 11건은 엔딩 프리팹·애니 경로·MorningReviewUI·패드 4종으로
+  2026-09-18 항목에서 stash 대조로 확인된 **기존 실패**와 같은 계열·같은 개수다.
+  이번에 stash 대조를 다시 돌리지는 않았다(작업트리에 무관한 사용자 변경이 있어서).
+- 신규 테스트 19건(TestCase 포함): 해상도 목록 10건(16:9 표준만 1 / 바탕화면 초과 제외 1 /
+  네이티브 덧붙임 3 / 폭 오름차순 4 / 스냅 1), 품질 프리셋 이름 존재 1건, 저장 왕복 1,
+  15초 확인 조건 1, 되돌리기 범위 1, 버리기 1, 탭별 기본값 1, 경계 클램프 1,
+  손상 파일 1, 버전 불일치 1.
+  테스트는 임시 경로 생성자(`SettingsService(string, SettingsValues)`)를 써서 실제
+  `gameSettings.json`을 건드리지 않고, `QualitySettings`/`AudioListener`를
+  SetUp/TearDown에서 복원한다.
+- Unity 컴파일 오류 0(기존 경고만).
+- **서버는 `GameLoopService.cpp`를 포함해 전부 컴파일 성공.** 링크만
+  `LNK1104: Server.exe 파일을 열 수 없습니다`로 실패했는데, 검증 중 서버가 실행
+  중이어서 exe를 덮어쓸 수 없었기 때문이다. 코드 변경은 주석뿐이다.
+  **서버를 내리고 재빌드해 링크까지 확인하는 것은 아직 안 했다.**
+- 서버 값 변경은 하지 않았다(주석만). 실제 페이즈 시간을 120/180/60으로 되돌리는 것은
+  별도 결정 사항으로 남겼다.
 
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 
@@ -108,7 +388,6 @@
 - 검증: Runtime/Editor dotnet build --no-restore 오류 0(Runtime 기존 경고 2개,
   Editor 경고 21개), 변경 파일 diff --check 통과.
   기존 UI 테스트의 표시/배치 기대값 수정. Unity Test Runner·Play Mode 시각 검증은 미실행.
-
 
 ## 2026-09-18 — V 키 안내 표시 누락 수정
 

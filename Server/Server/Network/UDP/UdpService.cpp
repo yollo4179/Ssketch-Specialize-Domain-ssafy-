@@ -471,14 +471,23 @@ void UdpService::TickHostAuthority()
 			continue;
 		}
 
-		if (room->IsWaitingRoomAuthorityActive())
-			continue;
-
 		const uint32 now = GetTickCount();
+		const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
+		if (room->IsWaitingRoomAuthorityActive())
+		{
+			if (host != nullptr && host->IsConnected())
+			{
+				const auto context = room->GetHostAuthorityContext();
+				(void)room->PushJob([room, host, context]() {
+					if (room->GetHostAuthorityContext() == context)
+						HostAuthorityRoomLifecycle::HandleWaitingRoomMigrationTimeout(
+							*host, room, GetTickCount());
+				});
+			}
+			continue;
+		}
 
 		ReportRoomSilence(room->GetRoomId(), now);
-
-		const auto host = _sessionManager.FindByPlayerId(room->GetHostPlayerId());
 
 		if (host != nullptr &&
 			host->IsConnected())
@@ -863,6 +872,8 @@ void UdpService::HandleHostWorldSnapshot(
 
 	std::vector<EntityId> characterEntityIds;
 	characterEntityIds.reserve(prefix.CharacterCount);
+	std::vector<HostAuthorityCharacterMigrationSeed> characterSeeds;
+	characterSeeds.reserve(prefix.CharacterCount);
 	std::unordered_set<EntityId> uniqueCharacterEntityIds;
 	for (uint8 index = 0; index < prefix.CharacterCount; ++index)
 	{
@@ -898,6 +909,13 @@ void UdpService::HandleHostWorldSnapshot(
 			return;
 		}
 		characterEntityIds.push_back(entityIdentifier);
+		characterSeeds.push_back(HostAuthorityCharacterMigrationSeed{
+			.EntityIdentifier = entityIdentifier,
+			.PositionX = record.PositionX,
+			.PositionY = record.PositionY,
+			.PositionZ = record.PositionZ,
+			.VisualYaw = record.VisualYaw
+		});
 	}
 
 	std::unordered_set<uint32> uniqueBodyEntityIds;
@@ -932,7 +950,8 @@ void UdpService::HandleHostWorldSnapshot(
 		.HostTick = prefix.HostTick,
 		.PartIndex = prefix.PartIndex,
 		.PartCount = prefix.PartCount,
-		.CharacterEntityIds = characterEntityIds
+		.CharacterEntityIds = characterEntityIds,
+		.CharacterSeeds = characterSeeds
 	};
 	const HostAuthorityMutationResult accepted =
 		room->AcceptHostSnapshot(request);
