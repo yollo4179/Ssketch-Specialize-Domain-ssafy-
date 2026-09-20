@@ -4945,7 +4945,9 @@ MonoBehaviour:
   _selectorPrefab: {fileID: 6501595532342737369, guid: d710c80d52a1fa1429b5ccf7541cc255, type: 3}
   _togglePrefab: {fileID: 2912341951279442770, guid: d40ffe2cf9d5fed4c96a44216a5bcd39, type: 3}
   _sliderPrefab: {fileID: 6116274790157492626, guid: b165e23f2dc5d044f8142b9d224f736b, type: 3}
+  _dropdownPrefab: {fileID: 1888473392098159265, guid: ee483bd7f63afba41b4c3af1031b7bcd, type: 3}
   _keyBindPrefab: {fileID: 6322516109727256702, guid: 96a4c9ec68ac2cc4cad335d5923ac3d0, type: 3}
+  _dropdownListPrefab: {fileID: 5653598327712467624, guid: 27829cf001c525740900ee73d2e5e5ce, type: 3}
   _playerActions: {fileID: -944628639613478452, guid: 678659dabfe44dc8a9d56f1eb681098c, type: 3}
 --- !u!114 &171336784999360087
 MonoBehaviour:

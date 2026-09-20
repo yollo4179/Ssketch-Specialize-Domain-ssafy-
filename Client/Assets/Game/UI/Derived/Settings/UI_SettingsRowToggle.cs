@@ -54,5 +54,17 @@ public sealed class UI_SettingsRowToggle : UI_SettingsRowBase
         if (notify && changed) _changed?.Invoke(value);
     }
 
+    /// <summary>
+    /// 잠긴 행에서는 끔/켬 버튼도 함께 끕니다. 기반 클래스는 포커스 버튼만 끄기 때문에,
+    /// 이 덮어쓰기가 없으면 흐리게 잠긴 행을 마우스로는 그대로 누를 수 있습니다.
+    /// 지금은 토글 행을 잠그는 곳이 없지만, 다른 행과 같은 규칙을 맞춰 둡니다.
+    /// </summary>
+    public override void SetInteractable(bool value)
+    {
+        base.SetInteractable(value);
+        if (_offButton != null) _offButton.interactable = value;
+        if (_onButton != null) _onButton.interactable = value;
+    }
+
     public override void Nudge(int direction) => SetValue(direction > 0, true);
 }

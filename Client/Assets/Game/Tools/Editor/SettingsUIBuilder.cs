@@ -11,7 +11,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// <summary>SETTINGS_UI.md의 1920×1080 기준 배치를 일곱 설정 UI 프리팹으로 생성합니다.</summary>
+/// <summary>SETTINGS_UI.md의 1920×1080 기준 배치를 아홉 설정 UI 프리팹으로 생성합니다.</summary>
 public static class SettingsUIBuilder
 {
     private const string PrefabFolder = "Assets/Game/UI/Prefabs/";
@@ -73,6 +73,8 @@ public static class SettingsUIBuilder
         BuildSelectorRow(font);
         BuildToggleRow(font);
         BuildSliderRow(font);
+        BuildDropdownRow(font);
+        BuildDropdownList(font);
         BuildKeyBindRow(font);
         BuildModal(font);
         BuildToast(font);
@@ -80,7 +82,7 @@ public static class SettingsUIBuilder
         BindActiveStartScene();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        LogPrinter.Log(LogTag.SettingsUIBuilder, "[SettingsUIBuilder] 설정 UI 프리팹 7종을 갱신했습니다.");
+        LogPrinter.Log(LogTag.SettingsUIBuilder, "[SettingsUIBuilder] 설정 UI 프리팹 9종을 갱신했습니다.");
     }
 
     private static void EnsureAudioMixer()
@@ -294,6 +296,107 @@ public static class SettingsUIBuilder
         Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus), ("_lockIcon", lockIcon),
             ("_slider", slider), ("_valueLabel", value));
         Save(root, "UI_SettingsRowSlider.prefab");
+    }
+
+    /// <summary>
+    /// 드롭다운 행입니다. 닫힌 상자의 자리·크기는 선택기와 같게 둡니다 — 화면 탭에서 두
+    /// 행이 위아래로 붙어 있어 조작부 x가 다르면 눈에 띄게 어긋납니다.
+    /// </summary>
+    private static void BuildDropdownRow(TMP_FontAsset font)
+    {
+        GameObject root = CreateRowRoot("UI_SettingsRowDropdown", out Button focus);
+        UI_SettingsRowDropdown row = root.AddComponent<UI_SettingsRowDropdown>();
+        CreateRowCopy(root.transform, font, out TextMeshProUGUI label, out TextMeshProUGUI desc, out GameObject lockIcon);
+        RectTransform control = Panel(root.transform, "Field", 970, 9, 440, 50,
+            SlotFill, SlotBorder, 1f, out _, out Image border);
+        // 상자 전체가 누르는 자리입니다. Panel은 테두리의 raycast를 꺼 두므로 다시 켭니다.
+        border.raycastTarget = true;
+        Button field = control.gameObject.AddComponent<Button>();
+        field.targetGraphic = border;
+        ColorBlock colors = field.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1f, .95f, .86f, 1f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.pressedColor = new Color(.88f, .82f, .72f, 1f);
+        colors.disabledColor = new Color(.75f, .75f, .75f, .55f);
+        field.colors = colors;
+        NoNavigation(field);
+
+        // 목록 항목과 글자 시작점을 맞추려고 왼쪽 정렬입니다. 위의 선택기(가운데 정렬)와
+        // 다른 것은 의도한 것입니다 — 선택기는 좌우 화살표 사이에 값이 놓이는 모양입니다.
+        TextMeshProUGUI value = Text(control, "ValueLabel", font, string.Empty, 25,
+            TextAlignmentOptions.Left, Ink, 16, 0, 370, 50);
+        // 문화재돌봄체에 ▼(U+25BC)가 없어 □로 찍힙니다. 선택기가 쓰는 ›(U+203A)를
+        // -90도 돌려 아래를 가리키게 합니다.
+        TextMeshProUGUI arrow = Text(control, "Arrow", font, "›", 26,
+            TextAlignmentOptions.Center, Ink, 390, 0, 48, 50);
+        arrow.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
+        arrow.raycastTarget = false;
+
+        Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus),
+            ("_lockIcon", lockIcon), ("_field", field), ("_valueLabel", value));
+        Save(root, "UI_SettingsRowDropdown.prefab");
+    }
+
+    /// <summary>
+    /// 드롭다운이 펼치는 목록입니다. 설정 창 루트 아래에 하나만 놓이며, 화면 전체를 덮는
+    /// 투명한 판(바깥을 눌러 닫기) 위에 목록 상자를 얹습니다.
+    /// </summary>
+    private static void BuildDropdownList(TMP_FontAsset font)
+    {
+        GameObject root = new GameObject("UI_SettingsDropdownList", typeof(RectTransform));
+        UI_SettingsDropdownList list = root.AddComponent<UI_SettingsDropdownList>();
+        RectTransform rootRect = (RectTransform)root.transform;
+        StretchFull(rootRect);
+
+        RectTransform blockerRect = Stretch(rootRect, "Blocker");
+        Image blockerImage = AddImage(blockerRect.gameObject, null, new Color(0, 0, 0, 0f));
+        blockerImage.raycastTarget = true;
+        Button blocker = blockerRect.gameObject.AddComponent<Button>();
+        blocker.targetGraphic = blockerImage;
+        blocker.transition = Selectable.Transition.None;
+        NoNavigation(blocker);
+
+        // 상자 크기와 자리는 여는 쪽이 정합니다. pivot이 (0,1)이어야 "상자 왼쪽 위를
+        // 행 왼쪽 아래에 맞춘다"가 성립합니다 — Rect 헬퍼가 그 pivot을 씁니다.
+        RectTransform panel = Panel(rootRect, "Panel", 0, 0, 440, 100,
+            Paper, SlotBorder, 1f, out Image panelFill, out _);
+        panel.anchorMin = panel.anchorMax = new Vector2(.5f, .5f);
+
+        // Panel 헬퍼는 안쪽 면을 "만들 때의 크기"로 고정해 둡니다. 여는 쪽이 항목 수에
+        // 맞춰 상자 높이를 바꾸므로, 여기서만 안쪽 면을 부모에 맞춰 늘어나게 바꿉니다.
+        // 안 그러면 테두리만 길어지고 종이색은 처음 높이(100px)까지만 칠해집니다.
+        var fillRect = (RectTransform)panelFill.transform;
+        fillRect.anchorMin = Vector2.zero; fillRect.anchorMax = Vector2.one;
+        fillRect.offsetMin = new Vector2(1f, 1f); fillRect.offsetMax = new Vector2(-1f, -1f);
+
+        RectTransform content = Rect(panel, "Content", 6, 6, 428, 88);
+        content.anchorMin = Vector2.zero; content.anchorMax = Vector2.one;
+        content.pivot = new Vector2(.5f, .5f);
+        content.offsetMin = new Vector2(6f, 6f); content.offsetMax = new Vector2(-6f, -6f);
+        VerticalLayoutGroup layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 2f; layout.childAlignment = TextAnchor.UpperLeft;
+        layout.childControlHeight = true; layout.childControlWidth = true;
+        layout.childForceExpandHeight = false; layout.childForceExpandWidth = true;
+
+        RectTransform itemRect = Rect(content, "Item", 0, 0, 428, 44);
+        LayoutElement itemLayout = itemRect.gameObject.AddComponent<LayoutElement>();
+        itemLayout.minHeight = 44; itemLayout.preferredHeight = 44;
+        Image itemFill = AddImage(itemRect.gameObject, Builtin(BuiltinSprite), new Color32(248, 239, 223, 0));
+        itemFill.type = Image.Type.Sliced;
+        Text(itemRect, "Label", font, string.Empty, 22, TextAlignmentOptions.Left, Ink, 10, 0, 408, 44);
+        Button item = itemRect.gameObject.AddComponent<Button>();
+        item.targetGraphic = itemFill;
+        // 고른 칸의 면 색은 UI_SettingsDropdownList가 직접 칠합니다. 색 전이를 켜면
+        // 마우스를 올렸다 뗄 때 normalColor가 그 색을 덮어씁니다(토글과 같은 이유).
+        item.transition = Selectable.Transition.None;
+        NoNavigation(item);
+        itemRect.gameObject.SetActive(false);
+
+        Assign(list, ("_panel", panel), ("_content", content), ("_itemTemplate", item), ("_blocker", blocker));
+        root.SetActive(false);
+        PrefabUtility.SaveAsPrefabAsset(root, PrefabFolder + "UI_SettingsDropdownList.prefab");
+        UnityEngine.Object.DestroyImmediate(root);
     }
 
     private static void BuildKeyBindRow(TMP_FontAsset font)
@@ -691,6 +794,8 @@ public static class SettingsUIBuilder
             ("_selectorPrefab", AssetDatabase.LoadAssetAtPath<UI_SettingsRowSelector>(PrefabFolder + "UI_SettingsRowSelector.prefab")),
             ("_togglePrefab", AssetDatabase.LoadAssetAtPath<UI_SettingsRowToggle>(PrefabFolder + "UI_SettingsRowToggle.prefab")),
             ("_sliderPrefab", AssetDatabase.LoadAssetAtPath<UI_SettingsRowSlider>(PrefabFolder + "UI_SettingsRowSlider.prefab")),
+            ("_dropdownPrefab", AssetDatabase.LoadAssetAtPath<UI_SettingsRowDropdown>(PrefabFolder + "UI_SettingsRowDropdown.prefab")),
+            ("_dropdownListPrefab", AssetDatabase.LoadAssetAtPath<UI_SettingsDropdownList>(PrefabFolder + "UI_SettingsDropdownList.prefab")),
             ("_keyBindPrefab", AssetDatabase.LoadAssetAtPath<UI_SettingsRowKeyBind>(PrefabFolder + "UI_SettingsRowKeyBind.prefab")),
             ("_playerActions", AssetDatabase.LoadAssetAtPath<InputActionAsset>(ActionsPath)));
         AssignArray(settings, "_tabButtons", tabs.Cast<UnityEngine.Object>().ToArray());
