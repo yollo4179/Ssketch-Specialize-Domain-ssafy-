@@ -97,6 +97,10 @@
 - **EditMode 735개 중 9건 실패.** 바꾼 소스를 stash하고 다시 돌려 **같은 9건**이 나오는
   것을 확인했다 — `MorningReviewUITests` 4, `NightItemEquipmentTests` 2,
   `ReviewGalleryTests` 1, `SkinChangePadTests` 2로 전부 기존 실패다.
+- develop(아이템 번호 재편, `c09a2501`)을 머지한 뒤 다시 돌렸다. **734개 중 같은 9건**으로
+  실패 목록이 그대로다. 개수가 하나 준 것은 develop이 아이템 범위를 11 → 6으로 좁히며
+  `NightItemEquipmentTests`의 TestCase 하나가 사라졌기 때문이고, 그 파일이 기존 실패 2건을
+  안고 있지만 실패 내용은 바뀌지 않았다.
 - 작업 중 회귀 1건을 만들었다가 고쳤다. `UIClickSfx.Play`가 `GameInstance.Instance`를
   읽어 `MorningReviewUITests`의 버튼 클릭 시뮬레이션에서 `@GameInstance`가 생기고
   `DontDestroyOnLoad`가 에디트 모드 오류로 잡혔다. `GameInstance.Current`로 바꿔 해결.

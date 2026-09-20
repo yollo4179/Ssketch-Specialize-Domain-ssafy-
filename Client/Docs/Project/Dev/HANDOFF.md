@@ -164,8 +164,12 @@
 
 ## 2026-09-20 — UI 피드백 5건 반영 (폰트 보류)
 
-- `feat/ui-feedback-polish`, 커밋 8개, origin에 푸시함. **develop에는 머지하지 않았다.**
-  피드백 6건 중 5건이고 "게임 전체 폰트 개선"만 보류다.
+- `feat/ui-feedback-polish`, origin에 푸시함. **develop에는 머지하지 않았다**(반대로
+  develop을 이 브랜치로 받아 왔다 — 아이템 번호 재편 `c09a2501`). 피드백 6건 중 5건이고
+  "게임 전체 폰트 개선"만 보류다.
+- develop을 머지할 때 `CURRENT_STATE.md` 한 곳만 충돌했다. 양쪽이 09-18 묶음 바로 아래
+  같은 자리에 새 항목을 넣어서이고, 내용이 부딪힌 것이 아니라 둘 다 남겼다. 코드는 겹치지
+  않는다 — develop은 ePrefabId·WeaponCatalog·NightItemEquipment 계열, 이 브랜치는 UI·오디오다.
 - 재생성: 간판 순서는 `Tools/UI/Build Main Page V2`, 모달·종이 버튼은
   `Tools/SSketch/설정 UI 재생성`. **둘 다 돌려야** 씬/프리팹에 반영된다. 빌더 소스만
   고치고 끝내면 화면은 그대로다.

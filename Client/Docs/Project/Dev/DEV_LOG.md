@@ -69,7 +69,8 @@
 - 폰트 통일은 보류. StartFont가 `OdSlimfitGothicL` **Light 한 장뿐**이라 Bold가 가짜
   굵기로 나가고, 사용처 수만으로는 통일 방향이 정해지지 않는다.
 - 검증: 컴파일 오류 0. EditMode 735개 중 9건 실패이며 stash 대조로 전부 기존 실패임을
-  확인했다. 작업 중 만든 회귀 1건(`UIClickSfx`가 `GameInstance.Instance`를 읽어 에디트
+  확인했다. develop(아이템 번호 재편)을 머지한 뒤 다시 돌려 734개 중 **같은 9건**임을
+  확인했다(개수가 준 것은 아이템 범위를 11 → 6으로 좁히며 TestCase 하나가 사라졌기 때문). 작업 중 만든 회귀 1건(`UIClickSfx`가 `GameInstance.Instance`를 읽어 에디트
   모드에서 `@GameInstance`를 생성)은 `GameInstance.Current`를 새로 열어 고쳤다.
   Play Mode 실측은 미실행.
 
