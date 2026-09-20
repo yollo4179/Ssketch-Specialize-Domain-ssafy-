@@ -90,6 +90,12 @@ HostAuthorityWorldContext Room::GetHostAuthorityContext() const
 	return m_hostAuthorityService.GetContext();
 }
 
+uint32 Room::GetHostAuthorityLatestHostTick() const
+{
+	LockGuard lock(m_lock);
+	return m_hostAuthorityService.GetLatestHostTick();
+}
+
 bool Room::ValidateHostAuthorityInput(
 	const HostAuthorityInputValidationRequest& request) const
 {

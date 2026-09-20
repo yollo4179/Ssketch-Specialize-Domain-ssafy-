@@ -127,9 +127,9 @@ public:
 	-----------------------------*/
 
 
-	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자가
-	// 드나들 수 있으므로 게임 세션과 달리 RoomState는 Waiting으로 유지하고,
-	// 명단이 바뀔 때마다 새 world/authority epoch로 이전 datagram을 차단합니다.
+	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자 추가는
+	// 기존 actor와 위치를 보존한 채 같은 context에 합류시키고, 제거·호스트 교체처럼
+	// 기존 패킷을 차단해야 하는 변경에서만 새 world/authority epoch를 발급합니다.
 	bool ConfigureWaitingRoomAuthority(
 		const HostAuthorityWaitingRoomConfigurationRequest& request);
 
@@ -148,6 +148,7 @@ public:
 	bool IsWaitingRoomAuthorityActive() const;
 
 	HostAuthorityWorldContext GetHostAuthorityContext() const;
+	uint32 GetHostAuthorityLatestHostTick() const;
 
 	bool ValidateHostAuthorityInput(
 		const HostAuthorityInputValidationRequest& request) const;

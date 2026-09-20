@@ -350,7 +350,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
         _session.WorldChanged += OnWorldChanged;
-        _entityIds.Changed += SyncKnownCharacterEntities;
+        _entityIds.Changed += OnKnownCharacterEntitiesChanged;
         _room.Changed += OnRoomChangedForSkins;
 
         if (_session.HasWorld) SyncKnownCharacterEntities();
@@ -385,7 +385,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _session.WorldChanged -= OnWorldChanged;
         }
         if (_entityIds != null)
-            _entityIds.Changed -= SyncKnownCharacterEntities;
+            _entityIds.Changed -= OnKnownCharacterEntitiesChanged;
         if (_room != null)
             _room.Changed -= OnRoomChangedForSkins;
         if (_localInput != null)
@@ -1600,6 +1600,20 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _registeredCharacterEntities.Remove(entityIdentifier);
             _snapshots.UnregisterEntity(entityIdentifier);
         }
+    }
+
+    /// <summary>
+    /// TCP 방 명단 변경을 snapshot 허용 목록과 호스트 권위 actor에 함께 반영합니다.
+    /// </summary>
+    /// <remarks>
+    /// 대기실에 참가자가 추가되어도 기존 world/authority epoch는 유지됩니다. 따라서
+    /// 기존 actor를 다시 만들지 않고, <see cref="RegisterRemoteActors"/>의 중복 방지
+    /// 규칙으로 새 Entity만 현재 시뮬레이션에 추가해야 합니다.
+    /// </remarks>
+    private void OnKnownCharacterEntitiesChanged()
+    {
+        SyncKnownCharacterEntities();
+        if (_running && IsLocalAuthorityHost) RegisterRemoteActors();
     }
 
     private void UnregisterAuthorityActor(uint entityIdentifier, string diagnosticsReason)

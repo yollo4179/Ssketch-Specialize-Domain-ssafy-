@@ -1074,12 +1074,13 @@ bool RoomHandler::HandleRoomJoinRequest(
                 player
             );
 
-            // 새 참가자가 들어오면 actor 집합이 달라집니다. 새 context를 발급해야
-            // 호스트가 권위 actor를 다시 만들고 이전 명단의 UDP가 섞이지 않습니다.
+            // 입장은 기존 actor를 무효화하지 않습니다. 같은 context를 유지해야 이미
+            // 움직인 참가자의 위치와 host tick이 보존되고, 호스트가 새 actor만 추가합니다.
+            // 새 참가자는 현재 context와 simulation tick을 받아 진행 중인 월드에 합류합니다.
             HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                 *sessionRef,
                 room,
-                true);
+                false);
 
         }
         );

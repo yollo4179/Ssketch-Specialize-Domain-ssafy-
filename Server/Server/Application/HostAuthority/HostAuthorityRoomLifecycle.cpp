@@ -4,6 +4,7 @@
 #include "Network/UDP/UdpService.h"
 #include "Model/Room/Room.h"
 #include "Session/SessionManager.h"
+#include <algorithm>
 #include <limits>
 
 void HostAuthorityRoomLifecycle::HandleAuthorityHostDeparture(
@@ -117,8 +118,14 @@ bool HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
 	if (forceNewContext)
 		sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
 
+	// 기존 대기실 context에 참가자만 추가된 경우에는 현재 host tick을 이어 줍니다.
+	// 1부터 다시 시작시키면 새 참가자의 첫 입력이 이미 지난 tick으로 전송됩니다.
+	const uint32 startHostTick = std::max<uint32>(
+		1,
+		room->GetHostAuthorityLatestHostTick());
 	HostAuthorityBroadcaster::SendAuthorityContextNotifications(sourceSession, room);
-	HostAuthorityBroadcaster::SendSimulationStartedNotifications(sourceSession, room, 1, waitingRoomSeed);
+	HostAuthorityBroadcaster::SendSimulationStartedNotifications(
+		sourceSession, room, startHostTick, waitingRoomSeed);
 	return true;
 }
 

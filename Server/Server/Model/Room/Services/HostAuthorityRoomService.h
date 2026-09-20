@@ -31,6 +31,7 @@ public:
 	bool BlocksNewPlayerLocked() const noexcept;
 	bool IsWaitingRoomActive() const;
 	HostAuthorityWorldContext GetContext() const;
+	uint32 GetLatestHostTick() const;
 	bool ValidateInput(const HostAuthorityRoomAccess& room,
 		const HostAuthorityWorldContext& context,
 		PlayerId playerId, EntityId actorEntityId) const;

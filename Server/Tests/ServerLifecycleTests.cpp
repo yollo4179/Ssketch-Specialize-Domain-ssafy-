@@ -88,6 +88,72 @@ void QueueCapacityAndFifo()
     Check(!queue.PushControl([]() {}), "shutdown accepted control work");
 }
 
+void WaitingRoomJoinPreservesAuthorityTimeline()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    InRoom(room, [&]() {
+        const auto initialPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext initialContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = initialPlayers,
+            .ForceNewContext = false,
+            .Context = initialContext
+        }), "initial waiting authority failed");
+
+        const EntityId hostEntity = room->GetEntityId(1);
+        const std::vector<EntityId> initialActors{hostEntity};
+        Check(room->AcceptHostSnapshot({
+            .Context = initialContext,
+            .HostPlayerId = 1,
+            .SnapshotId = 10,
+            .HostTick = 240,
+            .PartIndex = 0,
+            .PartCount = 1,
+            .CharacterEntityIds = initialActors
+        }) == HostAuthorityMutationResult::Accepted,
+            "initial waiting snapshot failed");
+
+        Check(room->Enter(2, L"") == JoinRoomResult::Success,
+            "waiting guest join failed");
+        const auto expandedPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext retainedContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = expandedPlayers,
+            .ForceNewContext = false,
+            .Context = retainedContext
+        }), "waiting authority membership update failed");
+
+        Check(retainedContext == initialContext,
+            "waiting join replaced authority context");
+        Check(room->GetHostAuthorityLatestHostTick() == 240,
+            "waiting join reset host tick");
+
+        const EntityId guestEntity = room->GetEntityId(2);
+        Check(room->ValidateHostAuthorityInput({
+            .Context = retainedContext,
+            .PlayerIdentifier = 2,
+            .ActorEntityIdentifier = guestEntity
+        }), "new waiting guest was not added to authority validation");
+
+        const std::vector<EntityId> expandedActors{hostEntity, guestEntity};
+        Check(room->AcceptHostSnapshot({
+            .Context = retainedContext,
+            .HostPlayerId = 1,
+            .SnapshotId = 11,
+            .HostTick = 241,
+            .PartIndex = 0,
+            .PartCount = 1,
+            .CharacterEntityIds = expandedActors
+        }) == HostAuthorityMutationResult::Accepted,
+            "waiting authority rejected snapshot after guest join");
+    });
+}
+
 void MatchTerminationAndRestart()
 {
     Scheduler scheduler;
@@ -707,6 +773,8 @@ int main(int argc, char** argv)
             return 0;
         }
         QueueCapacityAndFifo(); std::cout << "PASS queue capacity and FIFO\n";
+        WaitingRoomJoinPreservesAuthorityTimeline();
+        std::cout << "PASS waiting-room join preserves authority timeline\n";
         MatchRankingAndDeathmatch(); std::cout << "PASS ranking and top-tie deathmatch validation\n";
         EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation\n";
         MatchTerminationAndRestart(); std::cout << "PASS termination, restart, authority validation\n";

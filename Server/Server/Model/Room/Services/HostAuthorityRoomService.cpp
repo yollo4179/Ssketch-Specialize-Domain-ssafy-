@@ -163,6 +163,11 @@ HostAuthorityWorldContext HostAuthorityRoomService::GetContext() const
 		: HostAuthorityWorldContext{};
 }
 
+uint32 HostAuthorityRoomService::GetLatestHostTick() const
+{
+	return _active && _hasSnapshot ? _latestHostTick : 0;
+}
+
 bool HostAuthorityRoomService::ValidateInput(
 	const HostAuthorityRoomAccess& room,
 	const HostAuthorityWorldContext& context,
