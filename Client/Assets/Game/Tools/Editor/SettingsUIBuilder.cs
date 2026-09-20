@@ -322,15 +322,25 @@ public static class SettingsUIBuilder
         field.colors = colors;
         NoNavigation(field);
 
-        // 목록 항목과 글자 시작점을 맞추려고 왼쪽 정렬입니다. 위의 선택기(가운데 정렬)와
-        // 다른 것은 의도한 것입니다 — 선택기는 좌우 화살표 사이에 값이 놓이는 모양입니다.
+        // 값 칸은 바로 위 선택기와 <b>같은 사각형</b>입니다(x 54, 폭 332, 가운데 정렬).
+        // 화면 탭에서 두 행이 위아래로 붙어 있어 값 글자의 가운데가 어긋나면 눈에 띕니다.
+        // 선택기의 왼쪽 화살표 자리(54px)는 드롭다운에 없지만 비워 둡니다.
         TextMeshProUGUI value = Text(control, "ValueLabel", font, string.Empty, 25,
-            TextAlignmentOptions.Left, Ink, 16, 0, 370, 50);
+            TextAlignmentOptions.Center, Ink, 54, 0, 332, 50);
+
         // 문화재돌봄체에 ▼(U+25BC)가 없어 □로 찍힙니다. 선택기가 쓰는 ›(U+203A)를
-        // -90도 돌려 아래를 가리키게 합니다.
+        // -90도 돌려 아래를 가리키게 합니다. 사각형도 선택기의 NextButton과 같게 둬서
+        // 두 행의 화살표가 같은 열에 오게 합니다.
         TextMeshProUGUI arrow = Text(control, "Arrow", font, "›", 26,
-            TextAlignmentOptions.Center, Ink, 390, 0, 48, 50);
-        arrow.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
+            TextAlignmentOptions.Center, Ink, 386, 0, 54, 50);
+
+        // Rect 헬퍼의 pivot은 왼쪽 위입니다. 그대로 돌리면 글리프가 그 모서리를 축으로
+        // 돌아 49px쯤 왼쪽으로 밀려납니다 — 실제로 선택기 화살표보다 안쪽에 찍혔습니다.
+        // 자기 가운데를 축으로 돌도록 pivot을 옮기고 위치를 그만큼 보정합니다.
+        var arrowRect = (RectTransform)arrow.transform;
+        arrowRect.pivot = new Vector2(.5f, .5f);
+        arrowRect.anchoredPosition = new Vector2(386f + 54f / 2f, -(0f + 50f / 2f));
+        arrowRect.localRotation = Quaternion.Euler(0f, 0f, -90f);
         arrow.raycastTarget = false;
 
         Assign(row, ("_label", label), ("_description", desc), ("_focusButton", focus),
