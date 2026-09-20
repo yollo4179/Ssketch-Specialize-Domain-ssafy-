@@ -60,8 +60,15 @@ struct GameLoopState
 };
 
 // Definition IDs are shared with the client catalog; 0 is reserved for no item.
+// The range is "how many items are implemented". The client catalog is ordered so that
+// implemented items come first, so granting past this point would make the client
+// substitute something else — which silently skews the uniform draw above.
+//
+// Keep in sync with WeaponCatalog.asset's order:
+//   1 bat, 2 pistol, 3 rocket launcher, 4 stun gun, 5 flashbang, 6 smoke grenade,
+//   7 taser (planned), 8~11 unimplemented, 12~21 demo variants, 22~24 traps (unused).
 inline constexpr uint32 MinimumNightItemDefinitionId = 1;
-inline constexpr uint32 MaximumNightItemDefinitionId = 11;
+inline constexpr uint32 MaximumNightItemDefinitionId = 6;
 
 struct NightItemGrant
 {

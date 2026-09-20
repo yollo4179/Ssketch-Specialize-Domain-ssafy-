@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: CharacterModeCatalog
   m_EditorClassIdentifier: Assembly-CSharp::CharacterModeCatalog
   _definitions:
-  - _itemPrefabId: 604
+  - _itemPrefabId: 661
     _mode: 1
     _animatorVariants:
     - _defaultController: {fileID: 9100000, guid: 9c5bbcc8ec1c0e645a0d471dd4911304, type: 2}
@@ -31,7 +31,7 @@ MonoBehaviour:
     _attachMeleeSocketToRightHand: 1
     _meleeSocketLocalPosition: {x: 0, y: 0, z: -0.04}
     _meleeSocketLocalEuler: {x: -112, y: -30, z: 0}
-  - _itemPrefabId: 605
+  - _itemPrefabId: 671
     _mode: 2
     _animatorVariants:
     - _defaultController: {fileID: 9100000, guid: 9c5bbcc8ec1c0e645a0d471dd4911304, type: 2}
