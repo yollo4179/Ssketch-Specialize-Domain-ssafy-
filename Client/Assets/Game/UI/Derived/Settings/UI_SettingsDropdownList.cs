@@ -106,6 +106,8 @@ public sealed class UI_SettingsDropdownList : MonoBehaviour
             int choice = i;
             Button item = Instantiate(_itemTemplate, _content);
             item.gameObject.SetActive(true);
+            // 목록 항목은 드롭다운을 열 때 찍혀 나옵니다. UIBase 의 훑기 뒤입니다.
+            UIClickSfx.Attach(item.gameObject);
             item.onClick.AddListener(() =>
             {
                 Action<int> chosen = _chosen;

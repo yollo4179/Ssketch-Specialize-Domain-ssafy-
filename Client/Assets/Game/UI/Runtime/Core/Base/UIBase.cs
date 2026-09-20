@@ -23,6 +23,10 @@ public abstract class UIBase : MonoBehaviour
         RectTransform = transform as RectTransform;
         IsInitialized = true;
         OnInitialize();
+
+        // OnInitialize 뒤입니다. 파생 화면이 여기서 버튼을 켜거나 옮기는 일이 있어서,
+        // 먼저 훑으면 그때 드러나는 버튼을 놓칩니다.
+        UIClickSfx.Attach(gameObject);
     }
     
 
@@ -127,6 +131,9 @@ public abstract class UIBase : MonoBehaviour
 
         if (isOpen)
         {
+            // 열 때마다 다시 훑습니다. 닫혀 있는 동안 목록 행처럼 새로 생긴 버튼을
+            // 잡기 위해서입니다. 이미 단 버튼은 UIClickSfx 가 표시를 보고 건너뜁니다.
+            UIClickSfx.Attach(gameObject);
             OnOpened();
         }
         else
