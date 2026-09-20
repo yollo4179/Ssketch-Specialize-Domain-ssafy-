@@ -1,6 +1,19 @@
 # Development Log
 
 
+## 2026-09-20 — 설정 창 동작 검증 · 해상도 슬라이더 · 페이즈 시간 문서화
+
+- 설정 창 전 항목을 Play Mode에서 확인. 잠긴 행을 마우스로 바꿀 수 있던 버그와
+  테두리 없는 창이 저장 해상도를 넘기던 버그 2건 수정.
+- 해상도를 16:9 표준 5칸(HD/HD+/FHD/QHD/UHD, + 필요 시 바탕화면 네이티브)으로 줄이고
+  선택기 → 드롭다운으로 교체. 신규 `DisplayResolutions.cs`가 목록의 유일한 원본.
+  펼친 목록은 스크롤 뷰 마스크에 잘리지 않도록 창 루트에 하나만 두고 행들이 돌려 쓴다.
+  불러온 해상도는 목록 값으로 스냅한다(직렬화된 값이 바뀔 수 있음).
+- 페이즈 시간의 주인이 세 곳(C++ `GameLoopService.h` / `PhaseConfig.asset` 두 경로)임을
+  주석과 신규 `Docs/Project/Dev/PHASE_TIMING.md`로 정리.
+- 검증: EditMode 667개 중 656 통과(`SettingsServiceTests` 23/23, 실패 11건은 기존 실패).
+  서버는 전부 컴파일 성공, 링크만 실행 중인 exe 때문에 LNK1104.
+
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 
 - PhaseTransitionCutscene의 시간 전환 UI 생성 조건에 Morning→Day 추가.
