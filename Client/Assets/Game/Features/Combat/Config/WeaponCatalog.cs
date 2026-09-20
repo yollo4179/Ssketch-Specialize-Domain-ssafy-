@@ -77,13 +77,12 @@ public sealed class WeaponCatalog : ScriptableObject
     {
         _weapons = new List<WeaponDefinition>
         {
-            // ── 완전판 §4.2 아이템 로스터 ──────────────────────────────────
-            // 전기 충격기는 전용 프리팹이 없습니다 — 아직 구현되지 않았고, 다른 무기와
-            // 같은 양식(공용 픽업 + 이 정의)으로 만들 것이라 legacyPickup 을 비웁니다.
-            Spec("전기 충격기", eWeaponGrade.B, eWeaponBehavior.Melee, "Lightning",
-                cooldown: 3f, stun: 2f, knockback: 1.5f, range: 2.2f),
-            Spec("스턴건", eWeaponGrade.A, eWeaponBehavior.Hitscan, "Lightning",
-                cooldown: 6f, stun: 3f, knockback: 1.8f, range: 30f),
+            // ── 구현된 아이템 (카탈로그 1~6) ────────────────────────────────
+            //
+            // <b>순서가 계약입니다.</b> 서버는 카탈로그의 1-based 인덱스로 밤 아이템을
+            // 지급하고(MaximumNightItemDefinitionId = 6), 클라이언트는
+            // NightItemEquipmentBinder.ImplementedItemCount 로 같은 경계를 봅니다.
+            // 구현된 것을 앞에 몰아 두었으니 순서를 바꾸면 세 곳을 함께 고쳐야 합니다.
             Spec("야구방망이", eWeaponGrade.C, eWeaponBehavior.Melee, "Sharp",
                 cooldown: 1f, stun: 0.6f, knockback: 4f, range: 3f,
                 legacyPickup: ePrefabId.PICKUP_CLUB),
@@ -94,20 +93,37 @@ public sealed class WeaponCatalog : ScriptableObject
                 cooldown: 6f, stun: 1.5f, knockback: 9f, range: 80f,
                 projectileSpeed: 22f, blastRadius: 6f,
                 legacyPickup: ePrefabId.PICKUP_BAZOOKA),
+            Spec("스턴건", eWeaponGrade.A, eWeaponBehavior.Hitscan, "Lightning",
+                cooldown: 6f, stun: 3f, knockback: 1.8f, range: 30f,
+                legacyPickup: ePrefabId.PICKUP_STUNGUN),
+            Spec("섬광탄", eWeaponGrade.C, eWeaponBehavior.Projectile, "Magic",
+                cooldown: 8f, stun: 0f, knockback: 0f, range: 25f,
+                projectileSpeed: 16f, blastRadius: 12f,
+                legacyPickup: ePrefabId.PICKUP_FLASHBANG),
+            Spec("연막탄", eWeaponGrade.C, eWeaponBehavior.Projectile, "Magic",
+                cooldown: 8f, stun: 0f, knockback: 0f, range: 25f,
+                projectileSpeed: 16f,
+                legacyPickup: ePrefabId.PICKUP_SMOKE_GRENADE),
 
-            // 아래 다섯은 무기 동작이 아니라 별도 규칙이 필요합니다(QTE·치료·설치·탈것).
-            // 지금은 로스터에 자리만 잡아 두고, 동작은 각 기능이 붙을 때 채웁니다.
-            Spec("함정", eWeaponGrade.B, eWeaponBehavior.Projectile, "Magic",
-                cooldown: 5f, stun: 1.5f, knockback: 0f, range: 6f,
-                projectileSpeed: 10f, blastRadius: 2.5f),
+            // ── 구현 예정 (7) ──────────────────────────────────────────────
+            Spec("전기 충격기", eWeaponGrade.B, eWeaponBehavior.Melee, "Lightning",
+                cooldown: 3f, stun: 2f, knockback: 1.5f, range: 2.2f,
+                legacyPickup: ePrefabId.PICKUP_TASER),
+
+            // ── 미구현 (8~11) ─────────────────────────────────────────────
+            // 무기 동작이 아니라 별도 규칙이 필요합니다(QTE·치료·탈것).
             Spec("자물쇠", eWeaponGrade.C, eWeaponBehavior.Melee, "Sparkle",
-                cooldown: 2f, stun: 0f, knockback: 0f, range: 2.5f),
+                cooldown: 2f, stun: 0f, knockback: 0f, range: 2.5f,
+                legacyPickup: ePrefabId.PICKUP_PADLOCK),
             Spec("도어락", eWeaponGrade.B, eWeaponBehavior.Melee, "Sparkle",
-                cooldown: 2f, stun: 0f, knockback: 0f, range: 2.5f),
+                cooldown: 2f, stun: 0f, knockback: 0f, range: 2.5f,
+                legacyPickup: ePrefabId.PICKUP_DOORLOCK),
             Spec("약", eWeaponGrade.B, eWeaponBehavior.Melee, "Sparkle",
-                cooldown: 1f, stun: 0f, knockback: 0f, range: 1.5f),
+                cooldown: 1f, stun: 0f, knockback: 0f, range: 1.5f,
+                legacyPickup: ePrefabId.PICKUP_MEDICINE),
             Spec("이동수단", eWeaponGrade.A, eWeaponBehavior.Melee, "Storm",
-                cooldown: 1f, stun: 1f, knockback: 8f, range: 2f),
+                cooldown: 1f, stun: 1f, knockback: 8f, range: 2f,
+                legacyPickup: ePrefabId.PICKUP_MOUNT),
 
             // ── 변형 10종 (Epic Toon FX 원소별 완전 세트) ────────────────────
             Variant("물풍선 발사기", eWeaponGrade.C, eWeaponBehavior.Projectile, "Bubble",
@@ -137,6 +153,25 @@ public sealed class WeaponCatalog : ScriptableObject
             Variant("그림자 폭탄", eWeaponGrade.A, eWeaponBehavior.Projectile, "Shadow",
                 cooldown: 6f, stun: 2f, knockback: 8f, range: 45f,
                 projectileSpeed: 18f, blastRadius: 7f),
+
+            // ── 구현했지만 쓰지 않는 아이템 (맨 뒤) ─────────────────────────
+            //
+            // 함정 3종은 동작이 전부 있으나 팀 결정으로 배포하지 않습니다. 지급 범위
+            // (1~6) 밖으로 확실히 밀어 두려고 <b>목록 맨 끝</b>에 둡니다 — 앞쪽에 있으면
+            // 구현 목록이 늘어날 때마다 번호가 밀려 서버와 어긋납니다.
+            //
+            // TrapKind 는 이 기본값 채우기로는 설정되지 않습니다. 함정을 다시 쓰려면
+            // 인스펙터에서 종류를 지정하십시오.
+            Spec("시야 방해 함정", eWeaponGrade.B, eWeaponBehavior.Melee, "Magic",
+                cooldown: 0f, stun: 0f, knockback: 0f, range: 6f,
+                legacyPickup: ePrefabId.PICKUP_TRAP_VISION),
+            Spec("속박 함정", eWeaponGrade.B, eWeaponBehavior.Melee, "Magic",
+                cooldown: 0f, stun: 3f, knockback: 0f, range: 6f,
+                legacyPickup: ePrefabId.PICKUP_TRAP_BIND),
+            Spec("폭발 함정", eWeaponGrade.B, eWeaponBehavior.Melee, "Magic",
+                cooldown: 0f, stun: 2f, knockback: 0f, range: 6f,
+                blastRadius: 6.5f,
+                legacyPickup: ePrefabId.PICKUP_TRAP_EXPLOSIVE),
         };
     }
 
