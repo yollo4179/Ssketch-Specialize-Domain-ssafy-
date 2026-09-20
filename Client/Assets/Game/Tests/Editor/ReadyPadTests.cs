@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -98,6 +99,26 @@ public sealed class ReadyPadTests
         Assert.That(startRequests, Is.EqualTo(1));
     }
 
+    [Test]
+    public void GuestPad_ReconfiguredAsHost_UsesGameStartCallback()
+    {
+        var readyRequests = new List<bool>();
+        ReadyPad pad = CreatePad(readyRequests, localPlayerPosition: Vector3.right * 5f);
+        int startRequests = 0;
+
+        pad.ConfigureStartPad(
+            _localPlayer.transform,
+            () => { startRequests++; return true; },
+            key => key == Key.E ? eKeyState.Down : eKeyState.None,
+            null);
+
+        _localPlayer.transform.position = Vector3.zero;
+        Tick(pad);
+
+        Assert.IsEmpty(readyRequests);
+        Assert.That(startRequests, Is.EqualTo(1));
+    }
+
     private ReadyPad CreatePad(
         List<bool> requests,
         bool canSetReady = true,
@@ -128,7 +149,9 @@ public sealed class ReadyPadTests
     private static void Tick(ReadyPad pad)
     {
         Physics.SyncTransforms();
-        pad.SendMessage("Update");
+        typeof(ReadyPad)
+            .GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.Invoke(pad, null);
     }
 
     private static Task<RoomCommandResult> Complete(List<bool> requests, bool ready)

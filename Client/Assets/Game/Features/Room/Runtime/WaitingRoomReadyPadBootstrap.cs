@@ -6,6 +6,7 @@ using UnityEngine.InputSystem;
 public static class WaitingRoomReadyPadBootstrap
 {
     private const string RootName = "WaitingRoomReadyPad";
+    private const string StartRootName = "WaitingRoomStartPad";
     private const float ProbeHeight = 60f;
     private const float GroundOffset = .02f;
     private static readonly float[] CandidateRadii = { 15f, 17f, 13f };
@@ -27,7 +28,7 @@ public static class WaitingRoomReadyPadBootstrap
     {
         bool isHost = room?.Current != null && session != null &&
             room.Current.HostPlayerId == session.PlayerId;
-        string rootName = isHost ? "WaitingRoomStartPad" : RootName;
+        string rootName = isHost ? StartRootName : RootName;
         ReadyPad existing = GameObject.Find(rootName)?.GetComponent<ReadyPad>();
         if (existing != null) return existing;
         if (prefabs == null || forest == null || localPlayer == null || room == null || session == null)
@@ -36,6 +37,28 @@ public static class WaitingRoomReadyPadBootstrap
             return null;
         }
         if (isHost && (requestGameStart == null || getKeyState == null)) return null;
+
+        // 방장이 바뀌어도 씬은 다시 로드되지 않습니다. 기존 게스트 ReadyPad를 그대로
+        // 두면 새 방장은 준비 변경만 시도하고 게임 시작 요청을 보낼 수 없습니다.
+        // 반대 역할의 발판이 있으면 새로 겹쳐 만들지 않고 현재 역할로 재설정합니다.
+        string previousRootName = isHost ? RootName : StartRootName;
+        ReadyPad roleChangedPad = GameObject.Find(previousRootName)?.GetComponent<ReadyPad>();
+        if (roleChangedPad != null)
+        {
+            roleChangedPad.gameObject.name = rootName;
+            ConfigureForRole(
+                roleChangedPad,
+                isHost,
+                localPlayer,
+                room,
+                session,
+                requestTimeout,
+                requestGameStart,
+                getKeyState,
+                promptUI);
+            Physics.SyncTransforms();
+            return roleChangedPad;
+        }
 
         TerrainCollider terrain = forest.GetComponentInChildren<TerrainCollider>(true);
         if (terrain == null)
@@ -87,20 +110,42 @@ public static class WaitingRoomReadyPadBootstrap
         ReadyPad pad = instance.GetComponent<ReadyPad>();
         if (pad == null) pad = instance.AddComponent<ReadyPad>();
 
+        ConfigureForRole(
+            pad,
+            isHost,
+            localPlayer,
+            room,
+            session,
+            requestTimeout,
+            requestGameStart,
+            getKeyState,
+            promptUI);
+        Physics.SyncTransforms();
+        return pad;
+    }
+
+    private static void ConfigureForRole(
+        ReadyPad pad,
+        bool isHost,
+        Transform localPlayer,
+        IRoomService room,
+        UserSessionManager session,
+        TimeSpan requestTimeout,
+        Func<bool> requestGameStart,
+        Func<Key, eKeyState> getKeyState,
+        UI_InteractionPrompt promptUI)
+    {
         if (isHost)
         {
             pad.ConfigureStartPad(localPlayer, requestGameStart, getKeyState, promptUI);
+            return;
         }
-        else
-        {
-            pad.Configure(
-                localPlayer,
-                (ready, token) => room.SetReadyAsync(ready, requestTimeout, token),
-                () => CanLocalPlayerSetReady(room.Current, session.PlayerId),
-                IsLocalPlayerReady(room.Current, session.PlayerId));
-        }
-        Physics.SyncTransforms();
-        return pad;
+
+        pad.Configure(
+            localPlayer,
+            (ready, token) => room.SetReadyAsync(ready, requestTimeout, token),
+            () => CanLocalPlayerSetReady(room.Current, session.PlayerId),
+            IsLocalPlayerReady(room.Current, session.PlayerId));
     }
 
     internal static bool TryResolveFixedPlacement(
