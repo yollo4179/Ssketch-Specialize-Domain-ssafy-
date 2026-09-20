@@ -23,6 +23,29 @@
   `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md`에 있다.
 - 보존: 기존 폰트·UI texture meta·렌더 설정·서버 헤더 변경은 건드리지 않았다.
 
+## 2026-09-18 — 평가 UI 임시 씬 Play Mode 체험
+
+- `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 누르면 현재 씬 구성을 기록하고 저장되지 않는 빈 씬으로 전환한 뒤 Play Mode에서 실제 평가 프리팹을 연다.
+- 실제 `UIRoot`, `UIManager`, `EventSystem`을 사용하므로 슬라이더 드래그, 한줄평 입력과 글자 수, 평가 등록, ESC 닫기 흐름을 확인할 수 있다. 등록 결과는 Console에도 점수와 한줄평으로 남는다.
+- Play Mode 종료 시 원래 열려 있던 씬 구성을 자동 복원한다. 게임 런타임 코드·씬 에셋·네트워크는 변경하지 않았으며, 저장되지 않은 씬은 안전한 복원이 불가능해 실행 전에 저장을 요구한다.
+- Runtime/Editor dotnet 빌드 오류 0. 실제 Unity 메뉴 진입과 입력 체험은 아직 미검증이다.
+
+## 2026-09-18 — 평가 UI 에디터 미리보기 창
+
+- `Tools > SSketch > Evaluation > Open Review UI Preview` 메뉴를 추가했다. 별도 인게임 진입 없이 실제 평가 프리팹을 격리된 PreviewScene에서 UIRoot/UIManager로 열어 에디터 창에 표시한다.
+- 일반, 긴 주제·60자 입력, 그림 없음 상태와 1280×720·1920×1080·2560×1440·1280×960·2560×1080 해상도를 선택할 수 있다.
+- 미리보기는 테스트용 PaintingReview와 샘플 그림만 주입하며 현재 씬·게임 상태·네트워크를 수정하지 않는다. 기존 `Render and Verify Review`의 누락 스크립트·레이아웃·화면 이탈 검사도 그대로 수행한다.
+- 후속 수정: ScoreMin/ScoreMax 높이 부족으로 캡처 전에 텍스트 검증 예외가 발생해 창이 비던 문제를 수정했다. 창 미리보기는 현재 화면을 우선 렌더하고, 엄격한 검증 실패는 기존 전체 검증 메뉴에서만 차단한다.
+- Runtime/Editor 빌드 오류 0(기존 Editor 경고 21개). 프로젝트가 다른 Unity 인스턴스에 점유되어 메뉴 직접 실행은 미검증.
+
+## 2026-09-18 — 평가 UI 전용 아트 적용
+
+- `evaluate-background`를 720×900 세로형 카드 전면에 배치하고 실제 `PaintingImage`를 그보다 먼저 렌더해 좌측 알파 구멍 안에서만 보이도록 했다.
+- `evaluate-input`, `evaluate-slider-background`, `evaluate-slider-progress`, `evaluate-slider-button`을 각각 한줄평과 Slider 구성요소에 연결했다. PNG 5종은 Sprite/No Mipmap/Clamp/NPOT None/Alpha Transparency로 정리했다.
+- 평가 완료 버튼의 기존 Woodland 이미지와 제출 이벤트는 유지했다. 점수 0~5, 60자 제한, 재평가 복원, ESC 종료도 변경하지 않았다.
+- `MorningReviewArtBuilder`와 프리팹을 같은 레이아웃으로 동기화하고, 렌더 검증기의 전후 계층 검사 및 5점 테스트 기대값을 정리했다.
+- Runtime 빌드 오류 0, Editor 빌드 오류 0(기존 경고 21개). 프로젝트를 점유한 다른 Unity 인스턴스 때문에 Test Runner·Play Mode 렌더는 실행하지 못했다.
+
 ## 2026-09-18 — 로딩 진행률 나무 판자 표시
 
 - 메인 화면 환영 UI가 사용하는 `select_blank_v4.png` Sprite를 LoadingScene에서도 직접 참조해 이젤 앞 하단에 배치했다.
@@ -138,6 +161,19 @@
 > 승인으로 `MaximumNightItemDefinitionId`(밤 아이템 지급 범위)도 고쳤습니다. 이쪽은 임시가
 > 아니라 **유지되는 변경**입니다. 서버는 여전히 역할 A 소유이므로 손대기 전에 승인을 받되,
 > "밤 시간 하나뿐"은 더 이상 맞지 않습니다.
+
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- `feat/ingame-drawing-ui`. 09-18의 원본 시안 분리판을 사용자가 준 RightPanelUI 패키지
+  (`Downloads/unity_paint_tool_ui_package`) 기반으로 다시 만들었다(커밋 전 작업 교체).
+- 재생성: `Tools/SSketch/InGame/Build Drawing Tool UI` → `Render Drawing Tool Preview`.
+  선택 링 두 장은 `Art/UI/Source/DrawingPanel/make_selection_rings.py <패키지 RightPanelUI> <프로젝트 RightPanel>`로
+  만든다. 패키지 원본 `Tools/selection_ring.png`는 알파가 0/255뿐이고 검정·순노랑 테두리 잔여가
+  있어 그대로 쓰면 계단 현상이 난다.
+- 붓 아이콘은 사용자 요청으로 지우개보다 작게(148 vs 184 단위) 둔다.
+- 이전 판 잔여물(`Textures/DrawingTool/reference-tool-parts.png`, `drawing-panel-reference.png`)은 사용자 요청으로 삭제했다.
+- 미확인: 16:9 외 화면비 실측, 온라인 매치, 밤 보강(Painting) 진입 시 패널 위치.
+- 작업 전부터 있던 폰트/ProjectConfig/전투/캐릭터/시작 화면 meta 변경은 건드리지 않았다.
 
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 

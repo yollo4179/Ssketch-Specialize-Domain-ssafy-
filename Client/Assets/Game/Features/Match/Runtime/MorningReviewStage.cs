@@ -174,7 +174,7 @@ public sealed class MorningReviewStage
         if (_card == null) return;
 
         _services.UI.Open<UI_MorningReview>();
-        _card.BeginReview(review, _prompt);
+        _card.BeginReview(review, _prompt, GameInstance.Instance.Services.UserProfile.Nickname);
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

@@ -392,7 +392,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 그림을 들고 있으면 E로 내려놓습니다.
         if (_heldCarryable != null)
         {
-            if (interactDown) Drop();
+            if (interactDown) { LogInteract("들고 있던 것을 놓음", _heldCarryable.name); Drop(); }
 
             return;
         }
@@ -403,6 +403,9 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             if (interactDown)
             {
+                // 상호작용 대상이 그림 집기보다 우선입니다. 그림 앞에 서 있어도 다른
+                // 대상이 잡히면 E는 그쪽으로 갑니다 — 그림이 안 들리는 흔한 원인입니다.
+                LogInteract("상호작용 대상", interactable.GetType().Name);
                 interactable.Interact();
                 if (interactable.HoldsInteractorInPlace)
                 {
@@ -419,6 +422,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             if (interactDown)
             {
+                LogInteract("집기 시도", nearestCarryable.name);
                 TryGrab();
             }
             return;
@@ -426,11 +430,38 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         // 마지막으로, 손에 아이템이 있으면 그 자리에 내려놓습니다. 맨손 상태(1번으로
         // 넣어 둔 상태)에서는 내려놓지 않습니다 - 2번으로 꺼낸 뒤 놓아야 일관됩니다.
-        if (interactDown && HeldItemUtility.IsEquipped)
+        if (interactDown)
         {
-            HeldItemUtility.DropCurrent();
+            if (HeldItemUtility.IsEquipped)
+            {
+                LogInteract("장비 내려놓기", "(손에 든 아이템)");
+                HeldItemUtility.DropCurrent();
+                return;
+            }
+
+            // 여기까지 왔다면 E를 눌렀는데 <b>범위 안에 아무 대상도 없습니다.</b>
+            // 그림이 안 들릴 때 이 줄이 뜨면 콜라이더·거리(_carryRange) 문제이고,
+            // 아무 줄도 안 뜨면 E 입력 자체가 안 들어온 것입니다(UI/메뉴/채팅 차단).
+            LogInteract("대상 없음", $"carryRange={_carryRange}");
         }
     }
+
+    /// <summary>
+    /// E가 어느 갈래로 갔는지 한 줄 남깁니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>임시 진단입니다.</b> "그림이 E로 안 들린다"의 원인을 좁히려고 넣었습니다.
+    /// 원인을 찾으면 지우거나 태그 로그로 내립니다.
+    ///
+    /// 갈래가 여섯이라 화면만 보고는 갈리지 않습니다 — 잠김·놓기·상호작용·집기·
+    /// 장비내려놓기·대상없음. 그리고 <b>한 줄도 안 뜨는 것</b> 역시 답입니다: 입력이
+    /// <see cref="PlayerActionGate"/>에 막혀 여기까지 오지 못했다는 뜻입니다.
+    ///
+    /// <c>LogPrinter.Log(tag, ...)</c> 가 아니라 경고인 이유는, 이 저장소의 태그 로그가
+    /// <c>Evaluation</c> 하나 빼고 전부 꺼져 있어 아무것도 안 보이기 때문입니다.
+    /// </remarks>
+    private static void LogInteract(string branch, string target) =>
+        LogPrinter.LogWarning($"[Interact] E → {branch} ({target})");
 
     /// <summary>F 키 - 낮의 이젤 그리기와 밤의 그림 보강을 담당합니다.
     /// 그림 들기가 E로 옮겨가면서 비게 된 Carry(F) 바인딩을 재사용합니다 -

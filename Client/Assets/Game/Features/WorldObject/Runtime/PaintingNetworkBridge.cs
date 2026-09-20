@@ -28,14 +28,55 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     private IHostAuthorityObjectService _hostObjects;
     private IHostAuthoritySession _hostSession;
     private Func<bool> _isLocalAuthorityHost;
+
+    /// <summary>
+    /// 서버가 그림 등록을 받아 줄 상태인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 서버 <c>Room::AcceptHostObjectSpawn</c>은 그림에 한해 <b>게임 루프가 Running이고
+    /// 페이즈가 Night일 때만</b> 받습니다. 여기서 같은 조건을 보지 않으면 낮에 보내고
+    /// 거부당합니다 — 그리고 서버는 거부를 <b>무응답</b>으로 처리하므로 보낸 쪽은
+    /// 실패한 줄도 모릅니다.
+    /// </remarks>
+    private Func<bool> _canRegisterPaintings;
+
     private Func<ushort, Transform> _resolveHolderAnchor;
     private Func<int, House> _resolveHouse;
     private Action<ushort, bool> _applyHolderCarrying;
     private HostAuthorityPaintingObjectController _hostController;
 
+    /// <summary>등록을 다시 시도하기까지 기다리는 시간(초)입니다.</summary>
+    /// <remarks>
+    /// 거부가 무응답이라 실패를 감지할 방법이 없습니다. 바인딩될 때까지 주기적으로
+    /// 다시 보내는 것이 유일한 수단입니다. 너무 짧으면 낮 내내 초당 여러 번 거부당한
+    /// 요청을 흘리게 되므로 넉넉히 둡니다.
+    /// </remarks>
+    private const float SpawnRetrySeconds = 2f;
+
     private readonly Dictionary<ushort, Painting> _paintingsByEntity = new();
     private readonly Dictionary<ushort, HostObjectSpawnRequest> _spawnsByEntity = new();
-    private readonly HashSet<Painting> _spawnRequestedPaintings = new();
+
+    /// <summary>
+    /// 그림마다 <b>마지막으로 등록을 시도한 시각</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 "보냈다"는 <c>HashSet</c>이었습니다. 그래서 <b>한 번 거부당하면 그 판
+    /// 내내 다시 보내지 않았고</b>, 그림은 EntityId 없이 남아 아무도 집을 수 없었습니다
+    /// (E를 눌러도 반응이 없는 증상의 정체입니다). 목록에서 빼는 곳이 전송 예외
+    /// 처리뿐이었는데, 서버 거부는 예외를 내지 않습니다.
+    /// </remarks>
+    private readonly Dictionary<Painting, float> _spawnAttemptedAt = new();
+
+    /// <summary>
+    /// 그림에 처음 할당한 EntityId 입니다. <b>재시도할 때 같은 번호를 다시 씁니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// 매번 새 번호를 뽑으면 두 가지가 깨집니다. 첫째, 거부가 반복되는 동안 동적 구간을
+    /// 계속 태웁니다. 둘째, 서버가 실은 받아들였는데 2401만 늦은 경우 <b>같은 그림이 두
+    /// 번 등록</b>됩니다. 같은 번호로 다시 보내면 서버가 <c>Duplicate</c>로 처리해
+    /// 멱등해집니다.
+    /// </remarks>
+    private readonly Dictionary<Painting, ushort> _spawnEntityByPainting = new();
     private readonly HashSet<ushort> _networkCarriers = new();
     private readonly HashSet<ushort> _carrierScratch = new();
     private uint _nextPaintingEntityIdentifier;
@@ -94,7 +135,8 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         Func<bool> isLocalAuthorityHost,
         Func<ushort, Transform> resolveHolderAnchor,
         Func<int, House> resolveHouse,
-        Action<ushort, bool> applyHolderCarrying)
+        Action<ushort, bool> applyHolderCarrying,
+        Func<bool> canRegisterPaintings = null)
     {
         _objects = objects ?? throw new ArgumentNullException(nameof(objects));
         _entities = entities ?? throw new ArgumentNullException(nameof(entities));
@@ -107,6 +149,10 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         _resolveHouse = resolveHouse ?? throw new ArgumentNullException(nameof(resolveHouse));
         _applyHolderCarrying = applyHolderCarrying
             ?? throw new ArgumentNullException(nameof(applyHolderCarrying));
+
+        // 없으면 "항상 보낸다"로 둡니다 — 샌드박스·플레이테스트 러너처럼 게임 루프가
+        // 없는 경로에서 이 조건 때문에 그림이 영영 등록되지 않으면 더 나쁩니다.
+        _canRegisterPaintings = canRegisterPaintings;
 
         _objects.Changed += OnObjectChanged;
         _objects.Resynchronized += OnResynchronized;
@@ -165,7 +211,8 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             _applyHolderCarrying?.Invoke(carrier, false);
         _networkCarriers.Clear();
         _spawnsByEntity.Clear();
-        _spawnRequestedPaintings.Clear();
+        _spawnAttemptedAt.Clear();
+        _spawnEntityByPainting.Clear();
     }
 
     /// <summary>EntityId로 그림을 찾습니다. 상호작용 쪽이 대상을 지목할 때 씁니다.</summary>
@@ -207,7 +254,18 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             $"owner={spawn.OwnerEntityIdentifier} revision={spawn.SpawnRevision}");
     }
 
-    /// <summary>호스트에서 새로 완성된 그림마다 동적 Entity를 한 번 발급합니다.</summary>
+    /// <summary>
+    /// 호스트에서 아직 등록되지 않은 그림마다 동적 Entity를 발급합니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>바인딩될 때까지 다시 시도합니다.</b> 서버는 그림 등록을 거부할 때 아무것도
+    /// 돌려주지 않으므로(2401을 안 보낼 뿐), 보낸 쪽은 실패를 알 수 없습니다. 한 번만
+    /// 보내고 마는 구조에서는 거부당한 그림이 그 판 내내 EntityId 없이 남아 아무도
+    /// 집을 수 없었습니다.
+    ///
+    /// 그리고 <b>서버가 받아 줄 때만 보냅니다</b>(<see cref="_canRegisterPaintings"/>).
+    /// 재시도만 넣고 조건을 안 보면 낮 내내 거부될 요청을 계속 흘리게 됩니다.
+    /// </remarks>
     private void RequestNewPaintingSpawns()
     {
         if (_hostSession == null || !_hostSession.IsSimulating ||
@@ -216,21 +274,35 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
             return;
         }
 
+        // 서버가 그림을 받지 않는 페이즈입니다. 보내 봐야 조용히 버려집니다.
+        if (_canRegisterPaintings != null && !_canRegisterPaintings()) return;
+
+        float now = Time.unscaledTime;
         foreach (Painting painting in
             UnityEngine.Object.FindObjectsByType<Painting>(FindObjectsSortMode.None))
         {
             if (painting == null || painting.IsArchived || IsBound(painting) ||
-                _spawnRequestedPaintings.Contains(painting) ||
                 !TryResolveOwnerEntity(painting, out ushort ownerEntityIdentifier))
             {
                 continue;
             }
 
-            if (!TryAllocatePaintingEntity(out ushort entityIdentifier)) return;
+            if (_spawnAttemptedAt.TryGetValue(painting, out float attemptedAt) &&
+                now - attemptedAt < SpawnRetrySeconds)
+            {
+                continue;
+            }
+
+            // 재시도면 처음 뽑은 번호를 그대로 씁니다. 새로 뽑으면 중복 등록이 됩니다.
+            if (!_spawnEntityByPainting.TryGetValue(painting, out ushort entityIdentifier))
+            {
+                if (!TryAllocatePaintingEntity(out entityIdentifier)) return;
+                _spawnEntityByPainting[painting] = entityIdentifier;
+            }
 
             // 2400의 Owner는 PlayerId가 아니라 서버가 발급한 Room-local EntityId입니다.
             // 이젤 owner label과 같은 참가자 Entity를 찾아 창작자 매핑을 보존합니다.
-            _spawnRequestedPaintings.Add(painting);
+            _spawnAttemptedAt[painting] = now;
             SendPaintingSpawn(painting, entityIdentifier, ownerEntityIdentifier);
         }
     }
@@ -261,7 +333,9 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         }
         catch (Exception exception)
         {
-            _spawnRequestedPaintings.Remove(painting);
+            // 전송 자체가 터졌습니다. 다음 프레임에 바로 다시 시도하도록 대기 시간을
+            // 지웁니다(할당한 번호는 남겨 같은 번호로 재시도합니다).
+            _spawnAttemptedAt.Remove(painting);
             LogPrinter.LogException(exception);
         }
     }

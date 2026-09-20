@@ -15,7 +15,7 @@ public static class LogPrinter
         // [Infra] 호스트 권위, 이동 동기화 및 네트워크 캐릭터 생성
         { LogTag.HostAuthority, false },
         { LogTag.PlayerMovement, false },
-        { LogTag.RubberBanding, true },
+        { LogTag.RubberBanding, false },
         { LogTag.NetworkSpawner, false },
 
         // [Infra] 공격 판정과 월드 오브젝트 동기화
@@ -30,7 +30,7 @@ public static class LogPrinter
         { LogTag.Ending, false },
 
         // [Infra] 평가 패킷 생성·수신 및 최종 점수 정보
-        { LogTag.Evaluation, true },
+        { LogTag.Evaluation, false },
 
         // 그림 제작, 평가 전시장 및 평가 컷신
         { LogTag.Drawing, false },

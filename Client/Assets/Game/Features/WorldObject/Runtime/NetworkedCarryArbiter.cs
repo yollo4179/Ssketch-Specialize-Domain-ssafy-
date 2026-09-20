@@ -73,13 +73,26 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
         {
             // 중재자가 바인딩된 실제 방에서는 로컬 확정으로 우회하지 않습니다.
             // 네트워크 Entity가 없는 물건은 샌드박스에서만 들 수 있습니다.
+            //
+            // 여기를 조용히 지나가면 "E를 눌렀는데 아무 일도 없다"로만 보입니다. 그림이
+            // 아직 EntityId 에 안 붙은 것인지(2401 미도착), 서버가 거절한 것인지,
+            // 애초에 입력이 안 들어온 것인지 화면으로는 갈릴 수가 없습니다.
             CommandsRejected++;
+            LogPrinter.LogWarning(
+                $"[Carry] 네트워크 Entity 가 없어 집기를 보내지 않았습니다 — " +
+                $"object={(candidate != null ? candidate.name : "(없음)")}. " +
+                "그림이면 2401 로 EntityId 가 붙기 전입니다.");
             return true;
         }
 
         // 이미 누가 들고 있으면 보내지 않습니다. 서버도 거절할 요청이라 왕복만 낭비입니다.
         if (_objects.TryGet(entityIdentifier, out WorldObjectState state) && state.IsHeld)
+        {
+            LogPrinter.Log(LogTag.HostObject,
+                $"[Carry] 이미 누가 들고 있어 집기를 보내지 않았습니다 — " +
+                $"entity={entityIdentifier} holder={state.HolderEntityIdentifier}");
             return true;
+        }
 
         CommandsSent++;
         Observe(_objects.PickUpAsync(entityIdentifier, _timeout()));

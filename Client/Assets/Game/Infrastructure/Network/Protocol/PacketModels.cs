@@ -105,6 +105,11 @@ public enum PacketId : ushort
     HostObjectStateCommitRequest = 2408,     // C2S (Host only)
     ObjectStateCommitNotification = 2409,    // S2C Broad / owner-filtered records
 
+    // 2414/2415 는 그림 소유권입니다. 2410~2413 은 비어 있는데, 서버(역할 A)의
+    // PacketIdentifier.h 가 그렇게 잡혀 있어 그대로 맞춥니다 — 번호는 역할 A 소유입니다.
+    ArtworkHouseEntryRequest = 2414,         // C2S (Host only)
+    ArtworkOwnershipNotification = 2415,     // S2C Broad
+
     // 구형 클라이언트 제안 DTO를 참조하는 에디터 테스트의 컴파일 호환용 별칭입니다.
     // 새 송수신 경로에서는 절대 사용하지 말고 위의 2404~2409 이름을 사용합니다.
     [Obsolete("Use ObjectInteractionRequest.")]

@@ -10,6 +10,7 @@ public sealed class UI_DayStatus : UIFixed
     private TextMeshProUGUI _day, _phase, _time, _theme, _goal, _themeTitle;
     private RawImage _phaseIcon;
     private GameObject _body;
+    private GameObject _themeCard;
     private RawImage[] _backgrounds;
     private Texture2D[] _dayTextures, _nightTextures;
     private bool? _showingNight;
@@ -44,6 +45,7 @@ public sealed class UI_DayStatus : UIFixed
 
         var theme = Picture("ThemeBackground", body, "main-today-theme", -170, -16, 340, 250,
             new Vector2(.5f, 1));
+        _themeCard = theme.gameObject;
         Label(nameof(Texts.ThemeTitle), theme.transform, "오늘의 주제", 52, -82, 236, 36, 25);
         Label(nameof(Texts.ThemeLabel), theme.transform, "", 48, -128, 244, 80, 32);
 
@@ -82,6 +84,8 @@ public sealed class UI_DayStatus : UIFixed
         bool visible = phase != null && !phase.IsMatchOver && !PhaseTransitionCutscene.IsPlaying;
         _body.SetActive(visible);
         if (!visible) return;
+        // 그림 편집 중에는 오른쪽 그리기 패널이 주제를 보여 주고, 가운데 카드는 그림 면을 가린다.
+        _themeCard.SetActive(!PaintingEasel.AnyPaintingActive);
         ApplyBackgrounds(phase.CurrentPhase == GamePhase.Night);
         _day.text = $"DAY {phase.RoundNumber} / {phase.TotalRounds}";
         int index = phase.CurrentPhase == GamePhase.Day ? 0 : phase.CurrentPhase == GamePhase.Night ? 1 : 2;
