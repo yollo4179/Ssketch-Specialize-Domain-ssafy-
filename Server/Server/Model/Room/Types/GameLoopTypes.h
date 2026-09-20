@@ -66,9 +66,9 @@ struct GameLoopState
 //
 // Keep in sync with WeaponCatalog.asset's order:
 //   1 bat, 2 pistol, 3 rocket launcher, 4 stun gun, 5 flashbang, 6 smoke grenade,
-//   7 taser (planned), 8~11 unimplemented, 12~21 demo variants, 22~24 traps (unused).
+//   7 taser, 8~11 unimplemented, 12~21 demo variants, 22~24 traps (unused).
 inline constexpr uint32 MinimumNightItemDefinitionId = 1;
-inline constexpr uint32 MaximumNightItemDefinitionId = 6;
+inline constexpr uint32 MaximumNightItemDefinitionId = 7;
 
 struct NightItemGrant
 {

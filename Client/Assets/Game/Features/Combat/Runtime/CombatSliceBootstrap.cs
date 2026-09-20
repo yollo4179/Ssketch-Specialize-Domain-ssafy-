@@ -95,6 +95,15 @@ public static class CombatSliceBootstrap
         SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, SmokeGrenadeDisplayName,
             layout.ItemPickupPosition(7));
 
+        // 전기 충격기입니다. 맞히면 한 방에 3초 기절이지만 사거리가 짧고 쿨이 3초입니다.
+        //
+        // <b>외형은 아직 임시입니다.</b> 카탈로그의 Model 칸이 비어 있어 공용 픽업의
+        // 임시 원기둥(지름 0.1 · 높이 0.4)이 그대로 보입니다. 실제 모델이 정해지면
+        // 카탈로그 항목의 Model 에 프리팹을 꽂고 ModelScale/Position/Euler 를 눈으로
+        // 맞추면 됩니다 — 이 배치 줄과 코드는 건드릴 필요가 없습니다.
+        SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, TaserDisplayName,
+            layout.ItemPickupPosition(8));
+
         // 함정은 <b>배포하지 않습니다.</b> 팀 결정으로 아이템 목록에서 빠졌습니다.
         //
         // 구현은 그대로 남겨 둡니다(eTrapKind · TrapDevice · TrapTriggerWatcher ·
@@ -102,11 +111,12 @@ public static class CombatSliceBootstrap
         // 되살리면 되고, 카탈로그의 함정 3종 정의와 번호도 그대로 예약되어 있습니다.
         //
         // SpawnCatalogPickupIfMissing(poolScope, prefabs, weapons, VisionTrapDisplayName,
-        //     layout.ItemPickupPosition(8));
+        //     layout.ItemPickupPosition(9));
     }
 
     /// <summary>인게임 테스트로 깔아 두는 카탈로그 무기의 이름입니다. 카탈로그의
     /// DisplayName 과 <b>정확히</b> 같아야 합니다 — 이름이 어긋나면 조용히 안 깔립니다.</summary>
+    private const string TaserDisplayName = "전기 충격기";
     private const string ClubDisplayName = "야구방망이";
     private const string PistolDisplayName = "권총";
     private const string RocketLauncherDisplayName = "로켓런처";

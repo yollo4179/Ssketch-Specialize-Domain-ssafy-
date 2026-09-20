@@ -17,10 +17,10 @@ public sealed class NightItemEquipmentTests
     [TestCase(4u, 4u)]
     [TestCase(5u, 5u)]
     [TestCase(6u, 6u)]
-    [TestCase(7u, 1u)]   // 전기 충격기(구현 예정) → 접힘
-    [TestCase(8u, 2u)]
-    [TestCase(11u, 5u)]
-    [TestCase(22u, 4u)]  // 함정(미사용)도 구현 범위로 접힘
+    [TestCase(7u, 7u)]   // 전기 충격기 — 2026-09-20 구현되어 그대로 통과
+    [TestCase(8u, 1u)]
+    [TestCase(11u, 4u)]
+    [TestCase(22u, 1u)]  // 함정(미사용)은 구현 범위로 접힘
     public void GrantedItem_ResolvesToImplementedCatalogSlot(uint original, uint expected)
     {
         Assert.AreEqual(expected, NightItemEquipmentBinder.ResolveImplementedItem(original));

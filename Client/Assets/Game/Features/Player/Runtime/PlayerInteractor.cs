@@ -210,10 +210,11 @@ public sealed class PlayerInteractor : MonoBehaviour
                     eInteractionPromptKey.E, "아이템 내려놓기", 20));
             }
 
+            // 2번은 <b>넣어 둔 것을 다시 꺼내는</b> 키입니다. 이미 손에 들고 있으면
+            // 눌러도 아무 일도 일어나지 않으므로(Unholster가 !_isHolstered에서 그대로
+            // 반환합니다) 안내하지 않습니다. 아래 else if 가 넣어 둔 동안에만 띄웁니다.
             _promptHints.Add(new InteractionPromptHint(
                 eInteractionPromptKey.One, "맨손", 20));
-            _promptHints.Add(new InteractionPromptHint(
-                eInteractionPromptKey.Two, "아이템", 20));
         }
         else if (HeldItemUtility.IsHolstered)
         {
