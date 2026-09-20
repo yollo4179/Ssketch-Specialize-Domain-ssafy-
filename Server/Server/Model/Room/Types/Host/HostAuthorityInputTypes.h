@@ -3,6 +3,7 @@
 #include "Model/Room/Types/RoomTypes.h"
 
 #include <span>
+#include <vector>
 
 /*---------- HostAuthority 입력 요청 ----------*/
 enum class HostAuthoritySourceRequirement : uint8
@@ -50,6 +51,15 @@ struct HostAuthoritySourceValidationRequest
 		HostAuthoritySourceRequirement::RoomMember;
 };
 
+struct HostAuthorityCharacterMigrationSeed
+{
+	EntityId EntityIdentifier = InvalidEntityId;
+	float PositionX = 0.0f;
+	float PositionY = 0.0f;
+	float PositionZ = 0.0f;
+	float VisualYaw = 0.0f;
+};
+
 struct HostAuthoritySnapshotRequest
 {
 	HostAuthorityWorldContext Context{};
@@ -59,6 +69,32 @@ struct HostAuthoritySnapshotRequest
 	uint8 PartIndex = 0;
 	uint8 PartCount = 0;
 	std::span<const EntityId> CharacterEntityIds{};
+	std::span<const HostAuthorityCharacterMigrationSeed> CharacterSeeds{};
+};
+
+enum class HostAuthorityMigrationRestoreDisposition : uint8
+{
+	SeedApplied = 1,
+	SpawnFallback = 2
+};
+
+struct HostAuthorityMigrationInfo
+{
+	HostAuthorityWorldContext Context{};
+	uint64 MigrationIdentifier = 0;
+	PlayerId HostPlayerIdentifier = InvalidPlayerId;
+	std::vector<HostAuthorityCharacterMigrationSeed> CharacterSeeds;
+};
+
+struct HostAuthorityMigrationReadyRequest
+{
+	HostAuthorityWorldContext Context{};
+	uint64 MigrationIdentifier = 0;
+	PlayerId PlayerIdentifier = InvalidPlayerId;
+	HostAuthorityMigrationRestoreDisposition Disposition =
+		HostAuthorityMigrationRestoreDisposition::SpawnFallback;
+	bool& SimulationStarted;
+	uint32& RandomSeed;
 };
 
 struct HostAuthorityObjectSpawnRequest

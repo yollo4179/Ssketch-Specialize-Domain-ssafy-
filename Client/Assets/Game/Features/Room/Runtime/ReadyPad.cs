@@ -49,6 +49,8 @@ public sealed class ReadyPad : PadBase
         bool initialReady)
     {
         if (localPlayer == null) throw new ArgumentNullException(nameof(localPlayer));
+        if (_isStartPad) _promptUI?.ClearHints(this);
+        _isStartPad = false;
         _setReady = setReady ?? throw new ArgumentNullException(nameof(setReady));
         _canSetReady = canSetReady ?? throw new ArgumentNullException(nameof(canSetReady));
         ConfigurePad(localPlayer);

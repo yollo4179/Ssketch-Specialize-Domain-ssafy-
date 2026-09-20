@@ -205,6 +205,34 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// </summary>
     private void OnSimulationEnded(SimulationEndReason reason) => SetSuspended(false);
 
+    /// <summary>
+    /// 호스트 교체 seed를 권위 물리 root에 적용한 직후 로컬 예측과 표시 보정도 같은
+    /// 기준으로 맞춥니다. 이 메서드 자체는 시뮬레이션 tick을 진행하지 않습니다.
+    /// </summary>
+    public void ResetForAuthorityRestore(Vector3 position, float yawDegrees)
+    {
+        if (!_configured || _motor == null) return;
+
+        _motor.Restore(new HostCharacterState(
+            position,
+            yawDegrees,
+            Vector3.zero,
+            Vector3.zero,
+            HostCharacterFlags.Grounded,
+            HostMovementMode.Normal,
+            1f,
+            0u,
+            0u,
+            0u,
+            0u,
+            0u,
+            0u));
+        _visualOffset = Vector3.zero;
+        _visualOffsetRemaining = 0f;
+        LastCorrectionDistance = 0f;
+        ApplyYaw(yawDegrees);
+    }
+
     private void OnApplicationFocus(bool hasFocus)
     {
         if (!hasFocus)

@@ -88,6 +88,409 @@ void QueueCapacityAndFifo()
     Check(!queue.PushControl([]() {}), "shutdown accepted control work");
 }
 
+void WaitingRoomGuestMembershipPreservesAuthorityTimeline()
+{
+    Scheduler scheduler;
+    auto room = Create(scheduler);
+    InRoom(room, [&]() {
+        const auto initialPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext initialContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = initialPlayers,
+            .ForceNewContext = false,
+            .Context = initialContext
+        }), "initial waiting authority failed");
+
+        const EntityId hostEntity = room->GetEntityId(1);
+        const std::vector<EntityId> initialActors{hostEntity};
+        Check(room->AcceptHostSnapshot({
+            .Context = initialContext,
+            .HostPlayerId = 1,
+            .SnapshotId = 10,
+            .HostTick = 240,
+            .PartIndex = 0,
+            .PartCount = 1,
+            .CharacterEntityIds = initialActors
+        }) == HostAuthorityMutationResult::Accepted,
+            "initial waiting snapshot failed");
+
+        Check(room->Enter(2, L"") == JoinRoomResult::Success,
+            "waiting guest join failed");
+        const auto expandedPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext retainedContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = expandedPlayers,
+            .ForceNewContext = false,
+            .Context = retainedContext
+        }), "waiting authority membership update failed");
+
+        Check(retainedContext == initialContext,
+            "waiting join replaced authority context");
+        Check(room->GetHostAuthorityLatestHostTick() == 240,
+            "waiting join reset host tick");
+
+        const EntityId guestEntity = room->GetEntityId(2);
+        Check(room->ValidateHostAuthorityInput({
+            .Context = retainedContext,
+            .PlayerIdentifier = 2,
+            .ActorEntityIdentifier = guestEntity
+        }), "new waiting guest was not added to authority validation");
+
+        const std::vector<EntityId> expandedActors{hostEntity, guestEntity};
+        Check(room->AcceptHostSnapshot({
+            .Context = retainedContext,
+            .HostPlayerId = 1,
+            .SnapshotId = 11,
+            .HostTick = 241,
+            .PartIndex = 0,
+            .PartCount = 1,
+            .CharacterEntityIds = expandedActors
+        }) == HostAuthorityMutationResult::Accepted,
+            "waiting authority rejected snapshot after guest join");
+
+        Check(room->Leave(2) == LeaveRoomResult::Success,
+            "waiting guest leave failed");
+        const auto reducedPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext departureContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = reducedPlayers,
+            .ForceNewContext = false,
+            .Context = departureContext
+        }), "waiting authority departure update failed");
+
+        Check(departureContext == initialContext,
+            "waiting guest leave replaced authority context");
+        Check(room->GetHostAuthorityLatestHostTick() == 241,
+            "waiting guest leave reset host tick");
+        Check(room->ValidateHostAuthorityInput({
+            .Context = departureContext,
+            .PlayerIdentifier = 2,
+            .ActorEntityIdentifier = guestEntity
+        }) == false, "departed waiting guest remained authority-valid");
+
+        const std::vector<EntityId> reducedActors{hostEntity};
+        Check(room->AcceptHostSnapshot({
+            .Context = departureContext,
+            .HostPlayerId = 1,
+            .SnapshotId = 12,
+            .HostTick = 242,
+            .PartIndex = 0,
+            .PartCount = 1,
+            .CharacterEntityIds = reducedActors
+        }) == HostAuthorityMutationResult::Accepted,
+            "waiting authority rejected snapshot after guest leave");
+
+        Check(room->Enter(3, L"") == JoinRoomResult::Success,
+            "replacement waiting guest join failed");
+        const auto replacementPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext replacementContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = replacementPlayers,
+            .ForceNewContext = false,
+            .Context = replacementContext
+        }), "replacement waiting authority update failed");
+        Check(replacementContext == initialContext,
+            "replacement guest join changed authority context");
+
+		const EntityId replacementEntity = room->GetEntityId(3);
+		const std::vector<EntityId> migrationActors{hostEntity, replacementEntity};
+		const std::vector<HostAuthorityCharacterMigrationSeed> migrationSeeds{
+			{hostEntity, 1.0f, 2.0f, 3.0f, 15.0f},
+			{replacementEntity, 10.0f, 20.0f, 30.0f, 120.0f}
+		};
+		Check(room->AcceptHostSnapshot({
+			.Context = replacementContext,
+			.HostPlayerId = 1,
+			.SnapshotId = 13,
+			.HostTick = 243,
+			.PartIndex = 0,
+			.PartCount = 1,
+			.CharacterEntityIds = migrationActors,
+			.CharacterSeeds = migrationSeeds
+		}) == HostAuthorityMutationResult::Accepted,
+			"waiting authority rejected complete migration snapshot");
+
+		const std::vector<EntityId> incompleteActors{hostEntity};
+		const std::vector<HostAuthorityCharacterMigrationSeed> incompleteSeeds{
+			{hostEntity, 999.0f, 999.0f, 999.0f, 300.0f}
+		};
+		Check(room->AcceptHostSnapshot({
+			.Context = replacementContext,
+			.HostPlayerId = 1,
+			.SnapshotId = 14,
+			.HostTick = 244,
+			.PartIndex = 0,
+			.PartCount = 2,
+			.CharacterEntityIds = incompleteActors,
+			.CharacterSeeds = incompleteSeeds
+		}) == HostAuthorityMutationResult::Accepted,
+			"waiting authority rejected partial newer snapshot");
+
+        Check(room->Leave(1) == LeaveRoomResult::Success,
+            "waiting host leave failed");
+        const auto migratedPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext migratedContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = migratedPlayers,
+            .ForceNewContext = false,
+            .Context = migratedContext
+        }), "waiting host migration failed");
+        Check(migratedContext != initialContext,
+            "waiting host change reused previous authority context");
+        Check(room->GetHostAuthorityLatestHostTick() == 0,
+            "waiting host change retained previous host tick");
+
+		HostAuthorityMigrationInfo migration{};
+		Check(room->TryGetHostAuthorityMigrationInfo(migration),
+			"waiting host change did not enter migration barrier");
+		Check(migration.Context == migratedContext &&
+			migration.HostPlayerIdentifier == 3 &&
+			migration.MigrationIdentifier != 0,
+			"migration identity did not match the new host context");
+		Check(migration.CharacterSeeds.size() == 1 &&
+			migration.CharacterSeeds[0].EntityIdentifier == replacementEntity &&
+			migration.CharacterSeeds[0].PositionX == 10.0f &&
+			migration.CharacterSeeds[0].VisualYaw == 120.0f,
+			"migration did not retain the remaining player's confirmed state");
+		Check(room->ValidateHostAuthorityInput({
+			.Context = migratedContext,
+			.PlayerIdentifier = 3,
+			.ActorEntityIdentifier = replacementEntity
+		}) == false, "migration barrier allowed input before restore");
+
+		bool migrationStarted = false;
+		uint32 migrationSeed = 0;
+		Check(room->AcceptHostMigrationReady({
+			.Context = migratedContext,
+			.MigrationIdentifier = migration.MigrationIdentifier + 1,
+			.PlayerIdentifier = 3,
+			.Disposition = HostAuthorityMigrationRestoreDisposition::SeedApplied,
+			.SimulationStarted = migrationStarted,
+			.RandomSeed = migrationSeed
+		}) == false, "wrong migration id passed restore barrier");
+		Check(room->AcceptHostMigrationReady({
+			.Context = migratedContext,
+			.MigrationIdentifier = migration.MigrationIdentifier,
+			.PlayerIdentifier = 3,
+			.Disposition = HostAuthorityMigrationRestoreDisposition::SpawnFallback,
+			.SimulationStarted = migrationStarted,
+			.RandomSeed = migrationSeed
+		}) == false, "seed migration accepted spawn fallback acknowledgement");
+		Check(room->AcceptHostMigrationReady({
+			.Context = migratedContext,
+			.MigrationIdentifier = migration.MigrationIdentifier,
+			.PlayerIdentifier = 3,
+			.Disposition = HostAuthorityMigrationRestoreDisposition::SeedApplied,
+			.SimulationStarted = migrationStarted,
+			.RandomSeed = migrationSeed
+		}), "valid migration restore acknowledgement failed");
+		Check(migrationStarted && migrationSeed == 1,
+			"valid migration restore did not release simulation");
+		Check(room->ValidateHostAuthorityInput({
+			.Context = migratedContext,
+			.PlayerIdentifier = 3,
+			.ActorEntityIdentifier = replacementEntity
+		}), "restored host input remained blocked");
+    });
+}
+
+void WaitingRoomHostMigrationUsesExplicitSpawnFallbackWithoutSeed()
+{
+	Scheduler scheduler;
+	auto room = Create(scheduler);
+	InRoom(room, [&]() {
+		Check(room->Enter(2, L"") == JoinRoomResult::Success,
+			"fallback guest join failed");
+		HostAuthorityWorldContext initial{};
+		const auto initialPlayers = room->GetPlayerIds();
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 7,
+			.ExpectedPlayerIds = initialPlayers,
+			.Context = initial
+		}), "fallback initial authority failed");
+
+		Check(room->Leave(1) == LeaveRoomResult::Success,
+			"fallback host leave failed");
+		HostAuthorityWorldContext migrated{};
+		const auto remainingPlayers = room->GetPlayerIds();
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 7,
+			.ExpectedPlayerIds = remainingPlayers,
+			.Context = migrated
+		}), "fallback migration configure failed");
+
+		HostAuthorityMigrationInfo migration{};
+		Check(room->TryGetHostAuthorityMigrationInfo(migration) &&
+			migration.CharacterSeeds.empty(),
+			"missing complete snapshot was not represented as seedless migration");
+		bool started = false;
+		uint32 seed = 0;
+		Check(room->AcceptHostMigrationReady({
+			.Context = migrated,
+			.MigrationIdentifier = migration.MigrationIdentifier,
+			.PlayerIdentifier = 2,
+			.Disposition = HostAuthorityMigrationRestoreDisposition::SeedApplied,
+			.SimulationStarted = started,
+			.RandomSeed = seed
+		}) == false, "seedless migration accepted seed-applied acknowledgement");
+		Check(room->AcceptHostMigrationReady({
+			.Context = migrated,
+			.MigrationIdentifier = migration.MigrationIdentifier,
+			.PlayerIdentifier = 2,
+			.Disposition = HostAuthorityMigrationRestoreDisposition::SpawnFallback,
+			.SimulationStarted = started,
+			.RandomSeed = seed
+		}), "explicit spawn fallback acknowledgement failed");
+		Check(started && seed == 7, "spawn fallback did not release simulation");
+	});
+}
+
+void WaitingRoomMigrationSeedSurvivesImmediateSecondHostDeparture()
+{
+	Scheduler scheduler;
+	auto room = Create(scheduler);
+	InRoom(room, [&]() {
+		Check(room->Enter(2, L"") == JoinRoomResult::Success,
+			"second migration first guest join failed");
+		Check(room->Enter(3, L"") == JoinRoomResult::Success,
+			"second migration second guest join failed");
+		const auto players = room->GetPlayerIds();
+		HostAuthorityWorldContext initial{};
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 5,
+			.ExpectedPlayerIds = players,
+			.Context = initial
+		}), "second migration initial authority failed");
+
+		const EntityId entity1 = room->GetEntityId(1);
+		const EntityId entity2 = room->GetEntityId(2);
+		const EntityId entity3 = room->GetEntityId(3);
+		const std::vector<EntityId> actors{entity1, entity2, entity3};
+		const std::vector<HostAuthorityCharacterMigrationSeed> seeds{
+			{entity1, 1.0f, 0.0f, 0.0f, 10.0f},
+			{entity2, 2.0f, 0.0f, 0.0f, 20.0f},
+			{entity3, 3.0f, 0.0f, 0.0f, 30.0f}
+		};
+		Check(room->AcceptHostSnapshot({
+			.Context = initial,
+			.HostPlayerId = 1,
+			.SnapshotId = 1,
+			.HostTick = 10,
+			.PartIndex = 0,
+			.PartCount = 1,
+			.CharacterEntityIds = actors,
+			.CharacterSeeds = seeds
+		}) == HostAuthorityMutationResult::Accepted,
+			"second migration complete snapshot failed");
+
+		Check(room->Leave(1) == LeaveRoomResult::Success,
+			"first host departure failed");
+		HostAuthorityWorldContext firstMigrationContext{};
+		const auto afterFirstDeparture = room->GetPlayerIds();
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 5,
+			.ExpectedPlayerIds = afterFirstDeparture,
+			.Context = firstMigrationContext
+		}), "first migration configure failed");
+		HostAuthorityMigrationInfo firstMigration{};
+		Check(room->TryGetHostAuthorityMigrationInfo(firstMigration) &&
+			firstMigration.HostPlayerIdentifier == 2 &&
+			firstMigration.CharacterSeeds.size() == 2,
+			"first migration seed was incomplete");
+		bool started = false;
+		uint32 randomSeed = 0;
+		Check(room->AcceptHostMigrationReady({
+			.Context = firstMigrationContext,
+			.MigrationIdentifier = firstMigration.MigrationIdentifier,
+			.PlayerIdentifier = 2,
+			.Disposition = HostAuthorityMigrationRestoreDisposition::SeedApplied,
+			.SimulationStarted = started,
+			.RandomSeed = randomSeed
+		}), "first migration ready failed");
+
+		// 새 호스트가 새 snapshot을 하나도 만들기 전에 바로 나갑니다.
+		Check(room->Leave(2) == LeaveRoomResult::Success,
+			"second host departure failed");
+		HostAuthorityWorldContext secondMigrationContext{};
+		const auto afterSecondDeparture = room->GetPlayerIds();
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 5,
+			.ExpectedPlayerIds = afterSecondDeparture,
+			.Context = secondMigrationContext
+		}), "second migration configure failed");
+		HostAuthorityMigrationInfo secondMigration{};
+		Check(room->TryGetHostAuthorityMigrationInfo(secondMigration) &&
+			secondMigration.HostPlayerIdentifier == 3 &&
+			secondMigration.CharacterSeeds.size() == 1 &&
+			secondMigration.CharacterSeeds[0].EntityIdentifier == entity3 &&
+			secondMigration.CharacterSeeds[0].PositionX == 3.0f,
+			"applied seed was discarded before the next complete snapshot");
+	});
+}
+
+void WaitingRoomMigrationTimeoutNeverAssumesRestoreCompletion()
+{
+	Scheduler scheduler;
+	auto room = Create(scheduler);
+	InRoom(room, [&]() {
+		Check(room->Enter(2, L"") == JoinRoomResult::Success,
+			"timeout guest join failed");
+		HostAuthorityWorldContext initial{};
+		const auto initialPlayers = room->GetPlayerIds();
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 1,
+			.ExpectedPlayerIds = initialPlayers,
+			.Context = initial
+		}), "timeout initial authority failed");
+		Check(room->Leave(1) == LeaveRoomResult::Success,
+			"timeout host leave failed");
+
+		HostAuthorityWorldContext migrated{};
+		const auto remaining = room->GetPlayerIds();
+		Check(room->ConfigureWaitingRoomAuthority({
+			.ContentHash = 42,
+			.RandomSeed = 1,
+			.ExpectedPlayerIds = remaining,
+			.Context = migrated
+		}), "timeout migration configure failed");
+		HostAuthorityMigrationInfo migration{};
+		Check(room->TryGetHostAuthorityMigrationInfo(migration),
+			"timeout migration barrier missing");
+
+		HostAuthorityEndedInfo ended{};
+		Check(room->EndHostAuthorityMigrationIfTimedOut({
+			.ServerTick = GetTickCount(),
+			.TimeoutMilliseconds = 10'000,
+			.EndedInfo = ended
+		}) == false, "migration timed out before its deadline");
+		Check(room->EndHostAuthorityMigrationIfTimedOut({
+			.ServerTick = GetTickCount() + 10'001,
+			.TimeoutMilliseconds = 10'000,
+			.EndedInfo = ended
+		}), "migration without restore acknowledgement did not time out");
+		Check(ended.Context == migrated &&
+			room->IsHostAuthorityActive() == false &&
+			room->GetState() == RoomState::Waiting,
+			"migration timeout assumed restore completion or left a partial authority");
+	});
+}
+
 void MatchTerminationAndRestart()
 {
     Scheduler scheduler;
@@ -707,6 +1110,14 @@ int main(int argc, char** argv)
             return 0;
         }
         QueueCapacityAndFifo(); std::cout << "PASS queue capacity and FIFO\n";
+        WaitingRoomGuestMembershipPreservesAuthorityTimeline();
+        std::cout << "PASS waiting-room membership and seeded host migration\n";
+        WaitingRoomHostMigrationUsesExplicitSpawnFallbackWithoutSeed();
+        std::cout << "PASS waiting-room host migration spawn fallback barrier\n";
+        WaitingRoomMigrationSeedSurvivesImmediateSecondHostDeparture();
+        std::cout << "PASS waiting-room migration seed survives immediate re-election\n";
+        WaitingRoomMigrationTimeoutNeverAssumesRestoreCompletion();
+        std::cout << "PASS waiting-room migration timeout never assumes restore completion\n";
         MatchRankingAndDeathmatch(); std::cout << "PASS ranking and top-tie deathmatch validation\n";
         EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation\n";
         MatchTerminationAndRestart(); std::cout << "PASS termination, restart, authority validation\n";

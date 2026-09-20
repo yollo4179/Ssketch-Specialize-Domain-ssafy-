@@ -202,6 +202,56 @@ void HostAuthorityBroadcaster::SendSimulationStartedNotifications(
 		notification);
 }
 
+bool HostAuthorityBroadcaster::SendMigrationSeed(
+	ClientSession& sourceSession,
+	const HostAuthorityMigrationInfo& migration)
+{
+	if (migration.MigrationIdentifier == 0 ||
+		migration.HostPlayerIdentifier == InvalidPlayerId ||
+		migration.CharacterSeeds.size() > HostAuthorityPacket::MaximumCharactersPerRoom)
+	{
+		return false;
+	}
+
+	const auto target = sourceSession.GetSessionManager().FindByPlayerId(
+		migration.HostPlayerIdentifier);
+	if (target == nullptr || target->IsConnected() == false ||
+		target->HasHostAuthorityCapability() == false)
+	{
+		return false;
+	}
+
+	HostAuthorityPacket::S2CHostMigrationSeedNotificationPrefix prefix{};
+	prefix.Context = ToWire(migration.Context);
+	prefix.MigrationIdentifier = migration.MigrationIdentifier;
+	prefix.HasSeed = migration.CharacterSeeds.empty() ? 0 : 1;
+	prefix.CharacterCount = static_cast<uint8>(migration.CharacterSeeds.size());
+	const std::size_t packetSize = sizeof(prefix) +
+		migration.CharacterSeeds.size() *
+			sizeof(HostAuthorityPacket::HostMigrationCharacterSeedRecord);
+	PacketUtils::SetHeader(
+		prefix.Header,
+		PacketIdentifier::S2CHostMigrationSeedNotification,
+		packetSize);
+
+	std::vector<BYTE> bytes;
+	bytes.reserve(packetSize);
+	PacketUtils::Append(bytes, prefix);
+	for (const HostAuthorityCharacterMigrationSeed& seed : migration.CharacterSeeds)
+	{
+		PacketUtils::Append(bytes,
+			HostAuthorityPacket::HostMigrationCharacterSeedRecord{
+				.EntityIdentifier = static_cast<uint32>(seed.EntityIdentifier),
+				.PositionX = seed.PositionX,
+				.PositionY = seed.PositionY,
+				.PositionZ = seed.PositionZ,
+				.VisualYaw = seed.VisualYaw
+			});
+	}
+	PacketUtils::SendBytes(*target, bytes);
+	return true;
+}
+
 void HostAuthorityBroadcaster::SendMembershipDeparture(
     ClientSession& sourceSession, const std::shared_ptr<Room>& room,
     PlayerId departingPlayerId, EntityId actorEntityId, uint64 ingressOrder)

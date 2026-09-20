@@ -131,6 +131,8 @@ public enum PacketId : ushort
     HostClockProbeNotification = 2506,         // S2C UDP (Host only)
     HostClockReplyRequest = 2507,              // C2S UDP (Host only)
     HostClockProbeResponse = 2508,             // S2C UDP
+    HostMigrationSeedNotification = 2509,      // S2C TCP (selected Host only)
+    HostMigrationReadyRequest = 2510,           // C2S TCP (selected Host only)
     // 2600~2699: LifeCycle
     SimulationStartedNotification = 2600,     // S2C Broad
     SimulationEndedNotification = 2601,       // S2C Broad

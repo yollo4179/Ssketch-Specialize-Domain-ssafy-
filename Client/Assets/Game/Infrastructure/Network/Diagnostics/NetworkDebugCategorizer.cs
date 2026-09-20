@@ -76,6 +76,8 @@ public sealed class NetworkDebugCategorizer
             // 권위 세대와 시뮬레이션 시작/종료는 사람이 읽어야 하는 드문 제어 패킷입니다.
             case PacketId.AuthorityContextNotification:
             case PacketId.SimulationReadyRequest:
+            case PacketId.HostMigrationSeedNotification:
+            case PacketId.HostMigrationReadyRequest:
             case PacketId.SimulationStartedNotification:
             case PacketId.SimulationEndedNotification:
                 return NetworkDebugDomain.System;

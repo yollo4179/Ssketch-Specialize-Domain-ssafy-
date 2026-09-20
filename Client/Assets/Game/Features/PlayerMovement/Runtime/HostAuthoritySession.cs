@@ -94,11 +94,22 @@ public interface IHostAuthoritySession : IDisposable
     void Tick();
 }
 
+/// <summary>호스트 교체 때 actor 복원을 시뮬레이션 시작과 분리하는 제어 계약입니다.</summary>
+public interface IHostMigrationSession
+{
+    event Action<HostMigrationSeedNotification> MigrationSeedReceived;
+
+    Task MarkMigrationReadyAsync(
+        ulong migrationIdentifier,
+        HostMigrationRestoreDisposition disposition,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// 2603·2502/2600/2601(TCP)과 2505~2508(UDP)로
 /// <see cref="IHostAuthoritySession"/>을 구현합니다.
 /// </summary>
-public sealed class HostAuthoritySession : IHostAuthoritySession
+public sealed class HostAuthoritySession : IHostAuthoritySession, IHostMigrationSession
 {
     /// <summary>표준안이 정한 시계 probe 상한입니다 — 최대 1Hz.</summary>
     public const float DefaultClockProbeInterval = 1f;
@@ -176,6 +187,7 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
         _clockOrigin = _clock();
 
         _subscriptions.Add(_tcp.Messages.Subscribe<AuthorityContextNotification>(OnAuthorityContext));
+        _subscriptions.Add(_tcp.Messages.Subscribe<HostMigrationSeedNotification>(OnMigrationSeed));
         _subscriptions.Add(_tcp.Messages.Subscribe<SimulationStartedNotification>(OnSimulationStarted));
         _subscriptions.Add(_tcp.Messages.Subscribe<SimulationEndedNotification>(OnSimulationEnded));
         _subscriptions.Add(_udp.Messages.Subscribe<HostClockProbeResponse>(OnClockReply));
@@ -206,6 +218,7 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
     public event Action<HostWorldContext> WorldChanged;
     public event Action Started;
     public event Action<SimulationEndReason> Ended;
+    public event Action<HostMigrationSeedNotification> MigrationSeedReceived;
 
     public uint EstimatedHostTick
     {
@@ -257,6 +270,21 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
             .AsTask();
     }
 
+    public Task MarkMigrationReadyAsync(
+        ulong migrationIdentifier,
+        HostMigrationRestoreDisposition disposition,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed) return Task.CompletedTask;
+        if (!HasWorld || migrationIdentifier == 0)
+            throw new InvalidOperationException(
+                "현재 권위 context와 유효한 migration ID가 있어야 복원 완료를 보낼 수 있습니다.");
+
+        return _tcp.SendAsync(
+            new HostMigrationReadyRequest(World, migrationIdentifier, disposition),
+            cancellationToken).AsTask();
+    }
+
     public void Tick()
     {
         // 2601 이후 같은 WorldContext는 더 이상 서버에서 유효하지 않습니다. 종료 상태에서
@@ -306,6 +334,12 @@ public sealed class HostAuthoritySession : IHostAuthoritySession
 
             WorldChanged?.Invoke(World);
         }
+    }
+
+    private void OnMigrationSeed(HostMigrationSeedNotification notification)
+    {
+        if (_disposed || !Accepts(notification.World)) return;
+        MigrationSeedReceived?.Invoke(notification);
     }
 
     /// <summary>

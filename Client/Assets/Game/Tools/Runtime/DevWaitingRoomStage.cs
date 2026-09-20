@@ -309,7 +309,13 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
     /// </remarks>
     private void OnRoomChangedForLocalSkin(RoomSnapshot room, RoomChange change)
     {
-        if (_localPlayer == null || _characters == null) return;
+        if (_localPlayer == null) return;
+
+        // 방장 위임은 씬 전환 없이 일어나므로 ReadyPad도 현재 역할에 맞게 다시 봅니다.
+        // Bootstrap은 역할이 그대로면 기존 발판을 반환하고, 바뀐 경우에만 재설정합니다.
+        BuildReadyOrStartPadIfReady();
+
+        if (_characters == null) return;
 
         AppServices services = GameInstance.Instance?.Services;
         if (services == null) return;

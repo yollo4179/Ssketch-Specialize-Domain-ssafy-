@@ -203,6 +203,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private readonly Dictionary<uint, GuestResolutionWindow> _guestResolutionWindowByEntity = new();
 
     private IHostAuthoritySession _session;
+    private IHostMigrationSession _migrationSession;
     private IUdpNetworkClient _udp;
     private IWorldSnapshotService _snapshots;
     private IPlayerInputStream _localInput;
@@ -227,6 +228,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private uint _nextSnapshotIdentifier = 1;
     private int _snapshotStride = 2;
     private bool _running;
+    private bool _migrationPrepared;
+    private ulong _preparedMigrationIdentifier;
+    private HostWorldContext _preparedMigrationWorld;
     private bool _guestVisualInterpolationEnabled;
     private bool _guestVisualMeasurementEnabled;
     private bool _hostPerformanceModeApplied;
@@ -286,6 +290,12 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _userSession != null &&
         _userSession.PlayerId == _session.HostPlayerIdentifier;
 
+    private bool IsLocalSelectedAuthorityHost =>
+        _session != null &&
+        _session.HasWorld &&
+        _userSession != null &&
+        _userSession.PlayerId == _session.HostPlayerIdentifier;
+
     /// <summary>권위 actor가 한 tick의 입력을 물리에 반영한 직후 발생합니다.</summary>
     public event Action<HostAuthoritativeCharacter, HostResolvedInput> AuthorityInputResolved;
 
@@ -308,6 +318,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         RoomCharacterResolver characters = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _migrationSession = session as IHostMigrationSession;
         _udp = udp ?? throw new ArgumentNullException(nameof(udp));
         _snapshots = snapshots ?? throw new ArgumentNullException(nameof(snapshots));
         _localInput = localInput ?? throw new ArgumentNullException(nameof(localInput));
@@ -350,7 +361,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
         _session.WorldChanged += OnWorldChanged;
-        _entityIds.Changed += SyncKnownCharacterEntities;
+        if (_migrationSession != null)
+            _migrationSession.MigrationSeedReceived += OnMigrationSeedReceived;
+        _entityIds.Changed += OnKnownCharacterEntitiesChanged;
         _room.Changed += OnRoomChangedForSkins;
 
         if (_session.HasWorld) SyncKnownCharacterEntities();
@@ -384,8 +397,10 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _session.Ended -= OnSimulationEnded;
             _session.WorldChanged -= OnWorldChanged;
         }
+        if (_migrationSession != null)
+            _migrationSession.MigrationSeedReceived -= OnMigrationSeedReceived;
         if (_entityIds != null)
-            _entityIds.Changed -= SyncKnownCharacterEntities;
+            _entityIds.Changed -= OnKnownCharacterEntitiesChanged;
         if (_room != null)
             _room.Changed -= OnRoomChangedForSkins;
         if (_localInput != null)
@@ -627,27 +642,17 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             1,
             Mathf.RoundToInt((float)_session.SimulationHz / Mathf.Max((ushort)1, _session.SnapshotHz)));
 
-        // 명단 변경은 2502과 2600를 같은 네트워크 Pump에서 연속 처리할 수 있습니다.
-        // Destroy 예약된 Runner가 프레임 끝까지 남아 있으면 DisallowMultipleComponent가
-        // 새 AddComponent를 거부하므로, Bridge 수명 동안 하나를 보존하고 재설정합니다.
-        if (_runner == null) _runner = GetComponent<HostWorldRunner>();
-        if (_runner == null) _runner = gameObject.AddComponent<HostWorldRunner>();
-        if (_runner == null)
-        {
-            LogPrinter.LogError("[HostAuthority] HostWorldRunner를 준비하지 못해 권위 시뮬레이션을 시작하지 않습니다.");
+        bool preparedForThisMigration =
+            _migrationPrepared && _preparedMigrationIdentifier != 0 &&
+            _preparedMigrationWorld == _session.World;
+        if (!preparedForThisMigration && !PrepareAuthorityWorld(_session.StartHostTick))
             return;
-        }
 
         ApplyHostPerformanceMode();
 
-        _runner.enabled = false;
-        _runner.Configure(_session.SimulationHz, _session.StartHostTick);
         _runner.Simulation.TickPreparing += OnLocalTickPreparing;
         _runner.SnapshotCaptured += OnSnapshotCaptured;
         ResetHostDiagnostics(Time.realtimeSinceStartupAsDouble);
-
-        RegisterLocalActor();
-        RegisterRemoteActors();
 
         LogPrinter.LogNoStacktrace(
             LogTag.RubberBanding,
@@ -672,6 +677,143 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 호스트에서는 이 권위 actor들이 화면상의 캐릭터이기도 합니다. 2003 기반 원격
         // 표현을 동시에 만들면 같은 플레이어가 두 개 생기므로 비활성화합니다.
         if (_remotePresentation != null) _remotePresentation.enabled = false;
+
+        _migrationPrepared = false;
+        _preparedMigrationIdentifier = 0;
+        _preparedMigrationWorld = default;
+    }
+
+    /// <summary>
+    /// actor와 물리 root만 준비합니다. Runner는 비활성 상태라 tick과 snapshot이 아직
+    /// 발생하지 않습니다. 호스트 migration의 복원 barrier가 이 경계를 사용합니다.
+    /// </summary>
+    private bool PrepareAuthorityWorld(uint startHostTick)
+    {
+        // Bridge 수명 동안 Runner 하나를 보존해 같은 프레임의 context 교체에도 재사용합니다.
+        if (_runner == null) _runner = GetComponent<HostWorldRunner>();
+        if (_runner == null) _runner = gameObject.AddComponent<HostWorldRunner>();
+        if (_runner == null)
+        {
+            LogPrinter.LogError("[HostAuthority] HostWorldRunner를 준비하지 못했습니다.");
+            return false;
+        }
+
+        _runner.enabled = false;
+        _runner.Configure(_session.SimulationHz, startHostTick);
+        RegisterLocalActor();
+        RegisterRemoteActors();
+        return true;
+    }
+
+    private async void OnMigrationSeedReceived(HostMigrationSeedNotification notification)
+    {
+        if (_migrationSession == null || !IsLocalSelectedAuthorityHost ||
+            !_session.Accepts(notification.World) || notification.MigrationIdentifier == 0)
+        {
+            return;
+        }
+
+        if (_running || _actors.Count > 0)
+            StopAuthorityWorld();
+        SyncKnownCharacterEntities();
+        if (!PrepareAuthorityWorld(1)) return;
+
+        HostMigrationRestoreDisposition disposition;
+        if (notification.HasSeed)
+        {
+            var seeds = new Dictionary<uint, HostMigrationCharacterSeed>(
+                notification.Characters.Count);
+            for (int index = 0; index < notification.Characters.Count; index++)
+            {
+                HostMigrationCharacterSeed seed = notification.Characters[index];
+                seeds[seed.EntityIdentifier] = seed;
+            }
+
+            foreach (KeyValuePair<uint, HostAuthoritativeCharacter> pair in _actors)
+            {
+                if (!seeds.TryGetValue(pair.Key, out HostMigrationCharacterSeed seed))
+                {
+                    LogPrinter.LogError(
+                        $"[HostAuthority] migration seed에 Entity {pair.Key}가 없어 시작 승인을 요청하지 않습니다.");
+                    StopAuthorityWorld();
+                    return;
+                }
+                pair.Value.TeleportTo(
+                    new Vector3(seed.PositionX, seed.PositionY, seed.PositionZ),
+                    seed.VisualYaw);
+            }
+            if (seeds.Count != _actors.Count)
+            {
+                LogPrinter.LogError("[HostAuthority] migration seed와 현재 Room actor 명단이 다릅니다.");
+                StopAuthorityWorld();
+                return;
+            }
+            disposition = HostMigrationRestoreDisposition.SeedApplied;
+        }
+        else
+        {
+            RoomSnapshot room = _room.Current;
+            if (room == null || room.Players.Count != _actors.Count)
+            {
+                LogPrinter.LogError("[HostAuthority] spawn fallback에 필요한 Room actor 명단이 없습니다.");
+                StopAuthorityWorld();
+                return;
+            }
+            for (int index = 0; index < room.Players.Count; index++)
+            {
+                uint entityIdentifier = room.Players[index].EntityIdentifier;
+                if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor))
+                {
+                    LogPrinter.LogError(
+                        $"[HostAuthority] spawn fallback actor {entityIdentifier}를 찾지 못했습니다.");
+                    StopAuthorityWorld();
+                    return;
+                }
+                actor.TeleportTo(_spawnPoint(index), 0f);
+            }
+            disposition = HostMigrationRestoreDisposition.SpawnFallback;
+        }
+
+        ResetMigrationPresentationState();
+
+        _migrationPrepared = true;
+        _preparedMigrationIdentifier = notification.MigrationIdentifier;
+        _preparedMigrationWorld = notification.World;
+        if (_remotePresentation != null) _remotePresentation.enabled = false;
+
+        try
+        {
+            await _migrationSession.MarkMigrationReadyAsync(
+                notification.MigrationIdentifier, disposition);
+        }
+        catch (Exception exception)
+        {
+            LogPrinter.LogError(
+                $"[HostAuthority] migration 복원 완료 전송 실패: {exception.Message}");
+        }
+    }
+
+    private void ResetMigrationPresentationState()
+    {
+        if (_actors.TryGetValue(
+                _session.SelfEntityIdentifier,
+                out HostAuthoritativeCharacter localAuthorityActor) &&
+            localAuthorityActor != null)
+        {
+            CharacterMotorState restored = localAuthorityActor.CaptureMotorState();
+            HostAuthorityLocalCharacter localPresentation =
+                _localPlayer.GetComponent<HostAuthorityLocalCharacter>();
+            localPresentation?.ResetForAuthorityRestore(
+                restored.Position, restored.VisualYaw);
+        }
+
+        foreach (HostAuthoritativeCharacter actor in _actors.Values)
+        {
+            if (actor == null || actor == _localActor) continue;
+            HostAuthorityGuestVisualInterpolator interpolation =
+                actor.GetComponent<HostAuthorityGuestVisualInterpolator>();
+            interpolation?.CaptureAuthoritativeTick();
+        }
     }
 
     private void RegisterLocalActor()
@@ -1448,7 +1590,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     private void OnWorldChanged(HostWorldContext world)
     {
-        if (_running) StopAuthorityWorld();
+        if (_running || _actors.Count > 0 || _migrationPrepared)
+            StopAuthorityWorld();
         ResetStunLogState();
         // WorldSnapshotService가 같은 이벤트에서 먼저 전체 상태를 비웠으므로, 로컬
         // 추적표도 비워 새 epoch의 TCP 명단을 다시 등록합니다.
@@ -1602,6 +1745,20 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// TCP 방 명단 변경을 snapshot 허용 목록과 호스트 권위 actor에 함께 반영합니다.
+    /// </summary>
+    /// <remarks>
+    /// 대기실에 참가자가 추가되어도 기존 world/authority epoch는 유지됩니다. 따라서
+    /// 기존 actor를 다시 만들지 않고, <see cref="RegisterRemoteActors"/>의 중복 방지
+    /// 규칙으로 새 Entity만 현재 시뮬레이션에 추가해야 합니다.
+    /// </remarks>
+    private void OnKnownCharacterEntitiesChanged()
+    {
+        SyncKnownCharacterEntities();
+        if (_running && IsLocalAuthorityHost) RegisterRemoteActors();
+    }
+
     private void UnregisterAuthorityActor(uint entityIdentifier, string diagnosticsReason)
     {
         // 명단 Changed는 네트워크 Pump(Update)에서 오므로 FixedUpdate의 Step 도중에는
@@ -1668,6 +1825,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         _localTickBinding?.Dispose();
         _localTickBinding = null;
         _running = false;
+        _migrationPrepared = false;
+        _preparedMigrationIdentifier = 0;
+        _preparedMigrationWorld = default;
 
         // Runner와 로컬 actor는 다음 epoch가 같은 프레임에 시작돼도 바로 재사용할 수 있게
         // 보존합니다. 둘 다 단독으로는 Update하지 않아 등록 해제 상태에서 동작하지 않습니다.

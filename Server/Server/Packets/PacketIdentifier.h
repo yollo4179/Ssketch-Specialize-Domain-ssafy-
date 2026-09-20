@@ -117,6 +117,8 @@ enum class PacketIdentifier : uint16
 	S2CHostClockProbeNotification =			2506,			// S2C UDP (Host only)
 	C2SHostClockReplyRequest =				2507,			// C2S UDP (Host only)
 	S2CHostClockProbeResponse =				2508,			// S2C UDP
+	S2CHostMigrationSeedNotification =		2509,			// S2C TCP (selected Host only)
+	C2SHostMigrationReadyRequest =			2510,			// C2S TCP (selected Host only)
 	// 2600~2699: Simulation lifecycle
 	S2CSimulationStartedNotification =		2600,			// S2C Broad
 	S2CSimulationEndedNotification =		2601,			// S2C Broad

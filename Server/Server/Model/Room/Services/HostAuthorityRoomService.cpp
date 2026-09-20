@@ -4,6 +4,7 @@
 #include "Model/Room/Room.h"
 
 #include <algorithm>
+#include <limits>
 
 bool HostAuthorityRoomService::IsActiveLocked() const noexcept
 {
@@ -84,10 +85,49 @@ bool HostAuthorityRoomService::ConfigureWaitingRoom(
 	{
 		return false;
 	}
-	if (_active && forceNewContext == false)
+	// 같은 호스트의 명단 변경만 기존 timeline을 재사용할 수 있습니다. 호출자가
+	// forceNewContext를 빠뜨려도 권위 주체가 바뀌면 반드시 새 context를 발급합니다.
+	if (_active && forceNewContext == false && _hostPlayerId == room.HostPlayerId)
 	{
 		context = _context;
 		return true;
+	}
+
+	const bool hostChanged = _active && _hostPlayerId != room.HostPlayerId;
+	std::vector<HostAuthorityCharacterMigrationSeed> migrationSeeds;
+	if (hostChanged)
+	{
+		// 재선출 도중 선택된 호스트까지 나간 경우에는 이미 별도 소유 중인 seed를
+		// 이어 씁니다. 평상시에는 마지막으로 모든 part가 완성된 snapshot만 후보입니다.
+		const auto& sourceSeeds = _migrationPending
+			? _migrationCharacterSeeds
+			: _latestCompleteCharacterSeeds;
+		for (const HostAuthorityCharacterMigrationSeed& seed : sourceSeeds)
+		{
+			if (room.PlayerIdsByEntity.contains(seed.EntityIdentifier))
+				migrationSeeds.push_back(seed);
+		}
+
+		// 일부 캐릭터만 복구하면 나머지만 스폰으로 돌아가 서로 다른 기준이 섞입니다.
+		// 남은 전원이 들어 있지 않으면 명시적인 전체 spawn fallback으로 전환합니다.
+		std::unordered_set<EntityId> seededEntities;
+		for (const HostAuthorityCharacterMigrationSeed& seed : migrationSeeds)
+			seededEntities.insert(seed.EntityIdentifier);
+		if (seededEntities.size() != room.PlayerIds.size())
+			migrationSeeds.clear();
+		else
+		{
+			for (const PlayerId playerId : room.PlayerIds)
+			{
+				const auto entity = room.EntityIdsByPlayer.find(playerId);
+				if (entity == room.EntityIdsByPlayer.end() ||
+					seededEntities.contains(entity->second) == false)
+				{
+					migrationSeeds.clear();
+					break;
+				}
+			}
+		}
 	}
 
 	if (_nextWorldEpoch == 0)
@@ -106,7 +146,20 @@ bool HostAuthorityRoomService::ConfigureWaitingRoom(
 	ClearMirrorLocked();
 	_contentHash = contentHash;
 	_randomSeed = randomSeed;
-	_simulationStarted = true;
+	if (hostChanged)
+	{
+		_migrationPending = true;
+		_migrationIdentifier = _nextMigrationIdentifier++;
+		if (_nextMigrationIdentifier == 0)
+			_nextMigrationIdentifier = 1;
+		_migrationHostPlayerId = room.HostPlayerId;
+		_migrationCharacterSeeds = std::move(migrationSeeds);
+		_simulationStarted = false;
+	}
+	else
+	{
+		_simulationStarted = true;
+	}
 	_lastSnapshotServerTick = GetTickCount();
 	context = _context;
 	return true;
@@ -163,13 +216,56 @@ HostAuthorityWorldContext HostAuthorityRoomService::GetContext() const
 		: HostAuthorityWorldContext{};
 }
 
+bool HostAuthorityRoomService::EndMigrationIfTimedOut(
+	const HostAuthorityRoomAccess& room,
+	uint32 serverTick,
+	uint32 timeoutMilliseconds,
+	HostAuthorityEndedInfo& endedInfo)
+{
+	endedInfo = {};
+	if (_active == false || _waitingRoomActive == false ||
+		_migrationPending == false || _simulationStarted ||
+		timeoutMilliseconds == 0 ||
+		serverTick - _lastSnapshotServerTick < timeoutMilliseconds)
+	{
+		return false;
+	}
+
+	EndLocked(room, endedInfo);
+	return true;
+}
+
+uint32 HostAuthorityRoomService::GetLatestHostTick() const
+{
+	return _active && _hasSnapshot ? _latestHostTick : 0;
+}
+
+bool HostAuthorityRoomService::TryGetMigrationInfo(
+	HostAuthorityMigrationInfo& info) const
+{
+	info = {};
+	if (_active == false || _waitingRoomActive == false ||
+		_migrationPending == false || _migrationIdentifier == 0 ||
+		_migrationHostPlayerId == InvalidPlayerId)
+	{
+		return false;
+	}
+
+	info.Context = _context;
+	info.MigrationIdentifier = _migrationIdentifier;
+	info.HostPlayerIdentifier = _migrationHostPlayerId;
+	info.CharacterSeeds = _migrationCharacterSeeds;
+	return true;
+}
+
 bool HostAuthorityRoomService::ValidateInput(
 	const HostAuthorityRoomAccess& room,
 	const HostAuthorityWorldContext& context,
 	PlayerId playerId,
 	EntityId actorEntityId) const
 {
-	if (ValidateContextLocked(room, context) == false ||
+	if (_simulationStarted == false ||
+		ValidateContextLocked(room, context) == false ||
 		playerId == InvalidPlayerId)
 	{
 		return false;
@@ -185,7 +281,8 @@ bool HostAuthorityRoomService::ValidateSource(
 	PlayerId playerId,
 	bool requireHost) const
 {
-	if (ValidateContextLocked(room, context) == false ||
+	if (_simulationStarted == false ||
+		ValidateContextLocked(room, context) == false ||
 		playerId == InvalidPlayerId)
 	{
 		return false;
@@ -204,11 +301,15 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptSnapshot(
 	uint32 hostTick,
 	uint8 partIndex,
 	uint8 partCount,
-	std::span<const EntityId> characterEntityIds)
+	std::span<const EntityId> characterEntityIds,
+	std::span<const HostAuthorityCharacterMigrationSeed> characterSeeds)
 {
-	if (ValidateContextLocked(room, context) == false ||
+	if (_simulationStarted == false ||
+		ValidateContextLocked(room, context) == false ||
 		hostPlayerId != _hostPlayerId ||
-		partCount == 0 || partCount > 32 || partIndex >= partCount)
+		partCount == 0 || partCount > 32 || partIndex >= partCount ||
+		(characterSeeds.empty() == false &&
+			characterSeeds.size() != characterEntityIds.size()))
 	{
 		return HostAuthorityMutationResult::Rejected;
 	}
@@ -216,6 +317,11 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptSnapshot(
 	for (const EntityId entityId : characterEntityIds)
 	{
 		if (room.PlayerIdsByEntity.contains(entityId) == false)
+			return HostAuthorityMutationResult::Rejected;
+	}
+	for (std::size_t index = 0; index < characterSeeds.size(); ++index)
+	{
+		if (characterSeeds[index].EntityIdentifier != characterEntityIds[index])
 			return HostAuthorityMutationResult::Rejected;
 	}
 
@@ -239,6 +345,8 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptSnapshot(
 			_latestSnapshotId = snapshotId;
 			_latestSnapshotPartCount = partCount;
 			_latestSnapshotPartMask = 0;
+			for (auto& partSeeds : _snapshotCharacterSeedsByPart)
+				partSeeds.clear();
 		}
 	}
 	else
@@ -248,6 +356,8 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptSnapshot(
 		_latestSnapshotId = snapshotId;
 		_latestSnapshotPartCount = partCount;
 		_latestSnapshotPartMask = 0;
+		for (auto& partSeeds : _snapshotCharacterSeedsByPart)
+			partSeeds.clear();
 	}
 
 	const uint32 partBit = uint32{ 1 } << partIndex;
@@ -256,9 +366,85 @@ HostAuthorityMutationResult HostAuthorityRoomService::AcceptSnapshot(
 		_lastSnapshotServerTick = GetTickCount();
 		return HostAuthorityMutationResult::Duplicate;
 	}
+
+	// 같은 완성 snapshot의 서로 다른 part에 같은 캐릭터가 두 번 들어가면 복구
+	// 기준이 모호하므로 해당 part를 받지 않습니다.
+	for (uint8 index = 0; index < partCount; ++index)
+	{
+		if (index == partIndex)
+			continue;
+		for (const HostAuthorityCharacterMigrationSeed& existing :
+			_snapshotCharacterSeedsByPart[index])
+		{
+			for (const HostAuthorityCharacterMigrationSeed& candidate : characterSeeds)
+			{
+				if (existing.EntityIdentifier == candidate.EntityIdentifier)
+					return HostAuthorityMutationResult::Rejected;
+			}
+		}
+	}
+
+	_snapshotCharacterSeedsByPart[partIndex].assign(
+		characterSeeds.begin(), characterSeeds.end());
 	_latestSnapshotPartMask |= partBit;
+	const uint32 completeMask = partCount == 32
+		? std::numeric_limits<uint32>::max()
+		: (uint32{ 1 } << partCount) - 1;
+	if (_latestSnapshotPartMask == completeMask)
+	{
+		_latestCompleteCharacterSeeds.clear();
+		for (uint8 index = 0; index < partCount; ++index)
+		{
+			_latestCompleteCharacterSeeds.insert(
+				_latestCompleteCharacterSeeds.end(),
+				_snapshotCharacterSeedsByPart[index].begin(),
+				_snapshotCharacterSeedsByPart[index].end());
+		}
+	}
 	_lastSnapshotServerTick = GetTickCount();
 	return HostAuthorityMutationResult::Accepted;
+}
+
+bool HostAuthorityRoomService::AcceptMigrationReady(
+	const HostAuthorityRoomAccess& room,
+	const HostAuthorityMigrationReadyRequest& request)
+{
+	request.SimulationStarted = false;
+	request.RandomSeed = 0;
+	if (_active == false || _waitingRoomActive == false ||
+		_migrationPending == false || _simulationStarted ||
+		ValidateContextLocked(room, request.Context) == false ||
+		request.MigrationIdentifier == 0 ||
+		request.MigrationIdentifier != _migrationIdentifier ||
+		request.PlayerIdentifier != _hostPlayerId ||
+		request.PlayerIdentifier != _migrationHostPlayerId)
+	{
+		return false;
+	}
+
+	const bool hasSeed = _migrationCharacterSeeds.empty() == false;
+	if ((hasSeed && request.Disposition !=
+			HostAuthorityMigrationRestoreDisposition::SeedApplied) ||
+		(hasSeed == false && request.Disposition !=
+			HostAuthorityMigrationRestoreDisposition::SpawnFallback))
+	{
+		return false;
+	}
+
+	// 새 호스트가 2600 직후 첫 완성 snapshot을 만들기 전에 다시 나갈 수도 있습니다.
+	// 그 짧은 구간에는 방금 적용한 seed가 여전히 마지막 복구 가능한 완성본입니다.
+	if (hasSeed)
+		_latestCompleteCharacterSeeds = _migrationCharacterSeeds;
+
+	_migrationPending = false;
+	_migrationIdentifier = 0;
+	_migrationHostPlayerId = InvalidPlayerId;
+	_migrationCharacterSeeds.clear();
+	_simulationStarted = true;
+	_lastSnapshotServerTick = GetTickCount();
+	request.SimulationStarted = true;
+	request.RandomSeed = _randomSeed;
+	return true;
 }
 
 HostAuthorityMutationResult HostAuthorityRoomService::AcceptObjectSpawn(
@@ -706,6 +892,13 @@ void HostAuthorityRoomService::ClearMirrorLocked()
 	_latestSnapshotId = 0;
 	_latestSnapshotPartCount = 0;
 	_latestSnapshotPartMask = 0;
+	for (auto& partSeeds : _snapshotCharacterSeedsByPart)
+		partSeeds.clear();
+	_latestCompleteCharacterSeeds.clear();
+	_migrationPending = false;
+	_migrationIdentifier = 0;
+	_migrationHostPlayerId = InvalidPlayerId;
+	_migrationCharacterSeeds.clear();
 	_entities.clear();
 	_effects.clear();
 	_objectInteractions.clear();
