@@ -1,7 +1,55 @@
 # Development Log
 
+- 2026-09-18 — 렌더 지연으로 목표 입력 tick이 건너뛸 때 최대 3개 중간 tick을 직전 held
+  입력으로 생성하고, Jump/Fire는 현재 목표 tick에만 한 번 기록하도록 수정. 게스트 예측도
+  생성 명령 전체를 순서대로 실행하되 이미 확정된 tick은 재실행하지 않는다. 회귀 테스트
+  5개 추가, Runtime/Editor 소스 컴파일 오류 0. 수정 빌드의 4클라이언트 로그에서 guest2
+  일반 보정 빈도 약 58% 감소를 확인했다. 잔여 fallback 및 상대 화면 끊김 분석은
+  `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md` 참고. 열린 Unity 인스턴스 때문에
+  배치 Test Runner는 실행하지 못했다.
+- 2026-09-18: 실제 평가 프리팹을 격리된 UIRoot/UIManager로 렌더하는 `Open Review UI Preview` 에디터 창 추가. 상태 3종·해상도 5종 지원, 인게임 로직 변경 없음. Runtime/Editor 빌드 오류 0, 메뉴 직접 실행 미검증.
+- 2026-09-18: 평가 UI 전용 임시 씬 Play Mode 메뉴 추가. 현재 씬 저장/복원, 실제 UIRoot·UIManager·EventSystem 기반 슬라이더·한줄평·등록·ESC 입력 체험을 제공하며 런타임 로직과 씬 에셋은 변경하지 않음. Runtime/Editor 빌드 오류 0, Unity 직접 실행 미검증.
+- 2026-09-18: 평가 UI 미리보기의 ScoreMin 텍스트 높이 검증 예외로 빈 창이 뜨던 문제 수정. 창은 검증 경고와 무관하게 캡처하고 전체 검증 메뉴는 기존 엄격 검사를 유지.
 
-## 2026-09-20 — 설정 창 동작 검증 · 해상도 슬라이더 · 페이즈 시간 문서화
+- 2026-09-18: 평가 UI를 제공된 evaluate 전용 아트 5종 기반의 세로형 보고서로 교체. 그림은 배경 알파 구멍 뒤에 배치하고 기존 완료 버튼·0~5점·60자 입력 동작 유지. Runtime/Editor 빌드 오류 0, Unity 시각 검증 미실행.
+
+- 2026-09-18: 메인 화면의 빈 나무 판자를 로딩 진행률 표시에 재사용. `로딩 중... N%`를 SetProgress와 동기화하고 밤 배경에는 기존 NightPaperTint 적용. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: `Tools/Game UI/Preview Loading Progress (5 Seconds)` 추가. LoadingScene Play Mode에서 실제 씬 전환 없이 5초간 0→100% 재생 후 최종 상태 유지. 메뉴 수동 검증 미실행.
+
+- 2026-09-18: 로딩 이젤·paint·붓 그룹을 1.3배 확대하고 메인 배경 위에 밝은 회색 30% 반투명 베일 추가. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: 로딩 진입마다 메인 화면 낮/밤 배경을 50% 확률로 선택하도록 변경. 저장된 MainPageSkin 선택에는 영향 없음. Unity Play Mode 확인 미실행.
+
+- 2026-09-18: LoadingScene 배경을 MainPageSkin 선택 상태와 같은 낮/밤 메인 화면 배경으로 연결. 동일 Sprite 에셋과 EnvelopeParent 화면 채우기 사용. Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: 로딩 화면의 청회색 전체 배경과 카메라 파란 클리어 제거. loading-paint를 이젤 도화지 안에 비율 유지 배치하고 마스크·붓 이동 범위 동기화. Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: LoadingScene의 태양·보조광·환경광·안개 및 UI 바깥 배경을 인게임 낮 조명 팔레트에 맞춤. Runtime 빌드 수행, Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: LoadingScene을 중앙 이젤 배경과 좌→우 페인트 공개 방식으로 교체. 진행 경계를 따라 위아래로 움직이는 붓 추가. Runtime·Editor 빌드 오류 0, Unity Play Mode 시각 확인 미실행.
+
+- 2026-09-18: 평가 UI ESC 종료 후 카메라가 같은 ESC 입력으로 커서를 다시 풀 수 있는 실행 순서 문제 보완. RestoreGameplayCursor 및 프레임 검사 추가. Unity Play Mode 미실행.
+
+- 2026-09-18: 밤 로고 가로 크기만 직전 결과의 0.8배로 조정. 세로·위치 유지, Unity 시각 확인 미실행.
+
+- 2026-09-18: MainPageSkin에 밤 로고 크기 보정 추가. 낮 DaySize를 기준으로 밤 비율 조정, 낮 복귀 시 원본 비율 유지. Unity 시각 확인 미실행.
+
+- 2026-09-18: 평가 UI OnEscape 재정의 및 직접 ESC 처리 통일로 공통 ESC 종료에도 커서 잠금·숨김 적용. Unity Play Mode 미실행.
+
+- 2026-09-18: 평가 UI OnClosed에 커서 잠금·숨김을 명시하여 닫은 후 다음 좌클릭까지 커서가 남던 문제 수정. Runtime 빌드 오류 0(기존 경고 2개), 변경 diff 검사 통과, Unity Play Mode 미실행.
+
+- 2026-09-18: 평가 카드 슬라이더·만점 문구·재생성 도구를 5점 기준으로 동기화, 평가 컷씬 제목 Y 6%→18%. Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미실행.
+
+
+## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
+
+- 그림 도구 HUD를 RightPanelUI 에셋 패널로 교체, 그림 면 오른쪽 여백 자동 맞춤, 편집 중 가운데 주제 카드 숨김.
+- 패키지 selection_ring의 이진 알파·배경 잔여 픽셀을 정리하고 같은 색 프로파일로 팔레트 선택 링을 생성.
+- 컴파일 오류 0, DrawingToolUITests 4/4, InGameSandbox Play Mode 2560x1440 확인.
+
+
+## 2026-09-20 — 설정 창 동작 검증 · 해상도 드롭다운 · 페이즈 시간 문서화
 
 - 설정 창 전 항목을 Play Mode에서 확인. 잠긴 행을 마우스로 바꿀 수 있던 버그와
   테두리 없는 창이 저장 해상도를 넘기던 버그 2건 수정.
@@ -96,7 +144,6 @@
   구분선·어두운 배경 제거 및 글자 크기 28→24·행 높이 48→40 축소.
   Runtime 빌드 오류 0(기존 경고 2개), Unity Play Mode 미검증.
 
-
 - 2026-09-18 — 우측 키 안내 DisplayOrder의 V 누락 수정 및 기본 키 구간 7개로 조정.
   Runtime 빌드 오류 0(기존 경고 2개), Play Mode 미검증.
 
@@ -135,6 +182,75 @@
 - 2026-09-18 — 최신 develop fc9896bf 기반 feat/morning-review-ui 분리. 평가 32/32·HTML25검사·서버 Debug 빌드 통과.
   확대 검사에서는 develop ReviewGallery 강조 대상 테스트 1개 NRE 발생. Draft MR에 제약 기록, 무관 변경 제외.
 
+
+- 2026-09-18 — **[임시 원복]** 서버 `NightDurationSeconds`를 300 → **10**으로 되돌림.
+  무기 검증이 끝나 임시 변경을 모두 정리했다. 코드에 `TEMP_TEST_NIGHT_DURATION` 잔존 0건.
+  반영에는 서버 재빌드 필요. 진단 로그 채널도 앞서 `false`로 원복했다.
+
+- 2026-09-18 — 전기 충격기 전용 프리팹(`PF_PickupTaser`) 삭제. 미구현 무기라 통일된 양식과
+  섞이면 헷갈리기 때문. `PrefabCatalog`의 603 항목, 카탈로그 `LegacyPickupId`, 기본 로스터의
+  `legacyPickup`까지 함께 정리. 번호 603은 재사용 방지로 enum에 남김. 잔존 참조·고아 meta 0건.
+  부수 효과로 `SpawnLegacyPickup`이 도달 불가능해짐(제거 여부 미결).
+
+- 2026-09-18 — 로켓런처 카탈로그 `Model`에 실제 `RPG7` 프리팹 지정(스케일 2 · Y 180°).
+  `PF_PickupBazooka`는 임시 실린더를 끄고 RPG7을 중첩 프리팹으로 붙여 쓰고 있었다
+  (앞선 "내장 실린더" 기록은 비활성 자식만 보고 판단한 오류).
+
+- 2026-09-18 — 로켓런처를 공용 픽업 + 카탈로그 정의로 이관(양식 통일 3/3 완료). `WeaponDefinition`에
+  `PooledProjectileId`를 추가해 전용 로켓 투사체(Pool·트레일·폭발 연출)를 데이터로 지목.
+  폭발 세기·반동을 명시값(35/2/0.8)으로 옮겨 이관 전과 동일하게 유지. 스폰 바인더의
+  무기 타입 분기가 전부 사라져 `CatalogWeapon` 순회 하나만 남음. 죽은 코드
+  `SpawnTestPickupIfMissing`·`FindClub` 제거. 외형은 공용 임시 형상으로 바뀜(전용 쪽도
+  실제 모델이 아닌 실린더였음). **컴파일·Play Mode 미실행.**
+
+- 2026-09-18 — 돼지 스킨 방망이 공격 모션 수정. `animator_motion_bat.controller`의
+  `BasicAttack`이 본 경로 바인딩 0개인 `BatAttack_PigRig_Humanoid.anim`을 가리키고 있었다.
+  정상 클립 `BatAttack_PigRig.anim`으로 교체(guid 1개 변경). Play Mode 미확인.
+
+- 2026-09-18 — 호스트가 때릴 때 기절 게이지가 2배로 쌓이던 문제 수정. `CatalogWeapon`의
+  근접·히트스캔에 권위 세션 가드(`IsHostJudged`)가 없어 로컬 판정과 2707/2708 확정이
+  중복 적용됐다(호스트에서는 로컬 대상이 곧 권위 액터). 연출은 유지하고 기절·넉백·
+  그림 떨어뜨리기만 건너뛴다. 이관 이전부터 있던 결함이며 게이지 15인 방망이에서 처음 드러남.
+
+- 2026-09-18 — **[임시]** 멀티플레이 무기 검증을 위해 서버 `NightDurationSeconds`를
+  10 → 300으로 상향. `GameLoopService.h`의 `TEMP_TEST_NIGHT_DURATION` 표시. 원본 줄을 주석으로
+  남겨 두었고 **커밋 전 되돌려야 함**. 반영에는 서버 재빌드 필요. 클라이언트 변경 없음.
+
+- 2026-09-18 — 야구방망이 카탈로그 `Model`에 실제 방망이 프리팹(`Baseball_Bat_03`) 지정.
+  `PICKUP_CLUB`(604)이 `PF_PickupClub`이 아니라 `PF_Temp_PickupClub`에 매핑돼 있어 원래부터
+  팩 메시를 쓰고 있었음(앞선 "회색 원기둥" 기록은 미사용 프리팹을 본 오류). 해당 팩은
+  `.gitignore` 대상이 아님을 확인. 근접 루트 오프셋 상쇄로 `ModelLocalPosition (0,0,0.05)`,
+  `WeaponModelBuilder`에 `LODGroup.ForceLOD(0)` 추가(손에 든 무기가 LOD로 사라지는 것 방지).
+
+- 2026-09-18 — 야구방망이를 공용 픽업 + 카탈로그 정의로 이관(양식 통일 2/3). 카탈로그에만
+  있고 적용된 적 없던 사거리 3·넉백 4를 실제 유효값 2.2·2.2로 맞추고, 명중 이펙트를
+  `FX_HOVL_HIT`(306) 풀 경로로 지정. 90도 눕히기를 원거리 임시 형상에만 걸도록 축소.
+  스폰 바인더의 `PickupStunWeapon` 분기 제거 — 남은 타입 분기는 바주카 하나.
+  외형은 공용 임시 형상이라 0.15m 위로 올라가고 색이 달라짐(실제 모델 도입은 사용자 판단).
+  **컴파일·Play Mode 미실행.**
+
+- 2026-09-18 — 권총이 손에서 0.1m 앞으로 뜨던 문제 수정. `LateUpdate`가 원거리 무기 루트에
+  주는 `(0,0,0.1)`을 `HitscanGun`(루트 0)이 쓰지 않았던 차이. 공용 오프셋은 두고 권총
+  `ModelLocalPosition.z`만 0.08 → -0.02. 사용자 Play Mode로 이펙트·장착 자세·기존 3종
+  외형은 정상 확인, 이 수정은 재확인 전.
+
+- 2026-09-18 — 장착 시 총이 누워 들리던 문제 수정. `CatalogWeapon.PickUp`의 90도 보정은
+  모델이 없을 때의 임시 원기둥 전용인데 모델 무기에도 걸려 모델만 눕고 있었다. 조건을
+  `_modelInstance == null`로 바꾸고(함정 예외 흡수), 옛 기준에 맞춰 적혀 있던 스턴건·
+  섬광탄·연막탄의 모델 위치/회전을 현재 외형이 유지되도록 환산. 원격 화면은 이 경로를
+  타지 않아 정상이었다. **컴파일·Play Mode 미실행, 세 무기 외형 육안 확인 필요.**
+
+- 2026-09-18 — 권총 착탄/머즐 이펙트 소실 수정. 카탈로그가 참조하던 Epic Toon FX 팩이
+  `.gitignore` 대상이라 저장소에 없어 guid 참조가 끊긴 것이 원인. `WeaponDefinition`에
+  풀 이펙트 번호·지속 4개 필드를 추가하고(팩 참조보다 우선) 권총을 `FX_HOVL_MUZZLE`(305)·
+  `FX_HOVL_HIT`(306)로 복원. `CatalogWeapon`의 이펙트 재생 4곳을 헬퍼 둘로 통합(2708 확정
+  연출 포함). **컴파일·Play Mode 미실행.**
+
+- 2026-09-18 — 권총을 전용 프리팹(HitscanGun)에서 공용 픽업 + 카탈로그 정의로 이관(무기 양식
+  통일 1/3). `WeaponDefinition`에 산탄·자체반동·화면흔들림·발사음·탄도 7개 필드를 추가하고
+  `CatalogWeapon`이 히트스캔에서 자기 제외 필터와 `Painting.KnockLoose`를 수행하도록 보강.
+  카탈로그 권총 수치는 이관 전 실제 동작을 복사(사거리 120·탄창 8·재장전 1.5). 스폰 바인더의
+  HitscanGun 타입 분기 제거. **C# 컴파일·Play Mode 모두 미실행**(Library 없음, Unity 미기동).
 
 - 2026-09-18 — 기본 조작을 상단, 추가 상호작용을 하단으로 정렬하고 조건부 가로 구분선 추가.
   그림 편집 좌클릭 드래그와 전투 공격·발사·우클릭 조준 안내 및 Editor 회귀 테스트 추가.

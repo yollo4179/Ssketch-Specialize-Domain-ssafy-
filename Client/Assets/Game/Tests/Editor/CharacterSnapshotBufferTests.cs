@@ -169,6 +169,255 @@ public sealed class CharacterSnapshotBufferTests
     }
 
     [Test]
+    public void 원격_진단은_같은_수신_시각의_snapshot_burst를_집계한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(2u);
+        HostCharacterState state = HostState(
+            Vector3.zero,
+            Vector3.right * 4f,
+            HostCharacterFlags.Grounded);
+        buffer.TryPush(new HostCharacterSnapshot(100u, 1f, state));
+        buffer.TryPush(new HostCharacterSnapshot(102u, 1f, state));
+        buffer.TryPush(new HostCharacterSnapshot(104u, 1.04f, state));
+
+        RemoteRenderDiagnostics diagnostics = new RemoteRenderDiagnostics(0f);
+        diagnostics.ObserveSnapshots(buffer);
+
+        Assert.IsTrue(diagnostics.TryFlush(1.01f, out RemoteRenderMetrics metrics));
+        Assert.AreEqual(3, metrics.Snapshots);
+        Assert.AreEqual(2, metrics.ArrivalSamples);
+        Assert.AreEqual(1, metrics.SameArrivalSnapshots);
+        Assert.AreEqual(20f, metrics.ArrivalAverageMilliseconds, 0.001f);
+        Assert.AreEqual(40f, metrics.ArrivalP95Milliseconds, 0.001f);
+        Assert.AreEqual(40f, metrics.ArrivalMaximumMilliseconds, 0.001f);
+        Assert.AreEqual(2u, metrics.MaximumHostTickGap);
+    }
+
+    [Test]
+    public void 원격_진단은_보간_외삽과_이동중_화면정지를_구분한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(2u);
+        HostCharacterState fromState = HostState(
+            Vector3.zero,
+            Vector3.right * 4f,
+            HostCharacterFlags.Grounded);
+        HostCharacterState toState = HostState(
+            new Vector3(0.133f, 0f, 0f),
+            Vector3.right * 4f,
+            HostCharacterFlags.Grounded);
+        HostCharacterSnapshot from = new HostCharacterSnapshot(100u, 1f, fromState);
+        HostCharacterSnapshot to = new HostCharacterSnapshot(102u, 1.033f, toState);
+        buffer.TryPush(from);
+        buffer.TryPush(to);
+
+        RemoteRenderDiagnostics diagnostics = new RemoteRenderDiagnostics(0f);
+        diagnostics.ObserveSnapshots(buffer);
+        HostCharacterState firstRendered = HostState(
+            new Vector3(0.05f, 0f, 0f),
+            Vector3.right * 4f,
+            HostCharacterFlags.Grounded);
+        diagnostics.ObserveRender(
+            buffer,
+            from,
+            to,
+            0.5f,
+            -0.017f,
+            firstRendered,
+            false,
+            Vector3.zero,
+            0.15f,
+            0.15f);
+
+        // 권위 속도는 있는데 화면 위치가 그대로인 외삽 프레임을 만듭니다.
+        diagnostics.ObserveRender(
+            buffer,
+            from,
+            to,
+            1.5f,
+            0.167f,
+            firstRendered,
+            true,
+            firstRendered.Position,
+            0.15f,
+            0.15f);
+
+        Assert.IsTrue(diagnostics.TryFlush(1.01f, out RemoteRenderMetrics metrics));
+        Assert.AreEqual(2, metrics.RenderFrames);
+        Assert.AreEqual(1, metrics.InterpolationFrames);
+        Assert.AreEqual(1, metrics.ExtrapolationFrames);
+        Assert.AreEqual(1, metrics.CappedExtrapolationFrames);
+        Assert.AreEqual(1, metrics.MovingFrozenFrames);
+        Assert.AreEqual(0f, metrics.VisualStepMaximumMetres, 0.0001f);
+        Assert.Greater(metrics.MaximumExtrapolationMilliseconds, 150f);
+
+        string line = metrics.ToLogLine(1.01f, 60, 2u, 102u, buffer.Count);
+        StringAssert.Contains("[rubber-banding][remote-render]", line);
+        StringAssert.Contains("entity=2", line);
+    }
+
+    [Test]
+    public void 원격_진단은_큰_화면이동의_최악_보간구간을_한번만_요약한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(9u);
+        HostCharacterState fromState = HostState(
+            Vector3.zero,
+            Vector3.right * 7f,
+            HostCharacterFlags.Grounded);
+        HostCharacterState toState = HostState(
+            new Vector3(0.7f, 0f, 0f),
+            Vector3.right * 7f,
+            HostCharacterFlags.Grounded);
+        HostCharacterSnapshot from = new HostCharacterSnapshot(200u, 2f, fromState);
+        HostCharacterSnapshot to = new HostCharacterSnapshot(202u, 2.066f, toState);
+        buffer.TryPush(from);
+        buffer.TryPush(to);
+
+        RemoteRenderDiagnostics diagnostics = new RemoteRenderDiagnostics(1f);
+        diagnostics.ObserveSnapshots(buffer);
+        diagnostics.ObserveRender(
+            buffer,
+            from,
+            to,
+            0.9f,
+            -0.0066f,
+            toState,
+            true,
+            Vector3.zero,
+            0.15f,
+            0.15f,
+            0.04f,
+            2.4);
+
+        Assert.IsTrue(diagnostics.TryFlush(2.01f, out RemoteRenderMetrics metrics));
+        Assert.AreEqual(1, metrics.LargeStepFrames);
+        Assert.AreEqual(0.7f, metrics.LargeStepMaximumMetres, 0.0001f);
+        Assert.AreEqual(200u, metrics.LargeStepFromTick);
+        Assert.AreEqual(202u, metrics.LargeStepToTick);
+        Assert.AreEqual(66f, metrics.LargeStepReceivedSpanMilliseconds, 0.01f);
+
+        string line = metrics.ToLargeStepLogLine(2.01f, 120, 9u, buffer.Count, false);
+        StringAssert.Contains("[rubber-banding][large-step]", line);
+        StringAssert.Contains("tickSpan=2", line);
+        StringAssert.Contains("focused=0", line);
+        StringAssert.Contains("horizontalCm=70.00", line);
+        StringAssert.Contains("verticalCm=0.00", line);
+        StringAssert.Contains("frameDeltaMs=40.0", line);
+        StringAssert.Contains("renderTickDelta=2.400", line);
+    }
+
+    [Test]
+    public void 원격_진단은_수직_화면이동을_jump_step으로_별도_기록한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(10u);
+        HostCharacterState fromState = HostState(
+            Vector3.zero,
+            Vector3.up * 6f,
+            HostCharacterFlags.Jumping);
+        HostCharacterState toState = HostState(
+            new Vector3(0.1f, 0.2f, 0f),
+            Vector3.up * 5f,
+            HostCharacterFlags.Jumping);
+        HostCharacterSnapshot from = new HostCharacterSnapshot(300u, 3f, fromState);
+        HostCharacterSnapshot to = new HostCharacterSnapshot(302u, 3.033f, toState);
+        buffer.TryPush(from);
+        buffer.TryPush(to);
+
+        RemoteRenderDiagnostics diagnostics = new RemoteRenderDiagnostics(2f);
+        diagnostics.ObserveSnapshots(buffer);
+        HostCharacterState rendered = HostState(
+            new Vector3(0.05f, 0.15f, 0f),
+            Vector3.up * 5f,
+            HostCharacterFlags.Jumping);
+        diagnostics.ObserveRender(
+            buffer,
+            from,
+            to,
+            0.75f,
+            -0.0083f,
+            rendered,
+            true,
+            Vector3.zero,
+            0.15f,
+            0.15f,
+            0.025f,
+            1.5);
+
+        Assert.IsTrue(diagnostics.TryFlush(3.01f, out RemoteRenderMetrics metrics));
+        Assert.AreEqual(1, metrics.JumpStepFrames);
+        Assert.AreEqual(0.15f, metrics.JumpStep.VerticalStepMetres, 0.0001f);
+        Assert.AreEqual(0.05f, metrics.JumpStep.HorizontalStepMetres, 0.0001f);
+        Assert.AreEqual(25f, metrics.JumpStep.FrameDeltaMilliseconds, 0.001f);
+        Assert.AreEqual(1.5, metrics.JumpStep.RenderTickDelta, 0.0001);
+        Assert.IsFalse(metrics.JumpStep.FromGrounded);
+        Assert.IsFalse(metrics.JumpStep.ToGrounded);
+
+        string line = metrics.ToJumpStepLogLine(3.01f, 180, 10u, buffer.Count, true);
+        StringAssert.Contains("[rubber-banding][jump-step]", line);
+        StringAssert.Contains("maxVerticalCm=15.00", line);
+        StringAssert.Contains("sourceVerticalCm=20.00", line);
+        StringAssert.Contains("fromGrounded=0 toGrounded=0", line);
+    }
+
+    [Test]
+    public void 호스트_tick_보간은_snapshot_도착간격이_몰려도_일정하다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(2u);
+        buffer.TryPush(new HostCharacterSnapshot(
+            100u, 1f, HostState(Vector3.zero, Vector3.right, HostCharacterFlags.Grounded)));
+        buffer.TryPush(new HostCharacterSnapshot(
+            102u, 1f, HostState(Vector3.right * 2f, Vector3.right, HostCharacterFlags.Grounded)));
+        buffer.TryPush(new HostCharacterSnapshot(
+            104u, 1.2f, HostState(Vector3.right * 4f, Vector3.right, HostCharacterFlags.Grounded)));
+
+        Assert.IsTrue(buffer.TrySampleHostTick(
+            103.0,
+            out HostCharacterSnapshot from,
+            out HostCharacterSnapshot to,
+            out float t));
+
+        Assert.AreEqual(102u, from.HostTick);
+        Assert.AreEqual(104u, to.HostTick);
+        Assert.AreEqual(0.5f, t, 0.0001f);
+    }
+
+    [Test]
+    public void 호스트_tick_보간은_uint_wrap_around를_통과한다()
+    {
+        HostSnapshotBuffer buffer = new HostSnapshotBuffer(2u);
+        buffer.TryPush(new HostCharacterSnapshot(
+            uint.MaxValue - 1u,
+            1f,
+            HostState(Vector3.zero, Vector3.right, HostCharacterFlags.Grounded)));
+        buffer.TryPush(new HostCharacterSnapshot(
+            1u,
+            1.1f,
+            HostState(Vector3.right * 3f, Vector3.right, HostCharacterFlags.Grounded)));
+
+        Assert.IsTrue(buffer.TrySampleHostTick(
+            uint.MaxValue + 0.5,
+            out HostCharacterSnapshot from,
+            out HostCharacterSnapshot to,
+            out float t));
+
+        Assert.AreEqual(uint.MaxValue - 1u, from.HostTick);
+        Assert.AreEqual(1u, to.HostTick);
+        Assert.AreEqual(0.5f, t, 0.0001f);
+    }
+
+    [Test]
+    public void 화면_tick_시계는_정수_추정tick_사이에서도_연속으로_흐른다()
+    {
+        HostTickRenderClock clock = new HostTickRenderClock();
+
+        double first = clock.Advance(10f, 100u, 60, 0.08f);
+        double second = clock.Advance(10.01f, 100u, 60, 0.08f);
+        double third = clock.Advance(10.02f, 101u, 60, 0.08f);
+
+        Assert.AreEqual(0.6, second - first, 0.0001);
+        Assert.AreEqual(0.6, third - second, 0.0001);
+    }
+
+    [Test]
     public void 수평_Move가_접지를_지워도_수직속도가_3000틱_동안_누적되지_않는다()
     {
         float velocity = -2f;

@@ -289,6 +289,17 @@ public sealed class PaintingSurface : MonoBehaviour
         _activeRandom = null;
     }
 
+    /// <summary>그 사람이 되돌릴 수 있는 확정 스트로크가 하나라도 있는지 확인합니다.</summary>
+    public bool CanUndoLastStrokeBy(string ownerLabel)
+    {
+        for (int i = _strokes.Count - 1; i >= 0; i--)
+        {
+            if (_strokes[i].CanBeUndoneBy(ownerLabel)) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>완전판 §2.1의 "스트로크 소유권 분리형 제한 Undo" — 그 사람이 그린
     /// 마지막 붓질만 취소합니다. 남이 그린 붓질과 사보타주 붓질은 대상이 아닙니다.</summary>
     public bool UndoLastStrokeBy(string ownerLabel)

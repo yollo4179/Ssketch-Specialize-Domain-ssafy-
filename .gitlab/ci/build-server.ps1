@@ -59,6 +59,7 @@ $msbuildArgs = @(
     $solution
     "/m"
     "/restore"
+    "/t:Server"
     "/p:Configuration=$env:SERVER_BUILD_CONFIG"
     "/p:Platform=$env:SERVER_BUILD_PLATFORM"
     "/p:ForceImportAfterCppProps=$vcpkgProps"

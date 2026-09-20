@@ -36,6 +36,9 @@ public sealed class UdpNetworkClient : IUdpNetworkClient
         CancellationToken cancellationToken = default) where TMessage : class, INetworkMessage =>
         _pipeline.SendAsync(message, cancellationToken);
 
+    public PlayerInputBatchPumpResult PumpPlayerInputBatches(int maxBatchesPerTick = 64) =>
+        _pipeline.PumpPlayerInputBatches(maxBatchesPerTick);
+
     public void Pump(int maxMessagesPerFrame = 200) => _pipeline.Pump(maxMessagesPerFrame);
     public ValueTask DisposeAsync() => _pipeline.DisposeAsync();
 }

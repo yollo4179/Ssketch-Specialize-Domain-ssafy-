@@ -15,7 +15,7 @@ public static class LogPrinter
         // [Infra] 호스트 권위, 이동 동기화 및 네트워크 캐릭터 생성
         { LogTag.HostAuthority, false },
         { LogTag.PlayerMovement, false },
-        { LogTag.RubberBanding, true },
+        { LogTag.RubberBanding, false },
         { LogTag.NetworkSpawner, false },
 
         // [Infra] 공격 판정과 월드 오브젝트 동기화
@@ -30,7 +30,7 @@ public static class LogPrinter
         { LogTag.Ending, false },
 
         // [Infra] 평가 패킷 생성·수신 및 최종 점수 정보
-        { LogTag.Evaluation, true },
+        { LogTag.Evaluation, false },
 
         // 그림 제작, 평가 전시장 및 평가 컷신
         { LogTag.Drawing, false },
@@ -129,6 +129,30 @@ public static class LogPrinter
 
         if (enabled)
             Debug.Log(message, context);
+    }
+
+    /// <summary>
+    /// 고빈도 진단 로그를 stack trace 없이 출력합니다. 호출 위치가 메시지 태그로 이미
+    /// 구분되는 집계·tick 로그에 사용하며, 측정 자체가 프레임을 흔드는 일을 줄입니다.
+    /// </summary>
+    public static void LogNoStacktrace(
+        LogTag tag,
+        object message,
+        UnityEngine.Object context = null)
+    {
+        if (!TagEnabled.TryGetValue(tag, out bool enabled))
+        {
+            LogWarning($"[LogPrinter] (Tag Enabled 미등록) tag={tag}", context);
+            Debug.LogFormat(
+                LogType.Log, LogOption.NoStacktrace, context, "{0}", message);
+            return;
+        }
+
+        if (enabled)
+        {
+            Debug.LogFormat(
+                LogType.Log, LogOption.NoStacktrace, context, "{0}", message);
+        }
     }
 
     public static void LogWarning(object message) => Debug.LogWarning(message);

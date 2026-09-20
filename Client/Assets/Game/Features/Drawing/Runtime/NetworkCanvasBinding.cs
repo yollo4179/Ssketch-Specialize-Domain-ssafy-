@@ -47,6 +47,27 @@ public sealed class NetworkCanvasBinding : MonoBehaviour
 
     public bool IsBusy => _busy;
 
+    /// <summary>서버 규칙상 이 플레이어가 되돌릴 수 있는 확정 스트로크가 있는지 반환합니다.</summary>
+    public bool CanUndo
+    {
+        get
+        {
+            if (!CanDraw || _busy || _service == null) return false;
+
+            DrawingCanvasSnapshot canvas = _service.GetCanvas(_ownerPlayerId);
+            if (canvas == null) return false;
+
+            for (int i = canvas.Strokes.Count - 1; i >= 0; i--)
+            {
+                DrawingStrokeSnapshot stroke = canvas.Strokes[i];
+                if (!stroke.Undone && stroke.Ended && stroke.Drawer == _service.LocalPlayerId)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>이 그림의 주인입니다. 서버 <c>TargetPlayerIdentifier</c> 입니다.</summary>
     public ulong OwnerPlayerId => _ownerPlayerId;
 

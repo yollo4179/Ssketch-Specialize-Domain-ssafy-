@@ -79,6 +79,11 @@ public static class AppCompositionRoot
         HostAuthorityWeaponObjectController hostWeaponObjects =
             new HostAuthorityWeaponObjectController(hostObjects, hostSession);
 
+        // 그림 소유권(2414/2415)은 오브젝트 상태와 따로 옵니다 — 같은 그림이라도 "어디에
+        // 있나"는 호스트가, "누구 것이냐"는 서버가 정하기 때문입니다.
+        ArtworkOwnershipService artworkOwnership =
+            new ArtworkOwnershipService(network, hostSession, userSession, gameLoop);
+
         ChatService chat = new ChatService(network);
         IVivoxSdkGateway vivox = new VivoxSdkGateway(
             projectConfig.VivoxServer,
@@ -129,6 +134,7 @@ public static class AppCompositionRoot
             worldObjects,
             hostObjects,
             hostWeaponObjects,
+            artworkOwnership,
             chat,
             vivox,
             voiceChat,

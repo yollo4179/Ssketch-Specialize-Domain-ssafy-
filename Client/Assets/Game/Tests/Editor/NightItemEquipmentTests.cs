@@ -24,9 +24,9 @@ public sealed class NightItemEquipmentTests
         Assert.AreEqual(expected, NightItemEquipmentBinder.ResolveImplementedItem(original));
     }
 
-    [TestCase(typeof(HitscanGun))]
-    [TestCase(typeof(PickupStunWeapon))]
-    [TestCase(typeof(BazookaWeapon))]
+    // 전용 무기 스크립트(HitscanGun·PickupStunWeapon·BazookaWeapon)는 삭제됐습니다.
+    // 구현된 무기 6종이 전부 CatalogWeapon 하나로 통일되어, 검사 대상도 그것뿐입니다.
+    [TestCase(typeof(CatalogWeapon))]
     public void AutomaticGrant_UpdateSubscribesToReplicaAttachedAfterInitialization(Type type)
     {
         var itemObject = new GameObject("TestLateReplica");
@@ -55,9 +55,6 @@ public sealed class NightItemEquipmentTests
         finally { UnityEngine.Object.DestroyImmediate(itemObject); }
     }
 
-    [TestCase(typeof(HitscanGun))]
-    [TestCase(typeof(PickupStunWeapon))]
-    [TestCase(typeof(BazookaWeapon))]
     [TestCase(typeof(CatalogWeapon))]
     public void NightEnd_DiscardsHolsteredItemAndDetachesHiddenObject(Type type)
     {
