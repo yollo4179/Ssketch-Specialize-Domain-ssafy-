@@ -366,9 +366,14 @@ public static class MainPageUIBuilder
         // 랜덤 참가는 지금 화면에 없습니다(RandomJoinButton 은 꺼 둔 상태).
         ConfigureSignButton(FindRequired(menu, "JoinRoomButton"), EnterSignPath,
             new Vector2(-7f, SignSpacing), -0.7f);
-        ConfigureSignButton(FindRequired(menu, "SettingsButton"), ConfigSignPath,
-            new Vector2(3f, 0f), 0.65f);
+        // 닉네임 간판이 설정보다 위입니다. 둘을 맞바꾼 이유는 순서가 하는 일의 순서와
+        // 어긋나 있었기 때문입니다 - 이름부터 정하고 방에 들어가는 흐름인데 설정이
+        // 그 사이에 끼어 있었습니다. 기울기는 버튼이 아니라 자리를 따라갑니다:
+        // 0.8 / -0.7 / 0.65 / -0.6 / 0.55 로 방향이 번갈아 서며 아래로 갈수록 완만해지는
+        // 리듬이라, 버튼을 옮기면서 각도까지 들고 가면 기둥이 한쪽으로 쏠려 보입니다.
         ConfigureSignButton(nickname, NicknameSignPath,
+            new Vector2(3f, 0f), 0.65f);
+        ConfigureSignButton(FindRequired(menu, "SettingsButton"), ConfigSignPath,
             new Vector2(-6f, -SignSpacing), -0.6f);
         ConfigureSignButton(FindRequired(menu, "ExitButton"), ExitSignPath,
             new Vector2(2f, -SignSpacing * 2f), 0.55f);
