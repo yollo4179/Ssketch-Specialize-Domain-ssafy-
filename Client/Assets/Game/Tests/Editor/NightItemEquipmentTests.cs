@@ -8,17 +8,19 @@ using UnityEngine;
 
 public sealed class NightItemEquipmentTests
 {
+    // 카탈로그가 "구현된 것부터 1번" 순서로 재정렬되어, 1~6 은 그대로 통과합니다.
+    // 서버도 이 범위에서만 뽑으므로 아래 치환 케이스는 실제로는 일어나지 않습니다 —
+    // 서버·클라이언트 카탈로그가 어긋났을 때를 위한 안전장치의 동작을 고정합니다.
     [TestCase(1u, 1u)]
     [TestCase(2u, 2u)]
     [TestCase(3u, 3u)]
     [TestCase(4u, 4u)]
     [TestCase(5u, 5u)]
-    [TestCase(6u, 9u)]
-    [TestCase(7u, 10u)]
-    [TestCase(8u, 1u)]
-    [TestCase(9u, 9u)]
-    [TestCase(10u, 10u)]
-    [TestCase(11u, 4u)]
+    [TestCase(6u, 6u)]
+    [TestCase(7u, 1u)]   // 전기 충격기(구현 예정) → 접힘
+    [TestCase(8u, 2u)]
+    [TestCase(11u, 5u)]
+    [TestCase(22u, 4u)]  // 함정(미사용)도 구현 범위로 접힘
     public void GrantedItem_ResolvesToImplementedCatalogSlot(uint original, uint expected)
     {
         Assert.AreEqual(expected, NightItemEquipmentBinder.ResolveImplementedItem(original));

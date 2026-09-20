@@ -127,11 +127,31 @@ public sealed class NightItemEquipmentBinder : MonoBehaviour
         }
     }
 
-    // 미구현 아이템을 다른 아이템으로 재배치합니다.
+    /// <summary>카탈로그에서 구현된 아이템이 차지하는 앞쪽 칸 수입니다.</summary>
+    /// <remarks>
+    /// 카탈로그는 <b>구현된 것이 1번부터 연속으로</b> 오도록 정렬되어 있어, 구현 여부가
+    /// 번호 하나로 갈립니다. 전기 충격기를 구현해 7번까지 늘어나면 이 상수만 고칩니다.
+    /// 서버도 같은 범위(<c>MaximumNightItemDefinitionId</c>)에서만 뽑습니다.
+    /// </remarks>
+    public const uint ImplementedItemCount = 6;
+
+    /// <summary>
+    /// 미구현 아이템이 오면 구현된 범위로 접습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>평소에는 아무 일도 하지 않습니다.</b> 서버가 이미 구현된 범위에서만 뽑기
+    /// 때문이며, 이것은 서버·클라이언트의 카탈로그 인식이 어긋났을 때를 위한 안전장치입니다
+    /// (서버만 갱신된 채 배포되는 경우).
+    ///
+    /// 접기는 <b>확률을 치우치게 만듭니다</b> — 접혀 온 번호가 얹히는 아이템만 더 자주
+    /// 나옵니다. 그래서 정상 경로가 아니라 대비책이고, 실제로 접힐 때 경고를 남깁니다.
+    /// 예전에는 <c>(n + 2) % 10 + 1</c>(3칸 순환)이었는데, 카탈로그 순서가 바뀌면 조용히
+    /// 틀린 답을 내는 식이라 의미가 드러나는 형태로 바꿨습니다.
+    /// </remarks>
     public static uint ResolveImplementedItem(uint itemDefinition) =>
-        itemDefinition == 1 || itemDefinition == 2 || itemDefinition == 3 ||
-        itemDefinition == 4 || itemDefinition == 5 || itemDefinition == 9 || itemDefinition == 10
-            ? itemDefinition : (itemDefinition + 2) % 10 + 1;
+        itemDefinition >= 1 && itemDefinition <= ImplementedItemCount
+            ? itemDefinition
+            : (itemDefinition - 1) % ImplementedItemCount + 1;
 
     private void Update()
     {
