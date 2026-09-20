@@ -84,7 +84,9 @@ bool HostAuthorityRoomService::ConfigureWaitingRoom(
 	{
 		return false;
 	}
-	if (_active && forceNewContext == false)
+	// 같은 호스트의 명단 변경만 기존 timeline을 재사용할 수 있습니다. 호출자가
+	// forceNewContext를 빠뜨려도 권위 주체가 바뀌면 반드시 새 context를 발급합니다.
+	if (_active && forceNewContext == false && _hostPlayerId == room.HostPlayerId)
 	{
 		context = _context;
 		return true;

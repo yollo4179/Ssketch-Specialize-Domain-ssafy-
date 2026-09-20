@@ -127,9 +127,9 @@ public:
 	-----------------------------*/
 
 
-	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 참가자 추가는
-	// 기존 actor와 위치를 보존한 채 같은 context에 합류시키고, 제거·호스트 교체처럼
-	// 기존 패킷을 차단해야 하는 변경에서만 새 world/authority epoch를 발급합니다.
+	// WaitingRoom도 2000~2003 입력/호스트 snapshot 경로를 사용합니다. 일반 게스트의
+	// 입장·퇴장은 기존 actor와 위치를 보존한 채 같은 context에서 반영하고, 호스트
+	// 교체처럼 권위 주체가 바뀌는 경우에만 새 world/authority epoch를 발급합니다.
 	bool ConfigureWaitingRoomAuthority(
 		const HostAuthorityWaitingRoomConfigurationRequest& request);
 

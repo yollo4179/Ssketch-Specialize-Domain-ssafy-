@@ -420,11 +420,11 @@ namespace
 
                 // 게임 중 물리 권위 호스트가 떠나는 경우에는 로비 방장 승계보다 먼저
                 // 현재 epoch를 fence하고 남은 참가자에게 teardown을 알립니다.
-                // WaitingRoom은 퇴장 처리 뒤 새 방장/명단으로 새 epoch를 즉시 열므로
-                // 여기서 Finished로 끝내지 않습니다.
+                // WaitingRoom은 아래 Room::Leave 이후 일반 게스트면 같은 context에서
+                // 명단만 갱신하고, 호스트가 바뀐 경우에만 새 context를 엽니다.
                 if (room->IsWaitingRoomAuthorityActive())
                 {
-                    // 아래 Room::Leave와 ConfigureWaitingRoomAuthority가 교체합니다.
+                    // 아래 Room::Leave와 ConfigureWaitingRoomAuthority가 처리합니다.
                 }
                 else if (oldHostPlayerId == playerId)
                 {
@@ -596,12 +596,13 @@ namespace
                     );
                 }
 
-                // WaitingRoom의 참가 명단이 바뀌었으므로 이전 UDP 세대를 폐기하고
-                // 남은 참가자/새 방장을 기준으로 2502+2600를 다시 배포합니다.
+                // 일반 게스트 퇴장은 기존 권위 timeline을 유지한 채 나간 actor만
+                // 제거합니다. 호스트가 떠나 권위 주체가 바뀐 경우에만 이전 UDP
+                // 세대를 폐기하고 새 context를 발급합니다.
                 HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                     *sessionRef,
                     room,
-                    true);
+                    oldHostPlayerId != newHostPlayerId);
             }
             );
     }
@@ -1077,6 +1078,8 @@ bool RoomHandler::HandleRoomJoinRequest(
             // 입장은 기존 actor를 무효화하지 않습니다. 같은 context를 유지해야 이미
             // 움직인 참가자의 위치와 host tick이 보존되고, 호스트가 새 actor만 추가합니다.
             // 새 참가자는 현재 context와 simulation tick을 받아 진행 중인 월드에 합류합니다.
+            // 강퇴 대상은 위 검증에서 호스트가 아님을 보장하므로 남은 actor와
+            // host tick을 유지하고 대상 actor만 제거합니다.
             HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                 *sessionRef,
                 room,
@@ -1425,7 +1428,7 @@ bool RoomHandler::HandlePlayerKickRequest(
             HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
                 *sessionRef,
                 room,
-                true);
+                false);
         }
     );
     return true;

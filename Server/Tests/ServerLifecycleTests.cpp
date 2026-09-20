@@ -88,7 +88,7 @@ void QueueCapacityAndFifo()
     Check(!queue.PushControl([]() {}), "shutdown accepted control work");
 }
 
-void WaitingRoomJoinPreservesAuthorityTimeline()
+void WaitingRoomGuestMembershipPreservesAuthorityTimeline()
 {
     Scheduler scheduler;
     auto room = Create(scheduler);
@@ -151,6 +151,70 @@ void WaitingRoomJoinPreservesAuthorityTimeline()
             .CharacterEntityIds = expandedActors
         }) == HostAuthorityMutationResult::Accepted,
             "waiting authority rejected snapshot after guest join");
+
+        Check(room->Leave(2) == LeaveRoomResult::Success,
+            "waiting guest leave failed");
+        const auto reducedPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext departureContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = reducedPlayers,
+            .ForceNewContext = false,
+            .Context = departureContext
+        }), "waiting authority departure update failed");
+
+        Check(departureContext == initialContext,
+            "waiting guest leave replaced authority context");
+        Check(room->GetHostAuthorityLatestHostTick() == 241,
+            "waiting guest leave reset host tick");
+        Check(room->ValidateHostAuthorityInput({
+            .Context = departureContext,
+            .PlayerIdentifier = 2,
+            .ActorEntityIdentifier = guestEntity
+        }) == false, "departed waiting guest remained authority-valid");
+
+        const std::vector<EntityId> reducedActors{hostEntity};
+        Check(room->AcceptHostSnapshot({
+            .Context = departureContext,
+            .HostPlayerId = 1,
+            .SnapshotId = 12,
+            .HostTick = 242,
+            .PartIndex = 0,
+            .PartCount = 1,
+            .CharacterEntityIds = reducedActors
+        }) == HostAuthorityMutationResult::Accepted,
+            "waiting authority rejected snapshot after guest leave");
+
+        Check(room->Enter(3, L"") == JoinRoomResult::Success,
+            "replacement waiting guest join failed");
+        const auto replacementPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext replacementContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = replacementPlayers,
+            .ForceNewContext = false,
+            .Context = replacementContext
+        }), "replacement waiting authority update failed");
+        Check(replacementContext == initialContext,
+            "replacement guest join changed authority context");
+
+        Check(room->Leave(1) == LeaveRoomResult::Success,
+            "waiting host leave failed");
+        const auto migratedPlayers = room->GetPlayerIds();
+        HostAuthorityWorldContext migratedContext{};
+        Check(room->ConfigureWaitingRoomAuthority({
+            .ContentHash = 42,
+            .RandomSeed = 1,
+            .ExpectedPlayerIds = migratedPlayers,
+            .ForceNewContext = false,
+            .Context = migratedContext
+        }), "waiting host migration failed");
+        Check(migratedContext != initialContext,
+            "waiting host change reused previous authority context");
+        Check(room->GetHostAuthorityLatestHostTick() == 0,
+            "waiting host change retained previous host tick");
     });
 }
 
@@ -773,8 +837,8 @@ int main(int argc, char** argv)
             return 0;
         }
         QueueCapacityAndFifo(); std::cout << "PASS queue capacity and FIFO\n";
-        WaitingRoomJoinPreservesAuthorityTimeline();
-        std::cout << "PASS waiting-room join preserves authority timeline\n";
+        WaitingRoomGuestMembershipPreservesAuthorityTimeline();
+        std::cout << "PASS waiting-room guest join/leave preserves authority timeline\n";
         MatchRankingAndDeathmatch(); std::cout << "PASS ranking and top-tie deathmatch validation\n";
         EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation\n";
         MatchTerminationAndRestart(); std::cout << "PASS termination, restart, authority validation\n";

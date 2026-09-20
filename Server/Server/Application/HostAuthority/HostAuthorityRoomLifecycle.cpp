@@ -118,8 +118,8 @@ bool HostAuthorityRoomLifecycle::ConfigureWaitingRoomAuthority(
 	if (forceNewContext)
 		sourceSession.GetUdpService().ClearHostAuthorityRoom(room->GetRoomId());
 
-	// 기존 대기실 context에 참가자만 추가된 경우에는 현재 host tick을 이어 줍니다.
-	// 1부터 다시 시작시키면 새 참가자의 첫 입력이 이미 지난 tick으로 전송됩니다.
+	// 호스트가 유지되는 대기실 명단 변경은 현재 host tick을 이어 줍니다. 1부터
+	// 다시 시작시키면 새 참가자의 입력이 과거 tick이 되고 남은 actor도 재생성됩니다.
 	const uint32 startHostTick = std::max<uint32>(
 		1,
 		room->GetHostAuthorityLatestHostTick());
