@@ -14,10 +14,37 @@ class Room;
 class GameLoopService final
 {
 public:
-	static constexpr uint32 DaytimeDurationSeconds = 10;
-	static constexpr uint32 NightDurationSeconds = 10;
-	static constexpr uint32 DawnDurationSeconds = 20;
-	static constexpr uint32 EvaluationResultDurationSeconds = 10;
+	// =========================================================================
+	// PHASE LENGTHS -- CHANGE HOW LONG DAY / NIGHT / MORNING LAST RIGHT HERE.
+	// This is the authority for every match played through a room, which means
+	// every normal multiplayer game.
+	//
+	// The Unity client does NOT decide these. It is told the remaining seconds in
+	// GameLoopPhaseStarted (packet 2904) and only counts down what it was given,
+	// so editing PhaseConfig.asset on the client changes nothing in a networked
+	// match. Two other places hold phase lengths for the non-server paths -- see
+	// Client/Docs/Project/Dev/PHASE_TIMING.md for the map of all three.
+	//
+	// Client-side phase names differ from the names used here:
+	//   Daytime          -> GamePhase.Day     (lunch, drawing)
+	//   Night            -> GamePhase.Night   (evening, mayhem)
+	//   Dawn             -> GamePhase.Morning (peer review)
+	//   EvaluationResult -> GamePhase.Morning too (score readout, same sky)
+	//
+	// The values below are SHORT TEST VALUES, not the design budget. The design
+	// doc asks for a 2 : 3 : 1 ratio over a 60s unit, i.e. 120 / 180 / 60 seconds.
+	// Restore that before a playable build; keep them short only while iterating.
+	//
+	// These are compile-time constants: REBUILD THE SERVER after editing. A
+	// client-only rebuild silently keeps the old lengths.
+	// =========================================================================
+	static constexpr uint32 DaytimeDurationSeconds = 10;          // Day / drawing
+	static constexpr uint32 NightDurationSeconds = 10;            // Night / mayhem
+	static constexpr uint32 DawnDurationSeconds = 20;             // Morning / review
+	static constexpr uint32 EvaluationResultDurationSeconds = 10; // Morning / score readout
+
+	// Not a phase length: how long the server waits for every client to report
+	// ready at a phase boundary before moving on without them.
 	inline static constexpr uint32 TransitionTimeoutSeconds = 5;
 
 	GameLoopService(Scheduler& scheduler, uint8 totalRounds);

@@ -863,6 +863,20 @@ public sealed class InGameEntryPoint : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 페이즈 길이 세 갈래 중 <b>"Unity 호스트 권위"</b> 갈래입니다. 2900 세대를 지원하지
+    /// 않는 구형 서버에서만 돕니다 — 그때는 Unity 호스트가 여기서 계산한 초를
+    /// HostWorldTransaction(Phase)으로 방 전체에 알립니다.
+    ///
+    /// 값의 원본은 <see cref="PhaseConfig"/> 에셋이므로, 이 함수를 고치지 말고 에셋을
+    /// 고치십시오. 신규 서버에서는 이 경로가 아예 돌지 않고 C++
+    /// <c>GameLoopService.h</c>의 상수가 쓰입니다.
+    /// 세 갈래 표: <c>Client/Docs/Project/Dev/PHASE_TIMING.md</c>
+    /// </summary>
+    /// <remarks>
+    /// EvaluationResult 의 5초만 에셋이 아니라 여기 박혀 있습니다(점수 표시 시간).
+    /// 조정이 필요해지면 <see cref="PhaseConfig"/>로 옮기는 편이 맞습니다.
+    /// </remarks>
     private float ResolveHostPhaseSeconds(DrawingSessionPhase phase)
     {
         float unit = _phaseConfig != null

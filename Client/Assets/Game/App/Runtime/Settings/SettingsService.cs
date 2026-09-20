@@ -55,6 +55,14 @@ public sealed class SettingsService : IDisposable
 
     public SettingsService() : this(new LocalSettingsStore(), SettingsValues.CreateDefaults()) { }
 
+    /// <summary>
+    /// 설정 파일 경로를 직접 지정하는 판입니다. <b>테스트와 도구 전용</b>입니다 — 게임은
+    /// 매개변수 없는 생성자를 써서 실제 저장 위치(<c>&lt;프로젝트&gt;/json/gameSettings.json</c>)를
+    /// 공유해야 합니다. 테스트가 실제 파일을 건드리면 개발자가 켜 둔 설정이 지워집니다.
+    /// </summary>
+    public SettingsService(string settingsFilePath, SettingsValues defaults)
+        : this(new LocalSettingsStore(settingsFilePath), defaults) { }
+
     internal SettingsService(LocalSettingsStore store, SettingsValues defaults)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -279,6 +287,11 @@ public sealed class SettingsService : IDisposable
             QualitySettings.SetQualityLevel(qualityIndex, true);
         ApplyCameraAntialiasing(display.graphicPreset);
 
+        // 여기서부터는 빌드에서만 돕니다. 에디터에서 Screen.SetResolution을 부르면 Game
+        // 뷰가 아니라 에디터 창 자체를 흔들어서 작업을 방해합니다. 즉 <b>에디터에서는
+        // 화면 모드와 해상도가 눌러도 아무 일도 일어나지 않는 것이 정상</b>이고, 위의
+        // 수직동기화·그래픽 품질만 에디터에서도 즉시 반영됩니다. 이 둘을 실제로 확인하려면
+        // 빌드로 확인하십시오.
         if (Application.isEditor)
             return;
         FullScreenMode mode = display.windowMode switch
@@ -287,7 +300,23 @@ public sealed class SettingsService : IDisposable
             1 => FullScreenMode.FullScreenWindow,
             _ => FullScreenMode.Windowed
         };
-        Screen.SetResolution(display.resolutionWidth, display.resolutionHeight, mode);
+
+        // 테두리 없는 창은 바탕화면 해상도를 그대로 씁니다 — 설정 창도 그렇게 안내하며
+        // 해상도 행을 잠급니다. 저장된 해상도를 그대로 넘기면 안내와 달리 더 작은 화면이
+        // 바탕화면 크기로 늘어난 채 표시됩니다.
+        int width = display.resolutionWidth;
+        int height = display.resolutionHeight;
+        if (mode == FullScreenMode.FullScreenWindow)
+        {
+            Resolution desktop = Screen.currentResolution;
+            if (desktop.width > 0 && desktop.height > 0)
+            {
+                width = desktop.width;
+                height = desktop.height;
+            }
+        }
+
+        Screen.SetResolution(width, height, mode);
     }
 
     private static void ApplyCameraAntialiasing(string preset)
@@ -310,6 +339,13 @@ public sealed class SettingsService : IDisposable
         values.display.windowMode = Mathf.Clamp(values.display.windowMode, 0, 2);
         values.display.resolutionWidth = Mathf.Max(640, values.display.resolutionWidth);
         values.display.resolutionHeight = Mathf.Max(480, values.display.resolutionHeight);
+
+        // 해상도 행이 고를 수 있는 값은 16:9 표준 몇 개뿐입니다(DisplayResolutions).
+        // 목록에 없는 값이 저장된 채로 남으면 슬라이더가 가리키는 칸과 저장값이 어긋나
+        // "변경됨"이 뜨지 않는데 화면은 다른 크기로 떠서 원인을 찾기 어렵습니다.
+        // 그래서 불러온 값을 목록 안의 가장 가까운 값으로 맞춰 둡니다.
+        DisplayResolutions.Snap(values.display);
+
         values.display.graphicPreset = NormalizePreset(values.display.graphicPreset);
         values.audio.master = Mathf.Clamp(values.audio.master, 0, 100);
         values.audio.bgm = Mathf.Clamp(values.audio.bgm, 0, 100);

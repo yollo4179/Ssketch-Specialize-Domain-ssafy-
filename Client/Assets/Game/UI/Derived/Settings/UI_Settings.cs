@@ -38,7 +38,12 @@ public sealed class UI_Settings : UIWindow
     [SerializeField] private UI_SettingsRowSelector _selectorPrefab;
     [SerializeField] private UI_SettingsRowToggle _togglePrefab;
     [SerializeField] private UI_SettingsRowSlider _sliderPrefab;
+    [SerializeField] private UI_SettingsRowDropdown _dropdownPrefab;
     [SerializeField] private UI_SettingsRowKeyBind _keyBindPrefab;
+
+    [Tooltip("드롭다운이 펼치는 목록입니다. 창 루트 아래에 하나만 만들어 행들이 돌려 씁니다 "
+        + "— 행 안에 두면 스크롤 뷰의 RectMask2D가 펼친 목록을 잘라냅니다.")]
+    [SerializeField] private UI_SettingsDropdownList _dropdownListPrefab;
     [SerializeField] private InputActionAsset _playerActions;
 
     private readonly List<UI_SettingsRowBase> _rows = new List<UI_SettingsRowBase>();
@@ -51,6 +56,7 @@ public sealed class UI_Settings : UIWindow
     private InputActionAsset _runtimeActions;
     private InputActionRebindingExtensions.RebindingOperation _rebind;
     private Coroutine _layoutRefresh;
+    private UI_SettingsDropdownList _dropdownList;
     private UI_SettingsRowKeyBind _rebindRow;
     private int _rebindControlIndex = -1;
     private int _rebindSlot;
@@ -141,7 +147,11 @@ public sealed class UI_Settings : UIWindow
         _tabButtons[_tab].Select();
     }
 
-    protected override void OnClosed() => CancelRebind(false);
+    protected override void OnClosed()
+    {
+        CloseDropdown();
+        CancelRebind(false);
+    }
 
     private void OnDestroy()
     {
@@ -161,6 +171,7 @@ public sealed class UI_Settings : UIWindow
 
     private void SelectTab(int tab)
     {
+        CloseDropdown();
         _scrollPositions[_tab] = _scrollRect.verticalNormalizedPosition;
         _tab = Mathf.Clamp(tab, 0, 3);
         RenderTab();
@@ -190,6 +201,9 @@ public sealed class UI_Settings : UIWindow
 
     private void RenderTab()
     {
+        // 목록을 연 행이 여기서 파괴됩니다. 먼저 닫지 않으면 없어진 행을 기준으로 뜬
+        // 목록이 화면에 남습니다.
+        CloseDropdown();
         foreach (UI_SettingsRowBase row in _rows) if (row != null) Destroy(row.gameObject);
         foreach (GameObject decoration in _decorations) if (decoration != null) Destroy(decoration);
         _rows.Clear();
@@ -243,13 +257,21 @@ public sealed class UI_Settings : UIWindow
         string[] modes = { "전체화면", "테두리 없는 창", "창 모드" };
         AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, d.windowMode, value =>
         { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(value, x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTabKeepingFocus(); });
-        List<Resolution> resolutions = GetResolutions();
-        string[] labels = resolutions.ConvertAll(r => $"{r.width} × {r.height}").ToArray();
-        int selected = FindClosestResolution(resolutions, d.resolutionWidth, d.resolutionHeight);
-        UI_SettingsRowSelector resolution = AddSelector("해상도", d.windowMode == 1
+
+        // 해상도는 선택기가 아니라 드롭다운입니다. Screen.resolutions를 그대로 쓰던 시절에는
+        // 이 개발 PC만 해도 27칸(4:3·5:4·16:10 혼재)이 나와서 화살표를 스무 번 눌러야
+        // 원하는 값에 닿았습니다. 16:9 표준 몇 개만 남기고(DisplayResolutions) 목록을
+        // 펼쳐 한 번에 고릅니다.
+        List<DisplayResolutions.Option> resolutions = DisplayResolutions.Build();
+        string[] resolutionLabels = new string[resolutions.Count];
+        for (int i = 0; i < resolutions.Count; i++) resolutionLabels[i] = resolutions[i].FullText;
+        int selected = DisplayResolutions.FindClosestIndex(
+            resolutions, d.resolutionWidth, d.resolutionHeight);
+        UI_SettingsRowDropdown resolution = AddDropdown("해상도", d.windowMode == 1
             ? "테두리 없는 창에서는 바탕화면 해상도를 사용합니다."
-            : "모니터 권장 해상도와 같은 값을 권장합니다.",
-            labels, selected, value => { Resolution r = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, r.width, r.height, x.vsync, x.graphicPreset); });
+            : "16:9 표준 해상도 중에서 고릅니다. 모니터 권장 해상도와 같은 값을 권장합니다.",
+            resolutionLabels, selected, value =>
+            { DisplayResolutions.Option option = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, option.Width, option.Height, x.vsync, x.graphicPreset); });
         resolution.SetInteractable(d.windowMode != 1);
         AddToggle("수직동기화", "화면 찢김을 줄이지만 입력 지연이 조금 늘 수 있습니다.", d.vsync, value => { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, x.resolutionWidth, x.resolutionHeight, value, x.graphicPreset); });
         string[] quality = { "낮음", "보통", "높음" };
@@ -398,6 +420,9 @@ public sealed class UI_Settings : UIWindow
 
     public override void OnEscape()
     {
+        // 순서가 중요합니다. 열린 목록이 있으면 그것만 닫고 창은 그대로 둡니다 —
+        // 목록을 열어 놓고 Esc 를 눌렀는데 설정 창이 닫히면 되돌릴 방법이 없습니다.
+        if (CloseDropdown()) return;
         if (_rebind != null) { CancelRebind(true); return; }
         GameObject selected = EventSystem.current?.currentSelectedGameObject;
         if (selected != null && selected.transform.IsChildOf(_rowContent))
@@ -446,6 +471,8 @@ public sealed class UI_Settings : UIWindow
 
     private void OnRowMove(UI_SettingsRowBase row, MoveDirection direction)
     {
+        // 목록이 열린 채 값이 바뀌면 굵게 표시된 칸과 실제 값이 어긋납니다.
+        CloseDropdown();
         int index = _rows.IndexOf(row);
         if (direction == MoveDirection.Left || direction == MoveDirection.Right)
         { row.Nudge(direction == MoveDirection.Left ? -1 : 1); return; }
@@ -540,6 +567,47 @@ public sealed class UI_Settings : UIWindow
     private void AddSlider(string label, string desc, int min, int max, int value, Action<int> changed)
     { UI_SettingsRowSlider row = Instantiate(_sliderPrefab, _rowContent); row.gameObject.SetActive(true); row.Configure(label, desc, min, max, value, changed, OnRowMove); _rows.Add(row); }
     private void AddAudioSlider(string label, string desc, int value, Action<int> changed) => AddSlider(label, desc, 0, 100, value, changed);
+
+    /// <summary>
+    /// 정해진 후보 중 하나를 드롭다운으로 고르는 행입니다. 목록은 창이 들고 있는
+    /// <see cref="UI_SettingsDropdownList"/> 하나를 돌려 씁니다.
+    /// </summary>
+    private UI_SettingsRowDropdown AddDropdown(string label, string desc, string[] values, int index, Action<int> changed)
+    { UI_SettingsRowDropdown row = Instantiate(_dropdownPrefab, _rowContent); row.gameObject.SetActive(true); row.Configure(label, desc, values, Mathf.Max(0, index), changed, OnRowMove, OpenDropdown); _rows.Add(row); return row; }
+
+    /// <summary>
+    /// 목록 실체는 창 루트 아래(스크롤 뷰 마스크 밖)에 한 번만 만듭니다. 행은 매 탭 전환마다
+    /// 새로 생기고 사라지므로 목록을 행에 두면 수명이 맞지 않습니다.
+    /// </summary>
+    private UI_SettingsDropdownList DropdownList
+    {
+        get
+        {
+            if (_dropdownList == null && _dropdownListPrefab != null)
+            {
+                _dropdownList = Instantiate(_dropdownListPrefab, transform);
+                _dropdownList.name = _dropdownListPrefab.name;
+            }
+            return _dropdownList;
+        }
+    }
+
+    private void OpenDropdown(UI_SettingsRowDropdown row)
+    {
+        UI_SettingsDropdownList list = DropdownList;
+        if (list == null || row == null) return;
+        if (list.IsOpen) { list.Close(); return; }
+        list.Open(row.Field, row.Values, row.Index,
+            index => row.SetIndex(index, true), row.Select);
+    }
+
+    /// <summary>목록이 열려 있으면 닫습니다. 참이면 이번 입력을 목록이 소비했습니다.</summary>
+    private bool CloseDropdown()
+    {
+        if (_dropdownList == null || !_dropdownList.IsOpen) return false;
+        _dropdownList.Close();
+        return true;
+    }
 
     private void AddDeviceSelector(string label, string desc, bool output, string selected)
     {
@@ -644,16 +712,4 @@ public sealed class UI_Settings : UIWindow
     private static string NormalizeOverrideJson(string json) =>
         string.IsNullOrEmpty(json) || json.IndexOf("\"overridePath\"", StringComparison.Ordinal) < 0
             ? string.Empty : json;
-
-    private static List<Resolution> GetResolutions()
-    {
-        var list = new List<Resolution>(); var seen = new HashSet<string>();
-        foreach (Resolution r in Screen.resolutions) if (seen.Add(r.width + "x" + r.height)) list.Add(r);
-        if (list.Count == 0) list.Add(Screen.currentResolution);
-        list.Sort((a, b) => a.width != b.width ? a.width.CompareTo(b.width) : a.height.CompareTo(b.height));
-        return list;
-    }
-
-    private static int FindClosestResolution(List<Resolution> list, int width, int height)
-    { int best = 0, score = int.MaxValue; for (int i = 0; i < list.Count; i++) { int next = Math.Abs(list[i].width - width) + Math.Abs(list[i].height - height); if (next < score) { score = next; best = i; } } return best; }
 }

@@ -70,12 +70,18 @@ public sealed class SettingsValues
         };
     }
 
+    /// <summary>
+    /// 기본값입니다. 해상도 기본값은 바탕화면 해상도이고, 설정 창이 고를 수 있는 값
+    /// (16:9 표준 + 바탕화면 네이티브, <see cref="DisplayResolutions"/>)으로 맞춥니다 —
+    /// 기본값이 목록에 없으면 "기본값으로 되돌리기"가 슬라이더에 없는 칸을 가리킵니다.
+    /// </summary>
     public static SettingsValues CreateDefaults()
     {
         var result = new SettingsValues();
         Resolution resolution = Screen.currentResolution;
         result.display.resolutionWidth = resolution.width > 0 ? resolution.width : Screen.width;
         result.display.resolutionHeight = resolution.height > 0 ? resolution.height : Screen.height;
+        DisplayResolutions.Snap(result.display);
         return result;
     }
 
