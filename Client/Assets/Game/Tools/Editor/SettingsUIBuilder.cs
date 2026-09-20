@@ -394,7 +394,9 @@ public static class SettingsUIBuilder
         itemLayout.minHeight = 44; itemLayout.preferredHeight = 44;
         Image itemFill = AddImage(itemRect.gameObject, Builtin(BuiltinSprite), new Color32(248, 239, 223, 0));
         itemFill.type = Image.Type.Sliced;
-        Text(itemRect, "Label", font, string.Empty, 22, TextAlignmentOptions.Left, Ink, 10, 0, 408, 44);
+        // 가운데 정렬입니다. 닫힌 상자의 값(상자 기준 x=220)과 항목 글자의 가운데가
+        // 같은 자리에 오도록, 상자 안쪽 여백 6px + 항목 안쪽 214px = 220 으로 맞춥니다.
+        Text(itemRect, "Label", font, string.Empty, 22, TextAlignmentOptions.Center, Ink, 10, 0, 408, 44);
         Button item = itemRect.gameObject.AddComponent<Button>();
         item.targetGraphic = itemFill;
         // 고른 칸의 면 색은 UI_SettingsDropdownList가 직접 칠합니다. 색 전이를 켜면
