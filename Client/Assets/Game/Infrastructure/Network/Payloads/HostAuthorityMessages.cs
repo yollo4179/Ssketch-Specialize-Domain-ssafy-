@@ -570,6 +570,21 @@ public sealed class PlayerInputBatchNotification : INetworkMessage
     public HostWorldContext World { get; }
     public uint ActorEntityIdentifier { get; }
     public IReadOnlyList<PlayerInputCommand> Commands { get; }
+
+    /// <summary>호스트 프로세스 단조 시계로 datagram을 수신 큐에 넣은 시점을 나타내는 상태입니다.</summary>
+    public long ReceiveQueueEnteredTimestamp { get; private set; }
+    /// <summary>호스트 프로세스 단조 시계로 메인 스레드 구독자에게 전달한 시점을 나타내는 상태입니다.</summary>
+    public long MainThreadDispatchedTimestamp { get; private set; }
+
+    /// <summary>
+    /// wire 본문에는 넣지 않는 호스트 내부 진단 시각을 연결하는 과정입니다.
+    /// 서로 다른 프로세스의 시계를 빼지 않고 수신 큐 대기만 계산하는 데 사용합니다.
+    /// </summary>
+    internal void MarkInboundTiming(long receiveQueueEnteredTimestamp, long dispatchedTimestamp)
+    {
+        ReceiveQueueEnteredTimestamp = receiveQueueEnteredTimestamp;
+        MainThreadDispatchedTimestamp = dispatchedTimestamp;
+    }
 }
 
 // ------------------------------------------------------------------ 2003 월드 스냅샷

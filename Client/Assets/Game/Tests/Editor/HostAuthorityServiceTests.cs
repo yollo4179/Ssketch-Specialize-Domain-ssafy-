@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 /// <summary>
 /// 호스트 권위 기능 서비스 테스트입니다 (<c>GameEventWithNetwork.md</c> §12).
@@ -67,6 +68,87 @@ public sealed class HostAuthorityServiceTests
     private static PlayerInputSample Sample(bool fire = false, bool jump = false) =>
         new PlayerInputSample(new Vector2(1f, 0f), 90f, 0f,
             isSprinting: true, isInteractHeld: false, jumpPressed: jump, firePressed: fire);
+
+    private static HostInputCommand ToHostInput(PlayerInputCommand input) =>
+        new HostInputCommand(
+            input.InputTick,
+            input.MoveX,
+            input.MoveZ,
+            input.AimYaw,
+            input.AimPitch,
+            (HostHeldButtons)input.HeldButtons,
+            (HostPressedButtons)input.PressedButtons,
+            input.ShotIdentifier,
+            input.ViewTick,
+            input.EquippedObjectEntityIdentifier,
+            input.EquipmentRevision,
+            input.ViewOriginX,
+            input.ViewOriginY,
+            input.ViewOriginZ);
+
+    private static PlayerInputCommand MovementCommand(uint inputTick, sbyte moveX = 127) =>
+        new PlayerInputCommand(
+            inputTick,
+            moveX,
+            0,
+            0,
+            0,
+            HeldInputButtons.None,
+            PressedInputButtons.None,
+            0u,
+            inputTick);
+
+    /// <summary>
+    /// 프로덕션 Bridge와 같은 월드·Entity 검사 뒤 기존 SubmitInput 경로로 전달하는 과정입니다.
+    /// 테스트에서는 Update를 호출하지 않고 TickPreparing에서 전용 큐만 처리합니다.
+    /// </summary>
+    private IDisposable BindGuestInputPreTickPump(
+        HostWorldSimulation simulation,
+        uint entityIdentifier,
+        List<HostInputInsertResult> insertResults,
+        int maximumBatchesPerTick = 64)
+    {
+        IDisposable subscription = _udp.Messages.Subscribe<PlayerInputBatchNotification>(batch =>
+        {
+            if (!_session.Accepts(batch.World) ||
+                batch.ActorEntityIdentifier != entityIdentifier)
+            {
+                return;
+            }
+
+            for (int index = 0; index < batch.Commands.Count; index++)
+            {
+                insertResults.Add(simulation.SubmitInput(
+                    entityIdentifier,
+                    ToHostInput(batch.Commands[index])));
+            }
+        });
+        simulation.TickPreparing += _ =>
+            _udp.PumpPlayerInputBatches(maximumBatchesPerTick);
+        return subscription;
+    }
+
+    private static Action<uint> CreateLocalPreTickPipeline(
+        PlayerInputStream input,
+        HostWorldSimulation world,
+        uint entityIdentifier,
+        List<HostInputInsertResult> insertResults = null,
+        bool submitRelayDuplicate = false)
+    {
+        return tick =>
+        {
+            AuthorityInputPreparationResult preparation = input.PrepareAuthorityTick(tick);
+            Assert.IsTrue(preparation.HasCommand, $"tick={tick}, status={preparation.Status}");
+
+            HostInputCommand command = ToHostInput(preparation.Command);
+            insertResults?.Add(world.SubmitInput(entityIdentifier, command));
+            if (insertResults == null)
+                world.SubmitInput(entityIdentifier, command);
+
+            if (submitRelayDuplicate)
+                insertResults?.Add(world.SubmitInput(entityIdentifier, command));
+        };
+    }
 
     /// <summary>권위 구성과 시작 알림을 보내 입력을 낼 수 있는 상태로 만듭니다.</summary>
     private void BeginSimulation(HostWorldContext world, uint startHostTick = 1000u)
@@ -368,9 +450,7 @@ public sealed class HostAuthorityServiceTests
     }
 
     /// <summary>
-    /// Update가 FixedUpdate보다 여러 번 돌면 첫 Update가 해당 tick의 이동 명령을 먼저
-    /// 만들 수 있습니다. 뒤의 Update에서 들어온 Jump edge를 다음 tick까지 보존해야
-    /// 짧게 누른 점프가 유실되거나 다시 누를 때까지 늦어지지 않습니다.
+    /// 이미 준비한 tick 뒤에 들어온 Jump edge가 다음 유효 tick까지 보존되는지 검증합니다.
     /// </summary>
     [Test]
     public void 같은_tick에_늦게_들어온_점프_edge는_다음_tick에_보존된다()
@@ -382,26 +462,167 @@ public sealed class HostAuthorityServiceTests
         using (input.BindAuthorityTickSource(() => runnerNextTick))
         {
             input.Publish(Sample());
+            input.PrepareAuthorityTick(runnerNextTick);
             input.Publish(Sample(jump: true));
 
             Assert.IsTrue(input.TryGetCommand(1000u, out PlayerInputCommand first));
-            Assert.IsFalse(first.HasJump, "이미 기록한 같은 tick 명령을 바꿨다.");
+            Assert.IsFalse(first.HasJump, "이미 준비한 같은 tick 명령을 바꿨다.");
 
             runnerNextTick = 1001u;
-            input.Publish(Sample());
+            input.PrepareAuthorityTick(runnerNextTick);
 
             Assert.IsTrue(input.TryGetCommand(1001u, out PlayerInputCommand next));
             Assert.IsTrue(next.HasJump, "한 프레임짜리 Jump edge를 잃었다.");
         }
     }
 
+    [Test]
+    public void 렌더가_밀려_세_tick이_비면_직전_held_입력으로_연속해서_채운다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        PlayerInputSample heldLeft = new PlayerInputSample(
+            new Vector2(-1f, 0f), 45f, 0f,
+            isSprinting: true, isInteractHeld: true,
+            jumpPressed: false, firePressed: false);
+        PlayerInputSample released = new PlayerInputSample(
+            Vector2.zero, 90f, 0f,
+            isSprinting: false, isInteractHeld: false,
+            jumpPressed: false, firePressed: false);
+
+        uint firstTick = _session.NextInputTick;
+        Assert.AreEqual(1, input.Publish(heldLeft));
+        _now += 4.01f / _session.SimulationHz;
+        Assert.AreEqual(4, input.Publish(released));
+
+        IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
+        Assert.AreEqual(5, commands.Count);
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.AreEqual(firstTick + (uint)i, commands[i].InputTick);
+            Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(-1f), commands[i].MoveX);
+            Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.Sprint) != 0);
+            Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.InteractHold) != 0);
+        }
+
+        Assert.AreEqual(firstTick + 4u, commands[4].InputTick);
+        Assert.AreEqual(0, commands[4].MoveX, "현재 목표 tick에는 새로 읽은 released 입력이 들어가야 한다.");
+        Assert.AreEqual(HeldInputButtons.None, commands[4].HeldButtons);
+
+        PlayerInputBatchRequest latestBatch =
+            (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
+        Assert.AreEqual(5, latestBatch.Commands.Count);
+        for (int i = 0; i < latestBatch.Commands.Count; i++)
+            Assert.AreEqual(firstTick + (uint)i, latestBatch.Commands[i].InputTick);
+    }
+
+    [Test]
+    public void backfill_중_Jump와_Fire_edge는_현재_목표_tick에만_한번_기록된다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        uint firstTick = _session.NextInputTick;
+        input.Publish(Sample());
+        _now += 5.01f / _session.SimulationHz;
+        input.Publish(new PlayerInputSample(
+            Vector2.zero, 90f, 0f,
+            isSprinting: false, isInteractHeld: false,
+            jumpPressed: true, firePressed: true,
+            isAiming: true));
+
+        IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.IsFalse(commands[i].HasJump);
+            Assert.IsFalse(commands[i].HasFire);
+            Assert.AreEqual(0u, commands[i].ShotIdentifier);
+        }
+
+        PlayerInputCommand target = commands[4];
+        Assert.AreEqual(firstTick + 5u, target.InputTick);
+        Assert.IsTrue(target.HasJump);
+        Assert.IsTrue(target.HasFire);
+        Assert.AreNotEqual(0u, target.ShotIdentifier);
+    }
+
+    [Test]
+    public void 세_tick보다_긴_공백도_앞쪽_세_tick은_직전_held_입력으로_채운다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        PlayerInputSample heldLeft = new PlayerInputSample(
+            new Vector2(-1f, 0f), 45f, 0f,
+            isSprinting: true, isInteractHeld: true,
+            jumpPressed: false, firePressed: false);
+
+        uint firstTick = _session.NextInputTick;
+        input.Publish(heldLeft);
+        _now += 5.01f / _session.SimulationHz;
+        Assert.AreEqual(4, input.Publish(PlayerInputSample.Empty));
+
+        IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
+        Assert.AreEqual(5, commands.Count);
+        Assert.AreEqual(firstTick, commands[0].InputTick);
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.AreEqual(firstTick + (uint)i, commands[i].InputTick);
+            Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(-1f), commands[i].MoveX);
+            Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.Sprint) != 0);
+            Assert.IsTrue((commands[i].HeldButtons & HeldInputButtons.InteractHold) != 0);
+        }
+
+        Assert.AreEqual(firstTick + 5u, commands[4].InputTick);
+        Assert.AreEqual(0, commands[4].MoveX);
+        Assert.AreEqual(HeldInputButtons.None, commands[4].HeldButtons);
+    }
+
+    [Test]
+    public void backfill은_uint_tick_wraparound에서도_연속된다()
+    {
+        BeginSimulation(World, uint.MaxValue - 3u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+        _now += 4.01f / _session.SimulationHz;
+        Assert.AreEqual(4, input.Publish(Sample()));
+
+        IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
+        Assert.AreEqual(uint.MaxValue - 1u, commands[0].InputTick);
+        Assert.AreEqual(uint.MaxValue, commands[1].InputTick);
+        Assert.AreEqual(0u, commands[2].InputTick);
+        Assert.AreEqual(1u, commands[3].InputTick);
+        Assert.AreEqual(2u, commands[4].InputTick);
+    }
+
+    [Test]
+    public void 호스트가_fallback으로_이미_확정한_tick은_backfill하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        uint firstTick = _session.NextInputTick;
+        input.Publish(Sample());
+
+        // 다음 두 tick은 호스트가 입력 없이 fallback으로 이미 처리했다고 가정합니다.
+        input.MarkResolved(firstTick + 2u);
+        _now += 4.01f / _session.SimulationHz;
+        Assert.AreEqual(2, input.Publish(Sample()));
+
+        IReadOnlyList<PlayerInputCommand> commands = input.GetUnresolvedCommands();
+        Assert.AreEqual(2, commands.Count);
+        Assert.AreEqual(firstTick + 3u, commands[0].InputTick);
+        Assert.AreEqual(firstTick + 4u, commands[1].InputTick);
+    }
+
     /// <summary>
-    /// 물리 호스트는 네트워크 왕복이나 선행 tick을 기다리지 않고 Runner가 다음에 실행할
-    /// tick으로 명령을 넣습니다. 같은 tick을 여러 렌더 프레임에서 읽어도 빠른 경로는
-    /// 한 번만 호출돼야 합니다.
+    /// 물리 호스트는 Update에서 샘플만 보관하고 Runner의 pre-tick에서 정확한 tick 명령을
+    /// 한 번만 준비하는지 검증합니다.
     /// </summary>
     [Test]
-    public void 호스트_로컬_명령은_Runner_tick으로_즉시_한번만_발행된다()
+    public void 호스트_로컬_명령은_Runner_pre_tick에서_한번만_발행된다()
     {
         BeginSimulation(World, 1000u);
         using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
@@ -413,24 +634,548 @@ public sealed class HostAuthorityServiceTests
         {
             input.Publish(Sample());
             input.Publish(Sample(fire: true));
+            Assert.AreEqual(0, recorded.Count, "Update가 호스트 명령을 미리 확정했다.");
 
-            Assert.AreEqual(1, recorded.Count, "같은 tick의 빠른 입력을 두 번 발행했다.");
+            AuthorityInputPreparationResult first = input.PrepareAuthorityTick(runnerNextTick);
+            AuthorityInputPreparationResult duplicate = input.PrepareAuthorityTick(runnerNextTick);
+            Assert.AreEqual(AuthorityInputPreparationStatus.Prepared, first.Status);
+            Assert.AreEqual(AuthorityInputPreparationStatus.AlreadyPrepared, duplicate.Status);
+            Assert.AreEqual(1, recorded.Count, "같은 tick의 명령을 두 번 발행했다.");
             Assert.AreEqual(1000u, recorded[0].InputTick);
+            Assert.AreEqual(1000u, recorded[0].ViewTick);
+            Assert.IsTrue(recorded[0].HasFire);
 
             runnerNextTick = 1001u;
-            _now += 0.04f;
-            input.Publish(Sample());
+            input.PrepareAuthorityTick(runnerNextTick);
 
             Assert.AreEqual(2, recorded.Count);
             Assert.AreEqual(1001u, recorded[1].InputTick);
+            Assert.IsFalse(recorded[1].HasFire, "발사 edge가 다음 tick에 반복됐다.");
         }
 
         _now += 0.04f;
         input.Publish(Sample());
 
-        Assert.AreEqual(3, recorded.Count);
-        Assert.Greater(recorded[2].InputTick, 1001u,
+        Assert.GreaterOrEqual(recorded.Count, 3);
+        Assert.Greater(recorded[recorded.Count - 1].InputTick, 1001u,
             "바인딩 해제 뒤에도 Runner tick provider가 남았다.");
+    }
+
+    [Test]
+    public void 호스트_pre_tick은_한번_읽은_W를_추가_Update없이_6틱_공급한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            input.Publish(Sample());
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            for (int i = 0; i < 6; i++) world.Step();
+        }
+
+        Assert.AreEqual(6, actor.Inputs.Count);
+        for (int i = 0; i < actor.Inputs.Count; i++)
+        {
+            Assert.AreEqual(HostInputResolutionSource.Received, actor.Inputs[i].Source);
+            Assert.AreEqual(HostAuthorityProtocol.EncodeMoveAxis(1f), actor.Inputs[i].Command.MoveX);
+            Assert.IsTrue((actor.Inputs[i].Command.HeldButtons & HostHeldButtons.Sprint) != 0);
+        }
+    }
+
+    [Test]
+    public void 게스트_입력_전용_큐는_Update없이_pre_tick에서_실제_입력으로_소비된다()
+    {
+        BeginSimulation(World, 1000u);
+        HostWorldSimulation simulation = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(3u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        simulation.RegisterActor(actor);
+
+        PlayerInputCommand[] commands = new PlayerInputCommand[6];
+        for (int index = 0; index < commands.Length; index++)
+            commands[index] = MovementCommand(1000u + (uint)index);
+
+        using (BindGuestInputPreTickPump(
+                   simulation,
+                   actor.EntityIdentifier,
+                   insertResults))
+        {
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                actor.EntityIdentifier,
+                commands));
+
+            // 일반 Update/Pump를 호출하지 않아도 각 권위 tick의 Resolve 전에 입력을 준비하는 과정입니다.
+            for (int index = 0; index < commands.Length; index++)
+                simulation.Step();
+        }
+
+        Assert.AreEqual(6, insertResults.Count);
+        Assert.That(insertResults, Has.All.EqualTo(HostInputInsertResult.Accepted));
+        Assert.AreEqual(6, actor.Inputs.Count);
+        Assert.That(actor.Inputs, Has.All.Matches<HostResolvedInput>(
+            input => input.Source == HostInputResolutionSource.Received));
+    }
+
+    [Test]
+    public void 확정한_tick의_게스트_입력은_pre_tick_큐에서도_stale이고_재실행되지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        HostWorldSimulation simulation = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(3u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        simulation.RegisterActor(actor);
+
+        using (BindGuestInputPreTickPump(
+                   simulation,
+                   actor.EntityIdentifier,
+                   insertResults))
+        {
+            simulation.Step();
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                actor.EntityIdentifier,
+                new[] { MovementCommand(1000u) }));
+            simulation.Step();
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { HostInputInsertResult.RejectedStale },
+            insertResults);
+        Assert.AreEqual(2, actor.Inputs.Count);
+        Assert.AreEqual(1000u, actor.Inputs[0].Command.InputTick);
+        Assert.AreEqual(1001u, actor.Inputs[1].Command.InputTick);
+        Assert.IsTrue(actor.Inputs[0].UsedFallback);
+        Assert.IsTrue(actor.Inputs[1].UsedFallback);
+    }
+
+    [Test]
+    public void 한_batch의_stale_명령은_거절하고_유효한_미래_명령은_보존한다()
+    {
+        BeginSimulation(World, 1000u);
+        HostWorldSimulation simulation = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(3u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        simulation.RegisterActor(actor);
+
+        using (BindGuestInputPreTickPump(
+                   simulation,
+                   actor.EntityIdentifier,
+                   insertResults))
+        {
+            simulation.Step();
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                actor.EntityIdentifier,
+                new[] { MovementCommand(1000u), MovementCommand(1002u) }));
+            simulation.Step();
+            simulation.Step();
+        }
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                HostInputInsertResult.RejectedStale,
+                HostInputInsertResult.Accepted
+            },
+            insertResults);
+        Assert.AreEqual(HostInputResolutionSource.Received, actor.Inputs[2].Source);
+        Assert.AreEqual(1002u, actor.Inputs[2].Command.InputTick);
+    }
+
+    [Test]
+    public void 전용_큐는_상한과_반복_Pump를_지키고_이전_월드_입력을_발행하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        int acceptedBatches = 0;
+        using IDisposable subscription =
+            _udp.Messages.Subscribe<PlayerInputBatchNotification>(batch =>
+            {
+                if (_session.Accepts(batch.World)) acceptedBatches++;
+            });
+
+        for (uint index = 0; index < 5u; index++)
+        {
+            _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+                World,
+                3u,
+                new[] { MovementCommand(1000u + index) }));
+        }
+
+        PlayerInputBatchPumpResult first = _udp.PumpPlayerInputBatches(2);
+        PlayerInputBatchPumpResult second = _udp.PumpPlayerInputBatches(2);
+        PlayerInputBatchPumpResult third = _udp.PumpPlayerInputBatches(2);
+
+        Assert.AreEqual(2, first.ProcessedBatches);
+        Assert.AreEqual(3, first.RemainingBatches);
+        Assert.IsTrue(first.BudgetExhausted);
+        Assert.AreEqual(2, second.ProcessedBatches);
+        Assert.AreEqual(1, second.RemainingBatches);
+        Assert.IsTrue(second.BudgetExhausted);
+        Assert.AreEqual(1, third.ProcessedBatches);
+        Assert.AreEqual(0, third.RemainingBatches);
+        Assert.IsFalse(third.BudgetExhausted);
+        Assert.AreEqual(5, acceptedBatches);
+
+        // 같은 항목은 이미 제거됐으므로 기존 Update Pump가 다시 발행하지 않는 상태입니다.
+        _udp.Pump();
+        Assert.AreEqual(5, acceptedBatches);
+
+        _udp.EnqueuePlayerInputBatch(new PlayerInputBatchNotification(
+            World,
+            3u,
+            new[] { MovementCommand(1006u) }));
+        BeginSimulation(NextWorld, 2000u);
+        _udp.PumpPlayerInputBatches();
+
+        Assert.AreEqual(5, acceptedBatches, "이전 월드 입력이 새 월드 구독자에게 적용됐다.");
+    }
+
+    [Test]
+    public void 호스트_pre_tick은_점프_edge를_6틱_중_정확히_한번만_소비한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            input.Publish(Sample(jump: true));
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            for (int i = 0; i < 6; i++) world.Step();
+        }
+
+        Assert.AreEqual(1, actor.JumpCount);
+    }
+
+    [Test]
+    public void 호스트_pre_tick은_이동_해제_샘플을_다음_tick에_반영한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            input.Publish(Sample());
+            world.Step();
+
+            input.Publish(PlayerInputSample.Empty);
+            world.Step();
+        }
+
+        Assert.AreNotEqual(0, actor.Inputs[0].Command.MoveX);
+        Assert.AreEqual(0, actor.Inputs[1].Command.MoveX);
+        Assert.AreEqual(HostHeldButtons.None, actor.Inputs[1].Command.HeldButtons);
+    }
+
+    [Test]
+    public void 입력_잠금으로_취소한_점프는_나중_tick에_실행되지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            input.Publish(Sample(jump: true));
+            input.CancelPendingEdges();
+            input.Publish(PlayerInputSample.Empty);
+            world.Step();
+        }
+
+        Assert.AreEqual(0, actor.JumpCount);
+        Assert.AreEqual(1, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Cancelled).Count);
+    }
+
+    [Test]
+    public void 소비_전_두_점프는_정책대로_하나로_합쳐지고_한번만_실행된다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(input, world, actor.EntityIdentifier);
+            input.Publish(Sample(jump: true));
+            input.Publish(Sample(jump: true));
+            world.Step();
+            world.Step();
+        }
+
+        Assert.AreEqual(2, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Captured).Count);
+        Assert.AreEqual(1, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Coalesced).Count);
+        Assert.AreEqual(1, traces.FindAll(trace =>
+            trace.Kind == InputEdgeKind.Jump && trace.Stage == InputEdgeTraceStage.Attached).Count);
+        Assert.AreEqual(1, actor.JumpCount);
+    }
+
+    [Test]
+    public void 로컬_명령의_중계_Duplicate는_점프를_두번_실행하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        HostWorldSimulation world = new HostWorldSimulation(firstHostTick: 1000u);
+        RecordingInputActor actor = new RecordingInputActor(2u);
+        List<HostInputInsertResult> insertResults = new List<HostInputInsertResult>();
+        world.RegisterActor(actor);
+
+        using (input.BindAuthorityTickSource(() => world.NextTick))
+        {
+            world.TickPreparing += CreateLocalPreTickPipeline(
+                input,
+                world,
+                actor.EntityIdentifier,
+                insertResults,
+                submitRelayDuplicate: true);
+            input.Publish(Sample(jump: true));
+            world.Step();
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { HostInputInsertResult.Accepted, HostInputInsertResult.Duplicate },
+            insertResults);
+        Assert.AreEqual(1, actor.JumpCount);
+        Assert.AreEqual(1, actor.Inputs.Count);
+    }
+
+    [Test]
+    public void 게스트_새_점프_명령은_정기_송신_전에도_즉시_보낸다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+
+        // 첫 Publish가 다음 30Hz 송신 예약 시각을 잡는 과정입니다.
+        input.Publish(Sample());
+        int batchesBeforeJump = _udp.Sent.Count;
+
+        // 20ms는 60Hz 입력 tick은 전진하지만 30Hz 정기 송신 예약에는 아직 이른 구간입니다.
+        // 새 Jump 명령은 예약을 기다리지 않고 바로 같은 불변 batch에 포함돼야 합니다.
+        _now += 0.02f;
+        Assert.AreEqual(1, input.Publish(Sample(jump: true)));
+        uint jumpTick = input.LastRecordedTick;
+        Assert.AreEqual(batchesBeforeJump + 1, _udp.Sent.Count);
+        PlayerInputBatchRequest jumpBatch =
+            (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
+        Assert.IsTrue(jumpBatch.Commands[jumpBatch.Commands.Count - 1].HasJump);
+
+        uint jumpEventIdentifier = 0;
+        int firstSendRequested = 0;
+        int resolvedBeforeFirstSend = 0;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            InputEdgeTrace trace = traces[index];
+            if (trace.Kind != InputEdgeKind.Jump) continue;
+            if (trace.Stage == InputEdgeTraceStage.Attached)
+                jumpEventIdentifier = trace.EventIdentifier;
+            if (trace.Stage == InputEdgeTraceStage.FirstSendRequested)
+            {
+                firstSendRequested++;
+                Assert.AreEqual(jumpTick, trace.InputTick);
+            }
+            if (trace.Stage == InputEdgeTraceStage.ResolvedBeforeFirstSend)
+                resolvedBeforeFirstSend++;
+        }
+
+        Assert.AreNotEqual(0u, jumpEventIdentifier);
+        Assert.AreEqual(1, firstSendRequested);
+        Assert.AreEqual(0, resolvedBeforeFirstSend);
+
+        // 조기 송신이 기존 예약을 now+interval로 밀지 않았으므로 원래 30Hz 경계에서는
+        // 다음 정기 재전송이 그대로 한 번 발생해야 합니다.
+        _now += 0.014f;
+        input.Publish(Sample());
+        Assert.AreEqual(batchesBeforeJump + 2, _udp.Sent.Count);
+    }
+
+    [Test]
+    public void 게스트_Fire_명령은_점프_전용_조기_송신을_사용하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+
+        input.Publish(Sample());
+        int batchesBeforeFire = _udp.Sent.Count;
+
+        _now += 0.02f;
+        Assert.AreEqual(1, input.Publish(Sample(fire: true)));
+        Assert.AreEqual(batchesBeforeFire, _udp.Sent.Count,
+            "Fire까지 제한 없이 조기 송신 경로에 포함됐다.");
+
+        _now += 0.014f;
+        input.Publish(Sample());
+        Assert.AreEqual(batchesBeforeFire + 1, _udp.Sent.Count);
+        PlayerInputBatchRequest regularBatch =
+            (PlayerInputBatchRequest)_udp.Sent[_udp.Sent.Count - 1];
+        bool containsFire = false;
+        for (int index = 0; index < regularBatch.Commands.Count; index++)
+            containsFire |= regularBatch.Commands[index].HasFire;
+        Assert.IsTrue(containsFire);
+    }
+
+    [Test]
+    public void 게스트_점프의_첫_batch_포함은_재전송해도_한번만_기록한다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        bool firstSendObservedAfterApiInvocation = false;
+        input.EdgeTraced += trace =>
+        {
+            traces.Add(trace);
+            if (trace.Stage == InputEdgeTraceStage.FirstSendRequested)
+                firstSendObservedAfterApiInvocation = _udp.Sent.Count > 0;
+        };
+
+        input.Publish(Sample(jump: true));
+        Assert.AreEqual(1, _udp.Sent.Count,
+            "조기 송신과 정기 송신 경계가 겹친 Publish에서 같은 batch를 두 번 보냈다.");
+        _now += 0.04f;
+        input.Publish(Sample());
+
+        int firstSendRequested = 0;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            InputEdgeTrace trace = traces[index];
+            if (trace.Kind != InputEdgeKind.Jump ||
+                trace.Stage != InputEdgeTraceStage.FirstSendRequested)
+            {
+                continue;
+            }
+
+            firstSendRequested++;
+            Assert.AreEqual(PressedInputButtons.Jump, trace.PressedButtons);
+            Assert.GreaterOrEqual(trace.FirstSendRequestedAt, trace.CommandCreatedAt);
+        }
+
+        Assert.AreEqual(1, firstSendRequested,
+            "같은 불변 명령의 재전송을 새 첫 송신으로 다시 집계했다.");
+        Assert.IsTrue(firstSendObservedAfterApiInvocation,
+            "상세 진단 구독자가 실제 SendAsync 호출보다 먼저 실행됐다.");
+    }
+
+    [Test]
+    public void 게스트_송신_API가_동기_실패하면_첫_송신으로_표시하지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+        _udp.SendException = new InvalidOperationException("synchronous send failure");
+        LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
+            "입력 batch 전송 실패: phase=invoke.*firstTick=.*lastTick=.*count=.*"));
+
+        // 실제 SendAsync 호출 경계에서 예외가 발생한 명령을 송신 완료처럼 표시하지 않는
+        // 과정입니다. 이후 확정되면 ResolvedBeforeFirstSend로 원인이 연결돼야 합니다.
+        input.Publish(Sample(jump: true));
+        uint jumpTick = input.LastRecordedTick;
+        input.MarkResolved(jumpTick);
+
+        int firstSendRequested = 0;
+        int resolvedBeforeFirstSend = 0;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            if (traces[index].Stage == InputEdgeTraceStage.FirstSendRequested)
+                firstSendRequested++;
+            if (traces[index].Stage == InputEdgeTraceStage.ResolvedBeforeFirstSend)
+                resolvedBeforeFirstSend++;
+        }
+
+        Assert.AreEqual(1, input.Diagnostics.InputSendFailures);
+        Assert.AreEqual(0, _udp.Sent.Count);
+        Assert.AreEqual(0, firstSendRequested);
+        Assert.AreEqual(1, resolvedBeforeFirstSend);
+    }
+
+    [Test]
+    public void 게스트_진단_구독자_예외는_정상_송신을_invoke_실패로_바꾸지_않는다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        int resolvedBeforeFirstSend = 0;
+        input.EdgeTraced += trace =>
+        {
+            if (trace.Stage == InputEdgeTraceStage.FirstSendRequested)
+                throw new InvalidOperationException("diagnostic subscriber failure");
+            if (trace.Stage == InputEdgeTraceStage.ResolvedBeforeFirstSend)
+                resolvedBeforeFirstSend++;
+        };
+        LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
+            "입력 edge 진단 실패: stage=FirstSendRequested.*inputTick=.*"));
+
+        // UDP 호출은 정상 반환하고 외부 진단 구독자만 실패하는 조건입니다. 구독 예외를
+        // SendAsync의 phase=invoke 실패로 세지 않고 최초 송신 메모리 상태는 유지해야 합니다.
+        Assert.DoesNotThrow(() => input.Publish(Sample(jump: true)));
+        uint jumpTick = input.LastRecordedTick;
+        input.MarkResolved(jumpTick);
+
+        Assert.AreEqual(1, _udp.Sent.Count);
+        Assert.AreEqual(1, input.Diagnostics.InputBatchesSent);
+        Assert.AreEqual(0, input.Diagnostics.InputSendFailures);
+        Assert.AreEqual(0, resolvedBeforeFirstSend,
+            "정상 반환된 송신 명령이 첫 송신 전 확정으로 잘못 분류됐다.");
+    }
+
+    [Test]
+    public void 게스트_점프_trace는_ACK_상한_전후_tick과_제한_이유를_남긴다()
+    {
+        BeginSimulation(World, 1000u);
+        using PlayerInputStream input = new PlayerInputStream(_udp, _session, () => _now);
+        List<InputEdgeTrace> traces = new List<InputEdgeTrace>();
+        input.EdgeTraced += trace => traces.Add(trace);
+
+        input.MarkResolved(1005u);
+        _now += 100f;
+        input.Publish(Sample(jump: true));
+
+        InputEdgeTrace attached = default;
+        bool found = false;
+        for (int index = 0; index < traces.Count; index++)
+        {
+            if (traces[index].Kind != InputEdgeKind.Jump ||
+                traces[index].Stage != InputEdgeTraceStage.Attached)
+            {
+                continue;
+            }
+
+            attached = traces[index];
+            found = true;
+            break;
+        }
+
+        Assert.IsTrue(found);
+        Assert.AreEqual(1005u, attached.LastResolvedTickAtCreation);
+        Assert.Greater(attached.DesiredTickBeforeClamp, attached.AssignedTickAfterClamp);
+        Assert.AreEqual(
+            1005u + PlayerInputStream.MaximumResolvedTickLead,
+            attached.AssignedTickAfterClamp);
+        Assert.AreEqual(
+            GuestInputTickClampReason.MaximumResolvedLead,
+            attached.ClampReason);
     }
 
     /// <summary>
@@ -450,7 +1195,7 @@ public sealed class HostAuthorityServiceTests
         input.Publish(Sample());
         PlayerInputBatchRequest second = (PlayerInputBatchRequest)_udp.Sent[1];
 
-        Assert.AreEqual(2, second.Commands.Count);
+        Assert.GreaterOrEqual(second.Commands.Count, 2);
         Assert.AreEqual(first.Commands[0].InputTick, second.Commands[0].InputTick,
             "재전송된 명령의 tick이 바뀌었다.");
     }
@@ -554,13 +1299,16 @@ public sealed class HostAuthorityServiceTests
             _now += 0.04f;
         }
 
-        Assert.AreEqual(5, input.UnresolvedCount, "송신했다고 history를 지웠다.");
+        IReadOnlyList<PlayerInputCommand> beforeResolve = input.GetUnresolvedCommands();
+        Assert.GreaterOrEqual(beforeResolve.Count, 5, "송신했다고 history를 지웠다.");
+        uint resolvedTick = beforeResolve[beforeResolve.Count - 3].InputTick;
+        uint firstRemainingTick = beforeResolve[beforeResolve.Count - 2].InputTick;
 
-        input.MarkResolved(ticks[2]);
+        input.MarkResolved(resolvedTick);
 
         Assert.AreEqual(2, input.UnresolvedCount);
-        Assert.IsFalse(input.TryGetCommand(ticks[2], out _), "확정된 tick이 남아 있다.");
-        Assert.IsTrue(input.TryGetCommand(ticks[3], out _), "확정되지 않은 tick을 지웠다.");
+        Assert.IsFalse(input.TryGetCommand(resolvedTick, out _), "확정된 tick이 남아 있다.");
+        Assert.IsTrue(input.TryGetCommand(firstRemainingTick, out _), "확정되지 않은 tick을 지웠다.");
     }
 
     /// <summary>
@@ -1158,5 +1906,26 @@ public sealed class HostAuthorityServiceTests
 
         Assert.AreEqual(0, phases, "모르는 페이즈를 발행했습니다.");
         Assert.AreEqual(1, spawns, "모르는 페이즈 하나 때문에 Spawn까지 버렸습니다.");
+    }
+
+    private sealed class RecordingInputActor : IHostAuthoritativeActor
+    {
+        public RecordingInputActor(uint entityIdentifier)
+        {
+            EntityIdentifier = entityIdentifier;
+        }
+
+        public uint EntityIdentifier { get; }
+        public uint StateRevision => 0;
+        public List<HostResolvedInput> Inputs { get; } = new List<HostResolvedInput>();
+        public int JumpCount { get; private set; }
+
+        public void Simulate(in HostResolvedInput input, float fixedDeltaTime)
+        {
+            Inputs.Add(input);
+            if (input.Command.JumpPressed) JumpCount++;
+        }
+
+        public CharacterMotorState CaptureMotorState() => default;
     }
 }

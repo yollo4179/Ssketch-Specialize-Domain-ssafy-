@@ -184,3 +184,47 @@ Drawing에서 Chaos로 넘어가지 않던 문제는 UDP 이동과 별개였다.
 
 정상 실행 시 서버 로그에는 첫 낮과 이후 경계마다 `world_phase_accepted`가 기록된다.
 Drawing의 `phase=1` 다음에는 설정된 낮 시간이 지난 뒤 Chaos의 `phase=2`가 와야 한다.
+
+## 2026-09-19 보완: 긴 입력 tick 공백의 제한 backfill
+
+Unity 클라이언트의 `PlayerInputStream`은 렌더 프레임 사이에 목표 입력 tick이 여러 칸
+전진하면 직전 held 입력으로 중간 tick을 보충한다. Jump와 Fire는 edge이므로 보충 tick에
+복제하지 않고 현재 목표 tick에만 한 번 기록한다.
+
+기존 구현은 중간 tick이 3개 이하일 때만 전부 보충했다. 중간 tick이 4개 이상이면 상한
+3개를 보충하는 대신 중간 tick 전체를 생략하고 현재 목표 tick만 기록했다. 저FPS나 순간
+프레임 정체가 클수록 이동 입력 시간이 더 많이 사라질 수 있는 구조였다.
+
+수정된 정책은 공백 크기와 관계없이 앞쪽 중간 tick을 최대 3개까지 보충한다.
+
+```text
+직전 기록 tick 1000, 목표 tick 1004
+    → 1001~1003: 직전 held 입력
+    → 1004: 현재 입력과 Jump/Fire edge
+
+직전 기록 tick 1000, 목표 tick 1005
+    → 1001~1003: 직전 held 입력
+    → 1004: 생성하지 않음
+    → 1005: 현재 입력과 Jump/Fire edge
+```
+
+상한을 유지하는 이유는 씬 로딩이나 긴 OS 정지 뒤의 과거 입력을 한 프레임에 무제한
+재실행하지 않기 위해서다. 보충되지 않은 tick은 Unity 호스트의 `HostInputBuffer`가 기존
+정책대로 최근 held 입력 또는 neutral fallback으로 확정한다. 따라서 이 변경은 긴 공백을
+완전히 연속화하는 것이 아니라, 최소 3tick의 이동 의도를 보존하는 제한적 개선이다.
+
+회귀 테스트는 다음 계약을 확인한다.
+
+- 중간 tick이 3개이면 세 개 모두 직전 held 입력으로 생성한다.
+- 중간 tick이 4개 이상이어도 앞쪽 세 개를 생성하고 현재 목표 tick을 추가한다.
+- 보충 tick에는 Jump/Fire edge와 shot identifier를 복제하지 않는다.
+- Jump/Fire edge는 긴 공백 뒤에도 현재 목표 tick에 정확히 한 번 기록한다.
+- 호스트가 fallback으로 이미 확정한 tick은 뒤늦게 backfill하거나 게스트에서 다시 예측하지 않는다.
+
+2026-09-19 Unity 6000.3.22f1 EditMode에서 `HostAuthorityServiceTests` **55/55 통과**로
+위 계약과 기존 입력 history·snapshot 동작을 함께 확인했다.
+
+이 개선만으로 간헐적 점프 실패 원인이 해결됐다고 판단하지 않는다. 점프 실패는 같은
+WorldContext·EntityId·InputTick을 기준으로 게스트 명령 생성과 송신, 호스트 입력 삽입 결과,
+호스트의 실제 점프 허용 여부, 확정 snapshot과 게스트 Y축 재조정을 연결해 별도로 확인한다.
+`LastResolvedInputTick`은 fallback으로 확정한 tick도 전진하므로 점프 실행 성공의 증거가 아니다.

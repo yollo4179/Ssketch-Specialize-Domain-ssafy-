@@ -1,5 +1,28 @@
 # AI Handoff
 
+## 2026-09-18 — 입력 tick 1~3개 누락 backfill
+
+- 원인: 렌더 `Update()` 사이에 목표 입력 tick이 여러 칸 전진해도 `PlayerInputStream.Record`가
+  마지막 목표 tick 하나만 만들었고, 게스트 예측도 마지막 명령 하나만 실행했다.
+- 변경: 직전 입력과 새 목표 사이의 중간 tick을 최대 3개까지 직전 held 상태로 생성한다.
+  현재 프레임 상태와 Jump/Fire edge는 마지막 목표 tick에만 넣는다. `Publish`가 생성 수를
+  반환하며 `HostAuthorityLocalCharacter`는 게스트에서 생성된 모든 명령을 순서대로 예측한다.
+- 이미 호스트가 fallback으로 확정한 tick은 늦게 만들거나 예측하지 않는다. 생성 tick과
+  확정 tick 중 더 최신인 경계 다음부터만 backfill한다.
+- 네트워크: 기존 2000 batch/history 재전송을 그대로 사용한다. C++ 서버는 중계 역할을
+  유지하고 Unity 호스트가 tick 차례에 물리를 확정한다. 패킷·서버 변경 없음.
+- 테스트: `HostAuthorityServiceTests`에 3개 중간 tick 연속 생성 및 batch 포함, edge 단일
+  기록, 4개 이상 공백 제한, uint wrap-around, 확정 tick 재실행 방지 사례를 추가했다.
+- 검증: Unity가 생성한 Roslyn 응답 파일로 Runtime/Editor 전체 소스를 컴파일했고 오류 0,
+  기존 경고만 확인했다. 수정 DLL이 포함된 빌드를 4클라이언트로 실행했고 guest2 일반 보정
+  빈도가 이전 대비 약 58% 감소했다. guest2·guest3의 잔여 일반 보정 125건은 모두 같은 tick
+  또는 직전 tick의 호스트 fallback과 연결됐다. Unity 프로젝트가 다른 인스턴스에서 열려
+  있어 배치 Test Runner는 실행하지 못했다.
+- 후속: 상대 화면에서 보이는 간헐적 끊김을 확정하려면 상세 fallback 로그를 1초 집계로
+  경량화하고 snapshot 도착 간격·같은 프레임 수신·외삽 비율을 추가해야 한다. 전체 분석은
+  `RUBBER_BANDING_POST_BACKFILL_LOG_ANALYSIS_2026-09-18.md`에 있다.
+- 보존: 기존 폰트·UI texture meta·렌더 설정·서버 헤더 변경은 건드리지 않았다.
+
 ## 2026-09-18 — 평가 UI 임시 씬 Play Mode 체험
 
 - `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 누르면 현재 씬 구성을 기록하고 저장되지 않는 빈 씬으로 전환한 뒤 Play Mode에서 실제 평가 프리팹을 연다.
@@ -22,7 +45,6 @@
 - 평가 완료 버튼의 기존 Woodland 이미지와 제출 이벤트는 유지했다. 점수 0~5, 60자 제한, 재평가 복원, ESC 종료도 변경하지 않았다.
 - `MorningReviewArtBuilder`와 프리팹을 같은 레이아웃으로 동기화하고, 렌더 검증기의 전후 계층 검사 및 5점 테스트 기대값을 정리했다.
 - Runtime 빌드 오류 0, Editor 빌드 오류 0(기존 경고 21개). 프로젝트를 점유한 다른 Unity 인스턴스 때문에 Test Runner·Play Mode 렌더는 실행하지 못했다.
-
 
 ## 2026-09-18 — 로딩 진행률 나무 판자 표시
 
@@ -244,7 +266,6 @@
 - 검증: Runtime/Editor dotnet build --no-restore 오류 0(Runtime 기존 경고 2개,
   Editor 경고 21개), 변경 파일 diff --check 통과.
   기존 UI 테스트의 표시/배치 기대값 수정. Unity Test Runner·Play Mode 시각 검증은 미실행.
-
 
 ## 2026-09-18 — V 키 안내 표시 누락 수정
 

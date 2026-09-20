@@ -198,6 +198,8 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
             _config,
             animatorDriver,
             rig.VisualRoot,
+            estimatedHostTick: () => _session.EstimatedHostTick,
+            simulationHz: _session.SimulationHz,
             predictionCollider: predictionCollider);
 
         _spawnedByEntity.Add(buffer.EntityIdentifier, character);

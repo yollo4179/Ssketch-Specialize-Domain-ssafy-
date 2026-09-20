@@ -131,6 +131,30 @@ public static class LogPrinter
             Debug.Log(message, context);
     }
 
+    /// <summary>
+    /// 고빈도 진단 로그를 stack trace 없이 출력합니다. 호출 위치가 메시지 태그로 이미
+    /// 구분되는 집계·tick 로그에 사용하며, 측정 자체가 프레임을 흔드는 일을 줄입니다.
+    /// </summary>
+    public static void LogNoStacktrace(
+        LogTag tag,
+        object message,
+        UnityEngine.Object context = null)
+    {
+        if (!TagEnabled.TryGetValue(tag, out bool enabled))
+        {
+            LogWarning($"[LogPrinter] (Tag Enabled 미등록) tag={tag}", context);
+            Debug.LogFormat(
+                LogType.Log, LogOption.NoStacktrace, context, "{0}", message);
+            return;
+        }
+
+        if (enabled)
+        {
+            Debug.LogFormat(
+                LogType.Log, LogOption.NoStacktrace, context, "{0}", message);
+        }
+    }
+
     public static void LogWarning(object message) => Debug.LogWarning(message);
     public static void LogWarning(object message, UnityEngine.Object context) => Debug.LogWarning(message, context);
 

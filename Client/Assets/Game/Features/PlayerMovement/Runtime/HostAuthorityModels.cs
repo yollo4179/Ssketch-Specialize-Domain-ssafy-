@@ -145,9 +145,9 @@ public readonly struct HostCharacterState
 /// 호스트가 확정한 상태 하나와 그것을 받은 시각입니다.
 /// </summary>
 /// <remarks>
-/// 보간은 <see cref="ReceivedAt"/>(로컬 시각)을 시간축으로 쓰고 <see cref="HostTick"/>은
-/// 순서·최신성 판단에만 씁니다. hostTick을 시간축으로 쓰면 호스트가 딸꾹질해서 두 tick을
-/// 5ms 간격으로 뱉는 순간 캐릭터가 순간이동합니다.
+/// 화면 보간의 시간축은 <see cref="HostTick"/>입니다. <see cref="ReceivedAt"/>은 패킷 도착
+/// 상태를 진단하는 데만 씁니다. Unity 메인 스레드가 여러 패킷을 한 프레임에 처리하더라도
+/// 호스트가 확정한 tick 간격은 변하지 않기 때문입니다.
 /// </remarks>
 public readonly struct HostCharacterSnapshot
 {
@@ -304,6 +304,58 @@ public sealed class HostSnapshotBuffer
         return true;
     }
 
+    /// <summary>
+    /// 호스트 tick 시간축에서 <paramref name="renderTick"/>을 감싸는 상태와 보간 계수를 찾습니다.
+    /// </summary>
+    /// <remarks>
+    /// uint tick의 wrap-around는 <paramref name="renderTick"/>과 가장 가까운 연속 값으로 펼칩니다.
+    /// <paramref name="t"/>가 1보다 크면 가장 최근 확정 상태 이후를 외삽해야 한다는 뜻입니다.
+    /// </remarks>
+    public bool TrySampleHostTick(
+        double renderTick,
+        out HostCharacterSnapshot from,
+        out HostCharacterSnapshot to,
+        out float t)
+    {
+        from = default;
+        to = default;
+        t = 0f;
+
+        if (Count == 0) return false;
+
+        if (Count == 1)
+        {
+            from = to = GetFromNewest(0);
+            return true;
+        }
+
+        for (int newer = 0; newer < Count - 1; newer++)
+        {
+            HostCharacterSnapshot candidateTo = GetFromNewest(newer);
+            HostCharacterSnapshot candidateFrom = GetFromNewest(newer + 1);
+            double fromTick = HostTickRenderClock.UnwrapNear(candidateFrom.HostTick, renderTick);
+
+            if (renderTick < fromTick) continue;
+
+            uint tickSpan = unchecked(candidateTo.HostTick - candidateFrom.HostTick);
+            if (tickSpan == 0u)
+            {
+                from = candidateFrom;
+                to = candidateTo;
+                t = 1f;
+                return true;
+            }
+
+            from = candidateFrom;
+            to = candidateTo;
+            t = (float)Math.Max(0.0, (renderTick - fromTick) / tickSpan);
+            return true;
+        }
+
+        from = to = GetFromNewest(Count - 1);
+        return true;
+    }
+
     private HostCharacterSnapshot GetFromNewest(int indexFromNewest)
     {
         int index = (_head - 1 - indexFromNewest) % Capacity;
@@ -321,6 +373,81 @@ public sealed class HostSnapshotBuffer
 
         float normalized = (value - start) / span;
         return normalized < 0f ? 0f : normalized;
+    }
+}
+
+/// <summary>
+/// 패킷 도착 시각과 독립적으로 일정한 속도로 흐르는 원격 캐릭터용 호스트 tick 시계입니다.
+/// </summary>
+/// <remarks>
+/// 세션의 추정 tick은 정수이므로 매 프레임 그대로 쓰면 60Hz 계단 현상이 생깁니다. 이 시계는
+/// 로컬 프레임 시간으로 소수 tick을 진행하고, 세션 추정값과 1tick 넘게 어긋날 때만 천천히
+/// 보정합니다. 큰 시계 변경은 월드 전환이나 재동기화로 보고 즉시 맞춥니다.
+/// </remarks>
+public sealed class HostTickRenderClock
+{
+    private const double QuantizationDeadZoneTicks = 1.0;
+    private const double MaximumCorrectionTicksPerSecond = 2.0;
+    private const double SnapThresholdSeconds = 0.5;
+
+    private bool _initialized;
+    private float _lastLocalTime;
+    private double _renderTick;
+
+    public double Advance(
+        float localTime,
+        uint estimatedHostTick,
+        ushort simulationHz,
+        float interpolationDelaySeconds)
+    {
+        double hz = Math.Max(1.0, simulationHz);
+        double delayTicks = Math.Max(0f, interpolationDelaySeconds) * hz;
+
+        if (!_initialized)
+        {
+            _initialized = true;
+            _lastLocalTime = localTime;
+            _renderTick = estimatedHostTick - delayTicks;
+            return _renderTick;
+        }
+
+        float elapsed = localTime - _lastLocalTime;
+        if (elapsed < 0f) elapsed = 0f;
+        _lastLocalTime = localTime;
+        _renderTick += elapsed * hz;
+
+        double desiredTick = UnwrapNear(estimatedHostTick, _renderTick) - delayTicks;
+        double errorTicks = desiredTick - _renderTick;
+        double snapThresholdTicks = hz * SnapThresholdSeconds;
+        if (Math.Abs(errorTicks) >= snapThresholdTicks)
+        {
+            _renderTick = desiredTick;
+            return _renderTick;
+        }
+
+        // EstimatedHostTick의 정수 내림 때문에 생기는 1tick 이내 오차는 건드리지 않습니다.
+        double correctionError = Math.Abs(errorTicks) <= QuantizationDeadZoneTicks
+            ? 0.0
+            : errorTicks - Math.Sign(errorTicks) * QuantizationDeadZoneTicks;
+        double maximumCorrection = MaximumCorrectionTicksPerSecond * elapsed;
+        _renderTick += Math.Max(-maximumCorrection, Math.Min(maximumCorrection, correctionError));
+        return _renderTick;
+    }
+
+    public void Reset()
+    {
+        _initialized = false;
+        _lastLocalTime = 0f;
+        _renderTick = 0.0;
+    }
+
+    /// <summary>uint tick을 <paramref name="reference"/>에 가장 가까운 연속 tick으로 펼칩니다.</summary>
+    public static double UnwrapNear(uint tick, double reference)
+    {
+        double referenceWhole = Math.Floor(reference);
+        uint wrappedReference = unchecked((uint)(long)referenceWhole);
+        int signedDistance = unchecked((int)(tick - wrappedReference));
+        return referenceWhole + signedDistance;
     }
 }
 

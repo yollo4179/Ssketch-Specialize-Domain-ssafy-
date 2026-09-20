@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>
@@ -12,7 +13,26 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HostAuthorityWorldBridge : MonoBehaviour
 {
+    private const string DisableDetailedInputDiagnosticsArgument =
+        "-disable-rubber-banding-detail";
+
+    /// <summary>일반 입력별 삽입과 tick별 fallback 상세 문자열을 출력할지를 나타내는 상태입니다.</summary>
+    private static readonly bool DetailedInputDiagnosticsEnabled =
+        ReadDetailedInputDiagnosticsEnabled();
+
+    /// <summary>게스트 입력 batch의 월드 검증부터 명령별 처리가 끝날 때까지를 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker GuestInputHandlerProfilerMarker =
+        new ProfilerMarker("HostAuthority.PlayerInputBatch.Handler");
+    /// <summary>게스트 명령 하나를 권위 입력 버퍼에 삽입하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker GuestInputSubmitProfilerMarker =
+        new ProfilerMarker("HostAuthority.PlayerInputBatch.SubmitInput");
+    /// <summary>게스트 명령의 최초 삽입 통계와 상세 로그를 기록하는 구간을 나타내는 상태입니다.</summary>
+    private static readonly ProfilerMarker GuestInputDiagnosticsProfilerMarker =
+        new ProfilerMarker("HostAuthority.PlayerInputBatch.Diagnostics");
+
     private const int MinimumHostFrameRate = 60;
+    private const float DiagnosticsIntervalSeconds = 1f;
+    private const int MaximumGuestInputBatchesPerTick = 64;
 
     private readonly Dictionary<uint, HostAuthoritativeCharacter> _actors = new();
     // 권위 actor 를 어떤 캐릭터로 세웠는지. 스킨이 바뀜으면 이 값과 달라집니다.
@@ -57,10 +77,130 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         public Quaternion Rotation { get; }
         public float VisualYaw { get; }
     }
+
+    private readonly struct InputDiagnosticsSnapshot
+    {
+        public InputDiagnosticsSnapshot(HostInputDiagnostics diagnostics)
+        {
+            Accepted = diagnostics.Accepted;
+            Duplicates = diagnostics.Duplicates;
+            Conflicts = diagnostics.Conflicts;
+            Stale = diagnostics.Stale;
+            Invalid = diagnostics.Invalid;
+            CapacityRejected = diagnostics.CapacityRejected;
+            ReceivedResolved = diagnostics.ReceivedResolved;
+            HeldFallbacks = diagnostics.HeldFallbacks;
+            NeutralFallbacks = diagnostics.NeutralFallbacks;
+        }
+
+        public int Accepted { get; }
+        public int Duplicates { get; }
+        public int Conflicts { get; }
+        public int Stale { get; }
+        public int Invalid { get; }
+        public int CapacityRejected { get; }
+        public int ReceivedResolved { get; }
+        public int HeldFallbacks { get; }
+        public int NeutralFallbacks { get; }
+
+        /// <summary>새 입력 버퍼로 교체되어 누계가 이전 기준선보다 작아졌는지를 나타내는 상태입니다.</summary>
+        public bool HasRegressedFrom(in InputDiagnosticsSnapshot previous) =>
+            Accepted < previous.Accepted ||
+            Duplicates < previous.Duplicates ||
+            Conflicts < previous.Conflicts ||
+            Stale < previous.Stale ||
+            Invalid < previous.Invalid ||
+            CapacityRejected < previous.CapacityRejected ||
+            ReceivedResolved < previous.ReceivedResolved ||
+            HeldFallbacks < previous.HeldFallbacks ||
+            NeutralFallbacks < previous.NeutralFallbacks;
+    }
+
+    /// <summary>고유 게스트 명령의 첫 호스트 삽입 결과를 1초 동안 집계하는 상태입니다.</summary>
+    private sealed class GuestInsertWindow
+    {
+        public int FirstArrivals;
+        public int Accepted;
+        public int RejectedStale;
+        public int OtherRejected;
+        public int EdgeCommands;
+        public int NonPositiveSlack;
+        public int OneTickSlack;
+        public int MinimumSlack;
+        public int MaximumSlack;
+        public bool HasSlack;
+        public int QueuedBeforeResolveStale;
+        public double QueueWaitMillisecondsTotal;
+        public double MaximumQueueWaitMilliseconds;
+        public int QueueWaitSamples;
+
+        public void Reset()
+        {
+            FirstArrivals = 0;
+            Accepted = 0;
+            RejectedStale = 0;
+            OtherRejected = 0;
+            EdgeCommands = 0;
+            NonPositiveSlack = 0;
+            OneTickSlack = 0;
+            MinimumSlack = 0;
+            MaximumSlack = 0;
+            HasSlack = false;
+            QueuedBeforeResolveStale = 0;
+            QueueWaitMillisecondsTotal = 0d;
+            MaximumQueueWaitMilliseconds = 0d;
+            QueueWaitSamples = 0;
+        }
+    }
+
+    /// <summary>게스트별 연속 fallback과 이동 중 Neutral을 1초 동안 집계하는 상태입니다.</summary>
+    private sealed class GuestResolutionWindow
+    {
+        public int CurrentFallbackRun;
+        public int MaximumFallbackRun;
+        public int MovingNeutralTicks;
+        public bool LastReceivedWasMoving;
+
+        public void Observe(in HostResolvedInput input)
+        {
+            if (input.Source == HostInputResolutionSource.Received)
+            {
+                CurrentFallbackRun = 0;
+                LastReceivedWasMoving =
+                    input.Command.MoveX != 0 || input.Command.MoveZ != 0;
+                return;
+            }
+
+            CurrentFallbackRun++;
+            MaximumFallbackRun = Math.Max(MaximumFallbackRun, CurrentFallbackRun);
+            if (input.Source == HostInputResolutionSource.NeutralFallback &&
+                LastReceivedWasMoving)
+            {
+                MovingNeutralTicks++;
+            }
+        }
+
+        public void ResetWindow()
+        {
+            // 연속 공백은 1초 경계를 넘어갈 수 있으므로 현재 길이는 유지하는 상태입니다.
+            MaximumFallbackRun = CurrentFallbackRun;
+            MovingNeutralTicks = 0;
+        }
+    }
+
     private readonly List<GameObject> _remoteActors = new();
     private readonly HashSet<uint> _registeredCharacterEntities = new();
     private readonly Dictionary<uint, bool> _stunStateByEntity = new();
     private readonly Dictionary<uint, uint> _lastStunSnapshotTickByEntity = new();
+    private readonly Dictionary<uint, InputDiagnosticsSnapshot> _lastInputDiagnosticsByEntity = new();
+    /// <summary>같은 Entity·InputTick 재전송을 첫 도착 통계에서 제외하는 키를 나타내는 상태입니다.</summary>
+    private readonly HashSet<ulong> _observedGuestInputCommands = new();
+    /// <summary>Entity별 고유 명령 첫 삽입 여유를 1초 단위로 집계하는 상태입니다.</summary>
+    private readonly Dictionary<uint, GuestInsertWindow> _guestInsertWindowByEntity = new();
+    /// <summary>actor 교체가 걸쳐 완전하지 않은 다음 입력 요약의 사유를 나타내는 상태입니다.</summary>
+    private readonly Dictionary<uint, string> _partialInputSummaryReasonByEntity = new();
+    /// <summary>게스트별 연속 fallback과 이동 중 Neutral 집계를 나타내는 상태입니다.</summary>
+    private readonly Dictionary<uint, GuestResolutionWindow> _guestResolutionWindowByEntity = new();
 
     private IHostAuthoritySession _session;
     private IUdpNetworkClient _udp;
@@ -87,9 +227,58 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private uint _nextSnapshotIdentifier = 1;
     private int _snapshotStride = 2;
     private bool _running;
+    private bool _guestVisualInterpolationEnabled;
+    private bool _guestVisualMeasurementEnabled;
     private bool _hostPerformanceModeApplied;
     private int _previousVSyncCount;
     private int _previousTargetFrameRate;
+    private double _diagnosticsWindowStartedAt;
+    private float _diagnosticsMaximumFrameDelta;
+    private int _diagnosticsUpdateCalls;
+    private ulong _diagnosticsLastFixedUpdateCalls;
+    private ulong _diagnosticsLastSimulationSteps;
+    /// <summary>입력 공급 규칙을 검사할 수 있었던 로컬 호스트 실행 tick 수를 나타내는 상태입니다.</summary>
+    private int _localEligibleSteps;
+    /// <summary>Resolve 전에 올바른 로컬 명령이 실제 입력 버퍼에 준비된 tick 수를 나타내는 상태입니다.</summary>
+    private int _localPreparedTicks;
+    /// <summary>로컬 최초 제출이 이미 확정된 tick이라 거절된 횟수를 나타내는 상태입니다.</summary>
+    private int _localFirstSubmitStale;
+    /// <summary>준비한 지속 입력과 실제 소비한 지속 입력이 달랐던 tick 수를 나타내는 상태입니다.</summary>
+    private int _localHeldMismatchTicks;
+    /// <summary>유효한 비중립 입력이 있었지만 Neutral fallback을 소비한 tick 수를 나타내는 상태입니다.</summary>
+    private int _localAvoidableNeutral;
+    /// <summary>pre-tick 전용 큐에서 실제 전달한 게스트 입력 batch 수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputBatches;
+    /// <summary>pre-tick 전용 큐에서 실제 전달한 게스트 입력 command 수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputCommands;
+    /// <summary>빈 큐 확인을 포함해 pre-tick 입력 Pump를 호출한 횟수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputPumpCalls;
+    /// <summary>한 개 이상의 batch를 실제 전달한 pre-tick 입력 Pump 호출 횟수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputNonEmptyPumpCalls;
+    /// <summary>빈 큐 확인을 포함한 모든 pre-tick 입력 Pump 호출 경과시간 합계를 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputTotalPumpElapsedMilliseconds;
+    /// <summary>batch를 실제 전달한 pre-tick 입력 Pump 호출 경과시간 합계를 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputNonEmptyPumpElapsedMilliseconds;
+    /// <summary>틱별 처리 상한 때문에 전용 큐를 남긴 횟수를 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputBudgetExhausted;
+    /// <summary>상한 도달 때 남은 전용 입력 batch 수의 최댓값을 나타내는 상태입니다.</summary>
+    private int _preTickGuestInputMaximumRemaining;
+    /// <summary>pre-tick에서 처리한 입력 batch의 최대 큐 대기시간을 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputMaximumQueueWaitMilliseconds;
+    /// <summary>pre-tick 입력 Pump 한 번의 최대 메인 스레드 처리시간을 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputMaximumPumpElapsedMilliseconds;
+    /// <summary>상한 때문에 남은 가장 오래된 batch의 최대 대기시간을 나타내는 상태입니다.</summary>
+    private double _preTickGuestInputOldestRemainingWaitMilliseconds;
+    /// <summary>전용 입력 Pump 구독자 안에서 command 수를 집계 중인지를 나타내는 상태입니다.</summary>
+    private bool _isPumpingGuestInputsBeforeTick;
+    /// <summary>현재 tick에서 실제 입력 버퍼에 준비됐다고 확인한 로컬 명령이 있는지를 나타내는 상태입니다.</summary>
+    private bool _hasExpectedLocalInput;
+    /// <summary>현재 tick에서 실제 소비 내용과 비교할 로컬 명령을 나타내는 상태입니다.</summary>
+    private HostInputCommand _expectedLocalInput;
+    /// <summary>현재 로컬 명령에 연결된 점프 진단 이벤트 번호를 나타내는 상태입니다.</summary>
+    private uint _expectedJumpEventIdentifier;
+    /// <summary>현재 로컬 명령에 연결된 발사 진단 이벤트 번호를 나타내는 상태입니다.</summary>
+    private uint _expectedFireEventIdentifier;
 
     public bool IsLocalAuthorityHost =>
         _session != null &&
@@ -143,6 +332,12 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 대기실은 개울이 원점을 가로지르므로 권위 actor도 맵이 정한 자리에 세웁니다.
         _spawnPoint = spawnPoint ?? NetworkCharacterSpawner.DefaultSpawnPoint;
         _characters = characters;
+        string[] commandLineArguments = Environment.GetCommandLineArgs();
+        _guestVisualInterpolationEnabled =
+            HostAuthorityGuestVisualInterpolator.IsEnabledFromArguments(commandLineArguments);
+        _guestVisualMeasurementEnabled =
+            HostAuthorityGuestVisualInterpolator.IsMeasurementEnabledFromArguments(
+                commandLineArguments);
 
         // 2001는 릴레이가 actorEntityId를 세션 값으로 덮어쓴 메시지입니다. 2000을
         // 호스트가 직접 구독하면 클라이언트가 다른 actor를 가장할 수 있습니다.
@@ -151,7 +346,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             _udp.Messages.Subscribe<HostClockProbeNotification>(OnClockProbe);
         _stunLogSubscription =
             _udp.Messages.Subscribe<WorldSnapshotNotification>(OnSnapshotForStunLog);
-        _localInput.CommandRecorded += OnLocalCommandRecorded;
+        _localInput.EdgeTraced += OnLocalEdgeTraced;
         _session.Started += OnSimulationStarted;
         _session.Ended += OnSimulationEnded;
         _session.WorldChanged += OnWorldChanged;
@@ -194,7 +389,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         if (_room != null)
             _room.Changed -= OnRoomChangedForSkins;
         if (_localInput != null)
-            _localInput.CommandRecorded -= OnLocalCommandRecorded;
+            _localInput.EdgeTraced -= OnLocalEdgeTraced;
 
         _inputSubscription?.Dispose();
         _inputSubscription = null;
@@ -213,6 +408,202 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 설정 UI나 포커스 전환이 런타임 값을 다시 적용하더라도, 권위 호스트의
         // 60Hz 물리와 네트워크 Pump가 렌더링 대기에 묶이지 않게 유지합니다.
         MaintainHostPerformanceMode();
+        _diagnosticsUpdateCalls++;
+        _diagnosticsMaximumFrameDelta =
+            Mathf.Max(_diagnosticsMaximumFrameDelta, Time.unscaledDeltaTime);
+        TryLogHostDiagnostics(Time.realtimeSinceStartupAsDouble);
+    }
+
+    private void TryLogHostDiagnostics(double now)
+    {
+        if (!_running || _runner == null || _runner.Simulation == null)
+            return;
+
+        double duration = now - _diagnosticsWindowStartedAt;
+        if (duration < DiagnosticsIntervalSeconds) return;
+
+        ulong fixedUpdateCalls = _runner.FixedUpdateCalls;
+        ulong simulationSteps = _runner.SimulationSteps;
+        ulong fixedCallsDelta = fixedUpdateCalls - _diagnosticsLastFixedUpdateCalls;
+        ulong stepsDelta = simulationSteps - _diagnosticsLastSimulationSteps;
+        HostWorldSimulation simulation = _runner.Simulation;
+        HostWorldContext world = _session.World;
+
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-simulation] time={now:F3} frame={Time.frameCount} " +
+            $"focused={(Application.isFocused ? 1 : 0)} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"windowMs={duration * 1000d:F1} updates={_diagnosticsUpdateCalls} " +
+            $"updateHz={_diagnosticsUpdateCalls / duration:F1} fixedCalls={fixedCallsDelta} " +
+            $"fixedHz={fixedCallsDelta / duration:F1} steps={stepsDelta} " +
+            $"stepHz={stepsDelta / duration:F1} maxFrameMs={_diagnosticsMaximumFrameDelta * 1000f:F1} " +
+            $"nextHostTick={simulation.NextTick} " +
+            $"lastCompletedTick={(simulation.HasCompletedTick ? simulation.LastCompletedTick : 0u)} " +
+            $"actors={simulation.ActorCount}",
+            this);
+
+        foreach (uint entityIdentifier in _actors.Keys)
+        {
+            if (!simulation.TryGetInputBuffer(entityIdentifier, out HostInputBuffer buffer))
+                continue;
+
+            InputDiagnosticsSnapshot current = new InputDiagnosticsSnapshot(buffer.Diagnostics);
+            bool hasPrevious = _lastInputDiagnosticsByEntity.TryGetValue(
+                entityIdentifier, out InputDiagnosticsSnapshot previous);
+
+            // actor 교체는 같은 EntityId에 누계가 0인 새 입력 버퍼를 연결할 수 있습니다.
+            // 이전 세대의 누계를 빼면 음수 처리량이 되므로, 이 창은 합산하지 않고 새
+            // 버퍼의 현재 누계를 다음 창의 기준선으로 다시 잡습니다.
+            if (hasPrevious && current.HasRegressedFrom(previous))
+            {
+                LogPrinter.LogNoStacktrace(
+                    LogTag.RubberBanding,
+                    $"[rubber-banding][host-input-summary-reset] time={now:F3} frame={Time.frameCount} " +
+                    $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+                    $"entity={entityIdentifier} reason=counter-regressed summaryValid=0 partial=1 " +
+                    $"previousAccepted={previous.Accepted} currentAccepted={current.Accepted} " +
+                    $"previousResolved={previous.ReceivedResolved} currentResolved={current.ReceivedResolved}",
+                    this);
+
+                _lastInputDiagnosticsByEntity[entityIdentifier] = current;
+                _partialInputSummaryReasonByEntity.Remove(entityIdentifier);
+                if (_guestInsertWindowByEntity.TryGetValue(
+                        entityIdentifier, out GuestInsertWindow invalidWindow))
+                {
+                    invalidWindow.Reset();
+                }
+                if (_guestResolutionWindowByEntity.TryGetValue(
+                        entityIdentifier, out GuestResolutionWindow invalidResolutionWindow))
+                {
+                    invalidResolutionWindow.ResetWindow();
+                }
+                continue;
+            }
+
+            int accepted = current.Accepted - previous.Accepted;
+            int duplicates = current.Duplicates - previous.Duplicates;
+            int conflicts = current.Conflicts - previous.Conflicts;
+            int stale = current.Stale - previous.Stale;
+            int invalid = current.Invalid - previous.Invalid;
+            int capacityRejected = current.CapacityRejected - previous.CapacityRejected;
+            int receivedResolved = current.ReceivedResolved - previous.ReceivedResolved;
+            int heldFallbacks = current.HeldFallbacks - previous.HeldFallbacks;
+            int neutralFallbacks = current.NeutralFallbacks - previous.NeutralFallbacks;
+            _guestInsertWindowByEntity.TryGetValue(
+                entityIdentifier, out GuestInsertWindow insertWindow);
+            _guestResolutionWindowByEntity.TryGetValue(
+                entityIdentifier, out GuestResolutionWindow resolutionWindow);
+            bool isPartial = _partialInputSummaryReasonByEntity.TryGetValue(
+                entityIdentifier, out string partialReason);
+            double averageQueueWaitMilliseconds =
+                insertWindow != null && insertWindow.QueueWaitSamples > 0
+                    ? insertWindow.QueueWaitMillisecondsTotal / insertWindow.QueueWaitSamples
+                    : 0d;
+
+            LogPrinter.LogNoStacktrace(
+                LogTag.RubberBanding,
+                $"[rubber-banding][host-input-summary] time={now:F3} frame={Time.frameCount} " +
+                $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+                $"entity={entityIdentifier} windowMs={duration * 1000d:F1} " +
+                $"summaryValid={(isPartial ? 0 : 1)} partial={(isPartial ? 1 : 0)} " +
+                $"partialReason={(isPartial ? partialReason : "none")} " +
+                $"accepted={accepted} duplicate={duplicates} stale={stale} conflict={conflicts} " +
+                $"invalid={invalid} capacityRejected={capacityRejected} " +
+                $"receivedResolved={receivedResolved} heldFallback={heldFallbacks} " +
+                $"neutralFallback={neutralFallbacks} pending={buffer.Count} " +
+                $"lastResolvedTick={(buffer.HasResolvedTick ? buffer.LastResolvedTick : 0u)} " +
+                $"firstArrivals={insertWindow?.FirstArrivals ?? 0} " +
+                $"firstAccepted={insertWindow?.Accepted ?? 0} " +
+                $"firstStale={insertWindow?.RejectedStale ?? 0} " +
+                $"firstOtherRejected={insertWindow?.OtherRejected ?? 0} " +
+                $"firstEdgeCommands={insertWindow?.EdgeCommands ?? 0} " +
+                $"insertSlackNonPositive={insertWindow?.NonPositiveSlack ?? 0} " +
+                $"insertSlackOne={insertWindow?.OneTickSlack ?? 0} " +
+                $"insertSlackMin={(insertWindow != null && insertWindow.HasSlack ? insertWindow.MinimumSlack : 0)} " +
+                $"insertSlackMax={(insertWindow != null && insertWindow.HasSlack ? insertWindow.MaximumSlack : 0)} " +
+                $"queuedBeforeResolveStale={insertWindow?.QueuedBeforeResolveStale ?? 0} " +
+                $"hostQueueWaitAvgMs={averageQueueWaitMilliseconds:F3} " +
+                $"hostQueueWaitMaxMs={insertWindow?.MaximumQueueWaitMilliseconds ?? 0d:F3} " +
+                $"maxFallbackRun={resolutionWindow?.MaximumFallbackRun ?? 0} " +
+                $"movingNeutralTicks={resolutionWindow?.MovingNeutralTicks ?? 0}",
+                this);
+
+            _lastInputDiagnosticsByEntity[entityIdentifier] = current;
+            _partialInputSummaryReasonByEntity.Remove(entityIdentifier);
+            insertWindow?.Reset();
+            resolutionWindow?.ResetWindow();
+        }
+
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-local-pre-tick] time={now:F3} frame={Time.frameCount} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={_session.SelfEntityIdentifier} " +
+            $"windowMs={duration * 1000d:F1} eligibleSteps={_localEligibleSteps} " +
+            $"preparedTicks={_localPreparedTicks} localFirstSubmitStale={_localFirstSubmitStale} " +
+            $"heldMismatchTicks={_localHeldMismatchTicks} avoidableNeutral={_localAvoidableNeutral}",
+            this);
+
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-input-pre-tick-pump] time={now:F3} frame={Time.frameCount} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"windowMs={duration * 1000d:F1} batches={_preTickGuestInputBatches} " +
+            $"commands={_preTickGuestInputCommands} " +
+            $"detailOutput={(DetailedInputDiagnosticsEnabled ? 1 : 0)} " +
+            $"pumpCalls={_preTickGuestInputPumpCalls} " +
+            $"nonEmptyPumpCalls={_preTickGuestInputNonEmptyPumpCalls} " +
+            $"pumpTotalElapsedMs={_preTickGuestInputTotalPumpElapsedMilliseconds:F3} " +
+            $"nonEmptyPumpTotalElapsedMs={_preTickGuestInputNonEmptyPumpElapsedMilliseconds:F3} " +
+            $"budgetExhausted={_preTickGuestInputBudgetExhausted} " +
+            $"maximumRemaining={_preTickGuestInputMaximumRemaining} " +
+            $"maximumQueueWaitMs={_preTickGuestInputMaximumQueueWaitMilliseconds:F3} " +
+            $"pumpMaxElapsedMs={_preTickGuestInputMaximumPumpElapsedMilliseconds:F3} " +
+            $"oldestRemainingWaitMs={_preTickGuestInputOldestRemainingWaitMilliseconds:F3}",
+            this);
+
+        _diagnosticsLastFixedUpdateCalls = fixedUpdateCalls;
+        _diagnosticsLastSimulationSteps = simulationSteps;
+        _diagnosticsWindowStartedAt = now;
+        _diagnosticsMaximumFrameDelta = 0f;
+        _diagnosticsUpdateCalls = 0;
+        ResetLocalPreTickDiagnostics();
+    }
+
+    private void ResetHostDiagnostics(double now)
+    {
+        _diagnosticsWindowStartedAt = now;
+        _diagnosticsMaximumFrameDelta = 0f;
+        _diagnosticsUpdateCalls = 0;
+        _diagnosticsLastFixedUpdateCalls = _runner != null ? _runner.FixedUpdateCalls : 0ul;
+        _diagnosticsLastSimulationSteps = _runner != null ? _runner.SimulationSteps : 0ul;
+        _lastInputDiagnosticsByEntity.Clear();
+        _observedGuestInputCommands.Clear();
+        _guestInsertWindowByEntity.Clear();
+        _partialInputSummaryReasonByEntity.Clear();
+        _guestResolutionWindowByEntity.Clear();
+        ResetLocalPreTickDiagnostics();
+    }
+
+    private void ResetLocalPreTickDiagnostics()
+    {
+        _localEligibleSteps = 0;
+        _localPreparedTicks = 0;
+        _localFirstSubmitStale = 0;
+        _localHeldMismatchTicks = 0;
+        _localAvoidableNeutral = 0;
+        _preTickGuestInputBatches = 0;
+        _preTickGuestInputCommands = 0;
+        _preTickGuestInputPumpCalls = 0;
+        _preTickGuestInputNonEmptyPumpCalls = 0;
+        _preTickGuestInputTotalPumpElapsedMilliseconds = 0d;
+        _preTickGuestInputNonEmptyPumpElapsedMilliseconds = 0d;
+        _preTickGuestInputBudgetExhausted = 0;
+        _preTickGuestInputMaximumRemaining = 0;
+        _preTickGuestInputMaximumQueueWaitMilliseconds = 0d;
+        _preTickGuestInputMaximumPumpElapsedMilliseconds = 0d;
+        _preTickGuestInputOldestRemainingWaitMilliseconds = 0d;
     }
 
     private void OnApplicationFocus(bool hasFocus)
@@ -251,13 +642,23 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
         _runner.enabled = false;
         _runner.Configure(_session.SimulationHz, _session.StartHostTick);
+        _runner.Simulation.TickPreparing += OnLocalTickPreparing;
         _runner.SnapshotCaptured += OnSnapshotCaptured;
+        ResetHostDiagnostics(Time.realtimeSinceStartupAsDouble);
 
         RegisterLocalActor();
         RegisterRemoteActors();
 
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-authority-guest-visual-interpolation] " +
+            $"enabled={(_guestVisualInterpolationEnabled ? 1 : 0)} " +
+            $"measurement={(_guestVisualMeasurementEnabled ? 1 : 0)} " +
+            $"mode=position-only renderBoundary=srp-camera delayTicks=1",
+            this);
+
         // PlayerInputStream이 추정 시계가 아니라 이 Runner의 실제 다음 tick을 사용하게
-        // 합니다. 따라서 로컬 빠른 경로는 다음 FixedUpdate에서 바로 소비됩니다.
+        // 합니다. 명령 생성은 TickPreparing에서 일어나므로 같은 tick의 Resolve보다 항상 앞섭니다.
         _localTickBinding?.Dispose();
         _localTickBinding = _localInput.BindAuthorityTickSource(
             () => _runner != null && _runner.Simulation != null
@@ -358,6 +759,24 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             HostAuthoritativeCharacter actor = instance.GetComponent<HostAuthoritativeCharacter>();
             if (actor == null) actor = instance.AddComponent<HostAuthoritativeCharacter>();
             actor.Configure(entityIdentifier, motor, animator);
+
+            if (_guestVisualMeasurementEnabled)
+            {
+                HostAuthorityGuestVisualInterpolator visualInterpolation =
+                    instance.GetComponent<HostAuthorityGuestVisualInterpolator>();
+                if (visualInterpolation == null)
+                {
+                    visualInterpolation =
+                        instance.AddComponent<HostAuthorityGuestVisualInterpolator>();
+                }
+
+                visualInterpolation.Configure(
+                    actor,
+                    rig.VisualRoot,
+                    _runner.Simulation.FixedDeltaTime,
+                    _guestVisualInterpolationEnabled);
+            }
+
             actor.InputResolved += OnActorInputResolved;
             _runner.RegisterActor(actor);
             _actors.Add(entityIdentifier, actor);
@@ -404,15 +823,174 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     private void OnInputBatch(PlayerInputBatchNotification batch)
     {
+        using ProfilerMarker.AutoScope handlerScope = GuestInputHandlerProfilerMarker.Auto();
         if (!_running || !IsLocalAuthorityHost || !_session.Accepts(batch.World)) return;
         if (!_actors.ContainsKey(batch.ActorEntityIdentifier)) return;
+        if (_isPumpingGuestInputsBeforeTick)
+            _preTickGuestInputCommands += batch.Commands.Count;
 
         for (int index = 0; index < batch.Commands.Count; index++)
         {
-            _runner.SubmitInput(
-                batch.ActorEntityIdentifier,
-                ToHostInput(batch.Commands[index]));
+            PlayerInputCommand guestCommand = batch.Commands[index];
+            bool isGuestCommand =
+                batch.ActorEntityIdentifier != _session.SelfEntityIdentifier;
+            bool isFirstArrival = isGuestCommand &&
+                _observedGuestInputCommands.Add(
+                    InputCommandKey(batch.ActorEntityIdentifier, guestCommand.InputTick));
+
+            bool hadResolvedBoundary = false;
+            uint lastResolvedAtInsert = 0;
+            long lastResolvedTimestamp = 0;
+            if (_runner.Simulation.TryGetInputBuffer(
+                    batch.ActorEntityIdentifier, out HostInputBuffer inputBuffer))
+            {
+                hadResolvedBoundary = inputBuffer.HasResolvedTick;
+                if (hadResolvedBoundary)
+                {
+                    lastResolvedAtInsert = inputBuffer.LastResolvedTick;
+                    lastResolvedTimestamp = inputBuffer.LastResolvedTimestamp;
+                }
+            }
+
+            // 삽입 직전 확정 경계를 읽은 뒤 같은 호출 스택에서 Submit합니다. 따라서
+            // insertSlackTicks는 네트워크 왕복 시간이 아니라, 호스트 버퍼에 실제로
+            // 처음 도착했을 때 해당 명령에 남아 있던 tick 기한을 나타내는 상태입니다.
+            long bufferInsertTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            HostInputInsertResult insertResult;
+            using (GuestInputSubmitProfilerMarker.Auto())
+            {
+                insertResult = _runner.SubmitInput(
+                    batch.ActorEntityIdentifier,
+                    ToHostInput(guestCommand));
+            }
+
+            if (!isFirstArrival) continue;
+
+            int insertSlackTicks = hadResolvedBoundary
+                ? unchecked((int)(guestCommand.InputTick - lastResolvedAtInsert))
+                : 0;
+            bool queuedBeforeResolve =
+                batch.ReceiveQueueEnteredTimestamp > 0 &&
+                lastResolvedTimestamp >= batch.ReceiveQueueEnteredTimestamp &&
+                hadResolvedBoundary &&
+                !HostTick.IsNewer(guestCommand.InputTick, lastResolvedAtInsert);
+            double queueWaitMilliseconds = TimestampDeltaMilliseconds(
+                batch.ReceiveQueueEnteredTimestamp,
+                bufferInsertTimestamp);
+            using (GuestInputDiagnosticsProfilerMarker.Auto())
+            {
+                RecordGuestFirstInsert(
+                    batch.ActorEntityIdentifier,
+                    guestCommand,
+                    insertResult,
+                    hadResolvedBoundary,
+                    lastResolvedAtInsert,
+                    insertSlackTicks,
+                    batch.ReceiveQueueEnteredTimestamp,
+                    lastResolvedTimestamp,
+                    bufferInsertTimestamp,
+                    queueWaitMilliseconds,
+                    queuedBeforeResolve);
+            }
         }
+    }
+
+    private void RecordGuestFirstInsert(
+        uint entityIdentifier,
+        in PlayerInputCommand command,
+        HostInputInsertResult insertResult,
+        bool hadResolvedBoundary,
+        uint lastResolvedAtInsert,
+        int insertSlackTicks,
+        long receiveQueueEnteredTimestamp,
+        long lastResolvedTimestamp,
+        long bufferInsertTimestamp,
+        double queueWaitMilliseconds,
+        bool queuedBeforeResolve)
+    {
+        if (!_guestInsertWindowByEntity.TryGetValue(
+                entityIdentifier, out GuestInsertWindow window))
+        {
+            window = new GuestInsertWindow();
+            _guestInsertWindowByEntity.Add(entityIdentifier, window);
+        }
+
+        window.FirstArrivals++;
+        if (insertResult == HostInputInsertResult.Accepted)
+            window.Accepted++;
+        else if (insertResult == HostInputInsertResult.RejectedStale)
+            window.RejectedStale++;
+        else
+            window.OtherRejected++;
+
+        bool hasEdge = command.PressedButtons != PressedInputButtons.None;
+        if (hasEdge) window.EdgeCommands++;
+        if (receiveQueueEnteredTimestamp > 0)
+        {
+            window.QueueWaitSamples++;
+            window.QueueWaitMillisecondsTotal += queueWaitMilliseconds;
+            window.MaximumQueueWaitMilliseconds = Math.Max(
+                window.MaximumQueueWaitMilliseconds,
+                queueWaitMilliseconds);
+        }
+        if (insertResult == HostInputInsertResult.RejectedStale && queuedBeforeResolve)
+            window.QueuedBeforeResolveStale++;
+
+        if (hadResolvedBoundary)
+        {
+            if (!window.HasSlack)
+            {
+                window.MinimumSlack = insertSlackTicks;
+                window.MaximumSlack = insertSlackTicks;
+                window.HasSlack = true;
+            }
+            else
+            {
+                window.MinimumSlack = Math.Min(window.MinimumSlack, insertSlackTicks);
+                window.MaximumSlack = Math.Max(window.MaximumSlack, insertSlackTicks);
+            }
+
+            if (insertSlackTicks <= 0) window.NonPositiveSlack++;
+            if (insertSlackTicks == 1) window.OneTickSlack++;
+        }
+
+        // 상세 출력 OFF에서도 Jump/Fire 연결과 예상하지 못한 검증 거절은 남깁니다.
+        // 일반 Accepted·Duplicate·stale은 위 집계를 유지하고 문자열 생성부터 건너뜁니다.
+        bool unexpectedRejection =
+            insertResult == HostInputInsertResult.RejectedConflict ||
+            insertResult == HostInputInsertResult.RejectedInvalid ||
+            insertResult == HostInputInsertResult.RejectedCapacity;
+        bool shouldWriteDetail =
+            hasEdge ||
+            unexpectedRejection ||
+            (DetailedInputDiagnosticsEnabled &&
+             insertResult != HostInputInsertResult.Accepted);
+        if (!shouldWriteDetail) return;
+
+        HostWorldContext world = _session.World;
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][guest-input-insert] time={Time.realtimeSinceStartupAsDouble:F3} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={entityIdentifier} inputTick={command.InputTick} " +
+            $"pressed={command.PressedButtons} insert={insertResult} " +
+            $"hasResolvedBoundary={(hadResolvedBoundary ? 1 : 0)} " +
+            $"lastResolvedAtInsert={lastResolvedAtInsert} insertSlackTicks={insertSlackTicks} " +
+            $"receiveQueueTimestamp={receiveQueueEnteredTimestamp} " +
+            $"lastResolvedTimestamp={lastResolvedTimestamp} " +
+            $"bufferInsertTimestamp={bufferInsertTimestamp} " +
+            $"hostQueueWaitMs={queueWaitMilliseconds:F3} " +
+            $"queuedBeforeResolve={(queuedBeforeResolve ? 1 : 0)}",
+            this);
+    }
+
+    private static ulong InputCommandKey(uint entityIdentifier, uint inputTick) =>
+        ((ulong)entityIdentifier << 32) | inputTick;
+
+    private static double TimestampDeltaMilliseconds(long started, long ended)
+    {
+        if (started <= 0 || ended < started) return 0d;
+        return (ended - started) * 1000d / System.Diagnostics.Stopwatch.Frequency;
     }
 
     /// <summary>
@@ -460,21 +1038,160 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     }
 
     /// <summary>
-    /// 호스트 본인의 입력은 네트워크 왕복을 기다리지 않고 권위 입력 버퍼에 바로 넣습니다.
-    /// 같은 2000도 서버로 계속 전송되며, 뒤늦게 2001로 돌아오면 HostInputBuffer가 같은
-    /// tick·내용을 Duplicate로 제거합니다. 따라서 빠른 경로가 권위 물리를 두 번 돌리지
-    /// 않습니다.
+    /// 이번 HostTick을 Resolve하기 직전에 로컬 입력 명령을 준비하는 시점을 나타내는 상태입니다.
+    /// Update에서 마지막으로 읽은 held 입력은 매 tick 복사하고 Jump/Fire edge는 한 번만 연결합니다.
     /// </summary>
-    private void OnLocalCommandRecorded(PlayerInputCommand input)
+    private void OnLocalTickPreparing(uint hostTick)
     {
+        _hasExpectedLocalInput = false;
+        _expectedJumpEventIdentifier = 0;
+        _expectedFireEventIdentifier = 0;
+
         if (!_running || !IsLocalAuthorityHost || _runner == null) return;
-        if (_session.SelfEntityIdentifier == 0 ||
-            !_actors.ContainsKey(_session.SelfEntityIdentifier))
+
+        // 백그라운드 수신 경계에서 이미 2001 전용 큐에 들어온 batch만 먼저 전달하는
+        // 과정입니다. 이 호출이 끝난 뒤 로컬 입력을 준비하고, 그 다음 ResolveTick이 실행됩니다.
+        PumpGuestInputsBeforeTick();
+
+        uint selfEntityIdentifier = _session.SelfEntityIdentifier;
+        if (selfEntityIdentifier == 0 || !_actors.ContainsKey(selfEntityIdentifier)) return;
+
+        AuthorityInputPreparationResult preparation =
+            _localInput.PrepareAuthorityTick(hostTick);
+        if (preparation.IsEligible)
+            _localEligibleSteps++;
+
+        if (!preparation.HasCommand)
         {
+            LogLocalPreTickFailure(
+                hostTick,
+                preparation.Status,
+                null,
+                default,
+                "command-not-prepared");
             return;
         }
 
-        _runner.SubmitInput(_session.SelfEntityIdentifier, ToHostInput(input));
+        HostInputCommand command = ToHostInput(preparation.Command);
+        HostInputInsertResult insertResult = _runner.SubmitInput(
+            selfEntityIdentifier,
+            command);
+
+        // Accepted 또는 내용이 같은 Duplicate는 해당 tick에 올바른 명령이 준비됐음을 나타내는 상태입니다.
+        bool prepared = insertResult == HostInputInsertResult.Accepted ||
+                        insertResult == HostInputInsertResult.Duplicate;
+        if (prepared)
+        {
+            _localPreparedTicks++;
+            _hasExpectedLocalInput = true;
+            _expectedLocalInput = command;
+            _expectedJumpEventIdentifier = preparation.JumpEventIdentifier;
+            _expectedFireEventIdentifier = preparation.FireEventIdentifier;
+            return;
+        }
+
+        // 중계본의 stale이 아니라, 이번 호출에서 처음 만든 로컬 명령 자체가 늦었음을 나타내는 수치입니다.
+        if (preparation.WasRecordedNow && insertResult == HostInputInsertResult.RejectedStale)
+            _localFirstSubmitStale++;
+
+        LogLocalPreTickFailure(
+            hostTick,
+            preparation.Status,
+            insertResult,
+            command,
+            "buffer-insert-rejected");
+    }
+
+    private void PumpGuestInputsBeforeTick()
+    {
+        PlayerInputBatchPumpResult result;
+        _isPumpingGuestInputsBeforeTick = true;
+        try
+        {
+            result = _udp.PumpPlayerInputBatches(MaximumGuestInputBatchesPerTick);
+        }
+        finally
+        {
+            _isPumpingGuestInputsBeforeTick = false;
+        }
+
+        _preTickGuestInputPumpCalls++;
+        _preTickGuestInputBatches += result.ProcessedBatches;
+        _preTickGuestInputTotalPumpElapsedMilliseconds += result.PumpElapsedMilliseconds;
+        if (result.ProcessedBatches > 0)
+        {
+            _preTickGuestInputNonEmptyPumpCalls++;
+            _preTickGuestInputNonEmptyPumpElapsedMilliseconds += result.PumpElapsedMilliseconds;
+        }
+        _preTickGuestInputMaximumQueueWaitMilliseconds = Math.Max(
+            _preTickGuestInputMaximumQueueWaitMilliseconds,
+            result.MaximumProcessedQueueWaitMilliseconds);
+        _preTickGuestInputMaximumPumpElapsedMilliseconds = Math.Max(
+            _preTickGuestInputMaximumPumpElapsedMilliseconds,
+            result.PumpElapsedMilliseconds);
+        _preTickGuestInputOldestRemainingWaitMilliseconds = Math.Max(
+            _preTickGuestInputOldestRemainingWaitMilliseconds,
+            result.OldestRemainingQueueWaitMilliseconds);
+
+        if (!result.BudgetExhausted) return;
+        _preTickGuestInputBudgetExhausted++;
+        _preTickGuestInputMaximumRemaining = Math.Max(
+            _preTickGuestInputMaximumRemaining,
+            result.RemainingBatches);
+    }
+
+    private void OnLocalEdgeTraced(InputEdgeTrace trace)
+    {
+        if (!_session.IsSimulating || _session.SelfEntityIdentifier == 0) return;
+
+        HostWorldContext world = _session.World;
+        string category = IsLocalAuthorityHost
+            ? "host-local-edge"
+            : "guest-local-edge";
+        float firstSendDelayMilliseconds =
+            trace.CommandCreatedAt >= 0f && trace.FirstSendRequestedAt >= 0f
+                ? (trace.FirstSendRequestedAt - trace.CommandCreatedAt) * 1000f
+                : -1f;
+
+        // 게스트도 같은 eventId를 Captured부터 출력해야 생성·명령 연결·첫 송신 요청을
+        // 한 흐름으로 묶을 수 있습니다. 프로세스 간 time 값은 빼지 않고, 같은 게스트
+        // 내부의 createdAt→firstSendRequestedAt 대기시간만 계산합니다.
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][{category}] time={Time.realtimeSinceStartupAsDouble:F3} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={_session.SelfEntityIdentifier} " +
+            $"eventId={trace.EventIdentifier} kind={trace.Kind} stage={trace.Stage} " +
+            $"relatedEventId={trace.RelatedEventIdentifier} inputTick={trace.InputTick} " +
+            $"pressed={trace.PressedButtons} createdAt={trace.CommandCreatedAt:F6} " +
+            $"firstSendRequestedAt={trace.FirstSendRequestedAt:F6} " +
+            $"firstSendDelayMs={firstSendDelayMilliseconds:F3} " +
+            $"desiredTick={trace.DesiredTickBeforeClamp} assignedTick={trace.AssignedTickAfterClamp} " +
+            $"lastResolvedAtCreate={trace.LastResolvedTickAtCreation} " +
+            $"estimatedHostTickAtCreate={trace.EstimatedHostTickAtCreation} " +
+            $"clampReason={trace.ClampReason}",
+            this);
+    }
+
+    private void LogLocalPreTickFailure(
+        uint hostTick,
+        AuthorityInputPreparationStatus preparationStatus,
+        HostInputInsertResult? insertResult,
+        in HostInputCommand command,
+        string reason)
+    {
+        HostWorldContext world = _session.World;
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-local-pre-tick-failure] " +
+            $"time={Time.realtimeSinceStartupAsDouble:F3} room={world.RoomIdentifier} " +
+            $"world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={_session.SelfEntityIdentifier} hostTick={hostTick} " +
+            $"reason={reason} preparation={preparationStatus} " +
+            $"insert={(insertResult.HasValue ? insertResult.Value.ToString() : "NotAttempted")} " +
+            $"commandTick={command.InputTick} move=({command.MoveX},{command.MoveZ}) " +
+            $"held={command.HeldButtons} pressed={command.PressedButtons}",
+            this);
     }
 
     private static HostInputCommand ToHostInput(PlayerInputCommand input) =>
@@ -498,7 +1215,67 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         HostAuthoritativeCharacter actor,
         HostResolvedInput input)
     {
-        if (Debug.isDebugBuild && input.UsedFallback)
+        if (actor.EntityIdentifier != _session.SelfEntityIdentifier)
+        {
+            if (!_guestResolutionWindowByEntity.TryGetValue(
+                    actor.EntityIdentifier, out GuestResolutionWindow resolutionWindow))
+            {
+                resolutionWindow = new GuestResolutionWindow();
+                _guestResolutionWindowByEntity.Add(actor.EntityIdentifier, resolutionWindow);
+            }
+
+            // 실제 명령 소비와 연속 fallback 길이를 같은 Entity 단위로 연결하는 과정입니다.
+            // 이동 중 Neutral은 마지막으로 받은 실제 이동 명령 뒤에 Neutral이 선택된 tick을 나타냅니다.
+            resolutionWindow.Observe(input);
+        }
+
+        if (actor == _localActor && _hasExpectedLocalInput)
+        {
+            bool sameTick = input.Command.InputTick == _expectedLocalInput.InputTick;
+            bool sameHeldInput = sameTick &&
+                                 input.Command.MoveX == _expectedLocalInput.MoveX &&
+                                 input.Command.MoveZ == _expectedLocalInput.MoveZ &&
+                                 input.Command.HeldButtons == _expectedLocalInput.HeldButtons;
+
+            if (!sameHeldInput)
+            {
+                _localHeldMismatchTicks++;
+                LogLocalResolvedMismatch(input, "held-input-mismatch");
+            }
+
+            // 준비한 비중립 명령이 있었는데 Neutral fallback을 소비했는지를 나타내는 상태입니다.
+            if (input.Source == HostInputResolutionSource.NeutralFallback &&
+                IsNonNeutral(_expectedLocalInput))
+            {
+                _localAvoidableNeutral++;
+                LogLocalResolvedMismatch(input, "avoidable-neutral");
+            }
+
+            if (_expectedJumpEventIdentifier != 0 &&
+                (input.Command.PressedButtons & HostPressedButtons.Jump) != 0)
+            {
+                LogConsumedEdge(
+                    _expectedJumpEventIdentifier,
+                    InputEdgeKind.Jump,
+                    input.Command.InputTick);
+            }
+
+            if (_expectedFireEventIdentifier != 0 &&
+                (input.Command.PressedButtons & HostPressedButtons.Fire) != 0)
+            {
+                LogConsumedEdge(
+                    _expectedFireEventIdentifier,
+                    InputEdgeKind.Fire,
+                    input.Command.InputTick);
+            }
+
+            _hasExpectedLocalInput = false;
+            _expectedJumpEventIdentifier = 0;
+            _expectedFireEventIdentifier = 0;
+        }
+
+        // 상세 출력 OFF에서는 fallback 통계 집계는 유지하고 tick별 문자열 생성부터 생략합니다.
+        if (input.UsedFallback && DetailedInputDiagnosticsEnabled)
         {
             int pending = -1;
             int receivedResolved = -1;
@@ -514,9 +1291,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             }
 
             HostWorldContext world = _session.World;
-            LogPrinter.Log(
+            LogPrinter.LogNoStacktrace(
                 LogTag.RubberBanding,
-                $"[rubber-banding][host-input] time={Time.unscaledTime:F3} " +
+                $"[rubber-banding][host-input] time={Time.realtimeSinceStartupAsDouble:F3} " +
                 $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
                 $"entity={actor.EntityIdentifier} hostTick={input.Command.InputTick} " +
                 $"source={input.Source} move=({input.Command.MoveX},{input.Command.MoveZ}) " +
@@ -526,6 +1303,59 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         }
 
         AuthorityInputResolved?.Invoke(actor, input);
+    }
+
+    private static bool IsNonNeutral(in HostInputCommand command) =>
+        command.MoveX != 0 ||
+        command.MoveZ != 0 ||
+        command.HeldButtons != HostHeldButtons.None ||
+        command.PressedButtons != HostPressedButtons.None;
+
+    private static bool ReadDetailedInputDiagnosticsEnabled()
+    {
+        string[] arguments = Environment.GetCommandLineArgs();
+        for (int index = 0; index < arguments.Length; index++)
+        {
+            if (string.Equals(
+                    arguments[index],
+                    DisableDetailedInputDiagnosticsArgument,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void LogLocalResolvedMismatch(in HostResolvedInput input, string reason)
+    {
+        HostWorldContext world = _session.World;
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-local-pre-tick-failure] " +
+            $"time={Time.realtimeSinceStartupAsDouble:F3} room={world.RoomIdentifier} " +
+            $"world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={_session.SelfEntityIdentifier} reason={reason} " +
+            $"expectedTick={_expectedLocalInput.InputTick} actualTick={input.Command.InputTick} " +
+            $"expectedMove=({_expectedLocalInput.MoveX},{_expectedLocalInput.MoveZ}) " +
+            $"actualMove=({input.Command.MoveX},{input.Command.MoveZ}) " +
+            $"expectedHeld={_expectedLocalInput.HeldButtons} actualHeld={input.Command.HeldButtons} " +
+            $"source={input.Source}",
+            this);
+    }
+
+    private void LogConsumedEdge(uint eventIdentifier, InputEdgeKind kind, uint inputTick)
+    {
+        HostWorldContext world = _session.World;
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-local-edge] time={Time.realtimeSinceStartupAsDouble:F3} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={_session.SelfEntityIdentifier} " +
+            $"eventId={eventIdentifier} kind={kind} stage={InputEdgeTraceStage.Consumed} " +
+            $"relatedEventId=0 inputTick={inputTick}",
+            this);
     }
 
     private void OnSnapshotCaptured(HostWorldSnapshotFrame frame)
@@ -735,7 +1565,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                     standingMotor != null ? standingMotor.VisualYaw : 0f);
             }
 
-            UnregisterAuthorityActor(entityIdentifier);
+            UnregisterAuthorityActor(entityIdentifier, "actor-replaced");
         }
 
         RegisterRemoteActors();
@@ -766,18 +1596,28 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             // TCP Room 명단에서 사라진 캐릭터는 권위 시뮬레이션에서도 같은 프레임에
             // 제거해야 합니다. snapshot 서비스만 정리하면 Runner가 퇴장 actor를 계속
             // 캡처해 2002 전체가 서버의 state 검증에서 거부됩니다.
-            UnregisterAuthorityActor(entityIdentifier);
+            UnregisterAuthorityActor(entityIdentifier, "actor-removed");
             _registeredCharacterEntities.Remove(entityIdentifier);
             _snapshots.UnregisterEntity(entityIdentifier);
         }
     }
 
-    private void UnregisterAuthorityActor(uint entityIdentifier)
+    private void UnregisterAuthorityActor(uint entityIdentifier, string diagnosticsReason)
     {
         // 명단 Changed는 네트워크 Pump(Update)에서 오므로 FixedUpdate의 Step 도중에는
         // 실행되지 않습니다. 다음 host tick 전에 슬롯을 먼저 빼 퇴장 Entity가 이후
         // snapshot에 다시 들어가지 않게 합니다.
         _runner?.UnregisterActor(entityIdentifier);
+
+        // actor 교체 전후의 버퍼 누계를 한 구간처럼 빼지 않도록 세대 경계를 기록하는
+        // 과정입니다. 다음 요약의 전체 windowMs를 새 버퍼 처리 시간으로 오해하지 않게 합니다.
+        MarkInputSummaryPartial(entityIdentifier, diagnosticsReason);
+
+        // 같은 EntityId가 새 HostInputBuffer로 재등록될 때 이전 세대 누계를 빼지 않도록
+        // 진단 기준선과 미완료 1초 창을 actor 수명과 함께 제거하는 과정입니다.
+        _lastInputDiagnosticsByEntity.Remove(entityIdentifier);
+        _guestInsertWindowByEntity.Remove(entityIdentifier);
+        _guestResolutionWindowByEntity.Remove(entityIdentifier);
 
         if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor)) return;
         _actors.Remove(entityIdentifier);
@@ -791,6 +1631,28 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         GameObject instance = actor.gameObject;
         _remoteActors.Remove(instance);
         Destroy(instance);
+    }
+
+    private void MarkInputSummaryPartial(uint entityIdentifier, string reason)
+    {
+        if (!_running || _session == null || !_session.HasWorld) return;
+
+        HostWorldContext world = _session.World;
+        _guestInsertWindowByEntity.TryGetValue(
+            entityIdentifier, out GuestInsertWindow insertWindow);
+
+        // 다음에 같은 EntityId가 재등록되면 첫 요약이 집계 창 일부만 포함함을 나타내는
+        // 상태입니다. 제거만 된 Entity는 아래 reset 로그가 마지막 경계 기록이 됩니다.
+        _partialInputSummaryReasonByEntity[entityIdentifier] = reason;
+
+        LogPrinter.LogNoStacktrace(
+            LogTag.RubberBanding,
+            $"[rubber-banding][host-input-summary-reset] " +
+            $"time={Time.realtimeSinceStartupAsDouble:F3} frame={Time.frameCount} " +
+            $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
+            $"entity={entityIdentifier} reason={reason} summaryValid=0 partial=1 " +
+            $"discardedFirstArrivals={insertWindow?.FirstArrivals ?? 0}",
+            this);
     }
 
     private void UnregisterKnownCharacterEntities()
@@ -811,6 +1673,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 보존합니다. 둘 다 단독으로는 Update하지 않아 등록 해제 상태에서 동작하지 않습니다.
         if (_runner != null)
         {
+            if (_runner.Simulation != null)
+                _runner.Simulation.TickPreparing -= OnLocalTickPreparing;
             _runner.SnapshotCaptured -= OnSnapshotCaptured;
             _runner.enabled = false;
         }
@@ -821,6 +1685,14 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             if (actor != null) Destroy(actor);
         _remoteActors.Clear();
         _actors.Clear();
+        _lastInputDiagnosticsByEntity.Clear();
+        _observedGuestInputCommands.Clear();
+        _guestInsertWindowByEntity.Clear();
+        _guestResolutionWindowByEntity.Clear();
+        _partialInputSummaryReasonByEntity.Clear();
+        _hasExpectedLocalInput = false;
+        _expectedJumpEventIdentifier = 0;
+        _expectedFireEventIdentifier = 0;
 
         // 호스트 역할을 잃은 경우 다시 2003 원격 표현을 사용해야 합니다.
         if (_remotePresentation != null) _remotePresentation.enabled = true;
