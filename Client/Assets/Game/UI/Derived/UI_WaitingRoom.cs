@@ -10,8 +10,19 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private const float PlayerRowSpacing = 6f;
     private const float PanelTransitionDuration = .14f;
     private const float PanelTransitionOffset = 72f;
+    /// <remarks>
+    /// 전에는 <c>Art/UI/Extra/room-code</c>(밧줄에 매단 나무 간판)였습니다. 그 그림만
+    /// 화풍이 달랐습니다 - 같은 화면의 플레이어 목록(<see cref="PlayerListTexturePath"/>)과
+    /// 인게임 HUD는 전부 연한 미색 종이에 얇은 선인데, 방 코드만 진한 갈색 목재에 쇠고리와
+    /// 못이 박힌 반사실 채색이라 혼자 튀었습니다(테두리에 노란 매트 찌꺼기까지 남아 있습니다).
+    /// `SETTINGS_UI.md` §2.3 의 "목재 자산 과다 사용" 지적과도 같은 줄기입니다.
+    ///
+    /// 새 그림을 그리는 대신 <b>이미 쓰고 있는</b> 압정 종이를 씁니다. 날짜 HUD의
+    /// "오늘의 주제" 카드와 같은 판이라(<see cref="UI_DayStatus"/>) 화풍이 어긋날 수가
+    /// 없고, 제목 한 줄 + 값 한 줄이라는 짜임도 방 코드와 똑같습니다.
+    /// </remarks>
     private const string RoomCodeBackgroundTexturePath =
-        "Art/UI/Extra/room-code";
+        "Art/UI/Extra/main-today-theme";
     private const string PlayerListTexturePath =
         "Art/UI/Extra/player-list";
     private const string PlayerListCollapsedTexturePath =
@@ -447,7 +458,9 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 1f);
         panelRect.pivot = new Vector2(1f, 1f);
         panelRect.anchoredPosition = new Vector2(-22f, -15f);
-        panelRect.sizeDelta = new Vector2(420f, 140f);
+        // 종이 그림 비율(약 1.36:1)에 맞춥니다. 전에 쓰던 420x140 은 3:1 이라 이 그림을
+        // 넣으면 가로로 늘어납니다. 날짜 HUD의 같은 카드가 340x250 이고 그보다 조금 작습니다.
+        panelRect.sizeDelta = new Vector2(320f, 235f);
 
         RawImage background = _roomCodePanel.GetComponent<RawImage>();
         background.texture = Resources.Load<Texture2D>(RoomCodeBackgroundTexturePath);
@@ -460,11 +473,12 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         RectTransform captionRect = caption.rectTransform;
         captionRect.anchorMin = captionRect.anchorMax = new Vector2(0f, 1f);
         captionRect.pivot = new Vector2(0f, .5f);
-        captionRect.anchoredPosition = new Vector2(84f, -80f);
-        captionRect.sizeDelta = new Vector2(88f, 38f);
-        captionRect.localRotation = Quaternion.Euler(0f, 0f, 10.6f);
+        captionRect.anchoredPosition = new Vector2(44f, -76f);
+        captionRect.sizeDelta = new Vector2(232f, 34f);
+        // 기울기를 뺐습니다. 10.6도는 매달린 나무 간판이 비스듬해서 거기 맞춘 것이었는데,
+        // 압정으로 고정한 종이에서는 글씨만 혼자 기울어 보입니다.
         caption.text = "방 코드";
-        caption.alignment = TextAlignmentOptions.MidlineLeft;
+        caption.alignment = TextAlignmentOptions.Center;
         caption.color = WoodInkDim;
 
         GameObject labelObject = new GameObject(
@@ -475,13 +489,13 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         labelRect.SetParent(panelRect, false);
         labelRect.anchorMin = labelRect.anchorMax = new Vector2(0f, 1f);
         labelRect.pivot = new Vector2(0f, .5f);
-        labelRect.anchoredPosition = new Vector2(115f, -90f);
-        labelRect.sizeDelta = new Vector2(190f, 60f);
+        labelRect.anchoredPosition = new Vector2(40f, -118f);
+        labelRect.sizeDelta = new Vector2(240f, 72f);
 
         _roomCodeLabel = labelObject.GetComponent<TextMeshProUGUI>();
         _roomCodeLabel.font = _details.font;
         _roomCodeLabel.fontSharedMaterial = _details.fontSharedMaterial;
-        _roomCodeLabel.fontSize = 40f;
+        _roomCodeLabel.fontSize = 42f;
         _roomCodeLabel.fontStyle = FontStyles.Bold;
         _roomCodeLabel.alignment = TextAlignmentOptions.Center;
         _roomCodeLabel.color = WoodInk;
