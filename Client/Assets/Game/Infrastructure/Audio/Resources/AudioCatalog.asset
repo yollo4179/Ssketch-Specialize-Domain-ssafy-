@@ -13,6 +13,10 @@ MonoBehaviour:
   m_Name: AudioCatalog
   m_EditorClassIdentifier: Assembly-CSharp::AudioCatalog
   _entries:
+  - _id: 100
+    _clip: {fileID: 8300000, guid: 058edafe3ade46aaa257739973a83d97, type: 3}
+    _volume: 0.5
+    _pitchJitter: 0.04
   - _id: 400
     _clip: {fileID: 8300000, guid: e974dc46583a420180a4164e96510fcc, type: 3}
     _volume: 0.8

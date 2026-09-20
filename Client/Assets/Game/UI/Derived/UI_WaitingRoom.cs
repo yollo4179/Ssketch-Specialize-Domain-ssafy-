@@ -118,6 +118,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         {
             UI_WaitingRoomPlayerRow row = Instantiate(_playerRowPrefab, _playersRoot, false);
             row.StretchToParentWidth();
+            // 사람이 드나들 때마다 행을 다시 찍습니다(내보내기 버튼이 행 안에 있습니다).
+            UIClickSfx.Attach(row.gameObject);
             row.KickRequested += OnKickRequested;
             row.Render(i < room.Players.Count ? room.Players[i] : null, i + 1,
                 room.HostPlayerId, localPlayerId, localIsHost, busy, _skinCatalog);

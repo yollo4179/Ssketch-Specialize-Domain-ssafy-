@@ -38,6 +38,19 @@ public class GameInstance : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 이미 살아 있는 인스턴스입니다. <b>없으면 null 이고, 만들지 않습니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Instance"/>는 없으면 <c>@GameInstance</c>를 새로 만들고
+    /// <see cref="Object.DontDestroyOnLoad"/>까지 부릅니다. 게임이 돌 때는 그게 방어책이지만,
+    /// <b>부수 효과를 감당할 수 없는 자리</b>에서는 곤란합니다 - 에디트 모드 테스트에서
+    /// DontDestroyOnLoad 는 오류이고, 소리 한 번 내려다 게임 인스턴스가 통째로 생깁니다.
+    ///
+    /// 서비스가 있으면 좋고 없으면 그냥 넘어가는 쪽(<see cref="UIClickSfx"/>)은 이것을 씁니다.
+    /// </remarks>
+    public static GameInstance Current => _instance;
+
     /*AppServices 와 extervalServices등을 Has a 관계로 관리할 것임 Initialze 포함 필수*/
     private static void Initialize()
     {

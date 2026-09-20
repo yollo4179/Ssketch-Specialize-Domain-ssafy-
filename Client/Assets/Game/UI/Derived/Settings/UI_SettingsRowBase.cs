@@ -27,6 +27,10 @@ public abstract class UI_SettingsRowBase : MonoBehaviour, IMoveHandler, ISelectH
         HeritageFonts.TryApply(_description);
         _moveRequested = moveRequested;
         if (_lockIcon != null) _lockIcon.SetActive(false);
+
+        // 행은 설정 화면이 열린 뒤에 찍혀 나오므로 UIBase 의 훑기에 잡히지 않습니다.
+        // 파생 다섯 종류가 전부 이 Configure 를 지나므로 여기 한 번이면 됩니다.
+        UIClickSfx.Attach(gameObject);
     }
 
     public virtual void SetInteractable(bool value)

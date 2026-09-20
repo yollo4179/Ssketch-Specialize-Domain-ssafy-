@@ -387,6 +387,8 @@ public sealed class UI_RoomJoin : UIWindow
 
             UI_StartRoomRow row = Instantiate(_roomRowPrefab, _roomContent, false);
             row.gameObject.SetActive(true);
+            // 방 목록은 새로 고칠 때마다 다시 찍습니다. UIBase 의 훑기 뒤입니다.
+            UIClickSfx.Attach(row.gameObject);
             row.SetRoom(room);
             row.JoinRequested += OnRowJoinRequested;
             _rows.Add(row);
