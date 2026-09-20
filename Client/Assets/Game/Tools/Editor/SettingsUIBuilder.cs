@@ -599,9 +599,9 @@ public static class SettingsUIBuilder
         LayoutElement actionsLayout = actions.gameObject.AddComponent<LayoutElement>();
         actionsLayout.preferredWidth = 720f; actionsLayout.preferredHeight = 66f; actionsLayout.flexibleWidth = 0f;
 
-        Button left = PaperButton(actions, "LeftButton", "이전 설정으로", font, 0, 0, 220, 52, 23);
-        Button middle = PaperButton(actions, "MiddleButton", "저장 안 함", font, 0, 0, 220, 52, 23);
-        Button primary = WoodButton(actions, "PrimaryButton", "이대로 사용", font, 0, 0, 240, 62, 27);
+        Button left = PaperButton(actions, "LeftButton", "이전 설정으로", font, 0, 0, 220, 56, 23);
+        Button middle = PaperButton(actions, "MiddleButton", "저장 안 함", font, 0, 0, 220, 56, 23);
+        Button primary = PaperButton(actions, "PrimaryButton", "이대로 사용", font, 0, 0, 244, 56, 25, true);
 
         Assign(modal,
             ("_symbolIcon", symbol),
@@ -893,25 +893,33 @@ public static class SettingsUIBuilder
     /// 테두리 한 장 + 안쪽 면으로 그립니다.
     /// </remarks>
     /// <summary>
-    /// 종이 버튼입니다. 목재 버튼과 짝을 이루는 보조 행동에 씁니다.
+    /// 모달 바닥에 서는 종이 버튼입니다. <paramref name="primary"/>면 주행동입니다.
     /// </summary>
     /// <remarks>
-    /// 면과 테두리는 <b>토글과 같은 색</b>을 씁니다(<see cref="PaperDeep"/>·
-    /// <see cref="ToggleBorder"/>). 전에는 면이 246/237/221 의 알파 148, 테두리가 알파 82
-    /// 라, 밝은 종이 모달 위에 얹으면 거의 배경에 묻혔습니다 - 미저장 경고 모달에서
-    /// "계속 설정"과 "저장 안 함"이 버튼이 아니라 빈 칸처럼 보인다는 지적이 여기서 나왔습니다.
-    /// 반투명한 면은 <see cref="Button.colors"/>의 곱셈 전이도 함께 죽입니다. 밑색이 비칠수록
-    /// 곱해 봐야 눌리는 티가 안 납니다.
+    /// <b>모달의 버튼 셋은 재질이 같습니다.</b> 전에는 보조 둘만 종이였고 주행동만
+    /// 목재라, 한 줄에 선 셋 중 하나만 다른 물건처럼 보였습니다 - "저장하고 나가기만
+    /// 목재라 통일성이 없다"는 지적이 여기서 나왔습니다.
     ///
-    /// <b>목재로 통일하지 않는 이유</b>는 그게 더 어긋나기 때문입니다. `SETTINGS_UI.md` §2.3이
-    /// "목재는 바깥 프레임과 하단 주요 버튼에만"으로 못 박았고(검토서 P1 "목재 자산 과다 사용"),
-    /// §6.4의 모달 표도 보조 둘은 종이, 주행동만 목재로 적어 두었습니다. 통일해야 할 것은
-    /// 재질이 아니라 <b>같은 재질 안에서의 완성도</b>입니다.
+    /// 셋을 목재로 올리지 않고 <b>주행동을 종이로 내린</b> 이유는 `SETTINGS_UI.md` §2.3
+    /// 입니다. "목재는 바깥 프레임과 하단 주요 버튼에만"이고, 검토서 P1 이 "목재 자산
+    /// 과다 사용"을 이미 지적했습니다. 설정 화면 안에서 목재를 늘리는 쪽은 그 결론을
+    /// 거스릅니다.
+    ///
+    /// 구분은 <b>토글이 하는 방식 그대로</b>입니다(원 지적의 "토글 참고"). 토글은 고른
+    /// 쪽을 다른 재질로 바꾸지 않고 잎색으로 물들이고 글자를 굵게 합니다. 주행동도 같은
+    /// 종이 위에 <see cref="Leaf"/> 면과 굵은 글자, 그리고 조금 넓은 폭으로만 다릅니다.
+    /// 높이는 셋이 같아야 합니다 - 높이가 어긋나면 색을 맞춰도 한 벌로 안 읽힙니다.
+    ///
+    /// 면과 테두리는 토글과 같은 색입니다(<see cref="PaperDeep"/>·<see cref="ToggleBorder"/>).
+    /// 전에 쓰던 알파 148 면과 알파 82 테두리는 밝은 종이 모달 위에서 거의 배경에 묻혔고,
+    /// 반투명한 면은 <see cref="Button.colors"/>의 곱셈 전이까지 죽입니다 - 밑색이 비칠수록
+    /// 곱해 봐야 눌리는 티가 안 납니다.
     /// </remarks>
-    private static Button PaperButton(Transform parent, string name, string value, TMP_FontAsset font, float x, float y, float width, float height, float size)
+    private static Button PaperButton(Transform parent, string name, string value, TMP_FontAsset font,
+        float x, float y, float width, float height, float size, bool primary = false)
     {
         RectTransform rect = Panel(parent, name, x, y, width, height,
-            PaperDeep, ToggleBorder, 1f, out Image fill, out _);
+            primary ? Leaf : PaperDeep, primary ? LeafDark : ToggleBorder, 1f, out Image fill, out _);
         Image hit = rect.gameObject.GetComponent<Image>();
         hit.raycastTarget = true;
         Button button = rect.gameObject.AddComponent<Button>();
@@ -924,10 +932,10 @@ public static class SettingsUIBuilder
         colors.pressedColor = new Color(.88f, .82f, .72f, 1f);
         colors.disabledColor = new Color(.75f, .75f, .75f, .55f);
         button.colors = colors;
-        // 글자는 목재 버튼과 같은 Ink 입니다. 전에 쓰던 InkDim 은 새 면(PaperDeep) 위에서
-        // 명암비가 3.7:1 까지 떨어지고, 같은 줄에 선 목재 버튼만 진한 글씨라 둘이 다른
-        // 물건처럼 보였습니다. 재질은 달라도 글자는 같아야 한 벌로 읽힙니다.
-        Text(rect, "Label", font, value, size, TextAlignmentOptions.Center, Ink, 8, 4, width - 16, height - 8);
+        // 글자는 Ink 입니다. 전에 쓰던 InkDim 은 PaperDeep 위에서 명암비가 3.7:1 까지
+        // 떨어집니다. 주행동만 굵게 해 위계를 냅니다.
+        Text(rect, "Label", font, value, size, TextAlignmentOptions.Center, Ink, 8, 4,
+            width - 16, height - 8, primary);
         return NoNavigation(button);
     }
 
