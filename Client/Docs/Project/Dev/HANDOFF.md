@@ -162,6 +162,35 @@
 > 아니라 **유지되는 변경**입니다. 서버는 여전히 역할 A 소유이므로 손대기 전에 승인을 받되,
 > "밤 시간 하나뿐"은 더 이상 맞지 않습니다.
 
+## 2026-09-20 — UI 피드백 5건 반영 (폰트 보류)
+
+- `feat/ui-feedback-polish`, 커밋 8개, origin에 푸시함. **develop에는 머지하지 않았다.**
+  피드백 6건 중 5건이고 "게임 전체 폰트 개선"만 보류다.
+- 재생성: 간판 순서는 `Tools/UI/Build Main Page V2`, 모달·종이 버튼은
+  `Tools/SSketch/설정 UI 재생성`. **둘 다 돌려야** 씬/프리팹에 반영된다. 빌더 소스만
+  고치고 끝내면 화면은 그대로다.
+- `room-code-strip.png`는 손으로 그린 것이 아니라 `player-list-collapsed.png`를 잘라
+  붙여 만들었다(왼쪽 마개+고리 둘 / 가운데 종이 늘림 / 왼쪽 모서리를 뒤집은 오른쪽 마개).
+  다시 만들 일이 있으면 접힌 바의 landmark 값을 쓰면 된다 — 고리 4개 x 47~182,
+  삼각형 x 583~635, 괘선 y 109, 종이 시작 x 14, 원본 644×119.
+- **`GameInstance.Instance`는 없으면 `@GameInstance`를 만들고 `DontDestroyOnLoad`까지
+  부른다.** 소리·로그처럼 있으면 좋고 없으면 넘어가는 자리에서는 새로 연
+  `GameInstance.Current`(없으면 null, 만들지 않음)를 써야 한다. 이번에 `UIClickSfx`가
+  `Instance`를 읽어 에디트 모드 테스트 1건을 깨뜨렸다가 고쳤다.
+- 클릭음을 새 버튼에 따로 달 필요는 없다. `UIBase`가 열릴 때 훑는다. 다만 **화면이 열린
+  뒤에 Instantiate하는 행**은 만든 쪽에서 `UIClickSfx.Attach(row.gameObject)`를 불러야
+  한다(현재 설정 행·드롭다운 항목·방 목록 행·대기실 플레이어 행에 걸려 있다).
+- 보류한 폰트: StartFont는 `OdSlimfitGothicL` **Light 한 장뿐**이라 Bold가 가짜 굵기다.
+  다시 꺼내면 HeritageCare(Regular/Bold 자족 있음) 본문 + KCC-Ganpan 제목 2종을 먼저
+  검토하고, 서체를 갈면 글자 폭이 바뀌어 고정 크기 상자가 넘치므로 화면별 넘침 검수가
+  따라붙는다는 점을 같이 잡아야 한다.
+- **미확인: Play Mode 실측을 하지 않았다.** 외관은 실제 스프라이트와 빌더 좌표·색값으로
+  합성한 목업으로만 봤다. 접힌 바의 긴 제목 말줄임, 방 코드 띠의 6자리 숫자 실제 폭,
+  모달 버튼 3개의 레이아웃 그룹 실측은 화면에서 확인이 남아 있다.
+- 작업 전부터 있던 폰트 아틀라스·ProjectConfig·QualitySettings·PC_RPAsset·캐릭터
+  컨트롤러·시작 화면 meta 변경은 건드리지 않았고 커밋에도 넣지 않았다.
+- 옛 `room-code.png`는 지웠다. 되살리려면 커밋 `11a9655c` 이전에서 꺼내면 된다.
+
 ## 2026-09-20 — RightPanelUI 기반 인게임 그림 도구 패널
 
 - `feat/ingame-drawing-ui`. 09-18의 원본 시안 분리판을 사용자가 준 RightPanelUI 패키지
