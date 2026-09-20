@@ -85,6 +85,10 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         _uiManager.Open<UI_StartBG>();
         OnUserProfileChanged();
+
+        // 첫 실행이면 메뉴 대신 닉네임 카드부터 띄웁니다. 프로필이 이미 있으면
+        // 아무 일도 하지 않으므로 두 번째 실행부터는 바로 메뉴가 보입니다.
+        _startView.ShowNicknameSetupIfMissing();
     }
 
     private void OnDestroy()

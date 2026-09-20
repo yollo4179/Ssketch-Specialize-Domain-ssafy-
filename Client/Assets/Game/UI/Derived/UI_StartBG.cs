@@ -188,6 +188,20 @@ public sealed class UI_StartBG : UIWindow
         ShowMain();
     }
 
+    /// <summary>
+    /// 저장된 프로필이 없으면 닉네임 카드를 먼저 띄웁니다. 첫 실행에서 메뉴를 보여 줘도
+    /// 소용이 없습니다 - 닉네임이 없는 동안 <see cref="ApplyProfileNickname"/>이 만들기·
+    /// 참가·랜덤참가·설정 간판을 전부 꺼 두어서, 실제로 눌리는 것은 닉네임 간판 하나뿐
+    /// 입니다. 그 하나를 찾아내라고 두는 대신 바로 엽니다.
+    /// </summary>
+    /// <returns>카드를 띄웠으면 true, 이미 프로필이 있어 메뉴를 그대로 둔 경우 false 입니다.</returns>
+    public bool ShowNicknameSetupIfMissing()
+    {
+        if (HasProfile) return false;
+        ShowNicknameEditor();
+        return true;
+    }
+
     private void ShowNicknameEditor()
     {
         _menuPanel.SetActive(false);
@@ -195,6 +209,10 @@ public sealed class UI_StartBG : UIWindow
         _nicknamePanel.SetActive(true);
         _nickname.text = _profileNickname; _connectLabel.text = HasProfile ? "닉네임 변경" : "닉네임 생성";
         _nicknameGuide.text = HasProfile ? "변경할 닉네임을 입력해 주세요." : "사용할 닉네임을 입력해 주세요.";
+        // 프로필이 없을 때는 "취소"를 숨깁니다. 돌아갈 메뉴가 없기 때문입니다 - 눌러 봐야
+        // 간판이 전부 꺼진 화면으로 나가고, 거기서 할 수 있는 일은 이 카드를 다시 여는
+        // 것뿐입니다. 이름을 한 번 정한 뒤로는 되돌릴 자리가 생기므로 다시 보입니다.
+        _cancelButton.gameObject.SetActive(HasProfile);
         SetConnecting(false, string.Empty); _nickname.ActivateInputField();
     }
 
