@@ -214,7 +214,7 @@ MonoBehaviour:
     Behavior: 0
     LegacyPickupId: 672
     Model: {fileID: 0}
-    NetworkDefinitionId: 0
+    NetworkDefinitionId: 672
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
     ModelLocalEuler: {x: 0, y: 0, z: 0}
@@ -234,6 +234,8 @@ MonoBehaviour:
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    PooledImpactEffectId: 306
+    PooledImpactEffectSeconds: 1.4
     FxFamily: Lightning
     MuzzleEffect: {fileID: 170656, guid: 0d5c766eef271384bab79cf527f98264, type: 3}
     ProjectileEffect: {fileID: 163948, guid: 153ff601b9ac43240921bf65f009e220, type: 3}

@@ -289,8 +289,25 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
             : transform.position;
     public ePrefabId HostNetworkDefinitionId => NetworkDefinitionId;
 
-    /// <summary>쏘는 순간 자기 화면에 총구·탄도·투사체를 이미 그립니다.</summary>
-    public bool HostDrawsOwnShotLocally => true;
+    /// <summary>
+    /// 쏘는 순간 자기 화면에 총구·탄도·투사체를 이미 그리는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>근접만 false 입니다.</b> 원거리는 쏘는 즉시 탄도·투사체가 나가야 하므로 로컬에서
+    /// 그리지만, 근접의 명중 연출은 <b>맞았는지</b>를 알아야 그릴 수 있고 그 판단은 호스트만
+    /// 합니다.
+    ///
+    /// 로컬 판정에 기대면 <b>게스트에서만 연출이 빠집니다</b> — 게스트가 그리는 원격
+    /// 캐릭터에는 <c>StunnableActor</c>가 붙지 않아(HostAuthorityCharacterSpawner) 근접
+    /// 스캔이 대상을 찾지 못하기 때문입니다. 그러면 로컬도 못 그리고, 확정 알림은
+    /// "로컬이 이미 그렸다"고 건너뛰어 아무 데서도 안 나옵니다. 실제로 전기 충격기에서
+    /// 그 증상이 났습니다.
+    ///
+    /// 확정 알림의 endPoint 는 근접일 때 <b>맞은 대상의 위치</b>라
+    /// (<c>HostAuthorityCombatPresenter.ResolveMelee</c>), 연출 자리도 정확합니다.
+    /// </remarks>
+    public bool HostDrawsOwnShotLocally =>
+        _weapon == null || _weapon.Behavior != eWeaponBehavior.Melee;
 
     /// <summary>
     /// 남이 쏜 것을 내 화면에 그립니다. 판정은 호스트가 끝냈으므로 연출만 냅니다.
@@ -871,8 +888,6 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         if (best == null) return;
 
-        PlayImpactEffect(best.transform.position + Vector3.up * 0.45f, -flat);
-
         // 권위 세션에서는 기절·넉백을 여기서 걸지 않습니다.
         //
         // 같은 공격을 호스트가 2707/2708 경로로 한 번 더 확정하기 때문입니다. 그대로 두면
@@ -880,10 +895,13 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         // 곧 권위 액터라서, 게이지가 15 짜리 방망이가 7대가 아니라 4대에 기절했습니다
         // (게스트가 때릴 때는 로컬 대상이 예측 사본이라 증상이 보이지 않습니다).
         //
-        // 연출은 위에서 이미 냈습니다. HostDrawsOwnShotLocally 가 true 라 확정 알림에서
-        // 다시 그리지 않으므로, 여기서 연출까지 건너뛰면 때린 사람 화면이 비어 버립니다.
+        // 연출도 여기서 내지 않습니다 — 근접은 HostDrawsOwnShotLocally 가 false 라
+        // 확정 알림이 때린 사람 화면까지 그려 줍니다. 여기서 또 그리면 두 번 보입니다.
         if (IsHostJudged) return;
 
+        // 오프라인에서만 여기서 연출까지 냅니다. 접속 중이면 위 주석대로 확정 알림이
+        // 모든 화면에 한 번씩 그립니다 — 여기서도 그리면 때린 사람만 두 번 봅니다.
+        PlayImpactEffect(best.transform.position + Vector3.up * 0.45f, -flat);
         CatalogWeaponDamage.ApplyDirect(_weapon, best, flat);
     }
 

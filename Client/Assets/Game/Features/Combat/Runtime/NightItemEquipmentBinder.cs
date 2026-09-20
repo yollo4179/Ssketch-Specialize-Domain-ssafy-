@@ -130,10 +130,10 @@ public sealed class NightItemEquipmentBinder : MonoBehaviour
     /// <summary>카탈로그에서 구현된 아이템이 차지하는 앞쪽 칸 수입니다.</summary>
     /// <remarks>
     /// 카탈로그는 <b>구현된 것이 1번부터 연속으로</b> 오도록 정렬되어 있어, 구현 여부가
-    /// 번호 하나로 갈립니다. 전기 충격기를 구현해 7번까지 늘어나면 이 상수만 고칩니다.
+    /// 번호 하나로 갈립니다. 전기 충격기를 구현해 7번까지 늘렸습니다(2026-09-20). 다음 아이템도 같은 식입니다.
     /// 서버도 같은 범위(<c>MaximumNightItemDefinitionId</c>)에서만 뽑습니다.
     /// </remarks>
-    public const uint ImplementedItemCount = 6;
+    public const uint ImplementedItemCount = 7;
 
     /// <summary>
     /// 미구현 아이템이 오면 구현된 범위로 접습니다.
