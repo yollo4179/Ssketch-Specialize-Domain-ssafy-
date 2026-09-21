@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 낮 페이즈 드로잉 루프의 진입점입니다. PlayerInteractor가 IInteractable로 인식해
-/// E 입력 시 Interact()를 호출합니다. 그리기 상태에 들어가는 동안
+/// F(그리기·보강) 입력 시 Interact()를 호출합니다. 그리기 상태에 들어가는 동안
 /// <see cref="HoldsInteractorInPlace"/>가 true가 되어 PlayerInteractor가 이동을 잠급니다.
 /// 실제 붓질(색 선택, 클릭 페인팅)은 형제 컴포넌트 CanvasPainter가
 /// <see cref="IsPainting"/>을 보고 처리합니다.
@@ -73,8 +73,8 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     public float InteractionRange => _interactionRange;
 
     public string InteractPromptText =>
-        IsPainting ? "E : 그리기 나가기" : _opening ? "편집 허가 요청 중" :
-        "E : 그리기 시작";
+        IsPainting ? "F : 그리기 나가기" : _opening ? "편집 허가 요청 중" :
+        "F : 그리기 시작";
 
     public bool HoldsInteractorInPlace => IsPainting || _opening;
 

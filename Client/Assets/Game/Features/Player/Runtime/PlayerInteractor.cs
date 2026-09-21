@@ -4,10 +4,15 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 로컬 플레이어의 상호작용 진입점입니다. E는 IInteractable 시작/종료와 그림 편집을,
-/// Q/R은 CarryableObject 밀기·던지기를 담당합니다. 그림은 소유자와 관계없이 E 한 번으로
-/// 집기 요청을 보내며, 네트워크 방에서는 호스트 확정 뒤에만 실제로 손에 붙습니다.
-/// 기절/블라스트 넘어짐 중엔 들고 있던 그림을 항상 놓칩니다.
+/// 로컬 플레이어의 상호작용 진입점입니다. E는 IInteractable 시작/종료와 집기를,
+/// F는 그림 편집(낮 그리기·밤 보강)을, Q/R은 CarryableObject 밀기·던지기를 담당합니다.
+/// 그림은 소유자와 관계없이 E 한 번으로 집기 요청을 보내며, 네트워크 방에서는 호스트
+/// 확정 뒤에만 실제로 손에 붙습니다. 기절/블라스트 넘어짐 중엔 들고 있던 그림을 항상
+/// 놓칩니다.
+///
+/// 그리기와 상호작용을 한 키(E)로 쓰던 때는 이젤 옆에 무기가 떨어져 있거나, 밤에 집에
+/// 걸린 그림(보강 대상이자 들 수 있는 물건) 앞에 서면 E가 무엇을 할지 알 수 없었습니다.
+/// 그리는 면이 늘 먼저 잡혀 무기도 그림도 집을 수 없었습니다. 그래서 키를 나눴습니다.
 /// </summary>
 public sealed class PlayerInteractor : MonoBehaviour
 {
@@ -29,7 +34,15 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// Combat의 아이템 잠금과 CharacterMotor의 이동속도 감속이 이 값을 사용합니다.</summary>
     public static bool IsCarryingPainting { get; private set; }
 
+    /// <summary>PlayerControls의 액션 이름입니다. <c>Carry</c>는 이름과 달리 그리기·보강
+    /// 키입니다 — 저장된 키 설정이 이 이름으로 묶여 있어 바꾸지 않았습니다.</summary>
+    private const string InteractActionName = "Interact";
+    private const string DrawActionName = "Carry";
+
     private PlayerInputReader _inputReader;
+    private int _keyLabelVersion = -1;
+    private string _interactKeyLabel;
+    private string _drawKeyLabel;
     private Action<bool> _setMovementEnabled;
     private StunnableActor _selfStunnable;
     private CharacterMotor _motor;
@@ -75,6 +88,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         _inputReader = inputReader
             ? inputReader
             : throw new ArgumentNullException(nameof(inputReader));
+        _keyLabelVersion = -1;
         _setMovementEnabled = setMovementEnabled
             ?? throw new ArgumentNullException(nameof(setMovementEnabled));
         // UI_InteractionPrompt는 InGameEntryPoint가 UI 시스템에 등록한 뒤 넘겨줍니다.
@@ -132,7 +146,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     // ---- Interaction prompt HUD ----
 
     /// <summary>지금 어떤 키로 무엇이 되는지 우측 목록에 제출합니다.
-    /// 그림을 포함한 상호작용은 E로 표시하고,
+    /// 그리는 면(이젤·보강)은 F, 그림 집기를 포함한 그 밖의 상호작용은 E로 표시하고,
     /// 낮 이젤·밤 그림·아침 평가 그림은 선택 중 외곽선을 표시합니다.
     /// 아이템 안내는 주변 대상보다 낮은 우선순위입니다.</summary>
     private void UpdateInteractionPrompt()
@@ -149,7 +163,10 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (_lockedInteractable != null)
         {
             highlightTarget = ResolveHighlightTarget(_lockedInteractable);
-            eInteractionPromptKey key = eInteractionPromptKey.E;
+            // 그리는 면은 시작한 키(F)로 끝냅니다. 그 밖의 대상은 E입니다.
+            eInteractionPromptKey key = _lockedInteractable is IDrawInteractable
+                ? eInteractionPromptKey.F
+                : eInteractionPromptKey.E;
             _promptHints.Add(new InteractionPromptHint(
                 key,
                 WithoutKeyPrefix(_lockedInteractable.InteractPromptText, KeyText(key)),
@@ -177,30 +194,28 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         Vector3 origin = transform.position + _searchOriginOffset;
 
+        // 그리는 면(F)과 그 밖의 대상(E)은 키가 다르므로 둘 다 안내합니다. 이젤 옆에 무기가
+        // 있으면 "[F] 그리기 시작"과 "[E] 무기 줍기"가 함께 뜹니다.
         IInteractable surface = FindNearestInteractable(origin, drawSurfacesOnly: true);
         if (surface != null)
         {
             highlightTarget = ResolveHighlightTarget(surface);
             _promptHints.Add(new InteractionPromptHint(
-                eInteractionPromptKey.E,
-                WithoutKeyPrefix(surface.InteractPromptText, "E"),
+                eInteractionPromptKey.F,
+                WithoutKeyPrefix(surface.InteractPromptText, "F"),
                 priority: 60));
         }
 
-        string interactHint = null;
-        if (surface == null)
+        string interactHint = ResolveInteractHint(origin, out IInteractable interactable);
+        if (interactHint != null)
         {
-            interactHint = ResolveInteractHint(origin, out IInteractable interactable);
-            if (interactHint != null)
-            {
-                _promptHints.Add(new InteractionPromptHint(
-                    eInteractionPromptKey.E,
-                    WithoutKeyPrefix(interactHint, "E"),
-                    priority: 70));
+            _promptHints.Add(new InteractionPromptHint(
+                eInteractionPromptKey.E,
+                WithoutKeyPrefix(interactHint, "E"),
+                priority: 70));
 
-                Transform interactHighlight = ResolveHighlightTarget(interactable);
-                if (interactHighlight != null) highlightTarget = interactHighlight;
-            }
+            Transform interactHighlight = ResolveHighlightTarget(interactable);
+            if (interactHighlight != null) highlightTarget = interactHighlight;
         }
 
         if (HeldItemUtility.IsEquipped)
@@ -245,8 +260,34 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void ApplyPromptState(Transform highlightTarget)
     {
+        // E·F는 설정에서 바꿀 수 있으므로 키캡에는 실제로 눌러야 하는 키를 찍습니다.
+        RefreshKeyLabels();
+        for (int i = 0; i < _promptHints.Count; i++)
+        {
+            InteractionPromptHint hint = _promptHints[i];
+            string label = hint.Key == eInteractionPromptKey.E ? _interactKeyLabel
+                : hint.Key == eInteractionPromptKey.F ? _drawKeyLabel
+                : null;
+            if (!string.IsNullOrEmpty(label) && string.IsNullOrEmpty(hint.KeyLabel))
+                _promptHints[i] = new InteractionPromptHint(
+                    hint.Key, hint.Description, hint.Priority, label);
+        }
+
         _promptUI.SetHints(this, _promptHints);
         _interactionHighlight.SetTarget(highlightTarget);
+    }
+
+    /// <summary>
+    /// 안내 키캡에 찍을 이름을 읽기기의 현재 바인딩에서 다시 읽습니다. 바인딩 문자열은
+    /// 만들 때마다 할당이 생기므로 매 프레임 읽지 않고, 설정이 다시 적용됐을 때만
+    /// (<see cref="PlayerInputReader.BindingsVersion"/>이 바뀌었을 때만) 읽습니다.
+    /// </summary>
+    private void RefreshKeyLabels()
+    {
+        if (_inputReader == null || _inputReader.BindingsVersion == _keyLabelVersion) return;
+        _keyLabelVersion = _inputReader.BindingsVersion;
+        _interactKeyLabel = _inputReader.GetBindingDisplayString(InteractActionName);
+        _drawKeyLabel = _inputReader.GetBindingDisplayString(DrawActionName);
     }
 
     private static Transform ResolveHighlightTarget(IInteractable interactable)
@@ -361,11 +402,11 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     /// <summary>E 키 - 아이템 줍기/내려놓기, 그림 들기/놓기, 일반 상호작용을 담당합니다.
     /// 예전에는 그림 들기가 F로 따로 있었지만 아이템 줍기(E)와 어긋나서 E로 통일했습니다.
-    /// 그리기와 보강도 E지만 UpdateDrawing이 먼저 가까운 그림 면을 확인합니다.
+    /// 그리기와 보강은 F(UpdateDrawing)이므로 여기서는 그리는 면을 보지 않습니다.
     /// 우선순위: 일반 상호작용 대상 > 그림 집기 > 손에 든 아이템 내려놓기.</summary>
     private void UpdateInteract(PlayerInputFrame frame)
     {
-        // 그리기/보강으로 잠긴 동안에는 UpdateDrawing이 E/ESC를 받습니다. 그 외 대상이 이동을
+        // 그리기/보강으로 잠긴 동안에는 UpdateDrawing이 F/ESC를 받습니다. 그 외 대상이 이동을
         // 잠갔다면 시작한 키인 E로 풀어 줍니다.
         if (_lockedInteractable != null)
         {
@@ -465,12 +506,12 @@ public sealed class PlayerInteractor : MonoBehaviour
     private static void LogInteract(string branch, string target) =>
         LogPrinter.LogWarning($"[Interact] E → {branch} ({target})");
 
-    /// <summary>E 키로 낮의 이젤 그리기와 밤의 그림 보강을 시작·종료합니다.
-    /// 편집 중에는 ESC도 종료로 동작합니다. 입력을 처리했으면 true를 반환하여 같은 E가
-    /// 일반 상호작용이나 아이템 줍기로 이어지지 않게 합니다.</summary>
+    /// <summary>F(설정의 "그리기·보강", 액션 이름은 <c>Carry</c>)로 낮의 이젤 그리기와
+    /// 밤의 그림 보강을 시작·종료합니다. 편집 중에는 ESC도 종료로 동작합니다. 입력을
+    /// 처리했으면 true를 반환해 같은 프레임의 E가 아이템 줍기로 이어지지 않게 합니다.</summary>
     private bool UpdateDrawing(PlayerInputFrame frame)
     {
-        bool drawDown = frame.GetState(ePlayerInputAction.Interact) == eKeyState.Down;
+        bool drawDown = frame.GetState(ePlayerInputAction.Carry) == eKeyState.Down;
         bool escapeDown = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
 
         if (_lockedInteractable != null)
@@ -518,8 +559,8 @@ public sealed class PlayerInteractor : MonoBehaviour
         return true;
     }
 
-    /// <param name="drawSurfacesOnly">true면 그리는 면(IDrawInteractable)만, false면
-    /// 그 외 대상만 찾습니다. 같은 E를 쓰지만 UpdateDrawing이 그림 면을 먼저 검사합니다.</param>
+    /// <param name="drawSurfacesOnly">true면 그리는 면(IDrawInteractable, F)만, false면
+    /// 그 외 대상(E)만 찾습니다.</param>
     private IInteractable FindNearestInteractable(Vector3 origin, bool drawSurfacesOnly)
     {
         Collider[] hits = Physics.OverlapSphere(origin, _interactSearchRadius);
