@@ -1,5 +1,18 @@
 # Current Implementation State
 
+## 2026-09-21 — 대기방 채팅 키 리바인딩
+
+- 설정 `조작` 탭은 기존 `이동 / 행동 / 카메라`에 `소통` 그룹을 추가했고, `채팅` 행을
+  포함해 총 20행이다. 기본 키는 T이며 기본·보조 슬롯을 모두 재바인딩할 수 있다.
+- `PlayerControls.inputactions`의 `Player` 맵에 `Chat` 액션을 추가했다. 대기방은 더 이상
+  고정 `Key.T`를 읽지 않고 `PlayerInputReader`의 런타임 액션을 읽으므로, 적용·저장된
+  `inputOverrides`가 실제 채팅 열기에 반영된다.
+- 대기방 우측 `채팅` 조작 안내도 현재 유효한 Chat 바인딩 이름을 표시한다. 기본 슬롯을
+  비우고 보조 키만 지정한 경우에도 보조 키가 표시된다.
+- 정적 검증: InputAction JSON 파싱 성공(액션 17, 바인딩 46, 중복 ID 0), 설정 조작 행
+  20개 확인, Runtime 473개 소스 컴파일 성공, 변경한 Editor 테스트 소스 컴파일 성공,
+  `git diff --check` 통과. Unity Test Runner와 Play Mode 실제 입력 검증은 아직 하지 않았다.
+
 - 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 추가했다. 저장된 현재 씬 구성을 보관하고 빈 임시 씬에서 실제 `UIRoot`/`UIManager`/`UI_MorningReview`와 EventSystem을 Play Mode로 구동해 슬라이더, 60자 한줄평, 등록, ESC 닫기를 입력으로 확인한다. 종료하면 이전 씬 구성을 복원하며 런타임 코드는 변경하지 않았다. Runtime/Editor 빌드 오류 0, Unity 메뉴 직접 실행은 미검증.
 - 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Open Review UI Preview`에서 실제 `UI_MorningReview` 프리팹을 런타임과 같은 UIRoot/UIManager 경로로 렌더해 에디터 창에 표시한다. 일반·긴 주제/60자·그림 없음 상태와 5개 해상도를 전환할 수 있으며 인게임 상태는 변경하지 않는다. Runtime/Editor 빌드 오류 0. Unity 메뉴 직접 실행은 미검증.
 

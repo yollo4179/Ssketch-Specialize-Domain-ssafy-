@@ -3,10 +3,13 @@ using NUnit.Framework;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public sealed class InteractionPromptUITests
 {
     private const string PrefabPath = "Assets/Game/UI/Prefabs/UI_InteractionPrompt.prefab";
+    private const string PlayerControlsPath =
+        "Assets/Game/Features/Player/Input/PlayerControls.inputactions";
 
     private readonly List<GameObject> _created = new List<GameObject>();
     private UI_InteractionPrompt _prompt;
@@ -142,6 +145,55 @@ public sealed class InteractionPromptUITests
             new InteractionPromptHint(eInteractionPromptKey.MouseRight, "조준")
         });
         Assert.That(FindText("Hint_우클릭").gameObject.activeSelf, Is.True);
+    }
+
+    [Test]
+    public void 재바인딩된_채팅키_이름을_안내에_표시한다()
+    {
+        _prompt.SetHints(this, new[]
+        {
+            new InteractionPromptHint(
+                eInteractionPromptKey.T,
+                "채팅",
+                keyLabel: "Y")
+        });
+
+        Assert.That(FindText("Hint_T").text, Does.Contain("[Y]"));
+        Assert.That(FindText("Hint_T").text, Does.Not.Contain("[T]"));
+    }
+
+    [Test]
+    public void 채팅키는_T_기본값과_비어있는_보조슬롯을_저장한다()
+    {
+        InputActionAsset source = AssetDatabase.LoadAssetAtPath<InputActionAsset>(
+            PlayerControlsPath);
+        Assert.That(source, Is.Not.Null);
+
+        InputActionAsset edited = Object.Instantiate(source);
+        InputActionAsset restored = Object.Instantiate(source);
+        try
+        {
+            InputAction chat = edited.FindActionMap("Player", true)
+                .FindAction("Chat", true);
+            Assert.That(chat.bindings.Count, Is.EqualTo(2));
+            Assert.That(chat.bindings[0].effectivePath, Is.EqualTo("<Keyboard>/t"));
+            Assert.That(chat.bindings[1].name, Is.EqualTo("Secondary"));
+            Assert.That(string.IsNullOrEmpty(chat.bindings[1].effectivePath), Is.True);
+
+            chat.ApplyBindingOverride(0, "<Keyboard>/y");
+            string overrides = edited.SaveBindingOverridesAsJson();
+            restored.LoadBindingOverridesFromJson(overrides);
+
+            InputAction restoredChat = restored.FindActionMap("Player", true)
+                .FindAction("Chat", true);
+            Assert.That(restoredChat.bindings[0].effectivePath,
+                Is.EqualTo("<Keyboard>/y"));
+        }
+        finally
+        {
+            Object.DestroyImmediate(edited);
+            Object.DestroyImmediate(restored);
+        }
     }
 
     private TextMeshProUGUI FindText(string objectName)

@@ -78,7 +78,7 @@ public sealed class UI_RoomChat : MonoBehaviour
         if (!interactable) ReleaseInputFocus();
     }
 
-    /// <summary>T 단축키로 채팅 입력을 시작합니다.</summary>
+    /// <summary>설정에서 지정한 채팅 단축키로 입력을 시작합니다.</summary>
     public bool FocusInput()
     {
         if (_isChatting || _input == null || !_input.interactable) return false;
@@ -93,7 +93,7 @@ public sealed class UI_RoomChat : MonoBehaviour
 
     private IEnumerator ActivateInputNextFrame()
     {
-        // T를 누른 프레임에 바로 활성화하면 그 T 자체가 채팅 첫 글자로 들어갈 수 있습니다.
+        // 단축키를 누른 프레임에 바로 활성화하면 그 입력 자체가 채팅 첫 글자로 들어갈 수 있습니다.
         yield return null;
         _activateCoroutine = null;
         if (!_isChatting || _input == null || !_input.interactable) yield break;
