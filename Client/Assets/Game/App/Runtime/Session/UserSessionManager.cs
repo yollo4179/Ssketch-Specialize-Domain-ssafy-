@@ -3,6 +3,10 @@ using System.Text;
 
 public static class NicknameValidator
 {
+    public const int MinimumLength = 2;
+    public const int MaximumLength = 8;
+    private const string HangulInitials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+
     public static bool TryValidate(string nickname, out string error)
     {
         if (string.IsNullOrWhiteSpace(nickname))
@@ -12,24 +16,56 @@ public static class NicknameValidator
         }
 
         string trimmed = nickname.Trim();
-        if (trimmed.Length > LobbyProtocolLimits.MaximumTextLength ||
-            Encoding.UTF8.GetByteCount(trimmed) > LobbyProtocolLimits.MaximumNicknameBytes)
+        if (!string.Equals(nickname, trimmed, StringComparison.Ordinal))
         {
-            error = "닉네임은 한글/영문 모두 최대 20자입니다.";
+            error = "닉네임에는 영문, 숫자, 한글만 사용할 수 있습니다.";
+            return false;
+        }
+
+        if (trimmed.Length < MinimumLength || trimmed.Length > MaximumLength)
+        {
+            error = $"닉네임은 {MinimumLength}~{MaximumLength}자로 입력해 주세요.";
             return false;
         }
 
         foreach (char character in trimmed)
         {
-            if (char.IsControl(character))
+            if (!IsAllowedCharacter(character))
             {
-                error = "닉네임에는 제어 문자를 사용할 수 없습니다.";
+                error = "닉네임에는 영문, 숫자, 한글만 사용할 수 있습니다.";
                 return false;
             }
         }
 
         error = string.Empty;
         return true;
+    }
+
+    public static bool IsAllowedCharacter(char character) =>
+        character >= 'A' && character <= 'Z' ||
+        character >= 'a' && character <= 'z' ||
+        character >= '0' && character <= '9' ||
+        character >= '\uAC00' && character <= '\uD7A3' ||
+        HangulInitials.IndexOf(character) >= 0 ||
+        character >= '\u1100' && character <= '\u1112';
+
+    public static string Sanitize(string nickname)
+    {
+        if (string.IsNullOrEmpty(nickname))
+            return string.Empty;
+
+        StringBuilder builder = new StringBuilder(MaximumLength);
+        foreach (char character in nickname)
+        {
+            if (!IsAllowedCharacter(character))
+                continue;
+
+            builder.Append(character);
+            if (builder.Length == MaximumLength)
+                break;
+        }
+
+        return builder.ToString();
     }
 }
 

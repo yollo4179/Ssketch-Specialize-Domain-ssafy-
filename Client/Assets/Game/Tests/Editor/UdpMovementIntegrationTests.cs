@@ -61,7 +61,7 @@ public sealed class UdpMovementIntegrationTests
         _entities = new RoomEntityIdRegistry(_room);
 
         UserSessionManager session = new UserSessionManager();
-        session.SetLoggedIn(1UL, "나");
+        session.SetLoggedIn(1UL, "나나");
         _service = new PlayerMovementService(_udp, _entities, _room, session, 30f, () => _now);
 
         _room.SetRoom(Room(1UL, 2UL));

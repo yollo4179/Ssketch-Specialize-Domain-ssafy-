@@ -447,7 +447,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             if (!login.IsSuccess)
             {
                 await DisconnectAfterLoginFailureAsync();
-                _startView.ShowConnectionError(login.Message);
+                ShowMainFailureNotice(login.Message);
                 return;
             }
             await LoadRoomsAsync(token);
@@ -457,7 +457,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         {
             LogPrinter.LogException(exception);
             await DisconnectAfterLoginFailureAsync();
-            if (_startView != null) _startView.ShowConnectionError("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+            ShowMainFailureNotice("서버에 접속할 수 없습니다. 잠시 후 다시 시도해 주세요.");
         }
         finally { ReleaseOperation(); }
     }
@@ -479,7 +479,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             if (!login.IsSuccess)
             {
                 await DisconnectAfterLoginFailureAsync();
-                ShowRandomJoinFailureNotice(login.Message);
+                ShowMainFailureNotice(login.Message);
                 return;
             }
 
@@ -565,15 +565,18 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             LogPrinter.LogException(exception);
         }
 
-        ShowRandomJoinFailureNotice(message);
+        ShowMainFailureNotice(message);
     }
 
-    private void ShowRandomJoinFailureNotice(string message)
+    private void ShowMainFailureNotice(string message)
     {
-        if (_startView == null || _randomJoinFailureToast == null || _uiManager == null)
+        if (_startView == null)
             return;
 
         _startView.ShowMainMenu();
+        if (_randomJoinFailureToast == null || _uiManager == null)
+            return;
+
         _randomJoinFailureToast.SetMessage(message);
         _uiManager.Open<UI_RandomJoinFailureToast>();
     }
@@ -755,7 +758,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         await _loginService.DisconnectAsync(DisconnectReason.UserRequested);
         if (_startView != null)
         {
-            _startView.ShowConnectionError(message);
+            ShowMainFailureNotice(message);
         }
     }
 

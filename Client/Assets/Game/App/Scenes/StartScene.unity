@@ -1417,11 +1417,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4640294490330328643, guid: a2c585e4fc071c344b5a3f1a659ad72f, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 640
+      value: 750
       objectReference: {fileID: 0}
     - target: {fileID: 4640294490330328643, guid: a2c585e4fc071c344b5a3f1a659ad72f, type: 3}
       propertyPath: m_SizeDelta.y
-      value: 400
+      value: 500
       objectReference: {fileID: 0}
     - target: {fileID: 6208126676525166043, guid: a2c585e4fc071c344b5a3f1a659ad72f, type: 3}
       propertyPath: m_Pivot.x

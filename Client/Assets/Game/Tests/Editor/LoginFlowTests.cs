@@ -89,7 +89,7 @@ public sealed class LoginFlowTests
         _server.Responder = frame =>
             SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 77UL);
 
-        LoginResult result = Login("나");
+        LoginResult result = Login("나나");
 
         Assert.IsTrue(result.IsSuccess, result.Message);
         Assert.AreEqual(77UL, result.PlayerId);
@@ -105,7 +105,7 @@ public sealed class LoginFlowTests
             return SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 555UL);
         };
 
-        LoginResult result = Login("나");
+        LoginResult result = Login("나나");
 
         Assert.IsTrue(result.IsSuccess, result.Message);
         Assert.AreEqual(555UL, result.PlayerId, "다른 sequence의 응답을 받아버렸다.");
@@ -120,7 +120,7 @@ public sealed class LoginFlowTests
         _server.Responder = frame =>
             SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, InvalidNickname, 0UL);
 
-        LoginResult result = Login("나");
+        LoginResult result = Login("나나");
 
         Assert.IsFalse(result.IsSuccess);
         Assert.AreEqual(PacketResultCode.InvalidNickname, result.Result);
@@ -134,9 +134,15 @@ public sealed class LoginFlowTests
     {
         Connect();
 
-        Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname(new string('가', 21)));
+        Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname(new string('가', 9)));
+        Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname("가"));
         Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname(string.Empty));
         Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname("이름\n줄바꿈"));
+        Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname("닉네임!"));
+        Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname("닉 네임"));
+        Assert.Throws<ArgumentException>(() => LoginService.ValidateNickname(" 이름"));
+        Assert.AreEqual("Ab12가나", LoginService.ValidateNickname("Ab12가나"));
+        Assert.AreEqual("ㄱA", LoginService.ValidateNickname("ㄱA"));
 
         Assert.IsFalse(_server.WaitForFrames(1, 200), "서버로 전송되면 안 된다.");
     }
@@ -147,7 +153,7 @@ public sealed class LoginFlowTests
         _server.Responder = frame =>
             SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 5UL);
 
-        Assert.IsTrue(Login("나").IsSuccess);
+        Assert.IsTrue(Login("나나").IsSuccess);
         Assert.IsTrue(_session.IsLoggedIn);
 
         Run(() => _client.DisconnectAsync(DisconnectReason.UserRequested), 3000);
@@ -187,7 +193,7 @@ public sealed class LoginFlowTests
         // 그 뒤에도 정상 요청이 오간다.
         _server.Responder = frame =>
             SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 8UL);
-        LoginResult result = Login("나", connect: false);
+        LoginResult result = Login("나나", connect: false);
         Assert.IsTrue(result.IsSuccess, result.Message);
     }
 
