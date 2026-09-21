@@ -12,10 +12,11 @@ public sealed class UI_DayStatus : UIFixed
     private TextMeshProUGUI _day, _phase, _time, _theme, _goal, _themeTitle;
     private RawImage _phaseIcon;
     private GameObject _body;
-    private GameObject _themeCard;
+    private RectTransform _themeCard;
     private RawImage[] _backgrounds;
     private Texture2D[] _dayTextures, _nightTextures;
     private bool? _showingNight;
+    private bool? _themeCentered;
 
     // 기존 음성 HUD처럼 런타임에 조립하므로 Resources 에셋을 사용합니다.
     public static UI_DayStatus Create()
@@ -47,7 +48,7 @@ public sealed class UI_DayStatus : UIFixed
 
         var theme = Picture("ThemeBackground", body, "main-today-theme", -366, -16, 340, 250,
             Vector2.one);
-        _themeCard = theme.gameObject;
+        _themeCard = theme.rectTransform;
         Label(nameof(Texts.ThemeTitle), theme.transform, "오늘의 주제", 52, -82, 236, 36, 25);
         Label(nameof(Texts.ThemeLabel), theme.transform, "", 48, -128, 244, 80, 32);
 
@@ -87,7 +88,8 @@ public sealed class UI_DayStatus : UIFixed
         _body.SetActive(visible);
         if (!visible) return;
         // 그림 편집 중에는 오른쪽 그리기 패널이 주제를 보여 주고, 가운데 카드는 그림 면을 가린다.
-        _themeCard.SetActive(!PaintingEasel.AnyPaintingActive);
+        _themeCard.gameObject.SetActive(!PaintingEasel.AnyPaintingActive);
+        ApplyThemeCardPlacement(EvaluationCutscene.IsResultPanelVisible);
         ApplyBackgrounds(phase.CurrentPhase == GamePhase.Night);
         _day.text = $"DAY {phase.RoundNumber} / {phase.TotalRounds}";
         int index = phase.CurrentPhase == GamePhase.Day ? 0 : phase.CurrentPhase == GamePhase.Night ? 1 : 2;
@@ -98,6 +100,28 @@ public sealed class UI_DayStatus : UIFixed
         _time.text = $"{seconds / 60:00}:{seconds % 60:00}";
         _theme.text = phase.CurrentPrompt;
         _goal.text = phase.CurrentGoal;
+    }
+
+    /// <summary>
+    /// 평가 결과 패널이 떠 있는 동안에는 주제 카드를 화면 상단 중앙에 놓습니다.
+    /// 결과 패널이 닫히면 생성 당시의 오른쪽 위 배치로 되돌립니다.
+    /// </summary>
+    private void ApplyThemeCardPlacement(bool centered)
+    {
+        if (_themeCentered == centered) return;
+        _themeCentered = centered;
+
+        if (centered)
+        {
+            _themeCard.anchorMin = _themeCard.anchorMax = new Vector2(0.5f, 1f);
+            _themeCard.pivot = new Vector2(0.5f, 1f);
+            _themeCard.anchoredPosition = new Vector2(0f, -16f);
+            return;
+        }
+
+        _themeCard.anchorMin = _themeCard.anchorMax = Vector2.one;
+        _themeCard.pivot = new Vector2(0f, 1f);
+        _themeCard.anchoredPosition = new Vector2(-366f, -16f);
     }
 
     private void ApplyBackgrounds(bool night)

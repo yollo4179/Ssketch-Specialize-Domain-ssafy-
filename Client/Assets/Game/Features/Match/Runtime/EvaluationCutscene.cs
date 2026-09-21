@@ -17,30 +17,23 @@ using UnityEngine.InputSystem;
 /// 건드리지 않았으므로 복구할 것이 없습니다.
 /// </para>
 /// <para>
-/// <b>페이즈가 먼저 끝나면 잘립니다.</b> 결과 페이즈의 길이를 정하는 쪽은 호스트이고
-/// 지금은 5초로 박혀 있어, 그림 넷을 다 지나기 전에 다음 페이즈가 올 수 있습니다.
-/// 클라이언트가 늘릴 수 없으므로 잘리는 것 자체는 받아들이되, <b>몇 장을 못 보고
-/// 잘렸는지 로그로 남깁니다</b> — 나중에 페이즈 길이를 정할 때 "몇 초가 필요한가"를
-/// 실측으로 답하기 위해서입니다.
+/// <b>결과 화면의 수명은 서버 페이즈와 같습니다.</b> 클라이언트 타이머로 닫지 않고,
+/// 서버가 다음 페이즈를 알렸을 때 <see cref="MorningReviewStage.Close"/>가 이 컷신과
+/// 패널을 함께 정리합니다.
 /// </para>
 /// <para>
 /// 2301에 포함된 평균 점수와 한줄평을 함께 보여 줍니다. 한줄평이 없는 작품은 점수만
 /// 표시합니다.
 /// </para>
 /// <para>
-/// <b>A/D(또는 ←/→)를 누르면 직접 돌아봅니다.</b> 자동 진행은 그대로 기본값이고, 키를
-/// 한 번 누른 사람만 수동으로 넘어갑니다 — 남의 그림을 다시 보거나 한줄평을 끝까지 읽고
-/// 싶은데 한 장에 머무는 시간이 정해져 있어 카메라가 먼저 떠나 버리기 때문입니다.
-/// 한 번 잡으면 컷신이 끝날 때까지 수동으로 남습니다. 자동으로 되돌리면 "보던 그림에서
-/// 카메라가 저절로 떠나는" 일이 다시 생겨 잡은 이유가 사라집니다. 양 끝에서 더 누르면
-/// 멈출 뿐 컷신을 끝내지 않습니다 — 마지막 장에서 D 를 누르다 화면이 꺼지면 사고로
-/// 보입니다.
+/// <b>A/D(또는 ←/→)를 누르면 직접 돌아봅니다.</b> 첫 작품으로 이동한 뒤에는 자동으로
+/// 넘기지 않습니다. 한줄평을 읽는 시간을 클라이언트 타이머가 제한하지 않으며, 양 끝에서
+/// 더 눌러도 화면은 닫히지 않습니다.
 /// </para>
 /// <para>
-/// 수동으로 잡은 동안에는 <see cref="PlayerActionGate.IsCutscenePlaying"/>이 켜집니다
-/// (<see cref="IsBrowsing"/>). A/D 가 그림을 넘기면서 캐릭터를 함께 좌우로 걷게 하면
-/// 컷신이 끝났을 때 엉뚱한 자리에 서 있습니다. 자동 진행만 보는 사람의 조작은
-/// 건드리지 않습니다 — 지금까지와 같습니다.
+/// 결과 패널이 열린 동안에는 <see cref="PlayerActionGate.IsCutscenePlaying"/>이 켜집니다
+/// (<see cref="IsBrowsing"/>). 패널 버튼이나 A/D가 캐릭터 조작으로 함께 처리되면 컷신이
+/// 끝났을 때 엉뚱한 자리에 서거나 무기가 발사될 수 있기 때문입니다.
 /// </para>
 /// </remarks>
 [DisallowMultipleComponent]
@@ -59,12 +52,16 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// 찾는 중이라, 자동 진행과 같은 1.1초면 조작이 굼떠 보입니다.</summary>
     private const float ManualTravelSeconds = 0.45f;
 
-    /// <summary>한 그림 앞에 머무는 시간(초).</summary>
-    private const float HoldSeconds = 1.9f;
+#if UNITY_EDITOR
+    private const string ResultPanelEditorPath =
+        "Assets/Game/UI/Prefabs/UI_EvaluationResultPanel.prefab";
+#endif
 
     private readonly List<ReviewStand> _stands = new List<ReviewStand>();
 
     private Camera _camera;
+    private EvaluationResultPanel _resultPanel;
+    private int _roomPlayerCount;
     private int _index = -1;
     private float _elapsed;
     private bool _traveling;
@@ -75,7 +72,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
     private static EvaluationCutscene _active;
 
     /// <summary>
-    /// 지금 누군가 A/D 로 전시를 직접 돌아보는 중입니까. 조작을 막는 쪽
+    /// 지금 결과 전시를 보는 중입니까. 조작을 막는 쪽
     /// (<see cref="PlayerActionGate"/>)이 봅니다.
     /// </summary>
     /// <remarks>
@@ -84,7 +81,12 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// "소유자가 다르면 깃발도 달라야 합니다"). 물어보게 두면 켜고 끄는 시점을 우리만
     /// 압니다.
     /// </remarks>
-    public static bool IsBrowsing => _active != null && _active._manual;
+    public static bool IsBrowsing => _active != null;
+
+    /// <summary>평가 결과 패널이 실제로 생성되어 화면에 표시되고 있습니까.</summary>
+    public static bool IsResultPanelVisible =>
+        _active != null && _active._resultPanel != null &&
+        _active._resultPanel.gameObject.activeInHierarchy;
 
     /// <summary>지금 쓰는 이동 시간입니다. 직접 넘길 때만 짧아집니다.</summary>
     private float CurrentTravelSeconds => _manual ? ManualTravelSeconds : TravelSeconds;
@@ -92,12 +94,15 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// <summary>
     /// 컷신을 시작합니다. 걸린 그림이 없으면 아무것도 하지 않고 스스로 사라집니다.
     /// </summary>
-    public static EvaluationCutscene Play(IReadOnlyList<ReviewStand> stands)
+    public static EvaluationCutscene Play(
+        IReadOnlyList<ReviewStand> stands,
+        int roomPlayerCount)
     {
         if (stands == null || stands.Count == 0) return null;
 
         var host = new GameObject("EvaluationCutscene");
         var cutscene = host.AddComponent<EvaluationCutscene>();
+        cutscene._roomPlayerCount = Mathf.Max(0, roomPlayerCount);
 
         foreach (ReviewStand stand in stands)
         {
@@ -112,38 +117,75 @@ public sealed class EvaluationCutscene : MonoBehaviour
 
         _active = cutscene;
         cutscene.BeginCamera();
+        cutscene.BeginResultPanel();
         cutscene.MoveToNext();
         return cutscene;
     }
 
-    /// <summary>
-    /// 컷신을 끊습니다. 다 보지 못하고 끊겼으면 남은 장수를 남깁니다.
-    /// </summary>
+    /// <summary>서버가 다음 페이즈를 알렸을 때 결과 화면을 정리합니다.</summary>
     public void Stop()
     {
-        // 직접 돌아보던 중이면 남은 장수는 "못 보고 잘린 양"이 아닙니다 — 보고 싶은
-        // 것만 골라 본 것이라, 페이즈 길이의 실측으로 쓸 수 없습니다.
-        int remaining = _manual ? 0 : Mathf.Max(0, _stands.Count - (_index + 1));
-        if (remaining > 0)
-        {
-            LogPrinter.LogWarning(
-                $"[EvaluationCutscene] 그림 {remaining}장을 못 보고 잘렸습니다 "
-                + $"({_index + 1}/{_stands.Count}). 결과 페이즈가 컷신보다 짧습니다 — "
-                + $"한 장에 {TravelSeconds + HoldSeconds:0.0}초가 드니 "
-                + $"{_stands.Count * (TravelSeconds + HoldSeconds):0.0}초쯤 필요합니다.");
-        }
-
         if (this != null) Destroy(gameObject);
     }
 
     /// <summary>
-    /// 컷신이 사라지면 조작을 돌려줍니다. 스스로 끝나는 길
-    /// (<see cref="MoveToNext"/>의 <c>Destroy</c>)과 잘리는 길(<see cref="Stop"/>)이
-    /// 둘 다 여기를 지나므로, 놓는 자리는 한 곳입니다.
+    /// 컷신이 사라지면 조작을 돌려줍니다. 서버 페이즈 전환과 씬 파괴가 모두 여기를
+    /// 지나므로, 놓는 자리는 한 곳입니다.
     /// </summary>
     private void OnDestroy()
     {
         if (_active == this) _active = null;
+
+        PlayerCameraController.SuppressCursorLock = false;
+        PlayerCameraController.RestoreGameplayCursor();
+    }
+
+    private void BeginResultPanel()
+    {
+        GameObject prefab = ResolveResultPanelPrefab();
+        if (prefab == null)
+        {
+            LogPrinter.LogError(
+                "[EvaluationCutscene] EVALUATION_RESULT_PANEL 프리팹을 찾지 못했습니다.");
+            return;
+        }
+
+        GameObject panelObject = Instantiate(prefab, transform, false);
+        _resultPanel = panelObject.GetComponent<EvaluationResultPanel>();
+        if (_resultPanel == null)
+        {
+            Destroy(panelObject);
+            LogPrinter.LogError(
+                $"[EvaluationCutscene] {prefab.name} 프리팹에 " +
+                $"{nameof(EvaluationResultPanel)} 컴포넌트가 없습니다.");
+            return;
+        }
+
+        _resultPanel.PreviousRequested += MoveToPrevious;
+        _resultPanel.NextRequested += MoveToNextManually;
+
+        PlayerCameraController.SuppressCursorLock = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private static GameObject ResolveResultPanelPrefab()
+    {
+        AppServices services = GameInstance.Instance != null
+            ? GameInstance.Instance.Services
+            : null;
+        if (services != null &&
+            services.Prefabs.TryGetPrefab(ePrefabId.EVALUATION_RESULT_PANEL, out GameObject prefab))
+        {
+            return prefab;
+        }
+
+#if UNITY_EDITOR
+        // 독립 프리뷰 씬에는 GameInstance/AppServices가 없으므로 에디터 자산을 직접 읽습니다.
+        return UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(ResultPanelEditorPath);
+#else
+        return null;
+#endif
     }
 
     /// <summary>
@@ -183,10 +225,9 @@ public sealed class EvaluationCutscene : MonoBehaviour
         // 한 프레임 앞선 자리에서 시작합니다.
         if (ReadManualStep()) return;
 
-        _elapsed += Time.deltaTime;
-
         if (_traveling)
         {
+            _elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(_elapsed / CurrentTravelSeconds);
 
             // 등속으로 밀면 멈추는 순간이 뚝 끊깁니다. 양끝을 부드럽게 합니다.
@@ -203,12 +244,8 @@ public sealed class EvaluationCutscene : MonoBehaviour
             return;
         }
 
-        // 직접 잡은 뒤에는 저절로 넘어가지 않습니다. 다음 그림은 누르는 사람이 정합니다.
-        if (_manual) return;
-
-        if (_elapsed < HoldSeconds) return;
-
-        MoveToNext();
+        // 첫 작품에 도착한 뒤에는 서버가 다음 페이즈를 알리거나 사용자가 작품을
+        // 직접 넘길 때까지 그대로 유지합니다.
     }
 
     /// <summary>
@@ -254,9 +291,22 @@ public sealed class EvaluationCutscene : MonoBehaviour
         _index = index;
         _elapsed = 0f;
         _traveling = true;
+        RefreshResultPanel();
     }
 
-    /// <summary>다음 그림으로 넘어갑니다. 마지막이면 컷신을 끝냅니다.</summary>
+    private void MoveToPrevious()
+    {
+        _manual = true;
+        if (_index > 0) StepTo(_index - 1);
+    }
+
+    private void MoveToNextManually()
+    {
+        _manual = true;
+        if (_index + 1 < _stands.Count) StepTo(_index + 1);
+    }
+
+    /// <summary>다음 그림으로 넘어갑니다. 마지막에서는 닫지 않고 그대로 머뭅니다.</summary>
     private void MoveToNext()
     {
         if (_camera != null)
@@ -268,14 +318,23 @@ public sealed class EvaluationCutscene : MonoBehaviour
         _index++;
         if (_index >= _stands.Count)
         {
-            // 다 보여 줬습니다. 여기서 끝내는 것은 정상이라 경고를 남기지 않습니다.
             _index = _stands.Count - 1;
-            Destroy(gameObject);
             return;
         }
 
         _elapsed = 0f;
         _traveling = true;
+        RefreshResultPanel();
+    }
+
+    private void RefreshResultPanel()
+    {
+        if (_resultPanel == null || _index < 0 || _index >= _stands.Count) return;
+        _resultPanel.ShowResult(
+            _stands[_index],
+            _index,
+            _stands.Count,
+            _roomPlayerCount);
     }
 
     /// <summary>그림 하나를 정면에서 보는 카메라 자리와 각도입니다.</summary>
@@ -288,109 +347,4 @@ public sealed class EvaluationCutscene : MonoBehaviour
         rotation = Quaternion.LookRotation(-stand.forward, Vector3.up);
     }
 
-    private GUIStyle _title;
-    private GUIStyle _line;
-    private GUIStyle _comments;
-    private GUIStyle _hint;
-
-    private void OnGUI()
-    {
-        if (_index < 0 || _index >= _stands.Count) return;
-
-        EnsureStyles();
-
-        ReviewStand stand = _stands[_index];
-        PaintingReview review = stand != null ? stand.Review : null;
-        if (review == null) return;
-
-        GUI.Label(
-            new Rect(0f, Screen.height * 0.25f, Screen.width, 40f),
-            stand.SlotLabel, _title);
-
-        GUI.Label(
-            new Rect(0f, Screen.height * 0.72f, Screen.width, 30f),
-            ScoreLine(review), _line);
-
-        string comments = CommentLines(review);
-        if (!string.IsNullOrEmpty(comments))
-        {
-            GUI.Label(
-                new Rect(Screen.width * 0.15f, Screen.height * 0.77f,
-                    Screen.width * 0.7f, Screen.height * 0.2f),
-                comments, _comments);
-        }
-
-        // 안내를 띄우지 않으면 아무도 A/D 를 눌러 볼 이유가 없어, 기능이 없는 것과
-        // 같습니다. 잡은 뒤에는 몇 번째 그림인지로 바꿉니다 — 자동 진행이 멈춘 것이
-        // 고장이 아니라는 표시이기도 합니다.
-        GUI.Label(
-            new Rect(0f, Screen.height - 48f, Screen.width, 28f),
-            _manual
-                ? $"< A      {_index + 1} / {_stands.Count}      D >"
-                : "A / D — 그림 사이를 직접 돌아볼 수 있습니다",
-            _hint);
-    }
-
-    /// <summary>
-    /// 점수 한 줄입니다. 호스트가 확정하기 전에는 그 사실을 그대로 보여 줍니다 —
-    /// 0점으로 그리면 <b>아무도 안 준 것</b>과 구분되지 않습니다.
-    /// </summary>
-    private static string ScoreLine(PaintingReview review)
-    {
-        if (!review.HasConfirmedScore) return "집계 중...";
-
-        return $"{review.RoundScore}점";
-    }
-
-    private static string CommentLines(PaintingReview review)
-    {
-        if (!review.HasConfirmedScore || review.ConfirmedComments == null ||
-            review.ConfirmedComments.Count == 0)
-            return string.Empty;
-
-        var lines = new System.Text.StringBuilder();
-        for (int i = 0; i < review.ConfirmedComments.Count; i++)
-        {
-            string comment = review.ConfirmedComments[i];
-            if (string.IsNullOrWhiteSpace(comment)) continue;
-            if (lines.Length > 0) lines.Append('\n');
-            lines.Append("“").Append(comment).Append("”");
-        }
-        return lines.ToString();
-    }
-
-    private void EnsureStyles()
-    {
-        if (_title != null) return;
-
-        _title = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 30,
-            alignment = TextAnchor.MiddleCenter,
-            fontStyle = FontStyle.Bold,
-        };
-        _title.normal.textColor = new Color(1f, 0.88f, 0.45f);
-
-        _line = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 22,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        _line.normal.textColor = Color.white;
-
-        _comments = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 17,
-            alignment = TextAnchor.UpperCenter,
-            wordWrap = true,
-        };
-        _comments.normal.textColor = new Color(0.9f, 0.9f, 0.9f);
-
-        _hint = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 16,
-            alignment = TextAnchor.MiddleCenter,
-        };
-        _hint.normal.textColor = new Color(0.85f, 0.85f, 0.8f, 0.85f);
-    }
 }
