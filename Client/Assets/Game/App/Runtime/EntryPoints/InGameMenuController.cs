@@ -20,11 +20,14 @@ public sealed class InGameMenuController : MonoBehaviour
     private UI_InGameMenu _menu;
     private UI_Settings _settings;
     private UI_SettingsToast _toast;
+    private UI_HostDisconnectedModal _hostDisconnectedModal;
     private Func<bool> _previousEscape;
     private Func<bool> _escape;
     private bool _busy;
     private bool _active;
     private bool _returning;
+    private bool _hostDepartureHandled;
+    private bool _hostExitInProgress;
     private CursorLockMode _cursorLock;
     private bool _cursorVisible;
     private Coroutine _releaseInputCoroutine;
@@ -51,16 +54,28 @@ public sealed class InGameMenuController : MonoBehaviour
         _settings = Create(_settingsPrefab);
         UI_SettingsModal modal = Create(_modalPrefab);
         _toast = Create(_toastPrefab);
+        _hostDisconnectedModal = UI_HostDisconnectedModal.Create();
+        Register(_hostDisconnectedModal);
         _settings.Configure(_services.Settings, _services.UI, modal, _toast);
         _toast.DismissRequested += DismissToast;
         _menu.ResumeRequested += Resume;
         _menu.SettingsRequested += OpenSettings;
         _menu.LeaveRequested += Leave;
+        _hostDisconnectedModal.Confirmed += OnHostDisconnectedConfirmed;
         _previousEscape = _instance.EscapeHandler;
         _escape = HandleEscape;
         _instance.EscapeHandler = _escape;
         OwnsEscape = true;
         _services.Room.Exited += OnRoomExited;
+        _services.Room.Changed += OnRoomChanged;
+        _services.GameLoop.Changed += OnGameLoopChanged;
+
+        // 씬 설치보다 HostLeft 패킷이 먼저 도착한 경우에도 Finished 상태를 놓치지 않습니다.
+        GameLoopSnapshot gameLoop = _services.GameLoop.Current;
+        if (gameLoop != null && gameLoop.Status == GameLoopClientStatus.Finished &&
+            gameLoop.EndReason == GameLoopEndReason.HostLeft &&
+            _services.Room.Current != null)
+            ShowHostDisconnectedModal();
     }
 
     private T Create<T>(T prefab) where T : UIBase
@@ -72,8 +87,16 @@ public sealed class InGameMenuController : MonoBehaviour
         return view;
     }
 
+    private void Register(UIBase view)
+    {
+        if (view == null) throw new ArgumentNullException(nameof(view));
+        _views.Add(view);
+        _services.UI.RegisterAll(new List<UIBase> { view });
+    }
+
     private bool HandleEscape()
     {
+        if (_hostDepartureHandled) return true;
         if (_busy) return true;
         if (_services.UI.TopModal != null || _settings.IsOpen) return false;
         if (_active) { Resume(); return true; }
@@ -101,7 +124,7 @@ public sealed class InGameMenuController : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!_active) return;
+        if (!_active && !_hostDepartureHandled) return;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
@@ -152,21 +175,122 @@ public sealed class InGameMenuController : MonoBehaviour
         }
     }
 
-    private void OnRoomExited(RoomExitedInfo info) => ReturnToStart();
+    private void OnRoomExited(RoomExitedInfo info) =>
+        ReturnToStart(_hostDepartureHandled);
 
-    private async void ReturnToStart()
+    private void OnRoomChanged(RoomSnapshot snapshot, RoomChange change)
+    {
+        if (_hostDepartureHandled || !IsHostDepartureForGuest(
+                snapshot, change, _services.UserSession.PlayerId))
+            return;
+
+        ShowHostDisconnectedModal();
+    }
+
+    private void OnGameLoopChanged(GameLoopChange change)
+    {
+        if (_hostDepartureHandled || change == null ||
+            change.Kind != GameLoopChangeKind.LoopEnded ||
+            change.Snapshot.EndReason != GameLoopEndReason.HostLeft)
+            return;
+
+        RoomSnapshot room = _services.Room.Current;
+        if (room == null || room.HostPlayerId == _services.UserSession.PlayerId)
+            return;
+
+        ShowHostDisconnectedModal();
+    }
+
+    private void ShowHostDisconnectedModal()
+    {
+        if (_hostDepartureHandled) return;
+
+        _hostDepartureHandled = true;
+        _busy = true;
+        if (_active)
+        {
+            _services.UI.Close<UI_InGameMenu>();
+            _active = false;
+        }
+
+        if (_releaseInputCoroutine != null)
+        {
+            StopCoroutine(_releaseInputCoroutine);
+            _releaseInputCoroutine = null;
+        }
+
+        PlayerActionGate.IsMenuBlocking = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        _services.UI.Open<UI_HostDisconnectedModal>();
+    }
+
+    internal static bool IsHostDepartureForGuest(
+        RoomSnapshot snapshot, RoomChange change, ulong localPlayerId)
+    {
+        // PlayerLeft는 대기실의 정상적인 방장 승계에도 동일하게 발생합니다.
+        // 이 경로는 GameLoopEnd보다 RoomLeave가 먼저 도착하는 인게임 패킷 순서만
+        // 보완해야 하므로, 실제 Playing 상태에서만 호스트 이탈로 판정합니다.
+        if (snapshot == null || snapshot.State != RoomState.Playing ||
+            !(change is PlayerLeft playerLeft))
+            return false;
+        return playerLeft.PlayerId != 0
+            && playerLeft.PlayerId == snapshot.HostPlayerId
+            && playerLeft.PlayerId != localPlayerId;
+    }
+
+    private async void OnHostDisconnectedConfirmed()
+    {
+        if (_hostExitInProgress || _returning) return;
+        _hostExitInProgress = true;
+        _hostDisconnectedModal.SetBusy(true);
+        try
+        {
+            if (_services.Room.Current != null)
+            {
+                RoomCommandResult result = await _services.Room.LeaveAsync(
+                    _services.ProjectConfig.RequestTimeout, destroyCancellationToken);
+                if (!result.IsSuccess)
+                    LogPrinter.LogWarning($"[Room] 호스트 이탈 후 방 퇴장 요청 실패: {result.Result}");
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception exception)
+        {
+            // 방이 이미 정리됐거나 연결이 끊겨도 시작 화면으로 복귀해야 합니다.
+            LogPrinter.LogException(exception);
+        }
+
+        if (this != null) ReturnToStart(direct: true);
+    }
+
+    private async void ReturnToStart(bool direct = false)
     {
         if (_returning) return;
         _returning = true;
         _busy = true;
         try { await _services.Login.DisconnectAsync(DisconnectReason.UserRequested); }
         catch (Exception exception) { LogPrinter.LogException(exception); }
-        finally { if (this != null) _services.SceneFlow.Load(eSceneId.Start); }
+        finally
+        {
+            if (this != null)
+            {
+                if (direct) _services.SceneFlow.LoadDirect(eSceneId.Start);
+                else _services.SceneFlow.Load(eSceneId.Start);
+            }
+        }
     }
 
     private void OnDestroy()
     {
-        if (_services != null) _services.Room.Exited -= OnRoomExited;
+        if (_services != null)
+        {
+            _services.Room.Exited -= OnRoomExited;
+            _services.Room.Changed -= OnRoomChanged;
+            _services.GameLoop.Changed -= OnGameLoopChanged;
+        }
+        if (_hostDisconnectedModal != null)
+            _hostDisconnectedModal.Confirmed -= OnHostDisconnectedConfirmed;
         if (_instance != null && _instance.EscapeHandler == _escape)
         {
             _instance.EscapeHandler = _previousEscape;

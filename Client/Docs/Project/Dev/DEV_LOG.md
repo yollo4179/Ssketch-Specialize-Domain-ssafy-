@@ -1,5 +1,17 @@
 # Development Log
 
+- 2026-09-21 — `UI_WeaponCooldown`을 밤 페이즈 전용으로 제한하고, 밤에 무기가 없으면
+  보드 배경만 남긴 채 아이콘·이름·쿨다운 바·타이머·숫자를 모두 숨기도록 변경. 무기 재획득
+  및 교체 시 현재 무기 시각 요소를 복원하며, 빈 장착 상태·아이콘 교체·낮/아침 전체 숨김
+  Editor 테스트를 추가했다.
+
+- 2026-09-21 — 인게임에서 호스트가 자진 퇴장하거나 연결이 끊긴 경우에만 남은 게스트에게
+  작은 나무 프레임 경고 모달을 표시하고, 확인 후 방/연결을 정리해 Start 씬으로 복귀하도록
+  구현. 서버의 선행 `GameLoopEnd(HostLeft)`를 Ending 결과 처리에서 제외해 팝업보다 결과
+  씬 전환이 먼저 실행되지 않게 했으며, 확인 후 LoadingScene 없이 Start로 직접 복귀한다.
+  HostLeft 서버 중단은 Playing에만 제한해 웨이팅룸 호스트 승계를 보존했다. 직접 복귀 직후
+  `Transport is already active`로 게스트 재접속이 실패하던 transport 잔존 문제도 정리했다.
+
 - 2026-09-21 — 설정 창 버그 4건 수정(`fix/settings-resolution-native-cap`, 커밋 4개, 미푸시).
   ① 해상도 목록 상한을 `Screen.currentResolution`(빌드에서는 실행 중 해상도)에서
   **모니터 네이티브**(`DisplayResolutions.NativeSize`)로 바꿈 — 빌드에서 1280×720으로 한 번

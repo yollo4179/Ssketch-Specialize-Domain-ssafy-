@@ -1,5 +1,42 @@
 # AI Handoff
 
+## 2026-09-21 — 밤 전용 무기 HUD와 배경-only 빈 상태
+
+- `UI_WeaponCooldown`은 `PhaseController.Current`가 밤이고 매치가 진행 중이며 페이즈 전환
+  컷신이 없을 때만 `_body`를 표시한다. 낮·아침·전환·매치 종료에는 전체 HUD가 숨는다.
+- 밤에 장착 무기가 없으면 보드 배경은 유지하고 아이콘·이름 Sprite와 쿨다운 바·타이머·
+  숫자 그룹을 모두 숨긴다. `_currentWeaponName`도 초기화해 다음 획득 시 시각 요소를 다시
+  바인딩한다.
+- 무기가 있으면 아이콘과 이름, 쿨다운 또는 탄약 표시를 복원하며 다른 무기로 바뀌면 해당
+  `WeaponDisplayName`의 Sprite로 교체한다.
+- `WeaponCooldownUITests`가 밤의 배경-only 상태, 권총→로켓런처 교체, 낮/아침 전체 숨김을
+  프리팹 기준으로 고정한다. `CompileClient.ps1` Runtime 483개 소스와 해당 테스트를 포함한
+  Editor 어셈블리 컴파일은 오류 0으로 통과했다. Unity Test Runner와 Play Mode 육안 확인은
+  아직 하지 않았다.
+
+## 2026-09-21 — 호스트 이탈 팝업 및 게스트 복귀
+
+- `InGameMenuController`가 `RoomService.Changed`의 `PlayerLeft`를 구독한다. 퇴장 ID가 해당
+  스냅샷의 기존 `HostPlayerId`와 같고 로컬 플레이어가 아닐 때만 호스트 이탈로 판정한다.
+  따라서 일반 게스트 퇴장은 기존 동작을 유지한다.
+- 실제 서버 순서는 `GameLoopEnd(HostLeft) → RoomLeave → HostChanged`다. 따라서
+  `InGamePhaseCoordinator`는 HostLeft를 결과 화면 처리에서 제외하고,
+  `InGameMenuController`가 GameLoopEnd 시점에 게스트 모달을 먼저 연다.
+- `UI_HostDisconnectedModal`은 DayTheme의 `window_password_modal_blank`와
+  `button_wood_blank`를 재사용하는 620×465 런타임 UIModal이다. UIManager 등록을 거치며
+  ESC로 닫을 수 없다.
+- 확인 시 `Room.LeaveAsync` 후 로그인 연결을 닫고 Start 씬으로 이동한다. 퇴장 요청 예외도
+  씬 복귀를 막지 않는다. 이 경로만 `SceneFlowManager.LoadDirect`를 사용해 LoadingScene을
+  생략한다. 호스트 자진 퇴장/연결 끊김, 게스트 퇴장, 호스트 승계 판정 테스트를 추가했다.
+- 서버 `RoomHandler`의 HostLeft 중단 조건은 `RoomState::Playing`으로 제한했다. Waiting에서는
+  권위 활성 여부와 무관하게 기존 HostChanged와 대기실 호스트 마이그레이션이 유지된다.
+- 검증: 클라이언트 런타임 479개 소스와 변경 Editor 테스트 소스 컴파일 성공, 서버 Debug
+  전체 빌드 오류 0, `ServerLifecycleTests`의 대기실 호스트 마이그레이션 포함 전 항목 통과.
+- 직접 Start 복귀에서 발견된 재접속 실패는 원격 종료 시 논리 상태가 transport 소켓보다
+  먼저 `Disconnected`가 되는 문제였다. `NetworkMessagePipeline.DisconnectAsync`와
+  `LoginService.DisconnectAsync`가 상태와 무관하게 실제 transport 정리를 완료하도록 바꾸고
+  원격 종료 후 재연결 회귀 테스트를 추가했다.
+
 ## 2026-09-21 — 설정 `소통 > 채팅` 키 리바인딩
 
 - `PlayerControls.inputactions`에 `Chat` 버튼 액션을 추가했다. 기본 바인딩은 T이고 기존

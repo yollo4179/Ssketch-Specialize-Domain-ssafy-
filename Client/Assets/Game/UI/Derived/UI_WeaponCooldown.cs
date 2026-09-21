@@ -66,6 +66,7 @@ public sealed class UI_WeaponCooldown : UIFixed
         _cooldownBarRect = (RectTransform)_cooldownBarFill.transform;
         _cooldownBarFullWidth = _cooldownBarRect.sizeDelta.x;
         _decimalPoint.sprite = _decimalPointSprite;
+        ClearWeaponContent();
         _body.SetActive(false);
     }
 
@@ -76,14 +77,15 @@ public sealed class UI_WeaponCooldown : UIFixed
             return;
         }
 
-        IWeaponCooldown weapon = HeldItemUtility.EquippedCooldown;
-        if (weapon == null)
+        PhaseController phase = PhaseController.Current;
+        bool isNight = phase != null
+            && !phase.IsMatchOver
+            && !PhaseTransitionCutscene.IsPlaying
+            && phase.CurrentPhase == GamePhase.Night;
+        if (!isNight)
         {
-            if (_body.activeSelf)
-            {
-                _body.SetActive(false);
-            }
-
+            ClearWeaponContent();
+            _body.SetActive(false);
             return;
         }
 
@@ -92,6 +94,14 @@ public sealed class UI_WeaponCooldown : UIFixed
             _body.SetActive(true);
         }
 
+        IWeaponCooldown weapon = HeldItemUtility.EquippedCooldown;
+        if (weapon == null)
+        {
+            ClearWeaponContent();
+            return;
+        }
+
+        _cooldownBarFill.gameObject.SetActive(true);
         ApplyWeaponVisual(weapon.WeaponDisplayName);
 
         IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
@@ -128,6 +138,20 @@ public sealed class UI_WeaponCooldown : UIFixed
         SetTimer(remaining);
     }
 
+    private void ClearWeaponContent()
+    {
+        _currentWeaponName = null;
+        _weaponIconImage.sprite = null;
+        _weaponIconImage.enabled = false;
+        _weaponIconImage.gameObject.SetActive(false);
+        _weaponNameImage.sprite = null;
+        _weaponNameImage.enabled = false;
+        _weaponNameImage.gameObject.SetActive(false);
+        _cooldownBarFill.gameObject.SetActive(false);
+        _timerGroup.SetActive(false);
+        _numberGroup.SetActive(false);
+    }
+
     private void SetBarFill(float normalized)
     {
         Vector2 size = _cooldownBarRect.sizeDelta;
@@ -155,11 +179,17 @@ public sealed class UI_WeaponCooldown : UIFixed
             _weaponNameImage.sprite = visual.Name;
             _weaponIconImage.enabled = visual.Icon != null;
             _weaponNameImage.enabled = visual.Name != null;
+            _weaponIconImage.gameObject.SetActive(visual.Icon != null);
+            _weaponNameImage.gameObject.SetActive(visual.Name != null);
             return;
         }
 
+        _weaponIconImage.sprite = null;
+        _weaponNameImage.sprite = null;
         _weaponIconImage.enabled = false;
         _weaponNameImage.enabled = false;
+        _weaponIconImage.gameObject.SetActive(false);
+        _weaponNameImage.gameObject.SetActive(false);
     }
 
     private void SetTimer(float seconds)

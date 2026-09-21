@@ -418,27 +418,26 @@ namespace
 
                 const PlayerId oldHostPlayerId = room->GetHostPlayerId();
 
-                // 게임 중 물리 권위 호스트가 떠나는 경우에는 로비 방장 승계보다 먼저
-                // 현재 epoch를 fence하고 남은 참가자에게 teardown을 알립니다.
-                // WaitingRoom은 아래 Room::Leave 이후 일반 게스트면 같은 context에서
-                // 명단만 갱신하고, 호스트가 바뀐 경우에만 새 context를 엽니다.
-                if (room->IsWaitingRoomAuthorityActive())
+                // HostLeft로 경기를 중단하는 것은 실제 게임 중에만 수행합니다.
+                // 대기실은 권위 서비스의 순간 상태(활성/복원 중)에 관계없이 아래
+                // Room::Leave -> HostChanged -> ConfigureWaitingRoomAuthority 경로로
+                // 방장을 승계해야 합니다.
+                if (room->GetState() == RoomState::Playing)
                 {
-                    // 아래 Room::Leave와 ConfigureWaitingRoomAuthority가 처리합니다.
-                }
-                else if (oldHostPlayerId == playerId)
-                {
-                    HostAuthorityRoomLifecycle::HandleAuthorityHostDeparture(
-                        *sessionRef,
-                        room,
-                        playerId);
-                }
-                else
-                {
-                    HostAuthorityRoomLifecycle::SendMembershipDeparture(
-                        *sessionRef,
-                        room,
-                        playerId);
+                    if (oldHostPlayerId == playerId)
+                    {
+                        HostAuthorityRoomLifecycle::HandleAuthorityHostDeparture(
+                            *sessionRef,
+                            room,
+                            playerId);
+                    }
+                    else
+                    {
+                        HostAuthorityRoomLifecycle::SendMembershipDeparture(
+                            *sessionRef,
+                            room,
+                            playerId);
+                    }
                 }
 
                 if (room->Leave(playerId) != LeaveRoomResult::Success)

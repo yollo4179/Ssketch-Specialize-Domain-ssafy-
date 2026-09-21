@@ -162,6 +162,21 @@ public sealed class LoginFlowTests
         Assert.AreEqual(0UL, _session.PlayerId);
     }
 
+    [Test]
+    public void 원격_종료_후_정리하면_Transport를_다시_연결할_수_있다()
+    {
+        Connect();
+        _server.CloseClient();
+        PumpUntil(
+            () => _client.State == NetworkConnectionState.Disconnected, 3000);
+
+        Run(() => _service.DisconnectAsync(DisconnectReason.UserRequested), 3000);
+
+        NetworkEndpoint endpoint = new NetworkEndpoint(
+            "127.0.0.1", _server.Port, TimeSpan.FromSeconds(3));
+        Assert.DoesNotThrow(() => Run(() => _service.ConnectAsync(endpoint), 5000));
+    }
+
     // ------------------------------------------------------- 서버 푸시(Broad)
 
     [Test]

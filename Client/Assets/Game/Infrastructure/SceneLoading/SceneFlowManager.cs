@@ -104,6 +104,32 @@ public sealed class SceneFlowManager
     }
 
     /// <summary>
+    /// 중간 LoadingScene 없이 목적지 씬을 즉시 로드합니다.
+    /// 호스트 이탈처럼 현재 화면을 계속 보여 줄 이유가 없는 복구 경로에서만 사용합니다.
+    /// </summary>
+    public void LoadDirect(eSceneId targetScene)
+    {
+        if (targetScene == eSceneId.Loading)
+        {
+            throw new ArgumentException(
+                "LoadingScene은 직접 전환의 목적지로 지정할 수 없습니다.",
+                nameof(targetScene));
+        }
+
+        if (IsTransitioning)
+        {
+            LogPrinter.LogWarning(
+                $"Scene transition is already running. Ignored direct load: {targetScene}");
+            return;
+        }
+
+        _pendingScene = default;
+        _hasPendingScene = false;
+        IsTransitioning = false;
+        _sceneLoader.Load(SceneCatalog.GetSceneName(targetScene));
+    }
+
+    /// <summary>
     /// Load에서 저장한 최종 목적지를 비동기로 로드하고 진행률을 전달합니다.
     /// LoadingScene의 EntryPoint에서 한 번만 실행합니다.
     /// </summary>

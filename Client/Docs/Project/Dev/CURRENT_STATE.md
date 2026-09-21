@@ -1,11 +1,41 @@
 # Current Implementation State
 
+## 2026-09-21 — 밤 전용 무기 HUD 및 빈 장착 상태
+
+- `UI_WeaponCooldown`은 실제 밤 페이즈에서만 보인다. 낮·아침, 페이즈 전환 연출,
+  매치 종료 중에는 무기를 들고 있어도 HUD 본체 전체를 숨긴다.
+- 밤에 장착 무기가 없으면 보드 배경만 유지하고 무기 아이콘·이름·쿨다운 바·타이머·숫자를
+  모두 비운다.
+- 같은 무기를 다시 들거나 다른 무기를 획득하면 현재 `WeaponDisplayName`에 대응하는
+  아이콘과 이름 및 쿨다운 정보를 다시 표시한다.
+- 프리팹 기반 Editor 회귀 테스트가 빈 장착 상태, 무기 교체, 비(非)밤 HUD 숨김을 검증한다.
+- `CompileClient.ps1` Runtime 483개 소스와 새 테스트를 포함한 Editor 어셈블리 컴파일은
+  오류 0으로 통과했다. Unity Test Runner와 Play Mode 육안 확인은 실행하지 않았다.
+
 ## 2026-09-21 — 밤 페이즈 코드 생성 UI 배경 밝기 조정
 
 - 코드로 조립되는 `UI_DayStatus`의 날짜·시간·목표·주제 배경 이미지는 밤 페이즈에서 RGB 밝기 65%를 적용하고, 낮/아침에는 원래 밝기로 복원한다.
 - 코드로 조립되는 `UI_TimeTransition`은 밤으로 진입하거나 밤에서 이탈하는 전환에서 배경판에만 RGB 밝기 65%를 적용한다. 아이콘·화살표·텍스트는 가독성을 위해 원래 밝기를 유지한다.
 - 프리팹 기반 밤 UI는 직접 수정하지 않았으며, `UI_WeaponCooldown.prefab`, `UI_InteractionPrompt.prefab`, `PF_InGameDrawingPanel.prefab`, `UI_InGameMenu.prefab`에서 별도로 조정할 수 있다.
 - `dotnet build Assembly-CSharp.csproj --no-restore` 성공(오류 0, 기존 경고 6).
+
+## 2026-09-21 — 인게임 호스트 이탈 시 게스트 복귀
+
+- 인게임에서 기존 호스트의 `PlayerLeft`가 수신된 경우에만 남은 게스트의 입력을 막고
+  `호스트가 끊겼습니다.` 확인 모달을 표시한다. 일반 게스트 퇴장과 호스트 승계 알림은
+  이 모달을 열지 않는다.
+- 서버가 `PlayerLeft`보다 먼저 보내는 `GameLoopEnd(HostLeft)`도 즉시 감지한다. 이 종료
+  사유는 정상 경기 결과가 아니므로 Ending 씬 전환 대상에서 제외한다.
+- 모달은 기존 DayTheme 나무 프레임·버튼 에셋을 재사용해 참조 이미지보다 조금 작은
+  620×465 크기로 런타임 생성하고 `UIManager`의 Modal 레이어에 등록한다.
+- 확인하면 방 퇴장을 요청한 뒤 연결을 정리하고 기존 인게임 나가기와 동일하게 Start 씬으로
+  복귀한다. 이 복구 경로는 LoadingScene을 거치지 않고 Start 씬을 직접 로드한다. 서버가
+  방을 먼저 정리했거나 퇴장 요청이 실패해도 복귀는 계속한다.
+- 서버의 HostLeft 경기 중단은 `RoomState::Playing`에서만 실행한다. Waiting 상태에서 호스트가
+  나가면 기존 `Room::Leave → HostChanged → 권위 재구성`으로 다음 참가자에게 방장을 넘긴다.
+- 원격 종료가 먼저 관측돼 네트워크 상태만 `Disconnected`가 된 경우에도 TCP/UDP transport
+  정리를 끝낸 뒤 Start 씬으로 이동한다. 직접 복귀 직후 재접속할 때 발생하던
+  `Transport is already active` 오류를 방지한다.
 
 ## 2026-09-21 — 대기방 채팅 키 리바인딩
 
