@@ -1541,8 +1541,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
     }
 
     /// <summary>무기 쿨타임 HUD를 등록/오픈합니다. 상호작용 프롬프트와 같은 Fixed 레이어라
-    /// 절차도 같습니다 — 등록 후 계속 열려 있고, 무기를 안 들었을 때는 HUD 자신이 내부
-    /// 표시만 끕니다.</summary>
+    /// 절차도 같습니다 — UI는 등록 후 계속 열어 두되, 밤이 아닐 때는 본체를 숨기고
+    /// 밤에 무기가 없을 때는 배경만 남깁니다.</summary>
     private void CreateWeaponCooldownUI(AppServices services)
     {
         GameObject cooldownObject = services.Prefabs.Create(ePrefabId.WEAPON_COOLDOWN);

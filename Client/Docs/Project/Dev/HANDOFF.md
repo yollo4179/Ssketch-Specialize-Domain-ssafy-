@@ -1,5 +1,19 @@
 # AI Handoff
 
+## 2026-09-21 — 밤 전용 무기 HUD와 배경-only 빈 상태
+
+- `UI_WeaponCooldown`은 `PhaseController.Current`가 밤이고 매치가 진행 중이며 페이즈 전환
+  컷신이 없을 때만 `_body`를 표시한다. 낮·아침·전환·매치 종료에는 전체 HUD가 숨는다.
+- 밤에 장착 무기가 없으면 보드 배경은 유지하고 아이콘·이름 Sprite와 쿨다운 바·타이머·
+  숫자 그룹을 모두 숨긴다. `_currentWeaponName`도 초기화해 다음 획득 시 시각 요소를 다시
+  바인딩한다.
+- 무기가 있으면 아이콘과 이름, 쿨다운 또는 탄약 표시를 복원하며 다른 무기로 바뀌면 해당
+  `WeaponDisplayName`의 Sprite로 교체한다.
+- `WeaponCooldownUITests`가 밤의 배경-only 상태, 권총→로켓런처 교체, 낮/아침 전체 숨김을
+  프리팹 기준으로 고정한다. `CompileClient.ps1` Runtime 483개 소스와 해당 테스트를 포함한
+  Editor 어셈블리 컴파일은 오류 0으로 통과했다. Unity Test Runner와 Play Mode 육안 확인은
+  아직 하지 않았다.
+
 ## 2026-09-21 — 호스트 이탈 팝업 및 게스트 복귀
 
 - `InGameMenuController`가 `RoomService.Changed`의 `PlayerLeft`를 구독한다. 퇴장 ID가 해당
