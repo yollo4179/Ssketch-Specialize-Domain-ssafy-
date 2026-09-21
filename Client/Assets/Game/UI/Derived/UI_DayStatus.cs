@@ -6,6 +6,8 @@ using UnityEngine.UI;
 /// <summary>날짜, 페이즈 타이머, 공통 주제와 현재 페이즈의 목표를 표시합니다.</summary>
 public sealed class UI_DayStatus : UIFixed
 {
+    private const float NightBackgroundBrightness = 0.80f;
+
     private enum Texts { DayLabel, PhaseLabel, TimeLabel, ThemeLabel, GoalLabel, ThemeTitle }
     private TextMeshProUGUI _day, _phase, _time, _theme, _goal, _themeTitle;
     private RawImage _phaseIcon;
@@ -103,7 +105,12 @@ public sealed class UI_DayStatus : UIFixed
         if (_showingNight == night) return;
         _showingNight = night;
         for (int i = 0; i < _backgrounds.Length; i++)
+        {
             _backgrounds[i].texture = night ? _nightTextures[i] : _dayTextures[i];
+            _backgrounds[i].color = night
+                ? new Color(NightBackgroundBrightness, NightBackgroundBrightness, NightBackgroundBrightness, 1f)
+                : Color.white;
+        }
 
         // 밤 시간 배경은 가로로 긴 종이이므로 원본 비율과 내부 여백을 맞춥니다.
         var timeBackground = _backgrounds[1].rectTransform;

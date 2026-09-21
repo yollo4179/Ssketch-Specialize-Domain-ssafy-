@@ -7,6 +7,7 @@ using UnityEngine.UI;
 public sealed class UI_TimeTransition
 {
     private const float Width = 720f;
+    private const float NightBackgroundBrightness = 0.80f;
     private readonly RectTransform _root, _arrow;
     private readonly CanvasGroup _group;
     private readonly float _fromX, _toX;
@@ -21,7 +22,13 @@ public sealed class UI_TimeTransition
         _group.blocksRaycasts = false;
         _group.alpha = 0;
 
-        Picture("Background", _root, "change-time-background", new Vector2(0, -120), new Vector2(Width, 240));
+        RawImage background = Picture(
+            "Background", _root, "change-time-background", new Vector2(0, -120), new Vector2(Width, 240));
+        if (from == GamePhase.Night || to == GamePhase.Night)
+        {
+            background.color = new Color(
+                NightBackgroundBrightness, NightBackgroundBrightness, NightBackgroundBrightness, 1f);
+        }
         string[] names = { "낮", "밤", "아침" };
         for (int i = 0; i < names.Length; i++)
         {
