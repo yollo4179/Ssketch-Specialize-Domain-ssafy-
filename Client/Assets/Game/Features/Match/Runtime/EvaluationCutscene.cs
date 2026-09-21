@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 평가가 끝난 뒤, 카메라가 걸린 그림을 하나씩 천천히 지나며 점수를 보여 줍니다.
@@ -26,6 +27,21 @@ using UnityEngine;
 /// 2301에 포함된 평균 점수와 한줄평을 함께 보여 줍니다. 한줄평이 없는 작품은 점수만
 /// 표시합니다.
 /// </para>
+/// <para>
+/// <b>A/D(또는 ←/→)를 누르면 직접 돌아봅니다.</b> 자동 진행은 그대로 기본값이고, 키를
+/// 한 번 누른 사람만 수동으로 넘어갑니다 — 남의 그림을 다시 보거나 한줄평을 끝까지 읽고
+/// 싶은데 한 장에 머무는 시간이 정해져 있어 카메라가 먼저 떠나 버리기 때문입니다.
+/// 한 번 잡으면 컷신이 끝날 때까지 수동으로 남습니다. 자동으로 되돌리면 "보던 그림에서
+/// 카메라가 저절로 떠나는" 일이 다시 생겨 잡은 이유가 사라집니다. 양 끝에서 더 누르면
+/// 멈출 뿐 컷신을 끝내지 않습니다 — 마지막 장에서 D 를 누르다 화면이 꺼지면 사고로
+/// 보입니다.
+/// </para>
+/// <para>
+/// 수동으로 잡은 동안에는 <see cref="PlayerActionGate.IsCutscenePlaying"/>이 켜집니다
+/// (<see cref="IsBrowsing"/>). A/D 가 그림을 넘기면서 캐릭터를 함께 좌우로 걷게 하면
+/// 컷신이 끝났을 때 엉뚱한 자리에 서 있습니다. 자동 진행만 보는 사람의 조작은
+/// 건드리지 않습니다 — 지금까지와 같습니다.
+/// </para>
 /// </remarks>
 [DisallowMultipleComponent]
 public sealed class EvaluationCutscene : MonoBehaviour
@@ -39,6 +55,10 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// <summary>그림에서 그림으로 옮겨 가는 시간(초).</summary>
     private const float TravelSeconds = 1.1f;
 
+    /// <summary>직접 넘길 때 옮겨 가는 시간(초). 누른 사람은 기다리는 중이 아니라
+    /// 찾는 중이라, 자동 진행과 같은 1.1초면 조작이 굼떠 보입니다.</summary>
+    private const float ManualTravelSeconds = 0.45f;
+
     /// <summary>한 그림 앞에 머무는 시간(초).</summary>
     private const float HoldSeconds = 1.9f;
 
@@ -50,6 +70,24 @@ public sealed class EvaluationCutscene : MonoBehaviour
     private bool _traveling;
     private Vector3 _fromPosition;
     private Quaternion _fromRotation;
+    private bool _manual;
+
+    private static EvaluationCutscene _active;
+
+    /// <summary>
+    /// 지금 누군가 A/D 로 전시를 직접 돌아보는 중입니까. 조작을 막는 쪽
+    /// (<see cref="PlayerActionGate"/>)이 봅니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>깃발을 따로 둡니다.</b> <c>PlayerActionGate.IsCutscenePlaying</c>에 직접 대입하면
+    /// 페이즈 전환 컷신이 그 사이에 끝나면서 우리 것까지 내려 버립니다(그 프로퍼티 머리말의
+    /// "소유자가 다르면 깃발도 달라야 합니다"). 물어보게 두면 켜고 끄는 시점을 우리만
+    /// 압니다.
+    /// </remarks>
+    public static bool IsBrowsing => _active != null && _active._manual;
+
+    /// <summary>지금 쓰는 이동 시간입니다. 직접 넘길 때만 짧아집니다.</summary>
+    private float CurrentTravelSeconds => _manual ? ManualTravelSeconds : TravelSeconds;
 
     /// <summary>
     /// 컷신을 시작합니다. 걸린 그림이 없으면 아무것도 하지 않고 스스로 사라집니다.
@@ -72,6 +110,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
             return null;
         }
 
+        _active = cutscene;
         cutscene.BeginCamera();
         cutscene.MoveToNext();
         return cutscene;
@@ -82,7 +121,9 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// </summary>
     public void Stop()
     {
-        int remaining = Mathf.Max(0, _stands.Count - (_index + 1));
+        // 직접 돌아보던 중이면 남은 장수는 "못 보고 잘린 양"이 아닙니다 — 보고 싶은
+        // 것만 골라 본 것이라, 페이즈 길이의 실측으로 쓸 수 없습니다.
+        int remaining = _manual ? 0 : Mathf.Max(0, _stands.Count - (_index + 1));
         if (remaining > 0)
         {
             LogPrinter.LogWarning(
@@ -93,6 +134,16 @@ public sealed class EvaluationCutscene : MonoBehaviour
         }
 
         if (this != null) Destroy(gameObject);
+    }
+
+    /// <summary>
+    /// 컷신이 사라지면 조작을 돌려줍니다. 스스로 끝나는 길
+    /// (<see cref="MoveToNext"/>의 <c>Destroy</c>)과 잘리는 길(<see cref="Stop"/>)이
+    /// 둘 다 여기를 지나므로, 놓는 자리는 한 곳입니다.
+    /// </summary>
+    private void OnDestroy()
+    {
+        if (_active == this) _active = null;
     }
 
     /// <summary>
@@ -128,11 +179,15 @@ public sealed class EvaluationCutscene : MonoBehaviour
     {
         if (_camera == null || _index < 0 || _index >= _stands.Count) return;
 
+        // 넘겼으면 이 프레임은 여기서 끝냅니다 — 바로 아래에서 시간을 더하면 새 이동이
+        // 한 프레임 앞선 자리에서 시작합니다.
+        if (ReadManualStep()) return;
+
         _elapsed += Time.deltaTime;
 
         if (_traveling)
         {
-            float t = Mathf.Clamp01(_elapsed / TravelSeconds);
+            float t = Mathf.Clamp01(_elapsed / CurrentTravelSeconds);
 
             // 등속으로 밀면 멈추는 순간이 뚝 끊깁니다. 양끝을 부드럽게 합니다.
             float eased = Mathf.SmoothStep(0f, 1f, t);
@@ -148,9 +203,57 @@ public sealed class EvaluationCutscene : MonoBehaviour
             return;
         }
 
+        // 직접 잡은 뒤에는 저절로 넘어가지 않습니다. 다음 그림은 누르는 사람이 정합니다.
+        if (_manual) return;
+
         if (_elapsed < HoldSeconds) return;
 
         MoveToNext();
+    }
+
+    /// <summary>
+    /// A/D(또는 ←/→)로 앞뒤 그림으로 옮깁니다. 옮겼으면 true 입니다.
+    /// </summary>
+    /// <remarks>
+    /// 양 끝에서 더 눌러 제자리여도 <see cref="_manual"/>은 켭니다 — 누른 사람은 이미
+    /// 자동 진행을 놓겠다고 말한 것입니다.
+    /// </remarks>
+    private bool ReadManualStep()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return false;
+
+        int step = 0;
+        if (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame)
+            step = 1;
+        else if (keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame)
+            step = -1;
+
+        if (step == 0) return false;
+
+        _manual = true;
+
+        int next = Mathf.Clamp(_index + step, 0, _stands.Count - 1);
+        if (next == _index) return false;
+
+        StepTo(next);
+        return true;
+    }
+
+    /// <summary>지금 카메라가 있는 자리에서 그 그림으로 옮겨 갑니다.</summary>
+    private void StepTo(int index)
+    {
+        if (_camera != null)
+        {
+            // 이동 중에 또 눌렀을 수 있습니다. 목표가 아니라 지금 보이는 자리에서
+            // 출발해야 화면이 뒤로 튀지 않습니다.
+            _fromPosition = _camera.transform.position;
+            _fromRotation = _camera.transform.rotation;
+        }
+
+        _index = index;
+        _elapsed = 0f;
+        _traveling = true;
     }
 
     /// <summary>다음 그림으로 넘어갑니다. 마지막이면 컷신을 끝냅니다.</summary>
@@ -188,6 +291,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
     private GUIStyle _title;
     private GUIStyle _line;
     private GUIStyle _comments;
+    private GUIStyle _hint;
 
     private void OnGUI()
     {
@@ -215,6 +319,16 @@ public sealed class EvaluationCutscene : MonoBehaviour
                     Screen.width * 0.7f, Screen.height * 0.2f),
                 comments, _comments);
         }
+
+        // 안내를 띄우지 않으면 아무도 A/D 를 눌러 볼 이유가 없어, 기능이 없는 것과
+        // 같습니다. 잡은 뒤에는 몇 번째 그림인지로 바꿉니다 — 자동 진행이 멈춘 것이
+        // 고장이 아니라는 표시이기도 합니다.
+        GUI.Label(
+            new Rect(0f, Screen.height - 48f, Screen.width, 28f),
+            _manual
+                ? $"< A      {_index + 1} / {_stands.Count}      D >"
+                : "A / D — 그림 사이를 직접 돌아볼 수 있습니다",
+            _hint);
     }
 
     /// <summary>
@@ -271,5 +385,12 @@ public sealed class EvaluationCutscene : MonoBehaviour
             wordWrap = true,
         };
         _comments.normal.textColor = new Color(0.9f, 0.9f, 0.9f);
+
+        _hint = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 16,
+            alignment = TextAnchor.MiddleCenter,
+        };
+        _hint.normal.textColor = new Color(0.85f, 0.85f, 0.8f, 0.85f);
     }
 }

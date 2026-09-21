@@ -42,7 +42,10 @@ public static class PlayerActionGate
     {
         // 낙사 암전이 도는 동안은 조작을 받지 않습니다 — 화면이 닫히는 사이에
         // 걷게 두면 복귀 지점이 아니라 엉뚱한 자리에서 깨어납니다.
-        get => _phaseCutscenePlaying || FallTransitionPresenter.IsPlaying;
+        // 아침 결과 컷신은 A/D 로 그림을 직접 돌아보는 동안만 켭니다 — 같은 키가
+        // 캐릭터를 좌우로 걷게 하면 컷신이 끝났을 때 엉뚱한 자리에 서 있습니다.
+        get => _phaseCutscenePlaying || FallTransitionPresenter.IsPlaying ||
+               EvaluationCutscene.IsBrowsing;
         set => _phaseCutscenePlaying = value;
     }
 
