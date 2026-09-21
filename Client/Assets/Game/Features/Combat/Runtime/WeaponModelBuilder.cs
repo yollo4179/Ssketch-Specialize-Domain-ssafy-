@@ -56,6 +56,47 @@ public static class WeaponModelBuilder
         return instance;
     }
 
+    /// <summary>
+    /// 납작한 직육면체를 조립합니다. 모델 에셋이 없는 아이템의 외형입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="size"/> 는 <b>실제 크기(미터)</b>입니다. Unity 기본 정육면체는 한
+    /// 변이 1이라 스케일이 곧 크기가 됩니다 — 원기둥(기본 높이 2)과 달리 두 배로 계산할
+    /// 일이 없습니다.
+    /// </para>
+    /// <para>
+    /// 정의의 <c>ModelScale</c> 은 여기에 적용하지 않습니다. 적용하면 눈으로 맞춘 세 변의
+    /// 비율이 한 번에 무너집니다 — 함정 원판에서 이미 겪은 자리라 같은 방식으로
+    /// 떼어 둡니다(<see cref="BuildDisc"/>).
+    /// </para>
+    /// </remarks>
+    public static GameObject BuildSlab(Transform root, Color color, Vector3 size,
+        GameObject previous = null)
+    {
+        if (previous != null) Object.Destroy(previous);
+
+        Transform placeholder = root.Find(PlaceholderName);
+        if (placeholder != null) placeholder.gameObject.SetActive(false);
+
+        GameObject instance = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        instance.name = "Model";
+        instance.transform.SetParent(root, false);
+        instance.transform.localPosition = Vector3.zero;
+        instance.transform.localRotation = Quaternion.identity;
+        instance.transform.localScale = new Vector3(
+            Mathf.Max(0.001f, size.x), Mathf.Max(0.001f, size.y), Mathf.Max(0.001f, size.z));
+
+        // 손에 든 물건이 픽업 판정이나 탄도에 걸리면 안 됩니다.
+        Collider collider = instance.GetComponent<Collider>();
+        if (collider != null) Object.Destroy(collider);
+
+        Renderer renderer = instance.GetComponent<Renderer>();
+        if (renderer != null) renderer.material = BuildLitMaterial(color);
+
+        return instance;
+    }
+
     /// <summary>URP Lit 머티리얼을 만듭니다. 셰이더를 못 찾으면 기본 머티리얼을 둡니다 —
     /// 색이 틀리는 것이 아무것도 보이지 않는 것보다 낫습니다.</summary>
     public static Material BuildLitMaterial(Color color)
