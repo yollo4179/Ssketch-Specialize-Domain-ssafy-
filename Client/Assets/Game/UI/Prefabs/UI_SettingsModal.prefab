@@ -140,7 +140,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "1920 \xD7 1080 \xB7 \uD14C\uB450\uB9AC \uC5C6\uB294 \uCC3D"
+  m_text: "1920 \xD7 1080 \xB7 \uC804\uCCB4\uD654\uBA74"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: f2760c1f5b916c44eac19f53bf1ca926, type: 2}
   m_sharedMaterial: {fileID: -7004320511479593871, guid: f2760c1f5b916c44eac19f53bf1ca926, type: 2}

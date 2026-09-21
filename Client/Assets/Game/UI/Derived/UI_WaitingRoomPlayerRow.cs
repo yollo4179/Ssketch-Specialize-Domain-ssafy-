@@ -5,7 +5,9 @@ using UnityEngine.UI;
 
 public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
 {
-    public const float PreferredHeight = 62f;
+    /// <summary>행 높이는 노트 괘선 간격과 같습니다(<c>UI_WaitingRoom.RulePitch</c>).
+    /// 행마다 글씨가 괘선 하나에 앉습니다.</summary>
+    public const float PreferredHeight = 61.7f;
 
     /// <summary>행 안쪽 가로 여백입니다. 위쪽 "참가자" 머리글이 이름과 줄을 맞추려면
     /// 같은 값만큼 들여써야 하므로 밖에서 읽을 수 있게 둡니다.</summary>
@@ -15,24 +17,45 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
 
     /// <summary>오른쪽 세 칸의 고정 폭입니다. 이 값이 흔들리면 행끼리 줄이 어긋납니다.
     /// 역할 칸은 가장 긴 문구("준비 완료")가 잘리지 않을 만큼 잡았습니다.</summary>
-    private const float RoleColumnWidth = 130f;
-    private const float SkinColumnWidth = 96f;
+    public const float RoleColumnWidth = 130f;
+    public const float SkinColumnWidth = 96f;
     private const float KickColumnWidth = 58f;
+    private const float ColumnSpacing = 3f;
+
+    /// <summary>행 안에서 상태·캐릭터 칸이 시작하는 x입니다. 대기방 머리말이 같은 자리에
+    /// 열 이름을 답니다. 행 폭은 패널(620)에서 좌우 여백 52씩과 목록 여백 4씩을 뺀 값입니다.</summary>
+    private const float RowWidth = 620f - 52f * 2f - 4f * 2f;
+    public const float SkinColumnLeft =
+        RowWidth - HorizontalPadding - KickColumnWidth - ColumnSpacing - SkinColumnWidth;
+    public const float RoleColumnLeft = SkinColumnLeft - ColumnSpacing - RoleColumnWidth;
+
     private static readonly Color Ink = new Color32(58, 42, 26, 255);
     private static readonly Color InkDim = new Color32(92, 72, 51, 255);
-    private static readonly Color Ready = new Color(0f, .59f, .25f);
-    private static readonly Color Waiting = new Color(.85f, .55f, 0f);
+    private static readonly Color EmptySlot = new Color32(92, 72, 51, 120);
+    private static readonly Color Host = new Color32(176, 82, 24, 255);
+    private static readonly Color Ready = new Color32(0, 138, 60, 255);
+    private static readonly Color Waiting = new Color32(128, 104, 78, 255);
 
     [SerializeField] private TextMeshProUGUI _playerLabel, _roleLabel, _skinLabel;
     [SerializeField] private Button _kickButton;
     private ulong _playerId;
     private CanvasGroup _kickGroup;
+    private bool _initialized;
     public event Action<ulong> KickRequested;
 
-    private void Awake()
+    private void Awake() => EnsureInitialized();
+
+    /// <summary>
+    /// 행은 목록이 접혀 있는(비활성) 동안에도 만들어집니다. 그때는 Awake가 펼칠 때까지 미뤄져
+    /// <see cref="Render"/>가 먼저 돌고, 뒤늦은 Awake가 색·굵기를 기본값으로 덮어썼습니다
+    /// (빈 자리가 진하게 찍힘). 그래서 Render도 여기부터 부릅니다.
+    /// </summary>
+    private void EnsureInitialized()
     {
+        if (_initialized) return;
         if (_playerLabel == null || _roleLabel == null || _skinLabel == null || _kickButton == null)
             throw new InvalidOperationException("UI_WaitingRoomPlayerRow Prefab의 UI 참조를 확인해 주세요.");
+        _initialized = true;
         ApplyCompactLayout();
         ApplyNotebookStyle();
         _kickButton.onClick.AddListener(OnKick);
@@ -41,6 +64,7 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
     public void Render(RoomPlayer player, int slot, ulong hostId, ulong localId, bool localIsHost, bool busy,
         CharacterSkinCatalog skinCatalog = null)
     {
+        EnsureInitialized();
         bool occupied = player != null;
         _roleLabel.gameObject.SetActive(occupied); _skinLabel.gameObject.SetActive(occupied);
 
@@ -52,18 +76,23 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
         SetKickVisible(canKick);
         if (!occupied)
         {
-            _playerLabel.color = InkDim;
+            // 빈 자리는 흐리게 둡니다. 사람이 있는 행과 같은 굵기·진하기로 찍히면 목록이 꽉
+            // 차 보여 누가 들어와 있는지 한눈에 안 들어옵니다.
+            _playerLabel.fontStyle = FontStyles.Normal;
+            _playerLabel.color = EmptySlot;
             _playerLabel.text = $"{slot}. 빈 자리";
             return;
         }
         _playerId = player.Id;
         bool isMe = player.Id == localId; bool isHost = player.Id == hostId;
+        _playerLabel.fontStyle = FontStyles.Bold;
         _playerLabel.color = Ink;
         // 내부 PlayerId 는 띄우지 않습니다. 사람이 서로를 알아보는 데 쓰는 것은 닉네임이고,
         // 번호는 그 옆에서 자리만 차지하며 긴 닉네임을 밀어냅니다.
         _playerLabel.text = $"{slot}. {player.Nickname}" + (isMe ? "  [나]" : string.Empty);
         _roleLabel.text = isHost ? "방장" : player.IsReady ? "준비 완료" : "대기 중";
-        _roleLabel.color = isHost || player.IsReady ? Ready : Waiting;
+        // 방장과 준비 완료가 같은 초록이면 둘을 구분할 수 없어 방장은 따로 칠합니다.
+        _roleLabel.color = isHost ? Host : player.IsReady ? Ready : Waiting;
         _skinLabel.text = skinCatalog != null
             ? skinCatalog.DisplayName(player.SkinId)
             : $"스킨 {player.SkinId}";
@@ -94,8 +123,9 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
         HorizontalLayoutGroup layout = GetComponent<HorizontalLayoutGroup>();
         if (layout != null)
         {
-            layout.padding = new RectOffset(HorizontalPadding, HorizontalPadding, 7, 7);
-            layout.spacing = 3f;
+            // 아래쪽 여백을 작게 둬 글씨가 행 바닥의 괘선에 앉게 합니다.
+            layout.padding = new RectOffset(HorizontalPadding, HorizontalPadding, 10, 4);
+            layout.spacing = ColumnSpacing;
             layout.childControlWidth = true;
             layout.childForceExpandWidth = false;
         }
@@ -105,14 +135,14 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
 
         LayoutElement[] childLayouts = GetComponentsInChildren<LayoutElement>(true);
         for (int i = 0; i < childLayouts.Length; i++)
-            if (childLayouts[i] != rootLayout) childLayouts[i].preferredHeight = 48f;
+            if (childLayouts[i] != rootLayout) childLayouts[i].preferredHeight = PreferredHeight - 14f;
 
         _playerLabel.fontSize = StandardFontSize;
         _roleLabel.fontSize = StandardFontSize;
         _skinLabel.fontSize = StandardFontSize;
         _playerLabel.fontStyle = FontStyles.Bold;
         _roleLabel.fontStyle = FontStyles.Bold;
-        _skinLabel.fontStyle = FontStyles.Bold;
+        _skinLabel.fontStyle = FontStyles.Normal;
         _playerLabel.overflowMode = TextOverflowModes.Ellipsis;
         _roleLabel.overflowMode = TextOverflowModes.Ellipsis;
         _skinLabel.overflowMode = TextOverflowModes.Ellipsis;
@@ -133,9 +163,10 @@ public sealed class UI_WaitingRoomPlayerRow : MonoBehaviour
 
         // 칸 안에서의 정렬도 고정합니다. 안 그러면 같은 칸이어도 글자 수에 따라
         // 좌우로 흔들립니다.
-        _playerLabel.alignment = TextAlignmentOptions.MidlineLeft;
-        _roleLabel.alignment = TextAlignmentOptions.Midline;
-        _skinLabel.alignment = TextAlignmentOptions.Midline;
+        // 세로는 아래 맞춤입니다 — 글씨가 행 바닥의 노트 괘선 위에 앉습니다.
+        _playerLabel.alignment = TextAlignmentOptions.BottomLeft;
+        _roleLabel.alignment = TextAlignmentOptions.Bottom;
+        _skinLabel.alignment = TextAlignmentOptions.Bottom;
 
         TextMeshProUGUI kickLabel = _kickButton.GetComponentInChildren<TextMeshProUGUI>(true);
         if (kickLabel != null) kickLabel.gameObject.SetActive(false);

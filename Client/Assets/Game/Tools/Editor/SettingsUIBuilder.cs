@@ -585,7 +585,7 @@ public static class SettingsUIBuilder
             new Color32(234, 219, 200, 148), new Color32(121, 79, 45, 71), 1f, out _, out _);
         LayoutElement summaryLayout = summary.gameObject.AddComponent<LayoutElement>();
         summaryLayout.preferredWidth = 650f; summaryLayout.preferredHeight = 58f; summaryLayout.flexibleWidth = 0f;
-        TextMeshProUGUI summaryLabel = Text(summary, "SummaryLabel", font, "1920 × 1080 · 테두리 없는 창",
+        TextMeshProUGUI summaryLabel = Text(summary, "SummaryLabel", font, "1920 × 1080 · 전체화면",
             26, TextAlignmentOptions.Center, Ink, 22, 0, 606, 58);
 
         Slider countdown = CreateCountdown(inner, 0, 0, 470, 13);
@@ -764,7 +764,10 @@ public static class SettingsUIBuilder
         VerticalLayoutGroup layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.spacing = 12; layout.childAlignment = TextAnchor.UpperLeft; layout.childControlHeight = true; layout.childControlWidth = true; layout.childForceExpandHeight = false; layout.childForceExpandWidth = true;
         ContentSizeFitter fitter = content.gameObject.AddComponent<ContentSizeFitter>(); fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport = viewport; scroll.content = content; scroll.horizontal = false; scroll.vertical = true; scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 42;
+        // 휠은 SmoothScrollRect가 한 칸에 행 두 줄(156)씩 미끄러지듯 옮깁니다. 기본 ScrollRect는 한 칸에
+        // scrollDeltaPerTick(6) × 감도(42) = 252를 순간이동해 뷰포트(394)의 64%를 한 번에
+        // 건너뛰었습니다. 감도는 드래그·옛 입력 모듈 경로에만 남습니다.
+        SmoothScrollRect scroll = viewport.gameObject.AddComponent<SmoothScrollRect>(); scroll.viewport = viewport; scroll.content = content; scroll.horizontal = false; scroll.vertical = true; scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 42; scroll.WheelStep = 156;
 
         // 프로토타입의 스크롤바는 "홈이 파인 트랙 + 목재 손잡이"입니다. 트랙을 거의 투명하게
         // 두면 손잡이만 허공에 뜬 막대로 보입니다.

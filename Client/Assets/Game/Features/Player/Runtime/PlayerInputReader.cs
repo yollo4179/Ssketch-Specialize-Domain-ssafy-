@@ -23,6 +23,13 @@ public sealed class PlayerInputReader : MonoBehaviour
     private SettingsService _settings;
 
     /// <summary>
+    /// 키 설정을 다시 입힐 때마다 늘어납니다. 안내 문구에 키 이름을 찍는 쪽이 매 프레임
+    /// <see cref="GetBindingDisplayString"/>을 부르지 않고, 이 값이 바뀔 때만 다시 읽게
+    /// 하려는 것입니다.
+    /// </summary>
+    public int BindingsVersion { get; private set; }
+
+    /// <summary>
     /// InputActionAsset을 플레이어 인스턴스 전용으로 복제하고 필요한 Action을 연결합니다.
     /// </summary>
     public void Configure(
@@ -47,6 +54,7 @@ public sealed class PlayerInputReader : MonoBehaviour
 
         _runtimeActions = Instantiate(config.Actions);
         _actionMap = FindActionMap(_runtimeActions, config.ActionMap);
+        BindingsVersion++;
         _settings = settings;
         if (_settings != null)
         {
@@ -284,6 +292,7 @@ public sealed class PlayerInputReader : MonoBehaviour
         {
             if (wasEnabled)
                 _actionMap.Enable();
+            BindingsVersion++;
         }
     }
 

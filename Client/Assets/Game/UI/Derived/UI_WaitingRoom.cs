@@ -7,7 +7,17 @@ using UnityEngine.UI;
 
 public sealed class UI_WaitingRoom : MonoBehaviour
 {
-    private const float PlayerRowSpacing = 6f;
+    /// <summary>
+    /// 펼친 목록 배경(<see cref="PlayerListTexturePath"/>)의 괘선 위치입니다. 패널 위에서부터의
+    /// 거리이고, 그림(658×804)을 패널 높이 695로 늘린 값입니다. 행과 머리말을 이 줄에 앉혀야
+    /// 글씨가 괘선 사이에 떠 보이지 않습니다 — 예전에는 목록이 남는 높이를 다 먹어 행이 86
+    /// 높이로 늘어났고, 줄마다 괘선과 어긋난 자리에 섰습니다.
+    /// </summary>
+    private const float DetailsTop = 100f;
+    private const float DetailsHeight = 72f;
+    private const float HeaderRuleY = 218.7f;
+    private const float RulePitch = 61.7f;
+    private const float PlayerRowSpacing = 0f;
 
     /// <summary>참가자 목록 안쪽 여백입니다.</summary>
     private const int PlayersListPadding = 4;
@@ -122,7 +132,7 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         LayoutElement playersLayout = _playersRoot.GetComponent<LayoutElement>();
         if (playersLayout != null)
             playersLayout.preferredHeight = room.MaximumPlayers * UI_WaitingRoomPlayerRow.PreferredHeight
-                + Mathf.Max(0, room.MaximumPlayers - 1) * PlayerRowSpacing + 16f;
+                + Mathf.Max(0, room.MaximumPlayers - 1) * PlayerRowSpacing;
 
         int readyPlayers = 0;
         for (int i = 0; i < room.Players.Count; i++)
@@ -310,11 +320,12 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             contentRect.anchoredPosition = new Vector2(0f, -12f);
             contentRect.sizeDelta = new Vector2(panelWidth, panelHeight);
 
+            // 요소 사이 간격은 0으로 두고 각 요소의 높이로 괘선에 맞춥니다.
             VerticalLayoutGroup layout = _contentRoot.GetComponent<VerticalLayoutGroup>();
             if (layout != null)
             {
-                layout.padding = new RectOffset(52, 52, 132, 42);
-                layout.spacing = 4f;
+                layout.padding = new RectOffset(52, 52, (int)DetailsTop, 0);
+                layout.spacing = 0f;
             }
         }
 
@@ -332,20 +343,23 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _toggleLabel.fontStyle = FontStyles.Bold;
         _toggleLabel.alignment = TextAlignmentOptions.Center;
         _toggleLabel.overflowMode = TextOverflowModes.Ellipsis;
-        _details.fontSize = 26f;
+        _details.fontSize = 23f;
         _details.fontStyle = FontStyles.Bold;
         _details.color = WoodInkDim;
         // 가운데 정렬을 쓰지 않습니다. 가운데에 맞추면 줄이 길어질 때 <b>양쪽으로</b>
         // 자라는데, 종이 왼쪽 위에는 잎사귀·테이프 장식이 그려져 있어 왼쪽으로 자란
         // 글자가 그 밑으로 들어갑니다. 왼쪽으로 맞추고 장식을 피할 만큼 들여쓰면
         // 줄은 오른쪽 빈 곳으로만 자랍니다 — 아래 "참가자" 목록과도 줄이 맞습니다.
-        _details.alignment = TextAlignmentOptions.Left;
-        _details.margin = new Vector4(DetailsLeftInset, 0f, 0f, 0f);
-        _status.fontSize = 25f;
+        // 두 줄이 첫째·둘째 괘선(143, 169)에 하나씩 앉도록 아래 맞춤과 줄 간격을 씁니다.
+        _details.alignment = TextAlignmentOptions.BottomLeft;
+        _details.margin = new Vector4(DetailsLeftInset, 0f, 0f, 2f);
+        _details.lineSpacing = DetailsLineSpacing;
+        _status.fontSize = 22f;
         _status.fontStyle = FontStyles.Bold;
         _status.color = StatusAccent;
-        SetPreferredHeight(_details, 64f);
-        SetPreferredHeight(_status, 36f);
+        _status.alignment = TextAlignmentOptions.Bottom;
+        SetPreferredHeight(_details, DetailsHeight);
+        SetPreferredHeight(_status, RulePitch - 8f);
 
         Transform playersHeader = _playersRoot.parent.Find("PlayersHeaderLabel");
         _playersHeaderLabel = playersHeader != null
@@ -355,26 +369,41 @@ public sealed class UI_WaitingRoom : MonoBehaviour
             TextMeshProUGUI headerLabel = playersHeader.GetComponent<TextMeshProUGUI>();
             if (headerLabel != null)
             {
-                headerLabel.fontSize = 27f;
+                headerLabel.fontSize = 24f;
                 headerLabel.fontStyle = FontStyles.Bold;
                 headerLabel.color = WoodInk;
+                headerLabel.alignment = TextAlignmentOptions.BottomLeft;
 
                 // 머리글은 콘텐츠 루트의 직계 자식이라 왼쪽 여백(52)에서 바로 시작하지만,
                 // 이름은 목록 여백과 행 여백을 <b>두 번</b> 더 지나고서야 시작합니다.
                 // 그 차이만큼 머리글을 들여써야 "참가자" 와 "1. …" 의 줄이 맞습니다.
                 headerLabel.margin = new Vector4(
-                    PlayersListPadding + UI_WaitingRoomPlayerRow.HorizontalPadding, 0f, 0f, 0f);
+                    PlayersListPadding + UI_WaitingRoomPlayerRow.HorizontalPadding, 0f, 0f, 6f);
+
+                // 오른쪽 칸 위에 열 이름을 답니다. 없으면 "방장", "돼지"가 무엇을 뜻하는지
+                // 알 수 없습니다. x는 행의 칸 위치에 목록 여백만큼 더한 값입니다.
+                CreateColumnHeading(playersHeader, "상태",
+                    PlayersListPadding + UI_WaitingRoomPlayerRow.RoleColumnLeft,
+                    UI_WaitingRoomPlayerRow.RoleColumnWidth);
+                CreateColumnHeading(playersHeader, "캐릭터",
+                    PlayersListPadding + UI_WaitingRoomPlayerRow.SkinColumnLeft,
+                    UI_WaitingRoomPlayerRow.SkinColumnWidth);
             }
-            SetPreferredHeight(playersHeader, 38f);
+            // 머리말은 셋째 괘선(218.7)에 앉습니다.
+            SetPreferredHeight(playersHeader, HeaderRuleY - DetailsTop - DetailsHeight);
         }
 
         VerticalLayoutGroup playersLayout = _playersRoot.GetComponent<VerticalLayoutGroup>();
         if (playersLayout != null)
         {
-            playersLayout.padding = new RectOffset(
-                PlayersListPadding, PlayersListPadding, PlayersListPadding, PlayersListPadding);
+            // 위아래 여백을 두면 행이 괘선에서 밀려납니다. 좌우만 남깁니다.
+            playersLayout.padding = new RectOffset(PlayersListPadding, PlayersListPadding, 0, 0);
             playersLayout.spacing = PlayerRowSpacing;
         }
+
+        // 목록이 남는 높이를 다 먹으면 행이 늘어나고 상태 줄이 패널 바닥으로 밀립니다.
+        LayoutElement playersRootLayout = _playersRoot.GetComponent<LayoutElement>();
+        if (playersRootLayout != null) playersRootLayout.flexibleHeight = 0f;
 
     }
 
@@ -618,6 +647,25 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         text.fontStyle = fontStyle;
         text.raycastTarget = false;
         return text;
+    }
+
+    /// <summary>방 정보 두 줄의 간격입니다. 두 괘선(143, 169)의 거리에 맞춘 값입니다.</summary>
+    private const float DetailsLineSpacing = -14f;
+
+    /// <summary>행의 칸과 같은 x·폭으로 머리말 줄에 열 이름을 붙입니다.</summary>
+    private void CreateColumnHeading(Transform header, string text, float left, float width)
+    {
+        TextMeshProUGUI label = CreateRoomCodeText(header, text + "Heading", 19f, FontStyles.Bold);
+        label.color = WoodInkDim;
+        label.alignment = TextAlignmentOptions.Bottom;
+        label.margin = new Vector4(0f, 0f, 0f, 6f);
+        label.text = text;
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = new Vector2(0f, 0f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, .5f);
+        rect.anchoredPosition = new Vector2(left, 0f);
+        rect.sizeDelta = new Vector2(width, 0f);
     }
 
     private static void SetPreferredHeight(Component component, float height)
