@@ -106,9 +106,12 @@ the penalty (and any visible mark) uncured.
   purposes is whoever's house the painting was in when the night ended — a stolen
   painting's score goes **100% to the thief** (explicit design intent; only dial this
   back if playtesting shows a balance problem).
-- Everyone scores every painting 0-10 with a one-line comment, **including their own**
+- Everyone scores every painting **0-5** with a one-line comment, **including their own**
   (완전판 explicitly resolves this to "whichever painting you currently own," not "which
-  you personally drew" — so a stolen painting can legitimately get a 10 from its thief).
+  you personally drew" — so a stolen painting can legitimately get full marks from its
+  thief). Multiple reviewers are **averaged**, not summed, so one painting's human score
+  stays within 0-5 however many people vote (team decision d4; non-submitters are excluded
+  from the divisor). Changed 2026-09-21 from the 완전판's original 0-10.
 - A caught thief's *identity* stays anonymous through morning too — only "someone was
   caught" is announced, never who, and never what they were carrying, unless players
   out it themselves via 저녁-phase observation. That inference chain (movement watching →
@@ -318,7 +321,7 @@ In dependency order (each milestone is buildable and testable on its own — che
    (paint-stamp count → 0-10) stands in so the full 3-round loop is playable end to end,
    and the HUD is still `OnGUI` prototype UI.
 
-4. **Morning peer review**: a UI pass to walk every painting anonymously, take a 0-10
+4. **Morning peer review**: a UI pass to walk every painting anonymously, take a 0-5
    score plus a one-line comment per painting, and resolve final ownership/score.
    The scoring/ownership plumbing this needs already exists (see 매치 골격 above) — what's
    missing is the actual per-painting review UI and replacing the placeholder auto-score.
