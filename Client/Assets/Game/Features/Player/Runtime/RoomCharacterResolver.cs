@@ -79,6 +79,29 @@ public sealed class RoomCharacterResolver
         return Fallback;
     }
 
+    /// <summary>
+    /// Room 명단에서 캐릭터 EntityId에 대응하는 플레이어 정보를 찾습니다.
+    /// 캐릭터 오브젝트에 PlayerId/닉네임 같은 신원을 연결할 때 사용합니다.
+    /// </summary>
+    public bool TryGetPlayer(uint entityIdentifier, out RoomPlayer player)
+    {
+        player = null;
+        RoomSnapshot room = _room?.Current;
+        if (room == null || entityIdentifier == 0 || entityIdentifier > ushort.MaxValue)
+            return false;
+
+        for (int index = 0; index < room.Players.Count; index++)
+        {
+            RoomPlayer candidate = room.Players[index];
+            if (candidate.EntityIdentifier != (ushort)entityIdentifier) continue;
+
+            player = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
     private ePrefabId Resolve(uint skinIdentifier)
     {
         if (_catalog == null) return Fallback;

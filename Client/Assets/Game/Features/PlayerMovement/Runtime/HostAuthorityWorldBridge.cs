@@ -890,6 +890,12 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             attackable.Configure(rig, animator, upperBody,
                 _animationConfig.CharacterModeCatalog, observeLocalEquipment: false);
 
+            if (_characters != null &&
+                _characters.TryGetPlayer(entityIdentifier, out RoomPlayer identifiedPlayer))
+            {
+                PlayerNameplate.Attach(instance, rig, identifiedPlayer);
+            }
+
             motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
 
             // 모터가 VisualRoot 를 잡은 뒤에 되돌립니다. 앞에서 돌려도 결과는 같지만,

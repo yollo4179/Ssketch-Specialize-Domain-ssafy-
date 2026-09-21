@@ -191,6 +191,12 @@ public sealed class HostAuthorityCharacterSpawner : MonoBehaviour
         attackable.Configure(rig, animatorDriver, upperBody,
             _animationConfig.CharacterModeCatalog, observeLocalEquipment: false);
 
+        if (_characters != null &&
+            _characters.TryGetPlayer(buffer.EntityIdentifier, out RoomPlayer player))
+        {
+            PlayerNameplate.Attach(instance, rig, player);
+        }
+
         HostAuthorityRemoteCharacter character =
             instance.AddComponent<HostAuthorityRemoteCharacter>();
         character.Configure(
