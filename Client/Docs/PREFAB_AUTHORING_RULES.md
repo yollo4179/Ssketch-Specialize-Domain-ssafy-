@@ -1,5 +1,12 @@
 # Prefab / 설정 에셋 제작·검증 규칙
 
+## 인게임 개울 둑 보정 (2026-09-19)
+
+`Tools > Main Map > Repair Floating Creek Edges`는 현재 메인 환경의 개울 스트립을 읽어
+외곽 둑과 반원 끝부분을 보정한다. 수면 외곽이 지형 안에 묻히도록 샘플링하며,
+기존 식생/엄폐물의 지면 높이도 같이 조정한다. `MainMapWetlandsBuilder`의 바닥 페인팅
+직전에 실행된다. 대기실이나 공유 물 셰이더는 수정하지 않는다.
+
 ## 메인맵 혼합 바닥 (2026-09-18)
 
 `Tools > Main Map > Paint Organic Ground Palette`는 현재 환경의 지형 높이를 복사한

@@ -37,7 +37,14 @@ public static class PlayerActionGate
     /// 그 사이에 플레이어가 ESC 로 메뉴를 열었다 닫는 순간 메뉴 쪽이 그것을 끕니다 —
     /// 컷신은 아직 도는데 조작이 풀립니다. 소유자가 다르면 깃발도 달라야 합니다.
     /// </remarks>
-    public static bool IsCutscenePlaying { get; set; }
+    private static bool _phaseCutscenePlaying;
+    public static bool IsCutscenePlaying
+    {
+        // 낙사 암전이 도는 동안은 조작을 받지 않습니다 — 화면이 닫히는 사이에
+        // 걷게 두면 복귀 지점이 아니라 엉뚱한 자리에서 깨어납니다.
+        get => _phaseCutscenePlaying || FallTransitionPresenter.IsPlaying;
+        set => _phaseCutscenePlaying = value;
+    }
 
     /// <summary>
     /// 지금 화면이 플레이어의 것이 아닙니다 — 메뉴·채팅이 떠 있거나 컷신이 도는
