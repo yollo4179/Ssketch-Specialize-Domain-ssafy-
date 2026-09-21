@@ -1,83 +1,74 @@
 using System;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 들고 있는 무기의 이름과 <b>다음 발까지 남은 시간</b>을 화면 오른쪽 아래에 띄우는 상시
-/// HUD입니다.
-///
-/// "재장전"이 아니라 쿨타임인 이유: 이 게임엔 탄창이 없습니다(완전판 §4.1 — 사용 횟수
-/// 제한 없이 등급에 따라 쿨타임만 다름). 그래서 게이지는 남은 탄이 아니라 <b>다시 쏠 수
-/// 있게 되기까지</b>를 나타내고, 다 차면 발사 가능입니다.
-///
-/// UI_DEVELOPMENT_RULES.md 기준 Fixed 레이어라 등록 후 계속 상주합니다. 무기를 안 들고
-/// 있을 때는 UIManager의 Close가 아니라 내부 표시만 끕니다 —
-/// <see cref="UI_InteractionPrompt"/>와 같은 방식입니다.
+/// 밤에 장착한 무기의 이미지형 HUD입니다.
+/// 모든 문구와 숫자는 TMP가 아니라 제공된 스프라이트를 사용합니다.
 /// </summary>
 public sealed class UI_WeaponCooldown : UIFixed
 {
-    private enum eTexts
+    [Serializable]
+    private struct WeaponVisual
     {
-        WeaponNameText,
-        CooldownText
+        public string DisplayName;
+        public Sprite Icon;
+        public Sprite Name;
     }
 
-    private enum eImages
-    {
-        CooldownBarFill
-    }
+    [Header("구조")]
+    [SerializeField] private GameObject _body;
+    [SerializeField] private Image _weaponIconImage;
+    [SerializeField] private Image _weaponNameImage;
+    [SerializeField] private Image _cooldownBarFill;
+    [SerializeField] private GameObject _timerGroup;
+    [SerializeField] private GameObject _numberGroup;
 
-    private enum eObjects
-    {
-        Body
-    }
+    [Header("숫자 이미지")]
+    [SerializeField] private Image _hundredsDigit;
+    [SerializeField] private Image _tensDigit;
+    [SerializeField] private Image _onesDigit;
+    [SerializeField] private Image _decimalPoint;
+    [SerializeField] private Image _tenthsDigit;
+    [SerializeField] private Image _ammoSlash;
+    [SerializeField] private Image _totalHundredsDigit;
+    [SerializeField] private Image _totalTensDigit;
+    [SerializeField] private Image _totalOnesDigit;
+    [SerializeField] private Sprite[] _digitSprites = new Sprite[10];
+    [SerializeField] private Sprite _decimalPointSprite;
 
-    /// <summary>준비된 상태의 게이지 색입니다.</summary>
-    private static readonly Color ReadyColor = new Color(0.45f, 0.86f, 0.45f, 1f);
+    [Header("바 색상")]
+    [SerializeField] private Color _readyBarColor = new Color(0.733f, 0.302f, 0.263f, 1f);
+    [SerializeField] private Color _chargingBarColor = new Color(0.733f, 0.302f, 0.263f, 1f);
 
-    /// <summary>차오르는 중인 게이지 색입니다. 색이 같으면 "다 찼는지"를 길이로만
-    /// 판단해야 해서, 흘깃 봐서는 구분이 안 됩니다.</summary>
-    private static readonly Color ChargingColor = new Color(0.95f, 0.66f, 0.25f, 1f);
+    [Header("무기 이미지")]
+    [SerializeField] private WeaponVisual[] _weaponVisuals = Array.Empty<WeaponVisual>();
 
-    private TextMeshProUGUI _weaponNameText;
-    private TextMeshProUGUI _cooldownText;
-    private Image _cooldownBarFill;
-    private GameObject _body;
+    private string _currentWeaponName;
+    private RectTransform _cooldownBarRect;
+    private float _cooldownBarFullWidth;
 
     protected override void OnInitialize()
     {
         base.OnInitialize();
 
-        Bind<TextMeshProUGUI>(typeof(eTexts));
-        Bind<Image>(typeof(eImages));
-        Bind<GameObject>(typeof(eObjects));
-
-        _weaponNameText = Get<TextMeshProUGUI>((int)eTexts.WeaponNameText);
-        _cooldownText = Get<TextMeshProUGUI>((int)eTexts.CooldownText);
-        _cooldownBarFill = Get<Image>((int)eImages.CooldownBarFill);
-        _body = Get<GameObject>((int)eObjects.Body);
-
-        if (_weaponNameText == null || _cooldownText == null
-            || _cooldownBarFill == null || _body == null)
+        if (_body == null || _weaponIconImage == null || _weaponNameImage == null
+            || _cooldownBarFill == null || _timerGroup == null || _numberGroup == null
+            || _hundredsDigit == null || _tensDigit == null || _onesDigit == null
+            || _decimalPoint == null || _tenthsDigit == null
+            || _ammoSlash == null || _totalHundredsDigit == null
+            || _totalTensDigit == null || _totalOnesDigit == null
+            || _digitSprites == null || _digitSprites.Length != 10)
         {
-            throw new InvalidOperationException(
-                "무기 쿨타임 HUD 바인딩에 실패했습니다.");
+            throw new InvalidOperationException("무기 이미지 HUD 바인딩에 실패했습니다.");
         }
 
-        UIFonts.TryApplyDefault(_weaponNameText);
-        UIFonts.TryApplyDefault(_cooldownText);
-
+        _cooldownBarRect = (RectTransform)_cooldownBarFill.transform;
+        _cooldownBarFullWidth = _cooldownBarRect.sizeDelta.x;
+        _decimalPoint.sprite = _decimalPointSprite;
         _body.SetActive(false);
     }
 
-    /// <summary>
-    /// 매 프레임 현재 무기를 다시 물어봅니다.
-    ///
-    /// 이벤트로 밀어 넣지 않는 이유: 쿨타임은 <b>연속으로 변하는 값</b>이라 어차피 프레임마다
-    /// 갱신해야 합니다. 무기 쪽에서 이벤트를 쏘게 하면 무기 4종이 각자 구독/해제를 관리해야
-    /// 하고, 줍기·놓기·홀스터 도중에 하나만 빠뜨려도 HUD가 유령 무기를 계속 띄웁니다.
-    /// </summary>
     private void Update()
     {
         if (!IsInitialized)
@@ -86,87 +77,177 @@ public sealed class UI_WeaponCooldown : UIFixed
         }
 
         IWeaponCooldown weapon = HeldItemUtility.EquippedCooldown;
-
         if (weapon == null)
         {
-            if (_body.activeSelf) _body.SetActive(false);
+            if (_body.activeSelf)
+            {
+                _body.SetActive(false);
+            }
+
             return;
         }
 
-        if (!_body.activeSelf) _body.SetActive(true);
-
-        _weaponNameText.text = weapon.WeaponDisplayName;
-
-        // 탄창이 있는 무기(총)는 표시가 완전히 다릅니다.
-        //   평소     "6 / 8"        게이지 가득
-        //   재장전 중 "재장전"       게이지 = 재장전 진행률
-        // 발사 간격(연사 쿨타임)은 게이지에 쓰지 않습니다 - 한 발마다 0.2초씩 깜빡여
-        // 재장전과 구분이 안 되기 때문입니다.
-        // 개수로 보여줄지는 <b>무기가</b> 답합니다. 여기서 수치로 추측하면 개수가 1인
-        // 함정이 "쿨타임 무기"로 오인되어 남은 개수가 보이지 않습니다.
-        IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
-        if (ammo != null && ammo.ShowsAmmoCount)
+        if (!_body.activeSelf)
         {
-            UpdateAmmoView(ammo);
+            _body.SetActive(true);
+        }
+
+        ApplyWeaponVisual(weapon.WeaponDisplayName);
+
+        IWeaponAmmo ammo = HeldItemUtility.EquippedAmmo;
+        if (ammo != null && ammo.ShowsAmmoCount && !ammo.IsReloading)
+        {
+            SetBarFill(1f);
+            _cooldownBarFill.color = _readyBarColor;
+            SetAmmoCount(
+                Mathf.Max(0, ammo.RoundsRemaining),
+                Mathf.Max(0, ammo.MagazineSize));
             return;
         }
 
-        float remaining = Mathf.Max(0f, weapon.CooldownRemaining);
-        float duration = weapon.CooldownDuration;
+        float remaining;
+        float duration;
 
-        // 쿨타임이 0인 무기(연사)는 게이지를 항상 가득 찬 것으로 둡니다 — 나누면 0으로
-        // 나누기가 되고, "항상 준비됨"이 실제 상태와도 맞습니다.
-        float filled = duration > 0.0001f
+        if (ammo != null && ammo.IsReloading)
+        {
+            remaining = Mathf.Max(0f, ammo.ReloadRemaining);
+            duration = ammo.ReloadDuration;
+        }
+        else
+        {
+            remaining = Mathf.Max(0f, weapon.CooldownRemaining);
+            duration = weapon.CooldownDuration;
+        }
+
+        SetBarFill(duration > 0.0001f
             ? Mathf.Clamp01(1f - remaining / duration)
-            : 1f;
-
-        _cooldownBarFill.fillAmount = filled;
-
-        bool ready = remaining <= 0.0001f;
-        _cooldownBarFill.color = ready ? ReadyColor : ChargingColor;
-
-        // 남은 시간은 0.1초 단위로만 보여줍니다. 소수점을 더 늘리면 숫자가 계속 요동쳐서
-        // 오히려 읽히지 않습니다.
-        _cooldownText.text = ready ? "준비" : remaining.ToString("0.0") + "초";
+            : 1f);
+        _cooldownBarFill.color = remaining <= 0.0001f
+            ? _readyBarColor
+            : _chargingBarColor;
+        SetTimer(remaining);
     }
 
-    /// <summary>
-    /// 탄창이 있는 무기의 표시입니다. 게이지는 재장전 전용으로 쓰고, 평소에는 가득 채운
-    /// 채 잔탄만 숫자로 보여줍니다.
-    /// </summary>
-    /// <remarks>
-    /// <b>탄창이 1발인 무기는 다르게 보여줍니다.</b> 스턴건처럼 한 발 쏘고 오래 기다리는
-    /// 무기에서 "1 / 1"과 "0 / 1"은 알려 주는 것이 없습니다 — 쏠 수 있는지는 게이지만 봐도
-    /// 알고, 정작 궁금한 "언제 다시 쏘나"가 빠집니다. 그래서 잔탄 대신 남은 시간을 씁니다.
-    ///
-    /// 표현은 쿨타임 무기와 <b>똑같이</b> 맞춥니다("준비" / "3.2초"). 같은 자리에 같은
-    /// 뜻이면 무기를 바꿀 때마다 읽는 법을 새로 익히지 않아도 됩니다.
-    /// </remarks>
-    private void UpdateAmmoView(IWeaponAmmo ammo)
+    private void SetBarFill(float normalized)
     {
-        // 재장전이 없는 한 발짜리(스턴건)만 시간으로 보여줍니다. 함정은 재장전이 없지만
-        // 개수가 정보이므로 여기 해당하지 않습니다.
-        bool singleShot = ammo.MagazineSize <= 1 && ammo.ReloadDuration > 0f;
+        Vector2 size = _cooldownBarRect.sizeDelta;
+        size.x = _cooldownBarFullWidth * Mathf.Clamp01(normalized);
+        _cooldownBarRect.sizeDelta = size;
+    }
 
-        if (ammo.IsReloading)
+    private void ApplyWeaponVisual(string displayName)
+    {
+        if (_currentWeaponName == displayName)
         {
-            float duration = ammo.ReloadDuration;
-            float remaining = Mathf.Max(0f, ammo.ReloadRemaining);
-
-            _cooldownBarFill.fillAmount = duration > 0.0001f
-                ? Mathf.Clamp01(1f - remaining / duration)
-                : 1f;
-            _cooldownBarFill.color = ChargingColor;
-            _cooldownText.text = singleShot
-                ? remaining.ToString("0.0") + "초"
-                : "재장전";
             return;
         }
 
-        _cooldownBarFill.fillAmount = 1f;
-        _cooldownBarFill.color = ReadyColor;
-        _cooldownText.text = singleShot
-            ? "준비"
-            : ammo.RoundsRemaining + " / " + ammo.MagazineSize;
+        _currentWeaponName = displayName;
+        for (int i = 0; i < _weaponVisuals.Length; i++)
+        {
+            WeaponVisual visual = _weaponVisuals[i];
+            if (!string.Equals(visual.DisplayName, displayName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            _weaponIconImage.sprite = visual.Icon;
+            _weaponNameImage.sprite = visual.Name;
+            _weaponIconImage.enabled = visual.Icon != null;
+            _weaponNameImage.enabled = visual.Name != null;
+            return;
+        }
+
+        _weaponIconImage.enabled = false;
+        _weaponNameImage.enabled = false;
+    }
+
+    private void SetTimer(float seconds)
+    {
+        _timerGroup.SetActive(true);
+        _numberGroup.SetActive(true);
+
+        int tenths = Mathf.Clamp(Mathf.CeilToInt(seconds * 10f), 0, 9999);
+        SetWholeDigits(tenths / 10);
+
+        _decimalPoint.gameObject.SetActive(true);
+        SetDigit(_tenthsDigit, tenths % 10, true);
+        SetAmmoElementsVisible(false);
+    }
+
+    private void SetAmmoCount(int current, int total)
+    {
+        _timerGroup.SetActive(false);
+        _numberGroup.SetActive(true);
+
+        SetWholeDigits(Mathf.Clamp(current, 0, 999));
+        _decimalPoint.gameObject.SetActive(false);
+        _tenthsDigit.gameObject.SetActive(false);
+
+        _ammoSlash.gameObject.SetActive(true);
+        SetTotalDigits(Mathf.Clamp(total, 0, 999));
+    }
+
+    private void SetTotalDigits(int value)
+    {
+        bool hasHundreds = value >= 100;
+        bool hasTens = value >= 10;
+        float firstX = 148f;
+        float step = 18f;
+
+        if (hasHundreds)
+        {
+            SetDigitPosition(_totalHundredsDigit, firstX);
+            SetDigitPosition(_totalTensDigit, firstX + step);
+            SetDigitPosition(_totalOnesDigit, firstX + step * 2f);
+        }
+        else if (hasTens)
+        {
+            SetDigitPosition(_totalTensDigit, firstX);
+            SetDigitPosition(_totalOnesDigit, firstX + step);
+        }
+        else
+        {
+            SetDigitPosition(_totalOnesDigit, firstX);
+        }
+
+        SetDigit(_totalHundredsDigit, value / 100 % 10, hasHundreds);
+        SetDigit(_totalTensDigit, value / 10 % 10, hasTens);
+        SetDigit(_totalOnesDigit, value % 10, true);
+    }
+
+    private void SetAmmoElementsVisible(bool visible)
+    {
+        _ammoSlash.gameObject.SetActive(visible);
+        _totalHundredsDigit.gameObject.SetActive(visible);
+        _totalTensDigit.gameObject.SetActive(visible);
+        _totalOnesDigit.gameObject.SetActive(visible);
+    }
+
+    private static void SetDigitPosition(Image image, float x)
+    {
+        RectTransform rect = image.rectTransform;
+        Vector2 position = rect.anchoredPosition;
+        position.x = x;
+        rect.anchoredPosition = position;
+    }
+
+    private void SetWholeDigits(int value)
+    {
+        bool hasHundreds = value >= 100;
+        bool hasTens = value >= 10;
+
+        SetDigit(_hundredsDigit, value / 100 % 10, hasHundreds);
+        SetDigit(_tensDigit, value / 10 % 10, hasTens);
+        SetDigit(_onesDigit, value % 10, true);
+    }
+
+    private void SetDigit(Image image, int value, bool visible)
+    {
+        image.gameObject.SetActive(visible);
+        if (visible)
+        {
+            image.sprite = _digitSprites[Mathf.Clamp(value, 0, 9)];
+        }
     }
 }

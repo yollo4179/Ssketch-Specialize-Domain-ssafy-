@@ -149,6 +149,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EndingEntryPoint
   _celebration: {fileID: 779579040}
+  _returnToWaitingRoomTexture: {fileID: 2800000, guid: cc96498f5ea24e788715d55abe516b6b, type: 3}
+  _returnToMainMenuTexture: {fileID: 2800000, guid: 659926cd6ba04ac495e69746a518c442, type: 3}
 --- !u!4 &308759490
 Transform:
   m_ObjectHideFlags: 0
