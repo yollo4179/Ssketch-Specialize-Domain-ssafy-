@@ -164,4 +164,17 @@ public sealed class MatchPhaseMapTests
         Assert.AreEqual(
             MatchPhaseMap.PromptSeed(7u, 2), MatchPhaseMap.PromptSeed(7u, 2));
     }
+
+    [Test]
+    public void 주제_씨앗은_매치가_바뀌면_달라진다()
+    {
+        Assert.AreNotEqual(
+            MatchPhaseMap.PromptSeed(100u, 7u, 1),
+            MatchPhaseMap.PromptSeed(101u, 7u, 1));
+
+        // 같은 매치 정보라면 어느 클라이언트에서 계산해도 같은 값이어야 합니다.
+        Assert.AreEqual(
+            MatchPhaseMap.PromptSeed(100u, 7u, 1),
+            MatchPhaseMap.PromptSeed(100u, 7u, 1));
+    }
 }
