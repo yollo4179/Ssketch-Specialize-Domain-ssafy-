@@ -251,6 +251,15 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 _player.GetComponent<CharacterController>();
             CharacterRig rig = _player.GetComponent<CharacterRig>();
             rig.ValidateConfiguration();
+            if (_characters.TryGetPlayer(
+                    services.EntityIds.TryGetEntityIdentifier(
+                        services.UserSession.PlayerId, out ushort localEntityIdentifier)
+                        ? localEntityIdentifier
+                        : 0u,
+                    out RoomPlayer localRoomPlayer))
+            {
+                PlayerNameplate.Attach(_player, rig, localRoomPlayer);
+            }
             Animator animator = rig.Animator;
 
             if (animator.runtimeAnimatorController == null)

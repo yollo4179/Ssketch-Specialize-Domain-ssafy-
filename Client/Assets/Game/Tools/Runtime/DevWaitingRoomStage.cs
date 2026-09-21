@@ -368,6 +368,13 @@ public sealed class DevWaitingRoomStage : MonoBehaviour
         CharacterRig rig = _localPlayer.GetComponent<CharacterRig>();
         rig.ValidateConfiguration();
 
+        if (services.EntityIds.TryGetEntityIdentifier(
+                services.UserSession.PlayerId, out ushort localEntityIdentifier) &&
+            _characters.TryGetPlayer(localEntityIdentifier, out RoomPlayer localRoomPlayer))
+        {
+            PlayerNameplate.Attach(_localPlayer, rig, localRoomPlayer);
+        }
+
         Animator animator = rig.Animator;
         animator.applyRootMotion = false;
         // 1인칭에서 로컬 Renderer를 숨겨도 뼈와 상태 전이가 계속 진행돼야 합니다.
