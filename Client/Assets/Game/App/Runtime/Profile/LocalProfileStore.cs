@@ -56,13 +56,23 @@ internal sealed class LocalProfileStore
         {
             string json = File.ReadAllText(_profilePath, Encoding.UTF8);
             ProfileData data = JsonUtility.FromJson<ProfileData>(json);
-            if (data == null || data.version != CurrentVersion ||
-                !NicknameValidator.TryValidate(data.nickname, out _))
+            if (data == null || data.version != CurrentVersion)
+                return false;
+
+            string sanitized = NicknameValidator.Sanitize(data.nickname);
+            if (sanitized.Length == 0)
             {
+                File.Delete(_profilePath);
                 return false;
             }
 
-            nickname = data.nickname.Trim();
+            if (!NicknameValidator.TryValidate(sanitized, out _))
+                return false;
+
+            if (!string.Equals(data.nickname, sanitized, StringComparison.Ordinal))
+                WriteProfile(sanitized);
+
+            nickname = sanitized;
             return true;
         }
         catch (Exception exception) when (
@@ -79,11 +89,16 @@ internal sealed class LocalProfileStore
         if (!NicknameValidator.TryValidate(nickname, out string error))
             throw new ArgumentException(error, nameof(nickname));
 
+        WriteProfile(nickname);
+    }
+
+    private void WriteProfile(string nickname)
+    {
         string directory = Path.GetDirectoryName(_profilePath);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        ProfileData data = new ProfileData { nickname = nickname.Trim() };
+        ProfileData data = new ProfileData { nickname = nickname ?? string.Empty };
         string json = JsonUtility.ToJson(data, true);
         File.WriteAllText(_profilePath, json, new UTF8Encoding(false));
     }

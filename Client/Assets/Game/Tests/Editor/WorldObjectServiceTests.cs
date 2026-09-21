@@ -31,7 +31,7 @@ public sealed class WorldObjectServiceTests
         _entities = new RoomEntityIdRegistry(_room);
 
         UserSessionManager session = new UserSessionManager();
-        session.SetLoggedIn(20UL, "나");
+        session.SetLoggedIn(20UL, "나나");
 
         _service = new WorldObjectService(_network, _entities, _room, session);
         _changes = new List<WorldObjectChange>();

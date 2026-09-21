@@ -44,7 +44,7 @@ public sealed class RequestLifecycleTests
 
         NetworkException exception = Assert.Throws<NetworkException>(() =>
             NetworkTestPump.Run(_client,
-                () => _service.LoginAsync("나", TimeSpan.FromMilliseconds(300))));
+                () => _service.LoginAsync("나나", TimeSpan.FromMilliseconds(300))));
 
         Assert.AreEqual(NetworkErrorKind.RequestTimeout, exception.Kind);
         Assert.IsFalse(_session.IsLoggedIn);
@@ -59,7 +59,7 @@ public sealed class RequestLifecycleTests
 
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         Task<LoginResult> task = NetworkTestPump.Start(
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(5), cancellation.Token));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(5), cancellation.Token));
 
         NetworkTestPump.For(_client, 100);
         cancellation.Cancel();
@@ -77,7 +77,7 @@ public sealed class RequestLifecycleTests
         _server.Responder = _ => null;
 
         Task<LoginResult> task = NetworkTestPump.Start(
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(10)));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(10)));
 
         NetworkTestPump.For(_client, 150); // 요청이 실제로 나갈 시간을 준다.
         Assert.IsTrue(_server.WaitForFrames(1), "요청이 서버에 도달하지 않았다.");
@@ -100,7 +100,7 @@ public sealed class RequestLifecycleTests
         };
 
         Task<LoginResult> task = NetworkTestPump.Start(
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(10)));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(10)));
 
         NetworkTestPump.Until(_client, () => task.IsCompleted, 5000);
 
@@ -120,7 +120,7 @@ public sealed class RequestLifecycleTests
         };
 
         LoginResult result = NetworkTestPump.Run(_client,
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(3)));
         Assert.IsTrue(result.IsSuccess);
     }
 
@@ -134,7 +134,7 @@ public sealed class RequestLifecycleTests
         };
 
         LoginResult result = NetworkTestPump.Run(_client,
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(3)));
 
         Assert.IsTrue(result.IsSuccess, result.Message);
         Assert.AreEqual(222UL, result.PlayerId);
@@ -167,9 +167,9 @@ public sealed class RequestLifecycleTests
             SpecCompliantTestServer.BuildLoginResponse(0u, 0, ++nextPlayerId);
 
         LoginResult first = NetworkTestPump.Run(_client,
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(3)));
         LoginResult second = NetworkTestPump.Run(_client,
-            () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
+            () => _service.LoginAsync("나나", TimeSpan.FromSeconds(3)));
 
         Assert.AreEqual(1UL, first.PlayerId, "첫 요청의 sequence는 1이어야 한다.");
         Assert.AreEqual(2UL, second.PlayerId, "sequence가 증가하지 않았다.");
@@ -235,7 +235,7 @@ public sealed class RequestLifecycleTests
             _server.Responder = frame =>
                 SpecCompliantTestServer.BuildLoginResponse(frame.Sequence, 0, 9UL);
             LoginResult result = NetworkTestPump.Run(_client,
-                () => _service.LoginAsync("나", TimeSpan.FromSeconds(3)));
+                () => _service.LoginAsync("나나", TimeSpan.FromSeconds(3)));
             Assert.IsTrue(result.IsSuccess, result.Message);
         }
         finally

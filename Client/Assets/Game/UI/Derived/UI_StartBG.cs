@@ -6,7 +6,7 @@ using UnityEngine.UI;
 public sealed class UI_StartBG : UIWindow
 {
     private enum eButtons { CreateRoomButton, JoinRoomButton, RandomJoinButton, SettingsButton, MakersButton, NicknameButton, ExitButton, ConnectButton, CancelButton, CreditsCloseButton }
-    private enum eTexts { CreateRoomLabel, JoinRoomLabel, RandomJoinLabel, SettingsLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel }
+    private enum eTexts { CreateRoomLabel, JoinRoomLabel, RandomJoinLabel, SettingsLabel, NicknameLabel, ExitLabel, ConnectLabel, CancelLabel, NicknameGuideLabel, StatusLabel, WelcomeLabel, WordCountLabel }
     private enum eInputFields { NicknameInput }
     private enum eObjects { MenuPanel, WelcomeBox, NicknamePanel, CreditsPanel }
     private enum eRectTransforms { WelcomeBox }
@@ -14,6 +14,7 @@ public sealed class UI_StartBG : UIWindow
     [SerializeField] private UI_StartRoomFlow _roomFlow;
     private Button _createButton, _joinButton, _randomJoinButton, _settingsButton, _makersButton, _nicknameButton, _exitButton, _connectButton, _cancelButton, _creditsCloseButton;
     private TMP_InputField _nickname;
+    private TextMeshProUGUI _nicknameCountLabel;
     private TextMeshProUGUI _nicknameLabel, _randomJoinLabel, _connectLabel, _nicknameGuide, _status, _welcomeLabel;
     private GameObject _welcomeBox;
     private RectTransform _welcomeBoxRect;
@@ -23,15 +24,9 @@ public sealed class UI_StartBG : UIWindow
     /// <summary>환영 상자에 평소 띄우는 문구입니다("OO님, 어서 오세요!").</summary>
     private string _welcomeMessage = string.Empty;
 
-    /// <summary>메인 화면에서 지금 알려야 할 상태입니다(연결 중·랜덤 참가 중 등).
-    /// 비어 있으면 환영 문구로 돌아갑니다.</summary>
-    /// <remarks>
-    /// 간판에 그림이 깔린 뒤로 버튼 안의 라벨은 전부 꺼져 있습니다. 그래서 "랜덤 참가
-    /// 중..."을 버튼에 쓰면 아무 데도 보이지 않습니다 — 실제로 그렇게 묻혀 있었습니다.
-    /// 연결 상태를 적던 <c>StatusLabel</c>은 닉네임 카드 안이라 메인에서는 가려집니다.
-    /// 메인에서 늘 보이는 자리는 환영 상자뿐이라 그 자리를 상태 표시로 함께 씁니다.
-    /// </remarks>
-    private string _mainStatus = string.Empty;
+    /// <summary>메인 화면에서 잠깐 보여 주는 연결 진행 문구입니다.
+    /// 오류는 이 값에 넣지 않고 별도의 토스트에서 표시합니다.</summary>
+    private string _mainProgressMessage = string.Empty;
 
     public event Action CreateRoomScreenRequested;
     public event Action JoinLobbyRequested;
@@ -78,6 +73,7 @@ public sealed class UI_StartBG : UIWindow
         _nicknameGuide = Get<TextMeshProUGUI>((int)eTexts.NicknameGuideLabel);
         _status = Get<TextMeshProUGUI>((int)eTexts.StatusLabel);
         _welcomeLabel = Get<TextMeshProUGUI>((int)eTexts.WelcomeLabel);
+        _nicknameCountLabel = Get<TextMeshProUGUI>((int)eTexts.WordCountLabel);
         _nickname = Get<TMP_InputField>((int)eInputFields.NicknameInput);
         _menuPanel = GetObject((int)eObjects.MenuPanel);
         _welcomeBox = GetObject((int)eObjects.WelcomeBox);
@@ -95,7 +91,9 @@ public sealed class UI_StartBG : UIWindow
         Get<TextMeshProUGUI>((int)eTexts.ExitLabel).text = "나가기";
         Get<TextMeshProUGUI>((int)eTexts.CancelLabel).text = "뒤로";
         _status.richText = false;
-        Configure(_nickname, LobbyProtocolLimits.MaximumTextLength, TMP_InputField.ContentType.Standard);
+        Configure(_nickname, NicknameValidator.MaximumLength, TMP_InputField.ContentType.Standard);
+        _nickname.onValueChanged.AddListener(OnNicknameChanged);
+        OnNicknameChanged(_nickname.text);
 
         _createButton.onClick.AddListener(OnCreateRoomScreen); _joinButton.onClick.AddListener(SubmitJoinLobby);
         _randomJoinButton.onClick.AddListener(SubmitRandomJoin);
@@ -120,6 +118,7 @@ public sealed class UI_StartBG : UIWindow
             _nickname == null || _nicknameLabel == null || _randomJoinLabel == null ||
             _connectLabel == null ||
             _nicknameGuide == null || _status == null || _welcomeLabel == null ||
+            _nicknameCountLabel == null ||
             _menuPanel == null || _welcomeBox == null || _nicknamePanel == null ||
             _welcomeBoxRect == null)
         {
@@ -143,8 +142,7 @@ public sealed class UI_StartBG : UIWindow
         ShowMain();
     }
 
-    /// <summary>환영 상자에 지금 보여야 할 문구를 그립니다. 상태가 있으면 상태를,
-    /// 없으면 환영 문구를 씁니다. 둘 다 없으면 상자를 숨깁니다.</summary>
+    /// <summary>환영 상자에 환영 문구 또는 일시적인 연결 진행 문구를 그립니다.</summary>
     private void RenderWelcome()
     {
         // 닉네임 카드나 제작진 판이 떠 있는 동안에는 상자를 건드리지 않습니다 —
@@ -155,7 +153,9 @@ public sealed class UI_StartBG : UIWindow
             return;
         }
 
-        string message = string.IsNullOrEmpty(_mainStatus) ? _welcomeMessage : _mainStatus;
+        string message = string.IsNullOrEmpty(_mainProgressMessage)
+            ? _welcomeMessage
+            : _mainProgressMessage;
         _welcomeLabel.text = message;
         _welcomeBox.SetActive(!string.IsNullOrEmpty(message));
         if (string.IsNullOrEmpty(message)) return;
@@ -175,25 +175,41 @@ public sealed class UI_StartBG : UIWindow
 
     public void ShowProfileSaveError(string message)
     {
+        SetMainProgress(string.Empty);
         _menuPanel.SetActive(false);
         _welcomeBox.SetActive(false);
         _nicknamePanel.SetActive(true);
-        _status.text = message ?? string.Empty;
+        SetNicknameStatus(message);
     }
 
-    public void SetConnecting(bool busy, string message) { SetInteractable(!busy); SetStatus(message); }
-    public void ShowConnectionError(string message) { SetInteractable(true); SetStatus(message); }
+    public void SetConnecting(bool busy, string message)
+    {
+        SetInteractable(!busy);
+        if (_nicknamePanel.activeSelf)
+            SetNicknameStatus(message);
+        else
+            SetMainProgress(message);
+    }
+
+    private void ShowNicknameError(string message)
+    {
+        SetInteractable(true);
+        SetMainProgress(string.Empty);
+        if (_nicknamePanel.activeSelf)
+            SetNicknameStatus(message);
+    }
 
     public void ShowRandomJoinProgress()
     {
         ShowMain();
-        SetStatus("랜덤 참가 중...");
+        SetMainProgress("랜덤 참가 중...");
         SetInteractable(false);
     }
 
     public void ShowMainMenu()
     {
-        SetStatus(string.Empty);
+        SetNicknameStatus(string.Empty);
+        SetMainProgress(string.Empty);
         SetInteractable(true);
         ShowMain();
     }
@@ -218,13 +234,16 @@ public sealed class UI_StartBG : UIWindow
         _menuPanel.SetActive(false);
         _welcomeBox.SetActive(false);
         _nicknamePanel.SetActive(true);
+        SetMainProgress(string.Empty);
         _nickname.text = _profileNickname; _connectLabel.text = HasProfile ? "닉네임 변경" : "닉네임 생성";
-        _nicknameGuide.text = HasProfile ? "변경할 닉네임을 입력해 주세요." : "사용할 닉네임을 입력해 주세요.";
+        _nicknameGuide.text = "2~8자 / 한글, 영문, 숫자 사용가능";
         // 프로필이 없을 때는 "취소"를 숨깁니다. 돌아갈 메뉴가 없기 때문입니다 - 눌러 봐야
         // 간판이 전부 꺼진 화면으로 나가고, 거기서 할 수 있는 일은 이 카드를 다시 여는
         // 것뿐입니다. 이름을 한 번 정한 뒤로는 되돌릴 자리가 생기므로 다시 보입니다.
         _cancelButton.gameObject.SetActive(HasProfile);
-        SetConnecting(false, string.Empty); _nickname.ActivateInputField();
+        SetConnecting(false, string.Empty);
+        OnNicknameChanged(_nickname.text);
+        _nickname.ActivateInputField();
     }
 
     private void ShowMain()
@@ -237,9 +256,15 @@ public sealed class UI_StartBG : UIWindow
 
     private void SubmitNickname()
     {
-        string value = _nickname.text.Trim();
-        if (!NicknameValidator.TryValidate(value, out string error)) { ShowConnectionError(error); return; }
+        string value = _nickname.text;
+        if (!NicknameValidator.TryValidate(value, out string error)) { ShowNicknameError(error); return; }
         NicknameSubmitted?.Invoke(value);
+    }
+
+    private void OnNicknameChanged(string value)
+    {
+        if (_nicknameCountLabel != null)
+            _nicknameCountLabel.text = $"{(value?.Length ?? 0)}/{NicknameValidator.MaximumLength}";
     }
 
     private void SubmitJoinLobby()
@@ -272,13 +297,14 @@ public sealed class UI_StartBG : UIWindow
         _connectButton.interactable = value;
         _cancelButton.interactable = value;
     }
-    private void SetStatus(string value)
+    private void SetNicknameStatus(string value)
     {
         _status.text = value ?? string.Empty;
+    }
 
-        // 같은 문구를 메인에서도 보여 줍니다. 닉네임 카드의 StatusLabel 은 카드가 떠 있을
-        // 때만 보이므로, 메인에서 연결을 기다리는 동안에는 아무 안내도 없었습니다.
-        _mainStatus = value ?? string.Empty;
+    private void SetMainProgress(string value)
+    {
+        _mainProgressMessage = value ?? string.Empty;
         RenderWelcome();
     }
     private static void ConfigureHover(Button button)
@@ -308,6 +334,7 @@ public sealed class UI_StartBG : UIWindow
         if (_connectButton != null) _connectButton.onClick.RemoveListener(SubmitNickname);
         if (_cancelButton != null) _cancelButton.onClick.RemoveListener(CancelNicknameEditor);
         if (_creditsCloseButton != null) _creditsCloseButton.onClick.RemoveListener(HideCredits);
+        if (_nickname != null) _nickname.onValueChanged.RemoveListener(OnNicknameChanged);
     }
 
     private static void Configure(TMP_InputField input, int limit, TMP_InputField.ContentType type) { input.characterLimit = limit; input.lineType = TMP_InputField.LineType.SingleLine; input.contentType = type; input.ForceLabelUpdate(); }

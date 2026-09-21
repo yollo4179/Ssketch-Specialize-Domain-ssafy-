@@ -73,7 +73,7 @@ public sealed class PaintingEasel : MonoBehaviour, IDrawInteractable
     public float InteractionRange => _interactionRange;
 
     public string InteractPromptText =>
-        IsPainting ? "E : 그리기 종료 (ESC)" : _opening ? "편집 허가 요청 중" :
+        IsPainting ? "E : 그리기 나가기" : _opening ? "편집 허가 요청 중" :
         "E : 그리기 시작";
 
     public bool HoldsInteractorInPlace => IsPainting || _opening;

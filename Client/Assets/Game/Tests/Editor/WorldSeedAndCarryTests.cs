@@ -134,7 +134,7 @@ public sealed class WorldSeedAndCarryTests
         {
             Entities = new RoomEntityIdRegistry(Room);
             UserSessionManager session = new UserSessionManager();
-            session.SetLoggedIn(2UL, "나");
+            session.SetLoggedIn(2UL, "나나");
             Objects = new WorldObjectService(Network, Entities, Room, session);
 
             List<RoomPlayer> players = new List<RoomPlayer>

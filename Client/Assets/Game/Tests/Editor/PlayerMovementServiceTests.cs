@@ -30,7 +30,7 @@ public sealed class PlayerMovementServiceTests
         _room = new FakeRoomService();
         _entities = new RoomEntityIdRegistry(_room);
         _session = new UserSessionManager();
-        _session.SetLoggedIn(1UL, "나");
+        _session.SetLoggedIn(1UL, "나나");
         _service = new PlayerMovementService(_udp, _entities, _room, _session, 30f, () => _now);
     }
 

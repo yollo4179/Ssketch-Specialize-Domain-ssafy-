@@ -38,7 +38,7 @@ public sealed class UserProfileManagerTests
     {
         UserProfileManager manager = CreateInitializedManager();
 
-        Assert.IsTrue(manager.ChangeNickname("  슥캐칭  "));
+        Assert.IsTrue(manager.ChangeNickname("슥캐칭"));
 
         UserProfileManager restored = CreateInitializedManager();
         Assert.IsTrue(restored.HasNickname);
@@ -81,6 +81,51 @@ public sealed class UserProfileManagerTests
 
         Assert.IsFalse(manager.HasNickname);
         Assert.AreEqual(string.Empty, manager.Nickname);
+    }
+
+    [Test]
+    public void JSON_닉네임은_허용_문자만_남기고_앞_8자로_복원한다()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(_profilePath,
+            "{\"version\":1,\"nickname\":\"가!A ㄱ2나3다4라5마\"}");
+
+        UserProfileManager manager = CreateInitializedManager();
+
+        Assert.IsTrue(manager.HasNickname);
+        Assert.AreEqual("가Aㄱ2나3다4", manager.Nickname);
+        string repairedJson = File.ReadAllText(_profilePath);
+        StringAssert.Contains("\"nickname\": \"가Aㄱ2나3다4\"", repairedJson);
+        StringAssert.DoesNotContain("!", repairedJson);
+        StringAssert.DoesNotContain("라5마", repairedJson);
+    }
+
+    [Test]
+    public void 정제된_JSON_닉네임이_빈_문자열이면_저장_파일을_삭제한다()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(_profilePath,
+            "{\"version\":1,\"nickname\":\"! @\"}");
+
+        UserProfileManager manager = CreateInitializedManager();
+
+        Assert.IsFalse(manager.HasNickname);
+        Assert.AreEqual(string.Empty, manager.Nickname);
+        Assert.IsFalse(File.Exists(_profilePath));
+    }
+
+    [Test]
+    public void 정제_결과가_비어_있지_않지만_유효하지_않으면_JSON을_수정하지_않는다()
+    {
+        Directory.CreateDirectory(_directory);
+        const string originalJson = "{\"version\":1,\"nickname\":\"!가 @\"}";
+        File.WriteAllText(_profilePath, originalJson);
+
+        UserProfileManager manager = CreateInitializedManager();
+
+        Assert.IsFalse(manager.HasNickname);
+        Assert.AreEqual(string.Empty, manager.Nickname);
+        Assert.AreEqual(originalJson, File.ReadAllText(_profilePath));
     }
 
     private UserProfileManager CreateInitializedManager()

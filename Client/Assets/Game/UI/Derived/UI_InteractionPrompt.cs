@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public enum eInteractionPromptKey
 {
@@ -72,13 +73,15 @@ public sealed class UI_InteractionPrompt : UIFixed
         eInteractionPromptKey.One,
         eInteractionPromptKey.Two,
         eInteractionPromptKey.MouseLeft,
-        eInteractionPromptKey.MouseRight
+        eInteractionPromptKey.MouseRight,
+        eInteractionPromptKey.Escape
     };
 
     private const float ListWidth = 390f;
     private const float RowHeight = 40f;
     private const float HorizontalPadding = 20f;
     private const float VerticalPadding = 14f;
+    private const float HorizontalScreenOffset = 70f;
 
     private readonly Dictionary<object, SourceHints> _sources =
         new Dictionary<object, SourceHints>();
@@ -159,13 +162,34 @@ public sealed class UI_InteractionPrompt : UIFixed
         if (_sources.Remove(source)) RenderHints();
     }
 
+    /// <summary>
+    /// 안내 목록을 화면 반대편으로 옮깁니다. 그리기 도구가 우측을 사용하는 동안에만
+    /// 좌측에 두고, 편집이 끝나면 기존 우측 배치로 되돌릴 때 사용합니다.
+    /// </summary>
+    public void SetLeftAligned(bool leftAligned)
+    {
+        RectTransform root = (RectTransform)transform;
+        float anchorX = leftAligned ? 0f : 1f;
+        root.anchorMin = new Vector2(anchorX, 1f);
+        root.anchorMax = new Vector2(anchorX, 1f);
+        root.pivot = new Vector2(anchorX, 1f);
+        root.anchoredPosition = new Vector2(
+            HorizontalScreenOffset,
+            root.anchoredPosition.y);
+    }
+
     private void ConfigureRoot()
     {
         RectTransform root = transform as RectTransform;
-        root.anchorMin = new Vector2(1f, .5f);
-        root.anchorMax = new Vector2(1f, .5f);
-        root.pivot = new Vector2(1f, .5f);
-        root.anchoredPosition = new Vector2(20f, -200f);
+        SetLeftAligned(false);
+        if ("WaitingRoomScene".Equals(SceneManager.GetActiveScene().name))
+        {
+            root.anchoredPosition = new Vector2(HorizontalScreenOffset, -160f);
+        }
+        else
+        {
+            root.anchoredPosition = new Vector2(HorizontalScreenOffset, -270f);
+        }
         root.sizeDelta = new Vector2(ListWidth, VerticalPadding * 2f);
     }
 

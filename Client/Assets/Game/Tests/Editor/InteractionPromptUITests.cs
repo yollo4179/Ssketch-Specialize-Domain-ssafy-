@@ -112,7 +112,7 @@ public sealed class InteractionPromptUITests
     }
 
     [Test]
-    public void 이동_달리기_점프_ESC는_요청되어도_표시하지_않는다()
+    public void ESC는_표시하고_상시_이동키는_표시하지_않는다()
     {
         _prompt.SetHints(this, new[]
         {
@@ -122,7 +122,27 @@ public sealed class InteractionPromptUITests
             new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
         });
 
-        Assert.That(_prompt.ActiveHintCount, Is.Zero);
+        Assert.That(_prompt.ActiveHintCount, Is.EqualTo(1));
+        Assert.That(FindText("Hint_ESC").gameObject.activeSelf, Is.True);
+        Assert.That(FindText("Hint_ESC").text, Does.Contain("메뉴"));
+    }
+
+    [Test]
+    public void 그리기_중에는_좌측으로_옮기고_끝나면_우측으로_복원한다()
+    {
+        RectTransform root = (RectTransform)_prompt.transform;
+
+        _prompt.SetLeftAligned(true);
+        Assert.That(root.anchorMin.x, Is.Zero);
+        Assert.That(root.anchorMax.x, Is.Zero);
+        Assert.That(root.pivot.x, Is.Zero);
+        Assert.That(root.anchoredPosition.x, Is.LessThan(0f));
+
+        _prompt.SetLeftAligned(false);
+        Assert.That(root.anchorMin.x, Is.EqualTo(1f));
+        Assert.That(root.anchorMax.x, Is.EqualTo(1f));
+        Assert.That(root.pivot.x, Is.EqualTo(1f));
+        Assert.That(root.anchoredPosition.x, Is.GreaterThan(0f));
     }
 
     [Test]

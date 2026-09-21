@@ -9,6 +9,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
         None,
         Default,
         Menu,
+        Chat,
+        Painting,
+        Review,
         Hidden
     }
 
@@ -23,6 +26,21 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private static readonly InteractionPromptHint[] MenuHints =
     {
         new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴 닫기")
+    };
+
+    private static readonly InteractionPromptHint[] ChatHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "채팅 나가기")
+    };
+
+    private static readonly InteractionPromptHint[] PaintingHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "그리기 나가기")
+    };
+
+    private static readonly InteractionPromptHint[] ReviewHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "평가 나가기")
     };
 
     [SerializeField] private PoolRegistrationInfo[] _poolRegistrations =
@@ -1466,7 +1484,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
         return promptUI;
     }
 
-    /// <summary>이동 가능한 평상시와 메뉴 상태에 맞춰 기본 조작 안내를 교체합니다.</summary>
+    /// <summary>현재 입력을 소유한 화면에 맞춰 기본 조작 안내를 교체합니다.</summary>
     private void RefreshBasicInteractionHints()
     {
         if (_interactionPrompt == null) return;
@@ -1474,18 +1492,35 @@ public sealed class InGameEntryPoint : MonoBehaviour
         eBasicPromptState next;
         if (PlayerActionGate.IsMenuBlocking)
             next = eBasicPromptState.Menu;
-        else if (PlayerActionGate.IsCutscenePlaying || PlayerActionGate.IsUIBlocking ||
-                 PlayerActionGate.IsPainting)
+        else if (PlayerActionGate.IsCutscenePlaying)
+            next = eBasicPromptState.Hidden;
+        else if (PlayerActionGate.IsChatBlocking)
+            next = eBasicPromptState.Chat;
+        else if (PlayerActionGate.IsPainting)
+            next = eBasicPromptState.Painting;
+        else if (_services?.UI?.TopWindow is UI_MorningReview)
+            next = eBasicPromptState.Review;
+        else if (PlayerActionGate.IsUIBlocking)
             next = eBasicPromptState.Hidden;
         else
             next = eBasicPromptState.Default;
 
         if (_basicPromptState == next) return;
         _basicPromptState = next;
+        _interactionPrompt.SetLeftAligned(next == eBasicPromptState.Painting);
         switch (next)
         {
             case eBasicPromptState.Menu:
                 _interactionPrompt.SetHints(this, MenuHints);
+                break;
+            case eBasicPromptState.Chat:
+                _interactionPrompt.SetHints(this, ChatHints);
+                break;
+            case eBasicPromptState.Painting:
+                _interactionPrompt.SetHints(this, PaintingHints);
+                break;
+            case eBasicPromptState.Review:
+                _interactionPrompt.SetHints(this, ReviewHints);
                 break;
             case eBasicPromptState.Hidden:
                 _interactionPrompt.ClearHints(this);

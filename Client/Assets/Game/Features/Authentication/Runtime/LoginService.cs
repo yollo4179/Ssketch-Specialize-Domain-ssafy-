@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -41,8 +40,8 @@ public sealed class LoginResult
 public sealed class LoginService
 {
     /// <summary><c>PACKET_SPEC.md</c> §1.4 닉네임 제한입니다.</summary>
-    public const int MinimumNicknameLength = 1;
-    public const int MaximumNicknameLength = 20;
+    public const int MinimumNicknameLength = NicknameValidator.MinimumLength;
+    public const int MaximumNicknameLength = NicknameValidator.MaximumLength;
 
     private readonly INetworkClient _network;
     private readonly IUdpNetworkClient _udpNetwork;
@@ -162,25 +161,10 @@ public sealed class LoginService
     {
         if (nickname == null) throw new ArgumentNullException(nameof(nickname));
 
-        string trimmed = nickname.Trim();
-        if (trimmed.Length < MinimumNicknameLength || trimmed.Length > MaximumNicknameLength)
-            throw new ArgumentException(
-                $"닉네임은 {MinimumNicknameLength}~{MaximumNicknameLength}자여야 합니다.", nameof(nickname));
+        if (!NicknameValidator.TryValidate(nickname, out string error))
+            throw new ArgumentException(error, nameof(nickname));
 
-        foreach (char character in trimmed)
-        {
-            if (char.IsControl(character))
-                throw new ArgumentException("닉네임에 제어 문자를 쓸 수 없습니다.", nameof(nickname));
-        }
-
-        // 길이 필드는 글자 수가 아니라 UTF-8 바이트 수다(PACKET_SPEC.md §1.4).
-        int byteLength = Encoding.UTF8.GetByteCount(trimmed);
-        if (byteLength > LobbyProtocolLimits.MaximumNicknameBytes)
-            throw new ArgumentException(
-                $"닉네임이 UTF-8 {byteLength}바이트로 제한({LobbyProtocolLimits.MaximumNicknameBytes})을 넘습니다.",
-                nameof(nickname));
-
-        return trimmed;
+        return nickname;
     }
 
     private static string DescribeFailure(PacketResultCode result)

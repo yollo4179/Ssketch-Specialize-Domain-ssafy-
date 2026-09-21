@@ -519,7 +519,7 @@ public static class MainPageUIBuilder
 
         RectTransform card = FindRequired(panel, "LoginCard").GetComponent<RectTransform>();
         SetRect(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640, 400));
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(750, 500));
         card.localRotation = Quaternion.Euler(0f, 0f, 0.35f);
 
         Image shadow = GetOrCreateImage(panel, "NicknameCardShadow");
