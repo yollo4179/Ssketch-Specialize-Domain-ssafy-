@@ -7,6 +7,24 @@
 - 프리팹 기반 밤 UI는 직접 수정하지 않았으며, `UI_WeaponCooldown.prefab`, `UI_InteractionPrompt.prefab`, `PF_InGameDrawingPanel.prefab`, `UI_InGameMenu.prefab`에서 별도로 조정할 수 있다.
 - `dotnet build Assembly-CSharp.csproj --no-restore` 성공(오류 0, 기존 경고 6).
 
+## 2026-09-21 — 인게임 호스트 이탈 시 게스트 복귀
+
+- 인게임에서 기존 호스트의 `PlayerLeft`가 수신된 경우에만 남은 게스트의 입력을 막고
+  `호스트가 끊겼습니다.` 확인 모달을 표시한다. 일반 게스트 퇴장과 호스트 승계 알림은
+  이 모달을 열지 않는다.
+- 서버가 `PlayerLeft`보다 먼저 보내는 `GameLoopEnd(HostLeft)`도 즉시 감지한다. 이 종료
+  사유는 정상 경기 결과가 아니므로 Ending 씬 전환 대상에서 제외한다.
+- 모달은 기존 DayTheme 나무 프레임·버튼 에셋을 재사용해 참조 이미지보다 조금 작은
+  620×465 크기로 런타임 생성하고 `UIManager`의 Modal 레이어에 등록한다.
+- 확인하면 방 퇴장을 요청한 뒤 연결을 정리하고 기존 인게임 나가기와 동일하게 Start 씬으로
+  복귀한다. 이 복구 경로는 LoadingScene을 거치지 않고 Start 씬을 직접 로드한다. 서버가
+  방을 먼저 정리했거나 퇴장 요청이 실패해도 복귀는 계속한다.
+- 서버의 HostLeft 경기 중단은 `RoomState::Playing`에서만 실행한다. Waiting 상태에서 호스트가
+  나가면 기존 `Room::Leave → HostChanged → 권위 재구성`으로 다음 참가자에게 방장을 넘긴다.
+- 원격 종료가 먼저 관측돼 네트워크 상태만 `Disconnected`가 된 경우에도 TCP/UDP transport
+  정리를 끝낸 뒤 Start 씬으로 이동한다. 직접 복귀 직후 재접속할 때 발생하던
+  `Transport is already active` 오류를 방지한다.
+
 ## 2026-09-21 — 대기방 채팅 키 리바인딩
 
 - 설정 `조작` 탭은 기존 `이동 / 행동 / 카메라`에 `소통` 그룹을 추가했고, `채팅` 행을

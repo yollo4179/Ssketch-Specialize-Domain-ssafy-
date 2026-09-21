@@ -136,8 +136,12 @@ internal sealed class NetworkMessagePipeline : INetworkClient
 
     public async Task DisconnectAsync(DisconnectReason reason = DisconnectReason.UserRequested)
     {
-        if (State == NetworkConnectionState.Disconnected) return;
-        if (State != NetworkConnectionState.Disconnecting)
+        // 원격 종료를 먼저 Pump하면 논리 상태는 Disconnected가 되지만 transport의
+        // TcpClient 정리가 아직 수행되지 않았을 수 있습니다. 이 상태에서 조기 반환하면
+        // 다음 Connect가 "Transport is already active"로 실패합니다. 논리 상태와 무관하게
+        // transport 정리는 항상 끝냅니다.
+        if (State != NetworkConnectionState.Disconnected &&
+            State != NetworkConnectionState.Disconnecting)
             _states.TransitionTo(NetworkConnectionState.Disconnecting);
         _requests.FailAll(new NetworkDisconnectedException($"Connection closed: {reason}."));
         await _transport.DisconnectAsync(reason);

@@ -95,9 +95,17 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 break;
             case GameLoopChangeKind.LoopEnded:
                 _setMovementEnabled?.Invoke(false);
-                _phaseController.ApplyServerGameLoopEnded(
-                    state.GameLoopId, state.CurrentRound,
-                    state.EndReason ?? GameLoopEndReason.ServerError);
+                GameLoopEndReason endReason =
+                    state.EndReason ?? GameLoopEndReason.ServerError;
+                // 호스트 퇴장은 정상적인 경기 결과가 아닙니다. RoomLeave보다 2901이 먼저
+                // 도착하므로 여기서 결과 처리를 시작하면 호스트 이탈 모달보다 EndingScene
+                // 전환이 앞서 버립니다. 인게임 메뉴 컨트롤러가 같은 2901을 받아 복귀를
+                // 안내하며, 나머지 종료 사유는 기존 결과 처리 경로를 유지합니다.
+                if (ShouldApplyLoopEndToResults(endReason))
+                {
+                    _phaseController.ApplyServerGameLoopEnded(
+                        state.GameLoopId, state.CurrentRound, endReason);
+                }
                 break;
             case GameLoopChangeKind.Reset:
                 _handledGameLoopId = 0;
@@ -117,9 +125,13 @@ public sealed class InGamePhaseCoordinator : IDisposable
             _phaseController.ApplyServerFinalScores(_gameLoop.FinalScores);
         if (state.Status == GameLoopClientStatus.Finished)
         {
-            _phaseController.ApplyServerGameLoopEnded(
-                state.GameLoopId, state.CurrentRound,
-                state.EndReason ?? GameLoopEndReason.ServerError);
+            GameLoopEndReason endReason =
+                state.EndReason ?? GameLoopEndReason.ServerError;
+            if (ShouldApplyLoopEndToResults(endReason))
+            {
+                _phaseController.ApplyServerGameLoopEnded(
+                    state.GameLoopId, state.CurrentRound, endReason);
+            }
             return;
         }
 
@@ -145,6 +157,9 @@ public sealed class InGamePhaseCoordinator : IDisposable
     /// <summary>그리기 슬라이스가 아는 페이즈입니까. 결투(4)만 아닙니다.</summary>
     private static bool IsDrawingPhase(ServerGameLoopPhase phase) =>
         phase != ServerGameLoopPhase.Deathmatch;
+
+    internal static bool ShouldApplyLoopEndToResults(GameLoopEndReason reason) =>
+        reason != GameLoopEndReason.HostLeft;
 
     private static DrawingSessionPhase ToDrawingSessionPhase(ServerGameLoopPhase phase)
     {

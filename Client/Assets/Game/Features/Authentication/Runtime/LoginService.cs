@@ -117,13 +117,13 @@ public sealed class LoginService
     /// <summary>인증 흐름이 끝나거나 취소됐을 때 두 transport를 함께 정리합니다.</summary>
     public async Task DisconnectAsync(DisconnectReason reason)
     {
-        Task tcpDisconnect = _network.State != NetworkConnectionState.Disconnected
-            ? _network.DisconnectAsync(reason)
-            : Task.CompletedTask;
+        // State가 먼저 Disconnected가 된 원격 종료에서도 transport 소켓 정리는 남아 있을
+        // 수 있으므로 두 클라이언트에 항상 정리를 요청합니다. 각 구현은 이미 정리된 경우
+        // 안전하게 no-op 합니다.
+        Task tcpDisconnect = _network.DisconnectAsync(reason);
         Task udpDisconnect = _udpNetwork != null
-            && _udpNetwork.State != NetworkConnectionState.Disconnected
-                ? _udpNetwork.DisconnectAsync(reason)
-                : Task.CompletedTask;
+            ? _udpNetwork.DisconnectAsync(reason)
+            : Task.CompletedTask;
 
         await Task.WhenAll(tcpDisconnect, udpDisconnect);
     }
