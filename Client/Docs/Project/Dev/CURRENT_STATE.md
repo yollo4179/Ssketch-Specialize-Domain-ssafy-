@@ -1,5 +1,12 @@
 # Current Implementation State
 
+## 2026-09-21 — 밤 페이즈 코드 생성 UI 배경 밝기 조정
+
+- 코드로 조립되는 `UI_DayStatus`의 날짜·시간·목표·주제 배경 이미지는 밤 페이즈에서 RGB 밝기 65%를 적용하고, 낮/아침에는 원래 밝기로 복원한다.
+- 코드로 조립되는 `UI_TimeTransition`은 밤으로 진입하거나 밤에서 이탈하는 전환에서 배경판에만 RGB 밝기 65%를 적용한다. 아이콘·화살표·텍스트는 가독성을 위해 원래 밝기를 유지한다.
+- 프리팹 기반 밤 UI는 직접 수정하지 않았으며, `UI_WeaponCooldown.prefab`, `UI_InteractionPrompt.prefab`, `PF_InGameDrawingPanel.prefab`, `UI_InGameMenu.prefab`에서 별도로 조정할 수 있다.
+- `dotnet build Assembly-CSharp.csproj --no-restore` 성공(오류 0, 기존 경고 6).
+
 ## 2026-09-21 — 대기방 채팅 키 리바인딩
 
 - 설정 `조작` 탭은 기존 `이동 / 행동 / 카메라`에 `소통` 그룹을 추가했고, `채팅` 행을

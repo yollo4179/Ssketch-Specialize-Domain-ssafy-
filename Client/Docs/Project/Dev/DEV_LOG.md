@@ -1655,3 +1655,8 @@ hunk 만 문맥 차이로 갈린다(앞: 702/17줄, 뒤: 701/7줄).
   제외했다. 후속 피드백으로 두 버튼 표시 크기를 75%로 축소했다.
   *(검증: Runtime/Editor Roslyn 컴파일 성공, 에셋 해시·GUID·diff 검사 통과.
   Play Mode/실제 씬 전환 미검증.)*
+## 2026-09-21 — 밤 UI 배경 밝기 하향
+
+- `UI_DayStatus.ApplyBackgrounds`가 밤 배경 텍스처를 선택할 때 배경 `RawImage` 네 개에 65% 밝기를 적용하도록 변경했다.
+- `UI_TimeTransition`은 전환의 시작 또는 도착 페이즈가 밤이면 `change-time-background`만 65% 밝기로 표시한다.
+- `dotnet build Assembly-CSharp.csproj --no-restore`: 성공, 오류 0, 기존 경고 6.

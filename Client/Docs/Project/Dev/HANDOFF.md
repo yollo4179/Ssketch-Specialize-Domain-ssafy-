@@ -5222,3 +5222,8 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 - 검증: Unity Bee 응답 파일로 Runtime/Editor Roslyn 컴파일 각각 성공(기존 경고만 유지),
   원본/프로젝트 PNG SHA-256 동일, GUID 중복 없음, `git diff --check` 통과.
   Play Mode 육안 확인과 실제 버튼 클릭·씬 전환은 미실행이다.
+## 2026-09-21 — 밤 페이즈 UI 배경 밝기
+
+- `UI_DayStatus`와 `UI_TimeTransition`처럼 코드로 직접 생성되는 UI의 밤 관련 배경 이미지에 0.65 RGB 틴트를 적용했다.
+- 프리팹 기반 UI는 사용자 요청에 따라 수정하지 않고 위치만 식별했다.
+- 정적 C# 빌드 성공(오류 0, 기존 경고 6). Unity Play Mode 시각 확인은 아직 수행하지 않았다.
