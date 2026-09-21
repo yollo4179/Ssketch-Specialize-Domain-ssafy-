@@ -1,5 +1,18 @@
 # Current Implementation State
 
+## 2026-09-21 — 대기방 채팅 키 리바인딩
+
+- 설정 `조작` 탭은 기존 `이동 / 행동 / 카메라`에 `소통` 그룹을 추가했고, `채팅` 행을
+  포함해 총 20행이다. 기본 키는 T이며 기본·보조 슬롯을 모두 재바인딩할 수 있다.
+- `PlayerControls.inputactions`의 `Player` 맵에 `Chat` 액션을 추가했다. 대기방은 더 이상
+  고정 `Key.T`를 읽지 않고 `PlayerInputReader`의 런타임 액션을 읽으므로, 적용·저장된
+  `inputOverrides`가 실제 채팅 열기에 반영된다.
+- 대기방 우측 `채팅` 조작 안내도 현재 유효한 Chat 바인딩 이름을 표시한다. 기본 슬롯을
+  비우고 보조 키만 지정한 경우에도 보조 키가 표시된다.
+- 정적 검증: InputAction JSON 파싱 성공(액션 17, 바인딩 46, 중복 ID 0), 설정 조작 행
+  20개 확인, Runtime 473개 소스 컴파일 성공, 변경한 Editor 테스트 소스 컴파일 성공,
+  `git diff --check` 통과. Unity Test Runner와 Play Mode 실제 입력 검증은 아직 하지 않았다.
+
 ## 2026-09-21 — F9 잠금장치 디버그 오버레이 비활성화
 
 - 인게임 조립 시 `DoorLockDebugOverlay`를 생성하지 않도록 기능 플래그를 껐다. 좌측 상단 F9 안내와 F9 디버그 표시가 모두 나타나지 않는다.

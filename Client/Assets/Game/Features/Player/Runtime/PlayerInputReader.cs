@@ -98,14 +98,41 @@ public sealed class PlayerInputReader : MonoBehaviour
             Local = null;
     }
 
-    public bool WasPressedThisFrame(string actionName) =>
-        !PlayerActionGate.IsUIBlocking && FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
+    public bool WasPressedThisFrame(string actionName, bool allowWhileUiBlocking = false) =>
+        (allowWhileUiBlocking || !PlayerActionGate.IsUIBlocking) &&
+        FindRuntimeAction(actionName)?.WasPressedThisFrame() == true;
 
     public bool WasReleasedThisFrame(string actionName) =>
         !PlayerActionGate.IsUIBlocking && FindRuntimeAction(actionName)?.WasReleasedThisFrame() == true;
 
     public bool IsPressed(string actionName) =>
         !PlayerActionGate.IsUIBlocking && FindRuntimeAction(actionName)?.IsPressed() == true;
+
+    /// <summary>
+    /// 안내 UI에 표시할 첫 번째 유효 바인딩 이름입니다. 기본 슬롯을 비웠다면 보조 슬롯을
+    /// 사용하므로, 화면 안내가 실제로 눌러야 하는 키와 어긋나지 않습니다.
+    /// </summary>
+    public string GetBindingDisplayString(string actionName)
+    {
+        InputAction action = FindRuntimeAction(actionName);
+        if (action == null) return string.Empty;
+
+        for (int i = 0; i < action.bindings.Count; i++)
+        {
+            InputBinding binding = action.bindings[i];
+            if (binding.isComposite || binding.isPartOfComposite ||
+                string.IsNullOrEmpty(binding.groups) ||
+                !binding.groups.Contains("Keyboard&Mouse") ||
+                string.IsNullOrEmpty(binding.effectivePath))
+                continue;
+
+            return InputControlPath.ToHumanReadableString(
+                binding.effectivePath,
+                InputControlPath.HumanReadableStringOptions.OmitDevice);
+        }
+
+        return string.Empty;
+    }
 
     /// <summary>
     /// 이번 프레임의 이동 벡터와 Down/Pressing/Up 플래그를 한 번만 읽어 반환합니다.

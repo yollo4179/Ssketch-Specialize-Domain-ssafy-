@@ -28,16 +28,19 @@ public readonly struct InteractionPromptHint
     public InteractionPromptHint(
         eInteractionPromptKey key,
         string description,
-        int priority = 0)
+        int priority = 0,
+        string keyLabel = null)
     {
         Key = key;
         Description = description ?? string.Empty;
         Priority = priority;
+        KeyLabel = keyLabel ?? string.Empty;
     }
 
     public eInteractionPromptKey Key { get; }
     public string Description { get; }
     public int Priority { get; }
+    public string KeyLabel { get; }
 }
 
 /// <summary>
@@ -220,7 +223,7 @@ public sealed class UI_InteractionPrompt : UIFixed
             row.gameObject.SetActive(active);
             if (!active) continue;
 
-            row.text = Format(DisplayOrder[i], _resolved[i].Description);
+            row.text = Format(_resolved[i]);
             RectTransform rowTransform = row.rectTransform;
             float top = -(VerticalPadding + ActiveHintCount * RowHeight);
             rowTransform.offsetMin = new Vector2(HorizontalPadding, top - RowHeight);
@@ -233,12 +236,16 @@ public sealed class UI_InteractionPrompt : UIFixed
             VerticalPadding * 2f + ActiveHintCount * RowHeight);
     }
 
-    private static string Format(eInteractionPromptKey key, string description)
+    private static string Format(InteractionPromptHint hint)
     {
-        string keys = key == eInteractionPromptKey.Move
+        string label = string.IsNullOrWhiteSpace(hint.KeyLabel)
+            ? KeyLabel(hint.Key)
+            : hint.KeyLabel;
+        string keys = hint.Key == eInteractionPromptKey.Move &&
+            string.IsNullOrWhiteSpace(hint.KeyLabel)
             ? "[W] [A] [S] [D]"
-            : "[" + KeyLabel(key) + "]";
-        return "<b>" + keys + "</b>  " + description;
+            : "[" + label + "]";
+        return "<b>" + keys + "</b>  " + hint.Description;
     }
 
     private static string KeyLabel(eInteractionPromptKey key)

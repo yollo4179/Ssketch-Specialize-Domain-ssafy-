@@ -1,5 +1,22 @@
 # AI Handoff
 
+## 2026-09-21 — 설정 `소통 > 채팅` 키 리바인딩
+
+- `PlayerControls.inputactions`에 `Chat` 버튼 액션을 추가했다. 기본 바인딩은 T이고 기존
+  조작과 같은 빈 `Secondary` 슬롯을 둬 두 키를 설정할 수 있다.
+- `UI_Settings.Controls` 맨 아래에 `소통 / 채팅`을 추가했다. 행은 기존 구조대로
+  `BuildControls()`가 `UI_SettingsRowKeyBind`를 런타임 생성하므로 프리팹 수정은 없다.
+- `WaitingRoomEntryPoint`의 고정 `Key.T` 조회를 런타임 `Chat` 액션으로 교체했다. 플레이어
+  목록이 열린 동안에도 기존처럼 채팅을 열 수 있도록 해당 문맥에서만 UI 차단을 우회한다.
+- `PlayerInputReader.GetBindingDisplayString`과 `InteractionPromptHint.keyLabel`을 추가해 우측
+  조작 안내가 현재 Chat 기본/보조 바인딩을 표시하도록 했다.
+- `InteractionPromptUITests`에 동적 키 라벨과 Chat override 저장·복원 사례를 추가했다.
+- 검증: InputAction JSON 파싱 성공(17 actions / 46 bindings / 중복 ID 0), 조작 행 20개,
+  `CompileClient.ps1` Runtime 473개 소스 성공, 변경 Editor 테스트 소스 Roslyn 컴파일 성공,
+  `git diff --check` 통과. Unity Test Runner·Play Mode는 미실행이다.
+- 보존: 작업 전부터 수정 중이던 `UI_Settings.prefab`, TMP 폰트 에셋 4종, URP/ProjectSettings
+  파일은 수정하지 않았다.
+
 ## 2026-09-21 — F9 잠금장치 디버그 도구 비활성화
 
 - `DrawingSliceBootstrap.EnableDoorLockDebugOverlay`를 `false`로 두고 `DoorLockDebugOverlay.Ensure()`를 플래그 뒤로 옮겼다.
