@@ -27,16 +27,47 @@ public sealed class FallRecoveryZone : MonoBehaviour
 
     private void OnDisable() => Zones.Remove(this);
 
-    public static bool TryGetReturnPosition(Vector3 position, out Vector3 destination)
+    public static bool TryGetReturnPosition(Vector3 position, out Vector3 destination) =>
+        TryGetReturnPosition(position, out destination, out _);
+
+    /// <summary>
+    /// 복귀 지점과, 함께 걸 기절 시간입니다.
+    /// </summary>
+    /// <remarks>
+    /// 기절 시간을 영역이 함께 들고 있는 것은, 부르는 쪽(모터)이 "여기가 대기실인지 용암
+    /// 바깥인지"를 몰라도 되게 하려는 것입니다. 맵마다 다른 값은 설정 에셋에 있습니다.
+    /// </remarks>
+    public static bool TryGetReturnPosition(
+        Vector3 position, out Vector3 destination, out float stunSeconds)
     {
         foreach (FallRecoveryZone zone in Zones)
         {
             if (zone == null || !zone.isActiveAndEnabled || zone._config == null) continue;
             if (!zone._config.RecoveryBounds.Contains(zone.transform.InverseTransformPoint(position))) continue;
+            if (zone.transform.InverseTransformPoint(position).y >
+                zone._config.RecoveryBounds.max.y - zone._config.PresentationFallDepth) continue;
             destination = zone.transform.TransformPoint(zone._config.ReturnLocalPosition);
+            stunSeconds = zone._config.StunSecondsOnRecovery;
             return true;
         }
         destination = default;
+        stunSeconds = 0f;
+        return false;
+    }
+
+    public static bool TryGetFallProgress(Vector3 position, out float progress)
+    {
+        foreach (var zone in Zones)
+        {
+            if (zone == null || !zone.isActiveAndEnabled || zone._config == null) continue;
+            var config = zone._config;
+            if (config.PresentationFallDepth <= 0f) continue;
+            Vector3 local = zone.transform.InverseTransformPoint(position);
+            if (!config.RecoveryBounds.Contains(local)) continue;
+            progress = Mathf.Clamp01((config.RecoveryBounds.max.y - local.y) / config.PresentationFallDepth);
+            return true;
+        }
+        progress = 0f;
         return false;
     }
 }

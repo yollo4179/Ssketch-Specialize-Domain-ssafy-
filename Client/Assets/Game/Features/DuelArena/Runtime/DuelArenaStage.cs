@@ -37,9 +37,9 @@ public sealed class DuelArenaStage
 
     /// <summary>이미 관중석으로 올린 사람들입니다. 매 프레임 다시 올리지 않기 위해서입니다.</summary>
     private readonly HashSet<string> _seated = new HashSet<string>();
+    private readonly Dictionary<string, float> _fallStartedAt = new Dictionary<string, float>();
 
     private DuelArenaBout _bout;
-    private DuelArenaHud _hud;
     private DuelArenaMood _mood;
     private float _settledSeconds;
     private bool _localIsFighting;
@@ -116,7 +116,12 @@ public sealed class DuelArenaStage
 
         CloseArenaGates();
         _localIsFighting = MoveFightersToSlots();
-        ShowHud();
+
+        // 화면 위 안내(DuelArenaHud)는 일부러 띄우지 않습니다. 결투는 자유 시점 카메라로
+        // 무대 전체를 내려다보는 화면이라, 누가 남았고 누가 떨어졌는지가 화면에 이미
+        // 다 보입니다. 그 위에 글자를 얹으니 읽을 것이 없는 자막만 남았습니다.
+        // 되살리려면 DuelArenaHud 를 붙인 GameObject 를 만들어 Bind 하면 됩니다 —
+        // 클래스는 그대로 있습니다.
         ApplyMood();
         ApplyLocalRole();
 
@@ -130,11 +135,17 @@ public sealed class DuelArenaStage
     {
         if (_bout == null) return;
 
+        // 반드시 아래 IsSettled 반환보다 위입니다. 마지막 한 명이 떨어지면 그 프레임에
+        // 승부가 나는데, 진 사람의 낙하 연출과 관중석 이동은 그 뒤 결과 대기 시간
+        // 동안에 일어납니다. 아래로 내리면 마지막 탈락자만 연출 없이 멈춰 섭니다.
+        UpdateFallingFighters();
+
         if (_bout.IsSettled)
         {
             // 승자를 알리고 바로 씬을 넘기면 아무도 결과를 못 봅니다. 잠깐 세워 둡니다.
             _settledSeconds += deltaSeconds;
-            if (_settledSeconds < _config.ResultHoldSeconds) return;
+            if (_settledSeconds < Mathf.Max(_config.ResultHoldSeconds,
+                FallTransitionPresenter.FallSeconds + FallTransitionPresenter.RevealSeconds + .3f)) return;
 
             DuelArenaBout.Fighter winner = _bout.Winner;
             LastDefeatedLabel = _bout.Eliminated.Count > 0
@@ -154,32 +165,16 @@ public sealed class DuelArenaStage
             LogPrinter.Log(LogTag.DuelArena, "[DuelArena] 동시 장외로 승자가 없어 다시 세웁니다.");
             _bout.Reset();
             _seated.Clear();
+            _fallStartedAt.Clear();
+            FallTransitionPresenter.CancelDuelFall();
             _localIsFighting = MoveFightersToSlots();
             ApplyLocalRole();
         }
-
-        SeatEliminatedFighters();
-
-        // 방금 떨어졌으면 그 순간부터 관전자입니다. 떨어진 자리에 갇힌 채로 결투가
-        // 끝나기를 기다리게 두지 않습니다.
-        if (_localIsFighting && LocalFighterIsOut())
-        {
-            _localIsFighting = false;
-            ApplyLocalRole();
-        }
-
-        if (_hud != null) _hud.Bind(_bout, _localIsFighting);
     }
 
     /// <summary>결투를 접습니다. 결투장은 그대로 둡니다 — 씬이 끝나면 함께 사라집니다.</summary>
     public void Close()
     {
-        if (_hud != null)
-        {
-            UnityEngine.Object.Destroy(_hud.gameObject);
-            _hud = null;
-        }
-
         if (_mood != null)
         {
             // 되돌리기를 파괴에 맡기지 않습니다. OnDestroy 는 이 프레임 끝에 오는데,
@@ -193,6 +188,8 @@ public sealed class DuelArenaStage
         DuelArenaSpectatorCamera.End();
         DuelArenaSpectatorStand.Dismiss();
         _seated.Clear();
+        _fallStartedAt.Clear();
+        FallTransitionPresenter.CancelDuelFall();
         _bout = null;
         _localIsFighting = false;
     }
@@ -228,6 +225,8 @@ public sealed class DuelArenaStage
             DuelArenaBout.Fighter fighter = fighters[index];
             if (fighter == null || !fighter.IsOut) continue;
             if (_seated.Contains(fighter.Label)) continue;
+            if (!_fallStartedAt.TryGetValue(fighter.Label, out float startedAt) ||
+                Time.unscaledTime - startedAt < FallTransitionPresenter.FallSeconds) continue;
 
             if (stand == null)
             {
@@ -257,19 +256,25 @@ public sealed class DuelArenaStage
         }
     }
 
-    /// <summary>이번 판에서 로컬이 이미 장외로 떨어졌습니까.</summary>
-    private bool LocalFighterIsOut()
+    private void UpdateFallingFighters()
     {
-        if (_bout == null) return false;
-
-        IReadOnlyList<DuelArenaBout.Fighter> fighters = _bout.Fighters;
-        for (int index = 0; index < fighters.Count; index++)
+        foreach (var fighter in _bout.Fighters)
         {
-            if (!fighters[index].IsLocalPlayer) continue;
-            return fighters[index].IsOut;
+            if (!fighter.IsOut) continue;
+            if (!_fallStartedAt.TryGetValue(fighter.Label, out float startedAt))
+            {
+                startedAt = Time.unscaledTime;
+                _fallStartedAt.Add(fighter.Label, startedAt);
+                if (fighter.IsLocalPlayer) FallTransitionPresenter.BeginDuelFall();
+            }
+            if (fighter.IsLocalPlayer && _localIsFighting &&
+                Time.unscaledTime - startedAt >= FallTransitionPresenter.FallSeconds)
+            {
+                _localIsFighting = false;
+                ApplyLocalRole();
+            }
         }
-
-        return false;
+        SeatEliminatedFighters();
     }
 
     /// <summary>
@@ -513,12 +518,5 @@ public sealed class DuelArenaStage
 
         // 동점자가 아닌 사람은 결투에 끼지 않습니다. 마을에 그대로 두고 결과만 기다립니다.
         return false;
-    }
-
-    private void ShowHud()
-    {
-        var host = new GameObject("DuelArenaHud");
-        _hud = host.AddComponent<DuelArenaHud>();
-        _hud.Bind(_bout, _localIsFighting);
     }
 }

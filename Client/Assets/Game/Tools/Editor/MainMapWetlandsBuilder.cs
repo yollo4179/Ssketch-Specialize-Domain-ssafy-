@@ -79,6 +79,7 @@ public static class MainMapWetlandsBuilder
             (banks.GetComponent<GrassSway>() ?? banks.gameObject.AddComponent<GrassSway>())
                 .Configure(1.7f, 24f, 1.8f);
             MainMapVillageDressingBuilder.BuildDetails(map);
+            MainMapShorelineRepair.Repair(map);
             MainMapGroundPaletteBuilder.Paint(map);
             EditorUtility.SetDirty(data);
             var saved = PrefabUtility.SaveAsPrefabAsset(map, Folder + "/PF_MainVillageWetlands.prefab");

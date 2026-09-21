@@ -282,6 +282,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             CharacterMotor characterMotor =
                 _player.GetComponent<CharacterMotor>();
+            gameObject.AddComponent<FallTransitionPresenter>().Initialize(characterMotor, services.UI);
             characterMotor.Configure(
                 characterController,
                 rig.VisualRoot,
@@ -363,6 +364,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             interactor.Configure(inputReader, SetLocalMovementEnabled, promptUI);
 
             CreateCrosshairUI(services);
+            HomeMarkerBeacon.Create();
 
             MapLayoutConfig mapLayout = ResolveMapLayout();
 

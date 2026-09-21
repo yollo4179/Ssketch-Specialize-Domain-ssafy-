@@ -14,6 +14,9 @@ using UnityEngine;
 /// 바닥에 걸려 장외가 안 납니다. 무대 반경 바깥에 세우고, 난간으로 다시 떨어지는 것을
 /// 막습니다.
 ///
+/// <b>눈에는 보이지 않습니다.</b> 발판과 난간은 콜라이더뿐이고 그리는 부분이 없습니다 —
+/// 왜 그렇게 두었는지는 <see cref="Box"/> 를 보세요.
+///
 /// 형상은 코드로 세웁니다. 결투장 자체가 지형에서 깎여 나오는 물건이라 프리팹 한 장으로
 /// 두기 어렵고, 자리는 <see cref="DuelArenaConfig"/>의 반경에서 따라야 합니다.
 /// </remarks>
@@ -108,33 +111,42 @@ public sealed class DuelArenaSpectatorStand : MonoBehaviour
             Quaternion facing = Quaternion.LookRotation(-outward, Vector3.up);
 
             Box("Deck_" + index, deckCenter, facing,
-                new Vector3(deckWidth, 0.4f, deckDepth), new Color(0.32f, 0.30f, 0.34f));
+                new Vector3(deckWidth, 0.4f, deckDepth));
 
             // 난간은 무대 반대쪽(바깥)에 둡니다 — 무대 쪽을 막으면 승부가 안 보입니다.
             Box("Rail_" + index,
                 deckCenter - outward * (deckDepth * 0.5f - 0.15f) + Vector3.up * 0.7f,
-                facing, new Vector3(deckWidth, 1.2f, 0.25f), new Color(0.22f, 0.20f, 0.24f));
+                facing, new Vector3(deckWidth, 1.2f, 0.25f));
 
             // 설 자리는 발판 위, 난간에서 무대 쪽으로 조금 나온 지점입니다.
             _seats.Add(deckCenter + Vector3.up * 0.2f + outward * -0.6f);
         }
     }
 
-    private void Box(string name, Vector3 position, Quaternion rotation, Vector3 scale, Color color)
+    /// <summary>
+    /// 발판 한 장입니다. <b>보이지 않습니다</b> — 콜라이더만 세웁니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 <c>CreatePrimitive</c> 로 회색 상자를 세웠습니다. 그런데 결투장 조명은
+    /// 살구색 태양(<see cref="DuelArenaConfig.MoodSunColor"/>, RGB 0.88/0.43/0.36)이라
+    /// 그 회색이 <b>분홍색으로 읽혔습니다</b>. 기둥도 그림자도 없이 붉은 하늘에 분홍
+    /// 널판만 세 장 떠 있어서, 보는 사람에게는 정체를 알 수 없는 물건이었습니다.
+    ///
+    /// 색을 고치는 대신 아예 지웁니다. 탈락자는 <see cref="DuelArenaSpectatorCamera"/>
+    /// 자유 시점으로 결투를 보기 때문에 <b>자기 몸도 발판도 볼 일이 없고</b>, 발판이
+    /// 실제로 하는 일은 무한 낙하를 막는 것 하나뿐입니다. 그 일은 콜라이더만으로 됩니다.
+    ///
+    /// <b>콜라이더까지 지우면 안 됩니다.</b> 결투 중에는 낙하 그물이 꺼져 있어서
+    /// (<see cref="DuelArenaStage"/>), 받아 줄 것이 없으면 탈락자가 끝없이 떨어집니다.
+    /// 승부가 난 뒤 그물이 켜져도 이미 그물보다 한참 아래라 영영 걸리지 않습니다.
+    /// </remarks>
+    private void Box(string name, Vector3 position, Quaternion rotation, Vector3 scale)
     {
-        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        part.name = name;
+        var part = new GameObject(name);
         part.transform.SetParent(transform, worldPositionStays: true);
         part.transform.SetPositionAndRotation(position, rotation);
         part.transform.localScale = scale;
-
-        var renderer = part.GetComponent<Renderer>();
-        if (renderer != null && renderer.sharedMaterial != null)
-        {
-            var material = new Material(renderer.sharedMaterial);
-            material.color = color;
-            renderer.sharedMaterial = material;
-        }
+        part.AddComponent<BoxCollider>();
     }
 
     private void OnDestroy()

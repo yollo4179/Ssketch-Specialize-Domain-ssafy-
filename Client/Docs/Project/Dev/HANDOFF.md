@@ -62,6 +62,13 @@
   DrawingSandbox/InGame Play Mode 시각 검증과 EditMode Test Runner는 실행하지 않았다.
 - 작업 전부터 더티였던 ProjectConfig, 폰트 SDF, 렌더 설정, 서버 테스트 생성물과 추적되지
   않은 이미지·문서는 건드리지 않았다.
+## 2026-09-21 — 낙하 후 원형 암전 / 복귀·관전 전환
+
+- `FallTransitionPresenter` + `UI_FallTransition`(UISystem/UIManager) + `FallIrisGraphic`: 화면 가장자리부터 중앙의 원형 시야가 닫히고, 복귀/관전 전환 후 0.2초 검은 화면 유지 + 0.4초 밝아짐. 로컬 입력만 잠그며 중력 시뮬레이션은 계속한다.
+- 결투: 판정 순서는 유지하고 장외 이후 관중석 이동/관전 카메라 전환을 1.6초 지연. 승부가 이미 결정돼도 대기 중 탈락자를 계속 처리한다. 재대결/종료에서 암전을 해제하고, 낙하 중에는 결투 HUD 결과를 숨긴다.
+- 메인 맵: `MainMapFallRecovery`의 `_presentationFallDepth=50`으로 기존 복귀 영역 진입 후 실제 낙하 공간을 추가했다. 중력 -20에서 보통 추가 1~2초이며 속도에 따라 달라진다. 낙하 깊이 85%에서 완전히 암전하고 복귀를 가린다. 대기방 설정은 0으로 즉시 복귀 유지.
+- 호스트 `CharacterMotor` 복귀 이벤트와 게스트의 표시 위치 모두 감시. 복귀 시 `HostAuthoritativeCharacter`가 기존 Teleport 플래그/상태 revision을 갱신하여 긴 복귀 보간을 방지한다. 패킷 형식 변경 없음.
+- 실제 다중 클라이언트 낙사 검증은 별도 필요(현재 로컬 서버 로그인 시간 초과).
 
 ## 2026-09-18 — 입력 tick 1~3개 누락 backfill
 
@@ -524,6 +531,14 @@ Play Mode(StartScene)에서 설정 창을 열어 행을 직접 조작하고 결�
   **서버를 내리고 재빌드해 링크까지 확인하는 것은 아직 안 했다.**
 - 서버 값 변경은 하지 않았다(주석만). 실제 페이즈 시간을 120/180/60으로 되돌리는 것은
   별도 결정 사항으로 남겼다.
+## 2026-09-19 — 인게임 개울의 떠 있는 수면 가장자리 수정
+
+- 원인: 수면 y=.52와 가장자리 지형 사이에 약 .38~.44m 간격이 있었다. 개울 끝 원판도 스트립과 겹쳤다.
+- MainMapShorelineRepair가 주 개울 주변만 완만한 둑으로 보정하고, 둘레 샘플을 지형 안으로 매립한다. 끝부분은 겹치지 않는 바깥 반원으로 다시 구성했다. 영향받은 기존 식생/엄폐물의 바닥 높이도 보정한다.
+- Tools > Main Map > Repair Floating Creek Edges. Wetlands 생성 과정에도 포함. 대기실 에셋은 변경하지 않는다.
+- 검증: 실제 Sandbox에서 4개 개울 외곽 정점은 지형보다 최소 .157m 아래, 대표 횡단 지형 최대 경사 19.51도. 둑 위 2.1m 카메라 렌더 확인. 최종 캡처는 독립 PreviewScene의 MainMap_Shoreline_LowCamera.png.
+- Play 도중 별개 HostAuthorityCharacterSpawner/PlayerInputReader NullReferenceException이 관측되어 전체 게임 무오류 또는 캐릭터 횡단 완료로 보고하지 않는다.
+
 
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 

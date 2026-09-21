@@ -28,7 +28,7 @@ public sealed class DuelArenaHud : MonoBehaviour
 
     private void OnGUI()
     {
-        if (_bout == null) return;
+        if (_bout == null || FallTransitionPresenter.IsPlaying) return;
 
         EnsureStyles();
 

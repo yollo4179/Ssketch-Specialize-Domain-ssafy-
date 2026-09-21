@@ -34,6 +34,12 @@ public sealed class House : MonoBehaviour
     [Tooltip("깃대 밑동. 지붕보다 높아야 깃발이 보인다.")]
     [SerializeField] private Vector3 _flagPoleLocal = new Vector3(0f, 5.4f, 2.2f);
 
+    /// <summary>런타임에 만드는 깃발 조각의 이름입니다. 집 높이를 재는 쪽이 이것을
+    /// 빼야 하므로(<see cref="HomeMarkerBeacon"/>) 이름을 상수로 꺼내 둡니다 — 문자열을
+    /// 양쪽에 따로 적으면 한쪽만 바뀌었을 때 조용히 어긋납니다.</summary>
+    public const string FlagObjectName = "Flag";
+    public const string FlagPoleObjectName = "FlagPole";
+
     private static readonly Color OwnedFlagColor = new Color(0.32f, 0.75f, 0.36f);
     private static readonly Color RivalFlagColor = new Color(0.35f, 0.48f, 0.82f);
     private static readonly Color UnownedFlagColor = new Color(0.55f, 0.55f, 0.58f);
@@ -55,7 +61,7 @@ public sealed class House : MonoBehaviour
     {
         if (_flagRenderer == null)
         {
-            Transform existingFlag = transform.Find("Flag");
+            Transform existingFlag = transform.Find(FlagObjectName);
             if (existingFlag != null)
             {
                 _flagRenderer = existingFlag.GetComponent<Renderer>();
@@ -369,7 +375,7 @@ public sealed class House : MonoBehaviour
     private void BuildFlag()
     {
         GameObject pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        pole.name = "FlagPole";
+        pole.name = FlagPoleObjectName;
         Destroy(pole.GetComponent<Collider>());
         pole.transform.SetParent(transform, false);
         pole.transform.localPosition = _flagPoleLocal;
@@ -377,7 +383,7 @@ public sealed class House : MonoBehaviour
         SetRuntimeColor(pole, new Color(0.4f, 0.32f, 0.22f));
 
         GameObject flag = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        flag.name = "Flag";
+        flag.name = FlagObjectName;
         Destroy(flag.GetComponent<Collider>());
         flag.transform.SetParent(transform, false);
         flag.transform.localPosition = _flagPoleLocal + new Vector3(0.18f, 0.65f, 0f);

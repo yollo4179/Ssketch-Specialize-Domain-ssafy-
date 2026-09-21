@@ -3,6 +3,9 @@ using UnityEngine;
 
 public sealed class CharacterMotor : MonoBehaviour
 {
+    // Presentation only: no timer/state is added to authoritative movement or rollback.
+    public event Action<float, bool> FallPresentationChanged;
+    public uint RecoveryVersion { get; private set; }
     /// <summary>접지 유실이나 맵 이탈 중에도 wire 검증 범위까지 낙하 속도가 발산하지 않게 합니다.</summary>
     public const float MaximumFallSpeed = 50f;
 
@@ -574,12 +577,22 @@ public sealed class CharacterMotor : MonoBehaviour
 
         // Run inside the movement tick so authoritative snapshots and prediction see the
         // same return position, including when the player is airborne or knocked back.
-        if (FallRecoveryZone.TryGetReturnPosition(_controller.transform.position, out Vector3 destination))
+        bool presentingFall = FallRecoveryZone.TryGetFallProgress(_controller.transform.position, out float fallProgress);
+        if (presentingFall) FallPresentationChanged?.Invoke(fallProgress, false);
+        if (FallRecoveryZone.TryGetReturnPosition(
+            _controller.transform.position, out Vector3 destination, out float stunSeconds))
         {
             RestoreState(new CharacterMotorState(destination, _visualRoot.eulerAngles.y,
                 Vector3.zero, Vector3.zero, false, _isCarrying));
             _groundedBeforeHorizontalMove = false;
-            GetComponent<StunnableActor>()?.CancelBlastTracking();
+
+            StunnableActor stunnable = GetComponent<StunnableActor>();
+            stunnable?.CancelBlastTracking();
+
+            // 폭발 추적을 끈 뒤에 겁니다. 순서가 반대면 방금 건 기절을 취소가 지웁니다.
+            if (stunSeconds > 0f) stunnable?.ApplyStun(stunSeconds);
+            RecoveryVersion++;
+            if (presentingFall) FallPresentationChanged?.Invoke(1f, true);
         }
     }
 
