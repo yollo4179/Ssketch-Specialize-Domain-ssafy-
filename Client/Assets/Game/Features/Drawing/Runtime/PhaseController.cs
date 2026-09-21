@@ -207,7 +207,8 @@ public sealed class PhaseController : MonoBehaviour
             _reviewStage?.EndEvaluation();
         }
         else if (endingPhase == ServerGameLoopPhase.EvaluationResult &&
-                  nextPhase == ServerGameLoopPhase.Daytime)
+                 (nextPhase == ServerGameLoopPhase.Daytime ||
+                  nextPhase == ServerGameLoopPhase.Deathmatch))
         {
             EndMorningPhase(finishLocalMatch: false);
         }
