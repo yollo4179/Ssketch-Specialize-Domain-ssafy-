@@ -43,8 +43,8 @@ public sealed class UI_DayStatus : UIFixed
         var day = Picture("DayBackground", body, "main-day-displayer", 33, -21, 350, 117);
         Label(nameof(Texts.DayLabel), day.transform, "", 60, -29, 230, 53, 30);
 
-        var theme = Picture("ThemeBackground", body, "main-today-theme", -170, -16, 340, 250,
-            new Vector2(.5f, 1));
+        var theme = Picture("ThemeBackground", body, "main-today-theme", -366, -16, 340, 250,
+            Vector2.one);
         _themeCard = theme.gameObject;
         Label(nameof(Texts.ThemeTitle), theme.transform, "오늘의 주제", 52, -82, 236, 36, 25);
         Label(nameof(Texts.ThemeLabel), theme.transform, "", 48, -128, 244, 80, 32);

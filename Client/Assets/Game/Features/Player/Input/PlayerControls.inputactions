@@ -117,6 +117,10 @@
                 {
                     "name": "Aim", "type": "Button", "id": "ccffee48-4c2f-449d-bcf8-4256b41603f5",
                     "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
+                },
+                {
+                    "name": "Chat", "type": "Button", "id": "87124ced-db8d-42ef-b6f6-cf706274b98f",
+                    "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false, "priority": 0
                 }
             ],
             "bindings": [
@@ -304,6 +308,7 @@
                 { "name": "", "id": "c0130392-6a1b-442c-bce3-a86dadd5655b", "path": "<Keyboard>/v", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewToggle", "isComposite": false, "isPartOfComposite": false },
                 { "name": "", "id": "e9bf697a-eec4-441b-b4ac-8e597f3eb5ea", "path": "<Mouse>/middleButton", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "FreeLook", "isComposite": false, "isPartOfComposite": false },
                 { "name": "", "id": "458dc5df-1da8-431a-a471-8614bbd9bcdf", "path": "<Mouse>/rightButton", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Aim", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "2661abaf-8afa-4826-9b68-a31d17dad180", "path": "<Keyboard>/t", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Chat", "isComposite": false, "isPartOfComposite": false },
                 { "name": "Secondary", "id": "35b299c2-854d-4540-a81c-d191b6d105df", "path": "2DVector", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": true, "isPartOfComposite": false },
                 { "name": "up", "id": "1815a0f9-e087-40cf-aaad-d89878f7b364", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": false, "isPartOfComposite": true },
                 { "name": "down", "id": "b1f794f2-bc60-487c-af72-9bc9082fa4e7", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Move", "isComposite": false, "isPartOfComposite": true },
@@ -323,7 +328,8 @@
                 { "name": "Secondary", "id": "dd521ac4-3644-4ec4-944e-493566bb91d6", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewThirdPerson", "isComposite": false, "isPartOfComposite": false },
                 { "name": "Secondary", "id": "4a41d42c-a074-4d97-9d02-f8b5011a52ab", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "ViewToggle", "isComposite": false, "isPartOfComposite": false },
                 { "name": "Secondary", "id": "2c69e9e8-0b22-42ab-b8e3-5e3554954311", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "FreeLook", "isComposite": false, "isPartOfComposite": false },
-                { "name": "Secondary", "id": "f479f8f2-6e6d-421e-b578-51cea6086cad", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Aim", "isComposite": false, "isPartOfComposite": false }
+                { "name": "Secondary", "id": "f479f8f2-6e6d-421e-b578-51cea6086cad", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Aim", "isComposite": false, "isPartOfComposite": false },
+                { "name": "Secondary", "id": "b3d9966c-d099-4ce6-afa4-1b78bd537222", "path": "", "interactions": "", "processors": "", "groups": "Keyboard&Mouse", "action": "Chat", "isComposite": false, "isPartOfComposite": false }
             ]
         }
     ],

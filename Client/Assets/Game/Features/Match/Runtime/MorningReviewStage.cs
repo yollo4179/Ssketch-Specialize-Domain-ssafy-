@@ -79,10 +79,6 @@ public sealed class MorningReviewStage
         }
 
         _gallery.ReviewRequested += OnReviewRequested;
-
-        AlarmToast.Show(
-            "마을 한가운데 전시장에 오늘의 그림이 걸렸습니다 — 다가가 E로 평가하세요.");
-
     }
 
     /// <summary>전시와 카드를 치웁니다. 여러 번 불러도 안전합니다.</summary>

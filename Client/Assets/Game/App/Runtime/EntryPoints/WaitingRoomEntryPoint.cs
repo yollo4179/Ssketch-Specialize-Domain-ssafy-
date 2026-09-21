@@ -9,6 +9,8 @@ using UnityEngine.InputSystem;
 [DisallowMultipleComponent]
 public sealed class WaitingRoomEntryPoint : MonoBehaviour
 {
+    private const string ChatAction = "Chat";
+
     private enum eBasicPromptState
     {
         None,
@@ -17,25 +19,6 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
         Chat,
         Menu
     }
-
-    private static readonly InteractionPromptHint[] DefaultHints =
-    {
-        new InteractionPromptHint(eInteractionPromptKey.Move, "이동"),
-        new InteractionPromptHint(eInteractionPromptKey.Shift, "달리기"),
-        new InteractionPromptHint(eInteractionPromptKey.Space, "점프"),
-        new InteractionPromptHint(eInteractionPromptKey.T, "채팅"),
-        new InteractionPromptHint(eInteractionPromptKey.V, "마이크 켜기/끄기"),
-        new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 보기"),
-        new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
-    };
-
-    private static readonly InteractionPromptHint[] PlayerListHints =
-    {
-        new InteractionPromptHint(eInteractionPromptKey.T, "채팅"),
-        new InteractionPromptHint(eInteractionPromptKey.V, "마이크 켜기/끄기"),
-        new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 닫기"),
-        new InteractionPromptHint(eInteractionPromptKey.Escape, "플레이어 목록 닫기")
-    };
 
     private static readonly InteractionPromptHint[] ChatHints =
     {
@@ -101,6 +84,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     private GameInstance _gameInstance;
     private Func<bool> _escapeHandler;
     private eBasicPromptState _basicPromptState;
+    private string _chatPromptKeyLabel;
 
     private void OnEnable()
     {
@@ -142,7 +126,10 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
             return;
         }
 
-        if (_services.Input.GetKeyState(Key.T) == eKeyState.Down)
+        bool playerListOwnsInput = _view != null && _view.IsPlayerListExpanded;
+        if ((!PlayerActionGate.IsUIBlocking || playerListOwnsInput) &&
+            PlayerInputReader.Local?.WasPressedThisFrame(
+                ChatAction, allowWhileUiBlocking: true) == true)
         {
             _chatView?.FocusInput();
             RefreshBasicInteractionHints();
@@ -311,9 +298,11 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
                 : _view != null && _view.IsPlayerListExpanded
                     ? eBasicPromptState.PlayerList
                     : eBasicPromptState.Default;
-        if (_basicPromptState == next) return;
+        string chatKeyLabel = ResolveChatBindingLabel();
+        if (_basicPromptState == next && _chatPromptKeyLabel == chatKeyLabel) return;
 
         _basicPromptState = next;
+        _chatPromptKeyLabel = chatKeyLabel;
         switch (next)
         {
             case eBasicPromptState.Menu:
@@ -323,13 +312,38 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
                 _interactionPrompt.SetHints(this, ChatHints);
                 break;
             case eBasicPromptState.PlayerList:
-                _interactionPrompt.SetHints(this, PlayerListHints);
+                _interactionPrompt.SetHints(this, CreatePlayerListHints(chatKeyLabel));
                 break;
             default:
-                _interactionPrompt.SetHints(this, DefaultHints);
+                _interactionPrompt.SetHints(this, CreateDefaultHints(chatKeyLabel));
                 break;
         }
     }
+
+    private static string ResolveChatBindingLabel()
+    {
+        string label = PlayerInputReader.Local?.GetBindingDisplayString(ChatAction);
+        return string.IsNullOrWhiteSpace(label) ? "없음" : label;
+    }
+
+    private static InteractionPromptHint[] CreateDefaultHints(string chatKeyLabel) => new[]
+    {
+        new InteractionPromptHint(eInteractionPromptKey.Move, "이동"),
+        new InteractionPromptHint(eInteractionPromptKey.Shift, "달리기"),
+        new InteractionPromptHint(eInteractionPromptKey.Space, "점프"),
+        new InteractionPromptHint(eInteractionPromptKey.T, "채팅", keyLabel: chatKeyLabel),
+        new InteractionPromptHint(eInteractionPromptKey.V, "마이크 켜기/끄기"),
+        new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 보기"),
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "메뉴")
+    };
+
+    private static InteractionPromptHint[] CreatePlayerListHints(string chatKeyLabel) => new[]
+    {
+        new InteractionPromptHint(eInteractionPromptKey.T, "채팅", keyLabel: chatKeyLabel),
+        new InteractionPromptHint(eInteractionPromptKey.V, "마이크 켜기/끄기"),
+        new InteractionPromptHint(eInteractionPromptKey.Tab, "플레이어 목록 닫기"),
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "플레이어 목록 닫기")
+    };
 
     private bool TryClosePlayerList()
     {

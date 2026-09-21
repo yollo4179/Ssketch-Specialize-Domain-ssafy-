@@ -45,7 +45,7 @@
 | 각 설정의 **실제 적용 경로** 배선 (화면·품질·음량·감도·FOV) | 사운드 콘텐츠 제작 (BGM/SFX 클립) — 믹서 골격만 만든다 |
 | `AudioMixer` 신설 + `AudioManager` 스텁 구현 | 오디오 재생 시스템 전면 설계 — 별도 문서 대상 |
 | **품질 레벨 3단계 신설** (`ProjectSettings/QualitySettings.asset` 포함) — §7.2 | 4단계 이상의 품질 프리셋 |
-| 키 리바인딩 **19행 전부** + 하드코딩된 키 11종 정리 (§8) | 게임패드 리바인딩 — v1은 키보드·마우스만 |
+| 키 리바인딩 **20행 전부** + 하드코딩된 키 정리 (§8) | 게임패드 리바인딩 — v1은 키보드·마우스만 |
 | `MainMenuEntryPoint`의 `OnSettingsRequested` 구현 | `UI_StartBG`의 버튼·GameObject 이름 변경 (`MAIN_PAGE_UI.md` §6이 금지) |
 | 에디터 빌더 `Tools/SSketch/설정 UI 재생성` | 로컬라이제이션 시스템 — §2.1 |
 | **문화재돌봄체 도입** — TTF 임포트, TMP 에셋 2종, `HeritageFonts` — §11.4 | **다른 화면의 서체 교체** — 레이아웃 재검수가 따르므로 후속 작업 — §11.4 |
@@ -262,7 +262,7 @@ AppServices
 | 스크롤바 | 폭 18, 손잡이 최소 높이 72 (`scrollbar_vertical.png`) |
 
 **조작 탭에만** 상단 고정(sticky) 머리말 `기본 키` / `보조 키`를 컨트롤 영역 폭(440)에
-맞춰 두고, 그룹 구분 라벨(`이동` / `행동` / `카메라`)을 목재색 18px Bold로 넣는다.
+맞춰 두고, 그룹 구분 라벨(`이동` / `행동` / `카메라` / `소통`)을 목재색 18px Bold로 넣는다.
 조작 탭 목록 **맨 아래**에는 §8.3의 QTE 안내 한 줄을 보조 설명 크기(17px)로 둔다.
 
 ### 6.1.1 헤더 영역 — 제목 + 탭 설명 두 줄 (확정)
@@ -366,7 +366,7 @@ public sealed class UI_Settings : UIWindow
 ```
 
 설정 행은 정적 배치가 아니라 **행 프리팹 4종을 런타임에 생성**한다. 탭마다 항목 수가
-다르고(화면 4 · 조작 19 · 소리 8 · 게임플레이 3) 조작 탭은 스크롤이 필요하다.
+다르고(화면 4 · 조작 20 · 소리 8 · 게임플레이 3) 조작 탭은 스크롤이 필요하다.
 
 | 행 프리팹 | 클래스 | 쓰는 곳 |
 |---|---|---|
@@ -375,7 +375,7 @@ public sealed class UI_Settings : UIWindow
 | `UI_SettingsRowSlider.prefab` | `UI_SettingsRowSlider` | 음량 4종, 마우스 감도, 시야각 |
 | `UI_SettingsRowDropdown.prefab` | `UI_SettingsRowDropdown` | 해상도 |
 | `UI_SettingsDropdownList.prefab` | `UI_SettingsDropdownList` | 드롭다운이 펼치는 목록 (창이 하나만 들고 돌려 쓴다) |
-| `UI_SettingsRowKeyBind.prefab` | `UI_SettingsRowKeyBind` | 조작 탭 19행 |
+| `UI_SettingsRowKeyBind.prefab` | `UI_SettingsRowKeyBind` | 조작 탭 20행 |
 
 **행 클래스는 `UIBase` 파생이 아니다.** 화면이 아니라 화면 안에 조립하는 부품이므로
 `UIOptionSelector`와 같이 순수 `MonoBehaviour`로 만든다 (`UI_DEVELOPMENT_RULES.md` §4).
@@ -403,7 +403,7 @@ public sealed class UI_Settings : UIWindow
 
 ## 7. 설정 항목과 적용 경로
 
-v1 확정 항목은 **18개**다 (화면 4 · 조작 19행 1묶음 · 소리 8 · 게임플레이 3).
+v1 확정 항목은 **18개**다 (화면 4 · 조작 20행 1묶음 · 소리 8 · 게임플레이 3).
 
 ### 7.1 화면 탭 (`display`) — 4행
 
@@ -627,7 +627,7 @@ InGameEntryPoint가 Configure()를 부른 직후
 `Assets/Game/Features/Room/Config/ProfanityWordList.asset`(ScriptableObject)에 둔다.
 `ChatService`가 받은 원문은 변형하지 않는다.
 
-### 7.5 조작 탭 (`controls`) — 19행
+### 7.5 조작 탭 (`controls`) — 20행
 
 §8이 소유한다.
 
@@ -635,14 +635,13 @@ InGameEntryPoint가 Configure()를 부른 직후
 
 ## 8. 키 리바인딩
 
-### 8.1 지금 상태 — 19개 중 8개만 InputAction이다
+### 8.1 지금 상태 — 20행 전부 InputAction이다
 
-`Features/Player/Input/PlayerControls.inputactions`의 `Player` 맵에 있는 액션은
-`Move`(WASD 복합), `Run`, `Jump`, `Attack`, `Interact`, `Carry`, `Push`, `Throw` 8개뿐이다.
-**나머지 11개는 코드나 인스펙터에 박혀 있다.** 리바인딩을 만들려면 먼저 이것을 정리해야
-한다. 이게 이 작업에서 가장 큰 덩어리다.
+`Features/Player/Input/PlayerControls.inputactions`의 `Player` 맵에는 17개 액션이 있다.
+`Move`는 네 복합 part를 각각 한 행으로 표시하므로 조작 탭은 총 20행이다. 대기방 채팅도
+`Chat` 액션으로 통합되어 설정에서 바꾼 키를 `WaitingRoomEntryPoint`가 그대로 읽는다.
 
-**19행 전부를 v1에 넣는다.** 카메라 5행(1인칭·3인칭·시점 전환·프리룩·조준)이 지금 가장
+**20행 전부를 v1에 넣는다.** 카메라 5행(1인칭·3인칭·시점 전환·프리룩·조준)이 지금 가장
 알기 어려운 조작이라 설정에 노출할 값이 가장 크고, 이것들은 `[SerializeField] Key`로
 인스펙터에 박혀 있어 사용자가 바꿀 길이 아예 없다.
 
@@ -666,6 +665,7 @@ InGameEntryPoint가 Configure()를 부른 직후
 | **시점 전환** | V | `:17` | 액션 `ViewToggle` 신설 |
 | **프리룩** | 마우스 휠 클릭 | `:20` `eFreeLookButton` enum | 액션 `FreeLook` 신설 |
 | **조준** | 마우스 오른쪽 | `PlayerCameraController` 견착 처리 | 액션 `Aim` 신설 |
+| **채팅** | T | `WaitingRoomEntryPoint`의 고정 `Key.T` | 액션 `Chat`으로 이전하고 `소통` 그룹에 표시. 재바인딩한 키를 채팅 실행과 우측 안내가 함께 사용한다 |
 
 > `PlayerInteractor.cs`의 주석이 이미 이렇게 적고 있다 — "키 자체는 Input System의
 > Keyboard를 직접 읽습니다 … InputActionAsset에 바인딩을 추가해야 하므로, 그 전까지의
@@ -992,7 +992,7 @@ Assets/Game/Shared/Fonts/Resources/Fonts/
 - `TryAddCharacters(InitialCharacters, ...)`로 초기 글리프 예열
 - 메뉴 `Tools/UI/Regenerate Heritage Care TMP Font`
 
-`InitialCharacters`는 **설정 창에 실제로 나오는 글자**로 채운다 — 탭 이름, 19개 조작
+`InitialCharacters`는 **설정 창에 실제로 나오는 글자**로 채운다 — 탭 이름, 20개 조작
 라벨, 보조 설명, 모달 문구, 토스트 문구, 키 이름(`Shift`, `Space`, `마우스 왼쪽` …),
 숫자와 영문 대소문자. 동적 아틀라스라 빠진 글자도 런타임에 채워지지만, 예열이 없으면
 창을 처음 열 때 한 프레임 끊긴다.
@@ -1115,7 +1115,7 @@ Tools/SSketch/설정 UI 재생성
 ### 서체와 헤더
 - [ ] 설정 창의 모든 글자가 **문화재돌봄체**로 나온다 (KCC 간판체가 섞이지 않는다)
 - [ ] Bold 요소가 **진짜 Bold 페이스**로 나온다 (TMP 합성 굵기가 아니다 — 획이 뭉개지지 않는다)
-- [ ] 19개 조작 라벨·모달 문구·토스트 문구에 네모(글리프 누락)가 없다
+- [ ] 20개 조작 라벨·모달 문구·토스트 문구에 네모(글리프 누락)가 없다
 - [ ] 창을 **처음 열 때** 글리프 생성으로 프레임이 끊기지 않는다 (`InitialCharacters` 예열 확인)
 - [ ] `LiberationSans SDF`로 떨어진 텍스트가 하나도 없다
 - [ ] 헤더 둘째 줄이 탭을 바꿀 때마다 해당 설명으로 바뀐다 (§6.1.1)
@@ -1124,7 +1124,7 @@ Tools/SSketch/설정 UI 재생성
 ### 레이아웃
 - [ ] 1920×1080에서 보드 프레임 안쪽에 모든 내용이 들어온다
 - [ ] 1280×720, 2560×1440, 3840×2160에서 `CanvasScaler`로 비율이 유지된다
-- [ ] 조작 탭 19행이 스크롤되고, `기본 키`/`보조 키` 머리말이 상단에 고정된다
+- [ ] 조작 탭 20행이 스크롤되고, `기본 키`/`보조 키` 머리말이 상단에 고정된다
 - [ ] 조작 탭 맨 아래 QTE 안내 한 줄이 보인다 (§8.3)
 - [ ] 탭을 바꿨다 돌아와도 스크롤 위치가 유지된다
 - [ ] 항목이 적은 탭(게임플레이 3행)에서 목록이 세로 중앙에 온다
@@ -1147,7 +1147,8 @@ Tools/SSketch/설정 UI 재생성
 - [ ] Tab이 모달 밖으로 나가지 않는다
 
 ### 키 리바인딩
-- [ ] 19행 전부가 실제 키로 반영된다 (Play Mode에서 하나씩 눌러 확인)
+- [ ] 20행 전부가 실제 키로 반영된다 (Play Mode에서 하나씩 눌러 확인)
+- [ ] `소통 > 채팅`의 기본 T를 다른 키로 바꾸면 대기방 채팅과 우측 키 안내가 함께 바뀐다
 - [ ] 재바인딩 중 Esc가 **취소**이고 창을 닫지 않는다
 - [ ] 재바인딩 중 방향키·Enter가 UI 포커스를 옮기지 않는다
 - [ ] 마우스 좌/우/휠 클릭이 바인딩된다
@@ -1205,7 +1206,7 @@ Tools/SSketch/설정 UI 재생성
 | # | 결정 | 근거 | 반영 위치 |
 |---:|---|---|---|
 | 1 | 그래픽 품질 **3단계 신설** | 2단계는 "품질 설정"이라 부를 폭이 안 나오고, 4단계는 구분되는 화질 차이를 낼 근거가 없다. `ProjectSettings/` 변경이 따르므로 별도 커밋으로 끊는다 | §2.2, §7.2, §13-3 |
-| 2 | 조작 탭 **19행 전부 v1** | 카메라 5행이 지금 가장 알기 어려운 조작인데 `[SerializeField] Key`로 박혀 있어 바꿀 길이 아예 없다. 노출 가치가 가장 크다 | §8.1, §8.2 |
+| 2 | 조작 탭 **20행 전부 v1** | 카메라 5행과 대기방 채팅 키를 사용자가 직접 바꿀 수 있어야 한다. 채팅은 월드 행동과 분리해 `소통` 그룹에 둔다 | §8.1, §8.2 |
 | 3 | `최대 프레임 제한` **넣지 않음** | 수직동기화 한 행으로 v1은 충분하다. 저사양 대응이 실제로 문제가 된 뒤 근거를 갖고 넣는다 | §2.1 |
 | 4 | `RoomBrowser/Textures/` **승격 안 함** | `.meta` GUID 이동이 동작 중인 방 UI 세 화면의 스프라이트 참조를 건드린다. 동작하는 화면을 건드리는 위험을 새 화면 작업에 끼우지 않는다 | §11.1 |
 | 5 | 인게임 설정 진입 **별도 작업** | 일시정지 설계(입력 중단·30Hz 송신 구멍)가 먼저 정해져야 한다. 대신 `UI_Settings`를 씬 비의존으로 만들어 나중에 경로 하나만 추가하면 되게 한다 | §1, §3.2 |

@@ -95,7 +95,8 @@ public sealed class UI_Settings : UIWindow
         new ControlDef("3인칭 시점", "ViewThirdPerson", "카메라를 3인칭 시점으로 전환합니다."),
         new ControlDef("시점 전환", "ViewToggle", "1인칭과 3인칭 시점을 번갈아 전환합니다."),
         new ControlDef("프리룩", "FreeLook", "누르는 동안 캐릭터 방향을 유지한 채 화면만 돌립니다."),
-        new ControlDef("조준", "Aim", "원거리 무기를 들었을 때 견착 조준합니다.")
+        new ControlDef("조준", "Aim", "원거리 무기를 들었을 때 견착 조준합니다."),
+        new ControlDef("채팅", "Chat", "대기방 채팅 입력창을 엽니다.", "소통")
     };
 
     protected override void OnInitialize()

@@ -1,5 +1,60 @@
 # Current Implementation State
 
+## 2026-09-21 — 대기방 채팅 키 리바인딩
+
+- 설정 `조작` 탭은 기존 `이동 / 행동 / 카메라`에 `소통` 그룹을 추가했고, `채팅` 행을
+  포함해 총 20행이다. 기본 키는 T이며 기본·보조 슬롯을 모두 재바인딩할 수 있다.
+- `PlayerControls.inputactions`의 `Player` 맵에 `Chat` 액션을 추가했다. 대기방은 더 이상
+  고정 `Key.T`를 읽지 않고 `PlayerInputReader`의 런타임 액션을 읽으므로, 적용·저장된
+  `inputOverrides`가 실제 채팅 열기에 반영된다.
+- 대기방 우측 `채팅` 조작 안내도 현재 유효한 Chat 바인딩 이름을 표시한다. 기본 슬롯을
+  비우고 보조 키만 지정한 경우에도 보조 키가 표시된다.
+- 정적 검증: InputAction JSON 파싱 성공(액션 17, 바인딩 46, 중복 ID 0), 설정 조작 행
+  20개 확인, Runtime 473개 소스 컴파일 성공, 변경한 Editor 테스트 소스 컴파일 성공,
+  `git diff --check` 통과. Unity Test Runner와 Play Mode 실제 입력 검증은 아직 하지 않았다.
+
+## 2026-09-21 — F9 잠금장치 디버그 오버레이 비활성화
+
+- 인게임 조립 시 `DoorLockDebugOverlay`를 생성하지 않도록 기능 플래그를 껐다. 좌측 상단 F9 안내와 F9 디버그 표시가 모두 나타나지 않는다.
+- 디버그 구현은 삭제하지 않았으며 `DrawingSliceBootstrap.EnableDoorLockDebugOverlay`를 켜면 다시 사용할 수 있다.
+
+## 2026-09-21 — 아침 평가 시작 안내 제거
+
+- 아침 평가 전시장은 기존처럼 생성하지만, 시작 시 중앙 상단에 표시되던 "마을 한가운데 전시장" 토스트는 더 이상 표시하지 않는다.
+- 도난·침입 경보가 사용하는 공용 `AlarmToast`와 `ToastPresenter` 동작은 유지한다.
+
+## 2026-09-21 — 그림 편집 시작·종료 키 변경
+
+- 낮 이젤 그리기와 밤 그림 보강·훼손의 시작/종료 키를 F에서 공용 상호작용 키 E로
+  변경했다. `PlayerControls`의 Interact가 이미 E이므로 InputAction 에셋은 바꾸지 않았다.
+- 편집 중에는 ESC로도 종료할 수 있다. E/ESC로 그림 입력을 처리한 프레임에는 같은 E가
+  주변 상호작용이나 아이템 줍기로 이어지지 않도록 소비한다.
+- `InGameMenuController`도 그림 편집 중 ESC를 처리 완료로 반환해 같은 키로 메뉴나 다른
+  UI가 함께 반응하지 않게 한다.
+- 그림 면과 일반 상호작용이 동시에 범위에 있으면 기존 그림 우선 처리 순서대로 E 안내와
+  외곽선도 그림 면을 우선한다. 편집 안내는 `E : ... 종료 (ESC)`로 표시한다.
+
+## 2026-09-21 — 드로잉 붓 커서 적용
+
+- 그림 면 위의 기존 원형 붓 커서를 `brush_icon.png`의 좌우 반전 이미지로 교체했다.
+  붓 끝을 입력 좌표에 맞추고 96px로 표시한다.
+- 지우개 모드도 기존 원형 대신 `eraser_icon.png`의 상하 반전 이미지를 사용한다. 흰 지우개
+  끝을 입력 좌표에 맞추고 96px로 표시한다.
+- 커스텀 커서가 보일 때만 OS 커서를 숨기며, 도구 패널·캔버스 밖과 편집 종료 시 즉시
+  복원한다.
+- 프리팹·이미지 복제 없이 드로잉 패널에 이미 연결된 `BrushIcon`·`EraserIcon` Sprite를
+  재사용한다.
+
+## 2026-09-21 — 드로잉 중 조명 비적용 캔버스 UI
+
+- `CanvasPainter`가 현재 `PaintingSurface.Texture`를 조명 적용 전 미리보기로 공개한다.
+- `DrawingHud`는 편집 중 평가 화면과 같은 `RawImage`에 이 텍스처를 표시하고, 고정 시점의
+  월드 그림 면 화면 좌표에 매 프레임 맞춘다. UI는 raycast를 받지 않아 기존 월드 평면 입력,
+  스트로크·네트워크·저장 경로는 바뀌지 않는다.
+- 런타임 C# 473개 소스 컴파일과 `git diff --check`를 통과했다. 열려 있는 Unity Editor가
+  수정 스크립트를 임포트한 것은 확인했으나 DrawingSandbox/InGame Play Mode 육안 확인은
+  수행하지 않았다.
+
 - 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 추가했다. 저장된 현재 씬 구성을 보관하고 빈 임시 씬에서 실제 `UIRoot`/`UIManager`/`UI_MorningReview`와 EventSystem을 Play Mode로 구동해 슬라이더, 60자 한줄평, 등록, ESC 닫기를 입력으로 확인한다. 종료하면 이전 씬 구성을 복원하며 런타임 코드는 변경하지 않았다. Runtime/Editor 빌드 오류 0, Unity 메뉴 직접 실행은 미검증.
 - 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Open Review UI Preview`에서 실제 `UI_MorningReview` 프리팹을 런타임과 같은 UIRoot/UIManager 경로로 렌더해 에디터 창에 표시한다. 일반·긴 주제/60자·그림 없음 상태와 5개 해상도를 전환할 수 있으며 인게임 상태는 변경하지 않는다. Runtime/Editor 빌드 오류 0. Unity 메뉴 직접 실행은 미검증.
 
@@ -2506,3 +2561,4 @@ Windows64 개발 빌드가 **성공**합니다.
 InGameEntryPoint에서 인게임 메뉴 설치 프리팹을 자동 생성한다. ESC로 계속하기·설정·나가기 메뉴를 열며 기존 설정 프리팹을 재사용한다. 메뉴 중 로컬 입력을 차단하고 멀티플레이 시뮬레이션은 계속한다. 방 퇴장 후 연결을 정리하고 Start 씬으로 돌아간다. 그림 작업·다른 UI의 ESC 동작을 우선하며 메뉴 UI는 씬 종료 시 해제한다.
 
 메뉴 편집: `Assets/Game/UI/Prefabs/UI_InGameMenu.prefab`. 연결 편집: `Assets/Game/UI/InGame/Resources/UI_InGameMenuInstaller.prefab`. 런타임/Editor 코드 컴파일 및 직렬화 참조 검사 완료. Unity Test Runner·실제 Play Mode·서버 퇴장 왕복은 아직 확인하지 않았다.
+- 2026-09-21: 일반 인게임 `UI_DayStatus`의 오늘의 주제 카드를 화면 우측 상단 기준으로 배치했다. 340px 카드에 우측 26px, 상단 16px 여백을 유지한다.
