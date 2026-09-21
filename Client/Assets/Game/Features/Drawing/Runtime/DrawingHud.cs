@@ -22,6 +22,9 @@ public sealed class DrawingHud : MonoBehaviour
     private const float MinPanelScale = 0.5f;
     private const float MaxPanelScale = 1f;
     private const float SelectedSwatchScale = 1.08f;
+    private const float BrushCursorMinSize = 96f;
+    private const float BrushCursorMaxSize = 96f;
+    private const float EraserCursorSize = 96f;
 
     private CanvasPainter _painter;
     private GameObject _hud;
@@ -29,6 +32,8 @@ public sealed class DrawingHud : MonoBehaviour
     private Canvas _canvas;
     private RectTransform _rootRect;
     private RectTransform _panelRect;
+    private RectTransform _previewRect;
+    private RawImage _previewImage;
     private Slider _widthSlider;
     private Button _undoButton;
     private Graphic[] _undoContents;
@@ -38,11 +43,14 @@ public sealed class DrawingHud : MonoBehaviour
     private TextMeshProUGUI _brushTypeLabel;
     private RectTransform _cursor;
     private Image _cursorImage;
+    private Sprite _brushCursorSprite;
+    private Sprite _eraserCursorSprite;
     private RectTransform[] _swatches;
     private GameObject[] _swatchSelections;
     private ToolView _brushView;
     private ToolView _eraserView;
     private bool _syncingSlider;
+    private bool _systemCursorHidden;
 
     /// <summary>붓·지우개 버튼 하나의 선택 표시 묶음입니다.</summary>
     private struct ToolView
@@ -67,12 +75,36 @@ public sealed class DrawingHud : MonoBehaviour
         if (_hud == null) return;
         _hud.SetActive(true);
         RenderState();
+        FitCanvasPreview();
         FitPanel();
     }
 
     public void Hide()
     {
         if (_hud != null) _hud.SetActive(false);
+        RestoreSystemCursor();
+    }
+
+    /// <summary>
+    /// 월드 캔버스와 같은 화면 위치에 그림 원본 텍스처를 UI로 표시한다. RawImage는 조명을
+    /// 받지 않으며 raycast를 막지 않으므로 기존 월드 평면 기반 그리기 입력은 그대로 유지된다.
+    /// </summary>
+    private void BuildCanvasPreview()
+    {
+        GameObject preview = new GameObject("CanvasPreview", typeof(RectTransform), typeof(RawImage));
+        preview.transform.SetParent(_rootRect, false);
+        preview.transform.SetAsFirstSibling();
+        preview.layer = _hud.layer;
+
+        _previewRect = preview.GetComponent<RectTransform>();
+        _previewRect.anchorMin = new Vector2(0.5f, 0.5f);
+        _previewRect.anchorMax = new Vector2(0.5f, 0.5f);
+        _previewRect.pivot = new Vector2(0.5f, 0.5f);
+
+        _previewImage = preview.GetComponent<RawImage>();
+        _previewImage.raycastTarget = false;
+        _previewImage.color = Color.white;
+        _previewImage.texture = _painter != null ? _painter.PreviewTexture : null;
     }
 
     private void BuildHud()
@@ -93,6 +125,8 @@ public sealed class DrawingHud : MonoBehaviour
         Stretch(_rootRect);
         _canvas = _hud.GetComponentInParent<Canvas>();
 
+        BuildCanvasPreview();
+
         _panelRect = Find<RectTransform>("RightPanel");
         _topicLabel = Find<TextMeshProUGUI>("TopicLabel");
         _widthPercent = Find<TextMeshProUGUI>("WidthPercentLabel");
@@ -103,6 +137,10 @@ public sealed class DrawingHud : MonoBehaviour
         _brushTypeLabel = Find<TextMeshProUGUI>("BrushTypeLabel");
         _cursor = Find<RectTransform>("BrushCursor");
         _cursorImage = Find<Image>("BrushCursor");
+        _brushCursorSprite = Find<Image>("BrushIcon").sprite;
+        _eraserCursorSprite = Find<Image>("EraserIcon").sprite;
+        Outline cursorOutline = _cursor.GetComponent<Outline>();
+        if (cursorOutline != null) cursorOutline.enabled = false;
 
         _swatches = new RectTransform[SlotPaletteIndices.Length];
         _swatchSelections = new GameObject[SlotPaletteIndices.Length];
@@ -170,7 +208,34 @@ public sealed class DrawingHud : MonoBehaviour
     // 고정 시점 카메라는 LateUpdate에서 자리를 잡으므로 그 뒤의 그림 면 위치로 맞춘다.
     private void LateUpdate()
     {
-        if (_hud != null && _hud.activeSelf) FitPanel();
+        if (_hud == null || !_hud.activeSelf) return;
+        FitCanvasPreview();
+        FitPanel();
+    }
+
+    /// <summary>고정 시점 카메라가 이동한 뒤 월드 그림 면의 화면 사각형에 UI 미리보기를 맞춘다.</summary>
+    private void FitCanvasPreview()
+    {
+        if (_previewRect == null || _previewImage == null || _rootRect == null || _painter == null)
+            return;
+
+        Texture texture = _painter.PreviewTexture;
+        if (texture == null || !_painter.TryGetSurfaceScreenRect(out Rect surface) ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                _rootRect, surface.min, UiCamera, out Vector2 localMin) ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                _rootRect, surface.max, UiCamera, out Vector2 localMax))
+        {
+            _previewRect.gameObject.SetActive(false);
+            return;
+        }
+
+        _previewImage.texture = texture;
+        _previewRect.anchoredPosition = (localMin + localMax) * 0.5f;
+        _previewRect.sizeDelta = new Vector2(
+            Mathf.Abs(localMax.x - localMin.x),
+            Mathf.Abs(localMax.y - localMin.y));
+        _previewRect.gameObject.SetActive(true);
     }
 
     public bool ContainsScreenPoint(Vector2 point)
@@ -263,15 +328,54 @@ public sealed class DrawingHud : MonoBehaviour
         bool visible = _painter.TryGetBrushScreenPoint(out Vector2 screenPoint) &&
             !ContainsScreenPoint(screenPoint);
         _cursor.gameObject.SetActive(visible);
-        if (!visible) return;
+        if (!visible)
+        {
+            RestoreSystemCursor();
+            return;
+        }
 
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                _rootRect, screenPoint, UiCamera, out Vector2 localPoint)) return;
+                _rootRect, screenPoint, UiCamera, out Vector2 localPoint))
+        {
+            _cursor.gameObject.SetActive(false);
+            RestoreSystemCursor();
+            return;
+        }
+
+        SetSystemCursorHidden(true);
+        bool eraser = _painter.EraserActive;
         _cursor.anchoredPosition = localPoint;
-        float size = Mathf.Lerp(14f, 48f, _painter.StrokeWidthNormalized);
+        _cursor.pivot = eraser ? new Vector2(0.3f, 0.32f) : new Vector2(0.78f, 0.8f);
+        _cursor.localScale = eraser ? new Vector3(1f, -1f, 1f) : new Vector3(-1f, 1f, 1f);
+
+        float size = eraser
+            ? EraserCursorSize
+            : Mathf.Lerp(BrushCursorMinSize, BrushCursorMaxSize, _painter.StrokeWidthNormalized);
         _cursor.sizeDelta = new Vector2(size, size);
-        _cursorImage.color = _painter.EraserActive
-            ? new Color(1f, 1f, 1f, 0.9f) : _painter.CurrentColor;
+        _cursorImage.sprite = eraser ? _eraserCursorSprite : _brushCursorSprite;
+        _cursorImage.preserveAspect = true;
+        _cursorImage.color = Color.white;
+    }
+
+    /// <summary>그림 면 위에서는 UI 붓만 보이고, 도구 패널과 바깥에서는 OS 커서를 다시 보인다.</summary>
+    private void SetSystemCursorHidden(bool hidden)
+    {
+        if (hidden)
+        {
+            Cursor.visible = false;
+            _systemCursorHidden = true;
+        }
+        else
+        {
+            RestoreSystemCursor();
+        }
+    }
+
+    private void RestoreSystemCursor()
+    {
+        if (!_systemCursorHidden) return;
+        Cursor.visible = true;
+        _systemCursorHidden = false;
     }
 
     /// <summary>지우개 중이면 붓으로 돌아가고, 이미 붓이면 다음 붓 종류로 넘긴다(B 키와 같음).</summary>
@@ -320,6 +424,7 @@ public sealed class DrawingHud : MonoBehaviour
 
     private void OnDestroy()
     {
+        RestoreSystemCursor();
         if (_hud != null)
         {
             if (Application.isPlaying) Destroy(_hud);

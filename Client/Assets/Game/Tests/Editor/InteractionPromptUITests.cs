@@ -99,16 +99,16 @@ public sealed class InteractionPromptUITests
     }
 
     [Test]
-    public void 이젤_안내도_우측_F행을_사용한다()
+    public void 이젤_안내도_우측_E행을_사용한다()
     {
         _prompt.SetHints(this, new[]
         {
-            new InteractionPromptHint(eInteractionPromptKey.F, "그리기 시작")
+            new InteractionPromptHint(eInteractionPromptKey.E, "그리기 시작")
         });
 
         Assert.That(_prompt.ActiveHintCount, Is.EqualTo(1));
-        Assert.That(FindText("Hint_F").gameObject.activeSelf, Is.True);
-        Assert.That(FindText("Hint_F").text, Does.Contain("그리기 시작"));
+        Assert.That(FindText("Hint_E").gameObject.activeSelf, Is.True);
+        Assert.That(FindText("Hint_E").text, Does.Contain("그리기 시작"));
     }
 
     [Test]

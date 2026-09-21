@@ -55,6 +55,35 @@ public static class MainPageUIBuilder
     /// <summary>밤에 낮 그림을 눌러 쓰는 색입니다(밤 전용 그림이 없는 것들).</summary>
     private static readonly Color NightPaperTint = Hex("A7A3B4");
 
+    /// <summary>
+    /// 닉네임 간판이 밤에 쓰는 색입니다. 다른 간판과 나무색이 같아지도록 맞춘 값입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>기준은 나무색입니다.</b> 그림 전체의 평균으로 맞추면 안 됩니다 — 간판마다 글자
+    /// 수와 획 굵기가 달라 어두운 잉크가 차지하는 넓이가 다르고, 그만큼 평균이 흔들립니다.
+    /// </para>
+    /// <para>
+    /// 밤 간판 여섯 장(host/enter/config/exit/maker/online)의 나무색 중앙값은
+    /// rgb(217, 139, 77)이고 이 간판의 낮 나무색은 rgb(225, 165, 92)이라 배율이 아래
+    /// 값입니다. 공용 <see cref="NightPaperTint"/>(A7A3B4)를 그대로 쓰면 밝기가 밤 간판의
+    /// <b>73%</b>에 그치고 파랑이 가장 높아 차갑게 틀어집니다 — 밤 화면에서 이 간판만
+    /// 어둡게 죽어 보이던 원인입니다.
+    /// </para>
+    /// <para>
+    /// 그 계산값 (0.9644, 0.8434, 0.8406) 에 <b>0.95를 한 번 더 곱했습니다.</b> 나무색을
+    /// 정확히 맞춰 놓아도 이 간판만 떠 보이는데, 원인이 밝기가 아니라 <b>대비</b>이기
+    /// 때문입니다 — 밤 간판 여섯 장은 그을음과 그늘이 그림에 구워져 있어 어두운 부분이
+    /// 있고, 이 간판은 그게 없어 균일합니다. 실제 화면에서 재면 어두운 쪽(하위 10퍼센타일)이
+    /// 다른 간판보다 11퍼센트 밝고 밝은 쪽(상위 10퍼센타일)은 3퍼센트 어둡습니다.
+    /// 곱셈 색으로는 대비를 만들 수 없으므로 전체를 조금 낮춰 맞췄습니다.
+    /// </para>
+    /// <para>
+    /// 환영 상자는 낮 그림이 달라 같은 배율이 맞지 않으므로 공용 값을 그대로 씁니다.
+    /// </para>
+    /// </remarks>
+    private static readonly Color NicknameNightTint = new Color(0.9162f, 0.8012f, 0.7986f, 1f);
+
     private static readonly Color Parchment = Hex("F3E4C3");
     private static readonly Color PaperLight = Hex("FFF8E8");
     private static readonly Color Ink = Hex("27313B");
@@ -836,7 +865,7 @@ public static class MainPageUIBuilder
 
             // 아래 셋은 밤 그림이 없습니다. 낮 그림을 눌러 밤 배경에서 혼자 뜨지 않게 합니다.
             (FindRequired(menu, "NicknameButton").GetComponent<Image>(),
-                NicknameSignPath, null, Color.white, NightPaperTint,
+                NicknameSignPath, null, Color.white, NicknameNightTint,
                 false, default, default, default, default),
             (FindRequired(root, "WelcomeBox").GetComponent<Image>(),
                 WelcomeSignPath, null, Color.white, NightPaperTint,

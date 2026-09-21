@@ -4,9 +4,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 로컬 플레이어의 상호작용 진입점입니다. E는 IInteractable(그림 이젤 등) 시작/종료를,
-/// F/Q/R은 CarryableObject 잡기·밀기·던지기를 담당합니다 — 원본 DummyInteraction의
-/// 두 키 체계(E=이젤, F=잡기)를 그대로 유지합니다. 그림은 소유자와 관계없이 E 한 번으로
+/// 로컬 플레이어의 상호작용 진입점입니다. E는 IInteractable 시작/종료와 그림 편집을,
+/// Q/R은 CarryableObject 밀기·던지기를 담당합니다. 그림은 소유자와 관계없이 E 한 번으로
 /// 집기 요청을 보내며, 네트워크 방에서는 호스트 확정 뒤에만 실제로 손에 붙습니다.
 /// 기절/블라스트 넘어짐 중엔 들고 있던 그림을 항상 놓칩니다.
 /// </summary>
@@ -16,7 +15,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     [SerializeField] private float _interactSearchRadius = 2.5f;
     [SerializeField] private Vector3 _searchOriginOffset = new Vector3(0f, 1f, 0f);
 
-    [Header("Carry (F/Q/R)")]
+    [Header("Carry (E/Q/R)")]
     [SerializeField] private float _carryRange = 3f;
     [SerializeField] private float _pushStrength = 4.5f;
     [SerializeField] private float _throwStrength = 7f;
@@ -122,8 +121,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         PlayerInputFrame frame = _inputReader.ReadFrame();
 
-        UpdateDrawing(frame);
-        UpdateInteract(frame);
+        bool drawingInputConsumed = UpdateDrawing(frame);
+        if (!drawingInputConsumed) UpdateInteract(frame);
         UpdateHeldItemHotkeys();
         UpdateCarry(frame);
         CheckCarryDisruption();
@@ -133,7 +132,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     // ---- Interaction prompt HUD ----
 
     /// <summary>지금 어떤 키로 무엇이 되는지 우측 목록에 제출합니다.
-    /// E와 F는 동시에 활성화할 수 있습니다. 낮 이젤도 밤 그림처럼 F 항목으로 표시하고,
+    /// 그림을 포함한 상호작용은 E로 표시하고,
     /// 낮 이젤·밤 그림·아침 평가 그림은 선택 중 외곽선을 표시합니다.
     /// 아이템 안내는 주변 대상보다 낮은 우선순위입니다.</summary>
     private void UpdateInteractionPrompt()
@@ -150,9 +149,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (_lockedInteractable != null)
         {
             highlightTarget = ResolveHighlightTarget(_lockedInteractable);
-            eInteractionPromptKey key = _lockedInteractable is IDrawInteractable
-                ? eInteractionPromptKey.F
-                : eInteractionPromptKey.E;
+            eInteractionPromptKey key = eInteractionPromptKey.E;
             _promptHints.Add(new InteractionPromptHint(
                 key,
                 WithoutKeyPrefix(_lockedInteractable.InteractPromptText, KeyText(key)),
@@ -185,21 +182,25 @@ public sealed class PlayerInteractor : MonoBehaviour
         {
             highlightTarget = ResolveHighlightTarget(surface);
             _promptHints.Add(new InteractionPromptHint(
-                eInteractionPromptKey.F,
-                WithoutKeyPrefix(surface.InteractPromptText, "F"),
+                eInteractionPromptKey.E,
+                WithoutKeyPrefix(surface.InteractPromptText, "E"),
                 priority: 60));
         }
 
-        string interactHint = ResolveInteractHint(origin, out IInteractable interactable);
-        if (interactHint != null)
+        string interactHint = null;
+        if (surface == null)
         {
-            _promptHints.Add(new InteractionPromptHint(
-                eInteractionPromptKey.E,
-                WithoutKeyPrefix(interactHint, "E"),
-                priority: 70));
+            interactHint = ResolveInteractHint(origin, out IInteractable interactable);
+            if (interactHint != null)
+            {
+                _promptHints.Add(new InteractionPromptHint(
+                    eInteractionPromptKey.E,
+                    WithoutKeyPrefix(interactHint, "E"),
+                    priority: 70));
 
-            Transform interactHighlight = ResolveHighlightTarget(interactable);
-            if (interactHighlight != null) highlightTarget = interactHighlight;
+                Transform interactHighlight = ResolveHighlightTarget(interactable);
+                if (interactHighlight != null) highlightTarget = interactHighlight;
+            }
         }
 
         if (HeldItemUtility.IsEquipped)
@@ -360,11 +361,11 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     /// <summary>E 키 - 아이템 줍기/내려놓기, 그림 들기/놓기, 일반 상호작용을 담당합니다.
     /// 예전에는 그림 들기가 F로 따로 있었지만 아이템 줍기(E)와 어긋나서 E로 통일했습니다.
-    /// 그리기와 보강은 F(UpdateDrawing)로 분리되어 있습니다.
+    /// 그리기와 보강도 E지만 UpdateDrawing이 먼저 가까운 그림 면을 확인합니다.
     /// 우선순위: 일반 상호작용 대상 > 그림 집기 > 손에 든 아이템 내려놓기.</summary>
     private void UpdateInteract(PlayerInputFrame frame)
     {
-        // 그리기/보강(F)으로 잠긴 동안에는 E를 받지 않습니다. 그 외 대상이 이동을
+        // 그리기/보강으로 잠긴 동안에는 UpdateDrawing이 E/ESC를 받습니다. 그 외 대상이 이동을
         // 잠갔다면 시작한 키인 E로 풀어 줍니다.
         if (_lockedInteractable != null)
         {
@@ -464,22 +465,23 @@ public sealed class PlayerInteractor : MonoBehaviour
     private static void LogInteract(string branch, string target) =>
         LogPrinter.LogWarning($"[Interact] E → {branch} ({target})");
 
-    /// <summary>F 키 - 낮의 이젤 그리기와 밤의 그림 보강을 담당합니다.
-    /// 그림 들기가 E로 옮겨가면서 비게 된 Carry(F) 바인딩을 재사용합니다 -
-    /// InputActionAsset은 그대로 두고 의미만 바꿨습니다.</summary>
-    private void UpdateDrawing(PlayerInputFrame frame)
+    /// <summary>E 키로 낮의 이젤 그리기와 밤의 그림 보강을 시작·종료합니다.
+    /// 편집 중에는 ESC도 종료로 동작합니다. 입력을 처리했으면 true를 반환하여 같은 E가
+    /// 일반 상호작용이나 아이템 줍기로 이어지지 않게 합니다.</summary>
+    private bool UpdateDrawing(PlayerInputFrame frame)
     {
-        bool drawDown = frame.GetState(ePlayerInputAction.Carry) == eKeyState.Down;
+        bool drawDown = frame.GetState(ePlayerInputAction.Interact) == eKeyState.Down;
+        bool escapeDown = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
 
         if (_lockedInteractable != null)
         {
             // 그리는 면이 아닌 대상이 잠갔다면 E(UpdateInteract)가 처리합니다.
             if (!(_lockedInteractable is IDrawInteractable))
             {
-                return;
+                return false;
             }
 
-            if (drawDown)
+            if (drawDown || escapeDown)
             {
                 _lockedInteractable.Interact();
             }
@@ -490,20 +492,20 @@ public sealed class PlayerInteractor : MonoBehaviour
                 _setMovementEnabled(true);
             }
 
-            return;
+            return true;
         }
 
         // 그림을 든 채로는 그릴 수 없습니다.
         if (!drawDown || _heldCarryable != null)
         {
-            return;
+            return false;
         }
 
         Vector3 origin = transform.position + _searchOriginOffset;
         IInteractable surface = FindNearestInteractable(origin, drawSurfacesOnly: true);
         if (surface == null)
         {
-            return;
+            return false;
         }
 
         surface.Interact();
@@ -512,10 +514,12 @@ public sealed class PlayerInteractor : MonoBehaviour
             _lockedInteractable = surface;
             _setMovementEnabled(false);
         }
+
+        return true;
     }
 
     /// <param name="drawSurfacesOnly">true면 그리는 면(IDrawInteractable)만, false면
-    /// 그 외 대상만 찾습니다 - E와 F가 서로의 대상을 잡지 않게 하기 위함입니다.</param>
+    /// 그 외 대상만 찾습니다. 같은 E를 쓰지만 UpdateDrawing이 그림 면을 먼저 검사합니다.</param>
     private IInteractable FindNearestInteractable(Vector3 origin, bool drawSurfacesOnly)
     {
         Collider[] hits = Physics.OverlapSphere(origin, _interactSearchRadius);
@@ -554,7 +558,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         return nearest;
     }
 
-    // ---- Carry / Steal / Push / Throw (F/Q/R) ----
+    // ---- Carry / Steal / Push / Throw (E/Q/R) ----
 
     /// <summary>집기와 놓기는 E(UpdateInteract)로 옮겼습니다. 여기에는 밀기(Q)와
     /// 던지기(R)만 남습니다.</summary>
