@@ -21,6 +21,10 @@ public sealed class UI_RoomChat : MonoBehaviour
     private ProfanityWordList _profanityWords;
     private bool _isChatting;
     private Coroutine _activateCoroutine;
+
+    /// <summary>보낸 직후 입력창을 다시 잡으려고 기다리는 중입니다. 그 사이에 오는
+    /// 선택 해제(TMP 가 엔터 뒤에 스스로 놓습니다)를 무시하는 데 씁니다.</summary>
+    private bool _refocusPending;
     private Coroutine _releaseCoroutine;
     private RectTransform _panelRect;
     private CanvasGroup _panelCanvasGroup;
@@ -44,7 +48,8 @@ public sealed class UI_RoomChat : MonoBehaviour
         _messagePrefab.gameObject.SetActive(false);
         _input.characterLimit = ChatProtocolLimits.MaximumMessageCharacters;
         _input.lineType = TMP_InputField.LineType.SingleLine;
-        _sendButton.onClick.AddListener(SubmitAndRelease);
+        // 보내기 버튼도 엔터와 같게 둡니다. 한쪽만 창을 닫으면 규칙이 두 개가 됩니다.
+        _sendButton.onClick.AddListener(SubmitAndKeepOpen);
         _input.onSubmit.AddListener(OnInputSubmit);
         _input.onDeselect.AddListener(OnInputDeselected);
         _panelRect = (RectTransform)transform;
@@ -96,6 +101,7 @@ public sealed class UI_RoomChat : MonoBehaviour
         // 단축키를 누른 프레임에 바로 활성화하면 그 입력 자체가 채팅 첫 글자로 들어갈 수 있습니다.
         yield return null;
         _activateCoroutine = null;
+        _refocusPending = false;
         if (!_isChatting || _input == null || !_input.interactable) yield break;
         EventSystem.current?.SetSelectedGameObject(_input.gameObject);
         _input.Select();
@@ -107,6 +113,7 @@ public sealed class UI_RoomChat : MonoBehaviour
     {
         bool wasChatting = _isChatting;
         _isChatting = false;
+        _refocusPending = false;
         PlayerActionGate.IsChatBlocking = false;
         StopActivateCoroutine();
         ForceReleaseInputField();
@@ -124,9 +131,48 @@ public sealed class UI_RoomChat : MonoBehaviour
         PlayerActionGate.IsChatBlocking = false;
     }
 
-    private void OnInputSubmit(string _) => SubmitAndRelease();
-    private void OnInputDeselected(string _) { if (_isChatting) ReleaseInputFocus(); }
-    private void SubmitAndRelease() { Submit(); ReleaseInputFocus(); }
+    /// <summary>
+    /// 엔터로 보냅니다. <b>보낸 뒤에도 입력창을 닫지 않습니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// 한 줄 보낼 때마다 창이 닫히면 이어서 말하려고 매번 단축키를 다시 눌러야 합니다.
+    /// 대기방은 서로 이야기하며 기다리는 자리라 연달아 치는 것이 기본입니다.
+    ///
+    /// TMP 는 한 줄 입력창에서 엔터를 받으면 입력 상태를 스스로 놓습니다. 그래서 보낸 뒤
+    /// 다음 프레임에 다시 잡아 줍니다 — 같은 프레임에 다시 잡으면 TMP 가 그 뒤에 놓아
+    /// 버려서 소용이 없습니다.
+    /// </remarks>
+    private void OnInputSubmit(string _)
+    {
+        Submit();
+        RefocusInput();
+    }
+
+    /// <summary>
+    /// 입력창이 선택에서 풀렸습니다.
+    /// </summary>
+    /// <remarks>
+    /// 엔터로 보낸 직후에도 이 콜백이 옵니다(TMP 가 스스로 놓기 때문입니다). 그때 창을
+    /// 닫으면 <see cref="OnInputSubmit"/>이 다시 잡기 전에 닫혀 버리므로,
+    /// 다시 잡기로 예약된 동안에는 무시합니다.
+    /// </remarks>
+    private void OnInputDeselected(string _)
+    {
+        if (_refocusPending) return;
+        if (_isChatting) ReleaseInputFocus();
+    }
+
+    /// <summary>보낸 뒤 입력창을 다시 잡습니다.</summary>
+    private void RefocusInput()
+    {
+        if (!_isChatting || _input == null || !_input.interactable) return;
+        StopReleaseCoroutine();
+        StopActivateCoroutine();
+        _refocusPending = true;
+        _activateCoroutine = StartCoroutine(ActivateInputNextFrame());
+    }
+
+    private void SubmitAndKeepOpen() { Submit(); RefocusInput(); }
 
     private void Submit()
     {
@@ -220,6 +266,7 @@ public sealed class UI_RoomChat : MonoBehaviour
         StopPanelTransition();
         ApplyHiddenPanelState();
         _isChatting = false;
+        _refocusPending = false;
         PlayerActionGate.IsChatBlocking = false;
         ForceReleaseInputField();
     }
@@ -227,7 +274,7 @@ public sealed class UI_RoomChat : MonoBehaviour
     private void OnDestroy()
     {
         PlayerActionGate.IsChatBlocking = false;
-        if (_sendButton != null) _sendButton.onClick.RemoveListener(SubmitAndRelease);
+        if (_sendButton != null) _sendButton.onClick.RemoveListener(SubmitAndKeepOpen);
         if (_input != null)
         {
             _input.onSubmit.RemoveListener(OnInputSubmit);

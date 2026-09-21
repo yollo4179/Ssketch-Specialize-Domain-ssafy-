@@ -70,6 +70,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _startView.SettingsRequested += OnSettingsRequested;
         _startView.MakersRequested += OnMakersRequested;
         _startView.NicknameSubmitted += OnNicknameSubmitted;
+        _startView.NicknameEditorRequested += OnNicknameEditorRequested;
         _startView.ExitRequested += OnExitRequested;
         _createRoomView.CreateRequested += OnCreateRoomRequested;
         _createRoomView.BackRequested += OnCreateRoomBackRequested;
@@ -104,6 +105,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
         _startView.SettingsRequested -= OnSettingsRequested;
         _startView.MakersRequested -= OnMakersRequested;
         _startView.NicknameSubmitted -= OnNicknameSubmitted;
+        _startView.NicknameEditorRequested -= OnNicknameEditorRequested;
         _startView.ExitRequested -= OnExitRequested;
         if (_createRoomView != null)
         {
@@ -185,6 +187,41 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             ConnectAndCreateRoom(request, _userProfile.Nickname);
     }
 
+    /// <summary>로비에서 간판 하나가 여는 화면입니다.</summary>
+    private enum LobbyScreen { None, CreateRoom, RoomJoin, Settings, Credits }
+
+    /// <summary>
+    /// 지정한 화면만 남기고 나머지 로비 화면을 닫습니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 로비 화면들은 간판을 가리지 않고 <b>옆에 겹치도록</b> 놓여 있습니다. 간판이 계속
+    /// 눌리는 것이 의도이고(다른 메뉴로 가는 유일한 출구입니다), 그래서 화면이 떠 있는
+    /// 채로 다른 간판을 누를 수 있습니다. 그때 새 화면만 열면 <b>둘이 겹쳐 뜹니다.</b>
+    /// </para>
+    /// <para>
+    /// 예전에는 각 처리기가 자기가 아는 화면만 닫았습니다 — 방 만들기는 방 목록만 닫고,
+    /// 설정은 아무것도 닫지 않는 식이라 조합에 따라 구멍이 생겼습니다. 닫는 규칙을 한
+    /// 곳에 모아 두면 화면이 늘어나도 여기만 고치면 됩니다.
+    /// </para>
+    /// <para>
+    /// 닉네임 카드는 여기서 다루지 않습니다. 그 카드는 스스로 간판(<c>MenuPanel</c>)을
+    /// 꺼서, 떠 있는 동안에는 다른 간판을 누를 수 없습니다.
+    /// </para>
+    /// </remarks>
+    private void ShowOnly(LobbyScreen screen)
+    {
+        if (screen != LobbyScreen.CreateRoom) _uiManager.Close<UI_CreateRoom>();
+        if (screen != LobbyScreen.RoomJoin)
+        {
+            // 비밀번호 모달은 방 목록에 딸린 것이라 목록과 함께 사라져야 합니다.
+            _uiManager.Close<UI_RoomPasswordModal>();
+            _uiManager.Close<UI_RoomJoin>();
+        }
+        if (screen != LobbyScreen.Settings) _uiManager.Close<UI_Settings>();
+        if (screen != LobbyScreen.Credits) _startView.HideCredits();
+    }
+
     private void OnCreateRoomScreenRequested()
     {
         if (!_userProfile.HasNickname)
@@ -192,7 +229,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         // 방 만들기 패널은 좌측 로고와 간판을 가리지 않고 오른쪽에 겹칩니다.
         // 간판은 계속 보이고 계속 눌립니다 - 다른 메뉴로 넘어가는 유일한 출구입니다.
-        _uiManager.Close<UI_RoomJoin>();
+        ShowOnly(LobbyScreen.CreateRoom);
         _createRoomView.Prepare();
         _uiManager.Open<UI_CreateRoom>();
     }
@@ -207,14 +244,21 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
     private void OnJoinLobbyRequested()
     {
-        if (_userProfile.HasNickname)
-            ConnectAndLoadRooms(_userProfile.Nickname);
+        if (!_userProfile.HasNickname) return;
+
+        // 접속과 목록 조회는 시간이 걸립니다. 그 사이에도 떠 있던 화면은 바로 닫아야
+        // 합니다 — 목록이 도착할 때 닫으면 설정 창이 몇 초 동안 겹쳐 남습니다.
+        ShowOnly(LobbyScreen.RoomJoin);
+        ConnectAndLoadRooms(_userProfile.Nickname);
     }
 
     private void OnRandomJoinRequested()
     {
-        if (_userProfile.HasNickname)
-            ConnectAndJoinRandomRoom(_userProfile.Nickname);
+        if (!_userProfile.HasNickname) return;
+
+        // 랜덤 참가는 화면을 열지 않고 바로 방으로 들어갑니다. 떠 있던 것은 닫습니다.
+        ShowOnly(LobbyScreen.None);
+        ConnectAndJoinRandomRoom(_userProfile.Nickname);
     }
 
     private void OnRefreshRoomsRequested() => RefreshRooms();
@@ -588,7 +632,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             // 방 목록도 방 만들기처럼 메인 화면 위에 겹칩니다. 간판은 계속 눌립니다.
             // 목록 뒤의 메인 화면에는 초기 로딩 busy 상태를 남기지 않습니다.
             _startView.ShowMainMenu();
-            _uiManager.Close<UI_CreateRoom>();
+            ShowOnly(LobbyScreen.RoomJoin);
             _uiManager.Open<UI_RoomJoin>();
         }
     }
@@ -685,6 +729,7 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     private void OnSettingsRequested()
     {
         _startView.ShowMainMenu();
+        ShowOnly(LobbyScreen.Settings);
         _uiManager.Open<UI_Settings>();
     }
 
@@ -698,8 +743,12 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
     /// 화면 전환 없이 그 자리에서 덮어 띄웁니다.</summary>
     private void OnMakersRequested()
     {
+        ShowOnly(LobbyScreen.Credits);
         _startView.ShowCredits();
     }
+
+    /// <summary>닉네임 카드가 열리기 전에 다른 로비 화면을 모두 닫습니다.</summary>
+    private void OnNicknameEditorRequested() => ShowOnly(LobbyScreen.None);
 
     private async Task ShowRoomFailureAndDisconnectAsync(string message)
     {

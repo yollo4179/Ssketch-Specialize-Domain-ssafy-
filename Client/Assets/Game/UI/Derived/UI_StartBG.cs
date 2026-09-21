@@ -39,6 +39,15 @@ public sealed class UI_StartBG : UIWindow
     public event Action SettingsRequested;
     public event Action MakersRequested;
     public event Action<string> NicknameSubmitted;
+
+    /// <summary>
+    /// 닉네임 카드를 열려고 합니다. 진입점이 먼저 다른 화면을 닫으라고 알리는 신호입니다.
+    /// </summary>
+    /// <remarks>
+    /// 카드는 이 화면이 스스로 엽니다(간판 클릭). 그런데 설정이나 방 목록이 떠 있는지는
+    /// 이 화면이 알 수 없으므로, 닫는 일은 그것들을 아는 진입점에 맡깁니다.
+    /// </remarks>
+    public event Action NicknameEditorRequested;
     public event Action ExitRequested;
 
     public UI_CreateRoom CreateRoomView =>
@@ -161,7 +170,8 @@ public sealed class UI_StartBG : UIWindow
     /// <summary>제작진 판을 엽니다. 메뉴는 그대로 두고 위에 덮습니다.</summary>
     public void ShowCredits() => _creditsPanel.SetActive(true);
 
-    private void HideCredits() => _creditsPanel.SetActive(false);
+    /// <summary>제작진 판을 닫습니다. 다른 화면으로 넘어갈 때 진입점이 부릅니다.</summary>
+    public void HideCredits() => _creditsPanel.SetActive(false);
 
     public void ShowProfileSaveError(string message)
     {
@@ -204,6 +214,7 @@ public sealed class UI_StartBG : UIWindow
 
     private void ShowNicknameEditor()
     {
+        NicknameEditorRequested?.Invoke();
         _menuPanel.SetActive(false);
         _welcomeBox.SetActive(false);
         _nicknamePanel.SetActive(true);
