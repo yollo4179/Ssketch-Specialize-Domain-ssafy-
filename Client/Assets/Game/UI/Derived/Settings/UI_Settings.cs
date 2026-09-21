@@ -83,9 +83,12 @@ public sealed class UI_Settings : UIWindow
         new ControlDef("오른쪽 이동", "Move", "캐릭터를 오른쪽으로 이동합니다.", null, "right"),
         new ControlDef("달리기", "Run", "누르고 있는 동안 더 빠르게 이동합니다."),
         new ControlDef("점프", "Jump", "캐릭터가 뛰어오릅니다."),
-        new ControlDef("상호작용·집기", "Interact", "문을 열고, 물건을 집거나 내려놓습니다.", "행동"),
-        new ControlDef("그리기·보강", "Carry", "이젤에서 그리기를 시작하거나 그림을 보강합니다."),
-        new ControlDef("밀기", "Push", "근처의 들 수 있는 물체를 밀어냅니다."),
+        // 상호작용과 그리기·보강은 키가 달라야 합니다. 이젤 옆에 무기가 있거나 밤에 걸린
+        // 그림 앞에 서면 둘 다 되는 자리라, 한 키로 쓰면 무엇이 될지 알 수 없습니다.
+        // 같은 키를 고르면 TryFindConflict가 막습니다.
+        new ControlDef("상호작용·집기", "Interact", "문을 열고, 무기나 그림을 집거나 내려놓습니다.", "행동"),
+        new ControlDef("그리기·보강", "Carry", "이젤에서 그리기를 시작·종료하고, 밤에는 걸린 그림을 보강합니다."),
+        // 밀기(Push, Q)는 게임에서 쓰지 않아 목록에서 뺐습니다.
         new ControlDef("던지기·재장전", "Throw", "그림을 던지거나 장착한 무기를 재장전합니다."),
         new ControlDef("공격·사용", "Attack", "장착한 도구나 무기를 사용합니다."),
         new ControlDef("장착 아이템 버리기", "DropWeapon", "현재 손에 든 무기를 바닥에 내려놓습니다."),
@@ -255,11 +258,13 @@ public sealed class UI_Settings : UIWindow
     private void BuildDisplay()
     {
         SettingsValues.DisplayValues d = _settings.Current.display;
-        // 전체화면(ExclusiveFullScreen)은 뺐습니다 — 고르면 Windows 디스플레이 모드가 실제로
-        // 바뀌어 바탕화면 아이콘 크기와 배치까지 흐트러지고, 게임을 꺼도 그대로 남습니다.
-        // 저장값은 1=테두리 없는 창 / 2=창 모드라 칸 번호와 다릅니다. 표로 갈라 둡니다.
+        // 독점 전체화면(ExclusiveFullScreen)은 뺐습니다 — 고르면 Windows 디스플레이 모드가
+        // 실제로 바뀌어 바탕화면 아이콘 크기와 배치까지 흐트러지고, 게임을 꺼도 그대로
+        // 남습니다. 화면에 "전체화면"이라고 적힌 칸은 테두리 없는 창(FullScreenWindow)
+        // 입니다 — 플레이어에게는 둘이 똑같이 화면을 꽉 채운 모습이라 익숙한 이름을 씁니다.
+        // 저장값은 1=전체화면(테두리 없음) / 2=창 모드라 칸 번호와 다릅니다. 표로 갈라 둡니다.
         int[] modeValues = { 1, 2 };
-        string[] modes = { "테두리 없는 창", "창 모드" };
+        string[] modes = { WindowModeLabel(1), WindowModeLabel(2) };
         int modeIndex = Mathf.Max(0, Array.IndexOf(modeValues, d.windowMode));
         AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, modeIndex, value =>
         { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(modeValues[value], x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTabKeepingFocus(); });
@@ -274,7 +279,7 @@ public sealed class UI_Settings : UIWindow
         int selected = DisplayResolutions.FindClosestIndex(
             resolutions, d.resolutionWidth, d.resolutionHeight);
         UI_SettingsRowDropdown resolution = AddDropdown("해상도", d.windowMode == 1
-            ? "테두리 없는 창에서는 모니터 기본 해상도를 사용합니다."
+            ? "전체화면에서는 모니터 기본 해상도를 사용합니다."
             : "16:9 표준 해상도 중에서 고릅니다. 모니터 권장 해상도와 같은 값을 권장합니다.",
             resolutionLabels, selected, value =>
             { DisplayResolutions.Option option = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, option.Width, option.Height, x.vsync, x.graphicPreset); });
@@ -552,15 +557,23 @@ public sealed class UI_Settings : UIWindow
         if (_settings.Apply())
         {
             SettingsValues.DisplayValues d = _settings.Current.display;
+            // 전체화면은 저장된 해상도가 아니라 모니터 해상도로 뜹니다(SettingsService.ApplyDisplay).
+            // 저장값을 그대로 찍으면 실제 화면과 다른 숫자를 보여 줍니다.
+            int shownWidth = d.resolutionWidth, shownHeight = d.resolutionHeight;
+            if (d.windowMode != 2) DisplayResolutions.NativeSize(out shownWidth, out shownHeight);
             _modal.Prepare(UI_SettingsModal.Kind.Revert, "이 화면 설정을 유지할까요?",
                 "화면이 잘 보이지 않으면 잠시 기다리세요. 이전 설정으로 자동 복원됩니다.",
                 "이전 설정으로", () => { _settings.RevertDisplay(); CloseModal(); RenderTab(); ShowToast("이전 화면 설정으로 되돌렸어요."); },
                 "이대로 사용", () => { _settings.ConfirmDisplay(); CloseModal(); ShowToast("설정을 적용했어요."); },
-                summary: $"{d.resolutionWidth} × {d.resolutionHeight} · {(d.windowMode == 2 ? "창 모드" : "테두리 없는 창")}");
+                summary: $"{shownWidth} × {shownHeight} · {WindowModeLabel(d.windowMode)}");
             _ui.Open<UI_SettingsModal>();
         }
         else ShowToast("설정을 적용했어요.");
     }
+
+    /// <summary>화면 모드 저장값을 화면에 찍을 이름으로 바꿉니다. 2 말고는 전부 전체화면입니다
+    /// (SettingsService.ClampWindowMode와 같은 규칙).</summary>
+    private static string WindowModeLabel(int windowMode) => windowMode == 2 ? "창 모드" : "전체화면";
 
     private void CloseModal() => _ui.Close<UI_SettingsModal>();
     private void ShowToast(string message) { _toast.SetMessage(message); _ui.Open<UI_SettingsToast>(); }
@@ -695,7 +708,10 @@ public sealed class UI_Settings : UIWindow
         return false;
     }
 
-    private static bool IsRequiredPrimary(ControlDef def) => def.action == "Move" || def.action == "Attack";
+    /// <summary>기본 키를 비우면 게임을 진행할 수 없는 조작입니다. 그리기·보강(Carry)은 E와
+    /// 나뉜 뒤로 그림을 그릴 유일한 키라 여기에 넣었습니다.</summary>
+    private static bool IsRequiredPrimary(ControlDef def) =>
+        def.action == "Move" || def.action == "Attack" || def.action == "Interact" || def.action == "Carry";
 
     private static bool IsClearCommand(string path) => PathEndsWith(path, "backspace") || PathEndsWith(path, "delete");
 
