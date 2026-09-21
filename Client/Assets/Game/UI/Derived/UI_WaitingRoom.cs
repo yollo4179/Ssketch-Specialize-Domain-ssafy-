@@ -8,6 +8,9 @@ using UnityEngine.UI;
 public sealed class UI_WaitingRoom : MonoBehaviour
 {
     private const float PlayerRowSpacing = 6f;
+
+    /// <summary>참가자 목록 안쪽 여백입니다.</summary>
+    private const int PlayersListPadding = 4;
     private const float PanelTransitionDuration = .14f;
     private const float PanelTransitionOffset = 72f;
     /// <remarks>
@@ -44,6 +47,9 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     private uint _localSkinId;
     private bool _canChangeLocalSkin;
     private TextMeshProUGUI _toggleLabel;
+
+    /// <summary>"참가자" 머리글입니다. 인원 수를 여기에 붙입니다.</summary>
+    private TextMeshProUGUI _playersHeaderLabel;
     private GameObject _roomCodePanel;
     private TextMeshProUGUI _roomCodeLabel;
     private string _toggleSummary = "대기방";
@@ -109,9 +115,9 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _canChangeLocalSkin = !busy && me != null;
         if (me != null) _localSkinId = me.SkinId;
         _title.text = string.IsNullOrWhiteSpace(room.Title) ? "제목 없는 방" : room.Title;
-        _details.text = $"방 ID  {room.RoomId}     인원  {room.PlayerCount}/{room.MaximumPlayers}\n" +
-            $"라운드  {room.MaxDay}     공개  {(room.IsPrivate ? "비공개" : "공개")}     " +
-            $"상태  {StateText(room.State)}";
+        _details.text =
+            $"방 제목 : {Shorten(_title.text, DetailsTitleLimit)}\n" +
+            $"총 라운드 : {room.MaxDay}     공개 여부 : {(room.IsPrivate ? "비공개" : "공개")}";
 
         LayoutElement playersLayout = _playersRoot.GetComponent<LayoutElement>();
         if (playersLayout != null)
@@ -121,9 +127,15 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         int readyPlayers = 0;
         for (int i = 0; i < room.Players.Count; i++)
             if (room.Players[i].Id == room.HostPlayerId || room.Players[i].IsReady) readyPlayers++;
-        _toggleSummary =
-            $"{_title.text}  ·  {room.PlayerCount}/{room.MaximumPlayers}명  ·  준비 {readyPlayers}/{room.PlayerCount}";
+        // 인원·준비 수는 접은 상태에서 유일하게 보이는 정보라 <b>반드시</b> 남겨야 합니다.
+        // 제목을 그 뒤에 맞춰 줄입니다.
+        string summarySuffix =
+            $"  ·  {room.PlayerCount}/{room.MaximumPlayers}명  ·  준비 {readyPlayers}/{room.PlayerCount}";
+        _toggleSummary = FitTitle(_toggleLabel, _title.text, summarySuffix) + summarySuffix;
         RefreshToggleLabel();
+
+        if (_playersHeaderLabel != null)
+            _playersHeaderLabel.text = $"참가자  ({room.PlayerCount}/{room.MaximumPlayers})";
 
         for (int i = 0; i < room.MaximumPlayers; i++)
         {
@@ -220,10 +232,69 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _panelTransition = StartCoroutine(AnimatePanelTransition(expanded));
     }
 
+    /// <summary>접은 막대에 쓰는 제목 길이 상한입니다.</summary>
+    private const int SummaryTitleLimit = 12;
+
+    /// <summary>펼친 방 정보에 쓰는 제목 길이 상한입니다.</summary>
+    private const int DetailsTitleLimit = 12;
+
+    /// <summary>방 정보를 왼쪽에서 얼마나 들여 쓸지입니다. 종이 왼쪽 위 장식(잎사귀·
+    /// 테이프)을 피하는 값이라, 배경 그림이 바뀌면 여기를 같이 맞춰야 합니다.</summary>
+    private const float DetailsLeftInset = 96f;
+
+    /// <summary>
+    /// 글자 수로 잘라 말줄임표를 붙입니다.
+    /// </summary>
+    /// <remarks>
+    /// TMP 의 자동 말줄임(Overflow.Ellipsis)을 쓰지 않는 이유는, 여기서는 <b>한 줄 안의
+    /// 일부만</b> 잘라야 하기 때문입니다. 줄 전체에 걸면 제목 뒤에 붙는 인원·준비 수까지
+    /// 함께 잘려 나갑니다 — 정작 지켜야 할 쪽이 사라집니다.
+    ///
+    /// 폭이 아니라 글자 수로 재는 것은 한글·영문·숫자가 섞여도 결과가 예측 가능해서입니다.
+    /// 폭으로 맞추려면 글꼴과 해상도까지 따라다녀야 합니다.
+    /// </remarks>
+    /// <summary>
+    /// 뒤에 붙는 글(<paramref name="suffix"/>)이 <b>잘리지 않도록</b> 제목을 줄입니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 글자 수가 아니라 <b>실제로 그려지는 폭</b>으로 잽니다. 한글은 27pt 에서 한 자가
+    /// 알파벳 두 자에 가깝기 때문에, 글자 수로 상한을 두면 한글 제목에서는 넘치고
+    /// 알파벳 제목에서는 쓸데없이 일찍 잘립니다.
+    /// </para>
+    /// <para>
+    /// TMP 의 자동 말줄임에 맡길 수 없습니다. 그쪽은 <b>줄 끝</b>부터 자르므로, 정작
+    /// 남겨야 할 인원·준비 수가 먼저 사라집니다 — 지금 증상이 바로 그것입니다.
+    /// </para>
+    /// </remarks>
+    private static string FitTitle(TextMeshProUGUI label, string title, string suffix)
+    {
+        if (label == null || string.IsNullOrEmpty(title)) return title;
+
+        float available = label.rectTransform.rect.width;
+        if (available <= 1f) return Shorten(title, SummaryTitleLimit);   // 레이아웃 전
+
+        if (label.GetPreferredValues(title + suffix).x <= available) return title;
+
+        for (int length = title.Length - 1; length >= 1; length--)
+        {
+            string candidate = title.Substring(0, length) + "…";
+            if (label.GetPreferredValues(candidate + suffix).x <= available) return candidate;
+        }
+        return "…";
+    }
+
+    private static string Shorten(string value, int limit)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= limit) return value;
+        return value.Substring(0, Mathf.Max(1, limit - 1)) + "…";
+    }
+
     private void RefreshToggleLabel()
     {
-        if (_toggleLabel != null)
-            _toggleLabel.text = $"[Tab]  {_toggleSummary}";
+        // [Tab] 안내를 빼서 제목에 쓸 폭을 그만큼 돌려줍니다. 여는 키는 오른쪽 ▼ 와
+        // 상호작용 안내가 이미 알려 줍니다.
+        if (_toggleLabel != null) _toggleLabel.text = _toggleSummary;
     }
 
     private void ApplyCompactLayout()
@@ -264,7 +335,12 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         _details.fontSize = 26f;
         _details.fontStyle = FontStyles.Bold;
         _details.color = WoodInkDim;
-        _details.alignment = TextAlignmentOptions.Center;
+        // 가운데 정렬을 쓰지 않습니다. 가운데에 맞추면 줄이 길어질 때 <b>양쪽으로</b>
+        // 자라는데, 종이 왼쪽 위에는 잎사귀·테이프 장식이 그려져 있어 왼쪽으로 자란
+        // 글자가 그 밑으로 들어갑니다. 왼쪽으로 맞추고 장식을 피할 만큼 들여쓰면
+        // 줄은 오른쪽 빈 곳으로만 자랍니다 — 아래 "참가자" 목록과도 줄이 맞습니다.
+        _details.alignment = TextAlignmentOptions.Left;
+        _details.margin = new Vector4(DetailsLeftInset, 0f, 0f, 0f);
         _status.fontSize = 25f;
         _status.fontStyle = FontStyles.Bold;
         _status.color = StatusAccent;
@@ -272,6 +348,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         SetPreferredHeight(_status, 36f);
 
         Transform playersHeader = _playersRoot.parent.Find("PlayersHeaderLabel");
+        _playersHeaderLabel = playersHeader != null
+            ? playersHeader.GetComponent<TextMeshProUGUI>() : null;
         if (playersHeader != null)
         {
             TextMeshProUGUI headerLabel = playersHeader.GetComponent<TextMeshProUGUI>();
@@ -280,6 +358,12 @@ public sealed class UI_WaitingRoom : MonoBehaviour
                 headerLabel.fontSize = 27f;
                 headerLabel.fontStyle = FontStyles.Bold;
                 headerLabel.color = WoodInk;
+
+                // 머리글은 콘텐츠 루트의 직계 자식이라 왼쪽 여백(52)에서 바로 시작하지만,
+                // 이름은 목록 여백과 행 여백을 <b>두 번</b> 더 지나고서야 시작합니다.
+                // 그 차이만큼 머리글을 들여써야 "참가자" 와 "1. …" 의 줄이 맞습니다.
+                headerLabel.margin = new Vector4(
+                    PlayersListPadding + UI_WaitingRoomPlayerRow.HorizontalPadding, 0f, 0f, 0f);
             }
             SetPreferredHeight(playersHeader, 38f);
         }
@@ -287,7 +371,8 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         VerticalLayoutGroup playersLayout = _playersRoot.GetComponent<VerticalLayoutGroup>();
         if (playersLayout != null)
         {
-            playersLayout.padding = new RectOffset(4, 4, 4, 4);
+            playersLayout.padding = new RectOffset(
+                PlayersListPadding, PlayersListPadding, PlayersListPadding, PlayersListPadding);
             playersLayout.spacing = PlayerRowSpacing;
         }
 
@@ -547,6 +632,4 @@ public sealed class UI_WaitingRoom : MonoBehaviour
     }
     private static RoomPlayer Find(RoomSnapshot room, ulong id)
     { for (int i = 0; i < room.Players.Count; i++) if (room.Players[i].Id == id) return room.Players[i]; return null; }
-    private static string StateText(RoomState state) => state switch
-    { RoomState.Waiting => "대기", RoomState.Loading => "로딩", RoomState.Playing => "게임 중", RoomState.Finished => "종료", _ => state.ToString() };
 }
