@@ -156,6 +156,36 @@
 
 
 
+## 2026-09-21 — 설정 창: 화면 설정이 빌드에서 실제로 어떻게 동작하는가
+
+`fix/settings-resolution-native-cap` 기준이다. **아래 네 가지는 2026-09-20 항목의 서술을
+덮어쓴다.** 규칙의 주인은 `Docs/UI/SETTINGS_UI.md` §7.1·§8.5다.
+
+- **화면 모드는 두 칸뿐이다** — `테두리 없는 창`(저장값 1) / `창 모드`(저장값 2).
+  전체화면(`ExclusiveFullScreen`)은 뺐다. Windows 디스플레이 모드를 실제로 바꿔서 바탕화면
+  아이콘 배치가 흐트러지고 게임을 꺼도 돌아오지 않기 때문이다. 0이 든 예전
+  `gameSettings.json`은 불러올 때 1로 이관된다(`version`은 그대로 2다).
+  **선택기 칸 번호(0/1)와 저장값(1/2)이 다르다** — `UI_Settings.BuildDisplay`의
+  `modeValues` 표를 거치지 않고 칸 번호를 넘기면 조용히 틀린다.
+- **해상도 목록의 상한과 "테두리 없는 창"이 쓰는 크기는 모니터 네이티브다**
+  (`DisplayResolutions.NativeSize` = `Screen.resolutions`의 최댓값).
+  `Screen.currentResolution`은 **빌드에서 "지금 실행 중인 해상도"라 쓰면 안 된다** —
+  개발 PC에서는 2880×1800이 상한이고, 1280×720으로 실행 중이어도 목록은 그대로 5칸이다.
+- **수직동기화는 품질 레벨을 건 뒤에 걸린다.** `vSyncCount`는 품질 레벨마다 저장되는
+  값이라 순서가 반대면 `SetQualityLevel`이 0으로 덮어쓴다.
+- **바꾼 키는 `SaveBindingOverridesAsJson()` 문자열 그대로 저장된다.** 내용을 보고 거르지
+  않는다. 예전 필터가 `"overridePath"`를 찾았는데 실제 키는 `"path"`라 바꾼 키가 전부
+  버려지고 있었다.
+
+**실제 빌드에서 찍힌 값**(`LogTag.Settings`, 2026-09-21):
+`화면 적용: 2880×1800 / FullScreenWindow / 수직동기화 1 / 품질 보통`,
+`화면 적용: 1920×1080 / Windowed / 수직동기화 0 / 품질 보통`.
+이 로그는 **기본이 꺼짐**이다 — 보려면 `LogPrinter`의 `LogTag.Settings`를 켜고 개발 빌드를
+만든다. 빌드 로그는 `%USERPROFILE%\AppData\LocalLow\TeamSSketch\SSketch\Player.log`.
+
+EditMode `SettingsServiceTests` 34/34 통과(2026-09-21 10:29). 전체 스위트(745개)는 이번에
+돌리지 않았다.
+
 ## 2026-09-20 — 설정 창 동작 검증 · 해상도 드롭다운 · 페이즈 시간 문서화
 
 ### 설정 창이 실제로 반영되는지 확인했다
@@ -188,7 +218,9 @@ Play Mode(StartScene)에서 설정 창을 열어 행을 직접 조작하고 결�
 2. **테두리 없는 창이 안내와 다르게 동작했다.**
    설정 창은 "테두리 없는 창에서는 바탕화면 해상도를 사용합니다"라고 안내하고 행을
    잠그는데, `Screen.SetResolution`에는 저장된 해상도를 그대로 넘기고 있었다. 이제
-   `FullScreenWindow`일 때 `Screen.currentResolution`을 넘긴다.
+   `FullScreenWindow`일 때 바탕화면 해상도를 넘긴다.
+   *(2026-09-21 정정: `Screen.currentResolution`이 아니라 `DisplayResolutions.NativeSize`다.
+   빌드에서 currentResolution 은 실행 중 해상도라 낮은 해상도에 눌러앉았다. 위 항목 참고.)*
 
 ### 해상도 설정을 16:9 표준 + 드롭다운으로 바꿨다
 
