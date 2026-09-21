@@ -301,11 +301,17 @@ public sealed class SettingsService : IDisposable
 
     private static void ApplyDisplay(SettingsValues.DisplayValues display)
     {
-        QualitySettings.vSyncCount = display.vsync ? 1 : 0;
         string[] levels = QualitySettings.names;
         int qualityIndex = Array.IndexOf(levels, display.graphicPreset);
         if (qualityIndex >= 0)
             QualitySettings.SetQualityLevel(qualityIndex, true);
+
+        // 수직동기화는 <b>품질 레벨을 바꾼 뒤에</b> 걸어야 합니다. vSyncCount 는 전역이
+        // 아니라 품질 레벨마다 저장되는 값이라, SetQualityLevel 이 그 레벨에 적혀 있던
+        // 값(우리 프로젝트는 세 레벨 모두 0)으로 덮어씁니다. 순서가 반대였을 때는
+        // 수직동기화를 켜도 항상 0 으로 눌렸습니다 — 빌드 로그로 확인했습니다.
+        QualitySettings.vSyncCount = display.vsync ? 1 : 0;
+
         ApplyCameraAntialiasing(display.graphicPreset);
 
         // 여기서부터는 빌드에서만 돕니다. 에디터에서 Screen.SetResolution을 부르면 Game
@@ -341,6 +347,18 @@ public sealed class SettingsService : IDisposable
         }
 
         Screen.SetResolution(width, height, mode);
+
+        // 무엇을 실제로 걸었는지 남깁니다. 화면 설정은 "눌렀는데 적용이 됐는지" 밖에서
+        // 확인할 방법이 마땅치 않습니다 — 에디터는 이 구간을 통째로 건너뛰고, 빌드는
+        // 들여다볼 수가 없어서 팀이 같은 질문을 반복했습니다.
+        //
+        // <b>보려면 LogPrinter 의 LogTag.Settings 를 true 로 켜고 개발 빌드를 만드십시오.</b>
+        // 기본은 꺼짐입니다 — 이 태그는 설정 창이 탭을 그릴 때마다도 찍어서 평소에는
+        // 시끄럽습니다. 빌드의 Player.log 는
+        // %USERPROFILE%\AppData\LocalLow\TeamSSketch\SSketch\Player.log 에 있습니다.
+        LogPrinter.Log(LogTag.Settings,
+            $"[Settings] 화면 적용: {width}×{height} / {mode} / 수직동기화 {QualitySettings.vSyncCount} / " +
+            $"품질 {QualitySettings.names[QualitySettings.GetQualityLevel()]}");
     }
 
     private static void ApplyCameraAntialiasing(string preset)

@@ -400,6 +400,25 @@ public sealed class SettingsServiceTests
         Assert.AreEqual("보통", current.display.graphicPreset);
     }
 
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public void 수직동기화는_품질_레벨에_덮어써지지_않는다(bool vsync, int expected)
+    {
+        // vSyncCount 는 전역이 아니라 품질 레벨마다 저장되는 값이다. 그래서
+        // SetQualityLevel 을 vSyncCount 를 건 뒤에 부르면 레벨에 적혀 있던 값(이 프로젝트는
+        // 세 레벨 모두 0)이 우리 설정을 덮어썼고, 수직동기화를 켜도 항상 꺼졌다.
+        using var settings = new SettingsService(_tempPath, Defaults());
+        SettingsValues.DisplayValues d = settings.Current.display;
+
+        settings.SetDisplay(d.windowMode, d.resolutionWidth, d.resolutionHeight, vsync, "높음");
+        if (settings.Apply()) settings.ConfirmDisplay();
+
+        Assert.AreEqual(expected, QualitySettings.vSyncCount,
+            "품질 레벨을 바꾸면서 수직동기화 설정이 덮어써졌습니다.");
+        Assert.AreEqual("높음", QualitySettings.names[QualitySettings.GetQualityLevel()],
+            "품질 레벨도 함께 적용돼야 합니다.");
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // 바꾼 키 배치(inputOverrides)
     //
