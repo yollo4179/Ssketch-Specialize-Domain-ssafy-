@@ -274,7 +274,7 @@ public sealed class UI_Settings : UIWindow
         int selected = DisplayResolutions.FindClosestIndex(
             resolutions, d.resolutionWidth, d.resolutionHeight);
         UI_SettingsRowDropdown resolution = AddDropdown("해상도", d.windowMode == 1
-            ? "테두리 없는 창에서는 바탕화면 해상도를 사용합니다."
+            ? "테두리 없는 창에서는 모니터 기본 해상도를 사용합니다."
             : "16:9 표준 해상도 중에서 고릅니다. 모니터 권장 해상도와 같은 값을 권장합니다.",
             resolutionLabels, selected, value =>
             { DisplayResolutions.Option option = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, option.Width, option.Height, x.vsync, x.graphicPreset); });
