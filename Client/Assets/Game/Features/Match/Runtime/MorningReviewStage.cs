@@ -138,7 +138,8 @@ public sealed class MorningReviewStage
         if (_cutscene != null) return;
         if (_gallery == null) return;
 
-        _cutscene = EvaluationCutscene.Play(_gallery.Stands);
+        int roomPlayerCount = _services.Room?.Current?.PlayerCount ?? 0;
+        _cutscene = EvaluationCutscene.Play(_gallery.Stands, roomPlayerCount);
     }
 
     private void OnReviewRequested(ReviewStand stand)

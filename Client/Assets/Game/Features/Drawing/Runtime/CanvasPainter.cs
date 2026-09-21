@@ -315,7 +315,18 @@ public sealed class CanvasPainter : MonoBehaviour
         GetComponent<DrawingHud>()?.Hide();
         PlayerCameraController.Local?.EndFixedView(_editingViewTarget);
         _editingViewTarget = null;
-        PlayerCameraController.SuppressCursorLock = _previousSuppressCursorLock;
+        if (_previousSuppressCursorLock)
+        {
+            // 다른 UI가 먼저 커서를 풀어 둔 상태에서 편집을 시작했다면 그 소유권을
+            // 빼앗지 않습니다. 해당 UI가 닫힐 때 자기 커서 상태를 복구합니다.
+            PlayerCameraController.SuppressCursorLock = true;
+        }
+        else
+        {
+            // 그리기 HUD를 닫으면 시스템 커서가 다시 표시되므로, 일반 게임플레이로
+            // 돌아가는 경로에서는 잠금과 숨김을 함께 즉시 복구합니다.
+            PlayerCameraController.RestoreGameplayCursor();
+        }
         PlayerCameraController.SuppressViewToggle = _previousSuppressViewToggle;
         PaintingEasel.SetAnyPaintingActive(false);
     }

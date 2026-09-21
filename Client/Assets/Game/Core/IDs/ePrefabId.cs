@@ -206,6 +206,10 @@
     // 한가운데(0,0,0)로 올라왔습니다 — 자리는 EvaluationGalleryConfig 의 Origin 입니다.
     EVALUATION_GALLERY = 654,
 
+    // 평가 결과 컷신의 점수·한줄평 패널입니다. EvaluationCutscene이 결과 페이즈 동안
+    // 한 번 만들고 서버의 다음 페이즈 신호에서 함께 정리합니다.
+    EVALUATION_RESULT_PANEL = 655,
+
     // ── 무기 번호 660~700 ────────────────────────────────────────────────
     //
     // 프리팹은 PICKUP_CATALOG_WEAPON(625) 하나를 전부 공유하고, 번호만 무기별로
