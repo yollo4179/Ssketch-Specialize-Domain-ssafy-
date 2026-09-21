@@ -137,6 +137,27 @@ public sealed class GameLoopClientServiceTests
     }
 
     [Test]
+    public void FinalTie_AllowsEvaluationResultToDeathmatchTransition()
+    {
+        _network.Publish(new GameLoopStartNotification(
+            10, 20, 3, 3, ServerGameLoopPhase.EvaluationResult, 1000, 6000));
+        _network.Publish(new GamePhaseStartNotification(
+            10, 20, 3, ServerGameLoopPhase.EvaluationResult, 1000, 6000));
+        _network.Publish(new GamePhaseEndNotification(
+            10, 21, 3, ServerGameLoopPhase.EvaluationResult,
+            GameLoopPhaseEndReason.TimerExpired, 6000));
+        _network.Publish(new GamePhaseTransitionNotification(
+            10, 21, 3, ServerGameLoopPhase.EvaluationResult,
+            ServerGameLoopPhase.Deathmatch,
+            GameLoopTransitionStep.WaitingClients, 99));
+
+        Assert.AreEqual(GameLoopClientStatus.Transition, _service.Current.Status);
+        Assert.AreEqual(ServerGameLoopPhase.EvaluationResult, _service.Current.Phase);
+        Assert.AreEqual(ServerGameLoopPhase.Deathmatch, _service.Current.NextPhase);
+        Assert.AreEqual(99u, _service.Current.TransitionId);
+    }
+
+    [Test]
     public async Task RematchStart_ClearsFinishedSnapshotBeforeSceneSubscriberRuns()
     {
         _network.Response = new RoomJoinResponse(PacketResultCode.Success,

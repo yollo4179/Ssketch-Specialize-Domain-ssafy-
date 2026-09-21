@@ -103,12 +103,19 @@ public static class MatchPhaseMap
     /// </summary>
     /// <remarks>
     /// 팀 결정 d8("4인이 같은 주제를 봐야함")을 <b>주제용 와이어 필드 없이</b> 만족시키는
-    /// 방법입니다. 호스트가 페이즈와 함께 보내는 <c>ruleRevision</c>과 라운드 번호를
-    /// 섞습니다 — 라운드 번호를 섞는 이유는 <c>ruleRevision</c>이 라운드마다 반드시
-    /// 바뀐다는 보장이 없기 때문입니다(표준안은 "적용 게임 설정 revision"이라고만 합니다).
+    /// 방법입니다. 서버가 게임 시작 때 보내는 <c>matchSeed</c>, 호스트가 페이즈와 함께
+    /// 보내는 <c>ruleRevision</c>, 라운드 번호를 섞습니다. 매치 씨앗이 없으면 설정과 라운드가
+    /// 같을 때 새 게임에서도 항상 같은 주제가 나옵니다.
     ///
     /// 호스트가 나중에 주제를 명시적으로 싣게 되면 그때 이 함수를 버리면 됩니다.
     /// </remarks>
     public static uint PromptSeed(uint ruleRevision, int roundNumber) =>
         unchecked(ruleRevision * 2654435761u + (uint)roundNumber);
+
+    /// <summary>
+    /// 매치마다 다른 공통 씨앗까지 섞어, 참가자 전원은 같은 주제를 보면서 새 게임에서는
+    /// 다른 주제 조합을 뽑게 합니다.
+    /// </summary>
+    public static uint PromptSeed(uint matchSeed, uint ruleRevision, int roundNumber) =>
+        unchecked(matchSeed * 2246822519u + PromptSeed(ruleRevision, roundNumber));
 }
