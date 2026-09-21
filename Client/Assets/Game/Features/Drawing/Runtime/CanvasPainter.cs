@@ -141,6 +141,19 @@ public sealed class CanvasPainter : MonoBehaviour
         return _surface != null && TryGetCursorUv(out _);
     }
 
+    /// <summary>
+    /// 현재 캔버스의 조명 적용 전 그림입니다. 드로잉 HUD와 평가 화면은 이 텍스처를 직접
+    /// 표시해 월드 조명과 포스트 프로세싱에 의해 색이 달라지지 않게 합니다.
+    /// </summary>
+    public Texture2D PreviewTexture
+    {
+        get
+        {
+            EnsureSurface();
+            return _surface != null ? _surface.Texture : null;
+        }
+    }
+
     /// <summary>그림 면이 지금 화면에서 차지하는 픽셀 영역입니다. HUD가 그림 면을 피해 자리를 잡을 때 씁니다.</summary>
     public bool TryGetSurfaceScreenRect(out Rect screenRect)
     {

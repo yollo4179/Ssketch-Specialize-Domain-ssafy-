@@ -77,9 +77,12 @@ public sealed class InGameMenuController : MonoBehaviour
         if (_busy) return true;
         if (_services.UI.TopModal != null || _settings.IsOpen) return false;
         if (_active) { Resume(); return true; }
-        // Drawing, evaluation and other windows retain their existing ESC behavior.
-        if (PaintingEasel.AnyPaintingActive || PlayerActionGate.IsUIBlocking ||
-            _services.UI.TopWindow != null || _services.UI.TopPopup != null)
+        // 그림 편집 중 ESC는 PlayerInteractor가 편집 종료로 소비합니다. 여기서 처리 완료를
+        // 반환해야 같은 키로 메뉴나 뒤쪽 창까지 함께 열고 닫지 않습니다.
+        if (PaintingEasel.AnyPaintingActive) return true;
+        // Evaluation and other windows retain their existing ESC behavior.
+        if (PlayerActionGate.IsUIBlocking || _services.UI.TopWindow != null ||
+            _services.UI.TopPopup != null)
             return _previousEscape?.Invoke() == true;
         _cursorLock = Cursor.lockState;
         _cursorVisible = Cursor.visible;

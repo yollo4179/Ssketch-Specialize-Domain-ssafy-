@@ -1,5 +1,51 @@
 # AI Handoff
 
+## 2026-09-21 — F9 잠금장치 디버그 도구 비활성화
+
+- `DrawingSliceBootstrap.EnableDoorLockDebugOverlay`를 `false`로 두고 `DoorLockDebugOverlay.Ensure()`를 플래그 뒤로 옮겼다.
+- 오버레이 오브젝트가 생성되지 않으므로 좌측 상단 안내와 F9 입력이 함께 비활성화된다. 구현 파일은 보존했다.
+
+## 2026-09-21 — 아침 평가 시작 토스트 제거
+
+- `MorningReviewStage.Open()`의 평가 시작 `AlarmToast.Show(...)` 호출만 제거했다.
+- 평가 전시장 생성과 상호작용, 도난·침입 공용 토스트는 변경하지 않았다.
+
+## 2026-09-21 — 그림 편집 E 시작·종료 및 ESC 종료
+
+- `PlayerInteractor.UpdateDrawing`이 F의 `Carry` 상태 대신 E의 `Interact` 상태를 읽는다.
+  그림 면을 찾지 못한 경우에만 같은 E를 기존 일반 상호작용/집기 경로로 넘긴다.
+- 그림 시작·종료 입력을 소비했는지 bool로 반환해, E로 편집을 끝낸 같은 프레임에 주변
+  오브젝트까지 작동하는 이중 실행을 막았다. 편집 중 ESC도 동일한 종료 경로를 탄다.
+- 인게임 메뉴 ESC 핸들러는 그림 편집 중 처리 완료를 반환하여 메뉴·다른 창의 동시 반응을
+  차단한다. 키 상태 자체는 남으므로 `PlayerInteractor`가 같은 프레임에 편집을 종료한다.
+- `PaintingEasel`, `PaintingTouchUp`, `IDrawInteractable` 문구와 상호작용 HUD의 그림 키를
+  E로 맞췄으며 HUD 테스트 기대값도 F행에서 E행으로 변경했다.
+- 런타임 컴파일과 diff 검사를 수행했다. Unity Play Mode에서 E 시작/E 종료/ESC 종료 및
+  ESC 종료 시 메뉴가 열리지 않는지는 아직 직접 확인하지 않았다.
+
+## 2026-09-21 — 그림 면 커서를 좌우 반전 붓으로 변경
+
+- `DrawingHud`가 `PF_InGameDrawingPanel`의 기존 `BrushIcon`·`EraserIcon` Sprite를 커서에도
+  재사용한다. 별도 리소스 로드나 이미지 복제는 없다.
+- 붓 모드에서는 RectTransform X scale을 -1로 두고 pivot `(0.78, 0.8)`을 붓 끝 핫스폿으로
+  사용한다. 지우개 모드는 Y scale을 -1로 두고 pivot `(0.3, 0.32)`을 흰 지우개 끝
+  핫스폿으로 사용한다. 둘 다 96px다.
+- 그림 면에서만 OS 커서를 숨기고 패널·바깥·종료·파괴 시 복원한다. 실제 Play Mode에서
+  해상도별 붓 끝 정렬과 체감 크기 육안 확인은 남아 있다.
+
+## 2026-09-21 — 인게임 드로잉 캔버스 색상 왜곡 방지
+
+- 평가 UI가 쓰는 것과 같은 `PaintingSurface.Texture`를 드로잉 HUD의 비조명 `RawImage`로
+  직접 표시한다. 고정 카메라가 캔버스 정면을 향한 뒤 월드 그림 면의 화면 사각형에 맞추므로
+  기존 구도는 유지하면서 조명·포스트 프로세싱에 의한 그림 색 변화만 피한다.
+- 미리보기는 `raycastTarget=false`이며 HUD 도구보다 뒤에 놓인다. 입력 UV 계산, 스트로크,
+  Undo, 네트워크 바인딩, 완성 그림 데이터는 기존 월드 `PaintingSurface` 경로를 유지한다.
+- `Tools/WireCheck/CompileClient.ps1`: 473개 런타임 소스 컴파일 통과. `git diff --check`
+  통과. Unity 프로젝트가 PID 30020에서 열려 있고 두 스크립트 임포트는 확인했지만,
+  DrawingSandbox/InGame Play Mode 시각 검증과 EditMode Test Runner는 실행하지 않았다.
+- 작업 전부터 더티였던 ProjectConfig, 폰트 SDF, 렌더 설정, 서버 테스트 생성물과 추적되지
+  않은 이미지·문서는 건드리지 않았다.
+
 ## 2026-09-18 — 입력 tick 1~3개 누락 backfill
 
 - 원인: 렌더 `Update()` 사이에 목표 입력 tick이 여러 칸 전진해도 `PlayerInputStream.Record`가
@@ -4993,3 +5039,4 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
   `dotnet build Assembly-CSharp.csproj`는 이번 변경과 무관하게 생성된 csproj가
   `EndingCelebration`, `PhaseTransitionCutscene` 소스를 포함하지 않아 실패했다.
   Unity Play Mode 및 실제 해상도별 육안 검증은 아직 하지 않았다.
+- 2026-09-21: 일반 인게임 `UI_DayStatus`의 오늘의 주제 카드를 화면 우측 상단 기준으로 배치했다. 340px 카드에 우측 26px, 상단 16px 여백을 유지한다.

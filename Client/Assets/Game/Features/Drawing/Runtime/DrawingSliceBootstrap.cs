@@ -4,6 +4,7 @@ using UnityEngine;
 /// <summary>인게임 집과 이젤을 구성합니다. 실제 참가자 순서에 따라 소유권을 배정하고 온라인 캔버스를 연결합니다.</summary>
 public static class DrawingSliceBootstrap
 {
+    private const bool EnableDoorLockDebugOverlay = false;
     private static readonly string[] DirectionNames = { "East", "North", "West", "South" };
 
     /// <summary>드로잉 도구 수치입니다. 이젤을 세울 때와 EntityId 대기 뒤 재시도할 때
@@ -120,9 +121,12 @@ public static class DrawingSliceBootstrap
                 Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
         }
 
-        // 잠금장치는 문 옆 작은 앵커라 눈에 보이는 것이 없습니다. 확인용 오버레이를
-        // 함께 세워 둡니다(기본은 꺼져 있고 F9로 켭니다).
-        DoorLockDebugOverlay.Ensure();
+        // 잠금장치 확인용 F9 오버레이는 출시 화면에 노출하지 않습니다. 구현은 개발 중
+        // 다시 사용할 수 있도록 보존하고, 이 플래그를 켰을 때만 런타임에 생성합니다.
+        if (EnableDoorLockDebugOverlay)
+        {
+            DoorLockDebugOverlay.Ensure();
+        }
 
         // 예전에는 여기서 완성된 라이벌 그림을 집에 미리 걸었다. 지금은 이젤의 캔버스에
         // 색만 칠한다 — 이유는 FillRivalEaselsIfSolo 주석 참고. 밤에 훔칠 대상은 낮이
