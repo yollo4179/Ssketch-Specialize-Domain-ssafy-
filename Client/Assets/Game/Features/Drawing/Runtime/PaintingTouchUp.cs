@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 밤 페이즈의 그림 보강입니다(기획서 2.2 "플레이어의 그림 보강"). 집에 걸려 있는 자기
-/// 그림 앞에서 F를 누르면 덧그리기 모드로 들어가고, 낮의 이젤과 완전히 같은 붓질
+/// 그림 앞에서 E를 누르면 덧그리기 모드로 들어가고, 낮의 이젤과 완전히 같은 붓질
 /// (<see cref="CanvasPainter"/>)을 그대로 재사용합니다.
 ///
 /// 사보타주(남의 그림 훼손)도 같은 경로입니다 — 소유자 조건이 반대이고 도구가 브러시
@@ -25,10 +25,10 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
 
     public float InteractionRange => _interactionRange;
 
-    public string InteractPromptText => IsTouchingUp ? "F : 편집 종료" :
+    public string InteractPromptText => IsTouchingUp ? "E : 편집 종료 (ESC)" :
         MatchIdentity.IsLocal(_painting != null ? _painting.OwnerLabel : null)
-            ? "F : 그림 보강"
-            : "F : 그림 훼손";
+            ? "E : 그림 보강"
+            : "E : 그림 훼손";
 
     public bool HoldsInteractorInPlace => IsTouchingUp || _opening;
 
@@ -40,7 +40,7 @@ public sealed class PaintingTouchUp : MonoBehaviour, IDrawInteractable
 
     public bool CanInteract(Vector3 interactorPosition)
     {
-        // 보강 중이면 거리와 무관하게 계속 잡고 있어야 종료(F)를 받을 수 있습니다.
+        // 보강 중이면 거리와 무관하게 계속 잡고 있어야 종료(E/ESC)를 받을 수 있습니다.
         if (IsTouchingUp)
         {
             return true;
