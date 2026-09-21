@@ -464,7 +464,22 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         }
 
         _modelInstance = WeaponModelBuilder.Build(transform, _weapon, _modelInstance);
+        _modelIsCodeBuilt = false;
+        if (_modelInstance != null || _weapon == null) return;
+
+        // 모델 에셋이 없습니다. 카탈로그가 형상을 지정했으면 코드로 만듭니다 — 그러지
+        // 않으면 프리팹의 회색 원기둥이 그대로 남아 무엇을 들었는지 읽히지 않습니다.
+        if (_weapon.PlaceholderShape == eWeaponPlaceholderShape.Slab)
+        {
+            _modelInstance = WeaponModelBuilder.BuildSlab(
+                transform, _weapon.PlaceholderColor, _weapon.PlaceholderSize);
+            _modelIsCodeBuilt = true;
+        }
     }
+
+    /// <summary>지금 올라간 모델을 코드로 만들었습니까. 자세 동기화가 크기를 덮지
+    /// 않도록 갈라내는 데 씁니다.</summary>
+    private bool _modelIsCodeBuilt;
 
     /// <summary>
     /// 카탈로그의 배치값을 모델에 다시 입힙니다.
@@ -482,6 +497,15 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         // ModelScale(1)을 다시 입히면 얇은 원판이 <b>기본 실린더 크기</b>로 부풀어
         // 커다란 원기둥이 됩니다 — Unity 실린더는 기본 높이가 2입니다.
         if (IsTrap) return;
+
+        // 코드로 만든 형상도 같은 이유로 크기를 건드리면 안 됩니다. 다만 자리와 각도는
+        // 카탈로그에서 맞출 수 있어야 하므로 그 둘만 다시 넣습니다.
+        if (_modelIsCodeBuilt)
+        {
+            _modelInstance.transform.localPosition = _weapon.ModelLocalPosition;
+            _modelInstance.transform.localRotation = Quaternion.Euler(_weapon.ModelLocalEuler);
+            return;
+        }
 
         WeaponModelBuilder.ApplyPose(_modelInstance.transform, _weapon);
     }

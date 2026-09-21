@@ -389,6 +389,22 @@ public static class HeldItemUtility
                     // 소켓이 아니라 프리팹 Visual의 로컬 Transform에서 처리한다.
                     desiredRotation = Quaternion.identity;
                 }
+                else if (useCharacterModePose && rig != null && rig.RightHand != null)
+                {
+                    // 전용 모드가 없는 근접 아이템(전기 충격기·섬광탄·연막탄 등)도 손에
+                    // 붙입니다.
+                    //
+                    // 예전에는 VisualRoot 기준 고정 좌표(MeleeThirdPersonOffset)에
+                    // 매달았습니다. 그러면 팔이 움직여도 물건은 몸 옆 허공에 그대로
+                    // 머물러, 들고 있는 것이 아니라 <b>옆에 떠 있는 것</b>으로 보입니다.
+                    //
+                    // 자리와 각도는 <b>남의 화면에서 쓰는 값과 같습니다</b>
+                    // (GetOrCreateNetworkMeleeSocket). 같은 물건이 내 화면과 남의 화면에서
+                    // 다르게 들려 있을 이유가 없고, 저쪽 값은 이미 눈으로 맞춰 둔 것입니다.
+                    desiredParent = rig.RightHand;
+                    desiredOffset = NetworkMeleeLocalPosition;
+                    desiredRotation = NetworkMeleeLocalRotation;
+                }
                 else
                 {
                     desiredParent = rig != null && rig.VisualRoot != null ? rig.VisualRoot : player;

@@ -17,8 +17,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 0
     Behavior: 0
+    TrapKind: 0
     LegacyPickupId: 661
     Model: {fileID: 9123681797893705362, guid: 1a3588c093ba8e74fa25f9822468fdb2, type: 3}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 661
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0.05}
@@ -36,9 +40,19 @@ MonoBehaviour:
     Range: 2.2
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
     PooledImpactEffectId: 306
     PooledImpactEffectSeconds: 1
     FxFamily: Sharp
@@ -49,8 +63,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 1
     Behavior: 1
+    TrapKind: 0
     LegacyPickupId: 671
     Model: {fileID: 88317814946030486, guid: ea1ad08618ee1794b816f11a5aebd849, type: 3}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 671
     ModelScale: 1.1
     ModelLocalPosition: {x: 0, y: 0.1, z: -0.02}
@@ -68,6 +86,7 @@ MonoBehaviour:
     Range: 120
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
@@ -90,8 +109,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 2
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 682
     Model: {fileID: 1411512464560164, guid: 02baef62b1bfedf40bb369fb7542b9e7, type: 3}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 682
     ModelScale: 2
     ModelLocalPosition: {x: 0, y: 0.2, z: -0.1}
@@ -106,7 +129,6 @@ MonoBehaviour:
     SmokeSeconds: 0
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
-    SelfRecoil: 0.8
     Range: 80
     ProjectileSpeed: 22
     ProjectileGravityScale: 0
@@ -114,6 +136,17 @@ MonoBehaviour:
     BlastRadius: 4.5
     BlastForce: 35
     BlastUpwardBoost: 2
+    SpreadDegrees: 0
+    SelfRecoil: 0.8
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Nuke
     MuzzleEffect: {fileID: 178120, guid: 134acf54a988c0641bd67617d5ab5a9e, type: 3}
     ProjectileEffect: {fileID: 165292, guid: 0be5aadc5891ed24688334e31db5abcd, type: 3}
@@ -122,8 +155,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 2
     Behavior: 1
+    TrapKind: 0
     LegacyPickupId: 681
     Model: {fileID: 5789703485367661094, guid: 9c5ac491f264de345bd534069d892997, type: 3}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 681
     ModelScale: 1.1
     ModelLocalPosition: {x: 0, y: 0.1, z: 0}
@@ -141,9 +178,21 @@ MonoBehaviour:
     Range: 30
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Lightning
     MuzzleEffect: {fileID: 170656, guid: 0d5c766eef271384bab79cf527f98264, type: 3}
     ProjectileEffect: {fileID: 163948, guid: 153ff601b9ac43240921bf65f009e220, type: 3}
@@ -152,8 +201,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 0
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 663
     Model: {fileID: 1516097666562846, guid: c0f110e4459b675489b7db1e686d5bc3, type: 3}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 663
     ModelScale: 3
     ModelLocalPosition: {x: 0, y: -0.1, z: 0.05}
@@ -171,9 +224,21 @@ MonoBehaviour:
     Range: 25
     ProjectileSpeed: 16
     ProjectileGravityScale: 1
+    PooledProjectileId: 0
     BlastRadius: 12
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: 
     MuzzleEffect: {fileID: 0}
     ProjectileEffect: {fileID: 0}
@@ -182,8 +247,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 0
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 662
     Model: {fileID: 1062895056798360, guid: 8b4cba336c093ff41ae9321f9f8433d6, type: 3}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 662
     ModelScale: 3
     ModelLocalPosition: {x: 0, y: -0.1, z: 0.05}
@@ -201,9 +270,21 @@ MonoBehaviour:
     Range: 25
     ProjectileSpeed: 16
     ProjectileGravityScale: 1
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: 
     MuzzleEffect: {fileID: 0}
     ProjectileEffect: {fileID: 0}
@@ -212,12 +293,16 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 1
     Behavior: 0
+    TrapKind: 0
     LegacyPickupId: 672
     Model: {fileID: 0}
+    PlaceholderShape: 1
+    PlaceholderColor: {r: 0.05, g: 0.05, b: 0.06, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 672
     ModelScale: 1
-    ModelLocalPosition: {x: 0, y: 0, z: 0}
-    ModelLocalEuler: {x: 0, y: 0, z: 0}
+    ModelLocalPosition: {x: 0.04, y: -0.02, z: 0.1}
+    ModelLocalEuler: {x: 0, y: 90, z: 0}
     CooldownSeconds: 3
     MagazineSize: 1
     ReloadSeconds: 0
@@ -231,9 +316,19 @@ MonoBehaviour:
     Range: 2.2
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
     PooledImpactEffectId: 306
     PooledImpactEffectSeconds: 1.4
     FxFamily: Lightning
@@ -244,8 +339,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 0
     Behavior: 0
+    TrapKind: 0
     LegacyPickupId: 664
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -263,9 +362,21 @@ MonoBehaviour:
     Range: 2.5
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Sparkle
     MuzzleEffect: {fileID: 116730, guid: b0eedb9afbb6d0b42a3b179a67021486, type: 3}
     ProjectileEffect: {fileID: 1555009878807456, guid: 455924ec43e9d1645a6e89678be3112e, type: 3}
@@ -274,8 +385,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 1
     Behavior: 0
+    TrapKind: 0
     LegacyPickupId: 673
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -293,9 +408,21 @@ MonoBehaviour:
     Range: 2.5
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Sparkle
     MuzzleEffect: {fileID: 116730, guid: b0eedb9afbb6d0b42a3b179a67021486, type: 3}
     ProjectileEffect: {fileID: 1555009878807456, guid: 455924ec43e9d1645a6e89678be3112e, type: 3}
@@ -304,8 +431,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 1
     Behavior: 0
+    TrapKind: 0
     LegacyPickupId: 674
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -323,9 +454,21 @@ MonoBehaviour:
     Range: 1.5
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Sparkle
     MuzzleEffect: {fileID: 116730, guid: b0eedb9afbb6d0b42a3b179a67021486, type: 3}
     ProjectileEffect: {fileID: 1555009878807456, guid: 455924ec43e9d1645a6e89678be3112e, type: 3}
@@ -334,8 +477,12 @@ MonoBehaviour:
     IsSpecItem: 1
     Grade: 2
     Behavior: 0
+    TrapKind: 0
     LegacyPickupId: 683
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -353,9 +500,21 @@ MonoBehaviour:
     Range: 2
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Storm
     MuzzleEffect: {fileID: 118170, guid: 7884076b8d0963745801613efb9b2fde, type: 3}
     ProjectileEffect: {fileID: 114646, guid: 425d927f9eb0a72428aed6bb4c72fba1, type: 3}
@@ -364,8 +523,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 0
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -383,9 +546,21 @@ MonoBehaviour:
     Range: 40
     ProjectileSpeed: 18
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 1.5
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Bubble
     MuzzleEffect: {fileID: 1892333751805388, guid: 452f8c6f5b6d23b4e966a40a9e4720c1, type: 3}
     ProjectileEffect: {fileID: 1905436362935654, guid: 4d37afda50e570a4c86976105bea57a7, type: 3}
@@ -394,8 +569,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 0
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -413,9 +592,21 @@ MonoBehaviour:
     Range: 40
     ProjectileSpeed: 20
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 1.5
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Snow
     MuzzleEffect: {fileID: 1118406348270084, guid: 25b36656d9f3af643ba8ed966c054dd4, type: 3}
     ProjectileEffect: {fileID: 1298760279671756, guid: 6990d204950bbe342a79c51322ee6373, type: 3}
@@ -424,8 +615,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 1
     Behavior: 1
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -443,9 +638,21 @@ MonoBehaviour:
     Range: 45
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Frost
     MuzzleEffect: {fileID: 157556, guid: f217d1d708cdaf14e8cfa730ff75126e, type: 3}
     ProjectileEffect: {fileID: 160792, guid: 7e9a3591984cda1499dc675622a57b0b, type: 3}
@@ -454,8 +661,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 1
     Behavior: 1
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -473,9 +684,21 @@ MonoBehaviour:
     Range: 80
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Laser
     MuzzleEffect: {fileID: 134162, guid: c49de3291c8b48841a7dbd15e3f74c2b, type: 3}
     ProjectileEffect: {fileID: 169190, guid: 7cf0c810c7ede2c42a2e71ac3c0e257d, type: 3}
@@ -484,8 +707,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 1
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -503,9 +730,21 @@ MonoBehaviour:
     Range: 50
     ProjectileSpeed: 24
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 2.5
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Magic
     MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
     ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
@@ -514,8 +753,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 1
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -533,9 +776,21 @@ MonoBehaviour:
     Range: 50
     ProjectileSpeed: 20
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 2
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Soul
     MuzzleEffect: {fileID: 102230, guid: d7f63b37654882b4a9496590d25c54ff, type: 3}
     ProjectileEffect: {fileID: 115316, guid: 9cf1127ebf4098946b3c2dbba00c0917, type: 3}
@@ -544,8 +799,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 1
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -563,9 +822,21 @@ MonoBehaviour:
     Range: 30
     ProjectileSpeed: 14
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 4.5
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Grenade
     MuzzleEffect: {fileID: 1509306094841910, guid: 484ddb256e39a1a44b51103415ae43b3, type: 3}
     ProjectileEffect: {fileID: 1834601429528082, guid: 9752767584894a94cb062eae99eb91ce, type: 3}
@@ -574,8 +845,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 2
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -593,9 +868,21 @@ MonoBehaviour:
     Range: 35
     ProjectileSpeed: 16
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 5
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: FireballSoft
     MuzzleEffect: {fileID: 1458448907343064, guid: 182277e42775dd64385dbbc0139dbd26, type: 3}
     ProjectileEffect: {fileID: 1438618567075492, guid: 6e82bfe3eb90bbc468d6b3be50ddcb56, type: 3}
@@ -604,8 +891,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 2
     Behavior: 1
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -623,9 +914,21 @@ MonoBehaviour:
     Range: 60
     ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Storm
     MuzzleEffect: {fileID: 118170, guid: 7884076b8d0963745801613efb9b2fde, type: 3}
     ProjectileEffect: {fileID: 114646, guid: 425d927f9eb0a72428aed6bb4c72fba1, type: 3}
@@ -634,8 +937,12 @@ MonoBehaviour:
     IsSpecItem: 0
     Grade: 2
     Behavior: 2
+    TrapKind: 0
     LegacyPickupId: 0
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 0
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -653,9 +960,21 @@ MonoBehaviour:
     Range: 45
     ProjectileSpeed: 18
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 7
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Shadow
     MuzzleEffect: {fileID: 150312, guid: da454a5cc69c9464aa8eae6b8492536e, type: 3}
     ProjectileEffect: {fileID: 150356, guid: a9286d9ebf8c6b947917ec3f20e96819, type: 3}
@@ -667,6 +986,9 @@ MonoBehaviour:
     TrapKind: 1
     LegacyPickupId: 691
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 691
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -682,11 +1004,23 @@ MonoBehaviour:
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
     Range: 6
-    ProjectileSpeed: 10
+    ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Magic
     MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
     ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
@@ -698,6 +1032,9 @@ MonoBehaviour:
     TrapKind: 2
     LegacyPickupId: 692
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 692
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -713,11 +1050,23 @@ MonoBehaviour:
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
     Range: 6
-    ProjectileSpeed: 10
+    ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 0
     BlastForce: 0
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Magic
     MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
     ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
@@ -729,6 +1078,9 @@ MonoBehaviour:
     TrapKind: 3
     LegacyPickupId: 693
     Model: {fileID: 0}
+    PlaceholderShape: 0
+    PlaceholderColor: {r: 0, g: 0, b: 0, a: 1}
+    PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 693
     ModelScale: 1
     ModelLocalPosition: {x: 0, y: 0, z: 0}
@@ -744,11 +1096,23 @@ MonoBehaviour:
     SmokeRadius: 0
     SmokeEffect: {fileID: 0}
     Range: 6
-    ProjectileSpeed: 10
+    ProjectileSpeed: 0
     ProjectileGravityScale: 0
+    PooledProjectileId: 0
     BlastRadius: 6.5
     BlastForce: 48
     BlastUpwardBoost: 0
+    SpreadDegrees: 0
+    SelfRecoil: 0
+    CameraShakeStrength: 0
+    FireAudioVolume: 0
+    FireAudioPitch: 1
+    TracerSeconds: 0.06
+    TracerWidth: 0.05
+    PooledMuzzleEffectId: 0
+    PooledMuzzleEffectSeconds: 0.5
+    PooledImpactEffectId: 0
+    PooledImpactEffectSeconds: 1
     FxFamily: Magic
     MuzzleEffect: {fileID: 151458, guid: 03dfeff0afe9122418bab1774a66566e, type: 3}
     ProjectileEffect: {fileID: 119216, guid: e85f4a610ef9e5b4aa9cedce76136489, type: 3}
