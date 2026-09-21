@@ -68,6 +68,17 @@ public sealed class WeaponDefinition
         + "꽂으면 되도록 데이터로 둡니다 — PICKUP_CATALOG_WEAPON 의 설계 의도와 같습니다.")]
     public GameObject Model;
 
+    [Tooltip("Model 이 비었을 때 코드로 만들 형상입니다. 쓸 만한 모델을 못 구한 아이템이 "
+        + "프리팹의 회색 원기둥으로 남지 않게 하는 자리입니다. Model 을 넣으면 무시됩니다.")]
+    public eWeaponPlaceholderShape PlaceholderShape = eWeaponPlaceholderShape.None;
+
+    [Tooltip("코드로 만든 형상의 색입니다.")]
+    public Color PlaceholderColor = Color.black;
+
+    [Tooltip("코드로 만든 형상의 실제 크기(미터)입니다. Slab 은 x=길이, y=두께, z=폭 "
+        + "입니다. ModelScale 은 이 형상에 적용되지 않습니다 — 여기 숫자가 곧 크기입니다.")]
+    public Vector3 PlaceholderSize = new Vector3(0.15f, 0.025f, 0.07f);
+
     [Tooltip("멀티플레이에서 이 무기를 가리키는 번호입니다. NONE 이면 네트워크에 올리지 "
         + "않습니다(로컬 데모 전용). 공용 픽업 프리팹을 쓰는 무기끼리도 서로 구분되어야 "
         + "해서 프리팹 id 와 별도로 둡니다 — 스폰 알림과 2708 이 이 번호로 무기를 찾습니다.")]
