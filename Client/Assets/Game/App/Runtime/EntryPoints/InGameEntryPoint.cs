@@ -363,6 +363,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             interactor.Configure(inputReader, SetLocalMovementEnabled, promptUI);
 
             CreateCrosshairUI(services);
+            HomeMarkerBeacon.Create();
 
             MapLayoutConfig mapLayout = ResolveMapLayout();
 

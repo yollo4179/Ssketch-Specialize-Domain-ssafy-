@@ -76,6 +76,11 @@ public sealed class InGamePhaseCoordinator : IDisposable
                 _setMovementEnabled?.Invoke(false);
                 break;
             case GameLoopChangeKind.TransitionChanged:
+                // 전환이 돈다는 것은 페이즈가 이미 끝났다는 뜻입니다. PhaseEnded 를 앞서
+                // 받았다면 같은 값을 다시 넣을 뿐이고, 두 변경이 한 스냅샷에 묶여 와서
+                // PhaseEnded 가 따로 오지 않은 경우를 여기서 받습니다 — 그러지 않으면
+                // 밤에만 떠야 하는 것들이 전환 내내 남습니다.
+                _phaseController.ApplyServerPhaseEnded();
                 _setMovementEnabled?.Invoke(false);
                 StartTransition(state);
                 break;

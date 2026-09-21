@@ -104,6 +104,8 @@ public sealed class PhaseController : MonoBehaviour
     {
         if (!NetworkControlled || currentRound < 1) return;
 
+        IsPhaseEnded = false;
+
         // 결투 페이즈는 그리기 페이즈가 아닙니다. ToDrawingSessionPhase 로 넘기면
         // 대응하는 값이 없어 예외가 납니다 — 여기서 갈라 보냅니다.
         if (phase == ServerGameLoopPhase.Deathmatch)
@@ -150,10 +152,29 @@ public sealed class PhaseController : MonoBehaviour
     }
 
     /// <summary>2905에서 표시 타이머를 멈춥니다. 다음 Phase는 적용하지 않습니다.</summary>
+    /// <summary>
+    /// 서버가 페이즈 종료(2906)를 알렸고, 다음 페이즈 시작(2904)은 아직 오지 않았습니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 이 사이에는 <see cref="NetworkPhase"/>가 <b>끝난 페이즈를 그대로 가리킵니다</b> —
+    /// 값을 갱신하는 곳이 <see cref="ApplyServerPhaseStarted"/> 하나뿐이기 때문입니다.
+    /// 그래서 "지금 밤인가"를 <c>NetworkPhase</c> 만으로 물으면, 밤이 끝나고 전환이 도는
+    /// 몇 초 동안 계속 "밤"이라는 답이 나옵니다.
+    /// </para>
+    /// <para>
+    /// 전환 대기는 서버가 모든 클라이언트의 준비를 기다리는 구간이라
+    /// (<c>TransitionTimeoutSeconds</c> 5초) 짧지 않습니다. 밤에만 떠야 하는 것들이
+    /// 이 구간을 함께 걸러야 합니다.
+    /// </para>
+    /// </remarks>
+    public bool IsPhaseEnded { get; private set; }
+
     public void ApplyServerPhaseEnded()
     {
         if (!NetworkControlled) return;
         TimeRemaining = 0f;
+        IsPhaseEnded = true;
     }
 
     /// <summary>2906에 해당하는 로컬 정리를 실행합니다. 호출자는 transition별 1회를 보장합니다.</summary>
