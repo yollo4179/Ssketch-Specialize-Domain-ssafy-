@@ -34,6 +34,7 @@
 - 2026-09-21 — 인게임 그림 편집 중 `PaintingSurface.Texture`를 조명 비적용 `RawImage`로
   월드 캔버스 화면 위치에 겹쳐 표시. 기존 입력·네트워크·저장 경로 유지. 런타임 473개 소스
   컴파일 및 diff 검사 통과, Unity Play Mode 시각 확인은 미실행.
+- 2026-09-21 — 낙사 연출: 결투 장외 후 1.6초 낙하 → 원형 암전 → 관중석 이동, 메인 맵은 복귀 영역에서 50m 더 떨어진 뒤 암전 상태로 중앙 복귀. UISystem/UIManager 경로의 절차적 원형 메시를 사용하며 복귀 후 0.2초 유지/0.4초 밝아짐. 호스트 복귀를 Teleport로 표시하여 게스트 보간을 방지. 기존 결투 순위와 일반 맵 복귀 페널티는 유지.
 
 - 2026-09-20 — 아이템 번호 체계 재편. `ePrefabId` 무기 번호를 등급·사용 여부 구간으로 모음
   (660 맨손 / 661~670 C / 671~680 B / 681~690 A / 691~700 미사용). 카탈로그도 구현된 6종을
@@ -128,6 +129,14 @@
   주석과 신규 `Docs/Project/Dev/PHASE_TIMING.md`로 정리.
 - 검증: EditMode 667개 중 656 통과(`SettingsServiceTests` 23/23, 실패 11건은 기존 실패).
   서버는 전부 컴파일 성공, 링크만 실행 중인 exe 때문에 LNK1104.
+## 2026-09-19 — 인게임 개울의 떠 있는 수면 가장자리 수정
+
+- 원인: 수면 y=.52와 가장자리 지형 사이에 약 .38~.44m 간격이 있었다. 개울 끝 원판도 스트립과 겹쳤다.
+- MainMapShorelineRepair가 주 개울 주변만 완만한 둑으로 보정하고, 둘레 샘플을 지형 안으로 매립한다. 끝부분은 겹치지 않는 바깥 반원으로 다시 구성했다. 영향받은 기존 식생/엄폐물의 바닥 높이도 보정한다.
+- Tools > Main Map > Repair Floating Creek Edges. Wetlands 생성 과정에도 포함. 대기실 에셋은 변경하지 않는다.
+- 검증: 실제 Sandbox에서 4개 개울 외곽 정점은 지형보다 최소 .157m 아래, 대표 횡단 지형 최대 경사 19.51도. 둑 위 2.1m 카메라 렌더 확인. 최종 캡처는 독립 PreviewScene의 MainMap_Shoreline_LowCamera.png.
+- Play 도중 별개 HostAuthorityCharacterSpawner/PlayerInputReader NullReferenceException이 관측되어 전체 게임 무오류 또는 캐릭터 횡단 완료로 보고하지 않는다.
+
 
 ## 2026-09-18 — 아침→낮 시간 전환 UI
 

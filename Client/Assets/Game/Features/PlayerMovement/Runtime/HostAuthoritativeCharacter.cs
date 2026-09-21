@@ -55,6 +55,7 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
         bool wasGrounded = _motor.IsGrounded;
 
         bool incapacitated = IsIncapacitated;
+        uint recoveryVersion = _motor.RecoveryVersion;
         _motor.SimulateAuthoritative(
             incapacitated ? Vector2.zero : command.Move,
             command.AimYawDegrees,
@@ -62,6 +63,12 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
             !incapacitated && command.JumpPressed,
             fixedDeltaTime,
             !incapacitated && command.IsAiming);
+
+        if (_motor.RecoveryVersion != recoveryVersion)
+        {
+            HasPendingTeleport = true;
+            AdvanceStateRevision();
+        }
 
         if (_animator != null)
         {

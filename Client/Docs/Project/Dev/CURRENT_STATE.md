@@ -54,9 +54,18 @@
 - 런타임 C# 473개 소스 컴파일과 `git diff --check`를 통과했다. 열려 있는 Unity Editor가
   수정 스크립트를 임포트한 것은 확인했으나 DrawingSandbox/InGame Play Mode 육안 확인은
   수행하지 않았다.
+- 2026-09-21: 결투 장외 후 관전 전환을 1.6초 지연하고 원형 암전/복귀 페이드를 추가했다. 메인 맵은 복귀 영역 아래 50m 낙하 공간을 추가하여 실제 낙하 후 암전 상태에서 복귀한다. 일반 맵 복귀/대기방 즉시 복귀/결투 판정 테스트 9개 통과. 다중 접속 낙사는 미검증.
 
 - 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Play Interactive Review Preview`를 추가했다. 저장된 현재 씬 구성을 보관하고 빈 임시 씬에서 실제 `UIRoot`/`UIManager`/`UI_MorningReview`와 EventSystem을 Play Mode로 구동해 슬라이더, 60자 한줄평, 등록, ESC 닫기를 입력으로 확인한다. 종료하면 이전 씬 구성을 복원하며 런타임 코드는 변경하지 않았다. Runtime/Editor 빌드 오류 0, Unity 메뉴 직접 실행은 미검증.
 - 2026-09-18: Unity 메뉴 `Tools > SSketch > Evaluation > Open Review UI Preview`에서 실제 `UI_MorningReview` 프리팹을 런타임과 같은 UIRoot/UIManager 경로로 렌더해 에디터 창에 표시한다. 일반·긴 주제/60자·그림 없음 상태와 5개 해상도를 전환할 수 있으며 인게임 상태는 변경하지 않는다. Runtime/Editor 빌드 오류 0. Unity 메뉴 직접 실행은 미검증.
+## 2026-09-19 — 인게임 개울의 떠 있는 수면 가장자리 수정
+
+- 원인: 수면 y=.52와 가장자리 지형 사이에 약 .38~.44m 간격이 있었다. 개울 끝 원판도 스트립과 겹쳤다.
+- MainMapShorelineRepair가 주 개울 주변만 완만한 둑으로 보정하고, 둘레 샘플을 지형 안으로 매립한다. 끝부분은 겹치지 않는 바깥 반원으로 다시 구성했다. 영향받은 기존 식생/엄폐물의 바닥 높이도 보정한다.
+- Tools > Main Map > Repair Floating Creek Edges. Wetlands 생성 과정에도 포함. 대기실 에셋은 변경하지 않는다.
+- 검증: 실제 Sandbox에서 4개 개울 외곽 정점은 지형보다 최소 .157m 아래, 대표 횡단 지형 최대 경사 19.51도. 둑 위 2.1m 카메라 렌더 확인. 최종 캡처는 독립 PreviewScene의 MainMap_Shoreline_LowCamera.png.
+- Play 도중 별개 HostAuthorityCharacterSpawner/PlayerInputReader NullReferenceException이 관측되어 전체 게임 무오류 또는 캐릭터 횡단 완료로 보고하지 않는다.
+
 
 ## 2026-09-20 — UI 피드백 반영: 간판 순서 · 첫 실행 닉네임 · 클릭음 · 모달 버튼 · 방 코드
 
