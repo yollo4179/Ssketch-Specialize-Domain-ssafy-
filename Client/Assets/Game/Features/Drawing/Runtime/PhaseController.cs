@@ -132,7 +132,8 @@ public sealed class PhaseController : MonoBehaviour
 
         if (startsRound)
         {
-            _prompt.Roll(MatchPhaseMap.PromptSeed(revision, RoundNumber));
+            _prompt.Roll(MatchPhaseMap.PromptSeed(
+                unchecked((uint)WorldSeed.Current), revision, RoundNumber));
             Match.ResetReady();
         }
         if (next == DrawingSessionPhase.Evaluation)
@@ -423,7 +424,8 @@ public sealed class PhaseController : MonoBehaviour
         if (MatchPhaseMap.StartsRound(previous, phase))
         {
             // 씨앗을 호스트 값으로 맞춰 넷이 같은 주제를 봅니다 (팀 결정 d8).
-            _prompt.Roll(MatchPhaseMap.PromptSeed(ruleRevision, RoundNumber));
+            _prompt.Roll(MatchPhaseMap.PromptSeed(
+                unchecked((uint)WorldSeed.Current), ruleRevision, RoundNumber));
 
             // 자리표시자를 대신 준비시키지 않습니다 — 실제 참가자가 각자 보내옵니다.
             Match.ResetReady();
