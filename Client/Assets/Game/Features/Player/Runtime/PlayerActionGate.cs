@@ -118,6 +118,13 @@ public static class PlayerActionGate
     /// 페이즈 개념이 없는 씬(무기 샌드박스·쇼케이스)에서는 <b>true</b>입니다. 없다는
     /// 이유로 막으면 그런 씬에서 무기가 영영 나가지 않습니다.
     /// </para>
+    /// <para>
+    /// <b>결투(데스매치)도 싸우는 페이즈입니다.</b> 결투는 페이즈 값으로 드러나지 않아
+    /// 따로 봐야 합니다 — 서버 결투 페이즈는 <c>NetworkPhase</c>를 갱신하지 않은 채
+    /// 결투장만 열고, 오프라인 결투는 아침(평가) 정산에서 시작합니다. 그래서 둘 다
+    /// 아래 두 조건 중 어느 것도 만족하지 못해, 결투장에 내려가 놓고 맨손 공격조차
+    /// 나가지 않았습니다.
+    /// </para>
     /// </remarks>
     public static bool IsCombatPhase
     {
@@ -125,6 +132,9 @@ public static class PlayerActionGate
         {
             PhaseController phase = PhaseController.Current;
             if (phase == null) return true;
+
+            // 결투장이 서 있으면 페이즈와 무관하게 싸웁니다. 페이즈보다 먼저 봅니다.
+            if (phase.IsDeathmatchRunning) return true;
 
             // 접속 중이면 서버가 정한 페이즈가 진실입니다. 로컬 낮밤 시계는 연출용이라
             // 서버와 한두 프레임 어긋날 수 있습니다.
