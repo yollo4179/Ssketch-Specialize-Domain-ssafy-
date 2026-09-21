@@ -308,11 +308,14 @@ public sealed class SettingsService : IDisposable
         int height = display.resolutionHeight;
         if (mode == FullScreenMode.FullScreenWindow)
         {
-            Resolution desktop = Screen.currentResolution;
-            if (desktop.width > 0 && desktop.height > 0)
+            // 모니터 네이티브입니다. Screen.currentResolution 은 빌드에서 "지금 실행 중인
+            // 해상도"라, 전체화면 1280×720 에서 테두리 없는 창으로 바꾸면 바탕화면이
+            // 아니라 1280×720 으로 눌러앉습니다.
+            DisplayResolutions.NativeSize(out int desktopWidth, out int desktopHeight);
+            if (desktopWidth > 0 && desktopHeight > 0)
             {
-                width = desktop.width;
-                height = desktop.height;
+                width = desktopWidth;
+                height = desktopHeight;
             }
         }
 

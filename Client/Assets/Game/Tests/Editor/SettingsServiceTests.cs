@@ -140,6 +140,45 @@ public sealed class SettingsServiceTests
             "스냅한 값은 이 모니터의 목록에 그대로 있어야 합니다.");
     }
 
+    [Test]
+    public void 목록_상한은_실행_중_해상도가_아니라_모니터_네이티브다()
+    {
+        // 빌드에서 Screen.currentResolution 은 "지금 실행 중인 해상도"다. 그것을 상한으로
+        // 쓰면 1280×720 으로 한 번 내려간 사용자는 목록이 HD 한 칸으로 줄어 다시 올라올
+        // 방법이 없어진다. 상한은 Screen.resolutions 의 최댓값이어야 한다.
+        DisplayResolutions.NativeSize(out int width, out int height);
+
+        int maxWidth = 0, maxHeight = 0;
+        foreach (Resolution supported in Screen.resolutions)
+        {
+            if (supported.width < maxWidth) continue;
+            if (supported.width == maxWidth && supported.height <= maxHeight) continue;
+            maxWidth = supported.width;
+            maxHeight = supported.height;
+        }
+
+        if (maxWidth > 0)
+        {
+            Assert.AreEqual(maxWidth, width, "상한 폭이 모니터가 지원하는 최대 폭과 달라졌습니다.");
+            Assert.AreEqual(maxHeight, height, "상한 높이가 모니터가 지원하는 최대 높이와 달라졌습니다.");
+        }
+
+        Assert.Greater(width, 0);
+        Assert.Greater(height, 0);
+        Assert.GreaterOrEqual(width, Screen.width,
+            "상한이 지금 창보다 작으면 해상도를 다시 올릴 수 없게 됩니다.");
+    }
+
+    [Test]
+    public void 낮은_해상도로_실행_중이어도_목록이_한_칸으로_줄지_않는다()
+    {
+        // NativeSize 가 실행 중 해상도를 따라가면 이 목록이 HD 하나로 줄어든다.
+        List<DisplayResolutions.Option> here = DisplayResolutions.Build();
+
+        Assert.GreaterOrEqual(here.Count, 2,
+            "고를 칸이 하나뿐이면 해상도를 바꿀 방법이 없습니다. 상한 계산을 의심하십시오.");
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // 적용 대상이 프로젝트에 실제로 있는가
     // ─────────────────────────────────────────────────────────────────────────
