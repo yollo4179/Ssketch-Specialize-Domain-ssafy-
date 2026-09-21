@@ -506,6 +506,24 @@ public sealed class PhaseController : MonoBehaviour
     /// 모두 멈춥니다.</summary>
     public bool IsMatchOver { get; private set; }
 
+    /// <summary>
+    /// 결투(데스매치)가 지금 돌고 있습니까.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>무대가 실제로 서 있는지로 봅니다.</b> 페이즈 값으로는 알 수 없습니다 —
+    /// 서버 결투 페이즈(2904 Phase=4)는 <see cref="ApplyServerPhaseStarted"/>에서
+    /// 결투장을 열고 곧바로 돌아가므로 <see cref="NetworkPhase"/>를 갱신하지 않고,
+    /// 동점 정산에서 시작하는 오프라인 결투는 아예 서버 페이즈가 없습니다.
+    /// 두 경로 모두 <see cref="DuelArenaStage"/>가 서는 것은 같습니다.
+    /// </para>
+    /// <para>
+    /// 결투장을 세우지 못한 경우(참가자를 찾지 못하는 등)에는 false입니다 — 무대가
+    /// 없는데 참이 되면 엔딩으로 넘어가는 동안 공격이 열린 채로 남습니다.
+    /// </para>
+    /// </remarks>
+    public bool IsDeathmatchRunning => _duelStage != null && _duelStage.IsRunning;
+
     /// <summary>참가자 명단과 누적 점수입니다. 페이즈 컨트롤러가 소유해 씬과 수명을
     /// 함께합니다 — static으로 두면 플레이 모드를 다시 시작해도 점수가 남아버립니다.</summary>
     public MatchDirector Match { get; private set; } = MatchDirector.CreateOffline();
