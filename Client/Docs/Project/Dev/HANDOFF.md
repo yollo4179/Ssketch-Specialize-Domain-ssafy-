@@ -5207,3 +5207,18 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
   `EndingCelebration`, `PhaseTransitionCutscene` 소스를 포함하지 않아 실패했다.
   Unity Play Mode 및 실제 해상도별 육안 검증은 아직 하지 않았다.
 - 2026-09-21: 일반 인게임 `UI_DayStatus`의 오늘의 주제 카드를 화면 우측 상단 기준으로 배치했다. 340px 카드에 우측 26px, 상단 16px 여백을 유지한다.
+
+## 2026-09-21 — 엔딩 이동 버튼 이미지 적용
+
+- 전달받은 `Exit_waitingRoom.png`, `Exit_Main.png`를 엔딩 전용 경로
+  `Assets/Game/UI/Ending/Textures/`에 영문 역할명으로 배치했다.
+- `EndingEntryPoint`의 기존 대기방/메인화면 클릭 동작과 Enter 대기방 복귀는 유지하고,
+  버튼 표시만 제공 이미지로 교체했다. 버튼은 1920×1080 기준 우측 48px·하단 24px,
+  세로 8px 간격으로 배치되며 다른 UI와 같은 기하 평균 배율을 사용한다. 후속 피드백으로
+  두 버튼의 표시 크기를 최초 적용 크기의 75%로 줄였다.
+- 원본 PNG의 큰 투명 여백은 파일을 변경하지 않고 UV로 제외해 참고 이미지에서 보이는
+  크기와 클릭 영역을 맞췄다. `EndingScene`에 텍스처를 직접 연결했고 엔딩 빌더도 재생성 시
+  같은 참조를 복원한다.
+- 검증: Unity Bee 응답 파일로 Runtime/Editor Roslyn 컴파일 각각 성공(기존 경고만 유지),
+  원본/프로젝트 PNG SHA-256 동일, GUID 중복 없음, `git diff --check` 통과.
+  Play Mode 육안 확인과 실제 버튼 클릭·씬 전환은 미실행이다.

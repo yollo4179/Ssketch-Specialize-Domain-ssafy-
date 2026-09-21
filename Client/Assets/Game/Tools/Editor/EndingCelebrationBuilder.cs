@@ -9,6 +9,10 @@ public static class EndingCelebrationBuilder
 {
     public const string Folder="Assets/Game/Features/Match/Prefabs/EndingCelebration";
     public const string PrefabPath=Folder+"/PF_EndingCelebration.prefab";
+    private const string ReturnWaitingRoomTexturePath=
+        "Assets/Game/UI/Ending/Textures/return_to_waiting_room.png";
+    private const string ReturnMainMenuTexturePath=
+        "Assets/Game/UI/Ending/Textures/return_to_main_menu.png";
     private static Material gold,cream,purple,teal,rose,dark,glow;
 
     [MenuItem("Tools/Ending/Build Festival Ending")]
@@ -201,7 +205,15 @@ public static class EndingCelebrationBuilder
             }
             if(entry==null){var obj=new GameObject("EndingEntryPoint");SceneManager.MoveGameObjectToScene(obj,scene);entry=obj.AddComponent<EndingEntryPoint>();}
             var instance=(GameObject)PrefabUtility.InstantiatePrefab(prefab,scene);
-            var serialized=new SerializedObject(entry);serialized.FindProperty("_celebration").objectReferenceValue=instance.GetComponent<EndingCelebration>();serialized.ApplyModifiedPropertiesWithoutUndo();EditorSceneManager.SaveScene(scene);
+            var serialized=new SerializedObject(entry);
+            serialized.FindProperty("_celebration").objectReferenceValue=
+                instance.GetComponent<EndingCelebration>();
+            serialized.FindProperty("_returnToWaitingRoomTexture").objectReferenceValue=
+                AssetDatabase.LoadAssetAtPath<Texture2D>(ReturnWaitingRoomTexturePath);
+            serialized.FindProperty("_returnToMainMenuTexture").objectReferenceValue=
+                AssetDatabase.LoadAssetAtPath<Texture2D>(ReturnMainMenuTexturePath);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorSceneManager.SaveScene(scene);
         }
         finally{if(opened)EditorSceneManager.CloseScene(scene,true);if(previous.isLoaded)SceneManager.SetActiveScene(previous);}
     }

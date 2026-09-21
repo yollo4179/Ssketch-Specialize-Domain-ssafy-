@@ -17,6 +17,10 @@ using System;
 public sealed class EndingEntryPoint : MonoBehaviour
 {
     [SerializeField] private EndingCelebration _celebration;
+    [Header("Navigation Art")]
+    [SerializeField] private Texture2D _returnToWaitingRoomTexture;
+    [SerializeField] private Texture2D _returnToMainMenuTexture;
+
     private const float FadeInSeconds = 0.8f;
     private const float PaintingGrowSeconds = 1.0f;
     private const float RankingDelay = 1.6f;
@@ -24,10 +28,23 @@ public sealed class EndingEntryPoint : MonoBehaviour
     /// <summary>이 시간 동안은 돌아가기 입력을 받지 않습니다(직전 입력이 흘러드는 것 방지).</summary>
     private const float InputLockSeconds = 1.5f;
 
-    private const float ButtonWidth = 200f;
-    private const float ButtonHeight = 34f;
-    private const float ButtonMargin = 12f;
-    private const float ButtonGap = 12f;
+    // 다른 화면의 CanvasScaler와 같은 1920 x 1080 기준입니다. 원본 버튼 크기에
+    // ButtonScale을 적용하고 우측 하단 기준점은 그대로 유지합니다.
+    private const float ReferenceWidth = 1920f;
+    private const float ReferenceHeight = 1080f;
+    private const float ButtonWidth = 512f;
+    private const float ButtonHeight = 148f;
+    private const float ButtonScale = 0.75f;
+    private const float ButtonRightMargin = 48f;
+    private const float ButtonBottomMargin = 24f;
+    private const float ButtonGap = 8f;
+
+    // 원본 PNG의 투명 여백을 제외한 실제 버튼 영역입니다. 파일은 수정하지 않고 그릴 때만
+    // 잘라, 보이는 그림과 클릭 영역이 일치하게 합니다(Y는 Unity의 좌하단 기준).
+    private static readonly Rect WaitingRoomTextureUv = new Rect(
+        224f / 2172f, 122f / 724f, 1723f / 2172f, 496f / 724f);
+    private static readonly Rect MainMenuTextureUv = new Rect(
+        198f / 2172f, 116f / 724f, 1777f / 2172f, 508f / 724f);
 
     /// <summary>순위표 한 줄의 높이입니다. 인원수만큼 패널이 세로로 길어집니다.</summary>
     private const float RankingRowHeight = 24f;
@@ -133,11 +150,17 @@ public sealed class EndingEntryPoint : MonoBehaviour
 
     private static void ButtonRects(out Rect waitingRoom, out Rect mainMenu)
     {
-        float rowWidth = ButtonWidth * 2f + ButtonGap;
-        float x = (Screen.width - rowWidth) * 0.5f;
-        float y = Screen.height - ButtonMargin - ButtonHeight;
-        waitingRoom = new Rect(x, y, ButtonWidth, ButtonHeight);
-        mainMenu = new Rect(x + ButtonWidth + ButtonGap, y, ButtonWidth, ButtonHeight);
+        // CanvasScaler.ScaleWithScreenSize의 MatchWidthOrHeight = 0.5와 같은 기하 평균
+        // 배율이라, 16:9가 아닌 창에서도 버튼 크기와 여백의 균형이 유지됩니다.
+        float scale = Mathf.Sqrt(
+            Screen.width / ReferenceWidth * (Screen.height / ReferenceHeight));
+        float width = ButtonWidth * ButtonScale * scale;
+        float height = ButtonHeight * ButtonScale * scale;
+        float x = Screen.width - ButtonRightMargin * scale - width;
+        float mainY = Screen.height - ButtonBottomMargin * scale - height;
+
+        mainMenu = new Rect(x, mainY, width, height);
+        waitingRoom = new Rect(x, mainY - ButtonGap * scale - height, width, height);
     }
 
     /// <summary>순위표 패널 자리입니다. 기본은 화면 60% 지점이고, 인원이 많거나 창이 낮으면
@@ -268,16 +291,36 @@ public sealed class EndingEntryPoint : MonoBehaviour
         // 넘어가 버립니다. 잠깐은 입력을 받지 않습니다.
         bool acceptsInput = AcceptsInput;
 
-        // Enter 힌트는 대기방 쪽에만 답니다 — Update 가 Enter 를 그쪽으로 보냅니다.
-        DrawNavigationButton(waitingRoomRect, "대기방으로 (Enter)", acceptsInput, ReturnToWaitingRoom);
-        DrawNavigationButton(mainMenuRect, "메인화면으로", acceptsInput, ReturnToMainMenu);
+        // 제공된 버튼 그림에는 키 안내가 없지만, 기존 Enter 복귀 동작은 그대로 둡니다.
+        DrawNavigationButton(
+            waitingRoomRect, _returnToWaitingRoomTexture, WaitingRoomTextureUv,
+            "대기방으로", acceptsInput, ReturnToWaitingRoom);
+        DrawNavigationButton(
+            mainMenuRect, _returnToMainMenuTexture, MainMenuTextureUv,
+            "메인화면으로", acceptsInput, ReturnToMainMenu);
     }
 
-    private void DrawNavigationButton(Rect rect, string label, bool acceptsInput, Action action)
+    private void DrawNavigationButton(
+        Rect rect, Texture2D texture, Rect textureUv, string fallbackLabel,
+        bool acceptsInput, Action action)
     {
-        DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
-        _small.normal.textColor = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.5f);
-        GUI.Label(rect, label, _small);
+        Color previous = GUI.color;
+        GUI.color = acceptsInput ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+
+        if (texture != null)
+        {
+            GUI.DrawTextureWithTexCoords(rect, texture, textureUv, true);
+        }
+        else
+        {
+            DrawRect(rect, new Color(0.2f, 0.2f, 0.26f, acceptsInput ? 0.95f : 0.5f));
+            _small.normal.textColor = acceptsInput
+                ? Color.white
+                : new Color(1f, 1f, 1f, 0.5f);
+            GUI.Label(rect, fallbackLabel, _small);
+        }
+
+        GUI.color = previous;
 
         // Enter는 Update가 봅니다 — 여기서는 클릭만 받습니다.
         if (acceptsInput && GUI.Button(rect, GUIContent.none, GUIStyle.none))
