@@ -66,10 +66,43 @@ public static class DisplayResolutions
     /// <summary>지금 이 모니터에서 고를 수 있는 해상도 목록입니다.</summary>
     public static List<Option> Build()
     {
-        Resolution desktop = Screen.currentResolution;
-        return Build(
-            desktop.width > 0 ? desktop.width : Screen.width,
-            desktop.height > 0 ? desktop.height : Screen.height);
+        NativeSize(out int width, out int height);
+        return Build(width, height);
+    }
+
+    /// <summary>
+    /// 이 모니터가 낼 수 있는 <b>가장 큰 해상도</b>입니다. 목록의 상한이자 "테두리 없는 창"이
+    /// 쓸 크기입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b><see cref="Screen.currentResolution"/>을 쓰면 안 됩니다.</b> 에디터에서는
+    /// 바탕화면 해상도를 돌려주지만 <b>빌드에서는 "지금 실행 중인 해상도"</b>입니다.
+    /// 그래서 빌드에서 1280×720으로 한 번 내려가면 그다음부터 상한이 1280×720이 되어
+    /// 목록이 HD 한 칸으로 줄고, <b>사용자가 해상도를 다시 올릴 방법이 없어집니다.</b>
+    /// 저장값까지 <see cref="Snap"/>으로 끌려 내려가 그 상태로 굳습니다.
+    ///
+    /// <see cref="Screen.resolutions"/>는 모니터가 지원하는 전체화면 해상도 목록이고
+    /// 실행 중 해상도와 무관하게 고정이므로, 그 최댓값을 네이티브로 씁니다.
+    /// </remarks>
+    public static void NativeSize(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+
+        Resolution[] supported = Screen.resolutions;
+        for (int i = 0; i < supported.Length; i++)
+        {
+            if (supported[i].width < width) continue;
+            if (supported[i].width == width && supported[i].height <= height) continue;
+            width = supported[i].width;
+            height = supported[i].height;
+        }
+
+        // 목록이 빈 환경(일부 가상 디스플레이·헤드리스)에서는 차선책으로 내려갑니다.
+        if (width > 0 && height > 0) return;
+        Resolution current = Screen.currentResolution;
+        width = current.width > 0 ? current.width : Screen.width;
+        height = current.height > 0 ? current.height : Screen.height;
     }
 
     /// <summary>

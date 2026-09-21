@@ -14,6 +14,12 @@ public sealed class SettingsValues
     [Serializable]
     public sealed class DisplayValues
     {
+        /// <summary>
+        /// 1 = 테두리 없는 창, 2 = 창 모드입니다.
+        /// <b>0(전체화면)은 더 이상 고를 수 없습니다</b> — 고르면 Windows 디스플레이 모드가
+        /// 바뀌어 바탕화면 아이콘 크기와 배치까지 흐트러지고 게임을 꺼도 그대로 남습니다.
+        /// 예전 설정 파일의 0은 불러올 때 1로 이관합니다(SettingsService.Normalize).
+        /// </summary>
         public int windowMode = 1;
         public int resolutionWidth = 1920;
         public int resolutionHeight = 1080;
@@ -78,9 +84,13 @@ public sealed class SettingsValues
     public static SettingsValues CreateDefaults()
     {
         var result = new SettingsValues();
-        Resolution resolution = Screen.currentResolution;
-        result.display.resolutionWidth = resolution.width > 0 ? resolution.width : Screen.width;
-        result.display.resolutionHeight = resolution.height > 0 ? resolution.height : Screen.height;
+
+        // Screen.currentResolution 이 아니라 모니터 네이티브입니다. 빌드에서는
+        // currentResolution 이 "지금 실행 중인 해상도"라, 낮은 해상도로 실행 중일 때
+        // 기본값이 그 낮은 값으로 굳습니다(DisplayResolutions.NativeSize 주석 참고).
+        DisplayResolutions.NativeSize(out int width, out int height);
+        result.display.resolutionWidth = width;
+        result.display.resolutionHeight = height;
         DisplayResolutions.Snap(result.display);
         return result;
     }

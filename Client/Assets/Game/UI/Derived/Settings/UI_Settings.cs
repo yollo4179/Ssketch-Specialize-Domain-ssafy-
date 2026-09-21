@@ -255,9 +255,14 @@ public sealed class UI_Settings : UIWindow
     private void BuildDisplay()
     {
         SettingsValues.DisplayValues d = _settings.Current.display;
-        string[] modes = { "전체화면", "테두리 없는 창", "창 모드" };
-        AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, d.windowMode, value =>
-        { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(value, x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTabKeepingFocus(); });
+        // 전체화면(ExclusiveFullScreen)은 뺐습니다 — 고르면 Windows 디스플레이 모드가 실제로
+        // 바뀌어 바탕화면 아이콘 크기와 배치까지 흐트러지고, 게임을 꺼도 그대로 남습니다.
+        // 저장값은 1=테두리 없는 창 / 2=창 모드라 칸 번호와 다릅니다. 표로 갈라 둡니다.
+        int[] modeValues = { 1, 2 };
+        string[] modes = { "테두리 없는 창", "창 모드" };
+        int modeIndex = Mathf.Max(0, Array.IndexOf(modeValues, d.windowMode));
+        AddSelector("화면 모드", "게임 화면을 표시하는 방식을 선택합니다.", modes, modeIndex, value =>
+        { SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(modeValues[value], x.resolutionWidth, x.resolutionHeight, x.vsync, x.graphicPreset); RenderTabKeepingFocus(); });
 
         // 해상도는 선택기가 아니라 드롭다운입니다. Screen.resolutions를 그대로 쓰던 시절에는
         // 이 개발 PC만 해도 27칸(4:3·5:4·16:10 혼재)이 나와서 화살표를 스무 번 눌러야
@@ -269,7 +274,7 @@ public sealed class UI_Settings : UIWindow
         int selected = DisplayResolutions.FindClosestIndex(
             resolutions, d.resolutionWidth, d.resolutionHeight);
         UI_SettingsRowDropdown resolution = AddDropdown("해상도", d.windowMode == 1
-            ? "테두리 없는 창에서는 바탕화면 해상도를 사용합니다."
+            ? "테두리 없는 창에서는 모니터 기본 해상도를 사용합니다."
             : "16:9 표준 해상도 중에서 고릅니다. 모니터 권장 해상도와 같은 값을 권장합니다.",
             resolutionLabels, selected, value =>
             { DisplayResolutions.Option option = resolutions[value]; SettingsValues.DisplayValues x = _settings.Current.display; _settings.SetDisplay(x.windowMode, option.Width, option.Height, x.vsync, x.graphicPreset); });
@@ -386,7 +391,7 @@ public sealed class UI_Settings : UIWindow
         action.actionMap.Enable();
         if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = true;
         if (completed && retryMessage == null)
-            _settings.SetInputOverrides(NormalizeOverrideJson(_runtimeActions.SaveBindingOverridesAsJson()));
+            _settings.SetInputOverrides(_runtimeActions.SaveBindingOverridesAsJson());
         if (row != null && controlIndex >= 0)
         {
             ControlDef def = Controls[controlIndex];
@@ -540,9 +545,9 @@ public sealed class UI_Settings : UIWindow
     {
         if (_runtimeActions != null)
         {
-            string overrides = NormalizeOverrideJson(_runtimeActions.SaveBindingOverridesAsJson());
-            if (_settings.Current.inputOverrides != overrides)
-                _settings.SetInputOverrides(overrides);
+            // 정규화는 값의 주인인 SettingsService 가 합니다. 같은 값이면 그쪽이
+            // 알아서 무시하므로 여기서 비교하지 않습니다.
+            _settings.SetInputOverrides(_runtimeActions.SaveBindingOverridesAsJson());
         }
         if (_settings.Apply())
         {
@@ -551,7 +556,7 @@ public sealed class UI_Settings : UIWindow
                 "화면이 잘 보이지 않으면 잠시 기다리세요. 이전 설정으로 자동 복원됩니다.",
                 "이전 설정으로", () => { _settings.RevertDisplay(); CloseModal(); RenderTab(); ShowToast("이전 화면 설정으로 되돌렸어요."); },
                 "이대로 사용", () => { _settings.ConfirmDisplay(); CloseModal(); ShowToast("설정을 적용했어요."); },
-                summary: $"{d.resolutionWidth} × {d.resolutionHeight} · {new[] { "전체화면", "테두리 없는 창", "창 모드" }[d.windowMode]}");
+                summary: $"{d.resolutionWidth} × {d.resolutionHeight} · {(d.windowMode == 2 ? "창 모드" : "테두리 없는 창")}");
             _ui.Open<UI_SettingsModal>();
         }
         else ShowToast("설정을 적용했어요.");
@@ -710,7 +715,4 @@ public sealed class UI_Settings : UIWindow
     private static bool PathEndsWith(string path, string control) =>
         !string.IsNullOrEmpty(path) && path.EndsWith("/" + control, StringComparison.OrdinalIgnoreCase);
 
-    private static string NormalizeOverrideJson(string json) =>
-        string.IsNullOrEmpty(json) || json.IndexOf("\"overridePath\"", StringComparison.Ordinal) < 0
-            ? string.Empty : json;
 }

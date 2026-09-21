@@ -4,6 +4,7 @@ using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 
 public sealed class SettingsServiceTests
@@ -138,6 +139,45 @@ public sealed class SettingsServiceTests
             here, display.resolutionWidth, display.resolutionHeight);
         Assert.IsTrue(here[index].Matches(display.resolutionWidth, display.resolutionHeight),
             "스냅한 값은 이 모니터의 목록에 그대로 있어야 합니다.");
+    }
+
+    [Test]
+    public void 목록_상한은_실행_중_해상도가_아니라_모니터_네이티브다()
+    {
+        // 빌드에서 Screen.currentResolution 은 "지금 실행 중인 해상도"다. 그것을 상한으로
+        // 쓰면 1280×720 으로 한 번 내려간 사용자는 목록이 HD 한 칸으로 줄어 다시 올라올
+        // 방법이 없어진다. 상한은 Screen.resolutions 의 최댓값이어야 한다.
+        DisplayResolutions.NativeSize(out int width, out int height);
+
+        int maxWidth = 0, maxHeight = 0;
+        foreach (Resolution supported in Screen.resolutions)
+        {
+            if (supported.width < maxWidth) continue;
+            if (supported.width == maxWidth && supported.height <= maxHeight) continue;
+            maxWidth = supported.width;
+            maxHeight = supported.height;
+        }
+
+        if (maxWidth > 0)
+        {
+            Assert.AreEqual(maxWidth, width, "상한 폭이 모니터가 지원하는 최대 폭과 달라졌습니다.");
+            Assert.AreEqual(maxHeight, height, "상한 높이가 모니터가 지원하는 최대 높이와 달라졌습니다.");
+        }
+
+        Assert.Greater(width, 0);
+        Assert.Greater(height, 0);
+        Assert.GreaterOrEqual(width, Screen.width,
+            "상한이 지금 창보다 작으면 해상도를 다시 올릴 수 없게 됩니다.");
+    }
+
+    [Test]
+    public void 낮은_해상도로_실행_중이어도_목록이_한_칸으로_줄지_않는다()
+    {
+        // NativeSize 가 실행 중 해상도를 따라가면 이 목록이 HD 하나로 줄어든다.
+        List<DisplayResolutions.Option> here = DisplayResolutions.Build();
+
+        Assert.GreaterOrEqual(here.Count, 2,
+            "고를 칸이 하나뿐이면 해상도를 바꿀 방법이 없습니다. 상한 계산을 의심하십시오.");
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -352,10 +392,123 @@ public sealed class SettingsServiceTests
         Assert.AreEqual(110, current.gameplay.fov);
         Assert.AreEqual(0, current.audio.master);
         Assert.AreEqual(100, current.audio.bgm);
-        Assert.AreEqual(2, current.display.windowMode);
+        // 화면 모드는 1(테두리 없는 창)과 2(창 모드)뿐이라 범위 밖은 1로 떨어진다.
+        Assert.AreEqual(1, current.display.windowMode);
+
         Assert.AreEqual(640, current.display.resolutionWidth);
         Assert.AreEqual(480, current.display.resolutionHeight);
         Assert.AreEqual("보통", current.display.graphicPreset);
+    }
+
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public void 수직동기화는_품질_레벨에_덮어써지지_않는다(bool vsync, int expected)
+    {
+        // vSyncCount 는 전역이 아니라 품질 레벨마다 저장되는 값이다. 그래서
+        // SetQualityLevel 을 vSyncCount 를 건 뒤에 부르면 레벨에 적혀 있던 값(이 프로젝트는
+        // 세 레벨 모두 0)이 우리 설정을 덮어썼고, 수직동기화를 켜도 항상 꺼졌다.
+        using var settings = new SettingsService(_tempPath, Defaults());
+        SettingsValues.DisplayValues d = settings.Current.display;
+
+        settings.SetDisplay(d.windowMode, d.resolutionWidth, d.resolutionHeight, vsync, "높음");
+        if (settings.Apply()) settings.ConfirmDisplay();
+
+        Assert.AreEqual(expected, QualitySettings.vSyncCount,
+            "품질 레벨을 바꾸면서 수직동기화 설정이 덮어써졌습니다.");
+        Assert.AreEqual("높음", QualitySettings.names[QualitySettings.GetQualityLevel()],
+            "품질 레벨도 함께 적용돼야 합니다.");
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 바꾼 키 배치(inputOverrides)
+    //
+    // 예전에는 저장 직전에 JSON 안에 "overridePath" 가 있는지 보고 없으면 통째로
+    // 버렸다. InputSystem 이 실제로 쓰는 키는 "path" 라서 바꾼 키가 전부 사라졌다 —
+    // 설정 창에는 새 키가 보이는데 게임은 예전 키로 움직였다.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    [Test]
+    public void 바꾼_키_배치가_저장되고_다음_실행에_돌아온다()
+    {
+        InputActionAsset asset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(
+            "Assets/Game/Features/Player/Input/PlayerControls.inputactions");
+        Assert.IsNotNull(asset, "PlayerControls.inputactions 를 찾지 못했습니다.");
+
+        var authored = UnityEngine.Object.Instantiate(asset);
+        InputAction jump = authored.FindActionMap("Player", true).FindAction("Jump", true);
+        jump.ApplyBindingOverride(0, "<Keyboard>/j");
+        string json = authored.SaveBindingOverridesAsJson();
+        Assert.IsNotEmpty(json, "오버라이드를 걸었는데 JSON 이 비었습니다.");
+
+        using (var first = new SettingsService(_tempPath, Defaults()))
+        {
+            first.SetInputOverrides(json);
+            Assert.IsTrue(first.AnyDirty, "키를 바꿨으면 '변경됨'이 떠야 합니다.");
+            if (first.Apply()) first.ConfirmDisplay();
+        }
+
+        string saved;
+        using (var second = new SettingsService(_tempPath, Defaults()))
+        {
+            saved = second.Saved.inputOverrides;
+        }
+        Assert.IsNotEmpty(saved, "저장 과정에서 바꾼 키가 버려졌습니다.");
+
+        // 게임 쪽(PlayerInputReader)이 하는 일을 그대로 해서 실제로 먹는지 본다.
+        var applied = UnityEngine.Object.Instantiate(asset);
+        applied.LoadBindingOverridesFromJson(saved);
+        InputAction appliedJump = applied.FindActionMap("Player", true).FindAction("Jump", true);
+        Assert.AreEqual("<Keyboard>/j", appliedJump.bindings[0].effectivePath,
+            "저장된 값을 게임에 실으면 바꾼 키가 나와야 합니다.");
+
+        UnityEngine.Object.DestroyImmediate(authored);
+        UnityEngine.Object.DestroyImmediate(applied);
+    }
+
+    [Test]
+    public void 바꾼_키가_없으면_변경됨이_뜨지_않는다()
+    {
+        using var settings = new SettingsService(_tempPath, Defaults());
+
+        // 오버라이드가 없을 때 InputSystem 이 주는 값이 빈 문자열이다.
+        settings.SetInputOverrides(string.Empty);
+        Assert.AreEqual(string.Empty, settings.Current.inputOverrides);
+        Assert.IsFalse(settings.AnyDirty);
+
+        settings.SetInputOverrides(null);
+        Assert.IsFalse(settings.AnyDirty);
+
+        settings.SetInputOverrides("   ");
+        Assert.IsFalse(settings.AnyDirty, "공백만 든 값이 변경으로 잡히면 안 됩니다.");
+    }
+
+    [TestCase(0, 1, TestName = "전체화면(0)은 테두리 없는 창으로 이관된다")]
+    [TestCase(1, 1, TestName = "테두리 없는 창(1)은 그대로다")]
+    [TestCase(2, 2, TestName = "창 모드(2)는 그대로다")]
+    [TestCase(9, 1, TestName = "범위 밖은 테두리 없는 창으로 떨어진다")]
+    public void 화면_모드는_테두리없는창과_창모드_둘뿐이다(int input, int expected)
+    {
+        using var settings = new SettingsService(_tempPath, Defaults());
+        SettingsValues.DisplayValues d = settings.Current.display;
+
+        settings.SetDisplay(input, d.resolutionWidth, d.resolutionHeight, d.vsync, d.graphicPreset);
+
+        Assert.AreEqual(expected, settings.Current.display.windowMode,
+            "전체화면은 Windows 디스플레이 모드를 바꿔 바탕화면 아이콘까지 흐트러뜨립니다.");
+    }
+
+    [Test]
+    public void 전체화면이_저장된_예전_파일은_불러올_때_이관된다()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath));
+        SettingsValues old = Defaults();
+        old.display.windowMode = 0;   // 예전 "전체화면"
+        File.WriteAllText(_tempPath, JsonUtility.ToJson(old, true));
+
+        using var settings = new SettingsService(_tempPath, Defaults());
+
+        Assert.AreEqual(1, settings.Saved.display.windowMode);
+        Assert.IsFalse(settings.AnyDirty, "이관은 조용히 끝나야 합니다 — '변경됨'이 뜨면 안 됩니다.");
     }
 
     [Test]
