@@ -1,5 +1,30 @@
 # Current Implementation State
 
+## 2026-09-22 — Humanoid 공용 클립 쇼케이스
+
+- `Tools/Player/Humanoid 공용 애니메이션 쇼케이스 씬 생성 및 열기`는
+  `Assets/ThirdParty/Characters/Humanoid/Prefabs`의 돼지·강아지·고양이·병아리·토끼
+  프리팹 5종만 배치해 `HumanoidAnimationShowcase.unity`를 별도로 생성한다.
+- `PlayerAnimations`의 공용 Humanoid `.anim` 11개를 각 캐릭터 Animator에 Playables로
+  재생한다. 스킨 한 종/전체 비교, 클립 선택, 자동 순회를 지원한다. 기존
+  `PlayerAnimationShowcase.unity`와 기존 재생 구현은 Legacy로 유지한다.
+- 추가된 `GunplayAttack`은 생성 메뉴와 저장된 `HumanoidAnimationShowcase.unity`의
+  선택 목록·자동 순회에 반영했다.
+- 신규 Runtime 포함 495개 소스와 신규 Editor 빌더 C# 컴파일은 통과했다. Unity 메뉴 실행과
+  Play Mode에서 5종 리타게팅의 육안 확인은 아직 하지 않았다.
+
+## 2026-09-22 — 플레이어 애니메이션 쇼케이스 도구
+
+- `Tools/Player/애니메이션 쇼케이스 씬 생성 및 열기` 메뉴가 현재 스킨 카탈로그의
+  돼지·강아지·고양이·병아리·토끼 프리팹 외형을 복제해 독립 테스트 씬을 만든다.
+  플레이어 루트의 입력·이동·네트워크 컴포넌트는 씬에 복제하지 않는다.
+- Play Mode의 화면 버튼으로 스킨 한 종/전체 비교, 기본·방망이·권총 컨트롤러 전환,
+  대기·걷기·집기·운반·그리기·아이템 들기·무기 공격·피격/기절 및 자동 순회를 볼 수 있다.
+  기본 컨트롤러에는 점프·달리기·맨손 공격 전용 상태가 없음을 화면에 표시한다.
+- `CompileClient.ps1`로 신규 Runtime 파일을 포함한 494개 소스를 컴파일했고, 신규
+  Editor 빌더 파일도 별도 C# 컴파일에 통과했다. Unity에서 메뉴 실행과 Play Mode 육안
+  확인은 아직 하지 않았다.
+
 ## 2026-09-21 — 밤 전용 무기 HUD 및 빈 장착 상태
 
 - `UI_WeaponCooldown`은 실제 밤 페이즈에서만 보인다. 낮·아침, 페이즈 전환 연출,
