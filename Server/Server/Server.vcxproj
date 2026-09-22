@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -171,6 +171,8 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Handler\Evaluation\AiVerdictHandler.cpp" />
+    <ClCompile Include="Network\Notifications\AiVerdictBroadcaster.cpp" />
     <ClCompile Include="Handler\Evaluation\EvaluationHandler.cpp" />
     <ClCompile Include="Model\Room\Services\Evaluation\EvaluationService.cpp" />
     <ClCompile Include="Model\Draw\DrawingState.cpp" />
@@ -209,7 +211,10 @@
     <ClCompile Include="Utils\UUIDUtils.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Handler\Evaluation\AiVerdictHandler.h" />
     <ClInclude Include="Handler\Evaluation\EvaluationHandler.h" />
+    <ClInclude Include="Network\Notifications\AiVerdictBroadcaster.h" />
+    <ClInclude Include="Packets\AiVerdict\AiVerdictPacket.h" />
     <ClInclude Include="Model\Room\Services\Evaluation\EvaluationService.h" />
     <ClInclude Include="Model\Evaluation\EvaluationTypes.h" />
     <ClInclude Include="Model\Room\Services\GameLoop\GameLoopService.h" />

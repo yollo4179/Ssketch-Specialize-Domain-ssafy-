@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -27,6 +27,8 @@ public static class MatchResultBuilder
         }
 
         PaintingReview best = null;
+        int bestTotal = int.MinValue;
+
         foreach (PaintingReview review in match.CurrentRoundPaintings)
         {
             if (review == null || review.Painting == null)
@@ -35,12 +37,33 @@ public static class MatchResultBuilder
                 continue;
             }
 
-            if (best == null || review.RoundScore > best.RoundScore)
+            int total = review.CombinedRoundScore;
+
+            // **최고작은 AI 점수까지 포함한 합계로 고릅니다.** 사람 점수만 보면
+            // "AI 가 10점을 준 그림"이 액자에서 빠집니다.
+            if (best == null || total > bestTotal)
             {
                 best = review;
+                bestTotal = total;
             }
+
             MatchResult.OfferParticipantPainting(review.ArtistLabel, Snapshot(review.Painting),
-                review.AverageScore, review.RoundNumber);
+                total, review.RoundNumber);
+
+            // 엔딩에서 라운드별로 되짚어 보여 줄 기록입니다.
+            MatchResult.AddRoundArtwork(new MatchResult.RoundArtwork
+            {
+                Round = review.RoundNumber,
+                Texture = Snapshot(review.Painting),
+                ArtistLabel = match.DisplayNameOf(review.ArtistLabel),
+                ScoringLabel = string.IsNullOrEmpty(review.ScoringLabel)
+                    ? string.Empty
+                    : match.DisplayNameOf(review.ScoringLabel),
+                WasStolen = review.WasStolen,
+                HumanScore = review.RoundScore,
+                AiScore = review.HasAiScore ? review.AiScore : -1,
+                TotalScore = total,
+            });
         }
 
         if (best == null)
@@ -50,7 +73,7 @@ public static class MatchResultBuilder
 
         Texture2D snapshot = Snapshot(best.Painting);
         MatchResult.OfferBestPainting(
-            snapshot, match.DisplayNameOf(best.ArtistLabel), best.RoundScore);
+            snapshot, match.DisplayNameOf(best.ArtistLabel), bestTotal);
     }
 
     /// <summary>매치가 끝나는 순간 순위를 굳힙니다.</summary>

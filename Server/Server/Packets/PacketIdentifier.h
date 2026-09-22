@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "Types.h"
 
@@ -91,6 +91,13 @@ enum class PacketIdentifier : uint16
 
 	S2CMatchRankingNotification = 2302,
 	C2SDeathmatchResultRequest = 2303, // Current host only
+
+	// 2304/2305 는 아직 팀 계약이 아닙니다 - AI 판정을 호스트에서 한 번만 내고
+	// 방에 뿌리기 위한 로컬 실험입니다. 설계는 커밋되지 않는 클라이언트 쪽 문서
+	// Client/Docs/Project/Dev/AiVerdictLocal/PACKET_DESIGN.md 에 있습니다.
+	// PACKET_SPEC.md 확정은 역할 A 합의 후입니다.
+	C2SHostAiVerdictRequest =				2304,			// C2S (Host only)
+	S2CAiVerdictNotification =				2305,			// Broad
 
 	// 2400~2499: Object
 	C2SHostObjectSpawnRequest =				2400,			// H2S (Host only)

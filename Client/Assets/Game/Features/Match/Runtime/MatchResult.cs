@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -113,6 +113,60 @@ public static class MatchResult
         public Texture2D Texture;
         public float AverageScore;
         public int Round;
+    }
+
+    /// <summary>
+    /// 한 라운드에 걸렸던 그림 한 점의 기록입니다. 엔딩에서 "1차·2차·3차에 무엇을
+    /// 그렸고 몇 점이었나"를 되짚어 보여 주는 데 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 사람 점수와 AI 점수를 <b>나눠</b> 들고 있습니다. 합계만 남기면 "20점이 사람
+    /// 20점인지, 사람 12 + AI 8인지"를 화면이 설명할 수 없습니다.
+    /// </remarks>
+    public sealed class RoundArtwork
+    {
+        public int Round;
+        public Texture2D Texture;
+        public string ArtistLabel;      // 그린 사람 (표시용 이름)
+        public string ScoringLabel;     // 점수를 가져간 사람 (도둑질이면 다름)
+        public bool WasStolen;
+        public int HumanScore;          // 사람 점수 합산 (5 × 인원)
+        public int AiScore;             // AI 판정 0~10, 없으면 -1
+        public int TotalScore;          // 위 둘의 합
+    }
+
+    private static readonly List<RoundArtwork> _roundArtworks = new List<RoundArtwork>();
+
+    /// <summary>라운드 순서대로 쌓인 그림 기록입니다. 엔딩이 그대로 훑어 그립니다.</summary>
+    public static IReadOnlyList<RoundArtwork> RoundArtworks => _roundArtworks;
+
+    /// <summary>라운드가 끝날 때 그림 한 점을 기록합니다. 인게임 씬을 떠나면 그림
+    /// 오브젝트가 사라지므로 <b>그 전에</b> 떠 둔 사진을 받습니다.</summary>
+    public static void AddRoundArtwork(RoundArtwork artwork)
+    {
+        if (artwork == null || artwork.Texture == null) return;
+
+        // 같은 라운드·같은 그린이가 두 번 들어오면 뒤엣것으로 바꿉니다 — 재정산이
+        // 돌아도 목록이 늘어나지 않아야 합니다.
+        for (int index = 0; index < _roundArtworks.Count; index++)
+        {
+            RoundArtwork existing = _roundArtworks[index];
+            if (existing.Round != artwork.Round ||
+                existing.ArtistLabel != artwork.ArtistLabel)
+            {
+                continue;
+            }
+
+            if (existing.Texture != null && existing.Texture != artwork.Texture)
+            {
+                ReleaseTexture(existing.Texture);
+            }
+
+            _roundArtworks[index] = artwork;
+            return;
+        }
+
+        _roundArtworks.Add(artwork);
     }
     private static readonly Dictionary<string, Artwork> _artworks = new Dictionary<string, Artwork>();
     /// <summary>

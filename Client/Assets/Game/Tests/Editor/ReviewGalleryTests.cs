@@ -147,6 +147,11 @@ public sealed class ReviewGalleryTests
         GameObject paintingObject = new GameObject("PaintingForHighlightTest");
         try
         {
+            // Painting 은 CarryableObject 를, CarryableObject 는 Collider 를 요구합니다.
+            // Collider 는 abstract 라 RequireComponent 가 자동으로 붙이지 못하고, 그러면
+            // AddComponent<Painting>() 이 예외도 로그도 없이 null 을 돌려줍니다.
+            paintingObject.AddComponent<BoxCollider>();
+
             Painting painting = paintingObject.AddComponent<Painting>();
             PaintingReview review = new PaintingReview(
                 painting, "Rival1", autoScore: 4, targetPlayerIdentifier: 22);
