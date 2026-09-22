@@ -24,6 +24,25 @@
 - 작업 전부터 수정돼 있던 TMP 폰트 4종, URP 설정 4종, ProjectSettings 2종과 서버
   `GameLoopService.h`는 건드리지 않았다.
 
+## 2026-09-22 — Humanoid 공용 클립 미리보기
+
+- Unity 메뉴 `Tools/Player/Humanoid 공용 애니메이션 쇼케이스 씬 생성 및 열기`가
+  `Assets/Game/Tools/Scenes/HumanoidAnimationShowcase.unity`를 생성한다. 돼지·강아지·
+  고양이·병아리·토끼 Humanoid 프리팹과 `PlayerAnimations`의 공용 클립 11개만 사용한다.
+- `GunplayAttack` 추가를 저장된 씬과 생성기에 모두 반영했다. 씬을 다시 생성하지 않아도
+  `권총 공격` 버튼과 자동 순회에서 선택할 수 있다.
+- 기존 `PlayerAnimationShowcase.unity`는 Legacy로 유지한다. 새 씬은 공용 클립의
+  Humanoid 리타게팅 비교용이며, 실제 게임의 장착·스킨 네트워크 흐름은 실행하지 않는다.
+  C# 컴파일은 통과했고 Unity Play Mode 육안 확인은 미실시다.
+
+## 2026-09-22 — 플레이어 애니메이션 미리보기
+
+- Unity 메뉴 `Tools/Player/애니메이션 쇼케이스 씬 생성 및 열기`를 실행하면
+  `Assets/Game/Tools/Scenes/PlayerAnimationShowcase.unity`를 생성한다. Play Mode에서
+  5종 스킨 선택/전체 비교, 기본·방망이·권총 모드와 각 동작을 전환할 수 있다.
+- 씬은 게임 플레이어 프리팹의 외형과 Animator만 복제한다. 실제 게임의 스킨 변경
+  네트워크나 이동 모터를 검증하는 도구는 아니다. Unity 메뉴 실행 및 화면 확인은 미실시다.
+
 ## 2026-09-21 — 밤 전용 무기 HUD와 배경-only 빈 상태
 
 - `UI_WeaponCooldown`은 `PhaseController.Current`가 밤이고 매치가 진행 중이며 페이즈 전환

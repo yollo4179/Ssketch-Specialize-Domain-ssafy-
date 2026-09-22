@@ -110,10 +110,9 @@ public sealed class House : MonoBehaviour
     /// 그림이 이 집에 들어왔음을 서버에 알립니다.
     /// </summary>
     /// <remarks>
-    /// <b>들고 있는 그림도 알립니다.</b> <see cref="OnTriggerStay"/>는 들려 있는 그림을
-    /// 걸러 내는데, 그것은 "들고 지나가는 그림을 전시대에 빨아들이지 않기" 위한 화면
-    /// 규칙입니다. 소유권은 반대입니다 — <b>남의 그림을 들고 자기 집에 들어오는 것</b>이
-    /// 바로 소유권이 넘어가는 순간이라, 여기서 거르면 기능 자체가 없어집니다.
+    /// <b>들고 있는 그림도 알립니다.</b> <b>남의 그림을 들고 자기 집에 들어오는 것</b>이
+    /// 바로 소유권이 넘어가는 순간이라, 들려 있다고 걸러 내면 훔치기 기능 자체가
+    /// 없어집니다. 화면(이젤에 걸기)은 별개이고 사람이 직접 합니다.
     ///
     /// 소유권을 여기서 정하지 않습니다. 서버가 정하고 2415로 알려 줍니다.
     /// </remarks>
@@ -123,6 +122,30 @@ public sealed class House : MonoBehaviour
         if (painting == null) return;
 
         ArtworkHouseReporter.ReportEntered(this, painting);
+        SecureToThisHouse(painting);
+    }
+
+    /// <summary>
+    /// 이 집 구역에 들어온 그림의 <b>귀속</b>을 이 집으로 옮깁니다. 화면은 건드리지
+    /// 않습니다 — 바닥에 놓인 그림은 바닥에 그대로 있습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>서버에 보내는 것과 원장에 적는 것을 둘 다 합니다.</b> 앞줄의 2414 보고는
+    /// <b>호스트만</b> 보내는데(<see cref="ArtworkHouseReporter"/>), 점수 귀속을 읽는
+    /// <c>MatchDirector.LockOwnership</c> 은 각 클라이언트의 <b>로컬 원장</b>을 봅니다.
+    /// 여기서 적지 않으면 게스트 화면의 점수가 영영 안 바뀝니다.
+    ///
+    /// 두 진실이 따로 도는 것은 알고 있는 문제입니다 — 소유권 감사 문서를 보십시오.
+    /// 이 메서드는 그 구조를 고치는 것이 아니라, 귀속 시점을 <b>이젤 배치에서 집 진입으로</b>
+    /// 옮기는 것까지만 합니다.
+    /// </remarks>
+    private void SecureToThisHouse(Painting painting)
+    {
+        if (!_initialized) EnsureInitialized();
+        if (painting.PaintingId == 0) painting.EnsureRegistered();
+        if (painting.PaintingId == 0) return;
+
+        PaintingAuthorityService.Ledger.Secure(painting.PaintingId, HouseId);
     }
 
     /// <summary>그림이 이 집에서 나갔음을 알립니다.</summary>
@@ -149,31 +172,45 @@ public sealed class House : MonoBehaviour
         ArtworkHouseReporter.ReportExited(this, painting);
     }
 
+    /// <summary>
+    /// 이 집 구역에 놓여 있는 그림을 이젤에 올립니다. <b>그린 사람의 집에서만</b> 합니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>주인 조건이 핵심입니다.</b> 예전에는 어느 집이든 배달 존에 들어온 그림을 전부
+    /// 빨아들였습니다. 그래서 훔친 그림을 도둑의 집에 놓으면 도둑의 이젤에 걸렸고,
+    /// 현관 앞에 버려 두는 것도 불가능했습니다. 이제 그림은 <b>그린 사람의 이젤</b>에만
+    /// 올라갑니다 — 도둑의 집에 가져다 놓으면 바닥에 그대로 있습니다.
+    /// </para>
+    /// <para>
+    /// <b>소유권은 이것과 무관합니다.</b> 귀속은 집 구역에 들어오는 순간
+    /// (<see cref="SecureToThisHouse"/>) 정해지므로, 바닥에 놓인 훔친 그림도 도둑의
+    /// 점수가 됩니다. 걸리는 자리만 원작자 집으로 묶어 둔 것입니다.
+    /// </para>
+    /// <para>
+    /// <b>왜 사람이 거는 동작이 아니라 자동인가.</b> 한 번 그렇게 만들었다가 되돌렸습니다.
+    /// "이 그림이 이 집에 걸렸다"를 모두에게 알리는 경로가 없어서(2405 배치를 부르는 곳이
+    /// 아직 없습니다) 건 사람 화면에서만 옮겨졌고, 서버는 여전히 그 사람이 들고 있다고
+    /// 믿어 상호작용이 잠겼습니다. 자동 규칙은 모든 클라이언트가 <b>각자 같은 판단</b>을
+    /// 하므로 전파가 필요 없습니다. 사람이 거는 동작은 배치 패킷이 붙은 뒤의 일입니다.
+    /// </para>
+    /// </remarks>
     private void OnTriggerStay(Collider other)
     {
         Painting painting = other.GetComponentInParent<Painting>();
-        if (painting == null)
-        {
-            return;
-        }
+        if (painting == null) return;
+
+        // 그린 사람의 집이 아니면 올리지 않습니다.
+        if (string.IsNullOrEmpty(_ownerLabel) || painting.OwnerLabel != _ownerLabel) return;
 
         CarryableObject carryable = painting.GetComponent<CarryableObject>();
-        if (carryable != null && carryable.IsHeld)
-        {
-            return;
-        }
+        if (carryable != null && carryable.IsHeld) return;
 
-        if (painting.CurrentHouse == this)
-        {
-            return;
-        }
+        if (painting.CurrentHouse == this) return;
 
         // 폭발로 방금 튕겨 나간 그림은 잠시 붙잡지 않습니다. 배달 존이 반경 4m로 넓어서
         // 바로 재포획하면 날아가려는 순간 전시 위치로 빨려 들어갑니다.
-        if (painting.IsHouseCaptureBlocked)
-        {
-            return;
-        }
+        if (painting.IsHouseCaptureBlocked) return;
 
         ReceivePainting(painting);
     }

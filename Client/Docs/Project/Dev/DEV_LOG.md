@@ -7,6 +7,19 @@
   웨이팅룸, 인게임 모두 같은 계층을 사용한다. Runtime·Editor 테스트 어셈블리 컴파일 통과,
   Root 순서·메뉴 부모·자동 복구 Editor 테스트 추가, Play Mode 시각 검증은 미실행.
 
+- 2026-09-22 — Legacy 플레이어 애니메이션 쇼케이스를 유지하고, Humanoid 프리팹
+  5종에 공용 `PlayerAnimations` 클립 11개를 재생하는 별도 씬 생성 도구와 Runtime
+  컨트롤을 추가했다. 스킨 한 종/전체 비교, 클립 선택, 자동 순회를 제공한다.
+  Runtime 495개 소스와 신규 Editor 빌더 C# 컴파일 통과; Unity Play Mode 미검증.
+- 2026-09-22 — 변환된 `GunplayAttack`을 Humanoid 쇼케이스 생성기와 기존 저장 씬의
+  클립 배열에 추가했다. 버튼·자동 순회에서 권총 공격을 재생한다.
+
+- 2026-09-22 — 현재 플레이어 스킨 5종과 기본·방망이·권총 Animator를 한 화면에서
+  비교하는 `PlayerAnimationShowcaseBuilder`/`PlayerAnimationShowcase` 도구 추가.
+  외형만 복제한 독립 씬을 메뉴에서 생성하고 Play Mode에서 상체 동작, 무기 공격,
+  피격·기절 및 자동 순회를 선택하도록 했다. Runtime 494개 소스와 신규 Editor 파일
+  C# 컴파일 통과; Unity Play Mode 육안 확인은 미실시.
+
 - 2026-09-21 — `UI_WeaponCooldown`을 밤 페이즈 전용으로 제한하고, 밤에 무기가 없으면
   보드 배경만 남긴 채 아이콘·이름·쿨다운 바·타이머·숫자를 모두 숨기도록 변경. 무기 재획득
   및 교체 시 현재 무기 시각 요소를 복원하며, 빈 장착 상태·아이콘 교체·낮/아침 전체 숨김
