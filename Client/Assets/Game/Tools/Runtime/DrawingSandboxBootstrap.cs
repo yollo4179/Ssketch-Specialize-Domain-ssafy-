@@ -18,6 +18,15 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
     [SerializeField] private DrawingConfig _config;
     [SerializeField] private PaintingEasel _easel;
 
+    [Header("AI 판정 (G 키)")]
+    [Tooltip("그린 그림을 판정기에 보내 점수를 받아 보는 개발용 도구를 함께 붙입니다. " +
+             "켜면 G 키가 외부 판정기를 호출합니다(크레딧을 씁니다). " +
+             "기본은 꺼짐 — 판정기를 띄워 둔 사람만 켭니다.")]
+    [SerializeField] private bool _attachEvaluationProbe;
+
+    [Tooltip("판정에 쓸 주제를 뽑을 단어 목록입니다. 비워 두면 프로브의 기본 문장을 씁니다.")]
+    [SerializeField] private PromptConfig _promptConfig;
+
     /// <summary>완성한 그림을 옆으로 치워 세울 자리입니다. 새 빈 캔버스와 나란히 보입니다.</summary>
     [SerializeField] private Vector3 _finishedPaintingSpot = new Vector3(1.6f, 1.4f, 0.1f);
 
@@ -52,6 +61,16 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
         {
             LogPrinter.LogError("[DrawingSandbox] 그림 편집 세션을 시작할 수 없습니다.");
             enabled = false;
+            return;
+        }
+
+        if (_attachEvaluationProbe)
+        {
+            // 씬에 오브젝트를 새로 넣지 않고 이 오브젝트에 붙입니다 — 샌드박스 씬
+            // 파일을 고치지 않기 위해서입니다(여러 세션이 같은 저장소를 씁니다).
+            ArtworkEvaluationProbe probe = gameObject.GetComponent<ArtworkEvaluationProbe>()
+                ?? gameObject.AddComponent<ArtworkEvaluationProbe>();
+            probe.Attach(_easel, _promptConfig);
         }
     }
 
