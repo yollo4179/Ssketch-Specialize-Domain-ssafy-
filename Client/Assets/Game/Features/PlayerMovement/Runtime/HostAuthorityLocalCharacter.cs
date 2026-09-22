@@ -117,6 +117,36 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             _input?.CancelPendingEdges();
     }
 
+    /// <summary>
+    /// 서버가 확정한 그림 Holder 상태를 로컬 예측에 즉시 반영합니다. 다음 snapshot을
+    /// 기다렸다가 감속하면 집기 직후 잠깐 정상 속도로 달린 뒤 되감기므로, 같은 확정
+    /// 오브젝트 상태를 예측 모터에도 먼저 적용합니다.
+    /// </summary>
+    public void SetCarrying(bool carrying)
+    {
+        if (!_configured || _motor == null) return;
+
+        HostCharacterState state = _motor.State;
+        float moveSpeedRate = carrying
+            ? PaintingLedger.CarryMoveSpeedRateBp / 10000f
+            : 1f;
+        if (state.IsCarrying == carrying &&
+            Mathf.Approximately(state.MoveSpeedRate, moveSpeedRate))
+        {
+            return;
+        }
+
+        HostCharacterFlags flags = carrying
+            ? state.Flags | HostCharacterFlags.Carrying
+            : state.Flags & ~HostCharacterFlags.Carrying;
+
+        _motor.Restore(new HostCharacterState(
+            state.Position, state.Yaw, state.MotorVelocity, state.ExternalVelocity,
+            flags, state.MovementMode, moveSpeedRate, state.StunUntilTick,
+            state.NextJumpTick, state.StateRevision, state.LastResolvedInputTick,
+            state.LastEffectIdentifier, state.CarriedPaintingEntityIdentifier));
+    }
+
     /// <summary>마지막으로 예측한 상태입니다. 진단 HUD가 읽습니다.</summary>
     public HostCharacterState PredictedState => _motor?.State ?? default;
 
@@ -732,6 +762,10 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             flags |= HostCharacterFlags.Stunned;
         else
             flags &= ~HostCharacterFlags.Stunned;
+        if (confirmed.IsCarrying)
+            flags |= HostCharacterFlags.Carrying;
+        else
+            flags &= ~HostCharacterFlags.Carrying;
 
         _motor.Restore(new HostCharacterState(
             predicted.Position,

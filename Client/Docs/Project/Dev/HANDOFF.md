@@ -1,5 +1,22 @@
 # AI Handoff
 
+## 2026-09-22 — 그림 운반 감속 30%
+
+- 브랜치: `feature/slowdown-holding-paint` (`origin/develop` 최신 pull 후 분기).
+- 감속 기준은 `PaintingLedger.CarryMoveSpeedRateBp = 7000` 한 곳이다. 자기/상대 그림 또는
+  소유권 변경 여부를 보지 않고 `WorldObjectKind.Painting`의 현재 Holder 전부에 적용한다.
+- `PaintingNetworkBridge`가 로컬을 포함한 Holder 집합을 `InGameEntryPoint`에 전달한다.
+  `InGameEntryPoint`는 로컬 예측의 `HostAuthorityLocalCharacter`와 호스트 권위 actor의
+  `CharacterMotor`, 원격 상체 운반 자세를 함께 갱신한다.
+- `HostAuthorityWorldBridge`는 새 actor를 등록할 때 현재 Holder 상태를 복원하고, snapshot의
+  Carrying flag와 `MoveSpeedRateBasisPoints`를 각각 운반 여부와 7000/10000으로 기록한다.
+  따라서 호스트 권위 이동과 게스트 prediction/reconciliation이 같은 배율을 사용한다.
+- `PaintingLedgerTests`에 자기 그림/남의 그림 모두 7000, 드롭 후 10000 복구 검증을 추가했다.
+  Runtime과 Editor 테스트 어셈블리 C# 컴파일은 성공했다. Unity Test Runner와 실제 호스트·
+  게스트 동시 플레이 확인은 남아 있다.
+- 이전 작업의 `stash@{0}`은 건드리지 않았다. 작업 전부터 내용 diff 없이 수정 표시만 나는
+  `InGameMenuController`, URP 설정 4종, `EditorBuildSettings`도 수정하지 않았다.
+
 ## 2026-09-22 — 평가 WindowRoot · 페이즈 전환 PopupRoot · ESC 메뉴 레이어 재배치
 
 - 브랜치: `insert-recentUI-into-properLayer`.

@@ -1,5 +1,11 @@
 # Development Log
 
+- 2026-09-22 — 그림 소유 관계와 무관하게 모든 그림 운반자의 걷기·달리기 속도를 70%로
+  제한했다. 서버 확정 Holder를 호스트 권위 `CharacterMotor`와 로컬 게스트 예측에 연결하고,
+  snapshot에 Carrying flag와 7000 basis point를 실어 호스트·게스트가 같은 속도를 계산한다.
+  actor 재생성 시 현재 Holder 상태 복원, 드롭 시 100% 복구, 자기/남의 그림 원장 테스트를
+  추가했다. Runtime·Editor 테스트 어셈블리 컴파일 통과; 멀티플레이 육안 검증은 미실행.
+
 - 2026-09-22 — 평가 결과 패널을 `WindowRoot`, 페이즈 전환 Overlay와 시간 표시를
   `PopupRoot`로 편입했다. `PopupRoot`와 `ModalRoot` 사이에 `EscapeMenuRoot`를 추가하고
   `UI_InGameMenu`와 `UI_Settings`만 배치했다. 기존 ESC 배경 및 다른 레이어 동작은 유지했다.

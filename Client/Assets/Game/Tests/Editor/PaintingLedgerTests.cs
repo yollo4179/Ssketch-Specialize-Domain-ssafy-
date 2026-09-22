@@ -71,6 +71,19 @@ public sealed class PaintingLedgerTests
         Assert.AreEqual(Bob, ledger.Find(id).CarrierActorId);
     }
 
+    [TestCase(Alice)]
+    [TestCase(Bob)]
+    public void 그림을_들면_소유권과_무관하게_이동속도가_70퍼센트가_된다(uint carrier)
+    {
+        PaintingLedger ledger = LedgerWithAlicePainting(out uint id);
+
+        Assert.AreEqual(ePaintingCommitResult.Success, ledger.Carry(id, carrier));
+        Assert.AreEqual(7000, ledger.Find(id).MoveSpeedRateBp);
+
+        Assert.AreEqual(ePaintingCommitResult.Success, ledger.Drop(id, carrier));
+        Assert.AreEqual(10000, ledger.Find(id).MoveSpeedRateBp);
+    }
+
     [Test]
     public void 홀드를_마친_사람만_훔쳐_간다()
     {
