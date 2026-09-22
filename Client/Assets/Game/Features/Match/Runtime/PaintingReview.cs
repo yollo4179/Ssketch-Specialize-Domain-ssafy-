@@ -147,6 +147,67 @@ public sealed class PaintingReview
     public float AverageScore =>
         HasConfirmedScore ? _confirmedAverageScore : RoundScore;
 
+    /// <summary>AI 판정이 낼 수 있는 최대 점수입니다 — <b>0~10</b>.
+    ///
+    /// 사람은 한 명당 0~5(<c>UI_MorningReview.MaximumScore</c>)를 주고 <b>인원수만큼
+    /// 합산</b>하므로 4인이면 0~20입니다. AI 는 한 명이 아니라 그 자체로 한 축이라
+    /// 0~10을 그대로 씁니다(2026-09-21 결정).
+    ///
+    ///     그림 한 점 = 사람 합산(4인 기준 0~20) + AI(0~10) = 0~30
+    /// </summary>
+    public const int MaximumAiScore = 10;
+
+    /// <summary>AI 판정이 아직 없음을 나타내는 값입니다.</summary>
+    public int AiScore { get; private set; } = NotReviewed;
+
+    public bool HasAiScore => AiScore >= 0;
+
+    /// <summary>AI가 주제를 알아봤다고 판정했는지입니다.</summary>
+    public bool AiMatched { get; private set; }
+
+    /// <summary>AI가 그림에서 실제로 알아본 것입니다. 비어 있을 수 있습니다.</summary>
+    public string AiSeen { get; private set; } = string.Empty;
+
+    /// <summary>AI 한 줄 평입니다.</summary>
+    public string AiComment { get; private set; } = string.Empty;
+
+    /// <summary>점수의 출처(<c>gms</c> · <c>mock</c> · <c>coverage</c>)입니다. 화면과
+    /// 로그에서 "지금 보고 있는 점수가 진짜 AI 판정인가"를 구분하기 위해 남깁니다.</summary>
+    public string AiSource { get; private set; } = string.Empty;
+
+    /// <summary>순위에 들어가는 최종 점수입니다 — <b>사람 점수 + AI 점수</b>.
+    ///
+    /// 사람 점수(<see cref="RoundScore"/>)는 <b>평균</b>입니다. 몇 명이 평가했든 한
+    /// 그림의 값이 같은 자에서 읽히고, "미제출자는 분모에서 제외"(팀 결정 d4)가 그대로
+    /// 성립합니다. 인원수를 곱해 합산하던 방식은 2026-09-21에 되돌렸습니다.
+    ///
+    /// AI 판정이 없으면 <b>사람 점수와 정확히 같습니다</b> — AI 기능이 꺼져 있을 때
+    /// 점수가 달라지지 않아야 합니다.
+    ///
+    /// <see cref="RoundScore"/>를 그대로 두고 따로 만든 이유는, 사람이 준 점수와 AI가 준
+    /// 점수를 화면에서 나눠 보여줘야 하기 때문입니다 — 합쳐 버리면 "내가 준 점수가 어디
+    /// 갔나"를 설명할 수 없습니다.</summary>
+    public int CombinedRoundScore => RoundScore + (HasAiScore ? AiScore : 0);
+
+    /// <summary>AI 판정 결과를 반영합니다. <b>실패한 판정은 받지 않습니다</b> —
+    /// 서버가 죽어서 0점인 것과 백지라서 0점인 것은 다른 사건이고, 실패를 0점으로
+    /// 기록하면 그림을 아무도 본 적 없는데 순위가 바뀝니다.</summary>
+    /// <returns>반영했으면 true.</returns>
+    public bool ApplyAiVerdict(ArtworkVerdict verdict)
+    {
+        if (verdict == null || !verdict.IsSuccess)
+        {
+            return false;
+        }
+
+        AiScore = Mathf.Clamp(verdict.Score, 0, MaximumAiScore);
+        AiMatched = verdict.Matched;
+        AiSeen = verdict.Seen ?? string.Empty;
+        AiComment = verdict.Comment ?? string.Empty;
+        AiSource = verdict.Source ?? string.Empty;
+        return true;
+    }
+
     /// <summary>이 클라이언트의 점수를 기록합니다. 아직 호스트 확정은 아닙니다.</summary>
     public void SubmitLocalReview(int score, string comment)
     {
