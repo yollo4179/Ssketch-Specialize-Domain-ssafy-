@@ -194,11 +194,18 @@ public sealed class PlayerInteractor : MonoBehaviour
         // 문구가 "그림"으로 고정이었지만, 이제 고양이·고래도 들 수 있어 대상 이름을 씁니다.
         if (_heldCarryable != null)
         {
-            _promptHints.Add(new InteractionPromptHint(
-                eInteractionPromptKey.E, HeldCarryableName() + " 놓기", 80));
+            // 안내와 실제 동작이 어긋나면 "버튼이 안 보인다"가 됩니다 — UpdateInteract 와
+            // <b>같은 판정</b>을 써서 E 가 걸기인지 놓기인지 정합니다.
+            IPaintingPlacementTarget placement = FindPlacementTarget();
+            _promptHints.Add(placement != null
+                ? new InteractionPromptHint(
+                    eInteractionPromptKey.E,
+                    WithoutKeyPrefix(placement.PlacementPromptText, "E"), 80)
+                : new InteractionPromptHint(
+                    eInteractionPromptKey.E, HeldCarryableName() + " 놓기", 80));
             _promptHints.Add(new InteractionPromptHint(
                 eInteractionPromptKey.R, "던지기", 80));
-            ApplyPromptState(null);
+            ApplyPromptState(placement != null ? placement.PlacementAnchor : null);
             return;
         }
 
@@ -230,11 +237,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         if (HeldItemUtility.IsEquipped)
         {
-            if (interactHint == null)
-            {
-                _promptHints.Add(new InteractionPromptHint(
-                    eInteractionPromptKey.E, "아이템 내려놓기", 20));
-            }
+            // "아이템 내려놓기" 안내는 뺐습니다 — 기능 자체가 없어졌는데 안내가 남아
+            // 있으면 E 를 눌러도 아무 일이 없는 것으로 보입니다.
 
             // 2번은 <b>넣어 둔 것을 다시 꺼내는</b> 키입니다. 이미 손에 들고 있으면
             // 눌러도 아무 일도 일어나지 않으므로(Unholster가 !_isHolstered에서 그대로
@@ -442,9 +446,24 @@ public sealed class PlayerInteractor : MonoBehaviour
         eKeyState interactState = frame.GetState(ePlayerInputAction.Interact);
         bool interactDown = interactState == eKeyState.Down;
 
-        // 그림을 들고 있으면 E로 내려놓습니다.
+        // 그림을 들고 있으면 E로 내려놓습니다. 단 <b>화판 앞이면 E는 걸기</b>입니다 —
+        // 걸 수 있는 자리가 눈앞에 있는데 바닥에 놓는 것이 기본값이면, 걸려면 결국
+        // 다른 키를 하나 더 외워야 합니다. 바닥에 놓고 싶으면 화판에서 한 걸음 물러나면
+        // 되고, 그 자리에서 치우려면 R(던지기)이 그대로 있습니다.
         if (_heldCarryable != null)
         {
+            IPaintingPlacementTarget target = FindPlacementTarget();
+            if (target != null)
+            {
+                if (interactDown)
+                {
+                    LogInteract("화판에 걸기", _heldCarryable.name);
+                    RequestPlaceOn(target);
+                }
+
+                return;
+            }
+
             if (interactDown) { LogInteract("들고 있던 것을 놓음", _heldCarryable.name); Drop(); }
 
             return;
@@ -855,6 +874,46 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 지금 들고 있는 것을 걸 수 있는 자리입니다. 없으면 null — 그때 E 는 놓기입니다.
+    /// </summary>
+    private IPaintingPlacementTarget FindPlacementTarget()
+    {
+        if (_heldCarryable == null) return null;
+        return PaintingPlacementTargets.FindFor(
+            _heldCarryable, transform.position + _searchOriginOffset);
+    }
+
+    /// <summary>
+    /// 화판 앞에서 놓습니다. <b>놓기와 같은 경로</b>를 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 배치 전용 확정(<c>Mode=Placed</c>)을 보내지 않는 이유: 서버가 그 모드를 파싱
+    /// 단계에서 버립니다(<c>ParseObjectCommit</c>에 <c>Placed</c> 갈래가 없고, 실패가
+    /// 로그도 남기지 않습니다). 그리고 <b>보낼 필요가 없습니다</b> — 창작자의 집에 있는
+    /// 그림은 이미 흐르는 2415 소유권 방송으로 원장이 <c>InHome</c>이 되고,
+    /// <c>HousePaintingDisplay.RefreshLayout</c>이 화판에 올립니다.
+    /// </para>
+    /// <para>
+    /// 그래서 이 메서드가 하는 일은 <b>놓기</b>뿐이고, 화판 앞이라는 사실은 프롬프트
+    /// 문구를 바꾸는 데만 씁니다. 중재자가 없는 씬(샌드박스·싱글)은 2415가 오지 않으므로
+    /// 그때만 여기서 직접 겁니다.
+    /// </para>
+    /// </remarks>
+    private void RequestPlaceOn(IPaintingPlacementTarget target)
+    {
+        if (_heldCarryable == null || target == null) return;
+
+        if (CarryArbiter.HandleRelease(_heldCarryable)) return;
+
+        // 중재자가 없는 씬입니다. 분리부터 하는 이유는 PlaceLocally 가 그림을 화판에
+        // 고정하는데, 그 뒤에 분리하면 방금 고정한 것을 되돌리기 때문입니다.
+        CarryableObject held = _heldCarryable;
+        DetachCarryable(Vector3.zero);
+        target.PlaceLocally(held);
+    }
+
     private void Drop()
     {
         RequestRelease(Vector3.zero);
@@ -863,6 +922,19 @@ public sealed class PlayerInteractor : MonoBehaviour
     /// <summary>서버가 확정한 놓기를 반영합니다. 중재자가 부릅니다.</summary>
     public void ReleaseFromArbiter()
     {
+        // <b>확정을 누가 먼저 받는지는 정해져 있지 않습니다.</b> 걸기 확정은
+        // PaintingNetworkBridge 와 NetworkedCarryArbiter 가 같은 이벤트를 각자 듣는데,
+        // 브리지가 먼저 받아 그림을 화판에 걸어 버린 뒤 여기로 오면 아래
+        // DetachCarryable 이 <b>방금 걸린 그림을 부모에서 떼어 내고 물리를 되살려</b>
+        // 바닥에 떨어뜨립니다. 표현을 이미 남이 가져갔으면 기록만 지웁니다.
+        if (_heldCarryable != null && _holdPoint != null &&
+            _heldCarryable.transform.parent != _holdPoint)
+        {
+            _heldCarryable.IsHeld = false;
+            ClearCarryState();
+            return;
+        }
+
         // 서버가 이미 놓기를 확정했고 PaintingNetworkBridge가 원장도 맞췄습니다.
         // 여기서 다시 RequestDrop을 보내면 Dropped 상태에 대한 중복 요청이 거절되어
         // _heldCarryable만 손에 남습니다. 표현만 분리합니다.
@@ -977,6 +1049,14 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         _heldCarryable.IsHeld = false;
+        ClearCarryState();
+    }
+
+    /// <summary>
+    /// 손에 들고 있었다는 기록만 지웁니다. 트랜스폼·물리는 건드리지 않습니다.
+    /// </summary>
+    private void ClearCarryState()
+    {
         _heldCarryable = null;
         _heldBody = null;
         _heldCollider = null;
