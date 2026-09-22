@@ -11,6 +11,8 @@ public sealed class PlayerNameplate : MonoBehaviour
     private const float PlateCenterAboveHead = 1.0f;
     private const float WorldScale = 0.01f;
     private const float PlateHeight = 42f;
+    private const float BackgroundHeight = 30f;
+    private const float BackgroundHorizontalInset = 5f;
     private const float HorizontalPadding = 28f;
     private const float MinimumPlateWidth = 72f;
     private const float MaximumPlateWidth = 300f;
@@ -43,11 +45,17 @@ public sealed class PlayerNameplate : MonoBehaviour
 
     private void Configure(Transform head, string nickname)
     {
-        _head = head != null ? head : transform;
+        RebindHead(head);
         EnsureLabel();
         _label.text = string.IsNullOrWhiteSpace(nickname) ? "Player" : nickname;
         ResizePlateToText();
         enabled = true;
+    }
+
+    /// <summary>외형 교체 후 이름표가 따라갈 새 머리 뼈를 연결합니다.</summary>
+    public void RebindHead(Transform head)
+    {
+        _head = head != null ? head : transform;
     }
 
     private void EnsureLabel()
@@ -60,9 +68,7 @@ public sealed class PlayerNameplate : MonoBehaviour
             : new GameObject(
                 "PlayerNameplate",
                 typeof(RectTransform),
-                typeof(Canvas),
-                typeof(CanvasRenderer),
-                typeof(Image));
+                typeof(Canvas));
         plateObject.transform.SetParent(transform, false);
 
         _plate = plateObject.GetComponent<RectTransform>();
@@ -74,9 +80,34 @@ public sealed class PlayerNameplate : MonoBehaviour
         _canvas.overrideSorting = true;
         _canvas.sortingOrder = 100;
 
-        Image background = plateObject.GetComponent<Image>();
+        Transform backgroundTransform = plateObject.transform.Find("Background");
+        GameObject backgroundObject = backgroundTransform != null
+            ? backgroundTransform.gameObject
+            : new GameObject(
+                "Background",
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image));
+        backgroundObject.transform.SetParent(plateObject.transform, false);
+        backgroundObject.transform.SetAsFirstSibling();
+
+        RectTransform backgroundRect = backgroundObject.GetComponent<RectTransform>();
+        backgroundRect.anchorMin = new Vector2(0f, 0.5f);
+        backgroundRect.anchorMax = new Vector2(1f, 0.5f);
+        backgroundRect.pivot = new Vector2(0.5f, 0.5f);
+        backgroundRect.anchoredPosition = Vector2.zero;
+        backgroundRect.sizeDelta = new Vector2(-BackgroundHorizontalInset * 2f, BackgroundHeight);
+
+        Image background = backgroundObject.GetComponent<Image>();
         background.color = new Color32(15, 20, 28, 110);
         background.raycastTarget = false;
+
+        Image oldBackground = plateObject.GetComponent<Image>();
+        if (oldBackground != null)
+        {
+            oldBackground.enabled = false;
+            Destroy(oldBackground);
+        }
 
         Transform labelTransform = plateObject.transform.Find("NicknameLabel");
         GameObject labelObject = labelTransform != null
@@ -92,10 +123,10 @@ public sealed class PlayerNameplate : MonoBehaviour
         RectTransform labelRect = _label.rectTransform;
         labelRect.anchorMin = Vector2.zero;
         labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(HorizontalPadding * 0.5f, 3f);
+        labelRect.offsetMin = new Vector2(HorizontalPadding * 0.5f, 0f);
         labelRect.offsetMax = new Vector2(-HorizontalPadding * 0.5f, -3f);
         _label.alignment = TextAlignmentOptions.Center;
-        _label.fontSize = 25f;
+        _label.fontSize = 18f;
         _label.fontStyle = FontStyles.Bold;
         _label.color = Color.white;
         _label.outlineColor = new Color32(8, 10, 14, 230);
