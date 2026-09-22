@@ -270,6 +270,47 @@ public sealed class PaintingLedger
     }
 
     /// <summary>
+    /// <b>귀속 집만</b> 바꿉니다. 전시 상태(<see cref="ePaintingState.InHome"/>)와 슬롯은
+    /// 건드리지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>왜 <see cref="Place"/> 와 따로 두는가.</b> 예전에는 소유권 이전과 이젤에 거는
+    /// 것이 한 동작이었습니다 — 집 배달 존에 들어온 그림을 <c>House</c> 가 곧바로 이젤로
+    /// 빨아들이면서 <c>Place</c> 가 불렸고, 그때 <c>LastSecuredHouseId</c> 가 함께
+    /// 바뀌었습니다. 그래서 <b>남의 집 안에 그림을 내려놓기만 해도 이젤로 순간이동</b>했고,
+    /// 훔친 그림을 현관에 버려 둘 수도 없었습니다.
+    ///
+    /// 둘은 다른 사건입니다.
+    /// <list type="bullet">
+    ///   <item><b>귀속</b>은 그림이 집 구역에 <b>들어오는 순간</b> 정해집니다. 바닥에
+    ///         있든 이젤에 걸렸든 상관없습니다.</item>
+    ///   <item><b>전시</b>는 사람이 화판 앞에서 <b>직접</b> 거는 동작입니다.</item>
+    /// </list>
+    ///
+    /// 평가 중에는 받지 않습니다 — 그때의 귀속은 이미 굳은 값입니다.
+    /// </remarks>
+    public ePaintingCommitResult Secure(uint paintingId, uint houseId)
+    {
+        PaintingRecord record = Find(paintingId);
+        if (record == null) return ePaintingCommitResult.UnknownPainting;
+        if (record.State == ePaintingState.EvaluationLocked) return ePaintingCommitResult.DeniedByState;
+        if (houseId == 0) return ePaintingCommitResult.NotAvailable;
+        if (record.LastSecuredHouseId == houseId) return ePaintingCommitResult.Success;
+
+        ePaintingCommitResult result = Commit(
+            record, record.State, record.CarrierActorId, houseId,
+            record.PlacementSlotId, record.MoveSpeedRateBp);
+
+        // 창작자 집에 돌아왔으면 도둑질 누적을 지웁니다 — Place 와 같은 이유입니다.
+        if (result == ePaintingCommitResult.Success && houseId == record.CreatorActorId)
+        {
+            record.ClearStolenHold();
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// 밤이 끝난 시점의 점수 귀속 대상입니다. 현재 위치가 아니라 <b>마지막 유효 집</b>이
     /// 기준입니다 (CHS-007, EXC-004).
     /// </summary>
