@@ -29,7 +29,7 @@ public static class RoomBrowserUIBuilder
     private const string FlowPrefabPath = "Assets/Game/UI/Prefabs/UI_StartRoomFlow.prefab";
     private const string RowPrefabPath = "Assets/Game/UI/Prefabs/UI_StartRoomRow.prefab";
     private const string FontPath =
-        "Assets/Game/Shared/Fonts/Resources/Fonts/KCC-Ganpan SDF.asset";
+        "Assets/Game/Shared/Fonts/Resources/Fonts/Binggrae SDF.asset";
 
     /*---------- 프로젝트 스프라이트 ----------*/
     private const string WindowFramePath = TextureFolder + "window_frame_9slice.png";
@@ -94,7 +94,6 @@ public static class RoomBrowserUIBuilder
     [MenuItem("Tools/SSketch/Room Browser UI 재생성")]
     public static void Build()
     {
-        RoomBrowserTmpFontAssetGenerator.EnsureFontAsset();
         ConfigureTextures();
 
         // 재임포트가 끝난 뒤에 스프라이트를 읽어야 합니다. 그 전에는 LoadSprite 가 null 입니다.

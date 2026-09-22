@@ -85,6 +85,7 @@ public sealed class HumanoidAnimationShowcase : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         GUILayout.BeginArea(new Rect(16, 16, 395, Screen.height - 32), GUI.skin.box);
         GUILayout.Label("Humanoid 공용 애니메이션 쇼케이스");
         GUILayout.Label("같은 클립을 5종 Avatar에 동시에 적용합니다.");

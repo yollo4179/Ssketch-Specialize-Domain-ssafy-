@@ -10,7 +10,7 @@ using UnityEngine.UI;
 public static class MorningReviewArtBuilder
 {
     public const string PrefabPath = "Assets/Game/UI/Prefabs/UI_MorningReview.prefab";
-    private const string FontPath = "Assets/Game/Shared/Fonts/Resources/Fonts/HeritageCare SDF.asset";
+    private const string FontPath = "Assets/Game/Shared/Fonts/Resources/Fonts/Binggrae SDF.asset";
     private const string EvaluateTextureFolder = "Assets/Resources/Art/UI/Extra/evaluate/";
     private static readonly Color Ink = InGameHudArtBuilder.Hex("443525");
     private static readonly Color Muted = InGameHudArtBuilder.Hex("78664e");

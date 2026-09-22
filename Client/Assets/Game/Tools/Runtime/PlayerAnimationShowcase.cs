@@ -92,6 +92,7 @@ public sealed class PlayerAnimationShowcase : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         GUILayout.BeginArea(new Rect(16, 16, 390, Screen.height - 32), GUI.skin.box);
         GUILayout.Label("플레이어 애니메이션 미리보기");
         GUILayout.Label("스킨을 바꾸거나 5종을 동시에 비교할 수 있습니다.");

@@ -72,6 +72,7 @@ public sealed class PlayerVisionEffects : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         float now = Time.time;
         if (!_state.HasAnyEffect(now))
         {

@@ -42,6 +42,7 @@ public sealed class QteHud : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         if (_runner == null || !_runner.IsRunning)
         {
             return;
@@ -116,8 +117,9 @@ public sealed class QteHud : MonoBehaviour
         {
             _keyStyle = new GUIStyle(GUI.skin.box)
             {
+                font = UIFonts.LegacyBold,
                 fontSize = 20,
-                fontStyle = FontStyle.Bold,
+                fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleCenter,
             };
         }

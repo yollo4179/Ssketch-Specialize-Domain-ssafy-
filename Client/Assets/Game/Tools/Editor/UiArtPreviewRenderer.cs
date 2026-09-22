@@ -88,8 +88,8 @@ public static class UiArtPreviewRenderer
                 InGameHudArtBuilder.Label("EndingDescription", root, "최고 작품과 순위 표시 영역 · 기존 결과 데이터 유지", 460, 388, 1000, 60, 28, false, InGameHudArtBuilder.Hex("d5c9ad"), TextAlignmentOptions.Center);
                 Instance(FrontendUiArtBuilder.Paths[0], root, 650, 920);
             }
-            regular = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(Fonts + "HeritageCare-Regular.ttf"));
-            bold = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(Fonts + "HeritageCare-Bold.ttf"));
+            regular = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(Fonts + "Binggrae.ttf"));
+            bold = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(Fonts + "Binggrae-Bold.ttf"));
             foreach (var label in canvasObject.GetComponentsInChildren<TMP_Text>(true))
                 label.font = label.font.name.Contains("Bold") ? bold : regular;
             rt = new RenderTexture(width,height,24,RenderTextureFormat.ARGB32); rt.Create(); camera.targetTexture = rt;

@@ -28,6 +28,7 @@ public sealed class DuelArenaHud : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         if (_bout == null || FallTransitionPresenter.IsPlaying) return;
 
         EnsureStyles();
@@ -92,9 +93,10 @@ public sealed class DuelArenaHud : MonoBehaviour
 
         _title = new GUIStyle(GUI.skin.label)
         {
+            font = UIFonts.LegacyBold,
             fontSize = 30,
             alignment = TextAnchor.MiddleCenter,
-            fontStyle = FontStyle.Bold,
+            fontStyle = FontStyle.Normal,
         };
         _title.normal.textColor = new Color(1f, 0.72f, 0.4f);
 

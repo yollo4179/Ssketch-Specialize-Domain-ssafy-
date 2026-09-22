@@ -395,7 +395,7 @@ public sealed class DrawingHud : MonoBehaviour
     private void ApplyFonts()
     {
         foreach (TextMeshProUGUI label in _hud.GetComponentsInChildren<TextMeshProUGUI>(true))
-            RoomBrowserFonts.TryApply(label);
+            UIFonts.TryApplyBold(label);
     }
 
     private T Find<T>(string objectName) where T : Component

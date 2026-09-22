@@ -65,6 +65,7 @@ public sealed class DoorLockDebugOverlay : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         EnsureStyle();
         
         if (!_visible)

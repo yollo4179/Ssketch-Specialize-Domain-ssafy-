@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>방 만들기·방 목록·비밀번호 모달에서 사용하는 전용 손글씨 TMP 폰트입니다.</summary>
 public static class RoomBrowserFonts
 {
-    private const string FontResourcePath = "Fonts/KCC-Ganpan SDF";
+    private const string FontResourcePath = "Fonts/Binggrae SDF";
 
     private static TMP_FontAsset _font;
 
