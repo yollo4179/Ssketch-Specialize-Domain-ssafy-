@@ -18,7 +18,11 @@ public static class WaitingRoomSkinChangePadBootstrap
         bool snapFixedPositionToTerrain = true)
     {
         SkinChangePad existing = GameObject.Find(RootName)?.GetComponent<SkinChangePad>();
-        if (existing != null) return existing;
+        if (existing != null)
+        {
+            WaitingRoomWorldNavigator.AttachToSkinChangePad(existing);
+            return existing;
+        }
         if (prefabs == null || forest == null || localPlayer == null ||
             requestSkinStep == null || getKeyState == null)
         {
@@ -62,6 +66,7 @@ public static class WaitingRoomSkinChangePadBootstrap
         SkinChangePad pad = instance.GetComponent<SkinChangePad>();
         if (pad == null) pad = instance.AddComponent<SkinChangePad>();
         pad.Configure(localPlayer, requestSkinStep, getKeyState, promptUI);
+        WaitingRoomWorldNavigator.AttachToSkinChangePad(pad);
         Physics.SyncTransforms();
         return pad;
     }
