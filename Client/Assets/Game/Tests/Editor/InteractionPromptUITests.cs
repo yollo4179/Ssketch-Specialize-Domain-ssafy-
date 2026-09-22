@@ -128,21 +128,44 @@ public sealed class InteractionPromptUITests
     }
 
     [Test]
-    public void 그리기_중에는_좌측으로_옮기고_끝나면_우측으로_복원한다()
+    public void 결과_탐색키는_유지하고_닫기_가능할_때만_ESC를_표시한다()
+    {
+        object source = new object();
+        _prompt.SetHints(source, new[]
+        {
+            new InteractionPromptHint(eInteractionPromptKey.A, "이전 그림"),
+            new InteractionPromptHint(eInteractionPromptKey.D, "다음 그림")
+        });
+
+        Assert.That(FindText("Hint_A").text, Does.Contain("[A]"));
+        Assert.That(FindText("Hint_D").text, Does.Contain("[D]"));
+        Assert.That(FindText("Hint_ESC").gameObject.activeSelf, Is.False);
+
+        _prompt.SetHints(source, new[]
+        {
+            new InteractionPromptHint(eInteractionPromptKey.A, "이전 그림"),
+            new InteractionPromptHint(eInteractionPromptKey.D, "다음 그림"),
+            new InteractionPromptHint(eInteractionPromptKey.Escape, "결과 닫기")
+        });
+
+        Assert.That(FindText("Hint_A").gameObject.activeSelf, Is.True);
+        Assert.That(FindText("Hint_D").gameObject.activeSelf, Is.True);
+        Assert.That(FindText("Hint_ESC").text, Does.Contain("결과 닫기"));
+    }
+
+    [Test]
+    public void 키_힌트는_좌측_하단을_기준으로_배치된다()
     {
         RectTransform root = (RectTransform)_prompt.transform;
 
-        _prompt.SetLeftAligned(true);
         Assert.That(root.anchorMin.x, Is.Zero);
+        Assert.That(root.anchorMin.y, Is.Zero);
         Assert.That(root.anchorMax.x, Is.Zero);
+        Assert.That(root.anchorMax.y, Is.Zero);
         Assert.That(root.pivot.x, Is.Zero);
-        Assert.That(root.anchoredPosition.x, Is.LessThan(0f));
-
-        _prompt.SetLeftAligned(false);
-        Assert.That(root.anchorMin.x, Is.EqualTo(1f));
-        Assert.That(root.anchorMax.x, Is.EqualTo(1f));
-        Assert.That(root.pivot.x, Is.EqualTo(1f));
+        Assert.That(root.pivot.y, Is.Zero);
         Assert.That(root.anchoredPosition.x, Is.GreaterThan(0f));
+        Assert.That(root.anchoredPosition.y, Is.GreaterThan(0f));
     }
 
     [Test]

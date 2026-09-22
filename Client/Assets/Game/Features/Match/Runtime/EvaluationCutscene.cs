@@ -17,9 +17,8 @@ using UnityEngine.InputSystem;
 /// 건드리지 않았으므로 복구할 것이 없습니다.
 /// </para>
 /// <para>
-/// <b>결과 화면의 수명은 서버 페이즈와 같습니다.</b> 클라이언트 타이머로 닫지 않고,
-/// 서버가 다음 페이즈를 알렸을 때 <see cref="MorningReviewStage.Close"/>가 이 컷신과
-/// 패널을 함께 정리합니다.
+/// 마지막 그림으로 넘기면 직접 닫을 수 있습니다. 서버가 다음 페이즈를 알리면
+/// <see cref="MorningReviewStage.Close"/>가 남아 있는 컷신과 패널을 정리합니다.
 /// </para>
 /// <para>
 /// 2301에 포함된 평균 점수와 한줄평을 함께 보여 줍니다. 한줄평이 없는 작품은 점수만
@@ -83,6 +82,9 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// </remarks>
     public static bool IsBrowsing => _active != null;
 
+    public static bool CanClose =>
+        _active != null && _active._resultPanel != null && _active._resultPanel.CanClose;
+
     /// <summary>평가 결과 패널이 실제로 생성되어 화면에 표시되고 있습니까.</summary>
     public static bool IsResultPanelVisible =>
         _active != null && _active._resultPanel != null &&
@@ -94,9 +96,12 @@ public sealed class EvaluationCutscene : MonoBehaviour
     /// <summary>
     /// 컷신을 시작합니다. 걸린 그림이 없으면 아무것도 하지 않고 스스로 사라집니다.
     /// </summary>
+    public event System.Action CloseRequested;
+
     public static EvaluationCutscene Play(
         IReadOnlyList<ReviewStand> stands,
-        int roomPlayerCount)
+        int roomPlayerCount,
+        ReviewStand startingStand = null)
     {
         if (stands == null || stands.Count == 0) return null;
 
@@ -118,7 +123,8 @@ public sealed class EvaluationCutscene : MonoBehaviour
         _active = cutscene;
         cutscene.BeginCamera();
         cutscene.BeginResultPanel();
-        cutscene.MoveToNext();
+        int startingIndex = startingStand != null ? cutscene._stands.IndexOf(startingStand) : 0;
+        cutscene.StepTo(Mathf.Max(0, startingIndex));
         return cutscene;
     }
 
@@ -163,6 +169,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
 
         _resultPanel.PreviousRequested += MoveToPrevious;
         _resultPanel.NextRequested += MoveToNextManually;
+        _resultPanel.CloseRequested += RequestClose;
 
         PlayerCameraController.SuppressCursorLock = true;
         Cursor.lockState = CursorLockMode.None;
@@ -221,6 +228,14 @@ public sealed class EvaluationCutscene : MonoBehaviour
     {
         if (_camera == null || _index < 0 || _index >= _stands.Count) return;
 
+        Keyboard keyboard = Keyboard.current;
+        if (_resultPanel != null && _resultPanel.CanClose && keyboard != null &&
+            keyboard.escapeKey.wasPressedThisFrame)
+        {
+            RequestClose();
+            return;
+        }
+
         // 넘겼으면 이 프레임은 여기서 끝냅니다 — 바로 아래에서 시간을 더하면 새 이동이
         // 한 프레임 앞선 자리에서 시작합니다.
         if (ReadManualStep()) return;
@@ -241,6 +256,7 @@ public sealed class EvaluationCutscene : MonoBehaviour
 
             _traveling = false;
             _elapsed = 0f;
+            RefreshResultPanel();
             return;
         }
 
@@ -304,6 +320,15 @@ public sealed class EvaluationCutscene : MonoBehaviour
     {
         _manual = true;
         if (_index + 1 < _stands.Count) StepTo(_index + 1);
+    }
+
+    private void RequestClose()
+    {
+        if (_index != _stands.Count - 1 || _resultPanel == null || !_resultPanel.CanClose)
+            return;
+
+        if (CloseRequested != null) CloseRequested.Invoke();
+        else Stop();
     }
 
     /// <summary>다음 그림으로 넘어갑니다. 마지막에서는 닫지 않고 그대로 머뭅니다.</summary>

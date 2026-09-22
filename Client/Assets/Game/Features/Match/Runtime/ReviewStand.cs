@@ -43,6 +43,9 @@ public sealed class ReviewStand : MonoBehaviour, IInteractable
 
     private PaintingReview _review;
     private int _slotNumber;
+    private bool _resultMode;
+
+    public void SetResultMode(bool value) => _resultMode = value;
 
     /// <summary>이 자리에 걸린 그림의 평가 상태입니다.</summary>
     public PaintingReview Review => _review;
@@ -97,7 +100,7 @@ public sealed class ReviewStand : MonoBehaviour, IInteractable
     public float InteractionRange => Range;
 
     public string InteractPromptText =>
-        IsReviewed
+        _resultMode ? "E : " + SlotLabel + " 평가 결과 보기" : IsReviewed
             ? "E : " + SlotLabel + " 평가 수정 (" + _review.LocalScore + "점)"
             : "E : " + SlotLabel + " 평가하기";
 

@@ -6,8 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 결과 컷신에서 현재 작품의 평균 점수와 한줄평을 보여 주는 화면입니다.
-/// 작품 이동은 소유자인 <see cref="EvaluationCutscene"/>에 요청만 하며, 화면 종료는
-/// 서버의 다음 페이즈 신호에 맡깁니다.
+/// 작품 이동과 화면 종료는 소유자인 <see cref="EvaluationCutscene"/>에 요청합니다.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class EvaluationResultPanel : MonoBehaviour
@@ -24,12 +23,13 @@ public sealed class EvaluationResultPanel : MonoBehaviour
     [SerializeField] private Button _previousButton;
     [SerializeField] private Button _nextButton;
     [SerializeField] private Button _closeButton;
-    [SerializeField] private Button _closeIconButton;
 
     private float[] _fullStarWidths;
 
     public event Action PreviousRequested;
     public event Action NextRequested;
+    public event Action CloseRequested;
+    public bool CanClose { get; private set; }
 
     private void Awake()
     {
@@ -38,10 +38,9 @@ public sealed class EvaluationResultPanel : MonoBehaviour
 
         _previousButton?.onClick.AddListener(RequestPrevious);
         _nextButton?.onClick.AddListener(RequestNext);
+        _closeButton?.onClick.AddListener(RequestClose);
 
-        // 클라이언트가 서버보다 먼저 결과 화면을 닫는 경로를 노출하지 않습니다.
         if (_closeButton != null) _closeButton.gameObject.SetActive(false);
-        if (_closeIconButton != null) _closeIconButton.gameObject.SetActive(false);
 
         // 현재/전체 번호는 제목에 합쳐 표시하므로 기존의 별도 페이지 라벨은 숨깁니다.
         if (_pageLabel != null) _pageLabel.gameObject.SetActive(false);
@@ -75,6 +74,8 @@ public sealed class EvaluationResultPanel : MonoBehaviour
 
         if (_previousButton != null) _previousButton.interactable = safeIndex > 0;
         if (_nextButton != null) _nextButton.interactable = safeIndex + 1 < safeCount;
+        CanClose = safeIndex == safeCount - 1;
+        if (_closeButton != null) _closeButton.gameObject.SetActive(CanClose);
     }
 
     private void CacheStarWidths()
@@ -137,13 +138,19 @@ public sealed class EvaluationResultPanel : MonoBehaviour
 
     private void RequestPrevious() => PreviousRequested?.Invoke();
     private void RequestNext() => NextRequested?.Invoke();
+    private void RequestClose()
+    {
+        if (CanClose) CloseRequested?.Invoke();
+    }
 
     private void OnDestroy()
     {
         _previousButton?.onClick.RemoveListener(RequestPrevious);
         _nextButton?.onClick.RemoveListener(RequestNext);
+        _closeButton?.onClick.RemoveListener(RequestClose);
 
         PreviousRequested = null;
         NextRequested = null;
+        CloseRequested = null;
     }
 }

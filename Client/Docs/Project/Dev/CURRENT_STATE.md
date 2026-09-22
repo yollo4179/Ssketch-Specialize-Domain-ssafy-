@@ -2612,3 +2612,7 @@ InGameEntryPoint에서 인게임 메뉴 설치 프리팹을 자동 생성한다.
 
 메뉴 편집: `Assets/Game/UI/Prefabs/UI_InGameMenu.prefab`. 연결 편집: `Assets/Game/UI/InGame/Resources/UI_InGameMenuInstaller.prefab`. 런타임/Editor 코드 컴파일 및 직렬화 참조 검사 완료. Unity Test Runner·실제 Play Mode·서버 퇴장 왕복은 아직 확인하지 않았다.
 - 2026-09-21: 일반 인게임 `UI_DayStatus`의 오늘의 주제 카드를 화면 우측 상단 기준으로 배치했다. 340px 카드에 우측 26px, 상단 16px 여백을 유지한다.
+## 2026-09-22 — 평가 결과 화면 닫기와 재진입
+
+- 결과 화면은 마지막 그림으로 넘기는 순간 닫기 버튼과 ESC로 닫을 수 있다. A/D 키 안내는 `UI_InteractionPrompt`에 표시하며, ESC 안내는 닫기가 가능한 동안만 같은 키 힌트 목록에 표시한다.
+- 결과 화면을 닫으면 평가대 상호작용이 유지된다. 그림 앞에서 E를 누르면 해당 그림부터 결과 화면을 다시 연다. 서버의 다음 페이즈가 시작되면 전시와 결과 화면을 정리한다.
