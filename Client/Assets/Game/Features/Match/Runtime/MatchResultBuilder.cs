@@ -71,9 +71,18 @@ public static class MatchResultBuilder
             return;
         }
 
+        // 최고작의 이름은 <b>그린 사람이 아니라 점수를 받는 사람</b>입니다.
+        //
+        // 훔친 그림도 밤이 끝난 시점의 집 주인에게 귀속됩니다. 그 그림이 평가를 잘 받아
+        // 최고작이 되면 우승자는 훔쳐 온 사람이고, 엔딩도 그 이름을 불러야 순위표와
+        // 어긋나지 않습니다. 귀속이 안 잡힌 그림(아무 집에도 안 들어간 경우)만 원작자로
+        // 물러납니다.
+        string bestOwner = string.IsNullOrEmpty(best.ScoringLabel)
+            ? best.ArtistLabel : best.ScoringLabel;
+
         Texture2D snapshot = Snapshot(best.Painting);
         MatchResult.OfferBestPainting(
-            snapshot, match.DisplayNameOf(best.ArtistLabel), bestScore, best.RoundNumber);
+            snapshot, match.DisplayNameOf(bestOwner), bestScore, best.RoundNumber);
     }
 
     /// <summary>매치가 끝나는 순간 순위를 굳힙니다.</summary>
