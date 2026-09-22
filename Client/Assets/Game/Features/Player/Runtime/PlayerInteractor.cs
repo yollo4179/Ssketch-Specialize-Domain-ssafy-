@@ -55,6 +55,16 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private IInteractable _lockedInteractable;
 
+    /// <summary>
+    /// 그림을 들면서 <b>내가</b> 넣어 둔 아이템이 있는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 이것이 없어서 그림을 내려놓아도 아이템이 넣어진 채로 남았습니다. 주석에는 "2번
+    /// 키로 다시 꺼낼 수 있다"고 적혀 있었지만, 쓰는 사람에게는 <b>아이템이 사라진
+    /// 것</b>으로 보입니다 — 들기 전에는 손에 있었으니까요.
+    /// </remarks>
+    private bool _holsteredForCarry;
+
     private CarryableObject _heldCarryable;
     private Rigidbody _heldBody;
 
@@ -471,17 +481,13 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        // 마지막으로, 손에 아이템이 있으면 그 자리에 내려놓습니다. 맨손 상태(1번으로
-        // 넣어 둔 상태)에서는 내려놓지 않습니다 - 2번으로 꺼낸 뒤 놓아야 일관됩니다.
+        // <b>아이템 내려놓기는 없앴습니다.</b> 놓은 아이템은 놓은 사람 화면에만 보이고
+        // 남의 화면에는 안 나왔습니다 — 호스트 권위 오브젝트로 되돌리는 경로가 없어서
+        // 로컬 표현만 바닥에 남았기 때문입니다. 보이지 않는 물건이 월드에 쌓이느니
+        // 놓지 못하게 하는 편이 낫습니다(2026-09-22 결정). 손에서 치우려면 1번으로
+        // 넣어 둡니다.
         if (interactDown)
         {
-            if (HeldItemUtility.IsEquipped)
-            {
-                LogInteract("장비 내려놓기", "(손에 든 아이템)");
-                HeldItemUtility.DropCurrent();
-                return;
-            }
-
             // 여기까지 왔다면 E를 눌렀는데 <b>범위 안에 아무 대상도 없습니다.</b>
             // 그림이 안 들릴 때 이 줄이 뜨면 콜라이더·거리(_carryRange) 문제이고,
             // 아무 줄도 안 뜨면 E 입력 자체가 안 들어온 것입니다(UI/메뉴/채팅 차단).
@@ -810,8 +816,12 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void AttachCarryable(CarryableObject candidate)
     {
         // 그림은 두 손으로 들어야 하므로 아이템은 자동으로 넣어 둡니다. 바닥에 버리지
-        // 않고 보관만 하며, 그림을 놓은 뒤 2번 키로 다시 꺼낼 수 있습니다.
-        HeldItemUtility.Holster();
+        // 않고 보관만 합니다.
+        //
+        // <b>넣었다는 사실을 기억해 둡니다.</b> 그림을 놓을 때 자동으로 다시 꺼내야
+        // 하는데, 그 판단을 "지금 넣어져 있는가"로 하면 <b>원래부터 넣어 두고 있던
+        // 아이템까지 꺼내집니다</b>. 여기서 내가 넣은 것만 되돌립니다.
+        _holsteredForCarry = HeldItemUtility.Holster();
 
         _heldCarryable = candidate;
         _heldCarryable.IsHeld = true;
@@ -972,6 +982,14 @@ public sealed class PlayerInteractor : MonoBehaviour
         _heldCollider = null;
         _pendingNetworkReleaseVelocity = Vector3.zero;
         _hasPendingNetworkReleaseVelocity = false;
+
+        // 들면서 넣어 둔 아이템을 되돌립니다. 아이템이 이미 사라졌으면(밤 종료 회수 등)
+        // Unholster 가 조용히 false 를 돌려주므로 따로 검사하지 않습니다.
+        if (_holsteredForCarry)
+        {
+            _holsteredForCarry = false;
+            HeldItemUtility.Unholster();
+        }
     }
 
     private void PushNearest()
