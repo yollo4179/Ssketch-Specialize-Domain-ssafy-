@@ -27,7 +27,7 @@ public static class MatchResultBuilder
         }
 
         PaintingReview best = null;
-        int bestTotal = int.MinValue;
+        float bestScore = float.MinValue;
 
         foreach (PaintingReview review in match.CurrentRoundPaintings)
         {
@@ -38,17 +38,17 @@ public static class MatchResultBuilder
             }
 
             int total = review.CombinedRoundScore;
+            float artworkScore = review.AverageScore;
 
-            // **최고작은 AI 점수까지 포함한 합계로 고릅니다.** 사람 점수만 보면
-            // "AI 가 10점을 준 그림"이 액자에서 빠집니다.
-            if (best == null || total > bestTotal)
+            // 최고작은 서버가 확정한 사람 평가 평균(0~5)으로 고릅니다.
+            if (best == null || artworkScore > bestScore)
             {
                 best = review;
-                bestTotal = total;
+                bestScore = artworkScore;
             }
 
             MatchResult.OfferParticipantPainting(review.ArtistLabel, Snapshot(review.Painting),
-                total, review.RoundNumber);
+                artworkScore, review.RoundNumber);
 
             // 엔딩에서 라운드별로 되짚어 보여 줄 기록입니다.
             MatchResult.AddRoundArtwork(new MatchResult.RoundArtwork
@@ -73,7 +73,7 @@ public static class MatchResultBuilder
 
         Texture2D snapshot = Snapshot(best.Painting);
         MatchResult.OfferBestPainting(
-            snapshot, match.DisplayNameOf(best.ArtistLabel), bestTotal);
+            snapshot, match.DisplayNameOf(best.ArtistLabel), bestScore, best.RoundNumber);
     }
 
     /// <summary>매치가 끝나는 순간 순위를 굳힙니다.</summary>

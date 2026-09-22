@@ -200,7 +200,6 @@ public sealed class UI_MorningReview : UIWindow
             return;
         }
 
-
         // 이미 점수를 낸 그림이면 낸 값을 그대로 되살립니다 — 고치러 다시 온 사람에게
         // 기본값 5를 보여 주면 "내가 몇 점 줬더라"를 화면이 지워 버립니다.
         int score = review.HasLocalReview
