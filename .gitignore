@@ -8,3 +8,14 @@
 
 # 낮 테마 UI 원본 묶음 - 같은 PNG 가 Client/Art/UI/Export/DayTheme 에 이미 커밋되어 있습니다.
 Client/Art/UI/Export/*.zip
+
+# AI 판정 프록시 설정 견본. 실제 키가 들어가는 AiService/.env 는 위 .env 규칙이 계속 막습니다.
+!AiService/.env.example
+
+# AI 판정 프록시가 만들어 내는 것들.
+# eval/reports 는 측정 근거라 일부러 커밋합니다 — 프롬프트를 바꿀 때 "예전보다
+# 나아졌는가"를 숫자로 대조할 자료가 저장소에 있어야 합니다.
+AiService/**/__pycache__/
+AiService/eval/images/
+# 샌드박스에서 판정한 손그림 표본. 측정 케이스로 쓸 것만 골라 eval 쪽으로 옮기십시오.
+AiService/eval/samples/
