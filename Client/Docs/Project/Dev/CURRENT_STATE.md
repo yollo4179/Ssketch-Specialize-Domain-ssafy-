@@ -1,5 +1,12 @@
 # Current Implementation State
 
+## 2026-09-22 — 캐릭터별 닉네임 위치
+
+- 게임 카탈로그의 Humanoid 플레이어 프리팹 5종은 루트 자식 `NicknamePlaceholder`의
+  위치로 이름표 중심을 지정한다. 프리팹에서 마커 위치를 개별 조정할 수 있다.
+- 스킨 변경 시 새 마커로 참조를 갱신한다. 마커가 없는 구형 프리팹은 머리 뼈 + 1.0m를
+  사용한다. Runtime C# 빌드 통과, Unity Play Mode 시각 검증은 아직 필요하다.
+
 
 ## 2026-09-22 — Humanoid 아이템 손 장착 회전
 

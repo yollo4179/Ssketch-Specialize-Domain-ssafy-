@@ -1,5 +1,13 @@
 # Development Log
 
+- 2026-09-22 — Humanoid 플레이어 5종에 `NicknamePlaceholder`를 추가하고,
+  `PlayerNameplate`가 해당 마커를 따르도록 변경했다. 스킨 전환 시 마커 참조를 갱신하며,
+  마커가 없는 프리팹은 기존 머리 뼈 기준을 사용한다. Runtime C# 빌드 통과,
+  Unity Play Mode 시각 검증은 미실행.
+
+- 2026-09-22 — 대기방 로컬 스킨 교체가 외형만 바꾸고 최초 캐릭터의
+  `CharacterController` 설정을 유지하던 문제를 수정했다. 새 프리팹의 충돌체 설정을 기존
+  컴포넌트에 적용한다. Runtime C# 빌드 통과, Unity Play Mode 미검증.
 
 - 2026-09-22 — Humanoid 5종의 손 장착 아이템 상하 반전을 리그별 소켓 회전값으로
   보정했다. Legacy 리그 회전은 유지했다. Runtime/Editor C# 빌드 통과, Play Mode 미검증.
