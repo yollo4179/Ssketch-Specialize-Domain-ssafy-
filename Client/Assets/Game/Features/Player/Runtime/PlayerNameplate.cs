@@ -7,7 +7,9 @@ using UnityEngine.UI;
 [DefaultExecutionOrder(100)]
 public sealed class PlayerNameplate : MonoBehaviour
 {
-    // 이름표의 중심 기준 높이입니다. 패널 하단과 머리 사이에도 약 0.5m가 남습니다.
+    public const string AnchorName = "NicknamePlaceholder";
+
+    // 마커가 없는 구형 프리팹의 머리 뼈 위에 적용하는 기본 높이입니다.
     private const float PlateCenterAboveHead = 1.0f;
     private const float WorldScale = 0.01f;
     private const float PlateHeight = 42f;
@@ -17,7 +19,8 @@ public sealed class PlayerNameplate : MonoBehaviour
     private const float MinimumPlateWidth = 72f;
     private const float MaximumPlateWidth = 300f;
 
-    private Transform _head;
+    private Transform _anchor;
+    private bool _usesPlaceholder;
     private RectTransform _plate;
     private Canvas _canvas;
     private TextMeshProUGUI _label;
@@ -39,23 +42,24 @@ public sealed class PlayerNameplate : MonoBehaviour
 
         PlayerNameplate nameplate = character.GetComponent<PlayerNameplate>();
         if (nameplate == null) nameplate = character.AddComponent<PlayerNameplate>();
-        nameplate.Configure(rig.Head, identity.Nickname);
+        nameplate.Configure(character.transform.Find(AnchorName), rig.Head, identity.Nickname);
         return nameplate;
     }
 
-    private void Configure(Transform head, string nickname)
+    private void Configure(Transform placeholder, Transform head, string nickname)
     {
-        RebindHead(head);
+        RebindAnchor(placeholder, head);
         EnsureLabel();
         _label.text = string.IsNullOrWhiteSpace(nickname) ? "Player" : nickname;
         ResizePlateToText();
         enabled = true;
     }
 
-    /// <summary>외형 교체 후 이름표가 따라갈 새 머리 뼈를 연결합니다.</summary>
-    public void RebindHead(Transform head)
+    /// <summary>스킨 교체 후 이름표의 배치 마커를 다시 연결합니다.</summary>
+    public void RebindAnchor(Transform placeholder, Transform head)
     {
-        _head = head != null ? head : transform;
+        _usesPlaceholder = placeholder != null;
+        _anchor = _usesPlaceholder ? placeholder : head != null ? head : transform;
     }
 
     private void EnsureLabel()
@@ -150,12 +154,13 @@ public sealed class PlayerNameplate : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (_label == null || _head == null) return;
+        if (_label == null || _anchor == null) return;
 
         if (_camera == null || !_camera.isActiveAndEnabled)
             _camera = Camera.main;
 
-        _plate.position = _head.position + Vector3.up * PlateCenterAboveHead;
+        _plate.position = _anchor.position +
+            (_usesPlaceholder ? Vector3.zero : Vector3.up * PlateCenterAboveHead);
         if (_camera != null)
         {
             _canvas.worldCamera = _camera;

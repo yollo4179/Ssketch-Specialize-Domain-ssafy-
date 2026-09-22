@@ -1,5 +1,28 @@
 # AI Handoff
 
+## 2026-09-22 — 캐릭터별 닉네임 배치 마커
+
+- 현재 게임 카탈로그에 연결된 Humanoid 플레이어 프리팹 5종의 루트에
+  `NicknamePlaceholder` 자식을 추가했다. 초기 높이는 각 캡슐 상단보다 0.8m 위이며,
+  프리팹에서 마커의 로컬 위치를 옮겨 캐릭터별 닉네임 위치를 조절할 수 있다.
+- `PlayerNameplate`는 마커가 있으면 그 월드 위치에 배치하고, 없는 구형 프리팹은
+  기존 머리 뼈 + 1.0m 기준을 사용한다. 스킨 변경 시 `CharacterSkinSwapper`가 새 마커를
+  외형과 함께 옮겨 이름표 참조를 다시 연결한다.
+- Runtime C# 빌드 성공(기존 경고 6개). Unity Play Mode에서 실제 배치 확인은 미실시다.
+
+## 2026-09-22 — 대기방 스킨 교체 시 CharacterController 설정 반영
+
+- 로컬 스킨 변경은 프리팹 루트를 교체하지 않고 `CharacterSkinSwapper`가 외형만 옮기는
+  경로였다. 따라서 처음 생성된 플레이어의 `CharacterController` 설정이 계속 남았다.
+- 새 프리팹의 `CharacterController` 설정을 기존 컴포넌트에 복사하도록 수정했다.
+  루트 참조를 유지하면서 반지름·높이·중심·경사·계단·skin width 등 스킨별 값을 반영한다.
+  어느 한쪽에 컨트롤러가 없으면 외형도 교체하지 않고 경고를 남긴다.
+- 현재 저장소의 돼지·강아지·고양이·병아리·토끼 프리팹은 주요 컨트롤러 수치가 같다
+  (높이 1.65, 반지름 0.3, 중심 y 0.855, skin width 0.03). 스킨별 차이를 눈으로
+  확인하려면 각 프리팹의 저장된 값을 다르게 설정해야 한다.
+- `dotnet build Client/Assembly-CSharp.csproj --no-restore -v:q` 성공(기존 경고 6개).
+  Unity Play Mode에서 스킨별 충돌체 전환과 호스트·게스트 동작 확인은 미실시다.
+
 ## 2026-09-22 — Humanoid 무기 상하 반전 보정
 
 - `CharacterRig.ItemGripCorrection`을 손 본 기반 아이템 소켓에 적용한다.
