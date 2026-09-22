@@ -227,6 +227,12 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private HostAuthoritativeCharacter _localActor;
     private uint _nextSnapshotIdentifier = 1;
     private int _snapshotStride = 2;
+
+    /// <summary>같은 GameObject 의 그림 다리입니다. 스냅샷에 실을 그림을 여기서 받습니다.</summary>
+    private PaintingNetworkBridge _paintingBridge;
+
+    /// <summary>스냅샷마다 재사용하는 버퍼입니다. 매 프레임 새로 할당하지 않기 위함입니다.</summary>
+    private readonly List<HostBodyStateRecord> _bodyScratch = new List<HostBodyStateRecord>(8);
     private bool _running;
     private bool _migrationPrepared;
     private ulong _preparedMigrationIdentifier;
@@ -418,6 +424,9 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     private void Update()
     {
+        // 호스트든 게스트든 먼저 봅니다. 아래 줄은 호스트에서만 지나갑니다.
+        HostWorldRunner.ReconcileUnownedPhysics();
+
         if (!_hostPerformanceModeApplied) return;
 
         // 설정 UI나 포커스 전환이 런타임 값을 다시 적용하더라도, 권위 호스트의
@@ -1565,8 +1574,35 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             0,
             1,
             records,
-            Array.Empty<HostBodyStateRecord>());
+            CollectBodies());
         _ = ObserveSnapshotSendAsync(request);
+    }
+
+    /// <summary>
+    /// 이번 스냅샷에 실을 동적 물체들입니다. 지금은 <b>바닥에 놓인 그림</b>뿐입니다.
+    /// </summary>
+    /// <remarks>
+    /// 예전에는 여기가 <c>Array.Empty</c> 였습니다. 프로토콜에 채널이 있고 게스트
+    /// 수신부(<c>WorldSnapshotService.ApplyBody</c>)도 다 있는데 <b>아무도 채우지
+    /// 않아서</b>, 그림 위치가 네트워크로 흐르지 않았습니다. 그 결과 각 클라이언트가
+    /// 자기 물리로 따로 떨어뜨려 화면마다 그림이 다른 자리에 있었습니다.
+    ///
+    /// 로켓 같은 다른 동적 물체는 아직 넣지 않습니다 — 그림부터 안정시킨 뒤 같은
+    /// 채널로 넓히면 됩니다.
+    /// </remarks>
+    private HostBodyStateRecord[] CollectBodies()
+    {
+        if (_paintingBridge == null)
+        {
+            _paintingBridge = GetComponent<PaintingNetworkBridge>();
+            if (_paintingBridge == null) return Array.Empty<HostBodyStateRecord>();
+        }
+
+        _bodyScratch.Clear();
+        _paintingBridge.CollectFloorBodies(_bodyScratch);
+        return _bodyScratch.Count == 0
+            ? Array.Empty<HostBodyStateRecord>()
+            : _bodyScratch.ToArray();
     }
 
     private uint NextSnapshotIdentifier()
