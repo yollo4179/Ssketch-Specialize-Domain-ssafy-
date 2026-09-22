@@ -189,6 +189,10 @@ public static class PlayerActionGate
     /// <summary>맨손 공격이 아직 쿨타임 중입니다.</summary>
     public static bool IsBareHandOnCooldown => Time.time < _bareHandReadyAt;
 
+    /// <summary>맨손 공격을 다시 사용할 수 있을 때까지 남은 시간(초)입니다.</summary>
+    public static float BareHandCooldownRemaining =>
+        Mathf.Max(0f, _bareHandReadyAt - Time.time);
+
     /// <summary>
     /// 맨손 공격이 실제로 나갔음을 알립니다. 호스트도 같은 간격으로 거절하므로, 여기서
     /// 재어 두면 거절당할 입력을 애초에 보내지 않습니다.

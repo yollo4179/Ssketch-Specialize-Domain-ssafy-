@@ -8,6 +8,8 @@ using UnityEngine.UI;
 /// </summary>
 public sealed class UI_WeaponCooldown : UIFixed
 {
+    private const string BareHandDisplayName = "주먹";
+
     [Serializable]
     private struct WeaponVisual
     {
@@ -97,7 +99,15 @@ public sealed class UI_WeaponCooldown : UIFixed
         IWeaponCooldown weapon = HeldItemUtility.EquippedCooldown;
         if (weapon == null)
         {
-            ClearWeaponContent();
+            if (HeldItemUtility.IsEquipped)
+            {
+                // 쿨타임 인터페이스가 없는 아이템을 손에 든 상태는 맨손이 아닙니다.
+                ClearWeaponContent();
+            }
+            else
+            {
+                ApplyBareHandVisual();
+            }
             return;
         }
 
@@ -132,6 +142,20 @@ public sealed class UI_WeaponCooldown : UIFixed
         SetBarFill(duration > 0.0001f
             ? Mathf.Clamp01(1f - remaining / duration)
             : 1f);
+        _cooldownBarFill.color = remaining <= 0.0001f
+            ? _readyBarColor
+            : _chargingBarColor;
+        SetTimer(remaining);
+    }
+
+    private void ApplyBareHandVisual()
+    {
+        _cooldownBarFill.gameObject.SetActive(true);
+        ApplyWeaponVisual(BareHandDisplayName);
+
+        float remaining = PlayerActionGate.BareHandCooldownRemaining;
+        SetBarFill(Mathf.Clamp01(
+            1f - remaining / BareHandAttack.CooldownSeconds));
         _cooldownBarFill.color = remaining <= 0.0001f
             ? _readyBarColor
             : _chargingBarColor;

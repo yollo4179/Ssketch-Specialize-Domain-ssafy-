@@ -26,6 +26,7 @@ public static class WeaponCooldownUIApplier
         "weapon_ui_icon_flashbang",
         "weapon_ui_icon_smoke_grenade",
         "weapon_ui_icon_electric_shocker",
+        "weapon_ui_icon_fist",
         "weapon_ui_name_bat",
         "weapon_ui_name_pistol",
         "weapon_ui_name_rocket_launcher",
@@ -33,6 +34,7 @@ public static class WeaponCooldownUIApplier
         "weapon_ui_name_flashbang",
         "weapon_ui_name_smoke_grenade",
         "weapon_ui_name_electric_shocker",
+        "weapon_ui_name_fist",
         "weapon_ui_cooldown_label",
         "weapon_ui_seconds_unit",
         "weapon_ui_timer_icon",
@@ -47,6 +49,7 @@ public static class WeaponCooldownUIApplier
         ("섬광탄", "flashbang"),
         ("연막탄", "smoke_grenade"),
         ("전기 충격기", "electric_shocker"),
+        ("주먹", "fist"),
     };
 
     [MenuItem("Tools/UI/Apply Weapon Cooldown Image UI")]

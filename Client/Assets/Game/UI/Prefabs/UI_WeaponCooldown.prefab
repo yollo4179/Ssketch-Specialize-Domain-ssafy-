@@ -973,6 +973,9 @@ MonoBehaviour:
   - DisplayName: "\uC804\uAE30 \uCDA9\uACA9\uAE30"
     Icon: {fileID: 21300000, guid: c334c976c569bc54c81ae562f4873b20, type: 3}
     Name: {fileID: 21300000, guid: a5be82612983749419433b635b2bbae5, type: 3}
+  - DisplayName: "\uC8FC\uBA39"
+    Icon: {fileID: 21300000, guid: f1a7d2600275468a9f1b3ec82cbc6e9e, type: 3}
+    Name: {fileID: 21300000, guid: c8f7af88f38e4689a7f1d28b55c2fb8c, type: 3}
 --- !u!1 &6125335467451146087
 GameObject:
   m_ObjectHideFlags: 0
