@@ -23,18 +23,19 @@ public sealed class PaintingLedger
     private uint _nextPaintingId = 1;
 
     /// <summary>
-    /// 운반 중 이동속도 배율입니다(10000 = 100%). 현재 50% 감소입니다.
+    /// 운반 중 이동속도 배율입니다(10000 = 100%). 현재 30% 감소, 즉 원래 속도의
+    /// 70%로 이동합니다.
     ///
-    /// 기획서 §7.3과 요구사항 CHS-008에는 10%로 적혀 있지만 <b>50%가 의도된 현재
-    /// 값입니다</b> — 10%는 물론 30%로도 감속이 체감되지 않아 두 번 상향한 것이고, 문서 갱신이 아직
-    /// 안 된 상태입니다. <b>운반 감속의 정의는 이 상수 하나</b>이고,
+    /// 그림의 창작자·현재 소유자와 운반자가 누구인지는 보지 않습니다. 자기 그림이든
+    /// 남의 그림이든 <b>그림을 들고 있는 모든 캐릭터</b>에게 같은 배율을 적용합니다.
+    /// <b>운반 감속의 정의는 이 상수 하나</b>이고,
     /// <see cref="PlayerMovementConfig.CarrySpeedMultiplier"/>가 이 값을 나눠 씁니다.
     ///
     /// <b>확정값은 아닙니다.</b> 기획서가 "감소율은 집과 집 사이의 거리를 기준으로
     /// 결정한다"고 적었으므로 맵이 확정되면 다시 조정됩니다. 그때 이 상수만 고치면
     /// 모터와 와이어가 함께 따라옵니다.
     /// </summary>
-    public const ushort CarryMoveSpeedRateBp = 5000;
+    public const ushort CarryMoveSpeedRateBp = 7000;
 
     /// <summary>확정이 반영될 때마다 발생합니다. 표현 계층이 이걸 보고 씬을 맞춥니다.</summary>
     public event Action<PaintingRecord> Changed;
@@ -267,6 +268,47 @@ public sealed class PaintingLedger
         if (record.CarrierActorId == 0 || record.CarrierActorId == record.CreatorActorId) return;
 
         record.AddStolenHold(deltaSeconds);
+    }
+
+    /// <summary>
+    /// <b>귀속 집만</b> 바꿉니다. 전시 상태(<see cref="ePaintingState.InHome"/>)와 슬롯은
+    /// 건드리지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>왜 <see cref="Place"/> 와 따로 두는가.</b> 예전에는 소유권 이전과 이젤에 거는
+    /// 것이 한 동작이었습니다 — 집 배달 존에 들어온 그림을 <c>House</c> 가 곧바로 이젤로
+    /// 빨아들이면서 <c>Place</c> 가 불렸고, 그때 <c>LastSecuredHouseId</c> 가 함께
+    /// 바뀌었습니다. 그래서 <b>남의 집 안에 그림을 내려놓기만 해도 이젤로 순간이동</b>했고,
+    /// 훔친 그림을 현관에 버려 둘 수도 없었습니다.
+    ///
+    /// 둘은 다른 사건입니다.
+    /// <list type="bullet">
+    ///   <item><b>귀속</b>은 그림이 집 구역에 <b>들어오는 순간</b> 정해집니다. 바닥에
+    ///         있든 이젤에 걸렸든 상관없습니다.</item>
+    ///   <item><b>전시</b>는 사람이 화판 앞에서 <b>직접</b> 거는 동작입니다.</item>
+    /// </list>
+    ///
+    /// 평가 중에는 받지 않습니다 — 그때의 귀속은 이미 굳은 값입니다.
+    /// </remarks>
+    public ePaintingCommitResult Secure(uint paintingId, uint houseId)
+    {
+        PaintingRecord record = Find(paintingId);
+        if (record == null) return ePaintingCommitResult.UnknownPainting;
+        if (record.State == ePaintingState.EvaluationLocked) return ePaintingCommitResult.DeniedByState;
+        if (houseId == 0) return ePaintingCommitResult.NotAvailable;
+        if (record.LastSecuredHouseId == houseId) return ePaintingCommitResult.Success;
+
+        ePaintingCommitResult result = Commit(
+            record, record.State, record.CarrierActorId, houseId,
+            record.PlacementSlotId, record.MoveSpeedRateBp);
+
+        // 창작자 집에 돌아왔으면 도둑질 누적을 지웁니다 — Place 와 같은 이유입니다.
+        if (result == ePaintingCommitResult.Success && houseId == record.CreatorActorId)
+        {
+            record.ClearStolenHold();
+        }
+
+        return result;
     }
 
     /// <summary>

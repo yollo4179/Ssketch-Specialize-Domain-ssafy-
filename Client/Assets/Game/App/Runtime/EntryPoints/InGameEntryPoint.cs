@@ -524,6 +524,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
             AttachHostAuthority(
                 services, characterController, characterMotor, rig, animatorDriver,
                 inputReader, playerCamera, stunnable, playerController);
+            _paintingBridge?.RefreshCarryingStates();
 
             // GameStart 뒤 서버가 보낸 2502 권위 구성을 적용한 다음 ready barrier를
             // 통과해야 서버가 2600과 GameLoop(2900)를 시작합니다.
@@ -1184,7 +1185,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
             characterMotor,
             _hostSpawner,
             spawnPoint: null,
-            characters: _characters);
+            characters: _characters,
+            isActorCarrying: IsActorCarryingPainting);
 
         HostAuthorityCombatPresenter combat =
             gameObject.AddComponent<HostAuthorityCombatPresenter>();
@@ -1292,14 +1294,49 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private const string RemoteCarryAnchorName = "RemoteCarryAnchor";
 
-    /// <summary>서버에서 확정된 원격 플레이어의 그림 운반 자세를 적용합니다.</summary>
+    /// <summary>서버에서 확정된 플레이어의 그림 운반 자세와 이동 감속을 적용합니다.</summary>
     private void ApplyNetworkCarrying(ushort entityIdentifier, bool carrying)
     {
+        _hostWorldBridge?.SetActorCarrying(entityIdentifier, carrying);
+
+        if (_services != null &&
+            entityIdentifier == _services.HostSession.SelfEntityIdentifier)
+        {
+            _hostLocalCharacter?.SetCarrying(carrying);
+            return;
+        }
+
         Transform character = ResolveHostEntityTransform(entityIdentifier);
         if (character == null) return;
 
         PlayerUpperBodyAnimator upperBody = character.GetComponent<PlayerUpperBodyAnimator>();
         if (upperBody != null) upperBody.SetNetworkCarrying(carrying);
+    }
+
+    /// <summary>
+    /// 호스트 권위 actor를 새로 만들 때 서버가 이미 알고 있던 Holder 상태를 복원합니다.
+    /// 소유자는 의도적으로 비교하지 않습니다 — 어떤 그림이든 들고 있으면 감속합니다.
+    /// </summary>
+    private bool IsActorCarryingPainting(uint entityIdentifier)
+    {
+        if (_services?.WorldObjects == null || entityIdentifier == 0 ||
+            entityIdentifier > ushort.MaxValue)
+        {
+            return false;
+        }
+
+        IReadOnlyList<WorldObjectState> objects = _services.WorldObjects.Objects;
+        for (int index = 0; index < objects.Count; index++)
+        {
+            WorldObjectState state = objects[index];
+            if (state.Kind == WorldObjectKind.Painting &&
+                state.HolderEntityIdentifier == (ushort)entityIdentifier)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>서버가 준 자리 번호를 오두막으로 바꿉니다.</summary>

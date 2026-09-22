@@ -28,6 +28,7 @@ public sealed class WeaponCooldownUITests
     public void SetUp()
     {
         HeldItemUtility.Reset();
+        PlayerActionGate.Reset();
 
         _phase = PhaseController.Instance;
         _created.Add(_phase.gameObject);
@@ -58,6 +59,7 @@ public sealed class WeaponCooldownUITests
     public void TearDown()
     {
         HeldItemUtility.Reset();
+        PlayerActionGate.Reset();
         for (int i = _created.Count - 1; i >= 0; i--)
         {
             if (_created[i] != null) Object.DestroyImmediate(_created[i]);
@@ -67,7 +69,7 @@ public sealed class WeaponCooldownUITests
     }
 
     [Test]
-    public void 밤에_무기를_버리면_배경만_남긴다()
+    public void 밤에_무기를_버리면_주먹_UI로_교체한다()
     {
         var itemObject = new GameObject("TestWeapon");
         _created.Add(itemObject);
@@ -83,21 +85,39 @@ public sealed class WeaponCooldownUITests
         Assert.IsTrue(_cooldownBar.activeSelf);
         Assert.IsTrue(_timerGroup.activeSelf);
         Assert.IsTrue(_numberGroup.activeSelf);
+        Sprite pistolIcon = _weaponIcon.sprite;
 
         HeldItemUtility.NotifyDropped(pistol);
         Refresh();
 
         Assert.IsTrue(_body.activeSelf);
         Assert.IsTrue(_board.activeSelf);
-        Assert.IsFalse(_weaponIcon.enabled);
-        Assert.IsNull(_weaponIcon.sprite);
-        Assert.IsFalse(_weaponIcon.gameObject.activeSelf);
-        Assert.IsFalse(_weaponName.enabled);
-        Assert.IsNull(_weaponName.sprite);
-        Assert.IsFalse(_weaponName.gameObject.activeSelf);
-        Assert.IsFalse(_cooldownBar.activeSelf);
-        Assert.IsFalse(_timerGroup.activeSelf);
-        Assert.IsFalse(_numberGroup.activeSelf);
+        Assert.IsTrue(_weaponIcon.enabled);
+        Assert.IsTrue(_weaponIcon.gameObject.activeSelf);
+        Assert.That(_weaponIcon.sprite.name, Is.EqualTo("weapon_ui_icon_fist"));
+        Assert.AreNotSame(pistolIcon, _weaponIcon.sprite);
+        Assert.IsTrue(_weaponName.enabled);
+        Assert.IsTrue(_weaponName.gameObject.activeSelf);
+        Assert.That(_weaponName.sprite.name, Is.EqualTo("weapon_ui_name_fist"));
+        Assert.IsTrue(_cooldownBar.activeSelf);
+        Assert.IsTrue(_timerGroup.activeSelf);
+        Assert.IsTrue(_numberGroup.activeSelf);
+    }
+
+    [Test]
+    public void 맨손_공격_후_쿨타임_진행률을_표시한다()
+    {
+        Refresh();
+        float readyWidth = _cooldownBar.GetComponent<RectTransform>().sizeDelta.x;
+
+        PlayerActionGate.NotifyBareHandAttack();
+        Refresh();
+
+        Assert.That(_weaponIcon.sprite.name, Is.EqualTo("weapon_ui_icon_fist"));
+        Assert.That(_cooldownBar.GetComponent<RectTransform>().sizeDelta.x,
+            Is.LessThan(readyWidth));
+        Assert.IsTrue(_timerGroup.activeSelf);
+        Assert.IsTrue(_numberGroup.activeSelf);
     }
 
     [Test]

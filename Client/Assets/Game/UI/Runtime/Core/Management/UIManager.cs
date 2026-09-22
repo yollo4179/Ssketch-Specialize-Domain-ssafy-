@@ -8,6 +8,7 @@ public sealed class UIManager
     private readonly Transform _fixedRoot;
     private readonly Transform _windowRoot;
     private readonly Transform _popupRoot;
+    private readonly Transform _escapeMenuRoot;
     private readonly Transform _modalRoot;
     private readonly Transform _toastRoot;
     private readonly Transform _systemRoot;
@@ -32,6 +33,7 @@ public sealed class UIManager
         _fixedRoot = _uiRoot.FixedRoot;
         _windowRoot = _uiRoot.WindowRoot;
         _popupRoot = _uiRoot.PopupRoot;
+        _escapeMenuRoot = _uiRoot.EscapeMenuRoot;
         _modalRoot = _uiRoot.ModalRoot;
         _toastRoot = _uiRoot.ToastRoot;
         _systemRoot = _uiRoot.SystemRoot;
@@ -338,6 +340,7 @@ public sealed class UIManager
             eUILayer.Fixed => _fixedRoot,
             eUILayer.Window => _windowRoot,
             eUILayer.Popup => _popupRoot,
+            eUILayer.EscapeMenu => _escapeMenuRoot,
             eUILayer.Modal => _modalRoot,
             eUILayer.Toast => _toastRoot,
             eUILayer.System => _systemRoot,

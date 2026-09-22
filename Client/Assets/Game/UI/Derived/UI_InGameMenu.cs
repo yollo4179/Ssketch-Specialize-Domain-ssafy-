@@ -5,6 +5,8 @@ using UnityEngine.UI;
 
 public sealed class UI_InGameMenu : UIWindow
 {
+    public override eUILayer Layer => eUILayer.EscapeMenu;
+
     public event Action ResumeRequested;
     public event Action SettingsRequested;
     public event Action LeaveRequested;

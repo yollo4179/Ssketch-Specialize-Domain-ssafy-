@@ -29,6 +29,66 @@
   확인. (2) `DuelArenaFallCatcher`가 띄워 날아간 사람을 먼저 받아 버리지 않는지 확인.
   (3) 서로 안 맞히면 여전히 판이 끝나지 않는다 — 절대 상한은 아직 없다.
 
+## 2026-09-22 — 그림 운반 감속 30%
+
+- 브랜치: `feature/slowdown-holding-paint` (`origin/develop` 최신 pull 후 분기).
+- 감속 기준은 `PaintingLedger.CarryMoveSpeedRateBp = 7000` 한 곳이다. 자기/상대 그림 또는
+  소유권 변경 여부를 보지 않고 `WorldObjectKind.Painting`의 현재 Holder 전부에 적용한다.
+- `PaintingNetworkBridge`가 로컬을 포함한 Holder 집합을 `InGameEntryPoint`에 전달한다.
+  `InGameEntryPoint`는 로컬 예측의 `HostAuthorityLocalCharacter`와 호스트 권위 actor의
+  `CharacterMotor`, 원격 상체 운반 자세를 함께 갱신한다.
+- `HostAuthorityWorldBridge`는 새 actor를 등록할 때 현재 Holder 상태를 복원하고, snapshot의
+  Carrying flag와 `MoveSpeedRateBasisPoints`를 각각 운반 여부와 7000/10000으로 기록한다.
+  따라서 호스트 권위 이동과 게스트 prediction/reconciliation이 같은 배율을 사용한다.
+- `PaintingLedgerTests`에 자기 그림/남의 그림 모두 7000, 드롭 후 10000 복구 검증을 추가했다.
+  Runtime과 Editor 테스트 어셈블리 C# 컴파일은 성공했다. Unity Test Runner와 실제 호스트·
+  게스트 동시 플레이 확인은 남아 있다.
+- 이전 작업의 `stash@{0}`은 건드리지 않았다. 작업 전부터 내용 diff 없이 수정 표시만 나는
+  `InGameMenuController`, URP 설정 4종, `EditorBuildSettings`도 수정하지 않았다.
+
+## 2026-09-22 — 평가 WindowRoot · 페이즈 전환 PopupRoot · ESC 메뉴 레이어 재배치
+
+- 브랜치: `insert-recentUI-into-properLayer`.
+- `EvaluationCutscene`은 결과 패널을 더 이상 자기 Transform 아래에 두지 않고
+  `GameInstance.Current.Services.UI.Root.WindowRoot`에 생성한다. 독립 Canvas 정렬을 끄고
+  전체 화면 RectTransform으로 맞추며, 컷신 파괴 시 이벤트 해제와 패널 파괴를 직접 한다.
+- `PhaseTransitionCutscene`은 `Overlay`를 `PopupRoot`의 전체 화면 자식으로 생성한다.
+  공용 Canvas를 사용하므로 기존 `sortingOrder=5000`은 없다. UIRoot는 씬보다 오래 사므로
+  컷신 `OnDestroy`에서 외부 Overlay도 함께 제거한다.
+- `UIRoot`에 `EscapeMenuRoot`를 `PopupRoot`와 `ModalRoot` 사이 순서로 추가했다.
+  `UI_InGameMenu`와 `UI_Settings`는 `eUILayer.EscapeMenu`를 반환해 이 Root에 등록된다.
+  별도 Dim 오브젝트를 만들지 않고 기존 `UI_InGameMenu` 프리팹의 배경을 그대로 사용한다.
+- 에디터에 이미 열려 있던 씬이나 구형 직렬화 씬에서 `_escapeMenuRoot`가 null이어도
+  `UIRoot.ValidateConfiguration()`이 같은 이름의 자식을 재연결하거나 새 Root를 생성한다.
+  `InGameSandbox` 직렬화 계층에도 Root를 추가했다. StartScene의 영속 UIRoot, WaitingRoom의
+  `SceneAppBootstrap` 런타임 UIRoot, InGameSandbox가 모두 같은 구성을 사용한다.
+- `GameInstance`가 없는 평가 결과 독립 프리뷰는 `GameInstance.Instance`를 새로 만드는 대신
+  `Current`를 확인하고 기존 AssetDatabase/자체 Canvas 경로로 fallback한다.
+- 검증: Unity 컴파일 응답 파일을 사용한 Runtime 및 Editor 테스트 어셈블리 컴파일 성공.
+  `InGameMenuTests`에 전체 Root 순서, ESC 메뉴 부모, 누락 Root 자동 복구 테스트를 추가했다.
+  Unity Play Mode 육안 검증은 남아 있다.
+- 작업 전부터 수정돼 있던 TMP 폰트 4종, URP 설정 4종, ProjectSettings 2종과 서버
+  `GameLoopService.h`는 건드리지 않았다.
+
+## 2026-09-22 — Humanoid 공용 클립 미리보기
+
+- Unity 메뉴 `Tools/Player/Humanoid 공용 애니메이션 쇼케이스 씬 생성 및 열기`가
+  `Assets/Game/Tools/Scenes/HumanoidAnimationShowcase.unity`를 생성한다. 돼지·강아지·
+  고양이·병아리·토끼 Humanoid 프리팹과 `PlayerAnimations`의 공용 클립 11개만 사용한다.
+- `GunplayAttack` 추가를 저장된 씬과 생성기에 모두 반영했다. 씬을 다시 생성하지 않아도
+  `권총 공격` 버튼과 자동 순회에서 선택할 수 있다.
+- 기존 `PlayerAnimationShowcase.unity`는 Legacy로 유지한다. 새 씬은 공용 클립의
+  Humanoid 리타게팅 비교용이며, 실제 게임의 장착·스킨 네트워크 흐름은 실행하지 않는다.
+  C# 컴파일은 통과했고 Unity Play Mode 육안 확인은 미실시다.
+
+## 2026-09-22 — 플레이어 애니메이션 미리보기
+
+- Unity 메뉴 `Tools/Player/애니메이션 쇼케이스 씬 생성 및 열기`를 실행하면
+  `Assets/Game/Tools/Scenes/PlayerAnimationShowcase.unity`를 생성한다. Play Mode에서
+  5종 스킨 선택/전체 비교, 기본·방망이·권총 모드와 각 동작을 전환할 수 있다.
+- 씬은 게임 플레이어 프리팹의 외형과 Animator만 복제한다. 실제 게임의 스킨 변경
+  네트워크나 이동 모터를 검증하는 도구는 아니다. Unity 메뉴 실행 및 화면 확인은 미실시다.
+
 ## 2026-09-21 — 밤 전용 무기 HUD와 배경-only 빈 상태
 
 - `UI_WeaponCooldown`은 `PhaseController.Current`가 밤이고 매치가 진행 중이며 페이즈 전환

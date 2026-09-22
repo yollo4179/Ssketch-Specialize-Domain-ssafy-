@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 /// <summary>
 /// 평가가 끝난 뒤, 카메라가 걸린 그림을 하나씩 천천히 지나며 점수를 보여 줍니다.
@@ -142,6 +143,8 @@ public sealed class EvaluationCutscene : MonoBehaviour
     {
         if (_active == this) _active = null;
 
+        ReleaseResultPanel();
+
         PlayerCameraController.SuppressCursorLock = false;
         PlayerCameraController.RestoreGameplayCursor();
     }
@@ -156,7 +159,14 @@ public sealed class EvaluationCutscene : MonoBehaviour
             return;
         }
 
-        GameObject panelObject = Instantiate(prefab, transform, false);
+        Transform windowRoot = ResolveWindowRoot();
+        GameObject panelObject = Instantiate(
+            prefab,
+            windowRoot != null ? windowRoot : transform,
+            false);
+        if (windowRoot != null)
+            AttachToWindowRoot(panelObject);
+
         _resultPanel = panelObject.GetComponent<EvaluationResultPanel>();
         if (_resultPanel == null)
         {
@@ -178,8 +188,8 @@ public sealed class EvaluationCutscene : MonoBehaviour
 
     private static GameObject ResolveResultPanelPrefab()
     {
-        AppServices services = GameInstance.Instance != null
-            ? GameInstance.Instance.Services
+        AppServices services = GameInstance.Current != null
+            ? GameInstance.Current.Services
             : null;
         if (services != null &&
             services.Prefabs.TryGetPrefab(ePrefabId.EVALUATION_RESULT_PANEL, out GameObject prefab))
@@ -193,6 +203,56 @@ public sealed class EvaluationCutscene : MonoBehaviour
 #else
         return null;
 #endif
+    }
+
+    /// <summary>
+    /// 평가 결과는 일반 화면과 같은 Window 레이어에서 그립니다. 컷신 호스트는 씬에
+    /// 남겨 카메라 수명을 소유하고, 화면만 영속 UIRoot 아래로 보냅니다.
+    /// </summary>
+    private static Transform ResolveWindowRoot()
+    {
+        return GameInstance.Current?.Services?.UI?.Root?.WindowRoot;
+    }
+
+    /// <summary>
+    /// 이 프리팹은 과거에 독립 ScreenSpaceOverlay Canvas로 만들어졌습니다. WindowRoot
+    /// 아래에서는 부모 Canvas의 배율과 형제 순서를 따라야 하므로 독립 정렬을 끄고 화면을
+    /// 가득 채웁니다. 독립 프리뷰에서는 이 경로를 타지 않아 기존 Canvas를 그대로 씁니다.
+    /// </summary>
+    private static void AttachToWindowRoot(GameObject panelObject)
+    {
+        if (panelObject == null) return;
+
+        if (panelObject.transform is RectTransform rect)
+        {
+            rect.localScale = Vector3.one;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        Canvas canvas = panelObject.GetComponent<Canvas>();
+        if (canvas != null)
+        {
+            canvas.overrideSorting = false;
+            canvas.sortingOrder = 0;
+        }
+
+        CanvasScaler scaler = panelObject.GetComponent<CanvasScaler>();
+        if (scaler != null) scaler.enabled = false;
+    }
+
+    private void ReleaseResultPanel()
+    {
+        EvaluationResultPanel panel = _resultPanel;
+        _resultPanel = null;
+        if (panel == null) return;
+
+        panel.PreviousRequested -= MoveToPrevious;
+        panel.NextRequested -= MoveToNextManually;
+        panel.CloseRequested -= RequestClose;
+        Destroy(panel.gameObject);
     }
 
     /// <summary>

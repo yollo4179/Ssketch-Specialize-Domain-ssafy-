@@ -5,6 +5,32 @@
   않던 문제를, 피격 경직 없이 수치 가열과 띄우기로 풀었다. 결투장 밖에서는 꺼져 있어
   밤 페이즈는 그대로다. EditMode 테스트 7건 추가.
 
+- 2026-09-22 — 그림 소유 관계와 무관하게 모든 그림 운반자의 걷기·달리기 속도를 70%로
+  제한했다. 서버 확정 Holder를 호스트 권위 `CharacterMotor`와 로컬 게스트 예측에 연결하고,
+  snapshot에 Carrying flag와 7000 basis point를 실어 호스트·게스트가 같은 속도를 계산한다.
+  actor 재생성 시 현재 Holder 상태 복원, 드롭 시 100% 복구, 자기/남의 그림 원장 테스트를
+  추가했다. Runtime·Editor 테스트 어셈블리 컴파일 통과; 멀티플레이 육안 검증은 미실행.
+
+- 2026-09-22 — 평가 결과 패널을 `WindowRoot`, 페이즈 전환 Overlay와 시간 표시를
+  `PopupRoot`로 편입했다. `PopupRoot`와 `ModalRoot` 사이에 `EscapeMenuRoot`를 추가하고
+  `UI_InGameMenu`와 `UI_Settings`만 배치했다. 기존 ESC 배경 및 다른 레이어 동작은 유지했다.
+  구형/열린 씬의 누락 Root 자동 복구와 InGameSandbox 직렬화 Root를 보완해 StartScene,
+  웨이팅룸, 인게임 모두 같은 계층을 사용한다. Runtime·Editor 테스트 어셈블리 컴파일 통과,
+  Root 순서·메뉴 부모·자동 복구 Editor 테스트 추가, Play Mode 시각 검증은 미실행.
+
+- 2026-09-22 — Legacy 플레이어 애니메이션 쇼케이스를 유지하고, Humanoid 프리팹
+  5종에 공용 `PlayerAnimations` 클립 11개를 재생하는 별도 씬 생성 도구와 Runtime
+  컨트롤을 추가했다. 스킨 한 종/전체 비교, 클립 선택, 자동 순회를 제공한다.
+  Runtime 495개 소스와 신규 Editor 빌더 C# 컴파일 통과; Unity Play Mode 미검증.
+- 2026-09-22 — 변환된 `GunplayAttack`을 Humanoid 쇼케이스 생성기와 기존 저장 씬의
+  클립 배열에 추가했다. 버튼·자동 순회에서 권총 공격을 재생한다.
+
+- 2026-09-22 — 현재 플레이어 스킨 5종과 기본·방망이·권총 Animator를 한 화면에서
+  비교하는 `PlayerAnimationShowcaseBuilder`/`PlayerAnimationShowcase` 도구 추가.
+  외형만 복제한 독립 씬을 메뉴에서 생성하고 Play Mode에서 상체 동작, 무기 공격,
+  피격·기절 및 자동 순회를 선택하도록 했다. Runtime 494개 소스와 신규 Editor 파일
+  C# 컴파일 통과; Unity Play Mode 육안 확인은 미실시.
+
 - 2026-09-21 — `UI_WeaponCooldown`을 밤 페이즈 전용으로 제한하고, 밤에 무기가 없으면
   보드 배경만 남긴 채 아이콘·이름·쿨다운 바·타이머·숫자를 모두 숨기도록 변경. 무기 재획득
   및 교체 시 현재 무기 시각 요소를 복원하며, 빈 장착 상태·아이콘 교체·낮/아침 전체 숨김

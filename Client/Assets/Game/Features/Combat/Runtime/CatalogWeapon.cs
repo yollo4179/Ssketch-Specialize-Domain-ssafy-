@@ -617,11 +617,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         SyncSocket();
         SyncModelPose();
 
-        if (PlayerInputReader.Local?.WasPressedThisFrame("DropWeapon") == true)
-        {
-            Drop();
-            return;
-        }
+        // <b>버리기 입력은 없앴습니다.</b> 버린 아이템은 버린 사람 화면에만 남고 남의
+        // 화면에는 안 나왔습니다 — 호스트 권위 오브젝트를 월드로 되돌리는 경로가 없어
+        // 로컬 표현만 바닥에 떨어졌기 때문입니다(2026-09-22 결정).
+        //
+        // <see cref="Drop"/> 자체는 남깁니다. 밤 종료 회수와 기절 강제 해제가 부릅니다.
 
         RefillIfReloadFinished();
 

@@ -16,6 +16,74 @@
 - 런타임 495개, Editor·테스트 포함 617개 소스 컴파일 오류 0. EditMode 테스트 7건을
   추가했다. Unity Test Runner 실행과 Play Mode 육안 확인은 하지 않았다.
 
+## 2026-09-22 — 그림 운반자 이동속도 30% 감소
+
+- 그림의 창작자·소유자·운반자 관계와 무관하게, 그림을 들고 있는 모든 플레이어는
+  걷기와 달리기 속도의 70%로 이동한다. 단일 기준값은
+  `PaintingLedger.CarryMoveSpeedRateBp = 7000`이다.
+- 서버 확정 `WorldObjectState.HolderEntityIdentifier`를 운반 여부의 기준으로 사용한다.
+  로컬 `PlayerInteractor`뿐 아니라 호스트가 시뮬레이션하는 원격 actor의
+  `CharacterMotor`에도 상태를 전달한다.
+- 호스트 snapshot은 운반 중인 actor에 `MoveSpeedRateBasisPoints=7000`과 Carrying flag를
+  싣는다. 게스트 예측 모터도 같은 값을 사용하고, 로컬 Holder 확정 직후에는 다음 snapshot을
+  기다리지 않고 0.7 배율을 먼저 반영한다.
+- 호스트 actor가 늦게 생성되거나 스킨/권위 전환으로 다시 만들어져도 현재 Holder 목록에서
+  운반 상태를 복원한다. 내려놓으면 배율은 10000(100%)으로 돌아간다.
+- 자기 그림과 남의 그림을 각각 드는 원장 테스트에 7000 적용 및 드롭 후 10000 복구를
+  추가했다. Unity 생성 응답 파일 기준 Runtime·Editor 테스트 어셈블리 컴파일은 오류 0으로
+  통과했다. 실행 중인 Unity와 겹치지 않게 별도 Test Runner/멀티플레이 육안 검증은 미실행이다.
+
+## 2026-09-22 — 평가·페이즈 전환·ESC 메뉴 UI Root 레이어 편입
+
+- 평가 입력 카드 `UI_MorningReview`에 이어 평가 결과 `UI_EvaluationResultPanel`도 공용
+  `UIRoot.WindowRoot` 아래에서 표시한다. 결과 컷신 카메라는 기존처럼 씬 오브젝트가
+  소유하고, 화면만 Window 레이어로 분리했다.
+- 평가 결과 프리팹의 과거 독립 Canvas 정렬값은 WindowRoot 아래에서 비활성화한다. 부모
+  Canvas의 배율과 형제 순서를 따르므로 이후 더 높은 레이어의 UI가 정상적으로 앞에 온다.
+- `PhaseTransitionCutscene`의 레터박스·자막·암전·`UI_TimeTransition`은
+  `UIRoot.PopupRoot` 아래에서 표시한다. 런타임의 독립 Canvas와 `sortingOrder=5000`은
+  제거해 공용 Root 순서를 우회하지 않는다.
+- `PopupRoot`와 `ModalRoot` 사이에 `EscapeMenuRoot`를 추가했다. `UI_InGameMenu`와
+  `UI_Settings`만 이 레이어에 등록하며, ESC 메뉴 프리팹에 이미 있는 반투명 배경과 기존
+  동작은 그대로 유지한다. Fixed/Window/Popup/Modal/Toast/System의 기존 역할은 바꾸지 않았다.
+- 새 필드가 없는 구형/열린 씬에서도 초기화가 중단되지 않도록 `UIRoot` 검증 단계에서
+  `EscapeMenuRoot`를 찾아 연결하거나 자동 생성한다. StartScene에서 이어지는 웨이팅룸·인게임,
+  `WaitingRoomScene` 직접 실행의 런타임 UIRoot, 직렬화 UIRoot를 쓰는 `InGameSandbox`가 모두
+  같은 레이어 순서를 사용한다.
+- 두 컷신 UI는 영속 UIRoot로 옮겨진 만큼 소유 컷신이 끝날 때 명시적으로 파괴한다. 공용
+  앱이 없는 독립 에디터 프리뷰는 종전 자체 Canvas fallback을 유지한다.
+- `StartScene` 직렬화 계층과 런타임 생성 계층 모두
+  `Fixed → Window → Popup → EscapeMenu → Modal → Toast → System` 순서다.
+- Unity가 생성한 응답 파일로 Runtime과 Editor 테스트 어셈블리를 컴파일해 오류 0을 확인했다.
+  EscapeMenuRoot 형제 순서, ESC 메뉴 등록 위치, 누락 Root 자동 복구를 확인하는 Editor 테스트를
+  추가했다.
+  Unity Play Mode에서 실제 화면 겹침을 보는 검증은 아직 수행하지 않았다.
+
+## 2026-09-22 — Humanoid 공용 클립 쇼케이스
+
+- `Tools/Player/Humanoid 공용 애니메이션 쇼케이스 씬 생성 및 열기`는
+  `Assets/ThirdParty/Characters/Humanoid/Prefabs`의 돼지·강아지·고양이·병아리·토끼
+  프리팹 5종만 배치해 `HumanoidAnimationShowcase.unity`를 별도로 생성한다.
+- `PlayerAnimations`의 공용 Humanoid `.anim` 11개를 각 캐릭터 Animator에 Playables로
+  재생한다. 스킨 한 종/전체 비교, 클립 선택, 자동 순회를 지원한다. 기존
+  `PlayerAnimationShowcase.unity`와 기존 재생 구현은 Legacy로 유지한다.
+- 추가된 `GunplayAttack`은 생성 메뉴와 저장된 `HumanoidAnimationShowcase.unity`의
+  선택 목록·자동 순회에 반영했다.
+- 신규 Runtime 포함 495개 소스와 신규 Editor 빌더 C# 컴파일은 통과했다. Unity 메뉴 실행과
+  Play Mode에서 5종 리타게팅의 육안 확인은 아직 하지 않았다.
+
+## 2026-09-22 — 플레이어 애니메이션 쇼케이스 도구
+
+- `Tools/Player/애니메이션 쇼케이스 씬 생성 및 열기` 메뉴가 현재 스킨 카탈로그의
+  돼지·강아지·고양이·병아리·토끼 프리팹 외형을 복제해 독립 테스트 씬을 만든다.
+  플레이어 루트의 입력·이동·네트워크 컴포넌트는 씬에 복제하지 않는다.
+- Play Mode의 화면 버튼으로 스킨 한 종/전체 비교, 기본·방망이·권총 컨트롤러 전환,
+  대기·걷기·집기·운반·그리기·아이템 들기·무기 공격·피격/기절 및 자동 순회를 볼 수 있다.
+  기본 컨트롤러에는 점프·달리기·맨손 공격 전용 상태가 없음을 화면에 표시한다.
+- `CompileClient.ps1`로 신규 Runtime 파일을 포함한 494개 소스를 컴파일했고, 신규
+  Editor 빌더 파일도 별도 C# 컴파일에 통과했다. Unity에서 메뉴 실행과 Play Mode 육안
+  확인은 아직 하지 않았다.
+
 ## 2026-09-21 — 밤 전용 무기 HUD 및 빈 장착 상태
 
 - `UI_WeaponCooldown`은 실제 밤 페이즈에서만 보인다. 낮·아침, 페이즈 전환 연출,
