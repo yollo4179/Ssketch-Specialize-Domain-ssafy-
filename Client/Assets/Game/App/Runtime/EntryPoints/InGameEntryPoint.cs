@@ -135,6 +135,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private InGamePhaseCoordinator _phaseCoordinator;
     private NightItemEquipmentBinder _nightItemBinder;
     private bool _simulationReadySent;
+    private MatchArrivalCamera _arrivalCamera;
     private UI_InteractionPrompt _interactionPrompt;
     private eBasicPromptState _basicPromptState;
 
@@ -511,6 +512,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
             // GameStart 뒤 서버가 보낸 2502 권위 구성을 적용한 다음 ready barrier를
             // 통과해야 서버가 2600과 GameLoop(2900)를 시작합니다.
+            if (services.Room.Current != null)
+            {
+                _arrivalCamera = gameObject.AddComponent<MatchArrivalCamera>();
+                _arrivalCamera.Initialize(playerCamera, services.GameLoop,
+                    () => TrySendSimulationReady(services));
+            }
             TrySendSimulationReady(services);
 
             if (services.Room.Current != null)
@@ -645,6 +652,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private void TrySendSimulationReady(AppServices services)
     {
         if (_simulationReadySent) return;
+        _services = services;
+        services.HostSession.WorldChanged -= OnHostAuthorityWorldChanged;
+        services.HostSession.WorldChanged += OnHostAuthorityWorldChanged;
+        if (_arrivalCamera != null && !_arrivalCamera.CameraArrived) return;
         if (services.HostSession.HasWorld)
         {
             _simulationReadySent = true;
@@ -653,8 +664,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
             return;
         }
 
-        _services = services;
-        services.HostSession.WorldChanged += OnHostAuthorityWorldChanged;
     }
 
     private void OnHostAuthorityWorldChanged(HostWorldContext world)
@@ -1056,7 +1065,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
             {
                 GameLoopSnapshot loop = services.GameLoop.Current;
                 return loop != null && loop.Phase == ServerGameLoopPhase.Night;
-            });
+            },
+            // 게스트가 호스트 확정 좌표를 따르게 합니다. 이것이 없으면 그림 위치가
+            // 네트워크로 흐르지 않아 화면마다 다른 자리에 놓입니다.
+            services.WorldSnapshots,
+            // 남이 던진 그림의 방향입니다. 운반 앵커의 forward 는 캐릭터마다 부모가
+            // 달라(VisualRoot 또는 회전하지 않는 충돌 root) 믿을 수 없습니다. 모터가
+            // 확정한 몸 yaw 와 입력의 조준 pitch 를 합쳐 씁니다.
+            entityIdentifier => ResolveHostEntityTransform(entityIdentifier),
+            entityIdentifier =>
+                _hostWorldBridge != null &&
+                _hostWorldBridge.TryGetActor(entityIdentifier, out HostAuthoritativeCharacter carrier)
+                    ? ResolveAimDirection(carrier)
+                    : (Vector3?)null);
 
         // (1-1) 밖에 떨어져 있는 그림에 빛기둥을 세웁니다. 들려 있거나 집 안에 있는
         // 동안에는 켜지 않습니다. 어디에 있는지는 서버가 2415로 확정해 주고 여기서는
@@ -1198,6 +1219,24 @@ public sealed class InGameEntryPoint : MonoBehaviour
             return null;
 
         return character != null ? character.transform : null;
+    }
+
+    /// <summary>
+    /// 그 사람이 조준하고 있는 방향입니다. 던지기가 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>공격 판정과 같은 식입니다</b>(<c>HostAuthorityCombatPresenter.ResolveAttackDirection</c>).
+    /// 좌우는 모터가 확정한 몸 yaw 에서, 위아래는 입력에 실려 온 조준 pitch 에서 옵니다 —
+    /// 카메라만 돌렸다고 탄이 따라가지 않게 하려는 425 규칙입니다. pitch 는 2000/2001 에
+    /// 이미 실려 오므로 패킷을 바꿀 필요가 없습니다.
+    /// </remarks>
+    private static Vector3 ResolveAimDirection(HostAuthoritativeCharacter actor)
+    {
+        float yaw = actor.VisualYaw * Mathf.Deg2Rad;
+        float pitch = actor.LastResolvedInput.Command.AimPitchDegrees * Mathf.Deg2Rad;
+        float horizontal = Mathf.Cos(pitch);
+        return new Vector3(Mathf.Sin(yaw) * horizontal, -Mathf.Sin(pitch),
+            Mathf.Cos(yaw) * horizontal).normalized;
     }
 
     /// <summary>남이 든 그림을 매달 자리입니다.</summary>

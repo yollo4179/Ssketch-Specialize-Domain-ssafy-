@@ -22,6 +22,9 @@ public sealed class StolenArtworkBeaconDirector : MonoBehaviour
     private Func<Painting[]> _resolvePaintings;
     private bool _configured;
 
+    /// <summary>직전 프레임에 기둥을 세울 수 있는 시간이었는지입니다.</summary>
+    private bool _wasBeaconSeason;
+
     public void Configure(
         IArtworkOwnershipService ownership,
         IEntityIdRegistry entities,
@@ -36,6 +39,22 @@ public sealed class StolenArtworkBeaconDirector : MonoBehaviour
         _configured = true;
 
         _ownership.Changed += Refresh;
+        Refresh(_ownership.Current);
+    }
+
+    /// <summary>밤이 끝나는 것을 잡습니다.</summary>
+    /// <remarks>
+    /// <see cref="Refresh"/> 는 2415가 올 때만 돕니다. 페이즈가 바뀌는 순간에는 2415가
+    /// 올 이유가 없으므로, 그것만 기다리면 <b>밤이 끝나도 기둥이 그대로 서 있습니다</b>.
+    /// </remarks>
+    private void Update()
+    {
+        if (!_configured) return;
+
+        bool season = IsBeaconSeason();
+        if (season == _wasBeaconSeason) return;
+
+        _wasBeaconSeason = season;
         Refresh(_ownership.Current);
     }
 
@@ -60,8 +79,27 @@ public sealed class StolenArtworkBeaconDirector : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 기둥을 세울 수 있는 시간인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>밤에만 세웁니다.</b> 기둥은 "주인 없이 굴러다니는 그림이 저기 있다"는 표시라
+    /// 훔치고 되찾는 시간에만 뜻이 있습니다. 아침 평가에서는 그림이 심사대로 옮겨져
+    /// 어느 집에도 없는 상태가 되는데, 그대로 두면 평가 내내 기둥이 서 있습니다.
+    /// </remarks>
+    private static bool IsBeaconSeason()
+    {
+        PhaseController phase = PhaseController.Instance;
+        return phase != null && phase.CurrentPhase == GamePhase.Night;
+    }
+
     private bool ShouldShow(ArtworkOwnershipSnapshot snapshot, Painting painting)
     {
+        if (!IsBeaconSeason()) return false;
+
+        // 그림을 찾는 열쇠는 <b>창작자</b>입니다. 소유자로 찾으면 훔쳐 가는 순간
+        // 값이 바뀌어 그림을 놓칩니다 — 그 이유는 ArtworkOwnershipSnapshot 주석에
+        // 적어 두었습니다.
         if (!TryResolveCreator(painting, out ulong creatorPlayerIdentifier)) return false;
         if (!snapshot.TryFindByOriginalOwner(creatorPlayerIdentifier, out ArtworkOwnershipRecord record))
         {

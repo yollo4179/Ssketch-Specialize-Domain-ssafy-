@@ -27,9 +27,26 @@ public static class ArtworkHouseReporter
     public static void ReportExited(House house, Painting painting) =>
         Report(house, painting, entering: false);
 
+    /// <summary>
+    /// 그림이 <b>어느 집에도 없게</b> 되었습니다 — 누가 들어 올린 순간입니다.
+    /// </summary>
+    /// <remarks>
+    /// 집 트리거만으로는 이 순간을 잡을 수 없습니다. 그림을 들면
+    /// <c>PaintingNetworkBridge.AttachTo</c> 가 <b>콜라이더를 꺼</b> 버려서, 들고 집
+    /// 밖으로 걸어 나가도 <c>OnTriggerExit</c> 가 발생하지 않습니다. 서버는 그림이 계속
+    /// 그 집에 있다고 믿게 되고, 그러면 소유권이 유지되는 것은 물론 "밖에 떨어진 그림"
+    /// 판정(빛기둥)도 영영 성립하지 않습니다.
+    /// </remarks>
+    public static void ReportLeftAnyHouse(Painting painting) =>
+        Report(house: null, painting, entering: false);
+
     private static void Report(House house, Painting painting, bool entering)
     {
-        if (house == null || painting == null) return;
+        // 집은 <b>들어갈 때만</b> 필요합니다. 나감은 "어느 집에서"를 싣지 않으므로
+        // (서버는 집 안인지 아닌지만 기억합니다) 집 없이도 보낼 수 있습니다 —
+        // 들어 올려서 어느 집에도 없게 된 경우가 그렇습니다.
+        if (painting == null) return;
+        if (entering && house == null) return;
 
         AppServices services = ResolveServices();
         if (services == null) return;
