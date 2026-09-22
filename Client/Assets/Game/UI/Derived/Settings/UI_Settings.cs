@@ -91,7 +91,6 @@ public sealed class UI_Settings : UIWindow
         // 밀기(Push, Q)는 게임에서 쓰지 않아 목록에서 뺐습니다.
         new ControlDef("던지기·재장전", "Throw", "그림을 던지거나 장착한 무기를 재장전합니다."),
         new ControlDef("공격·사용", "Attack", "장착한 도구나 무기를 사용합니다."),
-        new ControlDef("장착 아이템 버리기", "DropWeapon", "현재 손에 든 무기를 바닥에 내려놓습니다."),
         new ControlDef("맨손 전환", "Holster", "획득한 아이템을 보관하고 맨손으로 전환합니다."),
         new ControlDef("아이템 꺼내기", "EquipItem", "보관 중인 아이템을 다시 손에 듭니다."),
         new ControlDef("1인칭 시점", "ViewFirstPerson", "카메라를 1인칭 시점으로 전환합니다.", "카메라"),
