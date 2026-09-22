@@ -20,7 +20,9 @@ public enum eInteractionPromptKey
     Escape,
     MouseLeft,
     MouseRight,
-    V
+    V,
+    A,
+    D
 }
 
 /// <summary>우측 조작 안내 목록에 제출하는 항목 하나입니다.</summary>
@@ -74,6 +76,8 @@ public sealed class UI_InteractionPrompt : UIFixed
         eInteractionPromptKey.Two,
         eInteractionPromptKey.MouseLeft,
         eInteractionPromptKey.MouseRight,
+        eInteractionPromptKey.A,
+        eInteractionPromptKey.D,
         eInteractionPromptKey.Escape
     };
 
@@ -81,7 +85,9 @@ public sealed class UI_InteractionPrompt : UIFixed
     private const float RowHeight = 40f;
     private const float HorizontalPadding = 20f;
     private const float VerticalPadding = 14f;
-    private const float HorizontalScreenOffset = 70f;
+    private const float HorizontalScreenOffset = 35f;
+    private const float VerticalScreenOffset = 35f;
+    private const float InGameVerticalScreenOffset = 225f;
 
     private readonly Dictionary<object, SourceHints> _sources =
         new Dictionary<object, SourceHints>();
@@ -163,33 +169,18 @@ public sealed class UI_InteractionPrompt : UIFixed
     }
 
     /// <summary>
-    /// 안내 목록을 화면 반대편으로 옮깁니다. 그리기 도구가 우측을 사용하는 동안에만
-    /// 좌측에 두고, 편집이 끝나면 기존 우측 배치로 되돌릴 때 사용합니다.
+    /// 안내 목록을 화면 좌측 하단 기준으로 배치합니다.
     /// </summary>
-    public void SetLeftAligned(bool leftAligned)
-    {
-        RectTransform root = (RectTransform)transform;
-        float anchorX = leftAligned ? 0f : 1f;
-        root.anchorMin = new Vector2(anchorX, 1f);
-        root.anchorMax = new Vector2(anchorX, 1f);
-        root.pivot = new Vector2(anchorX, 1f);
-        root.anchoredPosition = new Vector2(
-            HorizontalScreenOffset,
-            root.anchoredPosition.y);
-    }
-
     private void ConfigureRoot()
     {
         RectTransform root = transform as RectTransform;
-        SetLeftAligned(false);
-        if ("WaitingRoomScene".Equals(SceneManager.GetActiveScene().name))
-        {
-            root.anchoredPosition = new Vector2(HorizontalScreenOffset, -160f);
-        }
-        else
-        {
-            root.anchoredPosition = new Vector2(HorizontalScreenOffset, -270f);
-        }
+        root.anchorMin = Vector2.zero;
+        root.anchorMax = Vector2.zero;
+        root.pivot = Vector2.zero;
+        float verticalOffset = SceneManager.GetActiveScene().name == "InGameScene"
+            ? InGameVerticalScreenOffset
+            : VerticalScreenOffset;
+        root.anchoredPosition = new Vector2(HorizontalScreenOffset, verticalOffset);
         root.sizeDelta = new Vector2(ListWidth, VerticalPadding * 2f);
     }
 

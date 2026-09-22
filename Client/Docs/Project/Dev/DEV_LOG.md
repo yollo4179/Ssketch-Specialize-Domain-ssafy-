@@ -1672,3 +1672,7 @@ hunk 만 문맥 차이로 갈린다(앞: 702/17줄, 뒤: 701/7줄).
 - `UI_DayStatus.ApplyBackgrounds`가 밤 배경 텍스처를 선택할 때 배경 `RawImage` 네 개에 65% 밝기를 적용하도록 변경했다.
 - `UI_TimeTransition`은 전환의 시작 또는 도착 페이즈가 밤이면 `change-time-background`만 65% 밝기로 표시한다.
 - `dotnet build Assembly-CSharp.csproj --no-restore`: 성공, 오류 0, 기존 경고 6.
+## 2026-09-22 — 평가 결과 화면 닫기와 재진입
+
+- 마지막 그림으로 넘기는 순간 닫기 버튼과 ESC를 활성화하고 A/D/ESC 안내를 표시했다. 닫은 뒤 평가대 E 입력으로 선택한 그림부터 결과 화면을 다시 열도록 연결했다. C# 빌드 성공, Play Mode 미검증.
+- 후속 수정: 키 안내의 표시 위치를 결과 패널에서 공용 `UI_InteractionPrompt`로 옮겼다.

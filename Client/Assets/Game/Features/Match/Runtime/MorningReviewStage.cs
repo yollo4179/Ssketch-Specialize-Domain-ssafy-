@@ -31,6 +31,7 @@ public sealed class MorningReviewStage
     private UI_MorningReview _card;
     private string _prompt;
     private bool _completedRaised;
+    private bool _showingResults;
 
     public MorningReviewStage(AppServices services)
     {
@@ -69,6 +70,7 @@ public sealed class MorningReviewStage
 
         _prompt = prompt;
         _completedRaised = false;
+        _showingResults = false;
 
         _gallery = ReviewGallery.Build(reviews, roundNumber);
 
@@ -85,6 +87,7 @@ public sealed class MorningReviewStage
     public void Close()
     {
         CloseCard();
+        _showingResults = false;
 
         if (_cutscene != null)
         {
@@ -135,16 +138,40 @@ public sealed class MorningReviewStage
     /// </remarks>
     public void PlayResultCutscene()
     {
+        OpenResultCutscene(null);
+    }
+
+    private void OpenResultCutscene(ReviewStand startingStand)
+    {
         if (_cutscene != null) return;
         if (_gallery == null) return;
 
+        _showingResults = true;
+        _gallery.ReviewRequested -= OnReviewRequested;
+        _gallery.ReviewRequested += OnReviewRequested;
+        _gallery.SetResultInteraction(true);
         int roomPlayerCount = _services.Room?.Current?.PlayerCount ?? 0;
-        _cutscene = EvaluationCutscene.Play(_gallery.Stands, roomPlayerCount);
+        _cutscene = EvaluationCutscene.Play(_gallery.Stands, roomPlayerCount, startingStand);
+        if (_cutscene != null) _cutscene.CloseRequested += CloseResultCutscene;
+    }
+
+    private void CloseResultCutscene()
+    {
+        if (_cutscene == null) return;
+        _cutscene.CloseRequested -= CloseResultCutscene;
+        _cutscene.Stop();
+        _cutscene = null;
     }
 
     private void OnReviewRequested(ReviewStand stand)
     {
         if (stand == null || stand.Review == null) return;
+
+        if (_showingResults)
+        {
+            OpenResultCutscene(stand);
+            return;
+        }
 
         ShowCard(stand.Review);
     }

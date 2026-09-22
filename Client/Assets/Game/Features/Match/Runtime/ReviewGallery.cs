@@ -231,6 +231,16 @@ public sealed class ReviewGallery : MonoBehaviour
             if (stand != null) stand.gameObject.SetActive(value);
     }
 
+    public void SetResultInteraction(bool value)
+    {
+        foreach (ReviewStand stand in _stands)
+        {
+            if (stand == null) continue;
+            stand.SetResultMode(value);
+            stand.gameObject.SetActive(value);
+        }
+    }
+
     /// <summary>
     /// 걸 순서를 정합니다. 같은 목록이면 어느 클라이언트에서도, 어느 라운드에서도 같은
     /// 순서입니다 — 그린 사람으로만 줄을 세우기 때문입니다.

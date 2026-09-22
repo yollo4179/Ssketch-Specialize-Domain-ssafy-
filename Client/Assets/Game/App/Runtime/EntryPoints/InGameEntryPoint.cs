@@ -12,6 +12,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
         Chat,
         Painting,
         Review,
+        EvaluationResult,
+        EvaluationResultClosable,
         Hidden
     }
 
@@ -41,6 +43,19 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private static readonly InteractionPromptHint[] ReviewHints =
     {
         new InteractionPromptHint(eInteractionPromptKey.Escape, "평가 나가기")
+    };
+
+    private static readonly InteractionPromptHint[] EvaluationResultHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.A, "이전 그림"),
+        new InteractionPromptHint(eInteractionPromptKey.D, "다음 그림")
+    };
+
+    private static readonly InteractionPromptHint[] EvaluationResultClosableHints =
+    {
+        new InteractionPromptHint(eInteractionPromptKey.A, "이전 그림"),
+        new InteractionPromptHint(eInteractionPromptKey.D, "다음 그림"),
+        new InteractionPromptHint(eInteractionPromptKey.Escape, "결과 닫기")
     };
 
     [SerializeField] private PoolRegistrationInfo[] _poolRegistrations =
@@ -1540,6 +1555,10 @@ public sealed class InGameEntryPoint : MonoBehaviour
         eBasicPromptState next;
         if (PlayerActionGate.IsMenuBlocking)
             next = eBasicPromptState.Menu;
+        else if (EvaluationCutscene.IsBrowsing)
+            next = EvaluationCutscene.CanClose
+                ? eBasicPromptState.EvaluationResultClosable
+                : eBasicPromptState.EvaluationResult;
         else if (PlayerActionGate.IsCutscenePlaying)
             next = eBasicPromptState.Hidden;
         else if (PlayerActionGate.IsChatBlocking)
@@ -1555,7 +1574,6 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         if (_basicPromptState == next) return;
         _basicPromptState = next;
-        _interactionPrompt.SetLeftAligned(next == eBasicPromptState.Painting);
         switch (next)
         {
             case eBasicPromptState.Menu:
@@ -1569,6 +1587,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
                 break;
             case eBasicPromptState.Review:
                 _interactionPrompt.SetHints(this, ReviewHints);
+                break;
+            case eBasicPromptState.EvaluationResult:
+                _interactionPrompt.SetHints(this, EvaluationResultHints);
+                break;
+            case eBasicPromptState.EvaluationResultClosable:
+                _interactionPrompt.SetHints(this, EvaluationResultClosableHints);
                 break;
             case eBasicPromptState.Hidden:
                 _interactionPrompt.ClearHints(this);

@@ -5264,3 +5264,9 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 - `UI_DayStatus`와 `UI_TimeTransition`처럼 코드로 직접 생성되는 UI의 밤 관련 배경 이미지에 0.65 RGB 틴트를 적용했다.
 - 프리팹 기반 UI는 사용자 요청에 따라 수정하지 않고 위치만 식별했다.
 - 정적 C# 빌드 성공(오류 0, 기존 경고 6). Unity Play Mode 시각 확인은 아직 수행하지 않았다.
+## 2026-09-22 — 평가 결과 화면 조작
+
+- 확인: `EvaluationResultPanel`, `EvaluationCutscene`, `MorningReviewStage`, `ReviewGallery`, `ReviewStand`, 결과 프리팹의 기존 사용자 편집. 닫기 버튼은 프리팹에 있었지만 스크립트 참조가 비어 있었고, 결과 페이즈 동안 평가대 상호작용이 꺼져 있었다.
+- 변경: 마지막 그림으로 넘기는 순간 닫기 버튼/ESC 활성화, A/D/ESC 키 안내, 닫은 뒤 평가대 E로 해당 그림부터 재열기. 사용자의 기존 프리팹 위치·이미지 변경은 유지했다.
+- 검증: `dotnet build Assembly-CSharp.csproj --no-restore -v:q` 성공(기존 경고 6개). Unity Play Mode에서 버튼 클릭·키 입력·재진입의 실제 화면 동작은 아직 확인하지 못했다.
+- 후속 수정: 결과 패널에 생성하던 A/D/ESC 텍스트를 제거했다. `InGameEntryPoint`가 컷신 상태에 따라 기존 `UI_InteractionPrompt`의 A/D 및 ESC 항목을 갱신한다. Runtime/Editor C# 빌드 성공(기존 경고만), Unity Test Runner와 Play Mode는 미실행이다.
