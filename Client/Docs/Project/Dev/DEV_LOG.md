@@ -1,5 +1,9 @@
 # Development Log
 
+
+- 2026-09-22 — Humanoid 5종의 손 장착 아이템 상하 반전을 리그별 소켓 회전값으로
+  보정했다. Legacy 리그 회전은 유지했다. Runtime/Editor C# 빌드 통과, Play Mode 미검증.
+
 - 2026-09-22 — 그림 소유 관계와 무관하게 모든 그림 운반자의 걷기·달리기 속도를 70%로
   제한했다. 서버 확정 Holder를 호스트 권위 `CharacterMotor`와 로컬 게스트 예측에 연결하고,
   snapshot에 Carrying flag와 7000 basis point를 실어 호스트·게스트가 같은 속도를 계산한다.
@@ -12,6 +16,7 @@
   구형/열린 씬의 누락 Root 자동 복구와 InGameSandbox 직렬화 Root를 보완해 StartScene,
   웨이팅룸, 인게임 모두 같은 계층을 사용한다. Runtime·Editor 테스트 어셈블리 컴파일 통과,
   Root 순서·메뉴 부모·자동 복구 Editor 테스트 추가, Play Mode 시각 검증은 미실행.
+
 
 - 2026-09-22 — Legacy 플레이어 애니메이션 쇼케이스를 유지하고, Humanoid 프리팹
   5종에 공용 `PlayerAnimations` 클립 11개를 재생하는 별도 씬 생성 도구와 Runtime
@@ -1702,3 +1707,8 @@ hunk 만 문맥 차이로 갈린다(앞: 702/17줄, 뒤: 701/7줄).
 
 - 마지막 그림으로 넘기는 순간 닫기 버튼과 ESC를 활성화하고 A/D/ESC 안내를 표시했다. 닫은 뒤 평가대 E 입력으로 선택한 그림부터 결과 화면을 다시 열도록 연결했다. C# 빌드 성공, Play Mode 미검증.
 - 후속 수정: 키 안내의 표시 위치를 결과 패널에서 공용 `UI_InteractionPrompt`로 옮겼다.
+
+## 2026-09-22 — Humanoid 아이템 플레이 테스트
+
+- Humanoid 5종의 실제 이동·아이템 플레이 테스트 씬을 InGameSandbox 기반으로 추가했다.
+  구현 아이템 7종 배치와 오프라인 전용 G 버리기·낮 사용을 허용한다.
