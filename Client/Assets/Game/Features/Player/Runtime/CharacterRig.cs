@@ -16,11 +16,15 @@ public sealed class CharacterRig : MonoBehaviour
     [SerializeField] private Transform _leftHand;
     [SerializeField] private Transform _rightHand;
 
+    [Header("Item grip")]
+    [SerializeField] private Vector3 _itemGripCorrectionEuler;
+
     public Transform VisualRoot => _visualRoot;
     public Animator Animator => _animator;
     public Transform Head => _head;
     public Transform LeftHand => _leftHand;
     public Transform RightHand => _rightHand;
+    public Quaternion ItemGripCorrection => Quaternion.Euler(_itemGripCorrectionEuler);
 
     /// <summary>
     /// Inspector에 별도 슬롯을 만들지 않은 Humanoid 뼈도 Unity enum으로 조회합니다.

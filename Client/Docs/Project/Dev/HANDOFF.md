@@ -1,5 +1,24 @@
 # AI Handoff
 
+## 2026-09-22 — Humanoid 무기 상하 반전 보정
+
+- `CharacterRig.ItemGripCorrection`을 손 본 기반 아이템 소켓에 적용한다.
+  Humanoid 프리팹 5종은 `(0,0,180)`, Legacy는 기본 0이다. 원격 무기 소켓과
+  Humanoid 아이템 쇼케이스도 동일하게 보정했다.
+- `HumanoidPlayerMigration` 재실행 시에도 보정값이 유지된다. Runtime/Editor
+  C# 빌드 오류 0. Unity Play Mode에서 외형 검증은 미실시다.
+
+
+## 2026-09-22 — Humanoid 아이템 플레이 테스트
+
+- `Assets/Game/Tools/Scenes/HumanoidItemGameplay{Pig,Dog,Cat,Chick,Bunny}.unity`를
+  InGameSandbox 기반으로 추가했다. 실제 InGameEntryPoint가 플레이어를 생성하고
+  오프라인에서 구현 아이템 7종을 배치한다.
+- 테스트 씬에서만 G로 현재 아이템을 버리고 낮에도 장착 아이템을 사용할 수 있다.
+  WASD/Shift/E/좌클릭 등은 기존 입력·상호작용·무기 로직을 따른다.
+- `dotnet build Client/Assembly-CSharp.csproj --no-restore -v:q`: 오류 0,
+  기존 경고 6. Unity Play Mode의 육안 및 입력 검증은 미실시.
+
 ## 2026-09-22 — 그림 운반 감속 30%
 
 - 브랜치: `feature/slowdown-holding-paint` (`origin/develop` 최신 pull 후 분기).
