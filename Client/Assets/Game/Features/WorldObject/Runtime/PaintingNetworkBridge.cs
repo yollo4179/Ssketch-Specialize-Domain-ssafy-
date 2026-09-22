@@ -53,6 +53,14 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     /// </remarks>
     private const float SpawnRetrySeconds = 2f;
 
+    /// <summary>확정 좌표를 따라가는 속도입니다. 클수록 빨리 붙고 끊겨 보입니다.</summary>
+    private const float FollowSharpness = 18f;
+
+    /// <summary>이 거리(m) 이상 벌어지면 보간하지 않고 즉시 맞춥니다.</summary>
+    private const float TeleportThresholdSquared = 4f * 4f;
+    /// <summary>호스트 확정 상태를 읽는 곳입니다. 게스트만 씁니다.</summary>
+    private IWorldSnapshotService _snapshots;
+
     private readonly Dictionary<ushort, Painting> _paintingsByEntity = new();
     private readonly Dictionary<ushort, HostObjectSpawnRequest> _spawnsByEntity = new();
 
@@ -136,7 +144,10 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         Func<ushort, Transform> resolveHolderAnchor,
         Func<int, House> resolveHouse,
         Action<ushort, bool> applyHolderCarrying,
-        Func<bool> canRegisterPaintings = null)
+        Func<bool> canRegisterPaintings = null,
+        IWorldSnapshotService snapshots = null,
+        Func<ushort, Transform> resolveActorRoot = null,
+        Func<ushort, Vector3?> resolveActorAim = null)
     {
         _objects = objects ?? throw new ArgumentNullException(nameof(objects));
         _entities = entities ?? throw new ArgumentNullException(nameof(entities));
@@ -154,11 +165,15 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         // 없는 경로에서 이 조건 때문에 그림이 영영 등록되지 않으면 더 나쁩니다.
         _canRegisterPaintings = canRegisterPaintings;
 
+        // 없으면 게스트가 확정 좌표를 따르지 않고 예전처럼 각자 물리로 굴립니다.
+        // 샌드박스처럼 스냅샷이 없는 경로에서 그림이 멈춰 버리는 것을 막습니다.
+        _snapshots = snapshots;
+
         _objects.Changed += OnObjectChanged;
         _objects.Resynchronized += OnResynchronized;
         _hostObjects.ObjectSpawned += OnObjectSpawned;
         _hostController = new HostAuthorityPaintingObjectController(
-            _hostObjects, _hostSession);
+            _hostObjects, _hostSession, resolveActorRoot, resolveActorAim);
         _nextPaintingEntityIdentifier = _hostSession.DynamicEntityBase +
             FirstPaintingEntityOffset;
         _configured = true;
@@ -183,6 +198,12 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     private void Update()
     {
         if (!_configured) return;
+
+        // 확정 좌표 따라가기는 <b>매 프레임</b> 돌아야 합니다. 아래 재바인딩은 0.5초에
+        // 한 번이라 거기 묶으면 그림이 뚝뚝 끊겨 움직입니다.
+        FollowConfirmedBodies();
+        EnforceHostCarryAttachment();
+
         if (Time.time < _nextRebindTime) return;
 
         _nextRebindTime = Time.time + RebindInterval;
@@ -200,6 +221,175 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         SyncCarryingPresentation();
     }
 
+    private void EnforceHostCarryAttachment()
+    {
+        if (_isLocalAuthorityHost == null || !_isLocalAuthorityHost()) return;
+
+        IReadOnlyList<WorldObjectState> objects = _objects.Objects;
+        ushort localEntityIdentifier = _objects.LocalEntityIdentifier;
+
+        for (int i = 0; i < objects.Count; i++)
+        {
+            WorldObjectState state = objects[i];
+            if (state.Kind != WorldObjectKind.Painting || !state.IsHeld) continue;
+
+            // 내가 든 것은 PlayerInteractor가 임자입니다.
+            if (state.HolderEntityIdentifier == localEntityIdentifier) continue;
+
+            if (!_paintingsByEntity.TryGetValue(state.EntityIdentifier, out Painting painting) ||
+                painting == null || painting.IsArchived || painting.HasPresentationOverride)
+            {
+                continue;
+            }
+
+            Transform anchor = _resolveHolderAnchor(state.HolderEntityIdentifier);
+            if (anchor == null || painting.transform.parent == anchor) continue;
+
+            AttachTo(painting, anchor);
+        }
+    }
+
+    /// <summary>
+    /// 게스트가 호스트 확정 좌표를 그림에 입힙니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>물리를 끄고 좌표만 따릅니다.</b> 게스트가 자기 물리로도 굴리면 두 결과가
+    /// 싸워서 그림이 떨리거나 서로 다른 자리에 섭니다. 호스트는 이 경로를 타지 않습니다
+    /// — 자기 물리가 곧 정답입니다.
+    ///
+    /// 바로 대입하지 않고 짧게 보간합니다. 확정은 30Hz 로 오는데 렌더는 그보다 빨라서,
+    /// 대입하면 프레임마다 툭툭 끊겨 보입니다. 멀리 떨어져 있으면(순간이동·재동기화)
+    /// 보간하지 않고 즉시 맞춥니다.
+    /// </remarks>
+    private void FollowConfirmedBodies()
+    {
+        if (_snapshots == null || _isLocalAuthorityHost == null || _isLocalAuthorityHost()) return;
+
+        foreach (KeyValuePair<ushort, Painting> pair in _paintingsByEntity)
+        {
+            Painting painting = pair.Value;
+            if (painting == null || painting.IsArchived) continue;
+
+            // 자리 임자가 따로 있는 상태입니다 — 손과 이젤은 각자 계산합니다.
+            //
+            // <b>임자는 서버 확정으로 봅니다.</b> CarryableObject.IsHeld 는 "내 손에
+            // 들었다"만 참이라 <b>남이 든 그림에서는 false</b> 입니다. 그것만 보면 이
+            // 루프가 매 프레임 운반자 앵커에서 그림을 떼어내 스냅샷의 낡은 바닥
+            // 좌표로 끌어갑니다 — 호스트가 그림을 들고 뛰어도 게스트 화면에서는 주운
+            // 자리에 붙박였던 것이 이것입니다. 붙이는 쪽은 확정당 한 번인데 떼는 쪽은
+            // 매 프레임이라, 싸우면 떼는 쪽이 이깁니다.
+            if (IsHeldByAnyone(pair.Key, painting)) continue;
+            if (painting.CurrentHouse != null) continue;
+
+            if (!_snapshots.TryGetBody(pair.Key, out HostBodyStateRecord body)) continue;
+
+            Transform root = painting.transform;
+
+            // <b>"들려 있던 흔적"을 걷어냅니다.</b>
+            //
+            // AttachTo 는 그림을 들 때 콜라이더를 끄고 충돌을 막고 운반자 앵커에
+            // 부착합니다. 되돌리는 Detach 가 돌지 않으면 게스트에서는 <b>보이는 자리는
+            // 옮겨지는데 콜라이더는 꺼진 채 앵커에 붙어</b> 있습니다 — 화면과 실제가
+            // 어긋나 보이고 E 로 집히지도 않습니다.
+            //
+            // 자리의 임자를 바꾸는 것이 아니라 상호작용 가능 상태로 되돌리는 것뿐입니다.
+            if (root.parent != null) root.SetParent(null, worldPositionStays: true);
+
+            Collider collider = painting.GetComponent<Collider>();
+            if (collider != null && !collider.enabled) collider.enabled = true;
+
+            Rigidbody rigidbody = painting.GetComponent<Rigidbody>();
+            if (rigidbody != null)
+            {
+                if (!rigidbody.detectCollisions) rigidbody.detectCollisions = true;
+
+                // 게스트에서는 그림이 스스로 움직이지 않습니다.
+                if (!rigidbody.isKinematic)
+                {
+                    rigidbody.linearVelocity = Vector3.zero;
+                    rigidbody.angularVelocity = Vector3.zero;
+                    rigidbody.isKinematic = true;
+                }
+            }
+
+            Vector3 position = new Vector3(body.PositionX, body.PositionY, body.PositionZ);
+            Quaternion rotation = new Quaternion(
+                body.RotationX, body.RotationY, body.RotationZ, body.RotationW);
+
+            // 회전이 비정상이면 자리만 맞춥니다. 넣으면 그림이 사라진 것처럼 보입니다.
+            bool hasRotation = rotation.x != 0f || rotation.y != 0f
+                || rotation.z != 0f || rotation.w != 0f;
+
+            Transform target = root;
+            Vector3 nextPosition;
+            Quaternion nextRotation;
+
+            if ((target.position - position).sqrMagnitude > TeleportThresholdSquared)
+            {
+                nextPosition = position;
+                nextRotation = hasRotation ? rotation : target.rotation;
+            }
+            else
+            {
+                float step = Mathf.Clamp01(Time.deltaTime * FollowSharpness);
+                nextPosition = Vector3.Lerp(target.position, position, step);
+                nextRotation = hasRotation
+                    ? Quaternion.Slerp(target.rotation, rotation, step)
+                    : target.rotation;
+            }
+
+            ApplyFollowPose(target, rigidbody, nextPosition, nextRotation);
+        }
+    }
+
+    /// <summary>
+    /// 따라갈 자리를 <b>메시와 콜라이더 양쪽에</b> 적용합니다.
+    /// </summary>
+    /// <remarks>
+    /// <c>Transform</c> 만 옮기면 <b>보이는 자리와 잡는 자리가 갈라집니다.</b>
+    /// <see cref="Rigidbody"/> 가 붙은 오브젝트에서 Unity 는 Transform 변경을 물리
+    /// 바디에 즉시 반영하지 않습니다(<c>Physics.autoSyncTransforms</c> 기본값이 꺼져
+    /// 있습니다). 메시는 Transform 을 따르고 콜라이더는 바디를 따르므로, 많이 움직인
+    /// 직후(던진 뒤)에 특히 크게 벌어집니다.
+    ///
+    /// 바디가 kinematic 일 때 <c>rigidbody.position</c> 대입은 순간이동이며 Transform 도
+    /// 함께 맞춰 줍니다. 그래서 둘을 같은 값으로 밀어 넣습니다.
+    /// </remarks>
+    /// <summary>
+    /// 지금 누군가 들고 있는 그림인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>서버 확정이 답입니다.</b> <see cref="WorldObjectState.IsHeld"/> 는 누가 들었든
+    /// 참이라, 남의 손에 있는 그림도 제대로 걸러집니다.
+    ///
+    /// 로컬 <see cref="CarryableObject.IsHeld"/> 는 보조로만 씁니다. 내가 집은 순간부터
+    /// 확정이 돌아올 때까지의 한두 프레임을 메웁니다 — 그 사이에 따라가기가 끼어들면
+    /// 손에 든 그림이 한 번 바닥으로 튀었다 돌아옵니다.
+    /// </remarks>
+    private bool IsHeldByAnyone(ushort entityIdentifier, Painting painting)
+    {
+        if (_objects.TryGet(entityIdentifier, out WorldObjectState state) &&
+            state != null && state.IsHeld)
+        {
+            return true;
+        }
+
+        CarryableObject carryable = painting.GetComponent<CarryableObject>();
+        return carryable != null && carryable.IsHeld;
+    }
+
+    private static void ApplyFollowPose(
+        Transform target, Rigidbody body, Vector3 position, Quaternion rotation)
+    {
+        if (body != null)
+        {
+            body.position = position;
+            body.rotation = rotation;
+        }
+
+        target.SetPositionAndRotation(position, rotation);
+    }
+
     private void OnDestroy()
     {
         if (_objects == null) return;
@@ -213,6 +403,56 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         _spawnsByEntity.Clear();
         _spawnAttemptedAt.Clear();
         _spawnEntityByPainting.Clear();
+    }
+
+    /// <summary>
+    /// 호스트 스냅샷에 실을 <b>바닥에 놓인 그림</b>들을 모읍니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>들려 있거나 집에 걸린 그림은 넣지 않습니다.</b> 그 자리는 운반자 소켓과
+    /// House 실내 이젤이 각자 결정론적으로 정하므로, 좌표까지 보내면 두 임자가 싸웁니다
+    /// — 집에 걸린 그림이 마을 원점으로 사라지던 회귀가 그것이었습니다.
+    /// 자세한 규칙은 <c>Client/Docs/PAINTING_BODY_SYNC_PLAN.md</c> 3장 표에 있습니다.
+    ///
+    /// 멈춰 있는 그림도 계속 보냅니다. 생략하면 늦게 들어온 게스트가 그 그림만 영영
+    /// 옛 자리에 두게 되는데, 그림이 넷뿐이라 아껴서 얻는 것보다 잃는 것이 큽니다.
+    /// </remarks>
+    public void CollectFloorBodies(List<HostBodyStateRecord> into)
+    {
+        if (!_configured || into == null) return;
+
+        foreach (KeyValuePair<ushort, Painting> pair in _paintingsByEntity)
+        {
+            Painting painting = pair.Value;
+            if (painting == null || painting.IsArchived) continue;
+
+            // 들려 있음 — 자리 임자는 운반자 소켓입니다.
+            if (IsHeldByAnyone(pair.Key, painting)) continue;
+
+            // 집에 걸려 있음 — 자리 임자는 House 입니다.
+            if (painting.CurrentHouse != null) continue;
+
+            // kinematic 이라고 빼지 않습니다. 예전에는 "붙였으니 kinematic" 을 들려
+            // 있다는 뜻으로 읽었는데, 붙이기가 한 번 어긋나면 들린 그림이 바닥 물체로
+            // 흘러갔습니다. 임자는 위에서 확정으로 판단합니다.
+            Rigidbody body = painting.GetComponent<Rigidbody>();
+            if (body == null) continue;
+
+            Transform target = painting.transform;
+            Vector3 position = target.position;
+            Quaternion rotation = target.rotation;
+            Vector3 linear = body.linearVelocity;
+            Vector3 angular = body.angularVelocity;
+
+            into.Add(new HostBodyStateRecord(
+                pair.Key,
+                0u,
+                position.x, position.y, position.z,
+                rotation.x, rotation.y, rotation.z, rotation.w,
+                linear.x, linear.y, linear.z,
+                angular.x, angular.y, angular.z,
+                HostBodyFlags.None));
+        }
     }
 
     /// <summary>EntityId로 그림을 찾습니다. 상호작용 쪽이 대상을 지목할 때 씁니다.</summary>
@@ -659,7 +899,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         return state.OwnerEntityIdentifier;
     }
 
-    private static void AttachTo(Painting painting, Transform anchor)
+    internal static void AttachTo(Painting painting, Transform anchor)
     {
         Transform target = painting.transform;
 
@@ -686,7 +926,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         target.localRotation = Quaternion.identity;
     }
 
-    private static void Detach(Painting painting)
+    internal static void Detach(Painting painting)
     {
         Transform target = painting.transform;
         if (target.parent != null) target.SetParent(null, true);
@@ -720,8 +960,27 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
 
     private const ushort CarryAttachmentIdentifier = 3;
 
+    /// <summary>남이 던진 그림에 호스트가 대신 실어 주는 힘입니다.</summary>
+    /// <remarks>
+    /// 던지는 본인 화면의 값(<c>PlayerInteractor._throwStrength</c> 7,
+    /// <c>_throwUpwardStrength</c> 1.5)과 같게 둡니다. 다르면 던진 사람만 다른 거리로
+    /// 날아가는 것을 보게 됩니다.
+    /// </remarks>
+    private const float RemoteThrowStrength = 7f;
+    private const float RemoteThrowUpwardStrength = 1.5f;
+
+    /// <summary>던질 때 그림이 출발하는 자리입니다. 운반자 발밑 기준입니다.</summary>
+    /// <remarks>
+    /// 가슴 높이(약 1.1m)에서 몸 앞 0.7m. 캐릭터 캡슐 반지름보다 넉넉히 밖이라야
+    /// 출발하자마자 자기 몸과 부딪치지 않습니다.
+    /// </remarks>
+    private const float ReleaseHeight = 1.1f;
+    private const float ReleaseForward = 0.7f;
+
     private readonly IHostAuthorityObjectService _objects;
     private readonly IHostAuthoritySession _session;
+    private readonly Func<ushort, Transform> _resolveActorRoot;
+    private readonly Func<ushort, Vector3?> _resolveActorAim;
     private readonly Dictionary<uint, PaintingObject> _paintings = new();
     private readonly HashSet<uint> _processingObjectEntities = new();
     private uint _commitSequence;
@@ -729,10 +988,17 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
 
     public HostAuthorityPaintingObjectController(
         IHostAuthorityObjectService objects,
-        IHostAuthoritySession session)
+        IHostAuthoritySession session,
+        Func<ushort, Transform> resolveActorRoot = null,
+        Func<ushort, Vector3?> resolveActorAim = null)
     {
         _objects = objects ?? throw new ArgumentNullException(nameof(objects));
         _session = session ?? throw new ArgumentNullException(nameof(session));
+
+        // 없으면 남의 투척에 힘을 싣지 못하고 제자리에 떨어뜨립니다. 샌드박스처럼
+        // 원격 캐릭터가 아예 없는 경로에서 막히는 것보다는 낫습니다.
+        _resolveActorRoot = resolveActorRoot;
+        _resolveActorAim = resolveActorAim;
         _objects.HostInteractionReceived += OnInteraction;
         _objects.StateCommitted += OnStateCommitted;
     }
@@ -793,7 +1059,98 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
             painting.HolderEntityIdentifier = state.Mode == HostObjectMode.Carried
                 ? state.HolderEntityIdentifier
                 : 0;
+
+            // 손에서 떠난 순간입니다. 호스트가 실어 보낸 자리로 맞춥니다 — 이걸 버리면
+            // 클라이언트마다 다른 자리에서 물리가 시작돼 화면이 갈라집니다.
+            // <b>여기서 그림의 자리를 건드리지 않습니다.</b>
+            //
+            // 확정 레코드의 좌표를 적용해 화면 간 불일치(남의 화면에서 그림이 공중에
+            // 뜨는 것)를 잡으려 했지만, 그림의 자리를 정하는 주체가 이미 셋입니다 —
+            // House(실내 이젤), PlayerInteractor(손), 그리고 각자의 물리. 여기서 네
+            // 번째로 끼어들자 집에 걸린 그림이 원점으로 사라지고, 되돌아가지 않고,
+            // 남의 화면에서 세워지는 문제가 잇따랐습니다.
+            //
+            // 공중에 뜨는 증상은 <b>고치지 못한 채 남아 있습니다</b>. 원인은 놓기
+            // 확정이 와도 그림이 운반자 앵커에서 떨어지지 않는 것인데, 떼는 책임을
+            // 누가 갖는지부터 정리해야 합니다. 여기에 한 줄 더 얹어 될 일이 아닙니다.
+            if (state.Mode == HostObjectMode.Carried)
+            {
+                // 들린 순간은 <b>어느 집에도 없는 상태</b>입니다. 그런데 AttachTo 가
+                // 콜라이더를 꺼 버려서 집 존을 벗어나도 OnTriggerExit 가 나지 않습니다.
+                // 그래서 서버는 그림이 계속 집 안이라고 믿고, 빛기둥 조건
+                // (CurrentHouseOwner == 0)이 영영 성립하지 않았습니다. 여기서 알립니다.
+                ArtworkHouseReporter.ReportLeftAnyHouse(painting.Painting);
+            }
         }
+    }
+
+    /// <summary>
+    /// 남이 던진 그림을 떼어 내고 던진 방향으로 힘을 실어, 실제로 실린 속도를 돌려줍니다.
+    /// 실을 수 없으면 <see cref="Vector3.zero"/> 입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>내가 던진 것에는 실지 않습니다.</b> 호스트 자신의 투척은 이미
+    /// <c>PlayerInteractor</c>가 카메라 방향으로 힘을 준 뒤라, 여기서 한 번 더 주면 두 배로
+    /// 날아가고 조준한 위아래 각도까지 잃습니다.
+    ///
+    /// <b>위아래 조준(pitch)은 반영되지 않습니다.</b> 운반 앵커에는 그 사람의 카메라 각도가
+    /// 없어 수평 방향만 알 수 있습니다. 올려다보며 던져도 수평으로 날아갑니다 — 똑같이
+    /// 맞추려면 2405에 속도 필드를 넣어야 하고, 그것은 PACKET_SPEC 합의가 먼저입니다.
+    ///
+    /// 힘을 주기 전에 먼저 떼어 냅니다. 앵커에 매달린 동안에는 kinematic이라 속도를 넣어도
+    /// 버려집니다.
+    /// </remarks>
+    private Vector3 ApplyRemoteThrow(PaintingObject painting, uint actorEntityIdentifier)
+    {
+        if (_resolveActorRoot == null || _resolveActorAim == null) return Vector3.zero;
+        if (actorEntityIdentifier == 0 || actorEntityIdentifier > ushort.MaxValue) return Vector3.zero;
+        if (actorEntityIdentifier == _session.SelfEntityIdentifier) return Vector3.zero;
+
+        ushort carrierEntityIdentifier = (ushort)actorEntityIdentifier;
+        Transform carrier = _resolveActorRoot(carrierEntityIdentifier);
+        Vector3? carrierAim = _resolveActorAim(carrierEntityIdentifier);
+        if (carrier == null || !carrierAim.HasValue) return Vector3.zero;
+
+        // <b>방향은 운반 앵커가 아니라 조준에서 옵니다.</b> 앵커는 캐릭터마다 다른
+        // 부모(VisualRoot 또는 충돌 root) 밑에 달리는데 충돌 root 는 회전하지 않습니다.
+        // 앵커의 forward 를 믿었더니 그림이 엉뚱한 쪽 — 자주 등 뒤 — 에서 출발해 던진
+        // 사람을 통과했습니다. 지금은 몸 yaw 와 입력의 조준 pitch 를 합친 방향이고,
+        // 공격 판정이 쓰는 것과 같은 값입니다(S15P21D204-425).
+        Vector3 facing = carrierAim.Value;
+
+        // 내보내는 자리는 <b>수평 성분만</b> 씁니다. 위를 보고 던진다고 출발점까지
+        // 올라가면 머리 위에서 튀어나옵니다.
+        Vector3 flat = new Vector3(facing.x, 0f, facing.z);
+        flat = flat.sqrMagnitude < 0.0001f ? carrier.forward : flat.normalized;
+
+        // 가슴 높이에서 몸 앞으로 한 걸음 내보냅니다. 몸 안에서 출발시키면 캡슐과
+        // 겹친 채 물리가 시작돼 그림이 던진 사람에게 붙어 버립니다.
+        Vector3 origin = carrier.position + Vector3.up * ReleaseHeight + flat * ReleaseForward;
+        Quaternion orientation = Quaternion.LookRotation(flat, Vector3.up);
+
+        PaintingNetworkBridge.Detach(painting.Painting);
+
+        Rigidbody body = painting.Painting.GetComponent<Rigidbody>();
+        Transform target = painting.Painting.transform;
+        target.SetPositionAndRotation(origin, orientation);
+
+        // Physics.autoSyncTransforms 가 꺼져 있어 Transform 만 옮기면 콜라이더가
+        // 따라오지 않습니다. 바디에도 같은 자리를 넣습니다.
+        if (body != null)
+        {
+            body.position = origin;
+            body.rotation = orientation;
+        }
+
+        if (body == null || body.isKinematic) return Vector3.zero;
+
+        Vector3 velocity = facing * RemoteThrowStrength +
+            Vector3.up * RemoteThrowUpwardStrength;
+        body.linearVelocity = velocity;
+        body.angularVelocity = Vector3.zero;
+        LogPrinter.Log(LogTag.HostObject, $"[HostObject][남의 투척] object={painting.Painting.name} " +
+            $"actor={actorEntityIdentifier} aim={facing} velocity={velocity}");
+        return velocity;
     }
 
     private async void OnInteraction(HostObjectInteractionNotification notification)
@@ -845,6 +1202,15 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
                 return;
             }
 
+            // 게스트가 던진 것은 <b>속도가 와이어에 실리지 않습니다</b>. 2405는
+            // "놓는다"만 담고 조준 방향과 세기는 던진 사람 화면에만 있었습니다. 그래서
+            // 호스트는 제자리에서 떨어뜨렸고, 게스트가 호스트의 자리를 따르게 된 뒤로는
+            // 던진 본인 화면에서도 그림이 발밑에 붙박였습니다. 여기서 운반자가 보던
+            // 방향으로 호스트가 대신 힘을 실어 줍니다.
+            Vector3 launchVelocity = drop
+                ? ApplyRemoteThrow(painting, actorEntityIdentifier)
+                : Vector3.zero;
+
             uint sequence = NextSequence();
             uint revision = painting.Revision + 1;
             if (revision == 0) revision = 1;
@@ -869,7 +1235,8 @@ internal sealed class HostAuthorityPaintingObjectController : IDisposable
                 transform.rotation.y,
                 transform.rotation.z,
                 transform.rotation.w,
-                0, 0, 0, 0, 0, 0);
+                launchVelocity.x, launchVelocity.y, launchVelocity.z,
+                0, 0, 0);
             HostEquipmentStateRecord equipment = new HostEquipmentStateRecord(
                 actorEntityIdentifier,
                 revision,
