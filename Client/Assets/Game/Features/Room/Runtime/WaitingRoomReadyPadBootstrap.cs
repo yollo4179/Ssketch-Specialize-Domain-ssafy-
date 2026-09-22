@@ -30,7 +30,11 @@ public static class WaitingRoomReadyPadBootstrap
             room.Current.HostPlayerId == session.PlayerId;
         string rootName = isHost ? StartRootName : RootName;
         ReadyPad existing = GameObject.Find(rootName)?.GetComponent<ReadyPad>();
-        if (existing != null) return existing;
+        if (existing != null)
+        {
+            WaitingRoomWorldNavigator.AttachToReadyPad(existing);
+            return existing;
+        }
         if (prefabs == null || forest == null || localPlayer == null || room == null || session == null)
         {
             LogPrinter.LogWarning("[ReadyPad] 생성에 필요한 대기방 의존성이 없습니다.");
@@ -138,14 +142,17 @@ public static class WaitingRoomReadyPadBootstrap
         if (isHost)
         {
             pad.ConfigureStartPad(localPlayer, requestGameStart, getKeyState, promptUI);
-            return;
+        }
+        else
+        {
+            pad.Configure(
+                localPlayer,
+                (ready, token) => room.SetReadyAsync(ready, requestTimeout, token),
+                () => CanLocalPlayerSetReady(room.Current, session.PlayerId),
+                IsLocalPlayerReady(room.Current, session.PlayerId));
         }
 
-        pad.Configure(
-            localPlayer,
-            (ready, token) => room.SetReadyAsync(ready, requestTimeout, token),
-            () => CanLocalPlayerSetReady(room.Current, session.PlayerId),
-            IsLocalPlayerReady(room.Current, session.PlayerId));
+        WaitingRoomWorldNavigator.AttachToReadyPad(pad);
     }
 
     internal static bool TryResolveFixedPlacement(
