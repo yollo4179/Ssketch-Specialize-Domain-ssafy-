@@ -1,5 +1,12 @@
 # Development Log
 
+- 2026-09-22 — 평가 결과 패널을 `WindowRoot`, 페이즈 전환 Overlay와 시간 표시를
+  `PopupRoot`로 편입했다. `PopupRoot`와 `ModalRoot` 사이에 `EscapeMenuRoot`를 추가하고
+  `UI_InGameMenu`와 `UI_Settings`만 배치했다. 기존 ESC 배경 및 다른 레이어 동작은 유지했다.
+  구형/열린 씬의 누락 Root 자동 복구와 InGameSandbox 직렬화 Root를 보완해 StartScene,
+  웨이팅룸, 인게임 모두 같은 계층을 사용한다. Runtime·Editor 테스트 어셈블리 컴파일 통과,
+  Root 순서·메뉴 부모·자동 복구 Editor 테스트 추가, Play Mode 시각 검증은 미실행.
+
 - 2026-09-22 — Legacy 플레이어 애니메이션 쇼케이스를 유지하고, Humanoid 프리팹
   5종에 공용 `PlayerAnimations` 클립 11개를 재생하는 별도 씬 생성 도구와 Runtime
   컨트롤을 추가했다. 스킨 한 종/전체 비교, 클립 선택, 자동 순회를 제공한다.

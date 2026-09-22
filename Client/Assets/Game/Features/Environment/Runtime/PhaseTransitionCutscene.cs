@@ -95,6 +95,7 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
         new System.Threading.Tasks.TaskCompletionSource<bool>();
 
     private Camera _camera;
+    private RectTransform _overlayRoot;
     private CanvasGroup _overlay;
     private RectTransform _topBar;
     private RectTransform _bottomBar;
@@ -102,6 +103,7 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
 
     private Image _fade;
     private UI_TimeTransition _timeTransition;
+    private bool _overlayLivesInPopupRoot;
 
     private float _elapsed;
     private float _seconds = DefaultSeconds;
@@ -250,19 +252,32 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
 
     private void BuildOverlay(string caption)
     {
-        var canvasHost = new GameObject("Overlay");
-        canvasHost.transform.SetParent(transform, worldPositionStays: false);
+        RectTransform popupRoot = GameInstance.Current?.Services?.UI?.Root?.PopupRoot;
+        var canvasHost = new GameObject("Overlay", typeof(RectTransform));
+        _overlayRoot = canvasHost.GetComponent<RectTransform>();
 
-        var canvas = canvasHost.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-
-        // 게임 UI 위에 얹습니다. 레터박스 아래로 HUD 가 비죽 나오면 컷신이 아니라
-        // 화면이 고장 난 것처럼 보입니다.
-        canvas.sortingOrder = 5000;
-
-        var scaler = canvasHost.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        if (popupRoot != null)
+        {
+            // 페이즈 전환은 Popup 레이어 소속입니다. 별도 Canvas/sortingOrder를 만들면
+            // UIRoot 계층을 우회하므로 부모 Canvas를 그대로 사용합니다.
+            _overlayRoot.SetParent(popupRoot, worldPositionStays: false);
+            _overlayRoot.anchorMin = Vector2.zero;
+            _overlayRoot.anchorMax = Vector2.one;
+            _overlayRoot.offsetMin = Vector2.zero;
+            _overlayRoot.offsetMax = Vector2.zero;
+            canvasHost.layer = popupRoot.gameObject.layer;
+            _overlayLivesInPopupRoot = true;
+        }
+        else
+        {
+            // 공용 앱을 만들지 않는 독립 테스트/프리뷰만 기존 자체 Canvas로 표시합니다.
+            _overlayRoot.SetParent(transform, worldPositionStays: false);
+            var canvas = canvasHost.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasHost.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+        }
 
         _overlay = canvasHost.AddComponent<CanvasGroup>();
         _overlay.interactable = false;
@@ -456,5 +471,10 @@ public sealed class PhaseTransitionCutscene : MonoBehaviour
         // 계속되어야 합니다.
         _readyGate.TrySetResult(true);
         _completion.TrySetResult(true);
+
+        // PopupRoot는 DontDestroyOnLoad인 UIRoot 아래에 있으므로 컷신 호스트가 사라질 때
+        // 외부로 옮긴 화면도 직접 정리해야 다음 씬까지 남지 않습니다.
+        if (_overlayLivesInPopupRoot && _overlayRoot != null)
+            Destroy(_overlayRoot.gameObject);
     }
 }

@@ -9,6 +9,8 @@ using UnityEngine.UI;
 
 public sealed class UI_Settings : UIWindow
 {
+    public override eUILayer Layer => eUILayer.EscapeMenu;
+
     [Serializable]
     private sealed class ControlDef
     {
