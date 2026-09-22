@@ -1103,6 +1103,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
             services.ArtworkOwnership,
             services.EntityIds);
 
+        // (1-2) 창작자의 집에 있는 그림을 화판에 겁니다. 서버에 새 상태를 만들지
+        // 않고 2415 의 소유권만으로 판단합니다 — ArtworkEaselPresenter 주석 참고.
+        ArtworkEaselPresenter easels = gameObject.AddComponent<ArtworkEaselPresenter>();
+        easels.Configure(
+            services.ArtworkOwnership,
+            services.EntityIds,
+            painting => _paintingBridge != null && _paintingBridge.IsHeldByAnyone(painting));
+
         // (2) 집기·놓기를 서버 확정 경로로 돌립니다.
         _carryArbiter = new NetworkedCarryArbiter(
             services.WorldObjects,

@@ -366,6 +366,21 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     /// 확정이 돌아올 때까지의 한두 프레임을 메웁니다 — 그 사이에 따라가기가 끼어들면
     /// 손에 든 그림이 한 번 바닥으로 튀었다 돌아옵니다.
     /// </remarks>
+    /// <summary>
+    /// 같은 판정을 Entity 번호 없이 묻습니다. 그림만 아는 바깥쪽이 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 번호를 못 풀면 0으로 묻게 되고, 그러면 확정이 없는 것으로 보고 로컬 손만 봅니다 —
+    /// 2401 로 EntityId 가 붙기 전의 그림이 그렇습니다.
+    /// </remarks>
+    public bool IsHeldByAnyone(Painting painting)
+    {
+        if (painting == null) return false;
+
+        TryGetEntityIdentifier(painting, out ushort entityIdentifier);
+        return IsHeldByAnyone(entityIdentifier, painting);
+    }
+
     private bool IsHeldByAnyone(ushort entityIdentifier, Painting painting)
     {
         if (_objects.TryGet(entityIdentifier, out WorldObjectState state) &&
