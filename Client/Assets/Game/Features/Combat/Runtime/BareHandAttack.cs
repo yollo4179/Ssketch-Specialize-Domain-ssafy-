@@ -37,6 +37,11 @@ public static class BareHandAttack
     public const float CooldownSeconds = 0.8f;
 
     /// <summary>맞은 쪽을 밀어내는 세기입니다. 곤봉(2.2)보다 약합니다.</summary>
+    /// <remarks>
+    /// 이것은 <b>평소</b> 값입니다. 결투장에서는 <see cref="DuelCombatEscalation"/> 이
+    /// 시간에 따라 배율을 곱합니다 — 이 값 그대로는 걷기(4m/s)에 상쇄돼 장외가
+    /// 성립하지 않기 때문입니다. 자세한 근거는 그쪽 주석에 있습니다.
+    /// </remarks>
     public const float PushStrength = 1.2f;
 
     /// <summary>
@@ -100,13 +105,22 @@ public static class BareHandAttack
     /// <see cref="StunGauge.BareHandImpact"/>만큼 채우고, 가득 찼을 때만 기절합니다
     /// (기획서 §4.1). 그래서 <c>ApplyStun</c>이 아니라 <c>ApplyStunImpact</c>입니다.
     /// </remarks>
+    /// <param name="pushScale">
+    /// 밀침에 곱할 배율입니다. 평소에는 1이고 결투장에서만
+    /// <see cref="DuelCombatEscalation.PushScale"/> 이 시간에 따라 키웁니다.
+    /// </param>
+    /// <param name="launchSpeed">
+    /// <b>이번 타격으로 기절했을 때만</b> 위로 더할 속도(m/s)입니다. 0이면 평소처럼
+    /// 제자리에서 기절합니다.
+    /// </param>
     /// <returns><b>이번 타격으로</b> 기절했으면 true입니다.</returns>
     public static bool ApplyImpact(
-        StunnableActor target, Vector3 pushDirection, PoolScope poolScope)
+        StunnableActor target, Vector3 pushDirection, PoolScope poolScope,
+        float pushScale = 1f, float launchSpeed = 0f)
     {
         if (target == null) return false;
 
-        PushBack(target, pushDirection);
+        PushBack(target, pushDirection, pushScale);
 
         // 타격 이펙트는 여기서 내지 않습니다. 이 메서드는 <b>호스트에서만</b> 돌아가므로
         // 여기서 내면 호스트 화면에만 보입니다. 연출은 2708 확정을 받은 모든 클라이언트가
@@ -114,7 +128,34 @@ public static class BareHandAttack
         bool stunned = target.ApplyStunImpact(
             StunGauge.BareHandImpact, StunSeconds, StunnableActor.StunKind.Generic);
 
+        if (stunned) Launch(target, launchSpeed);
+
         return stunned;
+    }
+
+    /// <summary>기절시킨 상대를 위로 띄웁니다.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>수직만 더합니다.</b> 수평은 <see cref="PushBack"/> 이 이미 배율까지 실어
+    /// 밀어냈습니다. 여기서 또 옆으로 밀면 같은 타격이 두 번 세는 셈입니다.
+    /// </para>
+    /// <para>
+    /// 임펄스를 직접 주지 않고 <see cref="StunnableActor.ApplyMotorBlast"/> 를 거치는
+    /// 이유는 그쪽이 <b>기절 시작을 착지 시점으로 미루기</b> 때문입니다. 그냥 띄우면
+    /// 날아가는 동안 기절 시간이 흘러 땅에 닿기도 전에 풀립니다. 착지까지는
+    /// <see cref="StunnableActor.IsIncapacitated"/> 로 조작이 막히므로, 피격 경직 없이도
+    /// 걸어서 되돌아 나올 수 없습니다 — 결투에서 이 한 방이 결정타가 되는 지점입니다.
+    /// </para>
+    /// <para>
+    /// 모터로 움직이지 않는 대상(더미·소품)은 건너뜁니다. 그쪽은 Rigidbody 라
+    /// <see cref="PushBack"/> 의 힘만으로도 이미 뜹니다.
+    /// </para>
+    /// </remarks>
+    private static void Launch(StunnableActor target, float launchSpeed)
+    {
+        if (launchSpeed <= 0f || !target.UsesMotorKnockback) return;
+
+        target.ApplyMotorBlast(Vector3.up * launchSpeed, StunSeconds);
     }
 
     /// <summary>
@@ -132,14 +173,16 @@ public static class BareHandAttack
     /// 살짝 위로 섞어야 바닥 마찰에 먹히지 않고 밀려나는 것이 보입니다.
     /// </para>
     /// </remarks>
-    private static void PushBack(StunnableActor target, Vector3 pushDirection)
+    private static void PushBack(
+        StunnableActor target, Vector3 pushDirection, float pushScale)
     {
-        if (PushStrength <= 0f) return;
+        float strength = PushStrength * Mathf.Max(0f, pushScale);
+        if (strength <= 0f) return;
 
         Vector3 flat = Vector3.ProjectOnPlane(pushDirection, Vector3.up).normalized;
         if (flat.sqrMagnitude < 0.001f) return;
 
-        Vector3 push = flat * PushStrength + Vector3.up * 0.25f;
+        Vector3 push = flat * strength + Vector3.up * 0.25f;
 
         if (target.UsesMotorKnockback)
         {

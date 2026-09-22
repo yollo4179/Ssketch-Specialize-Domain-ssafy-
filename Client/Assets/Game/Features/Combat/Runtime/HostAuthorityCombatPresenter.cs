@@ -532,7 +532,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         if (targetEntity != 0 && _world.TryGetActor(targetEntity, out var target))
         {
             BareHandAttack.ApplyImpact(
-                target.GetComponent<StunnableActor>(), direction, _poolScope);
+                target.GetComponent<StunnableActor>(), direction, _poolScope,
+                DuelCombatEscalation.PushScale, DuelCombatEscalation.LaunchSpeed);
             target.AdvanceStateRevision();
         }
 
