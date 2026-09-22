@@ -165,6 +165,10 @@ public sealed class MessageRegistry : IMessageRegistry
             new SubmitReviewRequestCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.EvaluationResultNotification,
             new EvaluationResultNotificationCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.HostAiVerdictRequest,
+            new HostAiVerdictRequestCodec(), NetworkMessageTransport.Tcp)
+        .Register(PacketId.AiVerdictNotification,
+            new AiVerdictNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.MatchRankingNotification,
             new MatchRankingNotificationCodec(), NetworkMessageTransport.Tcp)
         .Register(PacketId.DeathmatchResultRequest,

@@ -1,7 +1,8 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "Network/Notifications/GameLoopBroadcaster.h"
 #include "Network/Notifications/EvaluationBroadcaster.h"
 #include "Network/Notifications/HostAuthorityBroadcaster.h"
+#include "Network/Notifications/AiVerdictBroadcaster.h"
 #include "Packets/Evaluation/EvaluationPacket.h"
 #include <stdexcept>
 
@@ -116,6 +117,62 @@ void ArtworkOwnershipWireFormat()
         "owner and carrier wire fields conflated");
 }
 
+// 2305 의 바이트를 못박습니다. **이 기대값은 클라이언트 쪽
+// Client/Assets/Game/Tests/Editor/AiVerdictPacketTests.cs 의
+// Golden_AiVerdictNotification 과 같아야 합니다** - 한쪽만 고치면 왕복이 깨집니다.
+// (아직 팀 계약이 아닌 로컬 실험입니다. PACKET_SPEC.md 확정은 역할 A 합의 후입니다.)
+void AiVerdictWireFormat()
+{
+    std::vector<AiVerdictRecord> verdicts;
+
+    AiVerdictRecord verdict{};
+    verdict.TargetPlayerIdentifier = 100;
+    verdict.Score = 8;
+    verdict.Matched = true;
+    verdict.Source = AiVerdictPacket::JudgeSource::Gms;
+    verdict.Comment = "ok";
+    verdict.Seen = "cat";
+    verdicts.push_back(verdict);
+
+    const std::vector<BYTE> expected{
+        0x23,0x00, 0x01,0x09,               // size 35, id 2305
+        0x01,0x00,0x00,0x00,                // gameLoopId 1
+        0x01, 0x01,                         // round 1, count 1
+        0x07,0x00,0x00,0x00,                // revision 7
+        0x64,0x00,0x00,0x00,0x00,0x00,0x00,0x00, // targetPlayerId 100
+        0x08, 0x01, 0x01, 0x00,             // score 8, flags matched, source gms, reserved
+        0x02,0x00, 0x03,0x00,               // commentLength 2, seenLength 3
+        0x6F,0x6B,                          // "ok"
+        0x63,0x61,0x74                      // "cat"
+    };
+
+    Check(AiVerdictBroadcaster::BuildVerdict(1, 1, 7, verdicts) == expected,
+        "ai verdict wire format changed");
+
+    // 상한과 빈 목록은 만들지 않습니다 - 부르는 쪽이 보내지 않도록.
+    Check(AiVerdictBroadcaster::BuildVerdict(1, 1, 7, {}).empty(),
+        "empty ai verdict accepted");
+    Check(AiVerdictBroadcaster::BuildVerdict(0, 1, 7, verdicts).empty(),
+        "zero game loop accepted");
+    Check(AiVerdictBroadcaster::BuildVerdict(1, 0, 7, verdicts).empty(),
+        "zero round accepted");
+
+    std::vector<AiVerdictRecord> tooMany(AiVerdictPacket::MaximumVerdictCount + 1, verdict);
+    Check(AiVerdictBroadcaster::BuildVerdict(1, 1, 7, tooMany).empty(),
+        "oversized ai verdict accepted");
+
+    std::vector<AiVerdictRecord> badScore{ verdict };
+    badScore[0].Score = AiVerdictPacket::MaximumScore + 1;
+    Check(AiVerdictBroadcaster::BuildVerdict(1, 1, 7, badScore).empty(),
+        "out of range ai score accepted");
+
+    std::vector<AiVerdictRecord> longComment{ verdict };
+    longComment[0].Comment =
+        std::string(AiVerdictPacket::MaximumCommentByteLength + 1, 'x');
+    Check(AiVerdictBroadcaster::BuildVerdict(1, 1, 7, longComment).empty(),
+        "oversized comment accepted");
+}
+
 void SessionManagerIndexTests();
 void SessionLookupBenchmark();
 
@@ -138,6 +195,8 @@ int main(int argc, char** argv)
         std::cout << "PASS all eight game-loop packet byte fixtures\n";
         EvaluationWireFormatAndLimits();
         std::cout << "PASS evaluation encoding, filtering, boundary, empty and oversized results\n";
+        AiVerdictWireFormat();
+        std::cout << "PASS ai verdict 2305 byte fixture and limits\n";
         return 0;
     }
     catch (const std::exception& error)

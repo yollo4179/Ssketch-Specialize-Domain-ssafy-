@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 /// <summary>
 /// 서버 <c>Packets/Common/PacketIdentifier.h</c>와 공유하는 패킷 번호입니다.
@@ -92,6 +92,16 @@ public enum PacketId : ushort
     // 관례입니다. 그 결과 점수 집계 주체가 Unity 호스트에서 C++ 서버로 바뀝니다.
     SubmitReviewRequest = 2300,               // C2S
     EvaluationResultNotification = 2301,      // S2C Broad
+
+    // 2302 MatchRankingNotification 과 2303 DeathmatchResultRequest 는 이 파일 아래쪽
+    // (2900번대 주석 밑)에 있습니다. 여기만 보고 비어 있다고 착각하지 마십시오.
+    //
+    // 2304/2305 는 아직 팀 계약이 아닙니다 — AI 판정을 호스트에서 한 번만 내고 방에
+    // 뿌리기 위한 로컬 실험이며, 설계는 커밋되지 않는
+    // Client/Docs/Project/Dev/AiVerdictLocal/PACKET_DESIGN.md 에 있습니다.
+    // PACKET_SPEC.md 와 C++ 코덱 확정은 역할 A 합의 후입니다.
+    HostAiVerdictRequest = 2304,              // C2S (현재 호스트만)
+    AiVerdictNotification = 2305,             // S2C Broad
 
     // 2400~2499: Object
     HostObjectSpawnRequest = 2400,           // C2S (Host only)

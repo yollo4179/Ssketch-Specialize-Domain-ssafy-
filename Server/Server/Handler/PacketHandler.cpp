@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 
 #include "Handler/PacketHandler.h"
 
@@ -11,6 +11,7 @@
 #include "Handler/Draw/DrawHandler.h"
 #include "Handler/GameLoop/GameLoopHandler.h"
 #include "Handler/Evaluation/EvaluationHandler.h"
+#include "Handler/Evaluation/AiVerdictHandler.h"
 
 #include "Network/Packet/TCPPacketHeader.h"
 
@@ -23,6 +24,7 @@
 #include "Packets/Draw/DrawPacket.h"
 #include "Packets/InGame/GameLoop/GameLoopPacket.h"
 #include "Packets/Evaluation/EvaluationPacket.h"
+#include "Packets/AiVerdict/AiVerdictPacket.h"
 
 PacketHandler::PacketHandler()
 {
@@ -221,6 +223,10 @@ void PacketHandler::RegisterEvaluation()
 {
 	RegisterVariable<EvaluationPacket::C2SDeathmatchResultRequestPrefix>(
 		PacketIdentifier::C2SDeathmatchResultRequest, EvaluationHandler::HandleDeathmatchResult);
+	RegisterVariable<AiVerdictPacket::C2SHostAiVerdictRequestPrefix>(
+		PacketIdentifier::C2SHostAiVerdictRequest,
+		AiVerdictHandler::HandleHostAiVerdictRequest
+	);
 	RegisterVariable<EvaluationPacket::C2SEvaluationSubmitRequestPrefix>(
 		PacketIdentifier::C2SEvaluationSubmitRequest,
 		EvaluationHandler::HandleEvaluationSubmitRequest
