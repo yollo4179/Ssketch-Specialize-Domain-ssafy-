@@ -188,6 +188,9 @@ public static class CharacterSkinSwapper
         LocalFirstPersonVisibility visibility = player.GetComponent<LocalFirstPersonVisibility>();
         if (visibility != null) visibility.Configure(rig.VisualRoot);
 
+        PlayerNameplate nameplate = player.GetComponent<PlayerNameplate>();
+        if (nameplate != null) nameplate.RebindHead(rig.Head);
+
         // 외형 계층 <b>안쪽</b>에 있으면서 부모를 캐시해 둔 부품도 다시 걸어 줍니다.
         // LocomotionAnimatorSync 가 그런 경우입니다 — Awake 에서 부모의
         // CharacterController 를 잡아 두는데, 그 부모는 곧 지워지는 원본 프리팹의
