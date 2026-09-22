@@ -356,7 +356,7 @@ public sealed class WaitingRoomEntryPoint : MonoBehaviour
     {
         // 인게임과 같은 기본 상태(Locked + hidden)를 사용하고, 목록을 조작할 때만
         // 커서를 풀어 표시합니다.
-        PlayerActionGate.IsUIBlocking = expanded;
+        // 참가자 목록은 비모달 UI이므로 설정된 이동/채팅/카메라 명령은 계속 허용합니다.
         PlayerCameraController.SuppressCursorLock = expanded;
         Cursor.lockState = expanded ? CursorLockMode.None : CursorLockMode.Locked;
         Cursor.visible = expanded;
