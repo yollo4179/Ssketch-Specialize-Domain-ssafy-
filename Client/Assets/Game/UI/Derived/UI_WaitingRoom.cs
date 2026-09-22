@@ -595,15 +595,14 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         RectTransform captionRect = caption.rectTransform;
         captionRect.anchorMin = captionRect.anchorMax = new Vector2(0f, 1f);
         captionRect.pivot = new Vector2(0f, .5f);
-        // 글자는 고리와 괘선 사이에만 놓습니다. 그림에서 고리는 패널 좌표 41~86,
-        // 괘선은 94 에 있습니다 - 그 바깥으로 나가면 글씨가 쇠고리나 밑줄에 겹칩니다.
-        captionRect.anchoredPosition = new Vector2(100f, -62f);
-        captionRect.sizeDelta = new Vector2(60f, 28f);
+        captionRect.anchoredPosition = new Vector2(55f, -62f);
+        captionRect.sizeDelta = new Vector2(64f, 40f);
         // 기울기를 뺐습니다. 10.6도는 매달린 나무 간판이 비스듬해서 거기 맞춘 것이었는데,
         // 반듯한 노트 띠에서는 글씨만 혼자 기울어 보입니다.
         caption.text = "방 코드";
         caption.alignment = TextAlignmentOptions.MidlineLeft;
         caption.color = WoodInkDim;
+        caption.textWrappingMode = TextWrappingModes.NoWrap;
 
         GameObject labelObject = new GameObject(
             "RoomCodeLabel", typeof(RectTransform), typeof(CanvasRenderer),
@@ -613,17 +612,21 @@ public sealed class UI_WaitingRoom : MonoBehaviour
         labelRect.SetParent(panelRect, false);
         labelRect.anchorMin = labelRect.anchorMax = new Vector2(0f, 1f);
         labelRect.pivot = new Vector2(0f, .5f);
-        labelRect.anchoredPosition = new Vector2(166f, -62f);
-        labelRect.sizeDelta = new Vector2(116f, 40f);
+        labelRect.anchoredPosition = new Vector2(125f, -62f);
+        labelRect.sizeDelta = new Vector2(130f, 64f);
 
         _roomCodeLabel = labelObject.GetComponent<TextMeshProUGUI>();
         _roomCodeLabel.font = _details.font;
         _roomCodeLabel.fontSharedMaterial = _details.fontSharedMaterial;
         _roomCodeLabel.fontSize = 30f;
+        _roomCodeLabel.enableAutoSizing = true;
+        _roomCodeLabel.fontSizeMin = 24f;
+        _roomCodeLabel.fontSizeMax = 30f;
         _roomCodeLabel.fontStyle = FontStyles.Bold;
         _roomCodeLabel.alignment = TextAlignmentOptions.Center;
         _roomCodeLabel.color = WoodInk;
         _roomCodeLabel.characterSpacing = 2f;
+        _roomCodeLabel.textWrappingMode = TextWrappingModes.NoWrap;
         _roomCodeLabel.overflowMode = TextOverflowModes.Ellipsis;
         _roomCodeLabel.raycastTarget = false;
         _roomCodePanel.SetActive(false);

@@ -42,19 +42,19 @@ public sealed class UI_DayStatus : UIFixed
         var time = Picture("TimeBackground", body, "main-time-displayer", 26, -21, 370, 247);
         _phaseIcon = Picture("PhaseIcon", time.transform, "time-icon", 48, -93, 76, 76);
         Label(nameof(Texts.PhaseLabel), time.transform, "", 134, -96, 186, 42, 29);
-        Label(nameof(Texts.TimeLabel), time.transform, "", 134, -143, 186, 34, 28);
+        Label(nameof(Texts.TimeLabel), time.transform, "", 134, -143, 186, 42, 28);
         var day = Picture("DayBackground", body, "main-day-displayer", 33, -21, 350, 117);
-        Label(nameof(Texts.DayLabel), day.transform, "", 60, -29, 230, 53, 30);
+        Label(nameof(Texts.DayLabel), day.transform, "", 60, -29, 230, 58, 30);
 
         var theme = Picture("ThemeBackground", body, "main-today-theme", -366, -16, 340, 250,
             Vector2.one);
         _themeCard = theme.rectTransform;
-        Label(nameof(Texts.ThemeTitle), theme.transform, "오늘의 주제", 52, -82, 236, 36, 25);
+        Label(nameof(Texts.ThemeTitle), theme.transform, "오늘의 주제", 52, -82, 236, 44, 25);
         Label(nameof(Texts.ThemeLabel), theme.transform, "", 48, -128, 244, 80, 32);
 
         var goal = Picture("GoalBackground", body, "main-today-goal", -3.3f, 265, 420, 307,
             Vector2.zero);
-        Label("GoalTitle", goal.transform, "오늘의 목표", 100, -80, 254, 39, 28);
+        Label("GoalTitle", goal.transform, "오늘의 목표", 100, -80, 254, 46, 28);
         Label(nameof(Texts.GoalLabel), goal.transform, "", 101, -130, 250, 100, 24);
 
         _backgrounds = new[] { day, time, goal, theme };
@@ -147,6 +147,11 @@ public sealed class UI_DayStatus : UIFixed
         _phaseIcon.rectTransform.anchoredPosition = new Vector2(48, night ? -18 : -93);
         _phase.rectTransform.anchoredPosition = new Vector2(134, night ? -22 : -96);
         _time.rectTransform.anchoredPosition = new Vector2(134, night ? -62 : -143);
+        _themeTitle.rectTransform.anchoredPosition = night
+            ? new Vector2(56.3f, -74.1f)
+            : new Vector2(52f, -82f);
+        _themeTitle.fontSize = night ? 22f : 25f;
+        _themeTitle.fontSizeMax = night ? 22f : 25f;
         _day.color = night ? new Color32(255, 239, 207, 255) : new Color32(58, 42, 26, 255);
         Quaternion themeRotation = Quaternion.Euler(0, 0, night ? 10f : 5.7f);
         _themeTitle.rectTransform.localRotation = themeRotation;
@@ -188,7 +193,7 @@ public sealed class UI_DayStatus : UIFixed
     {
         var label = Rect(name, parent, new Vector2(x, y), new Vector2(w, h), Vector2.up)
             .gameObject.AddComponent<TextMeshProUGUI>();
-        RoomBrowserFonts.TryApply(label);
+        UIFonts.TryApplyBold(label);
         label.text = text;
         label.color = new Color32(58, 42, 26, 255);
         label.fontSize = size;

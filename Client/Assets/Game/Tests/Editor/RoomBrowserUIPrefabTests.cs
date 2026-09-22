@@ -10,7 +10,7 @@ public sealed class RoomBrowserUIPrefabTests
     private const string FlowPath = "Assets/Game/UI/Prefabs/UI_StartRoomFlow.prefab";
     private const string RowPath = "Assets/Game/UI/Prefabs/UI_StartRoomRow.prefab";
     private const string FontPath =
-        "Assets/Game/Shared/Fonts/Resources/Fonts/KCC-Ganpan SDF.asset";
+        "Assets/Game/Shared/Fonts/Resources/Fonts/Binggrae SDF.asset";
 
     [Test]
     public void FlowPrefab_KeepsV3TypographyModalAndTableContracts()

@@ -89,6 +89,7 @@ public sealed class HumanoidItemAnimationShowcase : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         if (_weapons == null || _actors == null) return;
         GUILayout.BeginArea(new Rect(16, 16, 410, Screen.height - 32), GUI.skin.box);
         GUILayout.Label("구현 아이템 × Humanoid 플레이어 5종");

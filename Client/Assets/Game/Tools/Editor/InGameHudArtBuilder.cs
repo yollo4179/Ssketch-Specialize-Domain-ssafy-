@@ -95,7 +95,7 @@ public static class InGameHudArtBuilder
         float size, bool bold = false, Color? color = null, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft)
     {
         var text = Rect(name, parent, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontFolder + (bold ? "HeritageCare Bold SDF.asset" : "HeritageCare SDF.asset"));
+        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontFolder + (bold ? "Binggrae-Bold SDF.asset" : "Binggrae SDF.asset"));
         text.text = value;
         text.fontSize = size;
         text.color = color ?? Ink;
@@ -306,8 +306,8 @@ public static class InGameHudArtBuilder
             Label("Footer", content, "텍스트와 키 표시는 TMP · 게임 동작 연결 전 시각 전용", 448, 840, 740, 40, 22, false, Hex("d5c9ad"));
 
             // Preview-only fonts: never populate or save the user's dirty shared TMP atlas.
-            regular = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(FontFolder + "HeritageCare-Regular.ttf"));
-            bold = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(FontFolder + "HeritageCare-Bold.ttf"));
+            regular = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(FontFolder + "Binggrae.ttf"));
+            bold = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(FontFolder + "Binggrae-Bold.ttf"));
             foreach (var label in canvasObject.GetComponentsInChildren<TMP_Text>(true))
                 label.font = label.font.name.Contains("Bold") ? bold : regular;
             rt = new RenderTexture(1280, 960, 24, RenderTextureFormat.ARGB32);

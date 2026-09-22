@@ -270,6 +270,7 @@ public sealed class ArtworkEvaluationProbe : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         var style = new GUIStyle(GUI.skin.box)
         {
             alignment = TextAnchor.UpperLeft,

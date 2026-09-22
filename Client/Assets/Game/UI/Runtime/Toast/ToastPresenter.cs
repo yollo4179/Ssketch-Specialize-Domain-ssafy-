@@ -65,6 +65,7 @@ public sealed class ToastPresenter : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         Queue.CollectVisible(_visible);
         if (_visible.Count == 0)
         {

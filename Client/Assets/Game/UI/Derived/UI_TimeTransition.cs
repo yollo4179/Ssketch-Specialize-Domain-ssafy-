@@ -37,7 +37,7 @@ public sealed class UI_TimeTransition
             icon.uvRect = new UnityEngine.Rect(i / 3f, 0, 1f / 3f, 1);
             var label = Rect("TimeLabel" + i, _root, new Vector2(x, -145), new Vector2(130, 40))
                 .gameObject.AddComponent<TextMeshProUGUI>();
-            RoomBrowserFonts.TryApply(label);
+            UIFonts.TryApplyBold(label);
             label.text = names[i];
             label.fontSize = 28;
             label.alignment = TextAlignmentOptions.Center;

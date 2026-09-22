@@ -5372,3 +5372,13 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 - 변경: 마지막 그림으로 넘기는 순간 닫기 버튼/ESC 활성화, A/D/ESC 키 안내, 닫은 뒤 평가대 E로 해당 그림부터 재열기. 사용자의 기존 프리팹 위치·이미지 변경은 유지했다.
 - 검증: `dotnet build Assembly-CSharp.csproj --no-restore -v:q` 성공(기존 경고 6개). Unity Play Mode에서 버튼 클릭·키 입력·재진입의 실제 화면 동작은 아직 확인하지 못했다.
 - 후속 수정: 결과 패널에 생성하던 A/D/ESC 텍스트를 제거했다. `InGameEntryPoint`가 컷신 상태에 따라 기존 `UI_InteractionPrompt`의 A/D 및 ESC 항목을 갱신한다. Runtime/Editor C# 빌드 성공(기존 경고만), Unity Test Runner와 Play Mode는 미실행이다.
+
+## 2026-09-22 — 평가하기 점수 표기
+
+- `UI_MorningReview`의 초기·복원·슬라이더 점수 문구와 프리팹 초기 텍스트를 `N점`으로 통일하고 기존 EditMode 기대값을 갱신했다.
+- 정적 검색과 `git diff --check`로 확인했다. Unity Play Mode와 EditMode 테스트 실행은 미검증이다.
+
+## 2026-09-22 — 밤 주제 제목 위치
+
+- `UI_DayStatus`의 밤 `오늘의 주제` 제목 좌표를 `(56.3, -74.1)`로 조정했다. 낮 좌표는 유지했다.
+- 코드 확인과 `git diff --check`로 검증했다. Unity 화면 확인은 미실행이다.
