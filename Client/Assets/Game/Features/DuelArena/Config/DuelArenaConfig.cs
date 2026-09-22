@@ -61,27 +61,30 @@ public sealed class DuelArenaConfig : ScriptableObject
         + "끝 수치로 고정됩니다.")]
     [SerializeField, Min(1f)] private float _escalationSeconds = 60f;
 
-    [Tooltip("결투 시작 시점의 맨손 밀침 속도(m/s). 평소 값은 1.2 지만 그대로 두면 "
-        + "초반 내내 아무 일도 일어나지 않습니다 — 넉백은 피격자 입력 위에 더해져서, "
-        + "밀침이 상대 이동속도의 2배를 넘어야(걷기 4m/s 면 8) 비로소 순 이동이 "
-        + "생기기 때문입니다.")]
-    [SerializeField, Min(0f)] private float _pushSpeedStart = 4f;
+    [Tooltip("결투 시작 시점의 맨손 밀침 속도(m/s). 저항하지 않는 상대는 "
+        + "P²/(2×감쇠 4) 만큼 밀리므로 평소 값 1.2 는 0.18m, 2.5 는 0.78m 입니다 — "
+        + "비틀거리는 것이 눈에 보이되 승부를 가르지는 않는 크기입니다. 4 는 2m 라 "
+        + "시작부터 확 밀려 가열이 드러나지 않았습니다. 반대로 8 이상에서 시작하면 "
+        + "첫 대부터 걸어 나오는 상대까지 밀려 가열이 의미를 잃습니다.")]
+    [SerializeField, Min(0f)] private float _pushSpeedStart = 2.5f;
 
-    [Tooltip("가열이 끝났을 때의 맨손 밀침 속도(m/s). 달려서 버티는 상대(7m/s)까지 "
-        + "밀어내려면 14 를 넘어야 합니다. 저항하지 않는 상대는 P²/(2×감쇠 4) 만큼 "
-        + "날아가므로 14 면 약 24m 입니다 — 무대 반경 20m 를 넘기니 더 올릴 때는 "
-        + "한 방에 끝나도 되는지부터 정하십시오.")]
-    [SerializeField, Min(0f)] private float _pushSpeedEnd = 14f;
+    [Tooltip("가열이 끝났을 때의 맨손 밀침 속도(m/s). 걷기(4m/s)로 버티는 상대를 "
+        + "밀어내려면 8 을, 달려서(7m/s) 버티는 상대까지 밀려면 14 를 넘어야 합니다. "
+        + "저항하지 않는 상대는 P²/(2×감쇠 4) 만큼 날아가는데, 14 는 24m 라 무대 "
+        + "반경 20m 를 한 방에 넘겨서 11(약 15m)로 낮췄습니다. 8 아래로 내리면 "
+        + "걸어 나오는 것만으로 상쇄돼 가열이 무의미해집니다.")]
+    [SerializeField, Min(0f)] private float _pushSpeedEnd = 11f;
 
     [Tooltip("결투 시작 시점에 기절시킨 상대를 위로 띄우는 속도(m/s). 중력이 -20 "
         + "이므로 체공은 이 값의 1/10 초, 정점은 값²/40 m 입니다(4 면 0.4초·0.8m). "
         + "0 이면 띄우지 않고 평소처럼 제자리에서 기절합니다.")]
     [SerializeField, Min(0f)] private float _launchSpeedStart = 4f;
 
-    [Tooltip("가열이 끝났을 때 기절시킨 상대를 띄우는 속도(m/s). 12 면 1.2초 체공에 "
-        + "정점 3.6m 입니다. 띄워 둔 동안에는 공중 가속(8m/s²)이 낮고 착지까지 "
-        + "조작이 막혀, 그 사이 수평 밀침이 고스란히 거리로 바뀝니다.")]
-    [SerializeField, Min(0f)] private float _launchSpeedEnd = 12f;
+    [Tooltip("가열이 끝났을 때 기절시킨 상대를 띄우는 속도(m/s). 9 면 0.9초 체공에 "
+        + "정점 2.0m 입니다. 띄워 둔 동안에는 공중 가속(8m/s²)이 낮고 착지까지 "
+        + "조작이 막혀, 그 사이 수평 밀침이 고스란히 거리로 바뀝니다. 체공이 길수록 "
+        + "그 거리가 늘어나므로 밀침과 함께 보고 조정하십시오.")]
+    [SerializeField, Min(0f)] private float _launchSpeedEnd = 9f;
 
     [Header("결투 분위기")]
     [SerializeField] private Material _moodSkybox;
