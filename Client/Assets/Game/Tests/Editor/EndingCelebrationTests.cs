@@ -46,10 +46,15 @@ public sealed class EndingCelebrationTests
     {
         Rank();var low=new Texture2D(2,2);var high=new Texture2D(2,2);var other=new Texture2D(2,2);
         MatchResult.OfferParticipantPainting("E11",low,3.1f,1);
-        MatchResult.OfferParticipantPainting("E11",high,8.7f,2);
-        MatchResult.OfferParticipantPainting("E12",other,9.9f,3);
+        MatchResult.OfferParticipantPainting("E11",high,4.7f,2);
+        MatchResult.OfferParticipantPainting("E12",other,4.9f,3);
         Assert.IsTrue(low==null);Assert.AreSame(high,MatchResult.ChampionArtwork.Texture);
-        Assert.That(MatchResult.ChampionArtwork.AverageScore,Is.EqualTo(8.7f));
+        Assert.That(MatchResult.ChampionArtwork.AverageScore,Is.EqualTo(4.7f));
+        MatchResult.OfferBestPainting(other,"Second artist",4.9f,3);
+        var stage=Stage();
+        Assert.AreSame(other,stage.ArtworkRenderer.sharedMaterial.mainTexture);
+        Assert.That(stage.ArtworkCaption.text,Does.Contain("4.9 / 5"));
+        Assert.That(stage.ArtworkCaption.text,Does.Contain("Second artist · 3라운드"));
         MatchResult.SetDeathmatchOutcome("E12","E11");Assert.AreSame(other,MatchResult.ChampionArtwork.Texture);
     }
     [Test] public void UnknownOutcomeDoesNotInventWinnerAndNewRankingClearsDuel()

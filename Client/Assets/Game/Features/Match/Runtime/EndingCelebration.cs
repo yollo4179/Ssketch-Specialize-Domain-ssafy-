@@ -44,18 +44,19 @@ public sealed class EndingCelebration : MonoBehaviour
         }
         WinnerCaption.text="<size=55%>THE GRAND FINALE</size>\n"+winner.Label+"\n<size=55%>"+
             (UsesHumanChair?"결투 우승":"최종 우승")+" · 누적 "+winner.Score+"점</size>";
-        var art=MatchResult.ChampionArtwork;
-        if(art!=null&&art.Texture!=null)
+        var bestPainting=MatchResult.BestPainting;
+        if(bestPainting!=null)
         {
             _paintingMaterial=new Material(ArtworkRenderer.sharedMaterial);
-            _paintingMaterial.mainTexture=art.Texture;
+            _paintingMaterial.mainTexture=bestPainting;
             ArtworkRenderer.sharedMaterial=_paintingMaterial;
-            float aspect=art.Texture.width/(float)art.Texture.height;
+            float aspect=bestPainting.width/(float)bestPainting.height;
             float height=Mathf.Min(2.5f,2.25f/aspect);
             ArtworkRenderer.transform.localScale=new Vector3(height*aspect,height,.025f);
-            ArtworkCaption.text="우승자의 대표작\n<size=120%>평점 "+art.AverageScore.ToString("0.0")+" / 10</size>\n<size=70%>직접 그린 작품 · "+art.Round+"라운드</size>";
+            ArtworkCaption.text="전체 최고점 작품\n<size=120%>평점 "+MatchResult.BestPaintingScore.ToString("0.#")+" / 5</size>\n<size=70%>"+
+                MatchResult.BestPaintingArtist+" · "+MatchResult.BestPaintingRound+"라운드</size>";
         }
-        else ArtworkCaption.text="우승자의 대표작\n평가된 작품이 없습니다";
+        else ArtworkCaption.text="전체 최고점 작품\n평가된 작품이 없습니다";
         SetCameraTime(0);
     }
     private void Spawn(MatchResult.Entry entry,EndingPoseProfile pose,Transform anchor,string role)

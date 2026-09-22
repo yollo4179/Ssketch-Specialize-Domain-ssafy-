@@ -2,7 +2,7 @@
 
 /// <summary>
 /// 한 라운드에서 그림 한 점이 평가되는 동안의 상태입니다. 밤이 끝날 때 소유권이 확정되고
-/// (<see cref="ScoringLabel"/>), 아침 평가에서 참가자들이 0~10점을 채웁니다.
+/// (<see cref="ScoringLabel"/>), 아침 평가에서 참가자들이 0~5점을 채웁니다.
 ///
 /// 완전판 §3: 아침 평가에서 원작자(<see cref="ArtistLabel"/>)는 화면에 드러나지 않습니다 —
 /// 이 데이터가 알고 있는 것과 UI가 보여주는 것은 별개입니다.
@@ -28,7 +28,7 @@ public sealed class PaintingReview
     public const int NotReviewed = -1;
 
     /// <summary>완전판 §3의 평가 점수 상한입니다.</summary>
-    public const int MaximumScore = 10;
+    public const int MaximumScore = 5;
 
     public PaintingReview(
         Painting painting, string scoringLabel, int autoScore,
@@ -112,12 +112,12 @@ public sealed class PaintingReview
         _confirmedComments;
 
     /// <summary>
-    /// 이 그림의 라운드 점수입니다 (0~10).
+    /// 이 그림의 라운드 점수입니다 (서버 확정 평균 0~5, 정수 반올림).
     /// </summary>
     /// <remarks>
     /// <para>
     /// 팀 결정 d4에 따라 <b>제출된 점수의 평균</b>입니다. 이전 구현은
-    /// <c>내 점수 + 자동점수 × 3</c>으로 네 명분을 합해 0~40을 냈는데, 그것은 사람이
+    /// <c>내 점수 + 자동점수 × 3</c>으로 네 명분을 합산했는데, 그것은 사람이
     /// 한 명뿐이라는 가정 위에 서 있었습니다. 평균으로 바꾸면 몇 명이 평가했든 한 그림의
     /// 값이 같은 자에서 읽히고, "제출하지 않은 사람은 분모에서 제외"가 그대로 성립합니다.
     /// </para>
@@ -147,14 +147,7 @@ public sealed class PaintingReview
     public float AverageScore =>
         HasConfirmedScore ? _confirmedAverageScore : RoundScore;
 
-    /// <summary>AI 판정이 낼 수 있는 최대 점수입니다 — <b>0~10</b>.
-    ///
-    /// 사람은 한 명당 0~5(<c>UI_MorningReview.MaximumScore</c>)를 주고 <b>인원수만큼
-    /// 합산</b>하므로 4인이면 0~20입니다. AI 는 한 명이 아니라 그 자체로 한 축이라
-    /// 0~10을 그대로 씁니다(2026-09-21 결정).
-    ///
-    ///     그림 한 점 = 사람 합산(4인 기준 0~20) + AI(0~10) = 0~30
-    /// </summary>
+    /// <summary>AI 판정 보관 범위입니다. 현재 순위와 대표작 점수에는 반영하지 않습니다.</summary>
     public const int MaximumAiScore = 10;
 
     /// <summary>AI 판정이 아직 없음을 나타내는 값입니다.</summary>
@@ -175,19 +168,8 @@ public sealed class PaintingReview
     /// 로그에서 "지금 보고 있는 점수가 진짜 AI 판정인가"를 구분하기 위해 남깁니다.</summary>
     public string AiSource { get; private set; } = string.Empty;
 
-    /// <summary>순위에 들어가는 최종 점수입니다 — <b>사람 점수 + AI 점수</b>.
-    ///
-    /// 사람 점수(<see cref="RoundScore"/>)는 <b>평균</b>입니다. 몇 명이 평가했든 한
-    /// 그림의 값이 같은 자에서 읽히고, "미제출자는 분모에서 제외"(팀 결정 d4)가 그대로
-    /// 성립합니다. 인원수를 곱해 합산하던 방식은 2026-09-21에 되돌렸습니다.
-    ///
-    /// AI 판정이 없으면 <b>사람 점수와 정확히 같습니다</b> — AI 기능이 꺼져 있을 때
-    /// 점수가 달라지지 않아야 합니다.
-    ///
-    /// <see cref="RoundScore"/>를 그대로 두고 따로 만든 이유는, 사람이 준 점수와 AI가 준
-    /// 점수를 화면에서 나눠 보여줘야 하기 때문입니다 — 합쳐 버리면 "내가 준 점수가 어디
-    /// 갔나"를 설명할 수 없습니다.</summary>
-    public int CombinedRoundScore => RoundScore + (HasAiScore ? AiScore : 0);
+    /// <summary>순위와 대표작 선택에 들어가는 사람 평가 평균입니다.</summary>
+    public int CombinedRoundScore => RoundScore;
 
     /// <summary>AI 판정 결과를 반영합니다. <b>실패한 판정은 받지 않습니다</b> —
     /// 서버가 죽어서 0점인 것과 백지라서 0점인 것은 다른 사건이고, 실패를 0점으로

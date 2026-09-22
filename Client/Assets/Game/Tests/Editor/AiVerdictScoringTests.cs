@@ -1,10 +1,10 @@
 using NUnit.Framework;
 
 /// <summary>
-/// AI 판정이 순위에 들어가는 방식을 고정합니다.
+/// AI 판정은 보관하되 현재 순위 점수에는 넣지 않는 방식을 고정합니다.
 ///
 /// <code>
-/// 그림 한 점 = 사람 점수(평균, 0~5) + AI 판정(0~10)
+/// 그림 한 점 = 참가자 사람 점수 평균(0~5)
 /// </code>
 ///
 /// 사람 점수는 <b>평균</b>입니다 — 몇 명이 평가했든 한 그림의 값이 같은 자에서 읽히고,
@@ -38,7 +38,7 @@ public sealed class AiVerdictScoringTests
     }
 
     [Test]
-    public void AI_점수가_사람_점수에_더해진다()
+    public void AI_점수는_보관하지만_사람_점수에_더하지_않는다()
     {
         PaintingReview review = Review();
         review.SubmitLocalReview(4, "괜찮네요");
@@ -46,7 +46,7 @@ public sealed class AiVerdictScoringTests
         Assert.IsTrue(review.ApplyAiVerdict(Verdict(7)));
         Assert.AreEqual(4, review.RoundScore, "사람 점수는 그대로여야 한다");
         Assert.AreEqual(7, review.AiScore);
-        Assert.AreEqual(11, review.CombinedRoundScore);
+        Assert.AreEqual(4, review.CombinedRoundScore);
     }
 
     [Test]

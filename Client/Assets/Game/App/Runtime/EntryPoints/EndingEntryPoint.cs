@@ -259,7 +259,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
             GUI.Label(
                 new Rect(0f, captionY, Screen.width, 24f),
                 "최고작 — " + MatchResult.BestPaintingArtist +
-                "   (" + MatchResult.BestPaintingScore + "점)", _small);
+                "   (" + ScoreText(MatchResult.BestPaintingScore) + " / 5점)", _small);
         }
     }
 

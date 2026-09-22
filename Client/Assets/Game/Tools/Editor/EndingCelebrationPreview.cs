@@ -54,7 +54,8 @@ public static class EndingCelebrationPreview
             if((x-92)*(x-92)+(y-88)*(y-88)<190)color=new Color(1,.73f,.23f);
             texture.SetPixel(x,y,color);
         }
-        texture.Apply();MatchResult.OfferParticipantPainting(mode==1?"Preview2":"Preview1",texture,9.4f,3);
+        texture.Apply();
+        MatchResult.OfferBestPainting(texture,"미리보기 화가",4.9f,3);
         if(mode==1)MatchResult.SetDeathmatchOutcome("Preview2","Preview1");
     }
 }
