@@ -118,7 +118,7 @@ MonoBehaviour:
     NetworkDefinitionId: 682
     ModelScale: 2
     ModelLocalPosition: {x: 0, y: 0.2, z: -0.1}
-    ModelLocalEuler: {x: 0, y: 180, z: 0}
+    ModelLocalEuler: {x: 0, y: 195, z: 0}
     CooldownSeconds: 3
     MagazineSize: 1
     ReloadSeconds: 0
@@ -209,8 +209,8 @@ MonoBehaviour:
     PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 663
     ModelScale: 3
-    ModelLocalPosition: {x: 0, y: -0.1, z: 0.05}
-    ModelLocalEuler: {x: 90, y: 0, z: 0}
+    ModelLocalPosition: {x: 0, y: 0, z: 0.05}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
     MagazineSize: 1
     ReloadSeconds: 0
@@ -255,8 +255,8 @@ MonoBehaviour:
     PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 662
     ModelScale: 3
-    ModelLocalPosition: {x: 0, y: -0.1, z: 0.05}
-    ModelLocalEuler: {x: 90, y: 0, z: 0}
+    ModelLocalPosition: {x: 0, y: 0, z: 0.05}
+    ModelLocalEuler: {x: 0, y: 0, z: 0}
     CooldownSeconds: 8
     MagazineSize: 1
     ReloadSeconds: 0
@@ -301,7 +301,7 @@ MonoBehaviour:
     PlaceholderSize: {x: 0.15, y: 0.025, z: 0.07}
     NetworkDefinitionId: 672
     ModelScale: 1
-    ModelLocalPosition: {x: 0.04, y: -0.02, z: 0.1}
+    ModelLocalPosition: {x: 0.04, y: 0.1, z: 0.1}
     ModelLocalEuler: {x: 0, y: 90, z: 0}
     CooldownSeconds: 3
     MagazineSize: 1

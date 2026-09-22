@@ -127,6 +127,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
         + "안 보이는' 상태가 되어 원인을 찾기 어렵습니다.")]
     [SerializeField] private WeaponCatalog _weaponCatalog;
 
+    [Header("Offline item playtest only")]
+    [SerializeField] private bool _implementedItemPlaytest;
+
     // 에셋이 연결되지 않았을 때만 만드는 기본값 인스턴스. 기본값을 이 파일에 다시
     // 적어두면 두 곳이 어긋나므로, MapLayoutConfig의 필드 초기값을 그대로 쓴다.
     private MapLayoutConfig _fallbackMapLayout;
@@ -156,6 +159,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void Update()
     {
+        if (_implementedItemPlaytest && _services != null &&
+            _services.Room.Current == null &&
+            UnityEngine.InputSystem.Keyboard.current?.gKey.wasPressedThisFrame == true &&
+            !PlayerActionGate.IsUIBlocking)
+        {
+            HeldItemUtility.DropCurrent();
+        }
+
         RefreshBasicInteractionHints();
 
         // EntityId가 늦게 오는 참가자를 기다리느라 마을을 못 세웠으면 여기서 다시
@@ -450,6 +461,12 @@ public sealed class InGameEntryPoint : MonoBehaviour
             }
             // 필드 테스트 배치를 대신해 서버 밤 배정으로 무기를 생성합니다.
             CombatSliceBootstrap.PrepareSharedCombat(_poolScope);
+            if (_implementedItemPlaytest && services.Room.Current == null)
+            {
+                CombatSliceBootstrap.EnsurePistolAndClubTestBuilt(
+                    _poolScope, services.Prefabs, mapLayout, _weaponCatalog);
+                PlayerActionGate.AllowOfflineItemPlaytest = true;
+            }
             HostAuthorityWeaponSpawnBinder weaponSpawnBinder =
                 gameObject.GetComponent<HostAuthorityWeaponSpawnBinder>();
             if (weaponSpawnBinder == null)
@@ -594,6 +611,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_implementedItemPlaytest) PlayerActionGate.AllowOfflineItemPlaytest = false;
         _nightItemBinder?.DisposeBindings();
         ReleaseSceneUI();
 
@@ -1102,6 +1120,14 @@ public sealed class InGameEntryPoint : MonoBehaviour
         _stolenArtworkBeacons.Configure(
             services.ArtworkOwnership,
             services.EntityIds);
+
+        // (1-2) 창작자의 집에 있는 그림을 화판에 겁니다. 서버에 새 상태를 만들지
+        // 않고 2415 의 소유권만으로 판단합니다 — ArtworkEaselPresenter 주석 참고.
+        ArtworkEaselPresenter easels = gameObject.AddComponent<ArtworkEaselPresenter>();
+        easels.Configure(
+            services.ArtworkOwnership,
+            services.EntityIds,
+            painting => _paintingBridge != null && _paintingBridge.IsHeldByAnyone(painting));
 
         // (2) 집기·놓기를 서버 확정 경로로 돌립니다.
         _carryArbiter = new NetworkedCarryArbiter(

@@ -27,6 +27,8 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     private float _stunClipStartsAt;
 
     private PlayerAnimationConfig _config;
+    [SerializeField] private AnimationClip _humanoidHitReactionClip;
+    [SerializeField] private AnimationClip _humanoidStunClip;
 
     /// <summary>기본 공격이 재생되는 레이어입니다. 0이면 레이어 분리를 쓰지 않는 상태라
     /// 가중치 조절을 건너뜁니다.</summary>
@@ -129,7 +131,9 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
             return;
         }
 
-        AnimationClip hit = _config.HitReactionClip;
+        AnimationClip hit = _humanoidHitReactionClip != null
+            ? _humanoidHitReactionClip
+            : _config.HitReactionClip;
         if (hit != null)
         {
             PlayReaction(hit);
@@ -213,7 +217,10 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
 
     private void PlayStunClip()
     {
-        if (_config.StunClip != null) PlayReaction(_config.StunClip);
+        AnimationClip stun = _humanoidStunClip != null
+            ? _humanoidStunClip
+            : _config.StunClip;
+        if (stun != null) PlayReaction(stun);
         _playingStunClip = true;
     }
 

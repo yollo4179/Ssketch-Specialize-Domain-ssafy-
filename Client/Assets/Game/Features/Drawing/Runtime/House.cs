@@ -5,11 +5,14 @@ using UnityEngine;
 /// BoxCollider를 재사용하지 않음) 들려 있지 않은 Painting이 존 안에 들어오면 자동으로
 /// 배달 처리합니다.
 /// </summary>
-public sealed class House : MonoBehaviour
+public sealed class House : MonoBehaviour, IPaintingPlacementTarget
 {
     [SerializeField] private string _ownerLabel = "";
     [SerializeField] private Transform _displaySlot;
     [SerializeField] private float _deliveryRadius = 4f;
+
+    [Tooltip("화판에 거는 범위. 슬롯을 중심으로 한 상자의 크기(집 로컬 기준)다.")]
+    [SerializeField] private Vector3 _easelZoneSize = new Vector3(5f, 4f, 5f);
 
     // 아래 값들은 집 크기에 따라 달라진다. 예전엔 Small 오두막(5.4 x 7.1) 값이 코드에 박혀
     // 있어서, 큰 집으로 바꾸면 깃발이 지붕에 묻히고 전시 슬롯이 어긋났다. 기본값은 그 Small
@@ -107,6 +110,48 @@ public sealed class House : MonoBehaviour
     }
 
     /// <summary>
+    /// 그림이 이 집 <b>화판 앞</b>에 와 있는지입니다.
+    /// </summary>
+    /// <summary>
+    /// 그림이 이 집 <b>화판 존</b> 안에 있는지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>배달 존과 완전히 다른 자리입니다.</b> 배달 존은 문 <b>바깥</b> 앞마당
+    /// (z=-5.8 ~ -7.8)에 반경 4m 로 있고, 이젤은 집 <b>안쪽</b>(-3.1, 1.2, 0.2)에
+    /// 있습니다 — 둘 사이가 6.8~8.6m 라 <b>이젤에 있는 그림은 배달 존 밖</b>입니다.
+    ///
+    /// 그래서 거는 판정에 "집 안에 있는가"(2415 소유권)를 쓰면 <b>영영 성립하지
+    /// 않습니다</b>. 이젤에 다가갈수록 조건에서 멀어집니다. 실제로 그랬습니다.
+    ///
+    /// 반경이 아니라 <b>상자</b>인 것은, 이젤이 구석에 있어 반경으로는 "이젤 앞"과
+    /// "문 앞"이 겹치기 때문입니다. 상자는 방 모양에 맞춰 인스펙터에서 조정합니다.
+    /// </remarks>
+    /// <summary>슬롯 기준 상대 좌표입니다(집 로컬 축). 진단용이며 슬롯이 없으면 zero 입니다.</summary>
+    public Vector3 OffsetFromDisplaySlot(Vector3 worldPosition)
+    {
+        if (!_initialized) EnsureInitialized();
+        if (_displaySlot == null) return Vector3.zero;
+
+        return transform.InverseTransformPoint(worldPosition) -
+            transform.InverseTransformPoint(_displaySlot.position);
+    }
+
+    /// <summary>이 자리가 화판 존 안인지입니다.</summary>
+    public bool IsInEaselZone(Vector3 worldPosition)
+    {
+        if (!_initialized) EnsureInitialized();
+        if (_displaySlot == null) return false;
+
+        Vector3 offset = OffsetFromDisplaySlot(worldPosition);
+        return Mathf.Abs(offset.x) <= _easelZoneSize.x * .5f
+            && Mathf.Abs(offset.y) <= _easelZoneSize.y * .5f
+            && Mathf.Abs(offset.z) <= _easelZoneSize.z * .5f;
+    }
+
+    public bool IsAtDisplaySlot(Painting painting) =>
+        painting != null && IsInEaselZone(painting.transform.position);
+
+    /// <summary>
     /// 그림이 이 집에 들어왔음을 서버에 알립니다.
     /// </summary>
     /// <remarks>
@@ -172,47 +217,78 @@ public sealed class House : MonoBehaviour
         ArtworkHouseReporter.ReportExited(this, painting);
     }
 
+    // <b>자동 포획(OnTriggerStay)은 없앴습니다.</b> 예전에는 배달 존 안에 놓인 그림을
+    // 집이 스스로 실내 이젤로 빨아들였습니다. 그래서 집 안에서 그림을 내려놓기만 해도
+    // 이젤로 순간이동했고, 훔친 그림을 현관에 버려 둘 수도 없었습니다.
+    //
+    // 이제 거는 것은 <b>사람이 E 로</b> 합니다 — 아래 IPaintingPlacementTarget 구현이
+    // 그 자리이고, 확정은 서버를 한 바퀴 돌아 모두의 화면에서 같이 걸립니다.
+    // 귀속(점수)은 이것과 무관하게 집 구역에 들어오는 순간 정해집니다
+    // (<see cref="SecureToThisHouse"/>).
+
+    // ------------------------------------------------- IPaintingPlacementTarget
+
+    private void OnEnable() => PaintingPlacementTargets.Register(this);
+
+    private void OnDisable() => PaintingPlacementTargets.Unregister(this);
+
+    /// <summary>화판 앞이라고 볼 거리입니다. 배달 존(4m)보다 좁습니다 — 마당에 서서
+    /// 걸리면 "화판 앞에 갔을 때"가 아닙니다.</summary>
+    /// <remarks>
+    /// <b>거는 조건(<see cref="IsAtDisplaySlot"/>)과 같은 값이어야 합니다.</b> 예전에는
+    /// 안내 문구는 사람 기준 2.2m, 실제 걸기는 그림 기준 2.6m 으로 <b>서로 다른 것을
+    /// 재고</b> 있었습니다. 그러면 문구가 떠도 안 걸리거나 그 반대가 생겨, 플레이어는
+    /// 무엇이 조건인지 알 수 없습니다.
+    /// </remarks>
+    public float PlacementRange => Mathf.Max(_easelZoneSize.x, _easelZoneSize.z) * .5f;
+
+    public string PlacementPromptText => "E : 화판에 걸기";
+
+    public Transform PlacementAnchor
+    {
+        get
+        {
+            if (!_initialized) EnsureInitialized();
+            return _displaySlot;
+        }
+    }
+
     /// <summary>
-    /// 이 집 구역에 놓여 있는 그림을 이젤에 올립니다. <b>그린 사람의 집에서만</b> 합니다.
+    /// <b>내 집의 화판에 내 그림만</b> 걸 수 있습니다.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>주인 조건이 핵심입니다.</b> 예전에는 어느 집이든 배달 존에 들어온 그림을 전부
-    /// 빨아들였습니다. 그래서 훔친 그림을 도둑의 집에 놓으면 도둑의 이젤에 걸렸고,
-    /// 현관 앞에 버려 두는 것도 불가능했습니다. 이제 그림은 <b>그린 사람의 이젤</b>에만
-    /// 올라갑니다 — 도둑의 집에 가져다 놓으면 바닥에 그대로 있습니다.
-    /// </para>
-    /// <para>
-    /// <b>소유권은 이것과 무관합니다.</b> 귀속은 집 구역에 들어오는 순간
-    /// (<see cref="SecureToThisHouse"/>) 정해지므로, 바닥에 놓인 훔친 그림도 도둑의
-    /// 점수가 됩니다. 걸리는 자리만 원작자 집으로 묶어 둔 것입니다.
-    /// </para>
-    /// <para>
-    /// <b>왜 사람이 거는 동작이 아니라 자동인가.</b> 한 번 그렇게 만들었다가 되돌렸습니다.
-    /// "이 그림이 이 집에 걸렸다"를 모두에게 알리는 경로가 없어서(2405 배치를 부르는 곳이
-    /// 아직 없습니다) 건 사람 화면에서만 옮겨졌고, 서버는 여전히 그 사람이 들고 있다고
-    /// 믿어 상호작용이 잠겼습니다. 자동 규칙은 모든 클라이언트가 <b>각자 같은 판단</b>을
-    /// 하므로 전파가 필요 없습니다. 사람이 거는 동작은 배치 패킷이 붙은 뒤의 일입니다.
-    /// </para>
+    /// 두 조건을 다 봅니다.
+    /// <list type="bullet">
+    ///   <item>이 집의 주인이 <b>나</b>여야 합니다 — 남의 집에 대신 걸어 주지 못합니다.</item>
+    ///   <item>그림을 그린 사람이 <b>이 집 주인</b>이어야 합니다 — 훔쳐 온 그림을 자기
+    ///         화판에 거는 것은 규칙으로 막혀 있습니다. 그 그림의 <b>점수</b>는 여전히
+    ///         훔쳐 온 사람 것이지만(집 진입 시점 귀속), 걸리지는 않고 바닥에 남습니다.</item>
+    /// </list>
     /// </remarks>
-    private void OnTriggerStay(Collider other)
+    public bool CanAccept(CarryableObject held, Vector3 interactorPosition)
     {
-        Painting painting = other.GetComponentInParent<Painting>();
-        if (painting == null) return;
+        if (held == null || string.IsNullOrEmpty(_ownerLabel)) return false;
+        if (!MatchIdentity.IsLocal(_ownerLabel)) return false;
 
-        // 그린 사람의 집이 아니면 올리지 않습니다.
-        if (string.IsNullOrEmpty(_ownerLabel) || painting.OwnerLabel != _ownerLabel) return;
+        Painting painting = held.GetComponent<Painting>();
+        if (painting == null || painting.OwnerLabel != _ownerLabel) return false;
 
-        CarryableObject carryable = painting.GetComponent<CarryableObject>();
-        if (carryable != null && carryable.IsHeld) return;
+        if (!_initialized) EnsureInitialized();
+        if (_displaySlot == null) return false;
 
-        if (painting.CurrentHouse == this) return;
+        // 이미 걸려 있으면 다시 걸 것이 없습니다.
+        if (painting.CurrentHouse == this && !held.IsHeld) return false;
 
-        // 폭발로 방금 튕겨 나간 그림은 잠시 붙잡지 않습니다. 배달 존이 반경 4m로 넓어서
-        // 바로 재포획하면 날아가려는 순간 전시 위치로 빨려 들어갑니다.
-        if (painting.IsHouseCaptureBlocked) return;
+        // <b>거는 조건과 같은 판정입니다.</b> 예전에는 문구는 사람 기준 반경, 실제
+        // 걸기는 그림 기준 반경으로 서로 다른 것을 재서, 문구가 떠도 안 걸렸습니다.
+        return IsInEaselZone(interactorPosition);
+    }
 
-        ReceivePainting(painting);
+    public void PlaceLocally(CarryableObject held)
+    {
+        if (held == null) return;
+        Painting painting = held.GetComponent<Painting>();
+        if (painting != null) ReceivePainting(painting);
     }
 
     /// <summary>

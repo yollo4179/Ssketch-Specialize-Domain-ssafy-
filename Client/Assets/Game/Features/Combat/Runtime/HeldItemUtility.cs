@@ -282,7 +282,8 @@ public static class HeldItemUtility
         Transform parent = rig != null && rig.RightHand != null ? rig.RightHand : character;
         if (socket.parent != parent) socket.SetParent(parent, false);
         socket.localPosition = NetworkMeleeLocalPosition;
-        socket.localRotation = NetworkMeleeLocalRotation;
+        socket.localRotation = NetworkMeleeLocalRotation *
+            (rig != null ? rig.ItemGripCorrection : Quaternion.identity);
         return socket;
     }
 
@@ -424,6 +425,13 @@ public static class HeldItemUtility
         }
 
         socket.localPosition = desiredOffset;
+        if (!isFirstPerson && useCharacterModePose &&
+            desiredParent != null && player != null)
+        {
+            CharacterRig gripRig = player.GetComponent<CharacterRig>();
+            if (gripRig != null && desiredParent == gripRig.RightHand)
+                desiredRotation *= gripRig.ItemGripCorrection;
+        }
         socket.localRotation = desiredRotation;
     }
 
@@ -437,7 +445,7 @@ public static class HeldItemUtility
             if (existing.parent != rig.RightHand)
                 existing.SetParent(rig.RightHand, false);
             existing.localPosition = GunPointLocalPosition;
-            existing.localRotation = GunPointLocalRotation;
+            existing.localRotation = GunPointLocalRotation * rig.ItemGripCorrection;
             return existing;
         }
 
@@ -445,7 +453,7 @@ public static class HeldItemUtility
         Transform pointTransform = point.transform;
         pointTransform.SetParent(rig.RightHand, false);
         pointTransform.localPosition = GunPointLocalPosition;
-        pointTransform.localRotation = GunPointLocalRotation;
+        pointTransform.localRotation = GunPointLocalRotation * rig.ItemGripCorrection;
         return pointTransform;
     }
 
