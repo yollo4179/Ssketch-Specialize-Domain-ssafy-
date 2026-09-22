@@ -1064,6 +1064,20 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     {
         if (_weapon.PooledProjectileId == ePrefabId.NONE || _poolScope == null) return false;
 
+        // 등록 여부를 먼저 봅니다. <see cref="PoolScope.Rent"/> 는 등록되지 않은 번호에
+        // <b>예외를 던집니다</b>. 그 예외는 Use() 밖으로 빠져나가는데, 총구 불꽃·반동·
+        // 발사음은 이미 그 위에서 냈습니다 — 그래서 <b>"쏘는 시늉은 하는데 아무것도
+        // 안 나가는"</b> 모습이 됩니다. 로켓만 이 경로를 쓰고 연막탄·섬광탄은 공용
+        // 투사체를 써서, 같은 밤 아이템인데 한쪽만 조용히 죽는 원인이 됩니다.
+        if (!_poolScope.TryGetPoolInfo(_weapon.PooledProjectileId, out _))
+        {
+            LogPrinter.LogWarning(
+                $"[무기] {_weapon.DisplayName} 의 전용 투사체 Pool({_weapon.PooledProjectileId})이 "
+                + "이 클라이언트에 등록돼 있지 않습니다. 공용 투사체로 대신 쏩니다 — "
+                + "InGameEntryPoint 가 CombatSliceBootstrap.PrepareSharedCombat 을 불렀는지 확인하십시오.");
+            return false;
+        }
+
         PoolableObject pooled = _poolScope.Rent(_weapon.PooledProjectileId);
         if (pooled == null) return false;
 

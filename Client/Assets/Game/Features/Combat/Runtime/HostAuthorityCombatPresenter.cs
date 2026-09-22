@@ -110,7 +110,14 @@ public sealed class HostAuthorityCombatPresenter : MonoBehaviour
     private void OnShotConfirmed(ConfirmedShot shot)
     {
         if (!_configured) return;
-        if (shot.Outcome == HostAttackOutcome.Rejected) return;
+        if (shot.Outcome == HostAttackOutcome.Rejected)
+        {
+            // 호스트가 거절한 발사입니다. 쏜 사람 화면에는 이미 로컬 연출이 나간 뒤라,
+            // 이 줄이 없으면 <b>연출은 났는데 아무 일도 없는</b> 상태로만 보입니다.
+            LogPrinter.LogWarning($"[HostAttack] 거절된 발사 — actor={shot.ActorEntityIdentifier} "
+                + $"shot={shot.ShotIdentifier} result={shot.Result} local={shot.IsLocalActor}");
+            return;
+        }
 
         PresentAttackState(shot);
 
@@ -392,6 +399,11 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         // 그건 wire 변경이므로 여기에서는 하지 않습니다.
         if (IsAttackBlocked(weapon.Component, input))
         {
+            // 거절 사유를 남깁니다. 지금까지 이 두 갈래는 조용히 Rejected 만 돌려줬고,
+            // 쏜 사람 화면에는 <b>로컬로 그린 연출만</b> 남아 "쏘는 시늉은 하는데
+            // 아무 일도 안 일어난다"로 보였습니다.
+            LogPrinter.LogWarning($"[HostAttack] 조준 중이 아니라 거절 — "
+                + $"actor={actor.EntityIdentifier} aiming={input.IsAiming}");
             await SendResult(actor, input, weapon, hostTick, HostAttackOutcome.Rejected,
                 HostObjectResultCode.Rejected, actor.transform.position, actor.transform.position,
                 Vector3.zero, 0, actor.EntityIdentifier);
@@ -402,6 +414,8 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         if (_cooldownUntilTickByWeapon.TryGetValue(weapon.Replica.EntityIdentifier, out uint until) &&
             SequenceComparison.IsNewer(until, hostTick))
         {
+            LogPrinter.LogWarning($"[HostAttack] 쿨타임이라 거절 — "
+                + $"actor={actor.EntityIdentifier} until={until} now={hostTick}");
             await SendResult(actor, input, weapon, hostTick, HostAttackOutcome.Rejected,
                 HostObjectResultCode.Rejected, actor.transform.position, actor.transform.position,
                 Vector3.zero, 0, actor.EntityIdentifier);
