@@ -106,7 +106,16 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
         ushort entityIdentifier = _resolveEntityIdentifier(held);
         if (entityIdentifier == 0)
         {
+            // 집기 쪽과 같은 이유로 경고를 남깁니다. 여기서 조용히 true 를 돌려주면
+            // 호출자는 "중재자가 처리했다"고 믿고 로컬 처리도 건너뛰어, 화면에는
+            // <b>R 을 눌렀는데 그림이 손에 그대로 붙어 있는 것</b>만 보입니다 —
+            // 입력이 안 들어온 것인지, EntityId 가 아직 없는 것인지, 서버가 거절한
+            // 것인지 갈릴 방법이 없었습니다.
             CommandsRejected++;
+            LogPrinter.LogWarning(
+                "[Carry] 네트워크 Entity 가 없어 놓기를 보내지 않았습니다 — " +
+                $"object={(held != null ? held.name : "(없음)")}. " +
+                "그림이면 2401 로 EntityId 가 붙기 전입니다.");
             return true;
         }
 
@@ -158,7 +167,16 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
     private void ApplyLocalHolding(WorldObjectState state)
     {
         ushort local = _objects.LocalEntityIdentifier;
-        if (local == 0) return;
+        if (local == 0)
+        {
+            // 내 EntityId 를 모르면 확정이 와도 손에 붙지도, 손에서 떨어지지도 않습니다.
+            // 조용히 지나가면 "서버는 확정했는데 화면만 안 바뀐다"가 되어, 입력 문제와
+            // 구분되지 않습니다.
+            LogPrinter.LogWarning(
+                "[Carry] 내 EntityId 를 아직 몰라 확정을 적용하지 못했습니다 — " +
+                $"object={state.EntityIdentifier} holder={state.HolderEntityIdentifier}");
+            return;
+        }
 
         bool nowMine = state.HolderEntityIdentifier == local;
 
@@ -184,7 +202,12 @@ public sealed class NetworkedCarryArbiter : ICarryArbiter, IDisposable
             if (!result.IsSuccess)
             {
                 CommandsRejected++;
-                LogPrinter.Log(LogTag.WorldObject, $"[WorldObject] 서버가 명령을 거절했습니다: {result.Result}");
+
+                // 경고로 냅니다. 예전에는 LogTag.WorldObject 였는데 그 태그는 <b>기본이
+                // 꺼짐</b>이라(LogPrinter.TagEnabled), 서버가 집기·놓기를 거절해도 화면에도
+                // 로그에도 아무것도 남지 않았습니다 — "R 을 눌렀는데 그림이 그대로"의
+                // 원인을 가리는 자리였습니다.
+                LogPrinter.LogWarning($"[Carry] 서버가 명령을 거절했습니다: {result.Result}");
             }
         }
         catch (OperationCanceledException) { }

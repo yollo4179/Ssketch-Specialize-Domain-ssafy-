@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -114,6 +114,59 @@ public static class MatchResult
         public float AverageScore;
         public int Round;
     }
+
+    /// <summary>
+    /// 한 라운드에 걸렸던 그림 한 점의 기록입니다. 엔딩에서 "1차·2차·3차에 무엇을
+    /// 그렸고 몇 점이었나"를 되짚어 보여 주는 데 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// AI 결과는 진단용으로 남기지만 현재 점수와 대표작 선택에는 사람 평가 평균만 씁니다.
+    /// </remarks>
+    public sealed class RoundArtwork
+    {
+        public int Round;
+        public Texture2D Texture;
+        public string ArtistLabel;      // 그린 사람 (표시용 이름)
+        public string ScoringLabel;     // 점수를 가져간 사람 (도둑질이면 다름)
+        public bool WasStolen;
+        public int HumanScore;          // 사람 평가 평균(0~5, 정수 반올림)
+        public int AiScore;             // AI 판정 0~10, 없으면 -1
+        public int TotalScore;          // 현재는 HumanScore와 같음
+    }
+
+    private static readonly List<RoundArtwork> _roundArtworks = new List<RoundArtwork>();
+
+    /// <summary>라운드 순서대로 쌓인 그림 기록입니다. 엔딩이 그대로 훑어 그립니다.</summary>
+    public static IReadOnlyList<RoundArtwork> RoundArtworks => _roundArtworks;
+
+    /// <summary>라운드가 끝날 때 그림 한 점을 기록합니다. 인게임 씬을 떠나면 그림
+    /// 오브젝트가 사라지므로 <b>그 전에</b> 떠 둔 사진을 받습니다.</summary>
+    public static void AddRoundArtwork(RoundArtwork artwork)
+    {
+        if (artwork == null || artwork.Texture == null) return;
+
+        // 같은 라운드·같은 그린이가 두 번 들어오면 뒤엣것으로 바꿉니다 — 재정산이
+        // 돌아도 목록이 늘어나지 않아야 합니다.
+        for (int index = 0; index < _roundArtworks.Count; index++)
+        {
+            RoundArtwork existing = _roundArtworks[index];
+            if (existing.Round != artwork.Round ||
+                existing.ArtistLabel != artwork.ArtistLabel)
+            {
+                continue;
+            }
+
+            if (existing.Texture != null && existing.Texture != artwork.Texture)
+            {
+                ReleaseTexture(existing.Texture);
+            }
+
+            _roundArtworks[index] = artwork;
+            return;
+        }
+
+        _roundArtworks.Add(artwork);
+    }
     private static readonly Dictionary<string, Artwork> _artworks = new Dictionary<string, Artwork>();
     /// <summary>
     /// 이 판의 우승자입니다. 없으면 null 이고, 엔딩은 발표 대신 안내 문구를 띄웁니다.
@@ -205,10 +258,12 @@ public static class MatchResult
     /// <summary>최고작을 그린 사람의 표시 이름. 사진이 없으면 비어 있습니다.</summary>
     public static string BestPaintingArtist { get; private set; }
 
-    /// <summary>최고작이 받은 점수입니다. 참가자들이 각자 매긴 점수의 평균이라
-    /// 0~10 범위입니다 — 팀 결정 d4에 따라 미제출자는 평균에서 제외됩니다
+    /// <summary>최고작이 나온 라운드입니다.</summary>
+    public static int BestPaintingRound { get; private set; }
+
+    /// <summary>최고작이 받은 사람 평가 평균입니다. 0~5이며 미제출자는 평균에서 제외됩니다
     /// (<see cref="PaintingReview.RoundScore"/>).</summary>
-    public static int BestPaintingScore { get; private set; }
+    public static float BestPaintingScore { get; private set; }
 
     /// <summary>
     /// 표시용 1위입니다. <see cref="RequiresDeathmatch"/>가 true면 <b>이 값만 보고
@@ -273,7 +328,7 @@ public static class MatchResult
     /// 라운드마다 최고작 후보를 갱신합니다 — 지금까지의 최고점보다 높을 때만 사진을
     /// 새로 뜹니다. 보관 그림도 인게임 씬을 떠날 때 사라지므로 그 전에 불러야 합니다.
     /// </summary>
-    public static void OfferBestPainting(Texture2D snapshot, string artist, int score)
+    public static void OfferBestPainting(Texture2D snapshot, string artist, float score, int round)
     {
         if (snapshot == null)
         {
@@ -282,18 +337,19 @@ public static class MatchResult
 
         if (BestPainting != null && score <= BestPaintingScore)
         {
-            Object.Destroy(snapshot);
+            ReleaseTexture(snapshot);
             return;
         }
 
         if (BestPainting != null)
         {
-            Object.Destroy(BestPainting);
+            ReleaseTexture(BestPainting);
         }
 
         BestPainting = snapshot;
         BestPaintingArtist = artist;
         BestPaintingScore = score;
+        BestPaintingRound = round;
     }
 
     /// <summary>매치가 끝날 때 순위를 확정합니다. 최고작 사진은 그대로 둡니다.</summary>
@@ -401,12 +457,13 @@ public static class MatchResult
 
         if (BestPainting != null)
         {
-            Object.Destroy(BestPainting);
+            ReleaseTexture(BestPainting);
             BestPainting = null;
         }
 
         BestPaintingArtist = null;
         BestPaintingScore = 0;
+        BestPaintingRound = 0;
         Ranking = new List<Entry>();
         TotalRounds = 0;
         RequiresDeathmatch = false;

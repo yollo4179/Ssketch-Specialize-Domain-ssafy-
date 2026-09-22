@@ -20,10 +20,10 @@ public sealed class PaintingReviewTests
     {
         PaintingReview review = Review();
 
-        Assert.IsTrue(review.ApplyConfirmedResult(7f, new[] { "좋아요" }));
+        Assert.IsTrue(review.ApplyConfirmedResult(4f, new[] { "좋아요", "멋져요", "좋습니다", "최고" }));
 
-        Assert.AreEqual(7, review.RoundScore);
-        Assert.AreEqual(7f, review.AverageScore, 0.001f);
+        Assert.AreEqual(4, review.RoundScore);
+        Assert.AreEqual(4f, review.AverageScore, 0.001f);
         Assert.AreEqual("좋아요", review.ConfirmedComments[0]);
     }
 
@@ -37,9 +37,10 @@ public sealed class PaintingReviewTests
         PaintingReview review = Review();
 
         // 서버는 미제출자를 제외해 계산한 평균만 2301에 담습니다.
-        Assert.IsTrue(review.ApplyConfirmedResult(9f, System.Array.Empty<string>()));
+        Assert.IsTrue(review.ApplyConfirmedResult(4.5f, new[] { "A", "B" }));
 
-        Assert.AreEqual(9, review.RoundScore, "미제출자를 분모에 넣어 점수가 깎였습니다.");
+        Assert.AreEqual(4.5f, review.AverageScore, 0.001f,
+            "미제출자를 네 명으로 채워 평균을 다시 계산했습니다.");
     }
 
     [Test]
@@ -61,9 +62,9 @@ public sealed class PaintingReviewTests
     {
         PaintingReview review = Review();
 
-        Assert.IsTrue(review.ApplyConfirmedResult(10f, System.Array.Empty<string>()));
+        Assert.IsTrue(review.ApplyConfirmedResult(5f, new[] { "A", "B", "C", "D" }));
 
-        Assert.AreEqual(10, review.RoundScore);
+        Assert.AreEqual(5, review.RoundScore);
     }
 
     /// <summary>
@@ -77,9 +78,9 @@ public sealed class PaintingReviewTests
 
         Assert.AreEqual(3, review.RoundScore, "제출 전이면 자동 점수여야 합니다.");
 
-        review.SubmitLocalReview(8, "좋다");
+        review.SubmitLocalReview(5, "좋다");
 
-        Assert.AreEqual(8, review.RoundScore);
+        Assert.AreEqual(5, review.RoundScore);
         Assert.IsTrue(review.HasLocalReview);
         Assert.IsFalse(review.IsLocalReviewSent, "보내기 전인데 전송으로 표시됐습니다.");
     }
@@ -88,9 +89,9 @@ public sealed class PaintingReviewTests
     public void 확정이_오면_로컬_점수를_대체한다()
     {
         PaintingReview review = Review();
-        review.SubmitLocalReview(10, string.Empty);
+        review.SubmitLocalReview(5, string.Empty);
 
-        review.ApplyConfirmedResult(5f, System.Array.Empty<string>());
+        review.ApplyConfirmedResult(5f, new[] { "A", "B" });
 
         Assert.AreEqual(5, review.RoundScore, "확정보다 로컬 점수가 이겼습니다.");
         Assert.IsTrue(review.IsLocalReviewConfirmed);
@@ -105,15 +106,15 @@ public sealed class PaintingReviewTests
     {
         PaintingReview review = Review();
 
-        Assert.IsTrue(review.ApplyConfirmedResult(9f, System.Array.Empty<string>()));
-        Assert.AreEqual(9, review.RoundScore);
+        Assert.IsTrue(review.ApplyConfirmedResult(3f, new[] { "A", "B", "C" }));
+        Assert.AreEqual(3, review.RoundScore);
 
-        Assert.IsTrue(review.ApplyConfirmedResult(10f, System.Array.Empty<string>()));
-        Assert.AreEqual(10, review.RoundScore);
+        Assert.IsTrue(review.ApplyConfirmedResult(5f, new[] { "A", "B" }));
+        Assert.AreEqual(5, review.RoundScore);
     }
 
     [Test]
-    public void 점수는_0에서_10_사이로_묶인다()
+    public void 개인_점수는_0에서_5_사이로_묶인다()
     {
         PaintingReview review = Review();
 

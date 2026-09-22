@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -27,6 +27,8 @@ public static class MatchResultBuilder
         }
 
         PaintingReview best = null;
+        float bestScore = float.MinValue;
+
         foreach (PaintingReview review in match.CurrentRoundPaintings)
         {
             if (review == null || review.Painting == null)
@@ -35,12 +37,33 @@ public static class MatchResultBuilder
                 continue;
             }
 
-            if (best == null || review.RoundScore > best.RoundScore)
+            int total = review.CombinedRoundScore;
+            float artworkScore = review.AverageScore;
+
+            // 최고작은 서버가 확정한 사람 평가 평균(0~5)으로 고릅니다.
+            if (best == null || artworkScore > bestScore)
             {
                 best = review;
+                bestScore = artworkScore;
             }
+
             MatchResult.OfferParticipantPainting(review.ArtistLabel, Snapshot(review.Painting),
-                review.AverageScore, review.RoundNumber);
+                artworkScore, review.RoundNumber);
+
+            // 엔딩에서 라운드별로 되짚어 보여 줄 기록입니다.
+            MatchResult.AddRoundArtwork(new MatchResult.RoundArtwork
+            {
+                Round = review.RoundNumber,
+                Texture = Snapshot(review.Painting),
+                ArtistLabel = match.DisplayNameOf(review.ArtistLabel),
+                ScoringLabel = string.IsNullOrEmpty(review.ScoringLabel)
+                    ? string.Empty
+                    : match.DisplayNameOf(review.ScoringLabel),
+                WasStolen = review.WasStolen,
+                HumanScore = review.RoundScore,
+                AiScore = review.HasAiScore ? review.AiScore : -1,
+                TotalScore = total,
+            });
         }
 
         if (best == null)
@@ -50,7 +73,7 @@ public static class MatchResultBuilder
 
         Texture2D snapshot = Snapshot(best.Painting);
         MatchResult.OfferBestPainting(
-            snapshot, match.DisplayNameOf(best.ArtistLabel), best.RoundScore);
+            snapshot, match.DisplayNameOf(best.ArtistLabel), bestScore, best.RoundNumber);
     }
 
     /// <summary>매치가 끝나는 순간 순위를 굳힙니다.</summary>

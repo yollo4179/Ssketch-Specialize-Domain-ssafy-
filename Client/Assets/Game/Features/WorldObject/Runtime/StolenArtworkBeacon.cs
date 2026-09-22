@@ -30,7 +30,15 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
     /// <summary>그림 중심에서 기둥 밑동까지의 높이입니다. 바닥을 파고들지 않게 합니다.</summary>
     private const float BaseOffset = -0.5f;
 
-    private static readonly Color BeamColor = new Color(1f, 0.82f, 0.28f, 0.42f);
+    /// <summary>기둥 색입니다. 알파가 낮을수록 연합니다.</summary>
+    /// <remarks>
+    /// 처음 값(a=0.42)은 너무 진해서 기둥이 그림과 주변을 가렸습니다. 찾는 표시이지
+    /// 화면을 채우는 연출이 아니므로 옅게 둡니다.
+    /// </remarks>
+    private static readonly Color BeamColor = new Color(1f, 0.88f, 0.45f, 0.18f);
+
+    /// <summary>스스로 내는 빛입니다. 1을 넘겨야 HDR 로 번져 "빛나는" 느낌이 납니다.</summary>
+    private static readonly Color GlowColor = new Color(1f, 0.78f, 0.25f) * 2.2f;
 
     /// <summary>실린더 메시입니다. 모든 빛기둥이 같은 것을 함께 씁니다.</summary>
     private static Mesh _cylinderMesh;
@@ -77,6 +85,8 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
         Color color = BeamColor;
         color.a = Mathf.Lerp(BeamColor.a * 0.45f, BeamColor.a, pulse);
         _material.SetColor("_BaseColor", color);
+        // 발광도 같이 흔듭니다. 이것만 고정하면 깜빡임이 거의 안 보입니다.
+        _material.SetColor("_EmissionColor", GlowColor * Mathf.Lerp(0.55f, 1f, pulse));
 
         // 자리와 각도를 <b>월드 기준으로</b> 다시 잡습니다.
         //
@@ -138,17 +148,35 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
     /// </remarks>
     private static Material BuildBeamMaterial()
     {
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        // <b>Unlit 을 쓰면 빌드에서 보라색이 됩니다.</b> 그 셰이더는 Always Included 에도
+        // 없고 씬 재질도 쓰지 않아 빌드에서 스트립됩니다. 그러면 Shader.Find 가 null 을
+        // 돌려주고 new Material(null) 이 Unity 의 마젠타 대체 재질이 됩니다 — 에디터에서는
+        // 멀쩡하고 빌드에서만 보라색으로 나오는 이유입니다.
+        //
+        // Lit 은 씬 재질이 쓰고 있어 항상 빌드에 들어갑니다(House.BuildFlag 도 이것을 씁니다).
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null)
+        {
+            LogPrinter.LogWarning("[빛기둥] URP/Lit 셰이더를 찾지 못했습니다 — 기둥이 보라색으로 나옵니다.");
+            shader = Shader.Find("Sprites/Default");
+        }
+
         Material material = new Material(shader);
 
-        material.SetFloat("_Surface", 1f);
-        material.SetFloat("_Blend", 2f);
+        material.SetFloat("_Surface", 1f);   // Transparent
+        material.SetFloat("_Blend", 2f);     // Additive — 겹칠수록 밝아집니다
         material.SetFloat("_ZWrite", 0f);
         material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
         material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         material.SetColor("_BaseColor", BeamColor);
+
+        // Lit 은 빛을 받아야 보이므로, 밤에 어두워지지 않도록 스스로 빛나게 합니다.
+        // "연하지만 빛나는" 느낌은 알파를 낮게 두고 발광을 올려서 만듭니다.
+        material.EnableKeyword("_EMISSION");
+        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+        material.SetColor("_EmissionColor", GlowColor);
 
         return material;
     }

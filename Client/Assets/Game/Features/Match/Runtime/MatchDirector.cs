@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -369,7 +369,9 @@ public sealed class MatchDirector
                 continue;
             }
 
-            roundTotals[scoringLabel] += review.RoundScore;
+            // 사람 점수(평균) + AI 판정. AI가 없으면 사람 점수만 들어갑니다 — AI 기능이
+            // 꺼져 있을 때 점수가 달라지지 않아야 합니다.
+            roundTotals[scoringLabel] += review.CombinedRoundScore;
 
             if (review.WasStolen)
             {

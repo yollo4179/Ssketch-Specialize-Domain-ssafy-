@@ -84,7 +84,11 @@ public sealed class UI_DayStatus : UIFixed
     private void Render()
     {
         var phase = PhaseController.Current;
-        bool visible = phase != null && !phase.IsMatchOver && !PhaseTransitionCutscene.IsPlaying;
+        // 결투는 마지막 라운드의 낮/밤/평가 HUD를 이어받는 페이즈가 아닙니다.
+        // PhaseController의 일반 페이즈 값은 결투 중에도 직전 값을 유지하므로,
+        // 실제 결투 무대가 열려 있는지를 별도로 확인해야 잔상이 남지 않습니다.
+        bool visible = phase != null && !phase.IsMatchOver && !phase.IsDeathmatchRunning &&
+            !PhaseTransitionCutscene.IsPlaying;
         _body.SetActive(visible);
         if (!visible) return;
         // 그림 편집 중에는 오른쪽 그리기 패널이 주제를 보여 주고, 가운데 카드는 그림 면을 가린다.

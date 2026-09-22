@@ -1,0 +1,376 @@
+# -*- coding: utf-8 -*-
+"""SSketch 그림 판정 프록시.
+
+Unity 클라이언트가 그린 캔버스를 보내면, GMS(SSAFY AI 게이트웨이)를 거쳐 비전 모델에
+묻고 0~10점과 한 줄 평을 돌려줍니다.
+
+왜 Unity가 GMS를 직접 부르지 않고 이 프록시를 두는가:
+
+  1. GMS 문서가 "클라이언트 코드에 키를 하드코딩하지 말라"고 명시합니다. Unity 빌드에
+     들어간 문자열은 추출됩니다.
+  2. 4인이 각자 호출하면 같은 그림에 서로 다른 점수가 나옵니다. 판정은 한 곳에서
+     한 번만 일어나야 합니다.
+  3. 모델·프롬프트·점수 기준을 바꿀 때 클라이언트를 다시 빌드하지 않아도 됩니다.
+
+이 배치는 `Client/Docs/PROJECT_STRUCTURE.md`가 이미 그려 둔 경계와 같습니다:
+    Drawing 기능 → Backend 클라이언트 → 우리 서버 → 외부 AI API
+
+의존성이 없습니다(표준 라이브러리만). `python server.py` 로 띄웁니다.
+"""
+
+import base64
+import json
+import os
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+GMS_BASE = "https://gms.ssafy.io/gmsapi"
+OPENAI_PATH = "/api.openai.com/v1/chat/completions"
+
+# 기본값. `.env` 로 덮어쓸 수 있습니다.
+DEFAULTS = {
+    "AI_HOST": "127.0.0.1",
+    "AI_PORT": "8765",
+    "AI_MODEL": "gpt-4o-mini",
+    "AI_TIMEOUT_SEC": "20",
+    "AI_MOCK": "0",
+}
+
+# 최대 점수와 한 줄 평 길이는 클라이언트 쪽 EvaluationProtocol 과 맞춰야 합니다
+# (Client/Assets/Game/Infrastructure/Network/Payloads/ReviewMessages.cs).
+MAXIMUM_SCORE = 10
+MAXIMUM_COMMENT_BYTES = 120
+
+# 캔버스 한 장의 상한. 512px PNG 는 보통 5~60KB 라서 넉넉한 값입니다.
+MAXIMUM_IMAGE_BYTES = 4 * 1024 * 1024
+
+# 이 문구는 짐작이 아니라 측정으로 고른 것입니다. `eval/run_eval.py` 가 같은 그림 12장을
+# 프롬프트 변형마다 보내 비교했고(2026-09-18, gpt-4o-mini), 결과는 이렇습니다:
+#
+#   변형              기대 적중   형용사 평균 차이
+#   한 덩어리 기준(옛것)   9/12        +1.5
+#   축 분리(지금 이것)    11/12       +2.8 ~ +3.0
+#   축 분리 + 예시       11/12       +2.2
+#
+# "형용사 평균 차이" 는 같은 명사를 형용사 단서만 넣고 빼서 그렸을 때 벌어지는 점수 차로,
+# 판정기가 형용사를 실제로 보는지를 재는 값입니다. **바꾸기 전에 eval 을 돌리십시오.**
+#
+# 2026-09-21: 점수 모델이 '합산' 으로 정해졌습니다. 사람은 한 명당 0~5 를 주고
+# 인원수만큼 더하고(4인이면 0~20), AI 는 그 자체로 한 축이라 0~10 을 씁니다.
+# 그래서 판정 눈금은 0~10 그대로입니다 - 위 측정값이 그대로 유효합니다.
+SYSTEM_RULES = (
+    "너는 파티 게임 'SSketch'의 그림 심사위원이다.\n"
+    "플레이어는 마우스로 60초 안에 그림을 그렸다. 서툰 낙서가 정상이고, "
+    "그림 실력 자체보다 '주제를 알아볼 수 있는가'를 우선해서 본다.\n"
+    "주제는 '형용사 + 명사' 형태다. 점수를 내기 전에 두 가지를 따로 판단한다.\n"
+    "  (1) 명사가 그림에 있는가\n"
+    "  (2) 형용사가 그림에서 드러나는가 — 크기 비교 대상, 표정, 자세, 빛, 날씨, "
+    "덧붙인 기호(Z, 눈물 등) 같은 단서로 판단한다\n"
+    "채점 규칙:\n"
+    "  0~1  백지이거나 의미 없는 선뿐\n"
+    "  2~4  명사를 알아볼 수 없음\n"
+    "  5~7  명사는 맞지만 형용사 단서가 없음\n"
+    "  8~10 명사도 맞고 형용사도 드러남\n"
+    "명사가 틀렸으면 형용사가 드러나도 4점을 넘기지 않는다.\n"
+    "seen 에는 주제를 그대로 옮겨 적지 말고, 그림에서 실제로 보이는 것만 적는다. "
+    "아무것도 알아볼 수 없으면 seen 을 빈 문자열로 둔다.\n"
+    "comment 는 한국어 한 줄 평이며 40자를 넘기지 않는다. 플레이어에게 그대로 보여 줄 "
+    "문장이므로, 못 그렸다고 비난하지 말고 무엇이 보였는지를 짚어 준다.\n"
+    "반드시 아래 JSON 하나만 출력한다. 다른 말은 쓰지 않는다.\n"
+    '{"score": 0-10 정수, "seen": "그림에서 실제로 보이는 것", '
+    '"matched": true/false, "comment": "한국어 한 줄 평"}'
+)
+
+
+def load_env():
+    """`.env` 를 읽어 환경 변수에 채웁니다. 이미 설정된 값은 덮어쓰지 않습니다."""
+    path = os.path.join(HERE, ".env")
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8-sig") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, value = line.split("=", 1)
+                os.environ.setdefault(name.strip(), value.strip())
+
+    for name, value in DEFAULTS.items():
+        os.environ.setdefault(name, value)
+
+
+def read_key():
+    """GMS Key 를 찾습니다. 값은 절대 로그에 남기지 않습니다.
+
+    찾는 순서:
+      1. 환경 변수 `GMS_KEY`
+      2. `.env` 의 `GMS_KEY`   (load_env 가 1번으로 올려놓습니다)
+      3. `GMS_KEY_FILE` 이 가리키는 파일의 첫 줄
+    """
+    key = os.environ.get("GMS_KEY", "").strip()
+    if key:
+        return key
+
+    key_file = os.environ.get("GMS_KEY_FILE", "").strip()
+    if key_file and os.path.exists(key_file):
+        with open(key_file, "r", encoding="utf-8-sig") as handle:
+            return handle.read().strip()
+
+    return ""
+
+
+def truncate_comment(text):
+    """한 줄 평을 와이어 한도(UTF-8 120바이트) 안으로 자릅니다.
+
+    한글은 한 글자가 3바이트라 40자가 상한입니다. 글자 중간에서 자르면 깨지므로
+    바이트가 아니라 글자 단위로 줄입니다.
+    """
+    text = (text or "").strip().replace("\n", " ")
+    while len(text.encode("utf-8")) > MAXIMUM_COMMENT_BYTES:
+        text = text[:-1]
+    return text
+
+
+def call_gms(key, prompt_text, image_png, model, timeout, system_rules=None):
+    """GMS 를 거쳐 비전 모델에 묻습니다. (결과, 걸린 초, 오류) 를 돌려줍니다.
+
+    `system_rules` 를 바꿔 넣을 수 있는 이유는 `eval/` 의 측정 도구가 프롬프트 여러 개를
+    같은 그림에 돌려 비교하기 때문입니다. 서버 자신은 항상 기본값을 씁니다.
+    """
+    body = {
+        "model": model,
+        # 같은 그림에 매번 다른 점수가 나오면 게임 점수로 쓸 수 없습니다.
+        # 0.2 에서 같은 그림 3회가 모두 같은 점수였습니다(2026-09-18 확인).
+        "temperature": 0.2,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system_rules or SYSTEM_RULES},
+            {"role": "user", "content": [
+                {"type": "text", "text": f"주제: {prompt_text}"},
+                {"type": "image_url", "image_url": {
+                    "url": "data:image/png;base64," + base64.b64encode(image_png).decode(),
+                    # 낙서 판정에는 저해상도로 충분하고, 토큰이 해상도에 붙습니다.
+                    "detail": "low",
+                }},
+            ]},
+        ],
+    }
+
+    request = urllib.request.Request(
+        GMS_BASE + OPENAI_PATH,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+        method="POST",
+    )
+
+    started = time.time()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=ssl.create_default_context()) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        text = payload["choices"][0]["message"]["content"]
+        return json.loads(text), time.time() - started, None
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", "replace")[:300]
+        return None, time.time() - started, f"GMS HTTP {error.code}: {detail}"
+    except json.JSONDecodeError as error:
+        return None, time.time() - started, f"모델 응답이 JSON 이 아닙니다: {error}"
+    except (KeyError, IndexError):
+        return None, time.time() - started, "모델 응답 구조가 예상과 다릅니다"
+    except Exception as error:                                  # noqa: BLE001
+        return None, time.time() - started, f"{type(error).__name__}: {error}"
+
+
+def mock_evaluate(image_png):
+    """키 없이 화면을 붙여 볼 때 쓰는 모의 판정입니다.
+
+    크레딧을 쓰지 않고, 칠한 넓이로 점수를 만듭니다 — 백지는 0점이 나오므로 화면이
+    제대로 반응하는지 확인할 수 있습니다. Pillow 가 없으면 고정 5점입니다.
+    """
+    try:
+        import io
+
+        from PIL import Image
+    except ImportError:
+        return {"score": 5, "seen": "", "matched": True, "comment": "모의 판정입니다."}
+
+    image = Image.open(io.BytesIO(image_png)).convert("L")
+    pixels = list(image.getdata())
+    painted = sum(1 for value in pixels if value < 240)
+    ratio = painted / max(1, len(pixels))
+    score = min(MAXIMUM_SCORE, int(ratio / 0.22 * MAXIMUM_SCORE))
+    return {
+        "score": score,
+        "seen": "",
+        "matched": score >= 5,
+        "comment": f"모의 판정입니다. 칠한 넓이 {ratio * 100:.1f}%",
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "SSketchAi/1.0"
+
+    # 기본 로그가 요청마다 두 줄씩 찍혀 시끄럽습니다. 필요한 줄만 직접 찍습니다.
+    def log_message(self, format, *args):                       # noqa: A002
+        pass
+
+    def _send(self, status, payload):
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):                                           # noqa: N802
+        if self.path.startswith("/healthz"):
+            self._send(200, {
+                "ok": True,
+                "model": os.environ["AI_MODEL"],
+                "mock": os.environ["AI_MOCK"] == "1",
+                "hasKey": bool(read_key()),
+            })
+            return
+
+        if self.path.startswith("/credit"):
+            key = read_key()
+            if not key:
+                self._send(503, {"error": "GMS Key 가 없습니다"})
+                return
+            request = urllib.request.Request(
+                GMS_BASE + "/key-info",
+                headers={"authorization": f"Bearer {key}"},
+                method="GET",
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=15) as response:
+                    self._send(200, json.loads(response.read().decode("utf-8")))
+            except Exception as error:                          # noqa: BLE001
+                self._send(502, {"error": f"{type(error).__name__}: {error}"})
+            return
+
+        self._send(404, {"error": "없는 경로입니다"})
+
+    def do_POST(self):                                          # noqa: N802
+        if not self.path.startswith("/evaluate"):
+            self._send(404, {"error": "없는 경로입니다"})
+            return
+
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > MAXIMUM_IMAGE_BYTES * 2:
+            self._send(413, {"error": "본문이 비었거나 너무 큽니다"})
+            return
+
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except json.JSONDecodeError as error:
+            self._send(400, {"error": f"JSON 파싱 실패: {error}"})
+            return
+
+        prompt_text = (body.get("promptText") or "").strip()
+        image_base64 = body.get("imagePngBase64") or ""
+        artwork_id = body.get("artworkId") or "-"
+
+        if not prompt_text:
+            self._send(400, {"error": "promptText 가 비었습니다"})
+            return
+
+        try:
+            image_png = base64.b64decode(image_base64, validate=True)
+        except Exception:                                       # noqa: BLE001
+            self._send(400, {"error": "imagePngBase64 를 디코딩할 수 없습니다"})
+            return
+
+        if not image_png:
+            self._send(400, {"error": "이미지가 비었습니다"})
+            return
+        if len(image_png) > MAXIMUM_IMAGE_BYTES:
+            self._send(413, {"error": f"이미지가 {MAXIMUM_IMAGE_BYTES} 바이트를 넘습니다"})
+            return
+
+        started = time.time()
+
+        if os.environ["AI_MOCK"] == "1":
+            result = mock_evaluate(image_png)
+            source, error = "mock", None
+        else:
+            key = read_key()
+            if not key:
+                self._send(503, {"error": "GMS Key 가 없습니다. AiService/.env 를 확인하십시오"})
+                return
+
+            model = os.environ["AI_MODEL"]
+            timeout = float(os.environ["AI_TIMEOUT_SEC"])
+            result, _, error = call_gms(key, prompt_text, image_png, model, timeout)
+
+            # 한 번만 다시 시도합니다. 아침 페이즈가 60초라 더 붙잡고 있을 수 없습니다.
+            if error is not None:
+                print(f"  재시도: {error}")
+                result, _, error = call_gms(key, prompt_text, image_png, model, timeout)
+            source = "gms"
+
+        elapsed_ms = int((time.time() - started) * 1000)
+
+        if error is not None or result is None:
+            print(f"[X] artwork={artwork_id} prompt={prompt_text!r} {elapsed_ms}ms {error}")
+            # 502 를 주고 점수를 지어내지 않습니다. 클라이언트가 대체 점수를 쓸지
+            # 다시 시도할지 판단하게 둡니다.
+            self._send(502, {"error": error or "판정 실패", "elapsedMs": elapsed_ms})
+            return
+
+        try:
+            score = int(result.get("score", 0))
+        except (TypeError, ValueError):
+            score = 0
+
+        payload = {
+            "score": max(0, min(MAXIMUM_SCORE, score)),
+            "matched": bool(result.get("matched", False)),
+            "seen": (result.get("seen") or "").strip(),
+            "comment": truncate_comment(result.get("comment")),
+            "model": os.environ["AI_MODEL"],
+            "source": source,
+            "elapsedMs": elapsed_ms,
+        }
+        print(f"[O] artwork={artwork_id} prompt={prompt_text!r} "
+              f"score={payload['score']} seen={payload['seen']!r} {elapsed_ms}ms")
+        self._send(200, payload)
+
+
+def main():
+    load_env()
+
+    host = os.environ["AI_HOST"]
+    port = int(os.environ["AI_PORT"])
+    mock = os.environ["AI_MOCK"] == "1"
+    key = read_key()
+
+    if not mock and not key:
+        print("[!] GMS Key 를 찾지 못했습니다.")
+        print("    AiService/.env 에 GMS_KEY=... 또는 GMS_KEY_FILE=<키 파일 경로> 를 넣으십시오.")
+        print("    키 없이 화면만 붙여 보려면 AI_MOCK=1 로 띄우면 됩니다.")
+        sys.exit(2)
+
+    print(f"SSketch AI 판정 프록시  http://{host}:{port}")
+    print(f"  모델   {os.environ['AI_MODEL']}" + ("  (모의 판정 모드)" if mock else ""))
+    print(f"  키     {'있음 (' + str(len(key)) + '자)' if key else '없음'}")
+    print(f"  경로   POST /evaluate · GET /healthz · GET /credit")
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n종료합니다.")
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    threading.current_thread().name = "main"
+    main()
