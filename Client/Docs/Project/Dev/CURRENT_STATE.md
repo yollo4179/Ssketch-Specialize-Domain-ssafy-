@@ -1,5 +1,31 @@
 # Current Implementation State
 
+## 2026-09-22 — 평가·페이즈 전환·ESC 메뉴 UI Root 레이어 편입
+
+- 평가 입력 카드 `UI_MorningReview`에 이어 평가 결과 `UI_EvaluationResultPanel`도 공용
+  `UIRoot.WindowRoot` 아래에서 표시한다. 결과 컷신 카메라는 기존처럼 씬 오브젝트가
+  소유하고, 화면만 Window 레이어로 분리했다.
+- 평가 결과 프리팹의 과거 독립 Canvas 정렬값은 WindowRoot 아래에서 비활성화한다. 부모
+  Canvas의 배율과 형제 순서를 따르므로 이후 더 높은 레이어의 UI가 정상적으로 앞에 온다.
+- `PhaseTransitionCutscene`의 레터박스·자막·암전·`UI_TimeTransition`은
+  `UIRoot.PopupRoot` 아래에서 표시한다. 런타임의 독립 Canvas와 `sortingOrder=5000`은
+  제거해 공용 Root 순서를 우회하지 않는다.
+- `PopupRoot`와 `ModalRoot` 사이에 `EscapeMenuRoot`를 추가했다. `UI_InGameMenu`와
+  `UI_Settings`만 이 레이어에 등록하며, ESC 메뉴 프리팹에 이미 있는 반투명 배경과 기존
+  동작은 그대로 유지한다. Fixed/Window/Popup/Modal/Toast/System의 기존 역할은 바꾸지 않았다.
+- 새 필드가 없는 구형/열린 씬에서도 초기화가 중단되지 않도록 `UIRoot` 검증 단계에서
+  `EscapeMenuRoot`를 찾아 연결하거나 자동 생성한다. StartScene에서 이어지는 웨이팅룸·인게임,
+  `WaitingRoomScene` 직접 실행의 런타임 UIRoot, 직렬화 UIRoot를 쓰는 `InGameSandbox`가 모두
+  같은 레이어 순서를 사용한다.
+- 두 컷신 UI는 영속 UIRoot로 옮겨진 만큼 소유 컷신이 끝날 때 명시적으로 파괴한다. 공용
+  앱이 없는 독립 에디터 프리뷰는 종전 자체 Canvas fallback을 유지한다.
+- `StartScene` 직렬화 계층과 런타임 생성 계층 모두
+  `Fixed → Window → Popup → EscapeMenu → Modal → Toast → System` 순서다.
+- Unity가 생성한 응답 파일로 Runtime과 Editor 테스트 어셈블리를 컴파일해 오류 0을 확인했다.
+  EscapeMenuRoot 형제 순서, ESC 메뉴 등록 위치, 누락 Root 자동 복구를 확인하는 Editor 테스트를
+  추가했다.
+  Unity Play Mode에서 실제 화면 겹침을 보는 검증은 아직 수행하지 않았다.
+
 ## 2026-09-21 — 밤 전용 무기 HUD 및 빈 장착 상태
 
 - `UI_WeaponCooldown`은 실제 밤 페이즈에서만 보인다. 낮·아침, 페이즈 전환 연출,

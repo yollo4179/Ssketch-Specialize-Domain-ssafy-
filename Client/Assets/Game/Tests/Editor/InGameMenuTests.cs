@@ -1,9 +1,77 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
 public sealed class InGameMenuTests
 {
+    [Test]
+    public void UI_Root은_의도한_레이어_순서를_유지한다()
+    {
+        UIRoot root = UIRoot.CreateRuntime(null);
+        try
+        {
+            Assert.AreEqual(0, root.FixedRoot.GetSiblingIndex());
+            Assert.AreEqual(1, root.WindowRoot.GetSiblingIndex());
+            Assert.AreEqual(2, root.PopupRoot.GetSiblingIndex());
+            Assert.AreEqual(3, root.EscapeMenuRoot.GetSiblingIndex());
+            Assert.AreEqual(4, root.ModalRoot.GetSiblingIndex());
+            Assert.AreEqual(5, root.ToastRoot.GetSiblingIndex());
+            Assert.AreEqual(6, root.SystemRoot.GetSiblingIndex());
+        }
+        finally
+        {
+            Object.DestroyImmediate(root.gameObject);
+        }
+    }
+
+    [Test]
+    public void ESC_메뉴는_EscapeMenuRoot에_등록된다()
+    {
+        UIRoot root = UIRoot.CreateRuntime(null);
+        UI_InGameMenu menu = null;
+        try
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Game/UI/Prefabs/UI_InGameMenu.prefab");
+            menu = Object.Instantiate(prefab).GetComponent<UI_InGameMenu>();
+            var manager = new UIManager(root);
+            manager.RegisterAll(new List<UIBase> { menu });
+
+            Assert.AreEqual(eUILayer.EscapeMenu, menu.Layer);
+            Assert.AreSame(root.EscapeMenuRoot, menu.transform.parent);
+        }
+        finally
+        {
+            if (menu != null) Object.DestroyImmediate(menu.gameObject);
+            Object.DestroyImmediate(root.gameObject);
+        }
+    }
+
+    [Test]
+    public void 기존_UIRoot에_EscapeMenuRoot가_없으면_자동으로_복구한다()
+    {
+        UIRoot root = UIRoot.CreateRuntime(null);
+        try
+        {
+            Object.DestroyImmediate(root.EscapeMenuRoot.gameObject);
+
+            Assert.DoesNotThrow(() => _ = new UIManager(root));
+            Assert.IsNotNull(root.EscapeMenuRoot);
+            Assert.AreEqual("EscapeMenuRoot", root.EscapeMenuRoot.name);
+            Assert.AreEqual(
+                root.PopupRoot.GetSiblingIndex() + 1,
+                root.EscapeMenuRoot.GetSiblingIndex());
+            Assert.AreEqual(
+                root.EscapeMenuRoot.GetSiblingIndex() + 1,
+                root.ModalRoot.GetSiblingIndex());
+        }
+        finally
+        {
+            Object.DestroyImmediate(root.gameObject);
+        }
+    }
+
     [Test]
     public void 메뉴를_닫아도_다른_UI의_차단은_유지된다()
     {

@@ -1,5 +1,29 @@
 # AI Handoff
 
+## 2026-09-22 — 평가 WindowRoot · 페이즈 전환 PopupRoot · ESC 메뉴 레이어 재배치
+
+- 브랜치: `insert-recentUI-into-properLayer`.
+- `EvaluationCutscene`은 결과 패널을 더 이상 자기 Transform 아래에 두지 않고
+  `GameInstance.Current.Services.UI.Root.WindowRoot`에 생성한다. 독립 Canvas 정렬을 끄고
+  전체 화면 RectTransform으로 맞추며, 컷신 파괴 시 이벤트 해제와 패널 파괴를 직접 한다.
+- `PhaseTransitionCutscene`은 `Overlay`를 `PopupRoot`의 전체 화면 자식으로 생성한다.
+  공용 Canvas를 사용하므로 기존 `sortingOrder=5000`은 없다. UIRoot는 씬보다 오래 사므로
+  컷신 `OnDestroy`에서 외부 Overlay도 함께 제거한다.
+- `UIRoot`에 `EscapeMenuRoot`를 `PopupRoot`와 `ModalRoot` 사이 순서로 추가했다.
+  `UI_InGameMenu`와 `UI_Settings`는 `eUILayer.EscapeMenu`를 반환해 이 Root에 등록된다.
+  별도 Dim 오브젝트를 만들지 않고 기존 `UI_InGameMenu` 프리팹의 배경을 그대로 사용한다.
+- 에디터에 이미 열려 있던 씬이나 구형 직렬화 씬에서 `_escapeMenuRoot`가 null이어도
+  `UIRoot.ValidateConfiguration()`이 같은 이름의 자식을 재연결하거나 새 Root를 생성한다.
+  `InGameSandbox` 직렬화 계층에도 Root를 추가했다. StartScene의 영속 UIRoot, WaitingRoom의
+  `SceneAppBootstrap` 런타임 UIRoot, InGameSandbox가 모두 같은 구성을 사용한다.
+- `GameInstance`가 없는 평가 결과 독립 프리뷰는 `GameInstance.Instance`를 새로 만드는 대신
+  `Current`를 확인하고 기존 AssetDatabase/자체 Canvas 경로로 fallback한다.
+- 검증: Unity 컴파일 응답 파일을 사용한 Runtime 및 Editor 테스트 어셈블리 컴파일 성공.
+  `InGameMenuTests`에 전체 Root 순서, ESC 메뉴 부모, 누락 Root 자동 복구 테스트를 추가했다.
+  Unity Play Mode 육안 검증은 남아 있다.
+- 작업 전부터 수정돼 있던 TMP 폰트 4종, URP 설정 4종, ProjectSettings 2종과 서버
+  `GameLoopService.h`는 건드리지 않았다.
+
 ## 2026-09-21 — 밤 전용 무기 HUD와 배경-only 빈 상태
 
 - `UI_WeaponCooldown`은 `PhaseController.Current`가 밤이고 매치가 진행 중이며 페이즈 전환

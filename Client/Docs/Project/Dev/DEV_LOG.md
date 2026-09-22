@@ -1,5 +1,12 @@
 # Development Log
 
+- 2026-09-22 — 평가 결과 패널을 `WindowRoot`, 페이즈 전환 Overlay와 시간 표시를
+  `PopupRoot`로 편입했다. `PopupRoot`와 `ModalRoot` 사이에 `EscapeMenuRoot`를 추가하고
+  `UI_InGameMenu`와 `UI_Settings`만 배치했다. 기존 ESC 배경 및 다른 레이어 동작은 유지했다.
+  구형/열린 씬의 누락 Root 자동 복구와 InGameSandbox 직렬화 Root를 보완해 StartScene,
+  웨이팅룸, 인게임 모두 같은 계층을 사용한다. Runtime·Editor 테스트 어셈블리 컴파일 통과,
+  Root 순서·메뉴 부모·자동 복구 Editor 테스트 추가, Play Mode 시각 검증은 미실행.
+
 - 2026-09-21 — `UI_WeaponCooldown`을 밤 페이즈 전용으로 제한하고, 밤에 무기가 없으면
   보드 배경만 남긴 채 아이콘·이름·쿨다운 바·타이머·숫자를 모두 숨기도록 변경. 무기 재획득
   및 교체 시 현재 무기 시각 요소를 복원하며, 빈 장착 상태·아이콘 교체·낮/아침 전체 숨김

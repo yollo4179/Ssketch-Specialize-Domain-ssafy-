@@ -9,7 +9,7 @@ public class UIWindow : UIBase, IPointerDownHandler
      */
     internal event Action<UIWindow> FocusRequested;
 
-    public sealed override eUILayer Layer => eUILayer.Window;
+    public override eUILayer Layer => eUILayer.Window;
 
     /// <summary>
     /// 이 창이 가장 위에 있을 때 Esc 입력을 처리합니다. 입력은 GameInstance가 한 곳에서
