@@ -218,7 +218,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
 
         // 캐릭터가 그림 상태보다 늦게 생성될 수 있으므로 현재 운반자를 주기적으로
         // 다시 적용합니다. bool 상태 적용은 멱등이므로 중복 호출해도 안전합니다.
-        SyncCarryingPresentation();
+        SyncCarryingState();
     }
 
     private void EnforceHostCarryAttachment()
@@ -697,7 +697,7 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
     private void OnObjectChanged(WorldObjectChange change)
     {
         Apply(change.Current);
-        SyncCarryingPresentation();
+        SyncCarryingState();
     }
 
     /// <summary>
@@ -715,14 +715,15 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         IReadOnlyList<WorldObjectState> objects = _objects.Objects;
 
         for (int i = 0; i < objects.Count; i++) Apply(objects[i]);
-        SyncCarryingPresentation();
+        SyncCarryingState();
     }
 
     /// <summary>
-    /// 서버가 확정한 그림 Holder를 원격 캐릭터의 운반 애니메이션 상태로 반영합니다.
-    /// 로컬 캐릭터의 자세는 PlayerInteractor가 직접 관리합니다.
+    /// 서버가 확정한 그림 Holder를 모든 캐릭터의 운반 상태로 반영합니다.
+    /// 소유권은 보지 않고 현재 Holder만 사용하므로 자기 그림과 남의 그림에 같은 규칙이
+    /// 적용됩니다. 콜백은 원격 캐릭터의 자세뿐 아니라 호스트 권위 이동 감속도 갱신합니다.
     /// </summary>
-    private void SyncCarryingPresentation()
+    private void SyncCarryingState()
     {
         if (!_configured) return;
 
@@ -739,13 +740,10 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
 
         _carrierScratch.Clear();
         IReadOnlyList<WorldObjectState> objects = _objects.Objects;
-        ushort localEntityIdentifier = _objects.LocalEntityIdentifier;
-
         for (int i = 0; i < objects.Count; i++)
         {
             WorldObjectState state = objects[i];
-            if (state.Kind != WorldObjectKind.Painting || !state.IsHeld ||
-                state.HolderEntityIdentifier == localEntityIdentifier)
+            if (state.Kind != WorldObjectKind.Painting || !state.IsHeld)
             {
                 continue;
             }
@@ -766,6 +764,12 @@ public sealed class PaintingNetworkBridge : MonoBehaviour
         foreach (ushort currentCarrier in _carrierScratch)
             _networkCarriers.Add(currentCarrier);
     }
+
+    /// <summary>
+    /// 권위 캐릭터가 뒤늦게 생성되거나 교체된 뒤 현재 서버 Holder 상태를 다시 전달합니다.
+    /// 이미 알고 있는 운반자도 true를 다시 보내므로 새 모터가 감속 상태를 복구할 수 있습니다.
+    /// </summary>
+    public void RefreshCarryingStates() => SyncCarryingState();
 
     private void Apply(WorldObjectState state)
     {

@@ -23,18 +23,19 @@ public sealed class PaintingLedger
     private uint _nextPaintingId = 1;
 
     /// <summary>
-    /// 운반 중 이동속도 배율입니다(10000 = 100%). 현재 50% 감소입니다.
+    /// 운반 중 이동속도 배율입니다(10000 = 100%). 현재 30% 감소, 즉 원래 속도의
+    /// 70%로 이동합니다.
     ///
-    /// 기획서 §7.3과 요구사항 CHS-008에는 10%로 적혀 있지만 <b>50%가 의도된 현재
-    /// 값입니다</b> — 10%는 물론 30%로도 감속이 체감되지 않아 두 번 상향한 것이고, 문서 갱신이 아직
-    /// 안 된 상태입니다. <b>운반 감속의 정의는 이 상수 하나</b>이고,
+    /// 그림의 창작자·현재 소유자와 운반자가 누구인지는 보지 않습니다. 자기 그림이든
+    /// 남의 그림이든 <b>그림을 들고 있는 모든 캐릭터</b>에게 같은 배율을 적용합니다.
+    /// <b>운반 감속의 정의는 이 상수 하나</b>이고,
     /// <see cref="PlayerMovementConfig.CarrySpeedMultiplier"/>가 이 값을 나눠 씁니다.
     ///
     /// <b>확정값은 아닙니다.</b> 기획서가 "감소율은 집과 집 사이의 거리를 기준으로
     /// 결정한다"고 적었으므로 맵이 확정되면 다시 조정됩니다. 그때 이 상수만 고치면
     /// 모터와 와이어가 함께 따라옵니다.
     /// </summary>
-    public const ushort CarryMoveSpeedRateBp = 5000;
+    public const ushort CarryMoveSpeedRateBp = 7000;
 
     /// <summary>확정이 반영될 때마다 발생합니다. 표현 계층이 이걸 보고 씬을 맞춥니다.</summary>
     public event Action<PaintingRecord> Changed;

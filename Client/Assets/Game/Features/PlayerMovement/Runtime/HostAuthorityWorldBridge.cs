@@ -219,6 +219,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
     private HostAuthorityCharacterSpawner _remotePresentation;
     private Func<int, Vector3> _spawnPoint;
     private RoomCharacterResolver _characters;
+    private Func<uint, bool> _isActorCarrying;
     private IDisposable _inputSubscription;
     private IDisposable _clockProbeSubscription;
     private IDisposable _stunLogSubscription;
@@ -321,7 +322,8 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         CharacterMotor localMotor,
         HostAuthorityCharacterSpawner remotePresentation,
         Func<int, Vector3> spawnPoint = null,
-        RoomCharacterResolver characters = null)
+        RoomCharacterResolver characters = null,
+        Func<uint, bool> isActorCarrying = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _migrationSession = session as IHostMigrationSession;
@@ -349,6 +351,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 대기실은 개울이 원점을 가로지르므로 권위 actor도 맵이 정한 자리에 세웁니다.
         _spawnPoint = spawnPoint ?? NetworkCharacterSpawner.DefaultSpawnPoint;
         _characters = characters;
+        _isActorCarrying = isActorCarrying;
         string[] commandLineArguments = Environment.GetCommandLineArgs();
         _guestVisualInterpolationEnabled =
             HostAuthorityGuestVisualInterpolator.IsEnabledFromArguments(commandLineArguments);
@@ -390,6 +393,23 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
 
     public bool TryGetActor(uint entityIdentifier, out HostAuthoritativeCharacter actor) =>
         _actors.TryGetValue(entityIdentifier, out actor) && actor != null;
+
+    /// <summary>
+    /// 서버가 확정한 그림 Holder 상태를 호스트 권위 모터에 반영합니다. 원격 actor에는
+    /// PlayerInteractor가 없으므로 이 연결이 없으면 호스트가 그림 운반자를 알고도 기본
+    /// 속도로 시뮬레이션합니다.
+    /// </summary>
+    public void SetActorCarrying(uint entityIdentifier, bool carrying)
+    {
+        if (!_actors.TryGetValue(entityIdentifier, out HostAuthoritativeCharacter actor) ||
+            actor == null)
+        {
+            return;
+        }
+
+        CharacterMotor motor = actor.GetComponent<CharacterMotor>();
+        if (motor != null) motor.SetCarrying(carrying);
+    }
 
     /// <summary>지금 이 월드에 있는 권위 캐릭터 전부입니다. 폭발처럼 <b>한 명이 아니라
     /// 범위</b>를 보는 판정이 씁니다.</summary>
@@ -835,6 +855,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
         // 갱신합니다. 권위 tick에서도 같은 Animator를 쓰면 이전 tick 명령이 최신 로컬
         // 입력을 덮어 Speed가 흔들리므로, 로컬 actor에는 Animator writer를 주지 않습니다.
         _localActor.Configure(_session.SelfEntityIdentifier, _localMotor);
+        _localMotor.SetCarrying(_isActorCarrying?.Invoke(_session.SelfEntityIdentifier) == true);
         _localActor.InputResolved += OnActorInputResolved;
         _runner.RegisterActor(_localActor);
         _actors.Add(_session.SelfEntityIdentifier, _localActor);
@@ -906,6 +927,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
             }
 
             motor.ConfigureAuthoritative(controller, rig.VisualRoot, _movementConfig);
+            motor.SetCarrying(_isActorCarrying?.Invoke(entityIdentifier) == true);
 
             // 모터가 VisualRoot 를 잡은 뒤에 되돌립니다. 앞에서 돌려도 결과는 같지만,
             // 시선의 주인이 모터라는 것을 호출 순서로 드러냅니다.
@@ -1561,7 +1583,7 @@ public sealed class HostAuthorityWorldBridge : MonoBehaviour
                 state.ExternalVelocity.x, state.ExternalVelocity.y, state.ExternalVelocity.z,
                 flags,
                 movementMode,
-                10_000,
+                state.IsCarrying ? PaintingLedger.CarryMoveSpeedRateBp : (ushort)10_000,
                 stunUntilTick, 0, 0, 0,
                 0, 0, 0, 0, 0);
         }

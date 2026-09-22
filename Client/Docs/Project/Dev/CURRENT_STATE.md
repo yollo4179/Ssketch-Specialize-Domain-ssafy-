@@ -1,5 +1,22 @@
 # Current Implementation State
 
+## 2026-09-22 — 그림 운반자 이동속도 30% 감소
+
+- 그림의 창작자·소유자·운반자 관계와 무관하게, 그림을 들고 있는 모든 플레이어는
+  걷기와 달리기 속도의 70%로 이동한다. 단일 기준값은
+  `PaintingLedger.CarryMoveSpeedRateBp = 7000`이다.
+- 서버 확정 `WorldObjectState.HolderEntityIdentifier`를 운반 여부의 기준으로 사용한다.
+  로컬 `PlayerInteractor`뿐 아니라 호스트가 시뮬레이션하는 원격 actor의
+  `CharacterMotor`에도 상태를 전달한다.
+- 호스트 snapshot은 운반 중인 actor에 `MoveSpeedRateBasisPoints=7000`과 Carrying flag를
+  싣는다. 게스트 예측 모터도 같은 값을 사용하고, 로컬 Holder 확정 직후에는 다음 snapshot을
+  기다리지 않고 0.7 배율을 먼저 반영한다.
+- 호스트 actor가 늦게 생성되거나 스킨/권위 전환으로 다시 만들어져도 현재 Holder 목록에서
+  운반 상태를 복원한다. 내려놓으면 배율은 10000(100%)으로 돌아간다.
+- 자기 그림과 남의 그림을 각각 드는 원장 테스트에 7000 적용 및 드롭 후 10000 복구를
+  추가했다. Unity 생성 응답 파일 기준 Runtime·Editor 테스트 어셈블리 컴파일은 오류 0으로
+  통과했다. 실행 중인 Unity와 겹치지 않게 별도 Test Runner/멀티플레이 육안 검증은 미실행이다.
+
 ## 2026-09-22 — 평가·페이즈 전환·ESC 메뉴 UI Root 레이어 편입
 
 - 평가 입력 카드 `UI_MorningReview`에 이어 평가 결과 `UI_EvaluationResultPanel`도 공용
