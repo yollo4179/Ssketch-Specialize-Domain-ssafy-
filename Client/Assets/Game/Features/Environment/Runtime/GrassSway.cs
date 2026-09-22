@@ -43,6 +43,31 @@ public sealed class GrassSway : MonoBehaviour
     [Tooltip("사람 목록을 다시 찾는 주기(초). 매 프레임 찾으면 낭비입니다.")]
     [SerializeField] private float _rescanSeconds = 0.5f;
 
+    /// <summary>
+    /// 사람을 <see cref="CharacterRig"/> 로 찾습니다. <b>한때 <c>CharacterController</c>
+    /// 였는데, 그러면 화면마다 다른 사람만 풀을 눕혔습니다.</b>
+    /// </summary>
+    /// <remarks>
+    /// <c>CharacterController</c> 는 <b>지금 이 클라이언트가 직접 움직이는</b> 캐릭터에만
+    /// 켜져 있습니다. 원격 캐릭터는 스폰할 때 꺼 버립니다
+    /// (<c>HostAuthorityCharacterSpawner.StripLocalOnlyComponents</c> — 켜 두면 로컬
+    /// 플레이어와 서로 밀어내 둘 다 떨립니다).
+    ///
+    /// 그래서 켜져 있는 컨트롤러의 수가 <b>자리마다 달랐습니다</b>.
+    /// <list type="bullet">
+    ///   <item>게스트 화면 — 자기 것 하나뿐.</item>
+    ///   <item>호스트 화면 — 자기 것 <b>과 모든 게스트의 권위 캐릭터</b>
+    ///         (<c>HostAuthoritativeCharacter</c> 가 <c>CharacterMotor</c> 를 요구하므로
+    ///         컨트롤러가 살아 있습니다).</item>
+    /// </list>
+    ///
+    /// 그 결과가 "게스트가 밟으면 둘 다 보이는데, 호스트가 밟으면 호스트만 보인다" 였습니다.
+    /// 풀이 눕는 것은 <b>연출</b>이므로 판정 부품이 아니라 <b>모든 화면에 반드시 있는</b>
+    /// 것을 기준으로 삼아야 합니다. <see cref="CharacterRig"/> 는 로컬·원격·권위 캐릭터가
+    /// 같은 프리팹에서 나와 셋 다 갖고 있고, 원격 스폰이 없으면 아예 실패시킵니다.
+    /// </remarks>
+    private CharacterRig[] _walkers;
+
     /// <summary>격자 한 칸의 크기(m)입니다. 반경보다 커야 아홉 칸으로 충분합니다.</summary>
     private const float CellSize = 2f;
 
@@ -52,7 +77,6 @@ public sealed class GrassSway : MonoBehaviour
 
     private Transform[] _blades;
     private Quaternion[] _rest;
-    private CharacterController[] _walkers;
     private float _nextScan;
 
     /// <summary>
@@ -106,15 +130,15 @@ public sealed class GrassSway : MonoBehaviour
         {
             // 사람은 죽거나 새로 들어오므로 주기적으로 다시 찾습니다. 파괴된 것은
             // 여기서 걸러집니다.
-            _walkers = FindObjectsByType<CharacterController>(FindObjectsSortMode.None);
+            _walkers = FindObjectsByType<CharacterRig>(FindObjectsSortMode.None);
             _nextScan = Time.time + _rescanSeconds;
         }
 
         if (_walkers != null)
         {
-            foreach (CharacterController walker in _walkers)
+            foreach (CharacterRig walker in _walkers)
             {
-                if (walker == null || !walker.enabled || !walker.gameObject.activeInHierarchy) continue;
+                if (walker == null || !walker.gameObject.activeInHierarchy) continue;
                 Push(walker.transform.position);
             }
         }
