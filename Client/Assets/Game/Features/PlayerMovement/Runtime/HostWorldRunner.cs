@@ -80,9 +80,14 @@ public sealed class HostWorldRunner : MonoBehaviour
         s_physicsOwner = this;
         _previousSimulationMode = Physics.simulationMode;
         _previousFixedDeltaTime = Time.fixedDeltaTime;
+
+        // <b>소유 표시를 전역을 건드리기 전에 세웁니다.</b> 아래에서 예외가 나면
+        // _ownsPhysics 가 false 로 남고, 그러면 ReleasePhysicsOwnership 이 그냥
+        // 돌아가 Script 모드가 영영 남습니다 — 그 상태에서는 아무도
+        // Physics.Simulate 를 부르지 않아 <b>모든 동적 바디가 멈춥니다</b>.
+        _ownsPhysics = true;
         Physics.simulationMode = SimulationMode.Script;
         Time.fixedDeltaTime = Simulation.FixedDeltaTime;
-        _ownsPhysics = true;
     }
 
     private void FixedUpdate()
@@ -153,6 +158,29 @@ public sealed class HostWorldRunner : MonoBehaviour
 
     public static ulong MonotonicMicroseconds() =>
         (ulong)(Time.realtimeSinceStartupAsDouble * 1_000_000.0);
+
+    /// <summary>
+    /// 주인 없이 남은 Script 물리 모드를 되돌립니다.
+    /// </summary>
+    /// <remarks>
+    /// Script 모드는 <b>누군가 <see cref="Physics.Simulate(float)"/>를 부른다</b>는 약속입니다.
+    /// Runner 가 사라졌는데 모드만 남으면 그 약속을 지킬 사람이 없어, 게스트에서 던진 그림과
+    /// 로켓이 발사 지점에 그대로 멈춥니다. 실제로 그렇게 됐습니다 —
+    /// <c>mode=Script host=False runner=없음</c>.
+    ///
+    /// 원인을 한 곳으로 좁히지 못해 <b>증상이 나타날 수 없게</b> 막습니다. 주인이 있으면
+    /// 아무 일도 하지 않으므로 호스트의 60Hz 스텝에는 영향이 없습니다.
+    /// </remarks>
+    public static void ReconcileUnownedPhysics()
+    {
+        if (s_physicsOwner != null) return;
+        if (Physics.simulationMode != SimulationMode.Script) return;
+
+        Physics.simulationMode = SimulationMode.FixedUpdate;
+        LogPrinter.LogWarning(
+            "[HostAuthority] 주인 없는 Script 물리 모드를 FixedUpdate 로 되돌렸습니다. " +
+            "이 상태에서는 동적 물체가 전부 멈춥니다.");
+    }
 
     private void ReleasePhysicsOwnership()
     {
