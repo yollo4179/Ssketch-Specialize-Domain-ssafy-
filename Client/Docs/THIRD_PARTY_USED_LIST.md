@@ -61,6 +61,27 @@ AssetDatabase.MoveAsset으로 GUID 유지 이동했다. 최종 프리팹 의존�
 | 풀 파티클 메시·재질·텍스처 | FX | PolygonAncientEmpire | Models/FX_Plane_01.fbx; Materials/FX/FX_Grass_01.mat; Textures/FX/FX_GrassParticle_01.png | — |
 | 공용 파티클 셰이더 | FX | PolygonGeneric | Shaders/Generic_ParticlesLit.shadergraph | — |
 
+## 2026-09-23 훔친 그림 빛기둥용 라이트레이 반출 (커밋 전)
+
+`FX_LightRayRound_01` 과 의존성 3개를 `Assets/ThirdPartyUsed/Synty/PolygonParticleFX/` 로
+GUID 유지 이동했다(경로 미러링). 반출 뒤 프리팹의 ThirdParty 참조 0.
+
+| 제목 | 카테고리 | 팩 | ThirdPartyUsed/Synty 아래 경로 | 카탈로그 ID |
+|---|---|---|---|---|
+| FX_LightRayRound_01 (원형 라이트레이) | FX | PolygonParticleFX | Prefabs/FX_LightRayRound_01.prefab; Models/SM_LightRayRound 1.fbx; Materials/FX_LightRay_Cube_01.mat | `FX_STOLEN_ARTWORK_BEAM` (311) |
+
+**머티리얼은 쓰지 않는다.** 딸려 온 `FX_LightRay_Cube_01.mat` 이 빌트인 레거시
+셰이더(`Legacy Shaders/Particles/Additive`)라 URP 에서 분홍으로 보인다. 의존성이라 함께
+반출했을 뿐이고, 실제 재질은 `StolenArtworkBeacon` 이 URP/Lit 가산 합성으로 런타임에
+입힌다. **메시만 쓰는 반출이다.**
+
+메시 실측값(런타임 스케일 계산용):
+
+- `SM_LightRay_Round` — `SkinnedMeshRenderer` 다(`MeshFilter` 가 **없다**), 161 버텍스
+- 로컬 bounds: center `(0, -0.91, 0)`, size `(2.00, 1.83, 2.00)`
+- **피벗이 꼭대기다** — y 범위가 `-1.8294 ~ 0.0000` 이라 원점에 놓으면 빛기둥이
+  **아래로** 뻗는다. 밑면도 중심도 아니다.
+
 ## 2026-09-11 WillowVillage 추가 반출 (커밋 전)
 
 `PF_WillowVillage`의 POLYGON Nature 의존성 115개를 `Assets/ThirdPartyUsed/Synty/PolygonNature/`로
