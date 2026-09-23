@@ -25,7 +25,14 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
     private const string ChildName = "StolenBeacon";
 
     /// <summary>기둥 높이(m)입니다. 지붕과 나무 위로 보여야 찾는 의미가 있습니다.</summary>
-    private const float Height = 14f;
+    /// <remarks>
+    /// <b>14m → 56m 로 올렸습니다.</b> 14m 는 지붕·나무를 겨우 넘는 높이라 마을 안에서만
+    /// 보였습니다. 네 배로 올리면 언덕이나 맵 반대편에서도 하늘에 걸립니다 — 밤에 남의
+    /// 그림을 찾아다니는 것이 이 표시의 목적이라 멀리서 보이는 쪽이 낫습니다.
+    ///
+    /// 밑동은 그대로입니다(<see cref="BaseOffset"/>). 위로만 늘어납니다.
+    /// </remarks>
+    private const float Height = 56f;
 
     private const float Radius = 0.55f;
 
@@ -34,13 +41,106 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
 
     /// <summary>기둥 색입니다. 알파가 낮을수록 연합니다.</summary>
     /// <remarks>
-    /// 처음 값(a=0.42)은 너무 진해서 기둥이 그림과 주변을 가렸습니다. 찾는 표시이지
-    /// 화면을 채우는 연출이 아니므로 옅게 둡니다.
+    /// <b>노랑에서 청백색으로 바꿨습니다.</b> 따뜻한 노랑(1, 0.88, 0.45)은 밤 하늘·마을
+    /// 조명과 색이 겹쳐 묻히고 "촌스럽다"는 평이었습니다. 푸른 기가 도는 흰빛은 밤 배경과
+    /// 대비가 크고, 마을의 주황 불빛과 섞이지 않아 표시로도 잘 읽힙니다.
+    ///
+    /// 알파는 <b>0.42 → 0.18 → 0.22</b> 로 움직였습니다. 정점 컬러 페이드가 살아난 뒤로는
+    /// 이 값이 "기둥 전체 농도"가 아니라 <b>꼭대기에서만 나오는 최대값</b>입니다 — 밑동은
+    /// 정점 알파가 0 이라 무조건 투명합니다. 그래서 너무 낮추면 기둥이 통째로 사라집니다.
+    ///
+    /// 다른 후보: 연보라 <c>(0.80, 0.72, 1.00)</c>, 연청록 <c>(0.70, 1.00, 0.95)</c>.
     /// </remarks>
-    private static readonly Color BeamColor = new Color(1f, 0.88f, 0.45f, 0.18f);
+    private static readonly Color BeamColor = new Color(0.72f, 0.86f, 1f, 0.22f);
 
     /// <summary>스스로 내는 빛입니다. 1을 넘겨야 HDR 로 번져 "빛나는" 느낌이 납니다.</summary>
-    private static readonly Color GlowColor = new Color(1f, 0.78f, 0.25f) * 2.2f;
+    /// <remarks>
+    /// 배율을 <b>2.2 → 1.5</b> 로 낮췄습니다. 2.2 에서는 블룸이 강하게 먹어 기둥 둘레가
+    /// 하얗게 번져 굵어 보였습니다. 색도 기둥과 같은 계열로 맞춥니다 — 발광만 노랑으로
+    /// 두면 번지는 테두리만 노래집니다.
+    /// </remarks>
+    private static readonly Color GlowColor = new Color(0.62f, 0.82f, 1f) * 1.5f;
+
+    /// <summary>빛 결 텍스처입니다. 모든 빛기둥이 같은 것을 함께 씁니다.</summary>
+    private static Texture2D _beamTexture;
+
+    /// <summary>빛 결이 위로 흐르는 속도(UV/초)입니다.</summary>
+    private const float ScrollSpeed = 0.14f;
+
+    /// <summary>결 한 가닥이 차지하는 길이(m)입니다.</summary>
+    /// <remarks>
+    /// <b>반복 횟수를 고정하지 않고 길이로 정합니다.</b> 횟수를 3 으로 박아 두면 기둥을
+    /// 늘릴 때 결이 같이 늘어나 뭉개집니다 — 14m 에서 고른 느낌이 56m 에서는 네 배로
+    /// 늘어진 줄무늬가 됩니다. 미터당 밀도를 고정하면 높이를 바꿔도 결이 그대로입니다.
+    ///
+    /// 흐르는 속도도 같이 보존됩니다. 화면에서의 속도는 <c>ScrollSpeed ÷ 타일링 × 높이</c>
+    /// 에 비례하는데, 타일링이 높이에 비례하면 그 값이 상쇄됩니다.
+    /// </remarks>
+    private const float StreakSpanMeters = 4.7f;
+
+    /// <summary>기둥 길이 방향으로 결이 반복되는 횟수입니다.</summary>
+    private const float TextureTiling = Height / StreakSpanMeters;
+
+    /// <summary>
+    /// 세로로 흐르는 빛 결 텍스처를 한 번만 만듭니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>에셋을 새로 넣지 않고 코드로 굽습니다.</b> 팩 머티리얼에는 <c>_MainTex</c> 가
+    /// 아예 없어 지금 기둥은 순수한 단색이고, 그래서 "밋밋하다"는 평을 받았습니다. 결을
+    /// 주려고 텍스처 파일을 반출하면 또 한 장을 저장소에 들이게 되는데, 이 정도 무늬는
+    /// 32×128 로 충분합니다.
+    ///
+    /// <b>세로로 이어져야 합니다.</b> 스크롤하며 반복되므로 v 방향 무늬는 주기함수(사인)로
+    /// 만듭니다 — 난수나 펄린 노이즈를 그대로 쓰면 이음매에서 결이 툭 끊깁니다.
+    /// </remarks>
+    private static Texture2D BeamTexture()
+    {
+        if (_beamTexture != null) return _beamTexture;
+
+        const int width = 32;
+        const int height = 128;
+
+        var texture = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: true)
+        {
+            name = "StolenBeaconStreaks",
+            wrapMode = TextureWrapMode.Repeat,
+            filterMode = FilterMode.Bilinear,
+        };
+
+        var pixels = new Color32[width * height];
+
+        for (int x = 0; x < width; x++)
+        {
+            float u = x / (float)width;
+
+            // 가로로 굵기가 다른 결 몇 가닥. 가장자리로 갈수록 옅게 해서 통이 아니라
+            // 빛다발로 보이게 합니다.
+            float strand =
+                0.55f +
+                0.25f * Mathf.Sin(u * Mathf.PI * 2f * 3f) +
+                0.20f * Mathf.Sin(u * Mathf.PI * 2f * 7f + 1.7f);
+
+            for (int y = 0; y < height; y++)
+            {
+                float v = y / (float)height;
+
+                // v 방향은 반드시 주기적이어야 이음매가 안 보입니다.
+                float flow =
+                    0.75f +
+                    0.15f * Mathf.Sin(v * Mathf.PI * 2f + u * 5f) +
+                    0.10f * Mathf.Sin(v * Mathf.PI * 2f * 2f - u * 3f);
+
+                float alpha = Mathf.Clamp01(strand * flow);
+                pixels[y * width + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(updateMipmaps: true);
+
+        _beamTexture = texture;
+        return _beamTexture;
+    }
 
     /// <summary>실린더 메시입니다. 모든 빛기둥이 같은 것을 함께 씁니다.</summary>
     private static Mesh _cylinderMesh;
@@ -117,6 +217,10 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
         _material.SetColor("_BaseColor", color);
         // 발광도 같이 흔듭니다. 이것만 고정하면 깜빡임이 거의 안 보입니다.
         _material.SetColor("_EmissionColor", GlowColor * Mathf.Lerp(0.55f, 1f, pulse));
+
+        // 결을 위로 흘립니다. 이것이 없으면 텍스처를 넣어도 "무늬 있는 통"에 그칩니다.
+        // 메시 UV 는 v 가 길이 방향이고 위가 1 이라, 오프셋을 줄이면 결이 올라갑니다.
+        _material.SetTextureOffset("_BaseMap", new Vector2(0f, -Time.time * ScrollSpeed));
 
         // 자리와 각도를 <b>월드 기준으로</b> 다시 잡습니다.
         //
@@ -288,16 +392,30 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
     /// </remarks>
     private static Material BuildBeamMaterial()
     {
-        // <b>Unlit 을 쓰면 빌드에서 보라색이 됩니다.</b> 그 셰이더는 Always Included 에도
-        // 없고 씬 재질도 쓰지 않아 빌드에서 스트립됩니다. 그러면 Shader.Find 가 null 을
-        // 돌려주고 new Material(null) 이 Unity 의 마젠타 대체 재질이 됩니다 — 에디터에서는
-        // 멀쩡하고 빌드에서만 보라색으로 나오는 이유입니다.
+        // <b>Particles/Unlit 을 씁니다 — 정점 컬러 때문입니다.</b>
         //
-        // Lit 은 씬 재질이 쓰고 있어 항상 빌드에 들어갑니다(House.BuildFlag 도 이것을 씁니다).
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        // 라이트레이 메시에는 길이 방향으로 <b>알파 0 → 1 그라데이션이 정점 컬러에 구워져</b>
+        // 있습니다(밑동 0, 꼭대기 1). URP/Lit 은 정점 컬러를 읽지 않아 그 페이드를 통째로
+        // 버리고 위아래가 균일한 기둥이 됐습니다. 파티클 셰이더는 정점 컬러를 곱하므로
+        // (`_ColorMode` 기본값 Multiply) 팩이 구워 둔 페이드가 그대로 살아납니다.
+        //
+        // <b>빌드 스트립은 확인했습니다.</b> 예전에 <c>URP/Unlit</c> 을 썼다가 빌드에서만
+        // 보라색으로 나온 적이 있는데(스트립 → Shader.Find 가 null → 마젠타 대체 재질),
+        // 이 셰이더는 현재 플레이어 빌드의 globalgamemanagers·sharedassets0 에 실제로
+        // 들어 있습니다. Synty 파티클을 URP 로 옮기면서 씬 재질이 쓰게 된 덕분입니다.
+        //
+        // 그래도 못 찾으면 Lit 으로 물러납니다 — 페이드는 잃지만 기둥은 섭니다.
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         if (shader == null)
         {
-            LogPrinter.LogWarning("[빛기둥] URP/Lit 셰이더를 찾지 못했습니다 — 기둥이 보라색으로 나옵니다.");
+            LogPrinter.LogWarning(
+                "[빛기둥] URP/Particles/Unlit 을 찾지 못했습니다 — 정점 컬러 페이드 없이 섭니다.");
+            shader = Shader.Find("Universal Render Pipeline/Lit");
+        }
+
+        if (shader == null)
+        {
+            LogPrinter.LogWarning("[빛기둥] URP 셰이더를 찾지 못했습니다 — 기둥이 보라색으로 나옵니다.");
             shader = Shader.Find("Sprites/Default");
         }
 
@@ -311,6 +429,10 @@ public sealed class StolenArtworkBeacon : MonoBehaviour
         material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         material.SetColor("_BaseColor", BeamColor);
+
+        // 빛 결. 길이 방향으로 세 번 반복시켜 가닥이 보이게 합니다.
+        material.SetTexture("_BaseMap", BeamTexture());
+        material.SetTextureScale("_BaseMap", new Vector2(1f, TextureTiling));
 
         // Lit 은 빛을 받아야 보이므로, 밤에 어두워지지 않도록 스스로 빛나게 합니다.
         // "연하지만 빛나는" 느낌은 알파를 낮게 두고 발광을 올려서 만듭니다.
