@@ -1,5 +1,30 @@
 # AI Handoff
 
+## 2026-09-23 — 데스매치 지형 가장자리 옆면 보완
+
+- 확인: `DuelArenaBuilder`, `DuelArenaBootstrap`, 결투장 설정/프리팹. 낙사를 위해 외곽 장애물과 보조 바닥을 비활성화하지만 Terrain의 열린 옆면을 가리는 메시가 없었다.
+- 변경: `DuelArenaBuilder`에 경계 높이 샘플 전체를 따라 아래로 이어지는 `TerrainEdgeSkirt` 생성과 `Repair Terrain Edges` 메뉴 추가. 전용 `DuelArenaEdgeSkirt.asset`을 `PF_DuelArena`에 저장하고 기존 `ObsidianSilhouette` 재질 사용. 재생성 시에도 적용하며 메시 GUID 유지. 충돌체는 추가하지 않았다.
+- 검증: Unity 컴파일 후 Console 오류 0. 저장된 프리팹 메시 2,056 정점/2,048 삼각형, 지형 경계 오차 0, 외향 법선 내적 최소 0.99999994, 옆면 충돌체 0. `git diff --check` 통과. StartScene 유지, dirty=false. 실제 Play Mode 화면 및 온라인 낙사 재검증은 미실행.
+
+
+## 2026-09-22 — 3D 엔딩 액자를 전체 최고점 그림으로 수정
+
+- 원인: `MatchResult`에는 전체 최고작 `BestPainting`과 우승자 개인 최고작 `ChampionArtwork`가 따로 있는데, 3D `EndingCelebration`만 후자를 사용했다. 누적 우승자와 단일 최고작 작가가 다른 2인 테스트에서 다른 그림이 걸렸다.
+- 수정: 3D 엔딩도 모든 참가자·모든 라운드의 `BestPainting`을 사용한다. 캡션은 `전체 최고점 작품`, 서버 사람 평가 평균 `/ 5`, 작가와 라운드를 표시한다.
+- `BestPaintingRound`를 함께 보존하며 동점이면 먼저 기록된 작품을 유지한다. 에디터 엔딩 미리보기도 같은 전체 최고작 경로를 사용한다.
+
+## 2026-09-22 — 엔딩 대표작 점수를 사람 평가 평균 5점 만점으로 통일
+
+- AI 판정은 현재 대표작 선정과 점수에 반영하지 않는다. `PaintingReview.CombinedRoundScore`는 서버가 확정한 사람 평가 평균만 사용한다.
+- 평가 입력은 1인당 0~5이고, 서버가 보내는 평균을 그대로 대표작 후보 점수로 보존한다. 4.5 같은 소수 평균을 정수로 반올림한 뒤 비교하던 경로를 수정했다.
+- `EndingCelebration` 대표작 캡션은 `평점 x / 5`, 기존 IMGUI 최고작 캡션도 `x / 5점`으로 표시한다. 전체 라운드에서 우승자가 그린 작품 중 가장 높은 평균 작품을 고르는 동작은 유지한다.
+- 서버 패킷 형식 변경 없음.
+
+## 2026-09-22 — 데스매치 일반 페이즈 HUD 숨김
+
+- `UI_DayStatus.Render()`가 `PhaseController.IsDeathmatchRunning`을 확인한다. 결투 무대가 열리면 오늘의 주제, 오늘의 목표, DAY/시간 카드 전체를 비활성화한다.
+- 서버 데스매치는 일반 `CurrentPhase`를 직전 값으로 유지하므로 `IsMatchOver`나 페이즈 enum만으로 숨기면 안 된다. 실제 `DuelArenaStage.IsRunning`을 기준으로 삼았다.
+
 ## 2026-09-22 — 결투 데스매치가 끝나지 않는 문제: 넉백 가열과 기절 띄우기
 
 - 증상: 맨손으로는 상대를 장외로 밀어낼 수 없어 결투가 사실상 끝나지 않았다.
