@@ -113,6 +113,7 @@ public sealed class DuelArenaStage
         LastDefeatedLabel = null;
         _eliminationOrder.Clear();
         _settledSeconds = 0f;
+        DuelCombatEscalation.Begin(_config);
 
         CloseArenaGates();
         _localIsFighting = MoveFightersToSlots();
@@ -134,6 +135,11 @@ public sealed class DuelArenaStage
     public void Tick(float deltaSeconds)
     {
         if (_bout == null) return;
+
+        // 시간이 갈수록 맨손 밀침이 세지고 기절시킬 때 더 높이 띄웁니다. 맨손이
+        // 걷기(4m/s)보다 느려 장외가 성립하지 않는 것을, 피격 경직 없이 푸는
+        // 방법입니다(DuelCombatEscalation).
+        DuelCombatEscalation.Tick(deltaSeconds);
 
         // 반드시 아래 IsSettled 반환보다 위입니다. 마지막 한 명이 떨어지면 그 프레임에
         // 승부가 나는데, 진 사람의 낙하 연출과 관중석 이동은 그 뒤 결과 대기 시간
@@ -175,6 +181,10 @@ public sealed class DuelArenaStage
     /// <summary>결투를 접습니다. 결투장은 그대로 둡니다 — 씬이 끝나면 함께 사라집니다.</summary>
     public void Close()
     {
+        // 가열이 결투장 밖으로 새어 나가면 안 됩니다 — 맨손 타격은 밤 페이즈와
+        // 공용이라, 켜진 채 씬을 넘으면 밤에 주먹이 점점 세집니다.
+        DuelCombatEscalation.Reset();
+
         if (_mood != null)
         {
             // 되돌리기를 파괴에 맡기지 않습니다. OnDestroy 는 이 프레임 끝에 오는데,

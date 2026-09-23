@@ -112,7 +112,9 @@ public sealed class PlayerBasicAttackState : ICharacterState<PlayerStateContext>
 
         if (BareHandAttack.TryFindTarget(attacker, aim, out StunnableActor target))
         {
-            BareHandAttack.ApplyImpact(target, aim, context.PoolScope);
+            BareHandAttack.ApplyImpact(
+                target, aim, context.PoolScope,
+                DuelCombatEscalation.PushScale, DuelCombatEscalation.LaunchSpeed);
         }
     }
 }

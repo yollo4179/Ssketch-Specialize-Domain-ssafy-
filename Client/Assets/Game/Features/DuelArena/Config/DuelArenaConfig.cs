@@ -56,6 +56,36 @@ public sealed class DuelArenaConfig : ScriptableObject
         + "0 이면 떨어지는 순간 화면이 넘어가 아무도 결과를 못 봅니다.")]
     [SerializeField, Min(0f)] private float _resultHoldSeconds = 2.5f;
 
+    [Header("결투 가열")]
+    [Tooltip("시작 수치에서 끝 수치까지 올라가는 데 걸리는 시간(초). 이 시간이 지나면 "
+        + "끝 수치로 고정됩니다.")]
+    [SerializeField, Min(1f)] private float _escalationSeconds = 60f;
+
+    [Tooltip("결투 시작 시점의 맨손 밀침 속도(m/s). 저항하지 않는 상대는 "
+        + "P²/(2×감쇠 4) 만큼 밀리므로 평소 값 1.2 는 0.18m, 2.5 는 0.78m 입니다 — "
+        + "비틀거리는 것이 눈에 보이되 승부를 가르지는 않는 크기입니다. 4 는 2m 라 "
+        + "시작부터 확 밀려 가열이 드러나지 않았습니다. 반대로 8 이상에서 시작하면 "
+        + "첫 대부터 걸어 나오는 상대까지 밀려 가열이 의미를 잃습니다.")]
+    [SerializeField, Min(0f)] private float _pushSpeedStart = 2.5f;
+
+    [Tooltip("가열이 끝났을 때의 맨손 밀침 속도(m/s). 걷기(4m/s)로 버티는 상대를 "
+        + "밀어내려면 8 을, 달려서(7m/s) 버티는 상대까지 밀려면 14 를 넘어야 합니다. "
+        + "저항하지 않는 상대는 P²/(2×감쇠 4) 만큼 날아가는데, 14 는 24m 라 무대 "
+        + "반경 20m 를 한 방에 넘겨서 11(약 15m)로 낮췄습니다. 8 아래로 내리면 "
+        + "걸어 나오는 것만으로 상쇄돼 가열이 무의미해집니다.")]
+    [SerializeField, Min(0f)] private float _pushSpeedEnd = 11f;
+
+    [Tooltip("결투 시작 시점에 기절시킨 상대를 위로 띄우는 속도(m/s). 중력이 -20 "
+        + "이므로 체공은 이 값의 1/10 초, 정점은 값²/40 m 입니다(4 면 0.4초·0.8m). "
+        + "0 이면 띄우지 않고 평소처럼 제자리에서 기절합니다.")]
+    [SerializeField, Min(0f)] private float _launchSpeedStart = 4f;
+
+    [Tooltip("가열이 끝났을 때 기절시킨 상대를 띄우는 속도(m/s). 9 면 0.9초 체공에 "
+        + "정점 2.0m 입니다. 띄워 둔 동안에는 공중 가속(8m/s²)이 낮고 착지까지 "
+        + "조작이 막혀, 그 사이 수평 밀침이 고스란히 거리로 바뀝니다. 체공이 길수록 "
+        + "그 거리가 늘어나므로 밀침과 함께 보고 조정하십시오.")]
+    [SerializeField, Min(0f)] private float _launchSpeedEnd = 9f;
+
     [Header("결투 분위기")]
     [SerializeField] private Material _moodSkybox;
     public Material MoodSkybox => _moodSkybox;
@@ -90,6 +120,11 @@ public sealed class DuelArenaConfig : ScriptableObject
     public float EliminationDepth => _eliminationDepth;
     public float MissingGraceSeconds => _missingGraceSeconds;
     public float ResultHoldSeconds => _resultHoldSeconds;
+    public float EscalationSeconds => _escalationSeconds;
+    public float PushSpeedStart => _pushSpeedStart;
+    public float PushSpeedEnd => _pushSpeedEnd;
+    public float LaunchSpeedStart => _launchSpeedStart;
+    public float LaunchSpeedEnd => _launchSpeedEnd;
     public Color MoodAmbient => _moodAmbient;
     public Color MoodFogColor => _moodFogColor;
     public float MoodFogDensity => _moodFogDensity;
@@ -137,6 +172,22 @@ public sealed class DuelArenaConfig : ScriptableObject
             LogPrinter.LogWarning(
                 $"[DuelArena] 시작 링({_spawnRingRadius}m)이 무대 반경({_arenaRadius}m) "
                 + "밖입니다. 시작하자마자 떨어집니다.", this);
+        }
+
+        // 걷기 4m/s 의 두 배입니다. 이 아래에서는 맞은 쪽이 걸어 나오는 것만으로
+        // 밀림이 상쇄돼, 때려도 제자리인 구간이 됩니다.
+        if (_pushSpeedEnd < 8f)
+        {
+            LogPrinter.LogWarning(
+                $"[DuelArena] 최종 밀침({_pushSpeedEnd}m/s)이 걷기 속도의 2배(8m/s)에 "
+                + "미치지 않습니다. 맞은 쪽이 걸어 나오면 밀려나지 않습니다.", this);
+        }
+
+        if (_pushSpeedEnd < _pushSpeedStart || _launchSpeedEnd < _launchSpeedStart)
+        {
+            LogPrinter.LogWarning(
+                "[DuelArena] 가열 끝 수치가 시작 수치보다 작습니다. 시간이 갈수록 "
+                + "약해집니다.", this);
         }
 
         // 섬 지형의 최저점은 -2.43m 입니다. 그보다 위를 기준으로 삼으면 개울에 발이

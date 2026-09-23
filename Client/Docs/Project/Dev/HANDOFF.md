@@ -1,5 +1,34 @@
 # AI Handoff
 
+## 2026-09-22 — 결투 데스매치가 끝나지 않는 문제: 넉백 가열과 기절 띄우기
+
+- 증상: 맨손으로는 상대를 장외로 밀어낼 수 없어 결투가 사실상 끝나지 않았다.
+- 원인: 밀침이 1.2 m/s 인데 걷기가 4 m/s 다. `CharacterMotor`가 넉백을 피격자 입력
+  위에 더하므로(`horizontal + _externalVelocity`), 걸어 나오는 것만으로 상쇄된다.
+  감쇠 4 m/s² 기준 한 대당 이동이 18cm 라, 시작 링 9m 에서 무대 끝 20m 까지 밀려면
+  61대를 연속으로 맞혀야 했다.
+- 문턱: 순 이동은 P(P-2w)/(2D) 이므로 밀침 P 가 상대 이동속도 w 의 두 배를 넘어야
+  한다(걷기 8, 달리기 14). 감쇠 D 와 무관하며 D 는 거리만 정한다.
+- 조치 1 — `DuelCombatEscalation` 신설. 결투 경과에 따라 밀침과 띄우기를 선형으로
+  키운다. `DuelArenaStage`가 `TryOpen`에서 켜고 `Tick`으로 시간을 흘리며 `Close`에서
+  끈다. 동시 장외 재시작(`Bout.Reset`)에서는 경과를 되감지 않는다 — 되감으면 같은
+  교착이 처음부터 반복된다.
+- 조치 2 — `BareHandAttack.ApplyImpact`에 `pushScale`·`launchSpeed` 인자를 추가했다.
+  기절이 걸린 타격에서만 `ApplyMotorBlast`로 수직 속도를 더한다. 수평은 `PushBack`이
+  이미 배율을 실어 밀었으므로 띄우기는 수직만 더한다.
+- 피격 경직은 사용자 결정으로 넣지 않았다. 대신 띄우기가 같은 역할을 한다 — 공중
+  가속 8 m/s²는 지상 12 m/s²보다 낮고, 착지까지 `IsIncapacitated`로 조작이 막힌다.
+- 바꾼 파일: `DuelCombatEscalation.cs`(신규), `DuelCombatEscalationTests.cs`(신규),
+  `DuelArenaConfig.cs`, `BareHandAttack.cs`, `DuelArenaStage.cs`,
+  `HostAuthorityCombatPresenter.cs`, `PlayerBasicAttackState.cs`.
+- 서버는 건드리지 않았다. 결투 순위는 호스트가 2303으로 제출하므로 전부 클라이언트
+  범위다.
+- 검증: `CompileClient.ps1` 런타임 495개 오류 0. Editor·테스트를 포함한 617개 소스
+  동시 컴파일 오류 0. Unity Test Runner와 Play Mode는 실행하지 않았다.
+- 남은 일: (1) Play Mode에서 실제 장외가 나는지, 띄우기 후 착지 기절이 제대로 걸리는지
+  확인. (2) `DuelArenaFallCatcher`가 띄워 날아간 사람을 먼저 받아 버리지 않는지 확인.
+  (3) 서로 안 맞히면 여전히 판이 끝나지 않는다 — 절대 상한은 아직 없다.
+
 ## 2026-09-22 — 캐릭터별 닉네임 배치 마커
 
 - 현재 게임 카탈로그에 연결된 Humanoid 플레이어 프리팹 5종의 루트에
