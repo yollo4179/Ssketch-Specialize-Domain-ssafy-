@@ -319,21 +319,18 @@ public sealed class House : MonoBehaviour, IPaintingPlacementTarget
         Transform easel = transform.Find(_interiorEaselPath);
         if (easel == null) return false;
 
-        if (!TryGetRendererBounds(easel, out Bounds bounds)) return false;
+        // 렌더러가 하나도 없으면 아직 안 만들어진 가구입니다. 예비 자리로 물러납니다.
+        if (!TryGetRendererBounds(easel, out Bounds _)) return false;
 
-        Vector3 towardRoom = transform.position - bounds.center;
-        towardRoom.y = 0f;
+        // 이젤이 이미 방을 보고 있으므로 그 회전을 그대로 씁니다. 그림의 그려진 면은
+        // 그림 로컬 +Z 이고, 기준 캔버스도 이젤 로컬 +Z 쪽에 붙어 있습니다.
+        Quaternion rotation = easel.rotation;
 
-        // 이젤이 집 중심축 위에 있는 드문 경우입니다. 그때는 문 쪽(로컬 -Z)을 봅니다.
-        if (towardRoom.sqrMagnitude < 0.0001f) towardRoom = -transform.forward;
-
-        Quaternion rotation = Quaternion.LookRotation(towardRoom.normalized, Vector3.up);
-        Vector3 forward = rotation * Vector3.forward;
-        float frontExtent = Vector3.Dot(bounds.extents,
-            new Vector3(Mathf.Abs(forward.x), Mathf.Abs(forward.y), Mathf.Abs(forward.z)));
-        // Keep the canvas in front of the wooden support, not embedded in its center.
-        slot.SetPositionAndRotation(bounds.center + forward * (frontExtent + .06f)
-            + Vector3.up * .35f + rotation * _easelSlotOffset, rotation);
+        slot.SetPositionAndRotation(
+            easel.TransformPoint(EaselCanvasBottomLocal)
+                + Vector3.up * PaintingHalfHeight
+                + rotation * _easelSlotOffset,
+            rotation);
         return true;
     }
 
@@ -366,6 +363,32 @@ public sealed class House : MonoBehaviour, IPaintingPlacementTarget
 
     /// <summary>전시 슬롯 번호입니다. 지금은 집마다 슬롯이 하나뿐입니다.</summary>
     public const uint DisplaySlotId = 1;
+
+    /// <summary>
+    /// 이젤 로컬 기준 <b>캔버스가 얹히는 자리(밑변 중앙)</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>눈으로 맞춘 값이 아니라 메쉬를 재서 얻은 값입니다.</b> 같은 팩에 캔버스가 이미
+    /// 얹힌 이젤(<c>Stand_Easel_Canvas_Horizontal_Blank</c>)이 있고, 그 메쉬는 서브메쉬가
+    /// 둘입니다 — 나무(<c>M_12_Brown_LPUP</c>)와 캔버스(<c>M_58_White_LPUP</c>).
+    /// 나무 서브메쉬는 <c>Stand_Easel_Standing</c> 과 <b>완전히 같은 메쉬</b>(둘 다 480
+    /// 삼각형, 로컬 경계 center=(0,1.11,0.02) size=(0.67,2.22,0.78))라, 캔버스 서브메쉬의
+    /// 로컬 위치를 그대로 옮겨 쓸 수 있습니다. 그 캔버스의 밑변 중앙이 (0, 0.87, 0.14)
+    /// 입니다.
+    ///
+    /// <b>예전에는 렌더러 경계의 앞면을 썼습니다</b>(<c>bounds.center + forward *
+    /// (frontExtent + .06f)</c>). 그것이 그림을 이젤 <b>앞으로 0.55m</b> 밀어냈는데 실제
+    /// 캔버스는 0.12m 밖에 안 나와 있어, 그림이 이젤에서 <b>반 걸음 떠 있는</b> 것처럼
+    /// 보였습니다. 경계 상자는 뒷다리까지 감싸므로 캔버스 자리와 무관합니다.
+    /// </remarks>
+    private static readonly Vector3 EaselCanvasBottomLocal = new Vector3(0f, 0.87f, 0.14f);
+
+    /// <summary>
+    /// 그림 높이의 절반입니다. 그림의 피벗은 캔버스 <b>중심</b>이므로
+    /// (<c>Painting.Create</c> 가 루트를 프레임 중심에 만듭니다), 밑변을 이젤에 얹으려면
+    /// 이만큼 올려야 합니다. 콜라이더 크기 (0.92, 1.16, 0.05) 의 절반입니다.
+    /// </summary>
+    private const float PaintingHalfHeight = 0.58f;
 
     /// <summary>
     /// 그림을 이 집에 배치합니다.
