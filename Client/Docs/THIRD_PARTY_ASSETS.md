@@ -42,6 +42,18 @@ string[] deps = UnityEditor.AssetDatabase.GetDependencies(newRootPaths, true);
 //    다른 사람 PC에서는 그 에셋이 아예 없는 것과 같으므로, 반출과 문서화를 같이 한다.
 ```
 
+**폴더는 `StartAssetEditing()` 배치 바깥에서 먼저 만든다.** 파일이 많을 때
+`AssetDatabase.StartAssetEditing()`으로 묶는 것이 빠르지만, **그 안에서 `CreateFolder`를
+부르면 에셋 DB에 등록되지 않아** 바로 뒤의 `IsValidFolder`가 계속 `false`를 돌려준다.
+그러면 "없으니 또 만들자"가 반복되어 `Materials 1`·`Materials 2`처럼 **빈 중복 폴더가
+쌓인다**(2026-09-23 기절 별 반출에서 실제로 여섯 개가 생겼다). 순서는 이렇다:
+
+1. 목적지 폴더를 전부 `CreateFolder`로 만든다 (배치 밖)
+2. `StartAssetEditing()` → `MoveAsset` 반복 → `StopAssetEditing()`
+3. `Refresh()`
+
+이미 중복 폴더를 만들었다면 **비어 있는지 확인하고 `.meta`까지 함께** 지운다.
+
 ```bash
 # 5. 폴더 .meta까지 담겼는지 확인한다. MoveAsset이 만든 새 폴더마다 Unity가 .meta를
 #    찍는데, 이것이 커밋에서 빠지면 다른 PC에서 Unity가 폴더 GUID를 새로 만들어
