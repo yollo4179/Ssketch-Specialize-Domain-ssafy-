@@ -299,8 +299,11 @@ public sealed class RocketProjectile : MonoBehaviour
     /// 경로와 같고, 임펄스를 질량으로 나눠 속도 변화로 바꿔 모터에 넘깁니다.</summary>
     private void ApplyMotorBlast(StunnableActor actor, Vector3 actorCenter, Vector3 center)
     {
+        // 진행 방향은 transform.forward 입니다 — Launch 가 발사 방향으로 맞춰 두고,
+        // 비행 중에는 속도 방향으로 계속 돌려 둡니다. 맞은 사람을 날아온 쪽의
+        // 반대로 밀어내는 데 씁니다.
         if (!BlastImpulse.TryResolveVelocity(BlastShape, center, actorCenter, actor.BlastMass,
-                out Vector3 velocityChange, out float falloff))
+                out Vector3 velocityChange, out float falloff, transform.forward))
         {
             return;
         }
@@ -320,6 +323,7 @@ public sealed class RocketProjectile : MonoBehaviour
         UpwardOffset = _upwardsModifier,
         UpwardBoost = _motorBlastUpwardBoost,
         MinimumFalloff = BlastProfile.DefaultMinimumFalloff,
+        ImpactPushRatio = BlastProfile.DefaultImpactPushRatio,
     };
 
     private void ApplyBlast(Rigidbody body, Vector3 center)
