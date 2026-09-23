@@ -3,6 +3,8 @@ using UnityEngine;
 
 public sealed class CameraStrategyContext
 {
+    private Vector3 _presentationOffset;
+
     public CameraStrategyContext(
         Transform cameraTransform,
         Transform target,
@@ -25,4 +27,16 @@ public sealed class CameraStrategyContext
     public Transform CameraTransform { get; }
     public Transform Target { get; }
     public LocalFirstPersonVisibility Visibility { get; }
+
+    /// <summary>
+    /// 카메라가 이번 프레임에 따라갈 화면 위치입니다. 게스트 reconcile은 물리 root를
+    /// 즉시 고치고 외형만 부드럽게 잇기 때문에, 같은 표시 오프셋을 카메라에도 적용해야
+    /// 배경이 스냅샷 주기로 떨리지 않습니다.
+    /// </summary>
+    public Vector3 TargetPosition => Target.position + _presentationOffset;
+
+    /// <summary>카메라 충돌 검사에서 제외할 로컬 플레이어 계층입니다.</summary>
+    public Transform CollisionIgnoreRoot => Target.parent != null ? Target.parent : Target;
+
+    public void SetPresentationOffset(Vector3 offset) => _presentationOffset = offset;
 }

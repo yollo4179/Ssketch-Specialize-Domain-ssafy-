@@ -23,7 +23,7 @@ public sealed class FirstPersonCameraStrategy : ICameraViewStrategy
     {
         Transform cameraTransform = context.CameraTransform;
         cameraTransform.SetPositionAndRotation(
-            context.Target.position + lookRotation * _localOffset,
+            context.TargetPosition + lookRotation * _localOffset,
             lookRotation);
     }
 
