@@ -46,8 +46,11 @@ public static class PlayerActionGate
         // 걷게 두면 복귀 지점이 아니라 엉뚱한 자리에서 깨어납니다.
         // 아침 결과 컷신은 결과 패널이 열린 동안 켭니다 — 패널 버튼이나 A/D가
         // 캐릭터 조작으로 함께 처리되면 컷신이 끝났을 때 엉뚱한 자리에 서 있습니다.
-        get => _phaseCutscenePlaying || FallTransitionPresenter.IsPlaying ||
-               EvaluationCutscene.IsBrowsing;
+        // 대기방에서 들어올 때 도는 입장 연출도 같습니다 — 카메라가 내려오는
+        // 4초 동안 걷거나 공격하면, 연출이 끝났을 때 엉뚱한 자리에 서 있습니다.
+        // 각자 자기 클라이언트의 연출 동안만 잠기므로 참가자 전원에게 적용됩니다.
+        get => _phaseCutscenePlaying || MatchArrivalCamera.IsPlaying ||
+               FallTransitionPresenter.IsPlaying || EvaluationCutscene.IsBrowsing;
         set => _phaseCutscenePlaying = value;
     }
 
