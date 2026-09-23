@@ -96,6 +96,16 @@ Desktop.ini
 /Assets/ThirdParty/Town Music Pack Volume 2/
 /Assets/ThirdParty/Town Music Pack Volume 2.meta
 
+# 2026-09-23 임포트분. Footsteps - Essentials (지형별 발소리 wav 1007개, 약 39MB).
+# Asset Store 기본 경로(Assets/ 최상위)로 풀린 것을 AssetDatabase.MoveAsset 으로
+# ThirdParty/ 아래에 옮겼습니다. 아래 최상위 두 줄은 재임포트 방어용입니다.
+# 주의: .wav 는 LFS 대상이 아닙니다(.gitattributes 는 tga/fbx/psd/ai + Client 쪽 텍스처뿐).
+# 클립 하나가 약 80KB 이므로 ThirdPartyUsed/ 로 승격할 때는 표면·걸음마다 몇 개만 고릅니다.
+/Assets/ThirdParty/Footsteps - Essentials/
+/Assets/ThirdParty/Footsteps - Essentials.meta
+/Assets/Footsteps - Essentials/
+/Assets/Footsteps - Essentials.meta
+
 # 2026-09-07 임포트분. 다섯 팩 합쳐 약 622MB입니다.
 # key_lock은 Assets/asset_store/ 라는 껍데기 폴더 안에 임포트돼 있었고,
 # Tools > Third Party 메뉴로 ThirdParty/key_lock 으로 옮깁니다.

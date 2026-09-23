@@ -91,7 +91,8 @@ GameObject:
   - component: {fileID: 5189575418521021673}
   - component: {fileID: 6401806490776869332}
   - component: {fileID: 3131352139083780493}
-  m_Layer: 0
+  - component: {fileID: 7225742922318243531}
+  m_Layer: 4
   m_Name: Water
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -170,6 +171,27 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!65 &7225742922318243531
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7577792629327920351}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 12.719472, y: 0.7, z: 12.399319}
+  m_Center: {x: 0.035316944, y: 0.175, z: -0.5089333}
 --- !u!1 &7657929639369908171
 GameObject:
   m_ObjectHideFlags: 0
