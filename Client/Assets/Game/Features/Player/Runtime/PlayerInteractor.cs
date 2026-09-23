@@ -129,6 +129,17 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
+        // <b>상호작용 차단보다 위입니다.</b> 아래 게이트가 막는 조건에
+        // 기절(<see cref="PlayerActionGate.IsIncapacitated"/>)이 들어 있는데,
+        // 기절이야말로 그림을 놓쳐야 하는 순간입니다. 게이트 아래에 두면
+        // "기절하면 그림을 놓친다"는 규칙이 <b>정확히 기절 중에만 실행되지 않아</b>
+        // 들고 있는 채로 일어납니다.
+        //
+        // 여기서 입력을 읽지 않으므로 게이트 위에 있어도 조작이 새지 않습니다.
+        // 그림 운반 감속(<c>_motor.SetCarrying</c>)도 UI가 떠 있는 동안 멈추면
+        // 안 되는 값이라 함께 올라옵니다.
+        CheckCarryDisruption();
+
         // 전체 화면 UI(아침 평가)가 떠 있는 동안에는 상호작용을 받지 않습니다.
         // 버튼을 누르다 E가 눌려 아이템을 줍는 일이 없어야 합니다.
         if (!PlayerActionGate.CanInteract)
@@ -149,7 +160,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (!drawingInputConsumed) UpdateInteract(frame);
         UpdateHeldItemHotkeys();
         UpdateCarry(frame);
-        CheckCarryDisruption();
         UpdateInteractionPrompt();
     }
 
