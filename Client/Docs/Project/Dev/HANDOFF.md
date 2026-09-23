@@ -1,5 +1,24 @@
 # AI Handoff
 
+## 2026-09-23 — 기절 시 그림 드롭이 동작하지 않던 문제
+
+- 증상: 밤에 그림을 들고 기절해도 그림을 계속 들고 있었다.
+- 원인: 드롭 코드(`PlayerInteractor.CheckCarryDisruption`)는 있었지만 `Update()`에서
+  `if (!PlayerActionGate.CanInteract) return;` **뒤**에 호출되고 있었다.
+  `CanInteract => !IsUIBlocking && !IsIncapacitated` 이고 `IsIncapacitated`가
+  `IsStunned || 날아가는 중` 이므로, 기절하면 `Update()`가 드롭 코드에 닿기 전에 반환했다.
+  엣지 트리거라 기절이 풀린 뒤에도 엣지가 잡히지 않아 영영 실행되지 않았다.
+- 조치: `CheckCarryDisruption()` 호출을 게이트 위로 한 줄 옮겼다. 로직은 그대로다.
+  입력을 읽지 않는 함수라 게이트 위에서도 조작이 새지 않는다. 이유를 주석에 남겼다.
+- 놓기 경로는 원래 정상이었다 — `Drop()` → `RequestRelease()` →
+  `NetworkedCarryArbiter.HandleReleaseRequest()` → 서버 `DropAsync`. 중재자에는 기절
+  차단이 없어 불리기만 하면 서버 확정까지 간다.
+- 바꾼 파일: `Assets/Game/Features/Player/Runtime/PlayerInteractor.cs` 하나뿐이다.
+- 검증: 런타임·Editor·테스트 627개 소스 컴파일 오류 0. Play Mode 미검증.
+- 남은 일: (1) Play Mode에서 맨손 기절 드롭과 검거 토스트 확인. (2) 폭발로 날아가는
+  동안에도 놓게 할지 결정 — 판정 조건을 `IsIncapacitated`로 바꾸면 되지만, 그림이
+  피격 지점에 떨어질지 착지 지점에 떨어질지가 달라진다.
+
 ## 2026-09-23 — 데스매치 지형 가장자리 옆면 보완
 
 - 확인: `DuelArenaBuilder`, `DuelArenaBootstrap`, 결투장 설정/프리팹. 낙사를 위해 외곽 장애물과 보조 바닥을 비활성화하지만 Terrain의 열린 옆면을 가리는 메시가 없었다.

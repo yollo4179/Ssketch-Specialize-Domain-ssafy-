@@ -1,5 +1,11 @@
 # Development Log
 
+- 2026-09-23 — 기절 시 그림을 놓는 규칙이 실행되지 않던 문제 수정.
+  `PlayerInteractor.CheckCarryDisruption()` 호출이 `PlayerActionGate.CanInteract` 게이트
+  아래에 있었는데 그 게이트가 기절을 막고 있어, 정확히 기절 중에만 드롭 코드가 돌지
+  않았다. 호출을 게이트 위로 옮겼다. 아침 평가 UI 중 운반 감속이 갱신되지 않던 것도
+  함께 해결된다.
+
 - 2026-09-23 — 데스매치 Terrain의 열린 가장자리를 전용 절벽 옆면 메시로 보완. 프리팹과 빌더에 반영, 경계 오차 0/외향 법선/충돌체 없음 및 Unity 컴파일 확인.
 
 - 2026-09-22 — 2인 테스트에서 엔딩 그림 불일치 수정. `EndingCelebration`이 `ChampionArtwork`를 읽던 것을 전체 매치 최고작 `BestPainting`으로 변경하고 최고작 라운드를 보존·표시.
