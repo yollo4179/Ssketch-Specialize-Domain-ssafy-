@@ -694,8 +694,17 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
+        // <b>기절이 아니라 "조작 불가"를 봅니다.</b> 폭발 넉백(<c>ApplyMotorBlast</c>)은
+        // 기절 시작을 <b>착지 시점으로 미루므로</b> 날아가는 동안 IsStunned 는 false 이고,
+        // 모터로 움직이는 플레이어는 IsPhysicsTumbling 도 켜지지 않습니다. 그래서 이
+        // 조건을 IsStunned 로 두면 <b>그림을 든 채 날아가다 착지해서야</b> 놓습니다.
+        //
+        // 게스트는 우연히 제때 놓고 있었습니다 — 호스트가 내려보낸 스냅샷의 기절
+        // 상태가 <c>SynchronizeAuthoritativeStun</c> 으로 들어와 IsStunned 를 켜 주기
+        // 때문입니다. 호스트는 자기 자신을 그 경로로 되돌리지 않아 혼자 늦었습니다.
+        // IsIncapacitated(기절 + 착지 대기)를 보면 양쪽이 같은 순간에 놓습니다.
         bool disrupted = _selfStunnable != null
-            && (_selfStunnable.IsStunned || _selfStunnable.IsPhysicsTumbling);
+            && (_selfStunnable.IsIncapacitated || _selfStunnable.IsPhysicsTumbling);
 
         if (disrupted && !_wasDisruptedLastFrame)
         {

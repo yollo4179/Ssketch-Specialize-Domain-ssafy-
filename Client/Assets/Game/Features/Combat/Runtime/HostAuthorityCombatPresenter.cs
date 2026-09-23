@@ -744,7 +744,25 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         return actor.transform.position + offset;
     }
 
-    /// <summary>자기 자신과 든 무기를 건너뛰고 가장 가까운 충돌을 찾습니다.</summary>
+    /// <summary>연출용으로 날아다니는 탄입니다. 명중 판정을 가로막으면 안 됩니다.</summary>
+    private static bool IsProjectile(Collider collider) =>
+        collider != null &&
+        (collider.GetComponentInParent<RocketProjectile>() != null ||
+         collider.GetComponentInParent<CatalogWeaponProjectile>() != null);
+
+    /// <summary>자기 자신과 든 무기, 그리고 날아다니는 탄을 건너뛰고 가장 가까운
+    /// 충돌을 찾습니다.</summary>
+    /// <remarks>
+    /// <b>탄을 건너뛰는 이유.</b> 연출용 투사체는 쏜 사람의 화면에서 <b>총구에</b>
+    /// 생기는데, 호스트는 자기 공격을 <b>같은 프레임에</b> 판정합니다. 그래서 호스트가
+    /// 쏘면 이 레이가 방금 띄운 자기 로켓의 콜라이더를 맞고, 착탄점이 총구 바로 앞으로
+    /// 잡혀 <b>발밑에서 터진 것처럼</b> 처리됐습니다 — 호스트만 로켓을 쏠 때마다 공중으로
+    /// 뜨던 원인입니다. 게스트는 입력이 호스트에 닿을 때쯤 탄이 이미 지나가 있어
+    /// 증상이 드러나지 않았습니다.
+    ///
+    /// 탄은 명중 판정의 대상이 아니라 <b>연출</b>입니다. 맞고 안 맞고는 이 레이가
+    /// 정하므로, 탄이 그 판정을 가로막아서는 안 됩니다.
+    /// </remarks>
     private static bool TryFirstHit(HostAuthoritativeCharacter actor, Transform weapon,
         Vector3 from, Vector3 direction, float range, out RaycastHit best)
     {
@@ -756,6 +774,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         {
             if (hit.transform.IsChildOf(actor.transform) ||
                 (weapon != null && hit.transform.IsChildOf(weapon))) continue;
+            if (IsProjectile(hit.collider)) continue;
             best = hit;
             return true;
         }
@@ -812,7 +831,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
         {
             // 폭발은 터진 자리 기준입니다. 직격 대상이 없어도(빗나가 바닥에 맞아도)
             // 주변 사람은 밀려나야 합니다.
-            ApplyHostBlast(ResolveBlastCenter(endPoint, targetEntity), weapon);
+            ApplyHostBlast(ResolveBlastCenter(endPoint, targetEntity), weapon, direction);
             return;
         }
 
@@ -863,7 +882,13 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
     /// <see cref="RocketProjectile"/>이 같은 계산으로 로컬 폭발을 내므로, 본인과 남이
     /// 같은 식으로 뜹니다 — 예전에는 여기서 수평으로만 밀어내 남만 안 떴습니다.
     /// </remarks>
-    private void ApplyHostBlast(Vector3 center, IHostAttackWeapon weapon)
+    /// <param name="impactDirection">
+    /// 탄이 날아간 방향입니다. 직격은 폭심이 맞은 사람의 몸 중심이라 방사 성분이
+    /// 수직만 남으므로, 이 방향으로 수평 성분을 따로 더해 뒤로 날아가게 합니다
+    /// (<see cref="BlastProfile.ImpactPushRatio"/>).
+    /// </param>
+    private void ApplyHostBlast(Vector3 center, IHostAttackWeapon weapon,
+        Vector3 impactDirection)
     {
         BlastProfile profile = weapon.HostBlast;
 
@@ -885,7 +910,7 @@ public sealed class HostAuthorityAttackController : MonoBehaviour
             Rigidbody rigid = candidate.GetComponent<Rigidbody>();
             float mass = rigid != null ? rigid.mass : BlastImpulse.PlayerMass;
             if (!BlastImpulse.TryResolveVelocity(profile, center, targetCenter, mass,
-                    out Vector3 velocityChange, out float falloff))
+                    out Vector3 velocityChange, out float falloff, impactDirection))
             {
                 continue;
             }

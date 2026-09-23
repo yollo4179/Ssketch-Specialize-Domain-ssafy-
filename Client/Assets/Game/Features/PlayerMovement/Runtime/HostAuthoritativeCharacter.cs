@@ -24,7 +24,13 @@ public sealed class HostAuthoritativeCharacter : MonoBehaviour, IHostAuthoritati
     /// <summary>모터가 확정한 몸의 yaw(도)입니다. 공격 방향은 카메라가 아니라 이 값을
     /// 기준으로 삼습니다(S15P21D204-425).</summary>
     public float VisualYaw => _motor != null ? _motor.VisualYaw : transform.eulerAngles.y;
-    public float StunRemaining => _stunnable != null ? _stunnable.StunRemaining : 0f;
+    /// <summary>
+    /// 스냅샷에 실을 "조작 못 받는 남은 시간"입니다. 날아가는 중이면 착지할 때 걸
+    /// 예정인 시간을 알려 줍니다 — <see cref="StunnableActor.IncapacitatedRemaining"/>
+    /// 주석을 보십시오.
+    /// </summary>
+    public float StunRemaining =>
+        _stunnable != null ? _stunnable.IncapacitatedRemaining : 0f;
 
     /// <summary>Fire/상호작용처럼 모터 밖의 호스트 규칙이 같은 tick 입력을 소비할 경계입니다.</summary>
     public event Action<HostAuthoritativeCharacter, HostResolvedInput> InputResolved;

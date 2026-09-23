@@ -1,5 +1,37 @@
 # AI Handoff
 
+## 2026-09-23 — 로켓런처 버그 넷과 수평 넉백 추가
+
+- **자기 부양 + 상대 무반응(같은 원인).** 호스트는 자기 공격을 같은 프레임에 판정하는데,
+  연출용 로켓이 그 순간 총구에 생기고 `SphereCollider`를 단다. `TryFirstHit`이 자기 몸과
+  든 무기만 건너뛰고 탄은 걸러내지 않아, 레이가 자기 로켓을 맞고 착탄점이 총구 앞으로
+  잡혔다. 폭심이 발밑이니 본인이 뜨고, 멀리 있는 상대는 반경 밖이라 아무 일도 없었다.
+  보이는 로켓은 물리로 계속 날아가 "탄은 정상"으로 보였다. 게스트는 입력이 호스트에
+  닿을 때쯤 탄이 지나가 있어 증상이 없었다. → `IsProjectile` 검사 추가.
+- **이중 적용 창.** `IsHostJudged`가 무기 복제본의 `IsConfigured`만 보므로 스폰 확정이
+  늦으면 잠깐 false다. 그 사이 발사하면 로컬 탄과 호스트 확정이 겹친다. →
+  `IsHostJudged || MatchIdentity.IsNetworked`.
+- **수평 넉백.** `ResolveBlastCenter`가 직격 시 폭심을 대상 몸 중심에 두므로
+  `targetCenter - (center - up*UpwardOffset)`가 위쪽 벡터 하나가 된다. →
+  `BlastProfile.ImpactPushRatio`로 탄 진행 방향의 수평 성분을 더한다. 로컬 로켓은
+  `transform.forward`, 호스트는 공격 방향을 넘겨 두 경로가 같은 값을 쓴다.
+- **공중 기절 깜빡임.** `HostAuthorityWorldBridge`가 `IsIncapacitated`일 때
+  `stunUntilTick = HostTick + ceil(StunRemaining * Hz)`를 싣는데, 비행 중에는 기절이
+  시작 전이라 `StunRemaining`이 0이다. `Mathf.Max(1, ...)` 때문에 `지금+1틱`이 나가
+  받는 쪽이 한 프레임 만에 풀고 다음 스냅샷에 다시 걸었다. 호스트 화면의 게스트는
+  `IsIncapacitated`를 직접 읽어 정상이었고 당한 본인만 깜빡였다. →
+  `IncapacitatedRemaining`이 `_pendingLandingStun`을 알려 준다.
+- **그림 드롭 시점 불일치.** 드롭 판정이 `IsStunned`만 봐서 원래는 착지 후에 놓는 것이
+  맞았는데, 게스트는 스냅샷이 `IsStunned`를 켜 줘 우연히 제때 놓고 있었다. 호스트는
+  자기를 그 경로로 되돌리지 않아 혼자 늦었다. → `IsIncapacitated`로 바꿔 양쪽을 맞췄다.
+- 바꾼 파일 7개: `BlastImpulse` · `RocketProjectile` · `HostAuthorityCombatPresenter` ·
+  `CatalogWeapon` · `StunnableActor` · `HostAuthoritativeCharacter` · `PlayerInteractor`.
+- 검증: 런타임·Editor·테스트 627개 소스 컴파일 오류 0. 4인 Play Mode에서 호스트·게스트
+  양쪽 화면으로 전 항목 확인. 테스트용 임시 설정(밤 600초, 로켓런처 고정 지급)은
+  되돌렸다.
+- 남은 일: `ImpactPushRatio` 기본 1.0이 세거나 약하면 그 상수 하나만 조정하면 된다.
+  수직과 맞먹게 하려면 `UpwardBoost`와 같은 값(2.0)을 주면 된다.
+
 ## 2026-09-23 — 기절 시 그림 드롭이 동작하지 않던 문제
 
 - 증상: 밤에 그림을 들고 기절해도 그림을 계속 들고 있었다.

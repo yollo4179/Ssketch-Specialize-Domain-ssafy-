@@ -37,6 +37,11 @@ public struct BlastProfile
         + "떨어지고, 1이면 반경 안이 전부 같은 세기가 됩니다.")]
     [Range(0f, 1f)] public float MinimumFalloff;
 
+    [Tooltip("투사체가 날아온 방향으로 한 번 더 밀어내는 세기입니다. Force 에 대한 "
+        + "비율이라 무기별로 세기를 바꿔도 함께 따라갑니다. 0이면 폭심에서 바깥으로 "
+        + "미는 방사 성분만 씁니다.")]
+    [Range(0f, 2f)] public float ImpactPushRatio;
+
     /// <summary>
     /// 착탄 지점 <b>주변</b>을 보는 무기인지입니다.
     /// </summary>
@@ -64,6 +69,22 @@ public struct BlastProfile
     /// </remarks>
     public const float DefaultMinimumFalloff = 0.55f;
 
+    /// <summary>
+    /// 투사체 진행 방향으로 미는 기본 비율입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>직격은 방사 성분이 수직밖에 남지 않습니다.</b> 폭심을 맞은 사람의 몸 중심에
+    /// 두므로(<c>ResolveBlastCenter</c>) 폭심에서 대상으로 가는 벡터가 <see cref="UpwardOffset"/>
+    /// 만큼의 <b>위쪽 성분 하나</b>가 되어, 가만히 선 상대가 제자리에서 솟구치기만 했습니다.
+    /// 날아온 방향으로 미는 성분을 따로 더해 "앞에서 맞으면 뒤로 날아간다"를 만듭니다.
+    ///
+    /// <b>1 은 방사 성분과 같은 크기</b>라는 뜻입니다. 수직은 <see cref="UpwardBoost"/>
+    /// 로 한 번 더 곱해지므로(로켓 기준 2배), 1 이어도 여전히 수직이 더 셉니다 —
+    /// 0.55 로는 수직의 1/4 밖에 안 돼 "위로만 뜬다"로 느껴졌습니다. 수평이 수직과
+    /// 맞먹게 하려면 UpwardBoost 와 같은 값을 주면 됩니다.
+    /// </remarks>
+    public const float DefaultImpactPushRatio = 1f;
+
     public static BlastProfile Rocket => new BlastProfile
     {
         Radius = 4.5f,
@@ -72,6 +93,7 @@ public struct BlastProfile
         UpwardOffset = 0.8f,
         UpwardBoost = 2f,
         MinimumFalloff = DefaultMinimumFalloff,
+        ImpactPushRatio = DefaultImpactPushRatio,
     };
 
     /// <summary>반경만 바꾼 사본입니다. 모양은 그대로 두고 범위만 무기별로 조정합니다.</summary>
@@ -156,8 +178,14 @@ public static class BlastImpulse
     /// <summary>
     /// <see cref="CharacterMotor"/>로 움직이는 대상(플레이어)에게 줄 속도 변화를 구합니다.
     /// </summary>
+    /// <param name="impactDirection">
+    /// 투사체가 날아온 방향입니다(진행 방향). <see cref="BlastProfile.ImpactPushRatio"/>
+    /// 가 0보다 클 때만 씁니다. 비워 두면 방사 성분만 적용합니다 — 지뢰처럼 날아온
+    /// 방향이 없는 폭발이 그렇습니다.
+    /// </param>
     public static bool TryResolveVelocity(in BlastProfile profile, Vector3 center,
-        Vector3 targetCenter, float mass, out Vector3 velocityChange, out float falloff)
+        Vector3 targetCenter, float mass, out Vector3 velocityChange, out float falloff,
+        Vector3 impactDirection = default)
     {
         velocityChange = Vector3.zero;
 
@@ -166,10 +194,26 @@ public static class BlastImpulse
             return false;
         }
 
+        float safeMass = Mathf.Max(0.01f, mass);
+
         // 세기가 0이면 0 벡터가 나옵니다. 그래도 true 입니다 — 범위 안에 있다는 사실은
         // 기절처럼 밀어내기와 무관한 효과가 써야 하기 때문입니다.
-        velocityChange = direction * (profile.Force * falloff / Mathf.Max(0.01f, mass));
+        velocityChange = direction * (profile.Force * falloff / safeMass);
         velocityChange.y *= profile.UpwardBoost;
+
+        // 날아온 방향으로 한 번 더 밉니다. 수평만 씁니다 — 위아래는 위에서 이미
+        // UpwardOffset·UpwardBoost 가 정했고, 여기서 또 더하면 내리꽂는 사격이
+        // 상대를 땅에 박아 넣습니다.
+        if (profile.ImpactPushRatio > 0f)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(impactDirection, Vector3.up);
+            if (flat.sqrMagnitude > 0.000001f)
+            {
+                velocityChange += flat.normalized *
+                    (profile.Force * profile.ImpactPushRatio * falloff / safeMass);
+            }
+        }
+
         return true;
     }
 }

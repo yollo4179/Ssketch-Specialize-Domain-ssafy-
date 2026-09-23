@@ -25,6 +25,23 @@ public sealed class StunnableActor : MonoBehaviour
     /// <summary>보이지 않는 기절 게이지입니다. 디버그 표시와 테스트에서 읽습니다.</summary>
     public StunGauge StunGauge => _stunGauge;
     public float StunRemaining => _stunRemaining;
+
+    /// <summary>
+    /// 조작을 못 받는 상태가 앞으로 얼마나 남았는지입니다. <b>스냅샷에 실어 보낼 때</b>
+    /// <see cref="StunRemaining"/> 대신 이것을 씁니다.
+    /// </summary>
+    /// <remarks>
+    /// 날아가는 동안에는 기절이 <b>아직 시작되지 않아</b> <see cref="StunRemaining"/> 가
+    /// 0 입니다(<see cref="ApplyMotorBlast"/> 가 착지 시점으로 미룹니다). 그 0 을 그대로
+    /// 실어 보내면 받는 쪽에서 <c>stunUntilTick = 지금 + 1틱</c> 이 되어, <b>다음 프레임에</b>
+    /// 기절이 풀렸다가 다음 스냅샷에 다시 걸립니다 — 로켓에 날아가는 내내 기절이
+    /// 깜빡이던 원인입니다.
+    ///
+    /// 착지할 때 걸 예정인 시간을 대신 알려 주면, 받는 쪽은 스냅샷마다 같은 길이로
+    /// 갱신되어 <b>공중에서 줄지 않고</b> 유지됩니다.
+    /// </remarks>
+    public float IncapacitatedRemaining =>
+        _awaitingLanding ? Mathf.Max(_stunRemaining, _pendingLandingStun) : _stunRemaining;
     public float LastLandingStun { get; private set; }
     public StunKind CurrentStunKind { get; private set; }
 
@@ -341,6 +358,23 @@ public sealed class StunnableActor : MonoBehaviour
     public void SynchronizeAuthoritativeStun(float remainingSeconds)
     {
         remainingSeconds = Mathf.Max(0f, remainingSeconds);
+
+        // <b>날아가는 동안에는 권위 값을 쓰지 않습니다.</b>
+        // <see cref="ApplyMotorBlast"/> 가 기절 시작을 <b>착지 시점</b>으로 미뤄
+        // 두었는데, 호스트가 내려보내는 남은 시간은 <b>폭발 시점</b>부터 세고
+        // 있어 둘이 서로 다릅니다. 스냅샷마다 그 값을 덮어쓰면 예측이 켠 기절을
+        // 권위가 껐다가 다시 켜기를 반복해, 착지할 때까지 기절이 <b>깜빡입니다</b>
+        // (게스트가 로켓에 날아갈 때 보이던 증상).
+        //
+        // 그동안 조작은 이미 <see cref="IsIncapacitated"/> 가 막고 있으므로 잃는
+        // 것이 없고, 권위가 정한 <b>길이</b>는 아래처럼 보관해 두었다가
+        // <see cref="UpdateLandingStun"/> 이 착지할 때 그대로 겁니다.
+        if (_awaitingLanding)
+        {
+            _pendingLandingStun = Mathf.Max(_pendingLandingStun, remainingSeconds);
+            return;
+        }
+
         bool started = _stunRemaining <= 0f && remainingSeconds > 0f;
         _stunRemaining = remainingSeconds;
 

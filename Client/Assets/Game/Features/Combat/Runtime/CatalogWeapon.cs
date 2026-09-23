@@ -1017,7 +1017,13 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
     private void Launch(Vector3 muzzle, Vector3 aim)
     {
-        SpawnProjectile(muzzle, ProjectileLaunchDirection(muzzle, aim), _player, IsHostJudged);
+        // <b>접속 중이면 무조건 호스트가 판정합니다.</b> IsHostJudged 는 이 무기
+        // 오브젝트의 복제본이 <c>Configure</c> 된 뒤에야 true 라, 주운 직후나 밤
+        // 지급 직후처럼 스폰 확정이 늦으면 잠깐 false 입니다. 그 사이에 쏘면 로컬
+        // 탄이 사람까지 밀어 <b>호스트 확정과 겹쳐 쏜 본인만 두 배로 날아갑니다</b>
+        // — "가끔 내가 공중으로 뜬다"의 정체입니다. 세션 단위 판단을 함께 봅니다.
+        SpawnProjectile(muzzle, ProjectileLaunchDirection(muzzle, aim), _player,
+            IsHostJudged || MatchIdentity.IsNetworked);
     }
 
     /// <summary>
