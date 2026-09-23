@@ -113,14 +113,6 @@ public static class DrawingSliceBootstrap
             BuildPaintingRing(prefabs);
         }
 
-        if (Object.FindFirstObjectByType<DayNightController>() == null)
-        {
-            Vector3 consolePosition = MapLayoutConfig.PositionOnRing(
-                layout.DayNightConsoleRadius, layout.DayNightConsoleAngleDeg);
-            prefabs.Create(ePrefabId.DAY_NIGHT_CONSOLE, consolePosition,
-                Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
-        }
-
         // 잠금장치 확인용 F9 오버레이는 출시 화면에 노출하지 않습니다. 구현은 개발 중
         // 다시 사용할 수 있도록 보존하고, 이 플래그를 켰을 때만 런타임에 생성합니다.
         if (EnableDoorLockDebugOverlay)

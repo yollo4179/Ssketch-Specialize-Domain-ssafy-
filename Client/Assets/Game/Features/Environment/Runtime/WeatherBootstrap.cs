@@ -20,8 +20,6 @@ public static class WeatherBootstrap
         GameObject root = new GameObject("Weather");
         WeatherController controller = root.AddComponent<WeatherController>();
         controller.SetConfig(weatherConfig);
-
-        BuildConsole(layout);
     }
 
     private static void BuildConsole(MapLayoutConfig layout)
