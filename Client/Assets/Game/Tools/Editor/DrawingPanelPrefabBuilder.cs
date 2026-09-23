@@ -158,9 +158,11 @@ public static class DrawingPanelPrefabBuilder
         Pic("TopicLeafRight", topic, Part("Topic/leaf_right"), 478f, 104f, 120f, 149f);
         Pic("TopicCard", topic, Part("Topic/topic_card_background"), 70f, 70f, 460f, 206f);
         Pic("TopicPushpin", topic, Part("Topic/pushpin"), 280f, 58f, 44f, 57f);
-        Label("TopicCaption", topic, "오늘의 주제", 150f, 118f, 300f, 38f, 26f, TextAlignmentOptions.Center);
+        TextMeshProUGUI topicCaption = Label("TopicCaption", topic, "오늘의 주제", 150f, 118f, 300f, 38f, 26f, TextAlignmentOptions.Center);
+        topicCaption.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 5.7f);
         TextMeshProUGUI subject = Label("TopicLabel", topic, "거대한 탐정", 104f, 166f, 392f, 68f, 44f,
             TextAlignmentOptions.Center);
+        subject.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 5.7f);
         subject.enableAutoSizing = true;
         subject.fontSizeMin = 22f;
         subject.fontSizeMax = 44f;
@@ -429,7 +431,7 @@ public static class DrawingPanelPrefabBuilder
         label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Overflow;
         label.raycastTarget = false;
-        RoomBrowserFonts.TryApply(label);
+        UIFonts.TryApplyBold(label);
         return label;
     }
 
@@ -489,7 +491,7 @@ public static class DrawingPanelPrefabBuilder
     private static void ApplyPreviewFonts(GameObject root)
     {
         foreach (TextMeshProUGUI label in root.GetComponentsInChildren<TextMeshProUGUI>(true))
-            RoomBrowserFonts.TryApply(label);
+            UIFonts.TryApplyBold(label);
     }
 }
 #endif

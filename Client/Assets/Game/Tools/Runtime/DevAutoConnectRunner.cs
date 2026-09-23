@@ -360,6 +360,7 @@ public sealed class DevAutoConnectRunner : MonoBehaviour
     /// </summary>
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         GUIStyle style = new GUIStyle(GUI.skin.label)
         {
             fontSize = 13,

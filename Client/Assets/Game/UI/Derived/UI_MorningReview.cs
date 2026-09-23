@@ -192,7 +192,7 @@ public sealed class UI_MorningReview : UIWindow
         if (review == null)
         {
             _scoreSlider.SetValueWithoutNotify(DefaultScore);
-            _scoreLabel.text = DefaultScore + " 점";
+            _scoreLabel.text = DefaultScore + "점";
             _commentInput.SetTextWithoutNotify(string.Empty);
             OnCommentChanged(string.Empty);
             _submitButton.interactable = false;
@@ -207,7 +207,7 @@ public sealed class UI_MorningReview : UIWindow
             : DefaultScore;
 
         _scoreSlider.SetValueWithoutNotify(score);
-        _scoreLabel.text = score + " 점";
+        _scoreLabel.text = score + "점";
         _commentInput.SetTextWithoutNotify(review.LocalComment);
         OnCommentChanged(_commentInput.text);
 
@@ -266,7 +266,7 @@ public sealed class UI_MorningReview : UIWindow
 
     private void OnScoreChanged(float value)
     {
-        _scoreLabel.text = Mathf.RoundToInt(value) + " 점";
+        _scoreLabel.text = Mathf.RoundToInt(value) + "점";
     }
 
     private void ApplyFont(TMP_Text label)

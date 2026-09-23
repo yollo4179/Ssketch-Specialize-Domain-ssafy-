@@ -116,6 +116,7 @@ public sealed class DrawingSandboxBootstrap : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         const string help =
             "좌클릭 드래그: 그리기   |   1~8: 색   |   B: 붓 바꾸기(일반/스프레이/스테디펜)\n" +
             "X: 지우개   |   Ctrl+Z: 내 붓질 되돌리기   |   휠: 굵기\n" +

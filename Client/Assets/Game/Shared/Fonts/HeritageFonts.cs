@@ -8,7 +8,7 @@ public static class HeritageFonts
 
     public static TMP_FontAsset Font => _font != null
         ? _font
-        : _font = Resources.Load<TMP_FontAsset>("Fonts/HeritageCare SDF");
+        : _font = Resources.Load<TMP_FontAsset>("Fonts/Binggrae SDF");
 
     public static bool TryApply(TMP_Text text)
     {

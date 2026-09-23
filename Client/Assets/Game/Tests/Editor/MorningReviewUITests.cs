@@ -147,9 +147,9 @@ public sealed class MorningReviewUITests
         Assert.AreEqual(UI_MorningReview.MaximumScore,slider.maxValue);
         Assert.IsTrue(slider.wholeNumbers);
         slider.value = 0;
-        Assert.AreEqual("0 점",Find<TextMeshProUGUI>("ScoreLabel").text);
+        Assert.AreEqual("0점",Find<TextMeshProUGUI>("ScoreLabel").text);
         slider.value = UI_MorningReview.MaximumScore;
-        Assert.AreEqual(UI_MorningReview.MaximumScore + " 점",Find<TextMeshProUGUI>("ScoreLabel").text);
+        Assert.AreEqual(UI_MorningReview.MaximumScore + "점",Find<TextMeshProUGUI>("ScoreLabel").text);
     }
 
     [TestCase(3f)]

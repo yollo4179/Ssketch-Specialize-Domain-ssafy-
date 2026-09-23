@@ -143,8 +143,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\uD3B8\uC9D1 \uC885\uB8CC"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 108f41d2245ab9141bc777d00fd85c18, type: 2}
-  m_sharedMaterial: {fileID: -5690695719750135966, guid: 108f41d2245ab9141bc777d00fd85c18, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 14c3784c00de93949afb75eb723b9b80, type: 2}
+  m_sharedMaterial: {fileID: -7344206704139260203, guid: 14c3784c00de93949afb75eb723b9b80, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -280,8 +280,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: F
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 108f41d2245ab9141bc777d00fd85c18, type: 2}
-  m_sharedMaterial: {fileID: -5690695719750135966, guid: 108f41d2245ab9141bc777d00fd85c18, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 14c3784c00de93949afb75eb723b9b80, type: 2}
+  m_sharedMaterial: {fileID: -7344206704139260203, guid: 14c3784c00de93949afb75eb723b9b80, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

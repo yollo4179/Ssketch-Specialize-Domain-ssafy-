@@ -18,6 +18,8 @@ using UnityEngine.EventSystems;
 /// </summary>
 public static class PlayerActionGate
 {
+    /// <summary>Offline item test scenes may use equipped items during the day.</summary>
+    public static bool AllowOfflineItemPlaytest { get; set; }
     /// <summary>전체 화면 UI(아침 평가 등)가 마우스를 쓰는 동안 true입니다.
     ///
     /// 이것만 상태로 들고 있습니다 - UI는 "지금 열려 있는가"를 밖에서 물어볼 방법이
@@ -267,7 +269,7 @@ public static class PlayerActionGate
             // 싸우는 페이즈가 아니면 아무것도 나가지 않습니다. 쿨타임은 무기가 스스로
             // 재므로 여기서 보지 않습니다 — 보면 무기가 방금 걸어 둔 쿨타임에 걸려
             // 발사가 영영 나가지 못합니다.
-            if (!IsCombatPhase)
+            if (!IsCombatPhase && !AllowOfflineItemPlaytest)
             {
                 return false;
             }

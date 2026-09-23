@@ -95,6 +95,7 @@ public sealed class EndingEntryPoint : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         EnsureStyles();
         if (_celebration != null)
         {
@@ -455,9 +456,10 @@ public sealed class EndingEntryPoint : MonoBehaviour
 
         _title = new GUIStyle(GUI.skin.label)
         {
+            font = UIFonts.LegacyBold,
             alignment = TextAnchor.MiddleCenter,
             fontSize = 30,
-            fontStyle = FontStyle.Bold,
+            fontStyle = FontStyle.Normal,
         };
 
         _line = new GUIStyle(GUI.skin.label)

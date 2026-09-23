@@ -387,6 +387,7 @@ public sealed class HostAuthorityPlaytestRunner : MonoBehaviour
     /// </remarks>
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         if (_services == null)
         {
             GUI.Label(new Rect(10f, 10f, 600f, 20f), $"[호스트 권위 시험] {_status}");

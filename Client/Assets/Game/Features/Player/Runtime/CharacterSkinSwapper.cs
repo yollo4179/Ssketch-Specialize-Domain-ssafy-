@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// 로컬 캐릭터의 <b>외형만</b> 다른 캐릭터로 갈아 끼웁니다.
+/// 로컬 캐릭터의 외형과 CharacterController 설정을 다른 캐릭터의 것으로 갈아 끼웁니다.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -9,7 +9,8 @@ using UnityEngine;
 /// 것이 많습니다 — <see cref="PlayerInteractor"/>, 카메라 추적 대상(<c>CameraTarget</c>),
 /// 호스트 권위 바인딩, 무기 손 부착점. 프리팹을 지웠다 다시 만들면 그 연결을 전부 다시
 /// 걸어야 하고, 하나라도 빠뜨리면 조작이 죽습니다. 그래서 루트(콜라이더·모터·입력·네트워크)는
-/// 그대로 두고 <see cref="CharacterRig.VisualRoot"/> 아래 외형 계층만 교체합니다.
+/// 그대로 두고 <see cref="CharacterRig.VisualRoot"/> 아래 외형 계층을 교체하며,
+/// 기존 CharacterController 인스턴스에 새 프리팹의 설정을 적용합니다.
 /// </para>
 /// <para>
 /// <b>왜 공용인가.</b> 스킨을 바꾸는 입구가 여럿입니다 — 대기방의 스킨 패드
@@ -100,10 +101,13 @@ public static class CharacterSkinSwapper
         // 되돌릴 수가 없습니다 — 옛 외형을 이미 지운 상태에서 rig.Rebind 가 예외를
         // 던지면 외형도 애니메이터도 없는 캐릭터가 남습니다.
         CharacterRig sourceRig = source.GetComponent<CharacterRig>();
-        if (sourceRig == null || sourceRig.VisualRoot == null || sourceRig.Animator == null)
+        CharacterController sourceController = source.GetComponent<CharacterController>();
+        CharacterController playerController = player.GetComponent<CharacterController>();
+        if (sourceRig == null || sourceRig.VisualRoot == null || sourceRig.Animator == null ||
+            sourceController == null || playerController == null)
         {
             LogPrinter.LogWarning(
-                $"[SkinSwap] {skin} 의 CharacterRig 참조가 모자라 외형을 옮길 수 없습니다.",
+                $"[SkinSwap] {skin} 의 CharacterRig 또는 CharacterController 참조가 모자라 교체할 수 없습니다.",
                 context);
             Object.Destroy(source);
             return false;
@@ -116,6 +120,8 @@ public static class CharacterSkinSwapper
         Transform newRightHand = sourceRig.RightHand;
 
         Transform oldVisual = rig.VisualRoot;
+        Transform oldNameplateAnchor = player.transform.Find(PlayerNameplate.AnchorName);
+        Transform newNameplateAnchor = source.transform.Find(PlayerNameplate.AnchorName);
         Vector3 localPosition = oldVisual != null ? oldVisual.localPosition : Vector3.zero;
         Quaternion localRotation = oldVisual != null ? oldVisual.localRotation : Quaternion.identity;
         Vector3 localScale = oldVisual != null ? oldVisual.localScale : Vector3.one;
@@ -127,7 +133,19 @@ public static class CharacterSkinSwapper
         newVisual.localRotation = localRotation;
         newVisual.localScale = localScale;
 
+        // 이름표 마커는 프리팹 루트의 자식입니다. 새 프리팹을 파괴하기 전에 함께 옮겨
+        // 스킨마다 저작한 위치를 유지합니다.
+        if (newNameplateAnchor != null)
+            newNameplateAnchor.SetParent(player.transform, false);
+
         if (oldVisual != null) Object.Destroy(oldVisual.gameObject);
+        if (oldNameplateAnchor != null)
+        {
+            // Destroy 는 프레임 끝까지 지연되므로 그 사이 Find 가 옛 마커를 잡지 않게 합니다.
+            oldNameplateAnchor.name = "RetiredNicknamePlaceholder";
+            Object.Destroy(oldNameplateAnchor.gameObject);
+        }
+        ApplyControllerSettings(playerController, sourceController);
         Object.Destroy(source);
 
         rig.Rebind(newVisual, newAnimator, newHead, newLeftHand, newRightHand);
@@ -137,11 +155,30 @@ public static class CharacterSkinSwapper
         newAnimator.applyRootMotion = false;
         newAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
-        RebindDependents(player, rig, animationConfig, movementConfig);
+        RebindDependents(player, rig, animationConfig, movementConfig, newNameplateAnchor);
 
         // 누가 다음에 물어도 같은 답이 나오게 캐릭터에 적어 둡니다.
         MarkApplied(player, skin);
         return true;
+    }
+
+    /// <summary>기존 컴포넌트 참조를 유지하면서 새 프리팹의 충돌체 설정을 적용합니다.</summary>
+    private static void ApplyControllerSettings(CharacterController target, CharacterController source)
+    {
+        target.sharedMaterial = source.sharedMaterial;
+        target.includeLayers = source.includeLayers;
+        target.excludeLayers = source.excludeLayers;
+        target.layerOverridePriority = source.layerOverridePriority;
+        target.providesContacts = source.providesContacts;
+        target.radius = source.radius;
+        target.height = source.height;
+        target.center = source.center;
+        target.slopeLimit = source.slopeLimit;
+        target.stepOffset = source.stepOffset;
+        target.skinWidth = source.skinWidth;
+        target.minMoveDistance = source.minMoveDistance;
+        target.detectCollisions = source.detectCollisions;
+        target.enableOverlapRecovery = source.enableOverlapRecovery;
     }
 
     /// <summary>외형을 참조하던 부품들을 새 외형으로 다시 겁니다.</summary>
@@ -161,7 +198,8 @@ public static class CharacterSkinSwapper
         GameObject player,
         CharacterRig rig,
         PlayerAnimationConfig animationConfig,
-        PlayerMovementConfig movementConfig)
+        PlayerMovementConfig movementConfig,
+        Transform nameplateAnchor)
     {
         // rig 가 이미 새 외형을 물고 있으므로 Animator 도 여기서 꺼냅니다. 따로 받으면
         // 서로 다른 짝을 넘길 수 있는 자리가 생깁니다.
@@ -189,7 +227,8 @@ public static class CharacterSkinSwapper
         if (visibility != null) visibility.Configure(rig.VisualRoot);
 
         PlayerNameplate nameplate = player.GetComponent<PlayerNameplate>();
-        if (nameplate != null) nameplate.RebindHead(rig.Head);
+        if (nameplate != null)
+            nameplate.RebindAnchor(nameplateAnchor, rig.Head);
 
         // 외형 계층 <b>안쪽</b>에 있으면서 부모를 캐시해 둔 부품도 다시 걸어 줍니다.
         // LocomotionAnimatorSync 가 그런 경우입니다 — Awake 에서 부모의

@@ -270,6 +270,7 @@ public sealed class NukeStrike : MonoBehaviour
 
     private void OnGUI()
     {
+        if (UIFonts.Legacy != null) GUI.skin.font = UIFonts.Legacy;
         if (_flashRemaining <= 0f)
         {
             return;

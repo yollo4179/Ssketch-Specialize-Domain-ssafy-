@@ -682,7 +682,7 @@ public static class BuildingGalleryBuilder
     private static void CreateLabel(
         Transform parent, string text, Vector3 localPosition, float size)
     {
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        Font font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Game/Shared/Fonts/Resources/Fonts/Binggrae.ttf");
         if (font == null)
         {
             return; // 폰트를 못 찾으면 이름표만 생략한다. 배치 자체는 영향 없다.

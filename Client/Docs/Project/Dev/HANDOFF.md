@@ -29,6 +29,48 @@
   확인. (2) `DuelArenaFallCatcher`가 띄워 날아간 사람을 먼저 받아 버리지 않는지 확인.
   (3) 서로 안 맞히면 여전히 판이 끝나지 않는다 — 절대 상한은 아직 없다.
 
+## 2026-09-22 — 캐릭터별 닉네임 배치 마커
+
+- 현재 게임 카탈로그에 연결된 Humanoid 플레이어 프리팹 5종의 루트에
+  `NicknamePlaceholder` 자식을 추가했다. 초기 높이는 각 캡슐 상단보다 0.8m 위이며,
+  프리팹에서 마커의 로컬 위치를 옮겨 캐릭터별 닉네임 위치를 조절할 수 있다.
+- `PlayerNameplate`는 마커가 있으면 그 월드 위치에 배치하고, 없는 구형 프리팹은
+  기존 머리 뼈 + 1.0m 기준을 사용한다. 스킨 변경 시 `CharacterSkinSwapper`가 새 마커를
+  외형과 함께 옮겨 이름표 참조를 다시 연결한다.
+- Runtime C# 빌드 성공(기존 경고 6개). Unity Play Mode에서 실제 배치 확인은 미실시다.
+
+## 2026-09-22 — 대기방 스킨 교체 시 CharacterController 설정 반영
+
+- 로컬 스킨 변경은 프리팹 루트를 교체하지 않고 `CharacterSkinSwapper`가 외형만 옮기는
+  경로였다. 따라서 처음 생성된 플레이어의 `CharacterController` 설정이 계속 남았다.
+- 새 프리팹의 `CharacterController` 설정을 기존 컴포넌트에 복사하도록 수정했다.
+  루트 참조를 유지하면서 반지름·높이·중심·경사·계단·skin width 등 스킨별 값을 반영한다.
+  어느 한쪽에 컨트롤러가 없으면 외형도 교체하지 않고 경고를 남긴다.
+- 현재 저장소의 돼지·강아지·고양이·병아리·토끼 프리팹은 주요 컨트롤러 수치가 같다
+  (높이 1.65, 반지름 0.3, 중심 y 0.855, skin width 0.03). 스킨별 차이를 눈으로
+  확인하려면 각 프리팹의 저장된 값을 다르게 설정해야 한다.
+- `dotnet build Client/Assembly-CSharp.csproj --no-restore -v:q` 성공(기존 경고 6개).
+  Unity Play Mode에서 스킨별 충돌체 전환과 호스트·게스트 동작 확인은 미실시다.
+
+## 2026-09-22 — Humanoid 무기 상하 반전 보정
+
+- `CharacterRig.ItemGripCorrection`을 손 본 기반 아이템 소켓에 적용한다.
+  Humanoid 프리팹 5종은 `(0,0,180)`, Legacy는 기본 0이다. 원격 무기 소켓과
+  Humanoid 아이템 쇼케이스도 동일하게 보정했다.
+- `HumanoidPlayerMigration` 재실행 시에도 보정값이 유지된다. Runtime/Editor
+  C# 빌드 오류 0. Unity Play Mode에서 외형 검증은 미실시다.
+
+
+## 2026-09-22 — Humanoid 아이템 플레이 테스트
+
+- `Assets/Game/Tools/Scenes/HumanoidItemGameplay{Pig,Dog,Cat,Chick,Bunny}.unity`를
+  InGameSandbox 기반으로 추가했다. 실제 InGameEntryPoint가 플레이어를 생성하고
+  오프라인에서 구현 아이템 7종을 배치한다.
+- 테스트 씬에서만 G로 현재 아이템을 버리고 낮에도 장착 아이템을 사용할 수 있다.
+  WASD/Shift/E/좌클릭 등은 기존 입력·상호작용·무기 로직을 따른다.
+- `dotnet build Client/Assembly-CSharp.csproj --no-restore -v:q`: 오류 0,
+  기존 경고 6. Unity Play Mode의 육안 및 입력 검증은 미실시.
+
 ## 2026-09-22 — 그림 운반 감속 30%
 
 - 브랜치: `feature/slowdown-holding-paint` (`origin/develop` 최신 pull 후 분기).
@@ -5359,3 +5401,13 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 - 변경: 마지막 그림으로 넘기는 순간 닫기 버튼/ESC 활성화, A/D/ESC 키 안내, 닫은 뒤 평가대 E로 해당 그림부터 재열기. 사용자의 기존 프리팹 위치·이미지 변경은 유지했다.
 - 검증: `dotnet build Assembly-CSharp.csproj --no-restore -v:q` 성공(기존 경고 6개). Unity Play Mode에서 버튼 클릭·키 입력·재진입의 실제 화면 동작은 아직 확인하지 못했다.
 - 후속 수정: 결과 패널에 생성하던 A/D/ESC 텍스트를 제거했다. `InGameEntryPoint`가 컷신 상태에 따라 기존 `UI_InteractionPrompt`의 A/D 및 ESC 항목을 갱신한다. Runtime/Editor C# 빌드 성공(기존 경고만), Unity Test Runner와 Play Mode는 미실행이다.
+
+## 2026-09-22 — 평가하기 점수 표기
+
+- `UI_MorningReview`의 초기·복원·슬라이더 점수 문구와 프리팹 초기 텍스트를 `N점`으로 통일하고 기존 EditMode 기대값을 갱신했다.
+- 정적 검색과 `git diff --check`로 확인했다. Unity Play Mode와 EditMode 테스트 실행은 미검증이다.
+
+## 2026-09-22 — 밤 주제 제목 위치
+
+- `UI_DayStatus`의 밤 `오늘의 주제` 제목 좌표를 `(56.3, -74.1)`로 조정했다. 낮 좌표는 유지했다.
+- 코드 확인과 `git diff --check`로 검증했다. Unity 화면 확인은 미실행이다.

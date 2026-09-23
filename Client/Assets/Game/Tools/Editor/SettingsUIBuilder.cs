@@ -16,7 +16,7 @@ public static class SettingsUIBuilder
 {
     private const string PrefabFolder = "Assets/Game/UI/Prefabs/";
     private const string TextureFolder = "Assets/Game/UI/RoomBrowser/Textures/";
-    private const string FontPath = "Assets/Game/Shared/Fonts/Resources/Fonts/HeritageCare SDF.asset";
+    private const string FontPath = "Assets/Game/Shared/Fonts/Resources/Fonts/Binggrae SDF.asset";
     private const string ActionsPath = "Assets/Game/Features/Player/Input/PlayerControls.inputactions";
     private const string StartScenePath = "Assets/Game/App/Scenes/StartScene.unity";
     private const string MixerFolder = "Assets/Game/Infrastructure/Audio/Resources";
@@ -61,7 +61,6 @@ public static class SettingsUIBuilder
     [MenuItem("Tools/SSketch/설정 UI 재생성")]
     public static void Build()
     {
-        HeritageCareTmpFontAssetGenerator.EnsureFontAsset();
         SettingsIconGenerator.EnsureIcons();
         AssetDatabase.Refresh();
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath)
@@ -504,8 +503,8 @@ public static class SettingsUIBuilder
     {
         GameObject root = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button), typeof(CanvasGroup), typeof(LayoutElement));
         RectTransform rect = (RectTransform)root.transform;
-        rect.sizeDelta = new Vector2(1440, 66);
-        LayoutElement layout = root.GetComponent<LayoutElement>(); layout.minHeight = 66; layout.preferredHeight = 66;
+        rect.sizeDelta = new Vector2(1440, 80);
+        LayoutElement layout = root.GetComponent<LayoutElement>(); layout.minHeight = 80; layout.preferredHeight = 80;
         Image image = root.GetComponent<Image>(); image.color = new Color(1, 1, 1, 0.015f);
         focus = root.GetComponent<Button>(); focus.targetGraphic = image; focus.transition = Selectable.Transition.ColorTint;
         ColorBlock colors = focus.colors; colors.normalColor = Color.white; colors.highlightedColor = new Color(1f, .95f, .86f, .55f); colors.selectedColor = colors.highlightedColor; colors.pressedColor = new Color(.93f, .84f, .70f, .7f); focus.colors = colors;
@@ -517,13 +516,13 @@ public static class SettingsUIBuilder
     {
         // 라벨과 자물쇠를 한 줄에 붙여 놓습니다. 글자 폭이 값마다 달라서 자물쇠 위치를
         // 고정 좌표로 둘 수 없으므로 가로 레이아웃에 맡깁니다.
-        RectTransform line = Rect(root, "LabelLine", 30, 2, 850, 35);
+        RectTransform line = Rect(root, "LabelLine", 30, 2, 850, 48);
         HorizontalLayoutGroup group = line.gameObject.AddComponent<HorizontalLayoutGroup>();
         group.childAlignment = TextAnchor.LowerLeft; group.spacing = 10;
         group.childControlWidth = true; group.childControlHeight = true;
         group.childForceExpandWidth = false; group.childForceExpandHeight = false;
 
-        label = Text(line, "Label", font, string.Empty, 27, TextAlignmentOptions.BottomLeft, Ink, 0, 0, 0, 35, true);
+        label = Text(line, "Label", font, string.Empty, 27, TextAlignmentOptions.BottomLeft, Ink, 0, 0, 0, 48, true);
         RectTransform lockRect = Rect(line, "LockIcon", 0, 0, 21, 21);
         AddImage(lockRect.gameObject, LoadSprite(IconLockPath), Ink).preserveAspect = true;
         LayoutElement lockLayout = lockRect.gameObject.AddComponent<LayoutElement>();
@@ -531,7 +530,7 @@ public static class SettingsUIBuilder
         lockRect.gameObject.SetActive(false);
         lockIcon = lockRect.gameObject;
 
-        desc = Text(root, "Description", font, string.Empty, 17, TextAlignmentOptions.TopLeft, InkDim, 30, 37, 850, 27);
+        desc = Text(root, "Description", font, string.Empty, 17, TextAlignmentOptions.TopLeft, InkDim, 30, 50, 850, 27);
     }
 
     private static void BuildModal(TMP_FontAsset font)
@@ -697,8 +696,8 @@ public static class SettingsUIBuilder
         Image boardImage = AddImage(board.gameObject, LoadSprite(FramePath), Color.white); boardImage.type = Image.Type.Sliced;
         RectTransform shell = Center(board, "SettingsShell", 1480, 702);
 
-        TextMeshProUGUI title = Text(shell, "TitleLabel", font, "설정", 50, TextAlignmentOptions.Left, Ink, 30, 0, 360, 60, true);
-        TextMeshProUGUI description = Text(shell, "TabDescriptionLabel", font, "게임 화면이 보이는 방식을 정합니다.", 21, TextAlignmentOptions.Left, InkDim, 30, 59, 970, 38);
+        TextMeshProUGUI title = Text(shell, "TitleLabel", font, "설정", 50, TextAlignmentOptions.Left, Ink, 30, 0, 360, 80, true);
+        TextMeshProUGUI description = Text(shell, "TabDescriptionLabel", font, "게임 화면이 보이는 방식을 정합니다.", 21, TextAlignmentOptions.Left, InkDim, 30, 80, 970, 38);
         TextMeshProUGUI dirty = Text(shell, "DirtyLabel", font, "변경됨", 21, TextAlignmentOptions.Right, Crayon, 1160, 20, 252, 40, true);
         // 연필은 DirtyLabel의 자식입니다. RefreshDirty가 라벨 오브젝트만 껐다 켜므로
         // 자식으로 두면 표시 상태가 저절로 따라갑니다.
@@ -715,7 +714,7 @@ public static class SettingsUIBuilder
             float x = 30 + i * 360;
             // 탭은 글자만 있는 버튼입니다. PaperButton을 쓰면 테두리 상자가 항상 보여
             // 네 칸 모두 눌린 것처럼 됩니다 — 프로토타입은 선택된 탭에만 표시가 붙습니다.
-            RectTransform tabRect = Rect(shell, "Tab" + i, x, 104, 342, 66);
+            RectTransform tabRect = Rect(shell, "Tab" + i, x, 124, 342, 66);
             Image tabImage = AddImage(tabRect.gameObject, Builtin(BuiltinSprite), new Color32(234, 219, 200, 255));
             tabImage.type = Image.Type.Sliced;
             tabs[i] = tabRect.gameObject.AddComponent<Button>();
@@ -746,12 +745,12 @@ public static class SettingsUIBuilder
         // 머리말은 키캡 바로 위에 와야 합니다. 키캡은 행 안에서 x=970/1199이고 행은
         // 뷰포트(shell x=30) 안에 있으므로 shell 기준 1000/1229입니다. 머리말 상자도
         // shell x=30에서 시작하므로 지역 좌표로는 970/1199가 됩니다.
-        RectTransform keyHeadings = Rect(shell, "KeyHeadings", 30, 176, 1410, 30);
+        RectTransform keyHeadings = Rect(shell, "KeyHeadings", 30, 198, 1410, 30);
         Text(keyHeadings, "PrimaryHeading", font, "기본 키", 18, TextAlignmentOptions.Center, InkDim, 970, 0, 211, 30, true);
         Text(keyHeadings, "SecondaryHeading", font, "보조 키", 18, TextAlignmentOptions.Center, InkDim, 1199, 0, 211, 30, true);
         keyHeadings.gameObject.SetActive(false);
 
-        RectTransform viewport = Rect(shell, "SettingsViewport", 30, 210, 1410, 394);
+        RectTransform viewport = Rect(shell, "SettingsViewport", 30, 232, 1410, 372);
         // 잘라내기는 RectMask2D로 합니다. Mask(스텐실)를 쓰면 마스크 그래픽이 실제로
         // 그려져야 스텐실이 기록되는데, UI 정점 색은 8비트로 양자화되므로 알파를
         // 0.001로 두면 0이 되어 마스크 셰이더의 clip(a - 0.001)이 전부 버립니다.
@@ -771,7 +770,7 @@ public static class SettingsUIBuilder
 
         // 프로토타입의 스크롤바는 "홈이 파인 트랙 + 목재 손잡이"입니다. 트랙을 거의 투명하게
         // 두면 손잡이만 허공에 뜬 막대로 보입니다.
-        RectTransform scrollBarRect = Panel(shell, "VerticalScrollbar", 1446, 208, 18, 398,
+        RectTransform scrollBarRect = Panel(shell, "VerticalScrollbar", 1446, 230, 18, 376,
             new Color32(209, 190, 159, 107), new Color32(101, 66, 37, 71), 1f, out _, out _);
         Scrollbar scrollBar = scrollBarRect.gameObject.AddComponent<Scrollbar>();
         RectTransform sliding = Stretch(scrollBarRect, "Sliding Area");
