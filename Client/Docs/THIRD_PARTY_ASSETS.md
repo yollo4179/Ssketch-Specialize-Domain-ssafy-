@@ -42,6 +42,19 @@ string[] deps = UnityEditor.AssetDatabase.GetDependencies(newRootPaths, true);
 //    다른 사람 PC에서는 그 에셋이 아예 없는 것과 같으므로, 반출과 문서화를 같이 한다.
 ```
 
+```bash
+# 5. 폴더 .meta까지 담겼는지 확인한다. MoveAsset이 만든 새 폴더마다 Unity가 .meta를
+#    찍는데, 이것이 커밋에서 빠지면 다른 PC에서 Unity가 폴더 GUID를 새로 만들어
+#    사람마다 다른 .meta가 생기고 그때마다 잔 diff가 난다.
+git status --porcelain Client/Assets/ThirdPartyUsed/ | grep '\.meta$'
+```
+
+파일의 `.meta`는 눈에 띄지만 **폴더의 `.meta`는 빠뜨리기 쉽습니다.** 2026-09-23
+PolygonParticleFX 반출에서 실제로 넷(`PolygonParticleFX.meta`·`Prefabs.meta`·
+`Models.meta`·`Materials.meta`)이 빠져 MR !346으로 따로 보완했습니다. 기존 반출 팩
+(`PolygonAncientEmpire`·`PolygonNature` 등)은 모두 폴더 `.meta`를 담고 있으므로,
+새 팩만 빠지면 그 팩에서만 증상이 납니다.
+
 **반출한 목록은 [THIRD_PARTY_USED_LIST.md](THIRD_PARTY_USED_LIST.md)에 제목·카테고리·
 카탈로그 ID와 함께 정리되어 있습니다.** 새로 고를 때마다 그 표를 갱신하세요.
 
