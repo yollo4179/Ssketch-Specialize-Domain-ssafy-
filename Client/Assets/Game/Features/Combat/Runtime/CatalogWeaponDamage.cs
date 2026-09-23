@@ -92,11 +92,28 @@ public static class CatalogWeaponDamage
         if (weapon.SmokeSeconds > 0f && weapon.SmokeRadius > 0f)
         {
             SmokeCloud.Spawn(center, weapon.SmokeRadius, weapon.SmokeSeconds, weapon.SmokeEffect);
+
+            // 연막은 "퍽" 하고 터진 뒤 가스가 새어 나옵니다. 두 소리를 같은 자리에서
+            // 함께 내면 한 덩어리로 들립니다 — 터짐은 짧고 또렷하게, 가스는 그 뒤로
+            // 길게 깔립니다.
+            CombatAudio.PlayAt(eSfxId.WEAPON_SMOKE_BURST, center);
         }
 
         // 섬광도 마찬가지로 반경 밖 조기 반환보다 먼저 둡니다. 다만 섬광의 범위는
         // BlastRadius 입니다 — 넉백이 0인 섬광탄이라도 이 값으로 "얼마나 가까웠나"를 봅니다.
-        FlashBlast.ApplyToLocalPlayer(center, weapon.BlindSeconds, weapon.BlastRadius);
+        if (weapon.BlindSeconds > 0f)
+        {
+            // 터지는 소리는 그 자리에서 — 멀리 있는 사람도 "저기서 터졌다"를 압니다.
+            CombatAudio.PlayAt(eSfxId.WEAPON_FLASHBANG_BURST, center);
+        }
+
+        float blinded = FlashBlast.ApplyToLocalPlayer(
+            center, weapon.BlindSeconds, weapon.BlastRadius);
+
+        // 눈이 먼 사람만 귀가 먹먹해집니다. 화면이 하얘진 시간과 같은 값을 쓰되 조금 더
+        // 끕니다 — 눈이 돌아온 뒤에도 귀가 잠깐 남아 있는 것이 실제에 가깝고, 동시에
+        // 풀리면 "효과가 끊겼다"처럼 느껴집니다.
+        if (blinded > 0f) CombatAudio.Deafen(blinded * 1.4f);
 
         if (weapon.BlastRadius <= 0f || hostJudgesActors)
         {

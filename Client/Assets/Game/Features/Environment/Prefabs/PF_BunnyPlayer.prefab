@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 5220341981026472148}
   - component: {fileID: 8413684612245931779}
   - component: {fileID: 2176714607899213701}
+  - component: {fileID: 6181557330908128145}
   m_Layer: 0
   m_Name: PF_BunnyPlayer
   m_TagString: Untagged
@@ -187,6 +188,23 @@ MonoBehaviour:
   _head: {fileID: 2777969827406846302}
   _leftHand: {fileID: 8745908604554238071}
   _rightHand: {fileID: 2036283915993173422}
+--- !u!114 &6181557330908128145
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4715105043227263275}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9080777f8d390141a38732f0a0aa1a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepPlayer
+  _walkStride: 1.9
+  _runStride: 2.6
+  _runSpeedThreshold: 5.5
+  _airborneVerticalSpeed: 4
+  _teleportDistance: 3
 --- !u!1001 &7394010900896461166
 PrefabInstance:
   m_ObjectHideFlags: 0

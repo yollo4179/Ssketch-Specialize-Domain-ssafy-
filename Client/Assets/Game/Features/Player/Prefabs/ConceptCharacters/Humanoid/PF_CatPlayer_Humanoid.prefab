@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 8512376757508702274}
   - component: {fileID: 7764250893388803035}
   - component: {fileID: 1836039055894148022}
+  - component: {fileID: 7266061297852272890}
   m_Layer: 0
   m_Name: PF_CatPlayer_Humanoid
   m_TagString: Untagged
@@ -134,8 +135,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 202cc376aa5a5c5419bbe5d68f8d21fd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimatorDriver
-  _humanoidHitReactionClip: {fileID: 7400000, guid: 601861c36a00c694c9af580c4c02ded4, type: 2}
-  _humanoidStunClip: {fileID: 7400000, guid: 9e5c4ae766317e3449784b624f2c62bc, type: 2}
 --- !u!114 &946861003728804166
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -190,7 +189,23 @@ MonoBehaviour:
   _head: {fileID: 1222183485145068031}
   _leftHand: {fileID: 7997884751085301847}
   _rightHand: {fileID: 4450117217217743645}
-  _itemGripCorrectionEuler: {x: -20, y: 0, z: 180}
+--- !u!114 &7266061297852272890
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606825706564433178}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9080777f8d390141a38732f0a0aa1a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepPlayer
+  _walkStride: 1.9
+  _runStride: 2.6
+  _runSpeedThreshold: 5.5
+  _airborneVerticalSpeed: 4
+  _teleportDistance: 3
 --- !u!1 &7730111495001730446
 GameObject:
   m_ObjectHideFlags: 0

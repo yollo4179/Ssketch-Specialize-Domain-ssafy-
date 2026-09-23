@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 3042141464515925034}
   - component: {fileID: 4769276815115332370}
   - component: {fileID: 3750327599284453819}
+  - component: {fileID: 5465455981964614441}
   m_Layer: 0
   m_Name: PF_PigPlayer
   m_TagString: Untagged
@@ -187,6 +188,23 @@ MonoBehaviour:
   _head: {fileID: 9080747361079890849}
   _leftHand: {fileID: 764595304194501229}
   _rightHand: {fileID: 145025099266083149}
+--- !u!114 &5465455981964614441
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8724303343495587957}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9080777f8d390141a38732f0a0aa1a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepPlayer
+  _walkStride: 1.9
+  _runStride: 2.6
+  _runSpeedThreshold: 5.5
+  _airborneVerticalSpeed: 4
+  _teleportDistance: 3
 --- !u!1001 &1086026923249405025
 PrefabInstance:
   m_ObjectHideFlags: 0

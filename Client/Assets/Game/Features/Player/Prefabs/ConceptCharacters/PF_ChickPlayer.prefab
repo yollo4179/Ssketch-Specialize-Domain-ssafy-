@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 200624456785507598}
   - component: {fileID: 2463467208304819084}
   - component: {fileID: 9101768237981466623}
+  - component: {fileID: 445426421560482145}
   m_Layer: 0
   m_Name: PF_ChickPlayer
   m_TagString: Untagged
@@ -187,6 +188,23 @@ MonoBehaviour:
   _head: {fileID: 6803945132331374498}
   _leftHand: {fileID: 4908228316340968401}
   _rightHand: {fileID: 6417037294099890985}
+--- !u!114 &445426421560482145
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7892069981012880847}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9080777f8d390141a38732f0a0aa1a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepPlayer
+  _walkStride: 1.9
+  _runStride: 2.6
+  _runSpeedThreshold: 5.5
+  _airborneVerticalSpeed: 4
+  _teleportDistance: 3
 --- !u!1001 &8553482869485050
 PrefabInstance:
   m_ObjectHideFlags: 0
