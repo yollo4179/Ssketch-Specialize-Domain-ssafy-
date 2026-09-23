@@ -43,6 +43,9 @@ public sealed class SmokeCloud : MonoBehaviour
     private readonly List<Transform> _puffs = new();
     private readonly List<Vector3> _puffTargets = new();
 
+    /// <summary>연기가 내는 소리입니다. 클립이 없으면 <c>null</c> 이고, 그래도 연막은 됩니다.</summary>
+    private SmokeCloudAudio _audio;
+
     /// <summary>
     /// 연막을 피웁니다.
     /// </summary>
@@ -66,6 +69,10 @@ public sealed class SmokeCloud : MonoBehaviour
         cloud._spawnedAt = Time.time;
         cloud._expiresAt = Time.time + seconds;
         cloud.BuildVisual(smokeEffect, radius);
+
+        // 소리는 자식 오브젝트가 따로 들고 있습니다 — 판정이 끝나 이 컴포넌트를 꺼도
+        // 남은 연기가 걷히는 동안 계속 울려야 하기 때문입니다.
+        cloud._audio = SmokeCloudAudio.Attach(host.transform, ExpandSeconds);
         return cloud;
     }
 
@@ -201,9 +208,15 @@ public sealed class SmokeCloud : MonoBehaviour
             }
         }
 
+        float lifetime = Mathf.Min(linger, 6f);
+
+        // 소리도 연기와 같은 속도로 잦아듭니다. 먼저 끊으면 아직 연기가 보이는데
+        // 조용해져, 연막이 사라진 줄 알고 들어갔다 갇힙니다.
+        if (_audio != null) _audio.BeginFade(lifetime);
+
         // 남은 연기가 사라지는 동안에는 판정이 없어야 하므로 컴포넌트를 먼저 끕니다.
         enabled = false;
-        Destroy(gameObject, Mathf.Min(linger, 6f));
+        Destroy(gameObject, lifetime);
     }
 
     private void OnDrawGizmosSelected()

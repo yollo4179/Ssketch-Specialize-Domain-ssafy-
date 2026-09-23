@@ -845,9 +845,27 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         _roundsRemaining = Mathf.Max(0, _roundsRemaining - 1);
         if (_roundsRemaining == 0) TryBeginReload();
 
-        bool characterAnimationStarted = _player != null
-            && _player.GetComponent<CharacterModeSelector>() is { } modeSelector
-            && modeSelector.TryUsePrimaryAction(ItemPrefabId);
+        CharacterModeSelector selector =
+            _player != null ? _player.GetComponent<CharacterModeSelector>() : null;
+        bool characterAnimationStarted =
+            selector != null && selector.TryUsePrimaryAction(ItemPrefabId);
+
+        // 근접무기인데 캐릭터 모션이 안 나갔다면 이유를 남깁니다.
+        //
+        // <b>조건이 셋이라 화면만 보고는 갈리지 않습니다</b> — 모드 선택기가 준비되지
+        // 않았거나(_configured), 손에 든 것이 없거나(IsEquipped), 선택기가 아는 무기와
+        // 지금 휘두르는 무기가 다른 경우입니다. 셋 다 "팔은 가만히 있고 방망이만
+        // 까딱하는" 같은 화면으로 보입니다(아래 SwingAnimation 대체 연출).
+        if (!characterAnimationStarted && _weapon.Behavior == eWeaponBehavior.Melee)
+        {
+            LogPrinter.LogWarning(
+                "[Melee][모션 생략] " + _weapon.DisplayName +
+                " selector=" + (selector != null) +
+                " equipped=" + HeldItemUtility.IsEquipped +
+                " 손에든것=" + HeldItemUtility.ActiveItemPrefabId +
+                " 무기id=" + ItemPrefabId +
+                " 선택기가아는것=" + (selector != null ? selector.CurrentItemPrefabId.ToString() : "-"));
+        }
 
         Vector3 origin = AimOrigin();
         Vector3 aim = ApplySpread(AimDirection());
@@ -869,6 +887,15 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
                 {
                     StartCoroutine(SwingAnimation());
                 }
+
+                // 휘두르는 소리는 <b>맞기 전에</b>, 맞았는지와 무관하게 냅니다. 헛스윙에도
+                // 나야 "휘둘렀다"가 들리고, 맞는 소리(Melee 안)와 짧은 간격으로 이어져
+                // 휘둘러서 맞혔다는 한 동작으로 읽힙니다.
+                //
+                // 무기가 지정한 소리만 냅니다. behavior 로 걸면 전기 충격기·자물쇠·함정까지
+                // 휘두르는 소리를 냅니다 — 그쪽도 Melee 로 분류돼 있습니다.
+                if (_weapon.SwingSfx != eSfxId.NONE)
+                    CombatAudio.PlayAt(_weapon.SwingSfx, muzzle);
                 Melee(aim);
                 break;
 
@@ -911,6 +938,20 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         }
 
         if (best == null) return;
+
+        // 맞는 소리는 <b>아래 권위 분기보다 먼저</b> 냅니다.
+        //
+        // 접속 중이면 기절·넉백·이펙트는 호스트 확정(2707/2708)이 모든 화면에 한 번씩
+        // 그리므로 여기서 내지 않지만, <b>소리는 그 경로에 없습니다</b>. 여기서 막으면
+        // 때린 사람이 접속 중일 때만 "퍽" 이 사라져, 혼자 할 때와 다르게 들립니다.
+        //
+        // 이 자리는 <b>때린 사람의 화면</b>입니다. 맞은 사람과 구경꾼에게도 들리게 하려면
+        // 확정 알림에 근접 타격 연출이 생겨야 하고, 그때 여기를 옮기면 됩니다.
+        if (_weapon.HitSfx != eSfxId.NONE)
+        {
+            CombatAudio.PlayAt(
+                _weapon.HitSfx, best.transform.position + Vector3.up * 0.45f);
+        }
 
         // 권위 세션에서는 기절·넉백을 여기서 걸지 않습니다.
         //

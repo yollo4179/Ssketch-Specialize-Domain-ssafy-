@@ -184,6 +184,25 @@ public sealed class WeaponDefinition
     [Tooltip("발사음 크기입니다. 0이면 소리를 내지 않습니다 — 근접·설치 아이템이 그렇습니다.")]
     [Min(0f)] public float FireAudioVolume;
 
+    /// <summary>
+    /// 휘두를 때 나는 소리입니다. <see cref="eSfxId.NONE"/>이면 나지 않습니다.
+    /// </summary>
+    /// <remarks>
+    /// <b><see cref="eWeaponBehavior.Melee"/>로 묶어 내지 않습니다.</b> 이 behavior 는
+    /// "휘두른다"가 아니라 <b>"가까이서 쓴다"</b>입니다 — 방망이뿐 아니라 전기 충격기,
+    /// 자물쇠, 약, 함정 3종까지 아홉 개가 여기 듭니다. 한때 behavior 로 걸었더니
+    /// <b>자물쇠를 채울 때 방망이 휘두르는 소리가 났습니다</b>.
+    ///
+    /// 그래서 소리는 무기가 직접 지정합니다. 비워 두는 것이 기본입니다.
+    /// </remarks>
+    [Tooltip("휘두르는 소리입니다. 비우면(NONE) 나지 않습니다. 방망이처럼 실제로 "
+        + "휘두르는 무기에만 넣습니다 — 전기 충격기·자물쇠·함정은 비워 둡니다.")]
+    public eSfxId SwingSfx = eSfxId.NONE;
+
+    /// <summary>맞혔을 때 나는 소리입니다. <see cref="eSfxId.NONE"/>이면 나지 않습니다.</summary>
+    [Tooltip("때렸을 때 나는 소리입니다. 비우면(NONE) 나지 않습니다.")]
+    public eSfxId HitSfx = eSfxId.NONE;
+
     [Tooltip("발사음 피치 배율입니다. 같은 폭발음 클립을 높여 총성으로 씁니다. "
         + "FireAudioVolume이 0이면 쓰이지 않습니다.")]
     [Min(0.01f)] public float FireAudioPitch = 1f;
