@@ -126,6 +126,22 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     {
         if (!_configured || _motor == null) return;
 
+        // <b>호스트는 이 예측 모터를 쓰지 않습니다.</b> 스텝은 게스트에서만 돕니다
+        // (<c>Update</c> 의 <c>!_isLocalAuthorityHost()</c> 가드). 그래서 호스트의
+        // <c>_motor.State.Position</c> 은 <b>입장 당시 스폰 좌표에 멈춰 있습니다</b> —
+        // 0번 슬롯이면 (3, 0, 0), 곧 마을 한가운데입니다.
+        //
+        // 그 상태를 그대로 <c>Restore</c> 하면 <c>PredictiveCharacterMotor</c> 가
+        // <c>_transform.position = state.Position</c> 으로 좌표를 직접 덮어써,
+        // <b>그림을 집거나 놓을 때마다 호스트가 마을 중앙으로 끌려갔습니다.</b>
+        // 손에 든 그림이 따라가 "그림이 순간이동한다"로 보였습니다.
+        //
+        // 호스트의 운반 감속은 이미 <c>HostAuthorityWorldBridge.SetActorCarrying</c> 이
+        // 권위 actor 에 걸어 둡니다(<c>InGameEntryPoint.ApplyCarryingPose</c> 가 이보다
+        // 먼저 부릅니다). 여기서 할 일이 없습니다 — 형제 메서드
+        // <see cref="OnLocalStateConfirmed"/> 가 같은 이유로 같은 자리에서 돌아섭니다.
+        if (_isLocalAuthorityHost()) return;
+
         HostCharacterState state = _motor.State;
         float moveSpeedRate = carrying
             ? PaintingLedger.CarryMoveSpeedRateBp / 10000f
