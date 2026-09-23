@@ -23,6 +23,9 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
     private AnimationClipPlayable _reactionPlayable;
     private double _reactionClipLength;
     private bool _isStunned;
+
+    /// <summary>머리 위 기절 표시입니다. 처음 기절할 때 한 번 답니다.</summary>
+    private StunReaction _stunReaction;
     private bool _playingStunClip;
     private float _stunClipStartsAt;
 
@@ -125,6 +128,20 @@ public sealed class PlayerAnimatorDriver : MonoBehaviour
         if (_isStunned == stunned) return;
 
         _isStunned = stunned;
+
+        // 머리 위 기절 표시도 여기서 함께 켜고 끕니다.
+        //
+        // <b>여기가 유일한 합류점입니다.</b> 기절한 캐릭터가 화면에 보이는 경로는 셋인데
+        // (내 캐릭터 예측, 호스트가 도는 남의 캐릭터, 게스트가 보는 남의 캐릭터) 셋 다
+        // 이 메서드를 부릅니다. 스폰 자리마다 따로 붙이면 한 곳을 빠뜨렸을 때
+        // "어떤 사람만 기절 표시가 없다"가 되고, 그것은 눈으로 재현하기 전에는
+        // 드러나지 않습니다.
+        //
+        // 이 메서드는 상태가 <b>바뀔 때만</b> 몸통까지 옵니다(위 early return). 그래서
+        // 여기서 컴포넌트를 찾아도 매 프레임 비용이 아닙니다.
+        if (_stunReaction == null) _stunReaction = StunReaction.Install(gameObject);
+        if (_stunReaction != null) _stunReaction.SetStunned(stunned);
+
         if (!stunned)
         {
             StopReaction(restoreController: true);

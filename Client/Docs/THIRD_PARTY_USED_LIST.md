@@ -61,6 +61,25 @@ AssetDatabase.MoveAsset으로 GUID 유지 이동했다. 최종 프리팹 의존�
 | 풀 파티클 메시·재질·텍스처 | FX | PolygonAncientEmpire | Models/FX_Plane_01.fbx; Materials/FX/FX_Grass_01.mat; Textures/FX/FX_GrassParticle_01.png | — |
 | 공용 파티클 셰이더 | FX | PolygonGeneric | Shaders/Generic_ParticlesLit.shadergraph | — |
 
+## 2026-09-23 기절 별 이펙트 반출 (커밋 전)
+
+`Epic Toon FX` 팩에서 기절 표시용 프리팹 하나와 **그 의존성 전체 9개**를
+`Assets/ThirdPartyUsed/Epic Toon FX/` 로 반출했습니다(`MoveAsset`, GUID 유지).
+
+| 제목 | 카테고리 | 팩 | ThirdPartyUsed 아래 경로 | 카탈로그 ID |
+|---|---|---|---|---|
+| 기절 별(머리 위 회전 고리) | VFX | Epic Toon FX | `Prefabs/Combat/Brawling/Stun/StunnedCirclingStars.prefab` | `FX_STUN_STARS` (310) |
+| └ 의존 머티리얼 4 | VFX | Epic Toon FX | `Materials/Basics/{glow1_ADD,lightray3_ADD}.mat`, `Materials/Misc/Stars/star_AB.mat`, `Models/Materials/Material #30.mat` | (간접) |
+| └ 의존 텍스처 3 | VFX | Epic Toon FX | `Textures/{glow1,star,lightray3}.png` | (간접) |
+| └ 의존 메시 1 | VFX | Epic Toon FX | `Models/ETFX_AuraVerticalCentered.FBX` | (간접) |
+| └ 의존 스크립트 1 | VFX | Epic Toon FX | `Scripts/ETFXRotation.cs` | (간접) |
+
+**반출 전에는 310 이 카탈로그에 아예 없었습니다.** 그래서 런타임에 이펙트를 꺼내 쓰는
+고양이·고래(`CatBootstrap`·`WhaleBootstrap`)는 기절해도 표시가 나오지 않았습니다.
+`PF_DummyTarget` 만 프리팹에 직접 참조를 박아 두어 보였는데, **그 참조도 팩이
+`.gitignore` 대상이라 다른 사람 PC 에서는 깨진 상태였습니다.** 반출로 둘 다 함께
+풀립니다 — GUID 를 유지했으므로 더미 프리팹은 고칠 것이 없습니다.
+
 ## 2026-09-23 훔친 그림 빛기둥용 라이트레이 반출 (커밋 전)
 
 `FX_LightRayRound_01` 과 의존성 3개를 `Assets/ThirdPartyUsed/Synty/PolygonParticleFX/` 로
