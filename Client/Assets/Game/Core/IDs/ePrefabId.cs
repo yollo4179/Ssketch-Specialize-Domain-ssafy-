@@ -43,6 +43,11 @@
     // 이펙트 원본을 카탈로그에서 꺼내 넘겨줘야 한다.
     FX_STUN_STARS = 310,
 
+    // 밖에 떨어진 그림 위에 서는 빛기둥 메시(Synty PolygonParticleFX의 FX_LightRayRound_01).
+    // 프리팹째 세우되 팩의 머티리얼은 쓰지 않는다 — 빌트인 레거시 셰이더라 URP에서
+    // 분홍으로 보인다. 재질은 StolenArtworkBeacon이 URP/Lit로 직접 만들어 갈아 끼운다.
+    FX_STOLEN_ARTWORK_BEAM = 311,
+
     DUMMY_TARGET = 400,
 
     // Suriyun Whale 팩(Assets/ThirdParty/Suriyun/Whale) 색상 변형 25종 — 전부 맵에 풀어놓는

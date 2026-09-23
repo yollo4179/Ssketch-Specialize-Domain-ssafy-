@@ -31,12 +31,4 @@ MonoBehaviour:
     PadAnchor: {x: 13.5, y: -898.65, z: 2}
     PadRowYawDeg: 90
     PadSpacing: 3
-  _routes:
-  - FromId: village
-    ToId: creekforest
-  - FromId: village
-    ToId: duelarena
-  - FromId: creekforest
-    ToId: village
-  - FromId: duelarena
-    ToId: village
+  _routes: []

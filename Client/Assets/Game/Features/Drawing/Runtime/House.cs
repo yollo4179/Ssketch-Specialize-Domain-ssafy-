@@ -11,6 +11,18 @@ public sealed class House : MonoBehaviour, IPaintingPlacementTarget
     [SerializeField] private Transform _displaySlot;
     [SerializeField] private float _deliveryRadius = 4f;
 
+    private const string InteriorRootName = "Interior";
+
+    /// <summary>실내 경계를 넓히는 여유(m)입니다. 벽 두께와 문턱을 감안한 값입니다.</summary>
+    private const float InteriorBoundsPadding = 0.5f;
+
+    /// <summary>실내 판정 상자의 바닥(집 로컬 y)입니다. 집 원점이 지면입니다.</summary>
+    private const float FloorLocalY = -0.5f;
+
+    private Bounds _interiorBounds;
+    private bool _interiorBoundsResolved;
+    private bool _hasInteriorBounds;
+
     [Tooltip("화판에 거는 범위. 슬롯을 중심으로 한 상자의 크기(집 로컬 기준)다.")]
     [SerializeField] private Vector3 _easelZoneSize = new Vector3(5f, 4f, 5f);
 
@@ -319,21 +331,18 @@ public sealed class House : MonoBehaviour, IPaintingPlacementTarget
         Transform easel = transform.Find(_interiorEaselPath);
         if (easel == null) return false;
 
-        if (!TryGetRendererBounds(easel, out Bounds bounds)) return false;
+        // 렌더러가 하나도 없으면 아직 안 만들어진 가구입니다. 예비 자리로 물러납니다.
+        if (!TryGetRendererBounds(easel, out Bounds _)) return false;
 
-        Vector3 towardRoom = transform.position - bounds.center;
-        towardRoom.y = 0f;
+        // 이젤이 이미 방을 보고 있으므로 그 회전을 그대로 씁니다. 그림의 그려진 면은
+        // 그림 로컬 +Z 이고, 기준 캔버스도 이젤 로컬 +Z 쪽에 붙어 있습니다.
+        Quaternion rotation = easel.rotation;
 
-        // 이젤이 집 중심축 위에 있는 드문 경우입니다. 그때는 문 쪽(로컬 -Z)을 봅니다.
-        if (towardRoom.sqrMagnitude < 0.0001f) towardRoom = -transform.forward;
-
-        Quaternion rotation = Quaternion.LookRotation(towardRoom.normalized, Vector3.up);
-        Vector3 forward = rotation * Vector3.forward;
-        float frontExtent = Vector3.Dot(bounds.extents,
-            new Vector3(Mathf.Abs(forward.x), Mathf.Abs(forward.y), Mathf.Abs(forward.z)));
-        // Keep the canvas in front of the wooden support, not embedded in its center.
-        slot.SetPositionAndRotation(bounds.center + forward * (frontExtent + .06f)
-            + Vector3.up * .35f + rotation * _easelSlotOffset, rotation);
+        slot.SetPositionAndRotation(
+            easel.TransformPoint(EaselCanvasBottomLocal)
+                + Vector3.up * PaintingHalfHeight
+                + rotation * _easelSlotOffset,
+            rotation);
         return true;
     }
 
@@ -366,6 +375,32 @@ public sealed class House : MonoBehaviour, IPaintingPlacementTarget
 
     /// <summary>전시 슬롯 번호입니다. 지금은 집마다 슬롯이 하나뿐입니다.</summary>
     public const uint DisplaySlotId = 1;
+
+    /// <summary>
+    /// 이젤 로컬 기준 <b>캔버스가 얹히는 자리(밑변 중앙)</b>입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>눈으로 맞춘 값이 아니라 메쉬를 재서 얻은 값입니다.</b> 같은 팩에 캔버스가 이미
+    /// 얹힌 이젤(<c>Stand_Easel_Canvas_Horizontal_Blank</c>)이 있고, 그 메쉬는 서브메쉬가
+    /// 둘입니다 — 나무(<c>M_12_Brown_LPUP</c>)와 캔버스(<c>M_58_White_LPUP</c>).
+    /// 나무 서브메쉬는 <c>Stand_Easel_Standing</c> 과 <b>완전히 같은 메쉬</b>(둘 다 480
+    /// 삼각형, 로컬 경계 center=(0,1.11,0.02) size=(0.67,2.22,0.78))라, 캔버스 서브메쉬의
+    /// 로컬 위치를 그대로 옮겨 쓸 수 있습니다. 그 캔버스의 밑변 중앙이 (0, 0.87, 0.14)
+    /// 입니다.
+    ///
+    /// <b>예전에는 렌더러 경계의 앞면을 썼습니다</b>(<c>bounds.center + forward *
+    /// (frontExtent + .06f)</c>). 그것이 그림을 이젤 <b>앞으로 0.55m</b> 밀어냈는데 실제
+    /// 캔버스는 0.12m 밖에 안 나와 있어, 그림이 이젤에서 <b>반 걸음 떠 있는</b> 것처럼
+    /// 보였습니다. 경계 상자는 뒷다리까지 감싸므로 캔버스 자리와 무관합니다.
+    /// </remarks>
+    private static readonly Vector3 EaselCanvasBottomLocal = new Vector3(0f, 0.87f, 0.14f);
+
+    /// <summary>
+    /// 그림 높이의 절반입니다. 그림의 피벗은 캔버스 <b>중심</b>이므로
+    /// (<c>Painting.Create</c> 가 루트를 프레임 중심에 만듭니다), 밑변을 이젤에 얹으려면
+    /// 이만큼 올려야 합니다. 콜라이더 크기 (0.92, 1.16, 0.05) 의 절반입니다.
+    /// </summary>
+    private const float PaintingHalfHeight = 0.58f;
 
     /// <summary>
     /// 그림을 이 집에 배치합니다.
@@ -449,6 +484,144 @@ public sealed class House : MonoBehaviour, IPaintingPlacementTarget
 
         _ownerLabel = ownerLabel;
         UpdateFlagColor();
+    }
+
+    /// <summary>
+    /// 이 자리가 이 집의 <b>배달 존</b>(귀속을 정하는 구역) 안인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 화판 존(<see cref="IsInEaselZone"/>)과 다릅니다. 이쪽은 집 둘레 4m 짜리 넓은
+    /// 구역으로, 훔친 그림을 "집에 가져왔다"고 판정하는 자리입니다.
+    /// </remarks>
+    public bool IsInDeliveryZone(Vector3 worldPosition)
+    {
+        if (!_initialized) EnsureInitialized();
+
+        SphereCollider zone = GetComponent<SphereCollider>();
+        if (zone == null) return false;
+
+        Vector3 center = transform.TransformPoint(zone.center);
+        float radius = zone.radius * Mathf.Max(transform.lossyScale.x,
+            Mathf.Max(transform.lossyScale.y, transform.lossyScale.z));
+        return (worldPosition - center).sqrMagnitude <= radius * radius;
+    }
+
+    /// <summary>
+    /// 이 자리가 <b>집 실내</b>인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>배달 존만으로는 집 안을 덮지 못합니다.</b> 배달 존은 문 <b>바깥</b> 앞마당에
+    /// 있습니다 — 오두막은 중심 z=-7.8 에 반경 4m 라 z 가 -11.8~-3.8 이고, 실내는
+    /// z 가 -3.2~+4.7 입니다. <b>겹치는 구간이 사실상 없습니다.</b> 그래서 훔친 그림을
+    /// 들고 집 안으로 <b>깊이 들어갈수록 "집 밖"으로 판정</b>되어, 안쪽에 내려놓으면
+    /// 소유권이 넘어오지 않고 빛기둥도 꺼지지 않았습니다.
+    ///
+    /// 실내 가구(<c>Interior</c>)의 렌더러 경계를 그대로 씁니다. 집을 옮기거나 다른
+    /// 오두막으로 바꿔도 따라갑니다 — 좌표를 상수로 박으면 그때 어긋납니다.
+    /// </remarks>
+    public bool IsInsideHouse(Vector3 worldPosition)
+    {
+        if (!_initialized) EnsureInitialized();
+        if (!TryGetInteriorBounds(out Bounds localBounds)) return false;
+
+        return localBounds.Contains(transform.InverseTransformPoint(worldPosition));
+    }
+
+    /// <summary>
+    /// 실내 경계입니다. <b>집 로컬 기준</b>이라 집을 어디에 어느 방향으로 세워도 그대로
+    /// 씁니다 — 월드 AABB 로 기억해 두면 집이 회전한 채 배치될 때 어긋납니다.
+    /// 한 번 재고 기억합니다.
+    /// </summary>
+    private bool TryGetInteriorBounds(out Bounds localBounds)
+    {
+        if (_interiorBoundsResolved)
+        {
+            localBounds = _interiorBounds;
+            return _hasInteriorBounds;
+        }
+
+        _interiorBoundsResolved = true;
+        _hasInteriorBounds = false;
+        localBounds = default;
+
+        Transform interior = transform.Find(InteriorRootName);
+        if (interior == null) return false;
+
+        Renderer[] renderers = interior.GetComponentsInChildren<Renderer>();
+        bool has = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] == null) continue;
+
+            Bounds local = renderers[i].localBounds;
+            Matrix4x4 toWorld = renderers[i].localToWorldMatrix;
+            Vector3 min = local.min;
+            Vector3 max = local.max;
+
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = new Vector3(
+                    (corner & 1) == 0 ? min.x : max.x,
+                    (corner & 2) == 0 ? min.y : max.y,
+                    (corner & 4) == 0 ? min.z : max.z);
+                point = transform.InverseTransformPoint(toWorld.MultiplyPoint3x4(point));
+
+                if (!has)
+                {
+                    localBounds = new Bounds(point, Vector3.zero);
+                    has = true;
+                    continue;
+                }
+
+                localBounds.Encapsulate(point);
+            }
+        }
+
+        if (!has) return false;
+
+        // 벽 두께와 문턱만큼 살짝 넓힙니다. 문 안쪽에 딱 붙여 놓았을 때 경계에 걸려
+        // 밖으로 판정되는 일을 막습니다.
+        localBounds.Expand(InteriorBoundsPadding);
+
+        // 아래쪽만 바닥 밑까지 늘립니다. <c>Interior</c> 는 벽·천장 껍데기라
+        // 오두막에서는 바닥보다 1.2m 위에서 시작합니다 — 그대로 쓰면 <b>바닥에 놓인
+        // 그림이 상자 아래로 새어</b> "집 밖"이 됩니다. 위쪽은 늘리지 않습니다.
+        Vector3 boundsMin = localBounds.min;
+        Vector3 boundsMax = localBounds.max;
+        boundsMin.y = Mathf.Min(boundsMin.y, FloorLocalY);
+        localBounds.SetMinMax(boundsMin, boundsMax);
+
+        // 배달 존과 실내 상자 사이에 틈을 남기지 않습니다. 오두막은 존이 z=-3.79 에서
+        // 끝나는데 실내는 z=-3.45 에서 시작해, <b>문턱 33cm 가 어느 쪽에도 안 들어갑니다</b>.
+        // 존에서 집 쪽으로 가장 가까운 점까지 상자를 늘려 둘을 맞붙입니다 — 문이 어느
+        // 방향이든 배치된 존을 따라가므로 축을 박아 넣지 않습니다.
+        SphereCollider deliveryZone = GetComponent<SphereCollider>();
+        if (deliveryZone != null)
+        {
+            Vector3 towardHouse = localBounds.center - deliveryZone.center;
+            if (towardHouse.sqrMagnitude > 0.0001f)
+            {
+                localBounds.Encapsulate(
+                    deliveryZone.center + towardHouse.normalized * deliveryZone.radius);
+            }
+        }
+
+        _interiorBounds = localBounds;
+        _hasInteriorBounds = true;
+        return true;
+    }
+
+    /// <summary>이 자리를 품고 있는 집입니다. 앞마당(배달 존)이든 실내든 잡습니다.</summary>
+    public static House FindByDeliveryZone(Vector3 worldPosition)
+    {
+        foreach (House house in FindObjectsByType<House>(FindObjectsSortMode.None))
+        {
+            if (house == null) continue;
+            if (house.IsInDeliveryZone(worldPosition) || house.IsInsideHouse(worldPosition))
+                return house;
+        }
+
+        return null;
     }
 
     public static House FindByOwner(string ownerLabel)

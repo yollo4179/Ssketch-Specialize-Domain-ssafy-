@@ -1119,7 +1119,9 @@ public sealed class InGameEntryPoint : MonoBehaviour
         _stolenArtworkBeacons = gameObject.AddComponent<StolenArtworkBeaconDirector>();
         _stolenArtworkBeacons.Configure(
             services.ArtworkOwnership,
-            services.EntityIds);
+            services.EntityIds,
+            resolvePaintings: null,
+            beamPrefab: ResolveBeaconPrefab(services.Prefabs));
 
         // (1-2) 창작자의 집에 있는 그림을 화판에 겁니다. 서버에 새 상태를 만들지
         // 않고 2415 의 소유권만으로 판단합니다 — ArtworkEaselPresenter 주석 참고.
@@ -1273,6 +1275,21 @@ public sealed class InGameEntryPoint : MonoBehaviour
     /// 카메라만 돌렸다고 탄이 따라가지 않게 하려는 425 규칙입니다. pitch 는 2000/2001 에
     /// 이미 실려 오므로 패킷을 바꿀 필요가 없습니다.
     /// </remarks>
+    /// <summary>빛기둥에 쓸 프리팹을 카탈로그에서 꺼냅니다.</summary>
+    /// <remarks>
+    /// <b>못 찾아도 그냥 둡니다.</b> 그러면 기둥이 실린더로 섭니다 — Synty
+    /// PolygonParticleFX 는 <c>.gitignore</c> 대상이라 팩을 받지 않은 저장소에서는
+    /// 카탈로그 항목이 비어 있을 수 있습니다(<c>CatBootstrap</c> 의 기절 별과 같은 처리).
+    /// </remarks>
+    private static GameObject ResolveBeaconPrefab(PrefabFactory prefabs)
+    {
+        if (prefabs == null) return null;
+
+        return prefabs.TryGetPrefab(ePrefabId.FX_STOLEN_ARTWORK_BEAM, out GameObject prefab)
+            ? prefab
+            : null;
+    }
+
     private static Vector3 ResolveAimDirection(HostAuthoritativeCharacter actor)
     {
         float yaw = actor.VisualYaw * Mathf.Deg2Rad;

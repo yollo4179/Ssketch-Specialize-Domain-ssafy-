@@ -43,6 +43,7 @@ public sealed class ArtworkEaselPresenter : MonoBehaviour
 
     private float _nextEvaluation;
 
+
     /// <param name="isHeldByAnyone">
     /// <b>서버 확정 기준</b>으로 누군가 들고 있는지 묻습니다. 로컬
     /// <c>CarryableObject.IsHeld</c> 로는 안 됩니다 — 그 깃발은 내 손에 들 때만 서고,
@@ -106,6 +107,8 @@ public sealed class ArtworkEaselPresenter : MonoBehaviour
             // Configure 의 isHeldByAnyone 주석에 있습니다.
             if (_isHeldByAnyone(painting)) continue;
 
+            ReportHouseZone(snapshot, painting);
+
             // <b>2415 소유권은 보지 않습니다.</b> 그 값을 세우는 배달 존은 문 바깥
             // 앞마당(z=-5.8 ~ -7.8, 반경 4m)에 있고 이젤은 집 안쪽(-3.1, 1.2, 0.2)이라,
             // 둘이 6.8~8.6m 떨어져 있습니다. <b>이젤에 다가갈수록 "집 안에 있다"가
@@ -131,12 +134,6 @@ public sealed class ArtworkEaselPresenter : MonoBehaviour
                 continue;
             }
 
-            // <b>서버에도 "이 집에 들어왔다"고 알립니다.</b> 이젤은 배달 존 바깥이라
-            // 트리거로는 절대 잡히지 않습니다 — 알리지 않으면 서버는 그림이 계속 밖에
-            // 있다고 믿어 <b>빛기둥이 꺼지지 않고</b> 점수 귀속도 넘어오지 않습니다.
-            // ArtworkHouseReporter 가 호스트에서만 보내도록 자체 게이트를 겁니다.
-            ArtworkHouseReporter.ReportEntered(house, painting);
-
             PaintingAuthorityService.Ledger.ApplyAuthoritativeState(
                 painting.PaintingId,
                 ePaintingState.InHome,
@@ -144,6 +141,94 @@ public sealed class ArtworkEaselPresenter : MonoBehaviour
                 house.HouseId,
                 House.DisplaySlotId);
         }
+    }
+
+    /// <summary>
+    /// 그림이 지금 어느 집 배달 존에 있는지를 서버에 알립니다.
+    /// </summary>
+    /// <remarks>
+    /// <b>트리거로는 못 잡습니다.</b> 들고 있는 동안에는 <c>AttachTo</c> 가 콜라이더를
+    /// 꺼 버려서, 그림을 <b>들고 문을 통과하는 순간</b>에 <c>OnTriggerEnter</c> 가
+    /// 발생하지 않습니다. 집 안에서 내려놓을 때 다시 켜지며 나기를 기대해야 하는데
+    /// 그 창이 좁습니다. 실제로 "훔친 그림을 자기 집에 가져다 놓았는데 빛기둥이 그대로"가
+    /// 이것입니다 — 점수 귀속은 로컬 원장이라 바뀌는데, 빛기둥이 읽는 서버 기록만 안
+    /// 바뀝니다.
+    ///
+    /// 나가는 쪽은 이미 같은 이유로 트리거를 포기했습니다
+    /// (<c>ArtworkHouseReporter.ReportLeftAnyHouse</c>). 들어오는 쪽도 같게 맞춥니다.
+    ///
+    /// <b>서버가 이미 아는 것과 다를 때만 보냅니다.</b> 이 루프는 0.25초마다 도는데
+    /// 매번 보내면 그림 하나당 초당 네 통이 나갑니다. 호스트가 아니면
+    /// <c>ArtworkHouseReporter</c> 가 자체 게이트로 막으므로 여기서는 따로 보지 않습니다.
+    ///
+    /// <b>"직전에 내가 보낸 값"으로 걸러서는 안 됩니다.</b> 서버 기록을 바꾸는 길이
+    /// 여기 말고도 있습니다 — 그림을 집는 순간
+    /// <c>HostAuthorityPaintingObjectController.OnStateCommitted</c> 가
+    /// <see cref="ArtworkHouseReporter.ReportLeftAnyHouse"/> 를 직접 부릅니다. 로컬
+    /// 캐시로 거르면 그 길을 못 보고 <b>집 안에서 집었다 놓는 순간 캐시와 서버가
+    /// 어긋난 채 굳습니다</b>: 캐시는 "57집"인데 서버는 0 이라, 같은 집에 다시 놓아도
+    /// "안 바뀌었다"며 건너뛰고 빛기둥이 켜진 채 남습니다. 실제로 그랬습니다.
+    /// 그래서 기준을 서버 기록 자체로 둡니다 — 누가 어디서 바꾸든 0.25초 안에 맞춰집니다.
+    /// </remarks>
+    private void ReportHouseZone(ArtworkOwnershipSnapshot snapshot, Painting painting)
+    {
+        House zoneHouse = House.FindByDeliveryZone(painting.transform.position);
+
+        // <b>화판도 "그 집 안"입니다.</b> 이젤은 배달 존 바깥(집 중심에서 6.8~8.6m)이라
+        // 이것 없이는 화판에 걸어 두어도 서버가 "밖에 있다"로 보고 빛기둥이 안 꺼집니다.
+        if (zoneHouse == null)
+        {
+            House creatorHouse = House.FindByOwner(painting.OwnerLabel);
+            if (creatorHouse != null && creatorHouse.IsAtDisplaySlot(painting))
+                zoneHouse = creatorHouse;
+        }
+
+        // 집을 못 풀면 보낼 값을 모릅니다. 0(집 밖)으로 단정하면 <b>멀쩡히 집에 있는
+        // 그림을 밖으로 되돌려</b> 버리므로, 아무것도 하지 않고 다음 주기를 기다립니다.
+        ulong desiredHouseOwner = 0UL;
+        if (zoneHouse != null &&
+            !TryResolveHouseOwner(zoneHouse, out desiredHouseOwner))
+        {
+            return;
+        }
+
+        if (IsServerAlreadyAt(snapshot, painting, desiredHouseOwner)) return;
+
+        if (zoneHouse != null) ArtworkHouseReporter.ReportEntered(zoneHouse, painting);
+        else ArtworkHouseReporter.ReportLeftAnyHouse(painting);
+    }
+
+    /// <summary>
+    /// 서버 기록이 이미 <paramref name="houseOwnerPlayerIdentifier"/> 인지입니다.
+    /// </summary>
+    /// <remarks>
+    /// 기록을 못 찾으면 <c>false</c> 입니다 — 아직 2415 가 오기 전이라 모르는 것이고,
+    /// 모를 때는 보내는 쪽이 안전합니다. 한 번 보내면 답이 와서 다음 주기부터 조용해집니다.
+    /// </remarks>
+    private bool IsServerAlreadyAt(
+        ArtworkOwnershipSnapshot snapshot, Painting painting, ulong houseOwnerPlayerIdentifier)
+    {
+        if (snapshot == null) return false;
+        if (!TryResolveCreator(painting, out ulong creatorPlayerIdentifier)) return false;
+        if (!snapshot.TryFindByOriginalOwner(
+                creatorPlayerIdentifier, out ArtworkOwnershipRecord record))
+        {
+            return false;
+        }
+
+        return record.CurrentHouseOwnerPlayerIdentifier == houseOwnerPlayerIdentifier;
+    }
+
+    /// <summary>집주인의 PlayerId 입니다. 주인이 없거나 아직 못 풀면 false 입니다.</summary>
+    private bool TryResolveHouseOwner(House house, out ulong playerIdentifier)
+    {
+        playerIdentifier = 0UL;
+
+        uint ownerActorIdentifier = house.HouseId;
+        if (ownerActorIdentifier == 0u || ownerActorIdentifier > ushort.MaxValue) return false;
+
+        return _entities.TryGetPlayerIdentifier(
+            (ushort)ownerActorIdentifier, out playerIdentifier) && playerIdentifier != 0UL;
     }
 
     /// <summary>그림을 그린 사람의 PlayerId 입니다. 아직 못 풀면 false 입니다.</summary>

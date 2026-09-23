@@ -22,15 +22,25 @@ public sealed class StolenArtworkBeaconDirector : MonoBehaviour
     private Func<Painting[]> _resolvePaintings;
     private bool _configured;
 
+    /// <summary>기둥에 쓸 프리팹입니다. 없으면 기둥이 실린더로 섭니다.</summary>
+    private GameObject _beamPrefab;
+
     /// <summary>직전 프레임에 기둥을 세울 수 있는 시간이었는지입니다.</summary>
     private bool _wasBeaconSeason;
 
+    /// <param name="beamPrefab">
+    /// 기둥 프리팹입니다(<see cref="ePrefabId.FX_STOLEN_ARTWORK_BEAM"/>). <c>null</c> 이면
+    /// 기둥이 실린더로 섭니다 — 서드파티 팩이 반출되지 않은 저장소 대비입니다.
+    /// </param>
     public void Configure(
         IArtworkOwnershipService ownership,
         IEntityIdRegistry entities,
-        Func<Painting[]> resolvePaintings = null)
+        Func<Painting[]> resolvePaintings = null,
+        GameObject beamPrefab = null)
     {
         if (_configured) return;
+
+        _beamPrefab = beamPrefab;
 
         _ownership = ownership ?? throw new ArgumentNullException(nameof(ownership));
         _entities = entities ?? throw new ArgumentNullException(nameof(entities));
@@ -131,7 +141,7 @@ public sealed class StolenArtworkBeaconDirector : MonoBehaviour
     /// <b>꺼야 할 때 없으면 만들지 않습니다.</b> 매 알림마다 그림 전부에 컴포넌트를
     /// 달면, 한 번도 도난당한 적 없는 그림에도 실린더와 머티리얼이 생깁니다.
     /// </remarks>
-    private static void Apply(Painting painting, bool visible)
+    private void Apply(Painting painting, bool visible)
     {
         StolenArtworkBeacon beacon = painting.GetComponent<StolenArtworkBeacon>();
         if (beacon == null)
@@ -140,6 +150,8 @@ public sealed class StolenArtworkBeaconDirector : MonoBehaviour
             beacon = painting.gameObject.AddComponent<StolenArtworkBeacon>();
         }
 
+        // 프리팹은 기둥을 세우기 전에 알려 줍니다 — 세운 뒤에는 바뀌지 않습니다.
+        beacon.UsePrefab(_beamPrefab);
         beacon.SetVisible(visible);
     }
 }
