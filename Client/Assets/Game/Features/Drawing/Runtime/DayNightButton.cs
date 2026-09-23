@@ -1,16 +1,16 @@
 using UnityEngine;
 
 /// <summary>
-/// 걸어가서 E로 쓰는 콘솔입니다. 페이즈에 따라 하는 일이 다릅니다.
-///
-/// <b>낮</b>에는 완전판 §2.1의 준비 완료 신고입니다 — "일정 시간 경과 후 종료됩니다.
-/// 모든 플레이어가 준비된 상태이면 종료 가능합니다"의 뒤쪽 조건이고, 다시 누르면
-/// 준비를 해제합니다.
-///
-/// <b>밤/아침</b>에는 예전부터 있던 페이즈 스킵입니다(테스트/페이싱용 —
-/// 정상적으로는 타이머로 자동 진행됩니다). 이 두 페이즈에는 준비라는 개념이 없어
-/// 같은 콘솔에 겹쳐 두어도 뜻이 헷갈리지 않습니다.
+/// 걸어가서 E로 쓰는 <b>낮 전용</b> 콘솔입니다. 완전판 §2.1의 준비 완료 신고로,
+/// "일정 시간 경과 후 종료됩니다. 모든 플레이어가 준비된 상태이면 종료 가능합니다"의
+/// 뒤쪽 조건입니다. 다시 누르면 준비를 해제합니다.
 /// </summary>
+/// <remarks>
+/// <b>밤·아침의 페이즈 스킵은 뺐습니다.</b> 테스트·페이싱용으로 같은 콘솔에 겹쳐 두었던
+/// 것인데, 정상 플레이에서는 타이머가 알아서 넘기므로 플레이어에게는 <b>페이즈를 건너뛰는
+/// 수단</b>일 뿐이었습니다. 낮이 아닐 때는 상호작용 대상에서 아예 빠지므로 프롬프트도
+/// 뜨지 않습니다.
+/// </remarks>
 [DisallowMultipleComponent]
 public sealed class DayNightButton : MonoBehaviour, IInteractable
 {
@@ -26,9 +26,12 @@ public sealed class DayNightButton : MonoBehaviour, IInteractable
         get
         {
             PhaseController phase = PhaseController.Instance;
-            if (phase.CurrentPhase != GamePhase.Day || phase.IsMatchOver)
+
+            // 낮이 아니면 CanInteract 가 false 라 여기까지 오지 않습니다. 그래도 다른
+            // 표시 경로가 값을 물어볼 수 있어 빈 문자열로 답합니다.
+            if (phase == null || phase.CurrentPhase != GamePhase.Day || phase.IsMatchOver)
             {
-                return "E : 다음 페이즈로 (" + phase.PeekNextPhaseLabel() + ")";
+                return string.Empty;
             }
 
             MatchParticipant local = phase.Match.FindByLabel(MatchDirector.LocalPlayerLabel);
@@ -56,22 +59,23 @@ public sealed class DayNightButton : MonoBehaviour, IInteractable
         UpdatePanel();
     }
 
-    public bool CanInteract(Vector3 interactorPosition) => true;
+    /// <summary>낮에만 쓸 수 있습니다. 밤·아침에는 프롬프트도 뜨지 않습니다.</summary>
+    public bool CanInteract(Vector3 interactorPosition)
+    {
+        PhaseController phase = PhaseController.Instance;
+        return phase != null && phase.CurrentPhase == GamePhase.Day && !phase.IsMatchOver;
+    }
 
     public void Interact()
     {
         PhaseController phase = PhaseController.Instance;
 
-        // 낮에는 준비 신고입니다. 전원이 준비되면 ToggleLocalReady가 알아서 낮을 끝냅니다.
-        if (phase.CurrentPhase == GamePhase.Day && !phase.IsMatchOver)
-        {
-            phase.ToggleLocalReady();
-        }
-        else
-        {
-            phase.AdvancePhase();
-        }
+        // 준비 신고뿐입니다. 전원이 준비되면 ToggleLocalReady가 알아서 낮을 끝냅니다.
+        // 낮이 아니면 CanInteract 가 막지만, 판정과 실행 사이에 페이즈가 넘어갈 수
+        // 있으므로 여기서도 한 번 봅니다.
+        if (phase == null || phase.CurrentPhase != GamePhase.Day || phase.IsMatchOver) return;
 
+        phase.ToggleLocalReady();
         UpdatePanel();
     }
 
