@@ -72,6 +72,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// <summary>화면에 보이는 모델과 물리 위치의 차이입니다. 시간이 지나면 0이 됩니다.</summary>
     private Vector3 _visualOffset;
     private float _visualOffsetRemaining;
+    private int _lastPresentationFrame = -1;
 
     private bool _configured;
 
@@ -171,6 +172,17 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
     /// <summary>재조정 횟수입니다.</summary>
     public int ReconcileCount { get; private set; }
+
+    /// <summary>
+    /// 카메라가 물리 root가 아니라 화면에 표시되는 캐릭터와 같은 위치를 따라가기 위한
+    /// 월드 오프셋입니다. 호출 순서와 무관하게 해당 렌더 프레임의 표시 보정을 먼저
+    /// 계산하므로, 카메라와 외형이 서로 다른 reconcile 위치를 읽지 않습니다.
+    /// </summary>
+    public Vector3 GetPresentationOffset()
+    {
+        UpdatePresentationForCurrentFrame();
+        return _visualOffset;
+    }
 
     /// <summary>
     /// 조립합니다.
@@ -427,7 +439,13 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!_configured) return;
+        UpdatePresentationForCurrentFrame();
+    }
+
+    private void UpdatePresentationForCurrentFrame()
+    {
+        if (!_configured || _lastPresentationFrame == Time.frameCount) return;
+        _lastPresentationFrame = Time.frameCount;
 
         // 보정 offset을 시간으로 줄입니다. 물리 위치는 이미 맞으므로 눈에 보이는 것만
         // 따라옵니다.

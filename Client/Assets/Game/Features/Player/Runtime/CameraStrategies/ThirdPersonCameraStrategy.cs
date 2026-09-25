@@ -2,12 +2,15 @@ using UnityEngine;
 
 public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
 {
+    private const int CollisionHitCapacity = 32;
+
     private readonly float _distance;
     private readonly Vector3 _pivotOffset;
     private readonly float _collisionRadius;
     private readonly LayerMask _collisionMask;
     private Vector3 _positionVelocity;
     private bool _snapNextTick;
+    private readonly RaycastHit[] _collisionHits = new RaycastHit[CollisionHitCapacity];
 
     public ThirdPersonCameraStrategy(
         float distance,
@@ -34,23 +37,9 @@ public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
         Quaternion lookRotation,
         float deltaTime)
     {
-        Vector3 pivot = context.Target.position + lookRotation * _pivotOffset;
+        Vector3 pivot = context.TargetPosition + lookRotation * _pivotOffset;
         Vector3 backward = lookRotation * Vector3.back;
-        float cameraDistance = _distance;
-
-        if (Physics.SphereCast(
-                pivot,
-                _collisionRadius,
-                backward,
-                out RaycastHit hit,
-                _distance,
-                _collisionMask,
-                QueryTriggerInteraction.Ignore))
-        {
-            cameraDistance = Mathf.Max(
-                0.1f,
-                hit.distance - _collisionRadius);
-        }
+        float cameraDistance = ResolveCameraDistance(context, pivot, backward);
 
         Vector3 desiredPosition = pivot + backward * cameraDistance;
         Transform cameraTransform = context.CameraTransform;
@@ -90,4 +79,43 @@ public sealed class ThirdPersonCameraStrategy : ICameraViewStrategy
     }
 
     public void Snap() => _snapNextTick = true;
+
+    private float ResolveCameraDistance(
+        CameraStrategyContext context,
+        Vector3 pivot,
+        Vector3 backward)
+    {
+        int hitCount = Physics.SphereCastNonAlloc(
+            pivot,
+            _collisionRadius,
+            backward,
+            _collisionHits,
+            _distance,
+            _collisionMask,
+            QueryTriggerInteraction.Ignore);
+
+        Transform ignoreRoot = context.CollisionIgnoreRoot;
+        float nearestDistance = _distance;
+        bool hasBlockingHit = false;
+        for (int i = 0; i < hitCount; i++)
+        {
+            RaycastHit hit = _collisionHits[i];
+            Collider collider = hit.collider;
+            if (collider == null) continue;
+
+            Transform hitTransform = collider.transform;
+            if (ignoreRoot != null &&
+                (hitTransform == ignoreRoot || hitTransform.IsChildOf(ignoreRoot)))
+            {
+                continue;
+            }
+
+            nearestDistance = Mathf.Min(nearestDistance, hit.distance);
+            hasBlockingHit = true;
+        }
+
+        return hasBlockingHit
+            ? Mathf.Max(0.1f, nearestDistance - _collisionRadius)
+            : _distance;
+    }
 }

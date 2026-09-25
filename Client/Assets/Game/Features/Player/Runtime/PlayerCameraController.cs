@@ -51,6 +51,7 @@ public sealed class PlayerCameraController : MonoBehaviour
     private ICameraViewStrategy _thirdPersonStrategy;
     private ICameraViewStrategy _aimStrategy;
     private ICameraViewStrategy _currentStrategy;
+    private HostAuthorityLocalCharacter _localAuthorityCharacter;
     private float _yaw;
     private float _pitch = 12f;
     private bool _isInitialized;
@@ -268,6 +269,7 @@ public sealed class PlayerCameraController : MonoBehaviour
             _target,
             _visibility);
         _boundTarget = _target;
+        _localAuthorityCharacter = null;
         _yaw = _target.eulerAngles.y;
 
         if (!_isInitialized)
@@ -521,8 +523,19 @@ public sealed class PlayerCameraController : MonoBehaviour
         }
 
         Quaternion lookRotation = Quaternion.Euler(_pitch, _yaw, 0f);
+        _context.SetPresentationOffset(ResolvePresentationOffset());
         _currentStrategy?.Tick(_context, lookRotation, Time.deltaTime);
         ApplyFieldOfView(Time.deltaTime);
+    }
+
+    private Vector3 ResolvePresentationOffset()
+    {
+        if (_localAuthorityCharacter == null && _target != null)
+            _localAuthorityCharacter = _target.GetComponentInParent<HostAuthorityLocalCharacter>();
+
+        return _localAuthorityCharacter != null
+            ? _localAuthorityCharacter.GetPresentationOffset()
+            : Vector3.zero;
     }
 
     private void ApplyFixedView()

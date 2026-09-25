@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 3013159516872569020}
   - component: {fileID: 5094154950995918715}
   - component: {fileID: 3653057526640411021}
+  - component: {fileID: 4807496414599237268}
   m_Layer: 0
   m_Name: PF_DogPlayer_Humanoid
   m_TagString: Untagged
@@ -134,8 +135,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 202cc376aa5a5c5419bbe5d68f8d21fd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimatorDriver
-  _humanoidHitReactionClip: {fileID: 7400000, guid: 601861c36a00c694c9af580c4c02ded4, type: 2}
-  _humanoidStunClip: {fileID: 7400000, guid: 9e5c4ae766317e3449784b624f2c62bc, type: 2}
 --- !u!114 &6918393162732889592
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -190,7 +189,23 @@ MonoBehaviour:
   _head: {fileID: 630802948291130300}
   _leftHand: {fileID: 5374442697055859862}
   _rightHand: {fileID: 3387444459120326744}
-  _itemGripCorrectionEuler: {x: -20, y: 0, z: 180}
+--- !u!114 &4807496414599237268
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3967938483969583125}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9080777f8d390141a38732f0a0aa1a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepPlayer
+  _walkStride: 1.9
+  _runStride: 2.6
+  _runSpeedThreshold: 5.5
+  _airborneVerticalSpeed: 4
+  _teleportDistance: 3
 --- !u!1 &7787709142350611587
 GameObject:
   m_ObjectHideFlags: 0

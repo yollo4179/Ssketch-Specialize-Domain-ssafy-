@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 2609009595563009914}
   - component: {fileID: 7053483077959729496}
   - component: {fileID: 521958472477563997}
+  - component: {fileID: 5061163718635600905}
   m_Layer: 0
   m_Name: PF_BlackCatPlayer
   m_TagString: Untagged
@@ -156,6 +157,23 @@ MonoBehaviour:
   _head: {fileID: 7370627731672561420}
   _leftHand: {fileID: 7919608227837629258}
   _rightHand: {fileID: 7364408886790293075}
+--- !u!114 &5061163718635600905
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2479351602652210507}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9080777f8d390141a38732f0a0aa1a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepPlayer
+  _walkStride: 1.9
+  _runStride: 2.6
+  _runSpeedThreshold: 5.5
+  _airborneVerticalSpeed: 4
+  _teleportDistance: 3
 --- !u!1 &8284244193310516819
 GameObject:
   m_ObjectHideFlags: 0

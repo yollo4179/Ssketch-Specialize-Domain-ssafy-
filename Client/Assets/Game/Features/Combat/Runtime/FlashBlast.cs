@@ -56,17 +56,27 @@ public static class FlashBlast
     /// <param name="center">터진 자리입니다.</param>
     /// <param name="blindSeconds">정면으로 봤을 때의 지속 시간입니다.</param>
     /// <param name="radius">이 거리 밖은 영향이 없습니다.</param>
-    public static void ApplyToLocalPlayer(Vector3 center, float blindSeconds, float radius)
+    /// <returns>
+    /// 실제로 적용된 실명 시간(초)입니다. 범위 밖이거나 보지 않았으면 0 입니다.
+    /// </returns>
+    /// <remarks>
+    /// 돌려주는 이유는 <b>소리가 화면과 같은 세기를 따라야</b> 하기 때문입니다. 정면으로
+    /// 본 사람은 오래 눈이 멀고 이명도 길게, 곁눈으로 본 사람은 둘 다 짧게 —
+    /// 같은 값에서 나와야 어긋나지 않습니다.
+    /// </remarks>
+    public static float ApplyToLocalPlayer(Vector3 center, float blindSeconds, float radius)
     {
-        if (blindSeconds <= 0f || radius <= 0f) return;
+        if (blindSeconds <= 0f || radius <= 0f) return 0f;
 
         PlayerVisionEffects vision = PlayerVisionEffects.Local;
-        if (vision == null) return;
+        if (vision == null) return 0f;
 
         float strength = ResolveStrength(vision.transform, center, radius);
-        if (strength <= 0f) return;
+        if (strength <= 0f) return 0f;
 
-        vision.ApplyBlind(blindSeconds * strength);
+        float applied = blindSeconds * strength;
+        vision.ApplyBlind(applied);
+        return applied;
     }
 
     /// <summary>

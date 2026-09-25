@@ -1,5 +1,53 @@
 # 실제로 쓰는 서드파티 에셋 목록
 
+
+## 2026-09-23 섬광탄·연막탄 효과음 반출 (커밋 전)
+
+`Epic Toon FX` 팩(사운드 78개)에서 **5개만** `Assets/ThirdPartyUsed/Epic Toon FX/Sound/` 로
+반출했습니다(`MoveAsset`, GUID 유지). 팩 원본은 `.gitignore` 대상이라 저장소에 없습니다.
+
+| 제목 | 카테고리 | 팩 | ThirdPartyUsed 아래 경로 | 카탈로그 ID |
+|---|---|---|---|---|
+| 섬광탄 투척음 | SFX | Epic Toon FX | `Sound/etfx_shoot_flash.wav` | `WEAPON_FLASHBANG_THROW` (401) |
+| 섬광탄 폭발음 | SFX | Epic Toon FX | `Sound/etfx_explosion_flash.wav` | `WEAPON_FLASHBANG_BURST` (402) |
+| 연막탄 투척음 | SFX | Epic Toon FX | `Sound/etfx_shoot_gas.wav` | `WEAPON_SMOKE_THROW` (404) |
+| 연막 확산음 2종 | SFX | Epic Toon FX | `Sound/etfx_explosion_gas.wav`, `etfx_explosion_poof.wav` | `WEAPON_SMOKE_BURST` (405) |
+| 근접 타격음 2종 | SFX | Epic Toon FX | `Sound/etfx_target_hit.wav`, `etfx_impact_metal01.wav` | `WEAPON_MELEE_HIT` (408) |
+
+**두 개는 팩에 없어 합성했습니다.** 서드파티가 아니므로 이 표에는 넣지 않습니다.
+
+- `Game/Shared/Audio/SFX/Combat/Tinnitus_Ring.wav` (`TinnitusClipBuilder`) — 4kHz 사인 두
+  개로 맥놀이. 이명은 바깥에서 나는 소리가 아니라 귀가 만드는 것이라 효과음 팩에 들어
+  있지 않습니다.
+- `Game/Shared/Audio/SFX/Combat/Smoke_Hiss_Loop.wav` (`SmokeHissClipBuilder`) — 연막이 피어
+  있는 동안 깔리는 지속음. 팩의 가스 소리는 0.58초 단발이라 이어 붙이면 뜁니다. 3초
+  루프로 만들고 **끝의 0.4초를 앞과 겹쳐** 이음매를 없앴습니다(이음매 차이 0.045).
+
+## 2026-09-23 지형별 발소리 음원 반출 (커밋 전)
+
+`Footsteps - Essentials` 팩(wav 1007개, 약 39MB)을 Asset Store 기본 경로에서
+`Assets/ThirdParty/Footsteps - Essentials/` 로 내리고(`AssetDatabase.MoveAsset`, GUID 유지),
+**실제로 쓰는 36개만** `Assets/ThirdPartyUsed/` 로 반출했습니다(약 3.0MB).
+
+| 제목 | 카테고리 | 팩 | ThirdPartyUsed 아래 경로 | 카탈로그 ID |
+|---|---|---|---|---|
+| 풀밭 발소리 걷기 5 · 뛰기 4 | SFX | Footsteps - Essentials | `Footsteps_Grass/Footsteps_Grass_{Walk,Run}/` | `PLAYER_FOOTSTEP_{WALK,RUN}_GRASS` (202·203) |
+| 흙·맨땅 발소리 걷기 5 · 뛰기 4 | SFX | Footsteps - Essentials | `Footsteps_DirtyGround/...` | `..._DIRT` (204·205) |
+| 바위·자갈 발소리 걷기 5 · 뛰기 4 | SFX | Footsteps - Essentials | `Footsteps_Rock/...` | `..._ROCK` (206·207) |
+| 얕은 물 발소리 걷기 5 · 뛰기 4 | SFX | Footsteps - Essentials | `Footsteps_Water/...` | `..._WATER` (208·209) |
+| 풀숲 스침 9 | SFX | Footsteps - Essentials | `Footsteps_Grass/Foley_Grass/` | `PLAYER_FOLEY_GRASS_RUSTLE` (220) |
+
+**표면당 전부 반출하지 않은 이유**: `.wav` 는 LFS 대상이 아니라 그대로 커밋됩니다
+(`.gitattributes` 는 tga/fbx/psd/ai + `Client/.gitattributes` 의 텍스처뿐). 클립 하나가
+약 80KB 이고 팩은 표면마다 10~50개를 주므로, 전부 담으면 저장소가 수십 MB 늘어납니다.
+걷기 5·뛰기 4 면 같은 소리가 연속으로 반복되는 것을 피할 수 있습니다
+(`AudioCatalog.Entry.PickClip` 이 매 걸음 무작위로 고릅니다).
+
+**남은 8개 표면**(Gravel·Leaves·Mud·Sand·Snow·Tile·Wood·Metal)은 팩에 그대로 있습니다.
+낙엽·자갈을 흙·바위에서 떼어 내려면 `eSfxId` 210 부터 번호를 잇고
+`FootstepSurface.FromLayerName` 에 이름 조각을 한 줄 추가하면 됩니다 — 메인맵 지형 레이어가
+이미 `Ground_LeafLitter`·`Ground_ScatteredGravel` 로 나뉘어 있습니다.
+
 ## 2026-09-17 배경음악 6곡 (Ultimate Game Music Collection)
 
 화면·페이즈마다 한 곡씩 골라 반출했다. 어느 곡이 언제 흐르는지는 `BgmPlan`이 정하고
@@ -60,6 +108,25 @@ AssetDatabase.MoveAsset으로 GUID 유지 이동했다. 최종 프리팹 의존�
 | 물결·낙엽·나비·햇살 FX 메시/재질/텍스처 | FX | PolygonNature | Models/FX/ 및 Materials/FX/ (14개) | — |
 | 풀 파티클 메시·재질·텍스처 | FX | PolygonAncientEmpire | Models/FX_Plane_01.fbx; Materials/FX/FX_Grass_01.mat; Textures/FX/FX_GrassParticle_01.png | — |
 | 공용 파티클 셰이더 | FX | PolygonGeneric | Shaders/Generic_ParticlesLit.shadergraph | — |
+
+## 2026-09-23 기절 별 이펙트 반출 (커밋 전)
+
+`Epic Toon FX` 팩에서 기절 표시용 프리팹 하나와 **그 의존성 전체 9개**를
+`Assets/ThirdPartyUsed/Epic Toon FX/` 로 반출했습니다(`MoveAsset`, GUID 유지).
+
+| 제목 | 카테고리 | 팩 | ThirdPartyUsed 아래 경로 | 카탈로그 ID |
+|---|---|---|---|---|
+| 기절 별(머리 위 회전 고리) | VFX | Epic Toon FX | `Prefabs/Combat/Brawling/Stun/StunnedCirclingStars.prefab` | `FX_STUN_STARS` (310) |
+| └ 의존 머티리얼 4 | VFX | Epic Toon FX | `Materials/Basics/{glow1_ADD,lightray3_ADD}.mat`, `Materials/Misc/Stars/star_AB.mat`, `Models/Materials/Material #30.mat` | (간접) |
+| └ 의존 텍스처 3 | VFX | Epic Toon FX | `Textures/{glow1,star,lightray3}.png` | (간접) |
+| └ 의존 메시 1 | VFX | Epic Toon FX | `Models/ETFX_AuraVerticalCentered.FBX` | (간접) |
+| └ 의존 스크립트 1 | VFX | Epic Toon FX | `Scripts/ETFXRotation.cs` | (간접) |
+
+**반출 전에는 310 이 카탈로그에 아예 없었습니다.** 그래서 런타임에 이펙트를 꺼내 쓰는
+고양이·고래(`CatBootstrap`·`WhaleBootstrap`)는 기절해도 표시가 나오지 않았습니다.
+`PF_DummyTarget` 만 프리팹에 직접 참조를 박아 두어 보였는데, **그 참조도 팩이
+`.gitignore` 대상이라 다른 사람 PC 에서는 깨진 상태였습니다.** 반출로 둘 다 함께
+풀립니다 — GUID 를 유지했으므로 더미 프리팹은 고칠 것이 없습니다.
 
 ## 2026-09-23 훔친 그림 빛기둥용 라이트레이 반출 (커밋 전)
 

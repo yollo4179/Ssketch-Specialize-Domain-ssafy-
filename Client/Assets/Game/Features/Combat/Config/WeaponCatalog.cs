@@ -85,7 +85,8 @@ public sealed class WeaponCatalog : ScriptableObject
             // 구현된 것을 앞에 몰아 두었으니 순서를 바꾸면 세 곳을 함께 고쳐야 합니다.
             Spec("야구방망이", eWeaponGrade.C, eWeaponBehavior.Melee, "Sharp",
                 cooldown: 1f, stun: 0.6f, knockback: 4f, range: 3f,
-                legacyPickup: ePrefabId.PICKUP_CLUB),
+                legacyPickup: ePrefabId.PICKUP_CLUB,
+                swingSfx: eSfxId.WEAPON_MELEE_SWING, hitSfx: eSfxId.WEAPON_MELEE_HIT),
             Spec("권총", eWeaponGrade.B, eWeaponBehavior.Hitscan, "Bullet",
                 cooldown: 0.6f, stun: 0.45f, knockback: 1.8f, range: 60f,
                 legacyPickup: ePrefabId.PICKUP_PISTOL),
@@ -178,12 +179,18 @@ public sealed class WeaponCatalog : ScriptableObject
     private static WeaponDefinition Spec(string name, eWeaponGrade grade,
         eWeaponBehavior behavior, string fxFamily, float cooldown, float stun,
         float knockback, float range, float projectileSpeed = 0f, float blastRadius = 0f,
-        ePrefabId legacyPickup = ePrefabId.NONE)
+        ePrefabId legacyPickup = ePrefabId.NONE,
+        eSfxId swingSfx = eSfxId.NONE, eSfxId hitSfx = eSfxId.NONE)
     {
         WeaponDefinition weapon = Variant(name, grade, behavior, fxFamily, cooldown, stun,
             knockback, range, projectileSpeed, blastRadius);
         weapon.IsSpecItem = true;
         weapon.LegacyPickupId = legacyPickup;
+
+        // 소리는 무기가 직접 고릅니다 — behavior 로 묶으면 함정·자물쇠까지 휘두릅니다
+        // (WeaponDefinition.SwingSfx 머리말).
+        weapon.SwingSfx = swingSfx;
+        weapon.HitSfx = hitSfx;
         return weapon;
     }
 

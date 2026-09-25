@@ -10,6 +10,8 @@ using UnityEngine;
 /// </summary>
 public static class WeatherBootstrap
 {
+    private const float HiddenDebugConsoleY = -1000f;
+
     public static void EnsureBuilt(MapLayoutConfig layout, WeatherConfig weatherConfig = null)
     {
         if (Object.FindFirstObjectByType<WeatherController>() != null)
@@ -21,6 +23,7 @@ public static class WeatherBootstrap
         WeatherController controller = root.AddComponent<WeatherController>();
         controller.SetConfig(weatherConfig);
 
+        // 날씨 기능은 유지하되 디버그 조작부만 플레이어에게 보이지 않게 지하에 둔다.
         BuildConsole(layout);
     }
 
@@ -29,12 +32,16 @@ public static class WeatherBootstrap
         Vector3 position = MapLayoutConfig.PositionOnRing(
             layout.WeatherConsoleRadius, layout.WeatherConsoleAngleDeg);
 
+        // 중앙을 향하는 회전은 지상 X/Z 좌표로 먼저 계산한다. Y를 내린 뒤 normalized를
+        // 사용하면 콘솔이 지상을 향해 기울어진다.
+        Quaternion rotation = Quaternion.LookRotation(-position.normalized, Vector3.up);
+        position.y = HiddenDebugConsoleY;
+
         GameObject console = new GameObject("WeatherConsole");
         console.transform.position = position;
 
         // 낮/밤 콘솔과 같은 규칙 — 정면이 마을 중앙(플레이어가 오는 쪽)을 보게 한다.
-        console.transform.rotation =
-            Quaternion.LookRotation(-position.normalized, Vector3.up);
+        console.transform.rotation = rotation;
 
         GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cube);
         post.name = "Post";

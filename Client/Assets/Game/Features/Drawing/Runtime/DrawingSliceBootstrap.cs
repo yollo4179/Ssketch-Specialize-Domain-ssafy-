@@ -5,6 +5,7 @@ using UnityEngine;
 public static class DrawingSliceBootstrap
 {
     private const bool EnableDoorLockDebugOverlay = false;
+    private const float HiddenDebugConsoleY = -1000f;
     private static readonly string[] DirectionNames = { "East", "North", "West", "South" };
 
     /// <summary>드로잉 도구 수치입니다. 이젤을 세울 때와 EntityId 대기 뒤 재시도할 때
@@ -113,12 +114,18 @@ public static class DrawingSliceBootstrap
             BuildPaintingRing(prefabs);
         }
 
+        // PF_DayNightConsole에는 디버그 버튼뿐 아니라 하늘/조명/날씨가 의존하는
+        // DayNightController도 들어 있다. 프리팹 생성을 없애지 말고, 활성 상태를 유지한 채
+        // 플레이어에게 보이거나 상호작용되지 않도록 지면 훨씬 아래에 둔다.
         if (Object.FindFirstObjectByType<DayNightController>() == null)
         {
             Vector3 consolePosition = MapLayoutConfig.PositionOnRing(
                 layout.DayNightConsoleRadius, layout.DayNightConsoleAngleDeg);
-            prefabs.Create(ePrefabId.DAY_NIGHT_CONSOLE, consolePosition,
-                Quaternion.LookRotation(-consolePosition.normalized, Vector3.up));
+            Quaternion consoleRotation =
+                Quaternion.LookRotation(-consolePosition.normalized, Vector3.up);
+            consolePosition.y = HiddenDebugConsoleY;
+
+            prefabs.Create(ePrefabId.DAY_NIGHT_CONSOLE, consolePosition, consoleRotation);
         }
 
         // 잠금장치 확인용 F9 오버레이는 출시 화면에 노출하지 않습니다. 구현은 개발 중

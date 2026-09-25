@@ -1,5 +1,24 @@
 # AI Handoff
 
+## 2026-09-23 — 우클릭 조준·게스트 대각선 이동 카메라 떨림 보정
+
+- 증상은 두 경로였다. 게스트 reconcile은 물리 root를 즉시 되돌리고 `VisualRoot`에만
+  0.15초 표시 오프셋을 적용했는데, `CameraTarget`은 물리 root의 자식이라 30Hz 확정 위치를
+  그대로 따라갔다. 캐릭터는 부드러워도 배경은 W+A 이동 중 스냅샷 주기로 흔들릴 수 있었다.
+- `HostAuthorityLocalCharacter.GetPresentationOffset()`이 해당 렌더 프레임의 표시 보정을
+  한 번만 계산한다. 카메라 전략 컨텍스트가 같은 오프셋을 `CameraTarget`에 더해 1인칭,
+  3인칭, 견착이 모두 캐릭터 외형과 같은 화면 위치를 따른다. 물리 root와 충돌 판정은
+  기존처럼 즉시 확정 위치로 복원한다.
+- 3인칭과 견착이 공유하는 SphereCast가 `_collisionMask = ~0`으로 자기
+  `CharacterController`와 손에 든 무기 콜라이더도 후보에 넣고 있었다. 단일 SphereCast를
+  NonAlloc 다중 hit 검사로 바꾸고 로컬 플레이어 계층을 제외한 가장 가까운 외부 장애물만
+  선택한다. 벽 관통 방지는 유지한다.
+- 변경 파일: `HostAuthorityLocalCharacter`, `PlayerCameraController`,
+  `CameraStrategyContext`, `FirstPersonCameraStrategy`, `ThirdPersonCameraStrategy`, 관련 문서.
+- 검증: `dotnet build Assembly-CSharp.csproj -v:q` 오류 0, 기존 경고 5개.
+  Unity Play Mode와 실제 호스트/게스트 2인 접속은 실행하지 않았다. 우클릭 홀드 상태의
+  정지·이동과 게스트 W+A/W+D 대각선 이동을 다음 육안 검증에서 확인해야 한다.
+
 ## 2026-09-23 — 로켓런처 버그 넷과 수평 넉백 추가
 
 - **자기 부양 + 상대 무반응(같은 원인).** 호스트는 자기 공격을 같은 프레임에 판정하는데,

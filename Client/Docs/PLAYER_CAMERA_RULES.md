@@ -38,6 +38,7 @@ PlayerCameraController
 - `PlayerCameraController`: 입력, yaw/pitch, 현재 전략과 전략 교체를 관리한다.
 - `FirstPersonCameraStrategy`: 카메라를 머리 위치에 배치하고 로컬 모델을 숨긴다.
 - `ThirdPersonCameraStrategy`: 플레이어 뒤에 카메라를 배치하고 SphereCast로 벽 관통을 방지한다.
+  SphereCast에서는 로컬 플레이어 루트 아래의 캐릭터·장착 아이템 콜라이더를 제외한다.
 - `AimCameraStrategy`: 견착 조준 시점이다. 배치 규칙은 3인칭과 같고 수치만 다르므로 `ThirdPersonCameraStrategy`에 위임한다. 같은 SphereCast를 두 벌 두지 않는다.
 - `CameraStrategyContext`: 카메라 Transform, 추적 대상, 모델 표시 제어기를 전략에 전달한다.
 - `LocalFirstPersonVisibility`: 1인칭에서 자신의 모델이 시야를 가리지 않게 Renderer 표시 상태를 관리한다.
@@ -73,6 +74,10 @@ PlayerCameraController
 이름(`Carry`/`Throw`)은 그대로 두고 의미만 바꾼다.
 
 입력은 `Update()`에서 읽고 카메라 Transform의 최종 배치는 `LateUpdate()`에서 수행한다.
+
+호스트 권위 게스트의 물리 root는 snapshot 재조정 때 즉시 확정 위치로 복원되지만,
+카메라는 물리 root를 그대로 따라가지 않는다. `HostAuthorityLocalCharacter`가 외형에 적용한
+표시 보정 오프셋을 `CameraTarget`에도 더해 캐릭터와 배경이 같은 화면 시간축을 사용한다.
 
 ## 조준 상태
 
