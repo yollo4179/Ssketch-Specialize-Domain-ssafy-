@@ -661,6 +661,26 @@ bool Room::SubmitEvaluation(
 	);
 }
 
+bool Room::SubmitAiEvaluation(
+	PlayerId hostPlayerId,
+	uint32 gameLoopId,
+	uint8 round,
+	const std::vector<AiEvaluationEntry>& entries
+)
+{
+    const auto state = GetGameLoopState();
+    if (hostPlayerId != GetHostPlayerId() || GetState() != RoomState::Playing ||
+        state.Status != GameLoopStatus::Running || state.Phase != GameLoopPhase::Dawn ||
+        state.GameLoopId != gameLoopId || state.CurrentRound != round)
+        return false;
+
+	return m_evaluationService.SubmitAiScores(
+		gameLoopId,
+		round,
+		entries
+	);
+}
+
 RoundEvaluationResult Room::FinalizeEvaluationRound()
 {
 	return m_evaluationService.FinalizeRound();

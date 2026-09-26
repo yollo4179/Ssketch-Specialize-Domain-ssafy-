@@ -601,6 +601,9 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
 
         if (result.IsSuccess)
         {
+            // 인공지능 평가자 설정은 서버로 가지 않습니다. 호스트가 될 이 클라이언트가
+            // 방 ID 와 함께 기억해 두고, 아침 평가 때 판정할지를 정합니다.
+            AiEvaluatorRoomSetting.Remember(result.Value, request.AiEvaluatorEnabled);
             return true;
         }
 

@@ -56,6 +56,8 @@ public sealed class RoomBrowserUIPrefabTests
             AssertSelectorArrowsAreLargeAndAligned(create,
                 "CreateWindow/Content/RoundFieldLabelSlot/RoundSelector");
             AssertSelectorArrowsAreLargeAndAligned(create,
+                "CreateWindow/Content/AiEvaluatorFieldLabelSlot/AiEvaluatorSelector");
+            AssertSelectorArrowsAreLargeAndAligned(create,
                 "CreateWindow/Content/VisibilityFieldLabelSlot/VisibilitySelector");
 
             RectTransform roomTitleInput = (RectTransform)create.Find(
@@ -67,7 +69,7 @@ public sealed class RoomBrowserUIPrefabTests
 
             string[] fieldSlots =
             {
-                "RoomNameFieldLabelSlot", "RoundFieldLabelSlot",
+                "RoomNameFieldLabelSlot", "RoundFieldLabelSlot", "AiEvaluatorFieldLabelSlot",
                 "VisibilityFieldLabelSlot", "PasswordFieldLabelSlot"
             };
             foreach (string fieldSlot in fieldSlots)

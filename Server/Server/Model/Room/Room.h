@@ -254,6 +254,15 @@ public:
 		const std::vector<EvaluationEntry>& evaluations
 	);
 
+	// 호스트만, 아침(Dawn) 동안에만 받습니다. 결과 페이즈에 들어서 평균이 확정된 뒤
+	// 도착한 판정은 거부됩니다 - 그 그림은 사람 평균만 씁니다.
+	bool SubmitAiEvaluation(
+		PlayerId hostPlayerId,
+		uint32 gameLoopId,
+		uint8 round,
+		const std::vector<AiEvaluationEntry>& entries
+	);
+
 	RoundEvaluationResult FinalizeEvaluationRound();
 
 	std::vector<PlayerEvaluationScore> GetPlayerEvaluationScores() const;

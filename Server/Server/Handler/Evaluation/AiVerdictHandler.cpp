@@ -196,6 +196,30 @@ bool AiVerdictHandler::HandleHostAiVerdictRequest(
 				}
 			}
 
+			// AI 는 평가자 한 명으로 평균에 들어갑니다. 그림 ID 는 그린 사람의
+			// PlayerId 입니다(DrawingState::CreateArtworkSnapshots). 평균이 이미
+			// 확정됐거나 라운드가 다르면 받지 않고, 받지 않은 점수는 방송하지도
+			// 않습니다 - 화면에 보인 AI 점수가 평균에 없는 일이 생기지 않게 합니다.
+			std::vector<AiEvaluationEntry> entries;
+			entries.reserve(verdicts.size());
+			for (const AiVerdictRecord& verdict : verdicts)
+			{
+				AiEvaluationEntry entry{};
+				entry.ArtworkIdentifier = verdict.TargetPlayerIdentifier;
+				entry.HalfPointScore = verdict.Score;
+				entries.push_back(entry);
+			}
+
+			if (room->SubmitAiEvaluation(senderPlayerId, gameLoopId, currentRound, entries) == false)
+			{
+				LogManager::ChannelWarn("evaluation", "ai_verdict_rejected",
+					"room_id=" + std::to_string(roomId) +
+					" loop=" + std::to_string(gameLoopId) +
+					" round=" + std::to_string(currentRound) +
+					" count=" + std::to_string(entries.size()));
+				return;
+			}
+
 			const uint32 revision = g_verdictRevision.fetch_add(1) + 1;
 
 			AiVerdictBroadcaster::BroadcastVerdict(

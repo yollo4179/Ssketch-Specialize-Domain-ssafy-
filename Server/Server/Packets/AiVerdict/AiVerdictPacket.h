@@ -83,7 +83,7 @@ public:
 	{
 		PlayerId TargetPlayerIdentifier;    // 그림을 그린 사람
 
-		uint8 Score;                        // 0~10
+		uint8 Score;                        // 0~10, 0.5점 단위 (10 = 5점)
 		uint8 Flags;                        // bit0 matched
 		uint8 JudgeSourceValue;             // JudgeSource
 		uint8 Reserved;                     // 0 이어야 함

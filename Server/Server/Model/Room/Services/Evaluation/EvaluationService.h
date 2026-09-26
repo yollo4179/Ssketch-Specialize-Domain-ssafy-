@@ -30,6 +30,14 @@ public:
 		const std::vector<EvaluationEntry>& evaluations
 	);
 
+	// 호스트의 AI 판정을 이번 라운드 평균에 넣을 점수로 받아 둡니다. 같은 그림이 다시
+	// 오면 나중 것으로 바꿉니다. 하나라도 이번 라운드 그림이 아니면 전부 거부합니다.
+	bool SubmitAiScores(
+		uint32 gameLoopId,
+		uint8 round,
+		const std::vector<AiEvaluationEntry>& entries
+	);
+
 	RoundEvaluationResult FinalizeRound();
 
 
@@ -64,6 +72,9 @@ private:
 	std::unordered_map<ArtworkId, ArtworkSnapshot> _roundArtworks;
 
 	std::unordered_map<PlayerId, std::vector<EvaluationEntry>> _submissions;
+
+	// 그림별 AI 점수(0.5점 단위)입니다.
+	std::unordered_map<ArtworkId, uint8> _aiScores;
 	
 	std::unordered_map<PlayerId,float> _playerTotalScores;
 
