@@ -22,13 +22,14 @@ public sealed class LobbyResult<T>
 public sealed class CreateRoomCommand
 {
     public CreateRoomCommand(byte maximumPlayers, byte maxDay, string title,
-        bool isPrivate, string password = "")
+        bool isPrivate, string password = "", bool isAiEvaluatorEnabled = false)
     {
         MaximumPlayers = maximumPlayers;
         MaxDay = maxDay;
         Title = title;
         IsPrivate = isPrivate;
         Password = password;
+        IsAiEvaluatorEnabled = isAiEvaluatorEnabled;
     }
 
     public byte MaximumPlayers { get; }
@@ -36,6 +37,7 @@ public sealed class CreateRoomCommand
     public string Title { get; }
     public bool IsPrivate { get; }
     public string Password { get; }
+    public bool IsAiEvaluatorEnabled { get; }
 }
 
 public interface ILobbyService
@@ -78,7 +80,8 @@ public sealed class LobbyService : ILobbyService
         Validate(command);
         RoomCreateResponse response = await _network.RequestAsync<RoomCreateRequest, RoomCreateResponse>(
             new RoomCreateRequest(command.MaximumPlayers, command.MaxDay,
-                command.IsPrivate, command.Title.Trim(), command.IsPrivate ? command.Password : string.Empty),
+                command.IsPrivate, command.Title.Trim(), command.IsPrivate ? command.Password : string.Empty,
+                command.IsAiEvaluatorEnabled),
             timeout, cancellationToken);
         if (response.Result != PacketResultCode.Success)
             return LobbyResult<ulong>.Failure(response.Result);

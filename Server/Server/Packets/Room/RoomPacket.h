@@ -61,7 +61,12 @@ public:
 		uint8 IsPrivateRoom;
 		uint8 RoomTitleByteLength;
 		uint8 PasswordByteLength;
+		// bit0 = 인공지능 평가자. 켠 방에서만 AI 판정(2304)을 받습니다. 나머지 비트는 0.
+		uint8 RoomOptions;
 	};
+
+	inline static constexpr uint8 RoomOptionAiEvaluator = 0x01;
+	inline static constexpr uint8 KnownRoomOptions = RoomOptionAiEvaluator;
 
 	struct S2CRoomCreateResponsePacket
 	{
@@ -252,7 +257,7 @@ private:
 static_assert(sizeof(RoomPacket::C2SRoomListRequestPacket) == 4);
 static_assert(sizeof(RoomPacket::S2CRoomListResponsePrefix) == 8);
 static_assert(sizeof(RoomPacket::RoomSummaryPrefix) == 18);
-static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 9);
+static_assert(sizeof(RoomPacket::C2SRoomCreateRequestPrefix) == 10);
 static_assert(sizeof(RoomPacket::S2CRoomCreateResponsePacket) == 20);
 static_assert(sizeof(RoomPacket::C2SRoomJoinRequestPrefix) == 13);
 static_assert(sizeof(RoomPacket::S2CRoomJoinResponsePrefix) == 28);
