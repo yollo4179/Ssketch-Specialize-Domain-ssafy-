@@ -63,10 +63,8 @@ public sealed class RoundPrompt
     /// 라운드 번호로 만듭니다.
     /// </para>
     /// <para>
-    /// 직전 라운드 회피를 하지 않는 것은 의도한 선택입니다. 회피는 로컬 기록에
-    /// 의존하므로, 중간에 접속한 사람은 회피 대상이 달라 다른 단어를 뽑습니다 —
-    /// 그러면 결정적이라는 성질 자체가 깨집니다. 씨앗에 라운드 번호가 섞여 있어
-    /// 라운드마다 값이 바뀌므로, 연속으로 같은 주제가 나올 확률은 회피 없이도 낮습니다.
+    /// 이 오버로드는 이전 라운드를 피하지 않습니다. 경기에서는 한 판 안의 명사 중복을
+    /// 막는 <see cref="Roll(uint, uint, int)"/>을 씁니다.
     /// </para>
     /// </remarks>
     public void Roll(uint seed)
@@ -83,6 +81,57 @@ public sealed class RoundPrompt
         _lastPrefix = prefixes[(int)(Scramble(seed, 0u) % (uint)prefixes.Count)];
         _lastSuffix = suffixes[(int)(Scramble(seed, 1u) % (uint)suffixes.Count)];
         Text = _lastPrefix + " " + _lastSuffix;
+    }
+
+    /// <summary>
+    /// 씨앗으로 주제를 뽑되, <b>한 판 안에서는 같은 명사(접미사)가 다시 나오지 않게</b>
+    /// 합니다. 같은 입력이면 어느 클라이언트에서든 같은 문장입니다.
+    /// </summary>
+    /// <remarks>
+    /// 이전 라운드를 기억해 피하는 방식은 중간에 접속한 사람의 기록이 달라 결정성이
+    /// 깨집니다. 대신 <b>판 씨앗(<paramref name="matchSeed"/>)으로 명사 순서를 한 번
+    /// 섞고 라운드 번호 순서대로 꺼냅니다</b>. 기록 없이 계산만으로 모두 같은 순서를
+    /// 얻고, 명사 수(100)만큼의 라운드까지는 겹치지 않습니다. 형용사는 라운드
+    /// 씨앗(<paramref name="seed"/>)으로 지금처럼 따로 뽑습니다.
+    /// </remarks>
+    /// <param name="seed">라운드 씨앗(<see cref="MatchPhaseMap.PromptSeed(uint, uint, int)"/>).</param>
+    /// <param name="matchSeed">판마다 서버가 정해 모두가 같은 값을 가진 씨앗.</param>
+    /// <param name="roundNumber">1부터 시작하는 라운드 번호.</param>
+    public void Roll(uint seed, uint matchSeed, int roundNumber)
+    {
+        IReadOnlyList<string> prefixes = _config != null ? _config.Prefixes : null;
+        IReadOnlyList<string> suffixes = _config != null ? _config.Suffixes : null;
+
+        if (prefixes == null || prefixes.Count == 0 || suffixes == null || suffixes.Count == 0)
+        {
+            Text = MissingPoolText;
+            return;
+        }
+
+        _lastPrefix = prefixes[(int)(Scramble(seed, 0u) % (uint)prefixes.Count)];
+        _lastSuffix = suffixes[SuffixIndexForRound(matchSeed, roundNumber, suffixes.Count)];
+        Text = _lastPrefix + " " + _lastSuffix;
+    }
+
+    /// <summary>판 씨앗으로 섞은 명사 순서에서 이 라운드의 자리를 돌려줍니다.</summary>
+    /// <remarks>피셔-예이츠 섞기입니다. 라운드가 명사 수를 넘으면 처음부터 다시 돕니다.</remarks>
+    public static int SuffixIndexForRound(uint matchSeed, int roundNumber, int count)
+    {
+        if (count <= 1) return 0;
+
+        var order = new int[count];
+        for (int i = 0; i < count; i++) order[i] = i;
+
+        uint state = Scramble(matchSeed, 2u);
+        for (int i = count - 1; i > 0; i--)
+        {
+            state = Scramble(state, 3u);
+            int j = (int)(state % (uint)(i + 1));
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+
+        int slot = (Mathf.Max(1, roundNumber) - 1) % count;
+        return order[slot];
     }
 
     /// <summary>씨앗을 잘 섞습니다. 접두사와 접미사가 같은 값에서 나란히 움직이면
