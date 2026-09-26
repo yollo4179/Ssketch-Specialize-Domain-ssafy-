@@ -132,19 +132,26 @@ AI 평가자(방 만들기의 "인공지능 평가자")가 쓰는 판정 프록�
 | `GMS_KEY` | SSAFY GMS 키. 로그에 찍지 않고 서비스 환경변수로만 넘깁니다 |
 | `AI_CLIENT_TOKEN` | `ArtworkEvaluationConfig.DefaultClientToken` 과 같은 값 |
 
-나머지(`AI_SERVICE_NAME`, `AI_PORT`, `AI_RATE_PER_MIN`)는 `variables.yml`에 있습니다.
+나머지(`AI_SERVICE_NAME`, `AI_PORT`, `AI_RATE_PER_MIN`)는 `.gitlab-ci.yml`의 `ai:deploy` Job 변수에
+있습니다. 배포 스크립트는 `AiService/deploy/deploy-ai.ps1`입니다. 둘 다 `.gitlab/ci/` 밖에 두는
+이유는 `.gitlab/ci/**` 변경이 게임 서버 재배포를 부르기 때문입니다.
 배포 경로는 `DEPLOY_PATH` 옆 `SSketchAi` 폴더이며, `AI_DEPLOY_PATH` 변수로 바꿀 수 있습니다.
 
 ## 외부에 열 때의 방어
 
 - `X-SSketch-Token` 헤더가 `AI_CLIENT_TOKEN`과 다르면 401. 게임 빌드에서 꺼낼 수 있는
   값이라 완전한 보호가 아니며, 주소만 알고 두드리는 호출을 막는 정도입니다.
-- IP당 1분 `AI_RATE_PER_MIN`회(기본 30) 초과 시 429.
+- IP당 1분 `AI_RATE_PER_MIN`회(120) 초과 시 429. 같은 공인 IP 뒤에서 여러 방이 돌 수 있어
+  넉넉하게 둡니다.
+- PNG가 아니거나 한 변이 1024px를 넘는 그림은 풀기 전에 거부합니다(압축 폭탄 방지).
 - `persona` 없는 요청(기본 규칙) 거부, `/credit`은 서버 자신에게서만 조회 가능.
 - **주소가 알려지면 GMS 크레딧을 누구나 쓸 수 있다는 위험은 남습니다.**
 
 ## 실행 조건
 
-- 기본 브랜치(`master`)에서 `AiService/**`, `deploy-ai.ps1`, `variables.yml`,
-  `.gitlab-ci.yml`이 바뀌었을 때만 실행합니다. 빌드 단계는 없습니다.
+- 기본 브랜치(`master`)에서 `AiService/**`, `.gitlab-ci.yml`이 바뀌었을 때만 실행합니다.
+  빌드 단계는 없습니다.
+- 서비스가 쓸 파이썬에서 `import PIL`이 안 되면 서비스를 멈추기 전에 실패합니다.
+- 새 버전이 뜨지 않으면 이전 `server.py`·`personas.py`로 되돌리고 서비스를 다시 띄웁니다.
+  같은 이름의 서비스가 다른 실행 파일로 등록돼 있으면 지우고 WinSW로 다시 설치합니다.
 - 끝에서 `http://127.0.0.1:8765/healthz`로 기동과 GMS 키 존재를 확인합니다.

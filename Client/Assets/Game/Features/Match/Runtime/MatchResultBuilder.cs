@@ -61,7 +61,9 @@ public static class MatchResultBuilder
                     : match.DisplayNameOf(review.ScoringLabel),
                 WasStolen = review.WasStolen,
                 HumanScore = review.RoundScore,
-                AiScore = review.HasAiScore ? review.AiScore : -1,
+                // 서버가 받아들인(2305) 판정만 적습니다. 호스트 PC 에는 서버가 거부한
+                // 판정도 남아 있어, 그대로 쓰면 호스트 엔딩에만 평균에 없는 AI 점수가 보입니다.
+                AiScore = review.HasConfirmedAiScore ? review.AiScore : -1,
                 TotalScore = total,
             });
         }

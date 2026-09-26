@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -375,12 +376,22 @@ public sealed class EvaluationCutscene : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || _resultPanel == null) return;
 
-        if (keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame)
+        bool down = keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame;
+        bool up = keyboard.wKey.wasPressedThisFrame || keyboard.upArrowKey.wasPressedThisFrame;
+        // 크게 보기는 Space 만 씁니다. Enter 는 UI 의 제출 키라, 결과 창 버튼에 포커스가 있으면
+        // 크게 보기와 버튼(닫기 등)이 한 번에 눌립니다.
+        bool zoom = keyboard.spaceKey.wasPressedThisFrame;
+        if (!down && !up && !zoom) return;
+
+        // 한줄평을 다루는 동안에는 UI 포커스를 풉니다. 방향키·Space 가 포커스 받은 버튼으로도
+        // 가면 한 번 눌러 두 가지가 일어납니다.
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+
+        if (down)
             _resultPanel.MoveCommentSelection(1);
-        else if (keyboard.wKey.wasPressedThisFrame || keyboard.upArrowKey.wasPressedThisFrame)
+        else if (up)
             _resultPanel.MoveCommentSelection(-1);
-        else if (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame ||
-                 keyboard.numpadEnterKey.wasPressedThisFrame)
+        else
             _resultPanel.ToggleCommentZoom();
     }
 

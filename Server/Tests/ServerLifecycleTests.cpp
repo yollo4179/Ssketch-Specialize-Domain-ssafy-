@@ -762,21 +762,22 @@ void EvaluationWithAiJudge(const std::vector<PlayerId>& players,
     Check(!evaluation.SubmitAiScores(1, 1, {{2, 6}}), "AI score accepted before round start");
     evaluation.StartRound(1, 1, artworks);
 
-    // 사람: 그림 2 에 4점, 2점 / 그림 1 에 5점.
-    Check(evaluation.Submit(1, 1, 1, {{2, 4, ""}}), "human evaluation 1 failed");
-    Check(evaluation.Submit(2, 1, 1, {{2, 2, ""}}), "human evaluation 2 failed");
+    // 사람: 그림 2 에 5점, 3점(사람 평균 4.0) / 그림 1 에 5점.
+    Check(evaluation.Submit(1, 1, 1, {{2, 5, ""}}), "human evaluation 1 failed");
+    Check(evaluation.Submit(2, 1, 1, {{2, 3, ""}}), "human evaluation 2 failed");
     Check(evaluation.Submit(3, 1, 1, {{1, 5, ""}}), "human evaluation 3 failed");
 
-    // 잘못된 AI 묶음은 통째로 거부하고 아무것도 남기지 않습니다.
-    Check(!evaluation.SubmitAiScores(1, 1, {{2, 6}, {99, 6}}), "AI score for unknown artwork accepted");
-    Check(!evaluation.SubmitAiScores(1, 1, {{2, 11}}), "AI score above 5 points accepted");
-    Check(!evaluation.SubmitAiScores(1, 1, {{2, 6}, {2, 8}}), "duplicate AI artwork accepted");
-    Check(!evaluation.SubmitAiScores(1, 2, {{2, 6}}), "AI score for another round accepted");
+    // 잘못된 AI 묶음은 통째로 거부하고 아무것도 남기지 않습니다. 멀쩡한 항목은 그림 3 에
+    // 두고, 끝에서 그림 3 에 AI 점수가 없는지로 "일부만 반영되지 않았음"을 확인합니다.
+    Check(!evaluation.SubmitAiScores(1, 1, {{3, 6}, {99, 6}}), "AI score for unknown artwork accepted");
+    Check(!evaluation.SubmitAiScores(1, 1, {{3, 6}, {2, 11}}), "AI score above 5 points accepted");
+    Check(!evaluation.SubmitAiScores(1, 1, {{3, 6}, {3, 8}}), "duplicate AI artwork accepted");
+    Check(!evaluation.SubmitAiScores(1, 2, {{3, 6}}), "AI score for another round accepted");
     Check(!evaluation.SubmitAiScores(1, 1, {}), "empty AI batch accepted");
 
     // 같은 그림이 다시 오면 나중 것이 이깁니다. 그림 4 는 사람 평가 없이 AI 만 있습니다.
     Check(evaluation.SubmitAiScores(1, 1, {{2, 10}, {4, 5}}), "AI scores rejected");
-    Check(evaluation.SubmitAiScores(1, 1, {{2, 6}}), "AI rescore rejected");
+    Check(evaluation.SubmitAiScores(1, 1, {{2, 2}}), "AI rescore rejected");
 
     const auto result = evaluation.FinalizeRound();
     Check(!evaluation.SubmitAiScores(1, 1, {{2, 10}}), "AI score accepted after finalize");
@@ -788,12 +789,13 @@ void EvaluationWithAiJudge(const std::vector<PlayerId>& players,
         case 1: // 사람 5점, AI 없음 -> 사람 평균만
             Check(!artwork.HasAiScore && artwork.AverageScore == 5.0f, "missing AI changed human average");
             break;
-        case 2: // (4 + 2 + AI 3.0) / 3
-            Check(artwork.HasAiScore && artwork.AiScore == 3.0f && artwork.EvaluationCount == 2 &&
+        case 2: // (5 + 3 + AI 1.0) / 3 = 3.0. AI 를 빼면 4.0, AI 를 두 번 세면 2.5 입니다.
+            Check(artwork.HasAiScore && artwork.AiScore == 1.0f && artwork.EvaluationCount == 2 &&
                 artwork.AverageScore == 3.0f, "AI not counted as one evaluator");
             break;
-        case 3: // 아무도 평가하지 않음
-            Check(!artwork.HasAiScore && artwork.AverageScore == 0.0f, "unevaluated artwork scored");
+        case 3: // 아무도 평가하지 않음. 거부된 묶음의 AI 점수도 남지 않아야 합니다.
+            Check(!artwork.HasAiScore && artwork.AverageScore == 0.0f,
+                "rejected AI batch was partially applied or unevaluated artwork scored");
             break;
         case 4: // AI 2.5 점만
             Check(artwork.HasAiScore && artwork.EvaluationCount == 0 && artwork.AverageScore == 2.5f,

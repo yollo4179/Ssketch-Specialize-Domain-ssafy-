@@ -82,7 +82,7 @@ public sealed class AiReviewCoordinator : IDisposable
         _gameLoop.Changed += OnChanged;
 
         // 씬보다 먼저 아침이 시작됐으면 지금 판정합니다.
-        TryEvaluate(_gameLoop.Current);
+        TryEvaluateSafely(_gameLoop.Current);
     }
 
     public void Dispose()
@@ -108,7 +108,24 @@ public sealed class AiReviewCoordinator : IDisposable
     {
         if (_disposed || change == null) return;
         if (change.Kind == GameLoopChangeKind.PhaseStarted)
-            TryEvaluate(change.Snapshot);
+            TryEvaluateSafely(change.Snapshot);
+    }
+
+    /// <summary>
+    /// 판정 준비에서 난 예외를 여기서 멈춥니다. 생성자(씬 Start)와 페이즈 이벤트에서
+    /// 부르므로, 설정 에셋·기기 내 모델 로드 실패가 게임 진행을 깨면 안 됩니다.
+    /// </summary>
+    private void TryEvaluateSafely(GameLoopSnapshot state)
+    {
+        try
+        {
+            TryEvaluate(state);
+        }
+        catch (Exception error)
+        {
+            LogPrinter.LogWarning("[Evaluation][AI] 판정을 시작하지 못했습니다. 사람 평가만 씁니다: " +
+                error.Message);
+        }
     }
 
     private void TryEvaluate(GameLoopSnapshot state)
@@ -150,7 +167,7 @@ public sealed class AiReviewCoordinator : IDisposable
                 persona.Id);
             if (cancellationToken.IsCancellationRequested) return;
 
-            List<AiVerdictEntry> entries = BuildEntries(reviews);
+            List<AiVerdictEntry> entries = BuildEntries(reviews, round);
             if (entries.Count == 0)
             {
                 LogPrinter.LogWarning(
@@ -175,7 +192,7 @@ public sealed class AiReviewCoordinator : IDisposable
         }
     }
 
-    private static List<AiVerdictEntry> BuildEntries(IReadOnlyList<PaintingReview> reviews)
+    private static List<AiVerdictEntry> BuildEntries(IReadOnlyList<PaintingReview> reviews, int round)
     {
         var entries = new List<AiVerdictEntry>();
         if (reviews == null) return entries;
@@ -184,6 +201,8 @@ public sealed class AiReviewCoordinator : IDisposable
         {
             // 그린 사람을 모르면 서버가 그림을 찾을 수 없습니다(그림 ID = 그린 사람 PlayerId).
             if (review == null || !review.HasAiScore || review.TargetPlayerIdentifier == 0) continue;
+            // 판정하는 사이 라운드 목록이 바뀌었으면 다른 라운드 그림의 판정을 싣지 않습니다.
+            if (review.RoundNumber != round) continue;
 
             entries.Add(new AiVerdictEntry(
                 review.TargetPlayerIdentifier,
@@ -219,7 +238,7 @@ public sealed class AiReviewCoordinator : IDisposable
         foreach (AiVerdictEntry entry in message.Verdicts)
         {
             PaintingReview review = FindReview(reviews, entry.TargetPlayerIdentifier);
-            if (review == null) continue;
+            if (review == null || review.RoundNumber != message.CurrentRound) continue;
 
             // 페르소나는 외부 모델(GMS)만 연기합니다. 기기 내 판정기가 대신 채점한 그림에
             // 페르소나 이름을 붙이면 그 캐릭터가 채점한 것처럼 보이므로 붙이지 않습니다.
@@ -251,8 +270,8 @@ public sealed class AiReviewCoordinator : IDisposable
     /// </summary>
     /// <remarks>
     /// 켜고 끄는 것은 방을 만들 때 고른 "인공지능 평가자"입니다. 설정 에셋은 프록시 주소와
-    /// 제한 시간을 줄 뿐이고, 에셋이 없는 PC(에셋은 저장소에 없습니다)에서는 기본값
-    /// (<c>127.0.0.1:8765</c>)을 씁니다. 에셋의 <c>Enabled</c>를 끄면 개발용 비상 스위치로
+    /// 제한 시간을 줄 뿐이고(주소는 에디터에서만 따릅니다), 에셋이 없으면 기본값과 게임
+    /// 서버 호스트의 8765 를 씁니다. 에셋의 <c>Enabled</c>를 끄면 개발용 비상 스위치로
     /// 방 설정과 무관하게 판정하지 않습니다.
     /// </remarks>
     /// <remarks>
@@ -267,9 +286,14 @@ public sealed class AiReviewCoordinator : IDisposable
         _judgeResolved = true;
 
         ArtworkEvaluationConfig config = Resources.Load<ArtworkEvaluationConfig>(ConfigResourcePath);
-        // 에셋이 있으면(개발 PC) 거기 적힌 주소를, 없으면(배포 빌드) 게임 서버와 같은 호스트의
-        // 판정 서버를 씁니다.
+        // 판정 서버는 게임 서버와 같은 호스트에 있습니다. 에디터에서만 에셋의 주소로 바꿔
+        // 끼울 수 있습니다 - 개발 PC 의 에셋(127.0.0.1)이 실수로 빌드에 들어가도 배포
+        // 빌드가 플레이어 자기 PC 로 판정을 요청하지 않게 합니다.
+#if UNITY_EDITOR
         string baseUrl = config != null ? config.BaseUrl : ResolveProxyUrl(_gameServerHost);
+#else
+        string baseUrl = ResolveProxyUrl(_gameServerHost);
+#endif
         if (config == null)
         {
             config = ScriptableObject.CreateInstance<ArtworkEvaluationConfig>();
