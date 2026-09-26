@@ -6,13 +6,14 @@ using UnityEngine.UI;
 public sealed class StartCreateRoomRequest
 {
     public StartCreateRoomRequest(string title, byte maximumPlayers,
-        byte maxDay, bool isPrivate, string password)
+        byte maxDay, bool isPrivate, string password, bool aiEvaluatorEnabled = false)
     {
         Title = title;
         MaximumPlayers = maximumPlayers;
         MaxDay = maxDay;
         IsPrivate = isPrivate;
         Password = password;
+        AiEvaluatorEnabled = aiEvaluatorEnabled;
     }
 
     public string Title { get; }
@@ -26,6 +27,12 @@ public sealed class StartCreateRoomRequest
     public byte MaxDay { get; }
     public bool IsPrivate { get; }
     public string Password { get; }
+
+    /// <summary>
+    /// 인공지능 평가자를 켰는지입니다. <b>서버로 보내지 않습니다</b> — 방 생성 패킷에 자리가
+    /// 없어서, 방을 만든 사람의 클라이언트만 기억합니다(<see cref="AiEvaluatorRoomSetting"/>).
+    /// </summary>
+    public bool AiEvaluatorEnabled { get; }
 }
 
 public sealed class UI_CreateRoom : UIWindow
@@ -39,6 +46,11 @@ public sealed class UI_CreateRoom : UIWindow
     private const int PublicIndex = 0;
     private const int PrivateIndex = 1;
 
+    // 기본은 끄기입니다. 켜면 판정 프록시와 GMS 크레딧을 씁니다.
+    private static readonly string[] AiEvaluatorLabels = { "끄기", "켜기" };
+    private const int AiEvaluatorOffIndex = 0;
+    private const int AiEvaluatorOnIndex = 1;
+
     private enum Buttons
     {
         CreateSubmitButton,
@@ -51,6 +63,7 @@ public sealed class UI_CreateRoom : UIWindow
         CreateTitleLabel,
         RoomNameFieldLabel,
         RoundFieldLabel,
+        AiEvaluatorFieldLabel,
         VisibilityFieldLabel,
         PasswordFieldLabel,
         CreateSubmitLabel,
@@ -78,10 +91,14 @@ public sealed class UI_CreateRoom : UIWindow
         PasswordErrorBorder
     }
 
+    /// <remarks><c>AiEvaluatorSelector</c>는 없어도 창이 동작합니다(그때는 AI 평가자 꺼짐).
+    /// 프리팹을 <c>Tools/SSketch/Room Browser UI 재생성</c>으로 다시 만들기 전의 옛 프리팹을
+    /// 깨뜨리지 않기 위해서입니다.</remarks>
     private enum Selectors
     {
         RoundSelector,
-        VisibilitySelector
+        VisibilitySelector,
+        AiEvaluatorSelector
     }
 
     private Button _submitButton;
@@ -96,6 +113,7 @@ public sealed class UI_CreateRoom : UIWindow
     private Image _passwordErrorBorder;
     private UIOptionSelector _roundSelector;
     private UIOptionSelector _visibilitySelector;
+    private UIOptionSelector _aiEvaluatorSelector;
 
     private Color _passwordBackgroundNormal;
     private Color _passwordLockNormal;
@@ -104,6 +122,9 @@ public sealed class UI_CreateRoom : UIWindow
     public event Action BackRequested;
 
     private bool IsPrivateSelected => _visibilitySelector.Index == PrivateIndex;
+
+    private bool IsAiEvaluatorSelected =>
+        _aiEvaluatorSelector != null && _aiEvaluatorSelector.Index == AiEvaluatorOnIndex;
 
     protected override void OnInitialize()
     {
@@ -127,12 +148,13 @@ public sealed class UI_CreateRoom : UIWindow
         _roomTitleInput.ActivateInputField();
     }
 
-    /// <summary>창을 열 때마다 초기 상태(3라운드·공개·빈 입력)로 되돌립니다.</summary>
+    /// <summary>창을 열 때마다 초기 상태(3라운드·AI 평가자 끄기·공개·빈 입력)로 되돌립니다.</summary>
     public void Prepare()
     {
         _roomTitleInput.text = string.Empty;
         _passwordInput.text = string.Empty;
         _roundSelector.SetIndexSilently(0);
+        _aiEvaluatorSelector?.SetIndexSilently(AiEvaluatorOffIndex);
         _visibilitySelector.SetIndexSilently(PublicIndex);
         ApplyVisibility(PublicIndex);
         ClearErrors();
@@ -166,6 +188,7 @@ public sealed class UI_CreateRoom : UIWindow
         _passwordErrorBorder = Get<Image>((int)Images.PasswordErrorBorder);
         _roundSelector = Get<UIOptionSelector>((int)Selectors.RoundSelector);
         _visibilitySelector = Get<UIOptionSelector>((int)Selectors.VisibilitySelector);
+        _aiEvaluatorSelector = Get<UIOptionSelector>((int)Selectors.AiEvaluatorSelector);
     }
 
     private void ValidateConfiguration()
@@ -188,6 +211,7 @@ public sealed class UI_CreateRoom : UIWindow
         TextMeshProUGUI title = Get<TextMeshProUGUI>((int)Texts.CreateTitleLabel);
         TextMeshProUGUI roomName = Get<TextMeshProUGUI>((int)Texts.RoomNameFieldLabel);
         TextMeshProUGUI round = Get<TextMeshProUGUI>((int)Texts.RoundFieldLabel);
+        TextMeshProUGUI aiEvaluator = Get<TextMeshProUGUI>((int)Texts.AiEvaluatorFieldLabel);
         TextMeshProUGUI visibility = Get<TextMeshProUGUI>((int)Texts.VisibilityFieldLabel);
         TextMeshProUGUI password = Get<TextMeshProUGUI>((int)Texts.PasswordFieldLabel);
         TextMeshProUGUI submit = Get<TextMeshProUGUI>((int)Texts.CreateSubmitLabel);
@@ -214,6 +238,14 @@ public sealed class UI_CreateRoom : UIWindow
 
         _roundSelector.Configure(RoundLabels, 0);
         _visibilitySelector.Configure(VisibilityLabels, PublicIndex);
+
+        // 옛 프리팹에는 이 줄이 없습니다. 없으면 AI 평가자는 꺼진 채로 둡니다.
+        if (aiEvaluator != null)
+        {
+            aiEvaluator.text = "인공지능 평가자";
+            RoomBrowserFonts.TryApply(aiEvaluator);
+        }
+        _aiEvaluatorSelector?.Configure(AiEvaluatorLabels, AiEvaluatorOffIndex);
 
         Configure(_createNicknameInput, LobbyProtocolLimits.MaximumTextLength,
             TMP_InputField.ContentType.Standard);
@@ -310,7 +342,8 @@ public sealed class UI_CreateRoom : UIWindow
             FixedMaximumPlayers,
             RoundValues[_roundSelector.Index],
             isPrivate,
-            isPrivate ? password : string.Empty));
+            isPrivate ? password : string.Empty,
+            IsAiEvaluatorSelected));
     }
 
     private void OnBackClicked() => BackRequested?.Invoke();
@@ -337,6 +370,7 @@ public sealed class UI_CreateRoom : UIWindow
         _backButton.interactable = true;
         _roomTitleInput.interactable = value;
         _roundSelector.SetInteractable(value);
+        _aiEvaluatorSelector?.SetInteractable(value);
         _visibilitySelector.SetInteractable(value);
         _passwordInput.interactable = value && IsPrivateSelected;
     }

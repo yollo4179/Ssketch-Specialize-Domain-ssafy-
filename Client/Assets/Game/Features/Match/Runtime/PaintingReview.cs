@@ -147,13 +147,25 @@ public sealed class PaintingReview
     public float AverageScore =>
         HasConfirmedScore ? _confirmedAverageScore : RoundScore;
 
-    /// <summary>AI 판정 보관 범위입니다. 현재 순위와 대표작 점수에는 반영하지 않습니다.</summary>
+    /// <summary>AI 점수의 최댓값입니다. <b>0.5점 단위</b>라 10 이 5점입니다 — 판정 규칙
+    /// (<c>AiService/server.py</c>)은 측정으로 고른 0~10 눈금을 그대로 쓰고, 사람 평가와
+    /// 같은 0~5점으로 읽을 때만 절반으로 봅니다(<see cref="AiScorePoints"/>).</summary>
+    /// <remarks>AI 는 평가자 한 명으로 <b>서버가</b> 평균에 넣습니다. 이 클라이언트는
+    /// 2301 로 받은 평균(<see cref="AverageScore"/>)을 그대로 쓰고 따로 더하지 않습니다.</remarks>
     public const int MaximumAiScore = 10;
 
-    /// <summary>AI 판정이 아직 없음을 나타내는 값입니다.</summary>
+    /// <summary>AI 판정이 아직 없음을 나타내는 값입니다. 0.5점 단위입니다.</summary>
     public int AiScore { get; private set; } = NotReviewed;
 
     public bool HasAiScore => AiScore >= 0;
+
+    /// <summary>AI 점수를 사람 평가와 같은 0~5점으로 읽은 값입니다. 판정이 없으면 -1.</summary>
+    public float AiScorePoints => HasAiScore ? AiScore * 0.5f : -1f;
+
+    /// <summary>서버가 받아들여 방 전체에 알린(2305) 판정인지입니다. 이것만 평균에
+    /// 들어갔으므로 화면에는 이것만 보여 줍니다 — 호스트는 판정을 직접 하므로, 서버가
+    /// 늦었다고 거부한 판정도 로컬에는 <see cref="HasAiScore"/>로 남아 있을 수 있습니다.</summary>
+    public bool HasConfirmedAiScore { get; private set; }
 
     /// <summary>AI가 주제를 알아봤다고 판정했는지입니다.</summary>
     public bool AiMatched { get; private set; }
@@ -168,7 +180,8 @@ public sealed class PaintingReview
     /// 로그에서 "지금 보고 있는 점수가 진짜 AI 판정인가"를 구분하기 위해 남깁니다.</summary>
     public string AiSource { get; private set; } = string.Empty;
 
-    /// <summary>순위와 대표작 선택에 들어가는 사람 평가 평균입니다.</summary>
+    /// <summary>순위와 대표작 선택에 들어가는 평균입니다. 서버가 확정한 값에는 AI 가
+    /// 평가자 한 명으로 이미 들어 있습니다(판정이 없거나 늦으면 사람 평균만).</summary>
     public int CombinedRoundScore => RoundScore;
 
     /// <summary>AI 판정 결과를 반영합니다. <b>실패한 판정은 받지 않습니다</b> —
@@ -187,6 +200,25 @@ public sealed class PaintingReview
         AiSeen = verdict.Seen ?? string.Empty;
         AiComment = verdict.Comment ?? string.Empty;
         AiSource = verdict.Source ?? string.Empty;
+        return true;
+    }
+
+    /// <summary>이 그림을 채점한 AI 평가자 페르소나의 이름입니다. 기기 내 판정기가 채점했거나
+    /// 모르면 비어 있습니다.</summary>
+    public string AiPersonaName { get; private set; } = string.Empty;
+
+    /// <summary>서버가 알린(2305) 판정을 반영하고 확정으로 표시합니다.</summary>
+    /// <param name="personaName">채점한 페르소나 이름. 없으면 null.</param>
+    /// <returns>반영했으면 true.</returns>
+    public bool ApplyConfirmedAiVerdict(ArtworkVerdict verdict, string personaName = null)
+    {
+        if (!ApplyAiVerdict(verdict))
+        {
+            return false;
+        }
+
+        HasConfirmedAiScore = true;
+        AiPersonaName = personaName ?? string.Empty;
         return true;
     }
 

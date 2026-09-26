@@ -10,6 +10,12 @@
 //동점처리는 어떻게할지,
 //아무도 투표안했을때는 어떻게 처리하나
 
+namespace
+{
+	// AI 점수는 0.5점 단위로 옵니다. 10 이 5점입니다.
+	constexpr uint8 MaximumAiHalfPointScore = 10;
+}
+
 void EvaluationService::StartGame(
 	const std::vector<PlayerId>& playerIds
 )
@@ -24,6 +30,7 @@ void EvaluationService::StartGame(
 
 	_roundArtworks.clear();
 	_submissions.clear();
+	_aiScores.clear();
 
 	_playerTotalScores.clear();
 
@@ -60,6 +67,7 @@ void EvaluationService::StartRound(
 
 	_roundArtworks.clear();
 	_submissions.clear();
+	_aiScores.clear();
 
 	for (const ArtworkSnapshot& artwork : artworks)
 	{
@@ -123,6 +131,45 @@ bool EvaluationService::Submit(
 	return true;
 }
 
+bool EvaluationService::SubmitAiScores(
+	uint32 gameLoopId,
+	uint8 round,
+	const std::vector<AiEvaluationEntry>& entries
+)
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+
+	if (_active == false || _finalized)
+		return false;
+
+	if (_gameLoopId != gameLoopId || _round != round)
+		return false;
+
+	if (entries.empty())
+		return false;
+
+	std::unordered_set<ArtworkId> artworkIds;
+
+	for (const AiEvaluationEntry& entry : entries)
+	{
+		if (_roundArtworks.contains(entry.ArtworkIdentifier) == false)
+			return false;
+
+		if (entry.HalfPointScore > MaximumAiHalfPointScore)
+			return false;
+
+		if (artworkIds.insert(entry.ArtworkIdentifier).second == false)
+			return false;
+	}
+
+	for (const AiEvaluationEntry& entry : entries)
+	{
+		_aiScores.insert_or_assign(entry.ArtworkIdentifier, entry.HalfPointScore);
+	}
+
+	return true;
+}
+
 RoundEvaluationResult EvaluationService::FinalizeRound()
 {
 
@@ -178,17 +225,36 @@ RoundEvaluationResult EvaluationService::FinalizeRound()
 	}
 
 
+	// AI 는 평가자 한 명입니다. 판정이 오지 않은 그림은 사람 평균만 씁니다 -
+	// 미제출자를 분모에서 빼는 것과 같은 규칙입니다.
+	for (const auto& [artworkId, halfPointScore] : _aiScores)
+	{
+		const auto result = results.find(artworkId);
+
+		if (result == results.end())
+			continue;
+
+		result->second.HasAiScore = true;
+		result->second.AiScore = static_cast<float>(halfPointScore) * 0.5f;
+	}
+
 	for (auto& [artworkId, result] : results)
 	{
 		static_cast<void> (artworkId);
 
-		if (result.EvaluationCount == 0)
+		const uint32 evaluatorCount =
+			static_cast<uint32>(result.EvaluationCount) + (result.HasAiScore ? 1u : 0u);
+
+		if (evaluatorCount == 0)
 		{
 			result.AverageScore = 0.0f;
 			continue;
 		}
 
-		result.AverageScore = static_cast<float>(result.TotalScore) / static_cast<float>(result.EvaluationCount);
+		const float scoreSum =
+			static_cast<float>(result.TotalScore) + (result.HasAiScore ? result.AiScore : 0.0f);
+
+		result.AverageScore = scoreSum / static_cast<float>(evaluatorCount);
 
 		const auto playerScore = _playerTotalScores.find(result.CurrentOwnerPlayerIdentifier);
 
@@ -269,6 +335,7 @@ void EvaluationService::Reset()
 
 	_roundArtworks.clear();
 	_submissions.clear();
+	_aiScores.clear();
 
 	_playerTotalScores.clear();
 	_bestArtwork.reset();
@@ -361,7 +428,7 @@ void EvaluationService::UpdateBestArtwork(
 	const ArtworkEvaluationResult& result
 )
 {
-	if (result.EvaluationCount == 0)
+	if (result.EvaluationCount == 0 && result.HasAiScore == false)
 		return;
 
 	if (_bestArtwork.has_value() && result.AverageScore <= _bestArtwork->AverageScore)

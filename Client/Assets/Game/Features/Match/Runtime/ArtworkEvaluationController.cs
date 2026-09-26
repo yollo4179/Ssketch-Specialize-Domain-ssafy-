@@ -54,8 +54,10 @@ public sealed class ArtworkEvaluationController
     /// <param name="reviews">이번 라운드 평가 목록.</param>
     /// <param name="promptText">이번 라운드 주제(<c>RoundPrompt.Text</c>). 비어 있으면
     /// 판정하지 않습니다 — 주제 없이 낸 점수는 근거가 없습니다.</param>
+    /// <param name="personaId">이 라운드를 채점할 AI 평가자 페르소나 id 입니다
+    /// (<see cref="AiJudgePersonas"/>). 라운드 안의 모든 그림을 같은 페르소나가 봅니다.</param>
     public async Task EvaluateRoundAsync(IReadOnlyList<PaintingReview> reviews,
-        string promptText, CancellationToken cancellationToken = default)
+        string promptText, CancellationToken cancellationToken = default, string personaId = null)
     {
         LastSucceededCount = 0;
         LastRequestedCount = 0;
@@ -94,7 +96,7 @@ public sealed class ArtworkEvaluationController
 
             targets.Add(review);
             requests.Add(new ArtworkEvaluationRequest(
-                promptText, png, review.TargetPlayerIdentifier, review.RoundNumber));
+                promptText, png, review.TargetPlayerIdentifier, review.RoundNumber, personaId));
 
             SaveSentImage(png, promptText, review);
         }

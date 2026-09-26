@@ -397,10 +397,11 @@ public static class RoomBrowserUIBuilder
         SetAnchors(title.rectTransform, 0f, 0.78f, 1f, 0.92f);
         ConfigureLabel(title, TitleFontSize, TextAlignmentOptions.Left, Ink, bold: true);
 
-        // 제목과 버튼 사이에 네 줄을 균등하게 배치합니다. 첫 줄 위와 마지막 줄 아래에도
-        // 충분한 숨 쉴 공간을 두어 폼이 아래로 쏠리지 않게 합니다.
-        float[] rowTops = { 0.745f, 0.610f, 0.475f, 0.340f };
-        const float rowHeight = 0.105f;
+        // 제목과 버튼 사이에 다섯 줄을 균등하게 배치합니다. 네 줄이던 때와 같은 범위
+        // (첫 줄 위 0.745 ~ 마지막 줄 아래 0.235)를 쓰고, 줄 높이만 0.105 → 0.09 로
+        // 줄였습니다. 줄 사이 틈(0.015)은 네 줄 때(0.03)의 절반입니다.
+        float[] rowTops = { 0.745f, 0.640f, 0.535f, 0.430f, 0.325f };
+        const float rowHeight = 0.09f;
 
         BuildFieldRow(content, "RoomNameFieldLabel", font, rowTops[0], rowHeight,
             out RectTransform nameSlot);
@@ -412,11 +413,25 @@ public static class RoomBrowserUIBuilder
             out RectTransform roundSlot);
         CreateSelector(roundSlot, "RoundSelector", font);
 
-        BuildFieldRow(content, "VisibilityFieldLabel", font, rowTops[2], rowHeight,
+        // 게임 규칙에 해당하는 설정이라 라운드 바로 아래에 둡니다. 공개 여부와 비밀번호는
+        // 한 묶음이라 떼지 않습니다.
+        BuildFieldRow(content, "AiEvaluatorFieldLabel", font, rowTops[2], rowHeight,
+            out RectTransform aiEvaluatorSlot);
+        CreateSelector(aiEvaluatorSlot, "AiEvaluatorSelector", font);
+
+        // "인공지능 평가자"는 7글자라 라벨 칸(약 225px)에 32pt 로 딱 맞거나 조금 넘칩니다.
+        // 잘리지 않도록 넘칠 때만 26pt 까지 줄입니다. 들어가면 다른 줄과 같은 크기입니다.
+        TextMeshProUGUI aiEvaluatorLabel =
+            content.Find("AiEvaluatorFieldLabel").GetComponent<TextMeshProUGUI>();
+        aiEvaluatorLabel.enableAutoSizing = true;
+        aiEvaluatorLabel.fontSizeMin = 26f;
+        aiEvaluatorLabel.fontSizeMax = FieldFontSize;
+
+        BuildFieldRow(content, "VisibilityFieldLabel", font, rowTops[3], rowHeight,
             out RectTransform visibilitySlot);
         CreateSelector(visibilitySlot, "VisibilitySelector", font);
 
-        BuildFieldRow(content, "PasswordFieldLabel", font, rowTops[3], rowHeight,
+        BuildFieldRow(content, "PasswordFieldLabel", font, rowTops[4], rowHeight,
             out RectTransform passwordSlot);
         // 입력 컴포넌트와 배경 이미지가 같은 오브젝트라 이름도 하나입니다
         // (UI_CreateRoom.Images 주석 참조).

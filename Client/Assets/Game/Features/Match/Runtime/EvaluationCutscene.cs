@@ -289,6 +289,15 @@ public sealed class EvaluationCutscene : MonoBehaviour
         if (_camera == null || _index < 0 || _index >= _stands.Count) return;
 
         Keyboard keyboard = Keyboard.current;
+
+        // 한줄평을 크게 보는 중이면 Esc 는 그것부터 닫습니다.
+        if (_resultPanel != null && _resultPanel.IsCommentZoomed && keyboard != null &&
+            keyboard.escapeKey.wasPressedThisFrame)
+        {
+            _resultPanel.SetCommentZoom(false);
+            return;
+        }
+
         if (_resultPanel != null && _resultPanel.CanClose && keyboard != null &&
             keyboard.escapeKey.wasPressedThisFrame)
         {
@@ -299,6 +308,8 @@ public sealed class EvaluationCutscene : MonoBehaviour
         // 넘겼으면 이 프레임은 여기서 끝냅니다 — 바로 아래에서 시간을 더하면 새 이동이
         // 한 프레임 앞선 자리에서 시작합니다.
         if (ReadManualStep()) return;
+
+        ReadCommentStep();
 
         if (_traveling)
         {
@@ -346,11 +357,31 @@ public sealed class EvaluationCutscene : MonoBehaviour
 
         _manual = true;
 
+        // 다른 그림으로 넘어가면 크게 보던 한줄평은 바로 닫습니다(카메라 이동을 기다리지 않음).
+        _resultPanel?.SetCommentZoom(false);
+
         int next = Mathf.Clamp(_index + step, 0, _stands.Count - 1);
         if (next == _index) return false;
 
         StepTo(next);
         return true;
+    }
+
+    /// <summary>
+    /// W/S(또는 ↑/↓)로 한줄평을 골라 펼쳐 봅니다. 그림을 넘기는 A/D 와 따로 갑니다.
+    /// </summary>
+    private void ReadCommentStep()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null || _resultPanel == null) return;
+
+        if (keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame)
+            _resultPanel.MoveCommentSelection(1);
+        else if (keyboard.wKey.wasPressedThisFrame || keyboard.upArrowKey.wasPressedThisFrame)
+            _resultPanel.MoveCommentSelection(-1);
+        else if (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame ||
+                 keyboard.numpadEnterKey.wasPressedThisFrame)
+            _resultPanel.ToggleCommentZoom();
     }
 
     /// <summary>지금 카메라가 있는 자리에서 그 그림으로 옮겨 갑니다.</summary>

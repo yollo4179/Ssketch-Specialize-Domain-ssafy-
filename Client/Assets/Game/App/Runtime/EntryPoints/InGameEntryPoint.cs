@@ -151,6 +151,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
     private uint _confirmedHostRuleRevision;
     private float _nextHostPhaseSendAt;
     private InGamePhaseCoordinator _phaseCoordinator;
+    private AiReviewCoordinator _aiReviews;
     private NightItemEquipmentBinder _nightItemBinder;
     private bool _simulationReadySent;
     private MatchArrivalCamera _arrivalCamera;
@@ -564,6 +565,18 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     () => ApplyHomecoming(
                         DrawingSessionPhase.Drawing, DrawingSessionPhase.Chaos),
                     phase => _drawing?.ApplyServerPhase(phase));
+
+                // 페이즈 조정자 다음에 붙여야, 아침이 열릴 때 평가 목록이 이미 채워진
+                // 뒤에 판정합니다. 호스트 판별은 서버가 2304 를 받는 기준(방 호스트)과 같습니다.
+                _aiReviews = new AiReviewCoordinator(
+                    services.GameLoop,
+                    services.Network,
+                    () => services.Room.Current != null &&
+                          services.Room.Current.HostPlayerId == services.UserSession.PlayerId,
+                    // 방을 만들 때 고른 "인공지능 평가자"입니다. 방을 만든 사람만 압니다.
+                    () => services.Room.Current != null &&
+                          AiEvaluatorRoomSetting.IsEnabledFor(services.Room.Current.RoomId),
+                    ResolveDrawingConfig().CanvasBaseColor);
             }
         }
         catch
@@ -623,6 +636,8 @@ public sealed class InGameEntryPoint : MonoBehaviour
 
         _phaseCoordinator?.Dispose();
         _phaseCoordinator = null;
+        _aiReviews?.Dispose();
+        _aiReviews = null;
 
         if (_services != null)
         {

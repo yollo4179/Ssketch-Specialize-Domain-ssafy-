@@ -12,13 +12,18 @@ using System.Threading.Tasks;
 public readonly struct ArtworkEvaluationRequest
 {
     public ArtworkEvaluationRequest(string promptText, byte[] pngBytes,
-        ulong artworkIdentifier = 0UL, int roundIndex = 0)
+        ulong artworkIdentifier = 0UL, int roundIndex = 0, string personaId = null)
     {
         PromptText = promptText;
         PngBytes = pngBytes;
         ArtworkIdentifier = artworkIdentifier;
         RoundIndex = roundIndex;
+        PersonaId = personaId ?? string.Empty;
     }
+
+    /// <summary>이 그림을 채점할 AI 평가자 페르소나 id 입니다(<c>AiJudgePersonas</c>).
+    /// 비어 있으면 판정 서버의 기본 규칙으로 채점합니다. 기기 내 판정기는 쓰지 않습니다.</summary>
+    public string PersonaId { get; }
 
     /// <summary>이번 라운드의 주제입니다(<c>RoundPrompt.Text</c>, 예: "새콤한 고양이").
     /// 4인이 같은 주제를 봐야 하므로 씨앗으로 뽑힌 문장 그대로를 넘깁니다.</summary>

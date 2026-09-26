@@ -29,6 +29,8 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import personas
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 GMS_BASE = "https://gms.ssafy.io/gmsapi"
@@ -38,7 +40,10 @@ OPENAI_PATH = "/api.openai.com/v1/chat/completions"
 DEFAULTS = {
     "AI_HOST": "127.0.0.1",
     "AI_PORT": "8765",
-    "AI_MODEL": "gpt-4o-mini",
+    # 2026-09-26 gpt-4o-mini → gpt-4.1-nano. 페르소나 10명 × 3그림으로 비교했을 때 말투는
+    # 대부분 유지되지만 기준·길이 규칙을 가끔 어깁니다. gpt-5-nano 는 temperature 를 1 로만
+    # 받아(0.2 거부) 같은 그림에 같은 점수가 나오지 않아 쓰지 않습니다.
+    "AI_MODEL": "gpt-4.1-nano",
     "AI_TIMEOUT_SEC": "20",
     "AI_MOCK": "0",
 }
@@ -125,19 +130,86 @@ def read_key():
     return ""
 
 
+SENTENCE_ENDINGS = ".!?~"
+
+
 def truncate_comment(text):
     """한 줄 평을 와이어 한도(UTF-8 120바이트) 안으로 자릅니다.
 
-    한글은 한 글자가 3바이트라 40자가 상한입니다. 글자 중간에서 자르면 깨지므로
-    바이트가 아니라 글자 단위로 줄입니다.
+    한글은 한 글자가 3바이트라 40자가 상한입니다. 모델이 40자를 넘기면(gpt-4.1-nano 가
+    자주 그럽니다) 글자 수로만 자를 때 "몸이 좀 더 자연스럽게 그려졌"처럼 문장이 중간에서
+    끊겨 보입니다. 그래서 한도 안의 **마지막 문장 끝(. ! ? ~)** 에서 자릅니다. 문장 끝이
+    없으면 글자 단위로 줄이고 "..."을 붙입니다.
     """
     text = (text or "").strip().replace("\n", " ")
-    while len(text.encode("utf-8")) > MAXIMUM_COMMENT_BYTES:
-        text = text[:-1]
-    return text
+    if len(text.encode("utf-8")) <= MAXIMUM_COMMENT_BYTES:
+        return text
+
+    cut = text
+    while len(cut.encode("utf-8")) > MAXIMUM_COMMENT_BYTES:
+        cut = cut[:-1]
+
+    last_end = max(cut.rfind(mark) for mark in SENTENCE_ENDINGS)
+    # 너무 앞에서 끊으면 거의 비므로, 절반 이상 남을 때만 문장 끝에서 자릅니다.
+    if last_end >= len(cut) // 2:
+        return cut[:last_end + 1].rstrip()
+
+    while len((cut + "...").encode("utf-8")) > MAXIMUM_COMMENT_BYTES:
+        cut = cut[:-1]
+    return cut.rstrip(" ,") + "..."
 
 
-def call_gms(key, prompt_text, image_png, model, timeout, system_rules=None):
+# 칠한 비율이 이보다 낮으면 백지로 봅니다(512×512 에서 약 500픽셀 = 점 몇 개).
+BLANK_INK_RATIO = 0.002
+
+
+def measure_ink(image_png):
+    """바탕색과 뚜렷이 다른 픽셀의 비율(0~1)입니다. Pillow 가 없으면 None 입니다.
+
+    바탕은 가장 많은 색으로 봅니다 - 게임 캔버스 바탕은 흰색이 아니라 종이색이라
+    "흰색이 아닌 픽셀"로 세면 백지도 100% 칠한 그림이 됩니다.
+    """
+    try:
+        import io
+        from collections import Counter
+
+        from PIL import Image
+    except ImportError:
+        return None
+
+    pixels = list(Image.open(io.BytesIO(image_png)).convert("RGB").getdata())
+    if not pixels:
+        return None
+    background = Counter(pixels).most_common(1)[0][0]
+    ink = sum(1 for p in pixels
+              if max(abs(p[0] - background[0]), abs(p[1] - background[1]),
+                     abs(p[2] - background[2])) > 40)
+    return ink / len(pixels)
+
+
+def is_blank(image_png):
+    """백지인지입니다. 계산할 수 없으면(Pillow 없음) None."""
+    ratio = measure_ink(image_png)
+    return None if ratio is None else ratio < BLANK_INK_RATIO
+
+
+def describe_canvas(image_png):
+    """모델에게 줄 캔버스 참고 사항입니다.
+
+    작은 비전 모델은 백지를 받고도 주제대로 이야기를 지어내곤 합니다(2026-09-26, 동화
+    작가 페르소나가 백지에 "고양이가 꿈나라로 떠났답니다"). 칠한 면적은 계산으로 확실히
+    알 수 있으므로 알려 줍니다.
+    """
+    if is_blank(image_png):
+        return ("이 그림은 백지다. 선이나 색이 하나도 없다. 그림에 없는 것을 있다고 말하지 "
+                "않는다.")
+    # 그림이 있으면 아무것도 알리지 않습니다. "캔버스의 약 5%가 칠해져 있다"를 붙였더니
+    # 모델이 거의 빈 그림으로 읽어 고양이 그림이 4점 → 0.5점이 됐습니다(2026-09-26).
+    # 낙서는 원래 면적이 작아서 비율이 판단을 흐립니다.
+    return None
+
+
+def call_gms(key, prompt_text, image_png, model, timeout, system_rules=None, notes=None):
     """GMS 를 거쳐 비전 모델에 묻습니다. (결과, 걸린 초, 오류) 를 돌려줍니다.
 
     `system_rules` 를 바꿔 넣을 수 있는 이유는 `eval/` 의 측정 도구가 프롬프트 여러 개를
@@ -152,7 +224,8 @@ def call_gms(key, prompt_text, image_png, model, timeout, system_rules=None):
         "messages": [
             {"role": "system", "content": system_rules or SYSTEM_RULES},
             {"role": "user", "content": [
-                {"type": "text", "text": f"주제: {prompt_text}"},
+                {"type": "text", "text": f"주제: {prompt_text}" +
+                                         (f"\n참고: {notes}" if notes else "")},
                 {"type": "image_url", "image_url": {
                     "url": "data:image/png;base64," + base64.b64encode(image_png).decode(),
                     # 낙서 판정에는 저해상도로 충분하고, 토큰이 해상도에 붙습니다.
@@ -276,6 +349,10 @@ class Handler(BaseHTTPRequestHandler):
         image_base64 = body.get("imagePngBase64") or ""
         artwork_id = body.get("artworkId") or "-"
 
+        # 페르소나가 오면 그 캐릭터의 기준(0~5점)으로 채점합니다. 없거나 모르는 id 면
+        # 기존 기본 규칙(0~10)을 씁니다 - eval 도구와 옛 클라이언트가 그대로 동작합니다.
+        persona = personas.find(body.get("persona"))
+
         if not prompt_text:
             self._send(400, {"error": "promptText 가 비었습니다"})
             return
@@ -306,12 +383,15 @@ class Handler(BaseHTTPRequestHandler):
 
             model = os.environ["AI_MODEL"]
             timeout = float(os.environ["AI_TIMEOUT_SEC"])
-            result, _, error = call_gms(key, prompt_text, image_png, model, timeout)
+            rules = personas.system_rules(persona) if persona else None
+            # 페르소나 채점에만 캔버스 참고 사항을 붙입니다. 기본 규칙은 측정된 그대로 둡니다.
+            notes = describe_canvas(image_png) if persona else None
+            result, _, error = call_gms(key, prompt_text, image_png, model, timeout, rules, notes)
 
             # 한 번만 다시 시도합니다. 아침 페이즈가 60초라 더 붙잡고 있을 수 없습니다.
             if error is not None:
                 print(f"  재시도: {error}")
-                result, _, error = call_gms(key, prompt_text, image_png, model, timeout)
+                result, _, error = call_gms(key, prompt_text, image_png, model, timeout, rules, notes)
             source = "gms"
 
         elapsed_ms = int((time.time() - started) * 1000)
@@ -323,12 +403,29 @@ class Handler(BaseHTTPRequestHandler):
             self._send(502, {"error": error or "판정 실패", "elapsedMs": elapsed_ms})
             return
 
-        try:
-            score = int(result.get("score", 0))
-        except (TypeError, ValueError):
-            score = 0
+        blank = bool(persona) and source != "mock" and is_blank(image_png) is True
+        if blank:
+            # 백지 점수는 페르소나 기준표대로 고정합니다. 작은 모델은 "백지 1점" 같은 규칙을
+            # 자주 어깁니다(gpt-4.1-nano 의 다정한 선생님이 0점). 백지는 계산으로 확실히 알
+            # 수 있으니 모델에 맡기지 않습니다. 한 줄 평은 모델의 것을 그대로 씁니다.
+            score = personas.to_half_points(persona["blank_score"])
+            result["matched"] = False
+            result["seen"] = ""
+        elif persona and source != "mock":
+            # 페르소나는 0~5점(0.5 단위)으로 답합니다. 0.5점 단위 정수로 바꿉니다.
+            score = personas.to_half_points(result.get("score", 0))
+        else:
+            try:
+                score = int(result.get("score", 0))
+            except (TypeError, ValueError):
+                score = 0
+
+        if persona and source != "mock" and persona.get("composer") == "robot":
+            # 채점 로봇은 모델이 준 예/아니오 판정으로 점수와 문장을 서버가 만듭니다.
+            score, result["comment"] = personas.compose_robot(result, blank)
 
         payload = {
+            "persona": persona["id"] if persona else "",
             "score": max(0, min(MAXIMUM_SCORE, score)),
             "matched": bool(result.get("matched", False)),
             "seen": (result.get("seen") or "").strip(),
@@ -337,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
             "source": source,
             "elapsedMs": elapsed_ms,
         }
-        print(f"[O] artwork={artwork_id} prompt={prompt_text!r} "
+        print(f"[O] artwork={artwork_id} prompt={prompt_text!r} persona={payload['persona'] or '-'} "
               f"score={payload['score']} seen={payload['seen']!r} {elapsed_ms}ms")
         self._send(200, payload)
 

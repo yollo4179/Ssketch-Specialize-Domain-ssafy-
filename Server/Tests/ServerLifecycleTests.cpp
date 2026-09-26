@@ -753,6 +753,68 @@ void EventSinkOrderSnapshotsAndLifetime()
     Check(weakRoom.expired() && replacement->Events.size() == 3, "sink owns room or destructor broadcasts");
 }
 
+// AI 는 평가자 한 명으로 평균에 들어갑니다. 점수는 0.5점 단위(10 = 5점)입니다.
+void EvaluationWithAiJudge(const std::vector<PlayerId>& players,
+    const std::vector<ArtworkSnapshot>& artworks)
+{
+    EvaluationService evaluation;
+    evaluation.StartGame(players);
+    Check(!evaluation.SubmitAiScores(1, 1, {{2, 6}}), "AI score accepted before round start");
+    evaluation.StartRound(1, 1, artworks);
+
+    // 사람: 그림 2 에 4점, 2점 / 그림 1 에 5점.
+    Check(evaluation.Submit(1, 1, 1, {{2, 4, ""}}), "human evaluation 1 failed");
+    Check(evaluation.Submit(2, 1, 1, {{2, 2, ""}}), "human evaluation 2 failed");
+    Check(evaluation.Submit(3, 1, 1, {{1, 5, ""}}), "human evaluation 3 failed");
+
+    // 잘못된 AI 묶음은 통째로 거부하고 아무것도 남기지 않습니다.
+    Check(!evaluation.SubmitAiScores(1, 1, {{2, 6}, {99, 6}}), "AI score for unknown artwork accepted");
+    Check(!evaluation.SubmitAiScores(1, 1, {{2, 11}}), "AI score above 5 points accepted");
+    Check(!evaluation.SubmitAiScores(1, 1, {{2, 6}, {2, 8}}), "duplicate AI artwork accepted");
+    Check(!evaluation.SubmitAiScores(1, 2, {{2, 6}}), "AI score for another round accepted");
+    Check(!evaluation.SubmitAiScores(1, 1, {}), "empty AI batch accepted");
+
+    // 같은 그림이 다시 오면 나중 것이 이깁니다. 그림 4 는 사람 평가 없이 AI 만 있습니다.
+    Check(evaluation.SubmitAiScores(1, 1, {{2, 10}, {4, 5}}), "AI scores rejected");
+    Check(evaluation.SubmitAiScores(1, 1, {{2, 6}}), "AI rescore rejected");
+
+    const auto result = evaluation.FinalizeRound();
+    Check(!evaluation.SubmitAiScores(1, 1, {{2, 10}}), "AI score accepted after finalize");
+
+    for (const auto& artwork : result.ArtworkResults)
+    {
+        switch (artwork.ArtworkIdentifier)
+        {
+        case 1: // 사람 5점, AI 없음 -> 사람 평균만
+            Check(!artwork.HasAiScore && artwork.AverageScore == 5.0f, "missing AI changed human average");
+            break;
+        case 2: // (4 + 2 + AI 3.0) / 3
+            Check(artwork.HasAiScore && artwork.AiScore == 3.0f && artwork.EvaluationCount == 2 &&
+                artwork.AverageScore == 3.0f, "AI not counted as one evaluator");
+            break;
+        case 3: // 아무도 평가하지 않음
+            Check(!artwork.HasAiScore && artwork.AverageScore == 0.0f, "unevaluated artwork scored");
+            break;
+        case 4: // AI 2.5 점만
+            Check(artwork.HasAiScore && artwork.EvaluationCount == 0 && artwork.AverageScore == 2.5f,
+                "AI-only artwork not averaged");
+            break;
+        default:
+            Check(false, "unexpected artwork in AI result");
+        }
+    }
+
+    for (const auto& player : result.TotalPlayerScores)
+    {
+        const float expected = player.PlayerIdentifier == 1 ? 5.0f
+            : player.PlayerIdentifier == 2 ? 3.0f : player.PlayerIdentifier == 4 ? 2.5f : 0.0f;
+        Check(player.TotalScore == expected, "AI-inclusive average not credited to owner");
+    }
+
+    const auto best = evaluation.GetBestArtwork();
+    Check(best && best->Artwork.ArtworkIdentifier == 1, "best artwork ignored AI-inclusive averages");
+}
+
 void EvaluateUntouchedAndEmptyArtworks()
 {
     DrawingState drawings;
@@ -798,6 +860,8 @@ void EvaluateUntouchedAndEmptyArtworks()
     const auto best = evaluation.GetBestArtwork();
     Check(best && best->Artwork.ArtworkIdentifier == 1 && best->Artwork.Strokes.empty(),
         "untouched artwork cannot win evaluation");
+
+    EvaluationWithAiJudge(players, artworks);
 
     // Exercise the room wiring too: no drawing packets from either participant.
     Scheduler scheduler;
@@ -1119,7 +1183,7 @@ int main(int argc, char** argv)
         WaitingRoomMigrationTimeoutNeverAssumesRestoreCompletion();
         std::cout << "PASS waiting-room migration timeout never assumes restore completion\n";
         MatchRankingAndDeathmatch(); std::cout << "PASS ranking and top-tie deathmatch validation\n";
-        EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation\n";
+        EvaluateUntouchedAndEmptyArtworks(); std::cout << "PASS untouched and empty artwork evaluation, AI judge averaging\n";
         MatchTerminationAndRestart(); std::cout << "PASS termination, restart, authority validation\n";
         ObjectStateAcrossMatchRestart(); std::cout << "PASS object state reset across match, waiting room, restart\n";
         TimerQueueAndStaleGeneration(); std::cout << "PASS timer serialization and stale generation\n";

@@ -44,6 +44,8 @@ public sealed class BackendArtworkEvaluationService : IArtworkEvaluationService
             imagePngBase64 = Convert.ToBase64String(request.PngBytes),
             artworkId = request.ArtworkIdentifier.ToString(),
             roundIndex = request.RoundIndex,
+            // 판정 서버가 이 페르소나의 기준(0~5점)으로 채점해 0.5점 단위로 돌려줍니다.
+            persona = request.PersonaId,
         };
 
         BackendResponse response = await _client.PostJsonAsync(
@@ -143,6 +145,7 @@ public sealed class BackendArtworkEvaluationService : IArtworkEvaluationService
         public string imagePngBase64;
         public string artworkId;
         public int roundIndex;
+        public string persona;
     }
 
     [Serializable]
