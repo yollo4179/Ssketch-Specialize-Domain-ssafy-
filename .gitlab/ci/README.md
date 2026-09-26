@@ -109,3 +109,42 @@ Runner가 로컬 배포 경로에 직접 압축 해제합니다. Docker나 OpenS
 - 배포 Job은 기본 브랜치에서만 실행하며 빌드 아티팩트를 사용합니다.
 - `resource_group: server-production`을 사용하므로 운영 배포는 한 번에 하나씩
   실행됩니다.
+
+# AI 판정 프록시 배포 (`ai:deploy`)
+
+AI 평가자(방 만들기의 "인공지능 평가자")가 쓰는 판정 프록시 `AiService/server.py`를
+게임 서버와 같은 EC2에 WinSW 서비스 `ssketch-ai`로 배포합니다. 게임 클라이언트는
+판정 설정 에셋이 없으면 **게임 서버와 같은 호스트의 `AI_PORT`(8765)** 로 판정을
+요청합니다(`AiReviewCoordinator`).
+
+## 사전 준비 (최초 1회)
+
+1. **EC2에 Python 3.10 이상을 모든 사용자용으로 설치**하고 PATH에 추가합니다. 서비스가
+   LocalSystem으로 실행되므로 사용자 전용 설치나 Microsoft Store 별칭은 쓸 수 없습니다.
+   Job이 Python을 찾지 못하면 이 안내와 함께 실패합니다. 백지 판정용 Pillow는 Job이
+   `pip install`로 설치하며, 실패해도 배포는 계속됩니다(백지 처리만 생략).
+2. **EC2 보안 그룹에서 인바운드 TCP 8765를 엽니다**(AWS 콘솔 → EC2 → 인스턴스 →
+   보안 → 보안 그룹 → 인바운드 규칙 편집). Windows 방화벽 규칙은 Job이 만듭니다.
+3. **CI/CD 변수 두 개를 등록합니다**(Settings > CI/CD > Variables, Masked·Protected).
+
+| 변수 | 값 |
+| --- | --- |
+| `GMS_KEY` | SSAFY GMS 키. 로그에 찍지 않고 서비스 환경변수로만 넘깁니다 |
+| `AI_CLIENT_TOKEN` | `ArtworkEvaluationConfig.DefaultClientToken` 과 같은 값 |
+
+나머지(`AI_SERVICE_NAME`, `AI_PORT`, `AI_RATE_PER_MIN`)는 `variables.yml`에 있습니다.
+배포 경로는 `DEPLOY_PATH` 옆 `SSketchAi` 폴더이며, `AI_DEPLOY_PATH` 변수로 바꿀 수 있습니다.
+
+## 외부에 열 때의 방어
+
+- `X-SSketch-Token` 헤더가 `AI_CLIENT_TOKEN`과 다르면 401. 게임 빌드에서 꺼낼 수 있는
+  값이라 완전한 보호가 아니며, 주소만 알고 두드리는 호출을 막는 정도입니다.
+- IP당 1분 `AI_RATE_PER_MIN`회(기본 30) 초과 시 429.
+- `persona` 없는 요청(기본 규칙) 거부, `/credit`은 서버 자신에게서만 조회 가능.
+- **주소가 알려지면 GMS 크레딧을 누구나 쓸 수 있다는 위험은 남습니다.**
+
+## 실행 조건
+
+- 기본 브랜치(`master`)에서 `AiService/**`, `deploy-ai.ps1`, `variables.yml`,
+  `.gitlab-ci.yml`이 바뀌었을 때만 실행합니다. 빌드 단계는 없습니다.
+- 끝에서 `http://127.0.0.1:8765/healthz`로 기동과 GMS 키 존재를 확인합니다.

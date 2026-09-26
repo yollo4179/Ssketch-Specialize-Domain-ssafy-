@@ -576,6 +576,7 @@ public sealed class InGameEntryPoint : MonoBehaviour
                     // 방을 만들 때 고른 "인공지능 평가자"입니다. 방을 만든 사람만 압니다.
                     () => services.Room.Current != null &&
                           AiEvaluatorRoomSetting.IsEnabledFor(services.Room.Current.RoomId),
+                    services.ProjectConfig.ServerHost,
                     ResolveDrawingConfig().CanvasBaseColor);
             }
         }
