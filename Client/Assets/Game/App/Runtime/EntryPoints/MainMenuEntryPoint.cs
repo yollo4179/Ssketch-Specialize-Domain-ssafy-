@@ -595,14 +595,15 @@ public sealed class MainMenuEntryPoint : MonoBehaviour
             request.MaxDay,
             request.Title,
             request.IsPrivate,
-            request.Password);
+            request.Password,
+            request.AiEvaluatorEnabled);
         LobbyResult<ulong> result = await _lobbyService.CreateRoomAsync(
             command, _projectConfig.RequestTimeout, token);
 
         if (result.IsSuccess)
         {
-            // 인공지능 평가자 설정은 서버로 가지 않습니다. 호스트가 될 이 클라이언트가
-            // 방 ID 와 함께 기억해 두고, 아침 평가 때 판정할지를 정합니다.
+            // 서버도 이 값을 받아 AI 를 켠 방에서만 판정(2304)을 받습니다. 판정을 할지는
+            // 호스트가 될 이 클라이언트가 방 ID 와 함께 기억해 두고 아침 평가 때 정합니다.
             AiEvaluatorRoomSetting.Remember(result.Value, request.AiEvaluatorEnabled);
             return true;
         }

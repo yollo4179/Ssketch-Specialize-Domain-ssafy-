@@ -332,6 +332,16 @@ bool Room::IsPrivate() const
 	return m_isPrivate;
 }
 
+bool Room::IsAiEvaluatorEnabled() const
+{
+	return m_aiEvaluatorEnabled.load();
+}
+
+void Room::SetAiEvaluatorEnabled(bool enabled)
+{
+	m_aiEvaluatorEnabled.store(enabled);
+}
+
 bool Room::IsEmpty() const
 {
 	LockGuard lock(m_lock);
@@ -668,6 +678,11 @@ bool Room::SubmitAiEvaluation(
 	const std::vector<AiEvaluationEntry>& entries
 )
 {
+    // AI 를 끈 방에 점수를 밀어 넣지 못하게 합니다. 호스트 클라이언트를 고쳐도
+    // 방을 만들 때 정한 이 값은 바꿀 수 없습니다.
+    if (IsAiEvaluatorEnabled() == false)
+        return false;
+
     const auto state = GetGameLoopState();
     if (hostPlayerId != GetHostPlayerId() || GetState() != RoomState::Playing ||
         state.Status != GameLoopStatus::Running || state.Phase != GameLoopPhase::Dawn ||

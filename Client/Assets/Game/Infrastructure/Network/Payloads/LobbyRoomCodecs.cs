@@ -62,6 +62,7 @@ public sealed class RoomCreateRequestCodec : IPayloadCodec<RoomCreateRequest>
         writer.WriteBoolean(message.IsPrivateRoom);
         writer.WriteUInt8((byte)title.Length);
         writer.WriteUInt8((byte)password.Length);
+        writer.WriteUInt8(message.IsAiEvaluatorEnabled ? RoomCreateOptions.AiEvaluator : (byte)0);
         writer.WriteRaw(title);
         writer.WriteRaw(password);
         return writer.ToArray();
@@ -75,10 +76,14 @@ public sealed class RoomCreateRequestCodec : IPayloadCodec<RoomCreateRequest>
         bool isPrivate = reader.ReadBoolean();
         int titleLength = reader.ReadUInt8();
         int passwordLength = reader.ReadUInt8();
+        byte options = reader.ReadUInt8();
+        if ((options & ~RoomCreateOptions.KnownBits) != 0)
+            throw new ProtocolViolationException($"RoomCreateRequest has unknown option bits: 0x{options:X2}");
         string title = reader.ReadUtf8(titleLength);
         string password = reader.ReadUtf8(passwordLength);
         reader.EnsureFullyConsumed(nameof(RoomCreateRequest));
-        return new RoomCreateRequest(maximumPlayers, maxDay, isPrivate, title, password);
+        return new RoomCreateRequest(maximumPlayers, maxDay, isPrivate, title, password,
+            (options & RoomCreateOptions.AiEvaluator) != 0);
     }
 }
 

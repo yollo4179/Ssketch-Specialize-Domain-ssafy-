@@ -98,9 +98,25 @@ public sealed class PacketGoldenTests
     public void Golden_RoomCreateRequest()
     {
         AssertBytes(
-            "1C 00 E8 03 04 03 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 " +
+            "1D 00 E8 03 04 03 01 0D 06 00 ED 85 8C EC 8A A4 ED 8A B8 20 " +
             "EB B0 A9 61 62 63 31 32 33",
             new RoomCreateRequest(4, 3, true, "테스트 방", "abc123"), 3u);
+    }
+
+    [Test]
+    public void Golden_RoomCreateRequest_인공지능평가자켜짐()
+    {
+        // roomOptions bit0 = 인공지능 평가자. 공개 방, 제목 "방", 비밀번호 없음.
+        AssertBytes(
+            "0D 00 E8 03 04 03 00 03 00 01 EB B0 A9",
+            new RoomCreateRequest(4, 3, false, "방", string.Empty, isAiEvaluatorEnabled: true), 3u);
+
+        var codec = new RoomCreateRequestCodec();
+        Assert.IsTrue(codec.Decode(new byte[] { 4, 3, 0, 3, 0, 1, 0xEB, 0xB0, 0xA9 }).IsAiEvaluatorEnabled);
+        Assert.IsFalse(codec.Decode(new byte[] { 4, 3, 0, 3, 0, 0, 0xEB, 0xB0, 0xA9 }).IsAiEvaluatorEnabled);
+        // 정의되지 않은 옵션 비트는 거부합니다(서버와 같은 규칙).
+        Assert.Throws<ProtocolViolationException>(() =>
+            codec.Decode(new byte[] { 4, 3, 0, 3, 0, 2, 0xEB, 0xB0, 0xA9 }));
     }
 
     [Test]

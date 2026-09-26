@@ -651,7 +651,8 @@ bool RoomHandler::HandleRoomCreateRequest(
     if (titleLength > RoomPacket::MaximumRoomTitleBytes ||
         passwordLength > RoomPacket::MaximumPasswordBytes ||
         payload.size() != titleLength + passwordLength ||
-        packet.IsPrivateRoom > 1)
+        packet.IsPrivateRoom > 1 ||
+        (packet.RoomOptions & ~RoomPacket::KnownRoomOptions) != 0)
     {
         SendCreateResponse(session, PacketResultCode::InvalidPacket);
         LogRoomFailure(
@@ -751,6 +752,10 @@ bool RoomHandler::HandleRoomCreateRequest(
         return true;
     }
 
+    // 인공지능 평가자를 켠 방에서만 AI 판정(2304)을 받습니다. 방이 아직 아무에게도
+    // 알려지지 않은 지금 정해 두고, 이후에는 바꾸지 않습니다.
+    room->SetAiEvaluatorEnabled((packet.RoomOptions & RoomPacket::RoomOptionAiEvaluator) != 0);
+
     //플레이어의 현재 방 정보를 갱신하고 실패하면 생성한 방을 제거합니다.
     if (player->EnterRoom(room->GetRoomId()) != PlayerRoomResult::Success)
     {
@@ -788,6 +793,7 @@ bool RoomHandler::HandleRoomCreateRequest(
         " maximum_players=" + std::to_string(packet.MaximumPlayers) +
         " total_rounds=" + std::to_string(packet.TotalRounds) +
         " is_private=" + std::to_string(packet.IsPrivateRoom) +
+        " ai_evaluator=" + std::to_string(room->IsAiEvaluatorEnabled() ? 1 : 0) +
         " room_code=" + std::to_string(room->GetRoomCode()));
     SendCreateResponse(
         session,

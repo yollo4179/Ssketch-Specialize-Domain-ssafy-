@@ -17,6 +17,7 @@
 
 #include "Threading/JobQueue/JobQueue.h"
 
+#include <atomic>
 #include <deque>
 #include <span>
 #include <unordered_set>
@@ -86,6 +87,9 @@ public:
 
 public:
 	bool IsPrivate() const;
+	// 방을 만들 때 "인공지능 평가자"를 켰는지입니다(1000 roomOptions bit0). 끈 방은 2304 를 거부합니다.
+	bool IsAiEvaluatorEnabled() const;
+	void SetAiEvaluatorEnabled(bool enabled);
 	bool IsEmpty() const;
 	bool Contains(PlayerId playerId) const;
 	bool IsReady(PlayerId playerId) const;
@@ -254,8 +258,8 @@ public:
 		const std::vector<EvaluationEntry>& evaluations
 	);
 
-	// 호스트만, 아침(Dawn) 동안에만 받습니다. 결과 페이즈에 들어서 평균이 확정된 뒤
-	// 도착한 판정은 거부됩니다 - 그 그림은 사람 평균만 씁니다.
+	// 인공지능 평가자를 켠 방에서, 호스트만, 아침(Dawn) 동안에만 받습니다. 결과 페이즈에
+	// 들어서 평균이 확정된 뒤 도착한 판정은 거부됩니다 - 그 그림은 사람 평균만 씁니다.
 	bool SubmitAiEvaluation(
 		PlayerId hostPlayerId,
 		uint32 gameLoopId,
@@ -321,6 +325,8 @@ private:
 	RoomState m_state = RoomState::Waiting;
 	uint8 m_totalRounds = 3;
 	bool m_isPrivate = false;
+	// 방 생성 처리와 방 작업 큐(2304) 양쪽에서 읽으므로 atomic 입니다.
+	std::atomic<bool> m_aiEvaluatorEnabled{ false };
 	std::wstring m_password;
 
 private:

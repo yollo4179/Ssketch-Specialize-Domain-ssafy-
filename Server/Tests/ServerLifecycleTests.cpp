@@ -1093,6 +1093,15 @@ void PaintingTheftLifecycle()
         Check(!room->AcceptArtworkHouseEntry(1, room->GetHostAuthorityContext(), loop.GameLoopId, 1,
             static_cast<EntityId>(1124), 2, 2), "house entry after night accepted");
         Check(room->SubmitEvaluation(1, loop.GameLoopId, 1, {{2,10,"stolen"}, {1,4,"own"}}), "evaluation failed");
+        // 인공지능 평가자를 끈 방은 호스트가 보내도 AI 판정을 받지 않습니다(1000 roomOptions).
+        // 켠 뒤에는 받습니다. 그림 1 에 사람 4점과 같은 AI 4.0(0.5점 단위 8)을 넣어
+        // 아래 합계 확인이 그대로 성립하게 합니다.
+        Check(!room->IsAiEvaluatorEnabled(), "AI evaluator enabled by default");
+        Check(!room->SubmitAiEvaluation(1, loop.GameLoopId, 1, {{1, 8}}),
+            "AI verdict accepted in a room created without the AI evaluator");
+        room->SetAiEvaluatorEnabled(true);
+        Check(room->SubmitAiEvaluation(1, loop.GameLoopId, 1, {{1, 8}}),
+            "AI verdict rejected in a room with the AI evaluator");
         const auto result = room->FinalizeEvaluationRound();
         for (const auto& player : result.TotalPlayerScores)
             Check(player.TotalScore == (player.PlayerIdentifier == 3 ? 10 : player.PlayerIdentifier == 1 ? 4 : 0),

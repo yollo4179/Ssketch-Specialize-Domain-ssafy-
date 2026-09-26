@@ -154,7 +154,7 @@ static_assert(sizeof(TCPPacketHeader) == 8);
 | `RoomPacket::C2SRoomListRequestPacket` | 4 | **8** |
 | `RoomPacket::S2CRoomListResponsePrefix` | 8 | **12** |
 | `RoomPacket::RoomSummaryPrefix` | 18 | 18 (헤더 없음, 변경 없음) |
-| `RoomPacket::C2SRoomCreateRequestPrefix` | 9 | **13** |
+| `RoomPacket::C2SRoomCreateRequestPrefix` | 10 | **14** |
 | `RoomPacket::S2CRoomCreateResponsePacket` | 20 | **24** |
 | `RoomPacket::C2SRoomJoinRequestPrefix` | 13 | **17** |
 | `RoomPacket::S2CRoomJoinResponsePrefix` | 28 | **32** |
@@ -404,10 +404,24 @@ payload 없음 (`size = 4`). 규칙은 §1.6.
 | 2 | 1 | `uint8` | `isPrivateRoom` (0/1) |
 | 3 | 1 | `uint8` | `roomTitleByteLength` |
 | 4 | 1 | `uint8` | `passwordByteLength` (공개방이면 0) |
-| 5 | 가변 | UTF-8 | `roomTitle` |
+| 5 | 1 | `uint8` | `roomOptions` (아래 비트) |
+| 6 | 가변 | UTF-8 | `roomTitle` |
 | — | 가변 | UTF-8 | `password` |
 
 **길이 필드 2개가 문자열 본문보다 앞에 모여 있다.** 순서를 지켜야 한다.
+
+`roomOptions` 비트:
+
+| 비트 | 뜻 |
+|---:|---|
+| 0 | 인공지능 평가자. 켠 방에서만 서버가 AI 판정(2304)을 받는다 |
+| 1~7 | 예약. 0 이 아니면 서버가 `InvalidPacket` 으로 거부한다 |
+
+> **2026-09-26 추가 (초안, 역할 A 검토 전).** 전에는 "인공지능 평가자" 설정이 방장
+> 클라이언트에만 있어서, 서버는 AI 를 끈 방에서도 방장이 보낸 2304 를 받았다. 방장
+> 클라이언트를 고치면 AI 를 끈 방에 점수를 넣을 수 있었다. 방을 만들 때 서버가 이 값을
+> 받아 두고, 끈 방의 2304 는 버린다(`Room::SubmitAiEvaluation`). 방 생성 뒤에는 바꿀 수
+> 없다. 방장이 바뀌어도 이 값은 방에 남는다.
 
 ### 1001 `RoomCreateResponse` (S2C)
 
@@ -927,7 +941,7 @@ EC 8A A5 ...             "슥캐칭" (UTF-8 9 bytes)
 ### 6.4 `RoomCreateRequest` — id 1000, seq 3, 4인/3라운드/비공개/"테스트 방"/"abc123"
 
 ```
-20 00 E8 03 03 00 00 00 04 03 01 0D 06 ED 85 8C EC 8A A4 ED 8A B8 20 EB B0 A9
+21 00 E8 03 03 00 00 00 04 03 01 0D 06 00 ED 85 8C EC 8A A4 ED 8A B8 20 EB B0 A9
 61 62 63 31 32 33
 
 04                       maximumPlayers = 4
@@ -935,6 +949,7 @@ EC 8A A5 ...             "슥캐칭" (UTF-8 9 bytes)
 01                       isPrivateRoom = true
 0D                       roomTitleByteLength = 13
 06                       passwordByteLength = 6
+00                       roomOptions = 0 (인공지능 평가자 꺼짐)
 ED 85 8C ... EB B0 A9    "테스트 방"
 61 62 63 31 32 33        "abc123"
 ```

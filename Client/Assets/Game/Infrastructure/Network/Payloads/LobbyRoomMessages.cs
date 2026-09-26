@@ -101,13 +101,14 @@ public sealed class RoomListRequest : INetworkMessage { }
 public sealed class RoomCreateRequest : INetworkMessage
 {
     public RoomCreateRequest(byte maximumPlayers, byte maxDay,
-        bool isPrivateRoom, string roomTitle, string password)
+        bool isPrivateRoom, string roomTitle, string password, bool isAiEvaluatorEnabled = false)
     {
         MaximumPlayers = maximumPlayers;
         MaxDay = maxDay;
         IsPrivateRoom = isPrivateRoom;
         RoomTitle = roomTitle;
         Password = password;
+        IsAiEvaluatorEnabled = isAiEvaluatorEnabled;
     }
 
     public byte MaximumPlayers { get; }
@@ -117,6 +118,17 @@ public sealed class RoomCreateRequest : INetworkMessage
 
     /// <summary>공개 방이면 빈 문자열입니다.</summary>
     public string Password { get; }
+
+    /// <summary>방을 만들 때 "인공지능 평가자"를 켰는지입니다. 서버는 켠 방에서만 AI 판정(2304)을
+    /// 받습니다 — 호스트가 AI 를 끈 방에 점수를 밀어 넣지 못하게 하기 위해서입니다.</summary>
+    public bool IsAiEvaluatorEnabled { get; }
+}
+
+/// <summary>1000 <c>roomOptions</c> 의 비트입니다. 모르는 비트가 서 있으면 서버가 거부합니다.</summary>
+public static class RoomCreateOptions
+{
+    public const byte AiEvaluator = 0x01;
+    public const byte KnownBits = AiEvaluator;
 }
 
 public sealed class RoomJoinRequest : INetworkMessage
