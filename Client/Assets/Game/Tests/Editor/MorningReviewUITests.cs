@@ -48,11 +48,13 @@ public sealed class MorningReviewUITests
         List<PaintingReview> reviews = Reviews(3);
         _card.BeginReview(reviews[1], "테스트 주제", "테스트 평가자");
 
-        TextMeshProUGUI progress = Find<TextMeshProUGUI>("ProgressLabel");
+        // 7927dc6a 에서 "이 그림 평가" 진행 문구(ProgressLabel)가 빠지고, 주제와 평가자를
+        // 보여 주는 두 줄로 바뀌었습니다.
         Transform previous = _card.transform.Find("Panel/PreviousButton");
         Transform next = _card.transform.Find("Panel/NextButton");
 
-        Assert.AreEqual("이 그림 평가", progress.text);
+        Assert.AreEqual("주제: 테스트 주제", Find<TextMeshProUGUI>("PromptLabel").text);
+        Assert.AreEqual("평가자: 테스트 평가자", Find<TextMeshProUGUI>("RatorLabel").text);
         Assert.IsTrue(previous == null || !previous.gameObject.activeSelf);
         Assert.IsTrue(next == null || !next.gameObject.activeSelf);
     }
@@ -110,7 +112,8 @@ public sealed class MorningReviewUITests
         Assert.AreEqual(UI_MorningReview.MaximumScore,Find<Slider>("ScoreSlider").value);
         Assert.AreEqual(comment,Find<TMP_InputField>("CommentInput").text);
         Assert.AreEqual("60 / 60",Find<TextMeshProUGUI>("CommentCountLabel").text);
-        Assert.AreEqual("평가 수정",Find<TextMeshProUGUI>("SubmitLabel").text);
+        // 제출 버튼은 7927dc6a 부터 글자 없는 그림 버튼이라 "평가 수정" 문구가 없습니다.
+        Assert.IsTrue(Find<Button>("SubmitButton").interactable);
         Find<TMP_InputField>("CommentInput").text = "저장하지 않음";
         _ui.Close<UI_MorningReview>();
         _ui.Open<UI_MorningReview>();
@@ -135,7 +138,6 @@ public sealed class MorningReviewUITests
         var input = Find<TMP_InputField>("CommentInput");
         Assert.AreEqual(60,input.characterLimit);
         Assert.IsFalse(input.richText);
-        Assert.IsFalse(Find<TextMeshProUGUI>("TitleLabel").richText);
         // text 프로퍼티 대입은 TMP의 사용자 입력 제한을 우회하므로 실제 문자 입력 경로를 쓴다.
         input.text = string.Empty;
         for (int i=0;i<80;i++)
@@ -171,7 +173,24 @@ public sealed class MorningReviewUITests
     public void 입력영역은_종이안에_서로_겹치지_않고_트랙전체가_클릭된다()
     {
         Canvas.ForceUpdateCanvases();
-        MorningReviewPreviewRenderer.VerifyLayout(_card.gameObject);
+        // MorningReviewPreviewRenderer.VerifyLayout 은 7927dc6a 이전 구조(FormPaper, ArtworkMat,
+        // ProgressLabel, CloseHint)를 찾아 지금 프리팹에서는 쓸 수 없습니다. 새 디자인은 배경
+        // 그림 위에 글자 칸을 겹쳐 놓으므로, 누르는 입력 세 개만 창 안에서 서로 겹치지 않는지 봅니다.
+        RectTransform panel = (RectTransform)_card.transform.Find("Panel");
+        Rect panelRect = WorldRect(panel);
+        var inputs = new[] { "ScoreSlider", "CommentInput", "SubmitButton" };
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            Rect rect = WorldRect(Find<RectTransform>(inputs[i]));
+            Assert.IsTrue(panelRect.Contains(rect.min) && panelRect.Contains(rect.max),
+                inputs[i] + " 이 평가 창 밖으로 나갔습니다.");
+            for (int j = 0; j < i; j++)
+            {
+                Assert.IsFalse(rect.Overlaps(WorldRect(Find<RectTransform>(inputs[j]))),
+                    inputs[i] + " 와 " + inputs[j] + " 가 겹칩니다.");
+            }
+        }
+
         var hit = Find<Slider>("ScoreSlider").GetComponent<Image>();
         Assert.IsNotNull(hit);
         Assert.IsTrue(hit.raycastTarget);
@@ -194,6 +213,13 @@ public sealed class MorningReviewUITests
         }
 
         return reviews;
+    }
+
+    private static Rect WorldRect(RectTransform rect)
+    {
+        var corners = new Vector3[4];
+        rect.GetWorldCorners(corners);
+        return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
     }
 
     private T Find<T>(string objectName) where T : Component

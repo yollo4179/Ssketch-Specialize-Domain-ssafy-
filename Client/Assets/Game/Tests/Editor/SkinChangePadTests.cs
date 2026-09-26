@@ -16,7 +16,8 @@ public sealed class SkinChangePadTests
     }
 
     [Test]
-    public void ArrowKeys_OnlyRequestSkinStepWhileLocalPlayerOverlaps()
+    // 스킨 전환 키는 Q(이전) / E(다음)입니다(SkinChangePad.PromptText, cb85d510).
+    public void QEKeys_OnlyRequestSkinStepWhileLocalPlayerOverlaps()
     {
         var requests = new List<int>();
         Key pressedKey = Key.None;
@@ -25,7 +26,7 @@ public sealed class SkinChangePadTests
             key => key == pressedKey ? eKeyState.Down : eKeyState.None,
             Vector3.right * 5f);
 
-        pressedKey = Key.RightArrow;
+        pressedKey = Key.E;
         Tick(pad);
         Assert.IsEmpty(requests);
 
@@ -33,7 +34,7 @@ public sealed class SkinChangePadTests
         Tick(pad);
         CollectionAssert.AreEqual(new[] { 1 }, requests);
 
-        pressedKey = Key.LeftArrow;
+        pressedKey = Key.Q;
         Tick(pad);
         CollectionAssert.AreEqual(new[] { 1, -1 }, requests);
 
@@ -43,13 +44,13 @@ public sealed class SkinChangePadTests
     }
 
     [Test]
-    public void HeldArrow_DoesNotRepeatWithoutNewDownState()
+    public void HeldKey_DoesNotRepeatWithoutNewDownState()
     {
         var requests = new List<int>();
         eKeyState state = eKeyState.Down;
         SkinChangePad pad = CreatePad(
             requests,
-            key => key == Key.RightArrow ? state : eKeyState.None,
+            key => key == Key.E ? state : eKeyState.None,
             Vector3.zero);
 
         Tick(pad);
@@ -88,6 +89,11 @@ public sealed class SkinChangePadTests
     private static void Tick(SkinChangePad pad)
     {
         Physics.SyncTransforms();
-        pad.SendMessage("Update");
+        // SendMessage("Update") 는 에디트 모드에서 'ShouldRunBehaviour()' 단언 로그를 남겨
+        // 테스트가 실패로 잡힙니다. 옆 테스트들처럼 Update 를 직접 부릅니다.
+        typeof(SkinChangePad)
+            .GetMethod("Update", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic)
+            .Invoke(pad, null);
     }
 }

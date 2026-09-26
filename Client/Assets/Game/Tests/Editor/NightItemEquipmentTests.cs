@@ -34,7 +34,11 @@ public sealed class NightItemEquipmentTests
         var itemObject = new GameObject("TestLateReplica");
         try
         {
+            // CatalogWeapon 은 [RequireComponent(Rigidbody, Collider)] 입니다. Collider 는
+            // abstract 라 자동으로 붙지 않고, 없으면 AddComponent 가 예외 없이 null 을 돌려줍니다.
+            itemObject.AddComponent<BoxCollider>();
             var weapon = itemObject.AddComponent(type);
+            Assert.IsNotNull(weapon, "Collider 가 없어 무기를 붙이지 못했습니다.");
             var update = type.GetMethod("Update", System.Reflection.BindingFlags.Instance |
                 System.Reflection.BindingFlags.NonPublic);
             var replicaField = type.GetField("_networkReplica", System.Reflection.BindingFlags.Instance |
@@ -64,7 +68,9 @@ public sealed class NightItemEquipmentTests
         var itemObject = new GameObject("TestItem");
         try
         {
+            itemObject.AddComponent<BoxCollider>();
             var item = (IHeldItem)itemObject.AddComponent(type);
+            Assert.IsNotNull(item, "Collider 가 없어 아이템을 붙이지 못했습니다.");
             itemObject.transform.SetParent(socket.transform);
             HeldItemUtility.NotifyPickedUp(item, itemObject);
             HeldItemUtility.Holster();

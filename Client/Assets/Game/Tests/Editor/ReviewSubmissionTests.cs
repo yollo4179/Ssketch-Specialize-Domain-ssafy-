@@ -64,20 +64,21 @@ public sealed class ReviewSubmissionTests
         var service = new ReviewService(sender.SendAsync);
         PaintingReview first = Review(100);
         PaintingReview second = Review(200);
+        // 점수는 0~5점입니다(PaintingReview.MaximumScore). 넘기면 5로 잘려 바뀐 것으로 보지 않습니다.
+        first.SubmitLocalReview(3, "first");
+        second.SubmitLocalReview(4, "second");
+        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 3));
+        Assert.IsTrue(await service.SubmitAsync(second, 1u, 1, 4));
         first.SubmitLocalReview(5, "first");
-        second.SubmitLocalReview(6, "second");
-        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 5));
-        Assert.IsTrue(await service.SubmitAsync(second, 1u, 1, 6));
-        first.SubmitLocalReview(7, "first");
         Assert.IsFalse(first.IsLocalReviewSent);
-        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 7));
-        first.SubmitLocalReview(7, "changed");
-        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 7));
+        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 5));
+        first.SubmitLocalReview(5, "changed");
+        Assert.IsTrue(await service.SubmitAsync(first, 1u, 1, 5));
         Assert.AreEqual(4, sender.Sent.Count);
         Assert.AreEqual(2, sender.Sent[3].Evaluations.Count);
         EvaluationEntry entry = new List<EvaluationEntry>(sender.Sent[3].Evaluations)
             .Find(value => value.ArtworkIdentifier == 100);
-        Assert.AreEqual(7, entry.Score);
+        Assert.AreEqual(5, entry.Score);
         Assert.AreEqual("changed", entry.Comment);
     }
 
@@ -109,11 +110,11 @@ public sealed class ReviewSubmissionTests
         PaintingReview review = Review();
         review.SubmitLocalReview(5, "old");
         Task<bool> first = service.SubmitAsync(review, 1u, 1, 5);
-        review.SubmitLocalReview(6, "new");
+        review.SubmitLocalReview(4, "new");
         sender.Gate.SetResult(true);
         Assert.IsTrue(await first);
         Assert.IsFalse(review.IsLocalReviewSent);
-        Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 6));
+        Assert.IsTrue(await service.SubmitAsync(review, 1u, 1, 4));
         Assert.IsTrue(review.IsLocalReviewSent);
         Assert.AreEqual(2, sender.Sent.Count);
     }
@@ -155,17 +156,17 @@ public sealed class ReviewSubmissionTests
         ReviewService service = new ReviewService(sender.SendAsync);
 
         PaintingReview review = Review(targetPlayerIdentifier: 0x11223344);
-        review.SubmitLocalReview(7, string.Empty);
+        review.SubmitLocalReview(4, string.Empty);
 
         Assert.IsTrue(await service.SubmitAsync(
-            review, gameLoopId: 9u, currentRound: 2, score: 7));
+            review, gameLoopId: 9u, currentRound: 2, score: 4));
 
         Assert.AreEqual(1, sender.Sent.Count);
         Assert.AreEqual(9u, sender.Sent[0].GameLoopId);
         Assert.AreEqual(2, sender.Sent[0].CurrentRound);
         Assert.AreEqual(1, sender.Sent[0].Evaluations.Count);
         Assert.AreEqual(0x11223344UL, sender.Sent[0].Evaluations[0].ArtworkIdentifier);
-        Assert.AreEqual(7, sender.Sent[0].Evaluations[0].Score);
+        Assert.AreEqual(4, sender.Sent[0].Evaluations[0].Score);
         Assert.AreEqual(string.Empty, sender.Sent[0].Evaluations[0].Comment);
         Assert.AreEqual(1, service.SentCount);
         Assert.IsTrue(review.IsLocalReviewSent);
@@ -335,12 +336,12 @@ public sealed class ReviewSubmissionTests
         ReviewService service = new ReviewService(sender.SendAsync);
 
         PaintingReview review = Review();
-        review.SubmitLocalReview(8, "그럭저럭");
+        review.SubmitLocalReview(4, "그럭저럭");
 
-        Assert.IsFalse(await service.SubmitAsync(review, 1u, 1, 8));
+        Assert.IsFalse(await service.SubmitAsync(review, 1u, 1, 4));
 
-        Assert.AreEqual(8, review.LocalScore);
-        Assert.AreEqual(8, review.RoundScore);
+        Assert.AreEqual(4, review.LocalScore);
+        Assert.AreEqual(4, review.RoundScore);
         Assert.IsFalse(review.IsLocalReviewSent);
         Assert.AreEqual(1, service.FailedCount);
     }
