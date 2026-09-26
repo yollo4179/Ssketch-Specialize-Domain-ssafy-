@@ -13,6 +13,13 @@ stages:
     - ".gitlab/ci/**/*"
     - ".gitlab-ci.yml"
 
+.ai_changes: &ai_changes
+  changes:
+    - "AiService/**/*"
+    - ".gitlab/ci/deploy-ai.ps1"
+    - ".gitlab/ci/variables.yml"
+    - ".gitlab-ci.yml"
+
 .windows_job:
   tags:
     - custom
@@ -69,4 +76,20 @@ server:deploy:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       <<: *server_changes
+
+# AI 판정 프록시(AiService/server.py)를 게임 서버와 같은 EC2 에 WinSW 서비스로 배포합니다.
+# 빌드가 필요 없는 파이썬이라 build 단계를 거치지 않습니다. 필요한 CI/CD 변수와
+# 사전 준비(Python 설치, EC2 보안 그룹)는 .gitlab/ci/README.md 에 있습니다.
+ai:deploy:
+  extends: .windows_deploy_job
+  stage: deploy
+  needs: []
+  resource_group: ai-production
+  environment:
+    name: production
+  script:
+    - .\.gitlab\ci\deploy-ai.ps1
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      <<: *ai_changes
 

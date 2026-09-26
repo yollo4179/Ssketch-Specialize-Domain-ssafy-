@@ -28,6 +28,14 @@ public sealed class BackendApiClient : IDisposable
         };
     }
 
+    /// <summary>이후 모든 요청에 붙일 헤더를 등록합니다(예: 판정 서버 토큰).</summary>
+    public void SetDefaultHeader(string name, string value)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        _http.DefaultRequestHeaders.Remove(name);
+        if (!string.IsNullOrEmpty(value)) _http.DefaultRequestHeaders.TryAddWithoutValidation(name, value);
+    }
+
     /// <summary>JSON 한 건을 POST하고 응답 본문을 그대로 돌려줍니다.
     /// 상태 코드가 2xx가 아니어도 본문을 함께 돌려줍니다 — 서버가 실패 이유를 JSON으로
     /// 담아 보내므로, 그것을 읽어야 사용자에게 무엇이 잘못됐는지 말해 줄 수 있습니다.</summary>

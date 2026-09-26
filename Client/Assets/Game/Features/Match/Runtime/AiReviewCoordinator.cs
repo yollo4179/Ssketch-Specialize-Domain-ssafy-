@@ -37,6 +37,7 @@ public sealed class AiReviewCoordinator : IDisposable
     private readonly INetworkClient _network;
     private readonly Func<bool> _isRoomHost;
     private readonly Func<bool> _isAiEvaluatorEnabled;
+    private readonly string _gameServerHost;
     private readonly Color _canvasBaseColor;
     private readonly IDisposable _subscription;
     private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
@@ -57,14 +58,19 @@ public sealed class AiReviewCoordinator : IDisposable
     /// 합니다(<c>Room::SubmitAiEvaluation</c> 이 방 호스트만 받습니다).</param>
     /// <param name="isAiEvaluatorEnabled">방을 만들 때 "인공지능 평가자"를 켰는지입니다
     /// (<see cref="AiEvaluatorRoomSetting"/>). 꺼져 있으면 판정하지 않고 사람 평균만 씁니다.</param>
+    /// <param name="gameServerHost">게임 서버 주소(<c>ProjectConfig.ServerHost</c>). 판정 설정
+    /// 에셋이 없으면 이 호스트의 판정 서버로 요청합니다 — 배포 서버에서는 게임 서버와 같은
+    /// EC2 에서 판정 서버가 돕니다.</param>
     /// <param name="canvasBaseColor">기기 내 판정기가 잉크와 바탕을 가를 때 씁니다.</param>
     public AiReviewCoordinator(
         IGameLoopClientService gameLoop,
         INetworkClient network,
         Func<bool> isRoomHost,
         Func<bool> isAiEvaluatorEnabled,
+        string gameServerHost,
         Color canvasBaseColor)
     {
+        _gameServerHost = gameServerHost;
         _gameLoop = gameLoop ?? throw new ArgumentNullException(nameof(gameLoop));
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _isRoomHost = isRoomHost ?? throw new ArgumentNullException(nameof(isRoomHost));
@@ -261,6 +267,9 @@ public sealed class AiReviewCoordinator : IDisposable
         _judgeResolved = true;
 
         ArtworkEvaluationConfig config = Resources.Load<ArtworkEvaluationConfig>(ConfigResourcePath);
+        // 에셋이 있으면(개발 PC) 거기 적힌 주소를, 없으면(배포 빌드) 게임 서버와 같은 호스트의
+        // 판정 서버를 씁니다.
+        string baseUrl = config != null ? config.BaseUrl : ResolveProxyUrl(_gameServerHost);
         if (config == null)
         {
             config = ScriptableObject.CreateInstance<ArtworkEvaluationConfig>();
@@ -278,8 +287,11 @@ public sealed class AiReviewCoordinator : IDisposable
         if (config.UseRemoteEvaluation)
         {
             var client = new BackendApiClient(config.RequestTimeout);
+            // 배포 판정 서버는 이 토큰이 없으면 거부합니다(로컬 프록시는 확인하지 않음).
+            client.SetDefaultHeader("X-SSketch-Token", config.ClientToken);
             _ownedResources.Add(client);
-            remote = new BackendArtworkEvaluationService(client, config.BaseUrl);
+            remote = new BackendArtworkEvaluationService(client, baseUrl);
+            LogPrinter.Log(LogTag.Evaluation, "[Evaluation][AI] 판정 서버: " + baseUrl);
         }
 
         OnDeviceArtworkEvaluationService onDevice =
@@ -295,6 +307,13 @@ public sealed class AiReviewCoordinator : IDisposable
         _ownedResources.Add(chain);
         _evaluator = new ArtworkEvaluationController(chain, config.MaximumImageSize);
         return _evaluator;
+    }
+
+    /// <summary>게임 서버 호스트의 판정 서버 주소입니다. 호스트를 모르면 이 PC 입니다.</summary>
+    private static string ResolveProxyUrl(string gameServerHost)
+    {
+        string host = string.IsNullOrWhiteSpace(gameServerHost) ? "127.0.0.1" : gameServerHost.Trim();
+        return $"http://{host}:{ArtworkEvaluationConfig.DefaultProxyPort}";
     }
 
     /// <summary>런타임에 만든 기본 설정 인스턴스를 코디네이터와 함께 정리합니다.</summary>

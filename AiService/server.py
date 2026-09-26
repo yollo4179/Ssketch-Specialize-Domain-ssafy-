@@ -46,6 +46,15 @@ DEFAULTS = {
     "AI_MODEL": "gpt-4.1-nano",
     "AI_TIMEOUT_SEC": "20",
     "AI_MOCK": "0",
+    # --- 외부에 열어 둘 때(배포 서버) 쓰는 방어입니다. 로컬 개발에서는 모두 꺼져 있습니다. ---
+    # 비어 있지 않으면 요청 헤더 X-SSketch-Token 이 이 값과 같아야 합니다. 게임 빌드에서
+    # 꺼낼 수 있는 값이라 완전한 보호는 아니고, 주소만 알고 두드리는 호출을 막는 정도입니다.
+    "AI_CLIENT_TOKEN": "",
+    # IP 하나가 1분에 보낼 수 있는 판정 요청 수입니다. 0 이면 제한하지 않습니다.
+    # 게임은 라운드마다 그림 4장 정도를 보내므로 30 이면 넉넉합니다.
+    "AI_RATE_PER_MIN": "0",
+    # 1 이면 persona 가 없는 요청(기본 규칙)을 거부합니다. 측정 도구(eval)는 로컬에서만 씁니다.
+    "AI_REQUIRE_PERSONA": "0",
 }
 
 # 최대 점수와 한 줄 평 길이는 클라이언트 쪽 EvaluationProtocol 과 맞춰야 합니다
@@ -129,6 +138,30 @@ def read_key():
 
     return ""
 
+
+class RateLimiter:
+    """IP 마다 최근 60초 동안의 요청 수를 셉니다. 여러 스레드가 함께 씁니다."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._hits = {}
+
+    def allow(self, address, limit_per_minute, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            recent = [t for t in self._hits.get(address, []) if now - t < 60.0]
+            if len(recent) >= limit_per_minute:
+                self._hits[address] = recent
+                return False
+            recent.append(now)
+            self._hits[address] = recent
+            # 오래 조용한 IP 는 지워 메모리가 늘지 않게 합니다.
+            if len(self._hits) > 1000:
+                self._hits = {a: h for a, h in self._hits.items() if h and now - h[-1] < 60.0}
+            return True
+
+
+RATE_LIMITER = RateLimiter()
 
 SENTENCE_ENDINGS = ".!?~"
 
@@ -311,6 +344,11 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if self.path.startswith("/credit"):
+            # 크레딧 정보는 서버 자신(같은 PC)에서만 봅니다. 외부에 열린 배포 서버에서 남은
+            # 크레딧을 누구나 조회할 이유가 없습니다.
+            if not self._is_loopback():
+                self._send(403, {"error": "이 PC 에서만 조회할 수 있습니다"})
+                return
             key = read_key()
             if not key:
                 self._send(503, {"error": "GMS Key 가 없습니다"})
@@ -329,9 +367,28 @@ class Handler(BaseHTTPRequestHandler):
 
         self._send(404, {"error": "없는 경로입니다"})
 
+    def _is_loopback(self):
+        return self.client_address[0] in ("127.0.0.1", "::1", "localhost")
+
+    def _reject_unauthorized(self):
+        """배포 서버 방어를 확인합니다. 거부했으면 True."""
+        expected = os.environ["AI_CLIENT_TOKEN"]
+        if expected and self.headers.get("X-SSketch-Token", "") != expected:
+            self._send(401, {"error": "토큰이 맞지 않습니다"})
+            return True
+
+        limit = int(os.environ["AI_RATE_PER_MIN"] or 0)
+        if limit > 0 and not RATE_LIMITER.allow(self.client_address[0], limit):
+            self._send(429, {"error": "요청이 너무 많습니다. 잠시 후 다시 시도하십시오"})
+            return True
+        return False
+
     def do_POST(self):                                          # noqa: N802
         if not self.path.startswith("/evaluate"):
             self._send(404, {"error": "없는 경로입니다"})
+            return
+
+        if self._reject_unauthorized():
             return
 
         length = int(self.headers.get("Content-Length") or 0)
@@ -352,6 +409,9 @@ class Handler(BaseHTTPRequestHandler):
         # 페르소나가 오면 그 캐릭터의 기준(0~5점)으로 채점합니다. 없거나 모르는 id 면
         # 기존 기본 규칙(0~10)을 씁니다 - eval 도구와 옛 클라이언트가 그대로 동작합니다.
         persona = personas.find(body.get("persona"))
+        if persona is None and os.environ["AI_REQUIRE_PERSONA"] == "1":
+            self._send(400, {"error": "persona 가 필요합니다"})
+            return
 
         if not prompt_text:
             self._send(400, {"error": "promptText 가 비었습니다"})

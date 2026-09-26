@@ -1,5 +1,19 @@
 # Current Implementation State
 
+## 2026-09-26 — AI 판정 프록시를 배포 서버(EC2)에 올리는 준비
+
+- CI `ai:deploy`가 `master`에서 `AiService/**`가 바뀌면 판정 프록시를 게임 서버와 같은
+  EC2에 WinSW 서비스 `ssketch-ai`(TCP 8765)로 배포한다(`.gitlab/ci/deploy-ai.ps1`).
+  사전 준비(Python 설치, EC2 보안 그룹 8765, CI 변수 `GMS_KEY`·`AI_CLIENT_TOKEN`)는
+  `.gitlab/ci/README.md`에 있다.
+- 게임은 판정 설정 에셋이 없으면(배포 빌드) `ProjectConfig.ServerHost`의 8765로 판정을
+  요청하고, 요청마다 `X-SSketch-Token` 헤더를 붙인다(`ArtworkEvaluationConfig.DefaultClientToken`).
+- 프록시 방어(배포 서버에서만 켬): 토큰 불일치 401, IP당 분당 30회 초과 429, persona 없는
+  요청 거부, `/credit`은 같은 PC만. 토큰은 빌드에서 꺼낼 수 있어 완전한 보호가 아니다.
+- 검증: 모의 모드 프록시로 401·400·429·/credit 동작 확인, 클라이언트 컴파일 오류 0,
+  CI 설정 GitLab lint 통과, 배포 스크립트 PowerShell 문법 검사 통과. 실제 EC2 배포는 아직
+  실행되지 않았다(`master` 병합과 위 사전 준비가 필요).
+
 ## 2026-09-26 — 결과 화면 한줄평 W/S 선택·펼쳐 보기
 
 - 결과 컷신에서 W/S(또는 ↑/↓)로 한줄평을 고른다. A/D(←/→)는 지금처럼 그림을 넘긴다.
