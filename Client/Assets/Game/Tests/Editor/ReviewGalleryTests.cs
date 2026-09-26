@@ -130,8 +130,9 @@ public sealed class ReviewGalleryTests
             StringAssert.Contains("그림 3", stand.InteractPromptText);
             Assert.IsFalse(stand.InteractPromptText.Contains("Rival1"));
 
-            stand.Review.SubmitLocalReview(8, "좋다");
-            StringAssert.Contains("8", stand.InteractPromptText);
+            // 점수는 0~5점입니다. 자리 번호(3)와 겹치지 않게 4점으로 봅니다.
+            stand.Review.SubmitLocalReview(4, "좋다");
+            StringAssert.Contains("4점", stand.InteractPromptText);
             Assert.IsFalse(stand.InteractPromptText.Contains("Rival1"));
         }
         finally

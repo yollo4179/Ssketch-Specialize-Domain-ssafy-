@@ -58,7 +58,8 @@ public sealed class WaitingRoomWorldNavigatorTests
 
         _localPlayer.transform.position = Vector3.right * 5f;
         Tick(pad);
-        InvokeFade(navigator, shouldHide: false, deltaTime: .3f);
+        // 페이드 인도 0.4초입니다(WaitingRoomWorldNavigator.FadeInDuration). 0.3초면 0.75 에 머뭅니다.
+        InvokeFade(navigator, shouldHide: false, deltaTime: .4f);
         Assert.That(navigator.CanvasGroup.alpha, Is.EqualTo(1f).Within(.001f));
         Assert.That(visual.localScale, Is.EqualTo(initialScale));
     }
