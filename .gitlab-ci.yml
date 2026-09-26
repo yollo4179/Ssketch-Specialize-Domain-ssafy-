@@ -16,8 +16,6 @@ stages:
 .ai_changes: &ai_changes
   changes:
     - "AiService/**/*"
-    - ".gitlab/ci/deploy-ai.ps1"
-    - ".gitlab/ci/variables.yml"
     - ".gitlab-ci.yml"
 
 .windows_job:
@@ -80,6 +78,8 @@ server:deploy:
 # AI 판정 프록시(AiService/server.py)를 게임 서버와 같은 EC2 에 WinSW 서비스로 배포합니다.
 # 빌드가 필요 없는 파이썬이라 build 단계를 거치지 않습니다. 필요한 CI/CD 변수와
 # 사전 준비(Python 설치, EC2 보안 그룹)는 .gitlab/ci/README.md 에 있습니다.
+# 스크립트와 설정값을 .gitlab/ci/ 밖에 두는 이유: .server_changes 가 .gitlab/ci/** 를
+# 보고 있어서, AI 설정만 바꿔도 게임 서버가 재배포(재시작)되기 때문입니다.
 ai:deploy:
   extends: .windows_deploy_job
   stage: deploy
@@ -87,8 +87,13 @@ ai:deploy:
   resource_group: ai-production
   environment:
     name: production
+  variables:
+    # 비밀값 GMS_KEY·AI_CLIENT_TOKEN 은 CI/CD Variables 에 둡니다.
+    AI_SERVICE_NAME: "ssketch-ai"
+    AI_PORT: "8765"
+    AI_RATE_PER_MIN: "120"
   script:
-    - .\.gitlab\ci\deploy-ai.ps1
+    - .\AiService\deploy\deploy-ai.ps1
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       <<: *ai_changes

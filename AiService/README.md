@@ -34,8 +34,12 @@ Drawing 기능 → Backend 클라이언트 → 우리 서버(이 프록시) → 
 | `GMS_KEY_FILE` | — | 저장소 밖 파일에서 읽는 방법 (권장) |
 | `AI_HOST` | `127.0.0.1` | 같은 PC 에서만 받습니다. 다른 PC 가 붙어야 하면 `0.0.0.0` |
 | `AI_PORT` | `8765` | |
-| `AI_MODEL` | `gpt-4o-mini` | **이미지 입력이 되는 모델이어야 합니다** |
-| `AI_TIMEOUT_SEC` | `20` | |
+| `AI_MODEL` | `gpt-4.1-nano` | **이미지 입력이 되는 모델이어야 합니다** |
+| `AI_TIMEOUT_SEC` | `6` | GMS 한 번 부를 때의 제한 시간 |
+| `AI_BUDGET_SEC` | `12` | 재시도까지 합친 상한. 게임 쪽 요청 제한(15초)보다 짧아야 합니다 |
+| `AI_CLIENT_TOKEN` | — | 비어 있지 않으면 `X-SSketch-Token` 헤더가 같아야 합니다 |
+| `AI_RATE_PER_MIN` | `0` | IP당 1분 요청 상한(0 이면 무제한). 배포는 120 |
+| `AI_REQUIRE_PERSONA` | `0` | `1` 이면 `persona` 없는 요청을 거부합니다 |
 | `AI_MOCK` | `0` | `1` 이면 GMS 를 부르지 않고 칠한 넓이로 모의 점수를 만듭니다 |
 
 ## 경로

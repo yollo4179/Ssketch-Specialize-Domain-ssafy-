@@ -9,7 +9,3 @@ variables:
   SERVER_EXECUTABLE: "Server.exe"
   VCPKG_TARGET_TRIPLET: "x64-windows"
   WINDOWS_SERVICE_NAME: "ssketch-service"
-  # AI 판정 프록시(AiService). 비밀값 GMS_KEY·AI_CLIENT_TOKEN 은 CI/CD Variables 에 둡니다.
-  AI_SERVICE_NAME: "ssketch-ai"
-  AI_PORT: "8765"
-  AI_RATE_PER_MIN: "30"

@@ -182,9 +182,13 @@ bool AiVerdictHandler::HandleHostAiVerdictRequest(
 				return;
 			}
 
-			// 대상이 전부 이 방 사람이어야 합니다. 하나라도 아니면 패킷 전체를
-			// 버립니다 - 일부만 반영되면 어느 그림이 빠졌는지 아무도 모릅니다.
-			for (const AiVerdictRecord& verdict : verdicts)
+			// 방에 없는 사람(판정하는 사이 나간 사람)의 그림 판정은 빼고 나머지만
+			// 받습니다. 한 명이 나갔다고 묶음 전체를 버리면 남은 사람 모두의 AI 점수가
+			// 사라집니다. 뺀 판정은 방송에도 싣지 않으므로, 화면에 보이는 AI 점수와
+			// 평균에 들어간 AI 점수는 계속 같습니다.
+			std::vector<AiVerdictRecord> accepted;
+			accepted.reserve(verdicts.size());
+			for (AiVerdictRecord& verdict : verdicts)
 			{
 				if (room->Contains(verdict.TargetPlayerIdentifier) == false)
 				{
@@ -192,17 +196,21 @@ bool AiVerdictHandler::HandleHostAiVerdictRequest(
 						"room_id=" + std::to_string(roomId) +
 						" target_player_id=" +
 						std::to_string(verdict.TargetPlayerIdentifier));
-					return;
+					continue;
 				}
+				accepted.push_back(std::move(verdict));
 			}
+
+			if (accepted.empty())
+				return;
 
 			// AI 는 평가자 한 명으로 평균에 들어갑니다. 그림 ID 는 그린 사람의
 			// PlayerId 입니다(DrawingState::CreateArtworkSnapshots). 평균이 이미
 			// 확정됐거나 라운드가 다르면 받지 않고, 받지 않은 점수는 방송하지도
 			// 않습니다 - 화면에 보인 AI 점수가 평균에 없는 일이 생기지 않게 합니다.
 			std::vector<AiEvaluationEntry> entries;
-			entries.reserve(verdicts.size());
-			for (const AiVerdictRecord& verdict : verdicts)
+			entries.reserve(accepted.size());
+			for (const AiVerdictRecord& verdict : accepted)
 			{
 				AiEvaluationEntry entry{};
 				entry.ArtworkIdentifier = verdict.TargetPlayerIdentifier;
@@ -228,14 +236,14 @@ bool AiVerdictHandler::HandleHostAiVerdictRequest(
 				gameLoopId,
 				currentRound,
 				revision,
-				verdicts);
+				accepted);
 
 			LogManager::ChannelInfo("evaluation", "ai_verdict_broadcast",
 				"room_id=" + std::to_string(roomId) +
 				" loop=" + std::to_string(gameLoopId) +
 				" round=" + std::to_string(currentRound) +
 				" revision=" + std::to_string(revision) +
-				" count=" + std::to_string(verdicts.size()));
+				" count=" + std::to_string(accepted.size()));
 		}
 	);
 }

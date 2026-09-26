@@ -19,7 +19,9 @@ Unity 클라이언트가 그린 캔버스를 보내면, GMS(SSAFY AI 게이트�
 """
 
 import base64
+import hmac
 import json
+import math
 import os
 import ssl
 import sys
@@ -44,14 +46,18 @@ DEFAULTS = {
     # 대부분 유지되지만 기준·길이 규칙을 가끔 어깁니다. gpt-5-nano 는 temperature 를 1 로만
     # 받아(0.2 거부) 같은 그림에 같은 점수가 나오지 않아 쓰지 않습니다.
     "AI_MODEL": "gpt-4.1-nano",
-    "AI_TIMEOUT_SEC": "20",
+    # 한 번 부를 때의 제한 시간입니다. 게임 쪽 요청 제한이 15초라(ArtworkEvaluationConfig)
+    # 재시도까지 합쳐도 그 안에 끝나야 합니다 - AI_BUDGET_SEC 이 전체 상한입니다.
+    "AI_TIMEOUT_SEC": "6",
+    "AI_BUDGET_SEC": "12",
     "AI_MOCK": "0",
     # --- 외부에 열어 둘 때(배포 서버) 쓰는 방어입니다. 로컬 개발에서는 모두 꺼져 있습니다. ---
     # 비어 있지 않으면 요청 헤더 X-SSketch-Token 이 이 값과 같아야 합니다. 게임 빌드에서
     # 꺼낼 수 있는 값이라 완전한 보호는 아니고, 주소만 알고 두드리는 호출을 막는 정도입니다.
     "AI_CLIENT_TOKEN": "",
     # IP 하나가 1분에 보낼 수 있는 판정 요청 수입니다. 0 이면 제한하지 않습니다.
-    # 게임은 라운드마다 그림 4장 정도를 보내므로 30 이면 넉넉합니다.
+    # 게임은 호스트 한 명이 라운드마다 그림을 최대 6장 보냅니다. 같은 공인 IP(학원망) 뒤에서
+    # 여러 방이 동시에 돌 수 있어 배포에서는 넉넉히 120 을 씁니다.
     "AI_RATE_PER_MIN": "0",
     # 1 이면 persona 가 없는 요청(기본 규칙)을 거부합니다. 측정 도구(eval)는 로컬에서만 씁니다.
     "AI_REQUIRE_PERSONA": "0",
@@ -174,7 +180,9 @@ def truncate_comment(text):
     끊겨 보입니다. 그래서 한도 안의 **마지막 문장 끝(. ! ? ~)** 에서 자릅니다. 문장 끝이
     없으면 글자 단위로 줄이고 "..."을 붙입니다.
     """
-    text = (text or "").strip().replace("\n", " ")
+    if not isinstance(text, str):
+        text = "" if text is None else str(text)
+    text = text.strip().replace("\r", " ").replace("\n", " ")
     if len(text.encode("utf-8")) <= MAXIMUM_COMMENT_BYTES:
         return text
 
@@ -195,29 +203,57 @@ def truncate_comment(text):
 # 칠한 비율이 이보다 낮으면 백지로 봅니다(512×512 에서 약 500픽셀 = 점 몇 개).
 BLANK_INK_RATIO = 0.002
 
+# 받는 그림의 한 변 상한입니다. 게임은 512 로 줄여 보냅니다(ArtworkPngEncoder).
+# 크기 제한만 두면 10KB 짜리 9000×9000 PNG 가 통과해 풀어 놓는 순간 수 GB 를 씁니다
+# (압축 폭탄). 같은 EC2 의 게임 서버까지 멈출 수 있어 해상도로도 막습니다.
+MAXIMUM_IMAGE_SIDE = 1024
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def png_dimensions(image_png):
+    """PNG 헤더(IHDR)에서 (가로, 세로)를 읽습니다. PNG 가 아니면 None.
+
+    픽셀을 풀지 않고 앞 24바이트만 봅니다 - Pillow 없이도, 풀기 전에 막을 수 있습니다.
+    """
+    if len(image_png) < 24 or not image_png.startswith(PNG_SIGNATURE) or image_png[12:16] != b"IHDR":
+        return None
+    width = int.from_bytes(image_png[16:20], "big")
+    height = int.from_bytes(image_png[20:24], "big")
+    return width, height
+
 
 def measure_ink(image_png):
-    """바탕색과 뚜렷이 다른 픽셀의 비율(0~1)입니다. Pillow 가 없으면 None 입니다.
+    """바탕색과 뚜렷이 다른 픽셀의 비율(0~1)입니다. 계산할 수 없으면 None 입니다.
 
     바탕은 가장 많은 색으로 봅니다 - 게임 캔버스 바탕은 흰색이 아니라 종이색이라
-    "흰색이 아닌 픽셀"로 세면 백지도 100% 칠한 그림이 됩니다.
+    "흰색이 아닌 픽셀"로 세면 백지도 100% 칠한 그림이 됩니다. 픽셀을 목록으로 펼치지
+    않고 색별 개수(getcolors)로 셉니다 - 메모리가 색 가짓수에만 비례합니다.
     """
     try:
         import io
-        from collections import Counter
 
         from PIL import Image
     except ImportError:
         return None
 
-    pixels = list(Image.open(io.BytesIO(image_png)).convert("RGB").getdata())
-    if not pixels:
+    try:
+        image = Image.open(io.BytesIO(image_png))
+        width, height = image.size
+        if width <= 0 or height <= 0 or max(width, height) > MAXIMUM_IMAGE_SIDE:
+            return None
+        colors = image.convert("RGB").getcolors(maxcolors=width * height)
+    except Exception:                                           # noqa: BLE001
         return None
-    background = Counter(pixels).most_common(1)[0][0]
-    ink = sum(1 for p in pixels
-              if max(abs(p[0] - background[0]), abs(p[1] - background[1]),
-                     abs(p[2] - background[2])) > 40)
-    return ink / len(pixels)
+    if not colors:
+        return None
+
+    total = sum(count for count, _ in colors)
+    background = max(colors, key=lambda item: item[0])[1]
+    ink = sum(count for count, c in colors
+              if max(abs(c[0] - background[0]), abs(c[1] - background[1]),
+                     abs(c[2] - background[2])) > 40)
+    return ink / total
 
 
 def is_blank(image_png):
@@ -226,14 +262,14 @@ def is_blank(image_png):
     return None if ratio is None else ratio < BLANK_INK_RATIO
 
 
-def describe_canvas(image_png):
-    """모델에게 줄 캔버스 참고 사항입니다.
+def describe_canvas(blank):
+    """모델에게 줄 캔버스 참고 사항입니다. `blank` 는 is_blank() 의 결과입니다.
 
     작은 비전 모델은 백지를 받고도 주제대로 이야기를 지어내곤 합니다(2026-09-26, 동화
     작가 페르소나가 백지에 "고양이가 꿈나라로 떠났답니다"). 칠한 면적은 계산으로 확실히
     알 수 있으므로 알려 줍니다.
     """
-    if is_blank(image_png):
+    if blank:
         return ("이 그림은 백지다. 선이나 색이 하나도 없다. 그림에 없는 것을 있다고 말하지 "
                 "않는다.")
     # 그림이 있으면 아무것도 알리지 않습니다. "캔버스의 약 5%가 칠해져 있다"를 붙였더니
@@ -305,10 +341,13 @@ def mock_evaluate(image_png):
     except ImportError:
         return {"score": 5, "seen": "", "matched": True, "comment": "모의 판정입니다."}
 
-    image = Image.open(io.BytesIO(image_png)).convert("L")
-    pixels = list(image.getdata())
-    painted = sum(1 for value in pixels if value < 240)
-    ratio = painted / max(1, len(pixels))
+    try:
+        # 픽셀 목록 대신 밝기 히스토그램(256칸)으로 셉니다.
+        histogram = Image.open(io.BytesIO(image_png)).convert("L").histogram()
+    except Exception:                                           # noqa: BLE001
+        return {"score": 0, "seen": "", "matched": False, "comment": "모의 판정: 그림을 읽지 못했습니다."}
+    painted = sum(histogram[:240])
+    ratio = painted / max(1, sum(histogram))
     score = min(MAXIMUM_SCORE, int(ratio / 0.22 * MAXIMUM_SCORE))
     return {
         "score": score,
@@ -318,8 +357,35 @@ def mock_evaluate(image_png):
     }
 
 
+def text_field(value):
+    """모델·요청이 준 값을 문자열로 받습니다. 문자열이 아니면 빈 문자열입니다."""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def raw_score(result):
+    """기본 규칙(0~10 정수) 점수를 읽습니다. 숫자가 아니거나 NaN·무한대면 0."""
+    value = result.get("score", 0)
+    if isinstance(value, bool):
+        return 0
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return 0
+    return int(value) if math.isfinite(value) else 0
+
+
+class BadRequest(Exception):
+    """400 번대로 돌려줄 입력 오류입니다."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "SSketchAi/1.0"
+    # 느리게 보내거나 연결만 열어 두는 상대가 스레드를 붙잡지 않게 합니다.
+    timeout = 30
 
     # 기본 로그가 요청마다 두 줄씩 찍혀 시끄럽습니다. 필요한 줄만 직접 찍습니다.
     def log_message(self, format, *args):                       # noqa: A002
@@ -373,7 +439,8 @@ class Handler(BaseHTTPRequestHandler):
     def _reject_unauthorized(self):
         """배포 서버 방어를 확인합니다. 거부했으면 True."""
         expected = os.environ["AI_CLIENT_TOKEN"]
-        if expected and self.headers.get("X-SSketch-Token", "") != expected:
+        given = self.headers.get("X-SSketch-Token", "")
+        if expected and not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
             self._send(401, {"error": "토큰이 맞지 않습니다"})
             return True
 
@@ -391,48 +458,79 @@ class Handler(BaseHTTPRequestHandler):
         if self._reject_unauthorized():
             return
 
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            self._evaluate()
+        except BadRequest as error:
+            self._send(error.status, {"error": str(error)})
+        except Exception as error:                              # noqa: BLE001
+            # 예상 못 한 입력·모델 응답이어도 연결을 그냥 끊지 않고 오류 JSON 을 돌려줍니다.
+            # 클라이언트는 실패로 보고 그 그림을 사람 평균만으로 둡니다.
+            print(f"[X] 처리 중 예외: {type(error).__name__}: {error}")
+            try:
+                self._send(500, {"error": "판정 서버 내부 오류"})
+            except Exception:                                   # noqa: BLE001
+                pass
+
+    def _read_body(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
         if length <= 0 or length > MAXIMUM_IMAGE_BYTES * 2:
-            self._send(413, {"error": "본문이 비었거나 너무 큽니다"})
-            return
+            raise BadRequest(413, "본문이 비었거나 너무 큽니다")
 
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8"))
-        except json.JSONDecodeError as error:
-            self._send(400, {"error": f"JSON 파싱 실패: {error}"})
-            return
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise BadRequest(400, f"JSON 파싱 실패: {error}")
+        if not isinstance(body, dict):
+            raise BadRequest(400, "본문은 JSON 객체여야 합니다")
+        return body
 
-        prompt_text = (body.get("promptText") or "").strip()
-        image_base64 = body.get("imagePngBase64") or ""
-        artwork_id = body.get("artworkId") or "-"
+    def _evaluate(self):
+        body = self._read_body()
+
+        prompt_text = text_field(body.get("promptText"))
+        image_base64 = body.get("imagePngBase64")
+        artwork_id = text_field(body.get("artworkId")) or "-"
+        persona_id = body.get("persona")
 
         # 페르소나가 오면 그 캐릭터의 기준(0~5점)으로 채점합니다. 없거나 모르는 id 면
         # 기존 기본 규칙(0~10)을 씁니다 - eval 도구와 옛 클라이언트가 그대로 동작합니다.
-        persona = personas.find(body.get("persona"))
+        persona = personas.find(persona_id if isinstance(persona_id, str) else None)
         if persona is None and os.environ["AI_REQUIRE_PERSONA"] == "1":
-            self._send(400, {"error": "persona 가 필요합니다"})
-            return
+            raise BadRequest(400, "persona 가 필요합니다")
 
         if not prompt_text:
-            self._send(400, {"error": "promptText 가 비었습니다"})
-            return
+            raise BadRequest(400, "promptText 가 비었습니다")
+        if not isinstance(image_base64, str) or not image_base64:
+            raise BadRequest(400, "imagePngBase64 가 비었습니다")
 
         try:
             image_png = base64.b64decode(image_base64, validate=True)
         except Exception:                                       # noqa: BLE001
-            self._send(400, {"error": "imagePngBase64 를 디코딩할 수 없습니다"})
-            return
+            raise BadRequest(400, "imagePngBase64 를 디코딩할 수 없습니다")
 
         if not image_png:
-            self._send(400, {"error": "이미지가 비었습니다"})
-            return
+            raise BadRequest(400, "이미지가 비었습니다")
         if len(image_png) > MAXIMUM_IMAGE_BYTES:
-            self._send(413, {"error": f"이미지가 {MAXIMUM_IMAGE_BYTES} 바이트를 넘습니다"})
-            return
+            raise BadRequest(413, f"이미지가 {MAXIMUM_IMAGE_BYTES} 바이트를 넘습니다")
+
+        # 픽셀을 풀기 전에 헤더로 해상도를 봅니다(압축 폭탄 방지). 모의 판정에도 같습니다.
+        size = png_dimensions(image_png)
+        if size is None:
+            raise BadRequest(400, "PNG 이미지가 아닙니다")
+        if min(size) <= 0 or max(size) > MAXIMUM_IMAGE_SIDE:
+            raise BadRequest(413, f"이미지 해상도 {size[0]}x{size[1]} 는 받을 수 없습니다 "
+                                  f"(한 변 {MAXIMUM_IMAGE_SIDE} 이하)")
 
         started = time.time()
+        mock = os.environ["AI_MOCK"] == "1"
 
-        if os.environ["AI_MOCK"] == "1":
+        # 백지인지는 한 번만 계산합니다(모델에 줄 참고 사항과 점수 고정 둘 다에 씁니다).
+        blank = bool(persona) and not mock and is_blank(image_png) is True
+
+        if mock:
             result = mock_evaluate(image_png)
             source, error = "mock", None
         else:
@@ -443,18 +541,26 @@ class Handler(BaseHTTPRequestHandler):
 
             model = os.environ["AI_MODEL"]
             timeout = float(os.environ["AI_TIMEOUT_SEC"])
+            budget = float(os.environ["AI_BUDGET_SEC"])
             rules = personas.system_rules(persona) if persona else None
             # 페르소나 채점에만 캔버스 참고 사항을 붙입니다. 기본 규칙은 측정된 그대로 둡니다.
-            notes = describe_canvas(image_png) if persona else None
+            notes = describe_canvas(blank) if persona else None
             result, _, error = call_gms(key, prompt_text, image_png, model, timeout, rules, notes)
 
-            # 한 번만 다시 시도합니다. 아침 페이즈가 60초라 더 붙잡고 있을 수 없습니다.
+            # 남은 시간이 있을 때만 한 번 다시 시도합니다. 게임은 15초 뒤 포기하므로 그 뒤에
+            # 돌아오는 답은 크레딧만 쓰고 버려집니다.
             if error is not None:
-                print(f"  재시도: {error}")
-                result, _, error = call_gms(key, prompt_text, image_png, model, timeout, rules, notes)
+                remaining = budget - (time.time() - started)
+                if remaining >= 2.0:
+                    print(f"  재시도: {error}")
+                    result, _, error = call_gms(key, prompt_text, image_png, model,
+                                                min(timeout, remaining), rules, notes)
             source = "gms"
 
         elapsed_ms = int((time.time() - started) * 1000)
+
+        if error is None and not isinstance(result, dict):
+            error = "모델 응답이 JSON 객체가 아닙니다"
 
         if error is not None or result is None:
             print(f"[X] artwork={artwork_id} prompt={prompt_text!r} {elapsed_ms}ms {error}")
@@ -463,33 +569,33 @@ class Handler(BaseHTTPRequestHandler):
             self._send(502, {"error": error or "판정 실패", "elapsedMs": elapsed_ms})
             return
 
-        blank = bool(persona) and source != "mock" and is_blank(image_png) is True
+        matched = personas.as_bool(result.get("matched"))
+        seen = text_field(result.get("seen"))
+        comment = result.get("comment")
+
         if blank:
             # 백지 점수는 페르소나 기준표대로 고정합니다. 작은 모델은 "백지 1점" 같은 규칙을
             # 자주 어깁니다(gpt-4.1-nano 의 다정한 선생님이 0점). 백지는 계산으로 확실히 알
             # 수 있으니 모델에 맡기지 않습니다. 한 줄 평은 모델의 것을 그대로 씁니다.
             score = personas.to_half_points(persona["blank_score"])
-            result["matched"] = False
-            result["seen"] = ""
-        elif persona and source != "mock":
+            matched = False
+            seen = ""
+        elif persona and not mock:
             # 페르소나는 0~5점(0.5 단위)으로 답합니다. 0.5점 단위 정수로 바꿉니다.
             score = personas.to_half_points(result.get("score", 0))
         else:
-            try:
-                score = int(result.get("score", 0))
-            except (TypeError, ValueError):
-                score = 0
+            score = raw_score(result)
 
-        if persona and source != "mock" and persona.get("composer") == "robot":
+        if persona and not mock and persona.get("composer") == "robot":
             # 채점 로봇은 모델이 준 예/아니오 판정으로 점수와 문장을 서버가 만듭니다.
-            score, result["comment"] = personas.compose_robot(result, blank)
+            score, comment = personas.compose_robot(result, blank)
 
         payload = {
             "persona": persona["id"] if persona else "",
             "score": max(0, min(MAXIMUM_SCORE, score)),
-            "matched": bool(result.get("matched", False)),
-            "seen": (result.get("seen") or "").strip(),
-            "comment": truncate_comment(result.get("comment")),
+            "matched": matched,
+            "seen": seen,
+            "comment": truncate_comment(comment),
             "model": os.environ["AI_MODEL"],
             "source": source,
             "elapsedMs": elapsed_ms,
@@ -497,6 +603,7 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[O] artwork={artwork_id} prompt={prompt_text!r} persona={payload['persona'] or '-'} "
               f"score={payload['score']} seen={payload['seen']!r} {elapsed_ms}ms")
         self._send(200, payload)
+
 
 
 def main():

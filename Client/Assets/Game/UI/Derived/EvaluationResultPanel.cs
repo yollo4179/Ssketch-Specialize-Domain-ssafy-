@@ -58,6 +58,8 @@ public sealed class EvaluationResultPanel : MonoBehaviour
     // 덮고 문장 전체를 큰 글씨로 보여 줍니다. 프리팹을 바꾸지 않도록 처음 열 때 코드로
     // 만듭니다.
     private const string CommentHintText = "W/S 선택 · Space 크게 보기";
+    private const float CommentHintRightInset = 90f;
+    private const float ExtraRowsBottomShift = 10f;
     private const float ZoomFontSize = 30f;
     private const float ZoomMinimumFontSize = 18f;
     private readonly List<string> _lineIndices = new List<string>();
@@ -278,6 +280,13 @@ public sealed class EvaluationResultPanel : MonoBehaviour
         _hintLabel.color = WithAlpha(title.color, CollapsedAlpha);
         _hintLabel.raycastTarget = false;
         _hintLabel.gameObject.SetActive(false);
+
+        // 제목 칸을 그대로 복제하면 오른쪽 끝이 결과 창 종이 가장자리(오른쪽 약 283px)를
+        // 넘어 오른쪽 정렬한 안내가 종이 밖에 걸칩니다. 오른쪽 끝만 안으로 당깁니다.
+        var hintRect = (RectTransform)hint.transform;
+        Vector2 offsetMax = hintRect.offsetMax;
+        offsetMax.x -= CommentHintRightInset;
+        hintRect.offsetMax = offsetMax;
     }
 
     /// <summary>크게 보기 상자를 처음 쓸 때 만듭니다. 결과 창의 종이 그림과 한줄평 글꼴을
@@ -503,8 +512,10 @@ public sealed class EvaluationResultPanel : MonoBehaviour
             return;
         }
 
+        // 마지막 줄을 조금 더 내려 줄 간격을 벌립니다(5줄이면 약 57px). 원래 자리 그대로
+        // 나누면 줄이 겹쳐 보입니다. 이전·다음 버튼 윗변(-307)보다는 위에 머뭅니다.
         Vector2 first = _rowHomePositions[0];
-        Vector2 last = _rowHomePositions[_prefabRowCount - 1];
+        Vector2 last = _rowHomePositions[_prefabRowCount - 1] + new Vector2(0f, -ExtraRowsBottomShift);
         for (int i = 0; i < visibleCount && i < _rowRects.Count; i++)
         {
             if (_rowRects[i] == null) continue;

@@ -13,6 +13,8 @@
 기준들은 아직 측정되지 않았습니다.
 """
 
+import math
+
 COMMON_RULES = (
     "너는 파티 게임 'SSketch'의 그림 심사위원이다. 아래 캐릭터를 끝까지 연기한다.\n"
     "플레이어는 마우스로 60초 안에 그림을 그렸다. 서툰 낙서가 정상이다.\n"
@@ -281,6 +283,21 @@ def system_rules(persona):
     )
 
 
+def as_bool(value):
+    """모델이 준 참/거짓을 해석합니다.
+
+    작은 모델은 true 대신 "false"·"아니오" 같은 문자열을 넣기도 합니다. bool("false") 는
+    True 라서 그대로 쓰면 틀린 판정이 맞은 판정으로 뒤집힙니다.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value == value and value != 0
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "yes", "y", "1", "예", "네", "o")
+    return False
+
+
 def compose_robot(result, blank):
     """채점 로봇의 점수(0.5점 단위 정수)와 한 줄 평을 판정 결과로 계산합니다.
 
@@ -289,9 +306,9 @@ def compose_robot(result, blank):
     if blank:
         return 0, "분석 결과: 입력 없음. 0점. 삐빅."
 
-    noun = bool(result.get("matched"))
-    adjective = bool(result.get("adjective"))
-    clean = bool(result.get("clean"))
+    noun = as_bool(result.get("matched"))
+    adjective = as_bool(result.get("adjective"))
+    clean = as_bool(result.get("clean"))
     points = (3 if noun else 0) + (1 if adjective else 0) + (1 if clean else 0)
     comment = (
         f"분석 결과: 명사 {'일치' if noun else '불일치'}, "
@@ -306,5 +323,8 @@ def to_half_points(score):
     try:
         value = float(score)
     except (TypeError, ValueError):
+        return 0
+    # NaN·무한대는 int() 에서 예외가 나거나 극단값이 됩니다. 판정 없음(0)으로 봅니다.
+    if not math.isfinite(value):
         return 0
     return max(0, min(10, int(round(value * 2))))
