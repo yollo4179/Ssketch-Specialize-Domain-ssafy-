@@ -128,7 +128,7 @@ void GameLoopService::Stop(
 
 bool GameLoopService::SetTotalRounds(uint8 totalRounds)
 {
-	if (totalRounds != 3 && totalRounds != 5)
+	if (totalRounds != 1 && totalRounds != 3 && totalRounds != 5)
 		return false;
 	std::lock_guard<std::mutex> lock(_mutex);
 	if (_running)
@@ -257,7 +257,7 @@ bool GameLoopService::AcceptTransitionReady(
 
 uint8 GameLoopService::ResolveTotalRounds(uint8 totalRounds)
 {
-	return totalRounds == 5 ? 5 : 3;
+	return totalRounds == 1 || totalRounds == 5 ? totalRounds : 3;
 }
 
 uint32 GameLoopService::GetDurationMilliseconds(GameLoopPhase phase)

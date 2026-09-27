@@ -6,7 +6,7 @@
 
 - 기준 규칙: `Docs/UI_DEVELOPMENT_RULES.md` (레이어, enum 바인딩, 이름, 리스너 해제)
 - 와이어 계약: 저장소 루트 `PACKET_SPEC.md` (**코드보다 우선**)
-- 게임 규칙: `Docs/Project/Design/GAMEPLAY_SPEC.md` (4인 세션, 기본 3라운드·5라운드 선택)
+- 게임 규칙: `Docs/Project/Design/GAMEPLAY_SPEC.md` (4인 세션, 기본 3라운드, 1/5라운드 선택 가능)
 - 아트 원본: `Client/Art/UI/Export/DayTheme/` (같은 폴더 `README.md`에 임포트 규칙)
 - **디자인 킷: `Client/Art/UI/Mockups/daytime-ui-component-kit-v11.md`** — 색, 컴포넌트
   상태, 화면 동작의 기준. 이 문서와 킷이 어긋나면 킷을 따르고 이 문서를 고친다.
@@ -107,7 +107,7 @@ _randomJoinButton.interactable = HasProfile;
 
 | 시안 항목 | 와이어 상태 | 이 명세의 처리 |
 |---|---|---|
-| 라운드 3/5 | 필드 없음 | `gameModeIdentifier`에 라운드 수를 그대로 싣는다 (`3` 또는 `5`). 목록 표시는 `{gameModeIdentifier}R` |
+| 라운드 1/3/5 | 필드 없음 | `gameModeIdentifier`에 라운드 수를 그대로 싣는다 (`1`, `3`, `5`). 목록 표시는 `{gameModeIdentifier}R` |
 | 방 코드 검색 | 필드 없음 | `RoomListResponse`로 받은 목록을 **클라이언트에서 필터**한다. 검색 키는 `roomIdentifier`의 10진 문자열과 방 제목 부분 일치 |
 | 인원 `n/4` | `maximumPlayers` 존재 | 생성 요청은 항상 `4`로 고정한다 (GAMEPLAY_SPEC "Four-player target session") |
 | 대기 중 / 게임 중 | `state` 존재 | `Waiting`→대기 중, `Loading`/`Playing`/`Finished`→게임 중 |
@@ -120,7 +120,7 @@ C++ 서버를 직접 읽고 확인했다. 아래 네 항목은 **`Server/` 아�
 | 확인한 것 | 서버 코드 | 결론 |
 |---|---|---|
 | 최대 인원 4 | `RoomTypes.h:19-20` — `MinRoomPlayerCount = 1`, `MaxRoomPlayerCount = 6`. `Room.cpp:19`에서 범위 검사 | 4는 통과. 변경 불필요 |
-| 라운드를 `gameModeIdentifier`에 싣기 | `Room.cpp:63`이 그대로 저장(`m_gameModeIdentifier`)하고 `RoomHandler.cpp:227·852`가 응답·목록에 그대로 돌려준다. **검증 코드가 없다** | 3·5를 보내면 그대로 왕복한다. 변경 불필요 |
+| 라운드를 `gameModeIdentifier`에 싣기 | `Room.cpp:63`이 그대로 저장(`m_gameModeIdentifier`)하고 `RoomHandler.cpp:227·852`가 응답·목록에 그대로 돌려준다. **검증 코드가 없다** | 1·3·5를 보내면 그대로 왕복한다. 변경 불필요 |
 | 방 코드 검색 1단계 | 서버에 코드 개념 없음 | 클라이언트 필터라 서버 무관 |
 | 나머지 | 표시·레이아웃 | 서버 무관 |
 
@@ -160,7 +160,7 @@ Ending(5)`이라 **라운드 값 3과 5가 `WaitingRoom`·`Ending`과 정확히 
 
 합의가 늦어지면 두 가지 선택지가 있다.
 
-1. 그대로 3·5를 보낸다 — 오늘은 동작하고, 위 위험을 문서에 남긴다. (권장)
+1. 그대로 1·3·5를 보낸다 — 오늘은 동작하고, 위 위험을 문서에 남긴다. (권장)
 2. `info.SceneId`를 존중하는 코드가 생길 때를 대비해 `103`·`105`처럼 `eSceneId` 범위
    밖 값을 보낸다 — 잘못 쓰이면 조용히 엔딩으로 가는 대신 `SceneCatalog`가 예외를
    던져 **크게 실패한다.** 대신 `{n}R` 표시에서 100을 빼는 규칙이 붙어 지저분하다.
@@ -177,7 +177,7 @@ Ending(5)`이라 **라운드 값 3과 5가 `WaitingRoom`·`Ending`과 정확히 
 |---|---|---|
 | 머리말 | `게임 호스트` / `방 만들기` 2단 라벨 | 없음 |
 | 방 이름 | `TMP_InputField` | `input_paper_blank.png` (Sliced) |
-| 라운드 선택 | 좌우 화살표 선택기 (`3라운드` / `5라운드`) | `selector_paper_arrows_blank.png` (Sliced) |
+| 라운드 선택 | 좌우 화살표 선택기 (`1라운드` / `3라운드` / `5라운드`) | `selector_paper_arrows_blank.png` (Sliced) |
 | 공개 여부 | 좌우 화살표 선택기 (`공개` / `비공개`) | 같음 |
 | 비밀번호 | `TMP_InputField` (`ContentType.Password`) | `input_paper_blank.png` |
 | 하단 버튼 | `뒤로 가기` / `방 만들기`를 나란히 배치. 생성 버튼에 `icon_play.png` | `button_wood_*.png` |
@@ -230,7 +230,7 @@ public sealed class UIOptionSelector : MonoBehaviour
   내고, 양쪽 화살표 모두 항상 활성이다.
 - 화살표는 42×42px, 중심 pivot으로 회전하고 양쪽 끝에서 34px 안쪽에 둔다. 가장자리
   pivot을 회전해 위아래 시각 중심이 어긋나는 배치는 금지한다.
-- 라운드 선택기 라벨은 `{ "3라운드", "5라운드" }`, 값은 `{ 3, 5 }`. 초기값 `3라운드`.
+- 라운드 선택기 라벨은 `{ "1라운드", "3라운드", "5라운드" }`, 값은 `{ 1, 3, 5 }`. 초기값 `3라운드`.
 - 공개 여부 선택기 라벨은 `{ "공개", "비공개" }`. 초기값 `공개`.
 - 두 화면 이상에서 쓰이므로 `UI/Derived`가 아니라 공통 `UI/Runtime`에 둔다.
 
@@ -323,7 +323,7 @@ private enum ScrollRects    { RoomScrollView }
   폭 비율: 자물쇠 `0.09` / 제목 `0.39` / 라운드 `0.17` / 인원 `0.15` / 상태 `0.20`.
 - `방 제목` 열 머리말과 각 행의 제목은 다른 정보 열과 마찬가지로 가운데 정렬한다.
 - 자물쇠: `isPrivateRoom`이면 `icon_lock.png` 표시, 아니면 `GameObject.SetActive(false)`.
-- 라운드: `{gameModeIdentifier}R`. 값이 3·5가 아니면 그대로 숫자를 붙여 표시한다.
+- 라운드: `{gameModeIdentifier}R`. 값이 1·3·5가 아니면 그대로 숫자를 붙여 표시한다.
 - 인원: `{playerCount}/{maximumPlayers}`.
 - 상태 칩: `status_chip_tintable.png` 한 장에 색만 입힌다.
   대기 중 `#C8D8A9` + 어두운 갈색 글자, 게임 중 `#D7A397` + 짙은 붉은색 글자.
@@ -534,7 +534,7 @@ Alpha 60%). 호버의 붉은 크레용 밑줄은 별도 `Image`를 두고 `Event
 | 질문 | 결정 |
 |---|---|
 | 좌측 메뉴 대응 | `게임 호스트`→방 만들기, `온라인 플레이`→방 목록, `게임 참가`→랜덤 참가 유지. §2 |
-| 라운드 필드 | **`gameModeIdentifier`에 `3`/`5`를 그대로 싣는다** (§3의 권장안). `103/105` 안은 쓰지 않는다. 서버 코드 수정 없음 |
+| 라운드 필드 | **`gameModeIdentifier`에 `1`/`3`/`5`를 그대로 싣는다** (§3의 권장안). 별도 인코딩은 쓰지 않는다. |
 | 최대 인원 | **4 고정.** 서버는 1~6을 받으므로 제약 없다 |
 | 방 코드 | **서버가 6자리 코드를 발급한다.** 서버 담당이 이번 건에 한해 서버 수정을 허가했다 — 설계는 §12 |
 | Esc 처리 | **`UIModal`에 가상 훅 + §6.1 A안 확정.** `UIManager.TopModal`을 더하고 바깥에서 `OnEscape()`를 부른다 |
@@ -575,7 +575,7 @@ Alpha 60%). 호버의 붉은 크레용 밑줄은 별도 `Image`를 두고 `Event
 `AGENTS.md`의 검증 절차를 이 화면에 맞춘 것이다. **실제로 돌린 것만 통과로 적는다.**
 
 1. Unity 컴파일 완료, Console에 새 에러·경고 없음
-2. `StartScene` Play Mode에서: 방 만들기 → 3/5라운드·공개/비공개 전환 → 제출 →
+2. `StartScene` Play Mode에서: 방 만들기 → 1/3/5라운드·공개/비공개 전환 → 제출 →
    서버 왕복까지 확인.
    **서버 왕복은 서버 기동이 전제다.** `CURRENT_STATE.md` §검증되지 않은 것에
    "서버-클라이언트 실제 접속·방 입장 (서버 미기동)"이 아직 열려 있다. 서버를 못 띄우면

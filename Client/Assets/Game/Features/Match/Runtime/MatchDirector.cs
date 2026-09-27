@@ -18,7 +18,7 @@ public sealed class MatchDirector
     /// <summary>기존 호출부를 위한 로컬 참가자 라벨입니다.</summary>
     public static string LocalPlayerLabel => MatchIdentity.LocalLabel;
 
-    /// <summary>완전판 §1: 기본 3라운드(5라운드 선택 가능 — 아직 선택 UI 없음).</summary>
+    /// <summary>기본 3라운드이며 방 생성 시 1/3/5라운드를 선택할 수 있습니다.</summary>
     public const int DefaultTotalRounds = 3;
 
     private readonly List<MatchParticipant> _participants;
