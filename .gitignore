@@ -19,3 +19,10 @@ AiService/**/__pycache__/
 AiService/eval/images/
 # 샌드박스에서 판정한 손그림 표본. 측정 케이스로 쓸 것만 골라 eval 쪽으로 옮기십시오.
 AiService/eval/samples/
+# Quick Draw 학습 데이터와 중간 산출물(수백 MB). 쓰는 모델은 AiService/models/ 에 따로 둡니다.
+AiService/quickdraw_train/raw/
+AiService/quickdraw_train/*.npz
+AiService/quickdraw_train/*.pt
+AiService/quickdraw_train/*.onnx
+AiService/quickdraw_train/*.json
+AiService/quickdraw_train/*.log
