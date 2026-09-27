@@ -32,6 +32,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import personas
+import quickdraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -61,6 +62,9 @@ DEFAULTS = {
     "AI_RATE_PER_MIN": "0",
     # 1 이면 persona 가 없는 요청(기본 규칙)을 거부합니다. 측정 도구(eval)는 로컬에서만 씁니다.
     "AI_REQUIRE_PERSONA": "0",
+    # 1 이면 Quick Draw 분류기(quickdraw.py)로 주제 명사를 먼저 확인해 모델에 알려 줍니다.
+    # 0 이면 끕니다(측정에서 전후를 비교할 때). 모델·의존성이 없으면 켜 있어도 조용히 건너뜁니다.
+    "AI_QUICKDRAW": "1",
 }
 
 # 최대 점수와 한 줄 평 길이는 클라이언트 쪽 EvaluationProtocol 과 맞춰야 합니다
@@ -406,6 +410,7 @@ class Handler(BaseHTTPRequestHandler):
                 "model": os.environ["AI_MODEL"],
                 "mock": os.environ["AI_MOCK"] == "1",
                 "hasKey": bool(read_key()),
+                "quickdraw": os.environ["AI_QUICKDRAW"] == "1" and quickdraw.is_available(),
             })
             return
 
@@ -530,6 +535,15 @@ class Handler(BaseHTTPRequestHandler):
         # 백지인지는 한 번만 계산합니다(모델에 줄 참고 사항과 점수 고정 둘 다에 씁니다).
         blank = bool(persona) and not mock and is_blank(image_png) is True
 
+        # 주제 명사를 그렸는지는 Quick Draw 분류기가 봅니다. gpt-4.1-nano 는 60초 낙서에서
+        # 명사를 자주 놓쳐(사람 낙서 40장 중 35%만 알아봄, 분류기는 75%) 윤곽을 그린 그림과
+        # 선 몇 개가 같은 점수를 받았습니다. 채점 기준은 그대로 두고, 알아본 사실만 모델에
+        # 알리고 matched 를 확정합니다. 판정할 수 없는 명사면 None 이고 예전과 같습니다.
+        qd_probability = None
+        if persona and not mock and not blank and os.environ["AI_QUICKDRAW"] == "1":
+            qd_probability = quickdraw.noun_probability(image_png, prompt_text)
+        qd_recognized = qd_probability is not None and qd_probability >= quickdraw.RECOGNIZED_PROBABILITY
+
         if mock:
             result = mock_evaluate(image_png)
             source, error = "mock", None
@@ -545,6 +559,10 @@ class Handler(BaseHTTPRequestHandler):
             rules = personas.system_rules(persona) if persona else None
             # 페르소나 채점에만 캔버스 참고 사항을 붙입니다. 기본 규칙은 측정된 그대로 둡니다.
             notes = describe_canvas(blank) if persona else None
+            if qd_recognized:
+                noun = quickdraw.noun_of(prompt_text)
+                notes = (f"낙서 인식기가 이 그림에서 '{noun}'을(를) 알아봤다. 주제의 명사는 그려져 "
+                         f"있는 것으로 보고 matched 는 true 로 한다. 형용사와 나머지는 네 기준대로 본다.")
             result, _, error = call_gms(key, prompt_text, image_png, model, timeout, rules, notes)
 
             # 남은 시간이 있을 때만 한 번 다시 시도합니다. 게임은 15초 뒤 포기하므로 그 뒤에
@@ -569,6 +587,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(502, {"error": error or "판정 실패", "elapsedMs": elapsed_ms})
             return
 
+        if qd_recognized:
+            # 모델이 참고 사항을 무시해도 명사 인식은 분류기 판단으로 확정합니다. 채점 로봇은
+            # 이 값으로 점수를 계산하므로(compose_robot) result 에도 적습니다.
+            result["matched"] = True
         matched = personas.as_bool(result.get("matched"))
         seen = text_field(result.get("seen"))
         comment = result.get("comment")
@@ -601,7 +623,9 @@ class Handler(BaseHTTPRequestHandler):
             "elapsedMs": elapsed_ms,
         }
         print(f"[O] artwork={artwork_id} prompt={prompt_text!r} persona={payload['persona'] or '-'} "
-              f"score={payload['score']} seen={payload['seen']!r} {elapsed_ms}ms")
+              f"score={payload['score']} matched={matched} "
+              f"qd={'-' if qd_probability is None else f'{qd_probability:.2f}'} "
+              f"seen={payload['seen']!r} {elapsed_ms}ms")
         self._send(200, payload)
 
 

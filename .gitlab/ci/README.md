@@ -121,8 +121,9 @@ AI 평가자(방 만들기의 "인공지능 평가자")가 쓰는 판정 프록�
 
 1. **EC2에 Python 3.10 이상을 모든 사용자용으로 설치**하고 PATH에 추가합니다. 서비스가
    LocalSystem으로 실행되므로 사용자 전용 설치나 Microsoft Store 별칭은 쓸 수 없습니다.
-   Job이 Python을 찾지 못하면 이 안내와 함께 실패합니다. 백지 판정용 Pillow는 Job이
-   `pip install`로 설치하며, 실패해도 배포는 계속됩니다(백지 처리만 생략).
+   Job이 Python을 찾지 못하면 이 안내와 함께 실패합니다. 백지 판정용 Pillow와 Quick Draw
+   명사 분류기용 numpy·onnxruntime은 Job이 `pip install`로 설치하고, 서비스 파이썬에서
+   import가 안 되면 서비스를 멈추기 전에 실패합니다.
 2. **EC2 보안 그룹에서 인바운드 TCP 8765를 엽니다**(AWS 콘솔 → EC2 → 인스턴스 →
    보안 → 보안 그룹 → 인바운드 규칙 편집). Windows 방화벽 규칙은 Job이 만듭니다.
 3. **CI/CD 변수 두 개를 등록합니다**(Settings > CI/CD > Variables, Masked·Protected).

@@ -59,7 +59,15 @@ if ([string]::IsNullOrWhiteSpace($aiDeployPath)) {
 }
 
 $sourceDirectory = Join-Path $projectDirectory 'AiService'
-$sourceFiles = @('server.py', 'personas.py')
+# 하위 폴더가 있는 항목(모델)도 같은 상대 경로로 배포·백업·복구합니다.
+$sourceFiles = @('server.py', 'personas.py', 'quickdraw.py', 'models\QuickDraw101.onnx')
+
+function Copy-RelativeFile {
+    param([string]$FromRoot, [string]$ToRoot, [string]$RelativePath)
+    $target = Join-Path $ToRoot $RelativePath
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $FromRoot $RelativePath) -Destination $target -Force
+}
 foreach ($file in $sourceFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $sourceDirectory $file) -PathType Leaf)) {
         throw "AI service source was not found: $file"
@@ -72,10 +80,14 @@ Write-Host "Using Python: $python"
 # 백지 판정(칠한 면적 계산)에 Pillow 를 씁니다. 없으면 백지가 모델에 그대로 넘어가
 # 페르소나 기준표의 백지 점수가 지켜지지 않으므로, 서비스가 쓸 그 파이썬에서 import 까지
 # 확인하고 안 되면 배포를 멈춥니다(서비스는 멈추기 전이라 이전 버전이 그대로 돕니다).
-& $python -m pip install --disable-pip-version-check --quiet pillow
-& $python -c "import PIL"
+#
+# numpy·onnxruntime 은 Quick Draw 명사 분류기(quickdraw.py)가 씁니다. 없어도 판정 서버는 돌지만
+# 명사 인식이 모델(gpt-4.1-nano)에만 맡겨져 윤곽 있는 그림과 낙서의 점수 차가 사라지므로
+# 같은 방식으로 확인합니다.
+& $python -m pip install --disable-pip-version-check --quiet pillow numpy onnxruntime
+& $python -c "import PIL, numpy, onnxruntime"
 if ($LASTEXITCODE -ne 0) {
-    throw "Pillow is not importable by $python. Run '$python -m pip install pillow' on this server and rerun the job."
+    throw "Pillow/numpy/onnxruntime are not importable by $python. Run '$python -m pip install pillow numpy onnxruntime' on this server and rerun the job."
 }
 
 $serviceEnvironment = @(
@@ -121,16 +133,15 @@ $backupDirectory = Join-Path $aiDeployPath 'previous'
 New-Item -ItemType Directory -Force -Path $backupDirectory | Out-Null
 $backedUp = @()
 foreach ($file in $sourceFiles) {
-    $current = Join-Path $aiDeployPath $file
-    if (Test-Path -LiteralPath $current -PathType Leaf) {
-        Copy-Item -LiteralPath $current -Destination $backupDirectory -Force
+    if (Test-Path -LiteralPath (Join-Path $aiDeployPath $file) -PathType Leaf) {
+        Copy-RelativeFile -FromRoot $aiDeployPath -ToRoot $backupDirectory -RelativePath $file
         $backedUp += $file
     }
 }
 
 try {
     foreach ($file in $sourceFiles) {
-        Copy-Item -LiteralPath (Join-Path $sourceDirectory $file) -Destination $aiDeployPath -Force
+        Copy-RelativeFile -FromRoot $sourceDirectory -ToRoot $aiDeployPath -RelativePath $file
     }
     if (-not [string]::Equals([IO.Path]::GetFullPath($winSWSource),
             [IO.Path]::GetFullPath($winSWExecutable), [StringComparison]::OrdinalIgnoreCase)) {
@@ -205,6 +216,9 @@ try {
     }
     Write-Host "AI judge is up: model=$($health.model) hasKey=$($health.hasKey)"
     if (-not $health.hasKey) { throw "AI judge started without a GMS key." }
+    if (-not $health.quickdraw) {
+        Write-Warning "Quick Draw noun classifier is not loaded; noun recognition falls back to the vision model only."
+    }
 }
 catch {
     $deploymentError = $_
@@ -212,7 +226,7 @@ catch {
     # 판정 서버가 꺼져 있으면 게임은 AI 점수 없이(사람 평균만으로) 진행됩니다.
     try {
         foreach ($file in $backedUp) {
-            Copy-Item -LiteralPath (Join-Path $backupDirectory $file) -Destination $aiDeployPath -Force
+            Copy-RelativeFile -FromRoot $backupDirectory -ToRoot $aiDeployPath -RelativePath $file
         }
         if ($backedUp.Count -gt 0) { Write-Host 'Restored the previous AI service sources.' }
         $currentService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
