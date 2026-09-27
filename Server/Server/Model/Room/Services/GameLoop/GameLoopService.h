@@ -38,10 +38,10 @@ public:
 	// These are compile-time constants: REBUILD THE SERVER after editing. A
 	// client-only rebuild silently keeps the old lengths.
 	// =========================================================================
-	static constexpr uint32 DaytimeDurationSeconds = 10;          // Day / drawing
-	static constexpr uint32 NightDurationSeconds = 10;            // Night / mayhem
-	static constexpr uint32 DawnDurationSeconds = 20;             // Morning / review
-	static constexpr uint32 EvaluationResultDurationSeconds = 10; // Morning / score readout
+	static constexpr uint32 DaytimeDurationSeconds = 30;          // Day / drawing
+	static constexpr uint32 NightDurationSeconds = 90;            // Night / mayhem
+	static constexpr uint32 DawnDurationSeconds = 30;             // Morning / review
+	static constexpr uint32 EvaluationResultDurationSeconds = 30; // Morning / score readout
 
 	// Not a phase length: how long the server waits for every client to report
 	// ready at a phase boundary before moving on without them.
