@@ -502,7 +502,7 @@ public sealed class GameLoopClientService : IGameLoopClientService
         _totalRounds > 0 && round >= 1 && round <= _totalRounds;
 
     private static bool ValidRounds(byte round, byte total) =>
-        (total == 3 || total == 5) && round >= 1 && round <= total;
+        (total == 1 || total == 3 || total == 5) && round >= 1 && round <= total;
 
     private static bool IsAllowedTransition(
         ServerGameLoopPhase from, ServerGameLoopPhase to) =>
