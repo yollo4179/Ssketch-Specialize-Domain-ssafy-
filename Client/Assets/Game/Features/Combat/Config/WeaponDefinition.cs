@@ -96,6 +96,12 @@ public sealed class WeaponDefinition
     [Tooltip("Model 의 회전 보정(도)입니다. 모델이 눕거나 뒤를 보고 있을 때 씁니다.")]
     public Vector3 ModelLocalEuler;
 
+    [Header("PICKUP socket pose")]
+    [Tooltip("소켓에 붙는 PICKUP 루트의 위치와 회전을 지정합니다.")]
+    public bool OverrideHeldRootPose;
+    public Vector3 HeldRootLocalPosition;
+    public Vector3 HeldRootLocalEuler;
+
     [Header("공통 수치")]
     [Tooltip("한 번 쓰고 다시 쓸 수 있게 되기까지의 시간(초)입니다. "
         + "완전판 §4.1: 사용 횟수 제한은 없고 등급·성능에 따라 쿨타임이 다릅니다.")]

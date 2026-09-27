@@ -209,9 +209,9 @@ public static class HeldItemUtility
     private static readonly Vector3 WeaponThirdPersonOffset = new Vector3(0.25f, 1.0f, 0.25f);
     private static readonly Vector3 MeleeThirdPersonOffset = new Vector3(0.22f, 0.95f, 0.22f);
     private static readonly Vector3 FirstPersonSocketOffset = new Vector3(0.28f, -0.22f, 0.55f);
-    private static readonly Vector3 GunPointLocalPosition = Vector3.zero;
-    // TEMP Sci-Fi 총의 축 보정은 모델 자식 대신 hand_R 아래 GunPoint에서만 관리한다.
-    private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-90f, -30f, 0f);
+    private static readonly Vector3 GunPointLocalPosition = new Vector3(0f, 0.15f, 0f);
+    // 오른손 기준으로 직접 맞춘 GunPoint pose를 사용한다. 추가 그립 회전은 적용하지 않는다.
+    private static readonly Quaternion GunPointLocalRotation = Quaternion.Euler(-90f, 0f, 153.7f);
     private static readonly Vector3 NetworkMeleeLocalPosition = new Vector3(0f, 0f, -0.04f);
     private static readonly Quaternion NetworkMeleeLocalRotation = Quaternion.Euler(-112f, -30f, 0f);
 
@@ -445,7 +445,7 @@ public static class HeldItemUtility
             if (existing.parent != rig.RightHand)
                 existing.SetParent(rig.RightHand, false);
             existing.localPosition = GunPointLocalPosition;
-            existing.localRotation = GunPointLocalRotation * rig.ItemGripCorrection;
+            existing.localRotation = GunPointLocalRotation;
             return existing;
         }
 
@@ -453,7 +453,7 @@ public static class HeldItemUtility
         Transform pointTransform = point.transform;
         pointTransform.SetParent(rig.RightHand, false);
         pointTransform.localPosition = GunPointLocalPosition;
-        pointTransform.localRotation = GunPointLocalRotation * rig.ItemGripCorrection;
+        pointTransform.localRotation = GunPointLocalRotation;
         return pointTransform;
     }
 

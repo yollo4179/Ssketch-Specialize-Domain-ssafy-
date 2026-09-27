@@ -162,8 +162,7 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
         if (attachment != null)
         {
             transform.SetParent(attachment, false);
-            transform.localPosition = Vector3.zero;
-            transform.localRotation = Quaternion.identity;
+            ApplyHeldRootPose();
         }
         else if (!held)
         {
@@ -203,8 +202,22 @@ public sealed class HostAuthorityObjectReplica : MonoBehaviour
         if (attachment == null || transform.parent == attachment) return;
 
         transform.SetParent(attachment, false);
-        transform.localPosition = Vector3.zero;
-        transform.localRotation = Quaternion.identity;
+        ApplyHeldRootPose();
+    }
+
+    private void ApplyHeldRootPose()
+    {
+        CatalogWeapon weapon = GetComponent<CatalogWeapon>();
+        if (weapon != null && weapon.TryGetHeldRootPose(out Vector3 position, out Quaternion rotation))
+        {
+            transform.localPosition = position;
+            transform.localRotation = rotation;
+        }
+        else
+        {
+            transform.localPosition = Vector3.zero;
+            transform.localRotation = Quaternion.identity;
+        }
     }
 
     private void Unsubscribe()

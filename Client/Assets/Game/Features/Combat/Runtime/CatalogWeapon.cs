@@ -203,6 +203,22 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
     public ePrefabId NetworkDefinitionId =>
         _weapon != null ? _weapon.NetworkDefinitionId : ePrefabId.NONE;
 
+    /// <summary>소켓에 붙는 PICKUP 루트의 자세입니다. 모델 자식은 변경하지 않습니다.</summary>
+    public bool TryGetHeldRootPose(out Vector3 position, out Quaternion rotation)
+    {
+        bool hasPose = _weapon != null && _weapon.OverrideHeldRootPose;
+        position = hasPose ? _weapon.HeldRootLocalPosition : Vector3.zero;
+        rotation = hasPose ? Quaternion.Euler(_weapon.HeldRootLocalEuler) : Quaternion.identity;
+        return hasPose;
+    }
+
+    private Vector3 GetHeldRootPosition()
+    {
+        return TryGetHeldRootPose(out Vector3 position, out _)
+            ? position
+            : new Vector3(0f, 0f, IsRanged ? 0.1f : -0.05f);
+    }
+
     public float InteractionRange => _pickupDistance;
 
     public string InteractPromptText =>
@@ -657,9 +673,7 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
 
         if (transform.parent != _socket) transform.SetParent(_socket, false);
 
-        transform.localPosition = IsRanged
-            ? new Vector3(0f, 0f, 0.1f)
-            : new Vector3(0f, 0f, -0.05f);
+        transform.localPosition = GetHeldRootPosition();
 
         if (!_swinging) transform.localRotation = _restingLocalRotation;
         transform.localScale = Vector3.one;
@@ -685,7 +699,8 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         SetPhysicsActive(false);
 
         transform.SetParent(_socket, false);
-        transform.localPosition = Vector3.zero;
+        bool hasHeldPose = TryGetHeldRootPose(out Vector3 heldPosition, out Quaternion heldRotation);
+        transform.localPosition = hasHeldPose ? heldPosition : Vector3.zero;
 
         // 90도 눕히기는 <b>임시 원기둥 전용</b> 보정입니다 — 원기둥 프리미티브의 긴 축이
         // 세로(Y)라 소켓 앞(Z)을 겨누게 돌려 주는 것입니다.
@@ -701,9 +716,11 @@ public sealed class CatalogWeapon : MonoBehaviour, IHeldItem, IInteractable, IWe
         // 임시 형상이라도 <b>근접 무기는 눕히지 않습니다.</b> 눕히기는 총열을 앞으로
         // 겨누게 하려는 것인데, 방망이·곤봉은 손에 세워 쥐는 것이 맞는 자세입니다
         // (전용 프리팹 시절의 클럽도 회전 없이 들었습니다).
-        transform.localRotation = UsesPlaceholderShape && IsRanged
-            ? Quaternion.Euler(90f, 0f, 0f)
-            : Quaternion.identity;
+        transform.localRotation = hasHeldPose
+            ? heldRotation
+            : UsesPlaceholderShape && IsRanged
+                ? Quaternion.Euler(90f, 0f, 0f)
+                : Quaternion.identity;
         transform.localScale = Vector3.one;
         _restingLocalRotation = transform.localRotation;
     }
