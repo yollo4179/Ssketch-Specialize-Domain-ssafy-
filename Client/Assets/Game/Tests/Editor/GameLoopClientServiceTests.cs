@@ -200,6 +200,18 @@ public sealed class GameLoopClientServiceTests
     }
 
     [Test]
+    public void OneRoundLoopStart_IsAccepted()
+    {
+        _network.Publish(new GameLoopStartNotification(
+            10, 7, 1, 1, ServerGameLoopPhase.Daytime, 1000, 31000));
+
+        Assert.AreEqual(10u, _service.Current.GameLoopId);
+        Assert.AreEqual(1, _service.Current.CurrentRound);
+        Assert.AreEqual(1, _service.Current.TotalRounds);
+        Assert.AreEqual(GameLoopClientStatus.Running, _service.Current.Status);
+    }
+
+    [Test]
     public void NightItems_RetainEveryPlayerAndSuppressDuplicateOrConflictingGrants()
     {
         using var items = new NightItemGrantService(_network, _service, _session);
