@@ -29,7 +29,7 @@ using UnityEngine;
 /// 패턴으로 빼내 인스펙터에서 조정할 수 있게 합니다.
 ///
 /// 값의 근거는 완전판 기획서입니다 — §2 페이즈 비율 2:3:1, §7.3 기준값 60초,
-/// §2 기본 3라운드(옵션 5라운드).
+/// 기본 3라운드(방 생성 옵션 1/3/5라운드).
 /// </summary>
 public sealed class PhaseConfig : ScriptableObject
 {
@@ -41,7 +41,7 @@ public sealed class PhaseConfig : ScriptableObject
     [SerializeField, Min(1)] private int _nightRatio = 3;
     [SerializeField, Min(1)] private int _morningRatio = 1;
 
-    [Header("Match (완전판 §2: 기본 3라운드, 옵션 5라운드)")]
+    [Header("Match (기본 3라운드, 방 생성 옵션 1/3/5라운드)")]
     [SerializeField, Min(1)] private int _totalRounds = MatchDirector.DefaultTotalRounds;
 
     public float BaseSecondsPerRatioUnit => _baseSecondsPerRatioUnit;

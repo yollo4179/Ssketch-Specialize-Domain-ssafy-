@@ -59,7 +59,7 @@ public:
 	void SetEventSink(std::shared_ptr<IGameLoopEventSink> sink);
 	void Stop(GameLoopEndReason reason = GameLoopEndReason::Aborted, bool notifyClients = true);
 	bool SetTotalRounds(uint8 totalRounds);
-	bool SetTotalRound(uint32 totalRound) { return (totalRound == 3 || totalRound == 5) && SetTotalRounds(static_cast<uint8>(totalRound)); }
+	bool SetTotalRound(uint32 totalRound) { return (totalRound == 1 || totalRound == 3 || totalRound == 5) && SetTotalRounds(static_cast<uint8>(totalRound)); }
 	bool IsRunning() const;
 	GameLoopState GetState() const;
 	std::vector<NightItemGrant> GetNightItemGrants() const;

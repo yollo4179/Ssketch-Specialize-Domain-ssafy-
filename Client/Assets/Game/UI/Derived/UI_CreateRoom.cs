@@ -40,8 +40,9 @@ public sealed class UI_CreateRoom : UIWindow
     /// <summary>4인 세션 고정입니다 (`GAMEPLAY_SPEC.md`). 서버는 1~6을 받습니다.</summary>
     private const byte FixedMaximumPlayers = 4;
 
-    private static readonly string[] RoundLabels = { "3라운드", "5라운드" };
-    private static readonly byte[] RoundValues = { 3, 5 };
+    private static readonly string[] RoundLabels = { "1라운드", "3라운드", "5라운드" };
+    private static readonly byte[] RoundValues = { 1, 3, 5 };
+    private const int DefaultRoundIndex = 1;
     private static readonly string[] VisibilityLabels = { "공개", "비공개" };
     private const int PublicIndex = 0;
     private const int PrivateIndex = 1;
@@ -153,7 +154,7 @@ public sealed class UI_CreateRoom : UIWindow
     {
         _roomTitleInput.text = string.Empty;
         _passwordInput.text = string.Empty;
-        _roundSelector.SetIndexSilently(0);
+        _roundSelector.SetIndexSilently(DefaultRoundIndex);
         _aiEvaluatorSelector?.SetIndexSilently(AiEvaluatorOffIndex);
         _visibilitySelector.SetIndexSilently(PublicIndex);
         ApplyVisibility(PublicIndex);
@@ -236,7 +237,7 @@ public sealed class UI_CreateRoom : UIWindow
         RoomBrowserFonts.TryApply(back);
         RoomBrowserFonts.TryApply(_statusLabel);
 
-        _roundSelector.Configure(RoundLabels, 0);
+        _roundSelector.Configure(RoundLabels, DefaultRoundIndex);
         _visibilitySelector.Configure(VisibilityLabels, PublicIndex);
 
         // 옛 프리팹에는 이 줄이 없습니다. 없으면 AI 평가자는 꺼진 채로 둡니다.
