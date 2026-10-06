@@ -63,13 +63,13 @@ retarget하지 않는 것을 권장합니다.
 
 ```powershell
 git lfs install
-git clone https://lab.ssafy.com/s15-metaverse-game-sub1/S15P21D204.git
-Set-Location S15P21D204
+git clone https://github.com/yollo4179/Ssketch-Specialize-Domoin-ssafy-.git
+Set-Location Ssketch-Specialize-Domoin-ssafy-
 git lfs pull
 ```
 
-저장소는 비공개 GitLab 프로젝트이므로 접근 가능한 SSAFY GitLab 계정 또는 토큰이
-필요합니다. `git lfs pull`을 생략하면 모델·텍스처가 LFS 포인터 상태로 남아 Unity에서
+위 명령은 GitHub 공개용 저장소를 사용합니다. 팀 GitLab 저장소와 기존 CI/CD 설정은
+별도로 유지하며, GitHub에 clone하는 것만으로 GitLab Runner가 구성되지는 않습니다. `git lfs pull`을 생략하면 모델·텍스처가 LFS 포인터 상태로 남아 Unity에서
 깨지거나 분홍색으로 보일 수 있습니다.
 
 `Library/`, `Temp/`, `Logs/`, `UserSettings/`는 생성물이며 복사하지 않아도 됩니다.
@@ -446,3 +446,7 @@ ERD·덤프 파일이 없는 것이 정상입니다. 상세 설명은 `exec/data
 | Unity 에셋 깨짐/분홍색 | `git lfs pull`, URP 복원, 올바른 Unity 버전 확인 |
 | 멀티플레이 페이즈 시간이 안 바뀜 | `GameLoopService.h`를 수정하고 C++ 서버를 재빌드했는지 확인 |
 
+
+## 11. 새 환경 검증 범위
+
+이 문서는 프로젝트 설정과 기존 실행 절차를 기준으로 한다. 새 PC의 Unity 빌드, C++ 서버 빌드, 2~4인 실제 접속과 Vivox·AI 외부 서비스 연동은 해당 환경에서 각각 확인해야 한다. 자동 분석 도구의 테스트 통과와 실제 멀티플레이 검증을 구분한다.

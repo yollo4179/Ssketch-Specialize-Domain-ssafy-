@@ -26,3 +26,9 @@ AiService/quickdraw_train/*.pt
 AiService/quickdraw_train/*.onnx
 AiService/quickdraw_train/*.json
 AiService/quickdraw_train/*.log
+
+# Local review and Python test artifacts
+/.tmp-mpl/
+/Server/Utils/__pycache__/
+/Server/Tests/__pycache__/
+/Server/Tests/.jump-diagnostics-fixture/
