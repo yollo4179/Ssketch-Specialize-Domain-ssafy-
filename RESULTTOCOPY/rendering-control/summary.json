@@ -1,0 +1,1862 @@
+{
+  "lead2rendered": {
+    "runs": 3,
+    "slots": 111663,
+    "hostTicks": 37221,
+    "counts": {
+      "held": 61,
+      "neutral": 3,
+      "missing": 28,
+      "unsent": 0,
+      "socketMissing5s": 0,
+      "late": 36,
+      "onTimeUnapplied": 0,
+      "applied": 111599,
+      "appliedBackfill": 7200,
+      "lateBackfill": 35
+    },
+    "timingMs": {
+      "all": {
+        "send": {
+          "n": 111635,
+          "mean": 0.23529790209162496,
+          "p50": 0.2036999999982072,
+          "p75": 0.24120000000039,
+          "p95": 0.3648000000102911,
+          "max": 10.424699999988661
+        },
+        "call": {
+          "n": 111635,
+          "mean": 0.04383651184660184,
+          "p50": 0.036600000006728806,
+          "p75": 0.042400000005727634,
+          "p95": 0.06680000000051223,
+          "max": 3.9864000000234228
+        },
+        "queued": {
+          "n": 111635,
+          "mean": 0.022098530030908798,
+          "p50": 0.018199999998614658,
+          "p75": 0.021800000002258457,
+          "p95": 0.036699999996926636,
+          "max": 3.584100000007311
+        }
+      },
+      "on": {
+        "send": {
+          "n": 111599,
+          "mean": 0.2352512916782274,
+          "p50": 0.2036999999982072,
+          "p75": 0.24119999998947605,
+          "p95": 0.36470000000554137,
+          "max": 10.424699999988661
+        },
+        "call": {
+          "n": 111599,
+          "mean": 0.04382203066331544,
+          "p50": 0.036600000006728806,
+          "p75": 0.042400000005727634,
+          "p95": 0.06680000000051223,
+          "max": 3.9864000000234228
+        },
+        "queued": {
+          "n": 111599,
+          "mean": 0.022088894165721722,
+          "p50": 0.018199999998614658,
+          "p75": 0.021800000002258457,
+          "p95": 0.03659999999945285,
+          "max": 3.584100000007311
+        }
+      },
+      "late": {
+        "send": {
+          "n": 36,
+          "mean": 0.37978888889039,
+          "p50": 0.3011000000042259,
+          "p75": 0.4145999999891501,
+          "p95": 0.7929999999978463,
+          "max": 0.8190000000031432
+        },
+        "call": {
+          "n": 36,
+          "mean": 0.08872777777934163,
+          "p50": 0.06750000000465661,
+          "p75": 0.07689999998547137,
+          "p95": 0.213900000002468,
+          "max": 0.5519999999960419
+        },
+        "queued": {
+          "n": 36,
+          "mean": 0.05196944444792785,
+          "p50": 0.04200000000128057,
+          "p75": 0.048799999996845145,
+          "p95": 0.17470000000321306,
+          "max": 0.1915000000008149
+        }
+      }
+    },
+    "runsDetail": [
+      {
+        "condition": "lead2rendered",
+        "repeat": 1,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2rendered-1-1210163012",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.776041015625,
+        "counts": {
+          "held": 14,
+          "neutral": 1,
+          "missing": 4,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 11,
+          "onTimeUnapplied": 0,
+          "applied": 37206,
+          "appliedBackfill": 2315,
+          "lateBackfill": 10
+        },
+        "hostTicksWithLate": 11,
+        "rates": {
+          "batches": 34915,
+          "batchesPerSecondPerGuest": 56.284728521588654,
+          "commandCopies": 127312,
+          "commandsPerBatch": 3.646341114134326,
+          "wirePayloadBytes": 5456107,
+          "wirePayloadBytesPerSecondPerGuest": 8795.517722461393,
+          "immediateQueues": 34893,
+          "fallbackSendQueues": 22
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 4,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 1,
+            "lateBackfill": 9,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 3
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 1,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 12,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37217,
+              "mean": 0.22782174006506245,
+              "p50": 0.1944999999832362,
+              "p75": 0.23350000000209548,
+              "p95": 0.3555999999807682,
+              "max": 10.424699999988661
+            },
+            "call": {
+              "n": 37217,
+              "mean": 0.04243843136199272,
+              "p50": 0.03519999998388812,
+              "p75": 0.04039999999804422,
+              "p95": 0.06469999999899301,
+              "max": 3.5067000000017288
+            },
+            "queued": {
+              "n": 37217,
+              "mean": 0.02096350323780373,
+              "p50": 0.017300000006798655,
+              "p75": 0.02049999999871943,
+              "p95": 0.03559999997378327,
+              "max": 3.0665999999910127
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37206,
+              "mean": 0.22777708702901167,
+              "p50": 0.19440000000759028,
+              "p75": 0.23339999999734573,
+              "p95": 0.35540000000037253,
+              "max": 10.424699999988661
+            },
+            "call": {
+              "n": 37206,
+              "mean": 0.042429471053036745,
+              "p50": 0.03519999998388812,
+              "p75": 0.04039999999804422,
+              "p95": 0.06469999998807907,
+              "max": 3.5067000000017288
+            },
+            "queued": {
+              "n": 37206,
+              "mean": 0.020955087889085764,
+              "p50": 0.017300000006798655,
+              "p75": 0.02049999999871943,
+              "p95": 0.035499999998137355,
+              "max": 3.0665999999910127
+            }
+          },
+          "late": {
+            "send": {
+              "n": 11,
+              "mean": 0.378854545456389,
+              "p50": 0.3183999999964726,
+              "p75": 0.37159999999857973,
+              "p95": 0.7929999999978463,
+              "max": 0.7929999999978463
+            },
+            "call": {
+              "n": 11,
+              "mean": 0.07274545454525981,
+              "p50": 0.06459999999788124,
+              "p75": 0.08790000001317821,
+              "p95": 0.19389999998384155,
+              "max": 0.19389999998384155
+            },
+            "queued": {
+              "n": 11,
+              "mean": 0.0494272727287766,
+              "p50": 0.03650000000197906,
+              "p75": 0.06410000001778826,
+              "p95": 0.17470000000321306,
+              "max": 0.17470000000321306
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead2rendered",
+        "repeat": 2,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2rendered-2-1210165724",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.77887475585936,
+        "counts": {
+          "held": 24,
+          "neutral": 1,
+          "missing": 14,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 11,
+          "onTimeUnapplied": 0,
+          "applied": 37196,
+          "appliedBackfill": 2454,
+          "lateBackfill": 11
+        },
+        "hostTicksWithLate": 11,
+        "rates": {
+          "batches": 34760,
+          "batchesPerSecondPerGuest": 56.03409284602629,
+          "commandCopies": 123580,
+          "commandsPerBatch": 3.555235903337169,
+          "wirePayloadBytes": 5317880,
+          "wirePayloadBytesPerSecondPerGuest": 8572.571394247017,
+          "immediateQueues": 34743,
+          "fallbackSendQueues": 17
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 14,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 10,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 8
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 1,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 17,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37207,
+              "mean": 0.23685142311928814,
+              "p50": 0.20500000000174623,
+              "p75": 0.24049999999988358,
+              "p95": 0.3647999999811873,
+              "max": 8.120699999999488
+            },
+            "call": {
+              "n": 37207,
+              "mean": 0.044009586905607814,
+              "p50": 0.0371000000013737,
+              "p75": 0.042499999995925464,
+              "p95": 0.06660000000010768,
+              "max": 3.9864000000234228
+            },
+            "queued": {
+              "n": 37207,
+              "mean": 0.022321471766005963,
+              "p50": 0.01840000000083819,
+              "p75": 0.021999999997206032,
+              "p95": 0.036699999996926636,
+              "max": 3.3360000000102445
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37196,
+              "mean": 0.23682714001503818,
+              "p50": 0.20499999999810825,
+              "p75": 0.24049999998533167,
+              "p95": 0.36470000000554137,
+              "max": 8.120699999999488
+            },
+            "call": {
+              "n": 37196,
+              "mean": 0.04399529519294922,
+              "p50": 0.0371000000013737,
+              "p75": 0.04249999998137355,
+              "p95": 0.06650000000081491,
+              "max": 3.9864000000234228
+            },
+            "queued": {
+              "n": 37196,
+              "mean": 0.02230779116027971,
+              "p50": 0.01840000000083819,
+              "p75": 0.021999999997206032,
+              "p95": 0.036699999996926636,
+              "max": 3.3360000000102445
+            }
+          },
+          "late": {
+            "send": {
+              "n": 11,
+              "mean": 0.31896363636306807,
+              "p50": 0.2856000000028871,
+              "p75": 0.310299999997369,
+              "p95": 0.6074999999982538,
+              "max": 0.6074999999982538
+            },
+            "call": {
+              "n": 11,
+              "mean": 0.09233636363734893,
+              "p50": 0.06859999999869615,
+              "p75": 0.12580000000161817,
+              "p95": 0.213900000002468,
+              "max": 0.213900000002468
+            },
+            "queued": {
+              "n": 11,
+              "mean": 0.06858181818361944,
+              "p50": 0.04440000000613509,
+              "p75": 0.08060000000114087,
+              "p95": 0.1915000000008149,
+              "max": 0.1915000000008149
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead2rendered",
+        "repeat": 3,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2rendered-3-1210170512",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.77221508789063,
+        "counts": {
+          "held": 23,
+          "neutral": 1,
+          "missing": 10,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 14,
+          "onTimeUnapplied": 0,
+          "applied": 37197,
+          "appliedBackfill": 2431,
+          "lateBackfill": 14
+        },
+        "hostTicksWithLate": 11,
+        "rates": {
+          "batches": 34797,
+          "batchesPerSecondPerGuest": 56.09554453469354,
+          "commandCopies": 127527,
+          "commandsPerBatch": 3.664884903871023,
+          "wirePayloadBytes": 5460897,
+          "wirePayloadBytesPerSecondPerGuest": 8803.402329593768,
+          "immediateQueues": 34767,
+          "fallbackSendQueues": 31
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 9,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 14,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 8
+          },
+          "NeutralFallback": {
+            "missing": 1,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 1
+          }
+        },
+        "frames50ms": 16,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37211,
+              "mean": 0.2412219155625414,
+              "p50": 0.21049999998649582,
+              "p75": 0.24789999998756684,
+              "p95": 0.3710999999893829,
+              "max": 6.8298999999969965
+            },
+            "call": {
+              "n": 37211,
+              "mean": 0.04506176130711788,
+              "p50": 0.03779999999096617,
+              "p75": 0.043999999994412065,
+              "p95": 0.06919999999990978,
+              "max": 3.7448999999905936
+            },
+            "queued": {
+              "n": 37211,
+              "mean": 0.02301082206878016,
+              "p50": 0.018900000010035,
+              "p75": 0.022800000006100163,
+              "p95": 0.03770000000076834,
+              "max": 3.584100000007311
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37197,
+              "mean": 0.24115149877672093,
+              "p50": 0.2104000000108499,
+              "p75": 0.24780000001192093,
+              "p95": 0.3708000000042375,
+              "max": 6.8298999999969965
+            },
+            "call": {
+              "n": 37197,
+              "mean": 0.045041667338740106,
+              "p50": 0.03779999999096617,
+              "p75": 0.043999999994412065,
+              "p95": 0.06910000002244487,
+              "max": 3.7448999999905936
+            },
+            "queued": {
+              "n": 37197,
+              "mean": 0.023004083662695633,
+              "p50": 0.018900000010035,
+              "p75": 0.022800000006100163,
+              "p95": 0.03760000001057051,
+              "max": 3.584100000007311
+            }
+          },
+          "late": {
+            "send": {
+              "n": 14,
+              "mean": 0.4283142857171437,
+              "p50": 0.3142999999981839,
+              "p75": 0.7261999999973341,
+              "p95": 0.8190000000031432,
+              "max": 0.8190000000031432
+            },
+            "call": {
+              "n": 14,
+              "mean": 0.09845000000340016,
+              "p50": 0.06470000000263099,
+              "p75": 0.073900000017602,
+              "p95": 0.5519999999960419,
+              "max": 0.5519999999960419
+            },
+            "queued": {
+              "n": 14,
+              "mean": 0.04091428572064615,
+              "p50": 0.04200000000128057,
+              "p75": 0.04800000000250293,
+              "p95": 0.055499999987659976,
+              "max": 0.055499999987659976
+            }
+          }
+        }
+      }
+    ]
+  },
+  "lead2headless": {
+    "runs": 3,
+    "slots": 111663,
+    "hostTicks": 37221,
+    "counts": {
+      "held": 0,
+      "neutral": 0,
+      "missing": 0,
+      "unsent": 0,
+      "socketMissing5s": 0,
+      "late": 0,
+      "onTimeUnapplied": 0,
+      "applied": 111663,
+      "appliedBackfill": 112,
+      "lateBackfill": 0
+    },
+    "timingMs": {
+      "all": {
+        "send": {
+          "n": 111663,
+          "mean": 0.19217777777783837,
+          "p50": 0.17710000000079162,
+          "p75": 0.2049000000115484,
+          "p95": 0.27620000000024447,
+          "max": 3.3588999999992666
+        },
+        "call": {
+          "n": 111663,
+          "mean": 0.034842714238385614,
+          "p50": 0.03130000000237487,
+          "p75": 0.03479999999399297,
+          "p95": 0.04490000000805594,
+          "max": 2.4469999999855645
+        },
+        "queued": {
+          "n": 111663,
+          "mean": 0.018004149987032734,
+          "p50": 0.016300000017508864,
+          "p75": 0.01810000000114087,
+          "p95": 0.023799999999937427,
+          "max": 1.8657000000002881
+        }
+      },
+      "on": {
+        "send": {
+          "n": 111663,
+          "mean": 0.19217777777783837,
+          "p50": 0.17710000000079162,
+          "p75": 0.2049000000115484,
+          "p95": 0.27620000000024447,
+          "max": 3.3588999999992666
+        },
+        "call": {
+          "n": 111663,
+          "mean": 0.034842714238385614,
+          "p50": 0.03130000000237487,
+          "p75": 0.03479999999399297,
+          "p95": 0.04490000000805594,
+          "max": 2.4469999999855645
+        },
+        "queued": {
+          "n": 111663,
+          "mean": 0.018004149987032734,
+          "p50": 0.016300000017508864,
+          "p75": 0.01810000000114087,
+          "p95": 0.023799999999937427,
+          "max": 1.8657000000002881
+        }
+      },
+      "late": {
+        "send": {
+          "n": 0
+        },
+        "call": {
+          "n": 0
+        },
+        "queued": {
+          "n": 0
+        }
+      }
+    },
+    "runsDetail": [
+      {
+        "condition": "lead2headless",
+        "repeat": 1,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2headless-1-1210163408",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.78409155273437,
+        "counts": {
+          "held": 0,
+          "neutral": 0,
+          "missing": 0,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 0,
+          "onTimeUnapplied": 0,
+          "applied": 37221,
+          "appliedBackfill": 40,
+          "lateBackfill": 0
+        },
+        "hostTicksWithLate": 0,
+        "rates": {
+          "batches": 37190,
+          "batchesPerSecondPerGuest": 59.9498083899034,
+          "commandCopies": 133523,
+          "commandsPerBatch": 3.5902930895401988,
+          "wirePayloadBytes": 5736578,
+          "wirePayloadBytesPerSecondPerGuest": 9247.290989882636,
+          "immediateQueues": 37178,
+          "fallbackSendQueues": 12
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 0,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37221,
+              "mean": 0.1896220010210013,
+              "p50": 0.1762999999918975,
+              "p75": 0.20179999999527354,
+              "p95": 0.2687000000005355,
+              "max": 3.3588999999992666
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.03394691168964792,
+              "p50": 0.030600000000049477,
+              "p75": 0.033900000002176967,
+              "p95": 0.04250000000138243,
+              "max": 1.9635000000125729
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.01755787593028825,
+              "p50": 0.016099999978905544,
+              "p75": 0.017699999996693805,
+              "p95": 0.022899999996297993,
+              "max": 1.8657000000002881
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37221,
+              "mean": 0.1896220010210013,
+              "p50": 0.1762999999918975,
+              "p75": 0.20179999999527354,
+              "p95": 0.2687000000005355,
+              "max": 3.3588999999992666
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.03394691168964792,
+              "p50": 0.030600000000049477,
+              "p75": 0.033900000002176967,
+              "p95": 0.04250000000138243,
+              "max": 1.9635000000125729
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.01755787593028825,
+              "p50": 0.016099999978905544,
+              "p75": 0.017699999996693805,
+              "p95": 0.022899999996297993,
+              "max": 1.8657000000002881
+            }
+          },
+          "late": {
+            "send": {
+              "n": 0
+            },
+            "call": {
+              "n": 0
+            },
+            "queued": {
+              "n": 0
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead2headless",
+        "repeat": 2,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2headless-2-1210165334",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.78924194335937,
+        "counts": {
+          "held": 0,
+          "neutral": 0,
+          "missing": 0,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 0,
+          "onTimeUnapplied": 0,
+          "applied": 37221,
+          "appliedBackfill": 24,
+          "lateBackfill": 0
+        },
+        "hostTicksWithLate": 0,
+        "rates": {
+          "batches": 37200,
+          "batchesPerSecondPerGuest": 59.96443472333257,
+          "commandCopies": 130551,
+          "commandsPerBatch": 3.5094354838709676,
+          "wirePayloadBytes": 5629836,
+          "wirePayloadBytesPerSecondPerGuest": 9074.998207663111,
+          "immediateQueues": 37197,
+          "fallbackSendQueues": 3
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 0,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37221,
+              "mean": 0.18379266811751677,
+              "p50": 0.17119999999886204,
+              "p75": 0.19629999999597203,
+              "p95": 0.24919999999110587,
+              "max": 2.2901999999885447
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.03368257435321838,
+              "p50": 0.030599999998230487,
+              "p75": 0.03380000000470318,
+              "p95": 0.04139999998733401,
+              "max": 2.004400000005262
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.017454020579813077,
+              "p50": 0.016100000008009374,
+              "p75": 0.017599999999220017,
+              "p95": 0.022400000001653098,
+              "max": 1.3117999999958556
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37221,
+              "mean": 0.18379266811751677,
+              "p50": 0.17119999999886204,
+              "p75": 0.19629999999597203,
+              "p95": 0.24919999999110587,
+              "max": 2.2901999999885447
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.03368257435321838,
+              "p50": 0.030599999998230487,
+              "p75": 0.03380000000470318,
+              "p95": 0.04139999998733401,
+              "max": 2.004400000005262
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.017454020579813077,
+              "p50": 0.016100000008009374,
+              "p75": 0.017599999999220017,
+              "p95": 0.022400000001653098,
+              "max": 1.3117999999958556
+            }
+          },
+          "late": {
+            "send": {
+              "n": 0
+            },
+            "call": {
+              "n": 0
+            },
+            "queued": {
+              "n": 0
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead2headless",
+        "repeat": 3,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2headless-3-1210170119",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.7935693359375,
+        "counts": {
+          "held": 0,
+          "neutral": 0,
+          "missing": 0,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 0,
+          "onTimeUnapplied": 0,
+          "applied": 37221,
+          "appliedBackfill": 48,
+          "lateBackfill": 0
+        },
+        "hostTicksWithLate": 0,
+        "rates": {
+          "batches": 37183,
+          "batchesPerSecondPerGuest": 59.93577737032363,
+          "commandCopies": 135116,
+          "commandsPerBatch": 3.6338111502568378,
+          "wirePayloadBytes": 5793751,
+          "wirePayloadBytesPerSecondPerGuest": 9339.025094131455,
+          "immediateQueues": 37170,
+          "fallbackSendQueues": 13
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 0,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37221,
+              "mean": 0.20311866419499724,
+              "p50": 0.1854999999923166,
+              "p75": 0.21670000000085565,
+              "p95": 0.3005000000121072,
+              "max": 3.2937999999994645
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.03689865667229055,
+              "p50": 0.03280000000086147,
+              "p75": 0.03659999999217689,
+              "p95": 0.050500000012107193,
+              "max": 2.4469999999855645
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.019000553450996875,
+              "p50": 0.01690000000235159,
+              "p75": 0.01900000000023283,
+              "p95": 0.025800000003073364,
+              "max": 1.1051000000006752
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37221,
+              "mean": 0.20311866419499724,
+              "p50": 0.1854999999923166,
+              "p75": 0.21670000000085565,
+              "p95": 0.3005000000121072,
+              "max": 3.2937999999994645
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.03689865667229055,
+              "p50": 0.03280000000086147,
+              "p75": 0.03659999999217689,
+              "p95": 0.050500000012107193,
+              "max": 2.4469999999855645
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.019000553450996875,
+              "p50": 0.01690000000235159,
+              "p75": 0.01900000000023283,
+              "p95": 0.025800000003073364,
+              "max": 1.1051000000006752
+            }
+          },
+          "late": {
+            "send": {
+              "n": 0
+            },
+            "call": {
+              "n": 0
+            },
+            "queued": {
+              "n": 0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "lead3headless": {
+    "runs": 3,
+    "slots": 111663,
+    "hostTicks": 37221,
+    "counts": {
+      "held": 0,
+      "neutral": 0,
+      "missing": 0,
+      "unsent": 0,
+      "socketMissing5s": 0,
+      "late": 0,
+      "onTimeUnapplied": 0,
+      "applied": 111663,
+      "appliedBackfill": 118,
+      "lateBackfill": 0
+    },
+    "timingMs": {
+      "all": {
+        "send": {
+          "n": 111663,
+          "mean": 0.18846598425621977,
+          "p50": 0.17440000000351574,
+          "p75": 0.20180000000982545,
+          "p95": 0.26529999999911524,
+          "max": 3.2582000000111293
+        },
+        "call": {
+          "n": 111663,
+          "mean": 0.03475821176216582,
+          "p50": 0.03149999998277053,
+          "p75": 0.034899999998742715,
+          "p95": 0.043900000004214235,
+          "max": 2.7815000000045984
+        },
+        "queued": {
+          "n": 111663,
+          "mean": 0.018113042816293484,
+          "p50": 0.016400000000430737,
+          "p75": 0.01839999999720021,
+          "p95": 0.023699999990640208,
+          "max": 2.762700000006589
+        }
+      },
+      "on": {
+        "send": {
+          "n": 111663,
+          "mean": 0.18846598425621977,
+          "p50": 0.17440000000351574,
+          "p75": 0.20180000000982545,
+          "p95": 0.26529999999911524,
+          "max": 3.2582000000111293
+        },
+        "call": {
+          "n": 111663,
+          "mean": 0.03475821176216582,
+          "p50": 0.03149999998277053,
+          "p75": 0.034899999998742715,
+          "p95": 0.043900000004214235,
+          "max": 2.7815000000045984
+        },
+        "queued": {
+          "n": 111663,
+          "mean": 0.018113042816293484,
+          "p50": 0.016400000000430737,
+          "p75": 0.01839999999720021,
+          "p95": 0.023699999990640208,
+          "max": 2.762700000006589
+        }
+      },
+      "late": {
+        "send": {
+          "n": 0
+        },
+        "call": {
+          "n": 0
+        },
+        "queued": {
+          "n": 0
+        }
+      }
+    },
+    "runsDetail": [
+      {
+        "condition": "lead3headless",
+        "repeat": 1,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3headless-1-1210163759",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.79195043945313,
+        "counts": {
+          "held": 0,
+          "neutral": 0,
+          "missing": 0,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 0,
+          "onTimeUnapplied": 0,
+          "applied": 37221,
+          "appliedBackfill": 29,
+          "lateBackfill": 0
+        },
+        "hostTicksWithLate": 0,
+        "rates": {
+          "batches": 37198,
+          "batchesPerSecondPerGuest": 59.96042547586372,
+          "commandCopies": 168670,
+          "commandsPerBatch": 4.534383569009086,
+          "wirePayloadBytes": 7002070,
+          "wirePayloadBytesPerSecondPerGuest": 11286.819087364403,
+          "immediateQueues": 37191,
+          "fallbackSendQueues": 7
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 0,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37221,
+              "mean": 0.18746423793023062,
+              "p50": 0.17489999998360872,
+              "p75": 0.20019999999931315,
+              "p95": 0.2547999999951571,
+              "max": 2.789199999999255
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.034568077160729745,
+              "p50": 0.03179999999701977,
+              "p75": 0.03520000001299195,
+              "p95": 0.04310000000987202,
+              "max": 1.9391999999988911
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.018156105424315665,
+              "p50": 0.01660000000265427,
+              "p75": 0.018599999999423744,
+              "p95": 0.023799999995389953,
+              "max": 1.9203999999990629
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37221,
+              "mean": 0.18746423793023062,
+              "p50": 0.17489999998360872,
+              "p75": 0.20019999999931315,
+              "p95": 0.2547999999951571,
+              "max": 2.789199999999255
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.034568077160729745,
+              "p50": 0.03179999999701977,
+              "p75": 0.03520000001299195,
+              "p95": 0.04310000000987202,
+              "max": 1.9391999999988911
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.018156105424315665,
+              "p50": 0.01660000000265427,
+              "p75": 0.018599999999423744,
+              "p95": 0.023799999995389953,
+              "max": 1.9203999999990629
+            }
+          },
+          "late": {
+            "send": {
+              "n": 0
+            },
+            "call": {
+              "n": 0
+            },
+            "queued": {
+              "n": 0
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead3headless",
+        "repeat": 2,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3headless-2-1210164942",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.78287084960937,
+        "counts": {
+          "held": 0,
+          "neutral": 0,
+          "missing": 0,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 0,
+          "onTimeUnapplied": 0,
+          "applied": 37221,
+          "appliedBackfill": 43,
+          "lateBackfill": 0
+        },
+        "hostTicksWithLate": 0,
+        "rates": {
+          "batches": 37189,
+          "batchesPerSecondPerGuest": 59.94855029529518,
+          "commandCopies": 169455,
+          "commandsPerBatch": 4.5565893140444755,
+          "wirePayloadBytes": 7030105,
+          "wirePayloadBytesPerSecondPerGuest": 11332.507009430372,
+          "immediateQueues": 37178,
+          "fallbackSendQueues": 11
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 0,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37221,
+              "mean": 0.18639127105674122,
+              "p50": 0.17260000000533182,
+              "p75": 0.19760000001406297,
+              "p95": 0.266700000007404,
+              "max": 3.2582000000111293
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.034863071921805204,
+              "p50": 0.03160000000207219,
+              "p75": 0.034899999998742715,
+              "p95": 0.04379999999946449,
+              "max": 1.944999999992433
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.01793475994737805,
+              "p50": 0.01639999999315478,
+              "p75": 0.018299999996088445,
+              "p95": 0.023400000005494803,
+              "max": 1.709499999999025
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37221,
+              "mean": 0.18639127105674122,
+              "p50": 0.17260000000533182,
+              "p75": 0.19760000001406297,
+              "p95": 0.266700000007404,
+              "max": 3.2582000000111293
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.034863071921805204,
+              "p50": 0.03160000000207219,
+              "p75": 0.034899999998742715,
+              "p95": 0.04379999999946449,
+              "max": 1.944999999992433
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.01793475994737805,
+              "p50": 0.01639999999315478,
+              "p75": 0.018299999996088445,
+              "p95": 0.023400000005494803,
+              "max": 1.709499999999025
+            }
+          },
+          "late": {
+            "send": {
+              "n": 0
+            },
+            "call": {
+              "n": 0
+            },
+            "queued": {
+              "n": 0
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead3headless",
+        "repeat": 3,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3headless-3-1210171304",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.77744799804688,
+        "counts": {
+          "held": 0,
+          "neutral": 0,
+          "missing": 0,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 0,
+          "onTimeUnapplied": 0,
+          "applied": 37221,
+          "appliedBackfill": 46,
+          "lateBackfill": 0
+        },
+        "hostTicksWithLate": 0,
+        "rates": {
+          "batches": 37184,
+          "batchesPerSecondPerGuest": 59.94206228323188,
+          "commandCopies": 169946,
+          "commandsPerBatch": 4.570406626506024,
+          "wirePayloadBytes": 7047656,
+          "wirePayloadBytesPerSecondPerGuest": 11361.097109046708,
+          "immediateQueues": 37174,
+          "fallbackSendQueues": 10
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 0,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37221,
+              "mean": 0.19154244378168742,
+              "p50": 0.1762999999918975,
+              "p75": 0.2062000000005355,
+              "p95": 0.27429999999003485,
+              "max": 2.917700000005425
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.034843486203962507,
+              "p50": 0.031000000002677552,
+              "p75": 0.034499999979743734,
+              "p95": 0.0450999999884516,
+              "max": 2.7815000000045984
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.018248263077186733,
+              "p50": 0.016200000001845183,
+              "p75": 0.01810000000114087,
+              "p95": 0.023799999995389953,
+              "max": 2.762700000006589
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37221,
+              "mean": 0.19154244378168742,
+              "p50": 0.1762999999918975,
+              "p75": 0.2062000000005355,
+              "p95": 0.27429999999003485,
+              "max": 2.917700000005425
+            },
+            "call": {
+              "n": 37221,
+              "mean": 0.034843486203962507,
+              "p50": 0.031000000002677552,
+              "p75": 0.034499999979743734,
+              "p95": 0.0450999999884516,
+              "max": 2.7815000000045984
+            },
+            "queued": {
+              "n": 37221,
+              "mean": 0.018248263077186733,
+              "p50": 0.016200000001845183,
+              "p75": 0.01810000000114087,
+              "p95": 0.023799999995389953,
+              "max": 2.762700000006589
+            }
+          },
+          "late": {
+            "send": {
+              "n": 0
+            },
+            "call": {
+              "n": 0
+            },
+            "queued": {
+              "n": 0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "lead3rendered": {
+    "runs": 3,
+    "slots": 111663,
+    "hostTicks": 37221,
+    "counts": {
+      "held": 37,
+      "neutral": 4,
+      "missing": 20,
+      "unsent": 0,
+      "socketMissing5s": 0,
+      "late": 21,
+      "onTimeUnapplied": 0,
+      "applied": 111622,
+      "appliedBackfill": 7545,
+      "lateBackfill": 19
+    },
+    "timingMs": {
+      "all": {
+        "send": {
+          "n": 111643,
+          "mean": 0.24640415162619017,
+          "p50": 0.21330000000307336,
+          "p75": 0.25080000000889413,
+          "p95": 0.37810000000172295,
+          "max": 16.157399999996414
+        },
+        "call": {
+          "n": 111643,
+          "mean": 0.045659322124997105,
+          "p50": 0.03880000000935979,
+          "p75": 0.044200000003911555,
+          "p95": 0.06819999999424908,
+          "max": 3.625399999989895
+        },
+        "queued": {
+          "n": 111643,
+          "mean": 0.023274077192491253,
+          "p50": 0.019300000014482066,
+          "p75": 0.023200000010547228,
+          "p95": 0.03780000002007,
+          "max": 3.5314000000071246
+        }
+      },
+      "on": {
+        "send": {
+          "n": 111622,
+          "mean": 0.24632212287902713,
+          "p50": 0.21329999999943539,
+          "p75": 0.25080000000889413,
+          "p95": 0.3778000000020256,
+          "max": 16.157399999996414
+        },
+        "call": {
+          "n": 111622,
+          "mean": 0.045621870240642834,
+          "p50": 0.03880000000935979,
+          "p75": 0.044200000003911555,
+          "p95": 0.06810000000405125,
+          "max": 3.625399999989895
+        },
+        "queued": {
+          "n": 111622,
+          "mean": 0.02323947967247826,
+          "p50": 0.019300000014482066,
+          "p75": 0.02320000000327127,
+          "p95": 0.03779999999096617,
+          "max": 3.5314000000071246
+        }
+      },
+      "late": {
+        "send": {
+          "n": 21,
+          "mean": 0.6824142857135268,
+          "p50": 0.34669999999459833,
+          "p75": 0.6201000000000931,
+          "p95": 1.622800000011921,
+          "max": 3.609600000003411
+        },
+        "call": {
+          "n": 21,
+          "mean": 0.24472857142938578,
+          "p50": 0.07699999999749707,
+          "p75": 0.18980000002193265,
+          "p95": 0.9640999999974156,
+          "max": 2.124499999998079
+        },
+        "queued": {
+          "n": 21,
+          "mean": 0.2071714285682122,
+          "p50": 0.045799999992595986,
+          "p75": 0.0650999999998021,
+          "p95": 0.8712999999988824,
+          "max": 2.0995000000039
+        }
+      }
+    },
+    "runsDetail": [
+      {
+        "condition": "lead3rendered",
+        "repeat": 1,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3rendered-1-1210164149",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.79558203125,
+        "counts": {
+          "held": 6,
+          "neutral": 0,
+          "missing": 4,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 2,
+          "onTimeUnapplied": 0,
+          "applied": 37215,
+          "appliedBackfill": 2421,
+          "lateBackfill": 2
+        },
+        "hostTicksWithLate": 2,
+        "rates": {
+          "batches": 34819,
+          "batchesPerSecondPerGuest": 56.124667748363386,
+          "commandCopies": 159186,
+          "commandsPerBatch": 4.5718142393520775,
+          "wirePayloadBytes": 6601171,
+          "wirePayloadBytesPerSecondPerGuest": 10640.412680580479,
+          "immediateQueues": 34797,
+          "fallbackSendQueues": 22
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 4,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 2,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 3
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 0,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 16,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37217,
+              "mean": 0.23662208668081933,
+              "p50": 0.2026999999943655,
+              "p75": 0.2378000000026077,
+              "p95": 0.35920000000623986,
+              "max": 11.823599999996077
+            },
+            "call": {
+              "n": 37217,
+              "mean": 0.043988247306346664,
+              "p50": 0.03759999998146668,
+              "p75": 0.04170000000158325,
+              "p95": 0.06330000000889413,
+              "max": 3.4711999999999534
+            },
+            "queued": {
+              "n": 37217,
+              "mean": 0.02252928769111613,
+              "p50": 0.018899999995483086,
+              "p75": 0.022100000001955777,
+              "p95": 0.035299999988637865,
+              "max": 3.320000000006985
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37215,
+              "mean": 0.23652595458820497,
+              "p50": 0.2026999999943655,
+              "p75": 0.2378000000026077,
+              "p95": 0.3591000000014901,
+              "max": 11.823599999996077
+            },
+            "call": {
+              "n": 37215,
+              "mean": 0.043931702270598304,
+              "p50": 0.03759999998146668,
+              "p75": 0.04170000000158325,
+              "p95": 0.06330000000889413,
+              "max": 3.4711999999999534
+            },
+            "queued": {
+              "n": 37215,
+              "mean": 0.022472852344492075,
+              "p50": 0.018899999995483086,
+              "p75": 0.022100000001955777,
+              "p95": 0.035299999988637865,
+              "max": 3.320000000006985
+            }
+          },
+          "late": {
+            "send": {
+              "n": 2,
+              "mean": 2.0254000000022643,
+              "p50": 0.4412000000011176,
+              "p75": 3.609600000003411,
+              "p95": 3.609600000003411,
+              "max": 3.609600000003411
+            },
+            "call": {
+              "n": 2,
+              "mean": 1.0961499999939406,
+              "p50": 0.06779999998980202,
+              "p75": 2.124499999998079,
+              "p95": 2.124499999998079,
+              "max": 2.124499999998079
+            },
+            "queued": {
+              "n": 2,
+              "mean": 1.072649999998248,
+              "p50": 0.045799999992595986,
+              "p75": 2.0995000000039,
+              "p95": 2.0995000000039,
+              "max": 2.0995000000039
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead3rendered",
+        "repeat": 2,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3rendered-2-1210164545",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.78192553710937,
+        "counts": {
+          "held": 15,
+          "neutral": 3,
+          "missing": 7,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 11,
+          "onTimeUnapplied": 0,
+          "applied": 37203,
+          "appliedBackfill": 2555,
+          "lateBackfill": 10
+        },
+        "hostTicksWithLate": 11,
+        "rates": {
+          "batches": 34678,
+          "batchesPerSecondPerGuest": 55.90108179575336,
+          "commandCopies": 160334,
+          "commandsPerBatch": 4.623507699405963,
+          "wirePayloadBytes": 6638974,
+          "wirePayloadBytesPerSecondPerGuest": 10702.054000054211,
+          "immediateQueues": 34654,
+          "fallbackSendQueues": 24
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 7,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 1,
+            "lateBackfill": 7,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 7
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 3,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 20,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37214,
+              "mean": 0.246823152576945,
+              "p50": 0.21499999999650754,
+              "p75": 0.2507999999943422,
+              "p95": 0.37289999998756684,
+              "max": 11.686600000000908
+            },
+            "call": {
+              "n": 37214,
+              "mean": 0.04590936206803318,
+              "p50": 0.03900000000430737,
+              "p75": 0.04429999997955747,
+              "p95": 0.06910000000789296,
+              "max": 3.3127999999996973
+            },
+            "queued": {
+              "n": 37214,
+              "mean": 0.0230875020153508,
+              "p50": 0.01920000000973232,
+              "p75": 0.022800000002462184,
+              "p95": 0.03800000000046566,
+              "max": 3.145199999999022
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37203,
+              "mean": 0.24670313684375997,
+              "p50": 0.21499999999650754,
+              "p75": 0.2507000000041444,
+              "p95": 0.37260000000242144,
+              "max": 11.686600000000908
+            },
+            "call": {
+              "n": 37203,
+              "mean": 0.0458656533075217,
+              "p50": 0.03900000000430737,
+              "p75": 0.04429999997955747,
+              "p95": 0.06909999999334104,
+              "max": 3.3127999999996973
+            },
+            "queued": {
+              "n": 37203,
+              "mean": 0.02305219740341525,
+              "p50": 0.01920000000973232,
+              "p75": 0.022799999998824205,
+              "p95": 0.037899999995715916,
+              "max": 3.145199999999022
+            }
+          },
+          "late": {
+            "send": {
+              "n": 11,
+              "mean": 0.652727272729945,
+              "p50": 0.33039999999891734,
+              "p75": 1.1784999999945285,
+              "p95": 1.622800000011921,
+              "max": 1.622800000011921
+            },
+            "call": {
+              "n": 11,
+              "mean": 0.1937363636415367,
+              "p50": 0.07699999999749707,
+              "p75": 0.18980000002193265,
+              "p95": 0.9640999999974156,
+              "max": 0.9640999999974156
+            },
+            "queued": {
+              "n": 11,
+              "mean": 0.14249090909156206,
+              "p50": 0.04550000000745058,
+              "p75": 0.0650999999998021,
+              "p95": 0.8712999999988824,
+              "max": 0.8712999999988824
+            }
+          }
+        }
+      },
+      {
+        "condition": "lead3rendered",
+        "repeat": 3,
+        "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3rendered-3-1210170907",
+        "hostTicks": 12407,
+        "slots": 37221,
+        "seconds": 206.789982421875,
+        "counts": {
+          "held": 16,
+          "neutral": 1,
+          "missing": 9,
+          "unsent": 0,
+          "socketMissing5s": 0,
+          "late": 8,
+          "onTimeUnapplied": 0,
+          "applied": 37204,
+          "appliedBackfill": 2569,
+          "lateBackfill": 7
+        },
+        "hostTicksWithLate": 8,
+        "rates": {
+          "batches": 34656,
+          "batchesPerSecondPerGuest": 55.86344108503579,
+          "commandCopies": 160562,
+          "commandsPerBatch": 4.633021698984303,
+          "wirePayloadBytes": 6646632,
+          "wirePayloadBytesPerSecondPerGuest": 10713.981277294366,
+          "immediateQueues": 34638,
+          "fallbackSendQueues": 18
+        },
+        "groups": {
+          "HeldFallback": {
+            "missing": 9,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 1,
+            "lateBackfill": 6,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 7
+          },
+          "NeutralFallback": {
+            "missing": 0,
+            "unsent": 0,
+            "socketMissing5s": 0,
+            "lateRegular": 0,
+            "lateBackfill": 1,
+            "onTimeUnapplied": 0,
+            "missingAt50Ms": 0
+          }
+        },
+        "frames50ms": 28,
+        "timingMs": {
+          "all": {
+            "send": {
+              "n": 37212,
+              "mean": 0.2557685074708243,
+              "p50": 0.22190000000409782,
+              "p75": 0.2624999999970896,
+              "p95": 0.3979999999864958,
+              "max": 16.157399999996414
+            },
+            "call": {
+              "n": 37212,
+              "mean": 0.04708056809633884,
+              "p50": 0.04010000001289882,
+              "p75": 0.04640000000654254,
+              "p95": 0.07190000000991859,
+              "max": 3.625399999989895
+            },
+            "queued": {
+              "n": 37212,
+              "mean": 0.024205551972529486,
+              "p50": 0.02000000001862645,
+              "p75": 0.024299999999129795,
+              "p95": 0.04039999999804422,
+              "max": 3.5314000000071246
+            }
+          },
+          "on": {
+            "send": {
+              "n": 37204,
+              "mean": 0.2557401838513161,
+              "p50": 0.22190000000045984,
+              "p75": 0.2624999999825377,
+              "p95": 0.3977000000013504,
+              "max": 16.157399999996414
+            },
+            "call": {
+              "n": 37204,
+              "mean": 0.04706876142352943,
+              "p50": 0.04010000001289882,
+              "p75": 0.046399999999266583,
+              "p95": 0.07189999999536667,
+              "max": 3.625399999989895
+            },
+            "queued": {
+              "n": 37204,
+              "mean": 0.02419361090210296,
+              "p50": 0.02000000001862645,
+              "p75": 0.024299999997310806,
+              "p95": 0.04039999999804422,
+              "max": 3.5314000000071246
+            }
+          },
+          "late": {
+            "send": {
+              "n": 8,
+              "mean": 0.3874874999937674,
+              "p50": 0.3366999999852851,
+              "p75": 0.43969999999535503,
+              "p95": 0.6201000000000931,
+              "max": 0.6201000000000931
+            },
+            "call": {
+              "n": 8,
+              "mean": 0.10198749999653955,
+              "p50": 0.07099999999627471,
+              "p75": 0.08209999999962747,
+              "p95": 0.21259999999892898,
+              "max": 0.21259999999892898
+            },
+            "queued": {
+              "n": 8,
+              "mean": 0.07973749999109714,
+              "p50": 0.044399999984307215,
+              "p75": 0.06259999997564591,
+              "p95": 0.18929999999818392,
+              "max": 0.18929999999818392
+            }
+          }
+        }
+      }
+    ]
+  }
+}

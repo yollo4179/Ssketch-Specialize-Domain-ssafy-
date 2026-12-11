@@ -393,6 +393,8 @@ internal sealed class NetworkMessagePipeline : INetworkClient
         }
         catch (Exception exception)
         {
+            if (isPlayerInputBatch)
+                InputPathTrace.Batch("decodeFailed", packet.Sequence, default, 0);
             _debug.Add(NetworkDebugDirection.Receive, _debugTransport, packet.PacketId, packet.Sequence,
                 packet.Payload, null, NetworkDebugRecordStatus.DeserializationFailed,
                 exception.Message, received.ReceivedAt);
@@ -404,6 +406,8 @@ internal sealed class NetworkMessagePipeline : INetworkClient
             inputBatch.MarkInboundTiming(
                 received.ReceivedTimestamp,
                 System.Diagnostics.Stopwatch.GetTimestamp());
+            InputPathTrace.Batch(
+                "decoded", packet.Sequence, inputBatch.World, inputBatch.ActorEntityIdentifier, inputBatch.Commands);
         }
 
         if (isPlayerInputBatch)

@@ -1,0 +1,2 @@
+[test-input] utc=2026-12-10T16:46:02.5601857Z monotonicTicks=166661866 event=start hostTick=136 targetHostTick=12543 targetHostTicks=12407 simulationHz=60 automatic=0 measurementStart=166660131 monotonicHz=10000000
+[test-input] utc=2026-12-10T16:49:29.3421114Z monotonicTicks=2234478964 event=stop hostTick=12543 startHostTick=136 endHostTickExclusive=12543 hostTicks=12407 complete=1 measurementStart=166660131 measurementEnd=2234478818 monotonicHz=10000000

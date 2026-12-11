@@ -91,18 +91,26 @@ internal sealed class UdpTransport : INetworkTransport
         //
         // 전송은 Unity 객체를 건드리지 않으므로 메인 스레드로 돌아올 이유가 없습니다.
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        byte[] bytes = null;
         try
         {
-            byte[] bytes = frame.ToArray();
-            await client.SendAsync(bytes, bytes.Length).ConfigureAwait(false);
+            bytes = frame.ToArray();
+            InputPathTrace.Datagram("socketSend", bytes, PacketId.PlayerInputBatchRequest);
+            int sentBytes = await client.SendAsync(bytes, bytes.Length).ConfigureAwait(false);
+            InputPathTrace.Datagram(
+                sentBytes == bytes.Length ? "sent" : "sendShort", bytes, PacketId.PlayerInputBatchRequest);
         }
         catch (SocketException exception) when (IsTransientUdpError(exception))
         {
+            if (bytes != null)
+                InputPathTrace.Datagram("sendFailed", bytes, PacketId.PlayerInputBatchRequest);
             // 서버가 재시작 중이면 이 datagram 하나만 유실된 것입니다. transport를 닫지
             // 않으면 다음 입력 batch/snapshot이 같은 소켓으로 자동 재개됩니다.
         }
         catch (Exception exception) when (!(exception is OperationCanceledException))
         {
+            if (bytes != null)
+                InputPathTrace.Datagram("sendFailed", bytes, PacketId.PlayerInputBatchRequest);
             NetworkError error = new(NetworkErrorKind.SendFailure, "UDP send failed.", exception);
             RaiseClosed(error);
             throw new NetworkException(error);
@@ -158,7 +166,11 @@ internal sealed class UdpTransport : INetworkTransport
                     // 기다려야 서버가 다시 열린 뒤 UDP가 자동으로 살아납니다.
                     continue;
                 }
-                if (!token.IsCancellationRequested) BytesReceived?.Invoke(result.Buffer);
+                if (!token.IsCancellationRequested)
+                {
+                    InputPathTrace.Datagram("socketReceived", result.Buffer, PacketId.PlayerInputBatchNotification);
+                    BytesReceived?.Invoke(result.Buffer);
+                }
             }
         }
         catch (ObjectDisposedException) when (token.IsCancellationRequested) { }

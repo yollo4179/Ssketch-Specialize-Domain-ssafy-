@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 내 캐릭터를 <b>예측하고 재조정</b>합니다 (표준안의 LocalPredicted 전략).
@@ -46,6 +47,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     private IPlayerInputStream _input;
     private IWorldSnapshotService _snapshots;
     private PlayerInputReader _inputReader;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private readonly TestInputController _testInput = new();
+    private bool _testInputAvailable;
+    private Func<uint> _testHostTickSource;
+#endif
     private CharacterController _controller;
     private Transform _visualRoot;
     private CharacterRig _rig;
@@ -106,6 +112,11 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// 권위 경로와 <b>동시에</b> 캐릭터를 움직여 이동속도가 두 배가 됩니다.
     /// </summary>
     public bool IsSuspendingLocalControl => _suspended;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    internal void BindTestHostTickSource(Func<uint> hostTickSource) =>
+        _testHostTickSource = hostTickSource;
+#endif
 
     /// <summary>
     /// 이동 잠금을 겁니다. 컨트롤러를 끄지 않고 입력만 중립으로 만듭니다 — 잠긴 동안에도
@@ -213,6 +224,9 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
             ? cameraTransform
             : throw new ArgumentNullException(nameof(cameraTransform));
         _inputReader = inputReader ? inputReader : throw new ArgumentNullException(nameof(inputReader));
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _testInputAvailable = SceneManager.GetActiveScene().name == SceneCatalog.GetSceneName(eSceneId.InGame);
+#endif
         _controller = controller ? controller : throw new ArgumentNullException(nameof(controller));
         _animator = animator ? animator : throw new ArgumentNullException(nameof(animator));
         _stunnable = GetComponent<StunnableActor>();
@@ -241,6 +255,9 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _testInput.Stop();
+#endif
         if (_snapshots != null) _snapshots.LocalStateConfirmed -= OnLocalStateConfirmed;
         if (_session != null)
         {
@@ -261,7 +278,13 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
     /// <summary>
     /// 권위를 되돌립니다. 호스트가 사라진 뒤에도 캐릭터가 움직여야 합니다.
     /// </summary>
-    private void OnSimulationEnded(SimulationEndReason reason) => SetSuspended(false);
+    private void OnSimulationEnded(SimulationEndReason reason)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _testInput.Stop();
+#endif
+        SetSuspended(false);
+    }
 
     /// <summary>
     /// 호스트 교체 seed를 권위 물리 root에 적용한 직후 로컬 예측과 표시 보정도 같은
@@ -326,6 +349,18 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         _diagnosticsUpdateCalls++;
 
         PlayerInputFrame frame = _inputReader.ReadFrame();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (_testInputAvailable)
+        {
+            uint testHostTick = _testHostTickSource != null
+                ? _testHostTickSource()
+                : _session.EstimatedHostTick;
+            frame = _testInput.Apply(
+                frame, testHostTick, _session.SimulationHz,
+                _movementEnabled && !PlayerActionGate.IsUIBlocking && !PlayerActionGate.IsMovementBound &&
+                !PlayerActionGate.IsCutscenePlaying && (_stunnable == null || !_stunnable.IsIncapacitated));
+        }
+#endif
         PlayerInputSample sample = CreateSample(frame);
         _diagnosticsLatestSample = sample;
 
@@ -382,6 +417,7 @@ public sealed class HostAuthorityLocalCharacter : MonoBehaviour
         LogPrinter.LogNoStacktrace(
             LogTag.RubberBanding,
             $"[rubber-banding][local-input] time={now:F3} frame={Time.frameCount} " +
+            $"utc={DateTime.UtcNow:O} scene={SceneManager.GetActiveScene().name} " +
             $"focused={(Application.isFocused ? 1 : 0)} host={(_isLocalAuthorityHost() ? 1 : 0)} " +
             $"room={world.RoomIdentifier} world={world.WorldEpoch} authority={world.AuthorityEpoch} " +
             $"entity={_session.SelfEntityIdentifier} windowMs={duration * 1000f:F1} " +

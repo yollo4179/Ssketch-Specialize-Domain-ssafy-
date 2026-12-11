@@ -1,0 +1,926 @@
+[
+  {
+    "condition": "lead2cap3immediate",
+    "repeat": 1,
+    "cap": 3,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\cap-impact-suite\\run-lead2cap3immediate-1-1210172943",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12377,
+        "firstSentObserved": 12377,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2035,
+          "p95": 0.4056,
+          "max": 3.4427
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 4,
+        "loggedReconcilesOver2cm": 20,
+        "loggedSmoothOver2cm": 19,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.067,
+          "p95": 0.14,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12376,
+        "firstSentObserved": 12376,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.197,
+          "p95": 0.3561,
+          "max": 3.69
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 5,
+        "loggedReconcilesOver2cm": 62,
+        "loggedSmoothOver2cm": 61,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.109,
+          "p95": 0.274,
+          "max": 44.788
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12368,
+        "firstSentObserved": 12368,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2019,
+          "p95": 0.3667,
+          "max": 6.2587
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 5,
+        "loggedReconcilesOver2cm": 31,
+        "loggedSmoothOver2cm": 30,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.056,
+          "p95": 0.166,
+          "max": 45.837
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead3cap3immediate",
+    "repeat": 1,
+    "cap": 3,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\cap-impact-suite\\run-lead3cap3immediate-1-1210173345",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12359,
+        "firstSentObserved": 12359,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2064,
+          "p95": 0.3506,
+          "max": 4.5981
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 13,
+        "loggedReconcilesOver2cm": 15,
+        "loggedSmoothOver2cm": 14,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.066,
+          "p95": 31.379,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12357,
+        "firstSentObserved": 12357,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.21,
+          "p95": 0.405,
+          "max": 3.814
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 6,
+        "loggedReconcilesOver2cm": 36,
+        "loggedSmoothOver2cm": 35,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.056,
+          "p95": 0.133,
+          "max": 45.837
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12352,
+        "firstSentObserved": 12352,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2036,
+          "p95": 0.3645,
+          "max": 6.7518
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 16,
+        "loggedReconcilesOver2cm": 58,
+        "loggedSmoothOver2cm": 57,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.067,
+          "p95": 0.277,
+          "max": 44.777
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead2cap3immediate",
+    "repeat": 2,
+    "cap": 3,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\cap-impact-suite\\run-lead2cap3immediate-2-1210173747",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 11447,
+        "firstSentObserved": 11447,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2029,
+          "p95": 0.4161,
+          "max": 7.3922
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 415,
+        "loggedReconcilesOver2cm": 383,
+        "loggedSmoothOver2cm": 381,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.067,
+          "p95": 0.167,
+          "max": 27.869
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 11419,
+        "firstSentObserved": 11419,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2017,
+          "p95": 0.4087,
+          "max": 6.474
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 421,
+        "loggedReconcilesOver2cm": 370,
+        "loggedSmoothOver2cm": 368,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.067,
+          "p95": 0.176,
+          "max": 50.048
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 11432,
+        "firstSentObserved": 11432,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2063,
+          "p95": 0.4511,
+          "max": 14.5209
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 396,
+        "loggedReconcilesOver2cm": 379,
+        "loggedSmoothOver2cm": 377,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.067,
+          "p95": 0.178,
+          "max": 43.192
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead3cap3immediate",
+    "repeat": 2,
+    "cap": 3,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\cap-impact-suite\\run-lead3cap3immediate-2-1210174201",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12405,
+        "firstSentObserved": 12405,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2063,
+          "p95": 0.3481,
+          "max": 6.1074
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 18,
+        "loggedReconcilesOver2cm": 26,
+        "loggedSmoothOver2cm": 25,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.037,
+          "p95": 0.076,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12404,
+        "firstSentObserved": 12404,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2015,
+          "p95": 0.3571,
+          "max": 8.1531
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 7,
+        "loggedReconcilesOver2cm": 45,
+        "loggedSmoothOver2cm": 44,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.091,
+          "p95": 0.277,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12404,
+        "firstSentObserved": 12404,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2066,
+          "p95": 0.3363,
+          "max": 4.6952
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 11,
+        "loggedReconcilesOver2cm": 25,
+        "loggedSmoothOver2cm": 24,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.052,
+          "p95": 0.114,
+          "max": 45.837
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead2cap3immediate",
+    "repeat": 3,
+    "cap": 3,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\cap-impact-suite\\run-lead2cap3immediate-3-1210174602",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 11532,
+        "firstSentObserved": 11532,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2042,
+          "p95": 0.3905,
+          "max": 10.6384
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 374,
+        "loggedReconcilesOver2cm": 282,
+        "loggedSmoothOver2cm": 280,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.066,
+          "p95": 0.174,
+          "max": 32.824
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 11537,
+        "firstSentObserved": 11537,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2004,
+          "p95": 0.4038,
+          "max": 5.9321
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 408,
+        "loggedReconcilesOver2cm": 280,
+        "loggedSmoothOver2cm": 278,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.064,
+          "p95": 0.193,
+          "max": 40.056
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 11569,
+        "firstSentObserved": 11569,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2006,
+          "p95": 0.4111,
+          "max": 5.6352
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 356,
+        "loggedReconcilesOver2cm": 305,
+        "loggedSmoothOver2cm": 303,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.066,
+          "p95": 0.167,
+          "max": 43.731
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead3cap3immediate",
+    "repeat": 3,
+    "cap": 3,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\cap-impact-suite\\run-lead3cap3immediate-3-1210175013",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 11459,
+        "firstSentObserved": 11459,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2014,
+          "p95": 0.4015,
+          "max": 3.6289
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 472,
+        "loggedReconcilesOver2cm": 343,
+        "loggedSmoothOver2cm": 341,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.068,
+          "p95": 0.169,
+          "max": 31.605
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 11470,
+        "firstSentObserved": 11470,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.1961,
+          "p95": 0.3675,
+          "max": 6.2912
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 435,
+        "loggedReconcilesOver2cm": 340,
+        "loggedSmoothOver2cm": 338,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.069,
+          "p95": 0.178,
+          "max": 41.34
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 11442,
+        "firstSentObserved": 11442,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.1987,
+          "p95": 0.4157,
+          "max": 10.8676
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 423,
+        "loggedReconcilesOver2cm": 351,
+        "loggedSmoothOver2cm": 349,
+        "loggedSnapOrTeleport": 2,
+        "correctionDistanceM": {
+          "p50": 0.072,
+          "p95": 0.176,
+          "max": 46.298
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead2rendered",
+    "repeat": 1,
+    "cap": 6,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2rendered-1-1210163012",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12405,
+        "firstSentObserved": 12405,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.1942,
+          "p95": 0.3507,
+          "max": 10.4247
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 1,
+        "loggedSmoothOver2cm": 0,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 31.379,
+          "p95": 31.379,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.1947,
+          "p95": 0.3513,
+          "max": 3.8511
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 43,
+        "loggedSmoothOver2cm": 42,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.163,
+          "p95": 0.277,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.1931,
+          "p95": 0.3651,
+          "max": 4.2209
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 18,
+        "loggedSmoothOver2cm": 17,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.066,
+          "p95": 45.912,
+          "max": 45.912
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead3rendered",
+    "repeat": 1,
+    "cap": 6,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3rendered-1-1210164149",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2033,
+          "p95": 0.3739,
+          "max": 11.8236
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 1,
+        "loggedSmoothOver2cm": 0,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 31.349,
+          "p95": 31.349,
+          "max": 31.349
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2021,
+          "p95": 0.35,
+          "max": 3.6096
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 40,
+        "loggedSmoothOver2cm": 39,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.122,
+          "p95": 0.277,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12407,
+        "firstSentObserved": 12407,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2019,
+          "p95": 0.3487,
+          "max": 5.9292
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 22,
+        "loggedSmoothOver2cm": 21,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.059,
+          "p95": 0.133,
+          "max": 45.837
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead3rendered",
+    "repeat": 2,
+    "cap": 6,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3rendered-2-1210164545",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12407,
+        "firstSentObserved": 12407,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2141,
+          "p95": 0.347,
+          "max": 11.6866
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 1,
+        "loggedReconcilesOver2cm": 1,
+        "loggedSmoothOver2cm": 0,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 31.379,
+          "p95": 31.379,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12407,
+        "firstSentObserved": 12407,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2107,
+          "p95": 0.367,
+          "max": 6.0343
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 6,
+        "loggedReconcilesOver2cm": 45,
+        "loggedSmoothOver2cm": 44,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.113,
+          "p95": 0.283,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12404,
+        "firstSentObserved": 12404,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2179,
+          "p95": 0.417,
+          "max": 3.6601
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 1,
+        "loggedReconcilesOver2cm": 21,
+        "loggedSmoothOver2cm": 20,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.052,
+          "p95": 0.153,
+          "max": 45.837
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead2rendered",
+    "repeat": 2,
+    "cap": 6,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2rendered-2-1210165724",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2043,
+          "p95": 0.3793,
+          "max": 3.5968
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 41,
+        "loggedSmoothOver2cm": 40,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.17,
+          "p95": 0.277,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12405,
+        "firstSentObserved": 12405,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2045,
+          "p95": 0.3471,
+          "max": 8.1207
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 1,
+        "loggedSmoothOver2cm": 0,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 31.379,
+          "p95": 31.379,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12396,
+        "firstSentObserved": 12396,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2056,
+          "p95": 0.3746,
+          "max": 4.0893
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 21,
+        "loggedSmoothOver2cm": 20,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.063,
+          "p95": 0.134,
+          "max": 45.837
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead2rendered",
+    "repeat": 3,
+    "cap": 6,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead2rendered-3-1210170512",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12407,
+        "firstSentObserved": 12407,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2144,
+          "p95": 0.3747,
+          "max": 3.8895
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 1,
+        "loggedSmoothOver2cm": 0,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 31.379,
+          "p95": 31.379,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2061,
+          "p95": 0.3885,
+          "max": 6.8299
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 41,
+        "loggedSmoothOver2cm": 40,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.156,
+          "p95": 0.277,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12399,
+        "firstSentObserved": 12399,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.21,
+          "p95": 0.3544,
+          "max": 4.9323
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 18,
+        "loggedSmoothOver2cm": 17,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.053,
+          "p95": 45.837,
+          "max": 45.837
+        }
+      }
+    ]
+  },
+  {
+    "condition": "lead3rendered",
+    "repeat": 3,
+    "cap": 6,
+    "run": "C:\\SSAFY\\Ssketch\\Client\\Build\\fallback-arrival\\rendering-control-suite\\run-lead3rendered-3-1210170907",
+    "guests": [
+      {
+        "guest": "guest1",
+        "created": 12406,
+        "firstSentObserved": 12406,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2226,
+          "p95": 0.3959,
+          "max": 6.6859
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 1,
+        "loggedSmoothOver2cm": 0,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 31.379,
+          "p95": 31.379,
+          "max": 31.379
+        }
+      },
+      {
+        "guest": "guest2",
+        "created": 12403,
+        "firstSentObserved": 12403,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2214,
+          "p95": 0.406,
+          "max": 9.499
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 8,
+        "loggedReconcilesOver2cm": 34,
+        "loggedSmoothOver2cm": 33,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.052,
+          "p95": 0.262,
+          "max": 44.777
+        }
+      },
+      {
+        "guest": "guest3",
+        "created": 12404,
+        "firstSentObserved": 12404,
+        "firstSendMissing": 0,
+        "initialBatchDeferred": 0,
+        "cap8FirstSendDeferred": 0,
+        "firstSendDelayMs": {
+          "p50": 0.2207,
+          "p95": 0.3847,
+          "max": 16.1574
+        },
+        "maxBatchSize": 8,
+        "eightCommandBatches": 0,
+        "loggedReconcilesOver2cm": 19,
+        "loggedSmoothOver2cm": 18,
+        "loggedSnapOrTeleport": 1,
+        "correctionDistanceM": {
+          "p50": 0.056,
+          "p95": 45.837,
+          "max": 45.837
+        }
+      }
+    ]
+  }
+]

@@ -244,6 +244,9 @@ public sealed class HostInputDiagnostics
     public int Duplicates { get; internal set; }
     public int Conflicts { get; internal set; }
     public int Stale { get; internal set; }
+    public int StaleAfterFallback { get; internal set; }
+    public int StaleDuplicate { get; internal set; }
+    public int StaleUnclassified { get; internal set; }
     public int Invalid { get; internal set; }
     public int CapacityRejected { get; internal set; }
     public int ReceivedResolved { get; internal set; }

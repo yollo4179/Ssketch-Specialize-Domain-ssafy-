@@ -5,7 +5,7 @@ using UnityEngine;
 /// <summary>일반 로그는 태그별로 제어하고 경고, 오류, 예외는 항상 출력합니다.</summary>
 public static class LogPrinter
 {
-    /// <summary>모든 일반 로그 태그는 기본 false입니다. 예: TagEnabled[LogTag.Evaluation] = true.</summary>
+    /// <summary>일반 로그 태그는 기본 false입니다. -log-rubber-banding으로 입력 계측을 켤 수 있습니다.</summary>
     public static readonly Dictionary<LogTag, bool> TagEnabled = new Dictionary<LogTag, bool>
     {
         // [Infra] 네트워크 메시지 처리와 패킷 송수신 정보
@@ -15,7 +15,8 @@ public static class LogPrinter
         // [Infra] 호스트 권위, 이동 동기화 및 네트워크 캐릭터 생성
         { LogTag.HostAuthority, false },
         { LogTag.PlayerMovement, false },
-        { LogTag.RubberBanding, false },
+        { LogTag.RubberBanding, Array.Exists(Environment.GetCommandLineArgs(),
+            argument => string.Equals(argument, "-log-rubber-banding", StringComparison.OrdinalIgnoreCase)) },
         { LogTag.NetworkSpawner, false },
 
         // [Infra] 공격 판정과 월드 오브젝트 동기화

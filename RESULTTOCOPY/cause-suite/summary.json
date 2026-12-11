@@ -1,0 +1,454 @@
+{
+  "completed": 21,
+  "failedAttempts": 0,
+  "conditions": {
+    "headless60": {
+      "trials": 3,
+      "missing": [
+        0,
+        0,
+        0
+      ],
+      "fallback": [
+        38,
+        105,
+        22
+      ],
+      "lateSocket": [
+        38,
+        105,
+        22
+      ],
+      "lateSocketHostTicks": [
+        38,
+        74,
+        22
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        0,
+        0,
+        0
+      ],
+      "guestWithGuest50": [
+        0,
+        0,
+        0
+      ],
+      "guest50": [
+        0,
+        0,
+        0
+      ],
+      "gpu3d": [
+        36.90238105852887,
+        36.963267809473905,
+        37.1378002528445
+      ],
+      "capLimitedMissing": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfill": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfillConsumed": [
+        0,
+        0,
+        0
+      ],
+      "missingMedian": 0
+    },
+    "rendered60": {
+      "trials": 3,
+      "missing": [
+        32,
+        80,
+        42
+      ],
+      "fallback": [
+        280,
+        358,
+        334
+      ],
+      "lateSocket": [
+        181,
+        178,
+        189
+      ],
+      "lateSocketHostTicks": [
+        172,
+        171,
+        179
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        3,
+        6,
+        4
+      ],
+      "guestWithGuest50": [
+        28,
+        46,
+        33
+      ],
+      "guest50": [
+        33,
+        52,
+        35
+      ],
+      "gpu3d": [
+        89.55689316247,
+        90.06112501190466,
+        89.81090835179451
+      ],
+      "capLimitedMissing": [
+        0,
+        12,
+        5
+      ],
+      "extraBackfill": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfillConsumed": [
+        0,
+        0,
+        0
+      ],
+      "missingMedian": 42
+    },
+    "rendered": {
+      "trials": 3,
+      "missing": [
+        108,
+        107,
+        76
+      ],
+      "fallback": [
+        457,
+        517,
+        576
+      ],
+      "lateSocket": [
+        253,
+        312,
+        352
+      ],
+      "lateSocketHostTicks": [
+        234,
+        294,
+        338
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        5,
+        6,
+        4
+      ],
+      "guestWithGuest50": [
+        58,
+        55,
+        45
+      ],
+      "guest50": [
+        64,
+        59,
+        51
+      ],
+      "gpu3d": [
+        90.2910681303883,
+        89.391893646551,
+        90.2833120658568
+      ],
+      "capLimitedMissing": [
+        6,
+        10,
+        4
+      ],
+      "extraBackfill": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfillConsumed": [
+        0,
+        0,
+        0
+      ],
+      "missingMedian": 107
+    },
+    "lead3cap3": {
+      "trials": 3,
+      "missing": [
+        91,
+        11,
+        15
+      ],
+      "fallback": [
+        167,
+        33,
+        64
+      ],
+      "lateSocket": [
+        61,
+        17,
+        32
+      ],
+      "lateSocketHostTicks": [
+        55,
+        17,
+        30
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        6,
+        3,
+        2
+      ],
+      "guestWithGuest50": [
+        69,
+        19,
+        31
+      ],
+      "guest50": [
+        81,
+        28,
+        34
+      ],
+      "gpu3d": [
+        89.47340976031971,
+        91.60853494433974,
+        91.52472411066275
+      ],
+      "capLimitedMissing": [
+        31,
+        4,
+        3
+      ],
+      "extraBackfill": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfillConsumed": [
+        0,
+        0,
+        0
+      ],
+      "missingMedian": 15
+    },
+    "lead3cap6": {
+      "trials": 3,
+      "missing": [
+        37,
+        9,
+        6
+      ],
+      "fallback": [
+        83,
+        28,
+        43
+      ],
+      "lateSocket": [
+        36,
+        16,
+        27
+      ],
+      "lateSocketHostTicks": [
+        35,
+        16,
+        22
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        5,
+        0,
+        1
+      ],
+      "guestWithGuest50": [
+        54,
+        20,
+        24
+      ],
+      "guest50": [
+        56,
+        24,
+        27
+      ],
+      "gpu3d": [
+        89.3916159841886,
+        91.4991391145986,
+        91.7248538989482
+      ],
+      "capLimitedMissing": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfill": [
+        28,
+        2,
+        3
+      ],
+      "extraBackfillConsumed": [
+        28,
+        2,
+        3
+      ],
+      "missingMedian": 9
+    },
+    "lead4cap6": {
+      "trials": 3,
+      "missing": [
+        5,
+        0,
+        1
+      ],
+      "fallback": [
+        16,
+        1,
+        3
+      ],
+      "lateSocket": [
+        5,
+        1,
+        2
+      ],
+      "lateSocketHostTicks": [
+        5,
+        1,
+        2
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        3,
+        1,
+        1
+      ],
+      "guestWithGuest50": [
+        25,
+        16,
+        10
+      ],
+      "guest50": [
+        29,
+        19,
+        13
+      ],
+      "gpu3d": [
+        91.07893436054866,
+        91.59917985929616,
+        91.9207838919796
+      ],
+      "capLimitedMissing": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfill": [
+        13,
+        3,
+        3
+      ],
+      "extraBackfillConsumed": [
+        13,
+        3,
+        3
+      ],
+      "missingMedian": 1
+    },
+    "lead4cap3": {
+      "trials": 3,
+      "missing": [
+        16,
+        71,
+        14
+      ],
+      "fallback": [
+        32,
+        83,
+        23
+      ],
+      "lateSocket": [
+        9,
+        9,
+        8
+      ],
+      "lateSocketHostTicks": [
+        9,
+        9,
+        8
+      ],
+      "socketMiss": [
+        0,
+        0,
+        0
+      ],
+      "hostWithGuest50": [
+        2,
+        1,
+        1
+      ],
+      "guestWithGuest50": [
+        27,
+        32,
+        20
+      ],
+      "guest50": [
+        30,
+        38,
+        23
+      ],
+      "gpu3d": [
+        91.73932550712406,
+        91.53497593081728,
+        91.48171967682846
+      ],
+      "capLimitedMissing": [
+        11,
+        26,
+        12
+      ],
+      "extraBackfill": [
+        0,
+        0,
+        0
+      ],
+      "extraBackfillConsumed": [
+        0,
+        0,
+        0
+      ],
+      "missingMedian": 16
+    }
+  }
+}

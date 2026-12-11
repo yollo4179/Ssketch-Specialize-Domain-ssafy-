@@ -1,5 +1,34 @@
 # AI Handoff
 
+## 2026-12-09 — UDP 입력 틱 경로 대조
+
+- 각 클라이언트에 별도 `-input-path-trace <파일>` 경로를 주면 입력 생성, UDP 송신 완료와
+  실패, 호스트의 소켓 수신·디코딩·삽입, fallback과 프레임을 남긴다. 트레이스는 소켓
+  버퍼나 입력 상태를 수정하지 않으며 쓰기 큐의 넘침은 별도 레코드로 기록한다.
+- 2000과 2001의 시퀀스는 중계 앞뒤에서 다르다. 로그 대조 키는 방·월드·권위 세대·
+  Entity·입력 틱이다. 송신 완료는 소켓 API 수용이고, 호스트 수신은 데이터그램 반환이다.
+- 앞선 실험의 미관측 Held 124틱은 게스트별 49·36·39틱이었다. 해당 실험은 일반 입력의
+  틱별 송신 기록과 fallback 틱 목록이 없어 최종 미도착 원인을 소급 분류할 수 없다.
+- 실제 4인 인게임 F10 206.7906초 재검증에서 미관측 Held 93틱이 집계됐다. 9틱은
+  생성 기록이 없었고 84틱은 생성됐으나 성공 송신 기록이 없었다. 네 프로세스의
+  트레이스 누락은 0건이고, 호스트 삽입 기록을 비교한 결과는 기존 집계와 게스트별로 일치했다.
+
+## 2026-12-09 — SSketch 인게임 F10 입력 계측
+
+- 변경 범위는 `TestInputController`, 로컬 권위 입력 경로, `HostAuthorityWorldBridge`,
+  `GuestFallbackInputDiagnostics`와 입력 로그 옵션이다. 로컬 캐릭터가
+  `DontDestroyOnLoad`로 이동할 수 있으므로 F10 허용 여부는 활성 인게임 씬으로 판단한다.
+- 호스트 F10이 연 206.7906초 동안 실제 확정된 게스트 틱을 별도로 센다. 지각 입력은
+  해당 틱의 Resolve 시각과 입력 사본의 수신 큐 진입 시각을 같은 Stopwatch로 비교한다.
+  관측이 끝날 때까지 수신된 사본이 없으면 미관측으로 남긴다.
+- Unity Editor의 라이선스 오류로 새 Player를 빌드할 수 없어, 창모드 실측에는 같은 Unity 버전의
+  기존 Development Player 자산과 해당 소스에 계측 변경을 합쳐 컴파일한 어셈블리를 사용했다.
+  현재 체크아웃 C#은 별도로 컴파일했고, fallback 분류 검증 8개를 통과했다.
+- 로컬 서버와 4개 창의 인게임 검증에서 호스트 키 입력 `automatic=0`과
+  206.7906초 완결을 확인했다. 게스트 확정 틱 37,221개 중 실제 입력 36,815개,
+  Held 387개, Neutral 19개였다. 인게임 측정 구간의 Jump 최초 삽입 165건은 모두 수용됐다.
+- 집계 결과와 실험 조건은 저장소 루트의 [SSKETCH_INPUT_METRICS.md](../../../../SSKETCH_INPUT_METRICS.md)에 기록한다.
+
 ## 2026-09-23 — 우클릭 조준·게스트 대각선 이동 카메라 떨림 보정
 
 - 증상은 두 경로였다. 게스트 reconcile은 물리 root를 즉시 되돌리고 `VisualRoot`에만
@@ -5506,3 +5535,31 @@ TCP 4바이트 + UDP 8바이트. 코드 주석은 `PACKET_SPEC.md`가 폐기 처
 
 - `UI_DayStatus`의 밤 `오늘의 주제` 제목 좌표를 `(56.3, -74.1)`로 조정했다. 낮 좌표는 유지했다.
 - 코드 확인과 `git diff --check`로 검증했다. Unity 화면 확인은 미실행이다.
+
+## 이전 계획 — 입력 송신 경계 계측 (완료)
+
+최근 4인 F10 측정(run-1209073722)의 84개 생성 후 미송신 Held 중 Jump 최초 송신 요청 ±250ms 사례는 2개(Entity 4)였다. 초당 60틱 호스트와 30Hz 배치는 33.33ms마다 전송하며 기본 리드 2틱도 33.33ms다. 이 계획은 아래 `run-1209085507` 재측정으로 완료했다. 생성 시 주기 예정, 실제 제출, 소켓 호출·완료, ACK 선제 제거를 측정했으며, 별도 Unity Editor 빌드는 라이선스 오류(198)로 막혀 기존 빌드와 매칭한 런타임에 계측 코드를 반영해 실행했다.
+## 입력 송신 타이밍 — 재측정 완료
+
+`run-1209085507`은 4인 InGameScene에서 실제 F10으로 206.7906초 측정했다. 91 Held unseen 중 81개는 생성됐고 10개는 미생성이다. 생성된 81개는 모두 마감 1~30ms 전에 생성됐고, 78개의 주기 예정은 마감 전/동시였다. 그럼에도 81개 모두 sendQueued 전에 ACK에서 제거됐다. 입력률은 99.05%, trace 드롭 0. 이번 결과는 게스트 Update가 주기 타이머를 처리하기 전 ACK가 이력을 제거하는 실행 순서와 부합한다. 개별 게스트 프레임 시간을 틱 단위로 보려면 Guest Update frame 이벤트도 같은 trace에 추가해야 한다.
+## ACK 선제 제거 실험 결과
+
+호스트 ACK의 `LastResolvedInputTick`은 해당 tick의 `ResolveTick`과 snapshot 이후 기록된 확정값이다. ACK 이후 unsent history를 첫 배치 제출까지 보존하는 실험에서 unseen Held는 91→11로 줄었지만, 77틱이 모두 `RejectedStale`였다. 총 Held fallback과 실제 입력률은 거의 같아 변경은 되돌렸다. 다음 조사에서는 송신 타이머 예정 시각 전후 게스트 Update와 host ACK 수신 순서를 프레임 단위로 계측한다. 결과 파일은 `Client/Build/fallback-arrival/run-1209091946/`에 있다.
+## 2026-12-09 — 입력 지표 분모와 틱 종료
+
+- F10 벤치마크 구간을 호스트 틱 12,407개(시작 포함, 종료 경계 제외)로 고정했다. 요약 로그는 start/endHostTick, hostTicks, guestCount를 기록한다.
+- 창 모드 4인 실행(run-1209110410)에서 12,407틱 × 게스트 3명 = 37,221 슬롯을 확인했다. 실제 입력 36,838(98.97%), Held 370(0.99%), Neutral 13(0.03%). 종료 뒤 5초 수신 유예와 로그 분석까지 완료했다.
+- 컴파일 재검증은 Client/Library 참조 아티팩트가 현재 없어 실행하지 못했다. 실행은 직전 생성된 개발용 DLL로 수행됐고, 런타임 로그에서 tick-count 경계 및 summary 메타데이터를 확인했다.
+## 2026-12-09 — 송신 예약 프레임 경계 보정
+
+- `PlayerInputStream.Publish`에서 다음 송신 예약까지의 시간이 직전 Publish 프레임 간격의 절반 이하로 예상되면 현재 프레임에서 배치를 제출한다. InputSendHz와 ACK 이력 삭제 정책은 바꾸지 않았다.
+- 기존 trace에서 최초 송신 전 ACK 제거 93건 중 82건은 생성 시 송신 예정까지 9ms 이내였다.
+- 새 4인 F10 실행(run-1209112512)은 `[60, 12,467)` 호스트 12,407틱, 37,221 입력 슬롯. 실제 입력 36,862(99.04%), Held 354, Neutral 5, Held 미관측 57, 최초 송신 전 ACK 제거 trace 55건이다. 직전 동일 조건 표본은 실제 입력 98.97%, Held 미관측 99였다.
+- 정기 배치 평균 간격은 전후 약 33.6ms로 유지됐다. 미관측 감소 42틱 중 Held 전체 감소는 16틱이므로, 일부는 늦은 관측으로 이동했다. 반복 실행으로 변동 범위를 확인할 필요가 있다.
+- 수정한 매칭 Development Player 어셈블리는 Unity Roslyn 컴파일 성공(기존 경고 2건) 후 실행했다. 창 모드 4인 F10 및 틱 범위·분모 검산을 완료했다.
+## 2026-12-09 — RejectedStale 원인 분리
+
+- `HostInputBuffer`의 기존 aggregate `Stale`에 `StaleAfterFallback`, `StaleDuplicate`, `StaleUnclassified`를 추가했다. 최근 4,096 resolved tick의 fallback 종류와 첫 지각 도착 여부를 추적한다. 오래된 분류 이력은 unknown으로 남긴다.
+- 창 모드 4인 실행(run-1209114704)에서 새 로그 필드 기록을 확인했다. F10 `[68,12,475)` 12,407틱, 3게스트, 37,221 입력 슬롯. 204개의 게스트별 완결 요약 창 합산은 stale 11,461 = after-fallback 175 + duplicate 11,286 + unclassified 0이다.
+- `HostInputBufferTests`에 실제 입력 중복, fallback 후 첫 늦은 입력과 그 재전송, 추적 창을 벗어난 stale 사례를 추가했다. 개발용 Runtime 어셈블리는 기존 Unity 경고 2건으로 컴파일 성공했고 인게임 요약 로그까지 확인했다. EditMode NUnit 실행은 하지 않았다.
+- Fallback tick을 호스트·게스트 TSV에서 world/authority/entity/inputTick으로 교차 대조했다. Held 미관측 85 중 78개는 client `created` 이후 `removedBeforeSend`에 해당했고, 7개는 created 로그가 없었다. Neutral 미관측 3개도 모두 created 로그가 없었다. 상세 결과 `run-1209114704/fallback-path-result.json`.- 호스트·게스트 input-path trace 4개는 모두 `closed=0`, dropped 0으로 닫혔다. 

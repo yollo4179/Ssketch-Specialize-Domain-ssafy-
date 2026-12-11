@@ -85,6 +85,60 @@ public sealed class HostInputBufferTests
     }
 
     [Test]
+    public void Insert_StaleInputForReceivedTickIsCountedAsDuplicateStale()
+    {
+        HostInputBuffer buffer = new HostInputBuffer();
+        HostInputCommand received = Command(10, moveX: 20);
+        Assert.That(buffer.Insert(received), Is.EqualTo(HostInputInsertResult.Accepted));
+        Assert.That(buffer.ResolveTick(10).Source, Is.EqualTo(HostInputResolutionSource.Received));
+
+        Assert.That(buffer.Insert(received), Is.EqualTo(HostInputInsertResult.RejectedStale));
+
+        Assert.That(buffer.Diagnostics.Stale, Is.EqualTo(1));
+        Assert.That(buffer.Diagnostics.StaleDuplicate, Is.EqualTo(1));
+        Assert.That(buffer.Diagnostics.StaleAfterFallback, Is.Zero);
+        Assert.That(buffer.Diagnostics.StaleUnclassified, Is.Zero);
+    }
+
+    [Test]
+    public void Insert_FirstLateInputAfterFallbackIsSeparatedFromItsRetransmission()
+    {
+        HostInputBuffer buffer = new HostInputBuffer();
+        Assert.That(buffer.Insert(Command(20, moveX: 20)), Is.EqualTo(HostInputInsertResult.Accepted));
+        buffer.ResolveTick(20);
+        Assert.That(
+            buffer.ResolveTick(21).Source,
+            Is.EqualTo(HostInputResolutionSource.HeldFallback));
+
+        Assert.That(
+            buffer.Insert(Command(21, moveX: 21)),
+            Is.EqualTo(HostInputInsertResult.RejectedStale));
+        Assert.That(
+            buffer.Insert(Command(21, moveX: 21)),
+            Is.EqualTo(HostInputInsertResult.RejectedStale));
+
+        Assert.That(buffer.Diagnostics.Stale, Is.EqualTo(2));
+        Assert.That(buffer.Diagnostics.StaleAfterFallback, Is.EqualTo(1));
+        Assert.That(buffer.Diagnostics.StaleDuplicate, Is.EqualTo(1));
+        Assert.That(buffer.Diagnostics.StaleUnclassified, Is.Zero);
+    }
+
+    [Test]
+    public void Insert_StaleOlderThanFallbackHistoryIsCountedAsUnclassified()
+    {
+        HostInputBuffer buffer = new HostInputBuffer();
+        buffer.ResolveTick(0);
+        for (uint tick = 1; tick <= 4098; tick++) buffer.ResolveTick(tick);
+
+        Assert.That(buffer.Insert(Command(1)), Is.EqualTo(HostInputInsertResult.RejectedStale));
+
+        Assert.That(buffer.Diagnostics.Stale, Is.EqualTo(1));
+        Assert.That(buffer.Diagnostics.StaleAfterFallback, Is.Zero);
+        Assert.That(buffer.Diagnostics.StaleDuplicate, Is.Zero);
+        Assert.That(buffer.Diagnostics.StaleUnclassified, Is.EqualTo(1));
+    }
+
+    [Test]
     public void ResolveTick_RequiresContinuousResolvedBoundary()
     {
         HostInputBuffer buffer = new HostInputBuffer();

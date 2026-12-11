@@ -1,0 +1,1090 @@
+{
+  "lead2-cap3": {
+    "runs": 3,
+    "guestRuns": 9,
+    "created": 106057,
+    "firstSendMissing": 0,
+    "cap8FirstSendDeferred": 0,
+    "initialBatchDeferred": 0,
+    "eightCommandBatches": 2384,
+    "firstSendDelayMs": {
+      "n": 106057,
+      "p50": 0.202,
+      "p95": 0.3993,
+      "max": 14.5209
+    },
+    "loggedReconcilesOver2cm": 2112,
+    "loggedSmoothOver2cm": 2097,
+    "loggedSnapOrTeleport": 15,
+    "smoothCorrectionDistanceM": {
+      "n": 2097,
+      "p50": 0.067,
+      "p95": 0.178,
+      "max": 0.287
+    },
+    "snapCorrectionDistanceM": {
+      "n": 15,
+      "p50": 31.379,
+      "p95": 50.048,
+      "max": 50.048
+    },
+    "perRun": [
+      {
+        "repeat": 1,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12377,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2035,
+              "p95": 0.4056,
+              "max": 3.4427
+            },
+            "loggedReconcilesOver2cm": 20,
+            "correctionDistanceM": {
+              "p50": 0.067,
+              "p95": 0.14,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 19,
+              "p50": 0.067,
+              "p95": 0.14,
+              "max": 0.14
+            },
+            "loggedSmoothOver2cm": 19,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12376,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.197,
+              "p95": 0.3561,
+              "max": 3.69
+            },
+            "loggedReconcilesOver2cm": 62,
+            "correctionDistanceM": {
+              "p50": 0.109,
+              "p95": 0.274,
+              "max": 44.788
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 61,
+              "p50": 0.109,
+              "p95": 0.264,
+              "max": 0.287
+            },
+            "loggedSmoothOver2cm": 61,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12368,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2019,
+              "p95": 0.3667,
+              "max": 6.2587
+            },
+            "loggedReconcilesOver2cm": 31,
+            "correctionDistanceM": {
+              "p50": 0.056,
+              "p95": 0.166,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 30,
+              "p50": 0.055,
+              "p95": 0.149,
+              "max": 0.166
+            },
+            "loggedSmoothOver2cm": 30,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 11447,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2029,
+              "p95": 0.4161,
+              "max": 7.3922
+            },
+            "loggedReconcilesOver2cm": 383,
+            "correctionDistanceM": {
+              "p50": 0.067,
+              "p95": 0.167,
+              "max": 27.869
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 381,
+              "p50": 0.067,
+              "p95": 0.167,
+              "max": 0.229
+            },
+            "loggedSmoothOver2cm": 381,
+            "loggedSnapOrTeleport": 2
+          },
+          {
+            "guest": "guest2",
+            "created": 11419,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2017,
+              "p95": 0.4087,
+              "max": 6.474
+            },
+            "loggedReconcilesOver2cm": 370,
+            "correctionDistanceM": {
+              "p50": 0.067,
+              "p95": 0.176,
+              "max": 50.048
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 368,
+              "p50": 0.067,
+              "p95": 0.172,
+              "max": 0.238
+            },
+            "loggedSmoothOver2cm": 368,
+            "loggedSnapOrTeleport": 2
+          },
+          {
+            "guest": "guest3",
+            "created": 11432,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2063,
+              "p95": 0.4511,
+              "max": 14.5209
+            },
+            "loggedReconcilesOver2cm": 379,
+            "correctionDistanceM": {
+              "p50": 0.067,
+              "p95": 0.178,
+              "max": 43.192
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 377,
+              "p50": 0.067,
+              "p95": 0.175,
+              "max": 0.238
+            },
+            "loggedSmoothOver2cm": 377,
+            "loggedSnapOrTeleport": 2
+          }
+        ]
+      },
+      {
+        "repeat": 3,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 11532,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2042,
+              "p95": 0.3905,
+              "max": 10.6384
+            },
+            "loggedReconcilesOver2cm": 282,
+            "correctionDistanceM": {
+              "p50": 0.066,
+              "p95": 0.174,
+              "max": 32.824
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 280,
+              "p50": 0.066,
+              "p95": 0.173,
+              "max": 0.247
+            },
+            "loggedSmoothOver2cm": 280,
+            "loggedSnapOrTeleport": 2
+          },
+          {
+            "guest": "guest2",
+            "created": 11537,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2004,
+              "p95": 0.4038,
+              "max": 5.9321
+            },
+            "loggedReconcilesOver2cm": 280,
+            "correctionDistanceM": {
+              "p50": 0.064,
+              "p95": 0.193,
+              "max": 40.056
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 278,
+              "p50": 0.064,
+              "p95": 0.19,
+              "max": 0.273
+            },
+            "loggedSmoothOver2cm": 278,
+            "loggedSnapOrTeleport": 2
+          },
+          {
+            "guest": "guest3",
+            "created": 11569,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2006,
+              "p95": 0.4111,
+              "max": 5.6352
+            },
+            "loggedReconcilesOver2cm": 305,
+            "correctionDistanceM": {
+              "p50": 0.066,
+              "p95": 0.167,
+              "max": 43.731
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 303,
+              "p50": 0.065,
+              "p95": 0.167,
+              "max": 0.266
+            },
+            "loggedSmoothOver2cm": 303,
+            "loggedSnapOrTeleport": 2
+          }
+        ]
+      }
+    ]
+  },
+  "lead3-cap3": {
+    "runs": 3,
+    "guestRuns": 9,
+    "created": 108652,
+    "firstSendMissing": 0,
+    "cap8FirstSendDeferred": 0,
+    "initialBatchDeferred": 0,
+    "eightCommandBatches": 1401,
+    "firstSendDelayMs": {
+      "n": 108652,
+      "p50": 0.2038,
+      "p95": 0.3705,
+      "max": 10.8676
+    },
+    "loggedReconcilesOver2cm": 1239,
+    "loggedSmoothOver2cm": 1227,
+    "loggedSnapOrTeleport": 12,
+    "smoothCorrectionDistanceM": {
+      "n": 1227,
+      "p50": 0.067,
+      "p95": 0.176,
+      "max": 0.287
+    },
+    "snapCorrectionDistanceM": {
+      "n": 12,
+      "p50": 31.605,
+      "p95": 46.298,
+      "max": 46.298
+    },
+    "perRun": [
+      {
+        "repeat": 1,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12359,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2064,
+              "p95": 0.3506,
+              "max": 4.5981
+            },
+            "loggedReconcilesOver2cm": 15,
+            "correctionDistanceM": {
+              "p50": 0.066,
+              "p95": 31.379,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 14,
+              "p50": 0.062,
+              "p95": 0.166,
+              "max": 0.166
+            },
+            "loggedSmoothOver2cm": 14,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12357,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.21,
+              "p95": 0.405,
+              "max": 3.814
+            },
+            "loggedReconcilesOver2cm": 36,
+            "correctionDistanceM": {
+              "p50": 0.056,
+              "p95": 0.133,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 35,
+              "p50": 0.056,
+              "p95": 0.133,
+              "max": 0.133
+            },
+            "loggedSmoothOver2cm": 35,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12352,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2036,
+              "p95": 0.3645,
+              "max": 6.7518
+            },
+            "loggedReconcilesOver2cm": 58,
+            "correctionDistanceM": {
+              "p50": 0.067,
+              "p95": 0.277,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 57,
+              "p50": 0.067,
+              "p95": 0.274,
+              "max": 0.287
+            },
+            "loggedSmoothOver2cm": 57,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12405,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2063,
+              "p95": 0.3481,
+              "max": 6.1074
+            },
+            "loggedReconcilesOver2cm": 26,
+            "correctionDistanceM": {
+              "p50": 0.037,
+              "p95": 0.076,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 25,
+              "p50": 0.037,
+              "p95": 0.074,
+              "max": 0.076
+            },
+            "loggedSmoothOver2cm": 25,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12404,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2015,
+              "p95": 0.3571,
+              "max": 8.1531
+            },
+            "loggedReconcilesOver2cm": 45,
+            "correctionDistanceM": {
+              "p50": 0.091,
+              "p95": 0.277,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 44,
+              "p50": 0.076,
+              "p95": 0.265,
+              "max": 0.285
+            },
+            "loggedSmoothOver2cm": 44,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12404,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2066,
+              "p95": 0.3363,
+              "max": 4.6952
+            },
+            "loggedReconcilesOver2cm": 25,
+            "correctionDistanceM": {
+              "p50": 0.052,
+              "p95": 0.114,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 24,
+              "p50": 0.047,
+              "p95": 0.1,
+              "max": 0.114
+            },
+            "loggedSmoothOver2cm": 24,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 3,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 11459,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2014,
+              "p95": 0.4015,
+              "max": 3.6289
+            },
+            "loggedReconcilesOver2cm": 343,
+            "correctionDistanceM": {
+              "p50": 0.068,
+              "p95": 0.169,
+              "max": 31.605
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 341,
+              "p50": 0.068,
+              "p95": 0.167,
+              "max": 0.267
+            },
+            "loggedSmoothOver2cm": 341,
+            "loggedSnapOrTeleport": 2
+          },
+          {
+            "guest": "guest2",
+            "created": 11470,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.1961,
+              "p95": 0.3675,
+              "max": 6.2912
+            },
+            "loggedReconcilesOver2cm": 340,
+            "correctionDistanceM": {
+              "p50": 0.069,
+              "p95": 0.178,
+              "max": 41.34
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 338,
+              "p50": 0.068,
+              "p95": 0.176,
+              "max": 0.229
+            },
+            "loggedSmoothOver2cm": 338,
+            "loggedSnapOrTeleport": 2
+          },
+          {
+            "guest": "guest3",
+            "created": 11442,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.1987,
+              "p95": 0.4157,
+              "max": 10.8676
+            },
+            "loggedReconcilesOver2cm": 351,
+            "correctionDistanceM": {
+              "p50": 0.072,
+              "p95": 0.176,
+              "max": 46.298
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 349,
+              "p50": 0.072,
+              "p95": 0.167,
+              "max": 0.247
+            },
+            "loggedSmoothOver2cm": 349,
+            "loggedSnapOrTeleport": 2
+          }
+        ]
+      }
+    ]
+  },
+  "lead2-cap6": {
+    "runs": 3,
+    "guestRuns": 9,
+    "created": 111636,
+    "firstSendMissing": 0,
+    "cap8FirstSendDeferred": 0,
+    "initialBatchDeferred": 0,
+    "eightCommandBatches": 0,
+    "firstSendDelayMs": {
+      "n": 111636,
+      "p50": 0.2034,
+      "p95": 0.3644,
+      "max": 10.4247
+    },
+    "loggedReconcilesOver2cm": 185,
+    "loggedSmoothOver2cm": 176,
+    "loggedSnapOrTeleport": 9,
+    "smoothCorrectionDistanceM": {
+      "n": 176,
+      "p50": 0.086,
+      "p95": 0.274,
+      "max": 0.287
+    },
+    "snapCorrectionDistanceM": {
+      "n": 9,
+      "p50": 44.777,
+      "p95": 45.912,
+      "max": 45.912
+    },
+    "perRun": [
+      {
+        "repeat": 1,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12405,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.1942,
+              "p95": 0.3507,
+              "max": 10.4247
+            },
+            "loggedReconcilesOver2cm": 1,
+            "correctionDistanceM": {
+              "p50": 31.379,
+              "p95": 31.379,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "max": null
+            },
+            "loggedSmoothOver2cm": 0,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.1947,
+              "p95": 0.3513,
+              "max": 3.8511
+            },
+            "loggedReconcilesOver2cm": 43,
+            "correctionDistanceM": {
+              "p50": 0.163,
+              "p95": 0.277,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 42,
+              "p50": 0.161,
+              "p95": 0.277,
+              "max": 0.287
+            },
+            "loggedSmoothOver2cm": 42,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.1931,
+              "p95": 0.3651,
+              "max": 4.2209
+            },
+            "loggedReconcilesOver2cm": 18,
+            "correctionDistanceM": {
+              "p50": 0.066,
+              "p95": 45.912,
+              "max": 45.912
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 17,
+              "p50": 0.066,
+              "p95": 0.155,
+              "max": 0.155
+            },
+            "loggedSmoothOver2cm": 17,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2043,
+              "p95": 0.3793,
+              "max": 3.5968
+            },
+            "loggedReconcilesOver2cm": 41,
+            "correctionDistanceM": {
+              "p50": 0.17,
+              "p95": 0.277,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 40,
+              "p50": 0.17,
+              "p95": 0.274,
+              "max": 0.287
+            },
+            "loggedSmoothOver2cm": 40,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12405,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2045,
+              "p95": 0.3471,
+              "max": 8.1207
+            },
+            "loggedReconcilesOver2cm": 1,
+            "correctionDistanceM": {
+              "p50": 31.379,
+              "p95": 31.379,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "max": null
+            },
+            "loggedSmoothOver2cm": 0,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12396,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2056,
+              "p95": 0.3746,
+              "max": 4.0893
+            },
+            "loggedReconcilesOver2cm": 21,
+            "correctionDistanceM": {
+              "p50": 0.063,
+              "p95": 0.134,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 20,
+              "p50": 0.059,
+              "p95": 0.116,
+              "max": 0.134
+            },
+            "loggedSmoothOver2cm": 20,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 3,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12407,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2144,
+              "p95": 0.3747,
+              "max": 3.8895
+            },
+            "loggedReconcilesOver2cm": 1,
+            "correctionDistanceM": {
+              "p50": 31.379,
+              "p95": 31.379,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "max": null
+            },
+            "loggedSmoothOver2cm": 0,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2061,
+              "p95": 0.3885,
+              "max": 6.8299
+            },
+            "loggedReconcilesOver2cm": 41,
+            "correctionDistanceM": {
+              "p50": 0.156,
+              "p95": 0.277,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 40,
+              "p50": 0.156,
+              "p95": 0.277,
+              "max": 0.277
+            },
+            "loggedSmoothOver2cm": 40,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12399,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.21,
+              "p95": 0.3544,
+              "max": 4.9323
+            },
+            "loggedReconcilesOver2cm": 18,
+            "correctionDistanceM": {
+              "p50": 0.053,
+              "p95": 45.837,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 17,
+              "p50": 0.053,
+              "p95": 0.13,
+              "max": 0.13
+            },
+            "loggedSmoothOver2cm": 17,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      }
+    ]
+  },
+  "lead3-cap6": {
+    "runs": 3,
+    "guestRuns": 9,
+    "created": 111650,
+    "firstSendMissing": 0,
+    "cap8FirstSendDeferred": 0,
+    "initialBatchDeferred": 0,
+    "eightCommandBatches": 16,
+    "firstSendDelayMs": {
+      "n": 111650,
+      "p50": 0.2129,
+      "p95": 0.3774,
+      "max": 16.1574
+    },
+    "loggedReconcilesOver2cm": 184,
+    "loggedSmoothOver2cm": 175,
+    "loggedSnapOrTeleport": 9,
+    "smoothCorrectionDistanceM": {
+      "n": 175,
+      "p50": 0.069,
+      "p95": 0.262,
+      "max": 0.293
+    },
+    "snapCorrectionDistanceM": {
+      "n": 9,
+      "p50": 44.777,
+      "p95": 45.837,
+      "max": 45.837
+    },
+    "perRun": [
+      {
+        "repeat": 1,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2033,
+              "p95": 0.3739,
+              "max": 11.8236
+            },
+            "loggedReconcilesOver2cm": 1,
+            "correctionDistanceM": {
+              "p50": 31.349,
+              "p95": 31.349,
+              "max": 31.349
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "max": null
+            },
+            "loggedSmoothOver2cm": 0,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2021,
+              "p95": 0.35,
+              "max": 3.6096
+            },
+            "loggedReconcilesOver2cm": 40,
+            "correctionDistanceM": {
+              "p50": 0.122,
+              "p95": 0.277,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 39,
+              "p50": 0.122,
+              "p95": 0.277,
+              "max": 0.287
+            },
+            "loggedSmoothOver2cm": 39,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12407,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2019,
+              "p95": 0.3487,
+              "max": 5.9292
+            },
+            "loggedReconcilesOver2cm": 22,
+            "correctionDistanceM": {
+              "p50": 0.059,
+              "p95": 0.133,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 21,
+              "p50": 0.059,
+              "p95": 0.118,
+              "max": 0.133
+            },
+            "loggedSmoothOver2cm": 21,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 2,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12407,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2141,
+              "p95": 0.347,
+              "max": 11.6866
+            },
+            "loggedReconcilesOver2cm": 1,
+            "correctionDistanceM": {
+              "p50": 31.379,
+              "p95": 31.379,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "max": null
+            },
+            "loggedSmoothOver2cm": 0,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12407,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2107,
+              "p95": 0.367,
+              "max": 6.0343
+            },
+            "loggedReconcilesOver2cm": 45,
+            "correctionDistanceM": {
+              "p50": 0.113,
+              "p95": 0.283,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 44,
+              "p50": 0.113,
+              "p95": 0.27,
+              "max": 0.293
+            },
+            "loggedSmoothOver2cm": 44,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12404,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2179,
+              "p95": 0.417,
+              "max": 3.6601
+            },
+            "loggedReconcilesOver2cm": 21,
+            "correctionDistanceM": {
+              "p50": 0.052,
+              "p95": 0.153,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 20,
+              "p50": 0.049,
+              "p95": 0.133,
+              "max": 0.153
+            },
+            "loggedSmoothOver2cm": 20,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      },
+      {
+        "repeat": 3,
+        "guests": [
+          {
+            "guest": "guest1",
+            "created": 12406,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2226,
+              "p95": 0.3959,
+              "max": 6.6859
+            },
+            "loggedReconcilesOver2cm": 1,
+            "correctionDistanceM": {
+              "p50": 31.379,
+              "p95": 31.379,
+              "max": 31.379
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "max": null
+            },
+            "loggedSmoothOver2cm": 0,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest2",
+            "created": 12403,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2214,
+              "p95": 0.406,
+              "max": 9.499
+            },
+            "loggedReconcilesOver2cm": 34,
+            "correctionDistanceM": {
+              "p50": 0.052,
+              "p95": 0.262,
+              "max": 44.777
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 33,
+              "p50": 0.052,
+              "p95": 0.254,
+              "max": 0.262
+            },
+            "loggedSmoothOver2cm": 33,
+            "loggedSnapOrTeleport": 1
+          },
+          {
+            "guest": "guest3",
+            "created": 12404,
+            "cap8FirstSendDeferred": 0,
+            "initialBatchDeferred": 0,
+            "firstSendDelayMs": {
+              "p50": 0.2207,
+              "p95": 0.3847,
+              "max": 16.1574
+            },
+            "loggedReconcilesOver2cm": 19,
+            "correctionDistanceM": {
+              "p50": 0.056,
+              "p95": 45.837,
+              "max": 45.837
+            },
+            "smoothCorrectionDistanceM": {
+              "n": 18,
+              "p50": 0.052,
+              "p95": 0.153,
+              "max": 0.153
+            },
+            "loggedSmoothOver2cm": 18,
+            "loggedSnapOrTeleport": 1
+          }
+        ]
+      }
+    ]
+  }
+}

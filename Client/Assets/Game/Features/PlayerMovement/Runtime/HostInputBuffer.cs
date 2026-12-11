@@ -13,6 +13,7 @@ public sealed class HostInputBuffer
 {
     public const int DefaultCapacity = 256;
     public const int DefaultHeldFallbackTicks = 2;
+    private const int ResolvedFallbackHistoryCapacity = 4096;
 
     private const HostHeldButtons KnownHeldButtons = HostHeldButtons.Known;
     private const HostPressedButtons KnownPressedButtons =
@@ -22,6 +23,8 @@ public sealed class HostInputBuffer
     private readonly int _heldFallbackTicks;
     private readonly Dictionary<uint, HostInputCommand> _pending = new();
     private readonly List<uint> _removeScratch = new();
+    private readonly Dictionary<uint, bool> _resolvedFallbackLateArrival = new();
+    private readonly Queue<uint> _resolvedFallbackOrder = new();
 
     private HostInputCommand _lastReceived;
     private bool _hasLastReceived;
@@ -62,6 +65,7 @@ public sealed class HostInputBuffer
         if (_hasResolved && !HostTick.IsNewer(command.InputTick, _lastResolvedTick))
         {
             Diagnostics.Stale++;
+            ClassifyStale(command.InputTick);
             return HostInputInsertResult.RejectedStale;
         }
 
@@ -155,6 +159,17 @@ public sealed class HostInputBuffer
             }
         }
 
+        if (resolved.UsedFallback)
+        {
+            _resolvedFallbackLateArrival[inputTick] = false;
+            _resolvedFallbackOrder.Enqueue(inputTick);
+            while (_resolvedFallbackOrder.Count > ResolvedFallbackHistoryCapacity)
+            {
+                uint expiredTick = _resolvedFallbackOrder.Dequeue();
+                _resolvedFallbackLateArrival.Remove(expiredTick);
+            }
+        }
+
         _lastResolvedTick = inputTick;
         _hasResolved = true;
         _lastResolvedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -166,12 +181,38 @@ public sealed class HostInputBuffer
     {
         _pending.Clear();
         _removeScratch.Clear();
+        _resolvedFallbackLateArrival.Clear();
+        _resolvedFallbackOrder.Clear();
         _lastReceived = default;
         _hasLastReceived = false;
         _lastResolvedTick = 0;
         _hasResolved = false;
         _lastResolvedTimestamp = 0;
         _consecutiveMissingTicks = 0;
+    }
+
+    private void ClassifyStale(uint inputTick)
+    {
+        if (_resolvedFallbackLateArrival.TryGetValue(inputTick, out bool lateArrivalSeen))
+        {
+            if (lateArrivalSeen)
+            {
+                Diagnostics.StaleDuplicate++;
+            }
+            else
+            {
+                Diagnostics.StaleAfterFallback++;
+                _resolvedFallbackLateArrival[inputTick] = true;
+            }
+
+            return;
+        }
+
+        uint age = unchecked(_lastResolvedTick - inputTick);
+        if (age <= ResolvedFallbackHistoryCapacity)
+            Diagnostics.StaleDuplicate++;
+        else
+            Diagnostics.StaleUnclassified++;
     }
 
     private static bool IsValid(in HostInputCommand command)

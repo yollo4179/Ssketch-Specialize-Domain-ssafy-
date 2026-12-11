@@ -1,0 +1,11 @@
+﻿utc=2026-12-10T05:39:47.5203015Z qpc=543390623395 qpcHz=10000000 qpcSpan=2880 event=run-start id=1210053947 width=1600 height=900 timezone=Korea_Standard_Time
+utc=2026-12-10T05:39:47.5492376Z qpc=543390926517 qpcHz=10000000 qpcSpan=32 event=server-start pid=27592
+utc=2026-12-10T05:39:47.9762728Z qpc=543395212697 qpcHz=10000000 qpcSpan=16 event=host-start pid=30136
+utc=2026-12-10T05:39:54.1428137Z qpc=543456851621 qpcHz=10000000 qpcSpan=21 event=guest-start index=1 pid=28708
+utc=2026-12-10T05:39:54.1588724Z qpc=543457015026 qpcHz=10000000 qpcSpan=24 event=guest-start index=2 pid=10016
+utc=2026-12-10T05:39:54.1794627Z qpc=543457215687 qpcHz=10000000 qpcSpan=33 event=guest-start index=3 pid=28084
+utc=2026-12-10T05:40:04.8129222Z qpc=543563546143 qpcHz=10000000 qpcSpan=28 event=host-f10-sent
+utc=2026-12-10T05:40:04.9298383Z qpc=543564718580 qpcHz=10000000 qpcSpan=41 event=ingame-measurement-start-observed
+utc=2026-12-10T05:43:31.8830779Z qpc=545634223735 qpcHz=10000000 qpcSpan=65 event=ingame-measurement-stop-observed
+utc=2026-12-10T05:43:36.8950920Z qpc=545684349416 qpcHz=10000000 qpcSpan=37 event=observation-end
+utc=2026-12-10T05:43:39.6826809Z qpc=545712220819 qpcHz=10000000 qpcSpan=19 event=processes-stopped

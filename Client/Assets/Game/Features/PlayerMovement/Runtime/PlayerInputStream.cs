@@ -417,6 +417,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
         new(HostAuthorityProtocol.MaximumCommandsPerBatch);
 
     private float _nextSendAt;
+    private float _lastPublishAt;
+    private bool _hasPublishedAt;
     private uint _nextShotIdentifier = 1;
     /// <summary>다음에 발급할 edge 진단 이벤트 번호의 기준값을 나타내는 상태입니다.</summary>
     private uint _nextEdgeEventIdentifier;
@@ -597,6 +599,12 @@ public sealed class PlayerInputStream : IPlayerInputStream
         _hasLatestSample = true;
 
         float now = _clock();
+        float lastFrameDelta = _hasPublishedAt ? Mathf.Max(0f, now - _lastPublishAt) : 0f;
+        _lastPublishAt = now;
+        _hasPublishedAt = true;
+        if (InputPathTrace.Enabled)
+            InputPathTrace.Tick("publishFrame", _session.World, _session.SelfEntityIdentifier,
+                LastRecordedTick, "frame", detail: $"frameDeltaMs={lastFrameDelta * 1000f:F3}");
         bool hasNewJumpCommand =
             recordedCount > 0 &&
             TryGetCommand(LastRecordedTick, out PlayerInputCommand latestCommand) &&
@@ -605,9 +613,9 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 실제 새 InputTick 명령에 Jump가 연결된 경우에만 정기 예약을 기다리지 않고 같은
         // 불변 batch를 한 번 먼저 보내는 과정입니다. 입력 샘플만 Jump인 같은 tick에서는
         // 명령이 아직 만들어지지 않았으므로 다음 유효 tick까지 edge를 보존합니다.
-        if (hasNewJumpCommand) SendBatch();
+        if (hasNewJumpCommand) SendBatch("jumpImmediate");
 
-        if (now < _nextSendAt) return recordedCount;
+        if (now + lastFrameDelta * 0.5f < _nextSendAt) return recordedCount;
 
         float interval = 1f / Mathf.Max((ushort)1, _session.InputSendHz);
 
@@ -621,7 +629,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
 
         // 조기 송신과 정기 예약이 같은 Publish에 겹치면 같은 batch를 연속 두 번 보내지
         // 않는 과정입니다. 예약 시각 계산은 그대로 진행해 다음 정기 송신을 뒤로 밀지 않습니다.
-        if (!hasNewJumpCommand) SendBatch();
+        if (!hasNewJumpCommand) SendBatch("periodic");
         return recordedCount;
     }
 
@@ -653,40 +661,31 @@ public sealed class PlayerInputStream : IPlayerInputStream
         LastResolvedInputTick = lastResolvedInputTick;
         _hasResolvedTick = true;
 
-        // history는 tick 오름차순이므로 앞에서부터 걷어내면 됩니다.
         int removed = 0;
         while (removed < _history.Count &&
                !SequenceComparison.IsNewer(_history[removed].InputTick, lastResolvedInputTick))
             removed++;
 
-        // 제거 대상 명령을 먼저 검사하는 과정입니다. 여기서 첫 송신 요청이 없었던
-        // Jump/Fire를 기록하되, 이미 확정된 명령을 새 tick으로 옮기거나 다시 예측하지는
-        // 않습니다. 진단 추가가 권위 확정 계약을 바꾸지 않게 하는 경계입니다.
         for (int index = 0; index < removed; index++)
         {
             uint resolvedTick = _history[index].InputTick;
             if (_commandTraceByTick.TryGetValue(
                     resolvedTick, out CommandTraceState commandTrace) &&
-                !commandTrace.HasFirstSendRequest &&
-                _edgeAttachments.TryGetValue(
-                    resolvedTick, out EdgeAttachment attachment))
+                !commandTrace.HasFirstSendRequest)
             {
-                if (attachment.JumpEventIdentifier != 0)
-                {
-                    TraceAttachedEdge(
-                        attachment.JumpEventIdentifier,
-                        InputEdgeKind.Jump,
-                        InputEdgeTraceStage.ResolvedBeforeFirstSend,
-                        resolvedTick);
-                }
+                if (InputPathTrace.Enabled)
+                    InputPathTrace.Tick("removedBeforeSend", _session.World,
+                        _session.SelfEntityIdentifier, resolvedTick,
+                        $"hostResolvedThrough={lastResolvedInputTick}");
 
-                if (attachment.FireEventIdentifier != 0)
+                if (_edgeAttachments.TryGetValue(resolvedTick, out EdgeAttachment attachment))
                 {
-                    TraceAttachedEdge(
-                        attachment.FireEventIdentifier,
-                        InputEdgeKind.Fire,
-                        InputEdgeTraceStage.ResolvedBeforeFirstSend,
-                        resolvedTick);
+                    if (attachment.JumpEventIdentifier != 0)
+                        TraceAttachedEdge(attachment.JumpEventIdentifier, InputEdgeKind.Jump,
+                            InputEdgeTraceStage.ResolvedBeforeFirstSend, resolvedTick);
+                    if (attachment.FireEventIdentifier != 0)
+                        TraceAttachedEdge(attachment.FireEventIdentifier, InputEdgeKind.Fire,
+                            InputEdgeTraceStage.ResolvedBeforeFirstSend, resolvedTick);
                 }
             }
 
@@ -706,6 +705,8 @@ public sealed class PlayerInputStream : IPlayerInputStream
         LastRecordedTick = 0;
         _hasResolvedTick = false;
         _nextSendAt = 0f;
+        _lastPublishAt = 0f;
+        _hasPublishedAt = false;
         ClearPendingEdges();
         _edgeAttachments.Clear();
         _edgeAttachmentRemoveScratch.Clear();
@@ -892,9 +893,18 @@ public sealed class PlayerInputStream : IPlayerInputStream
         if (tickAssignment.HasValue)
         {
             GuestTickAssignment assignment = tickAssignment.Value;
+            float createdAt = _clock();
+            if (InputPathTrace.Enabled)
+            {
+                float periodicDueInMs = Math.Max(0f, _nextSendAt - createdAt) * 1000f;
+                InputPathTrace.Tick("created", _session.World, _session.SelfEntityIdentifier,
+                    command.InputTick, assignment.ClampReason.ToString(), detail:
+                        FormattableString.Invariant(
+                            $"periodicDueInMs={periodicDueInMs:F3};periodicAlreadyDue={(_nextSendAt <= createdAt ? 1 : 0)};jumpEdge={(command.HasJump ? 1 : 0)}"));
+            }
             _commandTraceByTick[command.InputTick] = new CommandTraceState
             {
-                CreatedAt = _clock(),
+                CreatedAt = createdAt,
                 FirstSendRequestedAt = -1f,
                 HasFirstSendRequest = false,
                 DesiredTickBeforeClamp = assignment.DesiredTick,
@@ -1015,8 +1025,14 @@ public sealed class PlayerInputStream : IPlayerInputStream
         int removeCount = _history.Count - MaximumHistory;
         for (int i = 0; i < removeCount; i++)
         {
-            _edgeAttachments.Remove(_history[i].InputTick);
-            _commandTraceByTick.Remove(_history[i].InputTick);
+            uint removedTick = _history[i].InputTick;
+            if (InputPathTrace.Enabled &&
+                _commandTraceByTick.TryGetValue(removedTick, out CommandTraceState trace) &&
+                !trace.HasFirstSendRequest)
+                InputPathTrace.Tick("historyTrimmedBeforeSend", _session.World,
+                    _session.SelfEntityIdentifier, removedTick);
+            _edgeAttachments.Remove(removedTick);
+            _commandTraceByTick.Remove(removedTick);
         }
 
         _history.RemoveRange(0, removeCount);
@@ -1091,7 +1107,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
     /// 이미 보낸 명령을 다시 싣는 것은 낭비가 아니라 유실 대비입니다. 호스트는 tick
     /// 하나당 한 명령만 처리하므로 중복이 추가 이동을 만들지 않습니다.
     /// </remarks>
-    private void SendBatch()
+    private void SendBatch(string sendReason)
     {
         if (_history.Count == 0) return;
 
@@ -1113,6 +1129,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         ValueTask send;
         try
         {
+            InputPathTrace.Batch("sendQueued", 0, world, entityIdentifier, request.Commands, sendReason);
             // 실제 전송 API 호출이 시작됐음을 먼저 확보하는 과정입니다. 이 호출보다
             // 앞에서 상세 로그나 외부 구독자를 실행하면 진단 자체가 송신을 늦출 수 있습니다.
             send = _udp.SendAsync(request);
@@ -1147,6 +1164,7 @@ public sealed class PlayerInputStream : IPlayerInputStream
         // 한 구독자의 예외가 같은 batch의 다른 명령을 미송신 상태로 남기지 않게 합니다.
         for (int index = 0; index < _firstSendTraceScratch.Count; index++)
             TraceFirstSendRequestedSafely(_firstSendTraceScratch[index]);
+
     }
 
     private bool MarkFirstSendRequested(uint inputTick, float requestedAt)
